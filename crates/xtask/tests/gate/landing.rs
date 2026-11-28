@@ -322,6 +322,49 @@ fn land_refuses_a_seat_its_gate_is_running_in_and_moves_nothing() {
     assert!(ok && text.contains("landed worktree-a"), "{text}");
 }
 
+/// The landing holds the seat's gate from its turn on — through the step
+/// out of the build slot and the rebase, up to its own gate — so a gate
+/// shot in the seat in between is refused. Seen from inside the rebase:
+/// its `pre-rebase` hook copies the seat's gate note, which only the
+/// holder of the lock beside it writes, and which comes down before the
+/// lock is let go (`lanes::sole`).
+#[test]
+fn a_landing_holds_the_seats_gate_from_its_turn_through_its_rebase() {
+    let sb = Sandbox::new("held-from-turn");
+    sb.write(&sb.repo, "internal-docs/notes.md", "# notes\n\nmoved\n");
+    sb.commit_all(&sb.repo, "docs: main moved", &[("PGGDEV_GATE_SKIP", "1")]);
+    sb.write_refs(&sb.seat, 9);
+    sb.commit_all(&sb.seat, "feat(core): nine", &[]);
+    let slashed = |path: &std::path::Path| path.display().to_string().replace('\\', "/");
+    let note = slashed(&sb.seat.join("target").join("gate-running"));
+    let saw = sb.root.join("pre-rebase-saw.txt");
+    // Where the sandbox's `core.hooksPath` points (`gate install`).
+    let hook = sb.repo.join(".git/pgg-gate/hooks/pre-rebase");
+    std::fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\ncat '{note}' > '{saw}' 2>/dev/null || echo 'no note' > '{saw}'\n",
+            saw = slashed(&saw)
+        ),
+    )
+    .expect("the rebase's probe");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))
+            .expect("the probe runnable");
+    }
+
+    let (ok, text) = sb.land("worktree-a");
+    assert!(ok && text.contains("rebasing"), "{text}");
+    let seen = std::fs::read_to_string(&saw).expect("the rebase ran its hook");
+    assert!(
+        seen.contains("what land"),
+        "the seat's gate was not held when the landing rebased: {seen}\n{text}"
+    );
+    assert_eq!(sb.main_sha(), sb.head(&sb.seat), "{text}");
+}
+
 /// A runner published by `fs::copy` can be held open by a neighbour's
 /// fork, too briefly to catch, so it is held open here on purpose.
 ///

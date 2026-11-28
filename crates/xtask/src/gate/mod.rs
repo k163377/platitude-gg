@@ -40,7 +40,7 @@ use halt::Halt;
 use record::Waited;
 pub(crate) use reuse::preserve_reader;
 pub use run::run;
-pub(crate) use run::{for_landing, running_in};
+pub(crate) use run::{LandingGate, for_landing, hold_for_landing, running_in};
 use stamp::Store;
 pub(crate) use standing::standing;
 

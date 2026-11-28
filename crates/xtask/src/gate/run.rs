@@ -1,7 +1,8 @@
 //! What a gate is asked and what it says: the command line, `land`'s
 //! own door onto the same run, and the block both of them keep.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::deps;
 use super::execute::execute;
@@ -182,16 +183,41 @@ fn gate(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// The gate for `land`: the seat's tree, both sides, the registered
-/// lines. Green is a stamped commit, since no step writes the tree.
-pub(crate) fn for_landing(seat: &Path, main_ref: &str) -> Result<(), String> {
-    let mut spent = Spent::default();
-    // waits(measured): the run's whole, for the record (`Spent::total`)
-    let whole_run = std::time::Instant::now();
+/// A seat's one gate, held by a landing from its turn to its end
+/// (`land::run`), and the seat it is the gate of: no gate starts there
+/// between the landing's look and its own gate — the step out of the build
+/// slot and the rebase come in between — and that gate runs in this seat,
+/// under this hold ([`for_landing`]).
+pub(crate) struct LandingGate {
+    seat: PathBuf,
+    /// How long the lock took to get, for the record of the landing's
+    /// gate (`Spent::sole`).
+    took: Duration,
+    _sole: crate::lanes::Sole,
+}
+
+/// Takes `seat`'s one gate for a landing ([`LandingGate`]).
+pub(crate) fn hold_for_landing(seat: &Path) -> Result<LandingGate, crate::lanes::Refused> {
     // waits(measured): the phase's cost, for the record
     let at = std::time::Instant::now();
-    let _sole = crate::lanes::sole(&running_note(seat), "land's gate")?;
-    spent.sole = at.elapsed();
+    let sole = crate::lanes::sole(&running_note(seat), "land")?;
+    Ok(LandingGate {
+        seat: seat.to_path_buf(),
+        took: at.elapsed(),
+        _sole: sole,
+    })
+}
+
+/// The gate for `land`: the held seat's tree, both sides, the registered
+/// lines. Green is a stamped commit, since no step writes the tree.
+pub(crate) fn for_landing(held: &LandingGate, main_ref: &str) -> Result<(), String> {
+    let mut spent = Spent {
+        sole: held.took,
+        ..Spent::default()
+    };
+    // waits(measured): the run's whole, for the record (`Spent::total`)
+    let whole_run = std::time::Instant::now();
+    let seat = held.seat.as_path();
     let plan = plan::make(
         seat,
         &plan::Ask {

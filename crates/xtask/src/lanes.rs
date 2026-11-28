@@ -2,9 +2,10 @@
 //! the same steps over the same build directory and wait on the first's
 //! cargo, so it is refused with the first's pid. The usual second gate is
 //! one shot again because the first went to the background on a tool
-//! call's timeout and looked finished. `land`'s gate takes the same note
-//! (`gate::run::for_landing`). What runs at once across the machine is the
-//! budget's (`crate::budget`); this is an exclusion and answers at once.
+//! call's timeout and looked finished. A landing takes the seat's at its
+//! turn and keeps it through its own gate (`gate::run::hold_for_landing`).
+//! What runs at once across the machine is the budget's
+//! (`crate::budget`); this is an exclusion and answers at once.
 //!
 //! Liveness is the lock, as in `still` and `budget`: a lock nobody holds
 //! is free whatever note stands beside it, so a gate killed mid-run
@@ -46,14 +47,38 @@ impl Drop for Sole {
     }
 }
 
+/// Why [`sole`] did not hold the tree.
+#[derive(Debug)]
+pub(crate) enum Refused {
+    /// Another gate holds it: the words name it and say to wait for it.
+    Running(String),
+    /// The lock could not be made, probed or written beside: whether a gate
+    /// runs is not known.
+    Unknown(String),
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refused::Running(words) | Refused::Unknown(words) => f.write_str(words),
+        }
+    }
+}
+
+impl From<Refused> for String {
+    fn from(refused: Refused) -> String {
+        refused.to_string()
+    }
+}
+
 /// Holds `note` as the one gate of its tree, `what` written in it for the
 /// next asker — or says who holds it, and that it has to be waited for.
-pub(crate) fn sole(note: &Path, what: &str) -> Result<Sole, String> {
+pub(crate) fn sole(note: &Path, what: &str) -> Result<Sole, Refused> {
     if let Some(parent) = note.parent() {
         std::fs::create_dir_all(parent)
-            .map_err(|e| format!("could not make {}: {e}", parent.display()))?;
+            .map_err(|e| Refused::Unknown(format!("could not make {}: {e}", parent.display())))?;
     }
-    let lock = locks::open(&note.with_extension(LOCK))?;
+    let lock = locks::open(&note.with_extension(LOCK)).map_err(Refused::Unknown)?;
     // A gate writes its note the instant it has the lock and takes it
     // down under the lock at the end, so a held lock with no readable note
     // is a gate at one of those edges: looked at again for a sweep's span
@@ -74,15 +99,15 @@ pub(crate) fn sole(note: &Path, what: &str) -> Result<Sole, String> {
                 }
             }
             Err(TryLockError::Error(error)) => {
-                return Err(format!(
+                return Err(Refused::Unknown(format!(
                     "could not probe the gate lock at {}: {error}",
                     note.display()
-                ));
+                )));
             }
         }
     };
     if let Some(other) = other {
-        return Err(format!(
+        return Err(Refused::Running(format!(
             "a gate is already running in this tree: {} — one at a time: a second gate here \
              would run the same steps over the same build directory, and the two would wait \
              on each other's cargo. Wait for it — its verdict lands on the output of the \
@@ -90,10 +115,10 @@ pub(crate) fn sole(note: &Path, what: &str) -> Result<Sole, String> {
              background; read that output file). Only a process that is gone frees the \
              tree by itself.",
             other.line()
-        ));
+        )));
     }
     std::fs::write(note, Note::now(what).text())
-        .map_err(|e| format!("could not write {}: {e}", note.display()))?;
+        .map_err(|e| Refused::Unknown(format!("could not write {}: {e}", note.display())))?;
     Ok(Sole {
         note: note.to_path_buf(),
         _lock: Locked::new(lock),
@@ -134,7 +159,7 @@ pub(crate) fn held(note: &Path) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{held, locks, sole};
+    use super::{Refused, held, locks, sole};
     use crate::yard::Yard;
 
     /// A `.git`-shaped directory of this test's own, gone when the test is.
@@ -142,12 +167,21 @@ mod tests {
         Yard::new(&format!("lanes-{name}"))
     }
 
+    /// The words of a refusal that names a gate running; any other kind
+    /// fails the test.
+    fn running(refused: Refused) -> String {
+        match refused {
+            Refused::Running(words) => words,
+            Refused::Unknown(words) => panic!("not a gate running: {words}"),
+        }
+    }
+
     #[test]
     fn a_tree_holds_one_gate_and_names_it_to_the_second() {
         let dir = common("one-gate");
         let note = dir.join("target").join("gate-running");
         let first = sole(&note, "gate --whole").expect("the first gate");
-        let refused = sole(&note, "gate").expect_err("a second gate in the same tree");
+        let refused = running(sole(&note, "gate").expect_err("a second gate in the same tree"));
         assert!(refused.contains("already running"), "{refused}");
         assert!(refused.contains("gate --whole (pid"), "{refused}");
         drop(first);
@@ -177,6 +211,23 @@ mod tests {
         std::fs::create_dir_all(note.with_extension(super::LOCK)).expect("a directory there");
         let said = held(&note).expect_err("no answer for a lock it could not open");
         assert!(said.contains("gate lock"), "{said}");
+    }
+
+    /// A lock that cannot be opened to be held names no gate: whether one
+    /// runs is not known. Windows only, where opening a directory as a
+    /// file is refused.
+    #[test]
+    #[cfg(windows)]
+    fn a_lock_that_cannot_be_held_is_refused_as_not_known() {
+        let dir = common("unmade");
+        let note = dir.join("target").join("gate-running");
+        std::fs::create_dir_all(note.with_extension(super::LOCK)).expect("a directory there");
+        let refused = sole(&note, "land").expect_err("no lock to hold");
+        assert!(matches!(refused, Refused::Unknown(_)), "{refused}");
+        assert!(
+            !refused.to_string().contains("already running"),
+            "{refused}"
+        );
     }
 
     /// What the unlock is for: a child handed the lock's open file
@@ -240,7 +291,7 @@ mod tests {
             .expect("a lock beside a note nobody writes");
         held.try_lock()
             .expect("held from here, as a carried lock is");
-        let refused = sole(&note, "gate").expect_err("a lock held with nothing beside it");
+        let refused = running(sole(&note, "gate").expect_err("a lock held with nothing beside it"));
         assert!(refused.contains("already running"), "{refused}");
         assert!(
             refused.contains("a gate whose note is not written yet"),

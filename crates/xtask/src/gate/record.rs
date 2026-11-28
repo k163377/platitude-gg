@@ -170,7 +170,8 @@ impl Waited {
 /// The phases of one gate run, in the order they happen.
 #[derive(Default)]
 pub(crate) struct Spent {
-    /// Waiting for the tree's one gate (`lanes::sole`).
+    /// Taking the tree's one gate (`lanes::sole`) — a landing's at its turn
+    /// (`run::hold_for_landing`).
     pub sole: Duration,
     /// Reading the dependency graph off the sources, or off the shelf
     /// (`super::reuse`).

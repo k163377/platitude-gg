@@ -2,6 +2,7 @@
 //! queue, the turn, and everything past it up to the fast-forward and
 //! the clearing after (the module's doc says why this is the one way).
 
+use crate::lanes::Refused;
 use crate::seats::{
     Held, Identity, Standing, WorktreeBlock, is_a_seat_claim, same_tree, standing, whose,
     worktree_blocks,
@@ -90,6 +91,8 @@ struct Ready {
     seat_at: usize,
     ahead: u32,
     began: Option<crate::hook::permit::Asked>,
+    /// The seat's one gate, from the turn to the end (`gate::hold_for_landing`).
+    held: crate::gate::LandingGate,
     _turn: crate::budget::Admitted,
 }
 
@@ -173,9 +176,19 @@ fn preflight(
     let turn = pool.turn(&crate::seats::slashed(seat_dir), &format!("land {branch}"));
     phases.mark("queue");
     let turn = turn?;
-    // Again with the turn: a gate started in the seat while the landing
-    // waited for it.
-    no_gate_running(&trees[seat_at].path)?;
+    // Again with the turn, and held from here on: a gate started in the
+    // seat while the landing waited for it is named, and none starts there
+    // before the landing's own, which runs under this hold.
+    let held = crate::gate::hold_for_landing(seat_dir).map_err(|refused| match refused {
+        Refused::Running(why) => format!(
+            "{why}\nlanding now would step out of the build slot its tests start the task runner \
+             from, and rebase the tree it reads"
+        ),
+        Refused::Unknown(why) => format!(
+            "{why} — whether a gate runs in {} is not known, so nothing moves",
+            trees[seat_at].path
+        ),
+    })?;
     Ok(Some(Ready {
         branch,
         listing,
@@ -183,6 +196,7 @@ fn preflight(
         seat_at,
         ahead,
         began,
+        held,
         _turn: turn,
     }))
 }
@@ -203,6 +217,7 @@ fn through(
         seat_at,
         ahead,
         began,
+        held,
         ..
     } = ready;
     let (seat, primary) = (&trees[*seat_at], &trees[0]);
@@ -218,7 +233,7 @@ fn through(
         rebase(&seat.path)?;
     }
     phases.mark("rebase");
-    gate_in_the_seat(seat_dir)?;
+    gate_in_the_seat(held)?;
     phases.mark("gate");
     // Again, for a run that went up while the gate ran (a verify-ui left in
     // the background): once main moves, the board is cleared of it unseen.
@@ -513,10 +528,10 @@ fn build_slot_tree(exe: &std::path::Path) -> Option<String> {
     Some(target.parent()?.to_string_lossy().replace('\\', "/"))
 }
 
-/// The gate in the seat: green is the commit stamped, since no step
-/// writes the tree.
-fn gate_in_the_seat(seat: &std::path::Path) -> Result<(), String> {
-    crate::gate::for_landing(seat, "main")
+/// The gate in the seat the landing holds: green is the commit stamped,
+/// since no step writes the tree.
+fn gate_in_the_seat(held: &crate::gate::LandingGate) -> Result<(), String> {
+    crate::gate::for_landing(held, "main")
 }
 
 /// A rebase that stops is walked back and reported: resolving conflicts

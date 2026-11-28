@@ -122,35 +122,37 @@ impl Slot {
         }
     }
 
-    /// One look: steps out of the slot unless a gate of its tree runs, and
-    /// what to say of it — the step out, or, at the first look a gate runs,
-    /// that the hold stays. A lock that cannot be looked at is no gate the
-    /// hold knows of, and is said.
+    /// One look: steps out of the slot only where no gate of its tree runs,
+    /// and what to say of it — the step out, or, at the first look it
+    /// stays, why. A lock that cannot be looked at may be a gate's, so the
+    /// hold stays as `land` refuses then (`run::no_gate_running`); the
+    /// landing steps out by itself under the seat's gate it holds.
     fn look(&mut self) -> Option<String> {
         if self.out {
             return None;
         }
-        let gate = crate::gate::running_in(Path::new(&self.tree));
-        if gate == Ok(true) {
+        let stays = match crate::gate::running_in(Path::new(&self.tree)) {
+            Ok(false) => None,
+            Ok(true) => Some(format!(
+                "a gate is running in {}: this hold stays in the build slot until that gate is \
+                 over — its tests start the task runner there by name",
+                self.tree
+            )),
+            Err(why) => Some(format!(
+                "{why} — whether a gate runs in {} is not known, so this hold stays in the build \
+                 slot",
+                self.tree
+            )),
+        };
+        if let Some(why) = stays {
             if self.waiting {
                 return None;
             }
             self.waiting = true;
-            return Some(format!(
-                "a gate is running in {}: this hold stays in the build slot until that gate is \
-                 over — its tests start the task runner there by name",
-                self.tree
-            ));
+            return Some(why);
         }
         self.out = true;
-        let said = super::run::step_out_of_the_build_slot(&[self.tree.as_str()]);
-        match gate {
-            Err(why) => Some(format!(
-                "{why} — stepped out as with no gate running{}",
-                said.map(|word| format!("\n{word}")).unwrap_or_default()
-            )),
-            Ok(_) => said,
-        }
+        super::run::step_out_of_the_build_slot(&[self.tree.as_str()])
     }
 }
 
@@ -361,6 +363,29 @@ mod tests {
         drop(gate);
         let _said = slot.look();
         assert!(slot.out, "the gate is over");
+        drop(yard);
+    }
+
+    /// A lock that cannot be looked at may be a running gate's: the hold
+    /// stays in the slot, says why once, and steps out once the lock reads.
+    /// Windows only, where opening a directory as a file is refused
+    /// (`lanes::held`).
+    #[test]
+    #[cfg(windows)]
+    fn a_hold_stays_in_its_build_slot_while_the_gate_lock_cannot_be_read() {
+        let (yard, root, _permit, _gone) = standing();
+        let primary = crate::tree::primary_root(&root).unwrap();
+        let lock = primary.join("target").join("gate-running.lock");
+        std::fs::create_dir_all(&lock).expect("a directory where the gate's lock goes");
+        let mut slot = Slot::of(&primary.to_string_lossy());
+        let said = slot.look().expect("a word that the hold stays");
+        assert!(said.contains("is not known"), "{said}");
+        assert!(said.contains("gate lock"), "{said}");
+        assert_eq!(slot.look(), None, "said once");
+        assert!(!slot.out, "stepped out with the gate unknown");
+        std::fs::remove_dir(&lock).expect("the directory, gone");
+        let _said = slot.look();
+        assert!(slot.out, "the lock reads again, with no gate");
         drop(yard);
     }
 

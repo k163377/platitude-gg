@@ -39,11 +39,12 @@
 //!
 //! ## What waits for what
 //!
-//! The tree's one gate (`lanes::sole`, which refuses) → a landing's turn
-//! → a ticket → the announcement to a measurement (`still::busy`, inside
-//! `watched::run_step`). `still::hold`'s side takes no ticket, and a unit
-//! takes exactly one ticket whole, so there is no cycle and nothing waits
-//! holding part of what it needs.
+//! A landing's turn → the tree's one gate (`lanes::sole`, which refuses:
+//! a gate takes it first, a landing at its turn and through its own gate,
+//! `gate::run::hold_for_landing`) → a ticket → the announcement to a
+//! measurement (`still::busy`, inside `watched::run_step`). `still::hold`'s
+//! side takes no ticket, and a unit takes exactly one ticket whole, so
+//! there is no cycle and nothing waits holding part of what it needs.
 //!
 //! A child of an admitted unit is under its parent's ticket and takes
 //! none of its own ([`under`]).
