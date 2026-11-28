@@ -424,8 +424,9 @@ Item {
     // menu raised once the rewrite shows mid-way, and photographed once its worktree row stands too (`replayRow`).
     // `named=` is the branch the `reset` card's title names — the one the rebase holds while HEAD is on none, read off
     // the tree as it is (`WorktreeModel.movedBranch`): drawn words, which no row count says.
-    // `menu-wait replay-stop`, over `--preset replay-stop`: the same menu raised mid-replay, stood again once the
-    // replay has stopped on its conflict — HEAD detached, and the rows that move the branch the stopped rebase holds
+    // `menu-wait replay-stop`, over `--preset replay-stop`: the same menu raised mid-replay, with the replay held after
+    // its first step, then let go and stood again once the replay has stopped on its conflict — HEAD detached, and
+    // the rows that move the branch the stopped rebase holds
     // stay, greyed for the operation (`menu::Why::StoppedOperation`), naming that branch
     // (`CommitMenuState.standAgain`). `menu-wait replay-stop-ref` is the same over the left menu's `base` row, whose
     // `rebase` row names it (`RefRowMenu.standAgain`). `stopped=` is the chips of the rows greyed for the operation, as
@@ -486,6 +487,13 @@ Item {
                                    : menuWaitTimer.mode === "stash-ref" || menuWaitTimer.mode === "replay-stop-ref"
                                      || menuWaitTimer.mode === "fetch-ref"
                                      ? refMenu : menuWaitTimer.mode === "conflict" ? fileMenu : commitMenu
+        /// What draws that level and says when it stands again: a menu up over a reading that moved follows it a turn
+        /// later (`MenuLines.followDue`). Null while the level's opener is not built.
+        readonly property var lines: {
+            const opener = menuWaitTimer.level === refMenu ? refRowMenu
+                         : menuWaitTimer.level === fileMenu ? fileRowMenu : commitMenuState
+            return opener ? opener.lines : null
+        }
         /// The selector the stash's menu acts on.
         readonly property string selector: menuWaitTimer.mode === "stash-ref" ? refRowMenu.refId
                                                                               : commitMenuState.menuStashRef
@@ -681,7 +689,9 @@ Item {
             menuWaitTimer.level.dismiss()
             if (menuWaitTimer.replays) {
                 return driver.pressWrite("rebase", () => {
-                    // `--preset replay`'s other line: three hundred steps, replayed for seconds.
+                    // `--preset replay`'s other line, held after its first step by the preset's hook
+                    // (`demo::deep::replay`) — until the app is on its way out, or for `replay-stop` until the run
+                    // lets it go to its conflict.
                     repoTab.rebase("base", "")
                     return true
                 })
@@ -719,14 +729,15 @@ Item {
             }
             // Read first at every stage under the write: a write that has landed ends the run on saying so. A
             // completion waits for the page settled, as any does. Under the hook or the tool this tree's polls stand
-            // down (`RepoSession::begin_poll`) while the reads the press asked for land; under a merge the polls go
-            // on, since it replays history, and the page settles between them. Only the replay's is photographed with
-            // its reads still coming: the rewrite moves HEAD on under every one of them (`replayRow`).
+            // down (`RepoSession::begin_poll`) while the reads the press asked for land; under a merge or a replay
+            // the polls go on, since they replay history, and the page settles between them — the replay held after
+            // its first step reads the same each time.
             const landed = driver.wroteAndSettled()
             if (op.at("pressed")) {
-                // A hook holds the commit of the plain form, `after` and the merge form, and the seeded tool holds the
-                // conflict form's file, until the run lets it go or the app is on its way out
-                // (`demo::remote::slowhook` / `slowmerge`, `verify::repos::held_tool`) — `after` lets it go once the
+                // A hook holds the commit of the plain form, `after` and the merge form, the seeded tool holds the
+                // conflict form's file, and the preset's hook holds the replay after its first step, until the run
+                // lets it go or the app is on its way out (`demo::remote::slowhook` / `slowmerge`,
+                // `verify::repos::held_tool`, `demo::deep::replay`) — `after` and the replay's stop let go once the
                 // menu is up, the others never — so it is still out when the menu goes up. One that has landed already
                 // left no moment to raise it in. A replay's menu goes up once the rewrite shows mid-way — HEAD
                 // detached, `REBASING` counted — which is what a menu standing on the worktree as it is would lose its
@@ -780,8 +791,8 @@ Item {
                 return
             }
             if (op.mode === "replay") {
-                // Raised before the row, not after: the rebuild that brings the row puts the commits replayed so far
-                // above the one the menu was counted on, and enough of them scroll it out of the view.
+                // Raised before the row, not after: the rebuild that brings the row puts the commit replayed above the
+                // one the menu was counted on.
                 if (landed) {
                     op.complete({ "name": "menu_wait_row", "when": () => ({ "landed": driver.wroteAndSettled() }),
                                   "report": () => op.missed("its worktree row stood") })
@@ -790,40 +801,40 @@ Item {
                 if (op.at("raised") && !op.input("row_asked", () => acts.askReplayRow()))
                     return
                 op.complete({ "name": "menu_wait_row", "when": () => acts.replayRow(),
-                              "report": () => op.line("during"), "arriving": ["*"] })
+                              "report": () => op.line("during") })
                 return
             }
-            if (op.mode === "after" && op.at("raised")) {
-                // The menu up over the commit, which only this lets go: the commit lands under the menu. A mark that
-                // could not be left is said with the stage.
+            if ((op.mode === "after" || op.mode.startsWith("replay-stop")) && op.at("raised")) {
+                // The menu up over the commit, or over the replay held after its first step
+                // (`demo::deep::replay_stop`), which only this lets go: the commit lands, or the replay runs on to its
+                // stop, under the menu. A mark that could not be left is said with the stage.
                 op.input("released", () => Harness.letHookGo(),
                          why => why === "" ? "" : "menu_wait let go " + why)
                 return
             }
             // `after`, the stash forms and the replay's stop: the menu's own word that it stood again, beside the
             // write's. The menu waits on every command of the window's out, the doors a replay holds included
-            // (`RepoPage.runningWhy`); the barrier answers for this run's write alone.
+            // (`RepoPage.runningWhy`); the barrier answers for this run's write alone. The reads behind the write move
+            // what the rows stand on, and the menu follows a turn after: its rows are read once no follow is due.
             op.complete({
                 "name": "menu_wait_up",
-                "when": () => ({ "written": driver.wroteAndSettled(), "stood": !op.level.waiting }),
+                "when": () => ({ "written": driver.wroteAndSettled(), "stood": !op.level.waiting,
+                                 "followed": op.lines !== null && !op.lines.followDue }),
                 "report": () => op.line("after") })
         }
     }
 
     // `replay-running`: the screen while git is out — the step badge, the doors held down, the ring beside the hand,
-    // and the worktree's row the replay stands up (`replayRow`, the one read this asks for). The count ticks on the
-    // page's own clock (`Metrics.opProgressMs`), so a build whose tick never reaches the badge waits out the watchdog.
-    // With the row up, one press holds the face (`RepoPage.autoReplayHeld`, the latch `doors-held` takes) and reads
-    // the line (`edge`): the step badge and the operation are git's, which the replay moves on from. The completion
-    // follows with git still out, on that row rather than on the page settling — a page waited for need not settle
-    // before git is done, and the picture would then be of the screen the replay left. The latch keeps the ring and
-    // the doors should git answer before the picture: its answer reaches the page ahead of the reads it invalidated.
-    // No `order`: a replay seen counting and gone before its completion moves ends the run on saying so, rather than
+    // and the worktree's row the replay stands up (`replayRow`, the one read this asks for). The preset's hook holds
+    // the replay after its first step until the app is on its way out (`demo::deep::replay`), so the screen stands for
+    // the completion and the picture alike, and the page settles under it. The count ticks on the page's own clock
+    // (`Metrics.opProgressMs`), so a build whose tick never reaches the badge waits out the watchdog. No `order`: a
+    // replay gone before its completion — a preset that does not hold it — ends the run on saying so, rather than
     // wait out the watchdog.
     PageStage {
         id: replayRunningTimer
         name: "replay_running"
-        /// The screen at the edge the face was held on (`edge`, witnessed in the press that holds it).
+        /// The screen as the replay stands.
         function line() {
             // That a range is being counted at all, not which step: the step is whatever git had reached.
             const counted = worktree.opStep > 0 && worktree.opStep <= worktree.opSteps
@@ -847,10 +858,10 @@ Item {
                               "report": () => "replay_running_missed the replay ended before its completion" })
                 return
             }
-            if (op.at("held")) {
+            if (op.at("hand")) {
                 op.complete({ "name": "replay_running_held",
                               "when": () => Object.assign({ "out": repoTab.replaying }, acts.replayRow()),
-                              "report": () => op.witnessed("edge"), "arriving": ["*"] })
+                              "report": () => op.line() })
                 return
             }
             if (op.at("counting") && !op.input("row_asked", () => acts.askReplayRow()))
@@ -859,14 +870,10 @@ Item {
             if (!Awaited.all("replay_running_row", { "counting": counting, "status": row.status, "row": row.row,
                                                      "details": row.details, "rows": row.rows }))
                 return
-            op.input("held", () => {
-                page.autoReplayHeld = true
-                // Hover cannot be injected (offscreen's hand sits at the window's corner), so the run places the hand
-                // the ring reads (`Main.holdWaitHand`): over the rewritten pane, clear of row text a ring would hide.
-                page.Window.window.holdWaitHand(
-                    graphPane.mapToItem(null, Qt.point(graphPane.width / 6, graphPane.height / 3)))
-                op.witness("edge", op.line())
-            })
+            // Hover cannot be injected (offscreen's hand sits at the window's corner), so the run places the hand the
+            // ring reads (`Main.holdWaitHand`): over the rewritten pane, clear of row text a ring would hide.
+            op.input("hand", () => page.Window.window.holdWaitHand(
+                         graphPane.mapToItem(null, Qt.point(graphPane.width / 6, graphPane.height / 3))))
         }
     }
     // Both moments of the stop's landing in one line, since neither means anything alone: `owed=` / `early=` are the

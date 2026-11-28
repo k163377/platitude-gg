@@ -32,7 +32,7 @@ mod wedge;
 pub(crate) use child::{LET_GO_FILE, WRITES_JOINING};
 pub use coverage::run as verbs;
 pub(crate) use faults::run as wedge_check;
-pub(crate) use held::held_until_let_go;
+pub(crate) use held::{held_until_let_go, held_until_let_go_when};
 pub(crate) use look::look_into;
 pub(crate) use options::{WATCHDOG_MS, canonical_line, suite_words};
 pub(crate) use ownership::{

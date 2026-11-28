@@ -112,11 +112,8 @@ FocusScope {
     /// write, so the hold begins here at the press. **Not a `writeSeq` wait**: the timer's fetch may answer first and
     /// would free the doors with the rebase still to come. Let go once `replayRunning` takes over.
     property bool planRunOut: false
-    readonly property bool replayRunning: repoTab.replaying || page.autoReplayHeld
+    readonly property bool replayRunning: repoTab.replaying
     onReplayRunningChanged: if (page.replayRunning) page.planRunOut = false
-    /// Automation (`AutoActNavVerbs`, _PGG_AUTO_ACT=doors-held): a replay this run really started, held until its
-    /// picture is taken (rules-refs/app-ui.md「一瞬だけ立つ状態は signal で観測して latch する」).
-    property bool autoReplayHeld: false
     /// **The left pane is out two different ways** (デザイン規約 §フル interactive rebase). This one is the plan's: the
     /// whole pane but the `>_` band goes to the disabled step, from the press (`SidebarPane.frozen`).
     readonly property bool sidebarFrozen: page.planShown

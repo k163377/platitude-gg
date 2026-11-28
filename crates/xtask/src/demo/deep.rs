@@ -206,11 +206,12 @@ pub(super) fn deep_detached(repo: &mut DemoRepo) -> Result<(), String> {
     Ok(())
 }
 
-/// Commits on the line `replay` rewrites. A replay pays a process per
-/// commit (ci/baseline/code-costs-windows-x64.md §git のプロセス代), so
-/// three hundred stand for seconds: long enough to catch the running
-/// state, short enough to pay for on both sides of every gate.
-const REPLAY_COMMITS: u64 = 300;
+/// Commits on the line `replay` rewrites: a range the step badge counts,
+/// with steps still ahead of the held one ([`hold_the_first_step`]). Each
+/// step pays a process for the commit and one for the hook
+/// (ci/baseline/code-costs-windows-x64.md §git のプロセス代), and the
+/// steps after the hold run while the app joins its writes on the way out.
+const REPLAY_COMMITS: u64 = 12;
 
 /// Where `replay`'s blob marks start — clear of its commit marks, which
 /// run to `REPLAY_COMMITS + 1` and then to [`REPLAY_BASE_MARK`].
@@ -219,9 +220,11 @@ const REPLAY_BLOB_MARK: u64 = 100_000;
 /// The mark of the one commit the fork never saw.
 const REPLAY_BASE_MARK: u64 = 1_000;
 
-/// The step `replay-stop`'s base commit collides with: late enough that a
-/// menu raised as the replay shows mid-way is up long before it.
-const REPLAY_STOP_AT: u64 = 250;
+/// The step `replay-stop`'s base commit collides with: past the held
+/// first step, so the stop comes only once the run lets the replay go.
+const REPLAY_STOP_AT: u64 = 8;
+
+const _: () = assert!(1 < REPLAY_STOP_AT && REPLAY_STOP_AT <= REPLAY_COMMITS);
 
 /// One commit with its own blob at its own path: a replay drops a commit
 /// whose diff is empty, and distinct paths collide over nothing. The blob
@@ -263,24 +266,61 @@ fn replay_commit(
 
 /// A rewrite that can be watched happening: `main` carries
 /// [`REPLAY_COMMITS`] of its own and `base` one commit the fork never
-/// saw, so `rebase base` replays every one of them.
+/// saw, so `rebase base` replays every one of them, held after the first
+/// ([`hold_the_first_step`]).
 ///
 /// The only preset whose rebase is still running when photographed
 /// (`replay-running`); every other one is already stopped or over.
 pub(super) fn replay(repo: &mut DemoRepo) -> Result<(), String> {
-    replay_lines(repo, "base.txt", None)
+    replay_lines(repo, "base.txt", None)?;
+    hold_the_first_step(repo)
 }
 
 /// [`replay`] with a base that adds the file step [`REPLAY_STOP_AT`] adds,
-/// otherwise: the rewrite runs for seconds and then stops on that
-/// conflict, HEAD detached part-way (`menu-wait replay-stop`).
+/// otherwise: the rewrite is held after its first step, and once let go
+/// stops on that conflict, HEAD detached part-way (`menu-wait
+/// replay-stop`, whose menu goes up during the hold).
 pub(super) fn replay_stop(repo: &mut DemoRepo) -> Result<(), String> {
     replay_lines(
         repo,
         &format!("n/{REPLAY_STOP_AT:04}.txt"),
         Some("the base's own\n"),
+    )?;
+    hold_the_first_step(repo)
+}
+
+/// A `post-commit` hook that holds a rebase after the first commit it
+/// replays — git runs the hook for every commit a rebase replays, with
+/// `rebase-merge/msgnum` counting them (the tests hold git to it) — until
+/// the run's driver lets it go or the app is on its way out
+/// ([`crate::verify::held_until_let_go`]): a length alone ends the replay
+/// wherever the run stands, and a busy machine slows the run as much as
+/// the replay. Every other commit passes on the shell's own words
+/// ([`FIRST_STEP_ONLY`]), as every step pays the hook's start; in a
+/// repository opened by hand nothing is held.
+fn hold_the_first_step(repo: &DemoRepo) -> Result<(), String> {
+    super::remote::install_hook(
+        &repo.work.join(".git").join("hooks"),
+        "post-commit",
+        &first_step_hook(),
     )
 }
+
+/// The hook [`hold_the_first_step`] installs, whole: the templates are
+/// keyed on it (`super::template`).
+pub(super) fn first_step_hook() -> String {
+    crate::verify::held_until_let_go_when(FIRST_STEP_ONLY, 0)
+}
+
+/// What lets every commit but a rebase's first through at once: a commit
+/// outside a rebase, and every replayed step after the first. The path is
+/// relative because git runs a hook at the root of the working tree in a
+/// repository that is not bare (githooks(5)), where `.git` is the
+/// repository's own directory — the presets are plain repositories, and
+/// the rebase runs in their main worktree.
+const FIRST_STEP_ONLY: &str = "[ -f .git/rebase-merge/msgnum ] || exit 0\n\
+                               read -r step < .git/rebase-merge/msgnum\n\
+                               [ \"$step\" = 1 ] || exit 0\n";
 
 /// `main`'s [`REPLAY_COMMITS`] and `base`'s one commit at `base_path`.
 fn replay_lines(
@@ -333,3 +373,6 @@ fn replay_lines(
     repo.git(&["reset", "--hard", "main"])?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

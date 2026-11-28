@@ -152,7 +152,7 @@ Item {
             navAddRemoteTimer.start()
         } else if (act === "doors-held") {
             // Every door onto the history (left pane and graph) while a replaying write runs; nothing freezes or dims
-            // (`SidebarPane.doorsHeld`). The rebase is real, onto `heldBranch`, and its rise is latched below.
+            // (`SidebarPane.doorsHeld`). The rebase is real, onto `heldBranch`, held by the preset (`navHeldTimer`).
             repoTab.rebase(arg, "")
             navHeldTimer.start()
         } else if (act === "nav-pin-edge") {
@@ -503,16 +503,9 @@ Item {
     /// _PGG_AUTO_ACT=doors-held: the branch rebased onto and right-clicked, the argument. Not the current one —
     /// `switch` is only offered elsewhere, and that row is the point of the hold.
     readonly property string heldBranch: Harness.autoActArg
-    /// The replay's rising edge, latched (`RepoPage.autoReplayHeld`): on a demo repository the write starts and ends
-    /// inside one sampler beat.
-    Connections {
-        target: acts.repoTab
-        function onReplayingChanged() {
-            if (Harness.autoAct === "doors-held" && acts.repoTab.replaying)
-                page.autoReplayHeld = true
-        }
-    }
-    // The doors, tried once the replay is under way (`base --preset plan`). Each is read back, since a refused door
+    // The doors, tried once the replay is under way (`base --preset replay`, whose hook holds the replay after its
+    // first step until the app is on its way out — `demo::deep::replay` — so the replay stands for the presses and the
+    // picture alike, as it does for a hand during a long one). Each is read back, since a refused door
     // frames like an untouched pane; the picture is for everything not held staying at full weight — rows, bands, the
     // rail, `>_` (the plan's whole-pane freeze is `rebase-plan`'s picture). The menu is overlay.png's, its overlap
     // with the rows scene.png's. After that the sampler waits for the blocked row's tooltip, the last thing to arrive
@@ -524,7 +517,7 @@ Item {
         onTriggered: {
             const op = navHeldTimer
             if (op.at("start")) {
-                if (!Awaited.all("doors_held_replay", { "replay": page.autoReplayHeld }))
+                if (!Awaited.all("doors_held_replay", { "replay": repoTab.replaying }))
                     return
                 // What each door did, read at the press.
                 op.input("tried", () => {
