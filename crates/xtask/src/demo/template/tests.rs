@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use super::{BUILT_BY, Entry, holds, leaf, walk};
+use super::{BUILT_BY, Entry, holds, keyed_beyond_sources, leaf, walk};
 
 /// git's answer in `dir`; a test that cannot ask has failed.
 fn git(dir: &Path, arguments: &[&str]) -> String {
@@ -280,9 +280,13 @@ fn modules_named(text: &str) -> Vec<String> {
 /// out templates built without it.
 #[test]
 fn the_fingerprint_reads_every_source_a_preset_is_built_by() {
-    /// Named by the demo module, and shaping nothing a template holds:
-    /// `verify` claims and sweeps the runs' directories, `temp` says where
-    /// they stand, `command` declares the `demo-repo` verb.
+    /// Named by the demo module, and shaping nothing a template holds but
+    /// what the fingerprint takes in apart: `verify` claims and sweeps the
+    /// runs' directories and writes the held hooks, whose text the
+    /// fingerprint hashes
+    /// ([`the_verify_items_the_demo_reaches_place_its_runs_or_are_in_the_key`]
+    /// holds the demo to those items), `temp` says where they stand,
+    /// `command` declares the `demo-repo` verb.
     const PLACES_OR_DECLARES: [&str; 3] = ["verify", "temp", "command"];
     /// The PNG writer (`png::rgba`) and what it is built from.
     const PNG_WRITER: [&str; 3] = ["png/checksum.rs", "png/mod.rs", "png/write.rs"];
@@ -328,6 +332,68 @@ fn the_fingerprint_reads_every_source_a_preset_is_built_by() {
             "{name} is listed with bytes it does not hold"
         );
     }
+}
+
+/// The items of `verify` the demo module reaches, each spelled out in
+/// full: where a template's runs stand, or what the fingerprint takes in
+/// by name ([`keyed_beyond_sources`]) — the held hooks among them, as the
+/// presets install them.
+#[test]
+fn the_verify_items_the_demo_reaches_place_its_runs_or_are_in_the_key() {
+    /// Where the runs and the templates stand, which nothing in a
+    /// template holds.
+    const PLACES: [&str; 3] = ["claim_dir", "keep", "sweep_yesterdays_runs"];
+    let key = keyed_beyond_sources();
+    // The by-hand seconds a preset hands the hook are in its own source.
+    for (hook, script) in [
+        ("the held hook", crate::verify::held_until_let_go(0)),
+        (
+            "replay's guarded hook",
+            super::super::deep::first_step_hook(),
+        ),
+    ] {
+        assert!(
+            key.iter().any(|(_, keyed)| *keyed == script),
+            "{hook} is not in the template's key"
+        );
+    }
+    let keyed: Vec<&str> = key
+        .iter()
+        .filter_map(|(name, _)| name.strip_prefix("verify::"))
+        .collect();
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut strays = Vec::new();
+    walk(&src.join("demo"), &mut |path, kind| {
+        let name = path.to_string_lossy().replace('\\', "/");
+        if kind != Entry::File || !name.ends_with(".rs") || name.ends_with("/tests.rs") {
+            return Ok(());
+        }
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))?;
+        for line in text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+        {
+            for (at, _) in line.match_indices("crate::verify") {
+                let item: String = line[at + "crate::verify".len()..]
+                    .strip_prefix("::")
+                    .unwrap_or_default()
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                if !PLACES.contains(&item.as_str()) && !keyed.contains(&item.as_str()) {
+                    strays.push(format!("{name}: {line}"));
+                }
+            }
+        }
+        Ok(())
+    })
+    .expect("the sources read");
+    assert!(
+        strays.is_empty(),
+        "the demo module reaches into verify past what a template is keyed on — spell the item out \
+         and key the templates on it (keyed_beyond_sources), or say why it shapes nothing: \
+         {strays:?}"
+    );
 }
 
 #[test]

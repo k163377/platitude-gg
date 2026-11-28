@@ -127,19 +127,15 @@ fn leaf(preset: &str, name: &str) -> String {
     }
 }
 
-/// What a template is keyed on: the sources that type its git commands,
-/// the git that ran them, and the UTC day.
+/// What a template is keyed on: the sources that type its git commands
+/// ([`BUILT_BY`]) and what shapes it from outside them
+/// ([`keyed_beyond_sources`]).
 ///
 /// Not the executable's bytes: the linker stamps every link (PE time, PDB
 /// GUID), so every relink and every seat would get its own set of
 /// templates, each built mid-gate; the sources are the same on every
 /// seat. The bytes, comments included: a comment-only change rebuilds
 /// every preset — accepted, since it is rare.
-///
-/// The git version because the repository is that git's output
-/// (`--old-git` runs still build with the real one). The day because a
-/// preset dates its commits from its build (`DemoRepo::init`); one day is
-/// also the age the sweep allows a run's litter.
 fn fingerprint() -> &'static str {
     static FINGERPRINT: OnceLock<String> = OnceLock::new();
     FINGERPRINT.get_or_init(|| {
@@ -148,10 +144,39 @@ fn fingerprint() -> &'static str {
             name.hash(&mut hasher);
             bytes.hash(&mut hasher);
         }
-        git_version().hash(&mut hasher);
-        day().hash(&mut hasher);
+        for (name, value) in keyed_beyond_sources() {
+            name.hash(&mut hasher);
+            value.hash(&mut hasher);
+        }
         format!("{:016x}", hasher.finish())
     })
+}
+
+/// What shapes a template from outside [`BUILT_BY`], each named by where it
+/// is read. A test holds the `verify` items the demo module reaches to the
+/// ones named here
+/// (`the_verify_items_the_demo_reaches_place_its_runs_or_are_in_the_key`).
+///
+/// The held hooks some presets install, whole as written: `verify` builds
+/// them outside this module, from the run's own file, station and ceiling,
+/// so their text is what moves when any of those does. The git version
+/// because the repository is that git's output (`--old-git` runs still
+/// build with the real one). The day because a preset dates its commits
+/// from its build (`DemoRepo::init`); one day is also the age the sweep
+/// allows a run's litter.
+fn keyed_beyond_sources() -> [(&'static str, String); 4] {
+    [
+        (
+            "verify::held_until_let_go",
+            crate::verify::held_until_let_go(0),
+        ),
+        (
+            "verify::held_until_let_go_when",
+            super::deep::first_step_hook(),
+        ),
+        ("git --version", git_version()),
+        ("the UTC day", day().to_string()),
+    ]
 }
 
 /// Every source a preset is built by: this module's own (tests aside) and
