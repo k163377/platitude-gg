@@ -41,6 +41,7 @@ mod structure;
 mod subprocess;
 mod sweep;
 mod temp;
+mod toolchain;
 mod tree;
 mod usage;
 mod verify;

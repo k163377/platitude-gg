@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::subprocess::git_query;
+use crate::toolchain::channel;
 
 /// The package the shipped binary is built from.
 const ROOT: &str = "platitude-app";
@@ -97,21 +98,6 @@ pub(super) fn moved(old: &Versions, new: &Versions) -> Vec<Move> {
         new,
     }));
     moves
-}
-
-/// `channel = "…"` of `rust-toolchain.toml`.
-fn channel(pin: &str) -> Option<String> {
-    pin.lines()
-        .filter_map(|line| line.trim().strip_prefix("channel"))
-        .filter_map(|rest| rest.trim_start().strip_prefix('='))
-        .map(|value| {
-            value
-                .trim()
-                .trim_matches('"')
-                .trim_matches('\'')
-                .to_string()
-        })
-        .find(|value| !value.is_empty())
 }
 
 #[derive(Default)]
