@@ -48,6 +48,9 @@ QtObject {
     /// (`settle`): the window hears a press before the target answers it, a card after.
     property bool heard: false
     property bool taken: false
+    /// Keeps a wait for a name running past its window while set, for a picture of the wait — the mark a picture has
+    /// to be taken inside a double-click's window for. False unless written from outside.
+    property bool holdWait: false
 
     /// The wait ran out with no second half to the double-click: this target is being named.
     signal renameAsked(string key, var names)
@@ -169,7 +172,11 @@ QtObject {
     }
     property Timer renameTimer: Timer {
         interval: Application.styleHints.mouseDoubleClickInterval
-        onTriggered: gesture.renameAsked(gesture.armedKey, gesture.armedNames)
+        repeat: gesture.holdWait
+        onTriggered: {
+            if (!gesture.holdWait)
+                gesture.renameAsked(gesture.armedKey, gesture.armedNames)
+        }
     }
     // Once the input is through (`take` / `hear`).
     readonly property TurnLater settleLater: TurnLater {

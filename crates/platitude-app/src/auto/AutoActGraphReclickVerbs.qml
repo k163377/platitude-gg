@@ -252,6 +252,10 @@ Item {
                 reclickGraphTimer.input("second_click", () => {
                     // waits(measured): the origin of the `wait=` below, which the report prints and nothing here reads
                     reclickGraphTimer.witness("secondAt", Date.now())
+                    // The mark is the picture's: the wait it stands for is held past its window, which a completion
+                    // and a grab on a loaded machine outlast (`ReclickGesture.holdWait`).
+                    if (reclickGraphTimer.marks)
+                        graphPane.view.reclick.holdWait = true
                     item.leftClick(Qt.NoModifier)
                     // Read where it is set: the wait is short and the box is what it turns into.
                     reclickGraphTimer.witness("armed", item.renameArmed)
@@ -260,7 +264,7 @@ Item {
                         graphPane.view.positionViewAtIndex(reclickGraphTimer.row + 200, ListView.Beginning)
                 })
                 // Ends inside the wait, in the turn the second click went in where the page owes nothing: `mark=` is
-                // the chip's (`RefChip.waiting`), which a picture a beat late frames as the box instead.
+                // the chip's (`RefChip.waiting`), which the held wait keeps up through the picture.
                 if (reclickGraphTimer.marks) {
                     reclickGraphTimer.complete({ "name": "reclick_graph_mark", "when": () => ({}), "report": () => {
                         const row = graphPane.view.itemAtIndex(reclickGraphTimer.row)
