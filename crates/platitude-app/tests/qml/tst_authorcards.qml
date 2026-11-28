@@ -150,13 +150,24 @@ Item {
 
         /// The card closing by itself (Escape, a press outside) is a dismissal: the count under the same still hand
         /// asks again, and is refused until the hand has walked away and come back.
+        ///
+        /// Read as a person meets it: the card unfolds over the count, under the hand, and the hand is in it once a
+        /// frame has handed it the hover — the move itself does not (QuickTest's `mouseMove` turns no event loop).
+        /// The count asks again as Qt hands it the hover back with the card gone, a frame on; the ask is kept for the
+        /// latch (`pending`) and the surface hearing the hand again lifts nothing (`HoverSeat.handWatch`). Read after
+        /// both: a card opened by that ask stands by then, as an expanding seat opens in the ask's own call.
         function test_a_dismissed_card_is_not_put_back_under_the_same_still_hand() {
             restOnCount()
+            tryVerify(() => cards.parentsPointerInside, undefined, "the card unfolded under the hand has it")
             cards.parentCard.close()
             tryVerify(() => !cards.parentCard.visible, undefined, "dismissed")
-            // waits(paced): a card that must **not** come back; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => row.parentsPointed && hand.known && cards.parentKeep.pending !== null, undefined,
+                      "the count asked again under the same hand: " + JSON.stringify({
+                          "pointed": row.parentsPointed, "known": hand.known,
+                          "pending": cards.parentKeep.pending !== null, "latched": cards.parentKeep.latchedKey,
+                          "opened": cards.parentCardOpen }))
             verify(!cards.parentCardOpen, "not put back under the same still hand")
+            verify(cards.parentKeep.latchedKey !== "", "the dismissal still holds the count back")
             // Off the count and back: a hover of its own.
             mouseMove(root, root.width - 1, root.height - 1)
             tryVerify(() => !row.parentsPointed)
