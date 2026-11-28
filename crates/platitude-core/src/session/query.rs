@@ -377,6 +377,16 @@ impl RepoSession {
                 Ok(pair) => pair,
                 Err(e) => {
                     tracing::warn!(error = %e, "syntax colours failed; the diff stays plain");
+                    // Said as the settled colours all the same, plain: whoever
+                    // waits for the colours waits on `settled`, and no other
+                    // answer is coming for this read.
+                    if s.diff_is_current(epoch) {
+                        s.sink.event(SessionEvent::DiffColoured {
+                            target,
+                            colors: crate::highlight::DiffColors::default(),
+                            settled: true,
+                        });
+                    }
                     return;
                 }
             };

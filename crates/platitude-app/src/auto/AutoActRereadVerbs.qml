@@ -300,7 +300,11 @@ Item {
                 })
             }
             if (op.at("opened")) {
-                if (!Awaited.all("diff_reread_rows", { "rows": acts.diffPane.firstChangedLine(0) >= 0 }))
+                // `same=` compares a row's markup, which its colours write into (`markup::styled` — a `.txt` too,
+                // in the plain colour), and the colours land after the rows: the first side is read on the settled
+                // read (`DiffPane.diffSettled`), as the completion reads the second on the settled page.
+                if (!Awaited.all("diff_reread_rows", { "rows": acts.diffPane.firstChangedLine(0) >= 0,
+                                                       "settled": acts.diffPane.diffSettled() }))
                     return
                 // The reworded line 185 (hunk 11, nine rows a hunk), with the hunk above line 150's a screen above it:
                 // a line written in there moves the hand's row down the view. Sent each beat until that row is built.

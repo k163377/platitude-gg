@@ -451,17 +451,21 @@ Rectangle {
         return -1
     }
 
-    /// Automation: whether the read is over and came back with something to look at — rows, or a picture, a binary
-    /// or an embedded repository, which have none. Line-level verbs wait on `firstChangedLine` instead (true only
-    /// once the list has built the rows).
+    /// Automation: whether the read is over and came back with something to look at — rows with their settled
+    /// colours, which come after the rows (`DiffModel.coloured`; every read with rows gets them, plain where nothing
+    /// is known of the language), or a picture, a binary or an embedded repository, which have none. Line-level verbs
+    /// wait on `firstChangedLine` instead (true only once the list has built the rows).
     function diffSettled() {
         const m = diffPane.diffModel
+        if (m.loading)
+            return false
+        if (diffList.count > 0)
+            return m.coloured
         // `embedded` never becomes rows: git will not open a nested repository, so the pane shows a line about it
         // (`DiffFileNotices`); nor does a read of headers alone, nor a conflict with one side left (git prints no
         // patch, and the pane says what each side did), nor a read git could not make (the pane says so). Each one left
         // out here is a verb opening such a diff that waits to its watchdog.
-        return !m.loading && (diffList.count > 0 || m.isBinary || m.previewKind !== "" || m.embedded
-                              || fileNotices.headersOnly || m.unmerged || m.unread)
+        return m.isBinary || m.previewKind !== "" || m.embedded || fileNotices.headersOnly || m.unmerged || m.unread
     }
     /// Automation: a settled read is not yet a picture on screen — the decode is asynchronous
     /// (`DiffFileNotices.picturesSettled`).
