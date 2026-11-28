@@ -173,6 +173,22 @@ Item {
         height: 32
         text: "go"
     }
+    /// A target with nothing to say at rest whose ask stands on its own lead (`OpExitRow.rowTip`, the ask bar's pill).
+    Item {
+        id: leadRow
+        x: 800
+        y: 220
+        width: 100
+        height: 32
+        HoverHandler {
+            id: leadRowHand
+        }
+        readonly property TipAsk leadTip: TipAsk {
+            id: leadTip
+            target: leadRow
+            asked: leadRowHand.hovered && leadTip.lead !== ""
+        }
+    }
     // A target whose words move while the rest counts, and one that takes its ask back.
     Item {
         id: mover
@@ -213,6 +229,7 @@ Item {
             mover.y = 20
             mover.askMover.lead = ""
             leadButton.tipLead = ""
+            leadTip.lead = ""
             Hand.heldBar = null
             tryVerify(() => !root.box.visible && seat.current === null, undefined, "each walk starts with nothing out")
             rowA.x = 0
@@ -461,6 +478,23 @@ Item {
             leadButton.tipLead = "Cancelled"
             verify(root.box.visible, "out with the lead at once, no rest waited")
             compare(root.box.text, "Cancelled")
+        }
+
+        /// …and on a target whose ask the lead itself opens: the lead's handler runs ahead of that ask, which hears the
+        /// lead a moment later — the box comes out then, still with no rest.
+        function test_i4_a_lead_opens_the_box_its_own_ask_stands_on() {
+            mouseMove(leadRow, 10, 10)
+            tryVerify(() => leadRowHand.hovered)
+            verify(!root.box.visible, "nothing to say at rest")
+            // A rest longer than the wait below: a box that comes out did not wait one.
+            seat.machine.restMs = 60 * 1000
+            try {
+                leadTip.lead = "Cancelled"
+                tryVerify(() => root.box.visible, undefined, "out with the lead, no rest waited")
+                compare(root.box.text, "Cancelled")
+            } finally {
+                seat.machine.restMs = Metrics.tipDelayMs
+            }
         }
 
         // A dismissed box — closed from outside the seat, as Escape with the keyboard in it would — is not put back

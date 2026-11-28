@@ -120,8 +120,22 @@ QtObject {
             ask.seat.answer(ask)
     }
 
-    // A lead says what just happened: the box comes out with it now, as with a click's answer.
-    onLeadChanged: if (ask.lead !== "") ask.answer()
+    /// A lead the ask had not heard yet when it came ([`onLeadChanged`]), answered a turn later.
+    signal leadDue()
+    // A lead says what just happened: the box comes out with it now, as with a click's answer. On a target whose ask
+    // stands on this lead alone (a menu row, an exit row, the ask bar's pill: nothing else to say) a turn later, once
+    // `asked` has heard it: this handler runs ahead of the bindings on `lead`, and an answer to a stale `asked` is
+    // dropped (`live`). The turn is this ask's own signal, as `TurnLater` says a queued call must be — not a part of
+    // its own, which every ask would carry for the few that need it.
+    onLeadChanged: {
+        if (ask.lead === "")
+            return
+        if (ask.asked)
+            ask.answer()
+        else
+            Qt.callLater(ask.leadDue)
+    }
+    onLeadDue: if (ask.lead !== "") ask.answer()
     onLiveChanged: {
         if (ask.live) {
             if (ask.seat === null)
