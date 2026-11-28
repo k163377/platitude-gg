@@ -742,6 +742,9 @@ Item {
         /// the key is not a gesture (`AskBar.answerFromForm`) — so such a run (`publish-enter taken`) waits out its
         /// watchdog by rule.
         property bool byKey: false
+        /// Where the question was taken down from while the answer was still to go in: the script's stack at the
+        /// drop (`RepoPage.stopRowAsk` is the one way down, and its caller is in the stack). Empty until then.
+        property string dropped: ""
         function answering() {
             return "publish answering far=" + publishFlow.publishState
                    + " unsure=" + publishFlow.publishUnsure
@@ -757,22 +760,27 @@ Item {
                    + " hold=" + graphPane.askHold
         }
         /// The gesture a person is given: a hold is not answered by a click. Each way in arms its own watch
-        /// (`holdToEnd` / `pressWrite`); the hold's is at its end, ticks after this. Answers whether it went in.
+        /// (`holdToEnd` / `pressWrite`); the hold's is at its end, ticks after this. Answers whether it went in: the
+        /// answer asks for the push in the press's own call (`RepoTab.publishBranch`), so a watch still `armed` when
+        /// the press returns is a press nothing heard — pressed again a beat later, nothing having been asked.
         function answer() {
             if (publishFlow.publishRefused)
                 return driver.holdToEnd(graphPane)
             return driver.pressWrite("answer-ask", () => {
                 if (publishAnswerTimer.byKey)
-                    return publishFlow.enterBranch()
-                page.answerRowAsk()
-                return true
+                    publishFlow.enterBranch()
+                else
+                    page.answerRowAsk()
+                return repoTab.writeWatchStage() !== "armed"
             })
         }
         onTriggered: {
             const op = publishAnswerTimer
             if (op.at("start")) {
+                // The question up with its run, read as such: `askAnswerable` outlives a question taken down.
                 if (!Awaited.all("publish_answer_ready", {
-                    "ready": !(!publishFlow.publishChecked || !graphPane.askAnswerable) }))
+                    "ready": !(!publishFlow.publishChecked || !graphPane.askAnswerable),
+                    "asking": publishFlow.publishAsking && graphPane.asking && page.rowAskRun !== null }))
                     return
                 // `far` is what the far side holds — not the other line's `state`, which is this end's push state.
                 // Read in the turn of the press, which takes the question down, and kept (`answering`): the line the
@@ -784,10 +792,26 @@ Item {
                 // a write still being waited out is a breach (`repo_tab::write_watch`).
                 driver.letWriteGo()
             }
+            // Pressed again only over a question still up: one gone down with nothing asked has nothing left to
+            // answer, and the run ends on saying who took it down.
+            if (op.at("read") && page.rowAskRun === null) {
+                op.complete({ "name": "publish_answer_dropped", "when": () => ({}),
+                              "report": () => "publish_dropped " + op.standing("now")
+                                              + " by=" + op.dropped.replace(/\n/g, " < ") })
+                return
+            }
             if (!op.input("answered", () => op.answer(), () => op.standing("after")))
                 return
             op.stop()
             writeBarrier.start()
+        }
+    }
+    Connections {
+        target: page
+        enabled: publishAnswerTimer.running
+        function onRowAskRunChanged() {
+            if (page.rowAskRun === null && publishAnswerTimer.at("read"))
+                publishAnswerTimer.dropped = new Error().stack
         }
     }
 }
