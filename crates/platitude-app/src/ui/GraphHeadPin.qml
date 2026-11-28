@@ -299,7 +299,10 @@ Rectangle {
         unstacked: pin.listOnThisChip
     }
     // This commit's lanes and face, drawn by a row's own cell, cut at the node's edge where the going-out takes over.
-    // Cut there only: sideways the cell reaches, and sinks, as far as a row's (`spaceSm` past the column).
+    // Cut there only: sideways the cell reaches, and sinks, as far as a row's (`spaceSm` past the column). Cut there
+    // exactly: the cell draws on below the cut, and a clip reaching past it (`SideClip`) lays the cell's lanes over the
+    // going-out's, which a dimmed row shows as a lit pixel. The two clips meet whole only on a whole device pixel (Qt
+    // rounds each scissor on its own — `SideClip`).
     Item {
         x: pin.labelWidth
         y: pin.rowAbove ? pin.rowY : pin.nodeOutY

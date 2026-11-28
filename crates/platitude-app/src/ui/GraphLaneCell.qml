@@ -84,11 +84,11 @@ Item {
     // two — each is an image plus a texture on every row, and the order never changes (lanes, the row's mark, faces).
     // The badge's punch-out (`destination-out`) is one stroke on the faces' side that takes lanes and face alike.
     // Not `Shape` (rejected): it has no punch, and a disc in the ground colour standing in for one breaks on the chosen
-    // row's highlight. Redrawing the lanes as shapes means redesigning the marks without the punch first.
-    Item {
+    // row's highlight. Redrawing the lanes as shapes means redesigning the marks without the punch first. Cut sideways
+    // only (`SideClip`): the lanes run from row to row, and a clipper cut at the row's edges drops a seam's pixel.
+    SideClip {
         width: parent.width + Theme.spaceSm
         height: parent.height
-        clip: true
         InkCanvas {
             id: ink
             x: -laneCell.xOffset

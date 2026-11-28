@@ -338,6 +338,7 @@ fn main() {
     qrc::embed!("ui/SettingsSection.qml");
     qrc::embed!("ui/ShoulderBadge.qml");
     qrc::embed!("ui/SidebarFilterRow.qml");
+    qrc::embed!("ui/SideClip.qml");
     qrc::embed!("ui/SidebarPane.qml");
     qrc::embed!("ui/SidebarRowGestures.qml");
     qrc::embed!("ui/SignatureMark.qml");

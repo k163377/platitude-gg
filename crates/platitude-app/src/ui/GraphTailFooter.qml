@@ -61,12 +61,12 @@ Item {
         visible: tailMouse.containsMouse && tail.canLoadMore
     }
 
-    // Reaching, and sinking at the column's edge, as far as a row's lanes (`GraphLaneCell`).
-    Item {
+    // Reaching, and sinking at the column's edge, as far as a row's lanes (`GraphLaneCell`) — and, as theirs, cut
+    // sideways only (`SideClip`): the lanes come down from the last row across the seam.
+    SideClip {
         x: tail.labelWidth
         width: tail.graphColWidth + Theme.spaceSm
         height: parent.height
-        clip: true
         InkCanvas {
             id: tailCanvas
             x: -tail.graphXOffset

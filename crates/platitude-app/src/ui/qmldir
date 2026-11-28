@@ -218,6 +218,7 @@ SettingsRepoPane 1.0 SettingsRepoPane.qml
 SettingsSection 1.0 SettingsSection.qml
 ShoulderBadge 1.0 ShoulderBadge.qml
 SidebarFilterRow 1.0 SidebarFilterRow.qml
+SideClip 1.0 SideClip.qml
 SidebarPane 1.0 SidebarPane.qml
 SidebarRowGestures 1.0 SidebarRowGestures.qml
 SignatureMark 1.0 SignatureMark.qml

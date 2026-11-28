@@ -131,6 +131,27 @@ Item {
             }
         }
 
+        /// No clipper over the ink cuts at the row's top or bottom: every one reaches past both (`SideClip` says what a
+        /// clipper cut at the row's edges drops). Held to half a device pixel, a margin well clear of the rounding's
+        /// float noise.
+        function test_the_ink_is_cut_sideways_only() {
+            const t = boxWithSpy({})
+            const ink = root.inkOf(t.box.cell)
+            const half = 0.5 / Screen.devicePixelRatio
+            const row = t.box.cell.mapToItem(null, 0, 0, t.box.cell.width, t.box.cell.height)
+            let clippers = 0
+            for (let up = ink.parent; up !== null && up !== t.box; up = up.parent) {
+                if (!up.clip)
+                    continue
+                clippers++
+                const cut = up.mapToItem(null, 0, 0, up.width, up.height)
+                verify(cut.y <= row.y - half, "a clipper's top at " + cut.y + ", the row's at " + row.y)
+                verify(cut.y + cut.height >= row.y + row.height + half,
+                       "a clipper's foot at " + (cut.y + cut.height) + ", the row's at " + (row.y + row.height))
+            }
+            verify(clippers > 0, "a clipper stands over the ink")
+        }
+
         /// A hand sends the lanes a pixel at a time: the canvas widens once, then only slides. The picture it lands on
         /// is the one a row built at that offset draws — the edge has not travelled with the lanes.
         function test_the_edge_stays_with_the_column_while_the_lanes_slide() {
