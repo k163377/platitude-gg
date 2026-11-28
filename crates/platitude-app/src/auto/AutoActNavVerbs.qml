@@ -505,7 +505,10 @@ Item {
     readonly property string heldBranch: Harness.autoActArg
     // The doors, tried once the replay is under way (`base --preset replay`, whose hook holds the replay after its
     // first step until the app is on its way out — `demo::deep::replay` — so the replay stands for the presses and the
-    // picture alike, as it does for a hand during a long one). Each is read back, since a refused door
+    // picture alike, as it does for a hand during a long one). The replay stands once it is told (`replaying`) and its
+    // first step is read (`worktree.opText`, which stands the exit card under the commit button — `OpExitCard`): under
+    // load the step lands after the telling, and a run that tries the doors between the two has the card come up
+    // between its completion and its pictures. Each door is read back, since a refused door
     // frames like an untouched pane; the picture is for everything not held staying at full weight — rows, bands, the
     // rail, `>_` (the plan's whole-pane freeze is `rebase-plan`'s picture). The menu is overlay.png's, its overlap
     // with the rows scene.png's. After that the sampler waits for the blocked row's tooltip, the last thing to arrive
@@ -517,7 +520,8 @@ Item {
         onTriggered: {
             const op = navHeldTimer
             if (op.at("start")) {
-                if (!Awaited.all("doors_held_replay", { "replay": repoTab.replaying }))
+                if (!Awaited.all("doors_held_replay", { "replay": repoTab.replaying,
+                                                        "step": worktree.opText !== "" }))
                     return
                 // What each door did, read at the press.
                 op.input("tried", () => {
