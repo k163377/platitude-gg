@@ -452,6 +452,7 @@ mod tests {
             reaped: None,
             looked: Vec::new(),
             gave_up: None,
+            left_open: None,
         }
     }
 

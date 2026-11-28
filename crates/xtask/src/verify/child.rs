@@ -8,13 +8,18 @@
 //! would not load ([`qml_refused`]).
 
 use std::ffi::OsString;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
 
 use super::git_shim::{OTHER_GIT, SHIM_NO_LFS, SHIM_REAL, SHIM_SLOW, SHIM_VERSION};
 use super::options::{Options, Screen};
 use super::shim::{identity_answer, identity_seed, real_git};
+use crate::app_out::{Said, SaidSoFar};
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 /// Grace after the app-side watchdog before the parent reaps a wedged GUI.
@@ -91,6 +96,12 @@ pub(super) struct Ran {
     /// Why the parent gave up on a run already decided (QML that would
     /// not load); `None` otherwise.
     pub(super) gave_up: Option<String>,
+    /// The app's streams a process still held open past the app's end,
+    /// worded as the wait for their ends ran out ([`said_by`]); `None` for
+    /// a run whose streams both closed. [`Self::out_lines`] and
+    /// [`Self::err_lines`] are what was read by then, and the run is
+    /// judged on them.
+    pub(super) left_open: Option<String>,
 }
 
 /// Qt's warning when its engine could not load, or (parsed) could not
@@ -113,7 +124,7 @@ pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
     let mut cmd = compose(start)?;
     let _held = hold_the_store(start.config_dir, &start.opts.verb)?;
     super::wedge::clear_any_account(start.shot_dir);
-    clear_any_let_go(start.shot_dir);
+    clear_any_let_go(start.shot_dir)?;
 
     let mut wait = Wait::new(
         format!("the app running {}", start.opts.verb),
@@ -131,15 +142,10 @@ pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
     // until the ceiling, and `gate::sides::verbs` would run such a tree's
     // verbs one at a time, each paying the full watchdog. Qt says so the
     // moment it happens, so the wait ends on that line.
-    let unloadable = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    fn watch<R: std::io::Read + Send + 'static>(
-        pipe: Option<R>,
-        mark: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> Option<std::thread::JoinHandle<crate::app_out::Said>> {
-        pipe.map(|r| crate::app_out::collect_marking(r, std::sync::Arc::clone(mark), qml_refused))
-    }
-    let stdout = watch(child.stdout.take(), &unloadable);
-    let stderr = watch(child.stderr.take(), &unloadable);
+    let unloadable = Arc::new(AtomicBool::new(false));
+    let mut streams = Streams::new();
+    streams.watch(Stream::Out, child.stdout.take(), &unloadable);
+    streams.watch(Stream::Err, child.stderr.take(), &unloadable);
 
     let mut timed_out = false;
     let mut gave_up = None;
@@ -158,7 +164,7 @@ pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
         });
         // No look is taken: a wedge's diagnostics are for an unknown
         // reason, and this one's is in the lines the app already wrote.
-        if unloadable.load(std::sync::atomic::Ordering::SeqCst) {
+        if unloadable.load(Ordering::SeqCst) {
             gave_up = Some(QML_REFUSED_ACCOUNT.to_string());
             let (under, ended) = crate::reap::reap(&mut child);
             reaped = Some(under.line());
@@ -186,19 +192,16 @@ pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
         break ended;
     };
 
-    let join =
-        |h: Option<std::thread::JoinHandle<crate::app_out::Said>>| h.and_then(|h| h.join().ok());
-    let (out, err) = (join(stdout), join(stderr));
+    // Read at the app's end, before the wait for its streams' ends: that
+    // wait is not the app's time. Either stream counts as the app still
+    // being there.
     let elapsed = wait.elapsed();
-    // Either stream counts as the app still being there.
-    let spoke_at = [
-        out.as_ref().and_then(crate::app_out::Said::last),
-        err.as_ref().and_then(crate::app_out::Said::last),
-    ]
-    .into_iter()
-    .flatten()
-    .max();
-    let (out, err) = (out.unwrap_or_default(), err.unwrap_or_default());
+    let spoke_at = streams.last_spoke();
+    let Heard {
+        out,
+        err,
+        left_open,
+    } = said_by(streams, Budget::whole(STREAMS_END), &start.opts.verb);
     Ok(Ran {
         out_at: out.at,
         err_at: err.at,
@@ -212,6 +215,7 @@ pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
         reaped,
         looked,
         gave_up,
+        left_open,
     })
 }
 
@@ -397,17 +401,156 @@ pub(crate) const WRITES_JOINING: &str = "writes-joining";
 /// the way out, and the verbs that watch it land wait out their watchdog.
 pub(crate) const LET_GO_FILE: &str = "let-go.txt";
 
-/// Clears the mark the last run in `shot_dir` left: a named `--shot-dir`
-/// outlives its run, and the mark would let this run's hook go at once.
-fn clear_any_let_go(shot_dir: &Path) {
-    let mark = shot_dir.join(LET_GO_FILE);
-    if let Err(error) = std::fs::remove_file(&mark)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        println!(
-            "  note: {} could not be cleared ({error}) — a held hook here lets go at once",
-            mark.display()
+/// How long the readers are given to meet the ends of the app's streams
+/// once the app has ended ([`said_by`]). The app's own lines are in the
+/// pipes by then, so a reader meets its end as soon as it has read them:
+/// what this waits on is a reader's turn on a busy machine, not the app.
+/// A stream still open past it is held by another process, whose words are
+/// not the run's — short beside the step's own ceiling, long beside a
+/// reader's turn.
+const STREAMS_END: Duration = Duration::from_secs(10);
+
+/// One of the app's two streams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stream {
+    Out,
+    Err,
+}
+
+impl Stream {
+    fn name(self) -> &'static str {
+        match self {
+            Stream::Out => "stdout",
+            Stream::Err => "stderr",
+        }
+    }
+}
+
+/// The app's two streams, each drained on a thread of its own that hands
+/// its lines over as it reads them (`crate::app_out::hand_over`) and says
+/// on `ended` when its stream has ended — so the wait for those ends can
+/// stop with every line read in hand ([`said_by`]).
+struct Streams {
+    out: SaidSoFar,
+    err: SaidSoFar,
+    /// The streams a reader was started on.
+    reading: Vec<Stream>,
+    ended: (Sender<Stream>, Receiver<Stream>),
+}
+
+impl Streams {
+    fn new() -> Self {
+        Self {
+            out: SaidSoFar::default(),
+            err: SaidSoFar::default(),
+            reading: Vec::new(),
+            ended: std::sync::mpsc::channel(),
+        }
+    }
+
+    /// Starts the reader of `stream`'s pipe; a child spawned without the
+    /// pipe has nothing to read there. Raises `unloadable` at the line
+    /// that says the QML would not load ([`qml_refused`]).
+    fn watch<R: Read + Send + 'static>(
+        &mut self,
+        stream: Stream,
+        pipe: Option<R>,
+        unloadable: &Arc<AtomicBool>,
+    ) {
+        let Some(pipe) = pipe else {
+            return;
+        };
+        let said = match stream {
+            Stream::Out => &self.out,
+            Stream::Err => &self.err,
+        };
+        let ended = self.ended.0.clone();
+        crate::app_out::hand_over(
+            pipe,
+            Arc::clone(unloadable),
+            qml_refused,
+            Arc::clone(said),
+            move || {
+                let _sent = ended.send(stream);
+            },
         );
+        self.reading.push(stream);
+    }
+
+    /// When either stream last carried anything, of what was read so far.
+    fn last_spoke(&self) -> Option<Duration> {
+        [Said::last_in(&self.out), Said::last_in(&self.err)]
+            .into_iter()
+            .flatten()
+            .max()
+    }
+}
+
+/// What the app said on its two streams ([`said_by`]).
+struct Heard {
+    out: Said,
+    err: Said,
+    /// [`Ran::left_open`].
+    left_open: Option<String>,
+}
+
+/// What the app said, once the readers have met the ends of its streams,
+/// waited for under the one `bound` for both. The app has ended by now, so
+/// the ends come at once — unless a process still holds a stream open past
+/// the app's end. That is not waited out: the lines read by then are kept,
+/// and the stream is named ([`Ran::left_open`]), its reader left behind.
+fn said_by(streams: Streams, bound: Budget, verb: &str) -> Heard {
+    let Streams {
+        out,
+        err,
+        mut reading,
+        ended: (tx, rx),
+    } = streams;
+    // The readers hold the senders from here: one gone without a word is
+    // said as an end that never came.
+    drop(tx);
+    let wait = Wait::new(
+        format!("the app's output after {verb} ended"),
+        bound,
+        Duration::ZERO,
+    );
+    let mut left_open = None;
+    while !reading.is_empty() {
+        let open = reading
+            .iter()
+            .map(|stream| stream.name())
+            .collect::<Vec<_>>()
+            .join(" and ");
+        match wait.receive(&format!("the end of its {open}"), &rx) {
+            Ok(ended) => reading.retain(|stream| *stream != ended),
+            Err(expired) => {
+                left_open = Some(format!(
+                    "{expired} — a process still holds the app's {open} open past the app's end; \
+                     the run is read off the lines read by then"
+                ));
+                break;
+            }
+        }
+    }
+    Heard {
+        out: Said::taken(&out),
+        err: Said::taken(&err),
+        left_open,
+    }
+}
+
+/// Clears the mark the last run in `shot_dir` left: a named `--shot-dir`
+/// outlives its run, and the mark would let this run's hook go at once —
+/// a run that fails some other way, so one that cannot clear it does not
+/// start.
+fn clear_any_let_go(shot_dir: &Path) -> Result<(), String> {
+    let mark = shot_dir.join(LET_GO_FILE);
+    match std::fs::remove_file(&mark) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!(
+            "{} could not be cleared ({error}): a held hook would let go at once",
+            mark.display()
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -435,8 +578,78 @@ fn hold_the_store(config_dir: &Path, verb: &str) -> Result<Option<crate::locks::
 
 #[cfg(test)]
 mod tests {
-    use super::{LET_GO_FILE, clear_any_let_go};
+    use std::io::Write;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::{LET_GO_FILE, Stream, Streams, clear_any_let_go, said_by};
+    use crate::wait::Budget;
     use crate::yard::Yard;
+
+    /// A stream another process holds open never ends: the wait for its
+    /// end runs out on its bound, the lines its reader read are kept, and
+    /// the run says which stream stayed open.
+    #[test]
+    fn a_stream_held_open_keeps_what_was_read_and_is_named() {
+        let (reader, mut holder) = std::io::pipe().expect("a pipe");
+        let mut streams = Streams::new();
+        streams.watch(Stream::Err, Some(reader), &Arc::default());
+        holder
+            .write_all(b"first\nscreenshot saved=true\n")
+            .expect("the app's lines");
+        crate::wait::until(
+            "the reader to hand both lines over",
+            || streams.err.lock().map(|said| said.lines.len()).unwrap_or(0),
+            |read| *read == 2,
+        );
+
+        let heard = said_by(streams, Budget::whole(Duration::ZERO), "wip");
+
+        assert_eq!(heard.err.lines, ["first", "screenshot saved=true"]);
+        assert_eq!(heard.err.at.len(), 2);
+        let open = heard
+            .left_open
+            .expect("the stream said to have stayed open");
+        assert!(
+            open.contains("the app's stderr open past the app's end"),
+            "{open}"
+        );
+        assert!(open.contains("after wip ended"), "{open}");
+        drop(holder);
+    }
+
+    /// Streams that close hand over every line, and nothing is said of
+    /// them.
+    #[test]
+    fn streams_that_close_hand_over_everything_and_say_nothing() {
+        let (out, mut out_end) = std::io::pipe().expect("a pipe");
+        let (err, mut err_end) = std::io::pipe().expect("a pipe");
+        let mut streams = Streams::new();
+        streams.watch(Stream::Out, Some(out), &Arc::default());
+        streams.watch(Stream::Err, Some(err), &Arc::default());
+        out_end.write_all(b"one\ntwo").expect("stdout's lines");
+        err_end.write_all(b"three\n").expect("stderr's line");
+        drop((out_end, err_end));
+
+        let heard = said_by(streams, Budget::SUITE, "wip");
+
+        assert_eq!(heard.out.lines, ["one", "two"]);
+        assert_eq!(heard.err.lines, ["three"]);
+        assert!(heard.left_open.is_none(), "{:?}", heard.left_open);
+    }
+
+    /// A mark that cannot be cleared would let this run's held hook go at
+    /// once: the run does not start.
+    #[test]
+    fn a_mark_that_cannot_be_cleared_stops_the_run() {
+        let dir = Yard::new("let-go-stuck");
+        std::fs::create_dir(dir.join(LET_GO_FILE)).expect("a directory where the mark goes");
+
+        let refused = clear_any_let_go(&dir).expect_err("a mark it could not clear");
+
+        assert!(refused.contains("could not be cleared"), "{refused}");
+        assert!(refused.contains(LET_GO_FILE), "{refused}");
+    }
 
     /// A named `--shot-dir` keeps the last run's mark: this run starts
     /// without it, so its hook holds until this run lets it go.
@@ -445,7 +658,7 @@ mod tests {
         let dir = Yard::new("let-go-stale");
         std::fs::write(dir.join(LET_GO_FILE), "").expect("a mark from the run before");
 
-        clear_any_let_go(&dir);
+        clear_any_let_go(&dir).expect("the mark cleared");
 
         assert!(!dir.join(LET_GO_FILE).exists());
     }
@@ -454,7 +667,7 @@ mod tests {
     #[test]
     fn clearing_a_mark_nobody_left_is_quiet() {
         let dir = Yard::new("let-go-none");
-        clear_any_let_go(&dir);
+        clear_any_let_go(&dir).expect("the mark cleared");
         assert!(!dir.join(LET_GO_FILE).exists());
     }
 }

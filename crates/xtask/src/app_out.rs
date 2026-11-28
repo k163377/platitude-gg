@@ -9,6 +9,8 @@
 //! never trips.
 
 use std::io::{BufRead, BufReader, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The app's output, one line at a time, however it spelled them.
 pub(crate) struct Lines<R: Read> {
@@ -58,6 +60,47 @@ impl Said {
     pub(crate) fn last(&self) -> Option<std::time::Duration> {
         self.at.last().copied()
     }
+
+    fn push(&mut self, line: String, at: std::time::Duration) {
+        self.lines.push(line);
+        self.at.push(at);
+    }
+
+    /// What `so_far` holds now, taken out of it: a reader still going adds
+    /// its later lines to what is left behind.
+    pub(crate) fn taken(so_far: &SaidSoFar) -> Said {
+        std::mem::take(&mut *so_far.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// When the stream `so_far` is read off last carried anything.
+    pub(crate) fn last_in(so_far: &SaidSoFar) -> Option<std::time::Duration> {
+        so_far.lock().unwrap_or_else(PoisonError::into_inner).last()
+    }
+}
+
+/// What a stream has said so far, shared with the reader that adds each
+/// line to it as it reads it ([`hand_over`]).
+pub(crate) type SaidSoFar = Arc<Mutex<Said>>;
+
+/// Reads `reader` to its end, handing each line to `keep` with how far into
+/// the read it arrived, and raising `mark` once a line `when` recognises is
+/// kept. The clock of [`Said::at`] starts here, with the reader.
+fn read_marking<R: Read>(
+    reader: R,
+    mark: &AtomicBool,
+    when: fn(&str) -> bool,
+    mut keep: impl FnMut(String, std::time::Duration),
+) {
+    // waits(measured): the stream's own clock, which the time of every line is
+    // read off (`Said::at`) — worded into a verdict only
+    let started = std::time::Instant::now();
+    for line in lines(reader) {
+        let marked = when(&line);
+        keep(line, started.elapsed());
+        if marked {
+            mark.store(true, Ordering::SeqCst);
+        }
+    }
 }
 
 /// Drains a pipe on its own thread, so a chatty child never blocks on a
@@ -65,29 +108,39 @@ impl Said {
 /// moment a line `when` recognises arrives, so the parent's wait can end
 /// on that line: a verdict already decided (`verify::child`: Qt saying the
 /// QML would not load) or the word it waits for (`shipped`: the window
-/// loaded). The clock of [`Said::at`] starts here, with the reader.
+/// loaded).
 pub(crate) fn collect_marking<R: Read + Send + 'static>(
     reader: R,
-    mark: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mark: Arc<AtomicBool>,
     when: fn(&str) -> bool,
 ) -> std::thread::JoinHandle<Said> {
     std::thread::spawn(move || {
-        // waits(measured): the stream's own clock, which the time of every line is
-        // read off (`Said::at`) — worded into a verdict only
-        let started = std::time::Instant::now();
-        let mut said = Said {
-            lines: Vec::new(),
-            at: Vec::new(),
-        };
-        for line in lines(reader) {
-            if when(&line) {
-                mark.store(true, std::sync::atomic::Ordering::SeqCst);
-            }
-            said.lines.push(line);
-            said.at.push(started.elapsed());
-        }
+        let mut said = Said::default();
+        read_marking(reader, &mark, when, |line, at| said.push(line, at));
         said
     })
+}
+
+/// Drains a pipe on its own thread as [`collect_marking`] does, putting
+/// each line into `said` the moment it is read, and calls `at_end` once
+/// the stream has ended. Whoever stops waiting for that end keeps every
+/// line read before it: a stream another process holds open never ends,
+/// and its reader is left behind with nothing unhanded.
+pub(crate) fn hand_over<R: Read + Send + 'static>(
+    reader: R,
+    mark: Arc<AtomicBool>,
+    when: fn(&str) -> bool,
+    said: SaidSoFar,
+    at_end: impl FnOnce() + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        read_marking(reader, &mark, when, |line, at| {
+            said.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(line, at);
+        });
+        at_end();
+    });
 }
 
 #[cfg(test)]

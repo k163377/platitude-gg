@@ -232,18 +232,7 @@ pub(super) fn announce(
             (None, false) => String::new(),
         },
     );
-    // A run the parent stopped waiting on says why itself, and the
-    // ceiling's diagnostics are about a run whose reason is unknown.
-    if let Some(why) = super::wedge::gave_up_early(ran) {
-        println!("  {why}");
-    }
-    // A run ended by a ceiling says nothing for itself: the account is
-    // the whole of what the next occurrence is read from (`super::wedge`).
-    else if super::wedge::at_a_ceiling(ran) {
-        for line in super::wedge::account(shot_dir, ran, &shots) {
-            println!("{line}");
-        }
-    }
+    say_how_it_ended(shot_dir, ran, &shots);
     if let Some(wanted) = outcome.must_say
         && !outcome.said
     {
@@ -305,6 +294,28 @@ pub(super) fn announce(
         Ok(())
     } else {
         Err(format!("verify-ui {} failed", opts.verb))
+    }
+}
+
+/// What the end of the run says beside its verdict line: a stream left
+/// open past the app's end, and why the parent gave up on the run or the
+/// account of the ceiling that ended it.
+fn say_how_it_ended(shot_dir: &std::path::Path, ran: &super::child::Ran, shots: &[PathBuf]) {
+    // Said, not judged: the run is read off what was read.
+    if let Some(open) = &ran.left_open {
+        println!("  note: {open}");
+    }
+    // A run the parent stopped waiting on says why itself, and the
+    // ceiling's diagnostics are about a run whose reason is unknown.
+    if let Some(why) = super::wedge::gave_up_early(ran) {
+        println!("  {why}");
+    }
+    // A run ended by a ceiling says nothing for itself: the account is
+    // the whole of what the next occurrence is read from (`super::wedge`).
+    else if super::wedge::at_a_ceiling(ran) {
+        for line in super::wedge::account(shot_dir, ran, shots) {
+            println!("{line}");
+        }
     }
 }
 
@@ -673,6 +684,7 @@ mod tests {
             reaped: None,
             looked: Vec::new(),
             gave_up: None,
+            left_open: None,
         }
     }
 

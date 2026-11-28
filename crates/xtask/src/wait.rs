@@ -167,6 +167,26 @@ impl Wait {
         Ok(())
     }
 
+    /// Receives on `rx` within what is left of this wait's budget: the
+    /// answer the moment it comes, or the failure that it never came — the
+    /// budget run out, or the other end gone. Receives under one wait share
+    /// its one budget.
+    pub(crate) fn receive<T>(
+        &self,
+        stage: &str,
+        rx: &std::sync::mpsc::Receiver<T>,
+    ) -> Result<T, Expired> {
+        use std::sync::mpsc::RecvTimeoutError::{Disconnected, Timeout};
+
+        loop {
+            match rx.recv_timeout(self.remaining()) {
+                Ok(answer) => return Ok(answer),
+                Err(Timeout) => self.check(stage)?,
+                Err(Disconnected) => return Err(self.gone(stage)),
+            }
+        }
+    }
+
     fn expired(&self, stage: &str, limit: Limit) -> Expired {
         let what = &self.what;
         let head = match limit {
@@ -184,7 +204,6 @@ impl Wait {
         }
     }
 
-    #[cfg(any(windows, test))]
     fn gone(&self, stage: &str) -> Expired {
         Expired {
             said: format!(
@@ -268,9 +287,8 @@ pub(crate) fn stood<T>(
     }
 }
 
-/// Receives on `rx` under `budget`: the answer, or the failure that it
-/// never came — the budget run out, or the other end gone. The cfg
-/// follows the callers: the Windows script readers (`perf::sampler`,
+/// Receives on `rx` under a `budget` of its own ([`Wait::receive`]). The
+/// cfg follows the callers: the Windows script readers (`perf::sampler`,
 /// `perf::attribution`) and the tests.
 #[cfg(any(windows, test))]
 pub(crate) fn receive<T>(
@@ -279,16 +297,7 @@ pub(crate) fn receive<T>(
     rx: &std::sync::mpsc::Receiver<T>,
     budget: Budget,
 ) -> Result<T, Expired> {
-    use std::sync::mpsc::RecvTimeoutError::{Disconnected, Timeout};
-
-    let wait = Wait::new(what, budget, Duration::ZERO);
-    loop {
-        match rx.recv_timeout(wait.remaining()) {
-            Ok(answer) => return Ok(answer),
-            Err(Timeout) => wait.check(stage)?,
-            Err(Disconnected) => return Err(wait.gone(stage)),
-        }
-    }
+    Wait::new(what, budget, Duration::ZERO).receive(stage, rx)
 }
 
 /// What a test heard from `what` on `rx`, under the suite's budget; a
@@ -450,6 +459,29 @@ mod tests {
             gone.to_string()
                 .starts_with("the test: a number never came — the other end went away"),
             "{gone}"
+        );
+    }
+
+    /// One wait's receives draw on its one budget: an answer already sent
+    /// comes whatever is left, and the next receive is named at the
+    /// ceiling the first left spent.
+    #[test]
+    fn receives_under_one_wait_share_its_budget() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(5).expect("a receiver");
+        let wait = aged(
+            Duration::from_secs(70),
+            Budget::whole(Duration::from_secs(60)),
+        );
+        assert_eq!(wait.receive("a number", &rx).expect("sent already"), 5);
+        let spent = wait
+            .receive("a number", &rx)
+            .expect_err("the budget is spent");
+        assert!(
+            spent
+                .to_string()
+                .starts_with("the test: still waiting for a number at the 1m00s ceiling"),
+            "{spent}"
         );
     }
 
