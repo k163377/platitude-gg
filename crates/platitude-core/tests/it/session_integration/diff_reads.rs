@@ -52,8 +52,57 @@ async fn diffs_reach(sink: &CaptureSink, path: &str, count: usize) {
     .await;
 }
 
+/// One command, placed against an event mark ([`ran_around`]).
+#[derive(Debug)]
+struct AroundMark {
+    /// It began at or after the mark.
+    began_after: bool,
+    /// How it ended, if it has.
+    end: Option<CommandEnd>,
+    /// It ended before the mark.
+    ended_before: bool,
+}
+
+/// The commands whose display holds every one of `needles`, each placed
+/// against the event `mark`.
+fn ran_around(sink: &CaptureSink, mark: usize, needles: &[&str]) -> Vec<AroundMark> {
+    let events = sink.events.lock().unwrap();
+    let ends: HashMap<u64, (usize, CommandEnd)> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(at, e)| match e {
+            SessionEvent::CommandFinished { id, end, .. } => Some((*id, (at, *end))),
+            _ => None,
+        })
+        .collect();
+    events
+        .iter()
+        .enumerate()
+        .filter_map(|(at, e)| match e {
+            SessionEvent::CommandStarted { id, display, .. }
+                if needles.iter().all(|needle| display.contains(needle)) =>
+            {
+                let end = ends.get(id);
+                Some(AroundMark {
+                    began_after: at >= mark,
+                    end: end.map(|(_, end)| *end),
+                    ended_before: end.is_some_and(|(ended, _)| *ended < mark),
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// A walk down a file list leaves nothing of the rows it passed running:
-/// the passed read's source is not read once the click is made.
+/// the passed read's source is not read once the click is made. The click
+/// stops the read on its own turn (`query`'s claim cancels the token at the
+/// call), so what is held to is the click's moment: no such git begins
+/// after it, and one running at it is stopped. A git that has already
+/// ended when the read is first polled lets one poll carry the read past
+/// its probe and through its `cat-file` — a poller held up under load —
+/// and a read whose source was read before the click has nothing left to
+/// stop: such a run holds the first half alone.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_click_stops_the_git_of_the_read_it_passes() {
     let mut repo = TestRepo::init();
@@ -76,6 +125,7 @@ async fn a_click_stops_the_git_of_the_read_it_passes() {
         poll_once(&mut first).is_pending(),
         "the first read is waiting inside its own git"
     );
+    let clicked = sink.events.lock().unwrap().len();
     session.load_diff(unstaged("src/b.rs"));
     assert_eq!(
         bounded("the read the reader left", first).await,
@@ -83,14 +133,12 @@ async fn a_click_stops_the_git_of_the_read_it_passes() {
     );
     diffs_reach(&sink, "src/b.rs", 1).await;
 
-    let ran: Vec<(String, Option<CommandEnd>)> = commands(&sink)
-        .into_iter()
-        .filter(|(display, _)| display.contains("cat-file") && display.contains("src/a.rs"))
-        .collect();
+    let ran = ran_around(&sink, clicked, &["cat-file", "src/a.rs"]);
     assert!(
         ran.iter()
-            .all(|(_, end)| *end == Some(CommandEnd::Cancelled)),
-        "the passed read's source was read: {ran:#?}"
+            .all(|git| !git.began_after
+                && (git.ended_before || git.end == Some(CommandEnd::Cancelled))),
+        "the passed read's source was read past the click: {ran:#?}"
     );
     session.close_and_wait().await;
 }

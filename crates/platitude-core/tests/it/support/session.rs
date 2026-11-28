@@ -63,8 +63,9 @@ pub fn pass_of(event: &SessionEvent) -> Option<Pass> {
 
 /// A picture of the graph the event puts on screen, as [`Pass`] reports one:
 /// a pass landing ([`pass_of`]), or the graph laid again off the walk's
-/// record (`LogRelaid` — what another worktree's reading, or this tree's
-/// status, landing or going lays), its rows all it puts on screen.
+/// record (`LogRelaid` — what another worktree's reading landing or going,
+/// or a delete out, lays; this tree's own row comes by the walk its status
+/// asks for), its rows all it puts on screen.
 pub fn picture_pass_of(event: &SessionEvent) -> Option<Pass> {
     match event {
         SessionEvent::LogRelaid {
@@ -221,7 +222,9 @@ impl CaptureSink {
     /// order: the opening snapshots (`Opened` only accepted the path), their
     /// readers out of the single flight (`wait_for_snapshot_reads` — the
     /// snapshot events go out from inside the readers, which may ask for a
-    /// graph refresh after), a tracked graph refresh, the passes it
+    /// graph refresh after), the opening's pass over the other worktrees
+    /// (`wait_for_carried_pass` — a reading that lands moved asks for a walk
+    /// and lays the graph out again), a tracked graph refresh, the passes it
     /// displaced stopped (`wait_for_graph_passes` — an ask only cancels the
     /// previous pass, and a cancel is no proof it stopped), then the
     /// picture with every row on screen ([`Self::settled_picture`]).
@@ -235,6 +238,14 @@ impl CaptureSink {
     /// the spawn). A test that counts walks goes through here.
     pub async fn opened_graph(&self, session: &Arc<RepoSession>, total: u32) -> Pass {
         self.opening_settled(session).await;
+        // The opening's pass over the other worktrees before the graph's: a
+        // reading of it that lands moved asks for a walk, and lays the graph
+        // out again, which the graph's boundary below then closes too.
+        crate::support::wait::bounded(
+            "the opening's pass over the worktrees",
+            session.wait_for_carried_pass(),
+        )
+        .await;
         let outcome = crate::support::wait::bounded(
             "the tracked opening graph refresh",
             session.refresh_log_tracked().outcome(),
@@ -257,10 +268,10 @@ impl CaptureSink {
     }
 
     /// Waits for a picture of the graph with `total` rows on screen and
-    /// returns the newest such ([`picture_pass_of`]). A row of this tree's
-    /// changes or another worktree's comes with its own read: one that
-    /// lands after the walk is laid onto its picture (`LogRelaid`), so the
-    /// walk's own pass may never hold every row.
+    /// returns the newest such ([`picture_pass_of`]). Another worktree's row
+    /// comes with its own read: one that lands after the walk is laid onto
+    /// its picture (`LogRelaid`), so the walk's own pass may never hold every
+    /// row.
     pub async fn settled_picture(&self, total: u32) -> Pass {
         self.wait_for(&format!("a {total}-row picture of the graph"), |evs| {
             evs.iter()

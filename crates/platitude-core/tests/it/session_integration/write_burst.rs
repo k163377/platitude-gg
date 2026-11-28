@@ -455,9 +455,8 @@ fn off_main(repo: &mut TestRepo, name: &str) -> String {
 }
 
 /// The rows of the `nth` graph laid out again (`LogRelaid`) among the events
-/// from `from` on, by id — counted from a mark taken as the write goes out:
-/// the opening lays the graph out again too, where this tree's status lands
-/// after the walk.
+/// from `from` on, by id — counted from a mark taken as the write goes out,
+/// so each press counts the layings from its own moment.
 async fn relaid(sink: &CaptureSink, from: usize, nth: usize) -> Vec<String> {
     sink.wait_for("the graph laid out again", |evs| {
         evs[from..]

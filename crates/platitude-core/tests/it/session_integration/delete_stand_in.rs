@@ -30,8 +30,8 @@ fn release_of(repo: &TestRepo) -> std::path::PathBuf {
 
 /// The rows of the `nth` graph laid out again (`LogRelaid`) among the events
 /// from `from` on, by id — counted from a mark ([`mark`]) taken as the write
-/// goes out: the opening lays the graph out again too, wherever this tree's
-/// status or another worktree's reading lands after the walk.
+/// goes out: the opening lays the graph out again too, wherever another
+/// worktree's reading lands after the walk.
 async fn relaid(sink: &CaptureSink, from: usize, nth: usize) -> Vec<String> {
     sink.wait_for("the graph laid out again", |evs| {
         evs[from..]
