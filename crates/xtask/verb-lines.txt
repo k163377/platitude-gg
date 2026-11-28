@@ -382,6 +382,8 @@ graph-step-named	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameC
 graph-stopped	AppCardFace BandStateCard ChangeIcon NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 graph-tail --preset deep	GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 graph-tail-more --preset deep	GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+greyed-tip graph:reset-hard --preset others-merging	AppCardFace AppMenu AppMenuItem AppMenuSeparator BranchBothDeleteRow BranchDeleteRow BranchPushRow BranchRemoteDeleteRow ChangeIcon GitHubMenu GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefBranchMenu RefRowMenu RefTagMenu RefWorktreeMenu RemoteRowMenu TabItemDelegate WipTallyRow
+greyed-tip ref:tag-here --preset others-merging	AppCardFace AppMenu AppMenuItem AppMenuSeparator BranchBothDeleteRow BranchDeleteRow BranchPushRow BranchRemoteDeleteRow ChangeIcon GitHubMenu GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefBranchMenu RefRowMenu RefTagMenu RefWorktreeMenu RemoteRowMenu TabItemDelegate WipTallyRow
 hash-tip --preset authorship	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 hash-tip-counting --preset authorship	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 hunk-run apart --preset manyhunks	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
@@ -654,6 +656,7 @@ plan-off-branch row:0 --preset one-commit	CappedLines ChangeIcon FileRowDelegate
 plan-reword-ask --preset plan	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate
 plan-reword-out --preset plan	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate
 plan-reword-verb --preset plan	ChangeIcon FileRowDelegate NameCell OpsPicker RebasePlanPane RebasePlanRow RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate
+plan-standing --preset clashing	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 preview art/photo.png --preset pictures	ChangeIcon NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 preview-close art/logo.png --preset pictures	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 preview-staged art/icon.png --preset pictures	ChangeIcon NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
@@ -835,6 +838,7 @@ replace-remote-go origin/feature/topic-a:topic-renamed	CappedLines ChangeIcon Gr
 replace-remote-tip origin/feature/topic-a:topic-renamed	CappedLines ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 replay-running base --preset replay	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 report-tone half-rename	CappedLines ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+report-tone op-standing:merge	CappedLines ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 reset-hard	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 reset-hard-confirm	AppCardFace AppMenu AppMenuItem AppMenuSeparator BranchBothDeleteRow BranchDeleteRow BranchPushRow BranchRemoteDeleteRow ChangeIcon FileRowDelegate GitHubMenu GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefBranchMenu RefRowMenu RefTagMenu RefWorktreeMenu RemoteRowMenu TabItemDelegate WipTallyRow
 reset-menu	AppCardFace AppMenu AppMenuItem AppMenuSeparator BranchBothDeleteRow BranchDeleteRow BranchPushRow BranchRemoteDeleteRow ChangeIcon GitHubMenu GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefBranchMenu RefRowMenu RefTagMenu RefWorktreeMenu RemoteRowMenu TabItemDelegate WipTallyRow

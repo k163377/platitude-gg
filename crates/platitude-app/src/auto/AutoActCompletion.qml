@@ -184,8 +184,8 @@ QtObject {
                 // The menu read once git has answered the delete: the write barrier would end the run on the answer.
                 "delete-branch", "delete-branch-refused", "delete-branch-chip",
                 // The card has to be up before the row it came for can be read; the second waits for the line under
-                // the pointer as well.
-                "pull-menu", "pull-blocked",
+                // the pointer as well, and so does the third, a card in where its row is in one.
+                "pull-menu", "pull-blocked", "greyed-tip",
                 // The file menu up, then its greyed `stash` row's line under the pointer (`AutoActFileRowVerbs`).
                 "stash-blocked-tip",
                 // These end on the editor's own answer and the status it asks for (`RepoPage.commitAnswered`);
@@ -304,6 +304,8 @@ QtObject {
                 "plan-fold-carry", "plan-menu",
                 // Escape on that same face: what it does to the plan is read once the rows are there.
                 "plan-escape", "plan-escape-held",
+                // A merge started outside once the plan stands, and the bar that puts the plan away (`barrierNotice`).
+                "plan-standing",
                 // Each finished by the sampler that latched its edge. `replay-running` photographs the middle of the
                 // write — held at the write barrier it would wait for the thing that takes its picture away.
                 "plan-loading", "replay-running",

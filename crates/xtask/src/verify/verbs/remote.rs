@@ -665,4 +665,17 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "pull_blocked where=row offered=true blocked=true tip=true \
                 says=The branches have diverged, so pick the remote branch and rebase onto it",
     },
+    // Any row a stopped operation greys, its reason under the pointer:
+    // out for core's `standing`, saying to finish the operation first —
+    // under the stopped merge (`--preset others-merging`) by its name, off
+    // whichever menu the door opens. The run is the picture of the row's
+    // own seat, a card's row with its card open.
+    Verb {
+        name: "greyed-tip",
+        when: &[(
+            Arg::WithPreset("others-merging"),
+            "blocked=true why=standing tip=true says=Finish merging first",
+        )],
+        plain: "blocked=true why=standing tip=true says=Finish ",
+    },
 ];

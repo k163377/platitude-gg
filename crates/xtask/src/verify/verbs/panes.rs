@@ -539,7 +539,15 @@ pub(super) const TABLE: &[Verb] = &[
     // `log=false`: the kind is handed in with nothing spawned.
     Verb {
         name: "report-tone",
-        when: &[],
+        // The refused rewrite's line, naming the operation core found
+        // standing (`fact`): the one moment it comes up is a race between the
+        // press and a terminal, so the door is all a run can show.
+        when: &[(
+            Arg::Is("op-standing:merge"),
+            "write_notice open=true clears=true why=true tone=danger log=false wrong=false \
+             said=The history was not rewritten place= \
+             says=You are still merging. Finish it or put it down first.",
+        )],
         plain: "write_notice open=true clears=true why=true tone=warning log=false wrong=false \
                 said=The rename did not finish",
     },

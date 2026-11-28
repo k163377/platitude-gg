@@ -188,6 +188,22 @@ Item {
             pullBlockedTimer.row = onChip ? pullCommitItem : refPullItem
             pullBlockedTimer.row.tipForced = true
             pullBlockedTimer.start()
+        } else if (act === "greyed-tip") {
+            // Any row of the type with its reason under the pointer — forced, as `pull-blocked`'s — named by core's
+            // word (`menu::Row::word`), for the rows a stopped operation greys. `<door>:<word>[:<branch>]`: `ref` is
+            // the left menu on the branch named, by default the one the tab moves; `graph` the graph row's menu on
+            // HEAD's commit, aimed at the chip of the branch HEAD is on where it is on one. A row inside a card is
+            // read with the card open, as a hand opens it.
+            const parts = ("" + arg).split(":")
+            greyedTipTimer.onGraph = parts[0] === "graph"
+            greyedTipTimer.word = parts.length > 1 ? parts[1] : ""
+            const named = parts.length > 2 ? parts.slice(2).join(":") : worktree.movedBranch
+            if (greyedTipTimer.onGraph)
+                page.openRowMenu(worktree.headOid, worktree.detached || worktree.branch === "" ? undefined
+                                                   : { "kind": "branch", "name": worktree.branch })
+            else
+                page.openRefMenu("branch", named, named, branchesModel.oidOfName(named))
+            greyedTipTimer.start()
         } else if (act === "tag-chip-menu") {
             // `<tag>@<row>`: the graph row's menu aimed at that tag's chip on that row — a reading one remote alone
             // draws names that remote on its own (`CommitMenuState.standRow`). Every remote is read first.
@@ -459,6 +475,69 @@ Item {
                             + " blocked=" + pullBlockedTimer.row.blocked
                             + " tip=" + pullBlockedTimer.row.tip.shown
                             + " says=" + pullBlockedTimer.row.blockedReason })
+    }
+    /// The row `greyed-tip` names and its tip, beside it. The line claims what the picture cannot: the row is out
+    /// rather than pale (`AppMenuItem.blocked`), core's word for why (`why=`), and the sentence the tip says.
+    PageStage {
+        id: greyedTipTimer
+        name: "greyed_tip"
+        order: ["carded", "tipped"]
+        property bool onGraph: false
+        /// The row's kind, as core words it.
+        property string word: ""
+        function menu() {
+            return greyedTipTimer.onGraph ? commitMenu : refMenu
+        }
+        /// Where the row of that kind stands: on the first level, or in the card of a title row there. A null `row`
+        /// while the menu has none on offer.
+        function seat() {
+            const level = greyedTipTimer.menu()
+            for (let i = 0; i < level.count; i++) {
+                const item = level.itemAt(i)
+                if (!item)
+                    continue
+                if (item.word === greyedTipTimer.word && item.offered)
+                    return { "row": item, "card": null }
+                const card = item.subMenu
+                if (!card || card.count === undefined)
+                    continue
+                for (let j = 0; j < card.count; j++) {
+                    const inner = card.itemAt(j)
+                    if (inner && inner.word === greyedTipTimer.word && inner.offered)
+                        return { "row": inner, "card": card }
+                }
+            }
+            return { "row": null, "card": null }
+        }
+        function tipStands() {
+            const row = greyedTipTimer.seat().row
+            return row !== null && row.tip.shown && driver.tipAside(Tips.box)
+        }
+        onTriggered: {
+            const op = greyedTipTimer
+            if (!Awaited.all("greyed_tip_open", { "menu": op.menu().opened, "row": op.seat().row !== null }))
+                return
+            const seat = op.seat()
+            if (op.at("start") && !op.input("carded", () => {
+                if (seat.card === null || seat.card.opened)
+                    return true
+                op.menu().openSub(seat.card)
+                return seat.card.opened
+            }))
+                return
+            // The tip forced up beside the row answers for itself: false until it stands there.
+            if (op.at("carded") && !op.input("tipped", () => driver.rowTipStood(seat.row, true)))
+                return
+            op.complete({
+                "name": "greyed_tip_ready",
+                "when": () => ({ "tip_beside": op.tipStands() }),
+                "report": () => {
+                    const row = op.seat().row
+                    return "greyed_tip where=" + (op.onGraph ? "graph" : "ref") + " row=" + op.word
+                           + " card=" + (op.seat().card !== null) + " blocked=" + row.blocked
+                           + " why=" + row.why + " tip=" + row.tip.shown + " says=" + row.blockedReason
+                } })
+        }
     }
     /// The `pull` row as the card opens. Whether it was offered is the claim (`menu::Part::Pulled`): a row wired to
     /// nothing frames like one that reaches git.

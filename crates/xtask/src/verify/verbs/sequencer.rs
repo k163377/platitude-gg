@@ -212,6 +212,16 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "plan_off_branch row=off-branch write_notice open=true clears=true why=true \
                 tone=warning log=false wrong=false plan=false said=Not on this branch",
     },
+    // A merge started outside while the plan stands: the plan is put
+    // away (`plan=false`) and the bar names the operation, as the rows it
+    // greys do, in the plan's `warning`.
+    Verb {
+        name: "plan-standing",
+        when: &[],
+        plain: "write_notice open=true clears=true why=true tone=warning log=false wrong=false \
+                plan=false said=Merging started place= \
+                says=The plan was put away; nothing has run. Finish merging first.",
+    },
     // The button under the card finishes the merge, and an empty box
     // commits the message git wrote when it stopped — a merge commit and
     // an ordinary one draw the same row.

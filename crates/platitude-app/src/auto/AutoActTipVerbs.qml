@@ -40,8 +40,10 @@ Item {
             // rows 0–2 are stashes). `older` is the row under HEAD's — not a number, which bets on the preset's order:
             // one that lands on HEAD leaves the box writable, so no refusal comes and the run is silent to the
             // watchdog. Pair `older` with a preset without stashes (`--preset co-authors`); a stash there shows the
-            // other refusal. `why=` is the sentence itself.
-            const tipRow = arg === "older" ? graphModel.rowOf(worktree.headOid) + 1 : Number(arg)
+            // other refusal. `head` is HEAD's own row, refused only while an operation stands (`--preset
+            // others-merging`). `why=` is the sentence itself.
+            const headRow = graphModel.rowOf(worktree.headOid)
+            const tipRow = arg === "older" ? headRow + 1 : arg === "head" ? headRow : Number(arg)
             page.activateRow(graphModel.oidAt(tipRow), tipRow)
             stashTipTimer.start()
         } else if (act === "path-tip") {

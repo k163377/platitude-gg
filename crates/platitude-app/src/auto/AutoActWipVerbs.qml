@@ -96,9 +96,12 @@ Item {
             page.showReport({ "kind": "carried-refused", "remote": "", "name": "topic", "fact": "" })
             noticeLinkTimer.start()
         } else if (act === "report-tone") {
-            // Through the page's door (`showReport`) with only the kind: each kind's dress is proven in
+            // Through the page's door (`showReport`) with the kind, and the fact `<kind>:<fact>` hands — the one thing
+            // the second line names (`op-standing:merge`): each kind's dress is proven in
             // `tests/qml/tst_reportdress.qml`, and this proves the door carries it through to the bar.
-            page.showReport({ "kind": arg, "remote": "origin", "name": "main", "fact": "" })
+            const cut = ("" + arg).indexOf(":")
+            page.showReport({ "kind": cut < 0 ? arg : arg.slice(0, cut), "remote": "origin", "name": "main",
+                              "fact": cut < 0 ? "" : arg.slice(cut + 1) })
             driver.barrierNotice.start()
         } else if (act === "amend") {
             // `--preset marker`: HEAD is an `--allow-empty` marker commit, the one tree where a message-only amend has

@@ -29,7 +29,8 @@ Item {
             || act === "rebase-edit-stop-out" || act === "plan-reword-verb"
             || act === "plan-reword-out" || act === "plan-reword-ask" || act === "plan-loading"
             || act === "plan-details-held" || act === "plan-fold-carry"
-            || act === "plan-escape" || act === "plan-escape-held" || act === "plan-menu") {
+            || act === "plan-escape" || act === "plan-escape-held" || act === "plan-menu"
+            || act === "plan-standing") {
             // The menu entry and its handler, then the menu dismissed as the click does. Each verb opens the smallest
             // plan it needs: the box verbs only the newest commit (the plan selects it), the carry three rows — the
             // fold, the oldest to carry it over, and one above. `plan-menu`'s argument names a step, not the commit
@@ -37,6 +38,8 @@ Item {
             const back = act === "rebase-plan" || act === "plan-escape"
                          || act === "plan-escape-held" || act === "plan-menu" ? 3
                        : act === "rebase-plan-run" || act === "plan-fold-carry" ? 2
+                       // HEAD's own row: the row under it in `--preset clashing` is the other branch's.
+                       : act === "plan-standing" ? 0
                        : 1
             const fromOid = arg !== "" && act !== "plan-menu" ? driver.autoActOid(arg)
                           : graphModel.oidAt(graphModel.rowOf(worktree.headOid) + back)
@@ -51,6 +54,7 @@ Item {
                 planOpenTimer.act = act
                 planOpenTimer.order = act === "rebase-plan" || act.startsWith("plan-reword") ? ["dressed"]
                                     : act === "plan-fold-carry" ? ["carried"]
+                                    : act === "plan-standing" ? ["merged"]
                                     : act === "plan-escape" || act === "plan-escape-held" ? ["escaped"]
                                     : act === "plan-menu" ? ["raised"]
                                     : act === "plan-details-held" ? []
@@ -164,6 +168,16 @@ Item {
                     plan.runPlan()
                 })
                 op.stop()
+            } else if (op.act === "plan-standing") {
+                // An operation started outside while the plan stands, as a terminal starts one: a merge that stops on
+                // its conflict (`--preset clashing`'s `feature/clash`). The plan is put away and the bar says so
+                // (`RepoPage`'s `onStandingOp`); `plan=false` is the put-away half.
+                op.input("merged", () => {
+                    Harness.runGit(repoTab.repoPath, ["merge", "--no-edit", "feature/clash"].join("\n"))
+                })
+                op.stop()
+                driver.noticeSaysPlan()
+                driver.barrierNotice.start()
             } else if (op.act === "plan-details-held") {
                 // The walk starts from the screen a reader gets: the opened row selected and the right pane on it
                 // (`RepoPage.onPlanActiveChanged`), no verb dressed.

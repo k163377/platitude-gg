@@ -227,6 +227,7 @@
 - `drop-commit`
 - `drop-commit-go`(引数は完全な oid か `row:<n>`(**汚れた木では行 0 が WIP**)、省略で HEAD のもの。drop の行を出ている形(回数押し / クリック)で押し切る。両形は `--preset diverged` / `--preset basic`、`--preset drop-collides` は stash の回り道が戻す時に conflict した着地 — 詳細は `AutoActHistoryVerbs.qml` の `dropTimer`)
 - `rebase-plan`(**`--preset plan` 必須**。HEAD の 3 行下から開いたプランに squash / drop を着せた、プラン編集モードの全景 — 詳細は `AutoActPlanVerbs.qml` の `planOpenTimer`、判定は `verify/verbs/sequencer.rs`)
+- `plan-standing`(**`--preset clashing` 必須**。プランを開いたまま外で `merge` を撃って conflict で止め、プランが片付いた報せを撮る — 詳細は `AutoActPlanVerbs.qml` の `planOpenTimer`、判定は `verify/verbs/sequencer.rs`)
 - `plan-off-branch`(**`row:0 --preset one-commit` 必須**、`--allow-write-failure` は要らない。プランが開く前に preview が断る面の代表 1 本 — 詳細は `AutoActPlanVerbs.qml`、判定は `verify/verbs/sequencer.rs`)
 - `plan-loading`(`--preset plan`。行が着く前のプラン面 — 詳細は `AutoActPlanVerbs.qml` の `planLoadingTimer`)
 - `plan-fold-carry`(`--preset plan`。プランの並べ替えを手の形で往復させ、通過で畳みが降格しないこと — 詳細は `AutoActPlanVerbs.qml` の `planOpenTimer`)
@@ -257,6 +258,7 @@
 - `delete-both-go` / `delete-upstream-go`(引数はローカルブランチ名、**`--preset stack` の `side` / `next`**。削除の表の `Delete both` / 読みへの `push --delete` を回数押しで完走させる — 詳細は `AutoActRefVerbs.qml`)
 - `pull-menu`(**pull の行が立つ席と、立たない席**(規約 §取り込んで合流させる)。引数 4 通り: 無し / `origin/main` / 今立っていないローカルブランチ(`release --preset others-behind`)/ 他のリモート ref = 出ない側。**組で読む** — 詳細は `AutoActRefVerbs.qml` の `pullMenuTimer`、判定は `verify/verbs/remote.rs`)
 - `pull-blocked`(**押せば断られると押す前に分かる木で、行が無効になっている姿と hover の文**(規約 §取り込んで合流させる)。引数 `[chip][:<branch>]` — 形ごとの preset と文は `verify/verbs/remote.rs`、詳細は `AutoActRefVerbs.qml` の `pullBlockedTimer`)
+- `greyed-tip <door>:<word>[:<branch>]`(**止まった操作で灰になった行と hover の文**。`door` は `ref`(左メニュー、既定は今のブランチ)/ `graph`(HEAD の行のメニュー)、`word` は core の行の語(`cherry-pick` / `reset-hard` / `tag-here` …。カードの中の行はカードを開いて)。操作の立った preset と組む(`--preset others-merging` / `rebase-conflict` / `cherry-pick-conflict`)— 詳細は `AutoActRefVerbs.qml` の `greyedTipTimer`、判定は `verify/verbs/remote.rs`)
 - `pull-go` / `pull-ahead`(`pull-go --preset behind` / `pull-ahead --preset basic`。**行を実際に押して**、git が取り込む / `Already up to date.` を返す 2 通りを撮る。割れた木は `pull-blocked` の側 — 詳細は `AutoActHistoryVerbs.qml` の `pullPressTimer`)
 - `pull-branch-go`(引数はブランチ名、**`release --preset others-behind`**。今立っていないブランチの行を押す = 早送り — 詳細は `AutoActHistoryVerbs.qml` の `pullBranchTimer`)
 - `push-branch-menu` / `push-branch-ask` / `push-branch-go`(**今立っていないブランチのメニューの、`pull` の隣の `push` 行**(規約 §リモートへ送る)。引数 `[chip:]<ブランチ>`、土台は **`--preset others-behind`**(他に `main --preset localbase-dotmark` / `feature/login --preset github`)。行を読む / `scratch` の行で質問に止める / 押し切る — 詳細は `AutoActBranchPushVerbs.qml`、名前ごとの判定は `verify/verbs/remote.rs`)
@@ -268,7 +270,7 @@
   - `push-outdated --preset outrun`(**こちらが古くて送れなかった**。ツールバーの素の `push` を押す — 詳細は `AutoActPublishVerbs.qml`、`outrun` の仕込みは `verify::seed`)
   - `commit-refused --preset hooked`(**手元の `pre-commit` が断った**。`commit` と同じ press。登録表の行は `--preset hooked-auto`(同じ hook を `core.commentChar=auto` の下で — git 2.55 が断りの前に警告と hint を書く)と `--preset unsigned`(署名できない側)で、素の `hooked` は `notice-over-diff` の twin(verb-tiers.txt)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
   - `stale-part unstaged:b.txt --preset dirty --allow-write-failure`(**こちら自身が断つ側**。git を 1 本も撃たない — 詳細は `AutoActWipVerbs.qml` の `stalePartTimer`)
-  - `report-tone half-rename`(**door の側だけ**を見る。引数は `half-rename` 1 つ — 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
+  - `report-tone half-rename`(**door の側だけ**を見る。引数は `<種類>[:<fact>]`、登録は `half-rename` と `op-standing:merge`(書き換えを断る報せが、core の見つけた操作を名指す文)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
   - `notice-link`(**報せの 2 行目の行き先を押す**。パネルが立って名乗るのを待つ。`write_notice` は報告しないので報せバーの 13 本には数えない — 詳細は `AutoActWipVerbs.qml` の `noticeLinkTimer`)
   - `notice-over-diff src/app.txt --preset hooked`(**同じ拒否を、中央に diff を開いたまま**。`clears=true` が主張 — 詳細は `AutoActWipVerbs.qml`)
 
@@ -411,7 +413,7 @@
 - `fetch-ref-list <行>[:<タグ名>]`(`--preset tags`。`<行>:<タグ名>` は `--preset tagremotes`。fetch を撃ってから行のチップを展開し、基準のリモートと別のコミットに立つタグの段を読む — 詳細は `AutoActPublishVerbs.qml` の `fetchedRefListTimer`、判定は `verify/verbs/graph.rs`)
 - `signature <行> --preset signed`(詳細ペインの名前の右肩に立つ印。**引数は印を持つコミットの行**(行 0 は作業ツリー = `signature 1` が最新のコミット)— 詳細は `AutoActTipVerbs.qml` の `signatureTimer`)
 - `signature-tip <行>[:<幅>|:min] --preset errsig`(署名のツールチップ。`E` は `--preset errsig` の行 0 だけが持ち、gpg バイナリが要る。**他の preset では FAIL** — 詳細は `AutoActTipVerbs.qml`、判定は `verify/verbs/identity.rs`)
-- `stash-tip <行>|older`(読み取り専用になった summary 箱のツールチップ。stash の行でも HEAD より古いコミットの行でも同じ動詞。`older` は HEAD の行の 1 つ下で、stash を持たない preset と組む(`--preset co-authors`)— 詳細は `AutoActTipVerbs.qml`)
+- `stash-tip <行>|older|head`(読み取り専用になった summary 箱のツールチップ。stash の行でも HEAD より古いコミットの行でも同じ動詞。`older` は HEAD の行の 1 つ下で、stash を持たない preset と組む(`--preset co-authors`)。`head` は HEAD の行で、操作の立った preset と組む(`--preset others-merging`)— 詳細は `AutoActTipVerbs.qml`)
 - `field-menu [empty|typed|selected|readonly]`(**欄の右クリックメニュー**(`FieldMenu`)を summary 箱の状態ごとに。前の 3 つはコミット箱、`readonly` は HEAD の 1 つ下の行の summary。判定は報告行の `live=` — 詳細は `AutoActDetailsVerbs.qml` の `fieldMenuTimer`、判定は `verify/verbs/panes.rs`)
 - `key-menu <面>[:…]`(**キーボードから開く右クリックメニュー**(規約 §メニュー のキーボード・`KeyMenu`)。面は `graph` / `graph:request` / `graph:pointer`(**開かないのが正**)/ `files:<path>`(`--preset dirty`)/ `diff:<path>`(`notes.txt --preset manyhunks`)/ `nav:<kind>:<name>` — 詳細は `AutoActKeyMenuVerbs.qml`、判定は `verify/verbs/panes.rs`)
 - `path-tip [<面>][-tree][@<行>]`(ファイル行の hover が出すフルパスのツールチップ。面は `wip`(既定)か行番号、または `carried:<worktree 名>`(`--preset carried` と組む)。`-tree` はツリーのフォルダ連鎖行。`--preset longpaths` で省略された行を、席の絵は `wip@2 --preset dirty` で撮る — 詳細は `AutoActTipVerbs.qml` の `pathTipTimer`、判定は `verify/verbs/nav.rs`)
