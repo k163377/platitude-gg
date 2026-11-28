@@ -338,7 +338,9 @@ impl Pacer {
     }
 
     /// The worktrees a listing named, by key, in its order. A worktree new
-    /// to the pace is due at once; one no longer listed is forgotten.
+    /// to the pace is due at once — read by the pass whose listing this is,
+    /// else no later than the end of the next read of this tree to end
+    /// ([`Self::own_ended`]); one no longer listed is forgotten.
     pub(super) fn list(&mut self, keys: &[String], at: At) {
         let mut kept = Vec::with_capacity(keys.len());
         for key in keys {
@@ -420,6 +422,12 @@ impl Pacer {
 
     /// This tree's read ended. `weight` is `None` where the read spawned
     /// nothing of its own: another read answered it.
+    ///
+    /// The worktrees it held go next, and so does every due worktree never
+    /// read: nothing says one would fit, so a read's end is the moment it
+    /// has ([`Self::next_worktree`]) — whether the driver looked at it while
+    /// the read ran, or only after, or the hold was lifted by the worktrees
+    /// being turned back on ([`Self::set_pace`]).
     pub(super) fn own_ended(&mut self, at: At, weight: Option<Duration>) {
         self.own.running = false;
         if let Some(weight) = weight {
@@ -434,8 +442,10 @@ impl Pacer {
         } else {
             (started + self.own_interval()).max(self.own.rested)
         };
+        let reads = self.reads_worktrees();
         for worktree in &mut self.worktrees {
-            if std::mem::take(&mut worktree.held) {
+            let unread = reads && worktree.started.is_none() && worktree.due <= at;
+            if std::mem::take(&mut worktree.held) || unread {
                 worktree.forced = true;
             }
         }

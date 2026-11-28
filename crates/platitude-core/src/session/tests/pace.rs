@@ -513,6 +513,81 @@ fn a_worktree_never_read_waits_for_this_tree_s_read_once() {
     );
 }
 
+/// A worktree new to the listing a read of this tree brings goes as that
+/// read ends, whether or not the pace looked at it while the read ran: the
+/// driver's look can come only after the end.
+#[test]
+fn a_worktree_listed_during_this_tree_s_read_goes_as_it_ends_unlooked_at() {
+    let mut pacer = Pacer::new(WorktreesPace::Auto);
+    pacer.opened(Duration::ZERO);
+    pacer.set_active(true, Duration::ZERO);
+    assert_eq!(
+        pacer.starts(OWN_FLOOR),
+        vec![Start::Own {
+            with_stashes: false
+        }]
+    );
+    pacer.list(&["moved".to_string()], OWN_FLOOR + ms(5));
+    pacer.own_ended(OWN_FLOOR + ms(10), Some(ms(10)));
+    assert_eq!(
+        pacer.starts(OWN_FLOOR + ms(10)),
+        vec![Start::Worktree("moved".to_string())]
+    );
+}
+
+/// The same with the worktrees turned back on while the read ran: turning
+/// them on lifts every hold, and the worktree never read still goes as the
+/// read ends.
+#[test]
+fn a_worktree_never_read_goes_as_this_tree_s_read_ends_across_a_turning_on() {
+    let mut pacer = Pacer::new(WorktreesPace::Auto);
+    pacer.opened(Duration::ZERO);
+    pacer.set_active(true, Duration::ZERO);
+    assert_eq!(
+        pacer.starts(OWN_FLOOR),
+        vec![Start::Own {
+            with_stashes: false
+        }]
+    );
+    pacer.list(&["n".to_string()], OWN_FLOOR + ms(1));
+    assert_eq!(
+        pacer.starts(OWN_FLOOR + ms(2)),
+        vec![],
+        "held while this tree's read runs"
+    );
+    pacer.set_pace(WorktreesPace::Off, OWN_FLOOR + ms(3));
+    pacer.set_pace(WorktreesPace::Auto, OWN_FLOOR + ms(4));
+    pacer.own_ended(OWN_FLOOR + ms(10), Some(ms(10)));
+    assert_eq!(
+        pacer.starts(OWN_FLOOR + ms(10)),
+        vec![Start::Worktree("n".to_string())]
+    );
+}
+
+/// Turned off, the worktrees are read by nobody, and a read of this tree
+/// ending meanwhile forces none: turned back on, one never read waits for
+/// the next read of this tree to end, as at any look it would not fit.
+#[test]
+fn a_read_ending_while_the_worktrees_are_off_forces_none_of_them() {
+    let mut pacer = Pacer::new(WorktreesPace::Off);
+    pacer.opened(Duration::ZERO);
+    pacer.set_active(true, Duration::ZERO);
+    assert_eq!(
+        pacer.starts(OWN_FLOOR),
+        vec![Start::Own {
+            with_stashes: false
+        }]
+    );
+    pacer.list(&["n".to_string()], OWN_FLOOR + ms(1));
+    pacer.own_ended(OWN_FLOOR + ms(10), Some(ms(10)));
+    pacer.set_pace(WorktreesPace::Auto, OWN_FLOOR + ms(20));
+    assert_eq!(
+        pacer.starts(OWN_FLOOR + ms(20)),
+        vec![],
+        "not forced past the fit by a read that ended while off"
+    );
+}
+
 #[test]
 fn a_worktree_that_would_pass_its_ceiling_waiting_goes_now() {
     let mut pacer = Pacer::new(WorktreesPace::Auto);

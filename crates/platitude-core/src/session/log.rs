@@ -713,9 +713,13 @@ impl RepoSession {
     /// Do not put the other worktrees' pass off to cheapen the open (user
     /// decision — ask before changing; the tab-switch costs are listed in
     /// the app's `RepoPageStack.qml`): it starts here, with the rest.
+    ///
+    /// The pass takes its turn before the snapshot reads are spawned: once
+    /// they have landed, the pass is one a caller can wait for
+    /// (`wait_for_carried_pass`), never one still to be asked.
     pub(super) fn refresh_opening(self: &Arc<Self>) {
-        self.settle_snapshots(false);
         self.refresh_carried();
+        self.settle_snapshots(false);
     }
 
     fn settle_snapshots(self: &Arc<Self>, list_stashes: bool) {
