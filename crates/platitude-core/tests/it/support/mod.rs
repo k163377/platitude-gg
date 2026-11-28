@@ -7,6 +7,7 @@
 pub mod busy;
 pub mod exec;
 pub mod graph;
+pub mod holders;
 pub mod integrate;
 pub mod push;
 pub mod remote;

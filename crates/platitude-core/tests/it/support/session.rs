@@ -129,15 +129,38 @@ pub struct CaptureSink {
     pub events: Mutex<Vec<SessionEvent>>,
     hook: Mutex<Option<(When, Then)>>,
     changed: tokio::sync::watch::Sender<u64>,
+    /// The repository the session's gits run in, where the sink knows it: a
+    /// git whose end says it could not write a file there names who had the
+    /// file open ([`super::holders::of_refusal`]), said as the end comes in
+    /// — every end, since git says it could not unlink and goes on.
+    repo: Option<std::path::PathBuf>,
+    /// Those lines, as said.
+    refused: Mutex<Vec<String>>,
 }
 
 impl CaptureSink {
+    /// The holders of refused writes named so far (`repo`).
+    pub fn refusals(&self) -> Vec<String> {
+        self.refused.lock().unwrap().clone()
+    }
+
     pub fn new() -> Arc<Self> {
+        Self::made(None)
+    }
+
+    /// A sink for a session over `repo`.
+    pub fn over(repo: &std::path::Path) -> Arc<Self> {
+        Self::made(Some(repo.to_path_buf()))
+    }
+
+    fn made(repo: Option<std::path::PathBuf>) -> Arc<Self> {
         let (changed, _) = tokio::sync::watch::channel(0);
         Arc::new(Self {
             events: Mutex::new(Vec::new()),
             hook: Mutex::new(None),
             changed,
+            repo,
+            refused: Mutex::new(Vec::new()),
         })
     }
 
@@ -396,7 +419,19 @@ impl CaptureSink {
 }
 
 impl SessionSink for CaptureSink {
+    #[expect(
+        clippy::print_stderr,
+        reason = "a refused write's holder, said into the test's captured output for the run it fails"
+    )]
     fn event(&self, event: SessionEvent) {
+        // First, before anything waits on this end: the holder is named
+        // only while it still holds.
+        if let (Some(repo), SessionEvent::CommandFinished { message, .. }) = (&self.repo, &event)
+            && let Some(held) = super::holders::of_refusal(repo, message)
+        {
+            eprintln!("{held}");
+            self.refused.lock().unwrap().push(held);
+        }
         let run = {
             let mut slot = self.hook.lock().unwrap();
             let fires = slot.as_ref().is_some_and(|(when, _)| when(&event));
@@ -550,7 +585,7 @@ fn start(
     exec: platitude_core::process::GitExecutor,
     doors: Option<Arc<dyn PassHooks>>,
 ) -> (Arc<CaptureSink>, TestSession) {
-    let sink = CaptureSink::new();
+    let sink = CaptureSink::over(path);
     let session = RepoSession::open(
         exec,
         tokio::runtime::Handle::current(),

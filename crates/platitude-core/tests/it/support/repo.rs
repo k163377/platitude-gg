@@ -173,12 +173,7 @@ impl TestRepo {
     pub fn git_raw(&mut self, args: &[&str]) -> Vec<u8> {
         let dir = self.path.clone();
         let out = self.run(&dir, args);
-        assert!(
-            out.status.success(),
-            "git {:?} failed: {}",
-            args,
-            String::from_utf8_lossy(&out.stderr)
-        );
+        ran(&dir, args, &out);
         out.stdout
     }
 
@@ -205,12 +200,7 @@ impl TestRepo {
     /// Runs git in an arbitrary directory (e.g. for `clone`).
     pub fn git_in(&mut self, dir: &Path, args: &[&str]) -> String {
         let out = self.run(dir, args);
-        assert!(
-            out.status.success(),
-            "git {:?} failed: {}",
-            args,
-            String::from_utf8_lossy(&out.stderr)
-        );
+        ran(dir, args, &out);
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
@@ -271,6 +261,27 @@ impl TestRepo {
         }
         format!("file://{p}")
     }
+}
+
+/// Fails the test where `out` — git run with `args` in `dir` — failed. A
+/// write git said it could not make names who had the file open, the
+/// moment it is seen ([`super::holders::of_refusal`]): in the failure, or
+/// into the test's captured output where git went on.
+#[expect(
+    clippy::print_stderr,
+    reason = "a refused write's holder, said into the test's captured output for the run it fails later"
+)]
+fn ran(dir: &Path, args: &[&str], out: &Output) {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let held = super::holders::of_refusal(dir, &stderr);
+    if out.status.success() {
+        if let Some(line) = held {
+            eprintln!("git {args:?}: {line}");
+        }
+        return;
+    }
+    let held = held.map(|line| format!("\n{line}")).unwrap_or_default();
+    panic!("git {args:?} failed: {stderr}{held}");
 }
 
 /// A hook body that holds git until `release` exists — a write provably
