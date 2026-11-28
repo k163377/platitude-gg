@@ -53,17 +53,18 @@ fn wrote_anything(sink: &CaptureSink) -> Vec<String> {
         .collect()
 }
 
-/// The report the write of `kind` carried — what the notice bar is written
-/// from, which the error string alone cannot say.
+/// The report the write of `kind` carried, and the one thing its line
+/// names — what the notice bar is written from, which the error string
+/// alone cannot say.
 async fn report_kind(
     sink: &CaptureSink,
     kind: OperationKind,
-) -> Option<platitude_core::report::ReportKind> {
+) -> Option<(platitude_core::report::ReportKind, String)> {
     sink.wait_for(kind.label(), |evs| {
         evs.iter().find_map(|e| match e {
             platitude_core::session::SessionEvent::WriteFinished {
                 kind: got, report, ..
-            } if *got == kind => Some(report.as_ref().map(|r| r.kind)),
+            } if *got == kind => Some(report.as_ref().map(|r| (r.kind, r.fact.clone()))),
             _ => None,
         })
     })
@@ -108,7 +109,10 @@ async fn a_plan_run_under_a_standing_merge_is_refused_before_anything_is_spawned
     // what reaches the notice bar (デザイン規約 §答えの要らない報せ).
     assert_eq!(
         report_kind(&sink, OperationKind::Rebase).await,
-        Some(platitude_core::report::ReportKind::RewriteWhileStanding)
+        Some((
+            platitude_core::report::ReportKind::RewriteWhileStanding,
+            "merge".to_string()
+        ))
     );
     assert_eq!(
         wrote_anything(&sink),
@@ -152,7 +156,10 @@ async fn a_squash_under_a_standing_merge_stops_at_the_carry() {
     // refused in a dirty tree's words.
     assert_eq!(
         report_kind(&sink, OperationKind::Squash).await,
-        Some(platitude_core::report::ReportKind::RewriteWhileStanding)
+        Some((
+            platitude_core::report::ReportKind::RewriteWhileStanding,
+            "merge".to_string()
+        ))
     );
     let spawned = wrote_anything(&sink);
     assert_eq!(

@@ -220,7 +220,7 @@ pub enum ReportKind {
     RewriteTipMoved,
     /// A merge, cherry-pick, revert, rebase or bisect was standing when
     /// the rewrite reached git (typically started from a terminal). The
-    /// band names the operation.
+    /// report's fact names it, as git spells it.
     RewriteWhileStanding,
 
     /// What only git's run can tell — after it started, so its row is in
@@ -304,8 +304,9 @@ pub struct WriteReport {
     /// for none.
     pub name: String,
     /// The one thing the screen's second line names beside the heading's
-    /// names, for the one kind that has one: the branch a failed add left
-    /// ([`ReportKind::WorktreeBranchLeft`]). Empty for the rest.
+    /// names, for the kinds that have one: the branch a failed add left
+    /// ([`ReportKind::WorktreeBranchLeft`]), the operation a rewrite found
+    /// standing ([`ReportKind::RewriteWhileStanding`]). Empty for the rest.
     ///
     /// Never git's or anybody's message: the sentence is the screen's
     /// (`Words.writeReportedWhy`, rules-refs/app-ui.md「Rust に文言を置かない」),
@@ -601,13 +602,13 @@ pub fn worktree_rename_refused(name: &str, message: String) -> crate::error::Git
     withheld_about(ReportKind::WorktreeRenameTaken, name, message)
 }
 
-/// The seven rewrites this end turns down before git runs. There is no
-/// command to name, and the screen writes both lines (rules-refs/app-ui.md
+/// The rewrites this end turns down before git runs. There is no command
+/// to name, and the screen writes both lines from `report` (rules-refs/app-ui.md
 /// 「Rust に文言を置かない」); `message` is only the log's record.
-fn withheld(kind: ReportKind, message: String) -> crate::error::GitError {
+fn withheld(report: WriteReport, message: String) -> crate::error::GitError {
     crate::error::GitError::Withheld {
         message,
-        report: Box::new(WriteReport::local(kind)),
+        report: Box::new(report),
     }
 }
 
@@ -615,7 +616,7 @@ fn withheld(kind: ReportKind, message: String) -> crate::error::GitError {
 #[must_use]
 pub fn rewrite_across_merge() -> crate::error::GitError {
     withheld(
-        ReportKind::RewriteAcrossMerge,
+        WriteReport::local(ReportKind::RewriteAcrossMerge),
         "this range contains a merge commit, which a rebase would drop".to_string(),
     )
 }
@@ -624,7 +625,7 @@ pub fn rewrite_across_merge() -> crate::error::GitError {
 #[must_use]
 pub fn rewrite_off_branch(oid: &str) -> crate::error::GitError {
     withheld(
-        ReportKind::RewriteOffBranch,
+        WriteReport::local(ReportKind::RewriteOffBranch),
         format!("{oid} is not in the history of the current branch"),
     )
 }
@@ -633,7 +634,7 @@ pub fn rewrite_off_branch(oid: &str) -> crate::error::GitError {
 #[must_use]
 pub fn fold_first_commit(oid: &str) -> crate::error::GitError {
     withheld(
-        ReportKind::FoldFirstCommit,
+        WriteReport::local(ReportKind::FoldFirstCommit),
         format!("{oid} is the first commit, so it has nothing to fold into"),
     )
 }
@@ -642,7 +643,7 @@ pub fn fold_first_commit(oid: &str) -> crate::error::GitError {
 #[must_use]
 pub fn rewrite_unfetched_base() -> crate::error::GitError {
     withheld(
-        ReportKind::RewriteUnfetchedBase,
+        WriteReport::local(ReportKind::RewriteUnfetchedBase),
         "this clone does not have the commit below the range, so a rebase there \
          would cut the branch off from the rest of its history"
             .to_string(),
@@ -653,7 +654,7 @@ pub fn rewrite_unfetched_base() -> crate::error::GitError {
 #[must_use]
 pub fn drop_all_commits() -> crate::error::GitError {
     withheld(
-        ReportKind::DropAllCommits,
+        WriteReport::local(ReportKind::DropAllCommits),
         "dropping every commit would leave the branch with no history".to_string(),
     )
 }
@@ -662,18 +663,19 @@ pub fn drop_all_commits() -> crate::error::GitError {
 #[must_use]
 pub fn rewrite_tip_moved() -> crate::error::GitError {
     withheld(
-        ReportKind::RewriteTipMoved,
+        WriteReport::local(ReportKind::RewriteTipMoved),
         "the branch tip moved after the plan was composed; nothing was rewritten".to_string(),
     )
 }
 
 /// A rewrite asked for while an operation was standing. `standing` is
-/// git's own verb for it, which the log keeps; the screen names it from
-/// the band instead ([`ReportKind::RewriteWhileStanding`]).
+/// git's own verb for it, which the log keeps and the screen's line names
+/// (the report's fact, [`ReportKind::RewriteWhileStanding`]): read at the
+/// refusal, where the band's own reading may not have landed yet.
 #[must_use]
 pub fn rewrite_while_standing(standing: &str) -> crate::error::GitError {
     withheld(
-        ReportKind::RewriteWhileStanding,
+        WriteReport::local(ReportKind::RewriteWhileStanding).with_fact(standing),
         format!("a {standing} is in progress here; nothing was rewritten"),
     )
 }
