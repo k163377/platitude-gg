@@ -154,10 +154,10 @@ Item {
             const row = continueRow()
             tab.stagingUnseen = true
             mouseMove(row, row.width / 2, row.height / 2)
-            tryVerify(() => row.blockedTip.asked, undefined, "the hand on a held row asks for its words")
-            compare(row.blockedTip.words, Words.stagingWait)
+            tryVerify(() => row.rowTip.asked, undefined, "the hand on a held row asks for its words")
+            compare(row.rowTip.words, Words.stagingWait)
             mouseMove(root, root.width - 1, root.height - 1)
-            tryVerify(() => !row.blockedTip.asked, undefined, "the hand gone, the ask goes")
+            tryVerify(() => !row.rowTip.asked, undefined, "the hand gone, the ask goes")
         }
 
         function test_every_way_out_stays_down_until_what_a_command_left_is_read() {

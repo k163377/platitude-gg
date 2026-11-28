@@ -72,6 +72,8 @@ Rectangle {
     /// word and the gesture stay as they were — what could not be read changes neither what would run nor how it is
     /// pressed.
     property bool alert: false
+    /// The pill's `!` stands: the far side unread, or presses just dropped under the hand (`HoldDriver.spoiled`).
+    readonly property bool alertShown: bar.alert || holdDrive.spoiled
     /// Whether answering takes the warning's count of presses (デザイン規約 §回数押し). Such a pill answers only at its
     /// last press, and presses given up part way leave nothing behind.
     property bool hold: false
@@ -235,6 +237,8 @@ Rectangle {
                 askBody.item.takeOpening()
         } else {
             bar.blankHold()
+            // What a drop said was about this question; the next one's pill starts with nothing to say.
+            holdDrive.unspoil()
             // A pill pressed through keeps the bar down for its floor: it lets go as the floor passes (`onFloor`).
             if (!bar.onFloor)
                 bar.leave()
@@ -603,9 +607,17 @@ Rectangle {
                     implicitWidth: acceptRow.implicitWidth + 2 * Theme.spaceMd
                     implicitHeight: Theme.controlHeight
                     radius: Theme.radiusSm
-                    color: acceptPill.lit && bar.holdProgress === 0 ? Theme.bgHover : "transparent"
+                    /// The presses' fill, or the red pushing back presses dropped under the hand
+                    /// (`HoldDriver.spoilPainted`), is on the pill: what stands over it lifts.
+                    readonly property bool overFill: bar.holdProgress > 0 || holdDrive.spoilPainted
+                    color: acceptPill.lit && !acceptPill.overFill ? Theme.bgHover : "transparent"
                     border.color: bar.alert ? Theme.warning : bar.tone
                     border.width: Theme.borderWidth
+                    // Presses dropped under the hand shake the pill, as a toolbar button shakes
+                    // (`HoldDriver.spoilShift`).
+                    transform: Translate {
+                        x: holdDrive.spoilShift
+                    }
                     // One ink for the mark, the word and the chip, so the three cannot come apart. Lifted while the
                     // fill runs under it; with nothing to send only the ink drops and the frame stays, so the bar keeps
                     // its shape (デザイン規約 §無効).
@@ -614,7 +626,7 @@ Rectangle {
                     // (デザイン規約 §立っている質問は 1 か所で聞く).
                     readonly property color wordInk:
                         !bar.answerable ? Theme.textMuted
-                        : bar.holdProgress > 0 ? Theme.textOnAccent
+                        : acceptPill.overFill ? Theme.textOnAccent
                         : bar.armedPresses > 0 ? bar.holdTone : Theme.textPrimary
                     // Reachable without a pointer (デザイン規約 §回数押し). Closed, it leaves the tab order by going disabled: Qt
                     // refuses to clear `activeFocusOnTab` on the item holding the focus, and warns. Disabling takes the
@@ -645,6 +657,9 @@ Rectangle {
                         tone: bar.holdTone
                         dimmed: holdDrive.dimmed
                         inset: Theme.borderWidth
+                        kept: holdDrive.spoilKept
+                        sweep: holdDrive.spoilSweep
+                        sweepFade: holdDrive.spoilSweepFade
                     }
                     // Outside the frame, and only for focus moved here from the keyboard (デザイン規約 §回数押し). **Not
                     // `visualFocus`**: that belongs to `Control`, and on this plain rectangle it binds `undefined` and
@@ -711,9 +726,9 @@ Rectangle {
                                 font.pixelSize: Theme.fontMd
                             }
                             NavIcon {
-                                visible: bar.alert
+                                visible: bar.alertShown
                                 kind: "bang"
-                                tint: Theme.warning
+                                tint: acceptPill.overFill ? Theme.textOnAccent : Theme.warning
                                 width: Theme.iconSm
                                 height: Theme.iconSm
                                 x: wordSeat.implicitWidth
@@ -730,8 +745,11 @@ Rectangle {
                         // line: no question with a tip is a heading alone (each says its cost on a line or carries a
                         // form).
                         under: true
-                        asked: bar.tip !== "" && acceptPill.lit
+                        asked: (bar.tip !== "" || pillTip.lead !== "") && acceptPill.lit
                         words: bar.tip
+                        // Presses dropped under the hand: said at once over the pill's own line, as a toolbar button
+                        // says it (`ActionButton.tipLead`).
+                        lead: holdDrive.spoiled && acceptPill.enabled ? Words.pressesCancelled : ""
                     }
                     MouseArea {
                         id: acceptMouse

@@ -8,8 +8,8 @@ import platitude.ui.words
 // a stretch no picture or headless run can stand in.
 Item {
     id: root
-    width: 200
-    height: 200
+    width: 400
+    height: 400
 
     readonly property int presses: Metrics.holdPressesWarned
 
@@ -89,6 +89,45 @@ Item {
     /// Somewhere else for the focus to go, the way opening another tab takes it.
     Item { id: elsewhere }
 
+    /// The question a switch raises over a stopped rebase: `rebase --abort`, held — until the rebase ends outside and
+    /// it asks the plain switch (`LeaveFlow`).
+    AskBar {
+        id: askBar
+        y: 100
+        width: 360
+        label: "Undo it and go?"
+        code: "rebase --abort"
+        danger: true
+        hold: true
+        onConfirmed: askBar.open = false
+    }
+    /// The stopped operation's `--skip`, held while the stop holds work — until it comes out empty
+    /// (`OpExitCard.skipIsFree`).
+    OpExitRow {
+        id: exitRow
+        y: 240
+        width: 340
+        code: "--skip"
+        text: "Leave this commit out"
+        holdPresses: root.presses
+    }
+    SignalSpy {
+        id: exitPicks
+        target: exitRow
+        signalName: "picked"
+    }
+    /// A menu row aimed at a ref, which a read under the open menu can move (`BranchDeleteRow`'s premise).
+    AppMenu {
+        id: menu
+        AppMenuItem {
+            id: menuRow
+            code: "branch -D"
+            text: "topic"
+            holdPresses: root.presses
+            premise: "here"
+        }
+    }
+
     TestCase {
         name: "HoldLatch"
         when: windowShown
@@ -138,6 +177,19 @@ Item {
             tryVerify(() => !drive.gesturing)
             // A button pressed through in the test before is locked for its floor.
             tryVerify(() => !button.gesturing)
+            askBar.open = false
+            askBar.hold = true
+            askBar.pointedAt = false
+            exitRow.holdPresses = root.presses
+            exitRow.enabled = true
+            exitRow.holdDrive.unspoil()
+            exitPicks.clear()
+            menu.dismiss()
+            menuRow.holdPresses = root.presses
+            menuRow.premise = "here"
+            menuRow.nameMark = ""
+            menuRow.codeName = ""
+            tryVerify(() => askBar.shut && !exitRow.gesturing && !menu.visible)
         }
 
         function test_the_count_is_taken_at_the_first_press_and_kept() {
@@ -549,6 +601,113 @@ Item {
             compare(root.here.sent, 1, "until the presses go through")
             verify(!band.alertShown)
             compare(band.buttonTip.said, atRest)
+        }
+
+        /// The drop's shake held still mid-swing (`HoldDriver.spoilShift` at its reach), and the red not yet over the
+        /// fill the presses made: what the owner shows of it is read off that one moment.
+        function holdTheShake(driver) {
+            driver.spoilRun.stop()
+            driver.spoiledMs = Metrics.holdStepMs / 8
+            verify(driver.spoilShift !== 0 && driver.spoilPainted)
+            return driver.spoilShift
+        }
+
+        /// A menu row pressed once from the keyboard, its menu up.
+        function pressMenuRow() {
+            menu.offer()
+            tryVerify(() => menu.opened)
+            menuRow.forceActiveFocus()
+            keyClickSpace(1)
+            tryVerify(() => menuRow.holdProgress > 0)
+        }
+
+        /// The ask bar's pill says a drop as the band does — shaken, the fill lifting what stands on it, its `!`, its
+        /// tip opening on the line alone where the question has no tip of its own — and the question going up takes
+        /// it with it: the next one is another.
+        function test_an_ask_bar_drop_is_told_on_its_pill() {
+            askBar.open = true
+            tryVerify(() => askBar.settled && askBar.pill !== null && askBar.pill.activeFocus)
+            askBar.pointedAt = true
+            keyClickSpace(1)
+            tryVerify(() => askBar.holdProgress > 0)
+            askBar.hold = false
+            verify(askBar.alertShown, "the `!` stands")
+            compare(askBar.pill.pillTip.said, Words.pressesCancelled)
+            verify(askBar.pill.pillTip.asked, "asked on the line alone")
+            const shift = holdTheShake(askBar.holdDrive)
+            compare(askBar.pill.transform[0].x, shift, "the pill shakes")
+            verify(askBar.pill.overFill, "under the red, its words lift")
+            askBar.open = false
+            verify(!askBar.alertShown, "gone up with its question")
+        }
+
+        /// An exit row says it the same way; a plain press after it — the stop now costs nothing — is the try the drop
+        /// asked for, and ends the telling.
+        function test_an_exit_row_drop_is_told_on_the_row() {
+            mouseClick(exitRow, 20, 10)
+            tryVerify(() => exitRow.holdProgress > 0)
+            exitRow.holdPresses = 0
+            verify(exitRow.alertShown, "the `!` stands")
+            compare(exitRow.rowTip.said, Words.pressesCancelled, "the line alone: the row says nothing at rest")
+            const shift = holdTheShake(exitRow.holdDrive)
+            compare(exitRow.transform[0].x, shift, "the row shakes")
+            verify(exitRow.lifted, "under the red, its words lift")
+            exitRow.holdDrive.stopSpoilRun()
+            mouseClick(exitRow, 20, 10)
+            compare(exitPicks.count, 1, "the plain press runs the row")
+            verify(!exitRow.alertShown, "and ends the telling")
+        }
+
+        /// A row turned off warns of nothing (デザイン規約 §無効): the `!` and the line wait until it can be pressed.
+        function test_an_exit_row_turned_off_shows_no_drop() {
+            mouseClick(exitRow, 20, 10)
+            tryVerify(() => exitRow.holdProgress > 0)
+            exitRow.holdPresses = 0
+            exitRow.enabled = false
+            verify(!exitRow.alertShown)
+            compare(exitRow.rowTip.lead, "")
+            exitRow.enabled = true
+            verify(exitRow.alertShown, "said again once it can be pressed, within its time")
+        }
+
+        /// A menu row says it too — shaken, lifted, its tip on the line alone, with none of the marks the row's whole
+        /// line seats — and the menu closing takes it: the menu raised next stands on what is there then.
+        function test_a_menu_row_drop_is_told_on_the_row() {
+            menuRow.nameMark = "branch"
+            menuRow.codeName = "topic"
+            verify(menuRow.tipMarks.length > 0, "the row's whole line seats its name's mark")
+            pressMenuRow()
+            menuRow.premise = "there"
+            verify(menuRow.alertShown, "the `!` stands")
+            compare(menuRow.tip.said, Words.pressesCancelled, "the line alone: the row says nothing at rest")
+            compare(menuRow.tip.marksNow, [], "and seats no mark past it")
+            const shift = holdTheShake(menuRow.holdDrive)
+            compare(menuRow.transform[0].x, shift, "the row shakes")
+            verify(menuRow.overFill, "under the red, its words lift")
+            menu.dismiss()
+            verify(!menuRow.alertShown, "gone with the menu")
+        }
+
+        /// A menu row the drop left with no count (`BranchPushRow` no longer overwriting) keeps its press count built
+        /// while the drop is told, and lets it go after.
+        function test_a_menu_row_left_with_no_count_keeps_telling() {
+            pressMenuRow()
+            menuRow.holdDrive.spoilTold.interval = 50
+            menuRow.holdPresses = 0
+            verify(menuRow.holdDrive !== null && menuRow.alertShown, "still told on a row with no count")
+            tryVerify(() => menuRow.holdDrive === null, undefined, "and the count goes once it is no longer told")
+        }
+
+        /// …and closed while it is told, lets the count go with the telling — last, with nothing run on a count already
+        /// gone.
+        function test_a_menu_row_left_with_no_count_lets_go_as_its_menu_closes() {
+            failOnWarning(/Error|not a function|invalid context/)
+            pressMenuRow()
+            menuRow.holdPresses = 0
+            verify(menuRow.holdDrive !== null && menuRow.alertShown)
+            menu.dismiss()
+            verify(!menuRow.alertShown)
+            tryVerify(() => menuRow.holdDrive === null)
         }
 
         /// The band's doors raise `clicked()` with no press so a run presses what a hand does (`TopBar.stashNow` /

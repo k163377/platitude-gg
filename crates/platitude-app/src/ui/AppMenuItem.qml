@@ -68,7 +68,7 @@ MenuItem {
     /// cannot be chosen (a lit tag in a grey row reads as the part that still works, デザイン規約 §無効), lifted over
     /// the fill (in the warning it would sink into it).
     readonly property color noteColor: menuItem.greyed ? Theme.textMuted
-                                     : menuItem.holding ? Theme.textOnAccent : Theme.warning
+                                     : menuItem.overFill ? Theme.textOnAccent : Theme.warning
 
     /// A second name after the row's own — the worktree a tab is in, drawn the way the tab draws it
     /// (デザイン規約 §タブの所作). Empty draws none.
@@ -269,6 +269,8 @@ MenuItem {
     readonly property var tipMarks: {
         if (menuItem.saysWhy)
             return menuItem.blockedWhy === menuItem.blockedReason ? menuItem.reasonMarks : []
+        if (menuItem.leadAlone)
+            return []
         const marks = []
         let at = menuItem.code !== "" ? menuItem.code.length + 1 : 0
         if (menuItem.text !== "") {
@@ -310,8 +312,8 @@ MenuItem {
     /// Pressing this row raises a question: a `!` in the hold mark's seat (デザイン規約 §進行中の操作から出る). A row
     /// asks or holds, never both — a row that asks is confirmed on the bar it raises.
     property bool asks: false
-    /// The row's press count, built with its mark on a row that has presses or a gesture still under way
-    /// (`holdSeat`); null on any other — a card builds a row per branch.
+    /// The row's press count, built with its mark on a row that has presses, a gesture still under way or dropped
+    /// presses still being told (`holdSeat`); null on any other — a card builds a row per branch.
     readonly property HoldDriver holdDrive: holdSeat.item !== null ? holdSeat.item.holdDrive : null
     /// How far into the presses the row has got, 0 to 1.
     readonly property real holdProgress: menuItem.holdDrive !== null ? menuItem.holdDrive.progress : 0
@@ -366,6 +368,23 @@ MenuItem {
     // drops the press (`rowPress`).
     onBlockedChanged: if (menuItem.blocked && menuItem.holdDrive !== null) menuItem.holdDrive.blank()
     readonly property bool holding: menuItem.holdProgress > 0
+    /// The presses' fill, or the red pushing back presses dropped under the hand (`HoldDriver.spoilPainted`), is on the
+    /// row: what stands over it lifts.
+    readonly property bool overFill:
+        menuItem.holding || menuItem.holdDrive !== null && menuItem.holdDrive.spoilPainted
+    /// Presses just dropped under the hand (`HoldDriver.spoiled`). The press count stays built while that is told
+    /// (`holdSeat`), on a row the drop left with no count too (`BranchPushRow` no longer overwriting). Written by the
+    /// count as it changes, not read off it: the seat that builds the count would hang on what it builds.
+    property bool spoiled: false
+    /// …on a row that can still be pressed: said at once in the row's tip, over whatever else it says, as a toolbar
+    /// button says it (`ActionButton.tipLead`), and by a `!` off the end of the row's words.
+    readonly property bool alertShown: menuItem.spoiled && !menuItem.greyed
+    /// That line is all the tip says: the row has nothing of its own to say on hover (`tipWanted`).
+    readonly property bool leadAlone: menuItem.alertShown && !menuItem.tipWanted
+    // …and shaken, as a toolbar button shakes (`HoldDriver.spoilShift`).
+    transform: Translate {
+        x: menuItem.holdDrive !== null ? menuItem.holdDrive.spoilShift : 0
+    }
 
     /// The hold mark's seat, the same on every row of the menu (`AppMenu.holdIndent`).
     readonly property real holdIndent:
@@ -449,7 +468,7 @@ MenuItem {
     // The one colour the row's chip and sentence follow, so the chip cannot disagree with its sentence. A held row wears
     // its tone before it is touched at all (デザイン規約 §状態).
     readonly property color wordColor: menuItem.greyed ? Theme.textMuted
-                                     : menuItem.holding ? Theme.textOnAccent
+                                     : menuItem.overFill ? Theme.textOnAccent
                                      : menuItem.armedPresses > 0 ? menuItem.holdTone : Theme.textPrimary
     /// The row cannot be pressed: the grey words say it is off, and the press mark keeps the tone it wears when the row
     /// can be pressed, a step down — what pressing it would cost (デザイン規約 §回数押しの色). Not over a fill: there the
@@ -596,19 +615,22 @@ MenuItem {
     /// their marks and the one word a mark stands against are the row's own (`tipMarks`, `tipMarkWord`), read off the
     /// row by the seat.
     readonly property alias tip: rowTip
+    /// The row has something of its own to say on hover: why it cannot be chosen, or what a cut left out.
+    readonly property bool tipWanted: menuItem.saysWhy || itemLabel.cutWords || menuItem.refCut || menuItem.trailCut
+                                      || menuItem.sideCut || menuItem.nameCut
     readonly property TipAsk rowTip: TipAsk {
         id: rowTip
         target: menuItem
         // A blocked row's line comes before the elision's: one tooltip, one delay.
-        asked: (menuItem.hovered || menuItem.tipForced)
-               && (menuItem.saysWhy || itemLabel.cutWords || menuItem.refCut || menuItem.trailCut
-                   || menuItem.sideCut || menuItem.nameCut)
+        asked: (menuItem.hovered || menuItem.tipForced) && (menuItem.tipWanted || rowTip.lead !== "")
         // The whole line, code name included — a cut name is what the hover is there to give back, behind a chip too
-        // (`worktree remove`).
+        // (`worktree remove`). Nothing under a lead on a row that has nothing of its own to say.
         words: menuItem.saysWhy ? menuItem.blockedWhy
+             : menuItem.leadAlone ? ""
              : [menuItem.code, menuItem.text, menuItem.codesName ? menuItem.codeName : "", menuItem.trail,
                 menuItem.sideName]
                .filter(words => words !== "").join(" ")
+        lead: menuItem.alertShown ? Words.pressesCancelled : ""
         // Out of the menu, never over its other rows — on the right first, where a sub-menu opens, so a parent menu
         // on the left stays readable.
         rowSide: "right"
@@ -623,10 +645,11 @@ MenuItem {
     // count (`holdDrive`), so the seat stays while a gesture is under way and until the closing asked under the floor
     // has run — a count gone to zero under a hand still has its release, its fill's slide back and the menu's going to
     // answer (`HoldDriver.gesturing` ends at `settle()`, before `landed`): once the seat has gone, the handlers on what
-    // it loaded no longer run (`tst_lastpress`'s count gone on the floor).
+    // it loaded no longer run (`tst_lastpress`'s count gone on the floor). It stays too while dropped presses are told
+    // (`spoiled`): the count is what says it.
     Loader {
         id: holdSeat
-        active: menuItem.holdPresses > 0 || menuItem.gesturing || menuItem.closesAfterFloor
+        active: menuItem.holdPresses > 0 || menuItem.gesturing || menuItem.closesAfterFloor || menuItem.spoiled
         sourceComponent: HoldIcon {
             id: rowHold
             // The row runs at the last press; only the menu's going waits out the floor (`closeMenu`).
@@ -634,6 +657,8 @@ MenuItem {
                 id: holdDrive
                 holdPresses: menuItem.holdPresses
                 premise: menuItem.premise
+                // Last: the seat may go with it.
+                onSpoiledChanged: menuItem.spoiled = holdDrive.spoiled
                 onFinished: menuItem.held()
                 onLanded: {
                     if (!menuItem.closesAfterFloor)
@@ -675,6 +700,26 @@ MenuItem {
             height: itemLabel.height
             // Only on a row that can be pressed; a blocked row says `blockedWhy` instead.
             visible: menuItem.armedPresses <= 0 && !menuItem.blocked
+        }
+    }
+    // Presses just dropped under the hand (`alertShown`): a `!` off the end of the row's words — the code name's where
+    // it ends in one, else the sentence's as drawn (a cut one ends at the label's edge: `cutWords` draws it again),
+    // else the chip's — as a toolbar button's follows its word.
+    Loader {
+        active: menuItem.alertShown
+        sourceComponent: NavIcon {
+            readonly property real wordsEnd: codeNameSeat.item !== null
+                ? codeNameSeat.x + Math.min(codeNameSeat.width, codeNameSeat.item.implicitWidth)
+                : menuItem.text !== ""
+                ? itemLabel.x + Math.min(itemLabel.width - itemLabel.rightPadding,
+                                         itemLabel.leftPadding + Math.ceil(itemLabel.contentWidth))
+                : codeChip.x + Math.ceil(codeLabel.implicitWidth)
+            x: menuItem.contentItem.x + wordsEnd
+            y: menuItem.wordsTop - Theme.spaceXs
+            kind: "bang"
+            tint: menuItem.overFill ? Theme.textOnAccent : Theme.warning
+            width: Theme.iconSm
+            height: Theme.iconSm
         }
     }
     // A heading's mark, its box at `markX`: a step over the heading's capitals.
@@ -1176,6 +1221,9 @@ MenuItem {
                     tone: menuItem.holdTone
                     dimmed: menuItem.holdDrive !== null && menuItem.holdDrive.dimmed
                     bleed: menuItem.menu !== null ? menuItem.menu.leftPadding - Theme.borderWidth : 0
+                    kept: menuItem.holdDrive !== null ? menuItem.holdDrive.spoilKept : 0
+                    sweep: menuItem.holdDrive !== null ? menuItem.holdDrive.spoilSweep : 0
+                    sweepFade: menuItem.holdDrive !== null ? menuItem.holdDrive.spoilSweepFade : 0
                 }
             }
         }
@@ -1195,11 +1243,18 @@ MenuItem {
     // no gesture to count, end or take back.
     Connections {
         target: menuItem.menu
-        // Whoever closed the menu, the row's completion went with it.
+        // Whoever closed the menu, the row's completion went with it, and what a drop said: the menu raised next stands
+        // on what is there then.
         function onAboutToHide() {
             menuItem.closesAfterFloor = false
-            if (menuItem.holdDrive !== null)
-                menuItem.holdDrive.settle()
+            const drive = menuItem.holdDrive
+            if (drive === null)
+                return
+            // Either can take the seat with the driver: settled under a telling, which keeps it, and that let go last.
+            const told = drive.spoiled
+            drive.settle()
+            if (told)
+                drive.unspoil()
         }
     }
     // The hand left the row part way through its presses: back to zero (`HoldDriver.leave`).

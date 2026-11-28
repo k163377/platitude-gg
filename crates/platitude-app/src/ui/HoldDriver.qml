@@ -113,23 +113,26 @@ QtObject {
             // fill sliding back after the hand left or the count lapsed was given up on, and a hand still down on
             // presses already dropped has lost nothing more.
             const pressedFor = drive.count > 0 || (drive.pressed && drive.armedPresses <= 0 && !drive.stale)
-            const reached = drive.progress
             drive.stale = true
-            drive.drop()
+            // Told before the presses go: an owner that builds this driver only while a gesture is under way keeps it
+            // for the telling (`AppMenuItem.holdSeat`), and the gesture ends with the drop.
             if (pressedFor)
-                drive.spoil(reached)
+                drive.spoil(drive.progress)
+            drive.drop()
         }
     }
 
-    /// The presses under way were dropped because what they would do changed under them ([`noteSpoiled`]), and an
-    /// owner that tells it — `ActionButton` — says so (デザイン規約 §回数押し「押している間に的が変わったら」): the
-    /// control shakes ([`spoilShift`]), red pushes its fill back from the right ([`spoilSweep`]), its tip opens at once
-    /// with `Words.pressesCancelled` over its own sentence (`TipAsk.lead`) and a `!` stands. The next press starts its
-    /// count at once, its fill coming in where the red was ([`stopSpoilRun`]); the line and the mark stay — a hand that
-    /// bounces would take them before they were read — until presses go through ([`complete`], or a plain press:
-    /// [`press`]), the control is pointed elsewhere with nothing pressed ([`noteSpoiled`]), or for as long as a tooltip
-    /// stays up to be read (`tipReadMs`), counted again from each drop. Presses given up on (the hand or the focus
-    /// leaving, the idle reset) slide back unsaid: the person knows why.
+    /// The presses under way were dropped because what they would do changed under them ([`noteSpoiled`]), and every
+    /// owner says so (デザイン規約 §回数押し「押している間に的が変わったら」 — `ActionButton`, `AskBar`'s pill,
+    /// `OpExitRow`, `AppMenuItem`): the control shakes ([`spoilShift`]), red pushes its fill back from the right
+    /// ([`spoilSweep`]), its tip opens at once with `Words.pressesCancelled` over its own sentence (`TipAsk.lead`)
+    /// and a `!` stands off the end of its words. The next press starts its count at once, its fill coming in where
+    /// the red was ([`stopSpoilRun`]); the line and the mark stay — a hand that bounces would take them before they
+    /// were read — until presses go through ([`complete`], or a plain press: [`press`]), the control is pointed
+    /// elsewhere with nothing pressed ([`noteSpoiled`]) or goes off screen (a menu closing, a question going up: the
+    /// owner's [`unspoil`]), or for as long as a tooltip stays up to be read (`tipReadMs`), counted again from each
+    /// drop. Presses given up on (the hand or the focus leaving, the idle reset) slide back unsaid: the person knows
+    /// why.
     property bool spoiled: false
     /// A turn has passed since the presses were dropped: the change that dropped them has landed whole.
     property bool spoilSettled: false
@@ -172,11 +175,13 @@ QtObject {
         spoilRun.stop()
         drive.spoiledMs = -1
     }
-    /// The drop is no longer told: presses went through, the control points elsewhere, or its time is up.
+    /// The drop is no longer told: presses went through, the control points elsewhere, or its time is up. `spoiled`
+    /// goes last, and nothing touches the driver after it: an owner that keeps the driver for the telling lets it go
+    /// there (`AppMenuItem.holdSeat`).
     function unspoil() {
-        drive.spoiled = false
         spoilTold.stop()
         drive.stopSpoilRun()
+        drive.spoiled = false
     }
     /// The presses so far go, and the fill with them; a hand still down keeps the latches until it lets go, so its
     /// release is judged against the gesture it began.

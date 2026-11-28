@@ -75,6 +75,16 @@ Item {
         return true
     }
     readonly property bool holding: opRow.holdProgress > 0
+    /// The presses' fill, or the red pushing back presses dropped under the hand (`HoldDriver.spoilPainted`), is on the
+    /// row: what stands over it lifts.
+    readonly property bool overFill: opRow.holding || holdDrive.spoilPainted
+    /// Presses just dropped under the hand (`HoldDriver.spoiled`), on a row that can still be pressed: a `!` stands off
+    /// the end of the row's words. A row turned off warns of nothing (デザイン規約 §無効), as a menu row's does.
+    readonly property bool alertShown: holdDrive.spoiled && opRow.enabled
+    /// Where the sentence's last line ends and where it starts down the sentence, in the sentence's own coordinates —
+    /// what the `!` of dropped presses follows.
+    property real lastLineEnd: 0
+    property real lastLineTop: 0
     /// A gesture is under way, its completion included (`HoldDriver.gesturing`).
     readonly property alias gesturing: holdDrive.gesturing
 
@@ -94,7 +104,7 @@ Item {
     Accessible.description: opRow.holdPresses > 0 ? Words.pressToActivate(opRow.holdPresses) : ""
 
     /// Over the fill the words lift, the wait included: the row goes off while its own work runs.
-    readonly property bool lifted: opRow.holding && (opRow.enabled || holdDrive.done)
+    readonly property bool lifted: opRow.overFill && (opRow.enabled || holdDrive.done)
     // One colour for the chip and the sentence, so the chip cannot disagree with its sentence; a confirmed row wears
     // its cost before it is touched (デザイン規約 §状態).
     readonly property color wordColor: opRow.lifted ? Theme.textOnAccent
@@ -113,13 +123,20 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: Theme.radiusSm
-        color: rowHover.containsMouse && opRow.enabled && !opRow.holding ? Theme.bgHover : "transparent"
+        color: rowHover.containsMouse && opRow.enabled && !opRow.overFill ? Theme.bgHover : "transparent"
         HoldFill {
             progress: opRow.holdProgress
             tone: opRow.holdTone
             dimmed: holdDrive.dimmed
             bleed: opRow.fillBleed
+            kept: holdDrive.spoilKept
+            sweep: holdDrive.spoilSweep
+            sweepFade: holdDrive.spoilSweepFade
         }
+    }
+    // Presses dropped under the hand shake the row, as a toolbar button shakes (`HoldDriver.spoilShift`).
+    transform: Translate {
+        x: holdDrive.spoilShift
     }
 
     // In the seat the words leave for it at the row's left edge, centred there as a menu row's mark is
@@ -145,6 +162,18 @@ Item {
         wordSize: holdMark.size
         tint: opRow.wordColor
         spinning: holdDrive.loading
+    }
+    // Presses just dropped under the hand (`alertShown`): a `!` off the end of the row's words — the sentence's last
+    // line, wherever it wraps — as a toolbar button's follows its word; inside the row, over a line that runs to its
+    // edge.
+    NavIcon {
+        visible: opRow.alertShown
+        kind: "bang"
+        tint: opRow.lifted ? Theme.textOnAccent : Theme.warning
+        width: Theme.iconSm
+        height: Theme.iconSm
+        x: Math.min(opRow.width - width, opWords.x + rowLabel.x + Math.ceil(opRow.lastLineEnd))
+        y: opWords.y + rowLabel.y + opRow.lastLineTop - Theme.spaceXs
     }
 
     // `AppMenuItem`'s padding, so the card's rows and a menu's read alike. Hung from the top with the first line
@@ -204,6 +233,13 @@ Item {
             font.pixelSize: Theme.fontMd
             wrapMode: Text.Wrap
             color: opRow.wordColor
+            // Where the sentence ends, for the `!` that follows it.
+            onLineLaidOut: line => {
+                if (!line.isLast)
+                    return
+                opRow.lastLineEnd = line.x + line.implicitWidth
+                opRow.lastLineTop = line.y
+            }
         }
         // Stacked, what holds the note at the first line's end.
         Item {
@@ -282,9 +318,13 @@ Item {
         waiting: opRow.waiting
         onFinished: opRow.picked()
     }
-    readonly property TipAsk blockedTip: TipAsk {
+    /// The row's tip: why it cannot be pressed, or — pressable — that presses were just dropped under the hand
+    /// (`HoldDriver.spoiled`), said at once as a toolbar button says it (`ActionButton.tipLead`).
+    readonly property TipAsk rowTip: TipAsk {
+        id: rowTip
         target: opRow
-        asked: rowHover.containsMouse && !opRow.enabled && opRow.blockedWhy !== ""
-        words: opRow.blockedWhy
+        asked: rowHover.containsMouse && (!opRow.enabled && opRow.blockedWhy !== "" || rowTip.lead !== "")
+        words: opRow.enabled ? "" : opRow.blockedWhy
+        lead: opRow.alertShown ? Words.pressesCancelled : ""
     }
 }
