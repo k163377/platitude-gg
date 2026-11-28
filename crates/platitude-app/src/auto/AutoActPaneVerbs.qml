@@ -275,11 +275,13 @@ Item {
         function edge() {
             return graphPane.headPin.visible && graphPane.headPin.rowAbove !== graphHeadTimer.below
         }
-        /// The view sent to this run's edge, asked again each beat until the stand-in is up there: one told to go to
-        /// its end before laying its rows out stops at the end it knows.
+        /// The view sent to this run's edge, asked again each beat until the stand-in is up there on a settled page:
+        /// one told to go to its end before laying its rows out stops at the end it knows, and a read landing after
+        /// it (the landing's anchor, which centres the current row) takes the view off the edge again. Taken on an
+        /// unsettled page, the input is in and the edge it waits on is gone for good.
         function sendToEdge() {
             if (graphHeadTimer.edge())
-                return true
+                return PageSettled.settled(page)
             if (graphHeadTimer.below)
                 graphPane.view.positionViewAtBeginning()
             else
