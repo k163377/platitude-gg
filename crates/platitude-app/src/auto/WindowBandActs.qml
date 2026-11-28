@@ -17,21 +17,16 @@ Item {
     required property Item mainUi
     required property IdentityDialog identityDialog
 
-    /// The push mode on the latch (`latchBusy`). Read at report time it is already the push's answer: a fast push has
-    /// levelled the branch with its remote.
-    property string pushModeAtBusy: ""
-
-    /// Holds up the ring of the write its verb photographs — `push` or `fetch`, the word the tab's `busyOp` takes and
-    /// the write's answer is given under — on the first of the write's two records below, with the mode a push ran
-    /// in. The edge comes first where there is one: it is seen while the write still runs, before the reads after it
-    /// can move the mode; the answer stands in for a write that showed none.
+    /// Holds up the fetch's ring `fetch-busy` photographs — `fetch`, the word the tab's `busyOp` takes and the write's
+    /// answer is given under — on the first of the write's two records below: the edge where there is one, the answer
+    /// for a write that showed none.
     function latchBusy(word) {
-        if (Harness.autoAct === "force-push-hold" && word === "push" && !acts.topBar.holdPushBusy) {
-            acts.pushModeAtBusy = acts.topBar.pushMode
-            acts.topBar.holdPushBusy = true
-        }
         if (Harness.autoAct === "fetch-busy" && word === "fetch")
             acts.topBar.holdFetchBusy = true
+    }
+    /// Whether the front tab has a push out — what turns the push button's ring.
+    function pushing() {
+        return acts.topBar.curPage !== null && acts.topBar.curPage.pageTab.pushing
     }
 
     // The ring is latched on the write's own records — its busy edge, often shorter than a sampler's beat, or its
@@ -50,7 +45,10 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=force-push-hold: the push's hold run out on a diverged branch, and the ring latched on the push.
+    // _PGG_AUTO_ACT=force-push-hold: the push's hold run out on a diverged branch, and the push it sends still out. The
+    // run's git holds that push until the app is on its way out (`verify::run::slow_git_for`), so the branch is still
+    // diverged under the picture — `push -f` in the warning's frame, the ring the tab's own (`RepoTab.pushing`). A
+    // latch would hold the ring alone: a push that has answered levels the branch, and the shape goes with it.
     WindowStage {
         id: pushHoldTimer
         name: "force_push_hold"
@@ -65,22 +63,23 @@ Item {
                     return
                 // Answers whether it went in: a button met deaf is pressed a beat later. One that went in has sent
                 // the push — the presses run out at once, from rest and on a diverged branch, the last one asking
-                // for it (`HoldDriver.runOut`) — so it is never pressed again, though the latch can stand beats
-                // later: a push queued behind the tab's opening fetch starts once that one has settled
+                // for it (`HoldDriver.runOut`) — so it is never pressed again, though the push can start beats
+                // later: one queued behind the tab's opening fetch starts once that one has settled
                 // (`RepoTab::ask_session`).
                 op.input("pressed", () => topBar.completePushHold())
                 return
             }
-            // Waited out from the beat after the press: the ring, latched once the push is seen (`latchBusy`), and
-            // the page, whose row the opening selected is still reading its details.
+            // Waited out from the beat after the press: the push out, and the page, whose row the opening selected is
+            // still reading its details.
             op.complete({
                 "name": "force_push_hold_landed",
-                "when": () => ({ "busy": topBar.holdPushBusy, "page": PageSettled.windowSettled(window) }),
-                "report": () => "push_hold mode=" + acts.pushModeAtBusy + " busy=" + topBar.holdPushBusy })
+                "when": () => ({ "busy": acts.pushing(), "page": PageSettled.windowSettled(window) }),
+                "report": () => "push_hold mode=" + topBar.pushMode + " busy=" + acts.pushing() })
         }
     }
 
-    // _PGG_AUTO_ACT=fetch-busy: the same latch on fetch. The page's driver fires the fetch; this waits for the latch.
+    // _PGG_AUTO_ACT=fetch-busy: the busy of a fetch, latched on its edge (`latchBusy`). The page's driver fires the
+    // fetch; this waits for the latch.
     // Only the unturned frame's wait can be pictured here: the ring turns in the seat and the word stays `textMuted`.
     // The yellow frame's wait is `force-push-hold`'s.
     WindowStage {

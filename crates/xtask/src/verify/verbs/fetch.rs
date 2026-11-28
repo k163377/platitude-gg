@@ -134,9 +134,9 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "open_fetch fails=0 behind=1 top=origin/main",
     },
-    // Intermediate communication is valid only after the push was seen
-    // running — its busy edge, or its answer where one drain both began
-    // and ended it — and latched for the asynchronous image grab.
+    // The force push still out, held by the run's git until the app is on
+    // its way out (`verify::run::slow_git_for`): the branch still diverged
+    // under the ring, as both the line and the picture read it.
     Verb {
         name: "force-push-hold",
         when: &[],

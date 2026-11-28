@@ -57,7 +57,8 @@
 - **中間状態は実 edge を latch する**。busy/loading/error を撮る動詞は対応 signal で edge を観測し、非同期画像 callback
   が終わるまで専用の automation latch で表示を保つ。latch の根拠は出力側の記録だけ — 実 edge と、**edge を見せない書き込
   み(1 回の drain で始まって終わる)の答え** = その notify が運んだ答えの列(`writeAnswerOp`)の同じ語(rules-refs/app-ui.md
-  の `write_answers` の行)。既存例は `force-push-hold` と `settings-tools-loading`
+  の `write_answers` の行)。既存例は `fetch-busy` と `settings-tools-loading`。**答えで形が動く物は latch では撮れない**
+  — 書き込みを絵の後まで止める(止め方は rules-refs/app-ui.md の同じ行)
 - **回数押しは終わりが press — `driver.holdToEnd(row)` で走らせる**(`completeHold()` の直呼びは barrier が早すぎ
   る)。**動詞が仕掛けた物は動詞が待ってから完了する** — sampler は `PageStage` / `WindowStage` の op、完了は
   `op.complete({ when, report })` で、共通の完了経路(`CompletionRoute`)が `when`・`PageSettled.settled(page)`(読みと、見

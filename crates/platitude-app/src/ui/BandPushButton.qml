@@ -10,8 +10,6 @@ ActionButton {
 
     /// The RepoPage of the active tab (null while no tab is open).
     property var curPage: null
-    /// The waiting visual, held up by the band past the push that raised it (`TopBar.holdPushBusy`).
-    property bool busyLatched: false
     /// What the push stands on, whole (`RepoPage.pushFacts`); null while no tab is open.
     readonly property var facts: pushButton.curPage !== null ? pushButton.curPage.pushFacts : null
     /// The standing's word, which only the words below branch on.
@@ -39,7 +37,7 @@ ActionButton {
     // The ring turns until what the push left is on screen — the counts, the remote's chip on its new row — not until
     // git's answer, as fetch's does (`RepoTab.pushing`, `BandFetchButton`; user decision — ask before changing). The
     // `!` of a refusal comes at the answer all the same (`failed`).
-    busy: pushButton.busyLatched || (pushButton.curPage !== null && pushButton.curPage.pageTab.pushing)
+    busy: pushButton.curPage !== null && pushButton.curPage.pageTab.pushing
     // The command in every state; a first push is not called `Publish` (規約 §リモートへ送る). No counts: the label would
     // change width with them and move the panel's row — they are on the sidebar's `↑N ↓M` and in the tip. Every state
     // is the shared box's width (`TopBar.widestAction`).

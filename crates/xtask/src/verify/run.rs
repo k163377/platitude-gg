@@ -28,16 +28,24 @@ const NO_LFS_VERBS: [&str; 4] = ["no-lfs", "no-lfs-card", "badges-all", "badges-
 /// Likewise the late git a verb is about, so its line is just the verb: a
 /// graph walk that says nothing behind the commit the verb makes (its
 /// subject says `silent` — `AutoActSilenceVerbs`), held past the run, or,
-/// for `walk-silent landed`, past the product's silence budget
-/// (`platitude_core::session::walk_silence`) and then let through; and the
+/// for `walk-silent landed`, until the run has seen the product's silence
+/// budget run out (`platitude_core::session::walk_silence`) and leaves its
+/// let-go mark — the budget is the product's clock, which no clock of the
+/// shim's can be sure to outlast; the
 /// `git add` of `stage-held`, held until the app is on its way out — past
 /// the pictures, before the exit joins the write — so the run photographs
-/// what stands while a stage press is out (`AutoActFileRowVerbs`).
+/// what stands while a stage press is out (`AutoActFileRowVerbs`); and the
+/// same way the `git push` of `force-push-hold`, so its picture is of the
+/// force push under way, on the branch still diverged (`WindowBandActs`),
+/// and the `git commit` of `wip-commit-half during`, so its picture is of
+/// the commit under way, HEAD unmoved (`AutoActWipVerbs`).
 fn slow_git_for(verb: &str, arg: &str) -> &'static str {
     match (verb, arg) {
-        ("walk-silent", "landed") => "walk:45000:head=silent",
+        ("walk-silent", "landed") => "walk:3600000:head=silent:until=writes-joining",
         ("walk-silent" | "walk-silent-quit" | "walk-silent-card", _) => "walk:3600000:head=silent",
         ("stage-held" | "stage-held-amend", _) => "add:3600000:until=writes-joining",
+        ("force-push-hold", _) => "push:3600000:until=writes-joining",
+        ("wip-commit-half", "during") => "commit:3600000:until=writes-joining",
         _ => "",
     }
 }

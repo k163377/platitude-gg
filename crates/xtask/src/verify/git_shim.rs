@@ -20,7 +20,8 @@ pub(super) const OTHER_GIT: &str = "_PGG_OTHER_GIT";
 pub(super) const SHIM_SLOW: &str = "_PGG_SHIM_SLOW";
 
 /// One subcommand of git answered late:
-/// `<subcommand>:<ms>[:quiet|:head=<word>|:until=<station>]`.
+/// `<subcommand>:<ms>[:quiet][:head=<word>][:until=<station>]`, each part
+/// at most once, in any order.
 /// `quiet` leaves the subcommand alone while the repository has a rebase
 /// under way — so a status read during a rebase lands at its own pace and
 /// the one after it lands late, the order a verb completing on the
@@ -35,7 +36,11 @@ pub(super) const SHIM_SLOW: &str = "_PGG_SHIM_SLOW";
 /// none holds to the ceiling), `<ms>` being only the ceiling. A write held
 /// past the run takes this: the app joins its writes on the way out
 /// (`Hub::shutdown`, `writes-joining`), so one held by the clock alone
-/// would hold the exit with it.
+/// would hold the exit with it. The driver's let-go mark
+/// (`Harness.letHookGo`, [`super::LET_GO_FILE`]) lets it go sooner, for a
+/// verb whose subject is the held call landing with the window still up
+/// once the run has seen what stands before it. The run has one mark, so
+/// it lets every held call of the run go — the ones still to come too.
 ///
 /// `walk` names the graph's walk alone — `log` with the `--date-order` the
 /// session's walk asks for (`platitude_core::session::walk`), and no other
@@ -52,7 +57,7 @@ impl Slow {
     pub(crate) fn parse(asked: &str) -> Result<Slow, String> {
         let form = || {
             format!(
-                "--slow-git takes <subcommand>:<ms>[:quiet|:head=<word>|:until=<station>]; got \
+                "--slow-git takes <subcommand>:<ms>[:quiet][:head=<word>][:until=<station>]; got \
                  {asked:?}"
             )
         };
@@ -65,43 +70,42 @@ impl Slow {
             .next()
             .and_then(|ms| ms.parse::<u64>().ok())
             .ok_or_else(form)?;
-        let (quiet, head, until) = match parts.next() {
-            None => (false, None, None),
-            Some("quiet") => (true, None, None),
-            Some(other) => {
-                let named = |key: &str| {
-                    other
-                        .strip_prefix(key)
-                        .filter(|word| !word.is_empty())
-                        .map(str::to_string)
-                };
-                match (named("head="), named("until=")) {
-                    (Some(word), _) => (false, Some(word), None),
-                    (None, Some(station)) => (false, None, Some(station)),
-                    (None, None) => {
-                        return Err(format!(
-                            "--slow-git: the third part is `quiet`, `head=<word>`, \
-                             `until=<station>` or nothing; got {other:?}"
-                        ));
-                    }
-                }
-            }
-        };
-        if parts.next().is_some() {
-            return Err(form());
-        }
-        Ok(Slow {
+        let mut slow = Slow {
             subcommand: subcommand.to_string(),
             ms,
-            quiet,
-            head,
-            until,
-        })
+            quiet: false,
+            head: None,
+            until: None,
+        };
+        for part in parts {
+            let named = |key: &str| {
+                part.strip_prefix(key)
+                    .filter(|word| !word.is_empty())
+                    .map(str::to_string)
+            };
+            let fresh = match (part, named("head="), named("until=")) {
+                ("quiet", _, _) => !std::mem::replace(&mut slow.quiet, true),
+                (_, Some(word), _) => slow.head.replace(word).is_none(),
+                (_, None, Some(station)) => slow.until.replace(station).is_none(),
+                _ => {
+                    return Err(format!(
+                        "--slow-git: a part after the ms is `quiet`, `head=<word>` or \
+                         `until=<station>`; got {part:?}"
+                    ));
+                }
+            };
+            if !fresh {
+                return Err(format!("--slow-git names {part:?} twice; got {asked:?}"));
+            }
+        }
+        Ok(slow)
     }
 
-    /// Holds this call: until the app's trail names the station, where
-    /// one is given, no longer than the ceiling either way.
-    fn hold(&self) {
+    /// Holds this call: until the app's trail in `shot_dir` (the run's
+    /// pictures, where the trail and the driver's mark stand) names the
+    /// station or the driver has left its mark, where a station is given,
+    /// no longer than the ceiling either way.
+    fn hold(&self, shot_dir: &Path) {
         let ceiling = std::time::Duration::from_millis(self.ms);
         let Some(station) = &self.until else {
             // waits(timed): the one subcommand answers no sooner than asked (--slow-git) — the order
@@ -109,9 +113,6 @@ impl Slow {
             std::thread::sleep(ceiling);
             return;
         };
-        let shot_dir = std::env::var_os("_PGG_SHOT_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_default();
         // The trail is a file the app appends to, which announces nothing: looked at again until
         // it names the station. A run that never gets there is let through at the ceiling, and
         // the run's own watchdog is what names it.
@@ -120,7 +121,9 @@ impl Slow {
             crate::wait::Budget::whole(ceiling),
             crate::wait::LOOK_AGAIN,
         );
-        while !super::wedge::reached(&shot_dir, station) {
+        while !super::wedge::reached(shot_dir, station)
+            && !shot_dir.join(super::LET_GO_FILE).exists()
+        {
             if wait.look_again(station).is_err() {
                 return;
             }
@@ -223,7 +226,10 @@ pub fn git_shim() -> Option<ExitCode> {
     if let Some(slow) = slow
         && slow.delays(&args, &real)
     {
-        slow.hold();
+        let shot_dir = std::env::var_os("_PGG_SHOT_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        slow.hold(&shot_dir);
     }
     // Stdio inherited: the app reads this output as git's.
     let status = Command::new(&real).args(&args).status();
@@ -257,16 +263,38 @@ fn subcommand(args: &[OsString]) -> Option<&OsString> {
 mod tests {
     use super::Slow;
 
+    /// A call held until a station the app never reaches goes the moment
+    /// the driver's mark is beside the pictures — not at its hour's
+    /// ceiling, which the suite's budget would name first.
     #[test]
-    fn a_hold_until_a_station_parses_and_stands_alone() {
+    fn a_hold_until_a_station_goes_once_the_let_go_mark_is_there() {
+        let shots = crate::yard::Yard::new("slow-git-let-go");
+        let slow = Slow::parse("push:3600000:until=writes-joining").expect("parses");
+        let dir = shots.to_path_buf();
+        let (done, held) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            slow.hold(&dir);
+            let _sent = done.send(());
+        });
+        std::fs::write(shots.join(super::super::LET_GO_FILE), "").expect("the driver's mark");
+
+        crate::wait::heard("the held git", "its release", &held);
+    }
+
+    #[test]
+    fn a_hold_until_a_station_parses_alone_and_beside_a_head() {
         let slow = Slow::parse("add:3600000:until=writes-joining").expect("parses");
         assert_eq!(slow.subcommand, "add");
         assert_eq!(slow.until.as_deref(), Some("writes-joining"));
         assert!(slow.head.is_none() && !slow.quiet);
+        let both = Slow::parse("walk:10:head=silent:until=writes-joining").expect("parses");
+        assert_eq!(both.head.as_deref(), Some("silent"));
+        assert_eq!(both.until.as_deref(), Some("writes-joining"));
         assert!(Slow::parse("add:10:until=").is_err(), "a station is named");
         assert!(
-            Slow::parse("add:10:until=x:quiet").is_err(),
-            "one third part"
+            Slow::parse("add:10:until=x:until=y").is_err(),
+            "each part once"
         );
+        assert!(Slow::parse("add:10:later").is_err(), "a part it knows");
     }
 }

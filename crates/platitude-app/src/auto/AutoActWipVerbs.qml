@@ -223,8 +223,7 @@ Item {
             // HEAD as the write finds it: `during` stops with the write out and HEAD unmoved, the far side waits for
             // it to move.
             driver.act.witness("headBefore", worktree.headOid)
-            // Started ahead of the press, so the latch (`halfWatch`) listens from the press on.
-            if (halfWatch.duringOnly)
+            if (arg === "during")
                 halfDuringTimer.start()
             else
                 halfSettledTimer.start()
@@ -718,47 +717,29 @@ Item {
                                 + " reset=" + wipPane.commitHead.endsWith("--reset-author") })
         }
     }
-    readonly property QtObject halfWatch: QtObject {
-        id: halfWatch
-        readonly property bool duringOnly: Harness.autoAct === "wip-commit-half" && Harness.autoActArg === "during"
-        /// The pair below and what the page held, latched at the edge — a later read gives the settled page's numbers.
-        property bool caught: false
-        property bool sawWipRow: false
-        property int sawRows: -1
-    }
-    // The write out and nothing moved: busy up and HEAD unmoved, as busy alone outlasts the write's answer. Read on
-    // the tab's notify (rules-refs/app-ui.md「一瞬だけ立つ状態は signal で観測して latch する」): the whole window can
-    // pass within one turn of the loop, which a sampler beat would miss.
-    Connections {
-        target: acts.repoTab
-        enabled: halfWatch.duringOnly && !halfWatch.caught && halfDuringTimer.running
-        function onBusyCountChanged() {
-            if (repoTab.busyCount === 0 || worktree.headOid !== driver.act.witnessed("headBefore"))
-                return
-            halfWatch.sawWipRow = graphModel.wipRow
-            halfWatch.sawRows = unstagedModel.total
-            halfWatch.caught = true
-        }
-    }
-    // Completed a turn after the notify that carried the edge. The run ends either way: a commit that landed with no
-    // notify raising busy had no `during` to stop at, and says so (`wip_half_missed`) on a line outside what the verb
-    // is judged on — the run still fails, its must-say line never said, without waiting for the watchdog.
+    // The write out and nothing moved: the run's git holds the commit until the app is on its way out
+    // (`verify::run::slow_git_for`), so the page stands with the write out and HEAD unmoved for the picture as for the
+    // report, both read at the completion. The run moves on without waiting the write out, said out loud.
     PageStage {
         id: halfDuringTimer
         name: "half_during"
-        function line() {
-            if (!halfWatch.caught)
-                return "wip_half_missed the commit landed before any notify carried a raised busy, so this run had no "
-                       + "moment with the write out and the picture still to stop at"
-            return "wip_half stage=during busy=true moved=false"
-                   + " wipRow=" + halfWatch.sawWipRow
-                   + " rows=" + halfWatch.sawRows
+        order: ["let"]
+        onTriggered: {
+            const op = halfDuringTimer
+            if (op.at("start")) {
+                if (!Awaited.all("half_during_out", { "out": repoTab.writeWatchStage() === "held" }))
+                    return
+                op.input("let", () => driver.letWriteGo())
+                return
+            }
+            op.complete({
+                "name": "half_during_ready",
+                "when": () => ({ "out": repoTab.writeWatchStage() === "held" }),
+                "report": () => "wip_half stage=during busy=" + (repoTab.busyCount > 0)
+                                + " moved=" + (worktree.headOid !== driver.act.witnessed("headBefore"))
+                                + " wipRow=" + graphModel.wipRow
+                                + " rows=" + unstagedModel.total })
         }
-        onTriggered: halfDuringTimer.complete({
-            "name": "half_during_ready",
-            "when": () => ({
-                "edge": halfWatch.caught || worktree.headOid !== driver.act.witnessed("headBefore") }),
-            "report": () => halfDuringTimer.line() })
     }
     // The far side: the write settled, the graph holding the new HEAD, and the row drawn again above it.
     PageStage {

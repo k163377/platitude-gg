@@ -91,7 +91,7 @@
 - `menu-peek`(引数 `behind`(既定)/ `under` / `own` / `own-swap`。畳んだレールのセクションと、立っているメニュー(規約 §メニュー・`SectionPeekPopup.qml`)— 詳細は `AutoActNavVerbs.qml` の `menuPeekTimer`)
 - `nav-close`(引数はセクション名。そのセクションの見出しだけを閉じ、セクションが上に詰まったままかを絵で見る — 詳細は `AutoActNavVerbs.qml`)
 - `nav-add-remote`(引数なし / `folded`、主題は `--preset noremote`。REMOTES 帯の末尾の `+`(`folded` は畳んだレールの 0 の REMOTES セル)からリモートを書き留めるダイアログを開く — 詳細は `AutoActNavVerbs.qml` の `navAddRemoteTimer`)
-- `doors-held`(引数は他所のブランチ名、**`base --preset plan` で撃つ**。replay が走っている間、戸だけ押さえて他はフルの重さのまま残る窓 — 詳細は `AutoActNavVerbs.qml` の `navHeldTimer`)
+- `doors-held`(引数は他所のブランチ名、**`base --preset replay` で撃つ**。replay が走っている間、戸だけ押さえて他はフルの重さのまま残る窓 — 詳細は `AutoActNavVerbs.qml` の `navHeldTimer`)
 - `push-default`(引数 `<remote>`、`--preset unpublished`。リモートに origin の印(push の行き先 + `checkout.defaultRemote`)を付ける — 詳細は `AutoActPublishVerbs.qml` の `pushDefaultTimer`)
 - `push-target`(引数なし / `forkmark`、preset ごとに形が変わる(登録表の行)。ツールバーの push が「どこへ送るか」と言っている先 — 写真では判定できない。詳細は `AutoActPublishVerbs.qml` の `pushTargetTimer`、preset ごとの判定は `verify/verbs/remote.rs`)
 - `push-hover`(引数なし、preset ごとに形が変わる(登録表の行)。操作パネルの push に手を置いた時のツールチップ = 送る数・上書きで落とす数を言う唯一の場所 — 詳細は `AutoActPublishVerbs.qml` の `pushHoverTimer`)
@@ -458,16 +458,16 @@
 
 ## 通信中(リング)と起動直後の狙い方
 
-**通信中は実 edge の latch で撮る**(型は implement.md §壊れない動詞の実装と反復)。`file://` の subprocess は 50〜150ms で終わり、
+**通信中は、答えで形が動かない物は実 edge の latch で、動く物は書き込みを絵の後まで止めて撮る**(型と選び方は implement.md §壊れない動詞の実装と反復・rules-refs/app-ui.md「一瞬だけ立つ状態」)。`file://` の subprocess は 50〜150ms で終わり、
 並行 build 等でその幅は桁ごと動く。既存の決定的な中間状態:
 
 | 撮りたい状態 | 動詞 | 因果的な証拠 |
 |---|---|---|
-| force push 通信中(枠あり) | `force-push-hold --preset diverged` | `busyOp == "push"` の edge か、同じ notify が運んだ答えの列の `push`(1 回の drain で始まって終わった時)を latch。`push_hold mode=diverged busy=true` |
+| force push 通信中(枠あり) | `force-push-hold --preset diverged` | push を run の git が絵の後まで止める(`verify::run::slow_git_for`)ので、枝は分岐したまま。`push_hold mode=diverged busy=true` |
 | fetch 通信中(枠なし) | `fetch-busy` | `busyOp == "fetch"` の edge か、同じ notify が運んだ答えの列の `fetch`(1 回の drain で始まって終わった時)を latch。`fetch_busy busy=true fails=0 turned=false` |
 | merge tool 候補 loading | `settings-tools-loading` | `mergeToolsLoading == true` を latch。`settled=false loading=true open=true` |
 
-fetch の黄 / 赤、通常 push、起動直後の loading を撮る必要があるなら、同じ型の専用 latch
+fetch の黄 / 赤、通常 push、起動直後の loading を撮る必要があるなら、答えで形が動くかで latch か止めるかを選んで専用
 動詞を先に追加する。`--watchdog-ms` を短くしても画像は保存されず FAIL になるため代用に
 ならない。`Motion.stilled` はリング回転を止めるだけで、busy を
 作った証拠にはならない。

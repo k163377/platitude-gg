@@ -63,9 +63,10 @@ pub(super) const TABLE: &[Verb] = &[
     // HEAD; `wipRow=true` is the row drawn again above where it went (a
     // graph walked a second time would be missing it from that frame).
     //
-    // `during` is the write out and the picture not yet moved. The flags
-    // are judged: if the swap lands between the latch and the grab they
-    // still describe the moment the run stopped at.
+    // `during` is the write out and the picture not yet moved: the run's
+    // git holds the commit until the app is on its way out
+    // (`verify::run::slow_git_for`), so the line and the picture read the
+    // same moment.
     Verb {
         name: "wip-commit-half",
         when: &[(
@@ -806,8 +807,9 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "armed=true box=true list=false card=false",
     },
     // The mark the chip wears while the second click waits out its
-    // window. The run ends inside the wait; `mark=` is the chip's own
-    // answer, since a shot a beat late frames the box instead.
+    // window. The run holds the wait past its window
+    // (`ReclickGesture.holdWait`), so the line and the picture are both of
+    // the wait; `mark=` is the chip's own answer.
     Verb {
         name: "graph-reclick-mark",
         when: &[],

@@ -170,7 +170,7 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           else to the real one — a desk's Git for Windows
                           carries LFS. Implied by no-lfs, no-lfs-card and
                           badges-all(-hover); goes with --old-git.
-        --slow-git <sub>:<ms>[:quiet|:head=<word>|:until=<station>]
+        --slow-git <sub>:<ms>[:quiet][:head=<word>][:until=<station>]
                           run the app against a git that answers the one
                           subcommand <sub> <ms> later and passes everything
                           to the real one: the order a slow read gives by
@@ -179,17 +179,22 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           under way at its own speed; head=<word> answers
                           late only while HEAD's subject holds <word>;
                           until=<station> lets go once the app's trail
-                          names <station>, <ms> being the ceiling).
+                          names <station> or the run's driver has left its
+                          let-go mark, <ms> being the ceiling).
                           <sub> `walk` is the graph's walk alone
                           (walk:3600000:head=silent — the opening's walks
                           land, the ones behind a commit whose subject says
                           `silent` say nothing). A diagnostic, not a
                           registered line (反映前テストの機械化.md
-                          §検証時点) — except as the verbs walk-silent,
-                          walk-silent-quit and walk-silent-card imply it,
-                          and stage-held and stage-held-amend their add,
-                          held until the app is on its way out
-                          (add:3600000:until=writes-joining).
+                          §検証時点) — except as verbs imply it: walk-silent,
+                          walk-silent-quit and walk-silent-card that walk;
+                          walk-silent landed the same, let go once the run
+                          has seen it silent
+                          (walk:3600000:head=silent:until=writes-joining);
+                          stage-held and stage-held-amend their add,
+                          force-push-hold its push and wip-commit-half
+                          during its commit, held until the app is on its
+                          way out (add:3600000:until=writes-joining).
         --other-git <ver> stand a second git beside the pictures, answering
                           <ver>, and tell the app where it is — a git that
                           answers and is *not* the one the run is on, which

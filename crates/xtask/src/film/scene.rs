@@ -42,7 +42,7 @@ pub(super) struct Scene {
     /// every act takes at once.
     pub(super) tick: u32,
     /// One subcommand of the window's git answered late, as verify-ui's
-    /// `--slow-git` takes it (`<subcommand>:<ms>[:quiet|:head=<word>|:until=<station>]`,
+    /// `--slow-git` takes it (`<subcommand>:<ms>[:quiet][:head=<word>][:until=<station>]`,
     /// read by the shim's own parser as the scene is); empty for none.
     /// A heavy repository's wait, on the demo's: what a change to how long
     /// the reader waits is filmed with, on both sides alike.

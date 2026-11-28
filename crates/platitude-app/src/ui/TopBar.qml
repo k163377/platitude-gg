@@ -267,9 +267,8 @@ Rectangle {
         topBar.actionCells * Theme.railWidth
         + (actionSeat.children.length - 1) * actionSeat.spacing
 
-    /// Keeps the two actions' waiting visual up past the operation that raised it, for a picture of the wait: a fast
-    /// remote is done before one can be grabbed. False unless written from outside (デザイン規約 §進行中・回数押しの定数).
-    property bool holdPushBusy: false
+    /// Keeps the fetch's waiting visual up past the fetch that raised it, for a picture of the wait: a fast remote is
+    /// done before one can be grabbed. False unless written from outside (デザイン規約 §進行中・回数押しの定数).
     property bool holdFetchBusy: false
     readonly property string pushMode: pushButton.mode
     /// Automation: what the Stash button read the worktree as, and the edge `stash-state` waits on — every
@@ -1001,7 +1000,6 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 stacked: true
                 curPage: topBar.curPage
-                busyLatched: topBar.holdPushBusy
                 widestText: topBar.widestAction
                 widestCode: topBar.widestActionCode
                 laidByBand: true

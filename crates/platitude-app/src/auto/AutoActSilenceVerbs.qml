@@ -6,10 +6,10 @@ import platitude.ui
 
 /// The graph's walk gone silent behind a write: what the window shows while git has answered a commit and the walk
 /// its reading asked for says nothing. The fixture is the git the run stands on, which the verb brings itself
-/// (`xtask::verify::run`'s `silent_walk_for`, a `--slow-git walk:<ms>:head=silent`): the opening's walks land, and
-/// every one behind the commit this verb makes, whose subject says `silent`, is held (`xtask::verify::git_shim`) — the
-/// order a repository whose storage stops answering in the middle of a walk leaves. `--preset dirty` has something
-/// staged to commit.
+/// (`xtask::verify::run`'s `slow_git_for`, a `--slow-git walk:<ms>:head=silent`, with `:until=…` for `landed`): the
+/// opening's walks land, and every one behind the commit this verb makes, whose subject says `silent`, is held
+/// (`xtask::verify::git_shim`) — the order a repository whose storage stops answering in the middle of a walk leaves.
+/// `--preset dirty` has something staged to commit.
 // `Item` because `QtObject` has no default property to hold the sampler below.
 Item {
     id: acts
@@ -42,8 +42,9 @@ Item {
     // `walk-silent after`: the same, raised once the walk has been silent for its budget
     // (`RepoSession::walk_went_silent`) — the reading given up on, the walk running on: `silent=true` and the band's
     // `STALE GRAPH` up. The budget is the product's own, so the run spends it in real time.
-    // `walk-silent landed`, over a shim that answers after the budget (`walk:45000:head=silent`): the same walk once
-    // git has answered after all — it lands with no ask behind it, the commit's row drawn and the band's mark down.
+    // `walk-silent landed`, over a shim that holds the walk until the run has seen it silent and leaves its let-go mark
+    // (`verify::run::slow_git_for`): the same walk once git has answered after all — it lands with no ask behind it,
+    // the commit's row drawn and the band's mark down.
     PageStage {
         id: silentTimer
         name: "walk_silent"
@@ -123,7 +124,10 @@ Item {
                                  : { "answered": answered, "reading": repoTab.settling }))
                     return
                 if (op.landsToo) {
-                    op.advance("silent", () => "walk_silent step=silent")
+                    // The walk told silent, which only this lets go: it lands after the budget, whatever the load.
+                    // A mark that could not be left is said with the stage.
+                    op.input("silent", () => Harness.letHookGo(),
+                             why => "walk_silent step=silent" + (why === "" ? "" : " let go " + why))
                     return
                 }
                 op.input("raised", () => op.raiseAll())
