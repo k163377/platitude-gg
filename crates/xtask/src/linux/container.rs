@@ -715,22 +715,14 @@ mod tests {
     #[cfg(target_os = "linux")]
     fn marked_in_proc(pid: u32, mark: &str) {
         let want = format!("{}={mark}", super::STEP_MARK);
-        // waits(ceiling): ten seconds for an exec to show its environment — a sleeper that never does is the
-        // failure named below, not a run that hangs
-        let began = std::time::Instant::now();
-        loop {
-            let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-            if environ.split(|b| *b == 0).any(|var| var == want.as_bytes()) {
-                return;
-            }
-            assert!(
-                began.elapsed() < std::time::Duration::from_secs(10),
-                "the sleeper never showed its mark"
-            );
-            // waits(paced): a look at the child's environment every 10 ms — no event says an exec is through,
-            // and the loop ends when the mark is there
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        crate::wait::until(
+            "the sleeper showing its mark",
+            || {
+                let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+                environ.split(|b| *b == 0).any(|var| var == want.as_bytes())
+            },
+            |marked| *marked,
+        );
     }
 
     /// Its last line counts what went and what was left. Linux only, where
