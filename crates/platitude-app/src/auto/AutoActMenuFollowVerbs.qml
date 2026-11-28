@@ -71,8 +71,9 @@ Item {
     // runs, and stands again on what it left once it has ended (`RepoPage.treeAtAsk` back to null: the reading behind
     // the write comes in before that, `RepoTab.settling`). The rows that reach over there stay on what the menu went
     // up with and grey once that moved (`RefBranchMenu.standOn`; デザイン規約 §メニュー の例外): `menu-follow
-    // remote-moved`, the left menu on the reading `origin/feature/mine` and that remote branch moved outside
-    // (`git update-ref`, as a fetch would) — the menu stays up (§hover「外乱で閉じない」) and its `push --delete`
+    // remote-moved`, the left menu on the reading `origin/feature/mine` and that remote branch moved outside (a
+    // `git push --force` over there from a terminal, which moves the reading as a fetch would) — the menu stays up
+    // (§hover「外乱で閉じない」) and its `push --delete`
     // greys; `menu-follow far-moved`, the left menu on `feature/mine` and the same move — its push and the two deletes
     // that reach over there grey; `menu-follow upstream-moved`, the same menu and the branch pointed at another
     // upstream outside (`git branch -u`) — they grey too, still naming the reading they showed (`kept=`). `menu-follow
@@ -113,6 +114,8 @@ Item {
         /// The forms raised from the left menu.
         readonly property bool leftMenu: followTimer.form === "detach-ref" || followTimer.form === "renamed-ref"
                                          || followTimer.overThere || followTimer.worktreeLeaves
+        /// The forms over there that move the reading itself.
+        readonly property bool movesReading: followTimer.form === "remote-moved" || followTimer.form === "far-moved"
         /// The reading the forms over there stand on, and where the moves send it.
         readonly property string reading: "origin/feature/mine"
         readonly property string movedTo: "origin/release"
@@ -221,12 +224,15 @@ Item {
                               .startsWith("0 ")
             if (followTimer.form === "dirty")
                 return Harness.writeFile(repo + "/notes.txt", "written outside\n") === ""
+            // The branch over there moves by a push from this repository, which moves its reading here as a fetch
+            // would: a fetch of the page's — the opening's, the interval's — still out as it goes reads over there
+            // before it and writes the old reading back as it lands.
             const args = followTimer.form === "rename" ? ["branch", "-m", "main", "trunk"]
                        : followTimer.renames ? ["branch", "-m", "base", "base-two"]
                        : followTimer.form === "upstream-moved" ? ["branch", "-u", followTimer.movedTo, "feature/mine"]
                        : followTimer.form === "upstream-unset" ? ["branch", "--unset-upstream", "feature/mine"]
-                       : followTimer.overThere ? ["update-ref", "refs/remotes/" + followTimer.reading,
-                                                  "refs/remotes/" + followTimer.movedTo]
+                       : followTimer.movesReading ? ["push", "-q", "--force", "origin",
+                                                     "refs/remotes/" + followTimer.movedTo + ":refs/heads/feature/mine"]
                        : ["switch", "-q", "--detach"]
             return Harness.runGit(repo, args.join("\n")).startsWith("0 ")
         }
@@ -324,16 +330,22 @@ Item {
         onTriggered: {
             const op = followTimer
             if (op.at("start")) {
+                // The opening's fetch answered first where the move is the reading's: one still out read over there
+                // before the push, and writes the reading back as it lands.
                 if (!Awaited.all("menu_follow_idle", { "open": acts.repoTab.state === "open",
                                                        "idle": acts.repoTab.busyCount === 0,
-                                                       "page": PageSettled.settled(acts.page) }))
+                                                       "page": PageSettled.settled(acts.page),
+                                                       "fetched": !op.movesReading
+                                                                  || PageSettled.openingFetchIn(acts.repoTab) }))
                     return
                 op.input("raised", () => op.raise())
                 return
             }
             if (op.at("raised")) {
+                // Read again where the push goes in: an interval's fetch begun since the start would land the same.
                 if (!Awaited.all("menu_follow_up", { "menu": op.level.opened,
-                                                     "card": op.form !== "dirty" || acts.resetMenu.opened }))
+                                                     "card": op.form !== "dirty" || acts.resetMenu.opened,
+                                                     "fetched": !op.movesReading || !acts.repoTab.fetching }))
                     return
                 op.input("changed", () => op.change())
                 return

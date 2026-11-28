@@ -84,12 +84,13 @@ QtObject {
         menuLines.followDue = false
         menuLines.eachLevel(level => level.releaseShape())
     }
-    /// The menu stands again with it up — `why` as `standAgain` says it. Nothing while it is down. The stand reads
-    /// whatever moved, so a follow still due has nothing left to do.
+    /// The menu stands again with it up — `why` as `standAgain` says it. Nothing while it is down, and no follow is
+    /// still to come to it: the next opening stands on whatever moved (`release`). The stand reads whatever moved, so
+    /// a follow still due has nothing left to do.
     function again(why) {
+        menuLines.followDue = false
         if (menuLines.menu === null || !menuLines.menu.visible)
             return
-        menuLines.followDue = false
         menuLines.eachLevel(level => level.holdShape())
         menuLines.standAgain(why)
     }
