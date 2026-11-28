@@ -26,6 +26,8 @@ Item {
     /// under a command, `treeAtAsk`. Handed to `GitFacts` as it is, never built here. Null before the first door, as
     /// `CommitMenuState.tree`.
     property var tree: null
+    /// The operation stopped in `tree`, which the rows greyed for it name: every card takes it (`AppMenu.opName`).
+    readonly property string opName: refRowMenu.tree !== null ? refRowMenu.tree.opName : ""
     /// Moves each time what the rows stand on has been read again and moved (`RepoPage.menuReadRevision`): a menu
     /// standing follows it (`MenuLines.moved`).
     property int readRevision: 0
@@ -312,6 +314,7 @@ Item {
         id: refMenu
         heldReason: refRowMenu.heldReason
         runningWhy: refRowMenu.runningWhy
+        opName: refRowMenu.opName
         // Nothing to clear at the close: a refused delete's `-D` is left standing, the card clears it as the menu
         // opens (`RefBranchMenu.standOn`), and nothing reads it while the menu is down.
 
@@ -445,6 +448,7 @@ Item {
             id: branchMenu
             heldReason: refRowMenu.heldReason
             runningWhy: refRowMenu.runningWhy
+            opName: refRowMenu.opName
             // git's two answers, live: the card turns the delete rows on them while the menu stands.
             refusedDelete: refRowMenu.repoTab.branchDeleteRefused
             landedDelete: refRowMenu.repoTab.branchDeleteLanded
@@ -471,6 +475,7 @@ Item {
             id: worktreeMenu
             heldReason: refRowMenu.heldReason
             runningWhy: refRowMenu.runningWhy
+            opName: refRowMenu.opName
             onWorktreeHereRequested: oidHex => refRowMenu.worktreeHereRequested(oidHex)
             onWorktreeAddRequested: (mode, branch, start, path, name) =>
                 refRowMenu.worktreeAddRequested(mode, branch, start, path, name)
@@ -481,6 +486,7 @@ Item {
             id: tagMenu
             heldReason: refRowMenu.heldReason
             runningWhy: refRowMenu.runningWhy
+            opName: refRowMenu.opName
             onTagHereRequested: oidHex => refRowMenu.tagHereRequested(oidHex)
             onPushTagRequested: (remote, tag, expect) => refRowMenu.repoTab.pushTag(remote, tag, expect)
             onDeleteTagRequested: tag => refRowMenu.repoTab.deleteTag(tag)

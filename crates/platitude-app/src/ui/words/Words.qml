@@ -227,10 +227,45 @@ QtObject {
     //: Follows the `merge` or `pull` chip: "merge into main", "pull into release". %1 is a branch name.
     readonly property string intoBranch: qsTr("into %1")
 
+    /// The operation standing, in the word the badge says it by (`WorktreeModel.opText`: `MERGING`, `REBASING 1/2`) —
+    /// what git's own status says too (`You are currently rebasing …`) — for a sentence to carry, from git's spelling
+    /// of it (`WorktreeModel.opName`, a refusal's fact). A row's chip names a command (`merge into main`); this names
+    /// what is going on, so the two do not read as the same thing. Empty for no word core spells.
+    function opDoing(op) {
+        switch (op) {
+        case "merge": return qsTr("merging")
+        case "rebase": return qsTr("rebasing")
+        case "cherry-pick": return qsTr("cherry-picking")
+        case "revert": return qsTr("reverting")
+        case "bisect": return qsTr("bisecting")
+        default: return ""
+        }
+    }
+
     /// Why a row that would start or rewrite history is greyed while an operation stands here: the message edit
     /// (`RepoPage`), `pull`, merge / rebase, the rows that make a name and the graph row's rewrites
-    /// (デザイン規約 §進行中の操作から出る).
-    readonly property string finishStoppedFirst: qsTr("Finish the stopped operation first")
+    /// (デザイン規約 §進行中の操作から出る). Says the operation as the badge does (`opDoing`); none named, nothing is said,
+    /// as for any reason short of its name (`menuWhy`).
+    function finishStoppedFirst(op) {
+        const doing = Words.opDoing(op)
+        if (doing === "")
+            return ""
+        //: %1 is what the badge says is going on: merging, rebasing, cherry-picking, reverting or bisecting.
+        return qsTr("Finish %1 first").arg(doing)
+    }
+
+    /// The heading of the notice that puts a plan away for an operation started outside (`RepoPage`'s `onStandingOp`),
+    /// in the badge's word as `opDoing`; one sentence each, its word at its head.
+    function opStarted(op) {
+        switch (op) {
+        case "merge": return qsTr("Merging started")
+        case "rebase": return qsTr("Rebasing started")
+        case "cherry-pick": return qsTr("Cherry-picking started")
+        case "revert": return qsTr("Reverting started")
+        case "bisect": return qsTr("Bisecting started")
+        default: return ""
+        }
+    }
 
     /// Why the `pull` row is greyed while both sides have moved, from both entrances (`RefRowMenu` / `CommitRowMenu`;
     /// `menu::Why::Diverged`). The second half names where to go: a greyed row alone is a dead end.
@@ -253,13 +288,14 @@ QtObject {
     /// where a new worktree would go (`NavSectionModel.newWorktreeFor`'s answer), `upstream` the remote branch the
     /// branch tracks, `head` the branch the worktree is on, `counterpart` the reading a delete reaches, `reach` /
     /// `carriers` where a tag's deletes reach and who carries it, `target` where a push goes, `lockReason` what the lock
-    /// was given, `worktree` the other worktree whose changes the row brings.
+    /// was given, `worktree` the other worktree whose changes the row brings, `op` the operation stopped here (the
+    /// row's menu hands it — `AppMenu.opName`).
     function menuWhy(why, names) {
         const named = names === undefined ? {} : names
         switch (why) {
         case "opening": return qsTr("Wait for the repository to open")
         case "no-commits": return qsTr("No commits yet")
-        case "standing": return Words.finishStoppedFirst
+        case "standing": return Words.finishStoppedFirst(named.op)
         // The branch's name opens the reason (user decision — ask before changing); the tip seats its mark there
         // (`tipNameSeat`).
         //: Revert, rebase or rewrite while the branch the worktree is on has no commits. %1 is that branch, as the
@@ -719,7 +755,7 @@ QtObject {
             return qsTr("Something is already there.")
         // The rewrite refusals live in `rewriteRefusedWhy`, which the plan's door reads too. Delegated whole: a
         // second copy of that list gets a new refusal on one side only.
-        default: return Words.rewriteRefusedWhy(kind)
+        default: return Words.rewriteRefusedWhy(kind, fact)
         }
     }
 
@@ -770,7 +806,8 @@ QtObject {
     /// (`RepoPage.onRefusedPlan`), which reaches three of the five (デザイン規約 §答えの要らない報せ).
     ///
     /// Written in the words of what is on screen — never `rebase`, since nothing was run (デザイン規約 §用語(UI 文言)).
-    function rewriteRefusedWhy(kind) {
+    /// `fact` is what core hands over besides (`WriteReport::fact`): the operation found standing, for `op-standing`.
+    function rewriteRefusedWhy(kind, fact) {
         switch (kind) {
         case "across-merge":
             return qsTr("A merge sits in the history this would replay, and a replay drops merges. What came back would be flattened.")
@@ -786,8 +823,11 @@ QtObject {
         // cause each — a longer line wraps and pushes history rows off the screen (デザイン規約 §答えの要らない報せ).
         case "tip-moved":
             return qsTr("The branch moved after this was worked out.")
+        // Said as the greyed rows say it (`opDoing`), off core's reading at the refusal.
+        //: %1 is what the badge says is going on: merging, rebasing, cherry-picking, reverting or bisecting.
         case "op-standing":
-            return qsTr("An operation is in progress. Finish it or put it down first.")
+            return Words.opDoing(fact) === "" ? ""
+                 : qsTr("You are still %1. Finish it or put it down first.").arg(Words.opDoing(fact))
         default: return ""
         }
     }

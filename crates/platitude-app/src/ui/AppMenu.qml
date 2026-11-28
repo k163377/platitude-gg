@@ -101,6 +101,10 @@ Menu {
     /// Why every row is out right now, as the rows read it: the held doors first, then the command this menu waits for.
     readonly property string rowsHeldWhy: appMenu.heldReason !== "" ? appMenu.heldReason
                                         : appMenu.waiting ? appMenu.runningWhy : ""
+    /// The operation stopped in the tree the rows stand on, as git spells it (`WorktreeModel.opName`, off the opener's
+    /// `tree`): what the reason of a row greyed for it is said from (`Words.menuWhy`'s `op`), the same on every row of
+    /// the level.
+    property string opName: ""
 
     /// Before the opener stands the rows on a newer reading with the menu up: the rows on show stay and no other comes
     /// (`AppMenuItem.shapeHeld`), so no row moves under the hand. A row that stops applying greys where it is; one that

@@ -32,6 +32,9 @@ Item {
     /// What the rows say while they wait for a git command this window started (`RepoPage.runningWhy`). Every card
     /// takes it; a card opened under one keeps its rows and greys them until it ends (`AppMenu.runningWhy`).
     property string runningWhy: ""
+    /// The operation stopped in the tree the rows stand on (`CommitMenuState.menuOpName`). Every card takes it, for
+    /// the rows greyed on it to name (`AppMenu.opName`).
+    property string opName: ""
 
     /// The name this menu is aimed at: the one the chip draws, or the one pressed in the chip's stacked list. `kind`
     /// is `branch` / `remote` / `tag`, or `worktree` for the chip of a worktree with no branch (named by its folder) —
@@ -248,6 +251,7 @@ Item {
         id: stashMenu
         heldReason: rowMenu.heldReason
         runningWhy: rowMenu.runningWhy
+        opName: rowMenu.opName
         // `apply` keeps the entry, `pop` drops it once its changes are in: a plain click each, nothing is lost.
         AppMenuItem {
             code: "apply"
@@ -282,6 +286,7 @@ Item {
         id: carriedMenu
         heldReason: rowMenu.heldReason
         runningWhy: rowMenu.runningWhy
+        opName: rowMenu.opName
         onClosed: rowMenu.dismissed()
         // The row's double-click, in the words and seat a branch another worktree holds has (`switchCommitItem`).
         // Other products put the door on that row too (GitKraken: `Open Worktree` on each worktree's WIP node).
@@ -318,6 +323,7 @@ Item {
         id: commitMenu
         heldReason: rowMenu.heldReason
         runningWhy: rowMenu.runningWhy
+        opName: rowMenu.opName
         onClosed: rowMenu.dismissed()
         // Which rows stand, in what order and seat, is the type's answer (`MenuLines`); GITHUB, outside the type, at
         // the foot (デザイン規約 §メニュー).
@@ -458,6 +464,7 @@ Item {
             // still opens to show why (`AppMenuItem.cardOut`).
             heldReason: rowMenu.heldReason
             runningWhy: rowMenu.runningWhy
+            opName: rowMenu.opName
             titleCode: "reset"
             //: Follows the `reset` chip: "reset main here".
             titleSentence: qsTr("%1 here")
@@ -550,6 +557,7 @@ Item {
             id: branchCommitMenu
             heldReason: rowMenu.heldReason
             runningWhy: rowMenu.runningWhy
+            opName: rowMenu.opName
             refusedDelete: rowMenu.refusedDelete
             landedDelete: rowMenu.landedDelete
             checkedBranch: rowMenu.checkedBranch
@@ -571,6 +579,7 @@ Item {
             id: worktreeCommitMenu
             heldReason: rowMenu.heldReason
             runningWhy: rowMenu.runningWhy
+            opName: rowMenu.opName
             onWorktreeHereRequested: oidHex => rowMenu.worktreeHereRequested(oidHex)
             onWorktreeAddRequested: (mode, branch, start, path, name) =>
                 rowMenu.worktreeAddRequested(mode, branch, start, path, name)
@@ -581,6 +590,7 @@ Item {
             id: tagCommitMenu
             heldReason: rowMenu.heldReason
             runningWhy: rowMenu.runningWhy
+            opName: rowMenu.opName
             onTagHereRequested: oidHex => rowMenu.tagHereRequested(oidHex)
             onPushTagRequested: (remote, tag, expect) => rowMenu.pushTagRequested(remote, tag, expect)
             onDeleteTagRequested: tag => rowMenu.deleteTagRequested(tag)

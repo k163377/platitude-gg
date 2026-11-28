@@ -20,6 +20,10 @@ use super::wire::{Fields, One, Record, field};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TreeReading {
     pub standing: TreeStanding,
+    /// The stopped operation in git's spelling, which the reason of a row
+    /// greyed for it is said from (`WorktreeModel.opName`); empty while
+    /// nothing stands.
+    pub op_name: String,
     /// Unmerged paths here, which the carried work's apply row greys on
     /// (`CommitMenuState.standCarried`); core's rules read the move's gate
     /// instead ([`TreeStanding::moves_blocked`]).
@@ -103,6 +107,7 @@ impl Record for TreeStanding {
 impl Record for TreeReading {
     fn to_map(&self) -> QVariantMap {
         put_standing(Fields::new(), &self.standing)
+            .put("opName", &self.op_name)
             .put("conflictCount", &self.conflict_count)
             .put("unborn", &self.unborn)
             .put("hardResetTakes", &self.hard_reset_takes)
@@ -116,6 +121,7 @@ impl Record for TreeReading {
     fn from_map(map: &QVariantMap) -> Option<Self> {
         Some(Self {
             standing: read_standing(map)?,
+            op_name: field(map, "opName")?,
             conflict_count: field(map, "conflictCount")?,
             unborn: field(map, "unborn")?,
             hard_reset_takes: field(map, "hardResetTakes")?,
@@ -149,6 +155,7 @@ mod tests {
                     by: Keeper::Bisect,
                 }),
             },
+            op_name: "merge".into(),
             conflict_count: 2,
             unborn: true,
             hard_reset_takes: 3,

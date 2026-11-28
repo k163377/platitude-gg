@@ -468,6 +468,11 @@ fn every_operation_that_can_stand_here_reaches_the_badge_under_its_own_word() {
         model.settle_op(&state, "");
         assert_eq!(model.op_text, word);
         assert!(model.op_also.is_empty(), "{word}: one operation, one word");
+        assert_eq!(
+            model.op_name_now(),
+            op.command(),
+            "{word}: named as git spells it"
+        );
     }
 }
 
@@ -487,6 +492,7 @@ fn a_bisect_takes_the_second_word_and_the_first_when_it_is_alone() {
         (model.op_text.as_str(), model.op_also.as_str()),
         ("BISECTING", "")
     );
+    assert_eq!(model.op_name_now(), "bisect");
 
     model.settle_op(
         &OpState {
@@ -500,6 +506,34 @@ fn a_bisect_takes_the_second_word_and_the_first_when_it_is_alone() {
         (model.op_text.as_str(), model.op_also.as_str()),
         ("REBASING", "BISECTING")
     );
+    // The first word's: the one the rows that wait on it name.
+    assert_eq!(model.op_name_now(), "rebase");
+}
+
+/// HEAD's reading of a kept branch can land before the status that puts
+/// the badge up; the rows grey off either (`menu::line`'s `standing`), and
+/// the operation is named off whichever came.
+#[test]
+fn a_kept_branch_names_its_operation_before_the_badge_does() {
+    let mut model = WorktreeModel {
+        kept: Some(KeptBranch {
+            branch: "main".into(),
+            by: Keeper::Rebase,
+        }),
+        ..WorktreeModel::default()
+    };
+    assert_eq!(model.op_name_now(), "rebase");
+    model.settle_op(
+        &OpState {
+            rebasing: true,
+            ..OpState::default()
+        },
+        "",
+    );
+    assert_eq!(model.op_name_now(), "rebase");
+    model.kept = None;
+    model.settle_op(&OpState::default(), "");
+    assert_eq!(model.op_name_now(), "");
 }
 
 #[test]
@@ -641,6 +675,7 @@ fn the_records_carry_each_field_in_its_own_seat() {
         detached: true,
         head_oid: ROOT.into(),
         op_text: "REBASING".into(),
+        op_name: "rebase".into(),
         op_editing: true,
         moves_blocked: true,
         conflict_count: 2,
@@ -684,6 +719,7 @@ fn the_records_carry_each_field_in_its_own_seat() {
         *model.reading(),
         crate::encode::TreeReading {
             standing,
+            op_name: "rebase".into(),
             conflict_count: 2,
             unborn: true,
             hard_reset_takes: 3,

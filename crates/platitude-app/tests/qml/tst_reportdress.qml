@@ -379,14 +379,18 @@ Item {
                 "unfetched-base": "The commit below this one is not in this clone. Replaying from here would cut"
                                   + " the branch off from the rest of its history.",
                 "drop-all": "This is the last commit, and a branch cannot be left with no history at all.",
-                "tip-moved": "The branch moved after this was worked out.",
-                "op-standing": "An operation is in progress. Finish it or put it down first."
+                "tip-moved": "The branch moved after this was worked out."
             }
             for (const kind in owed) {
                 compare(Words.rewriteRefusedWhy(kind), owed[kind], kind)
                 compare(Words.writeReportedWhy(kind), owed[kind], kind)
             }
             compare(Words.rewriteRefusedWhy("no-such-kind"), "", "a kind nobody spelled is owed no line")
+            // The operation found standing is core's fact, said as the badge says it, as the greyed rows do.
+            compare(Words.rewriteRefusedWhy("op-standing", "merge"),
+                    "You are still merging. Finish it or put it down first.")
+            compare(Words.writeReportedWhy("op-standing", "", "", "cherry-pick"),
+                    "You are still cherry-picking. Finish it or put it down first.")
         }
 
         /// The plan's own door names the history in its heading (`RepoPage.onRefusedPlan`, `Words.planRefused`):

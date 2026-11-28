@@ -182,7 +182,7 @@ Item {
     function aimAt(fields) {
         const all = { "targetKind": "branch", "targetName": "feature/topic-a", "switchAsks": false, "heldLeaf": "",
                       "pullRuns": "here", "pullUpstream": "origin/feature/topic-a", "published": false,
-                      "rebasePublished": false, "hardResetTakes": 0, "hardResetNotCopied": false }
+                      "rebasePublished": false, "hardResetTakes": 0, "hardResetNotCopied": false, "opName": "" }
         const rows = Object.assign({}, root.commitLines)
         for (const key in fields) {
             if (key !== "lines")
@@ -325,9 +325,15 @@ Item {
             root.aimAt({ lines: { "pull": "diverged" } })
             verify(root.row("pull").offered, "the row stays: it is the reader's question, not a missing one")
             compare(root.row("pull").blockedReason, Words.pullDiverged)
-            root.aimAt({ lines: { "pull": "standing" } })
+            root.aimAt({ opName: "merge", lines: { "pull": "standing" } })
             verify(root.row("pull").offered, "a stopped operation greys the row, it does not take it away")
-            compare(root.row("pull").blockedReason, "Finish the stopped operation first")
+            compare(root.row("pull").blockedReason, "Finish merging first", "naming the operation as the badge does")
+            root.aimAt({ opName: "cherry-pick", lines: { "pull": "standing" } })
+            compare(root.row("pull").blockedReason, "Finish cherry-picking first")
+            // Not read yet: greyed all the same, with nothing in place of the name.
+            root.aimAt({ lines: { "pull": "standing" } })
+            verify(root.row("pull").blocked, "the word greys the row, not the sentence")
+            compare(root.row("pull").blockedReason, "")
 
             root.aimAt({ pullRuns: "aside" })
             compare(root.row("pull").text, "into feature/topic-a", "aside, the chip's own branch is the one that moves")
@@ -355,7 +361,7 @@ Item {
             for (const row of ["branch-here", "cherry-pick", "revert", "squash", "drop", "rebase-interactive", "merge",
                                "rebase", "reset-soft", "reset-mixed", "reset-hard", "tag-here"])
                 standing[row] = "standing"
-            root.aimAt({ published: true, rebasePublished: true, hardResetTakes: 2, lines: standing })
+            root.aimAt({ published: true, rebasePublished: true, hardResetTakes: 2, opName: "rebase", lines: standing })
             root.offer(root.stand())
             const resetTitle = root.titleOf(menu.resetSubmenu)
             verify(resetTitle.greyed, "the reset card's title greys with every row inside")
@@ -365,7 +371,7 @@ Item {
                                 root.row("drop"), root.row("rebase --interactive"), root.row("merge"),
                                 root.row("rebase"), menu.tagHereItem, menu.hardResetRow]) {
                 verify(item.offered, item.code + " " + item.text + " keeps its seat")
-                compare(item.blockedWhy, Words.finishStoppedFirst, item.code + " " + item.text)
+                compare(item.blockedWhy, "Finish rebasing first", item.code + " " + item.text)
                 compare(item.tag, "", "a greyed row warns of nothing")
             }
             compare(menu.switchItem.blockedWhy, "")

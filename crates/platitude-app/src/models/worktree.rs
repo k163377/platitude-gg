@@ -107,6 +107,10 @@ pub struct WorktreeModel {
     /// From core, so the pill and the exit card cannot name different
     /// operations.
     op_command: String,
+    /// The operation the reasons that wait on it are said from
+    /// (`Words.finishStoppedFirst`), in git's spelling: `op_command`, or
+    /// `bisect` where bisect stands alone. Read through [`Self::op_name_now`].
+    op_name: String,
     /// The second name, when bisect runs alongside something else. A
     /// separate field so the separator is the view's to draw (規約 §余白)
     /// and `op_text` stays empty exactly when nothing runs — what every
@@ -303,6 +307,7 @@ impl WorktreeModel {
     qproperty!("pullBlocked", Member = pull_blocked, Notify = changed);
     qproperty!("opText", Member = op_text, Notify = changed);
     qproperty!("opCommand", Member = op_command, Notify = changed);
+    qproperty!("opName", Read = op_name_now, Notify = changed);
     qproperty!("opAlso", Member = op_also, Notify = changed);
     qproperty!("hasConflicts", Member = has_conflicts, Notify = changed);
     qproperty!("stagedCount", Member = staged_count, Notify = changed);
@@ -384,6 +389,21 @@ impl WorktreeModel {
 
     fn standing(&self) -> crate::encode::Standing {
         crate::encode::Standing::new(self.tree_standing())
+    }
+
+    // The stopped operation by name, off whichever of the two that make it
+    // stand landed first (`offers::TreeStanding`): the badge's status, or
+    // HEAD's reading of the branch a rebase or bisect keeps. Empty while
+    // nothing stands.
+    fn op_name_now(&self) -> String {
+        if self.op_name.is_empty() {
+            self.kept
+                .as_ref()
+                .map_or("", |kept| kept.by.as_str())
+                .to_string()
+        } else {
+            self.op_name.clone()
+        }
     }
 
     // The push of the branch HEAD is on (`remote::HeadPush`), as one value
@@ -490,6 +510,7 @@ impl WorktreeModel {
     fn tree_reading(&self) -> crate::encode::TreeReading {
         crate::encode::TreeReading {
             standing: self.tree_standing(),
+            op_name: self.op_name_now(),
             conflict_count: self.conflict_count,
             unborn: self.unborn,
             hard_reset_takes: self.hard_reset_takes,
@@ -530,6 +551,7 @@ impl WorktreeModel {
         self.status_push = platitude_core::remote::StatusPush::default();
         self.op_text = String::new();
         self.op_command = String::new();
+        self.op_name = String::new();
         self.op_also = String::new();
         self.has_conflicts = false;
         self.staged_count = 0;
@@ -863,6 +885,12 @@ impl WorktreeModel {
         if op_state.bisecting {
             ops.push("BISECTING");
         }
+        self.op_name = match InProgress::from_state(op_state) {
+            Some(op) => op.command(),
+            None if op_state.bisecting => platitude_core::worktrees::Keeper::Bisect.as_str(),
+            None => "",
+        }
+        .to_string();
         let mut named = ops.into_iter();
         self.op_text = named.next().unwrap_or_default().to_string();
         self.op_also = named.next().unwrap_or_default().to_string();

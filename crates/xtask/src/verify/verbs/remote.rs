@@ -634,7 +634,7 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[
             (
                 Arg::WithPreset("others-merging"),
-                "offered=true blocked=true tip=true says=Finish the stopped operation first",
+                "offered=true blocked=true tip=true says=Finish merging first",
             ),
             (
                 Arg::Is("chip"),

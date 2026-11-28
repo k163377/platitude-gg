@@ -98,7 +98,7 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::WithPreset("others-merging"),
                 "integrate_menu ref=release offered=true pushed=false greyed=4 \
-                 says=Finish the stopped operation first",
+                 says=Finish merging first",
             ),
             (
                 Arg::Is("v0.2:tag"),

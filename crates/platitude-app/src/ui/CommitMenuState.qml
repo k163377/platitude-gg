@@ -84,6 +84,8 @@ QtObject {
     property int menuHardResetTakes: 0
     /// Whether those files hold one the discard record cannot copy, off the same reading: it dresses the row.
     property bool menuHardResetNotCopied: false
+    /// The operation stopped in that reading, which the rows greyed for it name (`AppMenu.opName`).
+    property string menuOpName: ""
     /// Whether anything besides this branch still reaches the tip, which decides whether the drop row is held — off
     /// the same reading. A hold mark coming re-indents every row (`AppMenu.holdIndent`), which only the menu standing
     /// again brings: the press count the commit now needs wins over the words' x.
@@ -203,6 +205,7 @@ QtObject {
         menuState.menuRebasePublished = menuState.graphModel.rebaseRewritesPublished(oidHex, menuState.tree.headOid)
         menuState.menuHardResetTakes = menuState.tree.hardResetTakes
         menuState.menuHardResetNotCopied = menuState.tree.hardResetNotCopied
+        menuState.menuOpName = menuState.tree.opName
         menuState.menuTipHeldElsewhere = menuState.tree.headReachedElsewhere
         // The commit's rows, and the name the menu is aimed at: its `switch` and `pull` rows and every card at the
         // foot, the BRANCH card where its branch points (`aimAt`). A chip drawing one remote's reading of a tag names

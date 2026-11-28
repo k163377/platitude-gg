@@ -473,7 +473,7 @@ Item {
             const row = menuWaitTimer.cherryPickRow()
             return row === null || !row.tip.shown ? "none"
                  : row.blockedWhy === Words.otherCommandRunning ? "wait"
-                 : row.blockedWhy === Words.finishStoppedFirst ? "stopped" : "other"
+                 : row.why === "standing" && row.blockedWhy === row.blockedReason ? "stopped" : "other"
         }
         /// The worktree row the conflict form raises its menu on, and hands to the merge editor.
         readonly property string conflicted: "both.txt"
@@ -564,8 +564,7 @@ Item {
             const chips = []
             for (let i = 0; i < level.count; i++) {
                 const row = level.itemAt(i)
-                if (row && row.present && !row.subMenu && row.blocked
-                        && row.blockedReason === Words.finishStoppedFirst)
+                if (row && row.present && !row.subMenu && row.blocked && row.why === "standing")
                     chips.push(menuWaitTimer.chipOf(row))
             }
             return chips.length === 0 ? "none" : chips.join(",")

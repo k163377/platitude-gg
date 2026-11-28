@@ -927,9 +927,14 @@ FocusScope {
         function onStalePlan() {
             page.showNotice(qsTr("The branch tip moved"), qsTr("The plan was put away; nothing has run."), "warning")
         }
+        // Said as the greyed rows say it (`Words.opDoing`), off the reading that put the plan away: the status that
+        // stood the operation up is the one `noteStanding` was handed.
         function onStandingOp() {
-            page.showNotice(qsTr("An operation started"),
-                            qsTr("The plan was put away; nothing has run. Finish what is in progress first."),
+            page.showNotice(Words.opStarted(worktree.opName),
+                            //: %1 is what the badge says is going on: merging, rebasing, cherry-picking, reverting or
+                            //: bisecting.
+                            qsTr("The plan was put away; nothing has run. Finish %1 first.")
+                                .arg(Words.opDoing(worktree.opName)),
                             "warning")
         }
     }
@@ -1753,6 +1758,7 @@ FocusScope {
             // switch would be.
             heldReason: page.doorsHeldWhy
             runningWhy: page.runningWhy
+            opName: commitMenuState.menuOpName
             onCopyRequested: text => clipboard.copy(text)
             branch: worktree.movedBranch
             oid: commitMenuState.menuOid
@@ -4272,7 +4278,7 @@ FocusScope {
                             : page.messageEdit === "stash"
                               ? qsTr("Rename it in the list on the left")
                               : page.messageEdit === "standing"
-                                ? Words.finishStoppedFirst
+                                ? Words.finishStoppedFirst(worktree.opName)
                                 : ""
                         busy: repoTab.busyCount > 0
                         published: page.selectedPublished

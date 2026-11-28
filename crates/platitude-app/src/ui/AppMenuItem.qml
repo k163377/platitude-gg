@@ -213,7 +213,11 @@ MenuItem {
     /// is the point (デザイン規約 §メニュー の削除の表) — not `enabled: false`: a disabled `Control` takes no hover, so it
     /// could not show the reason's tooltip. Presses, holds and keys do nothing. A row of the type says the type's `why`,
     /// in the words `Words.menuWhy` gives it; a row outside the type sets its own. Headless: `delete-blocked-tip`.
-    property string blockedReason: menuItem.word !== "" ? Words.menuWhy(menuItem.why, menuItem.whyNames) : ""
+    property string blockedReason: menuItem.word !== "" ? Words.menuWhy(menuItem.why, menuItem.namesForWhy) : ""
+    /// `whyNames`, with what the menu names for every row of the level (`AppMenu.opName`).
+    readonly property var namesForWhy: Object.assign(
+        { "op": menuItem.menu !== null && menuItem.menu.opName !== undefined ? menuItem.menu.opName : "" },
+        menuItem.whyNames)
     /// The row's own reason holds it: for a row of the type its `why` — the words only say it, and words that come out
     /// empty (a name the reason seats, not handed) leave the row greyed all the same —, for any other its words.
     readonly property bool ownBlocked: menuItem.word !== "" ? menuItem.why !== "" : menuItem.blockedReason !== ""
