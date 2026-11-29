@@ -61,8 +61,6 @@ mod tests {
         reason = "the child says what it saw on stdout, where the parent reads it"
     )]
 
-    use std::process::Command;
-
     use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine};
 
     const BROKEN: &str = "import QtQml\nQtObject {\n    property int n: 1\n    NoSuchType {}\n}\n";
@@ -99,16 +97,8 @@ mod tests {
 
     #[test]
     fn a_root_that_does_not_load_is_named_and_comes_down_in_order() {
-        let out = Command::new(std::env::current_exe().expect("this test binary"))
-            .args([
-                "qml_engine::tests::engine_side",
-                "--exact",
-                "--ignored",
-                "--nocapture",
-                "--test-threads=1",
-            ])
+        let out = crate::qt_child::command("qml_engine::tests::engine_side")
             .env("QML_ENGINE_CHILD", "1")
-            .env("QT_QPA_PLATFORM", "offscreen")
             .output()
             .expect("the child starts");
         let text = String::from_utf8_lossy(&out.stdout);

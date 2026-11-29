@@ -932,15 +932,8 @@ mod tests {
     fn held_pictures_are_read_from_git_through_the_provider() {
         let dir = crate::temp::root().join(format!("pgg-preview-images-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder for the QML");
-        let out = std::process::Command::new(std::env::current_exe().expect("this test binary"))
-            .args([
-                "preview_images::tests::provider_side",
-                "--exact",
-                "--ignored",
-                "--nocapture",
-            ])
+        let out = crate::qt_child::command("preview_images::tests::provider_side")
             .env("PREVIEW_IMAGES_DIR", &dir)
-            .env("QT_QPA_PLATFORM", "offscreen")
             .env("QT_FORCE_STDERR_LOGGING", "1")
             .output()
             .expect("the child starts");

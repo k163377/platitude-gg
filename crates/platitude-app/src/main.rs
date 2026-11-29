@@ -16,6 +16,8 @@ mod preview_images;
 mod qml_engine;
 mod qrc;
 #[cfg(test)]
+mod qt_child;
+#[cfg(test)]
 mod temp;
 mod urlpath;
 mod winframe;

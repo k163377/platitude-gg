@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 
 use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine, QVariantMap};
 use qtbridge::{QListModel, QModelItem, QmlElement, qobject};
@@ -532,16 +532,8 @@ fn start(child: &str) -> Running {
     std::fs::create_dir(&dir).expect("a folder of this child's own for its QML");
     let file = dir.join("WireChecks.qml");
     std::fs::write(&file, child_qml(child)).expect("the QML");
-    let child = Command::new(std::env::current_exe().expect("this test binary"))
-        .args([
-            "encode::tests::wire_qml::qml_side",
-            "--exact",
-            "--ignored",
-            "--nocapture",
-            "--test-threads=1",
-        ])
+    let child = crate::qt_child::command("encode::tests::wire_qml::qml_side")
         .env("WIRE_QML_FILE", &file)
-        .env("QT_QPA_PLATFORM", "offscreen")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

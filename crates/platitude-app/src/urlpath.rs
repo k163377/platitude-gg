@@ -328,15 +328,8 @@ mod tests {
             ),
         )
         .expect("the QML");
-        let out = std::process::Command::new(std::env::current_exe().expect("this test binary"))
-            .args([
-                "urlpath::tests::images_side",
-                "--exact",
-                "--ignored",
-                "--nocapture",
-            ])
+        let out = crate::qt_child::command("urlpath::tests::images_side")
             .env("URLPATH_IMAGES", &qml)
-            .env("QT_QPA_PLATFORM", "offscreen")
             .env("QT_FORCE_STDERR_LOGGING", "1")
             .output()
             .expect("the child starts");
