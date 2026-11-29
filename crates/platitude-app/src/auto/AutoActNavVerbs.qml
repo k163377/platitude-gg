@@ -508,7 +508,10 @@ Item {
     // picture alike, as it does for a hand during a long one). The replay stands once it is told (`replaying`) and its
     // first step is read (`worktree.opText`, which stands the exit card under the commit button — `OpExitCard`): under
     // load the step lands after the telling, and a run that tries the doors between the two has the card come up
-    // between its completion and its pictures. Each door is read back, since a refused door
+    // between its completion and its pictures. Then the held screen is read before any door is tried (`heldRead`): the
+    // page reads nothing on its own until its pace comes round, and that read — the replay's worktree row, HEAD on the
+    // first step's commit, the graph walked again over them — would otherwise land between the completion and the
+    // pictures. Each door is read back, since a refused door
     // frames like an untouched pane; the picture is for everything not held staying at full weight — rows, bands, the
     // rail, `>_` (the plan's whole-pane freeze is `rebase-plan`'s picture). The menu is overlay.png's, its overlap
     // with the rows scene.png's. After that the sampler waits for the blocked row's tooltip, the last thing to arrive
@@ -516,12 +519,33 @@ Item {
     PageStage {
         id: navHeldTimer
         name: "doors_held"
-        order: ["tried"]
+        order: ["row_asked", "tried"]
+        /// The screen the hold stands on, read: the replay's worktree row (`AutoActDriver.replayRow`), and HEAD read
+        /// off the branch rebased onto — on the first step's commit, which the preset's hook holds the replay after
+        /// (`demo::deep::hold_the_first_step`). The step is told as git starts it, so a read made then still has HEAD
+        /// where the replay set off, and the next read would move it.
+        function heldRead() {
+            return Object.assign({ "moved": worktree.headOid !== branchesModel.oidOfName(acts.heldBranch) },
+                                 driver.replayRow())
+        }
+        /// The press that asks for that read (`RepoTab.pollNow`) until it has come; answers whether it has.
+        function askHeldRead() {
+            const read = navHeldTimer.heldRead()
+            if (!read.status || !read.moved)
+                repoTab.pollNow()
+            return read.status && read.moved
+        }
         onTriggered: {
             const op = navHeldTimer
             if (op.at("start")) {
                 if (!Awaited.all("doors_held_replay", { "replay": repoTab.replaying,
                                                         "step": worktree.opText !== "" }))
+                    return
+                op.input("row_asked", () => op.askHeldRead())
+                return
+            }
+            if (op.at("row_asked")) {
+                if (!Awaited.all("doors_held_read", op.heldRead()))
                     return
                 // What each door did, read at the press.
                 op.input("tried", () => {
@@ -551,7 +575,7 @@ Item {
             }
             op.complete({
                 "name": "doors_held_tip",
-                "when": () => ({ "tip": refSwitchItem.tip.shown }),
+                "when": () => Object.assign({ "tip": refSwitchItem.tip.shown }, op.heldRead()),
                 "report": () => acts.heldLine() })
         }
     }
