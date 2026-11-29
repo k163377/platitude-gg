@@ -180,6 +180,9 @@ Item {
     onKeysHereChanged: if (!walk.keysHere) walk.keyUp()
     /// A step went by unread — without it the settle behind a single press would read the same file twice.
     property bool stepPending: false
+    /// A read is on its way behind the settle: the settle counts with a step left unread — the one read no input
+    /// makes. A held key stops the settle, so a run reads nothing until it comes up.
+    readonly property bool readDue: stepTimer.running && walk.stepPending
     function landStep() {
         if (walk.atPath !== "")
             walk.landed(walk.atBucket, walk.atPath, walk.model.origOf(walk.atPath))

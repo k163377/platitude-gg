@@ -77,7 +77,9 @@ Item {
             root.said = []
             root.under = 0
             // Spaced from the test before: inside the window the first press would be half a double-click.
-            wait(Qt.styleHints.mouseDoubleClickInterval + 50) // waits(paced): the platform's double-click window
+            // waits(timed): the platform's double-click window, a floor no load can break — a late turn only spaces
+            // the presses further apart
+            wait(Qt.styleHints.mouseDoubleClickInterval + 50)
         }
 
         function test_the_double_comes_after_the_second_press_and_no_click_follows_it() {

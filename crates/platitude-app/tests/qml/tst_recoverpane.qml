@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import "turn.js" as Turn
 
 // The discard log as it stands over the left menu (`RecoverPane`): nothing the hand does over it
 // reaches the menu underneath, its `✕` is the band's whole right end, a ring says the reflogs are being read, an empty
@@ -74,6 +76,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "RecoverPane"
         when: windowShown
 
@@ -272,11 +275,11 @@ Item {
             scrollTo(3)
             tryVerify(() => !pane.cardOpen, undefined, "the card went with the move")
             verify(pane.hand.stillHeld, "the hand is held")
-            // waits(paced): a card that must **not** come back under the still hand; the rest it would take.
-            wait(Metrics.tipDelayMs * 2)
-            verify(!pane.cardOpen, "nothing opened under a hand that did not move")
             const under = rowAt(5)
-            verify(under !== null && under.handOn, "the row that came under the hand is lit")
+            verify(under !== null, "the row that came under the hand is built")
+            tryVerify(() => under.handOn, undefined, "the row that came under the hand is lit")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
+            verify(!pane.cardOpen, "nothing opened under a hand that did not move")
             // A tremor is the hand's own move: the row's card comes after the rest.
             mouseMove(pane.entryList, pane.entryList.width / 2 + 2, 2 * Theme.rowHeight + Theme.rowHeight / 2)
             tryVerify(() => pane.cardOpen && pane.cardAt === 5, undefined,
@@ -292,8 +295,10 @@ Item {
             pane.filterText = "main-1"
             tryVerify(() => !pane.cardOpen, undefined, "the card went with the rows")
             verify(pane.hand.stillHeld, "the hand is held")
-            // waits(paced): a card that must **not** come back under the still hand; the rest it would take.
-            wait(Metrics.tipDelayMs * 2)
+            // "main-1" and "main-10" to "main-19" are left: the third of them is where the hand rests.
+            tryVerify(() => rowAt(2) !== null && rowAt(2).handOn, undefined,
+                      "the row the filter left under the hand is lit")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!pane.cardOpen, "nothing opened under a hand that did not move")
             pane.filterText = ""
         }
@@ -370,8 +375,7 @@ Item {
             page.recoverEntries = withFresh(5, 0)
             tryVerify(() => !pane.rowKeep.busy, undefined, "the read is weighed")
             verify(pane.hand.stillHeld, "the rows moved under the hand, as the read's")
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(pane.cardOpen, "the card the hand is in stays")
             compare(card.width, wide, "as wide, saying the same")
             compare(card.contentItem.mapToItem(root, Qt.point(0, 0)), at, "where it stood")
@@ -386,10 +390,9 @@ Item {
             page.recoverEntries = withFresh(5, 0)
             tryVerify(() => !pane.cardOpen, undefined, "the card went with its row's place")
             verify(pane.hand.stillHeld, "the hand is held")
-            // waits(paced): a card that must **not** come under the still hand; the rest it would take.
-            wait(Metrics.tipDelayMs * 2)
-            verify(!pane.cardOpen, "nothing opened under a hand that did not move")
             tryVerify(() => rowAt(2) !== null && rowAt(2).handOn, undefined, "the row that came under it is lit")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
+            verify(!pane.cardOpen, "nothing opened under a hand that did not move")
             mouseMove(pane.entryList, pane.entryList.width / 2 + 2, 2 * Theme.rowHeight + Theme.rowHeight / 2)
             tryVerify(() => pane.cardOpen && pane.cardAt === 2, undefined,
                       "a move asks for the card of the row under it")
@@ -608,8 +611,7 @@ Item {
             tryVerify(() => rowAt(10).handOn, undefined, "the stand-in went: the row has it again")
             verify(!pane.pickStandIn.handOn)
             verify(pane.hand.stillHeld, "the row came under a hand that did not move")
-            // waits(paced): a card that must **not** come under the still hand; the rest it would take.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!pane.cardOpen, "so nothing opens until the hand moves")
         }
 
@@ -625,8 +627,7 @@ Item {
             page.recoverPick = -1
             tryCompare(pane, "pinPlace", "none")
             verify(!pane.hand.stillHeld, "nothing moved under the hand")
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(pane.cardOpen, "the card stays")
         }
 
@@ -644,8 +645,7 @@ Item {
             page.recoverEntries = more
             page.recoverPick = 5
             tryVerify(() => !pane.rowKeep.busy, undefined, "the read is weighed")
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(pane.cardOpen, "the card stays")
             compare(pane.cardAt, 5, "on its entry, one down the log now")
         }
@@ -663,8 +663,7 @@ Item {
             page.recoverEntries = withFresh(30, 0)
             page.recoverPick = 4
             tryVerify(() => !pane.rowKeep.busy, undefined, "the read is weighed")
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(pane.cardOpen, "the card stays")
             compare(pane.cardAt, 4, "on its entry")
             verify(pane.pickStandIn.handOn, "with the hand on the stand-in")

@@ -77,13 +77,11 @@ Item {
             compare(walk.reads, ["b.rs"], "the press reads at once")
             verify(walk.stepFile(1, true))
             verify(walk.stepFile(1, true))
-            // waits(paced): the settle twice over; a held run weighed against it would read the file it is passing.
-            wait(Metrics.keyStepSettleMs * 2)
+            verify(!walk.readDue, "no read is on its way behind a held key")
             compare(walk.reads, ["b.rs"], "the repeats read nothing, however long the key is down")
             walk.keyUp()
             compare(walk.reads, ["b.rs", "d.rs"], "the key coming up reads where the run stopped")
-            // waits(paced): the settle behind the release, twice over; a second read there would be the same file's.
-            wait(Metrics.keyStepSettleMs * 2)
+            verify(!walk.readDue, "and the settle behind the release has nothing left to read")
             compare(walk.reads, ["b.rs", "d.rs"], "and nothing after it")
         }
 

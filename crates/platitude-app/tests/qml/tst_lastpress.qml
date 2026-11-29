@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import platitude
 import platitude.ui
+import "turn.js" as Turn
 
 // What a press count answers, and when (`HoldDriver`): the answer is decided and sent at the last press, while
 // the presses' latches still hold; only going off the screen waits out the floor. Each case is something that can land
@@ -239,10 +240,26 @@ Item {
             tc.pressKeys(times)
         }
 
-        /// Past the floor: whatever was going to happen after it has happened.
+        /// The floors that can be counting here: the menu's rows, every part under the root that holds a press count
+        /// (the ask bar, the run bar's button, the plan pane's `Discard`) and the removals' own.
+        function floors() {
+            const found = [deleteRow, remoteDeleteRow, bothDeleteRow]
+            const walk = item => {
+                if (item.holdDrive !== undefined)
+                    found.push(item)
+                for (let i = 0; i < item.children.length; i++)
+                    walk(item.children[i])
+            }
+            walk(root)
+            return found.filter(part => part.holdDrive !== null).map(part => part.holdDrive.floor)
+                .concat([removals.floor])
+        }
+        /// Past the floor: every floor here has run out, and the calls its end put off have had their turn — whatever
+        /// was going to happen after it has happened. Read off the floors themselves: a wait of their length passes on
+        /// a late one.
         function outlastTheFloor() {
-            // waits(paced): the subject is what must **not** happen once the floor has passed.
-            wait(Metrics.holdFloorMs * 2)
+            tryVerify(() => tc.floors().every(floor => !floor.running), undefined, "every floor has run out")
+            Turn.passed(tc)
         }
 
         function test_a_plain_delete_stays_plain_when_the_unmerged_answer_lands_on_its_floor() {

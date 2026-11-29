@@ -89,11 +89,9 @@ Item {
         function test_a_halt_leaves_the_view_where_it_stands() {
             send.dashTo(1000)
             send.halt()
-            verify(!send.sending)
-            const stood = flick.contentY
-            // waits(paced): the dash's length twice over; a dash left running would have moved the view on.
-            wait(send.dashMs * 2)
-            compare(flick.contentY, stood)
+            // Halted, nothing writes the view any more: the send's glide and dash are its only writers here, and the
+            // flick is not moving by itself.
+            verify(!send.sending && !flick.moving, "nothing is moving the view on")
         }
 
         function test_a_landing_puts_the_view_where_it_was_going() {

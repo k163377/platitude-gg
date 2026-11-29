@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import "turn.js" as Turn
 
 // A confirmed menu row that is blocked (`AppMenuItem.blocked` — the menu's held reason arriving, git going busy) while
 // presses are already on it answers as a row blocked from the start: the count blanks and `held` is not raised.
@@ -49,6 +50,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "MenuRowBlocked"
         when: windowShown
 
@@ -64,10 +66,13 @@ Item {
             holds.clear()
         }
 
-        /// Longer than the floor, so a last press that was going to land has landed.
+        /// Past the row's floor, so a last press that was going to land has landed and gone through it: read off the
+        /// floor itself (`HoldDriver.floor`), which a wait of its length passes on a late one, and then the calls its
+        /// end put off.
         function outlastTheHold() {
-            // waits(paced): the subject is a row that must **not** land, so the wait is the floor it would land after.
-            wait(Metrics.holdFloorMs * 2)
+            tryVerify(() => row.holdDrive === null || !row.holdDrive.floor.running, undefined,
+                      "no floor is counting on the row")
+            Turn.passed(testCase)
         }
 
         /// A row's tag: its note is part of what it says and stays on a greyed row; its warning is of a press, so a

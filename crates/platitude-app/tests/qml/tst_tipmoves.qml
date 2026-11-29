@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
 import platitude.ui.hover
+import "turn.js" as Turn
 
 // The window's tooltip (`TipSeat`) over targets that move under a hand that does not, and under a standing menu, with
 // a real pointer and Qt's own hover — which a scroll hands to whatever row arrives under a still pointer
@@ -200,8 +201,9 @@ Item {
             // What a wheel notch, a find landing off screen, a fold above does: the rows go, the hand stays.
             list.contentY = 48
             verify(!seat.box.visible, "the rows moving take the box down in that turn, no beat")
-            // waits(paced): the subject is a box that must **not** come: the rest it would count, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => list.itemAtIndex(3) !== null && list.itemAtIndex(3).ask.asked, undefined,
+                      "Qt says the hand is on row 3 now")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!seat.box.visible, "row 3, which Qt now says the hand is on, asks nothing under a still hand")
 
             mouseMove(list, 102, 36)
@@ -255,8 +257,7 @@ Item {
             root.reading = false
             verify(seat.box.visible, "the box stays")
             compare(seat.box.contentItem.mapToItem(root, Qt.point(0, 0)), at, "where it stood")
-            // waits(paced): a box that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(root.tipSays(), "row 1", "saying what it said")
 
             mouseMove(root, root.width - 2, root.height - 2)
@@ -367,8 +368,7 @@ Item {
             mouseMove(readList, on.x, on.y)
             mouseMove(readList, on.x + 2, on.y)
             tryVerify(() => row.ask.asked, undefined, "the hand is back on the row")
-            // waits(paced): a box that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             seat.box.closed.disconnect(closed)
             compare(closes, 0, "the box stayed up through the walk back")
             verify(seat.box.visible)
@@ -432,9 +432,8 @@ Item {
             menu.popup(root, at)
             verify(!seat.box.visible, "the box goes the moment the menu stands")
             menu.close()
-            // waits(paced): the subject is a box that must **not** come back under the still hand: its rest, twice
-            // over.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => row.rowTip.asked, undefined, "the hand is heard again on the row, where the menu stood")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!seat.box.visible, "the hand has not moved: the box the menu took down stays down")
             mouseMove(row, 62, 12)
             tryVerify(() => seat.box.visible, undefined, "the hand's own move brings it back after the rest")

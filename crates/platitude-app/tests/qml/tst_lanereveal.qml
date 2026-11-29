@@ -212,8 +212,7 @@ Item {
             verify(columns.lanesDashing)
             columns.panTo(10)
             verify(!columns.lanesDashing, "the dash stops for the hand")
-            // waits(paced): the dash's length twice over; a dash left running would have dragged the lanes on.
-            wait(columns.laneSend.dashMs * 2)
+            verify(!columns.laneSend.sending, "and nothing else is sending the lanes on")
             compare(columns.graphX, 10, "and the lanes stay where the hand put them")
         }
     }
@@ -258,8 +257,7 @@ Item {
             mousePress(strip, 20, nearY, Qt.LeftButton)
             verify(!columns.lanesDashing, "the hand on the lanes stops the dash")
             const held = columns.graphX
-            // waits(paced): the dash's length twice over; a dash left running would have moved the lanes on.
-            wait(columns.laneSend.dashMs * 2)
+            verify(!columns.laneSend.sending, "and nothing else is sending the lanes on")
             compare(columns.graphX, held, "and the lanes stand still under the hand")
             mouseRelease(strip, 20, nearY, Qt.LeftButton)
         }

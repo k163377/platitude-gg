@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import "turn.js" as Turn
 
 // A call put off a turn on a page taken down before that turn, as a tab's page is (`RepoPageStack`'s `Loader`):
 // `TurnLater`'s answer goes with the page, where a QML function handed to `Qt.callLater` still runs and fails on it.
@@ -68,6 +69,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "TurnLater"
         when: windowShown
 
@@ -77,12 +79,6 @@ Item {
         }
         function cleanup() {
             seat.active = false
-        }
-        /// Waits until the calls put off before this one have had their turn: `Qt.callLater` runs its queue in order.
-        function turnPassed() {
-            let passed = false
-            Qt.callLater(() => passed = true)
-            tryVerify(() => passed, undefined, "the turn after the calls put off")
         }
         function holder(data) {
             return data.part ? seat.item.keeper : seat.item
@@ -99,7 +95,7 @@ Item {
             ignoreWarning(/Property 'work' of object .* is not a function/)
             holder(data).bare()
             seat.active = false
-            turnPassed()
+            Turn.passed(testCase)
         }
         function test_a_turn_later_goes_with_its_page_data() {
             return [{ tag: "page", part: false }, { tag: "part", part: true }]
@@ -109,7 +105,7 @@ Item {
             failOnWarning(/is not a function/)
             holder(data).turned()
             seat.active = false
-            turnPassed()
+            Turn.passed(testCase)
         }
         function test_a_turn_later_comes_once_data() {
             return [{ tag: "page", part: false }, { tag: "part", part: true }]
@@ -119,7 +115,7 @@ Item {
             holder(data).turned()
             holder(data).turned()
             compare(root.worked, 0)
-            turnPassed()
+            Turn.passed(testCase)
             compare(root.worked, 1)
         }
     }

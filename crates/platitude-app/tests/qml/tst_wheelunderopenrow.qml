@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import "turn.js" as Turn
 
 // The reader moving the list under a still hand (デザイン規約 §左メニューの所作, §hover のツールチップ「的が手の下で
 // 動けば hover は外れ、出したものはその瞬間に消える」): the row that slides out from under the hand drops what it put out
@@ -265,8 +267,7 @@ Item {
                 list.contentY = list.contentY + (down ? 3 : -3) * Theme.rowHeight
                 list.hand.scrolling = false
                 tryCompare(gestures, "openKey", "", undefined, "the row slid away and its lines went")
-                // waits(paced): a row that must **not** open under the still hand; the rest it would take, twice over.
-                wait(Metrics.tipDelayMs * 2)
+                compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
                 compare(gestures.openKey, "", "nothing opens under a hand that did not move")
                 // Read once the lines that went have folded away: the rows below them close up under the hand.
                 const handX = testCase.handX + (down ? 0 : 1)
@@ -306,8 +307,7 @@ Item {
             list.shield = cover
             cover.visible = true
             mouseMove(panel, testCase.handX, Theme.rowHeight / 2)
-            // waits(paced): a row that must **not** open or light; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(gestures.openKey, "", "the row under the stand-in does not open")
             verify(!list.rowWashLit(0), "nor light")
             cover.visible = false

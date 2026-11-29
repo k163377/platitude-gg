@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import "turn.js" as Turn
 
 // A row with its lines open is one row, lines included: a hand walking down into them has not left it, so the row
 // stays lit and the lines stay out (デザイン規約 §左メニューの所作, 規約 §hover のツールチップ「hover が出した字は選べて、コピーできる」).
@@ -147,18 +148,9 @@ Item {
             testCase.row = null
         }
 
-        /// A turn after the hand moved: the row reads the hand on the delivery itself (`NavItemDelegate.syncHand`),
-        /// and a call queued after the move runs after everything the move reached.
-        /// Not a frame: a still offscreen scene need not draw one, and `waitForRendering` then returns false.
-        property int turns: 0
-        function turnDone() {
-            testCase.turns++
-        }
-        function turnPassed() {
-            const before = testCase.turns
-            Qt.callLater(testCase.turnDone)
-            tryCompare(testCase, "turns", before + 1, undefined, "the turn after the hand moved has passed")
-        }
+        // A turn after the hand moved (`Turn.passed`): the row reads the hand on the delivery itself
+        // (`NavItemDelegate.syncHand`), and a call queued after the move runs after everything the move reached.
+        // Not a frame: a still offscreen scene need not draw one, and `waitForRendering` then returns false.
 
         function test_the_hand_walking_into_the_lines_is_still_on_the_row() {
             const row = testCase.row
@@ -175,7 +167,7 @@ Item {
             mouseMove(panel, panel.width / 2, Theme.rowHeight + row.factsItem.height / 2)
             verify(hand.moves > heard, "the panel hears the hand move into the lines")
             verify(row.factsItem.pointed, "and the lines see the hand on them")
-            testCase.turnPassed()
+            Turn.passed(testCase)
             compare(row.pointed, true, "the hand on the lines is the hand on the row")
             compare(row.factsOpen, true, "so the lines stay out under it")
 
@@ -196,12 +188,12 @@ Item {
             // Every height of the row's own line, its foot included — the band must not reach up into it.
             for (let y = 1; y < Theme.rowHeight; y += 2) {
                 mouseMove(panel, panel.width / 2, y)
-                testCase.turnPassed()
+                Turn.passed(testCase)
                 verify(row.factsItem !== null, "the row is still open with the hand on its own line (y " + y + ")")
                 verify(!row.factsItem.lineAimed(0), "the line is not lit from the row's own line (y " + y + ")")
             }
             mouseMove(panel, panel.width / 2, Theme.rowHeight + row.factsItem.height / 2)
-            testCase.turnPassed()
+            Turn.passed(testCase)
             verify(row.factsItem.lineAimed(0), "on the line, the line is lit")
             compare(row.pointed, true, "and the hand on it is the hand on the row")
             compare(row.factsOpen, true, "so the lines stay out under it")
@@ -225,7 +217,7 @@ Item {
             mouseMove(panel, x + Theme.spaceSm, row.height + Theme.rowHeight)
             // The hand off the row is told to its seat at once (`NavItemDelegate.stillPointed`), and the open row's
             // seat keeps no beat (`SidebarRowGestures.openSeat`, `graceMs: 0`): a close would land within the turn.
-            testCase.turnPassed()
+            Turn.passed(testCase)
             compare(row.factsOpen, true, "the row the menu is about stays open under it")
             verify(hand.moves > heard, "with the panel hearing the hand move, so the row was asked again")
 
@@ -245,7 +237,7 @@ Item {
             // The read wrote rows in above it: it stands lower, past the still hand.
             row.y = row.height + Theme.rowHeight
             hand.rowsMoved(true)
-            testCase.turnPassed()
+            Turn.passed(testCase)
             compare(row.factsOpen, true, "the row stays open where the read put it")
             verify(hand.stillHeld, "and the hand is held")
             // The hand's own move, off the row.

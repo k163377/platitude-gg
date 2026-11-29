@@ -2,8 +2,10 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.hover
 import platitude.ui.input
 import "chips.js" as Chips
+import "turn.js" as Turn
 
 // The graph's rows under a real pointer, with what the page keeps for them: the pane's hand (`HandWatch`), the host
 // and its two seats (`RowHoverHost`), the chip's list and the commit's card. The real delegates, in a stand-in for the
@@ -319,6 +321,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         /// Where the hand rests on a row's words, in the list's coordinates: past the chip column and the lanes.
         readonly property real wordsX: list.labelWidth + list.graphColWidth + 40
 
@@ -498,9 +501,7 @@ Item {
             tryVerify(() => !host.hoverCard.visible, undefined, "the card went with the row")
             const under = underStillHand()
             tryVerify(() => litIs([under]), undefined, "the row brought under the hand is lit: " + litRows())
-            // waits(paced): the subject is a card that must **not** come out, so the wait is the rest a row would
-            // count before asking; nothing here answers sooner.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(host.cardKey, "", "but no card is out under a hand that did not move")
             verify(host.cardAskKept, "its ask is kept for the hand's move")
         }
@@ -514,8 +515,7 @@ Item {
             verify(waitForRendering(list), "the move is on screen")
             tryVerify(() => !host.hoverCard.visible, undefined, "the card went with the row")
             tryVerify(() => litIs([5]), undefined, "the row brought under the hand is lit: " + litRows())
-            // waits(paced): as above — a card that must **not** come out.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(host.cardKey, "", "nothing opens under the still hand")
 
             // A tremor where it rested: the hand's own move, and the rest judges — the row's card comes after it
@@ -539,8 +539,7 @@ Item {
             compare(host.listKey, "chip:" + root.oid(3) + ":row")
             tryVerify(() => host.listPopup.pointerInside && !paneHand.known, undefined,
                       "the card is drawn over the hand and takes it off the pane")
-            // waits(paced): the subject is a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.listPopup.opened, "and the list stands under the hand, which it holds itself")
             verify(row.lit, "the row keeps its band under its own list")
         }
@@ -559,8 +558,7 @@ Item {
             mouseMove(list, Theme.spaceSm, rowY(3))
             tryVerify(() => !host.listPopup.pointerInside && host.listPointed, undefined,
                       "the hand is back on the chip's column and the list is asked for again")
-            // waits(paced): the beat the card's leave started, which must **not** take the list down.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.listPopup.opened, "and the list stands for the hand on its row")
         }
 
@@ -576,8 +574,7 @@ Item {
             verify(litIs([]), "and the graph row wears no band for the chosen row's card: " + litRows())
             // A late leave from the graph's row — the hand left it a while ago — is not a leave from this target.
             list.rowHoverRequested(list.itemAtIndex(2), false)
-            // waits(paced): the beat such a leave would start if it were taken, which must **not** run.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.hoverCard.opened, "the card is still out")
             compare(host.cardKey, "card:chosen:" + root.oid(2))
         }
@@ -601,8 +598,9 @@ Item {
             tryVerify(() => root.menuArea === "", undefined, "the menu went")
             const atOnce = JSON.stringify({ "visible": host.hoverCard.visible, "seat": host.cardSeatState,
                                             "latched": host.cardLatched, "kept": host.cardAskKept })
-            // waits(paced): a card that must **not** come back on its own; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            // Qt hands the hover back a frame after the menu goes: the latch is weighed once it has.
+            tryVerify(() => paneHand.known, undefined, "the hand is heard again where it was")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.hoverCard.visible, "the dismissed card stays down under the still hand: "
                    + JSON.stringify({ "atOnce": atOnce, "underMenu": underMenu, "asksUnderMenu": asksUnderMenu,
                                       "asks": root.asks, "known": paneHand.known,
@@ -631,8 +629,7 @@ Item {
             row.oid_hex = root.oid(39)
             tryVerify(() => !host.hoverCard.opened, undefined, "the card went with the commit")
             compare(host.cardKey, "")
-            // waits(paced): a card that must **not** come out for the commit that arrived under the still hand.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(litIs([]), "the row wears no band for the commit it was given: " + litRows())
             compare(host.cardKey, "")
             mouseMove(list, wordsX + 2, rowY(2))
@@ -649,10 +646,9 @@ Item {
             restOn(2)
             list.contentY = Theme.graphRowHeight
             tryVerify(() => !host.hoverCard.opened, undefined, "the card went with the move")
-            // waits(paced): a card that must **not** come back under the still hand.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => litIs([3]), undefined, "the row under the hand now is lit: " + litRows())
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(host.cardKey, "")
-            verify(litIs([3]), "the row under the hand now is lit: " + litRows())
         }
 
         /// The find bar opening steps the whole list down the pane with `contentY` where it was (`GraphPane`'s
@@ -662,11 +658,10 @@ Item {
             mouseMove(list, wordsX, rowY(2))
             tryVerify(() => litIs([2]), undefined, "the hand walked to row 2: " + litRows())
             list.y = Theme.graphRowHeight
-            // waits(paced): a card that must **not** come; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => litIs([1]), undefined, "the row that came under the hand is lit: " + litRows())
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.hoverCard.visible, "no card for a row that moved from under the hand: " + host.cardKey)
             compare(host.cardKey, "")
-            verify(litIs([1]), "the row that came under the hand is lit: " + litRows())
             verify(paneHand.stillHeld, "the hand is held until it walks")
             // A row along: a walk. Row 1 is under the hand now, the list having stepped down a row.
             mouseMove(list, wordsX + Theme.graphRowHeight, rowY(1))
@@ -681,8 +676,7 @@ Item {
             mouseClick(list, Theme.spaceSm, rowY(index))
             tryVerify(() => !host.listPopup.visible, undefined, "the press outside the list put it down")
             mouseMove(list, Theme.spaceSm + 2, rowY(index))
-            // waits(paced): a list that must **not** come back under the hand moving on the chip; the beat, twice.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.listPopup.visible, "not put back for a move on the chip")
             compare(host.listKey, "")
         }
@@ -738,12 +732,10 @@ Item {
             tryVerify(() => !paneHand.known, undefined, "the menu over the hand takes it off the pane")
             escapeMenu()
             tryVerify(() => paneHand.known, undefined, "the hand is heard again where it was")
-            // waits(paced): a list that must **not** come back as the menu goes; the beat, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.listPopup.visible, "the menu gone, the list stays down under the hand on the chip")
             mouseMove(list, Theme.spaceSm + 2, rowY(3))
-            // waits(paced): the same, for a move on the chip.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.listPopup.visible, "nor does a move on the chip bring it back")
             mouseMove(list, wordsX, rowY(3))
             tryVerify(() => !host.listPointed, undefined, "the hand walked off the chip")
@@ -809,8 +801,7 @@ Item {
             tryVerify(() => rowMenu.itemAt(0).handOn && !paneHand.known, undefined, "the hand on the menu's row")
             escapeMenu()
             tryVerify(() => paneHand.known, undefined, "the hand is heard again where it was, on the chip")
-            // waits(paced): a list that must **not** come back as the menu goes; the beat, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.listPopup.visible, "the menu gone, the list stays down under the hand on the chip")
         }
 
@@ -881,8 +872,7 @@ Item {
             compare(host.cardKey, "card:graph:" + root.oid(2), "of the commit it was of")
             tryVerify(() => litIs([3]), undefined, "the row that shows it now is the lit one: " + litRows())
             verify(host.cardPointed, "and the hand is on it")
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.hoverCard.opened, "and stays")
         }
 
@@ -892,8 +882,7 @@ Item {
             restOn(2)
             handIntoCard()
             paneHand.rowsMoved(true)
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.hoverCard.opened, "the card the hand is in stays")
             paneHand.rowsMoved()
             tryVerify(() => !host.hoverCard.opened, undefined, "the reader's move takes it down")
@@ -912,8 +901,7 @@ Item {
             walk.shiftRows(1)
             host.reseat()
             verify(paneHand.stillHeld, "the rows moved under the hand, as the reread's")
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.hoverCard.opened, "the card the hand is in stays")
             compare(host.cardKey, "card:graph:" + root.oid(2), "of the commit it was of")
         }
@@ -957,8 +945,7 @@ Item {
             liveRows.remove(5)
             tryVerify(() => !host.hoverCard.visible, undefined, "the card went with its row")
             mouseMove(list, wordsX + 2, rowY(5))
-            // waits(paced): a card that must **not** come for the row that went; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(host.cardKey, "", "the delegate left in the pool asks for nothing: " + JSON.stringify({
                 "pooled": gone.pooled, "visible": gone.visible, "y": gone.y, "oid": gone.oid_hex }))
             verify(!gone.lit, "nor lights")
@@ -974,8 +961,7 @@ Item {
             mouseMove(list, Theme.spaceSm, rowY(5))
             tryVerify(() => host.listAskKept, undefined,
                       "row 5's chip asked, and the ask is kept behind the menu's hold")
-            // waits(paced): a list that must **not** be handed over; the beat it would take, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(host.listKey, "chip:" + root.oid(3) + ":row", "the list stays the menu's")
             verify(host.listPopup.opened, "and stands")
             // Escape lets the menu go: the hand is on row 5's chip column.
@@ -992,8 +978,8 @@ Item {
             mouseClick(list, wordsX, rowY(2), Qt.RightButton)
             tryVerify(() => rowMenu.visible, undefined, "the row's menu stands")
             escapeMenu()
-            // waits(paced): a card that must **not** come back on its own; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => paneHand.known, undefined, "the hand is heard again where it was")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.hoverCard.visible, "the dismissed card stays down under the still hand")
             mouseMove(list, wordsX + Theme.graphRowHeight, rowY(2))
             tryVerify(() => host.hoverCard.opened, undefined, "a walk brings it back")
@@ -1007,8 +993,8 @@ Item {
             const item = rowMenu.itemAt(0)
             mouseClick(item, item.width / 2, item.height / 2)
             tryVerify(() => root.acted === 1 && !rowMenu.visible, undefined, "the row acted and the menu went")
-            // waits(paced): a card that must **not** come back on its own; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => paneHand.known, undefined, "the hand is heard again where the menu was")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!host.hoverCard.visible, "the dismissed card stays down under the hand where the menu was")
             compare(host.cardKey, "")
         }
@@ -1056,11 +1042,11 @@ Item {
             chosenList.contentY = Theme.graphRowHeight
             tryVerify(() => !host.hoverCard.opened, undefined, "the card went with the move")
             verify(chosenHand.stillHeld, "the right pane's hand is held")
-            // waits(paced): a card that must **not** come back under the still hand.
-            wait(Metrics.tipDelayMs * 2)
-            compare(host.cardKey, "")
             const under = chosenList.itemAtIndex(1)
-            verify(under !== null && under.lit, "the row that came under the hand is lit")
+            verify(under !== null, "the row that came under the hand is built")
+            tryVerify(() => under.lit, undefined, "the row that came under the hand is lit")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
+            compare(host.cardKey, "")
             // A row along the list's first row — the one that came under the hand: a walk.
             mouseMove(chosenList, chosenList.width / 2 + Theme.graphRowHeight, Theme.graphRowHeight / 2)
             tryVerify(() => host.cardKey === "card:chosen:" + root.oid(4), undefined,
@@ -1086,8 +1072,7 @@ Item {
             handIntoCard()
             const row = list.itemAtIndex(2)
             row.oid_hex = root.oid(36)
-            // waits(paced): a card that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.hoverCard.opened, "the card stays with the hand in it")
             compare(host.cardKey, "card:graph:" + root.oid(2))
             row.oid_hex = root.oid(2)
@@ -1112,8 +1097,7 @@ Item {
             handIntoList()
             const row = list.itemAtIndex(3)
             row.oid_hex = root.oid(37)
-            // waits(paced): a list that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.listPopup.opened, "the list stays with the hand in it")
             compare(host.listKey, "chip:" + root.oid(3) + ":row")
             row.oid_hex = root.oid(3)
@@ -1152,8 +1136,7 @@ Item {
             const row = list.itemAtIndex(3)
             row.labels = [Chips.chip("branch", "topic-3"), Chips.chip("tag", "v3")]
             compare(host.listPopup.records.length, 2, "the list says the names as they are now")
-            // waits(paced): a list that must **not** go: the beat a leave starts, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(host.listPopup.opened, "and stays")
             const said = seatOfList()
             compare(seatOpenedAfresh(3), said, "seated and measured as the names open afresh")
@@ -1193,8 +1176,9 @@ Item {
             chosenRows.insert(0, root.chosenRecord(9))
             tryVerify(() => !host.hoverCard.opened, undefined, "the card went with the move")
             verify(chosenHand.stillHeld, "the right pane's hand is held")
-            // waits(paced): a card that must **not** come back under the still hand.
-            wait(Metrics.tipDelayMs * 2)
+            tryVerify(() => chosenList.itemAtIndex(0) !== null && chosenList.itemAtIndex(0).lit, undefined,
+                      "the row inserted under the hand is lit")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(host.cardKey, "")
         }
     }

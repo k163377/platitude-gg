@@ -212,10 +212,7 @@ Item {
             paneBar.pointerOnArrow(false)
             verify(!paneBar.arrowRunning)
             paneBar.pointerOnArrow(true)
-            // waits(paced): the subject is a run that must **not** come back, so the wait is the pause it would come
-            // back on, twice over.
-            wait(2 * Metrics.arrowRepeatDelayMs)
-            verify(!paneBar.arrowRunning, "the run stays stopped")
+            verify(!paneBar.arrowWaiting && !paneBar.arrowRunning, "no pause counts towards a run: it stays stopped")
             compare(paneBar.arrowHeld, 1)
             compare(Hand.heldBar, paneBar)
         }
@@ -410,10 +407,7 @@ Item {
             paneBar.pointerOnTrack(false, 0)
             verify(!paneBar.trackWaiting && !paneBar.trackRunning)
             paneBar.pointerOnTrack(true, paneBar.height - paneBar.arrowEnd - 2)
-            // waits(paced): the subject is a run that must **not** start, so the wait is the pause it would start after,
-            // twice over.
-            wait(2 * Metrics.arrowRepeatDelayMs)
-            verify(!paneBar.trackRunning, "the run stays stopped")
+            verify(!paneBar.trackWaiting && !paneBar.trackRunning, "no pause counts towards a run: it stays stopped")
             compare(paneBar.trackHeld, 1)
         }
 

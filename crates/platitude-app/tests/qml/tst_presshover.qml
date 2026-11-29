@@ -1,7 +1,9 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import platitude.ui.hover
 import platitude.ui.input
+import "turn.js" as Turn
 
 // What hover does while a press holds the window, and after it (デザイン規約 §hover のツールチップ「押している間は何も
 // 開かない」): nothing it asks for opens from the press until the hand's own next move after the release, a drag takes
@@ -112,6 +114,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "PressHover"
         when: windowShown
 
@@ -146,14 +149,12 @@ Item {
             mouseMove(pick, 100, 20)
             mousePress(pick, 100, 20)
             holding = true
-            // waits(paced): the subject is a box that must **not** come out, so the wait is the rest it was counting.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!shared.box.visible, "the rest counting at the press opens nothing while the press holds")
 
             mouseRelease(pick, 100, 20)
             holding = false
-            // waits(paced): the subject is a box that must **not** come out, so the wait is the rest it would count.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!shared.box.visible, "nor once let go, under the hand that has not moved")
 
             mouseMove(pick, 102, 20)
@@ -170,14 +171,12 @@ Item {
 
             mouseMove(pick, 100, 60, -1, Qt.LeftButton)
             verify(!shared.box.visible, "the box goes the moment the press becomes a drag")
-            // waits(paced): the subject is a box that must **not** come out, so the wait is the rest a row would count.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!shared.box.visible, "nothing comes out while the drag holds")
 
             mouseRelease(pick, 100, 60)
             holding = false
-            // waits(paced): the subject is a box that must **not** come out, so the wait is the rest a row would count.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!shared.box.visible, "the release opens nothing on the row it let go on")
 
             mouseMove(pick, 102, 60)

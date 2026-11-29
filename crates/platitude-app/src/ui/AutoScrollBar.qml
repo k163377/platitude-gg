@@ -62,6 +62,8 @@ ScrollBar {
     property int arrowHeld: 0
     /// Whether the held arrow is running on (the pause is over, and the hand has stayed on the arrow).
     property bool arrowRunning: false
+    /// The pause before the held arrow's run is counting: the only way a run starts.
+    readonly property bool arrowWaiting: runWait.running
     /// Which way the held track sends: -1 up (pressed above the thumb), 1 down, 0 not held. Only an upright bar with a
     /// view pages; a sideways bar keeps the style's jump to the press.
     property int trackHeld: 0

@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import "turn.js" as Turn
 
 // A view toggle's half whose view is showing wears its mark in the accent, and nothing a hand brings: the wash, the tip
 // and `lit` answer the hand alone (`HoverToolButton.lit`), on the showing half as on the other.
@@ -23,6 +25,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "ViewToggle"
         when: windowShown
 
@@ -45,8 +48,7 @@ Item {
         }
 
         function test_the_showing_half_wears_no_wash_and_no_tip_without_a_hand() {
-            // waits(paced): the subject is a tip that must **not** come up, so the wait is the delay it would come after.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(Qt.colorEqual(shown().washColor, "transparent"), "washed with no hand on it")
             verify(!shown().tipShown, "its tip came up with no hand on it")
         }

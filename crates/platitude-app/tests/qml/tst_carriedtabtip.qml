@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import "turn.js" as Turn
 
 // The path a tab puts out, when the tab it stands on is taken up and carried (デザイン規約 §hover のツールチップ).
 // The real tab, carry and the window's tip under a real pointer: hover cannot be injected
@@ -99,6 +101,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "CarriedTabTip"
         when: windowShown
 
@@ -162,9 +165,7 @@ Item {
                 mouseMove(root, heldAt.x, heldAt.y, 16, Qt.LeftButton)
             }
             verify(tab.held, "the tab is in hand")
-            // waits(paced): the subject is a box that must **not** come back, so the wait is the window it is watched
-            // over — the beat a leave would have started, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
         }
 
         function since(mark) {

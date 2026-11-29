@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import "turn.js" as Turn
 
 // The details pane's author row and the cards it opens (`CommitAuthorRow` → `DetailsAuthorCards`), under a real
 // pointer and the pane's hand (`HandWatch`, as `DetailsPane` keeps it): the parents' count unfolds every parent at
@@ -93,6 +95,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "AuthorCards"
         when: windowShown
 
@@ -143,8 +146,7 @@ Item {
             compare(cards.parentKeep.target.sha, commit.shaHex, "the card is this commit's")
             mouseMove(root, cards.parentCard.x + Theme.spaceMd, cards.parentCard.y + Theme.spaceMd)
             tryVerify(() => cards.parentsPointerInside, undefined, "the hand is in the card")
-            // waits(paced): the subject is a card that must **not** go; the wait is the beat it would go on.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(cards.parentCardOpen, "held by the hand inside it")
         }
 
@@ -197,8 +199,7 @@ Item {
             mouseClick(name, name.width / 2, name.height / 2)
             tryVerify(() => !cards.authorCard.visible, undefined, "the press on the name put it down")
             mouseMove(name, name.width / 2 + 2, name.height / 2)
-            // waits(paced): a card that must **not** come back for a move on the name; the beat, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!cards.authorCardOpen, "not put back for a move on the name")
             mouseMove(root, root.width + 10, name.mapToItem(root, Qt.point(0, name.height / 2)).y)
             tryVerify(() => !hand.known && !row.authorPointed, undefined, "the hand is out of the window")
@@ -218,8 +219,7 @@ Item {
             tryVerify(() => !cards.parentCard.visible, undefined, "the card went with its commit")
             tryVerify(() => row.parentsPointed, undefined, "the hand is on the new commit's count")
             verify(hand.stillHeld, "the hand is held: the content moved under it")
-            // waits(paced): a card that must **not** come; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!cards.parentCardOpen, "nothing of the new commit's opens under a hand that did not move")
             // A walk onto the count: the new commit's parents.
             const p = countPoint()
@@ -237,11 +237,11 @@ Item {
                        cards.parentCard.y + cards.parentCard.firstMiddle)
             tryVerify(() => commit.shaHex === first, undefined, "the parent pressed is the commit shown now")
             tryVerify(() => !cards.parentCard.visible, undefined, "the card went with the commit it was of")
-            // waits(paced): a card that must **not** come; the rest it would take, twice over.
-            wait(Metrics.tipDelayMs * 2)
+            // The card stood over the count: the hand is on it where it pressed, a tremor from it — heard there once
+            // Qt hands the hover back after the card goes. Off and back is the walk.
+            tryVerify(() => row.parentsPointed, undefined, "the hand is heard on the count, where it pressed")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!cards.parentCardOpen, "nothing of the new commit's opens under a hand that did not move")
-            // The card stood over the count: the hand is on it where it pressed, a tremor from it. Off and back is
-            // the walk.
             mouseMove(root, root.width - 1, root.height - 1)
             tryVerify(() => !row.parentsPointed)
             restOnCount()
@@ -259,8 +259,7 @@ Item {
             compare(cards.mateKeep.target.sha, commit.shaHex)
             commit.land("5e3d5512aaaabbbbccccddddeeeeffff00003333", root.parentsOf("3", 24))
             tryVerify(() => !cards.mateCard.visible, undefined, "the card went with its commit")
-            // waits(paced): a card that must **not** come back on its own.
-            wait(Metrics.tipDelayMs)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!cards.matesCardOpen, "and stays down")
             cards.settleMates()
         }

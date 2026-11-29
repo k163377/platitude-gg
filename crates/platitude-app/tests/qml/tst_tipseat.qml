@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.hover
 import platitude.ui.input
+import "turn.js" as Turn
 
 // The window's one tooltip (`TipSeat`) under a real pointer, as the targets ask for it (`TipAsk`)
 // (デザイン規約 §hover のツールチップ): every target waits its own rest and the neighbour's box goes first; the hand stepping
@@ -211,6 +213,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "TipSeat"
         when: windowShown
 
@@ -316,8 +319,7 @@ Item {
             tryVerify(() => seat.pointed && box.visible, undefined,
                       "the hand is inside the box, and the box is the one that was already out")
             compare(box.parent, rowA, "still the row's")
-            // waits(paced): the subject is a box that must **not** go while the hand is in it; the wait is the beat.
-            wait(Metrics.hoverKeepMs * 3)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(box.visible && askA.shown, "and stays as long as the hand is in it")
         }
 
@@ -378,8 +380,7 @@ Item {
             tryVerify(() => box.visible && box.parent === typedBox, undefined, "the refusal puts its box out")
             mouseMove(root, 150, middleOf(rowA))
             tryVerify(() => onA.hovered, undefined, "the row is asking for its own box")
-            // waits(paced): the subject is a box that must **not** move to the row; the wait is the row's rest.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(box.visible && box.parent === typedBox, "the refusal keeps the one box, with its own words")
             compare(box.text, askTyped.words)
             mouseMove(root, typedBox.x + box.x + box.width / 2, typedBox.y + box.y + box.height / 2)
@@ -512,8 +513,7 @@ Item {
             tryVerify(() => menu.opened && onA.hovered, undefined, "a menu stands, clear of the hand")
             menu.dismiss()
             tryVerify(() => !menu.visible, undefined, "and goes: the seat answers what it kept")
-            // waits(paced): the subject is a box that must **not** come back; the wait is a rest and the beat.
-            wait(Metrics.tipDelayMs + Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(shows.count, 0, "nothing put it back")
             mouseMove(root, root.width - 1, root.height - 1)
             mouseMove(root, 150, middleOf(rowA))
@@ -536,8 +536,7 @@ Item {
                       "the menu over the hand took it down")
             menu.dismiss()
             tryVerify(() => !menu.visible && onA.hovered, undefined, "the menu went, the hand still on the row")
-            // waits(paced): the subject is a box that must **not** come back; the wait is a rest and the beat.
-            wait(Metrics.tipDelayMs + Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             compare(shows.count, 0, "the box the menu took down stays down")
             mouseMove(root, 152, middleOf(rowA))
             tryVerify(() => box.visible && box.parent === rowA, undefined, "the hand's own move brings it back")
@@ -591,8 +590,7 @@ Item {
             Hand.heldBar = root
             tryVerify(() => !box.visible, undefined, "the box goes the moment the bar is taken")
             mouseMove(root, 150, middleOf(rowB))
-            // waits(paced): the subject is a box that must **not** come out while the bar is held.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!box.visible, "no row says anything while the bar is held")
             typedBox.refused = true
             tryVerify(() => box.visible && box.parent === typedBox, undefined,

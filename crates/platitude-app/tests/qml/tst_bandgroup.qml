@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import "turn.js" as Turn
 
 // The real `BandStateGroup`, driven by its own inputs: the wiring between the share-out and what the band draws
 // (the steps: `BandStateGroup`'s header). Why `tst_bandshare.qml` alone is not enough: with the group's `badgeMinW`
@@ -89,6 +91,7 @@ Control {
     }
 
     TestCase {
+        id: testCase
         name: "BandGroup"
         when: windowShown
 
@@ -175,8 +178,9 @@ Control {
             tryVerify(() => menu.visible && !group.stateCardOpen, undefined, "a menu standing takes the card down")
             menu.dismiss()
             tryVerify(() => !menu.visible)
-            // waits(paced): a card that must **not** come back as the menu goes; the beat, twice over.
-            wait(Metrics.hoverKeepMs * 2)
+            // Qt hands the hover back a frame after the menu goes: the latch is weighed once it has.
+            tryVerify(() => hand.known, undefined, "the hand is heard again on the mark")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!group.stateCardOpen, "the menu gone, the card stays down for the hand on the mark")
             mouseClick(group, mark.x, mark.y)
             tryVerify(() => group.stateCardOpen, undefined, "the press on the mark brings it back")
@@ -194,8 +198,7 @@ Control {
             verify(!group.asking, "off the group, nothing asks")
             group.x = 80
             tryVerify(() => group.asking, undefined, "the group came under the hand")
-            // waits(paced): a card that must **not** open under the still hand; it opens at once when it does.
-            wait(Metrics.hoverKeepMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!group.stateCardOpen, "the marks came under a still hand: nothing opens")
             mouseMove(root, spot.x + 1, spot.y)
             tryVerify(() => group.stateCardOpen, undefined, "the hand's own move opens it")

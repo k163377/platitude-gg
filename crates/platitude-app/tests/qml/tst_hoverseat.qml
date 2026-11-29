@@ -109,6 +109,11 @@ Item {
         function coverUp(up) {
             hand.covered += up ? 1 : -1
         }
+        /// Whether `held` counts a rest or a beat — the only clocks it opens or closes on. One counting neither
+        /// changes nothing by itself, however long the hand stays: a "must not come" is read off this, not waited out.
+        function counting(held) {
+            return held.rest.running || held.beat.running
+        }
 
         /// Every seat standing is named to `Hovers` while it stands, and one deciding is named by its target
         /// (`Hovers.deciding`); a seat gone with its holder is off the list — the holder's destruction tells the seat's
@@ -143,8 +148,7 @@ Item {
             seat.point(root.a())
             seat.unpoint("a")
             compare(seat.state, "idle")
-            // waits(paced): the subject is an opening that must **not** come, so the wait is the rest it counted.
-            wait(60)
+            verify(!counting(seat), "the leave stopped the rest: nothing is on its way")
             compare(root.asked, [])
         }
 
@@ -175,8 +179,7 @@ Item {
             seat.hold("inside", true)
             seat.unpoint("a")
             compare(seat.state, "shown", "held, the hand off is no leave")
-            // waits(paced): the subject is a close that must **not** come while held.
-            wait(60)
+            verify(!counting(seat), "and starts no beat")
             compare(root.asked, ["open:a"])
             seat.hold("inside", false)
             compare(seat.state, "leaving")
@@ -217,8 +220,7 @@ Item {
             seat.point(root.a(), true)
             seat.frozen = true
             seat.unpoint("a")
-            // waits(paced): the subject is a close that must **not** come while frozen.
-            wait(60)
+            verify(!counting(seat), "frozen, the hand off starts no beat")
             compare(seat.state, "shown", "nothing closes while frozen")
             seat.point(root.b())
             compare(seat.state, "shown", "and nothing opens")
@@ -513,8 +515,7 @@ Item {
             seat.point(root.a())
             seat.unpoint("a")
             seat.point(root.b(), true)
-            // waits(paced): the subject is an opening of `a` that must **not** come; the wait is its rest.
-            wait(60)
+            verify(!counting(seat), "a's rest went with the leave, and b is out with no rest")
             compare(root.asked, ["open:b"])
         }
 
@@ -602,8 +603,7 @@ Item {
             seat.point(root.a())
             seat.frozen = true
             seat.unpoint("a")
-            // waits(paced): the rest runs out under the freeze; the subject is what the thaw makes of it.
-            wait(60)
+            tryVerify(() => seat.due, undefined, "the rest ran out under the freeze")
             seat.frozen = false
             compare(seat.state, "idle", "a target the hand left while frozen is not waited for")
             compare(root.asked, [])
@@ -717,8 +717,7 @@ Item {
             handed.unpoint("a")
             hand.stir(Qt.point(50, 70))
             compare(handed.state, "idle")
-            // waits(paced): the subject is an opening that must **not** come; the wait is the rest.
-            wait(60)
+            verify(!counting(handed) && handed.pending === null, "no rest is counting and no ask is kept")
             compare(root.asked, ["open:a", "close:a:slid"])
         }
 
@@ -727,8 +726,7 @@ Item {
             seat.point(root.a(), true)
             seat.takeDown("gone", false)
             compare(seat.state, "idle")
-            // waits(paced): the subject is an opening that must **not** come; the wait is the rest.
-            wait(60)
+            verify(!counting(seat) && seat.pending === null, "no rest is counting and no ask is kept")
             compare(root.asked, ["open:a", "close:a:gone"])
         }
 

@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
 import platitude.ui.hover
+import "turn.js" as Turn
 
 // What the supplement a row opens does to the hand that asked for it (デザイン規約 §左メニューの所作): the lines a
 // WORKTREES row opens keep the path for a rest over them, and a tip that took the pointer would put the hover out —
@@ -52,6 +53,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "FactsTipSteal"
         when: windowShown
 
@@ -63,11 +65,11 @@ Item {
             tryVerify(() => root.pointed, undefined, "and the watch has met it standing")
 
             const stood = root.flips
-            // Long enough for a tip that took the pointer to go down and come back (the return waits out
-            // `Metrics.tipDelayMs`).
-            // waits(paced): the subject is a state that must **not** change, so the wait is the window it is watched
-            // over; nothing here answers sooner.
-            wait(Metrics.tipDelayMs * 3)
+            // A frame drawn with the tip standing: Qt hands the hover out on a frame, so a tip that took the pointer
+            // has put the hover out by then, and the beat is counting.
+            root.Window.window.update()
+            verify(waitForRendering(root), "a frame was drawn with the tip standing")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(facts.tipShown, "and it is still up with the hand where it was")
             compare(root.flips, stood, "having neither gone down nor come back in between")
         }

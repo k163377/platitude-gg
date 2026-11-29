@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import "turn.js" as Turn
 
 // What hover does while a scroll bar is held (デザイン規約 §hover のツールチップ「スクロールバーを掴んだら、hover で
 // 開いたものは閉じる」).
@@ -117,6 +119,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "BarGrab"
         when: windowShown
 
@@ -191,9 +194,7 @@ Item {
             mouseMove(bar, x, bar.height / 2, -1, Qt.LeftButton)
             mouseMove(bar, x, bar.height - 1, -1, Qt.LeftButton)
             verify(list.contentY > 0, "the drag moved the rows")
-            // waits(paced): the subject is a box that must **not** come out, so the wait is the rest a row would
-            // count; nothing here answers sooner.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!tip.visible, "no row the drag brought under the hand says anything while the bar is held")
 
             letGo(bar, x, bar.height - 1)
@@ -213,8 +214,7 @@ Item {
             const y = thumbY(bar)
             mouseMove(bar, x, y)
             take(bar, x, y)
-            // waits(paced): the subject is a box that must **not** come out, so the wait is the rest it was counting.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!tip.visible, "the rest that was counting when the bar was taken opens nothing")
             letGo(bar, x, y)
         }
@@ -229,8 +229,7 @@ Item {
             mouseMove(bar, x, y)
             take(bar, x, y)
             letGo(bar, x, y)
-            // waits(paced): the subject is a box that must **not** come out, so the wait is the rest it was counting.
-            wait(Metrics.tipDelayMs * 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(!tip.visible, "the rest cut by the bar opens nothing after it is let go")
 
             mouseMove(bar, x, y + Theme.rowHeight)
@@ -260,8 +259,7 @@ Item {
             verify(cardList.contentY > 0, "the drag moved the card's rows")
             // A drag takes the hand anywhere; the card stays while its bar is held.
             mouseMove(list, list.width / 2, list.height / 2, -1, Qt.LeftButton)
-            // waits(paced): the subject is a card that must **not** go, so the wait is the beat it would go on.
-            wait(Metrics.hoverKeepMs * 3)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
             verify(peekCard.visible, "the card the bar is in stays up while its bar is held")
 
             // Let go outside it: hover is heard again, the hand is not in the card, and the beat takes it down.

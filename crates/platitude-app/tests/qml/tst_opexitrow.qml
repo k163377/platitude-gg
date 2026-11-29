@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import platitude.ui
 import "painted.js" as Painted
+import "turn.js" as Turn
 
 // A row of the stopped operation's card turned off (`enabled`, its own or an ancestor's) answers nothing: no key, no
 // press, and no count already under way lands after it. Turned back on, it answers as before.
@@ -58,6 +59,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "OpExitRow"
         when: windowShown
 
@@ -75,10 +77,13 @@ Item {
             heldPicks.clear()
         }
 
-        /// Longer than the floor, so a last press that was going to land has landed.
+        /// Past the rows' floors, so a last press that was going to land has landed and gone through its floor: read off
+        /// the floors themselves (`HoldDriver.floor`), which a wait of their length passes on a late one, and then the
+        /// calls their end put off.
         function outlastTheHold() {
-            // waits(paced): the subject is a pick that must **not** come, so the wait is the floor it would come after.
-            wait(Metrics.holdFloorMs * 2)
+            tryVerify(() => !plain.holdDrive.floor.running && !held.holdDrive.floor.running, undefined,
+                      "no floor is counting on the rows")
+            Turn.passed(testCase)
         }
 
         function test_a_row_turned_off_under_the_focus_takes_no_key_data() {
