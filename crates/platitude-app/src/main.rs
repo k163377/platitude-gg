@@ -10,6 +10,7 @@ mod inherited;
 mod logsink;
 mod models;
 mod ops;
+mod pickers;
 mod preview_decode;
 mod preview_images;
 mod qml_engine;
@@ -33,6 +34,8 @@ use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine, QStrin
 fn main() {
     harness::start_clock();
     init_tracing();
+    // Before the first thread: it writes the environment Qt reads its theme from (`pickers`).
+    pickers::prefer_the_desktop();
     // Before the first thread or child process of this run (`inherited`).
     if let Err(error) = inherited::keep_from_children() {
         tracing::warn!(%error, "a child of this run may hold what the run was started with");
