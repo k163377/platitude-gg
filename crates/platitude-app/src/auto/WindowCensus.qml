@@ -14,7 +14,9 @@ import platitude.ui.words
 /// (反映前テストの機械化 §観測 / §検証時点; how a run uses it is the `WindowCensus` line of rules-refs/app-ui.md, and
 /// how it walks is the comments below). Not `went=`: another verb's line uses it, and `must_say` matches by substring.
 ///
-/// Popups stand under the window's overlay, a child of the root item, so one walk from the root sees them too.
+/// The walk starts at the window's `contentItem`, which on an `ApplicationWindow` holds no overlay: a popup is met where
+/// its object is declared or loaded (a menu among an item's `data`, a Loader's `item`). One held as a control's own
+/// property — a combo's list, `ComboBox.popup` — is never met.
 Item {
     id: census
 
@@ -32,6 +34,9 @@ Item {
     /// (rules-refs/app-ui.md「名前の `&` はキーにならない」). Said on the census's line (`keys=`); `structure::keys`
     /// reads the files, this the window as it stands, whatever wrote it.
     property var looseKeys: []
+    /// The buttons standing in the walk that say no name to a screen reader, each as `<type>@<the part it stands in>`
+    /// (rules-refs/app-ui.md「ボタンは名前を持つ」). Said on the census's line (`unnamed=`).
+    property var unnamed: []
 
     /// A part (one with an `accessKey`) holds `Words.keyMark` of its live key — a card's title row the card's title,
     /// which Qt writes there itself —; any other control holds no key Qt reads.
@@ -46,16 +51,50 @@ Item {
                    : Words.keyMark(object.liveKey)
         if (held === owed)
             return
+        const key = Harness.mnemonicOf(held)
+        census.looseKeys.push(census.typeName(object) + ":" + (key !== "" ? key : "words"))
+    }
+
+    /// A part (one with `words`) says its name in `Accessible.name` — its base's, or one written where it is placed —
+    /// and nothing else: Qt fills a name only where none was said. Any other button Qt names after its `text` where
+    /// nothing named it (`QQuickAbstractButton::accessibilityActiveChanged`). One `visible` false is out of what a
+    /// screen reader is shown and counts for nothing; one drawn at no opacity (a tab's `✕` away from the hand) still
+    /// counts — it is read the moment it shows. A combo's rows stand outside the walk (above): their name is
+    /// `AppCombo`'s delegate's, held by `tst_buttonnames`.
+    function nameCheck(object, shown) {
+        if (!shown || !(object instanceof T.AbstractButton) || object.visible !== true)
+            return
+        if (object.words === undefined && object.text !== "")
+            return
+        // Read only here: reading `Accessible` makes the attached object where there was none (and marks the item
+        // accessible), which every part has made already.
+        if (object.Accessible.name !== "")
+            return
+        census.unnamed.push(census.typeName(object) + "@" + census.hostName(object))
+    }
+
+    /// An object's type, off `<File>_QMLTYPE_n` / `<Type>_QML_n` / `<Class>(0x…)`.
+    function typeName(object) {
         const name = String(object)
         const cut = name.search(/_QMLTYPE_|_QML_|\(/)
-        const key = Harness.mnemonicOf(held)
-        census.looseKeys.push((cut > 0 ? name.substring(0, cut) : name) + ":" + (key !== "" ? key : "words"))
+        return cut > 0 ? name.substring(0, cut) : name
+    }
+    /// The nearest part an item stands in, by name; `window` for none.
+    function hostName(item) {
+        for (let at = item.parent; at; at = at.parent) {
+            const text = String(at)
+            const mark = text.indexOf("_QMLTYPE_")
+            if (mark > 0)
+                return text.substring(0, mark)
+        }
+        return "window"
     }
 
     /// The window is noted itself: a Window is no item, so the root item's tree never names `Main`.
     function walk() {
         census.met = ({})
         census.looseKeys = []
+        census.unnamed = []
         if (!census.window || !census.window.contentItem)
             return
         note(census.window)
@@ -172,6 +211,7 @@ Item {
         if (shown)
             note(object)
         census.keyCheck(object)
+        census.nameCheck(object, shown)
         const owned = object.data
         if (owned !== undefined && owned !== null)
             for (let i = 0; i < owned.length; i++)
@@ -263,7 +303,8 @@ Item {
         if (artifact !== "app")
             return
         Harness.report("census run=" + Awaited.runId + " page=" + page + " " + census.terms() + " keys="
-                       + (census.looseKeys.length === 0 ? "none" : census.looseKeys.join("/")))
+                       + (census.looseKeys.length === 0 ? "none" : census.looseKeys.join("/"))
+                       + " unnamed=" + (census.unnamed.length === 0 ? "none" : census.unnamed.join("/")))
         Harness.report("census=" + Object.keys(census.met).sort().join(","))
     }
 

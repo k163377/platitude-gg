@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import QtTest
 import platitude.ui
 import "../../src/auto" as Automation
@@ -74,6 +75,22 @@ Item {
                     conflicted: 0
                 }
             }
+        }
+    }
+
+    /// Marks a list stands as its rows, none named: two in sight, the rest built beyond its viewport by the test.
+    AppListView {
+        id: marks
+        x: 200
+        y: 100
+        width: 200
+        height: 40
+        cacheBuffer: 0
+        model: 0
+        delegate: HoverToolButton {
+            required property int index
+            width: marks.width
+            height: 20
         }
     }
 
@@ -162,9 +179,26 @@ Item {
         id: boxMaker
         AppCheckBox {}
     }
+    Component {
+        id: namedMarkMaker
+        HoverToolButton {
+            Accessible.name: "Named where it is placed"
+        }
+    }
+    Component {
+        id: plainMaker
+        T.ToolButton {}
+    }
     /// Where a test stands the controls it makes.
     Item {
         id: madeHere
+        width: 10
+        height: 10
+    }
+    /// …and the buttons the names' test makes, apart: a made control is destroyed a turn later, and another test's
+    /// would be read as this one's.
+    Item {
+        id: namesHere
         width: 10
         height: 10
     }
@@ -192,6 +226,8 @@ Item {
         function cleanup() {
             files.model = 0
             files.visible = true
+            marks.model = 0
+            marks.cacheBuffer = 0
             graph.model = 0
             chosen.model = 0
             files.forceLayout()
@@ -318,6 +354,36 @@ Item {
             compare(made[2].text, "&K", "the key a part was given is no loose one")
             for (const part of made)
                 part.destroy()
+        }
+
+        // A button standing with no name — a mark's with none written where it is placed, disabled or not, one of Qt's
+        // with no `text` — is counted; one with words, one named where it is placed, one Qt names after its `text` and
+        // one out of sight are not.
+        function test_a_button_saying_no_name_is_counted() {
+            const opened = { text: "Open" }
+            const made = [buttonMaker.createObject(namesHere), buttonMaker.createObject(namesHere, { enabled: false }),
+                          plainMaker.createObject(namesHere), buttonMaker.createObject(namesHere, { words: "Said" }),
+                          namedMarkMaker.createObject(namesHere), plainMaker.createObject(namesHere, opened),
+                          buttonMaker.createObject(namesHere, { visible: false })]
+            read(namesHere)
+            const unnamed = census.unnamed.join("/")
+            compare(census.unnamed.length, 3, unnamed)
+            compare(census.unnamed.filter(button => button.startsWith("HoverToolButton@")).length, 2, unnamed)
+            compare(census.unnamed.filter(button => button.startsWith("QQuickToolButton@")).length, 1, unnamed)
+            for (const part of made)
+                part.destroy()
+        }
+
+        // A list's rows built beyond its viewport stand `visible` in no picture: only the two in sight are counted.
+        function test_a_button_beyond_the_viewport_is_not_counted() {
+            marks.cacheBuffer = 400
+            marks.model = 10
+            marks.forceLayout()
+            verify(waitForRendering(root))
+            tryVerify(() => marks.itemAtIndex(5) !== null)
+            verify(marks.itemAtIndex(5).visible, "built beyond the viewport, and visible")
+            read(marks)
+            compare(census.unnamed.length, 2, census.unnamed.join("/"))
         }
 
         function test_a_part_an_item_of_the_harness_holds_by_name_is_not_counted() {

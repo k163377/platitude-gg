@@ -29,7 +29,7 @@ screenshot saved=true ink=0 path=x/app.png
 INFO bench: picture run=r1 artifact=app saved=true
 INFO bench: pictured run=r1 artifact=app name=card_latch holds=true
 INFO bench: pictured run=r1 artifact=app name=window holds=true gained=none lost=none page=settled
-INFO bench: census run=r1 page=settled state=open keys=none
+INFO bench: census run=r1 page=settled state=open keys=none unnamed=none
 INFO bench: census=Main,RepoPage,AppCardFace
 overlay saved=true popups=1 yield=false
 INFO bench: picture run=r1 artifact=overlay saved=true
@@ -234,7 +234,8 @@ fn an_event_dropped_repeated_or_out_of_order_is_a_breach_that_stands() {
         read(&lines(&early_picture), "r1").sequence,
         ["app.png was saved before the completion"]
     );
-    let early_walk = moved_first("INFO bench: census run=r1 page=settled state=open keys=none");
+    let early_walk =
+        moved_first("INFO bench: census run=r1 page=settled state=open keys=none unnamed=none");
     let said = read(&lines(&early_walk), "r1");
     assert_eq!(
         said.sequence,
@@ -256,7 +257,7 @@ fn an_event_dropped_repeated_or_out_of_order_is_a_breach_that_stands() {
 /// that says nothing of them.
 #[test]
 fn a_census_with_a_loose_key_or_no_word_on_keys_is_a_breach() {
-    let census = "INFO bench: census run=r1 page=settled state=open keys=none";
+    let census = "INFO bench: census run=r1 page=settled state=open keys=none unnamed=none";
     let loose = WELL.replace(
         census,
         &census.replace("keys=none", "keys=AppMenuItem:Alt+D"),
@@ -271,6 +272,33 @@ fn a_census_with_a_loose_key_or_no_word_on_keys_is_a_breach() {
     assert_eq!(
         read(&lines(&silent), "r1").sequence,
         ["the census said nothing of the controls' access keys (`keys=`)"]
+    );
+}
+
+/// Every picture's census says every button standing in it is named
+/// (`unnamed=none`): a button saying no name is a breach, and so is a
+/// census that says nothing of the names.
+#[test]
+fn a_census_with_an_unnamed_button_or_no_word_on_names_is_a_breach() {
+    let census = "INFO bench: census run=r1 page=settled state=open keys=none unnamed=none";
+    let unnamed = WELL.replace(
+        census,
+        &census.replace(
+            "unnamed=none",
+            "unnamed=CloseToolButton@TabPin/ToolButton@HashPlate",
+        ),
+    );
+    assert_eq!(
+        read(&lines(&unnamed), "r1").sequence,
+        [
+            "a button standing in the picture says no name to a screen reader (`Accessible.name`): \
+             CloseToolButton@TabPin/ToolButton@HashPlate"
+        ]
+    );
+    let silent = WELL.replace(census, &census.replace(" unnamed=none", ""));
+    assert_eq!(
+        read(&lines(&silent), "r1").sequence,
+        ["the census said nothing of the buttons' names (`unnamed=`)"]
     );
 }
 

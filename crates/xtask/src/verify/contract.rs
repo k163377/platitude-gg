@@ -255,13 +255,15 @@ pub(super) fn read(lines: &[String], run: &str) -> Said {
 }
 
 /// A `census run=` line: the window walked for a picture, which comes after
-/// the completion, and its word on the controls' access keys.
+/// the completion, and its word on the controls' access keys and on the
+/// buttons' names.
 fn census(said: &mut Said, line: &str, completed: bool) {
     if !completed {
         said.sequence
             .push("the window was walked for a picture before the completion".to_string());
     }
     said.sequence.extend(loose_keys(line));
+    said.sequence.extend(unnamed_buttons(line));
 }
 
 /// The census's word on Qt's access keys (`keys=`, `WindowCensus.keyCheck`):
@@ -275,6 +277,20 @@ fn loose_keys(line: &str) -> Option<String> {
             "a control's Qt `text` / `title` holds other than the key its part was given: {loose}"
         )),
         None => Some("the census said nothing of the controls' access keys (`keys=`)".to_string()),
+    }
+}
+
+/// The census's word on the buttons' names (`unnamed=`,
+/// `WindowCensus.nameCheck`): `none` where every button standing in the
+/// picture says a name to a screen reader — anything else, or no word, is a
+/// breach (rules-refs/app-ui.md「ボタンは名前を持つ」).
+fn unnamed_buttons(line: &str) -> Option<String> {
+    match field(line, "unnamed") {
+        Some("none") => None,
+        Some(unnamed) => Some(format!(
+            "a button standing in the picture says no name to a screen reader (`Accessible.name`): {unnamed}"
+        )),
+        None => Some("the census said nothing of the buttons' names (`unnamed=`)".to_string()),
     }
 }
 
