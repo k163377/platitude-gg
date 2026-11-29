@@ -5,6 +5,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.input
+import platitude.ui.pixel
 
 // Center pane, diff mode: one file's unified diff with per-file, per-hunk and per-line staging affordances, plus
 // image / binary previews.
@@ -571,8 +572,9 @@ Rectangle {
             id: diffList
             Layout.fillWidth: true
             Layout.fillHeight: true
-            // The sideways bar's strip below the last row; none where there is nowhere sideways to go.
-            Layout.bottomMargin: codeScroll.barRoom
+            // The sideways bar's strip below the last row; none where there is nowhere sideways to go. Laid out from
+            // the window's foot, the strip and the bar under it with it (`WindowPixels.reach`).
+            Layout.bottomMargin: codeScroll.barRoom + WindowPixels.reach(diffList)
             // The middle button is the pane's: its hand goes sideways as well, over the hand that picks the text
             // (`DiffCodeScroll`).
             ownsHand: false

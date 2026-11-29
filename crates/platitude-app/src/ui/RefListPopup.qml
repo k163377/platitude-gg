@@ -107,6 +107,8 @@ AppCard {
     faceRadius: Theme.radiusSm
     // Nothing stands between the chip and this: the pointer has to be able to walk down into it without leaving both.
     margins: 0
+    // Clamped above the page's hung foot by its owner (`RowHoverHost.seatRefList`), its rows landed inside it.
+    keptAboveFoot: true
     // The hand walks down off the chip into this, so both halves of `AppCard.pointerInside` are wanted.
     tracksPointer: true
     contentPointed: contentHover.hovered

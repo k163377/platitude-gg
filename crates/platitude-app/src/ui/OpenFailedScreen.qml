@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.words
 
 // A tab whose repository would not open, said where the panes would be. The picker's failures go to
@@ -46,7 +47,13 @@ Item {
     }
     Column {
         id: failedColumn
+        // In the screen's middle, which the window's height moves.
+        readonly property Translate pixelMove: Translate {
+            id: failedColumnMove
+            y: WindowPixels.land(failedColumn)
+        }
         anchors.centerIn: parent
+        transform: failedColumnMove
         spacing: Theme.spaceMd
         width: Math.min(Theme.textWidth, screen.pageWidth - 2 * Theme.spaceXxl)
 
@@ -88,9 +95,14 @@ Item {
     // Captioned: there is no list here for a bare mark to be read against.
     CommandsToggle {
         id: commandsSeat
+        readonly property Translate pixelMove: Translate {
+            id: commandsSeatMove
+            y: WindowPixels.hang(commandsSeat)
+        }
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        transform: commandsSeatMove
         height: Theme.rowHeight
         captioned: true
         visible: screen.commandsPage !== null && !commandsSeat.open

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.words
 
 // The git commands this tab ran, oldest first. Hidden until asked for; raised on its own when something the user asked
@@ -219,6 +220,8 @@ Rectangle {
             id: list
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // Its foot is laid out from the window's foot (`WindowPixels.reach`).
+            Layout.bottomMargin: WindowPixels.reach(list)
             model: pane.commandsModel
             // No top margin: the band is already the edge, and a sliver under it shows beneath a failure's lit ground.
             bottomMargin: Theme.spaceXs
@@ -249,9 +252,15 @@ Rectangle {
             }
 
             Label {
+                id: emptyLine
+                readonly property Translate pixelMove: Translate {
+                    id: emptyLineMove
+                    y: WindowPixels.land(emptyLine)
+                }
                 // A ListView's children go to its contentItem, 0×0 while empty, so the label is pinned to the view.
                 parent: list
                 anchors.centerIn: parent
+                transform: emptyLineMove
                 visible: list.count === 0
                 text: qsTr("Nothing yet — the commands this window runs turn up here")
                 color: Theme.textMuted

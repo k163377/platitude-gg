@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 
 // Center pane: the commit graph.
 //
@@ -503,6 +504,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        // Its foot is laid out from the window's foot, and the HEAD stand-in stands on it (`WindowPixels.reach`).
+        anchors.bottomMargin: WindowPixels.reach(graphList)
         anchors.top: askBar.bottom
         // When the newest commit is itself a match, the graph steps down by the card's height so the search does not
         // cover it, and back once the top row stops matching (`GraphFind.findClears`), at the pace the question bar
@@ -730,7 +733,12 @@ Rectangle {
     // strip and the dividers it has to sit on top of.
     GraphLaneBar {
         id: laneBar
+        readonly property Translate pixelMove: Translate {
+            id: laneBarMove
+            y: WindowPixels.hang(laneBar)
+        }
         anchors.bottom: parent.bottom
+        transform: laneBarMove
         z: 2
         columns: metrics
         pointerInside: graphArea.pointerInside

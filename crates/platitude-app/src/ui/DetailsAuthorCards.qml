@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import platitude.ui
+import platitude.ui.pixel
 
 /// The cards the commit's author row opens: author and committer, the co-authors the message credits, and every parent
 /// of a line with more than it has room for. They open in the pane's coordinates, so they do not scroll with the block;
@@ -123,8 +124,9 @@ QtObject {
         parentCard.x = Math.round(at.x - parentCard.hashWidth - parentCard.hashInset)
         parentCard.y = row.plate.unrollsInPlace ? Math.round(at.y + line.height / 2 - parentCard.firstMiddle)
                                                 : Math.round(under.y)
-        // The pane's floor is the ceiling; its rows scroll past it.
-        parentCard.listRoom = cards.host.height - parentCard.y - Theme.spaceXs
+        // The pane's floor is the ceiling, hung from the frame's foot (`WindowPixels.hungFoot`); its rows scroll past
+        // it.
+        parentCard.listRoom = WindowPixels.hungFoot(cards.host) - parentCard.y - Theme.spaceXs
         parentCard.open()
     }
     /// Where each card was raised (host coordinates) and how far either may stand. Set on open: `mapToItem` is a

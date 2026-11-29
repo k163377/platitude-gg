@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 
 // Modal shell for every app dialog. Open, a Dialog is parented into the window overlay, so `parent` is the window.
 Dialog {
@@ -19,7 +20,11 @@ Dialog {
     /// reaches it only a real pointer can ask (`tests/qml/tst_fieldrelease.qml`).
     readonly property alias caretHand: caretHand
 
-    anchors.centerIn: parent
+    // In the window's middle: across on a whole logical pixel, down on a whole device pixel (`WindowPixels.landIn`), as
+    // the middle moves with the window's height. Set rather than moved, so what the rule places inside it reads where
+    // it is.
+    x: dialog.parent ? Math.round((dialog.parent.width - dialog.width) / 2) : 0
+    y: dialog.parent ? WindowPixels.landIn(dialog.parent, (dialog.parent.height - dialog.height) / 2) : 0
     // The width prose is read at (規約 §レイアウト初期値, `textWidth`).
     width: dialog.fills
            ? (parent ? parent.width : Theme.textWidth)

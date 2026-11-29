@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.words
 
 // Everything under the WIP pane's file list, pinned to the pane's bottom: the message pair, the amend row, the
@@ -123,6 +124,11 @@ Flickable {
     readonly property alias hand: hand
     readonly property alias summaryHand: msgEditor.summaryHand
     readonly property alias descriptionHand: msgEditor.descriptionHand
+    // Capped to the room the window's height leaves: drawn on whole device pixels, as a list's rows are
+    // (`AppListView`).
+    readonly property Translate contentMove: Translate {
+        y: WindowPixels.land(block.contentItem)
+    }
 
     // -- and what it does on the pane's word --
     // Functions, not writes through the aliases above: a `readonly property alias` cannot be assigned.
@@ -145,6 +151,7 @@ Flickable {
 
     contentWidth: width
     contentHeight: blockCol.implicitHeight
+    Component.onCompleted: block.contentItem.transform = [block.contentMove]
     clip: true
     // Hard stop at the ends, as everywhere else that scrolls (デザイン規約 §QML 実装ルール).
     boundsBehavior: Flickable.StopAtBounds

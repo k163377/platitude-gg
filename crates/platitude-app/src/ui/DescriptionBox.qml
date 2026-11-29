@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 
 // The description box, wherever a commit message is written or read, and the one box whose corner grip pulls it
 // taller. Its rest height is the pair's split (`MessageEditor`); the two description boxes (details pane, commit
@@ -234,6 +235,12 @@ Rectangle {
 
     ScrollView {
         id: textView
+        /// The text drawn on whole device pixels, as a list's rows are (`AppListView`): a short pane sizes the box by
+        /// the window's height, and the scroll's ends with it. Set on the flickable the view makes for itself, which
+        /// holds no `contentMove`, so `WindowPixels.drawnY` does not read it: nothing in the text is placed by the rule.
+        readonly property Translate textLand: Translate {
+            y: WindowPixels.land(textView.contentItem.contentItem)
+        }
         anchors.fill: parent
         // All four sides, the bar's included — no gutter: a floating bar, the words run under the thumb and stop inside
         // the frame's line, `spaceXs` off it (user decision — ask before changing; デザイン規約 §余白).
@@ -262,6 +269,7 @@ Rectangle {
         Component.onCompleted: {
             contentItem.boundsBehavior = Flickable.StopAtBounds
             contentItem.interactive = false
+            contentItem.contentItem.transform = [textView.textLand]
         }
         TextArea {
             id: area
@@ -367,10 +375,16 @@ Rectangle {
                 return
             box.pullTo(grip.fromHeight + mapToItem(box.parent, Qt.point(0, mouse.y)).y - grip.fromY)
         }
+        // On the box's foot, which a short pane's height moves: landed on a whole device pixel (`WindowPixels.land`).
         NavIcon {
             id: gripMark
+            readonly property Translate pixelMove: Translate {
+                id: gripMarkMove
+                y: WindowPixels.land(gripMark)
+            }
             anchors.right: parent.right
             anchors.bottom: parent.bottom
+            transform: gripMarkMove
             kind: "grip"
             tint: grip.containsMouse || grip.pressed ? Theme.textSecondary : Theme.borderStrong
         }

@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.face
 import platitude.ui.input
+import platitude.ui.pixel
 
 // Right pane, commit-details mode.
 ColumnLayout {
@@ -528,6 +529,8 @@ ColumnLayout {
         id: fileList
         Layout.fillWidth: true
         Layout.fillHeight: true
+        // Its foot is laid out from the window's foot (`WindowPixels.reach`).
+        Layout.bottomMargin: WindowPixels.reach(fileList)
         model: detailsPane.details
         // The pane's own bar — the style's is what `AppListView` hands the graph, the diff and the log.
         verticalBar: PaneScrollBar {}

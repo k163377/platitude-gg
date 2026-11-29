@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 
 // Navigation sidebar. Owns its per-section fold state; what a click means (jump, menu, open a tab) is reported
 // upward.
@@ -263,9 +264,14 @@ Rectangle {
     // The foot of the pane (デザイン規約 §git が言ったことを読む場所).
     CommandsToggle {
         id: commandsSeat
+        readonly property Translate pixelMove: Translate {
+            id: commandsSeatMove
+            y: WindowPixels.hang(commandsSeat)
+        }
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        transform: commandsSeatMove
         // Folded, the fold control's block at the rail's other end; open, one more of the sections' bands.
         height: sidebar.collapsed ? Theme.headerHeight : Theme.rowHeight
         captioned: !sidebar.collapsed
@@ -280,10 +286,15 @@ Rectangle {
     // ---- the discard log's seat, stacked on the git commands' (`platitude_core::discards`) ----
     RecoverToggle {
         id: recoverSeat
+        readonly property Translate pixelMove: Translate {
+            id: recoverSeatMove
+            y: WindowPixels.hang(recoverSeat)
+        }
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.bottomMargin: sidebar.commandsRoom
+        transform: recoverSeatMove
         height: sidebar.collapsed ? Theme.headerHeight : Theme.rowHeight
         captioned: !sidebar.collapsed
         markSize: sidebar.collapsed ? Theme.iconLg : Theme.iconMd
@@ -463,7 +474,9 @@ Rectangle {
             gestures: rowGestures
             paneHand: sidebar.hand
             paneW: sidebar.width
-            paneH: sidebar.height
+            // To the pane's foot hung from the frame's (`WindowPixels.hungFoot`): a section held there hangs as the
+            // foot does.
+            paneH: WindowPixels.hungFoot(sidebar)
             listW: sidebar.openWidth
             // A menu raised on its rows holds it — this section's (the page keys the menu's row by its section), not
             // one a rest brought in under that menu; so does a box open on one of them: a name half typed into a list

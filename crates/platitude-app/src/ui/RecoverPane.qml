@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.face
 import platitude.ui.hover
 
@@ -368,6 +369,9 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: filterRow.bottom
         anchors.bottom: parent.bottom
+        // Its foot is laid out from the window's foot, and the picked entry's stand-in stands on it
+        // (`WindowPixels.reach`).
+        anchors.bottomMargin: WindowPixels.reach(list)
         model: pane.shownEntries
         // Nothing here walks the rows, so the arrows go nowhere, as after a press on a left menu row (`NavList`): Qt's
         // own key navigation would move `currentIndex` and the view and tell nobody.

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.nav
 
 // The two popups a row opens under a resting pointer — its commit's card, and the refs one chip stacked — each on a
@@ -409,15 +410,17 @@ Item {
         // takes is unknown until the rows are measured (`RefListPopup.rightInset`).
         refList.chipRoom = host.width - Theme.spaceXxl - at.x
                            - Theme.navBarGutter - refList.padding
-        // At most the page tall: its rows scroll, and rows past the bottom could not be reached.
-        refList.listRoom = host.height
+        // At most the page tall: its rows scroll, and rows past the bottom could not be reached. The page's foot hung
+        // from the frame's (`WindowPixels.hungFoot`), so a card held there hangs as the foot does.
+        const foot = WindowPixels.hungFoot(host)
+        refList.listRoom = foot
         // Sized before it is shown, so it does not grow under the hand.
         refList.layOutRows()
         refList.x = at.x - Theme.spaceXs - refList.padding
         // Clamped into the page here: left to `Popup`, a card too long for the room under the chip is moved without
         // regard to its seat.
         refList.y = Math.max(0, Math.min(at.y - refList.padding - refList.chipInset,
-                                         host.height - refList.cardHeight))
+                                         foot - refList.cardHeight))
     }
     /// Each record's second line (`mateOf`), null where there is none. Asked as the card opens: the card is measured
     /// over its rows in that turn, so a later answer has no room (デザイン規約 §行が読む答えはどこから来るか).

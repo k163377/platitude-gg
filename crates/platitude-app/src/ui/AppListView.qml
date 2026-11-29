@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 
 // The list every pane scrolls: clipped, recycled, hard stops, a bar only when there is somewhere to go, and the middle
 // button's hand (デザイン規約 §中クリックの自動スクロール). The view does not chase the current item
@@ -49,6 +50,13 @@ ListView {
     }
     /// Automation only: started and drifted without a pointer (a middle button cannot be injected).
     readonly property alias hand: hand
+    // The rows are drawn on whole device pixels (`WindowPixels` says why): a scroll that a length following the window
+    // puts on a share of a pixel — a row sent to the middle, the end of the rows brought up to a foot the window's
+    // height moves, a dragged bar — would draw every 1px line and glyph in the rows at a weight that changes with the
+    // window's height. Drawn only: `contentY` stays where each hand put it.
+    readonly property Translate contentMove: Translate {
+        y: WindowPixels.land(appList.contentItem)
+    }
 
     /// The one clamp for every hand that moves the view by a distance: from `originY` with both margins, not
     /// `[0, contentHeight - height]` (rules-refs/app-ui.md「`contentY` を手で書く所は `originY` と両端の margin で丸める」).
@@ -64,6 +72,7 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     highlightFollowsCurrentItem: false
     ScrollBar.vertical: appList.verticalBar.createObject(appList)
+    Component.onCompleted: appList.contentItem.transform = [appList.contentMove]
 
     // Standing only while the list has somewhere to go, as the bar does.
     MiddleAutoScroll {

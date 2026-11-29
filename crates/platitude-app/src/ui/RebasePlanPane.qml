@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.face
 
 // The interactive-rebase plan in the graph's seat: the rows of `from^..HEAD` newest-first with their verbs, and the
@@ -153,6 +154,8 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.topMargin: Theme.spaceXs
+            // Its foot is laid out from the window's foot (`WindowPixels.reach`).
+            Layout.bottomMargin: WindowPixels.reach(planList)
             // No rows while waiting — by the model, not by hiding the list: a hidden child leaves the column nothing
             // to stretch, and the band drops to the pane's middle.
             model: planPane.waiting ? 0 : planPane.planModel
@@ -258,8 +261,14 @@ Rectangle {
 
     // The graph's first-load mark (`GraphEmptyState`), centred on the column under the head.
     SpinnerIcon {
+        id: planWait
+        readonly property Translate pixelMove: Translate {
+            id: planWaitMove
+            y: WindowPixels.land(planWait)
+        }
         anchors.centerIn: parent
         anchors.verticalCenterOffset: planHead.height / 2
+        transform: planWaitMove
         width: Theme.iconLg
         height: Theme.iconLg
         spinning: planPane.waiting

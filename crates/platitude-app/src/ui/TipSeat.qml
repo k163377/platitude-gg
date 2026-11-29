@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.hover
 import platitude.ui.input
 import platitude.ui.words
@@ -319,14 +320,16 @@ Item {
         // under it (`NavRowFacts`). Seated at the target's top, the box stands a row below the hand, and a straight
         // sideways move misses both target and box. Runs keep the top: their stand-in holds only a share of the width
         // (`handAcross`), so a headless picture does not show the hand's seat (`tst_tipseat.qml`'s beside cases do).
+        // Held above the foot, a box hangs as the foot does (`WindowPixels.hungFoot`).
+        const foot = WindowPixels.hungFoot(seat.host)
         if (ask.beside) {
-            const last = seat.host.height - box.implicitHeight - Theme.spaceXs
+            const last = foot - box.implicitHeight - Theme.spaceXs
             const want = seat.anchorDown ? seat.anchor.y - box.implicitHeight / 2 : p.y
             return Math.max(Theme.spaceXs, Math.min(want, last)) - p.y
         }
         // A row's box: on the row's own band, centred on it — the rows either side keep all but the box's overhang.
         if (ask.rowSide !== "") {
-            const last = seat.host.height - box.implicitHeight - Theme.spaceXs
+            const last = foot - box.implicitHeight - Theme.spaceXs
             const want = p.y + (at.height - box.implicitHeight) / 2
             return Math.max(Theme.spaceXs, Math.min(want, last)) - p.y
         }

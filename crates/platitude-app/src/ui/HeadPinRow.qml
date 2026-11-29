@@ -5,6 +5,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.nav
 
 // The current branch's sticky stand-in: while its row is scrolled off it rides the edge the row went out of, and it
@@ -75,6 +76,12 @@ Rectangle {
                                      || headPin.rowTop < headPin.contentY
     readonly property bool rowBelow: (!headPin.seated || headPin.seatedUnder)
                                      && headPin.rowTop + Theme.rowHeight > headPin.contentY + headPin.viewHeight
+    // On the list's foot, or riding its rows, it stands where the menu's share of the window's height puts it: landed
+    // on a whole device pixel (`WindowPixels.land`), as the rows are (`AppListView`).
+    readonly property Translate pixelMove: Translate {
+        id: headPinMove
+        y: WindowPixels.land(headPin)
+    }
 
     visible: headPin.branchesModel.headName !== ""
              && (headPin.rowAbove || headPin.rowBelow || headPin.seatedUnder)
@@ -87,6 +94,7 @@ Rectangle {
     y: headPin.rowAbove ? 0
      : headPin.rowBelow ? headPin.viewHeight - height
      : headPin.rowTop - headPin.contentY
+    transform: headPinMove
     // The list's own ground, opaque: the rows scroll under it.
     color: Theme.bgSurface
     /// The panel's hand (`HandWatch`), read as the rows read it (`NavItemDelegate.syncHand`): on the stand-in, its

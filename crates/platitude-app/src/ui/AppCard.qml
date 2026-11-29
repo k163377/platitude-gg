@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 
 // The popup the app's cards stand on: an `AppCardFace` ground, a padding band, and escape or a press outside to close.
 Popup {
@@ -27,8 +28,18 @@ Popup {
     /// A press outside puts the card down; off for a card the pointer leaving closes (`BandStateCard`,
     /// `SectionPeekPopup`). The card spells its own `closePolicy` from this (below).
     property bool closesOnPressOutside: true
+    /// Set for a card whose place the app itself keeps above the foot hung from the frame's (`WindowPixels.hungFoot`):
+    /// Qt then gets no bottom margin to push it by. Pushed up off the hung foot, the card is hung back after the rule has
+    /// landed what is inside it (`pushedHang`), and every place landed there stands a share of a device pixel off.
+    property bool keptAboveFoot: false
+    /// Pushed up against the window's foot by Qt, a card hangs from the frame's foot (`WindowPixels.pushedHang`), on
+    /// its item — the face's parent.
+    readonly property Translate pushedHang: Translate {
+        y: WindowPixels.pushedHang(card)
+    }
 
     padding: Theme.spaceSm
+    bottomMargin: card.keptAboveFoot ? -1 : card.margins
     // Escape only while the keyboard is in the card (a press on its words, `CardText`): Qt keeps every window
     // `Shortcut` out while a popup other than a tooltip stands with `CloseOnEscape`, yet the popup hears Escape only
     // from the keyboard it holds — declared always, a card the hand opened would keep Ctrl+F, F5 and the bars' Escape
@@ -37,6 +48,7 @@ Popup {
     // Derived cards never write `closePolicy` (`cargo xtask structure`'s popups check).
     closePolicy: (card.activeFocus ? Popup.CloseOnEscape : Popup.NoAutoClose)
                  | (card.closesOnPressOutside ? Popup.CloseOnPressOutside : Popup.NoAutoClose)
+    Component.onCompleted: cardFace.parent.transform = [card.pushedHang]
     background: AppCardFace {
         id: cardFace
         tracksPointer: card.tracksPointer

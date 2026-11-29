@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.face
 
 // The file list's CHANGES band with the tree ⇄ path toggle. The caller keeps the layout seat and the visibility.
@@ -22,8 +23,16 @@ Rectangle {
     readonly property real capsLift:
         -WordFace.capitalDropOf(changesCaption.baselineOffset, changesCaption.pixelSize, changesCaption.height)
 
+    // Under a message capped to the pane's room, the band stands where the window's height puts it: landed on a whole
+    // device pixel (`WindowPixels.land`).
+    readonly property Translate pixelMove: Translate {
+        id: changesBandMove
+        y: WindowPixels.land(changesBand)
+    }
+
     implicitHeight: Theme.headerHeight
     color: Theme.bgElevated
+    transform: changesBandMove
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: Theme.spaceXs

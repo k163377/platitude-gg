@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.face
 import platitude.ui.words
 
@@ -48,6 +49,12 @@ Rectangle {
     /// How far the caption moves up to stand its capitals on the band's middle (`WordFace.capitalDrop`); its marks
     /// follow it.
     readonly property real capsLift: -WordFace.capitalDrop(captionLabel)
+    // The sections share the menu's height out when their rows do not all fit, so a band below the first stands where
+    // the window's height puts it: landed on a whole device pixel (`WindowPixels.land`).
+    readonly property Translate pixelMove: Translate {
+        id: headerMove
+        y: WindowPixels.land(header)
+    }
 
     /// A click landed on the band; _PGG_AUTO_ACT=nav-close comes in here too, so it meets the same refusal.
     function tap() {
@@ -67,6 +74,7 @@ Rectangle {
     Layout.fillWidth: true
     implicitHeight: Theme.rowHeight
     color: Theme.bgElevated
+    transform: headerMove
     // A HoverHandler: it also fires over the tag toggle, so the row highlight covers the header's full clickable
     // surface.
     HoverHandler {

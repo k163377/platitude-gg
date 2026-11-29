@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.input
 import platitude.ui.words
 
@@ -172,6 +173,11 @@ Menu {
         }
         return n
     }
+    /// Pushed up against the window's foot by Qt, a menu hangs from the frame's foot (`WindowPixels.pushedHang`), on
+    /// its item — the face's parent.
+    readonly property Translate pushedHang: Translate {
+        y: WindowPixels.pushedHang(appMenu)
+    }
     /// Opens at the pointer unless nothing is on offer (デザイン規約 §メニュー) — or, asked from the keyboard, where the
     /// keyboard's target stands (`KeyMenu.at`), kept inside the window as `popup()` keeps the pointer's. Says whether
     /// it opened.
@@ -205,6 +211,7 @@ Menu {
     }
 
     Component.onCompleted: {
+        face.parent.transform = [appMenu.pushedHang]
         // Fusion's list clips for its scroll alone, and a row's hold fill reaches past its side out to the card's
         // frame (`HoldFill.bleed`). So the list clips only while it scrolls.
         appMenu.contentItem.clip = Qt.binding(() => appMenu.contentItem.interactive)

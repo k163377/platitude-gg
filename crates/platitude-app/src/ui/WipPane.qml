@@ -5,6 +5,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.face
 import platitude.ui.input
 import platitude.ui.words
@@ -976,6 +977,8 @@ ColumnLayout {
             width: buckets.width
             y: unstagedBucket.y + unstagedBucket.height + Theme.borderWidth
             height: stagedBucket.headHeight + wipPane.bucketSeats[2]
+            // The spare room is all handed out (`shareOut`), so the last bucket ends on the commit block's rule.
+            atFoot: true
         }
     }
 
@@ -995,14 +998,27 @@ ColumnLayout {
     //
     // The hairline is the one every band closes with (`PaneHeader`): without it the list just stops a bare inset above
     // the summary box.
+    //
+    // Both are laid out from the window's foot, and hang from it (`WindowPixels.hang`).
     Rectangle {
+        id: blockRule
+        readonly property Translate pixelMove: Translate {
+            id: blockRuleMove
+            y: WindowPixels.hang(blockRule)
+        }
         Layout.fillWidth: true
         implicitHeight: Theme.borderWidth
         color: Theme.borderSubtle
+        transform: blockRuleMove
     }
     WipCommitBlock {
         id: commitBlock
+        readonly property Translate pixelMove: Translate {
+            id: commitBlockMove
+            y: WindowPixels.hang(commitBlock)
+        }
         Layout.fillWidth: true
+        transform: commitBlockMove
         Layout.preferredHeight: Math.min(commitBlock.wants, wipPane.blockRoom)
         repoTab: wipPane.repoTab
         worktree: wipPane.worktree

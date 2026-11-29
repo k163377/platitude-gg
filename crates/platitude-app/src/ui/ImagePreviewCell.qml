@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import QtQuick.Window
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.face
 
 // One side (Before / After) of the diff pane's image preview; a side with no `sizeText` collapses. What a side is
@@ -128,9 +129,15 @@ ColumnLayout {
         readonly property real displayScale: fitScale < 1
             ? fitScale
             : Math.max(1, Math.min(previewCell.zoomFor(Math.max(naturalW, naturalH)), Math.floor(fitScale)))
+        // In the frame's middle, which the window's height moves: landed on a whole device pixel (`WindowPixels.land`).
         Image {
             id: previewImage
+            readonly property Translate pixelMove: Translate {
+                id: previewImageMove
+                y: WindowPixels.land(previewImage)
+            }
             anchors.centerIn: parent
+            transform: previewImageMove
             width: previewFrame.naturalW * previewFrame.displayScale
             height: previewFrame.naturalH * previewFrame.displayScale
             fillMode: Image.PreserveAspectFit
@@ -155,9 +162,15 @@ ColumnLayout {
         }
         // A side with nothing to show: a blob core could not read, or a format this runtime has no decoder for.
         CutName {
+            id: unavailable
+            readonly property Translate pixelMove: Translate {
+                id: unavailableMove
+                y: WindowPixels.land(unavailable)
+            }
             closed: true
             cutAt: "end"
             anchors.centerIn: parent
+            transform: unavailableMove
             width: Math.min(implicitWidth, parent.width - 2 * Theme.spaceSm)
             height: implicitHeight
             visible: previewCell.url === "" || previewImage.status === Image.Error

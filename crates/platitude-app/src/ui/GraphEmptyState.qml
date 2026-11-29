@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.words
 
 // What stands in the middle of the graph when there is no history to draw: the first load's spinner, the unborn
@@ -22,9 +23,18 @@ Item {
 
     signal openRepositoryRequested()
 
+    // Each stands in the pane's middle, which the window's height moves: landed on a whole device pixel
+    // (`WindowPixels.land`).
+    //
     // First load, before any row exists (規約 §進行中・回数押しの定数).
     SpinnerIcon {
+        id: firstLoad
+        readonly property Translate pixelMove: Translate {
+            id: firstLoadMove
+            y: WindowPixels.land(firstLoad)
+        }
         anchors.centerIn: parent
+        transform: firstLoadMove
         width: Theme.iconLg
         height: Theme.iconLg
         spinning: emptyState.graphModel.loading && emptyState.graphModel.rowTotal === 0
@@ -35,7 +45,13 @@ Item {
     // A repository with no history yet. No button: what moves it on is files in the folder, which the app cannot put
     // there.
     Column {
+        id: unbornColumn
+        readonly property Translate pixelMove: Translate {
+            id: unbornColumnMove
+            y: WindowPixels.land(unbornColumn)
+        }
         anchors.centerIn: parent
+        transform: unbornColumnMove
         visible: emptyState.unborn
         spacing: Theme.spaceLg
         Label {
@@ -60,7 +76,13 @@ Item {
     }
     // Empty window.
     Column {
+        id: blankColumn
+        readonly property Translate pixelMove: Translate {
+            id: blankColumnMove
+            y: WindowPixels.land(blankColumn)
+        }
         anchors.centerIn: parent
+        transform: blankColumnMove
         visible: emptyState.blank
         spacing: Theme.spaceLg
         Label {

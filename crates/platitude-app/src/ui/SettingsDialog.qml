@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.input
 
 // Every setting this app can change, on one window-filling screen (user decision — ask before changing): a card sized
@@ -396,8 +397,13 @@ AppDialog {
             // row's `spacing`: an extra margin here would set the chapters further from the line than the rail.
             Flickable {
                 id: chapters
+                // As tall as the window: drawn on whole device pixels, as a list's rows are (`AppListView`).
+                readonly property Translate contentMove: Translate {
+                    y: WindowPixels.land(chapters.contentItem)
+                }
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Component.onCompleted: chapters.contentItem.transform = [chapters.contentMove]
                 clip: true
                 contentWidth: width
                 // `implicitHeight`, not `height`: until the layout has settled the wrapped labels' heights the

@@ -198,6 +198,8 @@ AppCard {
     // header band paints the frame out.
     padding: Theme.borderWidth
     margins: 0
+    // At most to the pane's foot hung from the frame's (`paneH`), its rows landed inside it.
+    keptAboveFoot: true
     // The hand walking in off the rail crosses that padding, which the content's handler cannot see; a hand resting
     // on it would otherwise close the section.
     tracksPointer: true

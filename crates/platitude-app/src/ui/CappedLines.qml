@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 
 // Lines that stand no taller than `cap`, the rest a scroll away — what a bar over the graph gives up when its column
 // runs short (デザイン規約 §窓の床): the discard band's parts, the report's words and the question's (`RecoverBand`,
@@ -36,8 +37,14 @@ Item {
 
     Flickable {
         id: view
+        // Capped to the room the window's height leaves: drawn on whole device pixels, as a list's rows are
+        // (`AppListView`).
+        readonly property Translate contentMove: Translate {
+            y: WindowPixels.land(view.contentItem)
+        }
         anchors.fill: parent
         anchors.rightMargin: -seat.gap
+        Component.onCompleted: view.contentItem.transform = [view.contentMove]
         contentWidth: seat.width
         contentHeight: lines.implicitHeight
         // The content is narrower than the view by that gap, which would let a hand drag it sideways.

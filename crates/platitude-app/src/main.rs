@@ -122,6 +122,8 @@ fn main() {
     qrc::embed!("ui/nav/NavFacts.qml");
     qrc::embed!("ui/bars/qmldir");
     qrc::embed!("ui/bars/BarTravel.qml");
+    qrc::embed!("ui/pixel/qmldir");
+    qrc::embed!("ui/pixel/WindowPixels.qml");
     qrc::embed!("ui/ActionButton.qml");
     qrc::embed!("ui/ActionButtonLabel.qml");
     qrc::embed!("ui/ActionButtonSeat.qml");

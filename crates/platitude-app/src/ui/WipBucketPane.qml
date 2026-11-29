@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 
 // One bucket of the worktree as a list of its own: the heading pinned on top and the files scrolling under it,
 // in whatever share of the pane the bucket was given. The heading stands when the bucket is empty and does not
@@ -26,6 +27,9 @@ ColumnLayout {
     required property int tipRow
     /// The hand over the pane's file rows (`WipPane`), which the rows read by geometry (`NavItemDelegate.syncHand`).
     property HandWatch paneHand: null
+    /// Whether this bucket's foot is the buckets' foot, which the window's foot lays out: its list's foot then reaches
+    /// the frame's (`WindowPixels.reach`).
+    property bool atFoot: false
 
     /// Whether this bucket's heading is on screen, read off the heading itself (app-ui.md §UI 自動化).
     readonly property bool headed: bucketPane.visible && bucketHead.visible && bucketHead.height > 0
@@ -41,6 +45,12 @@ ColumnLayout {
     /// A status read is moving the rows, or the pane is putting them back after it (`WipPane.rowKeep`): the moves
     /// this list sees are the read's, which the pane tells the hand.
     readonly property bool kept: bucketPane.pane.rowKeep.busy
+    // The buckets share the pane's spare height out, so a bucket stands where the window's height puts it: landed on a
+    // whole device pixel (`WindowPixels.land`), its rows with it.
+    readonly property Translate pixelMove: Translate {
+        id: bucketPaneMove
+        y: WindowPixels.land(bucketPane)
+    }
 
     /// Automation: this bucket's whole-bucket button as drawn (`WipBucketHeader.moveAllLive`, `moveAllSays`).
     readonly property bool moveAllLive: bucketHead.moveAllLive
@@ -88,6 +98,7 @@ ColumnLayout {
     }
 
     spacing: 0
+    transform: bucketPaneMove
     // The bucket stepping down or up the pane moves its rows under the hand as a scroll does, where they are the
     // hand's — the commit block growing under the list. A status read that steps it (the bucket above grew or shrank)
     // is the read's, weighed as it lands (`WipPane.rowKeep`).
@@ -109,6 +120,7 @@ ColumnLayout {
         id: bucketList
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.bottomMargin: bucketPane.atFoot ? WindowPixels.reach(bucketList) : 0
         model: bucketPane.model
         // The pane's hand for the tips the rows put out, as for their light (`TipAsk.hand`).
         rowsHand: bucketPane.paneHand

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 
 /// HEAD's row, standing in at the edge it scrolled out of until the row itself is back on screen; a press goes to that
 /// row. Drawn as that commit's own row — its chip, its own lanes and node
@@ -190,24 +191,14 @@ Rectangle {
     /// the window (`onWindowPixel`): the two clips meet here (`tst_headpincut.qml`).
     readonly property real nodeOutY: pin.onWindowPixel(pin.rowMidY
         + (pin.rowAbove ? 1 : -1) * (Metrics.nodeIcon / 2 + Theme.borderWidth))
-    /// The stand-in's top in the window, summed up its parents so a move of any of them is read: a band opening above
-    /// the pane moves the pane, not the stand-in.
-    readonly property real windowY: {
-        let y = 0
-        for (let item = pin; item !== null; item = item.parent)
-            y += item.y
-        return y
-    }
+    /// The stand-in's top in the window as drawn (`WindowPixels.drawnY`): a band opening above the pane moves the pane,
+    /// not the stand-in.
+    readonly property real windowY: WindowPixels.drawnY(pin)
     /// `y`, in the stand-in, moved to the nearest whole device pixel of the window. Two clips that meet at a `y` off
     /// one can both leave out the pixel there: Qt rounds each clip's scissor on its own (`SideClip`), and at a scale
-    /// that is not whole the stand-in's own pixels are not the window's. The ratio is the window's, the one its renderer
-    /// draws at, not its screen's.
+    /// that is not whole the stand-in's own pixels are not the window's.
     function onWindowPixel(y) {
-        const window = pin.Window.window
-        if (window === null)
-            return y
-        const ratio = window.devicePixelRatio
-        return Math.round((pin.windowY + y) * ratio) / ratio - pin.windowY
+        return y + WindowPixels.landOffset(pin.Window.window, pin.windowY + y)
     }
     readonly property real groundRoom: pin.topRoom + Theme.graphRowHeight + pin.hold
     /// How far down the stand-in reaches at the top edge, its fade included — what a row there is covered by
@@ -221,6 +212,7 @@ Rectangle {
     x: pin.view.x
     // The list's full width, so the message cuts where a row's does; `barRoom` comes off the press area only.
     width: pin.view.width
+    // At the foot it stands on the list's foot, which hangs from the frame's (`GraphPane`, `WindowPixels.reach`).
     y: pin.view.y + (pin.rowAbove ? 0 : pin.view.height - pin.height)
     color: "transparent"
 

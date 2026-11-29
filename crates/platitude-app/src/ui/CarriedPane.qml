@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.words
 
 // Right pane, another worktree's uncommitted work: whose it is and what it is holding. Built on the commit pane,
@@ -162,6 +163,8 @@ ColumnLayout {
         id: fileList
         Layout.fillWidth: true
         Layout.fillHeight: true
+        // Its foot is laid out from the window's foot (`WindowPixels.reach`).
+        Layout.bottomMargin: WindowPixels.reach(fileList)
         model: carriedPane.files
         verticalBar: PaneScrollBar {}
         rowsHand: paneHand

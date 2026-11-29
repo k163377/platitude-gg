@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.words
 
 // The window with nothing to show: no git to ask, or another process already has the files. An old git still answers,
@@ -33,7 +34,13 @@ Item {
     }
     Column {
         id: gateColumn
+        // In the window's middle, which its height moves.
+        readonly property Translate pixelMove: Translate {
+            id: gateColumnMove
+            y: WindowPixels.land(gateColumn)
+        }
         anchors.centerIn: parent
+        transform: gateColumnMove
         spacing: Theme.spaceLg
         width: Math.min(Theme.gateWidth, gate.width - 2 * Theme.spaceXxl)
         CardText {

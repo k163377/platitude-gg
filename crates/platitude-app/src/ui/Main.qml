@@ -13,6 +13,7 @@ import QtQuick.Window
 import platitude
 import platitude.ui
 import platitude.ui.input
+import platitude.ui.pixel
 import platitude.ui.words
 
 ApplicationWindow {
@@ -385,7 +386,26 @@ ApplicationWindow {
     /// The strip is ready for its tabs, and nothing has been put in it yet.
     signal startingTabs()
 
+    /// The scene scaled back to the window's ratio, down the window (`WindowPixels.rootScale` says why): set on the
+    /// window's root item, under which the body, the edge and every popup are drawn.
+    readonly property Scale atRatio: Scale {
+        yScale: WindowPixels.rootScale(root)
+    }
+    /// …and set down a share of a device pixel, so no edge stands on a pixel's middle (`WindowPixels.rootBias`).
+    readonly property Translate offMiddle: Translate {
+        y: WindowPixels.rootBias(root)
+    }
+    /// Sets the two on the root at a ratio that is not whole, and takes them off at a whole one, where Qt maps the
+    /// scene at the ratio already and the two would move nothing. Again whenever the ratio changes (the window taken
+    /// to another screen).
+    function placeRoot() {
+        const whole = root.devicePixelRatio % 1 === 0
+        body.Window.contentItem.transform = whole ? [] : [root.atRatio, root.offMiddle]
+    }
+    onDevicePixelRatioChanged: root.placeRoot()
+
     Component.onCompleted: {
+        root.placeRoot()
         // First: what it seeds (the window's opening shape, the strip's first tabs) is read further down.
         const acts = harness.ask()
         chrome.decorateWindow()
@@ -436,6 +456,8 @@ ApplicationWindow {
         id: windowEdge
         anchors.fill: parent
         anchors.topMargin: -root.contentItem.y
+        // To the frame's foot (`WindowPixels.footDrop`), where `WindowBody`'s foot line is hung.
+        anchors.bottomMargin: -WindowPixels.footDrop(root)
         z: 9999
         visible: root.edgeDrawn
         color: "transparent"

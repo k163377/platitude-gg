@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 
 // The open sidebar as one column: the filter band, the five sections (a header band over a list scrolling inside its
 // own share), and the ground under the last. Everything here reports upward.
@@ -136,6 +137,11 @@ ColumnLayout {
     readonly property real bandsHeight:
         refFilter.implicitHeight + branchHead.implicitHeight + remoteHead.implicitHeight
         + worktreeHead.implicitHeight + stashHead.implicitHeight + tagHead.implicitHeight
+    /// Whether the sections ask for more height than the column has: read off what each list asks for, not off where
+    /// the layout put them, so a margin set by it does not ask again.
+    readonly property bool shortOfHeight: sections.bandsHeight + branchList.Layout.maximumHeight
+        + remoteList.Layout.maximumHeight + worktreeList.Layout.maximumHeight + stashList.Layout.maximumHeight
+        + tagList.Layout.maximumHeight > sections.height
 
     spacing: 0
     SidebarFilterRow {
@@ -317,6 +323,10 @@ ColumnLayout {
         offersFacts: true
         pushRemote: sections.repoTab.defaultRemote
         Layout.verticalStretchFactor: sections.sectionPull
+        // Short of height, the ground gets nothing and this list ends on the column's foot, which the window's foot
+        // lays out (`WindowPixels.reach`). Not otherwise: capped at its rows, it ends where they do, and the ground
+        // under it takes the column's foot.
+        Layout.bottomMargin: sections.shortOfHeight ? WindowPixels.reach(tagList) : 0
         onRefActivated: oidHex => sections.refActivated(oidHex)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
     }

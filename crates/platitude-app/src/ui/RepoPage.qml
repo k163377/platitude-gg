@@ -5,6 +5,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.input
 import platitude.ui.words
 
@@ -3914,7 +3915,14 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
+            // The bar over the command log is laid out from the window's foot, as the log is.
             handle: SplitHandleBar {
+                id: footBar
+                readonly property Translate pixelMove: Translate {
+                    id: footBarMove
+                    y: WindowPixels.hang(footBar)
+                }
+                transform: footBarMove
                 onHandChanged: (which, held) => page.holdSplitBar(which, held)
             }
 
@@ -4180,6 +4188,10 @@ FocusScope {
 
                     GitVersionCorner {
                         id: gitCorner
+                        readonly property Translate pixelMove: Translate {
+                            id: gitCornerMove
+                            y: WindowPixels.hang(gitCorner)
+                        }
                         // The run button takes the pane's foot while a plan stands, and that foot is this corner's
                         // seat (デザイン規約 §コミットメッセージの 2 つの枠「ペインの底は常に埋まる」). Said through the
                         // corner's own property — a `visible` here replaces the one it draws itself by.
@@ -4196,6 +4208,7 @@ FocusScope {
                         anchors.bottom: parent.bottom
                         anchors.rightMargin: Theme.spaceXs
                         anchors.bottomMargin: Theme.spaceXs
+                        transform: gitCornerMove
                         // Declared before the panes it hangs over, so z holds it in front of whatever they draw here.
                         z: 1
                     }
@@ -4329,6 +4342,10 @@ FocusScope {
                     // ran has gone (`RebasePlanRunBar.runTicket`), so the bar outlives each plan.
                     Loader {
                         id: planRunSeat
+                        readonly property Translate pixelMove: Translate {
+                            id: planRunSeatMove
+                            y: WindowPixels.hang(planRunSeat)
+                        }
                         // The plan holds the details face up (`onPlanActiveChanged`); the WIP guard is the belt —
                         // were that face ever up, this bar would sit over the commit button.
                         visible: page.planActive && !page.wipShown
@@ -4337,6 +4354,7 @@ FocusScope {
                         anchors.bottom: parent.bottom
                         anchors.leftMargin: Theme.spaceMd
                         anchors.rightMargin: Theme.spaceMd
+                        transform: planRunSeatMove
                         active: false
                         sourceComponent: RebasePlanRunBar {
                             plan: planModel
@@ -4354,8 +4372,13 @@ FocusScope {
             // The seat is what stands in the split, so the split's own properties are its.
             Loader {
                 id: commandsSeat
+                readonly property Translate pixelMove: Translate {
+                    id: commandsSeatMove
+                    y: WindowPixels.hang(commandsSeat)
+                }
                 visible: page.commandsOpen
                 active: page.commandsOpen
+                transform: commandsSeatMove
                 SplitView.preferredHeight: 280
                 SplitView.minimumHeight: pageLayout.commandsHeldHeight
                 sourceComponent: CommandsPane {

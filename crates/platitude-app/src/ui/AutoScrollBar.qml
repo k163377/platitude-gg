@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.input
 
 // A scroll bar pinned visible while its view overflows, the policy computed from content size: the style's AsNeeded
@@ -217,9 +218,16 @@ ScrollBar {
         ink: bar.arrowHeld === -1 ? bar.arrowHeldInk : bar.arrowInk
         opacity: bar.arrowOpacity
     }
+    // At the bar's foot, which the window's height moves wherever the view's foot is the window's.
     ScrollArrow {
+        id: downArrow
+        readonly property Translate pixelMove: Translate {
+            id: downArrowMove
+            y: WindowPixels.land(downArrow)
+        }
         x: bar.leftPadding
         y: bar.height - bar.arrowEnd
+        transform: downArrowMove
         width: bar.availableWidth
         height: bar.arrowEnd
         visible: bar.arrowEnd > 0

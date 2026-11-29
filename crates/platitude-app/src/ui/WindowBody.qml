@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import platitude
 import platitude.ui
+import platitude.ui.pixel
 
 // The window's body: the band, the pages, and the mark beside the pointer. `AutoShotDriver.app` grabs this
 // item's subtree, so anything drawn outside it — a surface put straight under the `ApplicationWindow` — is outside
@@ -148,10 +149,17 @@ Item {
         // there is nothing to split at the window's foot, and over the edge the bottom alone would read 4px thick.
         // Here, not on `Main.windowEdge`: this line stands on every OS (the floor counts it), the edge only where the
         // window is frameless, so the two conditions part.
+        // Hung from the frame's foot (`WindowPixels.hang`), so it is the frame's last row at every height.
         Rectangle {
+            id: footLine
             Layout.fillWidth: true
             implicitHeight: Theme.borderWidth
             color: Theme.borderDefault
+            readonly property Translate pixelMove: Translate {
+                id: footLineMove
+                y: WindowPixels.hang(footLine)
+            }
+            transform: footLineMove
         }
     }
 }

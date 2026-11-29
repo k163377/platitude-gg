@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.pixel
 import platitude.ui.words
 
 // Everything between the two bands, scrolling when the pane is too short: past a file list at its floor and a
@@ -108,6 +109,11 @@ Flickable {
     readonly property alias descriptionHand: msgEditor.descriptionHand
     /// Automation only: the summary box itself (`MessageEditor.summaryBox`).
     readonly property alias summaryBox: msgEditor.summaryBox
+    // Capped to the room the window's height leaves: drawn on whole device pixels, as a list's rows are
+    // (`AppListView`).
+    readonly property Translate contentMove: Translate {
+        y: WindowPixels.land(block.contentItem)
+    }
 
     // -- and what it does on the pane's word --
     function coAuthorName(i) { return authorRow.coAuthorName(i) }
@@ -132,6 +138,7 @@ Flickable {
 
     contentWidth: width
     contentHeight: blockCol.implicitHeight
+    Component.onCompleted: block.contentItem.transform = [block.contentMove]
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: PaneScrollBar {}

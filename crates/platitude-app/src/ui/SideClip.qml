@@ -6,8 +6,9 @@ import QtQuick
 ///
 /// A plain `clip: true` cuts at the top and the bottom too, and on every RHI backend (Direct3D, Metal, OpenGL, Vulkan)
 /// a rectangular clip is a scissor whose edges Qt rounds from a float matrix (`qRound` in qtdeclarative's
-/// `Renderer::updateClipState`). With the rows on a pixel's middle — a view of odd height with a row sent to its
-/// middle, a hand's drift, a scale factor that is not whole — the seam's pixel is one row's (the lower one's under
+/// `Renderer::updateClipState`). With a seam on a share of a device pixel — the first row lands on a whole one
+/// (`AppListView`), and a row whose height is not a whole number of device pixels at the window's scale puts the seams
+/// below it off one — the seam's pixel is one row's (the lower one's under
 /// D3D's top-left rule), and the rounding drops it from that row's scissor at some seams and not others: a one-pixel
 /// cut across everything that runs from row to row. The clipper here reaches a device pixel past the top and the
 /// bottom, so the seam's pixel is always inside it. The software renderer rounds a clip's own box and its translation

@@ -1,0 +1,2 @@
+module platitude.ui.pixel
+singleton WindowPixels 1.0 WindowPixels.qml
