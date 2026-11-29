@@ -218,8 +218,16 @@ impl Hub {
         // session's, one message can leave the graph on a generation the
         // new stream never reaches (`Feed::clear_queued`). The command log
         // keeps its messages: they name their session
-        // (`Feeds::clear_queued_reads`).
-        tab.feeds.clear_queued_reads();
+        // (`Feeds::clear_queued_reads`). A session standing in on a drawn
+        // graph goes on from that record's number, which counts the numbered
+        // graph messages still queued: dropped, the page would stand a
+        // generation behind it and walk the graph again at the first relay.
+        let stands_in = matches!(first_pass, FirstPass::Swapped) && drawn.is_some();
+        if stands_in {
+            tab.feeds.clear_queued_reads_but_the_graph();
+        } else {
+            tab.feeds.clear_queued_reads();
+        }
         let feeds = Arc::clone(&tab.feeds);
         let applied = self.settings.defaults.clone();
         let sink = Arc::new(BridgeSink::new(feeds, run));
@@ -297,19 +305,26 @@ impl Hub {
             return false;
         };
         // The sink first, before the close: it keeps a late write's
-        // answer out of the next session's page, and makes the graph
-        // taken below the last word on what is on screen. A staying page
-        // keeps the log's half (`BridgeSink::retire_reads`).
-        if let Some(sink) = tab.sink.take() {
-            match page {
-                PageAfter::TakenDown => sink.retire(),
-                PageAfter::Standing => sink.retire_reads(),
-            }
-        }
-        // Taken before the close, which throws it away (`DrawnGraph`).
+        // answer out of the next session's page. A staying page keeps the
+        // log's half (`BridgeSink::retire_reads`), retired under the
+        // graph's lock as the graph is taken, so what is taken is the last
+        // word the page was told — the graph's messages queued before it
+        // stay queued for the page, which reads them ahead of the next
+        // session's (`Feeds::clear_queued_reads_but_the_graph`). Taken
+        // before the close, which throws it away (`DrawnGraph`).
+        let sink = tab.sink.take();
         tab.drawn = match page {
-            PageAfter::TakenDown => None,
-            PageAfter::Standing => Some(session.take_drawn_graph()),
+            PageAfter::TakenDown => {
+                if let Some(sink) = sink {
+                    sink.retire();
+                }
+                None
+            }
+            PageAfter::Standing => Some(session.take_drawn_graph(|| {
+                if let Some(sink) = &sink {
+                    sink.retire_reads();
+                }
+            })),
         };
         session.close();
         match page {
@@ -321,8 +336,9 @@ impl Hub {
             }
             // The wakes stay: the page attaches once, when built, and
             // would be left attached to nothing. Queued reads are the old
-            // worktree's; the log's messages stay.
-            PageAfter::Standing => tab.feeds.clear_queued_reads(),
+            // worktree's; the log's messages stay, and the graph's, which
+            // the record taken above counts.
+            PageAfter::Standing => tab.feeds.clear_queued_reads_but_the_graph(),
         }
         // Rows a delete took off wait for the next session's lists, and
         // the lists' drawn readings are dropped: the answer that would have
@@ -728,6 +744,33 @@ mod tests {
 
         hub.release_tab(open);
         assert!(!crate::preview_images::is_held(&kept));
+    }
+
+    /// A tab stood in another worktree carries the graph's record over to
+    /// the next session (`DrawnGraph`), which counts every graph message
+    /// the last session sent: one still queued for the page stays queued
+    /// through the let-go and the opening, or the page stands a generation
+    /// behind the record and the next session's first relay walks the graph
+    /// again. The other worktree's reads go.
+    #[test]
+    fn standing_in_another_worktree_keeps_the_graphs_queue_and_drops_the_reads() {
+        let mut hub = bare(1_000);
+        let repo = PathBuf::from("repo");
+        let id = hub.open_tab(repo.clone(), repo).expect("a tab");
+        let feeds = hub.feeds(id).expect("the tab's feeds");
+        feeds.graph.push(GraphMsg::Started { generation: 7 });
+        feeds.stash.push(StashList {
+            entries: Vec::new(),
+            looked: 0,
+        });
+
+        assert!(hub.restand_tab(id, PathBuf::from("other")));
+        assert_eq!(
+            feeds.graph.depth(),
+            1,
+            "the graph's message is the page's to read"
+        );
+        assert_eq!(feeds.stash.depth(), 0, "the other worktree's read is not");
     }
 
     /// A row's path is a directory where the disk says so — a gitlink's

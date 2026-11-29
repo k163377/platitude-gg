@@ -89,10 +89,19 @@ impl RepoSession {
     }
 
     /// Takes the record of the graph on screen out of this session, for
-    /// the one taking its place ([`DrawnGraph`]). Call before
-    /// `RepoSession::close`, which throws it away.
-    pub fn take_drawn_graph(&self) -> DrawnGraph {
-        DrawnGraph(std::mem::take(&mut *self.lock_shared()))
+    /// the one taking its place ([`DrawnGraph`]), once `stop` — what keeps
+    /// this session's messages from the consumer — has run under the lock
+    /// every message numbering the graph is sent under (`run_direct_pass`,
+    /// `run_swap_pass`, `relay_screen`). A message then either went before
+    /// the stop, and is the consumer's to read, or never goes: the record
+    /// is the last word the consumer was told, not one a message dropped at
+    /// the stop had moved on. `stop` runs holding that lock, so it takes no
+    /// lock of this session's and asks it nothing — a flag it flips is the
+    /// whole of it. Call before `RepoSession::close`, which throws it away.
+    pub fn take_drawn_graph(&self, stop: impl FnOnce()) -> DrawnGraph {
+        let mut shared = self.lock_shared();
+        stop();
+        DrawnGraph(std::mem::take(&mut *shared))
     }
 
     /// [`RepoSession::open`], with what the command log keeps fixed before

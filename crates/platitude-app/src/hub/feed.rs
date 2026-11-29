@@ -227,6 +227,8 @@ impl<T> FeedOps for Feed<T> {
 /// [`Feeds::clear_queued_reads`] skips it by name, and a rename that
 /// missed that walk would empty the log's queue in silence.
 const COMMANDS: &str = "commands";
+/// The graph's, for the same reason ([`Feeds::clear_queued_reads_but_the_graph`]).
+const GRAPH: &str = "graph";
 
 impl Feeds {
     /// Every feed with its report name — the one list of feeds, which the
@@ -236,7 +238,7 @@ impl Feeds {
     pub fn each(&self) -> [(&'static str, &dyn FeedOps); 17] {
         [
             ("tab", &*self.tab),
-            ("graph", &*self.graph),
+            (GRAPH, &*self.graph),
             ("refs-branches", &*self.refs_branches),
             ("refs-remotes", &*self.refs_remotes),
             ("refs-tags", &*self.refs_tags),
@@ -271,8 +273,23 @@ impl Feeds {
     /// rows staying on screen. A feed added later is emptied unless it is
     /// spelled out here.
     pub fn clear_queued_reads(&self) {
+        self.clear_queued_but(&[COMMANDS]);
+    }
+
+    /// [`Self::clear_queued_reads`] for a session standing in on the graph
+    /// the page shows (`DrawnGraph`): the numbered graph messages queued
+    /// before the last session let go are counted in its record, so the
+    /// page reads them ahead of the next session's, whose numbers go on
+    /// from that record. The graph's other messages queued with them (where
+    /// HEAD stood, a stale or silent walk) are the last worktree's, as what
+    /// the page shows already is until the next session's own arrive.
+    pub fn clear_queued_reads_but_the_graph(&self) {
+        self.clear_queued_but(&[COMMANDS, GRAPH]);
+    }
+
+    fn clear_queued_but(&self, kept: &[&str]) {
         for (name, feed) in self.each() {
-            if name != COMMANDS {
+            if !kept.contains(&name) {
                 feed.clear_queued();
             }
         }
