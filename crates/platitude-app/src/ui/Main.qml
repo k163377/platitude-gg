@@ -402,7 +402,10 @@ ApplicationWindow {
         const whole = root.devicePixelRatio % 1 === 0
         body.Window.contentItem.transform = whole ? [] : [root.atRatio, root.offMiddle]
     }
-    onDevicePixelRatioChanged: root.placeRoot()
+    onDevicePixelRatioChanged: {
+        root.placeRoot()
+        chrome.reportCaptionStrip()
+    }
 
     Component.onCompleted: {
         root.placeRoot()

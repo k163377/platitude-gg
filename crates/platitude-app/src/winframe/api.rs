@@ -94,15 +94,17 @@ pub fn take_frame_hit_test() {
 // a scene value (`Main.qml`, above `flags`).
 
 /// Where the band's empty runs sit, in logical scene pixels: `x0..x1`
-/// each, from the window's top down to `bottom`. Scaled per hit test, so
-/// a DPI change needs no new report. Every report carries all of them; a
-/// run that has gone comes back empty. One door for both: a report per run
-/// would leave a run that went standing at its last width.
-pub fn set_caption_strips(runs: [(f64, f64); CAPTION_RUNS], bottom: f64) {
+/// each, from the window's top down to `bottom`, and `ratio`, the
+/// window's device pixel ratio they are drawn at — the DPI's scale times
+/// Qt's own (`QT_SCALE_FACTOR`), so the DPI alone does not say it. A
+/// change of ratio needs a new report. Every report carries all of the
+/// runs; a run that has gone comes back empty. One door for both: a
+/// report per run would leave a run that went standing at its last width.
+pub fn set_caption_strips(runs: [(f64, f64); CAPTION_RUNS], bottom: f64, ratio: f64) {
     #[cfg(windows)]
-    win32::set_caption_strips(runs, bottom);
+    win32::set_caption_strips(runs, bottom, ratio);
     #[cfg(not(windows))]
-    let _ = (runs, bottom);
+    let _ = (runs, bottom, ratio);
 }
 
 /// The band stretches answered as caption: the empty run past the last

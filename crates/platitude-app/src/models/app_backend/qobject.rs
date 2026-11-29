@@ -353,8 +353,9 @@ impl AppBackend {
 
     /// The band's empty runs in logical scene pixels, which the hit test
     /// calls caption (drag, snap, window menu): the run past the last tab
-    /// and the seam before the window's buttons. Both in one call, so
-    /// neither is left at a stale width.
+    /// and the seam before the window's buttons, with the window's ratio
+    /// they are drawn at. Both in one call, so neither is left at a stale
+    /// width.
     #[qslot]
     fn set_caption_strips(
         &self,
@@ -363,8 +364,9 @@ impl AppBackend {
         gap_x0: f64,
         gap_x1: f64,
         bottom: f64,
+        ratio: f64,
     ) {
-        crate::winframe::set_caption_strips([(tabs_x0, tabs_x1), (gap_x0, gap_x1)], bottom);
+        crate::winframe::set_caption_strips([(tabs_x0, tabs_x1), (gap_x0, gap_x1)], bottom, ratio);
     }
 
     /// Hands the whole frame to the scene, edges and strips alike, while

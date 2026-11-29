@@ -55,17 +55,46 @@ const SM_CXSIZEFRAME: i32 = 32;
 const SM_CXPADDEDBORDER: i32 = 92;
 const FRAME_SUBCLASS_ID: usize = 7;
 
+/// The band's empty runs as `set_caption_strips` reports them: scene
+/// pixels, and the ratio the scene is drawn at.
+#[derive(Clone, Copy)]
+struct Strips {
+    runs: [(f64, f64); CAPTION_RUNS],
+    bottom: f64,
+    ratio: f64,
+}
+
 thread_local! {
-    /// The strips as `set_caption_strips` reports them. Scene x0 is
-    /// client x0, so only the DPI scale is owed, taken fresh per hit test.
-    static STRIPS: Cell<([(f64, f64); CAPTION_RUNS], f64)> =
-        const { Cell::new(([(0.0, 0.0); CAPTION_RUNS], 0.0)) };
+    static STRIPS: Cell<Strips> = const {
+        Cell::new(Strips {
+            runs: [(0.0, 0.0); CAPTION_RUNS],
+            bottom: 0.0,
+            ratio: 0.0,
+        })
+    };
     /// Every point is client while set (`set_frame_yielded`).
     static YIELDED: Cell<bool> = const { Cell::new(false) };
 }
 
-pub(crate) fn set_caption_strips(runs: [(f64, f64); CAPTION_RUNS], bottom: f64) {
-    STRIPS.set((runs, bottom));
+pub(crate) fn set_caption_strips(runs: [(f64, f64); CAPTION_RUNS], bottom: f64, ratio: f64) {
+    STRIPS.set(Strips {
+        runs,
+        bottom,
+        ratio,
+    });
+}
+
+/// Whether a client point, in device pixels, stands in a strip. Scene x0
+/// is client x0, so only the scale is owed: the window's ratio, by which Qt
+/// reads a pointer into the scene (`QHighDpi::fromNativeLocalPosition`,
+/// 6.12). It is the DPI's scale times `QT_SCALE_FACTOR`, so the DPI alone
+/// lays a strip short of where it is drawn. Scene coordinates are the
+/// root's, its scale in them (`Main.atRatio`), and a press goes back
+/// through the same, so nothing else is owed.
+fn in_strip(strips: Strips, x: f64, y: f64) -> bool {
+    let scale = strips.ratio;
+    let in_run = |&(x0, x1): &(f64, f64)| x1 > x0 && x >= x0 * scale && x < x1 * scale;
+    y < strips.bottom * scale && strips.runs.iter().any(in_run)
 }
 
 pub(crate) fn set_frame_yielded(yielded: bool) {
@@ -161,9 +190,12 @@ fn screen_point(lparam: isize) -> (i32, i32) {
     (x, y)
 }
 
-/// The borders mirror what Qt would have answered: gone while
-/// maximised, at the window's own DPI otherwise. Asked first whether
-/// the frame is yielded, which makes every point client.
+/// The borders are measured as Qt's own custom chrome measures them
+/// (`getResizeBorderThickness(savedDpi())` under
+/// `Qt::ExpandedClientAreaHint`, 6.12): gone while maximised, at the
+/// window's own DPI otherwise, which `QT_SCALE_FACTOR` leaves alone — the
+/// strips are at the window's ratio (`in_strip`). Asked first whether the
+/// frame is yielded, which makes every point client.
 fn hit_test(window: *mut c_void, lparam: isize) -> isize {
     if YIELDED.get() {
         return HTCLIENT;
@@ -217,11 +249,7 @@ fn hit_test(window: *mut c_void, lparam: isize) -> isize {
     unsafe {
         ScreenToClient(window, &mut point);
     }
-    let scale = f64::from(dpi) / 96.0;
-    let (runs, strip_bottom) = STRIPS.get();
-    let (x, y) = (f64::from(point.x), f64::from(point.y));
-    let in_run = |&(x0, x1): &(f64, f64)| x1 > x0 && x >= x0 * scale && x < x1 * scale;
-    if y < strip_bottom * scale && runs.iter().any(in_run) {
+    if in_strip(STRIPS.get(), f64::from(point.x), f64::from(point.y)) {
         return HTCAPTION;
     }
     HTCLIENT
@@ -264,5 +292,32 @@ mod tests {
     fn a_yielded_frame_answers_every_point_as_client() {
         set_frame_yielded(true);
         assert_eq!(hit_test(std::ptr::null_mut(), 0), HTCLIENT);
+    }
+
+    /// A band at `QT_SCALE_FACTOR=1.25` on a 96 DPI screen: the run past the
+    /// last tab's `+` at 400..700, the seam before the window's buttons at
+    /// 900..950, 40 tall, in scene pixels.
+    fn strips_at_a_scale_factor() -> Strips {
+        Strips {
+            runs: [(400.0, 700.0), (900.0, 950.0)],
+            bottom: 40.0,
+            ratio: 1.25,
+        }
+    }
+
+    #[test]
+    fn a_strip_drawn_past_the_dpi_s_scale_is_caption_where_it_is_drawn() {
+        let strips = strips_at_a_scale_factor();
+        for (x, y) in [(500.0, 0.0), (800.0, 20.0), (874.0, 49.0), (1150.0, 20.0)] {
+            assert!(in_strip(strips, x, y), "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn what_stands_beside_and_under_a_strip_stays_client_past_the_dpi_s_scale() {
+        let strips = strips_at_a_scale_factor();
+        for (x, y) in [(499.0, 20.0), (875.0, 20.0), (800.0, 50.0)] {
+            assert!(!in_strip(strips, x, y), "({x}, {y})");
+        }
     }
 }

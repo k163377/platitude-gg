@@ -48,9 +48,11 @@ Item {
 
     /// Tells the hit test where the band's grab-runs are, in scene coordinates: the grab is the platform's own
     /// gesture (HTCAPTION), and the scene only says where. Not `startSystemMove`: it keeps Qt's hit test, fault and
-    /// all (`winframe::take_frame_hit_test`). Called on the strip's layout changes and on a window resize, which the
-    /// strip cannot see. Two runs — past the last tab, and the seam before the
-    /// window buttons — both reaching the band's top, so one bottom carries them.
+    /// all (`winframe::take_frame_hit_test`). Called on the strip's layout changes, on a change of the window's width,
+    /// which the strip cannot see, and on a change of the window's ratio, which the report carries. Two runs — past
+    /// the last tab, and the seam before the window buttons — both reaching the band's top, so one bottom carries
+    /// them. The bottom is the run's top and its height, not its foot mapped: the root's scale (`Main.atRatio`)
+    /// follows the window's height, which sends no report, and moves the foot by under a device pixel.
     function reportCaptionStrip() {
         if (!chrome.window.captionMerged || chrome.topBar.grabRunItem === null)
             return
@@ -61,7 +63,7 @@ Item {
         chrome.sentStrip = Math.round(at.x) + "-" + Math.round(at.x + run.width)
         AppBackend.setCaptionStrips(at.x, at.x + run.width,
                                     gapAt.x, gapAt.x + gap.width,
-                                    at.y + run.height)
+                                    at.y + run.height, chrome.window.devicePixelRatio)
     }
     /// What Windows has to be told about this window — a turned-away run's too. Not the icon: the exe's resource hands
     /// it to the window before it is up (`assets/platitude.rc`).
