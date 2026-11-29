@@ -65,8 +65,8 @@ const WORK: &str = "target/qmltest";
 /// The Linux side's failed runs, bind-mounted to the host at the same
 /// relative path (`linux::qmltest_mount`) so their evidence is read where
 /// the failure names it. The staging itself stays in the container's own
-/// `target`: a copy of `ui/` and the QML cache written across the mount
-/// would stretch every run.
+/// `target`: a copy of `ui/` written across the mount would stretch every
+/// run.
 pub(crate) const LINUX_EVIDENCE: &str = "target/qmltest/linux";
 const MODULE: &str = "platitude/ui";
 /// The app's Rust-backed module, which several `ui` components import
@@ -216,20 +216,21 @@ pub fn run(args: &[String]) -> Result<(), String> {
     } else {
         "selected"
     };
-    let verdict = match verdict {
-        Ok(()) => {
-            let _ = std::fs::remove_dir_all(root.join(&work));
-            Ok(())
-        }
-        Err(why) => Err(with_evidence(
-            &setup,
-            &tests,
-            group,
-            &runs,
-            &run_name(started),
-            why,
-        )),
-    };
+    let verdict =
+        match verdict.and_then(|()| crate::qt::none_kept(&compiled_qml_place(&root, &work))) {
+            Ok(()) => {
+                let _ = std::fs::remove_dir_all(root.join(&work));
+                Ok(())
+            }
+            Err(why) => Err(with_evidence(
+                &setup,
+                &tests,
+                group,
+                &runs,
+                &run_name(started),
+                why,
+            )),
+        };
     sweep(&root);
     verdict
 }
@@ -676,6 +677,12 @@ fn runner_on(path: &OsStr) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("qmltestrunner"))
 }
 
+/// The place a run's runners are pointed at for compiled QML, inside its
+/// staging directory (`work`, workspace-relative).
+fn compiled_qml_place(root: &Path, work: &str) -> PathBuf {
+    crate::qt::compiled_qml_place(&root.join(work))
+}
+
 /// What every runner gets on top of what it inherits: the composed PATH,
 /// Qt's messages on stderr, and the offscreen fonts. The manifest reads it
 /// back off a command built here too.
@@ -684,11 +691,10 @@ fn given(cmd: &mut Command, setup: &Setup) {
     // A Windows Qt otherwise hands what it says before the log starts to
     // the debugger's channel, and the pipe ([`runner`]) reads nothing.
     cmd.env("QT_FORCE_STDERR_LOGGING", "1");
-    // Compiled QML belongs to this staging tree, and is removed or retained with its evidence.
-    cmd.env(
-        "QML_DISK_CACHE_PATH",
-        setup.root.join(setup.work).join("cache"),
-    );
+    // No compiled QML: the runner is not the app, so it is handed the
+    // switch, and the staging tree's place for it is read once the run is
+    // green ([`run`]).
+    crate::qt::keep_no_compiled_qml(cmd, &compiled_qml_place(setup.root, setup.work), true);
     // The fonts the app's pictures are drawn in: a test that sets a mark
     // against letters reads the face the shots show.
     crate::qt::offscreen_fonts(cmd);

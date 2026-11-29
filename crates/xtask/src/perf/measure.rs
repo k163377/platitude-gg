@@ -180,6 +180,26 @@ fn command(
     cmd
 }
 
+/// Starts the app of `cmd` keeping compiled QML as `opts` asks: by default
+/// the product's form, none kept — an older commit's app too, which would
+/// otherwise keep it in the place every build shares — and asked
+/// (`--keep-compiled-qml`), in a place this run alone uses, which the
+/// caller holds until the run has ended.
+fn compiled_qml(
+    cmd: &mut Command,
+    exe: &std::path::Path,
+    run_dir: &std::path::Path,
+    opts: &Options,
+) -> Result<Option<crate::qt::OwnPlace>, String> {
+    if !opts.keep_compiled_qml {
+        crate::qt::keep_no_compiled_qml(cmd, &crate::qt::compiled_qml_place(run_dir), true);
+        return Ok(None);
+    }
+    let place = crate::qt::take_compiled_qml_place(exe)?;
+    crate::qt::keep_compiled_qml_in(cmd, place.path());
+    Ok(Some(place))
+}
+
 pub(super) fn measure(
     exe: &std::path::Path,
     path: &std::ffi::OsString,
@@ -192,6 +212,8 @@ pub(super) fn measure(
     // run's restored state cannot decide what this one does.
     let (config_dir, log, samples) = artifacts::open_run(run_dir, opts, screen)?;
     let mut cmd = command(exe, path, root, opts, &config_dir);
+    // Held until the run has ended.
+    let _compiled_qml = compiled_qml(&mut cmd, exe, run_dir, opts)?;
     // Armed before the clock starts, so the sampler's and the attribution
     // script's compiles stay out of the timed window (`sampler::Armed`).
     // The sum cannot overflow (`options::settle` holds the two under a

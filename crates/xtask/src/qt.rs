@@ -89,6 +89,150 @@ pub fn offscreen_fonts(cmd: &mut Command) {
     }
 }
 
+/// The place a run whose own folder is `run` points Qt at for compiled QML
+/// ([`keep_no_compiled_qml`]).
+pub(crate) fn compiled_qml_place(run: &Path) -> PathBuf {
+    run.join("qmlcache")
+}
+
+/// Empties `place` for a run that may stand in a folder an earlier run had
+/// ([`none_kept`] reads what is in it once this one has ended).
+pub(crate) fn empty_compiled_qml_place(place: &Path) -> Result<(), String> {
+    match std::fs::remove_dir_all(place) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("could not empty {}: {e}", place.display())),
+    }
+}
+
+/// Starts the Qt of `cmd` keeping no compiled QML, as every start of the app
+/// does (`platitude-app` qml_cache says why), and points it at `place`
+/// should it keep some all the same: [`none_kept`] reads it then, and no
+/// file lands in Qt's own place, which is a person's. The app sets Qt's
+/// switch itself and is handed none, so a run of it reads the app's own
+/// setting; a Qt program that is not the app (`not_the_app`) is handed the
+/// switch here. Qt's two other switches are not passed on: a run builds its
+/// own environment.
+pub(crate) fn keep_no_compiled_qml(cmd: &mut Command, place: &Path, not_the_app: bool) {
+    cmd.env("QML_DISK_CACHE_PATH", place)
+        .env_remove("QML_FORCE_DISK_CACHE")
+        .env_remove("QML_DISABLE_DISK_CACHE");
+    if not_the_app {
+        cmd.env("QML_DISK_CACHE", "aot");
+    } else {
+        cmd.env_remove("QML_DISK_CACHE");
+    }
+}
+
+/// `Err` naming what a Qt left in `place` though it was started keeping no
+/// compiled QML ([`keep_no_compiled_qml`]).
+pub(crate) fn none_kept(place: &Path) -> Result<(), String> {
+    let kept = std::fs::read_dir(place).map_or(0, |entries| entries.flatten().count());
+    if kept == 0 {
+        return Ok(());
+    }
+    Err(format!(
+        "Qt kept {kept} file(s) of compiled QML in {} though it was started keeping none: the \
+         switch did not reach it (`platitude-app` qml_cache), and a start outside the harness \
+         would write them to the cache directory every build shares",
+        place.display()
+    ))
+}
+
+/// A place for compiled QML that one live Qt alone uses, for as long as
+/// this stands ([`take_compiled_qml_place`]).
+#[derive(Debug)]
+pub(crate) struct OwnPlace {
+    place: PathBuf,
+    _lock: crate::locks::Locked,
+}
+
+impl OwnPlace {
+    pub(crate) fn path(&self) -> &Path {
+        &self.place
+    }
+}
+
+/// The first place beside `exe` that no live run holds, held until the
+/// [`OwnPlace`] is dropped: `<exe dir>/qmlcache/<n>`, its lock `<n>.lock`
+/// and the build it holds the QML of `<n>.built` beside it.
+///
+/// One live Qt to a place. Qt replaces a cache file by renaming a new one
+/// over it, and maps the file it has just written: two Qts that compile the
+/// same file at once each write it, and the later rename lands on the file
+/// the earlier one maps — on Windows its pages read back as zeros once they
+/// leave memory (`platitude-app` qml_cache). Alone, a Qt writes a file once,
+/// and the next run of the same build maps what it left: a place is
+/// compiled into once per build and read from after.
+///
+/// One build to a place, too: a place another build compiled into is
+/// emptied before it is handed out. There a Qt maps a file whose own source
+/// is unchanged, finds that a type it uses has changed
+/// (`QQmlTypeData::done`'s dependency checksum), compiles it again and
+/// writes it over the file it maps. A build is the exe's length and time.
+///
+/// The holder is the runner, and the app stays in its process group: what
+/// ends the run ends the app. A runner killed alone leaves its app writing
+/// into a place the next run may take. The app's children inherit the
+/// place and the switch; no run starts a Qt program among them.
+///
+/// The lock files stay: one name per place, as `crate::lanes` keeps its
+/// own.
+pub(crate) fn take_compiled_qml_place(exe: &Path) -> Result<OwnPlace, String> {
+    let root = exe.with_file_name("qmlcache");
+    std::fs::create_dir_all(&root)
+        .map_err(|e| format!("could not make {}: {e}", root.display()))?;
+    let build = build_of(exe)?;
+    for n in 0..u32::MAX {
+        let lock = root.join(format!("{n}.lock"));
+        let file = crate::locks::open(&lock)?;
+        match file.try_lock() {
+            Ok(()) => {
+                let own = OwnPlace {
+                    place: root.join(n.to_string()),
+                    _lock: crate::locks::Locked::new(file),
+                };
+                let built = root.join(format!("{n}.built"));
+                if std::fs::read_to_string(&built).ok().as_deref() != Some(build.as_str()) {
+                    empty_compiled_qml_place(&own.place)?;
+                    std::fs::write(&built, &build)
+                        .map_err(|e| format!("could not write {}: {e}", built.display()))?;
+                }
+                return Ok(own);
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {}
+            Err(std::fs::TryLockError::Error(e)) => {
+                return Err(format!("could not probe {}: {e}", lock.display()));
+            }
+        }
+    }
+    Err(format!("every place in {} is held", root.display()))
+}
+
+/// The build `exe` is, as [`take_compiled_qml_place`] tells one from
+/// another: its length and its time.
+fn build_of(exe: &Path) -> Result<String, String> {
+    let meta =
+        std::fs::metadata(exe).map_err(|e| format!("could not read {}: {e}", exe.display()))?;
+    let time = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_nanos());
+    Ok(format!("{} {time}", meta.len()))
+}
+
+/// Starts the app of `cmd` keeping compiled QML in `place`, a place it
+/// alone uses ([`take_compiled_qml_place`]): Qt's force switch outranks the
+/// one the app sets itself (`platitude-app` qml_cache), and the app's own
+/// is left to it.
+pub(crate) fn keep_compiled_qml_in(cmd: &mut Command, place: &Path) {
+    cmd.env("QML_DISK_CACHE_PATH", place)
+        .env("QML_FORCE_DISK_CACHE", "1")
+        .env_remove("QML_DISABLE_DISK_CACHE")
+        .env_remove("QML_DISK_CACHE");
+}
+
 /// This tree's Qt, or why there is none.
 pub(crate) fn this_tree() -> Result<Qt, String> {
     chosen()?.ok_or_else(|| not_found(pinned_here().as_deref()))
@@ -495,5 +639,48 @@ mod tests {
         assert_eq!(runtime_dir(&exe, &path), Some(second.clone()));
         std::fs::write(exe_dir.join("Qt6Core.dll"), b"").expect("a dll");
         assert_eq!(runtime_dir(&exe, &path), Some(exe_dir));
+    }
+
+    /// A run takes the first place beside the exe that nobody holds, and
+    /// the place is the next run's once its holder lets go.
+    #[test]
+    fn a_place_for_compiled_qml_is_one_runs_until_it_lets_go() {
+        let yard = crate::yard::Yard::new("qt-qmlcache");
+        let exe = yard.join("app");
+        std::fs::write(&exe, b"a build").expect("an exe");
+        let places = yard.join("qmlcache");
+        let first = take_compiled_qml_place(&exe).expect("a place");
+        let second = take_compiled_qml_place(&exe).expect("another place");
+        assert_eq!(first.path(), places.join("0"));
+        assert_eq!(second.path(), places.join("1"));
+        drop(first);
+        let third = take_compiled_qml_place(&exe).expect("the place let go of");
+        assert_eq!(third.path(), places.join("0"));
+        drop((second, third));
+    }
+
+    /// A place keeps what the same build compiled into it, and is emptied
+    /// for another build.
+    #[test]
+    fn a_place_another_build_compiled_into_is_handed_out_empty() {
+        let yard = crate::yard::Yard::new("qt-qmlcache-build");
+        let exe = yard.join("app");
+        std::fs::write(&exe, b"one build").expect("an exe");
+        let place = take_compiled_qml_place(&exe).expect("a place");
+        std::fs::create_dir_all(place.path()).expect("the place");
+        std::fs::write(place.path().join("unit.qmlc"), b"compiled").expect("a unit");
+        drop(place);
+        let again = take_compiled_qml_place(&exe).expect("the same place");
+        assert!(
+            again.path().join("unit.qmlc").exists(),
+            "the same build keeps it"
+        );
+        drop(again);
+        std::fs::write(&exe, b"another build").expect("another exe");
+        let other = take_compiled_qml_place(&exe).expect("the place again");
+        assert!(
+            !other.path().join("unit.qmlc").exists(),
+            "another build finds it empty"
+        );
     }
 }

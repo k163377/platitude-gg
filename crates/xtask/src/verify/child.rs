@@ -121,7 +121,9 @@ const QML_REFUSED_ACCOUNT: &str = "the app said its QML would not load, so nothi
 
 /// Starts the app, waits it out, and answers with everything it said.
 pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
-    let mut cmd = compose(start)?;
+    // Held until the app has ended: no other run's Qt writes there meanwhile.
+    let compiled_qml = crate::qt::take_compiled_qml_place(start.exe)?;
+    let mut cmd = compose(start, compiled_qml.path())?;
     let _held = hold_the_store(start.config_dir, &start.opts.verb)?;
     super::wedge::clear_any_account(start.shot_dir);
     clear_any_let_go(start.shot_dir)?;
@@ -269,7 +271,7 @@ fn fault_knobs(cmd: &mut Command, opts: &Options) {
 
 /// The environment one run hands the app: where it reads its git identity
 /// and its settings from, and every `_PGG_*` knob the verb asked for.
-fn compose(start: &Start<'_>) -> Result<Command, String> {
+fn compose(start: &Start<'_>, compiled_qml: &Path) -> Result<Command, String> {
     let Start {
         exe,
         shot_dir,
@@ -317,9 +319,7 @@ fn compose(start: &Start<'_>) -> Result<Command, String> {
             format!("offscreen:configfile={SCREEN_FILE}"),
         );
     }
-    // Per build, so its runs share one compiled cache while a person's own
-    // window and other seats' builds keep theirs (`platitude-app` qrc.rs).
-    cmd.env("QML_DISK_CACHE_PATH", exe.with_file_name("qmlcache"));
+    crate::qt::keep_compiled_qml_in(&mut cmd, compiled_qml);
     // The app's alone: this runner's own git never sees them (`--app-env`).
     for (key, value) in &opts.app_env {
         cmd.env(key, value);

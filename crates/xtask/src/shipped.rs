@@ -47,8 +47,8 @@ pub(crate) static SHIPPED: command::Command = command::Command {
 pub(crate) static COMMANDS: &[&command::Command] = &[&SHIPPED];
 
 /// How long the window's QML may take to load. A load costs the engine
-/// compiling every file of the window when its disk cache is cold, on a
-/// machine that may be running a gate's verbs beside it; this is many
+/// compiling every file of the window, which the app keeps no copy of, on
+/// a machine that may be running a gate's verbs beside it; this is many
 /// times that, so a run that reaches it is a load that never ends.
 const LOAD_CEILING: Duration = Duration::from_secs(300);
 
@@ -158,6 +158,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let config = crate::keepsakes::keepsake_dir("shipped")?;
     println!("running the shipped build offscreen: {}", config.display());
 
+    let compiled_qml = crate::qt::compiled_qml_place(&config);
+    crate::qt::empty_compiled_qml_place(&compiled_qml)?;
     let mut wait = Wait::new("the shipped build", Budget::whole(LOAD_CEILING), LOOK_AGAIN);
     let mut window = Started::spawn(app_command(&exe, &path, &config), &exe)?;
     let ending = wait_out(&mut window.child, &window.loaded, &mut wait);
@@ -174,6 +176,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     println!("{}", verdict(&lines, &ending)?);
     stopped?;
     check_delivery(&lines)?;
+    crate::qt::none_kept(&compiled_qml)?;
     #[cfg(windows)]
     {
         console::check_left_cargo(&exe)?;
@@ -298,8 +301,8 @@ fn app_command(exe: &Path, path: &OsStr, config: &Path) -> Command {
         .env("PGG_CONFIG_DIR", config)
         .env("PGG_LOG", "info");
     crate::qt::offscreen_fonts(&mut cmd);
-    // Apart from the cache the person's own windows use (`verify::child`).
-    cmd.env("QML_DISK_CACHE_PATH", exe.with_file_name("qmlcache"));
+    // No compiled QML; the place is read once the window has gone (`run`).
+    crate::qt::keep_no_compiled_qml(&mut cmd, &crate::qt::compiled_qml_place(config), false);
     cmd
 }
 

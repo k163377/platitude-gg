@@ -140,8 +140,9 @@ fn memory(opts: &Options, kept: &[Reading], context: &Context<'_>) {
     println!("\n== {} ==", opts.label);
     println!("  build       : {}", opts.features());
     println!(
-        "  cache       : {} | platform: {}",
+        "  cache       : {} | compiled QML: {} | platform: {}",
         opts.cache,
+        opts.compiled_qml(),
         super::experiment::platform()
     );
     println!(

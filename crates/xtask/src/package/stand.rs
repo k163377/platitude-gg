@@ -18,9 +18,9 @@ use crate::app_out::collect_marking;
 use crate::wait::{Budget, Expired, LOOK_AGAIN, Wait, stood};
 
 /// As long as `shipped` waits for a window to load, for its reason: a
-/// load costs the engine compiling every file of the window when its disk
-/// cache is cold — the bundle's always is — and this is many times that,
-/// so a run that reaches it is a load that never ends.
+/// load costs the engine compiling every file of the window, which the app
+/// keeps no copy of, and this is many times that, so a run that reaches it
+/// is a load that never ends.
 const LOAD_CEILING: Duration = Duration::from_secs(300);
 
 /// As long as `shipped` stands a window once it loaded: the event loop's
@@ -113,10 +113,12 @@ pub(super) fn stand(app: &Path, main: &Path, hidden: Option<&str>) -> Result<(),
         .env("QT_FORCE_STDERR_LOGGING", "1")
         .env("PGG_CONFIG_DIR", &config)
         .env("PGG_LOG", "info")
-        .env("QML_DISK_CACHE_PATH", config.join("qmlcache"))
         .env("DYLD_PRINT_LIBRARIES", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    let compiled_qml = crate::qt::compiled_qml_place(&config);
+    crate::qt::empty_compiled_qml_place(&compiled_qml)?;
+    crate::qt::keep_no_compiled_qml(&mut cmd, &compiled_qml, false);
     println!("running the bundle offscreen: {}", config.display());
     let stood = run(&mut cmd, main)?;
     // dyld's account of every image is a few hundred lines; what else it
@@ -129,7 +131,7 @@ pub(super) fn stand(app: &Path, main: &Path, hidden: Option<&str>) -> Result<(),
         println!("  | {line}");
     }
     println!("{}", judge(&stood, app)?);
-    Ok(())
+    crate::qt::none_kept(&compiled_qml)
 }
 
 fn run(cmd: &mut Command, main: &Path) -> Result<Stood, String> {

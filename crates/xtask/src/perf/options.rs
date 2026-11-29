@@ -85,6 +85,11 @@ pub(super) struct Options {
     /// the input timer, and the window is not raised over what a person
     /// has in front. What its numbers mean is `perf::report`'s to say.
     pub(super) software: bool,
+    /// Start the app keeping compiled QML (`--keep-compiled-qml`), in a
+    /// place one run alone uses (`crate::qt::take_compiled_qml_place`), for
+    /// an A/B against the product's form, which keeps none — what a run
+    /// does unasked, an older commit's included.
+    pub(super) keep_compiled_qml: bool,
     /// `[defaults]` keys written into the run's `settings.toml`
     /// (`--setting key=value`, repeatable), for an A/B over a setting. The
     /// value is copied verbatim: a string carries its own quotes.
@@ -96,6 +101,16 @@ pub(super) struct Options {
 }
 
 impl Options {
+    /// How the measured app keeps compiled QML, so the evidence says which
+    /// form it was taken on ([`Options::keep_compiled_qml`]).
+    pub(super) fn compiled_qml(&self) -> &'static str {
+        if self.keep_compiled_qml {
+            "kept, in a place one run alone uses (--keep-compiled-qml)"
+        } else {
+            "none kept, the product's form"
+        }
+    }
+
     /// The cargo features the measured binary is built with, so the
     /// evidence says which build it was taken on.
     pub(super) fn features(&self) -> String {
@@ -162,6 +177,7 @@ fn defaults() -> Options {
         qt: String::new(),
         limits: Limits::default(),
         software: false,
+        keep_compiled_qml: false,
         settings: Vec::new(),
         log: "info".into(),
     }
@@ -239,6 +255,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
             "--qt" => opts.qt = value()?,
             "--allow-noisy" => opts.limits = Limits::OPEN,
             "--software" => opts.software = true,
+            "--keep-compiled-qml" => opts.keep_compiled_qml = true,
             "--log" => {
                 let level = value()?;
                 if !["error", "warn", "info", "debug", "trace"].contains(&level.as_str()) {
@@ -627,6 +644,16 @@ mod tests {
             options(&["--repo", "C:/r", "--software"])
                 .expect("a software run")
                 .software
+        );
+    }
+
+    #[test]
+    fn compiled_qml_is_kept_only_when_asked() {
+        assert!(!options(&["--repo", "C:/r"]).unwrap().keep_compiled_qml);
+        assert!(
+            options(&["--repo", "C:/r", "--keep-compiled-qml"])
+                .expect("a run keeping compiled QML")
+                .keep_compiled_qml
         );
     }
 
