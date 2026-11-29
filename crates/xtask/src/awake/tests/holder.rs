@@ -27,15 +27,58 @@ impl FakeClaude {
             std::fs::copy(Path::new(&root).join("System32").join("cmd.exe"), &exe)
                 .expect("a claude.exe to run");
         }
+        // Started in the test's own directory, where its answer is made by
+        // a name of its own: cmd reads a line in the console's code page,
+        // which cannot spell every directory a test names.
         let child = std::process::Command::new(&exe)
             .args(["/d", "/q", "/k"])
+            .current_dir(dir)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .expect("the stand-in starts");
-        Self(child)
+        let mut claude = Self(child);
+        claude.answering(dir);
+        claude
+    }
+
+    /// Waits for the stand-in to answer a line of its own — a file it makes
+    /// — so a test reads the holder over a stand-in that is up, not one
+    /// still starting or one that fell at its start (a console that could
+    /// not be made), which the holder rightly takes for a Claude process
+    /// gone.
+    fn answering(&mut self, dir: &Path) {
+        let name = format!("up-{}", self.pid());
+        let up = dir.join(&name);
+        let line = format!("echo.>{name}\r\n");
+        let stdin = self.0.stdin.as_mut().expect("the stand-in's input");
+        stdin
+            .write_all(line.as_bytes())
+            .expect("the line reaches the stand-in");
+        stdin.flush().expect("the line reaches the stand-in");
+        crate::wait::until(
+            "the stand-in's answer",
+            || (up.exists(), self.0.try_wait().ok().flatten()),
+            |(answered, ended)| {
+                assert!(
+                    ended.is_none(),
+                    "the stand-in ended at its start: {ended:?}"
+                );
+                *answered
+            },
+        );
+    }
+
+    /// The stand-in is still up: a claim it owns stood for a Claude
+    /// process, not for one that had gone.
+    fn still_up(&mut self) {
+        let ended = self.0.try_wait().expect("the stand-in's state");
+        assert!(
+            ended.is_none(),
+            "the stand-in ended under the test: {ended:?}"
+        );
     }
 
     fn pid(&self) -> u32 {

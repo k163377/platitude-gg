@@ -185,7 +185,7 @@ fn stale_reading(stem: &str, unchecked: bool) -> String {
         log.to_string_lossy().as_bytes(),
     )
     .expect("the isolated log path");
-    let claude = FakeClaude::start(&dir);
+    let mut claude = FakeClaude::start(&dir);
     let claim = dir.join(claim_file("s"));
     let start = crate::awake::now_ms() - 5000;
     let pid = claude.pid();
@@ -226,7 +226,9 @@ fn stale_reading(stem: &str, unchecked: bool) -> String {
              return (Test-NamedShipped)\n}\n",
         );
     }
-    super::probe::probe(&dir, revision, super::probe::REAL_CLOCK, &stubs, &body)
+    let said = super::probe::probe(&dir, revision, super::probe::REAL_CLOCK, &stubs, &body);
+    claude.still_up();
+    said
 }
 
 /// Ambiguity stands through a reading whose bindings were undone: chosen
