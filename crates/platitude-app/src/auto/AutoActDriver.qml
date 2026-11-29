@@ -883,6 +883,25 @@ Item {
         return remote !== "" ? remote : arg
     }
 
+    /// What a picture of a replay under way waits on: the worktree's row standing for it — the status saying so
+    /// (`status`), and the graph's rows carrying it (`row`). The reads go on under a replay
+    /// (`RepoSession::begin_poll`) and the first one stands the row up for the operation at whatever moment the pace
+    /// gives it, so a picture of the rewrite, and the census walked after it, wait for that read rather than race it.
+    /// Asked for each beat until the status has the row (`askReplayRow`). With it the selected row's own read
+    /// (`details`) and the rows the lists show (`PageSettled.rowsBuilt`): a replay keeps the page's reads coming, so
+    /// the picture is held to these, not to the page settling.
+    function replayRow() {
+        return { "status": worktree.wipRowStands, "row": graphModel.wipRow,
+                 "details": page.pageDetailsSettled, "rows": PageSettled.rowsBuilt(page) }
+    }
+    /// The press that asks for that read (`RepoTab.pollNow`) while the status has no row for the replay; answers
+    /// whether it has one — pressed each beat until it does.
+    function askReplayRow() {
+        if (!worktree.wipRowStands)
+            repoTab.pollNow()
+        return worktree.wipRowStands
+    }
+
     // Which verbs write, defer their completion or are owed a status: three lists, read only from `prepareCompletion`.
     readonly property AutoActCompletion completion: AutoActCompletion { id: completion }
 

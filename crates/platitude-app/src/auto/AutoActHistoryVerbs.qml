@@ -310,25 +310,6 @@ Item {
             page.activateRow(oidHex, row)
     }
 
-    /// What a picture of a replay under way waits on: the worktree's row standing for it — the status saying so
-    /// (`status`), and the graph's rows carrying it (`row`). The reads go on under a replay
-    /// (`RepoSession::begin_poll`) and the first one stands the row up for the operation at whatever moment the pace
-    /// gives it, so a picture of the rewrite, and the census walked after it, wait for that read rather than race it.
-    /// Asked for each beat until the status has the row (`askReplayRow`). With it the selected row's own read
-    /// (`details`) and the rows the lists show (`PageSettled.rowsBuilt`): a replay keeps the page's reads coming, so
-    /// the picture is held to these, not to the page settling.
-    function replayRow() {
-        return { "status": worktree.wipRowStands, "row": graphModel.wipRow,
-                 "details": page.pageDetailsSettled, "rows": PageSettled.rowsBuilt(page) }
-    }
-    /// The press that asks for that read (`RepoTab.pollNow`) while the status has no row for the replay; answers
-    /// whether it has one — pressed each beat until it does.
-    function askReplayRow() {
-        if (!worktree.wipRowStands)
-            repoTab.pollNow()
-        return worktree.wipRowStands
-    }
-
     // The drop row is a count of presses or a click by whether anything else holds the branch tip, read once as the
     // menu opens (`CommitMenuState.standRow`). Before that answer is in, its `false` is no answer, and which of the two
     // controls a run pressed would be the scheduler's — so the menu goes up once it is in (`WorktreeModel`'s
@@ -798,9 +779,9 @@ Item {
                                   "report": () => op.missed("its worktree row stood") })
                     return
                 }
-                if (op.at("raised") && !op.input("row_asked", () => acts.askReplayRow()))
+                if (op.at("raised") && !op.input("row_asked", () => driver.askReplayRow()))
                     return
-                op.complete({ "name": "menu_wait_row", "when": () => acts.replayRow(),
+                op.complete({ "name": "menu_wait_row", "when": () => driver.replayRow(),
                               "report": () => op.line("during") })
                 return
             }
@@ -860,13 +841,13 @@ Item {
             }
             if (op.at("hand")) {
                 op.complete({ "name": "replay_running_held",
-                              "when": () => Object.assign({ "out": repoTab.replaying }, acts.replayRow()),
+                              "when": () => Object.assign({ "out": repoTab.replaying }, driver.replayRow()),
                               "report": () => op.line() })
                 return
             }
-            if (op.at("counting") && !op.input("row_asked", () => acts.askReplayRow()))
+            if (op.at("counting") && !op.input("row_asked", () => driver.askReplayRow()))
                 return
-            const row = acts.replayRow()
+            const row = driver.replayRow()
             if (!Awaited.all("replay_running_row", { "counting": counting, "status": row.status, "row": row.row,
                                                      "details": row.details, "rows": row.rows }))
                 return
