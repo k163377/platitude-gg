@@ -343,15 +343,22 @@ async fn a_worktree_moved_outside_comes_back_under_the_new_folder() {
         &moved.to_string_lossy(),
     ]);
     read_this_tree(&sink, &session, from).await;
-    // The new folder's reading lays the graph again before the read says it
-    // has ended.
-    sink.wait_for("the new folder's first reading", |events| {
-        events[from..]
+    // The new folder's first reading lays the graph again: the paced read of
+    // it, or — where a pass over the worktrees held them as it fell due, and
+    // the read was put off to this tree's next — the pass's own read of it.
+    // Waited for as the row drawn, whichever read drew it, then for the
+    // walks behind it: no pace keeps the other off.
+    sink.wait_for("the row drawn under the new folder", |events| {
+        events
             .iter()
-            .any(|e| matches!(e, SessionEvent::PacedRead { worktree: Some(_) }))
-            .then_some(())
+            .filter_map(worktree_folders)
+            .filter(|(at, _)| *at > with_row)
+            .max_by_key(|(at, _)| *at)
+            .filter(|(_, folders)| folders.as_slice() == ["moved".to_string()].as_slice())
+            .map(|_| ())
     })
     .await;
+    bounded("the walks behind it", session.wait_for_graph_passes()).await;
 
     {
         let events = sink.events.lock().unwrap();
