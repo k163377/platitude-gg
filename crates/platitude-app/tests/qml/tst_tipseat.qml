@@ -29,7 +29,7 @@ Item {
         x: root.width - 200
         y: 10
         AppMenuItem {
-            text: "Act"
+            words: "Act"
         }
     }
     /// A menu with a row that has a reason to tell (the delete table's `Differs from …`), clear of the rows: the box
@@ -40,7 +40,7 @@ Item {
         y: 90
         AppMenuItem {
             id: reasonRow
-            text: "Delete"
+            words: "Delete"
             blockedReason: "Differs from origin/main"
         }
     }
@@ -171,7 +171,7 @@ Item {
         y: 150
         width: 100
         height: 32
-        text: "go"
+        words: "go"
     }
     /// A target with nothing to say at rest whose ask stands on its own lead (`OpExitRow.rowTip`, the ask bar's pill).
     Item {

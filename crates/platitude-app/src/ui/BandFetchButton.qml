@@ -74,7 +74,7 @@ ActionButton {
     kind: "fetch"
     // `Resume`: what the press does is resume what stopped. Not `sync` (規約 §リモートから取り込む). The chip comes off in
     // this state only, since what it resumes is the automatic fetching, not a git command (規約 §git 用語のコード表記).
-    text: fetchButton.stopped ? qsTr("Resume") : "fetch"
+    words: fetchButton.stopped ? qsTr("Resume") : "fetch"
     code: !fetchButton.stopped
     // Stopped: `textSecondary`, full under a hand. Word and mark go down because this stage can wait — what stopped is
     // the timer, and everything the reader does goes on as usual; down to `textSecondary` and no further, the button

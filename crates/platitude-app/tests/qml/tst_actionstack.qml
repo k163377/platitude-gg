@@ -18,7 +18,7 @@ Item {
         stacked: true
         laidByBand: true
         kind: "search"
-        text: "Search"
+        words: "Search"
         widestText: "Search"
         frameColor: Theme.borderStrong
         width: naturalWidth
@@ -40,7 +40,7 @@ Item {
         id: forced
         y: 100
         kind: "push"
-        text: "push -f"
+        words: "push -f"
         widestText: "push -f"
         code: true
         widestCode: true

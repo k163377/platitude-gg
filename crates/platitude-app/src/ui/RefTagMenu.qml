@@ -130,7 +130,7 @@ AppMenu {
 
     titleKind: "tag"
     titleTint: Theme.refTag
-    title: qsTr("TAG")
+    words: qsTr("TAG")
     word: "tag"
 
     // Offered on the same answer as `Create branch here…`, the same words at both entrances (§メニュー). Words and a
@@ -138,7 +138,7 @@ AppMenu {
     // (§git 用語のコード表記). Lightweight tags only (`tag::create`).
     AppMenuItem {
         id: refTagHereItem
-        text: qsTr("Create tag here…")
+        words: qsTr("Create tag here…")
         word: "tag-here"
         onTriggered: tagMenu.tagHereRequested(state.refOid)
     }
@@ -234,7 +234,7 @@ AppMenu {
     // Two commands, so words and no chip (§git 用語のコード表記 の 1:1 規則).
     AppMenuItem {
         id: refBothTagDeleteItem
-        text: qsTr("Delete both")
+        words: qsTr("Delete both")
         word: "delete-tag-both"
         whyNames: tagMenu.farNames
         reasonMarks: tagMenu.farMarks(refBothTagDeleteItem)

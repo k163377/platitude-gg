@@ -47,7 +47,7 @@ Item {
         y: 80
         widthFloor: 200
         AppMenuItem {
-            text: "Act"
+            words: "Act"
         }
     }
     /// A list moving under the hand, as the sidebar's does.

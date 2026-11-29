@@ -465,7 +465,7 @@ mod tests {
                 "INFO bench: picture run=r1 artifact=app saved=true",
                 pictured,
                 "INFO bench: pictured run=r1 artifact=app name=window holds=true gained=none lost=none page=settled",
-                "INFO bench: census run=r1 page=settled state=open",
+                "INFO bench: census run=r1 page=settled state=open keys=none",
                 "INFO bench: census=Main,RepoPage",
             ]
             .iter()

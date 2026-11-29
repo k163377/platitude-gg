@@ -520,7 +520,7 @@ Rectangle {
                 /// の色の表).
                 readonly property color discardTone: diffRow.discardUnrecorded ? Theme.danger : Theme.textPrimary
                 visible: !diffRow.staged
-                text: qsTr("Discard hunk")
+                words: qsTr("Discard hunk")
                 font.pixelSize: Theme.fontSm
                 // Asleep until the pointer is on this heading (デザイン規約 §diff の中のステージ), the press mark with it —
                 // the one grey hold mark (§回数押しの色): headings repeat once per hunk and must not read louder than
@@ -549,7 +549,7 @@ Rectangle {
                 // own depth this word stands 4px high on macOS, 2px on Windows. Headless: `hunk-tools`' `level=` (the
                 // `fonts` tier, shot on macOS every push).
                 height: discardHunkButton.visible ? discardHunkButton.height : stageHunkButton.implicitHeight
-                text: diffRow.staged ? qsTr("Unstage hunk") : qsTr("Stage hunk")
+                words: diffRow.staged ? qsTr("Unstage hunk") : qsTr("Stage hunk")
                 font.pixelSize: Theme.fontSm
                 tone: !diffRow.underPointer ? Theme.textSecondary
                       : diffRow.staged ? Theme.minusFg : Theme.plusFg

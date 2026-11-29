@@ -133,9 +133,6 @@ Item {
                                                    paths)
         }
     }
-    function discardWords(plan) {
-        return !plan || plan.count === 0 ? "" : qsTr("Discard")
-    }
     function discardNote(plan) {
         if (!plan || plan.count === 0)
             return ""
@@ -202,9 +199,9 @@ Item {
             refName: fileRowMenu.worktree.sideOurs
             refTint: fileRowMenu.worktree.sideOursCurrent ? Theme.textLink : Theme.textPrimary
             refMark: "branch"
-            text: fileRowMenu.worktree.sideOurs !== ""
-                  ? qsTr("Keep %1's version").arg(fileRowMenu.worktree.sideOurs)
-                  : qsTr("Keep this branch's version")
+            words: fileRowMenu.worktree.sideOurs !== ""
+                   ? qsTr("Keep %1's version").arg(fileRowMenu.worktree.sideOurs)
+                   : qsTr("Keep this branch's version")
             word: "keep-ours"
             onTriggered: fileRowMenu.takeSideNow("ours")
         }
@@ -214,9 +211,9 @@ Item {
             refName: fileRowMenu.worktree.sideTheirs
             refTint: fileRowMenu.worktree.sideTheirsCurrent ? Theme.textLink : Theme.textPrimary
             refMark: "branch"
-            text: fileRowMenu.worktree.sideTheirs !== ""
-                  ? qsTr("Take %1's version").arg(fileRowMenu.worktree.sideTheirs)
-                  : qsTr("Take the incoming version")
+            words: fileRowMenu.worktree.sideTheirs !== ""
+                   ? qsTr("Take %1's version").arg(fileRowMenu.worktree.sideTheirs)
+                   : qsTr("Take the incoming version")
             word: "take-theirs"
             onTriggered: fileRowMenu.takeSideNow("theirs")
         }
@@ -231,9 +228,9 @@ Item {
         // action and move this into it too. No `Mark resolved` row: a tool's resolution is staged by git itself, and
         // an editor's by the row's `+` — the bucket's `Mark all resolved` is a separate matter.
         AppMenuItem {
-            text: fileRowMenu.worktree.mergeTool !== ""
-                  ? qsTr("Edit in %1").arg(fileRowMenu.worktree.mergeTool)
-                  : qsTr("Edit in <merge editor>…")
+            words: fileRowMenu.worktree.mergeTool !== ""
+                   ? qsTr("Edit in %1").arg(fileRowMenu.worktree.mergeTool)
+                   : qsTr("Edit in <merge editor>…")
             word: "merge-tool"
             onTriggered: fileRowMenu.openInMergeTool()
         }
@@ -265,7 +262,7 @@ Item {
         // a file the copy cannot take; デザイン規約 §回数押し の色の表).
         AppMenuItem {
             id: fileDiscardItem
-            text: fileRowMenu.discardWords(fileRowMenu.plan)
+            words: !fileRowMenu.plan || fileRowMenu.plan.count === 0 ? "" : qsTr("Discard")
             note: fileRowMenu.discardNote(fileRowMenu.plan)
             word: "discard"
             holdPresses: Metrics.holdPressesWarned
@@ -279,7 +276,7 @@ Item {
         }
         AppMenuSeparator {}
         AppMenuItem {
-            text: fileRowMenu.count > 1 ? qsTr("Copy paths") : qsTr("Copy path")
+            words: fileRowMenu.count > 1 ? qsTr("Copy paths") : qsTr("Copy path")
             // Reads the screen only, so a running command does not hold it.
             startsCommand: false
             onTriggered: {

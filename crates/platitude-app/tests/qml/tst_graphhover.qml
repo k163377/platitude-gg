@@ -288,7 +288,7 @@ Item {
     AppMenu {
         id: rowMenu
         AppMenuItem {
-            text: "Act"
+            words: "Act"
             onTriggered: root.acted++
         }
         onClosed: root.menuArea = ""

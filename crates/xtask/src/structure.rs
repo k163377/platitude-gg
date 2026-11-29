@@ -18,7 +18,7 @@
 //!   the baseline follows it down; it may not grow.
 //! * **neither** — the backstop applies as written.
 //!
-//! Ten other questions of how the tree is divided are counted here too:
+//! Eleven other questions of how the tree is divided are counted here too:
 //! the product's QML may not name a harness type ([`modules`]), a
 //! singleton past the tokens stands in a module of its own that only its
 //! readers import ([`singletons`]), the app's
@@ -28,7 +28,9 @@
 //! hands its right-click and its menu key to the product's menu
 //! ([`textboxes`]), every mark drawn by hand stands on `InkCanvas`
 //! ([`canvases`]), the repository's words are drawn by `PlainTextLabel`
-//! and never by a label guessing its format ([`labels`]), the core
+//! and never by a label guessing its format ([`labels`]), a control's
+//! `text` / `title`, which Qt reads as an access key's markup, holds the
+//! key the app gives and no words ([`keys`]), the core
 //! matches git's words only against the messages of its table
 //! ([`relied_messages`]), the tooling stands its throwaway trees only
 //! where a sweep reaches them ([`throwaway`]), and a right-click menu's
@@ -39,6 +41,7 @@
 
 mod canvases;
 mod env;
+pub(crate) mod keys;
 pub(crate) mod labels;
 mod menu_words;
 mod modules;
@@ -94,6 +97,9 @@ const MENUS_KEPT: &str = "line(s) a text box leaves to the style's menu or to no
     (.claude/rules-refs/app-ui.md「`FieldMenu` = 文字の欄の右クリック」)";
 const FORMATS_GUESSED: &str = "line(s) drawing input with a label that guesses its format, or \
     naming a format outside the parts that draw markup";
+const KEYS_LOOSE: &str = "line(s) writing a control's `text` / `title`, which Qt reads as an access \
+    key's markup, past the one line of its base, reading it for words, or making a key of anything but \
+    a capital letter or a digit written as it is";
 const TREES_UNSWEPT: &str = "spelling(s) standing a tree under the throwaway folder where no \
     sweep reads it, or excusing one that is gone (`structure::throwaway`)";
 const WORDS_OUT_OF_STEP: &str = "menu word(s) out of step — the QML's with core's, a row's with \
@@ -159,6 +165,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let (styled_boxes, text_boxes) = textboxes::check(&root)?;
     let (bare_canvases, canvas_files) = canvases::check(&root)?;
     let (guessed_formats, label_files) = labels::check(&root)?;
+    let (loose_keys, key_files) = keys::check(&root)?;
     let (stray_messages, word_readers) = relied_messages::check(&root)?;
     let (unswept, tooling_files) = throwaway::check(&root)?;
     let (stray_words, menu_files) = menu_words::check(&root)?;
@@ -176,6 +183,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             guessed_formats.len(),
             format!("{FORMATS_GUESSED} ({})", labels::RULE),
         ),
+        (loose_keys.len(), format!("{KEYS_LOOSE} ({})", keys::RULE)),
         (unswept.len(), TREES_UNSWEPT.to_string()),
         (stray_words.len(), WORDS_OUT_OF_STEP.to_string()),
     ];
@@ -186,6 +194,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     failures.extend(styled_boxes);
     failures.extend(bare_canvases);
     failures.extend(guessed_formats);
+    failures.extend(loose_keys);
     failures.extend(stray_messages);
     failures.extend(unswept);
     failures.extend(stray_words);
@@ -206,6 +215,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
              {text_boxes} text boxes handing their menu and their key to the product's, \
              {canvas_files} product files drawing their marks on InkCanvas alone, \
              {label_files} product files drawing input with PlainTextLabel alone, \
+             {key_files} QML files leaving Qt's access keys to the keys the app gives, \
              {word_readers} core functions reading git's words through the table, \
              {tooling_files} tooling files standing their throwaway trees where a sweep reads, \
              {menu_files} product files asking the menus in core's words \

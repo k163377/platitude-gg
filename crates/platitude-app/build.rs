@@ -2,8 +2,8 @@
 //! the shell shows for it (without it, `platitude-gg.exe`), and the binary
 //! the commit it is built from (`models::build_id`); builds the C++ of the
 //! preview's image provider (`preview_images`, its decoder `preview_decode`),
-//! of the slot wires' metatypes (`encode::metatype`) and of Qt's mnemonic
-//! switch (`mnemonics`).
+//! of the slot wires' metatypes (`encode::metatype`) and, in the build that
+//! carries the harness, of its keys (`harness::keys`).
 //!
 //! `assets/platitude.res` is checked in compiled: the resource compiler
 //! comes only with the Windows SDK. `assets/platitude.rc` says how to
@@ -34,24 +34,27 @@ fn main() {
 /// bridge's `include!` spells it from the include root, which resolves to
 /// no file of the tree.
 const METATYPE_H: &str = "src/encode/metatype.h";
-/// The header of Qt's mnemonic switch, named for the same graph.
-const MNEMONICS_H: &str = "src/mnemonics/mnemonics.h";
+/// The header of the harness's keys, named for the same graph.
+const KEYS_H: &str = "src/harness/keys.h";
 
 /// The preview's image provider (`src/preview_images.rs`) and the device it
 /// streams a picture through (`src/preview_decode.rs`): the C++ classes
 /// their bridges generate, against Qt Quick. The slot wires' metatypes
-/// (`src/encode/metatype.rs`, its header [`METATYPE_H`]). Qt's mnemonic
-/// switch (`src/mnemonics/mod.rs`, its header [`MNEMONICS_H`]).
+/// (`src/encode/metatype.rs`, its header [`METATYPE_H`]). The harness's keys
+/// (`src/harness/keys.rs`, its header [`KEYS_H`]), with the `automation`
+/// feature alone: the module is the harness's, out of the shipped build.
 fn build_bridges() {
     println!("cargo:rerun-if-changed={METATYPE_H}");
-    println!("cargo:rerun-if-changed={MNEMONICS_H}");
-    cxx_qt_build::CxxQtBuilder::new()
+    println!("cargo:rerun-if-changed={KEYS_H}");
+    let mut bridges = cxx_qt_build::CxxQtBuilder::new()
         .qt_module("Quick")
         .file("src/preview_images.rs")
         .file("src/preview_decode.rs")
-        .file("src/encode/metatype.rs")
-        .file("src/mnemonics/mod.rs")
-        .build();
+        .file("src/encode/metatype.rs");
+    if std::env::var_os("CARGO_FEATURE_AUTOMATION").is_some() {
+        bridges = bridges.file("src/harness/keys.rs");
+    }
+    bridges.build();
 }
 
 /// The commit `HEAD` names and the one the version's tag names, each empty

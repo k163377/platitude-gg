@@ -29,7 +29,7 @@ screenshot saved=true ink=0 path=x/app.png
 INFO bench: picture run=r1 artifact=app saved=true
 INFO bench: pictured run=r1 artifact=app name=card_latch holds=true
 INFO bench: pictured run=r1 artifact=app name=window holds=true gained=none lost=none page=settled
-INFO bench: census run=r1 page=settled state=open
+INFO bench: census run=r1 page=settled state=open keys=none
 INFO bench: census=Main,RepoPage,AppCardFace
 overlay saved=true popups=1 yield=false
 INFO bench: picture run=r1 artifact=overlay saved=true
@@ -234,7 +234,7 @@ fn an_event_dropped_repeated_or_out_of_order_is_a_breach_that_stands() {
         read(&lines(&early_picture), "r1").sequence,
         ["app.png was saved before the completion"]
     );
-    let early_walk = moved_first("INFO bench: census run=r1 page=settled state=open");
+    let early_walk = moved_first("INFO bench: census run=r1 page=settled state=open keys=none");
     let said = read(&lines(&early_walk), "r1");
     assert_eq!(
         said.sequence,
@@ -248,6 +248,29 @@ fn an_event_dropped_repeated_or_out_of_order_is_a_breach_that_stands() {
     assert_eq!(
         read(&lines(&unnamed), "r1").sequence,
         ["the census walked and named no parts: `census=` did not follow `census run=`"]
+    );
+}
+
+/// Every picture's census says the controls hold no key their part was
+/// not given (`keys=none`): a loose one is a breach, and so is a census
+/// that says nothing of them.
+#[test]
+fn a_census_with_a_loose_key_or_no_word_on_keys_is_a_breach() {
+    let census = "INFO bench: census run=r1 page=settled state=open keys=none";
+    let loose = WELL.replace(
+        census,
+        &census.replace("keys=none", "keys=AppMenuItem:Alt+D"),
+    );
+    assert_eq!(
+        read(&lines(&loose), "r1").sequence,
+        [
+            "a control's Qt `text` / `title` holds other than the key its part was given: AppMenuItem:Alt+D"
+        ]
+    );
+    let silent = WELL.replace(census, &census.replace(" keys=none", ""));
+    assert_eq!(
+        read(&lines(&silent), "r1").sequence,
+        ["the census said nothing of the controls' access keys (`keys=`)"]
     );
 }
 

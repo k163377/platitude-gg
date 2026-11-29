@@ -16,13 +16,13 @@ Item {
     AppMenu {
         id: host
         AppMenuItem {
-            text: "plain"
+            words: "plain"
         }
         AppMenu {
             id: card
-            title: "CARD"
+            words: "CARD"
             AppMenuItem {
-                text: "in the card"
+                words: "in the card"
             }
         }
     }
@@ -32,7 +32,7 @@ Item {
         id: dropped
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         AppMenuItem {
-            text: "dropped"
+            words: "dropped"
         }
     }
 
@@ -54,7 +54,7 @@ Item {
         id: menuMaker
         AppMenu {
             AppMenuItem {
-                text: "made"
+                words: "made"
             }
         }
     }

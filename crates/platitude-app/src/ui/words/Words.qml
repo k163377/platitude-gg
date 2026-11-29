@@ -1115,4 +1115,11 @@ QtObject {
                     .replace(/\u00a0/g, "&nbsp;")
                     .replace(/\n/g, "<br>")
     }
+    /// A control's Qt `text` (a menu's `title`): the mark of its access key and nothing else — `&` and the key, or
+    /// empty. Qt reads that string as markup (a lone `&` marks the next character as a key: `QKeySequence::mnemonic`,
+    /// `QQuickMenu::keyPressEvent`), so no words ever go there; the control says its `words` itself. Written only by a
+    /// part rooted in Qt's control (`structure::keys`).
+    function keyMark(key) {
+        return key === "" ? "" : "&" + key
+    }
 }

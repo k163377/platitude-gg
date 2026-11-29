@@ -11,7 +11,7 @@ Item {
 
     AppCheckBox {
         id: box
-        text: "Amend the last commit"
+        words: "Amend the last commit"
         font.pixelSize: Theme.fontSm
     }
 

@@ -152,7 +152,7 @@ AppDialog {
             AppCheckBox {
                 id: markBox
                 readonly property bool offered: remoteDialog.editing !== "" || remoteDialog.taken.length > 0
-                text: qsTr("Mark as origin (default remote)")
+                words: qsTr("Mark as origin (default remote)")
                 enabled: remoteDialog.markLocal || !remoteDialog.marked
             }
             Label {

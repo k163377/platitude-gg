@@ -172,7 +172,7 @@ Item {
             const item = menu.menu.itemAt(i)
             if (!item || item.codeColSeat === undefined || !item.present)
                 continue
-            shown.push(item.subMenu ? item.subMenu.title : item.code !== "" ? item.code : item.text)
+            shown.push(item.subMenu ? item.subMenu.words : item.code !== "" ? item.code : item.words)
         }
         return shown
     }
@@ -286,7 +286,7 @@ Item {
         function test_a_held_branch_names_the_worktree_instead_of_a_command() {
             root.aimAt({ heldLeaf: "topic" })
             compare(menu.switchItem.code, "", "there is no git command for opening a worktree")
-            compare(menu.switchItem.text, "Open")
+            compare(menu.switchItem.words, "Open")
             compare(menu.switchItem.codeName, "topic")
             compare(menu.switchItem.nameMark, "tree")
             verify(menu.switchItem.codesName)
@@ -317,7 +317,7 @@ Item {
             root.aimAt({})
             verify(root.row("pull").offered)
             compare(root.row("pull").blockedReason, "")
-            compare(root.row("pull").text, "into main", "the row names the branch that moves")
+            compare(root.row("pull").words, "into main", "the row names the branch that moves")
             compare(root.row("pull").refTint, Theme.textLink, "in the current branch's colour")
             root.row("pull").triggered()
             compare(root.asked, "pull", "the worktree's own: git resolves the branch and its far side")
@@ -336,7 +336,8 @@ Item {
             compare(root.row("pull").blockedReason, "")
 
             root.aimAt({ pullRuns: "aside" })
-            compare(root.row("pull").text, "into feature/topic-a", "aside, the chip's own branch is the one that moves")
+            compare(root.row("pull").words, "into feature/topic-a",
+                    "aside, the chip's own branch is the one that moves")
             compare(root.row("pull").refTint, Theme.textPrimary, "in a local branch's colour")
             root.row("pull").triggered()
             compare(root.asked, "pull feature/topic-a", "a branch the worktree is not on is named to the press")
@@ -370,8 +371,8 @@ Item {
             for (const item of [menu.branchHereItem, root.row("cherry-pick"), root.row("revert"), root.row("squash"),
                                 root.row("drop"), root.row("rebase --interactive"), root.row("merge"),
                                 root.row("rebase"), menu.tagHereItem, menu.hardResetRow]) {
-                verify(item.offered, item.code + " " + item.text + " keeps its seat")
-                compare(item.blockedWhy, "Finish rebasing first", item.code + " " + item.text)
+                verify(item.offered, item.code + " " + item.words + " keeps its seat")
+                compare(item.blockedWhy, "Finish rebasing first", item.code + " " + item.words)
                 compare(item.tag, "", "a greyed row warns of nothing")
             }
             compare(menu.switchItem.blockedWhy, "")
@@ -441,8 +442,8 @@ Item {
         /// The press carries the chip's name, not the id: a merge of `main` says so in the commit it writes.
         function test_the_rows_that_join_two_lines_name_both_ends() {
             root.aimAt({})
-            compare(root.row("merge").text, "into main")
-            compare(root.row("rebase").text, "main onto it")
+            compare(root.row("merge").words, "into main")
+            compare(root.row("rebase").words, "main onto it")
             root.row("merge").triggered()
             compare(root.asked, "merge feature/topic-a")
 
@@ -782,7 +783,7 @@ Item {
             verify(card.offeredRows > 0, "the card stands on a row that names no worktree")
             verify(!card.removeWorktreeItem.offered, "with nothing to take away")
             verify(card.worktreeHereItem.offered)
-            compare(card.worktreeHereItem.text, "Create worktree here…")
+            compare(card.worktreeHereItem.words, "Create worktree here…")
             card.worktreeHereItem.triggered()
             compare(root.asked, "worktree-here " + menu.oid)
 

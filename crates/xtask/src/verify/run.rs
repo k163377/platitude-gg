@@ -467,7 +467,7 @@ mod tests {
             Some("wip"),
             "PASS",
             &[
-                "INFO bench: census run=r1 page=settled state=open".to_string(),
+                "INFO bench: census run=r1 page=settled state=open keys=none".to_string(),
                 "INFO bench: census=WipPane".to_string(),
             ],
         );

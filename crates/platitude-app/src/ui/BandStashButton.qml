@@ -32,7 +32,7 @@ ActionButton {
         ? "closed" : stashButton.curPage.pageWorktree.stashStanding
 
     kind: "stash"
-    text: "stash"
+    words: "stash"
     code: true
     // The resting frame, like the two beside it (`BandFetchButton`); a stash destroys nothing, so it never turns.
     frameColor: Theme.borderStrong

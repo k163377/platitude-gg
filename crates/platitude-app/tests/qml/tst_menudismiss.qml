@@ -14,19 +14,19 @@ Item {
     AppMenu {
         id: host
         AppMenuItem {
-            text: "plain"
+            words: "plain"
         }
         AppMenu {
             id: card
-            title: "CARD"
+            words: "CARD"
             AppMenuItem {
-                text: "in the card"
+                words: "in the card"
             }
             AppMenu {
                 id: deeper
-                title: "DEEPER"
+                words: "DEEPER"
                 AppMenuItem {
-                    text: "two levels down"
+                    words: "two levels down"
                 }
             }
         }

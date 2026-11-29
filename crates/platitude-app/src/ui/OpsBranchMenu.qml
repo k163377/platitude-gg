@@ -112,14 +112,14 @@ AppMenu {
                 // `promises`: the card is empty until it opens, and the row that opens it is on offer only where
                 // something under it is (`AppMenu.delegate`).
                 into.addMenu(folderCard.createObject(into, {
-                    "title": row.name, "path": row.full, "promises": row.offers, "above": into
+                    "words": row.name, "path": row.full, "promises": row.offers, "above": into
                 }))
             } else {
                 // Under the card's `contentItem`: made under the card itself, the item has no scene until the card
                 // adds it, and Qt warns on every build (`Created graphical object was not placed in the graphics
                 // scene`). A folder's card is made under its parent card and goes in with `addMenu`.
                 into.addItem(branchRow.createObject(into.contentItem, {
-                    "text": row.name,
+                    "words": row.name,
                     "full": row.full,
                     // The current branch has no row — it is what the menu was opened from (規約 §メニュー); a folder
                     // left holding nothing else goes too (`AppMenu.delegate`).
@@ -178,7 +178,7 @@ AppMenu {
         id: branchRow
         AppMenuItem {
             id: leaf
-            /// The branch's whole name — what the row is pressed for, where `text` is the segment it says.
+            /// The branch's whole name — what the row is pressed for, where `words` is the segment it says.
             property string full: ""
             // The mark is about the row, not a heading: the WORKTREES section's own, where the left menu stands it
             // (`NavRowBody.seatMark`). The press still lands — on that worktree (`switchToRef`).

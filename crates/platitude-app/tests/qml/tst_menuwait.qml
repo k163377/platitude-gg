@@ -27,11 +27,11 @@ Item {
         id: menu
         AppMenuItem {
             id: starts
-            text: "Discard"
+            words: "Discard"
         }
         AppMenuItem {
             id: reads
-            text: "Copy path"
+            words: "Copy path"
             startsCommand: false
         }
     }
@@ -40,16 +40,16 @@ Item {
         id: shaped
         AppMenuItem {
             id: stays
-            text: root.staysText
+            words: root.staysText
         }
         AppMenuItem {
             id: goes
-            text: "Goes"
+            words: "Goes"
             offered: root.goesOffered
         }
         AppMenuItem {
             id: comes
-            text: "Comes"
+            words: "Comes"
             offered: root.comesOffered
         }
     }
@@ -58,19 +58,19 @@ Item {
         id: carrying
         AppMenuItem {
             id: carried
-            text: "Pull"
+            words: "Pull"
         }
         AppMenu {
             id: card
-            title: "BRANCH"
+            words: "BRANCH"
             runningWhy: carrying.runningWhy
             AppMenuItem {
                 id: inside
-                text: "Set upstream…"
+                words: "Set upstream…"
                 blockedReason: root.insideWhy
             }
             AppMenuItem {
-                text: "Copy name"
+                words: "Copy name"
                 startsCommand: false
                 offered: root.readsInside
             }

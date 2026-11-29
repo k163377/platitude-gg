@@ -155,7 +155,7 @@ AppDialog {
                     besideWord: true
                     frameColor: Theme.borderDefault
                     // The `…` says a box opens (§回数押し の語彙).
-                    text: qsTr("Choose…")
+                    words: qsTr("Choose…")
                     onActivated: cloneDialog.chooseFolder(cloneDialog.parentUrl)
                 }
             }

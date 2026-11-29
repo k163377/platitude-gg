@@ -55,7 +55,7 @@ Item {
             word: "merge"
         }
         AppMenuItem {
-            text: "Create branch here…"
+            words: "Create branch here…"
             word: "branch-here"
         }
         AppMenuItem {
@@ -67,20 +67,20 @@ Item {
         }
         AppMenu {
             word: "tag"
-            title: "TAG"
+            words: "TAG"
             AppMenuItem {
                 code: "tag --delete"
                 word: "delete-tag"
             }
             AppMenuItem {
-                text: "Create tag here…"
+                words: "Create tag here…"
                 word: "tag-here"
             }
         }
         AppMenu {
             id: resetCard
             word: "reset"
-            title: "reset"
+            words: "reset"
             AppMenuItem {
                 code: "--soft"
                 word: "reset-soft"
@@ -93,7 +93,7 @@ Item {
         }
         AppMenuSeparator {}
         AppMenuItem {
-            text: "Copy path"
+            words: "Copy path"
             startsCommand: false
         }
     }
@@ -104,26 +104,26 @@ Item {
     AppMenu {
         id: keyMenu
         AppMenuItem {
-            text: "one"
+            words: "one"
             offered: root.picked !== "one"
             onTriggered: root.picked = "one"
         }
         AppMenuItem {
-            text: "two"
+            words: "two"
             offered: root.picked !== "two"
             onTriggered: root.picked = "two"
         }
         AppMenu {
             id: keyCard
-            title: "CARD"
+            words: "CARD"
             AppMenuItem {
-                text: "first"
+                words: "first"
                 offered: false
-                onTriggered: root.ran.push(text)
+                onTriggered: root.ran.push(words)
             }
             AppMenuItem {
-                text: "second"
-                onTriggered: root.ran.push(text)
+                words: "second"
+                onTriggered: root.ran.push(words)
             }
         }
     }
@@ -134,7 +134,7 @@ Item {
         id: titledMenu
         AppMenu {
             id: commandsCard
-            title: "COMMANDS"
+            words: "COMMANDS"
             AppMenuItem {
                 code: "merge"
                 doable: false
@@ -142,10 +142,10 @@ Item {
         }
         AppMenu {
             id: placesCard
-            title: "PLACES"
+            words: "PLACES"
             greysWithRows: false
             AppMenuItem {
-                text: "here"
+                words: "here"
                 doable: false
             }
         }
@@ -159,10 +159,10 @@ Item {
             word: "merge"
         }
         AppMenu {
-            title: "OUTSIDE"
+            words: "OUTSIDE"
             AppMenuItem {
                 id: outsideRow
-                text: "Copy link"
+                words: "Copy link"
                 startsCommand: false
                 offered: root.outsideApplies
             }
@@ -209,7 +209,7 @@ Item {
         function noteStop(level) {
             const row = level.currentIndex >= 0 ? level.itemAt(level.currentIndex) : null
             if (row !== null && row.present === false)
-                root.hiddenStops.push(row.subMenu ? row.subMenu.title : row.word !== "" ? row.word : row.text)
+                root.hiddenStops.push(row.subMenu ? row.subMenu.words : row.word !== "" ? row.word : row.words)
         }
         /// A fresh stand on `rows`, as an opener makes it.
         function standOn(rows) {
@@ -226,7 +226,7 @@ Item {
                     if (item.dividing)
                         out.push("|")
                 } else if (item.present) {
-                    out.push(item.subMenu ? item.subMenu.word : item.word !== "" ? item.word : item.text)
+                    out.push(item.subMenu ? item.subMenu.word : item.word !== "" ? item.word : item.words)
                 }
             }
             return out.join(" ")

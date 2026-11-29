@@ -157,11 +157,11 @@ Item {
     AppMenu {
         id: menu
         AppMenuItem {
-            text: "plain"
+            words: "plain"
         }
         AppMenuItem {
             id: heldRow
-            text: "held"
+            words: "held"
             blockedReason: "Not while the other one runs"
         }
     }

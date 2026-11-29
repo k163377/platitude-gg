@@ -165,7 +165,7 @@ Item {
         function rowOn(seat, words) {
             for (let i = 0; i < seat.item.count; i++) {
                 const row = seat.item.itemAt(i)
-                if (row && row.text === words)
+                if (row && row.words === words)
                     return row
             }
             return null
@@ -173,7 +173,7 @@ Item {
         function press(seat, words) {
             for (let i = 0; i < seat.item.count; i++) {
                 const row = seat.item.itemAt(i)
-                if (row && row.text === words) {
+                if (row && row.words === words) {
                     row.triggered()
                     return
                 }

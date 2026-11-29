@@ -74,7 +74,7 @@ Item {
         function rowCalled(menu, text) {
             for (let i = 0; i < menu.count; i++) {
                 const item = menu.itemAt(i)
-                if (item && item.text === text)
+                if (item && item.words === text)
                     return item
             }
             return null
@@ -84,7 +84,7 @@ Item {
         function wordsOf(row) {
             const kids = row.contentItem.children
             for (let i = 0; i < kids.length; i++) {
-                if (kids[i].text === row.text)
+                if (kids[i].text === row.words)
                     return kids[i]
             }
             return null

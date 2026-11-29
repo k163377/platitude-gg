@@ -102,7 +102,7 @@ Control {
         id: pushButton
         x: 320
         y: 160
-        text: "push"
+        words: "push"
         code: true
     }
     // The commit button's phrase: its command and its branch are chips on a button.
@@ -111,7 +111,7 @@ Control {
         x: 410
         y: 160
         width: 320
-        text: "files to"
+        words: "files to"
         phraseHead: "commit"
         phraseCount: "2"
         phraseTail: root.name

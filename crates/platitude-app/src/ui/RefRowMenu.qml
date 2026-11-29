@@ -322,7 +322,7 @@ Item {
         // menu one live row, which would otherwise open on nothing but a greyed delete table.
         AppMenuItem {
             id: refBranchHereItem
-            text: Words.createBranchHere
+            words: Words.createBranchHere
             word: "branch-here"
             onTriggered: refRowMenu.branchHereRequested(refRowMenu.refOid)
         }
@@ -334,7 +334,7 @@ Item {
             code: refRowMenu.heldLeaf === "" ? "switch" : ""
             //: The row that leads to the worktree holding this branch; its name follows it — the folder's, or the branch
             //: the repository's own worktree has out.
-            text: refRowMenu.heldLeaf === "" ? "" : qsTr("Open")
+            words: refRowMenu.heldLeaf === "" ? "" : qsTr("Open")
             nameMark: refRowMenu.heldLeaf === "" ? "" : refRowMenu.heldHome ? "home" : "tree"
             codeName: refRowMenu.heldLeaf
             word: "reach"

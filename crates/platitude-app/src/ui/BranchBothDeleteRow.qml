@@ -25,7 +25,7 @@ AppMenuItem {
         restoreMode: Binding.RestoreNone
     }
 
-    text: qsTr("Delete both")
+    words: qsTr("Delete both")
     note: bothDeleteRow.forces ? qsTr("not merged") : ""
     // Its remote half is leased as the table's second row is, and stops applying with it (`remoteMoved`).
     word: "delete-both"

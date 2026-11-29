@@ -81,45 +81,45 @@ AppMenu {
         for (let i = 0; i < fieldMenu.count; i++) {
             const row = fieldMenu.itemAt(i)
             if (row && row.offered && row.codeColSeat !== undefined && (!live || row.doable))
-                words.push(row.text)
+                words.push(row.words)
         }
         return words
     }
 
     AppMenuItem {
-        text: qsTr("Undo")
+        words: qsTr("Undo")
         doable: fieldMenu.typing && fieldMenu.canUndo
         onTriggered: fieldMenu.editor.undo()
     }
     AppMenuItem {
-        text: qsTr("Redo")
+        words: qsTr("Redo")
         doable: fieldMenu.typing && fieldMenu.canRedo
         onTriggered: fieldMenu.editor.redo()
     }
     AppMenuSeparator {}
     AppMenuItem {
-        text: qsTr("Cut")
+        words: qsTr("Cut")
         doable: fieldMenu.typing && fieldMenu.canCut
         onTriggered: fieldMenu.editor.cut()
     }
     AppMenuItem {
-        text: qsTr("Copy")
+        words: qsTr("Copy")
         doable: fieldMenu.canCopy
         onTriggered: fieldMenu.editor.copy()
     }
     AppMenuItem {
-        text: qsTr("Paste")
+        words: qsTr("Paste")
         doable: fieldMenu.typing && fieldMenu.canPaste
         onTriggered: fieldMenu.editor.paste()
     }
     AppMenuItem {
-        text: qsTr("Delete")
+        words: qsTr("Delete")
         doable: fieldMenu.typing && fieldMenu.canCut
         onTriggered: fieldMenu.editor.remove(fieldMenu.editor.selectionStart, fieldMenu.editor.selectionEnd)
     }
     AppMenuSeparator {}
     AppMenuItem {
-        text: qsTr("Select all")
+        words: qsTr("Select all")
         doable: fieldMenu.canSelectAll
         onTriggered: fieldMenu.editor.selectAll()
     }

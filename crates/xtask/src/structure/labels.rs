@@ -18,11 +18,9 @@
 //!   pieces were escaped first (and the base itself): elsewhere the format
 //!   is the base's to pin;
 //! * input bound where no format can be named — `placeholderText`, which
-//!   the style draws, and the `text` of the controls that leave their
-//!   words to the style (`HoverToolButton`, a bare `ToolButton` or
-//!   `CheckBox`; `AppCheckBox` draws its own through a `CutName`). A box
-//!   that shows input draws its own `placeholder` with a
-//!   `PlainTextLabel`.
+//!   the style draws. A box that shows input draws its own `placeholder`
+//!   with a `PlainTextLabel`. (A control's `text` holds no words at all:
+//!   [`super::keys`].)
 //!
 //! And two more, about what a label draws rather than its format — a cut
 //! drawn with the font's `…`, whose form the face, the locale and the
@@ -60,8 +58,6 @@ const NAMING: &[&str] = &[
 ];
 /// Qt's labels, which guess their format.
 const BARE: &[&str] = &["Label", "Text"];
-/// The controls whose words the style draws, so no format can be named.
-const UNPINNABLE: &[&str] = &["HoverToolButton", "ToolButton", "CheckBox"];
 /// The property the style draws as a `Text` of its own.
 const PLACEHOLDER: &str = "placeholderText";
 /// The file that may spell a lone `…`: the face's measures of the font's.
@@ -216,45 +212,35 @@ pub(crate) fn findings(file_name: &str, text: &str) -> Vec<Finding> {
 
 /// What a closed object draws against the rule.
 fn judge(frame: Frame) -> Option<Finding> {
-    let bare = BARE.contains(&frame.name.as_str());
-    let unpinnable = UNPINNABLE.contains(&frame.name.as_str());
-    if !(bare || unpinnable) || (bare && frame.format) {
+    if !BARE.contains(&frame.name.as_str()) || frame.format {
         return None;
     }
     let expr = frame.text?;
     if app_words(&expr) {
         return None;
     }
-    let what = if bare {
-        format!(
+    Some(Finding {
+        line: frame.line,
+        what: format!(
             "a bare `{}` drawing input (`text: {expr}`) — the repository's words are drawn by \
              `PlainTextLabel`, which pins plain text; a bare label draws the app's words alone: \
              literals, `qsTr(literal)`, `Words` ({RULE})",
             frame.name
-        )
-    } else {
-        format!(
-            "binds input to the `text` of a `{}` (`{expr}`), whose words the style draws with a \
-             format it guesses — give it the app's words, or draw the input with a \
-             `PlainTextLabel` of its own ({RULE})",
-            frame.name
-        )
-    };
-    Some(Finding {
-        line: frame.line,
-        what,
+        ),
     })
 }
 
 /// The type an object declaration on this line opens (`Label {`,
 /// `contentItem: Label {`): the identifier before its first brace, when
 /// it starts with a capital.
-fn object_opener(line: &str) -> Option<String> {
+pub(super) fn object_opener(line: &str) -> Option<String> {
     let at = line.find('{')?;
     let head = line[..at].trim_end();
     let start = head
-        .rfind(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
-        .map_or(0, |i| i + 1);
+        .char_indices()
+        .rev()
+        .find(|(_, c)| !(c.is_alphanumeric() || *c == '_' || *c == '.'))
+        .map_or(0, |(at, c)| at + c.len_utf8());
     let name = &head[start..];
     let last = name.rsplit('.').next()?;
     last.chars()
@@ -265,7 +251,7 @@ fn object_opener(line: &str) -> Option<String> {
 
 /// A property binding on this line: its name and the first line of its
 /// value. Not an object opener, a handler body or a declaration.
-fn property(line: &str) -> Option<(String, String)> {
+pub(super) fn property(line: &str) -> Option<(String, String)> {
     let trimmed = line.trim_start();
     let end = trimmed
         .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
@@ -289,7 +275,14 @@ fn gather(lines: &[&str], start: usize) -> String {
     let Some((_, first)) = property(lines[start]) else {
         return String::new();
     };
+    continued(lines, start, first).0
+}
+
+/// `first`, the value a binding or a declaration starts on `lines[start]`
+/// with, and the lines that continue it; and how many lines those are.
+pub(super) fn continued(lines: &[&str], start: usize, first: String) -> (String, usize) {
     let mut expr = first;
+    let mut taken = 0;
     let mut prev = lines[start].to_string();
     for line in &lines[start + 1..] {
         let trimmed = line.trim();
@@ -308,8 +301,9 @@ fn gather(lines: &[&str], start: usize) -> String {
         expr.push(' ');
         expr.push_str(trimmed);
         prev = (*line).to_string();
+        taken += 1;
     }
-    expr
+    (expr, taken)
 }
 
 // ---- the app's words -------------------------------------------------------------------------------------------
@@ -633,13 +627,13 @@ mod tests {
 
     #[test]
     fn input_where_no_format_can_be_named_is_found() {
-        let qml = "Item {\n    SlimField {\n        placeholderText: box.standing\n    }\n    HoverToolButton {\n        \
-                   text: qsTr(\"Clear\")\n    }\n    CheckBox {\n        text: row.word\n    }\n}\n";
+        let qml = "Item {\n    SlimField {\n        placeholderText: box.standing\n    }\n    SlimField {\n        \
+                   placeholderText: qsTr(\"Filter\")\n    }\n}\n";
         let found = findings("Pane.qml", qml);
         let lines: Vec<usize> = found.iter().map(|f| f.line).collect();
         assert_eq!(
             lines,
-            vec![3, 8],
+            vec![3],
             "{:?}",
             found.iter().map(|f| &f.what).collect::<Vec<_>>()
         );
@@ -654,16 +648,9 @@ mod tests {
     #[test]
     fn a_bare_text_and_a_one_line_label_are_read_too() {
         let qml = "Item {\n    Text {\n        text: row.name\n    }\n    Label { id: x; text: row.name }\n    \
-                   Label { text: qsTr(\"Filter\") }\n    ToolButton {\n        text: row.name\n    }\n}\n";
+                   Label { text: qsTr(\"Filter\") }\n}\n";
         let lines: Vec<usize> = findings("Pane.qml", qml).iter().map(|f| f.line).collect();
-        assert_eq!(lines, vec![2, 5, 7]);
-    }
-
-    #[test]
-    fn the_apps_words_pass_where_no_format_can_be_named() {
-        let qml = "Item {\n    SlimField {\n        placeholderText: qsTr(\"Filter\")\n    }\n    HoverToolButton {\n   \
-                   text: Words.loadFurther(Number(band.step))\n    }\n}\n";
-        assert!(findings("Pane.qml", qml).is_empty());
+        assert_eq!(lines, vec![2, 5]);
     }
 
     #[test]

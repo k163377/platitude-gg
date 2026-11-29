@@ -384,7 +384,7 @@ Item {
         /// The plan pane's `Discard`, found as a hand finds it: the button saying so.
         function discardButton() {
             const walk = item => {
-                if (item.text === "Discard" && item.holdPresses !== undefined)
+                if (item.words === "Discard" && item.holdPresses !== undefined)
                     return item
                 for (let i = 0; i < item.children.length; i++) {
                     const found = walk(item.children[i])

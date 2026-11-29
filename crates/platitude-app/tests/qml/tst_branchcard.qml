@@ -271,7 +271,7 @@ Item {
             const row = branchCard.unsetUpstreamItem
             verify(row.offered)
             compare(row.code, "", "words, no chip")
-            compare(row.text, "Unset upstream origin/feature/topic-a")
+            compare(row.words, "Unset upstream origin/feature/topic-a")
             compare(row.refName, "origin/feature/topic-a")
             compare(row.holdPresses, Metrics.holdPressesPlain)
             compare(row.holdTone, Theme.textPrimary)
@@ -366,7 +366,7 @@ Item {
             verify(!pushRow.blocked, "a press reaches in every one of them")
             compare(pushRow.code, data.code)
             compare(pushRow.holdPresses, data.presses)
-            compare(pushRow.text, data.words)
+            compare(pushRow.words, data.words)
             compare(pushRow.holdTone, Theme.warning, "an overwrite reaches past this machine")
         }
 
@@ -393,7 +393,7 @@ Item {
             verify(pushRow.offered)
             verify(pushRow.blocked)
             compare(pushRow.code, "push")
-            compare(pushRow.text, "to…")
+            compare(pushRow.words, "to…")
             compare(pushRow.holdPresses, 0)
             compare(pushRow.blockedReason, "Cannot push — its upstream is not supported")
 
@@ -409,7 +409,7 @@ Item {
             verify(pushRow.offered)
             verify(pushRow.blocked)
             compare(pushRow.code, "push")
-            compare(pushRow.text, "to origin/feature/topic-a")
+            compare(pushRow.words, "to origin/feature/topic-a")
             compare(pushRow.holdPresses, 0)
             compare(pushRow.blockedReason, "Nothing to push — origin/feature/topic-a is up to date")
         }
@@ -596,7 +596,7 @@ Item {
             level.holdShape()
             root.standOn(data.fields, "follow")
             verify(pushRow.withdrawn)
-            compare(pushRow.text, "to…")
+            compare(pushRow.words, "to…")
             compare(pushRow.blockedWhy, pushRow.withdrawnWhy)
         }
 
@@ -608,12 +608,12 @@ Item {
             verify(pushRow.offered)
             verify(pushRow.blocked)
             compare(pushRow.blockedReason, "Wait for the branches to be read again")
-            compare(pushRow.text, "", "no far side to name yet")
+            compare(pushRow.words, "", "no far side to name yet")
             level.holdShape()
             root.standOn({ push: root.pushing("ready") }, "follow")
             verify(!pushRow.withdrawn, "the read is what the row asked to wait for")
             verify(!pushRow.blocked)
-            compare(pushRow.text, "to origin/feature/topic-a")
+            compare(pushRow.words, "to origin/feature/topic-a")
             compare(branchCard.state.push.lease, "fed789", "leased where the read put it")
         }
 
@@ -734,7 +734,7 @@ Item {
             const unset = branchCard.unsetUpstreamItem
             verify(unset.withdrawn, "greyed where it stands")
             compare(unset.sentence, "", "the sentence names nothing now")
-            compare(unset.text, "Unset upstream", "the words stay")
+            compare(unset.words, "Unset upstream", "the words stay")
             branchCard.releaseShape()
         }
 

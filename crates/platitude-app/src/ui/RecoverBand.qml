@@ -279,7 +279,7 @@ Rectangle {
                                         topPadding: 0
                                         bottomPadding: 0
                                         enabled: band.reach[partLine.index] === true && !band.busy
-                                        text: qsTr("Restore")
+                                        words: qsTr("Restore")
                                         font.pixelSize: Theme.fontSm
                                         onClicked: band.restoreAsked(partLine.index)
                                     }
@@ -343,7 +343,7 @@ Rectangle {
                                 // The step is a count: said as a number, the button's words stay the app's whatever the
                                 // band hands it (a tool button leaves its words to the style, which guesses their
                                 // format).
-                                text: Words.loadFurther(Number(band.step))
+                                words: Words.loadFurther(Number(band.step))
                                 font.pixelSize: Theme.fontSm
                                 onClicked: band.furtherAsked()
                             }
@@ -366,7 +366,7 @@ Rectangle {
                     y: Math.round(lines.y + (lines.height - restoreEntry.height) / 2)
                     height: Theme.controlHeight
                     enabled: band.allInReach && !band.busy
-                    text: band.byPart ? qsTr("Restore all") : qsTr("Restore")
+                    words: band.byPart ? qsTr("Restore all") : qsTr("Restore")
                     frameColor: Theme.accent
                     onActivated: band.restoreAsked(-1)
                 }

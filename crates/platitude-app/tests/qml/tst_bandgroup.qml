@@ -74,7 +74,7 @@ Control {
         id: menu
         x: 450
         AppMenuItem {
-            text: "Act"
+            words: "Act"
         }
     }
 

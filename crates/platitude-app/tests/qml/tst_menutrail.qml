@@ -18,11 +18,11 @@ Control {
     AppMenu {
         id: menu
         AppMenuItem {
-            text: "platitude-gg"
+            words: "platitude-gg"
             trail: "a-worktree-folder-with-a-long-name"
         }
         AppMenuItem {
-            text: "short"
+            words: "short"
         }
     }
 

@@ -240,11 +240,7 @@ pub(super) fn read(lines: &[String], run: &str) -> Said {
             "pictures" => pictures(&mut said, line),
             "picture" => picture(&mut said, line),
             _ => {
-                if !completed {
-                    said.sequence.push(
-                        "the window was walked for a picture before the completion".to_string(),
-                    );
-                }
+                census(&mut said, line, completed);
                 census_due = true;
             }
         }
@@ -256,6 +252,30 @@ pub(super) fn read(lines: &[String], run: &str) -> Said {
         );
     }
     said
+}
+
+/// A `census run=` line: the window walked for a picture, which comes after
+/// the completion, and its word on the controls' access keys.
+fn census(said: &mut Said, line: &str, completed: bool) {
+    if !completed {
+        said.sequence
+            .push("the window was walked for a picture before the completion".to_string());
+    }
+    said.sequence.extend(loose_keys(line));
+}
+
+/// The census's word on Qt's access keys (`keys=`, `WindowCensus.keyCheck`):
+/// `none` where every control's `text` / `title` holds no key but the one
+/// its part was given — anything else, or no word, is a breach
+/// (rules-refs/app-ui.md「名前の `&` はキーにならない」).
+fn loose_keys(line: &str) -> Option<String> {
+    match field(line, "keys") {
+        Some("none") => None,
+        Some(loose) => Some(format!(
+            "a control's Qt `text` / `title` holds other than the key its part was given: {loose}"
+        )),
+        None => Some("the census said nothing of the controls' access keys (`keys=`)".to_string()),
+    }
 }
 
 /// A `stage` line: the next in `seq`, and a move of its operation's chain.

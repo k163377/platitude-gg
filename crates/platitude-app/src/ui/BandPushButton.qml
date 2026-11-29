@@ -41,7 +41,7 @@ ActionButton {
     // The command in every state; a first push is not called `Publish` (規約 §リモートへ送る). No counts: the label would
     // change width with them and move the panel's row — they are on the sidebar's `↑N ↓M` and in the tip. Every state
     // is the shared box's width (`TopBar.widestAction`).
-    text: pushButton.shownForce ? "push -f" : "push"
+    words: pushButton.shownForce ? "push -f" : "push"
     code: true
     // Only the overwrite colours its word (デザイン規約 §回数押し「警告の色は枠と印が持つ」).
     tone: pushButton.shownForce ? Theme.warning : Theme.textPrimary

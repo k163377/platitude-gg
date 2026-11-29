@@ -103,7 +103,7 @@ AppMenu {
 
     // The host, in capitals as the other cards' titles name what they act on (`RefBranchMenu`'s BRANCH), behind
     // GitHub's own mark in the light ink GitHub's logo terms allow.
-    title: qsTr("GITHUB")
+    words: qsTr("GITHUB")
     titleKind: "github"
     titleTint: Theme.textPrimary
     applies: githubMenu.leads.length > 0
@@ -133,7 +133,7 @@ AppMenu {
     AppMenuSeparator {}
     AppMenu {
         id: othersMenu
-        title: qsTr("OTHER REMOTES")
+        words: qsTr("OTHER REMOTES")
         titleKind: "remote"
         applies: githubMenu.others.length > 0
         widthFloor: 0

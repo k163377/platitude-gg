@@ -32,7 +32,7 @@ RowLayout {
         visible: actions.cancelText !== ""
         implicitHeight: Theme.controlHeight
         activeFocusOnTab: true
-        text: actions.cancelText
+        words: actions.cancelText
         onActivated: actions.cancelled()
     }
     ActionButton {
@@ -42,7 +42,7 @@ RowLayout {
         besideWord: actions.acceptKind !== ""
         frameColor: Theme.borderDefault
         activeFocusOnTab: true
-        text: actions.acceptText
+        words: actions.acceptText
         enabled: actions.acceptEnabled
         onActivated: actions.accepted()
     }

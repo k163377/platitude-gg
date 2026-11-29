@@ -53,11 +53,11 @@ Item {
             return under(band, item => item.markSize !== undefined)
         }
         function entryPress(word) {
-            return under(band, item => item.frameColor !== undefined && item.text === word)
+            return under(band, item => item.frameColor !== undefined && item.words === word)
         }
         /// The part's own press and words, on its line.
         function partPress() {
-            return under(partsView(), item => item.text === "Restore" && item.font !== undefined)
+            return under(partsView(), item => item.words === "Restore" && item.font !== undefined)
         }
         function partWords() {
             return under(partsView(), item => item.lineHeight !== undefined)
@@ -231,7 +231,7 @@ Item {
             band.reach = band.parts.map(() => false)
             const words = under(band, item => item.lineHeight !== undefined
                                                && item.text === qsTr("Not loaded on the graph yet"))
-            const press = under(band, item => item.font !== undefined && item.text === Words.loadFurther(500))
+            const press = under(band, item => item.font !== undefined && item.words === Words.loadFurther(500))
             tryVerify(() => words.visible && press.visible && press.height > 0 && words.lineHeight > 0)
             tryVerify(() => Math.abs(topOf(press) + press.baselineOffset - topOf(words) - words.baselineOffset) <= 1,
                       undefined, "beside the words, on their baseline")

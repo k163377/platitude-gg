@@ -50,13 +50,13 @@ Item {
             id: tick
             x: 200
             y: 120
-            text: "Load the whole history"
+            words: "Load the whole history"
         }
         ActionButton {
             id: button
             x: 0
             y: 200
-            text: "Save"
+            words: "Save"
         }
         FormField {
             id: box

@@ -845,7 +845,7 @@ Rectangle {
                 // the one about to be chosen.
                 AppMenu {
                     id: repoSub
-                    title: qsTr("REPOSITORY")
+                    words: qsTr("REPOSITORY")
                     widthFloor: 0
                     // **The repositories this window already has open**, less the one it is standing in — no history of
                     // past ones. The row moves the window to that tab where it stands, so a tab in a linked worktree
@@ -858,7 +858,7 @@ Rectangle {
                             required property string title
                             required property string worktree_name
                             required property bool current
-                            text: repoRow.title
+                            words: repoRow.title
                             textNames: true
                             trail: repoRow.worktree_name
                             offered: !repoRow.current
@@ -874,7 +874,7 @@ Rectangle {
                     id: worktreeSub
                     /// The worktrees the card was built from as the stand card last opened (`pressRepoName`).
                     property var rows: []
-                    title: qsTr("WORKTREE")
+                    words: qsTr("WORKTREE")
                     titleKind: "tree"
                     titleTint: Theme.success
                     // Every row keeps the section's seat, so a worktree wearing the padlock and one wearing nothing
@@ -1052,7 +1052,7 @@ Rectangle {
             kind: "search"
             // **Plain, and a capital to start**: the chip the three wear is for a spelling git would take, and a search
             // is none (規約 §git 用語のコード表記).
-            text: qsTr("Search")
+            words: qsTr("Search")
             // A step heavier than the chips beside it, so the four read as one weight: a UI face at this size puts
             // less ink down than the mono one a command is set in.
             wordWeight: Theme.fontWeightStrong

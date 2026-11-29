@@ -77,7 +77,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
         }
         NoticeButton {
-            text: Words.openRepository
+            words: Words.openRepository
             onActivated: emptyState.openRepositoryRequested()
         }
     }

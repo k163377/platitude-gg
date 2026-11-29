@@ -80,7 +80,7 @@ Control {
         id: nameRow
         y: 90
         width: 2200
-        text: root.farName
+        words: root.farName
         textNames: true
         trail: root.otherFar + "-worktree-folder"
         sideName: root.farName + "-on-the-side"
@@ -101,7 +101,7 @@ Control {
         id: plainRow
         y: 150
         width: 400
-        text: "Fetch"
+        words: "Fetch"
     }
     // A sentence whose name has gone: HEAD left every branch while the menu stood.
     AppMenuItem {
@@ -241,11 +241,11 @@ Control {
         /// keeps its chip alone, and a card's title row too (デザイン規約 §メニュー; HEAD left every branch with the
         /// menu up).
         function test_a_sentence_whose_name_has_gone_is_not_drawn() {
-            compare(nameGone.text, "", "no words")
+            compare(nameGone.words, "", "no words")
             compare(root.count(nameGone, item => item.wordCell !== undefined && item.set === "sign"
                                                  && item.kind === "branch"), 0, "no branch mark")
-            compare(titleGone.title, "", "nor a title sentence")
-            compare(oneName.text, "into " + root.farName, "a sentence with its name is drawn whole")
+            compare(titleGone.words, "", "nor a title sentence")
+            compare(oneName.words, "into " + root.farName, "a sentence with its name is drawn whole")
         }
 
         /// The hover's line seats every name it says behind its mark: the worktree's tree, the far column's branch.

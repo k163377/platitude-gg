@@ -191,7 +191,7 @@ Rectangle {
 
                 AppCheckBox {
                     id: readsBox
-                    text: qsTr("Background reads")
+                    words: qsTr("Background reads")
                     // The band is shorter than a form row (`AppCheckBox` opens at the control height).
                     implicitHeight: Theme.iconLg
                     checked: pane.commandsModel.backgroundReads
@@ -204,7 +204,7 @@ Rectangle {
                     onToggled: pane.commandsModel.setBackgroundReads(checked)
                 }
                 HoverToolButton {
-                    text: qsTr("Clear")
+                    words: qsTr("Clear")
                     font.pixelSize: Theme.fontMd
                     onClicked: pane.clearPanel()
                 }

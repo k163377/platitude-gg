@@ -27,7 +27,7 @@ Control {
         widthFloor: 0
         AppMenuItem {
             code: "rebase --interactive"
-            text: "from here up"
+            words: "from here up"
             note: Words.rewritesPushed
         }
     }
@@ -48,7 +48,7 @@ Control {
         id: codeNameMenu
         widthFloor: 0
         AppMenuItem {
-            text: "Open"
+            words: "Open"
             nameMark: "tree"
             codeName: "review"
         }
@@ -58,7 +58,7 @@ Control {
         id: trackMenu
         widthFloor: 0
         AppMenuItem {
-            text: "feature/topic-a"
+            words: "feature/topic-a"
             counts: ({ "ahead": 2, "behind": 13, "level": false })
             remoteBadge: true
         }
@@ -68,7 +68,7 @@ Control {
         id: sideMenu
         widthFloor: 0
         AppMenuItem {
-            text: "platitude-gg-review"
+            words: "platitude-gg-review"
             sideName: "feature/topic-a"
         }
     }
@@ -77,7 +77,7 @@ Control {
         id: trailMenu
         widthFloor: 0
         AppMenuItem {
-            text: "platitude-gg"
+            words: "platitude-gg"
             trail: "platitude-gg-review"
         }
     }

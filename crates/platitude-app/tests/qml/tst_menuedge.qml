@@ -15,17 +15,17 @@ Item {
         id: menu
         AppMenuItem {
             id: held
-            text: "drop"
+            words: "drop"
             holdPresses: Metrics.holdPressesWarned
             holdTone: Theme.warning
         }
         AppMenu {
-            title: "OTHER REMOTES"
+            words: "OTHER REMOTES"
             titleKind: "remote"
             // A hue the card's grounds never wear, to find the mark's ink by.
             titleTint: Theme.danger
             AppMenuItem {
-                text: "one"
+                words: "one"
             }
         }
     }

@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use super::authorship::{authorship, co_authors, mailmapped, mailmapped_identity, mailmapped_self};
 use super::basic::{
-    basic, detached, dirty, embedded, eol, gitlink, marker, mergetools, modes, nested, noremote,
-    octopus, octopus_mates, one_commit, plan, reflock, rewrite_merge, shallow, stashes, undone,
+    ampnames, basic, detached, dirty, embedded, eol, gitlink, marker, mergetools, modes, nested,
+    noremote, octopus, octopus_mates, one_commit, plan, reflock, rewrite_merge, shallow, stashes,
+    undone,
 };
 use super::conflict::{
     cherry_pick_conflict, cherry_pick_quit, clashing, conflict, conflict_kinds, conflict_ours,
@@ -143,6 +144,7 @@ pub(super) fn build(preset: &str, root: &Path, name: &str) -> Result<PathBuf, St
         "modes" => modes(&mut repo)?,
         "marker" => marker(&mut repo)?,
         "reflock" => reflock(&mut repo)?,
+        "ampnames" => ampnames(&mut repo)?,
         "undone" => undone(&mut repo)?,
         "eol" => eol(&mut repo)?,
         "clashing" => clashing(&mut repo)?,

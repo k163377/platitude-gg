@@ -1,7 +1,7 @@
 //! The Write and Edit guards: where a write may land, a proposal to change
 //! the screen parked in a P<n>-確認事項 (`proposal`), and the notes an edit
-//! gets after (seat re-claim, QML registration and fonts, doc shape, prose
-//! width).
+//! gets after (seat re-claim, QML registration and fonts, access keys, doc
+//! shape, prose width).
 //!
 //! Not guarded, on purpose: an Edit that quotes more `old_string` than it
 //! needs. One deny costs an order of magnitude more than a tighter quote
@@ -66,6 +66,7 @@ pub(super) fn post_write(input: &str) -> Result<(), String> {
     let mut notes: Vec<String> = Vec::new();
     notes.extend(seat::reclaim(input, &path));
     notes.extend(qml_notes(&path)?);
+    notes.extend(key_notes(&path));
     notes.extend(doc_notes(&path));
     notes.extend(crate::wrap::note(&path));
     if !notes.is_empty() {
@@ -97,6 +98,23 @@ fn doc_notes(path: &str) -> Vec<String> {
         .into_iter()
         .chain(over)
         .map(|finding| format!("{name} {finding}"))
+        .collect()
+}
+
+/// What an edit to the product's, the harness's or a test's QML does to
+/// Qt's access keys: the reading `cargo xtask structure` makes
+/// (`structure::keys`), said while the edit is still in hand.
+fn key_notes(path: &str) -> Vec<String> {
+    const APP: &str = "crates/platitude-app/";
+    let (Some(at), true) = (path.rfind(APP), path.ends_with(".qml")) else {
+        return Vec::new();
+    };
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    crate::structure::keys::findings(std::path::Path::new(&path[..at]), &path[at..], &content)
+        .into_iter()
+        .map(|finding| format!("line {}: {}", finding.line, finding.what))
         .collect()
 }
 

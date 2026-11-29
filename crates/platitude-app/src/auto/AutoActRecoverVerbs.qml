@@ -88,7 +88,7 @@ Item {
         for (let i = 0; standing && i < held.menu.count; i++) {
             const row = held.menu.itemAt(i)
             if (row && row.present && row.codeColSeat !== undefined)
-                words.push((row.code !== "" ? row.code : row.text).replace("…", ""))
+                words.push((row.code !== "" ? row.code : row.words).replace("…", ""))
         }
         return named + " menu=" + standing
                + " rows=" + (standing ? held.menu.offeredRows : 0)

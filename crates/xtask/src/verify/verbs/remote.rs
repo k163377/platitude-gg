@@ -74,12 +74,12 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Ends("feature/mine"),
                 "offered=true state=ready code=push held=false blocked=false tip=false \
-                 text=to origin/feature/mine",
+                 words=to origin/feature/mine",
             ),
             (
                 Arg::Ends("feature/split"),
                 "offered=true state=diverged code=push --force held=true blocked=false \
-                 tip=false text=to origin/feature/split",
+                 tip=false words=to origin/feature/split",
             ),
             (
                 Arg::Ends("release"),
@@ -88,18 +88,18 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Ends("scratch"),
                 "offered=true state=publish code=push held=false blocked=false tip=false \
-                 text=to…",
+                 words=to…",
             ),
             (
                 Arg::Ends("stacked"),
-                "offered=true state=stays-here code=push held=false blocked=true tip=true text=to… \
+                "offered=true state=stays-here code=push held=false blocked=true tip=true words=to… \
                  says=Cannot push — its upstream is not supported",
             ),
             // `main` beside the worktree's `topic`, marked to this repository
             // (`--preset localbase-dotmark`): out in the same words as `stacked`.
             (
                 Arg::WithPreset("localbase-dotmark"),
-                "offered=true state=stays-here code=push held=false blocked=true tip=true text=to… \
+                "offered=true state=stays-here code=push held=false blocked=true tip=true words=to… \
                  says=Cannot push — its upstream is not supported",
             ),
             // A branch its remote has all of (`--preset github`'s
@@ -107,7 +107,7 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::WithPreset("github"),
                 "offered=true state=clean code=push held=false blocked=true tip=true \
-                 text=to origin/feature/login says=Nothing to push — origin/feature/login is up to date",
+                 words=to origin/feature/login says=Nothing to push — origin/feature/login is up to date",
             ),
             (Arg::Ends("main"), "offered=false state= "),
         ],
@@ -523,16 +523,16 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Is("stacked"),
                 "unset_upstream where=row offered=true code= presses=2 plain=true \
-                 text=Unset upstream main",
+                 words=Unset upstream main",
             ),
             (
                 Arg::Starts("chip:"),
                 "unset_upstream where=chip offered=true code= presses=2 plain=true \
-                 text=Unset upstream origin/",
+                 words=Unset upstream origin/",
             ),
         ],
         plain: "unset_upstream where=row offered=true code= presses=2 plain=true \
-                text=Unset upstream origin/",
+                words=Unset upstream origin/",
     },
     // Pressed through: the listing the write's refresh publishes names no
     // upstream for the branch, listed or gone.

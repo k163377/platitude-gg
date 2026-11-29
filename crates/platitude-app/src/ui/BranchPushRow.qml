@@ -54,7 +54,8 @@ AppMenuItem {
     refMark: "remote"
     //: Follows the `push` chip: "push to…", where the branch goes being asked first.
     // Nowhere to name — a branch with no commits yet, greyed — leaves the chip alone (`AppMenuItem.sentence`).
-    text: pushRow.firstPushWords ? qsTr("to…") : pushRow.sentence === "" ? "" : pushRow.sentence.arg(pushRow.refName)
+    words: pushRow.firstPushWords ? qsTr("to…")
+        : pushRow.sentence === "" ? "" : pushRow.sentence.arg(pushRow.refName)
     // Out wherever core says no press reaches, saying why: no commits yet, the push would stay here, or the far side
     // has it all.
     word: "push"

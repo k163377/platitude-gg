@@ -107,8 +107,11 @@ pub(super) const READ: &[&str] = &[
 
 /// The language's and Qt's own methods that change the product, by name:
 /// a view moved, a focus taken, a popup opened, a timer started, a file
-/// written, an event loop told to go.
+/// written, an event loop told to go, an object made, a card added to a
+/// menu.
 pub(super) const INPUT: &[&str] = &[
+    "createObject",
+    "addMenu",
     "forceActiveFocus",
     "positionViewAtIndex",
     "positionViewAtBeginning",

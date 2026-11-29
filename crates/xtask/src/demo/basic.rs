@@ -253,6 +253,28 @@ pub(super) fn modes(repo: &mut DemoRepo) -> Result<(), String> {
     Ok(())
 }
 
+/// `basic`, HEAD on a branch whose name holds an `&` (`r&d`, made at
+/// `main` with the changes carried) and `main` a commit past it: Qt reads an
+/// `&` in a control's words as the mark of an access key, and every other
+/// row's menu says the branch HEAD is on (`merge into r&d`) — where a
+/// name's `&` would become a key of a row that can run
+/// (`amp-key d:nav:branch:main`).
+pub(super) fn ampnames(repo: &mut DemoRepo) -> Result<(), String> {
+    basic(repo)?;
+    repo.git(&["switch", "--create", "r&d"])?;
+    // Made without leaving `r&d`, so the carried changes stay as they are.
+    let ahead = repo.git(&[
+        "commit-tree",
+        "main^{tree}",
+        "-p",
+        "main",
+        "-m",
+        "docs: settle the guide's wording",
+    ])?;
+    repo.git(&["update-ref", "refs/heads/main", ahead.trim()])?;
+    Ok(())
+}
+
 /// `basic`, with a lock on `refs/heads/held` as another git would hold it
 /// mid-write: a rename onto that name git turns down for a reason no name
 /// box can see (`rename-taken held`). git lists no branch for a `.lock`.

@@ -64,7 +64,7 @@ Item {
         }
         NoticeButton {
             visible: AppBackend.alreadyRunning
-            text: qsTr("Close")
+            words: qsTr("Close")
             onActivated: gate.closeRequested()
         }
         SpinnerIcon {

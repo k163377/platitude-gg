@@ -127,6 +127,10 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         reflock   basic, with a lock on refs/heads/held as another git
                   would hold it mid-write: the rename git turns down for a
                   reason no name box can see (rename-taken held)
+        ampnames  basic, HEAD on a branch r&d made at main: an & in the
+                  name every other row's menu says, which Qt reads as an
+                  access key's mark in a control's words
+                  (amp-key d:nav:branch:main)
         marker    HEAD made empty on purpose (--allow-empty) over a clean
                   tree: the amend that rewrites its message alone
                   (amend <message>)

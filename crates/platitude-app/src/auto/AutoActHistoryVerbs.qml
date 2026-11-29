@@ -356,7 +356,7 @@ Item {
         }
         function line() {
             return "drop_row " + dropCommitItem.code
-                   + " " + dropCommitItem.text
+                   + " " + dropCommitItem.words
                    + " oid=" + commitMenuState.menuOid.substring(0, 8)
                    + " hold=" + (dropCommitItem.holdPresses > 0)
                    + " reached=" + worktree.headReachedElsewhere
@@ -579,7 +579,7 @@ Item {
         }
         /// A row's chip as these lines say it: its code, else its words, spaces dropped.
         function chipOf(row) {
-            return (row.code !== "" ? row.code : row.text).replace(/ /g, "")
+            return (row.code !== "" ? row.code : row.words).replace(/ /g, "")
         }
         function line(stage) {
             const level = menuWaitTimer.level

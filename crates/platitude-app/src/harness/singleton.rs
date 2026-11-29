@@ -228,5 +228,22 @@ impl Harness {
             Err(e) => format!("-1 git: {e}"),
         }
     }
+
+    /// Puts `key` in as the keyboard would, into the window holding the
+    /// focus, delivered before the call returns (`keys`): its press and
+    /// release, `modifiers` held, `text` the character it types. False
+    /// where no window holds the focus.
+    #[qslot]
+    fn click_key(&self, key: i32, modifiers: i32, text: String) -> bool {
+        super::keys::click(key, modifiers, &text)
+    }
+
+    /// The key Qt reads in `text` where a control holds it, `Alt+D` in Qt's
+    /// spelling; empty for none, and always where Qt reads no `&` (macOS).
+    /// The window's census asks it of every control (`WindowCensus`).
+    #[qslot]
+    fn mnemonic_of(&self, text: String) -> String {
+        super::keys::mnemonic(&text)
+    }
 }
 qml_register!(Harness, "Harness", singleton = true);

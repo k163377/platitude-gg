@@ -17,17 +17,17 @@ Item {
     AppMenu {
         id: menu
         AppMenuItem {
-            text: "Create branch here…"
+            words: "Create branch here…"
         }
         AppMenuItem {
             code: "rebase"
-            text: "onto it"
+            words: "onto it"
         }
         AppMenu {
-            title: "BRANCH"
+            words: "BRANCH"
             titleKind: "branch"
             AppMenuItem {
-                text: "one"
+                words: "one"
             }
         }
     }
@@ -61,10 +61,10 @@ Item {
             compare(menu.count, 3)
             for (let i = 0; i < menu.count; i++) {
                 const row = menu.itemAt(i)
-                const label = Painted.labelSaying(row.contentItem, row.text)
-                verify(label !== null, "the words of " + row.text)
+                const label = Painted.labelSaying(row.contentItem, row.words)
+                verify(label !== null, "the words of " + row.words)
                 const off = capitalsOff(row, label, row.height / 2)
-                verify(Math.abs(off) <= 0.5, row.text + ": the capitals' middle is " + off + " off the row's")
+                verify(Math.abs(off) <= 0.5, row.words + ": the capitals' middle is " + off + " off the row's")
             }
         }
 

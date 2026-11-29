@@ -63,7 +63,7 @@ HoverToolButton {
     property color holdHue: actionBtn.holdTone
     readonly property bool framed: actionBtn.frameColor.a > 0
     /// The whole label is a git command in git's own spelling and wears the code chip (デザイン規約 §git 用語のコード表記);
-    /// `text` is then left untranslated.
+    /// `words` are then left untranslated.
     property bool code: false
     /// The word over the mark rather than beside it — the operation panel's shape, two lines deep. The height does not
     /// move: narrowing, a stacked button gives up its word and the mark grows into the room the word was in
@@ -81,7 +81,7 @@ HoverToolButton {
     readonly property real stackDepth:
         actionBtn.stackLine + (shape.item ? shape.item.shownSeat.depthAt(actionBtn.stackStep) : 0)
     property int wordWeight: Font.Normal
-    /// The label is a phrase with a command at each end — a chip, `text` between them, and a second chip in a colour
+    /// The label is a phrase with a command at each end — a chip, `words` between them, and a second chip in a colour
     /// of its own (`ActionButtonLabel.phraseHead`). Empty is the ordinary single-wording button.
     property string phraseHead: ""
     property string phraseCount: ""
@@ -264,6 +264,8 @@ HoverToolButton {
         return true
     }
 
+    // A press-less click — the one Qt's key gives — runs only on a live, plain button (`onClicked`).
+    pressRuns: actionBtn.live && actionBtn.holdPresses <= 0
     // Only confirmed buttons join the tab order (デザイン規約 §回数押し).
     activeFocusOnTab: actionBtn.holdPresses > 0
     Accessible.description: actionBtn.holdPresses > 0 ? Words.pressToActivate(actionBtn.holdPresses) : ""
@@ -510,7 +512,7 @@ HoverToolButton {
                     // centring, give every cell a throwaway frame (the frame colour `folded ? borderStrong`): a
                     // frameless cell shows no edge, and its mark alone gives no centre to count from.
                     visible: !actionBtn.folded
-                    text: actionBtn.text
+                    text: actionBtn.words
                     code: actionBtn.code
                     wordWeight: actionBtn.wordWeight
                     widestText: actionBtn.widestText
@@ -574,7 +576,7 @@ HoverToolButton {
                 ActionButtonLabel {
                     id: lineRuler
                     visible: false
-                    text: actionBtn.text
+                    text: actionBtn.words
                     code: actionBtn.code
                     wordWeight: actionBtn.wordWeight
                     widestText: actionBtn.widestText
@@ -597,7 +599,7 @@ HoverToolButton {
                         id: stackLabel
                         Layout.alignment: Qt.AlignHCenter | Qt.AlignBottom
                         visible: !actionBtn.folded
-                        text: actionBtn.text
+                        text: actionBtn.words
                         code: actionBtn.code
                         // The step's line, not the family's, so the marks under the words stand on one row
                         // (`ActionButtonLabel.lineBox`).

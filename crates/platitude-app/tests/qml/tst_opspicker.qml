@@ -92,7 +92,7 @@ Control {
             parent: door
             y: door.height
             AppMenuItem {
-                text: "row"
+                words: "row"
             }
         }
     }

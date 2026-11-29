@@ -50,8 +50,8 @@ Item {
         const row = card.deleteRemoteTagItem
         return "tag_reach reach=" + card.reach
             + " offered=" + row.offered + " blocked=" + (row.offered && row.blocked)
-            + " push=" + card.pushTagItem.text
-            + " del=" + [row.text, row.codeName].filter(words => words !== "").join(" ")
+            + " push=" + card.pushTagItem.words
+            + " del=" + [row.words, row.codeName].filter(words => words !== "").join(" ")
             + " why=" + row.blockedReason
     }
 
@@ -403,7 +403,7 @@ Item {
             if (!op.input("pressed", () => {
                     const said = op.witness("row", "ref_menu forced="
                                                    + (refBranchCard.forceDeleteBranch === Harness.autoActArg)
-                                                   + " delete=" + refDeleteItem.text + " note=" + refDeleteItem.note)
+                                                   + " delete=" + refDeleteItem.words + " note=" + refDeleteItem.note)
                     return driver.holdToEnd(refDeleteItem) ? said : false
                 }, (said) => said))
                 return
@@ -572,7 +572,7 @@ Item {
                             + " commit=" + commitMenu.opened
                             + " switch=" + switchCommitItem.offered
                             + " delete=" + commitDeleteItem.code
-                            + " " + commitDeleteItem.text })
+                            + " " + commitDeleteItem.words })
     }
     // Waits for the name in TAGS, not the write barrier, which photographs the sidebar from before
     // (rules-refs/app-ui.md「その書き込みが無効化した読み直しより先に来る」). `at=` is against the commit the dispatch
@@ -668,7 +668,7 @@ Item {
                     + " held=" + (refPushTagItem.holdPresses > 0)
                     // The model's reading, as `ready()` polls: this family reaches only the driver's properties.
                     + " lease=" + tagsModel.remoteTagDrift(repoTab.defaultRemote, tagMenuTimer.tag)
-                    + " text=" + refPushTagItem.text,
+                    + " words=" + refPushTagItem.words,
                     acts.reachWords(refTagCard)]
         }
         onTriggered: {
@@ -913,7 +913,7 @@ Item {
             "name": "refused_row_ready",
             "when": () => ({ "ready": driver.wroteAndSettled(), "page": PageSettled.settled(page) }),
             "report": () => driver.verbReport().concat(["ref_menu delete=" + refDeleteItem.code
-                                                        + " " + refDeleteItem.text
+                                                        + " " + refDeleteItem.words
                                                         + " note=" + refDeleteItem.note]) })
     }
     // The row taken away at the press, waited off the list, and the write behind it settled: the page holds the

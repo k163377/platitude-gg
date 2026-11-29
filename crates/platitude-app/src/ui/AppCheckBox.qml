@@ -9,15 +9,24 @@ import platitude.ui
 // the `check` mark in `textOnAccent`; under the pointer the frame goes `borderStrong`. Disabled moves §無効's palette
 // table onto the face (`highlight` → `accentMuted` face, `highlightedText` → `textMuted` mark).
 // Headless: `amend-author` / `remote-url origin:marked` / `commands`.
+//
+// Its words are `words`, drawn as written; Qt's `text` stays empty, and this root is its one writer
+// (rules-refs/app-ui.md の `&` の行). A box takes no access key: Qt hands a control's key to `trigger()`, which clicks
+// it without toggling it (`QQuickAbstractButton::event`) — a key would run nothing the box answers to.
 CheckBox {
     id: appCheck
 
+    /// What the box says, drawn and read out as written — a name's `&` included.
+    property string words: ""
     /// The least a holder that lets the words give way hands the box: its seat, the cut mark, so words cut to nothing
     /// still say they were cut (`CutName.markWidth`), and the style's right padding past it, which the words' box
     /// stands inside as it does past whole words.
     readonly property real leastWidth:
         appCheck.indicator.width + appCheck.spacing + Math.ceil(boxWords.markWidth) + appCheck.rightPadding
 
+    text: ""
+    // Said, so Qt does not name the box after `text`.
+    Accessible.name: appCheck.words
     font.pixelSize: Theme.fontMd
     // Users keep this default; the band's `Background reads` (`CommandsPane`) and the commit block's amend and author
     // boxes (`WipCommitBlock.boxGroup`) drop to `iconLg`.
@@ -57,7 +66,7 @@ CheckBox {
             x: appCheck.indicator.width + appCheck.spacing
             width: Math.max(0, parent.width - x)
             anchors.verticalCenter: parent.verticalCenter
-            text: appCheck.text
+            text: appCheck.words
             cutAt: "end"
             closed: true
             pixelSize: appCheck.font.pixelSize

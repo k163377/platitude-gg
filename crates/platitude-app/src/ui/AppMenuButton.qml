@@ -73,18 +73,18 @@ ToolButton {
             // A full-height cell ends where the band does, so the card would otherwise open on top of the divider.
             y: menuButton.height + Theme.splitterWidth
             AppMenuItem {
-                text: Words.openRepository
+                words: Words.openRepository
                 onTriggered: menuButton.openRepositoryRequested()
             }
             AppMenuItem {
                 id: cloneRow
-                text: qsTr("Clone repository…")
+                words: qsTr("Clone repository…")
                 onTriggered: menuButton.cloneRepositoryRequested()
             }
             AppMenuSeparator {}
             // A local re-read (no network), for where the on-tick refresh cannot reach.
             AppMenuItem {
-                text: qsTr("Reload")
+                words: qsTr("Reload")
                 doable: menuButton.curPage !== null
                 onTriggered: menuButton.curPage.pageTab.refreshAll()
             }
@@ -92,16 +92,16 @@ ToolButton {
             // One row for the one screen: a row per category reads as a duplicate, and the menu starts telling the
             // screen's contents. It opens `Application` (`SettingsDialog.openAt`).
             AppMenuItem {
-                text: qsTr("Settings…")
+                words: qsTr("Settings…")
                 onTriggered: menuButton.settingsRequested()
             }
             AppMenuItem {
-                text: qsTr("About Platitude GG")
+                words: qsTr("About Platitude GG")
                 doable: false
             }
             AppMenuSeparator {}
             AppMenuItem {
-                text: qsTr("Exit")
+                words: qsTr("Exit")
                 onTriggered: menuButton.exitRequested()
             }
         }

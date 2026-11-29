@@ -65,12 +65,12 @@ Item {
     AppMenu {
         id: codeMenu
         AppMenuItem {
-            text: qsTr("Copy")
+            words: qsTr("Copy")
             offered: diffRowMenu.canCopy
             onTriggered: diffRowMenu.copyNow()
         }
         AppMenuItem {
-            text: diffRowMenu.removed > 1 ? qsTr("Copy removed lines") : qsTr("Copy removed line")
+            words: diffRowMenu.removed > 1 ? qsTr("Copy removed lines") : qsTr("Copy removed line")
             offered: diffRowMenu.removed > 0
             onTriggered: diffRowMenu.copyRemovedNow()
         }

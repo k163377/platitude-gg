@@ -1,8 +1,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Templates as T
 import platitude
 import platitude.ui
+import platitude.ui.words
 
 /// Every QML component a verb's run shows, by type name, walked at two moments and never merged: at the verb's
 /// completion (`markCompletion`) and at each picture (`reportAt`). The picture's walk is the census — `census=A,B,C`,
@@ -25,9 +27,35 @@ Item {
     /// The names the current walk met, as keys.
     property var met: ({})
 
+    /// The controls the walk met whose Qt `text` / `title` holds other than the key their part was given, each as
+    /// `<type>:<the key Qt reads there, or words>` — Qt reads that string as an access key's markup
+    /// (rules-refs/app-ui.md「名前の `&` はキーにならない」). Said on the census's line (`keys=`); `structure::keys`
+    /// reads the files, this the window as it stands, whatever wrote it.
+    property var looseKeys: []
+
+    /// A part (one with an `accessKey`) holds `Words.keyMark` of its live key — a card's title row the card's title,
+    /// which Qt writes there itself —; any other control holds no key Qt reads.
+    function keyCheck(object) {
+        const button = object instanceof T.AbstractButton || object instanceof T.Action
+        if (!button && !(object instanceof T.Menu))
+            return
+        const held = button ? object.text : object.title
+        const part = object.accessKey !== undefined && object.liveKey !== undefined
+        const owed = !part ? (Harness.mnemonicOf(held) === "" ? held : "")
+                   : button && object.subMenu ? object.subMenu.title
+                   : Words.keyMark(object.liveKey)
+        if (held === owed)
+            return
+        const name = String(object)
+        const cut = name.search(/_QMLTYPE_|_QML_|\(/)
+        const key = Harness.mnemonicOf(held)
+        census.looseKeys.push((cut > 0 ? name.substring(0, cut) : name) + ":" + (key !== "" ? key : "words"))
+    }
+
     /// The window is noted itself: a Window is no item, so the root item's tree never names `Main`.
     function walk() {
         census.met = ({})
+        census.looseKeys = []
         if (!census.window || !census.window.contentItem)
             return
         note(census.window)
@@ -143,6 +171,7 @@ Item {
         census.visited[key] = shown === true
         if (shown)
             note(object)
+        census.keyCheck(object)
         const owned = object.data
         if (owned !== undefined && owned !== null)
             for (let i = 0; i < owned.length; i++)
@@ -233,7 +262,8 @@ Item {
                        + " page=" + page)
         if (artifact !== "app")
             return
-        Harness.report("census run=" + Awaited.runId + " page=" + page + " " + census.terms())
+        Harness.report("census run=" + Awaited.runId + " page=" + page + " " + census.terms() + " keys="
+                       + (census.looseKeys.length === 0 ? "none" : census.looseKeys.join("/")))
         Harness.report("census=" + Object.keys(census.met).sort().join(","))
     }
 

@@ -15,32 +15,32 @@ Item {
         id: aligned
         alignsHeadings: true
         AppMenu {
-            title: "REPOSITORY"
+            words: "REPOSITORY"
             AppMenuItem {
-                text: "one"
+                words: "one"
             }
         }
         AppMenu {
-            title: "WORKTREE"
+            words: "WORKTREE"
             titleKind: "tree"
             AppMenuItem {
-                text: "two"
+                words: "two"
             }
         }
     }
     AppMenu {
         id: loose
         AppMenu {
-            title: "REPOSITORY"
+            words: "REPOSITORY"
             AppMenuItem {
-                text: "one"
+                words: "one"
             }
         }
         AppMenu {
-            title: "WORKTREE"
+            words: "WORKTREE"
             titleKind: "tree"
             AppMenuItem {
-                text: "two"
+                words: "two"
             }
         }
     }

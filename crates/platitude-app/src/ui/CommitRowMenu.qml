@@ -294,7 +294,7 @@ Item {
             id: carriedOpenRow
             //: The row that leads to the worktree whose uncommitted changes these are; its name follows it — the folder's,
             //: or the branch the repository's own worktree has out.
-            text: qsTr("Open")
+            words: qsTr("Open")
             nameMark: rowMenu.carriedHome ? "home" : "tree"
             codeName: rowMenu.carriedName
             word: "reach"
@@ -308,7 +308,7 @@ Item {
         // file (user decision — ask before changing).
         AppMenuItem {
             id: carriedApplyRow
-            text: qsTr("Apply changes to this worktree")
+            words: qsTr("Apply changes to this worktree")
             // Greyed, not taken away, while a conflict stands on either side (`menu::Row::ApplyChanges`).
             word: "apply-changes"
             whyNames: ({ "worktree": rowMenu.carriedName })
@@ -334,7 +334,7 @@ Item {
         // makes a branch and moves onto it, rightly read as a kind of moving to what is there (`menu::Group::Start`).
         AppMenuItem {
             id: branchHereCommitItem
-            text: Words.createBranchHere
+            words: Words.createBranchHere
             word: "branch-here"
             onTriggered: rowMenu.branchHereRequested(rowMenu.oid)
         }
@@ -348,7 +348,7 @@ Item {
             code: rowMenu.heldLeaf === "" ? "switch" : ""
             //: The row that leads to the worktree holding this branch; its name follows it — the folder's, or the branch
             //: the repository's own worktree has out.
-            text: rowMenu.heldLeaf === "" ? "" : qsTr("Open")
+            words: rowMenu.heldLeaf === "" ? "" : qsTr("Open")
             nameMark: rowMenu.heldLeaf === "" ? "" : rowMenu.heldHome ? "home" : "tree"
             codeName: rowMenu.heldLeaf
             // Greyed only while the tab opens: where the move would ask first, `asks` marks the row before the press
@@ -381,7 +381,7 @@ Item {
             id: squashCommitItem
             code: "squash"
             //: Follows the `squash` chip: "squash into parent".
-            text: qsTr("into parent")
+            words: qsTr("into parent")
             warning: rowMenu.published ? qsTr("already pushed") : ""
             word: "squash"
             whyNames: ({ "head": rowMenu.branch })
@@ -418,7 +418,7 @@ Item {
             id: rebaseInteractiveCommitItem
             code: "rebase --interactive"
             //: Follows the `rebase --interactive` chip: "from here up".
-            text: qsTr("from here up")
+            words: qsTr("from here up")
             warning: rowMenu.published ? Words.rewritesPushed : ""
             word: "rebase-interactive"
             whyNames: ({ "head": rowMenu.branch })
@@ -475,13 +475,13 @@ Item {
             word: "reset"
             AppMenuItem {
                 code: "--soft"
-                text: qsTr("Keep everything, staged")
+                words: qsTr("Keep everything, staged")
                 word: "reset-soft"
                 onTriggered: rowMenu.resetRequested("soft")
             }
             AppMenuItem {
                 code: "--mixed"
-                text: qsTr("Keep everything, unstaged")
+                words: qsTr("Keep everything, unstaged")
                 word: "reset-mixed"
                 onTriggered: rowMenu.resetRequested("mixed")
             }
@@ -493,7 +493,7 @@ Item {
             AppMenuItem {
                 id: hardResetItem
                 code: "--hard"
-                text: qsTr("Discard everything after it")
+                words: qsTr("Discard everything after it")
                 // Two words, as the tags (`already pushed` / `not merged` here, `OpExitCard`'s `conflicts stay`): what
                 // tells it apart is the *uncommitted* part, and `too` means "besides the commits". Not `worktree`:
                 // the left menu's `WORKTREES` lists git worktrees, so the word would name another thing. No count:

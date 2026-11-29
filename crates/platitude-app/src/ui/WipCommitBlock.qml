@@ -214,7 +214,7 @@ Flickable {
                     // floor the note's warning is the one thing on the row that may not go unread.
                     AppCheckBox {
                         id: amendBox
-                        text: qsTr("Amend the last commit")
+                        words: qsTr("Amend the last commit")
                         font.pixelSize: Theme.fontSm
                         implicitHeight: boxGroup.rowHeight
                         Layout.fillWidth: true
@@ -255,7 +255,7 @@ Flickable {
                 AppCheckBox {
                     id: authorBox
                     visible: block.authorOffered
-                    text: qsTr("Make me the author")
+                    words: qsTr("Make me the author")
                     font.pixelSize: Theme.fontSm
                     implicitHeight: boxGroup.rowHeight
                     onVisibleChanged: if (!visible) checked = false
@@ -343,8 +343,8 @@ Flickable {
                 phraseCount: block.worktree.stagedCount === 0
                              ? "" : block.worktree.stagedCount.toString()
                 // No count, no noun: `commit files to main` would name a quantity that is not there.
-                text: block.worktree.stagedCount === 0 ? qsTr("to")
-                      : block.worktree.stagedCount === 1 ? qsTr("file to") : qsTr("files to")
+                words: block.worktree.stagedCount === 0 ? qsTr("to")
+                       : block.worktree.stagedCount === 1 ? qsTr("file to") : qsTr("files to")
                 // Unmerged paths stop it: git will not commit over them (デザイン規約 §可否・警告の出し場所). A stopped
                 // merge presses on its own, with an empty box and nothing staged — git writes the merge commit
                 // either way, and this seat is the whole way out of a merge (§進行中の操作から出る).

@@ -112,7 +112,7 @@ Rectangle {
                 ActionButton {
                     id: cancelButton
                     //: The way out of the plan being composed. What it throws away is the draft on screen.
-                    text: qsTr("Discard")
+                    words: qsTr("Discard")
                     // A plain word, not `--abort`: nothing has run, and git would refuse that command here
                     // (デザイン規約 §git 用語のコード表記「着せるのはコマンドと名前と git が刷った版だけ」). One word,
                     // naming what goes (user decision — ask before changing): the plan holds the graph's seat with no
@@ -284,37 +284,37 @@ Rectangle {
             }
             AppMenuItem {
                 code: "pick"
-                text: qsTr("keep it as it is")
+                words: qsTr("keep it as it is")
                 word: "step-pick"
                 onTriggered: planPane.planModel.setAction(verbMenu.forRow, "pick")
             }
             AppMenuItem {
                 code: "reword"
-                text: qsTr("change its message")
+                words: qsTr("change its message")
                 word: "step-reword"
                 onTriggered: planPane.planModel.setAction(verbMenu.forRow, "reword")
             }
             AppMenuItem {
                 code: "edit"
-                text: qsTr("stop there to amend")
+                words: qsTr("stop there to amend")
                 word: "step-edit"
                 onTriggered: planPane.planModel.setAction(verbMenu.forRow, "edit")
             }
             AppMenuItem {
                 code: "squash"
-                text: qsTr("into parent, both messages")
+                words: qsTr("into parent, both messages")
                 word: "step-squash"
                 onTriggered: planPane.planModel.setAction(verbMenu.forRow, "squash")
             }
             AppMenuItem {
                 code: "fixup"
-                text: qsTr("into parent, its message dropped")
+                words: qsTr("into parent, its message dropped")
                 word: "step-fixup"
                 onTriggered: planPane.planModel.setAction(verbMenu.forRow, "fixup")
             }
             AppMenuItem {
                 code: "drop"
-                text: qsTr("leave it out")
+                words: qsTr("leave it out")
                 word: "step-drop"
                 onTriggered: planPane.planModel.setAction(verbMenu.forRow, "drop")
             }

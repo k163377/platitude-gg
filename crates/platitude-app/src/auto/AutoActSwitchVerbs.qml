@@ -777,7 +777,7 @@ Item {
                    + " code=" + row.code
                    + " presses=" + row.holdPresses
                    + " plain=" + (row.holdTone === Theme.textPrimary)
-                   + " text=" + row.text
+                   + " words=" + row.words
         }
         onTriggered: {
             const op = unsetUpstreamTimer

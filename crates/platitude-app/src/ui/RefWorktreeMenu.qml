@@ -99,13 +99,13 @@ AppMenu {
 
     titleKind: "tree"
     titleTint: Theme.success
-    title: qsTr("WORKTREE")
+    words: qsTr("WORKTREE")
     word: "worktree"
 
     // Words, not a command: it opens a box, as `Create branch here…` and `Create tag here…` do.
     AppMenuItem {
         id: refWorktreeHereItem
-        text: Words.createWorktreeHere
+        words: Words.createWorktreeHere
         word: "worktree-here"
         onTriggered: worktreeMenu.worktreeHereRequested(state.oid)
     }

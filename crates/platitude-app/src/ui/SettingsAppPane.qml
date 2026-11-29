@@ -432,7 +432,7 @@ ColumnLayout {
                 id: gitButton
                 visible: pane.gitButtonRestarts
                 implicitHeight: Theme.controlHeight
-                text: qsTr("Restart to apply")
+                words: qsTr("Restart to apply")
                 tone: pane.gitButtonTone
                 // Framed beside a framed box (rules-refs/app-ui.md「肯定側のボタンは枠で名乗り」), in the word's
                 // colour to say the press costs something.
@@ -737,7 +737,7 @@ ColumnLayout {
         // box is disabled keeping what was typed, and the graph's tail footer does not appear at all.
         AppCheckBox {
             id: wholeHistoryBox
-            text: qsTr("Load the whole history")
+            words: qsTr("Load the whole history")
             // `onToggled`, not `onCheckedChanged`: that would also fire for `load()` putting the box back, and write.
             onToggled: pane.applyCommits()
         }
@@ -797,7 +797,7 @@ ColumnLayout {
                 implicitHeight: Theme.controlHeight
                 // The feature's one word (デザイン規約 §アバターを与える); a bare noun for a kind about to be chosen
                 // (§長さ).
-                text: qsTr("Choose avatar…")
+                words: qsTr("Choose avatar…")
                 // A plain frame in a form row next to a combo (rules-refs/app-ui.md「肯定側のボタンは枠で名乗り」).
                 frameColor: Theme.borderDefault
                 activeFocusOnTab: true

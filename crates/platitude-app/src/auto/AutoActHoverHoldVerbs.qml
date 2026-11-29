@@ -300,7 +300,8 @@ Item {
                 // A row that changes nothing on disk, taken as a press takes it: the file's path to the clipboard.
                 for (let i = 0; i < menu.count; i++) {
                     const row = menu.itemAt(i)
-                    if (row && row.present && row.enabled && row.text !== undefined && row.text.indexOf("Copy") === 0) {
+                    if (row && row.present && row.enabled && row.words !== undefined
+                            && row.words.indexOf("Copy") === 0) {
                         row.click()
                         return true
                     }

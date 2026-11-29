@@ -152,8 +152,8 @@ Rectangle {
             Layout.fillWidth: false
             visible: header.fromWorktree && header.writable
             // On a conflicted file the same `git add` marks it resolved (デザイン規約 §diff の中のステージ).
-            text: header.conflicted ? qsTr("Mark resolved")
-                  : header.staged ? qsTr("Unstage file") : qsTr("Stage file")
+            words: header.conflicted ? qsTr("Mark resolved")
+                   : header.staged ? qsTr("Unstage file") : qsTr("Stage file")
             tone: header.staged ? Theme.minusFg : Theme.plusFg
             enabled: !header.busy
             tip: header.conflicted ? qsTr("Takes the file as it stands now") : header.staged

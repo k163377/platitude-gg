@@ -12,6 +12,16 @@ import platitude.ui
 /// `files:` wants an unstaged row (`files:b.txt --preset dirty`), `diff:` a diff with removed lines
 /// (`diff:notes.txt --preset manyhunks`). `scene.png` shows how the card hangs off the row. Windows' Shift+F10 and
 /// xcb's Menu key themselves are only fired in a real window (P3-確認事項).
+///
+/// `amp-key <letter>:<surface>` raises the same menu, then puts in ↓ and the letter as keys of the window's — the
+/// letter after the `&` of a name the menu's rows say (.claude/rules-refs/app-ui.md「名前の `&` はキーにならない」): ↓
+/// lights a row, the witness that the keys reach the menu, and the letter presses nothing — the menu stands, no card
+/// of it opens, and no row's Qt `text` holds a key (`qt_keys=`). Then a card the app gives a key joins the menu
+/// (`witnessCard`) and its key opens it — where the product reads keys, which is everywhere but macOS (`keysHere`),
+/// and only there: the letter pressing nothing is the name's `&` read as itself, not a menu deaf to letters, and keys
+/// switched off everywhere fail the run (`witness=as-platform`; Qt's state in the run is `mnemonics=`). The rows say
+/// the branch HEAD is on (`merge into r&d`), so the target is another row (`d:nav:branch:main --preset ampnames`); the
+/// picture shows the name drawn whole beside the witness's card.
 // `Item` because `QtObject` has no default property to hold the timer below.
 Item {
     id: acts
@@ -34,6 +44,15 @@ Item {
     /// HEAD's), `graph:request` / `graph:pointer` (Qt's request instead of the key), `files:<path>` (an unstaged file's
     /// row), `diff:<path>` (a drag over that file's unstaged diff), `nav:<kind>:<name>` (a row of the left menu).
     function run(act, arg) {
+        if (act === "amp-key") {
+            const target = arg.substring(arg.indexOf(":") + 1)
+            const at = target.indexOf(":")
+            ampKeyTimer.letter = arg.substring(0, arg.indexOf(":"))
+            ampKeyTimer.surface = at > 0 ? target.substring(0, at) : target
+            ampKeyTimer.rest = at > 0 ? target.substring(at + 1) : ""
+            ampKeyTimer.start()
+            return true
+        }
         if (act !== "key-menu")
             return false
         const cut = arg.indexOf(":")
@@ -234,6 +253,152 @@ Item {
             if (asked)
                 op.complete({ "name": "key_menu_asked", "when": () => ({}),
                               "report": () => acts.menuLine(op.surface, op.rest) })
+        }
+    }
+
+    // ---- a name's `&` in its open menu --------------------------------------------------------------------------
+    /// The menu the key raises on `surface` (`menuLine`).
+    function menuOn(surface) {
+        return surface === "graph" ? acts.driver.commitMenu
+             : surface === "files" ? acts.driver.fileMenu
+             : surface === "diff" ? acts.driver.diffRowMenu.menu
+             : surface === "nav" ? acts.driver.refMenu : null
+    }
+    /// Whether a row of the menu on show says `&` and then `letter` — a name's, since none of the app's words marks
+    /// a key.
+    function ampNamed(menu, letter) {
+        for (let i = 0; i < menu.count; i++) {
+            const row = menu.itemAt(i)
+            if (row && row.present && row.words !== undefined && row.words.indexOf("&" + letter) >= 0)
+                return true
+        }
+        return false
+    }
+    /// How many of the menu's cards stand open.
+    function openCards(menu) {
+        let cards = 0
+        for (let i = 0; i < menu.count; i++) {
+            const row = menu.itemAt(i)
+            if (row && row.present && row.subMenu && row.subMenu.opened)
+                cards++
+        }
+        return cards
+    }
+    /// The keys Qt reads in the menu's rows' `text` (`Harness.mnemonicOf`), as `<row>:<key>`; `none` for none.
+    function qtKeys(menu) {
+        const keys = []
+        for (let i = 0; i < menu.count; i++) {
+            const row = menu.itemAt(i)
+            const key = row && row.text !== undefined ? Harness.mnemonicOf(row.text) : ""
+            if (key !== "")
+                keys.push(i + ":" + key)
+        }
+        return keys.length === 0 ? "none" : keys.join(",")
+    }
+    /// Whether Qt reads a control's `&` as a key in this run (`QKeySequence::mnemonic`).
+    function mnemonicsOn() {
+        return Harness.mnemonicOf("&W") !== ""
+    }
+    /// Whether the product reads keys here: Qt's default, which is on everywhere but Apple's systems
+    /// (`qt_set_sequence_auto_mnemonic`). The witness is judged by it, not by Qt's state in the run — a switch turning
+    /// every key off would bring that state along with it.
+    function keysHere() {
+        return ["osx", "macos", "ios", "tvos", "visionos"].indexOf(Qt.platform.os) < 0
+    }
+    /// What the run ends on: whether a row says a name with an `&`, whether ↓ lit a row, whether the menu stood with
+    /// none of its cards open after the letter — a pressed row takes its menu down
+    /// (`QQuickMenuPrivate::onItemTriggered`), and a card's title row opens its card — and what Qt read in the rows
+    /// then; and whether the witness's key opened its card where the product reads keys and only there. Past
+    /// `witness=`, what differs by OS.
+    function ampLine(surface, letter) {
+        const menu = acts.menuOn(surface)
+        const card = ampKeyTimer.witnessed("card")
+        const fired = !!card && card.opened
+        return "amp_key on=" + surface + " key=" + letter + " named=" + acts.ampNamed(menu, letter)
+               + " reached=" + (ampKeyTimer.witnessed("lit") >= 0) + " stood=" + ampKeyTimer.witnessed("stood")
+               + " qt_keys=" + ampKeyTimer.witnessed("qtKeys")
+               + " witness=" + (fired === acts.keysHere() ? "as-platform" : "against-platform")
+               + " os=" + Qt.platform.os + " mnemonics=" + (acts.mnemonicsOn() ? "on" : "off") + " fired=" + fired
+    }
+
+    /// The witness (`ampKeyTimer`): a card the app gives `W`, the one key given in the run. Its row runs nothing.
+    Component {
+        id: witnessCard
+        AppMenu {
+            words: "Witness"
+            accessKey: "W"
+            AppMenuItem {
+                words: "Inert"
+            }
+        }
+    }
+
+    // Raises the menu as `key-menu` does, then ↓, then the letter, then the witness's card and its key. No ceiling: a
+    // menu the keys never reach, or a witness's card its key never opens, is ended by the watchdog.
+    PageStage {
+        id: ampKeyTimer
+        name: "amp_key"
+        order: ["pressed", "asked", "lit", "keyed", "added", "witnessed"]
+        property string letter: ""
+        property string surface: ""
+        property string rest: ""
+        onTriggered: {
+            const op = ampKeyTimer
+            if (op.at("start")) {
+                if (acts.surfaces.indexOf(op.surface) < 0)
+                    op.note("amp_key surface=" + op.surface + " unknown")
+                // Pressed until what it lands on is there.
+                op.input("pressed", () => acts.press(op.surface, op.rest))
+                return
+            }
+            if (op.at("pressed")) {
+                if (!Awaited.all("amp_key", acts.landing(op.surface, op.rest)))
+                    return
+                if (!Awaited.all("amp_key_page", { "page": PageSettled.settled(acts.page) }))
+                    return
+                op.input("asked", () => {
+                    acts.ask(op.surface, op.rest)
+                })
+                return
+            }
+            const menu = acts.menuOn(op.surface)
+            if (op.at("asked")) {
+                if (!Awaited.all("amp_key_menu", { "opened": menu.opened }))
+                    return
+                // ↓ lights the menu's first row it can stop on (`QQuickMenu::keyPressEvent`), the key in before the
+                // call returns (`Harness.clickKey`): kept as the index lit.
+                op.input("lit", () => Harness.clickKey(Qt.Key_Down, Qt.NoModifier, "")
+                                      && op.witness("lit", menu.currentIndex) !== undefined)
+                return
+            }
+            if (op.at("lit")) {
+                // Qt's key code for a letter is its capital's code.
+                const key = op.letter.toUpperCase().charCodeAt(0)
+                op.input("keyed", () => Harness.clickKey(key, Qt.NoModifier, op.letter))
+                return
+            }
+            if (op.at("keyed")) {
+                // What the letter left, read before the witness joins; then the witness's card, its title row built
+                // by the menu as it is added (`AppMenu.delegate`).
+                op.input("added", () => {
+                    const card = witnessCard.createObject(menu)
+                    if (card === null)
+                        return false
+                    op.witness("stood", menu.opened && acts.openCards(menu) === 0)
+                    op.witness("qtKeys", acts.qtKeys(menu))
+                    menu.addMenu(op.witness("card", card))
+                    return true
+                })
+                return
+            }
+            if (op.at("added")) {
+                op.input("witnessed", () => Harness.clickKey(Qt.Key_W, Qt.NoModifier, "w"))
+                return
+            }
+            // Where Qt reads keys, the card stands open; elsewhere nothing moves, and the line says so.
+            op.complete({ "name": "amp_key_pressed",
+                          "when": () => ({ "witness": op.witnessed("card").opened || !acts.mnemonicsOn() }),
+                          "report": () => acts.ampLine(op.surface, op.letter) })
         }
     }
 }

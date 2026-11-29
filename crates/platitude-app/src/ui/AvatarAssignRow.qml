@@ -83,7 +83,7 @@ RowLayout {
     // repository, and no discard record brings it back (user decision — ask before changing).
     ActionButton {
         id: unsetButton
-        text: qsTr("Remove")
+        words: qsTr("Remove")
         font.pixelSize: Theme.fontMd
         tone: avatarRow.lit ? Theme.danger : Theme.textSecondary
         frameColor: avatarRow.lit ? Theme.dangerDim : Theme.borderSubtle

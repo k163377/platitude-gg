@@ -153,11 +153,11 @@ Item {
         /// reader named — so the row says which.
         function test_the_remote_delete_names_the_remote_it_reaches() {
             root.standOn(root.both, "", false)
-            compare(card.deleteRemoteTagItem.text, "v1.0 from origin")
-            compare(card.pushTagItem.text, "to origin")
+            compare(card.deleteRemoteTagItem.words, "v1.0 from origin")
+            compare(card.pushTagItem.words, "to origin")
 
             root.standOn(root.overThere, "", true, { "reach": "fork", "carriers": "fork" })
-            compare(card.deleteRemoteTagItem.text, "v1.0 from fork")
+            compare(card.deleteRemoteTagItem.words, "v1.0 from fork")
             card.deleteRemoteTagItem.held()
             compare(root.asked, "delete-remote fork v1.0 true abc123", "sent where the row said, leased to its commit")
 
@@ -173,7 +173,7 @@ Item {
                          { "pushRemote": "", "reach": "" })
             verify(card.pushTagItem.offered, "the seat is kept")
             compare(card.pushTagItem.blockedReason, "This repository has no remote")
-            compare(card.pushTagItem.text, "", "and names nowhere")
+            compare(card.pushTagItem.words, "", "and names nowhere")
         }
 
         /// Making a tag, sending it and deleting it are three groups (core's seats, `menu::CardGroup`): a divider

@@ -111,11 +111,11 @@ Rectangle {
             enabled: bucketHeader.count > 0 && !bucketHeader.repoTab.stagingAllOut
             // `git add` is a different act on a conflicted file, so the row's word carried up to the bucket
             // (規約 §diff の中のステージ).
-            text: bucketHeader.section === "staged"
-                  ? qsTr("Unstage all")
-                  : bucketHeader.section === "conflicts"
-                  ? qsTr("Mark all resolved")
-                  : qsTr("Stage all")
+            words: bucketHeader.section === "staged"
+                   ? qsTr("Unstage all")
+                   : bucketHeader.section === "conflicts"
+                   ? qsTr("Mark all resolved")
+                   : qsTr("Stage all")
             font.pixelSize: Theme.fontMd
             // As in NavHeader: a `ToolButton`'s own height is taller than the `rowHeight` band, and the whole row then
             // sinks through the band's floor.

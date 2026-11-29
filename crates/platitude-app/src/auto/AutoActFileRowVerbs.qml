@@ -534,7 +534,7 @@ Item {
                 wipPane.applyClick(other.bucket, other.fullName, Qt.ControlModifier)
             lines.push("chosen count=" + wipPane.chosenCount)
             page.openFileMenu(other ? other.bucket : "unstaged", arg)
-            lines.push("discard_row " + fileDiscardItem.text)
+            lines.push("discard_row " + fileDiscardItem.words)
             if (act.endsWith("-go")) {
                 fileDiscardItem.completeHold()
                 driver.awaitTreeGone(dropped)
@@ -554,7 +554,7 @@ Item {
                 const row = wipPane.rowFor(named[0])
                 lines.push("conflict_kind " + (row ? row.conflictWords() : "-"))
             } else {
-                lines.push("discard_row " + fileDiscardItem.text)
+                lines.push("discard_row " + fileDiscardItem.words)
             }
         } else if (act === "take-side-ours" || act === "take-side-theirs") {
             // Needs a preset with conflicts (`--preset conflict-kinds`): the default `basic` has none, and the named
@@ -597,7 +597,7 @@ Item {
                          : act.startsWith("discard-staged") ? "staged" : "unstaged"
             wipPane.chooseOnly(bucket, arg)
             page.openFileMenu(bucket, arg)
-            lines.push("discard_row " + fileDiscardItem.text)
+            lines.push("discard_row " + fileDiscardItem.words)
             if (act.endsWith("-go")) {
                 fileDiscardItem.completeHold()
                 driver.awaitTreeGone(GitFacts.fileKey(bucket, arg))

@@ -28,7 +28,7 @@ Item {
     }
     AppMenuItem {
         id: row
-        text: "worktree remove"
+        words: "worktree remove"
         holdPresses: Metrics.holdPressesPlain
         holdTone: Theme.textPrimary
     }
@@ -40,14 +40,14 @@ Item {
     }
     ActionButton {
         id: button
-        text: "Discard hunk"
+        words: "Discard hunk"
         holdPresses: Metrics.holdPressesPlain
         holdTone: Theme.textPrimary
     }
     // The hunk heading's `Discard hunk` off the pointer (`DiffRowDelegate`): the mark named into its words' grey.
     ActionButton {
         id: asleepButton
-        text: "Discard hunk"
+        words: "Discard hunk"
         holdPresses: Metrics.holdPressesPlain
         tone: Theme.textSecondary
         holdHue: asleepButton.tone
@@ -72,7 +72,7 @@ Item {
         y: 160
         width: 300
         phraseHead: "rebase -i"
-        text: "2 commits"
+        words: "2 commits"
         phraseNote: "1 already pushed"
         frameColor: Theme.warning
         tone: runButton.armedPresses > 0 ? Theme.warning : Theme.textPrimary

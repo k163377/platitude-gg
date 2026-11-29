@@ -73,7 +73,7 @@ Item {
         AppMenu {
             id: menu
             AppMenuItem {
-                text: "One"
+                words: "One"
             }
         }
     }

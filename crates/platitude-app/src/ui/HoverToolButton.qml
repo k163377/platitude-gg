@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
 import platitude.ui.input
+import platitude.ui.words
 
 // ToolButton wearing the flat hover wash as its `background`, in place of Fusion's ButtonPanel (デザイン規約
 // §QML 実装ルール): Fusion's `ToolButton` puts the panel up on hover / down / checked, and `bgHover` laid over it is no
@@ -12,8 +13,24 @@ import platitude.ui.input
 // Disabled, it still takes hover (it says `hoverEnabled: true`) and `TipAsk.asked` reads only `tip`, `tipLead` and
 // `lit`: a button that cannot be pressed is silenced by an empty `tip` and `tipLead` (規約 §無効「ボタンや入力欄の無効は
 // ツールチップを持たない」) — `TopBar`'s fetch is that shape (headless: the `fetch-tip` pair), `ActionButton`'s lead too.
+//
+// Its words are `words`, drawn here as written; Qt's `text` holds the access key alone (`Words.keyMark`), and this
+// root is its one writer (rules-refs/app-ui.md の `&` の行).
 ToolButton {
     id: hoverToolButtonSelf
+    /// What the button says, drawn and read out as written — a name's `&` included.
+    property string words: ""
+    /// The letter or digit Alt + it presses the button with; empty for none. Written as a literal where the button is
+    /// placed, never made from its words.
+    property string accessKey: ""
+    /// One press would run what the button does. A button that can be pressed without running — a wait, a count of
+    /// presses (`ActionButton`) — says false meanwhile, and the key goes with it: Qt's key clicks past the gates a
+    /// press goes through.
+    property bool pressRuns: true
+    /// The key Qt is handed: `accessKey` while one press would run, and never on a button that toggles — Qt hands the
+    /// key to `trigger()`, which clicks without toggling (`QQuickAbstractButton::event`).
+    readonly property string liveKey: hoverToolButtonSelf.enabled && hoverToolButtonSelf.pressRuns
+                                      && !hoverToolButtonSelf.checkable ? hoverToolButtonSelf.accessKey : ""
     /// Zero on controls that fill a band or cell edge to edge, beside square washes.
     property real washRadius: Theme.radiusSm
     /// The wash, for a caller whose own `background` replaces this one whole and must paint it itself — one that does
@@ -43,6 +60,9 @@ ToolButton {
     // Said out loud: a `Control`'s default (the theme's `useHoverEffects` hint) is false offscreen, while the rows' and
     // cells' `HoverHandler`s ask no hint — unsaid, only one of the two in a band answers the hand.
     hoverEnabled: true
+    text: Words.keyMark(hoverToolButtonSelf.liveKey)
+    // Said, so Qt does not name the button after `text` (the key's letter alone).
+    Accessible.name: hoverToolButtonSelf.words
 
     /// The one thing the face had no room to say (デザイン規約 §hover のツールチップ); empty shows none.
     property string tip: ""
@@ -76,5 +96,15 @@ ToolButton {
         implicitHeight: Theme.iconLg
         radius: hoverToolButtonSelf.washRadius
         color: hoverToolButtonSelf.washColor
+    }
+    // The words centred in the button's font and `buttonText`, as Fusion's `IconLabel` lays a button's text alone, but
+    // drawn as written — the style's label reads `&` as the key's mark — and whole: no button is narrower than its
+    // words, where the style's label cuts them at the end. A button with a mark brings its own.
+    contentItem: PlainTextLabel {
+        text: hoverToolButtonSelf.words
+        font: hoverToolButtonSelf.font
+        color: hoverToolButtonSelf.palette.buttonText
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
     }
 }

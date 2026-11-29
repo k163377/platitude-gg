@@ -90,7 +90,7 @@ Item {
         }
         AppMenuItem {
             id: markItem
-            text: qsTr("Mark as origin (default remote)")
+            words: qsTr("Mark as origin (default remote)")
             word: "mark-origin"
             onTriggered: remoteRowMenu.repoTab.markOrigin(remoteRowMenu.remote)
         }

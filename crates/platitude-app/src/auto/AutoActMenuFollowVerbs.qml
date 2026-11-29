@@ -273,7 +273,7 @@ Item {
             for (let i = 0; i < level.count; i++) {
                 const row = level.itemAt(i)
                 if (row && row.present && row.withdrawn === true)
-                    chips.push((row.code !== "" ? row.code : row.text).replace(/ /g, ""))
+                    chips.push((row.code !== "" ? row.code : row.words).replace(/ /g, ""))
             }
             return chips.length === 0 ? "none" : chips.join(",")
         }
@@ -284,7 +284,7 @@ Item {
             for (let i = 0; i < menu.count; i++) {
                 const row = menu.itemAt(i)
                 if (row && row.present && row.greyed === false)
-                    chips.push((row.code !== "" ? row.code : row.text).replace(/ /g, ""))
+                    chips.push((row.code !== "" ? row.code : row.words).replace(/ /g, ""))
             }
             return chips.length === 0 ? "none" : chips.join(",")
         }

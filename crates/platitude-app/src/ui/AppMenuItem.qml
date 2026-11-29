@@ -74,19 +74,19 @@ MenuItem {
     /// (デザイン規約 §タブの所作). Empty draws none.
     property string trail: ""
 
-    /// A git term in git's own spelling, on a chip (デザイン規約 §git 用語のコード表記). It sits ahead of `text`, which
-    /// carries whatever of the sentence is left ("this file"), often nothing.
+    /// A git term in git's own spelling, on a chip (デザイン規約 §git 用語のコード表記). It sits ahead of `words`, which
+    /// carry whatever of the sentence is left ("this file"), often nothing.
     property string code: ""
     /// A ref name inside the row's words, and the sentence with the name's seat left in it ("into %1"). The name is set
     /// as code (デザイン規約 §ref の種別「文の中の名前」), in its own colour where it says where the reader is
-    /// (`refTint`). The seat is cut out of the sentence, not searched for in `text`: a branch `it` would be found in
+    /// (`refTint`). The seat is cut out of the sentence, not searched for in `words`: a branch `it` would be found in
     /// `into it`.
     property string refSentence: ""
     property string refName: ""
     /// The sentence as the row draws it: `refSentence`, or nothing where a name it seats is empty — `into` and a
     /// name's mark naming nothing say nothing true, so the row keeps its chip alone (a row greyed because HEAD left
     /// every branch with the menu up: `withdrawn`; デザイン規約 §メニュー). The row reads this, never `refSentence`.
-    /// A row with no chip whose name can go with the menu up gives its words without the name in `text`, which the
+    /// A row with no chip whose name can go with the menu up gives its words without the name in `words`, which the
     /// row draws in the sentence's place — left to the sentence alone, it would draw nothing (`RefBranchMenu`'s
     /// `Unset upstream`).
     readonly property string sentence:
@@ -118,10 +118,22 @@ MenuItem {
     readonly property string refRoom2: menuItem.refMark2 === "" || menuItem.sentence.indexOf("%2") < 0 ? ""
                                        : menuItem.seatRoom
     readonly property int refMarkRoom2: menuItem.refRoom2.length
-    // The plain sentence, whatever the label draws (`refWords`): the tooltip and the screen reader read this.
-    text: menuItem.sentence === "" ? ""
-        : menuItem.sentence.indexOf("%2") < 0 ? menuItem.sentence.arg(menuItem.refName)
-        : menuItem.sentence.arg(menuItem.refName).arg(menuItem.refName2)
+    /// What the row says, shown and read out as written: the sentence with its names where the row has one, else what
+    /// its maker gives — names and all, from any source. Qt's `text` never holds it: Qt reads that string as markup, a
+    /// lone `&` marking the letter after it as the row's key (rules-refs/app-ui.md「名前の `&` はキーにならない」).
+    /// What the label draws where the row has no `refWords`, and what the tooltip and the screen reader say.
+    property string words: menuItem.sentence === "" ? ""
+                           : menuItem.sentence.indexOf("%2") < 0 ? menuItem.sentence.arg(menuItem.refName)
+                           : menuItem.sentence.arg(menuItem.refName).arg(menuItem.refName2)
+    /// The key meant to press the row in its open menu: "" or one letter or digit, written as a literal
+    /// (`structure::keys`).
+    property string accessKey: ""
+    /// That key while one press of it would run the row as a click does — on show, enabled, not greyed, not counting
+    /// presses —, else "": Qt's key clicks the row past the row's own gates (`rowPress`, `Keys.onPressed`).
+    readonly property string liveKey: menuItem.present && menuItem.enabled && !menuItem.greyed
+                                      && menuItem.armedPresses === 0 ? menuItem.accessKey : ""
+    // A card's title row carries the card's mark, which Qt writes there too (`QQuickMenuItemPrivate::setSubMenu`).
+    text: menuItem.subMenu !== null ? menuItem.subMenu.title : Words.keyMark(menuItem.liveKey)
     /// The mark a row wears, and its colour. On a row that opens a card it is the `NavIcon` kind of what the card acts
     /// on (デザイン規約 §メニュー の入れ子), and the row becomes a heading: the sidebar's section heading brought into
     /// a menu — spelled as the sidebar's headings (capitals; §タイポグラフィ「帯の見出し」), the kind colour on the mark
@@ -188,7 +200,7 @@ MenuItem {
     /// The step in front of `codeName`: a word's after the row's words; none where the name opens the row, so it starts
     /// where the words would, as a name opening a sentence does. The mark is a sign on its name, so nothing stands
     /// between it and the name but its seat's air (デザイン規約 §アイコンの席 の修飾).
-    readonly property real markWordGap: menuItem.text !== "" ? Theme.spaceXs : 0
+    readonly property real markWordGap: menuItem.words !== "" ? Theme.spaceXs : 0
     /// Where the row's words stand, in the row's y: every mark ahead of them takes their line for its box
     /// (デザイン規約 §アイコンの席 の文頭記号). Read off the label, since the layout and an anchor round a half pixel
     /// apart.
@@ -277,7 +289,7 @@ MenuItem {
             return []
         const marks = []
         let at = menuItem.code !== "" ? menuItem.code.length + 1 : 0
-        if (menuItem.text !== "") {
+        if (menuItem.words !== "") {
             let shift = 0
             for (const seat of menuItem.refSeats) {
                 const mark = seat.key === 1 ? menuItem.refMark : menuItem.refMark2
@@ -287,7 +299,7 @@ MenuItem {
                                 name.length])
                 shift += name.length - 2
             }
-            at += menuItem.text.length + 1
+            at += menuItem.words.length + 1
         }
         const runs = [[menuItem.codesName ? menuItem.codeName : "", menuItem.nameMark],
                       [menuItem.trail, "tree"], [menuItem.sideName, "branch"]]
@@ -466,7 +478,7 @@ MenuItem {
                    + menuItem.leftPadding + menuItem.rightPadding
     font.pixelSize: Theme.fontMd
     // A row that is one code name says it, as the words would.
-    Accessible.name: menuItem.text !== "" ? menuItem.text : menuItem.codeName
+    Accessible.name: menuItem.words !== "" ? menuItem.words : menuItem.codeName
     Accessible.description: menuItem.holdPresses > 0 ? Words.pressToActivate(menuItem.holdPresses) : ""
 
     // The one colour the row's chip and sentence follow, so the chip cannot disagree with its sentence. A held row wears
@@ -631,7 +643,7 @@ MenuItem {
         // (`worktree remove`). Nothing under a lead on a row that has nothing of its own to say.
         words: menuItem.saysWhy ? menuItem.blockedWhy
              : menuItem.leadAlone ? ""
-             : [menuItem.code, menuItem.text, menuItem.codesName ? menuItem.codeName : "", menuItem.trail,
+             : [menuItem.code, menuItem.words, menuItem.codesName ? menuItem.codeName : "", menuItem.trail,
                 menuItem.sideName]
                .filter(words => words !== "").join(" ")
         lead: menuItem.alertShown ? Words.pressesCancelled : ""
@@ -714,7 +726,7 @@ MenuItem {
         sourceComponent: NavIcon {
             readonly property real wordsEnd: codeNameSeat.item !== null
                 ? codeNameSeat.x + Math.min(codeNameSeat.width, codeNameSeat.item.implicitWidth)
-                : menuItem.text !== ""
+                : menuItem.words !== ""
                 ? itemLabel.x + Math.min(itemLabel.width - itemLabel.rightPadding,
                                          itemLabel.leftPadding + Math.ceil(itemLabel.contentWidth))
                 : codeChip.x + Math.ceil(codeLabel.implicitWidth)
@@ -815,8 +827,8 @@ MenuItem {
             // A name for words is drawn no further than the name ceiling, however wide another row makes the card.
             Layout.maximumWidth: menuItem.textNames ? Math.ceil(nameCapRuler.advanceWidth) + itemLabel.rightPadding
                                                     : Number.POSITIVE_INFINITY
-            // `text` stays the plain sentence either way: the tooltip and accessibility read that.
-            text: menuItem.refWords !== "" ? menuItem.refWords : menuItem.text
+            // `words` stays the plain sentence either way: the tooltip and accessibility read that.
+            text: menuItem.refWords !== "" ? menuItem.refWords : menuItem.words
             // Written out: a group `font:` assignment and `font.weight` on one Label fail to load ("already assigned").
             font.family: Theme.uiFamily
             font.pixelSize: menuItem.font.pixelSize
@@ -847,7 +859,7 @@ MenuItem {
                 sourceComponent: CutName {
                     closed: true
                     cutAt: menuItem.textNames ? "middle" : "end"
-                    text: menuItem.text
+                    text: menuItem.words
                     color: menuItem.wordColor
                     pixelSize: itemLabel.font.pixelSize
                     weight: itemLabel.font.weight

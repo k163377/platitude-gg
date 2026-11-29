@@ -33,7 +33,7 @@ Item {
         id: button
         width: 120
         height: 32
-        text: "push"
+        words: "push"
         holdPresses: root.presses
     }
     SignalSpy {
@@ -122,7 +122,7 @@ Item {
         AppMenuItem {
             id: menuRow
             code: "branch -D"
-            text: "topic"
+            words: "topic"
             holdPresses: root.presses
             premise: "here"
         }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
 import platitude.ui.input
+import platitude.ui.words
 
 // Context-menu shell on the elevated card face (デザイン規約 §メニュー). The width comes from the rows, capped by the
 // window; a row that reaches it elides and says its whole line on hover (AppMenuItem).
@@ -13,14 +14,25 @@ Menu {
     /// A git term for this submenu's title row, drawn as a code chip; empty for a title of words.
     property string titleCode: ""
     /// A ref name in the title and the sentence with its `%1` seat, as a row takes them (`AppMenuItem.refSentence`);
-    /// the title is made from them. A title with no name sets `title` instead. A name that has gone leaves the title
-    /// its chip alone, as a row (`AppMenuItem.sentence`).
+    /// the title's words are made from them. A title with no name sets `words` instead. A name that has gone leaves
+    /// the title its chip alone, as a row (`AppMenuItem.sentence`).
     property string titleSentence: ""
     property string titleRef: ""
     /// The mark that name wears in front of it (`AppMenuItem.refMark`); empty for none.
     property string titleRefMark: ""
-    title: appMenu.titleSentence !== "" && (appMenu.titleSentence.indexOf("%1") < 0 || appMenu.titleRef !== "")
-           ? appMenu.titleSentence.arg(appMenu.titleRef) : ""
+    /// What the card's title row says, names and all, from any source (`AppMenuItem.words`). Qt's `title` never holds
+    /// it: Qt hands the title to the title row's `text`, which it reads as markup
+    /// (rules-refs/app-ui.md「名前の `&` はキーにならない」).
+    property string words: appMenu.titleSentence !== ""
+                           && (appMenu.titleSentence.indexOf("%1") < 0 || appMenu.titleRef !== "")
+                           ? appMenu.titleSentence.arg(appMenu.titleRef) : ""
+    /// The key meant to open the card from the menu above: "" or one letter or digit, written as a literal
+    /// (`structure::keys`).
+    property string accessKey: ""
+    /// That key while one press of it would open the card — its title row on offer (`onOffer`) —, else "": Qt's key
+    /// clicks the row whether it is on show or not (`AppMenuItem.liveKey`).
+    readonly property string liveKey: appMenu.enabled && appMenu.onOffer ? appMenu.accessKey : ""
+    title: Words.keyMark(appMenu.liveKey)
 
     /// The title row's mark instead of a chip, for a submenu of one ref kind: its `NavIcon` kind and colour (how the
     /// title row wears it: `AppMenuItem.markKind`).
@@ -135,6 +147,9 @@ Menu {
         }
     }
 
+    /// For a submenu: its title row is on offer — the card applies and has something to offer, now or once it opens
+    /// (`delegate`).
+    readonly property bool onOffer: appMenu.applies && (appMenu.offeredRows > 0 || appMenu.promises)
     /// How many rows the menu has on show, dividers aside; possibly none.
     readonly property int offeredRows: {
         let n = 0
@@ -305,11 +320,9 @@ Menu {
 
     // Submenus' title rows, which the menu builds itself.
     delegate: AppMenuItem {
-        // Bound: Qt hands the row the title once mid-build, before the row's own `text` binding overwrites it, so a
-        // card added with its title already set (`OpsBranchMenu`) would draw an empty row
-        // (`tests/qml/tst_opsbranchmenu.qml`). A card declared in a file passes unbound: its title arrives after the
-        // row.
-        text: subMenu !== null ? subMenu.title : ""
+        // Bound to the card, which Qt hands the row after building it: the row's own words say nothing for a title row
+        // (`tests/qml/tst_opsbranchmenu.qml`).
+        words: subMenu !== null ? subMenu.words : ""
         code: subMenu && subMenu.titleCode !== undefined ? subMenu.titleCode : ""
         // The title's name, drawn in its ref colour.
         refSentence: subMenu && subMenu.titleSentence !== undefined ? subMenu.titleSentence : ""
@@ -318,7 +331,7 @@ Menu {
         markKind: subMenu && subMenu.titleKind !== undefined ? subMenu.titleKind : ""
         markTint: subMenu && subMenu.titleTint !== undefined ? subMenu.titleTint : Theme.textSecondary
         // A submenu with nothing to offer, by `applies` or by coming out empty, takes its title row with it.
-        offered: !subMenu || (subMenu.applies !== false && (subMenu.offeredRows > 0 || subMenu.promises === true))
+        offered: !subMenu || subMenu.onOffer === true
         // The card keeps this menu's hold seat (`outerIndent`, デザイン規約 §回数押し). Bound once Qt hands the row its
         // card, which it does after the row is built. One way, a level to the level below it, so the binding never
         // loops.

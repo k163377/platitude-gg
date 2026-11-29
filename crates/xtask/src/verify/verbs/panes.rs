@@ -221,6 +221,18 @@ pub(super) const TABLE: &[Verb] = &[
         // `graph`.
         plain: "key_menu on=graph via=key opened=true under=true",
     },
+    // A name's `&` in its own open menu (`--preset ampnames`): a row says the
+    // name, ↓ lit a row — the keys reach the menu —, the letter after the
+    // `&` pressed nothing (the menu stood with no card open) and no row's Qt
+    // `text` held a key; and a card the app gave a key opened on it where the
+    // product reads keys — everywhere but macOS — and only there
+    // (`witness=as-platform`, whatever the OS): keys switched off everywhere
+    // fail it.
+    Verb {
+        name: "amp-key",
+        when: &[],
+        plain: "amp_key on=nav key=d named=true reached=true stood=true qt_keys=none witness=as-platform",
+    },
     // A range selection is swept from the room beside the values (a few
     // characters, one line — aiming at them misses). Claimed together: the
     // sweep reaches the value, and a press on the value's box is still the

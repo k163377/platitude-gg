@@ -151,7 +151,22 @@ Item {
 
     AppMenu {
         id: submenu
-        AppMenuItem { text: "Row" }
+        AppMenuItem { words: "Row" }
+    }
+
+    Component {
+        id: buttonMaker
+        HoverToolButton {}
+    }
+    Component {
+        id: boxMaker
+        AppCheckBox {}
+    }
+    /// Where a test stands the controls it makes.
+    Item {
+        id: madeHere
+        width: 10
+        height: 10
     }
 
     // An item holding a part by name, as the product holds its tips and hover seats: in no `data` of its.
@@ -288,6 +303,21 @@ Item {
 
         function test_a_part_an_item_holds_by_name_is_counted() {
             compare(read(holder), ["TipAsk"])
+        }
+
+        // Words reaching a control's Qt `text` where no file shows it (a map in a variable): the census reads the
+        // window as it stands, and counts every control holding other than the key its part was given.
+        function test_a_key_no_part_was_given_is_counted_whatever_wrote_it() {
+            const words = { text: "&Delta" }
+            const made = [buttonMaker.createObject(madeHere, words), boxMaker.createObject(madeHere, words),
+                          buttonMaker.createObject(madeHere, { accessKey: "K" })]
+            read(madeHere)
+            const loose = census.looseKeys.join("/")
+            compare(census.looseKeys.length, 2, loose)
+            verify(census.looseKeys.every(key => key.endsWith(":Alt+D")), loose)
+            compare(made[2].text, "&K", "the key a part was given is no loose one")
+            for (const part of made)
+                part.destroy()
         }
 
         function test_a_part_an_item_of_the_harness_holds_by_name_is_not_counted() {

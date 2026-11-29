@@ -77,7 +77,7 @@ Item {
                + " held=" + (row.holdPresses > 0)
                + " blocked=" + row.blocked
                + " tip=" + row.tip.shown
-               + " text=" + row.text
+               + " words=" + row.words
                + (row.blocked ? " says=" + row.blockedReason : "")
     }
     /// The row's press: the first push's question raised by the row's own handler (`asks`, answered from it,

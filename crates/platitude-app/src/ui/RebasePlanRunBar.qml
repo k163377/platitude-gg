@@ -38,8 +38,8 @@ Item {
         centred: true
         phraseHead: "rebase -i"
         // A phrase for each count — `commit(s)` would reach the reader as written (デザイン規約 §タイポグラフィ).
-        text: bar.plan.stepCount === 1 ? qsTr("%n commit", "", bar.plan.stepCount)
-                                       : qsTr("%n commits", "", bar.plan.stepCount)
+        words: bar.plan.stepCount === 1 ? qsTr("%n commit", "", bar.plan.stepCount)
+                                        : qsTr("%n commits", "", bar.plan.stepCount)
         // The warning is a clause at the end of the phrase, not a second line in the seat.
         phraseNote: bar.pushedCount > 0 ? qsTr("%n already pushed", "", bar.pushedCount) : ""
         // The frame carries the warning; only a hold colours the word (§回数押し). `warning` held too: the commits a

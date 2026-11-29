@@ -10,6 +10,8 @@
 mod deadline;
 mod faults;
 mod held_records;
+#[cfg(feature = "automation")]
+mod keys;
 mod knobs;
 pub(crate) mod memprobe;
 #[cfg(feature = "automation")]

@@ -16,7 +16,7 @@ Item {
     AppMenuItem {
         id: row
         width: 340
-        text: "Delete branch"
+        words: "Delete branch"
         holdPresses: root.presses
     }
     Item { id: elsewhere }
@@ -37,7 +37,7 @@ Item {
         AppMenuItem {
             id: plainRow
             width: 340
-            text: "Open"
+            words: "Open"
             blockedReason: "Git is busy"
         }
     }

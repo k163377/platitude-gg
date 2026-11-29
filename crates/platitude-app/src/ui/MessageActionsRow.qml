@@ -73,7 +73,7 @@ ColumnLayout {
         // (デザイン規約 §git 用語のコード表記「interactive rebase の todo 動詞は、コマンドと同じに扱う」), so the phrase is the
         // plan's too: `reword` *in the plan* — only the run button runs.
         phraseHead: actions.intoPlan ? "reword" : "commit --amend"
-        text: actions.intoPlan ? qsTr("in the plan") : qsTr("the message")
+        words: actions.intoPlan ? qsTr("in the plan") : qsTr("the message")
         phraseFace: actions.committerFace
         phraseFaceUrl: actions.committerFaceUrl
         phraseKeptFace: actions.keptFace

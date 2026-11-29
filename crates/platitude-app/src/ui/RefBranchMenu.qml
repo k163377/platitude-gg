@@ -293,7 +293,7 @@ AppMenu {
 
     titleKind: "branch"
     titleTint: Theme.accent
-    title: qsTr("BRANCH")
+    words: qsTr("BRANCH")
     word: "branch"
 
     // Set upstream (デザイン規約 §ブランチが測られる相手を決める). Words and a `…`, no code: the flag's value is not
@@ -301,7 +301,7 @@ AppMenu {
     // no upstream of its own.
     AppMenuItem {
         id: refUpstreamItem
-        text: qsTr("Set upstream…")
+        words: qsTr("Set upstream…")
         word: "set-upstream"
         onTriggered: branchCard.upstreamRequested(state.refId, state.readingNow, lines.has("unset-upstream"))
     }
@@ -326,7 +326,8 @@ AppMenu {
         // No chip to fall back on: with the upstream taken off while the menu stood, the sentence goes with its name
         // (`AppMenuItem.sentence`) and the row keeps its words, greyed where it stands.
         //: The same row once the branch has no upstream left to name, taken off with the menu up.
-        text: state.upstream !== "" ? refUnsetUpstreamItem.sentence.arg(state.upstream) : qsTr("Unset upstream")
+        words: state.upstream !== "" ? refUnsetUpstreamItem.sentence.arg(state.upstream)
+                                     : qsTr("Unset upstream")
         // The name is data: it does not widen the menu (`growsForText`).
         growsForText: false
         word: "unset-upstream"
