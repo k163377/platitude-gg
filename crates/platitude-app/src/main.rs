@@ -13,6 +13,7 @@ mod ops;
 mod pickers;
 mod preview_decode;
 mod preview_images;
+mod qml_cache;
 mod qml_engine;
 mod qrc;
 #[cfg(test)]
@@ -36,8 +37,10 @@ use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine, QStrin
 fn main() {
     harness::start_clock();
     init_tracing();
-    // Before the first thread: it writes the environment Qt reads its theme from (`pickers`).
+    // Before the first thread: they write the environment Qt reads its theme
+    // and its compiled-QML switch from (`pickers`, `qml_cache`).
     pickers::prefer_the_desktop();
+    qml_cache::keep_none();
     // Before the first thread or child process of this run (`inherited`).
     if let Err(error) = inherited::keep_from_children() {
         tracing::warn!(%error, "a child of this run may hold what the run was started with");
