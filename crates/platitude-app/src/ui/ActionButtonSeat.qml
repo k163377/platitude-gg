@@ -207,7 +207,7 @@ Item {
                     const half = seat.slashReach / 2
                     const dx = half * seat.pairDown / run
                     const dy = half * seat.pairAlong / run
-                    ctx.clearRect(0, 0, width, height)
+                    slash.wipe(ctx)
                     ctx.strokeStyle = slash.tint
                     ctx.lineWidth = seat.slashStroke
                     ctx.lineCap = "round"

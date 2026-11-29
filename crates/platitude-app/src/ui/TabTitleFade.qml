@@ -37,7 +37,7 @@ InkCanvas {
     onRampWChanged: fade.requestPaint()
     onPaint: {
         const ctx = getContext("2d")
-        ctx.clearRect(0, 0, width, height)
+        fade.wipe(ctx)
         const cy = height / 2
         const quiet = ctx.createRadialGradient(fade.markX, cy, fade.markR, fade.markX, cy, fade.markR + fade.rampW)
         // The ground at zero alpha: `transparent` is black and would ramp through a colour the tab has not got.

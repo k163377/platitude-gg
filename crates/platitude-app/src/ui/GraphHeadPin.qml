@@ -344,7 +344,7 @@ Rectangle {
             onHeightChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
+                goingOut.wipe(ctx)
                 ctx.lineWidth = Metrics.laneStroke
                 // Out of the node at the strength the row's own lanes have, so a dimmed row does not grow a lit tail.
                 const full = pin.dimmed ? Metrics.dimFade : 1

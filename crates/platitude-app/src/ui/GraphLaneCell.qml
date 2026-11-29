@@ -159,7 +159,7 @@ Item {
             }
             onPaint: {
                 const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
+                ink.wipe(ctx)
                 // ---- the lanes and their marks ----
                 ctx.save()
                 ctx.lineWidth = Metrics.laneStroke

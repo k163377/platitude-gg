@@ -61,7 +61,7 @@ HoverToolButton {
             onWashToneChanged: washInk.requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
+                washInk.wipe(ctx)
                 const r = width / 2
                 for (const tone of [washInk.armedTone, washInk.washTone]) {
                     if (tone.a === 0)

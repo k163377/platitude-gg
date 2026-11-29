@@ -205,7 +205,7 @@ Item {
             onHeightChanged: lane.requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
+                lane.wipe(ctx)
                 const cx = width / 2
                 const cy = face.y + face.height / 2
                 // Whole pixels, so the dashes stand sharp wherever the face's capitals put it.

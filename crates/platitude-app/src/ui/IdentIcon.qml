@@ -28,7 +28,7 @@ Item {
             const d = width
             const r = d / 2
             ctx.setTransform(1, 0, 0, 1, 0, 0)
-            ctx.clearRect(0, 0, width, height)
+            pattern.wipe(ctx)
             ctx.save()
             ctx.beginPath()
             ctx.arc(r, r, r, 0, 2 * Math.PI)

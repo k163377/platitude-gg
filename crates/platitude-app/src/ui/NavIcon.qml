@@ -303,7 +303,7 @@ InkCanvas {
         const s = icon.unit
         // The context keeps its transform from paint to paint, so the move below starts from nothing each time.
         ctx.setTransform(1, 0, 0, 1, 0, 0)
-        ctx.clearRect(0, 0, width, height)
+        icon.wipe(ctx)
         ctx.translate(icon.shiftX * s, icon.shiftY * s)
         if (icon.turn % 360 !== 0) {
             ctx.translate(8 * s, 8 * s)

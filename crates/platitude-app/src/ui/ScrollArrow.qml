@@ -35,7 +35,7 @@ InkCanvas {
     onHeightChanged: arrow.requestPaint()
     onPaint: {
         const ctx = getContext("2d")
-        ctx.clearRect(0, 0, width, height)
+        arrow.wipe(ctx)
         if (arrow.span <= 0)
             return
         const across = 1.24 * arrow.span

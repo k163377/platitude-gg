@@ -35,6 +35,15 @@ Canvas {
         Ink.owed += canvas.counted ? 1 : -1
     }
 
+    /// Clears the whole picture before a paint, every hand-drawn mark's first step. Qt makes a canvas's image as its
+    /// size rounded to whole pixels, times the scale, rounded again (`QQuickContext2DImageTexture::beginPainting`), so
+    /// at a size or a scale that is not whole the image can reach a row or a column past `width` × `height`; clearing
+    /// only that leaves that row of the paint before, drawn as a line at the mark's edge — the far end of a lane's fade
+    /// lit where the paint before had it whole (`tst_inkwipe.qml`).
+    function wipe(ctx) {
+        ctx.clearRect(0, 0, canvas.width + 1, canvas.height + 1)
+    }
+
     onOwingChanged: canvas.settle()
     // A mark never painted draws itself as it is shown. Qt asks a canvas for its first picture once, as it enters a
     // window, and that ask is spent on a canvas with no size; a size arriving later asks again only of a canvas that

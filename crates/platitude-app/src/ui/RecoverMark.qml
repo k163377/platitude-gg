@@ -86,7 +86,7 @@ Item {
             onPaint: {
                 const ctx = getContext("2d")
                 const half = mark.slashReach / 2 / Math.SQRT2
-                ctx.clearRect(0, 0, width, height)
+                wipe(ctx)
                 ctx.strokeStyle = Theme.textSecondary
                 ctx.lineWidth = mark.slashStroke
                 ctx.lineCap = "round"

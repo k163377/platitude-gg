@@ -74,7 +74,7 @@ Item {
             height: parent.height
             onPaint: {
                 const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
+                tailCanvas.wipe(ctx)
                 ctx.lineWidth = Metrics.laneStroke
                 // A row's geometry records, all `through` (`encode::tail_lanes`); a stash or WIP leash whose target
                 // is past the cut stays dashed.

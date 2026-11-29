@@ -92,7 +92,7 @@ InkCanvas {
         // Half the gap: one pixel of the 16 grid either side of the radius.
         const h = s
         const n = Math.max(2, holdIcon.presses)
-        ctx.clearRect(0, 0, width, height)
+        holdIcon.wipe(ctx)
         ctx.fillStyle = holdIcon.ink
         ctx.globalAlpha = Metrics.dimFade
         for (let i = 0; i < n; i++)

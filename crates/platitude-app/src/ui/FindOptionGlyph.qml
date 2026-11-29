@@ -58,7 +58,7 @@ HoverToolButton {
             onToneChanged: requestPaint()
             onPaint: {
                 const c = getContext("2d")
-                c.clearRect(0, 0, width, height)
+                wipe(c)
                 c.strokeStyle = tone
                 c.fillStyle = tone
                 c.lineWidth = 1.5
