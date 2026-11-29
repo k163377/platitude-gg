@@ -213,7 +213,7 @@ impl TestRepo {
             .env("GIT_CONFIG_GLOBAL", &self.global_config)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("XDG_CONFIG_HOME", &self.xdg_config)
-            .envs([super::temp::ceiling()])
+            .envs([super::temp::ceiling(), super::exec::no_gpg_home()])
             .env("GIT_TERMINAL_PROMPT", "0")
             // A continue that wants a message takes the recorded one.
             .env("GIT_EDITOR", "true")

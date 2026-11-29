@@ -19,6 +19,17 @@ fn nowhere() -> PathBuf {
     super::temp::root().join(".no-config")
 }
 
+/// The gpg home a signature read starts its gpg in: none at all, so the
+/// verdict is the commit's alone (`E` for a key no keyring holds, read in
+/// the same time as with a home) and no keyring, agent or keyboxd of the
+/// machine's own — which can hang on a socket left behind — is reached.
+pub fn no_gpg_home() -> (OsString, OsString) {
+    (
+        OsString::from("GNUPGHOME"),
+        nowhere().join("gnupg").into_os_string(),
+    )
+}
+
 /// Configuration from no file outside the repository: [`KNOBS`] travel in
 /// the environment (`GIT_CONFIG_COUNT`, git 2.31), since a file needs a
 /// folder, and one shared by the suite would be a static never dropped —
@@ -35,6 +46,7 @@ pub fn isolated_env() -> Vec<(OsString, OsString)> {
             OsString::from("XDG_CONFIG_HOME"),
             nowhere().into_os_string(),
         ),
+        no_gpg_home(),
         super::temp::ceiling(),
         (
             OsString::from("GIT_CONFIG_COUNT"),
@@ -242,6 +254,7 @@ pub fn isolated_global(global_config: &Path) -> GitExecutor {
                 OsString::from("XDG_CONFIG_HOME"),
                 nowhere().into_os_string(),
             ),
+            no_gpg_home(),
             super::temp::ceiling(),
         ])
 }

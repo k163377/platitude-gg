@@ -28,6 +28,8 @@ const GRACE_MS: u64 = 20_000;
 /// The offscreen platform's configuration `--screen` writes into the
 /// run's folder (`QOffscreenIntegration`'s `configfile`).
 const SCREEN_FILE: &str = "screen.json";
+/// The gpg home the app's git hands its gpg, in the run's folder: never made.
+const NO_GPG_HOME: &str = "no-gnupg";
 
 /// The platform's own screen as it stands with no file — 96 dpi, one
 /// device pixel to a pixel — at the run's size.
@@ -297,6 +299,11 @@ fn compose(start: &Start<'_>, compiled_qml: &Path) -> Result<Command, String> {
     cmd.current_dir(shot_dir)
         .env("GIT_CONFIG_GLOBAL", config)
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        // The gpg a signature read starts has no home: a commit's verdict is
+        // its own (`E` for a key no keyring holds), and the machine's keyring,
+        // agent and keyboxd — which hang on a socket a restart left behind —
+        // are never reached. A folder nobody makes, so nothing is left.
+        .env("GNUPGHOME", shot_dir.join(NO_GPG_HOME))
         .env("PATH", child_path)
         .env("QT_QPA_PLATFORM", "offscreen")
         .env("QT_FORCE_STDERR_LOGGING", "1")

@@ -73,6 +73,7 @@ fn env() -> Vec<(OsString, OsString)> {
         ("GIT_CONFIG_GLOBAL".into(), nowhere.join("global").into()),
         ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
         ("XDG_CONFIG_HOME".into(), nowhere.into()),
+        crate::support::exec::no_gpg_home(),
         crate::support::temp::ceiling(),
     ]
 }

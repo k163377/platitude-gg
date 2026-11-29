@@ -66,9 +66,9 @@ paths:
 - **専有(一時 repository / 設定 / port — .claude/rules/code.md)の所有権は原子的な作成成功で取る**。in-process の mutex
   は別バイナリ・別セッションを隔離しない。重複排除を主張する実装は single-flight にし、同時 miss と read 中の
   invalidation を再現して呼出回数も固定する(`Derived`)
-- **外部設定は executor 単位で隔離する** — 専用の `GIT_CONFIG_GLOBAL` / `XDG_CONFIG_HOME`(一時か、誰も作らない場所)と
-  `GIT_CONFIG_NOSYSTEM=1` を全 subprocess に渡す。process-global env は書き換えない(host config を読む test だけ raw
-  executor を明示)
+- **外部設定は executor 単位で隔離する** — 専用の `GIT_CONFIG_GLOBAL` / `XDG_CONFIG_HOME` / `GNUPGHOME`(一時か、誰も作ら
+  ない場所)と `GIT_CONFIG_NOSYSTEM=1` を全 subprocess に渡す。process-global env は書き換えない(host config を読む test
+  だけ raw executor を明示)
 - **待ちの上限は失敗検出の backstop**(`Patience` = 進捗ごとに沈黙予算を更新 + livelock 用の全体上限)。**沈黙予算は無言の
   1 手の上限でもある** — 負荷で 1 手は桁で伸びる。単独で秒の桁の手(機械の棚卸し等)は待ちに入れない(要れば mry の属性で差
   し替え、実物を読むテストは `periodic` で全体予算で待つ)。性能予算は benchmark / baseline で判定する

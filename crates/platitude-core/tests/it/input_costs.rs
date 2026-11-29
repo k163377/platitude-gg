@@ -61,10 +61,11 @@ const LARGE_ROUNDS: usize = 10;
 /// costs a reader.
 fn product_like() -> GitExecutor {
     let nowhere = crate::support::temp::root().join(".no-config");
-    let env: [(OsString, OsString); 7] = [
+    let env: [(OsString, OsString); 8] = [
         ("GIT_CONFIG_GLOBAL".into(), nowhere.join("global").into()),
         ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
         ("XDG_CONFIG_HOME".into(), nowhere.into()),
+        crate::support::exec::no_gpg_home(),
         crate::support::temp::ceiling(),
         ("GIT_CONFIG_COUNT".into(), "1".into()),
         ("GIT_CONFIG_KEY_0".into(), "gc.auto".into()),

@@ -22,6 +22,7 @@ fn blocking(sink: &TraceSink, dir: &Path, args: &[&str]) -> std::process::Comman
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", nowhere.join("global"))
         .env("XDG_CONFIG_HOME", &nowhere)
+        .env("GNUPGHOME", nowhere.join("gnupg"))
         .env("GIT_CEILING_DIRECTORIES", dir)
         .env("GIT_TRACE2_EVENT", sink.target())
         .env("GIT_TRACE2_EVENT_BRIEF", "false")
