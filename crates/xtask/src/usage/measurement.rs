@@ -69,8 +69,10 @@ pub(super) const ENTRIES: &str =
       keeps its target/ and its uncommitted edits, and those edits are not
       what is measured: the commit is. Evidence still lands under this
       tree's target/perf, and the manifest names the commit.
-      Each build is made and run with the Qt its own commit pins (its
-      .qt-version, as qmake answers for it), so --at across a Qt update
+      Each build is made on the Rust toolchain its own commit pins (the
+      channel of its rust-toolchain.toml, named to rustup over the one
+      perf itself runs on) and made and run with the Qt it pins (its
+      .qt-version, as qmake answers for it), so --at across an update
       compares the whole dependency set; --qt <version> builds and runs
       with that Qt instead, to tell Qt apart from the rest, and the
       manifest says which (qt_source). A shelved exe is taken again only

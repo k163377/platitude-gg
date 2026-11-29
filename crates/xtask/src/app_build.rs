@@ -3,7 +3,9 @@
 //! `tree` so that the root lookup every module reads carries no build
 //! (反映前テストの機械化.md §依存木).
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// The feature that builds the app's verification harness in
 /// (platitude-app's Cargo.toml `[features]`). Every build this runner
@@ -41,7 +43,7 @@ pub(crate) fn app_exe(
         // Through the budget's runner, so a ledger reading this process's
         // ticket after it is killed knows which cargo still compiles
         // (`crate::budget::watched`).
-        let mut cargo = std::process::Command::new("cargo");
+        let mut cargo = started("cargo", root, path, with);
         cargo
             .args([
                 "build",
@@ -50,10 +52,7 @@ pub(crate) fn app_exe(
                 "--features",
                 HARNESS_FEATURE,
             ])
-            .args(extra)
-            .current_dir(root)
-            .env("PATH", path);
-        with.apply(&mut cargo);
+            .args(extra);
         let status =
             crate::budget::watched(&mut cargo).map_err(|e| format!("failed to run cargo: {e}"))?;
         if !status.success() {
@@ -63,13 +62,18 @@ pub(crate) fn app_exe(
     where_it_lands(root, "release")
 }
 
-/// What a build's cargo starts with beyond its tree and PATH. The default
-/// is this process's environment as it stands.
+/// What a build's processes start with beyond their tree and PATH — its
+/// cargo, and the rustc asked for its record ([`rustc_version`]). The
+/// default is this process's environment as it stands.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct BuildEnv<'a> {
     /// Named in `QMAKE` too, for a build that may follow another Qt in
     /// the same target directory (`crate::qt`).
     pub(crate) qmake: Option<&'a Path>,
+    /// The toolchain the build runs on, for a tree whose pin need not be
+    /// the one this process runs on (`crate::toolchain`). `None` takes this
+    /// process's.
+    pub(crate) toolchain: Option<&'a str>,
     /// Not handed down: what this tree's cargo configuration put into this
     /// process, which a build of another tree would take for its own
     /// (`perf::identity::injected`).
@@ -77,14 +81,48 @@ pub(crate) struct BuildEnv<'a> {
 }
 
 impl BuildEnv<'_> {
-    fn apply(self, cargo: &mut std::process::Command) {
+    fn apply(self, command: &mut Command) {
         if let Some(qmake) = self.qmake {
-            cargo.env("QMAKE", qmake);
+            command.env("QMAKE", qmake);
+        }
+        if let Some(toolchain) = self.toolchain {
+            crate::toolchain::start_on(command, toolchain);
         }
         for key in self.unset {
-            cargo.env_remove(key);
+            command.env_remove(key);
         }
     }
+}
+
+/// `program` as a build in `root` starts it: there, on `path`, with
+/// `with`.
+fn started(program: &str, root: &Path, path: &OsStr, with: BuildEnv<'_>) -> Command {
+    let mut command = Command::new(program);
+    command.current_dir(root).env("PATH", path);
+    with.apply(&mut command);
+    command
+}
+
+/// What `rustc -vV` answers to a build in `root` on `path` with `with`:
+/// the compiler that build's cargo runs. `None` where it does not answer.
+///
+/// A `root` not made yet is asked from where this process stands, as no
+/// process starts in it: a build that names its toolchain is answered the
+/// same anywhere, since rustup takes the name over any tree's pin.
+///
+/// Its stderr is this process's: a toolchain the host lacks is where
+/// rustup installs it or says how to, and neither is to happen unseen.
+pub(crate) fn rustc_version(root: &Path, path: &OsStr, with: BuildEnv<'_>) -> Option<String> {
+    let here = if root.is_dir() { root } else { Path::new(".") };
+    let output = started("rustc", here, path, with)
+        .arg("-vV")
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// The profile the shipped build lands in: the release settings, in a
@@ -107,14 +145,10 @@ pub(crate) fn shipped_exe(
     if build {
         println!("building (release, no features — the shipped set)…");
         let _busy = crate::still::busy(root, "cargo build --profile shipped")?;
-        let mut cargo = std::process::Command::new("cargo");
+        let mut cargo = started("cargo", root, path, with);
         // The whole workspace, no `-p`: `package` carries `pgg-todo-editor`,
         // a bin of platitude-core, from the same directory.
-        cargo
-            .args(["build", "--locked", "--profile", SHIPPED_PROFILE])
-            .current_dir(root)
-            .env("PATH", path);
-        with.apply(&mut cargo);
+        cargo.args(["build", "--locked", "--profile", SHIPPED_PROFILE]);
         let status =
             crate::budget::watched(&mut cargo).map_err(|e| format!("failed to run cargo: {e}"))?;
         if !status.success() {
@@ -168,4 +202,58 @@ fn where_it_lands(root: &Path, profile: &str) -> Result<PathBuf, String> {
         ));
     }
     Ok(exe)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+    use std::path::Path;
+
+    use super::{BuildEnv, started};
+
+    /// A build of another commit's tree is started in it, on its PATH,
+    /// with its qmake and toolchain named and this tree's injected
+    /// variables left behind.
+    #[test]
+    fn a_build_is_started_in_its_tree_on_what_it_names() {
+        let unset = ["CFLAGS".to_string()];
+        let cargo = started(
+            "cargo",
+            Path::new("rig"),
+            OsStr::new("qt-bin"),
+            BuildEnv {
+                qmake: Some(Path::new("qt-bin/qmake")),
+                toolchain: Some("1.100.1"),
+                unset: &unset,
+            },
+        );
+        assert_eq!(cargo.get_current_dir(), Some(Path::new("rig")));
+        let mut envs: Vec<_> = cargo.get_envs().collect();
+        envs.sort();
+        let set = |value: &'static str| Some(OsStr::new(value));
+        assert_eq!(
+            envs,
+            [
+                (OsStr::new("CFLAGS"), None),
+                (OsStr::new("PATH"), set("qt-bin")),
+                (OsStr::new("QMAKE"), set("qt-bin/qmake")),
+                (OsStr::new("RUSTUP_TOOLCHAIN"), set("1.100.1")),
+                (OsStr::new("RUSTUP_TOOLCHAIN_SOURCE"), None),
+            ]
+        );
+    }
+
+    /// Nothing named, nothing but the tree and the PATH: the build takes
+    /// this process's toolchain and Qt.
+    #[test]
+    fn a_build_that_names_nothing_takes_this_process_s() {
+        let cargo = started(
+            "cargo",
+            Path::new("seat"),
+            OsStr::new("qt-bin"),
+            BuildEnv::default(),
+        );
+        let envs: Vec<_> = cargo.get_envs().collect();
+        assert_eq!(envs, [(OsStr::new("PATH"), Some(OsStr::new("qt-bin")))]);
+    }
 }

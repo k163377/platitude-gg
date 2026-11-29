@@ -7,7 +7,7 @@
 |---|---|---|
 | commit | main `57590d4c5` | `2ee455308`(A に依存更新だけを足した木) |
 | 動いた版 | | Qt 6.12.0 → 6.12.1・rustc 1.100.0 → 1.100.1(A/B の外 — 共通の行)・`Cargo.lock` の版 12 本(manifest も動かした mry 0.16 → 0.17・tree-sitter-scala 0.26.13 → 0.26.14・toml 1.2.2 → 1.2.3・cc 1.11.3 → 1.12.0 ほか。入る crate も抜ける crate も無し) |
-| 共通 | `--features automation` の release・rustc 1.100.0(perf の rig は撃った側の toolchain で両側を組む — 各 run の `build.txt`)・同じ台・同じコーパス | |
+| 共通 | `--features automation` の release・rustc 1.100.0(B も撃った席の toolchain で組んだ run — 各 run の `build.txt`。今の rig は各 commit の固定で組むので、同じ撃ち方は B を 1.100.1 で組む)・同じ台・同じコーパス | |
 
 - 撃ち方(4 巡):
   1. `PGGDEV_ALLOW_GUI=1 cargo xtask perf --repo <corpus> --at 57590d4c5 --compare 2ee455308 --corpus <token> --runs 3`

@@ -1,8 +1,8 @@
 //! The measurement rig (`seats::RIG`): the commit that was asked for,
-//! built in a tree nobody edits against the Qt that commit pins (or the
-//! one `--qt` names), and the exe shelved by commit, feature set and the
-//! rest of what it is built from (`perf::identity`) so it is never built
-//! twice.
+//! built in a tree nobody edits on the Rust toolchain that commit pins and
+//! against the Qt it pins (or the one `--qt` names), and the exe shelved
+//! by commit, feature set and the rest of what it is built from
+//! (`perf::identity`) so it is never built twice.
 //!
 //! The rig is claimed while it is switched and built, the way a seat is
 //! (`seats::take_seat`), so two invocations cannot check two commits out
@@ -78,38 +78,35 @@ pub(super) fn build_at(caller: &Path, rev: &str, opts: &Options) -> Result<Built
     .ok_or_else(|| format!("--at {rev}: nothing here names a commit by that"))?;
     let (primary, trees) = primary_checkout(&here)?;
     let rig = rig_path(&primary);
-    let pinned =
-        crate::qt::pinned_at(&|path| git_query(&here, &["show", &format!("{commit}:{path}")]))
-            .ok_or_else(|| {
-                format!(
-                    "{} pins no Qt (in {}, or on the workflow's QT_VERSION line before that \
-                     file): name one with --qt",
-                    short(&commit),
-                    crate::qt::PIN
-                )
-            })?;
-    let (qt, qt_source) =
-        super::qt_for(opts, &format!("{} pins {pinned}", short(&commit)), &pinned)?;
+    let pins = super::pins(&here, &commit, opts)?;
     let set = opts.feature_slug();
     let configs = identity::configs(Path::new(&rig), Some((&here, &commit)));
     // The rig's own configuration sets what it sets: none of what this
     // tree's put into this process reaches its build.
     let unset = identity::injected(&identity::configs(caller, None));
-    let identity = identity::of(&commit, &opts.features(), &qt, &configs, &unset);
+    let start = pins.start(Path::new(&rig), &unset)?;
+    let identity = identity::of(
+        &commit,
+        &opts.features(),
+        &pins.qt,
+        &configs,
+        &unset,
+        start.rustc().as_deref(),
+    );
     let shelved = shelf(Path::new(&rig), &commit, &set, &identity.hash());
     let exe = shelved.join(crate::app_build::exe_name());
     if identity.complete && exe.is_file() {
         println!(
             "rig: {} ({set}, Qt {}) is on the shelf — nothing to build",
             short(&commit),
-            qt.version
+            pins.qt.version
         );
         return Ok(Built {
             exe,
             commit,
             tree: PathBuf::from(rig),
-            qt,
-            qt_source,
+            qt: pins.qt,
+            qt_source: pins.qt_source,
             identity,
         });
     }
@@ -136,13 +133,12 @@ pub(super) fn build_at(caller: &Path, rev: &str, opts: &Options) -> Result<Built
     }
     switch(&rig, &commit)?;
     println!(
-        "rig: building {} ({set}) in {rig} against {}",
+        "rig: building {} ({set}) in {rig} on Rust {} against {}",
         short(&commit),
-        qt.describe()
+        pins.toolchain,
+        pins.qt.describe()
     );
-    // The rig follows one commit's Qt with another's in one target
-    // directory: its qmake is named, not only put on PATH (`crate::qt`).
-    let fresh = super::build_in(Path::new(&rig), &qt, true, &unset, true, opts)?;
+    let fresh = super::build_in(&start, true, opts)?;
     shelve(&fresh, &exe)?;
     std::fs::write(shelved.join("build.txt"), &identity.text).map_err(|e| {
         format!(
@@ -163,8 +159,8 @@ pub(super) fn build_at(caller: &Path, rev: &str, opts: &Options) -> Result<Built
         exe,
         commit,
         tree: PathBuf::from(rig),
-        qt,
-        qt_source,
+        qt: pins.qt,
+        qt_source: pins.qt_source,
         identity,
     })
 }
@@ -324,7 +320,7 @@ fn shelf(rig: &Path, commit: &str, set: &str, built_from: &str) -> PathBuf {
     ))
 }
 
-fn short(commit: &str) -> &str {
+pub(super) fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 

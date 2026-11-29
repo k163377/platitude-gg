@@ -10,7 +10,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::subprocess::git_query;
-use crate::toolchain::channel;
 
 /// The package the shipped binary is built from.
 const ROOT: &str = "platitude-app";
@@ -55,7 +54,7 @@ impl Versions {
     fn read(show: &dyn Fn(&str) -> Option<String>) -> Self {
         Self {
             qt: crate::qt::pinned_at(show),
-            toolchain: show("rust-toolchain.toml").and_then(|pin| channel(&pin)),
+            toolchain: crate::toolchain::pinned_at(show),
             crates: show("Cargo.lock")
                 .map(|lock| {
                     shipped(&lock, &|member| {

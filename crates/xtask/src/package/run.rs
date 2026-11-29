@@ -85,8 +85,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         &root,
         &path,
         crate::app_build::BuildEnv {
-            qmake: None,
             unset: &hidden,
+            ..Default::default()
         },
         build,
     )?;

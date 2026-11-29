@@ -30,15 +30,18 @@ impl Identity {
 
 /// The build of `source` with `features` against `qt`, with cargo's
 /// configuration `configs` (see [`configs`]), started without the
-/// variables `unset` names (see [`injected`]).
+/// variables `unset` names (see [`injected`]), its compiler answering
+/// `rustc -vV` with `rustc_answer` as the build starts it (`perf::Start`);
+/// `None` where it did not answer.
 pub(crate) fn of(
     source: &str,
     features: &str,
     qt: &Qt,
     configs: &[(PathBuf, Vec<u8>)],
     unset: &[String],
+    rustc_answer: Option<&str>,
 ) -> Identity {
-    let rustc = rustc();
+    let rustc = rustc_answer.map(rustc);
     let cxx = cxx();
     let mut text = format!(
         "source={source}\nfeatures={features}\nqt={} {}\nrustc={}\ncxx={}\n",
@@ -194,28 +197,23 @@ fn build_env(
     picked
 }
 
-/// `rustc -vV`'s release, commit, host and LLVM: the toolchain the build
-/// below this process runs (rustup hands it the same toolchain).
-fn rustc() -> Option<String> {
-    let output = Command::new("rustc").arg("-vV").output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
+/// The release, commit, host and LLVM of a `rustc -vV` answer.
+fn rustc(answer: &str) -> String {
     let field = |key: &str| {
-        text.lines()
+        answer
+            .lines()
             .find_map(|line| line.strip_prefix(key))
             .map(str::trim)
             .unwrap_or("-")
             .to_string()
     };
-    Some(format!(
+    format!(
         "{} {} {} llvm {}",
         field("release:"),
         field("commit-hash:"),
         field("host:"),
         field("LLVM version:")
-    ))
+    )
 }
 
 /// The C++ compiler a build script's `cc` takes: on Windows the MSVC
@@ -285,24 +283,38 @@ mod tests {
         }
     }
 
+    /// `rustc -vV` as a toolchain of `release` answers it.
+    fn rustc_answer(release: &str) -> String {
+        format!(
+            "rustc {release} (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: \
+             20ddd0171abc\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: \
+             {release}\nLLVM version: 21.1.8\n"
+        )
+    }
+
     /// Each part moves the fingerprint: a shelf hit is a match on all of
     /// them.
     #[test]
     fn every_part_of_a_build_moves_its_fingerprint() {
         let config = vec![(PathBuf::from("t/.cargo/config.toml"), b"[env]\n".to_vec())];
-        let base = of("abc", "automation", &qt("6.12.0"), &config, &[]).hash();
+        let rustc = rustc_answer("1.100.1");
+        let rustc = Some(rustc.as_str());
+        let base = of("abc", "automation", &qt("6.12.0"), &config, &[], rustc).hash();
         assert_eq!(
             base,
-            of("abc", "automation", &qt("6.12.0"), &config, &[]).hash()
+            of("abc", "automation", &qt("6.12.0"), &config, &[], rustc).hash()
         );
         assert_ne!(
             base,
-            of("abd", "automation", &qt("6.12.0"), &config, &[]).hash()
+            of("abd", "automation", &qt("6.12.0"), &config, &[], rustc).hash()
         );
-        assert_ne!(base, of("abc", "none", &qt("6.12.0"), &config, &[]).hash());
         assert_ne!(
             base,
-            of("abc", "automation", &qt("6.10.3"), &config, &[]).hash()
+            of("abc", "none", &qt("6.12.0"), &config, &[], rustc).hash()
+        );
+        assert_ne!(
+            base,
+            of("abc", "automation", &qt("6.10.3"), &config, &[], rustc).hash()
         );
         let flagged = vec![(
             PathBuf::from("t/.cargo/config.toml"),
@@ -310,8 +322,39 @@ mod tests {
         )];
         assert_ne!(
             base,
-            of("abc", "automation", &qt("6.12.0"), &flagged, &[]).hash()
+            of("abc", "automation", &qt("6.12.0"), &flagged, &[], rustc).hash()
         );
+        let older = rustc_answer("1.100.0");
+        assert_ne!(
+            base,
+            of(
+                "abc",
+                "automation",
+                &qt("6.12.0"),
+                &config,
+                &[],
+                Some(&older)
+            )
+            .hash()
+        );
+    }
+
+    /// The record names the toolchain that answered, and one that did not
+    /// leaves the build unmatched.
+    #[test]
+    fn the_record_names_the_compiler_that_answered() {
+        let rustc = rustc_answer("1.100.1");
+        let built = of("abc", "automation", &qt("6.12.0"), &[], &[], Some(&rustc));
+        assert!(
+            built
+                .text
+                .contains("\nrustc=1.100.1 20ddd0171abc x86_64-pc-windows-msvc llvm 21.1.8\n"),
+            "{}",
+            built.text
+        );
+        let silent = of("abc", "automation", &qt("6.12.0"), &[], &[], None);
+        assert!(silent.text.contains("\nrustc=unknown\n"), "{}", silent.text);
+        assert!(!silent.complete);
     }
 
     /// What the build does not inherit is not what it is made with.

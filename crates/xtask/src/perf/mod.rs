@@ -41,7 +41,7 @@ mod sampler;
 mod warmth;
 
 use crate::command::{self, Permission, Where};
-use build::{build, build_in, qt_for};
+use build::{build, build_in, pins};
 use options::Options;
 use reading::Reading;
 use report::mb;
