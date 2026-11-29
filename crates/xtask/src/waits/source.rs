@@ -497,25 +497,41 @@ pub(super) fn judged(
             above -= 1;
         }
         let covered = above..=candidate.last;
+        let quoted = raw
+            .get(candidate.shown.saturating_sub(1))
+            .map(|l| l.trim().to_string())
+            .unwrap_or_default();
         match markers.iter().position(|m| covered.contains(&m.line)) {
             Some(i) => {
                 used[i] = true;
-                if let Ok(purpose) = markers[i].purpose {
-                    exceptions.push(Exception {
+                match (&markers[i].purpose, candidate.only) {
+                    // A marker of another purpose is read, and names the
+                    // statement instead of letting it stand.
+                    (Ok(purpose), Some((only, why))) if *purpose != only => {
+                        findings.push(Finding {
+                            file: file.to_string(),
+                            line: candidate.shown,
+                            rule: candidate.rule,
+                            excerpt: format!(
+                                "{quoted} — stands as `{}` alone, not `{}`: {why}",
+                                only.name(),
+                                purpose.name()
+                            ),
+                        })
+                    }
+                    (Ok(purpose), _) => exceptions.push(Exception {
                         file: file.to_string(),
                         line: markers[i].line,
-                        purpose,
-                    });
+                        purpose: *purpose,
+                    }),
+                    (Err(_), _) => {}
                 }
             }
             None => findings.push(Finding {
                 file: file.to_string(),
                 line: candidate.shown,
                 rule: candidate.rule,
-                excerpt: raw
-                    .get(candidate.shown.saturating_sub(1))
-                    .map(|l| l.trim().to_string())
-                    .unwrap_or_default(),
+                excerpt: quoted,
             }),
         }
     }

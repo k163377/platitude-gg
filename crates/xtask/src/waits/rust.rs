@@ -200,6 +200,7 @@ pub(super) fn scan(file: &str, text: &str, scope: Scope) -> Scanned {
             last: line,
             shown: line,
             rule: "unread",
+            only: None,
         });
     }
     for s in statements(&code, said.as_deref().unwrap_or(&code)) {
@@ -222,6 +223,7 @@ pub(super) fn scan(file: &str, text: &str, scope: Scope) -> Scanned {
                 last: s.last,
                 shown,
                 rule,
+                only: None,
             });
         }
     }

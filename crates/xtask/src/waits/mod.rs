@@ -105,4 +105,7 @@ struct Candidate {
     /// of a script's sleep inside it.
     shown: usize,
     rule: &'static str,
+    /// The one purpose a marker may name to let it stand, and why no
+    /// other does; any purpose where `None`.
+    only: Option<(Purpose, &'static str)>,
 }

@@ -1,6 +1,7 @@
 //! The QML rules, by [`Kind`].
 //!
-//! A `tst_*.qml` file, where the QtTest runner holds one budget: a
+//! A `tst_*.qml` file and the script libraries the tests import, where
+//! the QtTest runner holds one budget: a
 //! `wait(ms)` spent in place of an answer, a `tryCompare` / `tryVerify`
 //! given a deadline of its own, and a rendering or polish wait whose
 //! verdict nobody reads.
@@ -12,12 +13,22 @@
 //! ([`keeps_a_count`]), frames it counts for itself ([`counts_frames`])
 //! and a count of its own beats held against a number (`super::beats`).
 
-use super::source::{self, Lang, has_token, line_of};
+use super::source::{self, Lang, Purpose, has_token, line_of};
 use super::{Candidate, Exception, Finding};
 
 /// The waits that answer with a bool, which a test has to read: a false
 /// left unread is a paint that never happened, read as one that did.
 const ANSWERED_WAITS: [&str; 2] = ["waitForRendering(", "waitForItemPolished("];
+
+/// A QtTest file's `wait(ms)` stands as a floor of real time alone: the
+/// runner has no retry for it to pace, and what must not come — or must
+/// not go — is read off the state that would bring it (a timer not
+/// running, nothing deciding, the turn after the calls put off), which a
+/// wait of its length passes on a late machine.
+const TEST_WAIT: (Purpose, &str) = (
+    Purpose::Timed,
+    "what must not come is read off the state that would bring it, not waited out",
+);
 
 /// The QtTest calls that take a timeout, and which argument it is.
 const OWN_DEADLINES: [(&str, usize); 2] = [("tryCompare(", 4), ("tryVerify(", 2)];
@@ -51,6 +62,7 @@ pub(super) fn scan(file: &str, text: &str, kind: Kind) -> (Vec<Finding>, Vec<Exc
             last: line,
             shown: line,
             rule: "unread",
+            only: None,
         });
     }
     if kind == Kind::Harness {
@@ -58,26 +70,27 @@ pub(super) fn scan(file: &str, text: &str, kind: Kind) -> (Vec<Finding>, Vec<Exc
     }
     for (at, line) in code.lines().enumerate() {
         let number = at + 1;
-        let mut named = |rule| {
+        let mut named = |rule, only| {
             candidates.push(Candidate {
                 first: number,
                 last: number,
                 shown: number,
                 rule,
+                only,
             });
         };
         if has_token(line, "wait(") || has_token(line, "sleep(") {
-            named("sleep");
+            named("sleep", (kind == Kind::Test).then_some(TEST_WAIT));
         }
         if kind == Kind::Harness {
             if SPANS.iter().any(|span| spelled(line, span)) {
-                named("clock");
+                named("clock", None);
             }
             if keeps_a_count(line) {
-                named("elapsed");
+                named("elapsed", None);
             }
             if counts_frames(file, line) {
-                named("frames");
+                named("frames", None);
             }
         }
     }
@@ -96,6 +109,7 @@ pub(super) fn scan(file: &str, text: &str, kind: Kind) -> (Vec<Finding>, Vec<Exc
                     last: call.last,
                     shown: call.first,
                     rule: "ignored",
+                    only: None,
                 });
             }
         }
@@ -115,6 +129,7 @@ pub(super) fn scan(file: &str, text: &str, kind: Kind) -> (Vec<Finding>, Vec<Exc
                     last: call.last,
                     shown: call.first,
                     rule: "deadline",
+                    only: None,
                 });
             }
         }
@@ -418,6 +433,38 @@ tryVerify(() => root.n !== -1, Qt.styleHints.mouseDoubleClickInterval * 2)
         let (findings, exceptions) = scan("tst_x.qml", text, Kind::Test);
         assert!(findings.is_empty(), "{findings:?}");
         assert_eq!(exceptions.len(), 1);
+    }
+
+    /// A test's `wait(ms)` stands on a floor of real time and nothing else: a "must not come" waited out under any
+    /// other marker is named, and the marker is not left over as one that covers nothing.
+    #[test]
+    fn a_tests_wait_stands_as_timed_alone() {
+        let floor = "\
+// waits(timed): the platform's double-click window, a floor no load can break
+wait(Qt.styleHints.mouseDoubleClickInterval + 50)
+";
+        let (findings, exceptions) = scan("tst_x.qml", floor, Kind::Test);
+        assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(exceptions.len(), 1);
+        let quiet = "\
+// waits(paced): the subject is a card that must **not** come, so the wait is its rest.
+wait(Metrics.tipDelayMs * 2)
+";
+        let (findings, exceptions) = scan("tst_x.qml", quiet, Kind::Test);
+        assert_eq!(
+            findings
+                .iter()
+                .map(|f| (f.line, f.rule))
+                .collect::<Vec<_>>(),
+            vec![(2, "sleep")]
+        );
+        assert!(
+            findings[0]
+                .excerpt
+                .contains("stands as `timed` alone, not `paced`"),
+            "{findings:?}"
+        );
+        assert!(exceptions.is_empty(), "{exceptions:?}");
     }
 
     #[test]

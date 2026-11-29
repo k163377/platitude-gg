@@ -39,6 +39,7 @@ pub(super) fn beats(text: &str) -> Vec<Candidate> {
                 last: tokens[open].line,
                 shown: tokens[open].line,
                 rule: "unread",
+                only: None,
             });
             continue;
         };
@@ -62,6 +63,7 @@ pub(super) fn beats(text: &str) -> Vec<Candidate> {
             last: line,
             shown: line,
             rule: "beats",
+            only: None,
         });
     }
     candidates

@@ -295,6 +295,11 @@ fn language_of(relative: &str) -> Option<source::Lang> {
     if name.ends_with(".rs") && matches!(kind, "src" | "tests") {
         return Some(source::Lang::Rust);
     }
+    // A script library a test imports waits on the test's behalf, under
+    // the same runner.
+    if kind == "tests" && name.ends_with(".js") {
+        return Some(source::Lang::Qml);
+    }
     if !name.ends_with(".qml") {
         return None;
     }
@@ -459,6 +464,11 @@ mod tests {
         assert_eq!(
             language_of("crates/x/tests/qml/tst_ink.qml"),
             Some(Lang::Qml)
+        );
+        assert_eq!(
+            language_of("crates/x/tests/qml/turn.js"),
+            Some(Lang::Qml),
+            "a script library the tests import is their code"
         );
         assert_eq!(language_of("crates/x/tests/it/support/wait.rs"), None);
         assert_eq!(language_of("crates/x/src/wait.rs"), None);
