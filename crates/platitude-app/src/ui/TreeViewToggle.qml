@@ -23,14 +23,14 @@ RowLayout {
         Layout.fillHeight: true
         mark: "hier"
         showing: toggle.treeView
-        tip: qsTr("Tree view")
+        Accessible.name: qsTr("Tree view")
         onClicked: toggle.chosen(true)
     }
     ViewMarkButton {
         Layout.fillHeight: true
         mark: "list"
         showing: !toggle.treeView
-        tip: qsTr("Paths view")
+        Accessible.name: qsTr("Paths view")
         onClicked: toggle.chosen(false)
     }
 }

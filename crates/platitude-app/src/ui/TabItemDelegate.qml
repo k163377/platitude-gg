@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.words
 
 // One tab in the strip: the repository's name, the mark that closes it, and the two washes that say which tab is in
 // front and which one the pointer is on (デザイン規約 §タブの所作).
@@ -285,6 +286,7 @@ Rectangle {
         leftInset: 0
         rightInset: 0
         opacity: tabItem.current || tabItem.pointed ? 1 : 0
+        Accessible.name: Words.closeTab
         onClicked: tabItem.tabsModel.closeTab(tabItem.tab_id)
     }
 }

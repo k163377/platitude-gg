@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.words
 
 // Ctrl+F over a diff (デザイン規約 §diff の中を探す: when Ctrl+F is the diff's, and what keeps in step with the graph's
 // find): a strip under the DIFF band, the pane's full width, that the rows step down for (user decision — ask before
@@ -247,7 +248,8 @@ Rectangle {
                 FindOptionGlyph {
                     mark: "newline"
                     side: bar.lineHeight
-                    tip: qsTr("New line (Ctrl+Enter)")
+                    Accessible.name: qsTr("New line")
+                    keyName: qsTr("Ctrl+Enter")
                     onClicked: {
                         field.insert(field.cursorPosition, "\n")
                         field.forceActiveFocus()
@@ -257,21 +259,24 @@ Rectangle {
                     mark: "case"
                     side: bar.lineHeight
                     on: bar.matchCase
-                    tip: qsTr("Match case (Alt+C)")
+                    Accessible.name: qsTr("Match case")
+                    keyName: qsTr("Alt+C")
                     onClicked: bar.toggleCase()
                 }
                 FindOptionGlyph {
                     mark: "word"
                     side: bar.lineHeight
                     on: bar.wholeWord
-                    tip: qsTr("Whole word (Alt+W)")
+                    Accessible.name: qsTr("Whole word")
+                    keyName: qsTr("Alt+W")
                     onClicked: bar.toggleWord()
                 }
                 FindOptionGlyph {
                     mark: "regex"
                     side: bar.lineHeight
                     on: bar.regex
-                    tip: qsTr("Regular expression (Alt+R)")
+                    Accessible.name: qsTr("Regular expression")
+                    keyName: qsTr("Alt+R")
                     onClicked: bar.toggleRegex()
                 }
             }
@@ -304,7 +309,10 @@ Rectangle {
                 implicitWidth: Theme.iconLg
                 implicitHeight: Theme.iconLg
                 padding: 0
-                tip: qsTr("Previous match (Shift+Enter)")
+                // Its key apart from its name, as the options' (`FindOptionGlyph.keyName`).
+                Accessible.name: qsTr("Previous match")
+                Accessible.description: qsTr("Shift+Enter")
+                tip: Words.withKey(Accessible.name, Accessible.description)
                 onClicked: bar.previousRequested()
                 contentItem: Item {
                     NavIcon {
@@ -321,7 +329,9 @@ Rectangle {
                 implicitWidth: Theme.iconLg
                 implicitHeight: Theme.iconLg
                 padding: 0
-                tip: qsTr("Next match (Enter)")
+                Accessible.name: qsTr("Next match")
+                Accessible.description: qsTr("Enter")
+                tip: Words.withKey(Accessible.name, Accessible.description)
                 onClicked: bar.nextRequested()
                 contentItem: Item {
                     NavIcon {

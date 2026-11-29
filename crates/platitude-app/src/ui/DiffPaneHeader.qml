@@ -173,6 +173,7 @@ Rectangle {
             // every bar's `iconLg` disc.
             leftInset: (Theme.iconXl - Theme.iconLg) / 2
             rightInset: leftInset
+            Accessible.name: qsTr("Close the diff")
             onClicked: header.closeRequested()
         }
     }

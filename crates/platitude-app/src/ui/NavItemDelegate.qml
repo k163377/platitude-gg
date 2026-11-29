@@ -658,11 +658,12 @@ Item {
             stageButton.hovered)
         enabled: navRow.stageOpen
         // On a conflicted row `git add` tells git the conflict is dealt with, and the word says so
-        // (デザイン規約 §diff の中のステージ).
-        tip: !navRow.stageOpen ? ""
-             : navRow.bucket === "conflicts" ? qsTr("Mark resolved")
-             : navRow.bucket === "staged" ? qsTr("Unstage file")
-                                          : qsTr("Stage file")
+        // (デザイン規約 §diff の中のステージ). Named by the bucket alone, held while it cannot be pressed; the tip says the
+        // name only while it can (§無効).
+        Accessible.name: navRow.bucket === "conflicts" ? qsTr("Mark resolved")
+                         : navRow.bucket === "staged" ? qsTr("Unstage file")
+                                                      : qsTr("Stage file")
+        tip: navRow.stageOpen ? stageButton.Accessible.name : ""
         onClicked: navRow.stageClicked(navRow.bucket, navRow.full !== "" ? navRow.full : navRow.name)
         contentItem: NavIcon {
             kind: navRow.bucket === "staged" ? "minus" : "plus"

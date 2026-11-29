@@ -432,6 +432,8 @@ ComboBox {
         leftPadding: Theme.spaceXs
         rightPadding: Theme.spaceXs
         highlighted: combo.highlightedIndex === row.index
+        // Said: Qt would name the row after its `text`, which holds no words (rules-refs/app-ui.md「ボタンは名前を持つ」).
+        Accessible.name: row.modelData
         // The line and the row's grounds apart: a wash over the whole item would swallow the line.
         background: Item {
             Rectangle {

@@ -2,7 +2,8 @@ import QtQuick
 import platitude.ui
 
 // The `✕` that closes a pane, a bar or a tab: an iconLg seat around an iconSm mark (デザイン規約 §寸法). The caller
-// writes only what varies: onClicked, and an Accessible.name or an opacity where its host has one to add.
+// writes only what varies: onClicked, its name (`Accessible.name`, what it closes — the mark is all it shows), and an
+// opacity where its host has one to add.
 //
 // The seat stays `iconLg`, so dropping the mark a step moves no layout. `NavIcon` shrinks the coordinates and keeps the
 // stroke, so at 12px the line reads heavier: kept, so the closing marks of every bar are the same pixels

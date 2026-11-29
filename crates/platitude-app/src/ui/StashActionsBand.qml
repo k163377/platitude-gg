@@ -70,27 +70,32 @@ Rectangle {
             // squeezed.
             Layout.fillWidth: true
         }
+        // Each says its git word, drawn on its chip and read out as its name.
         HoverToolButton {
+            id: applyButton
+            words: "apply"
             padding: Theme.spaceSm
             implicitWidth: band.actBox + 2 * padding
             tip: qsTr("Apply this stash, keeping it")
             onClicked: band.applyRequested(band.stashRef)
             contentItem: CodeChip {
                 id: applyChip
-                word: "apply"
+                word: applyButton.words
                 size: Theme.fontSm
                 buttonWord: true
                 tint: Theme.textPrimary
             }
         }
         HoverToolButton {
+            id: popButton
+            words: "pop"
             padding: Theme.spaceSm
             implicitWidth: band.actBox + 2 * padding
             tip: qsTr("Apply this stash and drop it")
             onClicked: band.popRequested(band.stashRef)
             contentItem: CodeChip {
                 id: popChip
-                word: "pop"
+                word: popButton.words
                 size: Theme.fontSm
                 buttonWord: true
                 tint: Theme.textPrimary

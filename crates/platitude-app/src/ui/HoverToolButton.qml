@@ -18,7 +18,8 @@ import platitude.ui.words
 // root is its one writer (rules-refs/app-ui.md の `&` の行).
 ToolButton {
     id: hoverToolButtonSelf
-    /// What the button says, drawn and read out as written — a name's `&` included.
+    /// What the button says, drawn and read out as written — a name's `&` included. A face of the caller's own may
+    /// draw it (a chip). A button whose face is a mark has none: it is named where it is placed.
     property string words: ""
     /// The letter or digit Alt + it presses the button with; empty for none. Written as a literal where the button is
     /// placed, never made from its words.
@@ -61,7 +62,8 @@ ToolButton {
     // cells' `HoverHandler`s ask no hint — unsaid, only one of the two in a band answers the hand.
     hoverEnabled: true
     text: Words.keyMark(hoverToolButtonSelf.liveKey)
-    // Said, so Qt does not name the button after `text` (the key's letter alone).
+    // Said, so Qt does not name the button after `text` (the key's letter alone). A mark's button writes its name over
+    // this where it is placed, held in every state (rules-refs/app-ui.md「ボタンは名前を持つ」).
     Accessible.name: hoverToolButtonSelf.words
 
     /// The one thing the face had no room to say (デザイン規約 §hover のツールチップ); empty shows none.

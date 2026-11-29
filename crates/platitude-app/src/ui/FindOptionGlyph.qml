@@ -1,17 +1,23 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.words
 
 // One mark inside the find bar's box (`DiffFindBar`): an option that is on or off (`case` / `word` / `regex`, the
 // glyphs editors use for them) or the new-line press. Every mark has the same seat — the box's inner height, square —
 // whatever its ink is wide (`Aa`'s wider ink does not move it), so the four read as one row of keys. An option that is
 // on wears a plain `textPrimary` frame a step inside its seat, and its ink goes to `textPrimary`: no colour (user
 // decision — ask before changing), as the band's unified ⇄ split pair says its state by lightness, not colour.
+//
+// Named where it is placed (`Accessible.name`: the glyph is all its face shows), its key told apart from the name
+// (`keyName`, `Words.withKey`).
 HoverToolButton {
     id: glyph
 
     /// `newline` / `case` / `word` / `regex`.
     required property string mark
+    /// The key that presses it too, as its tip spells it after its name and a screen reader reads it after the name.
+    required property string keyName
     /// The option is on.
     property bool on: false
     /// The seat's side: the box's one-line height, handed in by the bar so the frame sits the same above and below
@@ -23,6 +29,8 @@ HoverToolButton {
     implicitWidth: glyph.side
     implicitHeight: glyph.side
     padding: 0
+    Accessible.description: glyph.keyName
+    tip: glyph.enabled ? Words.withKey(glyph.Accessible.name, glyph.keyName) : ""
     // The frame and the wash a step inside the seat (`iconMd` square), so an `on` frame has air to the box's frame
     // and to its neighbours.
     topInset: Theme.borderWidth

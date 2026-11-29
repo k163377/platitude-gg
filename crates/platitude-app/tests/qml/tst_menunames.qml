@@ -208,7 +208,7 @@ Control {
                    "the name ahead of the far column")
             fuzzyCompare(side.mapToItem(bareRow, Qt.point(side.width, 0)).x, bareRow.width - bareRow.rightPadding, 1,
                          "the far column at the row's end")
-            compare(bareRow.Accessible.name, root.farName)
+            compare(bareRow.Accessible.name, root.farName + " side/branch", "the row's whole line")
             const marks = bareRow.tipMarks
             compare(marks.length, 2)
             compare(marks[0][1], "", "bare")

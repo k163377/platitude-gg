@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.words
 
 // The tab in front always stands in the strip: while its row is scrolled off the run, this stand-in rides the edge the
 // row went out of, and steps aside once the row is whole on screen (user decision — ask before changing). The same
@@ -201,6 +202,7 @@ Rectangle {
         // Nothing sideways, for the reason the rows' mark carries.
         leftInset: 0
         rightInset: 0
+        Accessible.name: Words.closeTab
         onClicked: tabPin.closeFront()
     }
 }

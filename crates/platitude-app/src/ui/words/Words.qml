@@ -20,6 +20,13 @@ QtObject {
     function pressToActivate(presses) {
         return qsTr("%1 to activate").arg(Words.pressCount(presses))
     }
+    /// A mark's tip that names the key pressing it too, the key in brackets after the name. A screen reader takes the
+    /// two apart — the name as the control's `Accessible.name`, the key as its `Accessible.description` —: Qt gives a
+    /// QML item no slot of its own for a key (`QAccessibleQuickItem::text` answers nothing for `Accelerator`).
+    function withKey(words, key) {
+        //: %1 is what the control is called, %2 the key that presses it too, e.g. "Match case (Alt+C)".
+        return qsTr("%1 (%2)").arg(words).arg(key)
+    }
     /// A confirmed control's tip, its first line, while the presses it had counted stand dropped because what they
     /// would do changed under them (`HoldDriver.spoiled`); the control's own sentence follows on the next line.
     readonly property string pressesCancelled: qsTr("Cancelled — the target changed; try again")
@@ -185,6 +192,9 @@ QtObject {
 
     /// Opening a repository, as the graph's empty state, the ☰ menu and the tab strip's `+`'s accessible name say it.
     readonly property string openRepository: qsTr("Open repository…")
+    /// Closing a tab, as the screen of a repository that would not open offers it and every tab's `✕` (the pinned
+    /// front tab's too) is named.
+    readonly property string closeTab: qsTr("Close tab")
 
     /// Adding a remote, as the sidebar header, the collapsed rail and the publish flow offer it: every door to the same
     /// dialog says its heading's words (`RemoteDialog`). The REMOTES band's `+` and the folded rail's empty REMOTES

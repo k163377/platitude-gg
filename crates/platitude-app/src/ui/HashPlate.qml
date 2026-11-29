@@ -389,6 +389,10 @@ ColumnLayout {
             y: plate.hashShift
         }
         hoverEnabled: true
+        // Named by the hash it shows — Qt would take its name from `text`, which is empty — and told what a press does
+        // in the tip's words (rules-refs/app-ui.md「ボタンは名前を持つ」).
+        Accessible.name: plate.sha8
+        Accessible.description: qsTr("Copy full hash")
         leftPadding: Theme.spaceXs
         // 0: the mark's ink ends on the line the parent hash and the message frame below end on.
         rightPadding: 0

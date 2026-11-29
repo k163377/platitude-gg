@@ -146,7 +146,7 @@ Item {
             compare(witnessRow.text, "&W")
             compare(witnessButton.text, "&W")
             compare(sentenceRow.words, "r&d into main")
-            compare(sentenceRow.Accessible.name, "r&d into main")
+            compare(sentenceRow.Accessible.name, "merge r&d into main", "the chip and the sentence, as the row says them")
             compare(wordsRow.Accessible.name, "Keep r&d's version")
             compare(card.words, "r&d")
             // The card's title row, which the menu builds (`AppMenu.delegate`): Qt hands it the card's title.

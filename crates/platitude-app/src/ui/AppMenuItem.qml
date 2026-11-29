@@ -121,7 +121,8 @@ MenuItem {
     /// What the row says, shown and read out as written: the sentence with its names where the row has one, else what
     /// its maker gives — names and all, from any source. Qt's `text` never holds it: Qt reads that string as markup, a
     /// lone `&` marking the letter after it as the row's key (rules-refs/app-ui.md「名前の `&` はキーにならない」).
-    /// What the label draws where the row has no `refWords`, and what the tooltip and the screen reader say.
+    /// What the label draws where the row has no `refWords`; the tooltip and the screen reader say it within the row's
+    /// line (`tipLine`).
     property string words: menuItem.sentence === "" ? ""
                            : menuItem.sentence.indexOf("%2") < 0 ? menuItem.sentence.arg(menuItem.refName)
                            : menuItem.sentence.arg(menuItem.refName).arg(menuItem.refName2)
@@ -477,8 +478,9 @@ MenuItem {
                    + (trailSeat.item !== null ? Math.ceil(trailSeat.item.cappedWidth) : 0)
                    + menuItem.leftPadding + menuItem.rightPadding
     font.pixelSize: Theme.fontMd
-    // A row that is one code name says it, as the words would.
-    Accessible.name: menuItem.words !== "" ? menuItem.words : menuItem.codeName
+    // Everything the row says, its tag last as it is drawn: the tag is part of what the row runs (`note`) or costs
+    // (`warning`).
+    Accessible.name: [menuItem.tipLine, menuItem.tag].filter(part => part !== "").join(" ")
     Accessible.description: menuItem.holdPresses > 0 ? Words.pressToActivate(menuItem.holdPresses) : ""
 
     // The one colour the row's chip and sentence follow, so the chip cannot disagree with its sentence. A held row wears
@@ -627,6 +629,11 @@ MenuItem {
         return words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/ /g, "&nbsp;")
     }
 
+    /// The row's line as the hover gives it back (`tip`) — the chip, the words (the sentence with its names), the code
+    /// name, the worktree after them, the far column's branch —, the tag after it left off: no cut takes it. `words`
+    /// alone is often nothing (a chip's row: `apply`) or the end of it (`squash` `into parent`).
+    readonly property string tipLine: [menuItem.code, menuItem.words, menuItem.codeName, menuItem.trail,
+                                       menuItem.sideName].filter(part => part !== "").join(" ")
     /// The row's ask for the window's tooltip (`TipAsk`), for the harness and the tests to read. The names behind
     /// their marks and the one word a mark stands against are the row's own (`tipMarks`, `tipMarkWord`), read off the
     /// row by the seat.
@@ -641,11 +648,7 @@ MenuItem {
         asked: (menuItem.hovered || menuItem.tipForced) && (menuItem.tipWanted || rowTip.lead !== "")
         // The whole line, code name included — a cut name is what the hover is there to give back, behind a chip too
         // (`worktree remove`). Nothing under a lead on a row that has nothing of its own to say.
-        words: menuItem.saysWhy ? menuItem.blockedWhy
-             : menuItem.leadAlone ? ""
-             : [menuItem.code, menuItem.words, menuItem.codesName ? menuItem.codeName : "", menuItem.trail,
-                menuItem.sideName]
-               .filter(words => words !== "").join(" ")
+        words: menuItem.saysWhy ? menuItem.blockedWhy : menuItem.leadAlone ? "" : menuItem.tipLine
         lead: menuItem.alertShown ? Words.pressesCancelled : ""
         // Out of the menu, never over its other rows — on the right first, where a sub-menu opens, so a parent menu
         // on the left stays readable.

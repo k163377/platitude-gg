@@ -209,6 +209,7 @@ Rectangle {
                     onClicked: pane.clearPanel()
                 }
                 CloseToolButton {
+                    Accessible.name: qsTr("Close the git commands")
                     onClicked: pane.closeRequested()
                 }
             }

@@ -268,6 +268,11 @@ HoverToolButton {
     pressRuns: actionBtn.live && actionBtn.holdPresses <= 0
     // Only confirmed buttons join the tab order (デザイン規約 §回数押し).
     activeFocusOnTab: actionBtn.holdPresses > 0
+    // A phrase is named whole, in the order the label draws it (`ActionButtonLabel`'s phrase row): `words` alone is
+    // its middle ("files to"). The faces after `by` have no words to say.
+    Accessible.name: actionBtn.phraseHead === "" ? actionBtn.words
+        : [actionBtn.phraseHead, actionBtn.phraseCount, actionBtn.words, actionBtn.phraseNote, actionBtn.phraseTail]
+              .filter(part => part !== "").join(" ")
     Accessible.description: actionBtn.holdPresses > 0 ? Words.pressToActivate(actionBtn.holdPresses) : ""
     // The hand left part way through the presses: back to zero (`HoldDriver.leave`).
     onHoveredChanged: if (!actionBtn.hovered) holdDrive.leave()

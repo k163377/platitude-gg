@@ -157,6 +157,9 @@ Rectangle {
                 kind: header.tagsShown ? "eye" : "eye-off"
                 tint: header.tagsShown ? Theme.refTag : Theme.refTagDim
             }
+            // One name whatever it shows: Qt reads a checkable button as a box, ticked while the tags are drawn — a
+            // name that turned with it would say the state twice over. The tip says what a press does now.
+            Accessible.name: qsTr("Show tags in the graph")
             tip: header.tagsShown ? qsTr("Hide tags in the graph") : qsTr("Show tags in the graph")
             onToggled: header.tagsToggled(checked)
         }
@@ -177,6 +180,7 @@ Rectangle {
                 tint: header.addHeld ? Theme.textMuted : header.iconTint
             }
             // The dialog it opens is named by the `…`, the way the chooser's own row names it (デザイン規約 §回数押し の語彙).
+            Accessible.name: Words.addRemote
             tip: Words.addRemote
             onClicked: header.addRemoteRequested()
         }

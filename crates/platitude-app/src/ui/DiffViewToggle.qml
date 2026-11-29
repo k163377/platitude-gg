@@ -25,14 +25,14 @@ RowLayout {
         Layout.fillHeight: true
         mark: "unified"
         showing: !toggle.split
-        tip: qsTr("Unified view")
+        Accessible.name: qsTr("Unified view")
         onClicked: toggle.chosen(false)
     }
     ViewMarkButton {
         Layout.fillHeight: true
         mark: "split"
         showing: toggle.split
-        tip: qsTr("Split view")
+        Accessible.name: qsTr("Split view")
         onClicked: toggle.chosen(true)
     }
 }

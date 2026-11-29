@@ -80,7 +80,7 @@ Item {
             width: parent.width
         }
         NoticeButton {
-            words: qsTr("Close tab")
+            words: Words.closeTab
             onActivated: screen.closeRequested()
         }
     }

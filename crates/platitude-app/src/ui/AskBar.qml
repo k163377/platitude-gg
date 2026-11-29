@@ -807,6 +807,7 @@ Rectangle {
                     y: askColumns.oneRow
                        ? Math.round(askColumns.rowPillY + (acceptPill.height - dismissButton.height) / 2)
                        : headingRow.y - (dismissButton.height - dismissButton.markSize) / 2
+                    Accessible.name: qsTr("Close the question")
                     onClicked: bar.dismiss()
                 }
             }

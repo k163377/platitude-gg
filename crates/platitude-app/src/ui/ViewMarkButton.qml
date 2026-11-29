@@ -7,6 +7,9 @@ import platitude.ui
 //
 // Square inside the band's depth by padding and inset: a `Control` stretches its `contentItem` over what the
 // padding leaves, so a width written on the mark is lost on the next layout.
+//
+// Named where it is placed (`Accessible.name`: the view, the mark being all the face shows), and the tip says that
+// name.
 HoverToolButton {
     id: viewButton
 
@@ -22,6 +25,7 @@ HoverToolButton {
     bottomPadding: viewButton.topPadding
     topInset: viewButton.topPadding
     bottomInset: viewButton.topPadding
+    tip: viewButton.enabled ? viewButton.Accessible.name : ""
     contentItem: NavIcon {
         kind: viewButton.mark
         tint: viewButton.showing ? Theme.accent : Theme.accentDim
