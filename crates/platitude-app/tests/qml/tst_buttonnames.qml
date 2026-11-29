@@ -177,6 +177,7 @@ Item {
             compare(add.Accessible.name, Words.addRemote)
             compare(add.tip, Words.addRemote)
             remotesBand.addHeld = true
+            compare(add.tip, "", "held, it says nothing on hover")
             compare(add.Accessible.name, Words.addRemote, "the name held")
         }
 

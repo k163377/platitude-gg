@@ -166,6 +166,7 @@ Rectangle {
         // Writing a remote down, in the eye's seat. It keeps the section's tint on an empty band: it is the one thing
         // there that can be pressed (規約 §無効). Headless: `nav-add-remote`.
         HoverToolButton {
+            id: addRemoteButton
             visible: header.showAddRemote
             enabled: !header.addHeld
             // The usual icon-button seat, the mark a step down on the band's `iconMd` grid (デザイン規約 §寸法) — on the
@@ -180,8 +181,9 @@ Rectangle {
                 tint: header.addHeld ? Theme.textMuted : header.iconTint
             }
             // The dialog it opens is named by the `…`, the way the chooser's own row names it (デザイン規約 §回数押し の語彙).
+            // Held, it says nothing on hover, as the folded rail's `+` (`NavRail`'s `addTip`; 規約 §無効).
             Accessible.name: Words.addRemote
-            tip: Words.addRemote
+            tip: addRemoteButton.enabled ? addRemoteButton.Accessible.name : ""
             onClicked: header.addRemoteRequested()
         }
     }
