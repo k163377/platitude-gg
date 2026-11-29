@@ -186,9 +186,29 @@ Rectangle {
     readonly property real rowY: pin.rowAbove ? pin.topRoom : pin.hold + pin.fadeRoom
     readonly property real rowMidY: pin.rowY + Theme.graphRowHeight / 2
     /// A hairline past the node's edge: the row's own cell is cut here and the going-out takes over (user decision):
-    /// from the row's bottom edge, the darkening would start late by the row's empty lower half.
-    readonly property real nodeOutY: pin.rowMidY
-        + (pin.rowAbove ? 1 : -1) * (Metrics.nodeIcon / 2 + Theme.borderWidth)
+    /// from the row's bottom edge, the darkening would start late by the row's empty lower half. On a whole pixel of
+    /// the window (`onWindowPixel`): the two clips meet here (`tst_headpincut.qml`).
+    readonly property real nodeOutY: pin.onWindowPixel(pin.rowMidY
+        + (pin.rowAbove ? 1 : -1) * (Metrics.nodeIcon / 2 + Theme.borderWidth))
+    /// The stand-in's top in the window, summed up its parents so a move of any of them is read: a band opening above
+    /// the pane moves the pane, not the stand-in.
+    readonly property real windowY: {
+        let y = 0
+        for (let item = pin; item !== null; item = item.parent)
+            y += item.y
+        return y
+    }
+    /// `y`, in the stand-in, moved to the nearest whole device pixel of the window. Two clips that meet at a `y` off
+    /// one can both leave out the pixel there: Qt rounds each clip's scissor on its own (`SideClip`), and at a scale
+    /// that is not whole the stand-in's own pixels are not the window's. The ratio is the window's, the one its renderer
+    /// draws at, not its screen's.
+    function onWindowPixel(y) {
+        const window = pin.Window.window
+        if (window === null)
+            return y
+        const ratio = window.devicePixelRatio
+        return Math.round((pin.windowY + y) * ratio) / ratio - pin.windowY
+    }
     readonly property real groundRoom: pin.topRoom + Theme.graphRowHeight + pin.hold
     /// How far down the stand-in reaches at the top edge, its fade included — what a row there is covered by
     /// (`GraphRowWalk.keptRows`).
@@ -301,8 +321,8 @@ Rectangle {
     // This commit's lanes and face, drawn by a row's own cell, cut at the node's edge where the going-out takes over.
     // Cut there only: sideways the cell reaches, and sinks, as far as a row's (`spaceSm` past the column). Cut there
     // exactly: the cell draws on below the cut, and a clip reaching past it (`SideClip`) lays the cell's lanes over the
-    // going-out's, which a dimmed row shows as a lit pixel. The two clips meet whole only on a whole device pixel (Qt
-    // rounds each scissor on its own — `SideClip`).
+    // going-out's, which a dimmed row shows as a lit pixel. The two clips meet on a whole pixel of the window
+    // (`nodeOutY`).
     Item {
         x: pin.labelWidth
         y: pin.rowAbove ? pin.rowY : pin.nodeOutY
@@ -331,17 +351,27 @@ Rectangle {
     // the bottom — `SegmentKind`), and sinking at the column's edge as the row's do — where the two fades cross, the
     // ink is at the product of both.
     Item {
+        id: goingOutBox
         x: pin.labelWidth
         y: Math.min(pin.nodeOutY, pin.outTo)
         width: pin.graphColWidth + Theme.spaceSm
         height: Math.abs(pin.outTo - pin.nodeOutY)
         clip: true
+        // The fade is laid over the box, and the canvas's whole-pixel height does not follow every move of the cut.
+        onHeightChanged: goingOut.requestPaint()
         InkCanvas {
             id: goingOut
-            anchors.fill: parent
-            // Resizing a canvas scales what it already holds; only a repaint redraws it (`GraphLaneCell`).
+            /// How far the canvas reaches past each end of its box. Qt makes a canvas's image as its size rounded
+            /// (`InkCanvas.wipe`), so the image's last row can stand partly past where the strokes end: at the node's
+            /// end, a lighter line across the lanes. Past the box, and a whole number of pixels tall, the canvas has
+            /// whole rows where the box's clip cuts it.
+            readonly property real overhang: 1
+            y: -goingOut.overhang
+            width: parent.width
+            height: Math.ceil(goingOutBox.height) + 2 * goingOut.overhang
+            // Resizing a canvas scales what it already holds; only a repaint redraws it (`GraphLaneCell`). Its height
+            // follows the box's, which repaints it.
             onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
                 goingOut.wipe(ctx)
@@ -353,7 +383,9 @@ Rectangle {
                         continue
                     const hex = Theme.graphLane[seg.color % Theme.graphLane.length]
                     const x = Metrics.laneInset + seg.lane * Metrics.laneW + Metrics.laneW / 2 - pin.graphXOffset
-                    const fade = ctx.createLinearGradient(0, 0, 0, height)
+                    // Over the box, held at either end past it.
+                    const fade = ctx.createLinearGradient(0, goingOut.overhang, 0,
+                                                          goingOut.overhang + goingOutBox.height)
                     fade.addColorStop(0, goingOut.faded(hex, pin.rowAbove ? full : 0))
                     fade.addColorStop(1, goingOut.faded(hex, pin.rowAbove ? 0 : full))
                     ctx.strokeStyle = fade
