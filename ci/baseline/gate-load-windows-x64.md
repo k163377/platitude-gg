@@ -130,7 +130,7 @@ gate 1 本(`gate --fresh`・16 分・全 preset の雛形を組んだ回。run �
 
 同じ動詞 8 種 × 4 = 32 run を `--no-build` で幅 8 / 16 の窓に流し、2 つの形を交互に 2 回ずつ(B→A→B→A)。 **A** = git を隠
 れ console(`CREATE_NO_WINDOW`)で起こし、QML を起動のたびにコンパイルする / **B** = git の読みを console 無しで起こ
-し、QML のディスクキャッシュが効く(`platitude-app` の `qrc::embed!`):
+し、QML のディスクキャッシュが効く(`QML_DISK_CACHE_PATH`):
 
 | 幅 | A | B | 1 run の平均(A → B) |
 |---|---|---|---|
@@ -139,7 +139,7 @@ gate 1 本(`gate --fresh`・16 分・全 preset の雛形を組んだ回。run �
 
 - 幅 8(gate の 1 側の動詞の幅)で 32 run が約 −35%、1 run が約 −39%。**その大半は conhost**: git の console だけを入れ替
   えた対(QML キャッシュは両側で有効)でも幅 8 で 16.2s → 11.2 / 10.8s
-- QML のキャッシュだけの寄与は、1 run のアプリの CPU 時間で 1.61–2.06s → 1.39–1.67s(直列の 3 対)。verify の run はキャッ
-  シュを使う(`target/release/qmlcache`)
+- QML のキャッシュだけの寄与は、1 run のアプリの CPU 時間で 1.61–2.06s → 1.39–1.67s(直列の 3 対)。verify の run は生きた
+  run 1 本だけが使う置き場にキャッシュを持つ(xtask の `qt::take_compiled_qml_place`)
 - **console 無しの git は採らない**(`process::family` の `win32::CREATE_NO_WINDOW` のコメント)。conhost を払わずに済ませ
   る形は ハング調査.md の要判断
