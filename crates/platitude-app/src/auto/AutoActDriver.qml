@@ -952,6 +952,7 @@ Item {
     AutoActGithubVerbs { id: githubVerbs; driver: driver }
     AutoActSilenceVerbs { id: silenceVerbs; driver: driver }
     AutoActMenuFollowVerbs { id: menuFollowVerbs; driver: driver }
+    AutoActMenuWaitVerbs { id: menuWaitVerbs; driver: driver }
 
     /// The dispatch, pressed as `act`'s input: the family that knows the verb presses it and starts what waits for
     /// it. Answers whether the run goes on from here — a verb no family and no ledger knows is nobody's, and is left
@@ -990,6 +991,7 @@ Item {
             || tipVerbs.run(act, arg)
             || detailsVerbs.run(act, arg)
             || historyVerbs.run(act, arg)
+            || menuWaitVerbs.run(act, arg)
             || planVerbs.run(act, arg)
             || findVerbs.run(act, arg)
             || diffVerbs.run(act, arg)

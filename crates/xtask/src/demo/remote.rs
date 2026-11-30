@@ -349,7 +349,7 @@ pub(super) fn hooked(repo: &mut DemoRepo) -> Result<(), String> {
 /// Under a verify-ui run the hook ([`crate::verify::held_until_let_go`])
 /// holds until the run's driver lets it go or the app is on its way out;
 /// which verb lets it go, and when, is its driver's to say
-/// (`WindowDialogActs`' `quitTimer`, `AutoActHistoryVerbs`'
+/// (`WindowDialogActs`' `quitTimer`, `AutoActMenuWaitVerbs`'
 /// `menuWaitTimer`). A clock would end the commit
 /// wherever the run stood — on a busy machine before the completion, or
 /// between it and the pictures. In a repository opened by hand there is no
@@ -374,7 +374,7 @@ pub(super) fn slowhook(repo: &mut DemoRepo) -> Result<(), String> {
 ///
 /// Under a verify-ui run the hook ([`crate::verify::held_until_let_go`])
 /// holds the commit until the app's trail says it is joining its writes on
-/// the way out — the verb's driver never lets it go sooner (`AutoActHistoryVerbs`'
+/// the way out — the verb's driver never lets it go sooner (`AutoActMenuWaitVerbs`'
 /// `menuWaitTimer`), and its pictures are taken by then — as
 /// `--slow-git … until=writes-joining` holds a git call
 /// (`verify::git_shim`): the app hands the run's `_PGG_SHOT_DIR` to every

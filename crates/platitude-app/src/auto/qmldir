@@ -31,6 +31,7 @@ AutoActRefVerbs 1.0 AutoActRefVerbs.qml
 AutoActRowMenuVerbs 1.0 AutoActRowMenuVerbs.qml
 AutoActSilenceVerbs 1.0 AutoActSilenceVerbs.qml
 AutoActMenuFollowVerbs 1.0 AutoActMenuFollowVerbs.qml
+AutoActMenuWaitVerbs 1.0 AutoActMenuWaitVerbs.qml
 AutoActStepVerbs 1.0 AutoActStepVerbs.qml
 AutoActKeyMenuVerbs 1.0 AutoActKeyMenuVerbs.qml
 AutoActSwitchVerbs 1.0 AutoActSwitchVerbs.qml
