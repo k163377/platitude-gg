@@ -13,11 +13,13 @@ use crate::urlpath::picker_folder_url;
 use super::qml_register;
 
 mod drain;
+mod ops_branch;
 mod ops_config;
 mod ops_conflict;
 mod ops_delete;
 mod ops_remote;
 mod ops_stage;
+mod ops_stash;
 mod qobject;
 mod records;
 mod restand;
