@@ -836,6 +836,6 @@ Rectangle {
             askBody.item.takeOpening()
     }
     /// Automation: whether Escape is this bar's to take now. **Read off the shortcut itself**, so a build where the
-    /// key is dead cannot say otherwise (as `QuitWaitDialog.escapes`).
+    /// key is dead cannot say otherwise (as `GitWaitDialog.escapes`).
     readonly property alias escapes: escapeKey.enabled
 }

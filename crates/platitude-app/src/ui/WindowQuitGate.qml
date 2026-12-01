@@ -3,7 +3,7 @@ import platitude
 import platitude.ui
 
 // The close that arrived while git was still writing, and the wait that makes good on it: `onClosing` asks the gate,
-// the gate vetoes and stands the dialog up, the dialog takes itself down when the queue settles (`QuitWaitDialog`),
+// the gate vetoes and stands the dialog up, the dialog takes itself down when the queue settles (`GitWaitDialog`),
 // and the gate closes the window.
 //
 // The app has one close gate (user decision — ask before changing: local writes run to completion). The ☰'s Exit and
@@ -61,7 +61,7 @@ Item {
         id: dialogSeat
         anchors.fill: parent
         active: gate.keepBuilt
-        sourceComponent: QuitWaitDialog {
+        sourceComponent: GitWaitDialog {
             onSettled: gate.window.close()
         }
     }

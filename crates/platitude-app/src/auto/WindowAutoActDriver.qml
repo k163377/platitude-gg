@@ -37,7 +37,7 @@ Item {
     property CloneDialog cloneDialog
     property var folderDialog
     property var settingsDialog
-    property QuitWaitDialog quitWaitDialog
+    property GitWaitDialog quitWaitDialog
     // Latched off the change signals: a failure can clear within one poll when a later command finishes.
     property bool commandsWrongSeen: false
     property bool errorLineSeen: false

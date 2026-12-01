@@ -118,7 +118,7 @@ token)。**§初回の生成 と、§個数 のコミット行のメニューの
 | `OpenFailedDialog` ★ | 128 | 4.3–5.2 | `NoticeBar` の文言と `OK` ★ | 55 | 2.3–2.6 |
 | `RecoverPane`(`RecoverHoverCard` 込み)★ | 112 | 5.3–6.1 | `SectionPeekPopup`(畳んだレールの節)★ | 53 | 2.5–2.7 |
 | `BandStateCard` ★ | 112 | 4.9–5.7 | `DiffFindBar` ★ | 50 | 2.2–2.7 |
-| `RecoverBand` の行 | 110 | 3.7–4.5 | `QuitWaitDialog` ★ | 39 | 2.9–3.3 |
+| `RecoverBand` の行 | 110 | 3.7–4.5 | `GitWaitDialog` ★ | 39 | 2.9–3.3 |
 | `StartupGate` | 103 | 4.1–4.6 | `GraphFind` ★ | 36 | 2.2–2.5 |
 | `OpenFailedScreen` | 95 | 3.3–5.2 | `EolHoverCard` ★ / `ParentListCard` ★ / `RefListPopup` ★ | 35 / 31 / 31 | 1.5–2.6 |
 | | | | `CoAuthorCard` ★ | 10 | 0.6–0.8 |

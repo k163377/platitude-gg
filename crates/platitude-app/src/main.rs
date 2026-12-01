@@ -300,7 +300,7 @@ fn main() {
     qrc::embed!("ui/ParentListCard.qml");
     qrc::embed!("ui/PublishFlow.qml");
     qrc::embed!("ui/PublishForm.qml");
-    qrc::embed!("ui/QuitWaitDialog.qml");
+    qrc::embed!("ui/GitWaitDialog.qml");
     qrc::embed!("ui/WindowQuitGate.qml");
     qrc::embed!("ui/RefChip.qml");
     qrc::embed!("ui/RefChipStack.qml");

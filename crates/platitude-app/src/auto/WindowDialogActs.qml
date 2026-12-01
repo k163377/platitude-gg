@@ -23,7 +23,7 @@ Item {
     required property CloneDialog cloneDialog
     required property var folderDialog
     required property var settingsDialog
-    required property QuitWaitDialog quitWaitDialog
+    required property GitWaitDialog quitWaitDialog
 
     // `visible`, not `opened`: `FolderDialog` is `QtQuick.Dialogs`' own type and has no `opened`. The page's dispatch
     // puts the picker up (`AutoActFindVerbs`); nothing here presses, so nothing waits on that dispatch but the picker.
@@ -501,7 +501,7 @@ Item {
     //
     // The first close goes through `window.close()`, as the ✕ and Exit do; the second through
     // `AppBackend.exitRequested`, as a stop from outside does (`console.rs`, `signals.rs`). Once the modal stands
-    // these are the only roads left (the modal seals the pointer and `Shortcut`s — `QuitWaitDialog.qml`). A handler
+    // these are the only roads left (the modal seals the pointer and `Shortcut`s — `GitWaitDialog.qml`). A handler
     // called from QML would run whatever the modal covers, so no verb can say the pointer side is sealed: that is Qt's
     // modal itself. Under automation the dialog's own close (settled → the window closes itself) is not fired; its
     // wiring is `WindowQuitGate.qml`'s `onSettled` (→ `gate.window.close()`), which no verb covers.

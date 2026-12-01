@@ -174,7 +174,7 @@ PlainTextLabel 1.0 PlainTextLabel.qml
 ParentListCard 1.0 ParentListCard.qml
 PublishFlow 1.0 PublishFlow.qml
 PublishForm 1.0 PublishForm.qml
-QuitWaitDialog 1.0 QuitWaitDialog.qml
+GitWaitDialog 1.0 GitWaitDialog.qml
 WindowQuitGate 1.0 WindowQuitGate.qml
 RefChip 1.0 RefChip.qml
 RefChipStack 1.0 RefChipStack.qml
