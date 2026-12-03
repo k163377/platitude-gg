@@ -8,6 +8,6 @@ mod inflate;
 mod read;
 mod write;
 
-pub(crate) use apng::{Frame, animate};
+pub(crate) use apng::{Frame, animate, moves};
 pub(crate) use read::{Image, decode};
 pub(crate) use write::rgba;

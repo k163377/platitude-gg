@@ -183,7 +183,7 @@ fn filed_shots(opts: &super::options::Options, shot_dir: &std::path::Path) -> Ve
         } else {
             opts.label.clone()
         };
-        match crate::shots::record(&label, &opts.verb, &shots) {
+        match crate::shots::record(&label, &opts.verb, &shots, &crate::shots::Beside::Unsaid) {
             Ok(page) => println!("board: {}", crate::shots::shown(&page)),
             // A board that could not be updated leaves the verdict alone.
             Err(message) => println!("board: not updated ({message})"),

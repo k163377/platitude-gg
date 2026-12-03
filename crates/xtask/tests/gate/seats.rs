@@ -199,13 +199,21 @@ fn lock_on(sb: &Sandbox, name: &str) -> String {
 /// verify-ui runs it.
 fn shot(sb: &Sandbox, tree: &Path, session: &str) -> (bool, String) {
     let png = sb.root.join("shot.png");
-    // A PNG header is all the board reads of a picture (`png_size`):
-    // the signature, then the IHDR length, type, width and height.
-    let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
-    bytes.extend([0, 0, 0, 0x0d]);
-    bytes.extend(b"IHDR");
-    bytes.extend([0, 0, 0, 1, 0, 0, 0, 1]);
-    std::fs::write(&png, &bytes).expect("a picture");
+    // A whole picture, one transparent pixel: the board reads a picture's
+    // chunks up to its image data, each against its sum (`shots::stills`).
+    let picture: [&[u8]; 4] = [
+        &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a],
+        &[
+            0, 0, 0, 0x0d, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f,
+            0x15, 0xc4, 0x89,
+        ],
+        &[
+            0, 0, 0, 0x0d, b'I', b'D', b'A', b'T', 0x78, 0x9c, 0x63, 0x60, 0x60, 0x60, 0x60, 0, 0,
+            0, 0x05, 0, 0x01, 0xa5, 0xf6, 0x45, 0x40,
+        ],
+        &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82],
+    ];
+    std::fs::write(&png, picture.concat()).expect("a picture");
     let mut command = Command::new(EXE);
     command.args(["shots", "add", "--label", "この run で何を見るか"]);
     command.arg(&png);

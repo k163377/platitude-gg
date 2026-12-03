@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::stills::{self, Beside};
 use super::{Run, Shot, sweep};
 use crate::seats::{SEATS, worktree_root};
 
@@ -78,10 +79,15 @@ fn not_a_seat(seat: &str) -> Option<String> {
 }
 
 /// Puts one run on the board and rebuilds the page, answering where the
-/// page is. An empty label is refused here, so the rule holds for
-/// `verify-ui`'s own calls too.
-pub(crate) fn record(label: &str, verb: &str, pngs: &[PathBuf]) -> Result<PathBuf, String> {
-    record_with(label, verb, pngs, &[], false)
+/// page is. An empty label and a picture that moves unsaid (`stills`) are
+/// refused here, so the rules hold for `verify-ui`'s own calls too.
+pub(crate) fn record(
+    label: &str,
+    verb: &str,
+    pngs: &[PathBuf],
+    beside: &Beside,
+) -> Result<PathBuf, String> {
+    record_with(label, verb, pngs, &[], false, beside)
 }
 
 /// Before on the left, after on the right, read abreast under one name
@@ -91,6 +97,7 @@ pub(crate) fn record_pair(
     verb: &str,
     before: &Path,
     after: &Path,
+    beside: &Beside,
 ) -> Result<PathBuf, String> {
     record_with(
         label,
@@ -98,6 +105,7 @@ pub(crate) fn record_pair(
         &[before.to_path_buf(), after.to_path_buf()],
         &["before".to_string(), "after".to_string()],
         true,
+        beside,
     )
 }
 
@@ -107,10 +115,11 @@ pub(crate) fn record_abreast(
     label: &str,
     verb: &str,
     parts: &[(String, PathBuf)],
+    beside: &Beside,
 ) -> Result<PathBuf, String> {
     let pngs: Vec<PathBuf> = parts.iter().map(|(_, png)| png.clone()).collect();
     let captions: Vec<String> = parts.iter().map(|(cap, _)| cap.clone()).collect();
-    record_with(label, verb, &pngs, &captions, true)
+    record_with(label, verb, &pngs, &captions, true, beside)
 }
 
 fn record_with(
@@ -119,6 +128,7 @@ fn record_with(
     pngs: &[PathBuf],
     captions: &[String],
     side_by_side: bool,
+    beside: &Beside,
 ) -> Result<PathBuf, String> {
     let label = one_line(label);
     if label.is_empty() {
@@ -133,6 +143,7 @@ fn record_with(
     }
     crate::seats::may_picture(&seat)?;
     let board = board_dir()?;
+    stills::may_go_up(&label, pngs, beside, &seat, &board)?;
     let img = board.join("img");
     let runs = board.join("runs");
     for dir in [&img, &runs] {
@@ -193,7 +204,7 @@ pub(crate) fn record_dir(dir: &Path, label: &str, verb: &str) -> Result<PathBuf,
         .filter(|path| path.extension().is_some_and(|kind| kind == "png"))
         .collect();
     shots.sort();
-    record(label, verb, &shots)
+    record(label, verb, &shots, &Beside::Unsaid)
 }
 
 /// Every run on the board, oldest first — the order they went up is the
@@ -387,7 +398,7 @@ fn slug(text: &str) -> String {
     }
 }
 
-fn one_line(text: &str) -> String {
+pub(super) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

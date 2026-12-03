@@ -1,9 +1,10 @@
 //! An animated PNG put together from PNG frames of one shape, chunk by
 //! chunk: each frame's own compressed stream is carried over whole
 //! (`IDAT` for the first, `fdAT` for the rest), so nothing is decoded or
-//! compressed again and the frames come out byte for byte.
+//! compressed again and the frames come out byte for byte. And told apart
+//! from a picture that stands still (`moves`).
 
-use super::chunks::{Chunk, SIGNATURE, chunks};
+use super::chunks::{Chunk, SIGNATURE, chunks, word};
 use super::write::chunk;
 
 /// One frame: a whole PNG file, and how long it stands.
@@ -55,6 +56,22 @@ pub(crate) fn animate(frames: &[Frame]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Whether `file` is an animation of more than one frame: an APNG says so
+/// with `acTL` ahead of its first image data, and counts its frames there.
+/// An animation of one frame stands still — `film bake` writes one for a
+/// side where nothing changed.
+pub(crate) fn moves(file: &[u8]) -> Result<bool, String> {
+    for chunk in chunks(file) {
+        let Chunk { kind, body } = chunk?;
+        match kind {
+            b"acTL" => return Ok(word(body, 0)? > 1),
+            b"IDAT" => return Ok(false),
+            _ => {}
+        }
+    }
+    Err("the file carries no image data".into())
+}
+
 /// A frame's header body and its image data chunks. A palette picture is
 /// refused: two frames could carry two palettes, and an APNG has one.
 fn parts(file: &[u8]) -> Result<(Vec<u8>, Vec<&[u8]>), String> {
@@ -100,8 +117,49 @@ fn frame_control(sequence: u32, header: &[u8], ms: u32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Frame, animate, parts};
+    use super::{Frame, animate, moves, parts};
+    use crate::png::write::chunk;
     use crate::png::{decode, rgba};
+
+    /// Moving takes a second frame: a picture, an animation of one frame
+    /// and an `acTL` after the image data stand still.
+    #[test]
+    fn an_animation_of_frames_moves_and_anything_else_stands_still() {
+        let red = rgba(3, 2, |_, _| [255, 0, 0, 255]);
+        let blue = rgba(3, 2, |_, _| [0, 0, 255, 255]);
+        let film = animate(&[
+            Frame { file: &red, ms: 40 },
+            Frame {
+                file: &blue,
+                ms: 40,
+            },
+        ])
+        .expect("animates");
+        assert_eq!(moves(&film), Ok(true));
+        assert_eq!(moves(&red), Ok(false));
+        let one = animate(&[Frame { file: &red, ms: 40 }]).expect("animates");
+        assert_eq!(moves(&one), Ok(false));
+        // `red` with its `IEND` (twelve bytes) moved behind a late `acTL`.
+        let mut late = red[..red.len() - 12].to_vec();
+        chunk(&mut late, b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]);
+        chunk(&mut late, b"IEND", &[]);
+        assert_eq!(moves(&late), Ok(false));
+    }
+
+    /// What cannot be read is said, not taken for a picture standing still.
+    #[test]
+    fn a_file_that_cannot_be_read_says_why() {
+        let red = rgba(3, 2, |_, _| [255, 0, 0, 255]);
+        let film = animate(&[Frame { file: &red, ms: 40 }, Frame { file: &red, ms: 40 }])
+            .expect("animates");
+        let mut forged = film.clone();
+        forged[0] = 0;
+        assert!(moves(&forged).is_err_and(|why| why.contains("signature")));
+        assert!(moves(&film[..20]).is_err());
+        let mut bent = film.clone();
+        bent[30] ^= 1;
+        assert!(moves(&bent).is_err_and(|why| why.contains("checksum")));
+    }
 
     fn chunks(file: &[u8]) -> Vec<(String, Vec<u8>)> {
         super::chunks(file)

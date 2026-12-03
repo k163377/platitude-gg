@@ -42,7 +42,13 @@ description: platitude-gg の動き(hover・カード・メニュー・ドラッ
      APNG の番号は飛ぶ。番号は側ごとの物で、before と after の同じ番号は同じ時刻ではない
 4. **board へ出す** —— 1 場面 1 run で
    `cargo xtask shots add --label "<何が変わるか>" --before target/film/<名前>/main.png --after target/film/<名前>/now.png`(順・ラ
-   ベルの規則は verify-ui スキル)
+   ベルの規則は verify-ui スキル)。**動く絵の run は `--stills "<止め絵の run のラベル>"` か `--motion-only` のどちらか
+   を言う**(言わない run は `shots add` が拒む。規則と理由は `crates/xtask/src/shots/stills.rs`):
+   - **新しい見た目(部品・表現・画面)が絡む** —— **先に決め手の瞬間の止め絵**(3. で名指された字幕ごとの最後のコマ、要れ
+     ば `shots crop`)を `shots add --label "<件> 止め絵" --before <main 側>/fNNNN.png --after <now 側>/fNNNN.png` で載
+     せ、続けて動きの run を別のラベルで `--stills "<件> 止め絵"` を付けて載せる。件が複数なら件ごとに止め絵 → 動きの
+     順。止め絵を撮り直したら動きの run も載せ直す(撮り直しは board の下へ載る)
+   - **動き(時機・速さ・順)だけの差** —— `--motion-only`
 
 ## 台本
 

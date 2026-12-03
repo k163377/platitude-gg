@@ -44,7 +44,9 @@ popup・Loader の中身)は gate が名指しで止まる** — それを立て
 い(`"AskBar.settled を待った絵"`)。**`--label` は `verify-ui` 側にもある** — 見せるために撮る run には付ける(規則も拒み
 方も `shots add` と同じ)。**before / after は必ず 1 つの run に横並びで載せ、両側を出す** —
 `cargo xtask shots add --label "<何が変わったか>" [--verb <動詞>] --before <png> --after <png>`(ユーザー決定)。flaky 掃
-引のように同じ絵が何十枚も出る run は `verify-ui --no-board` で撃つ。
+引のように同じ絵が何十枚も出る run は `verify-ui --no-board` で撃つ。**動く絵(film の APNG)は、新しい見た目が絡むなら決
+め手の止め絵を先に載せてから** — 動きの run は `--stills "<止め絵のラベル>"` か `--motion-only` を言う(film スキル §流れ
+4)。
 
 **絵を撮るには席が要る** — board に載せられるのは**この会話が claim を持つ**席 a〜f からだけで、**本体 checkout(と
 roster 外の worktree)・claim の無い席・他人の席からは拒否される**(`shots add` はエラー、`verify-ui` は

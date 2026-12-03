@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use super::{board, crop, diff, sweep, window};
+use super::{Beside, board, crop, diff, sweep, window};
 
 const USAGE: &str = "\
 cargo xtask shots <command>
@@ -40,6 +40,17 @@ cargo xtask shots <command>
       the picture in front of them with the one they remember. The word
       comes before the picture it belongs to, so nothing is matched up
       by counting.
+
+  add ... --stills \"<label>\" | --motion-only
+      Any of the three, when a picture in it moves (an APNG of more than
+      one frame, out of `film bake`), says which of the two it is; a run
+      that moves and says neither is refused. An animation shows a look
+      only while its loop passes it, so where the change brings a look of
+      its own — a new part, expression or screen — the decisive frames go
+      up first as stills, under a name of their own, and the run that
+      moves names that run of this seat with --stills. --motion-only says
+      the difference is the motion alone: when, how fast, in what order
+      (shots/stills.rs).
 
   crop <png> --at <x>:<y>:<width>:<height> [--scale <n>] [--out <png>]
       Cut a region out of a picture and magnify it a whole number of
@@ -160,6 +171,7 @@ fn add(args: &[String]) -> Result<(), String> {
     let mut after: Option<PathBuf> = None;
     let mut parts: Vec<(String, PathBuf)> = Vec::new();
     let mut pngs: Vec<PathBuf> = Vec::new();
+    let mut beside = Beside::Unsaid;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -167,6 +179,23 @@ fn add(args: &[String]) -> Result<(), String> {
             // renamed afterwards.
             "--label" => label = board::written_label(rest.next().map_or("", String::as_str))?,
             "--verb" => verb = rest.next().cloned().unwrap_or_default(),
+            "--stills" | "--motion-only" if !matches!(beside, Beside::Unsaid) => {
+                return Err(
+                    "shots add: --stills and --motion-only are the two answers to one \
+                     question, so say one"
+                        .to_string(),
+                );
+            }
+            "--stills" => match rest.next() {
+                Some(named) if !named.starts_with("--") => beside = Beside::Stills(named.clone()),
+                _ => {
+                    return Err(
+                        "shots add: --stills wants the label of the run holding the stills"
+                            .to_string(),
+                    );
+                }
+            },
+            "--motion-only" => beside = Beside::MotionOnly,
             "--before" => before = rest.next().map(PathBuf::from),
             "--after" => after = rest.next().map(PathBuf::from),
             // Word and picture in one step: two lists matched up by
@@ -189,13 +218,17 @@ fn add(args: &[String]) -> Result<(), String> {
         }
     }
     let (page, count) = match (before, after) {
-        (Some(before), Some(after)) if pngs.is_empty() && parts.is_empty() => {
-            (board::record_pair(&label, &verb, &before, &after)?, 2)
+        (Some(before), Some(after)) if pngs.is_empty() && parts.is_empty() => (
+            board::record_pair(&label, &verb, &before, &after, &beside)?,
+            2,
+        ),
+        (None, None) if !parts.is_empty() && pngs.is_empty() => (
+            board::record_abreast(&label, &verb, &parts, &beside)?,
+            parts.len(),
+        ),
+        (None, None) if parts.is_empty() => {
+            (board::record(&label, &verb, &pngs, &beside)?, pngs.len())
         }
-        (None, None) if !parts.is_empty() && pngs.is_empty() => {
-            (board::record_abreast(&label, &verb, &parts)?, parts.len())
-        }
-        (None, None) if parts.is_empty() => (board::record(&label, &verb, &pngs)?, pngs.len()),
         _ => {
             return Err(
                 "shots add: a run is one of three — plain pictures, --before with --after, \
