@@ -3,10 +3,8 @@
 //! (`IDAT` for the first, `fdAT` for the rest), so nothing is decoded or
 //! compressed again and the frames come out byte for byte.
 
-use super::checksum::crc32;
+use super::chunks::{Chunk, SIGNATURE, chunks};
 use super::write::chunk;
-
-const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
 /// One frame: a whole PNG file, and how long it stands.
 pub(crate) struct Frame<'a> {
@@ -60,47 +58,24 @@ pub(crate) fn animate(frames: &[Frame]) -> Result<Vec<u8>, String> {
 /// A frame's header body and its image data chunks. A palette picture is
 /// refused: two frames could carry two palettes, and an APNG has one.
 fn parts(file: &[u8]) -> Result<(Vec<u8>, Vec<&[u8]>), String> {
-    if file.get(..8) != Some(&SIGNATURE[..]) {
-        return Err("not a png: the file does not open with the signature".into());
-    }
     let mut header = None;
     let mut data = Vec::new();
-    let mut at = 8;
-    while at + 8 <= file.len() {
-        let length = u32::from_be_bytes(word(file, at)?) as usize;
-        let kind = &file[at + 4..at + 8];
-        let body = file
-            .get(at + 8..at + 8 + length)
-            .ok_or("a chunk ends before the bytes it claims")?;
-        if u32::from_be_bytes(word(file, at + 8 + length)?) != crc32(&file[at + 4..at + 8 + length])
-        {
-            return Err(format!(
-                "the {} chunk fails its own checksum",
-                String::from_utf8_lossy(kind)
-            ));
-        }
+    for chunk in chunks(file) {
+        let Chunk { kind, body } = chunk?;
         match kind {
             b"IHDR" if body.len() == 13 && body[9] == 3 => {
                 return Err("a palette picture cannot be one frame of several".into());
             }
             b"IHDR" => header = Some(body.to_vec()),
             b"IDAT" => data.push(body),
-            b"IEND" => break,
             _ => {}
         }
-        at += 12 + length;
     }
     let header = header.ok_or("the file carries no header chunk")?;
     if data.is_empty() {
         return Err("the file carries no image data".into());
     }
     Ok((header, data))
-}
-
-fn word(file: &[u8], at: usize) -> Result<[u8; 4], String> {
-    file.get(at..at + 4)
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| "the file ends inside a chunk".to_string())
 }
 
 /// `fcTL`: the whole picture, standing `ms`, put over what was there.
@@ -129,15 +104,15 @@ mod tests {
     use crate::png::{decode, rgba};
 
     fn chunks(file: &[u8]) -> Vec<(String, Vec<u8>)> {
-        let mut out = Vec::new();
-        let mut at = 8;
-        while at < file.len() {
-            let length = u32::from_be_bytes(file[at..at + 4].try_into().expect("length")) as usize;
-            let kind = String::from_utf8_lossy(&file[at + 4..at + 8]).into_owned();
-            out.push((kind, file[at + 8..at + 8 + length].to_vec()));
-            at += 12 + length;
-        }
-        out
+        super::chunks(file)
+            .map(|chunk| chunk.expect("a whole chunk"))
+            .map(|chunk| {
+                (
+                    String::from_utf8_lossy(chunk.kind).into_owned(),
+                    chunk.body.to_vec(),
+                )
+            })
+            .collect()
     }
 
     #[test]

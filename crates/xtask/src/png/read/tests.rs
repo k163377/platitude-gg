@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use super::super::chunks::SIGNATURE;
 use super::super::write::{chunk, rgba as written, zlib_stored};
 use super::*;
 

@@ -5,9 +5,8 @@
 //! Both sums the file carries are worked out again: a crop settles a
 //! question about single pixels, so a damaged file has to say so.
 
-use super::{checksum::crc32, inflate};
-
-const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+use super::chunks::{Chunk, chunks, word};
+use super::inflate;
 
 /// A decoded picture: four bytes a pixel, row after row.
 pub(crate) struct Image {
@@ -37,33 +36,17 @@ impl Image {
 }
 
 pub(crate) fn decode(file: &[u8]) -> Result<Image, String> {
-    if file.get(..8) != Some(&SIGNATURE[..]) {
-        return Err("not a png: the file does not open with the signature".to_string());
-    }
     let mut header: Option<Header> = None;
     let mut compressed = Vec::new();
-    let mut at = 8;
-    while at < file.len() {
-        let length = word(file, at)? as usize;
-        let kind = file
-            .get(at + 4..at + 8)
-            .ok_or_else(|| "a chunk ends before its type".to_string())?;
-        let named = String::from_utf8_lossy(kind).into_owned();
-        let body = file
-            .get(at + 8..at + 8 + length)
-            .ok_or_else(|| format!("the {named} chunk ends before the {length} bytes it claims"))?;
-        if word(file, at + 8 + length)? != crc32(&file[at + 4..at + 8 + length]) {
-            return Err(format!("the {named} chunk fails its own checksum"));
-        }
+    for chunk in chunks(file) {
+        let Chunk { kind, body } = chunk?;
         match kind {
             b"IHDR" => header = Some(Header::read(body)?),
             // One stream across any number of chunks; a block may
             // straddle two.
             b"IDAT" => compressed.extend_from_slice(body),
-            b"IEND" => break,
             _ => {}
         }
-        at += 12 + length;
     }
     let header = header.ok_or_else(|| "the file carries no header chunk".to_string())?;
     let (width, height) = (header.width as usize, header.height as usize);
@@ -230,14 +213,6 @@ fn expanded(raw: &[u8], stride: usize, height: usize, channels: usize) -> Vec<u8
         }
     }
     out
-}
-
-/// The four bytes at `at`, as the big-endian number png writes.
-fn word(file: &[u8], at: usize) -> Result<u32, String> {
-    match file.get(at..at + 4) {
-        Some([w, x, y, z]) => Ok(u32::from_be_bytes([*w, *x, *y, *z])),
-        _ => Err("the file ends where a chunk's length or checksum should be".to_string()),
-    }
 }
 
 #[cfg(test)]

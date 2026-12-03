@@ -3,6 +3,7 @@
 
 mod apng;
 mod checksum;
+mod chunks;
 mod inflate;
 mod read;
 mod write;
