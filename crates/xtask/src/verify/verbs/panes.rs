@@ -420,7 +420,7 @@ pub(super) const TABLE: &[Verb] = &[
     // run ends on the editor's own answer and the status it asks for;
     // `commit`'s press is made once the staging it does first is through
     // (the app's `AutoActWipVerbs.commitAfterStage`). `empty=true`: the answer found
-    // the editor that sent it among what the notify carried (`ops::Press`)
+    // the editor that sent it among what the notify carried (`ops::Answers`)
     // — a property would be rewritten by the fetch behind it. `amend=false`
     // for both verbs: `amend` turns the row on first, and it goes down with
     // the boxes.
@@ -458,10 +458,16 @@ pub(super) const TABLE: &[Verb] = &[
     // (`--preset undone`): git's answer arrived, and the button refuses
     // with the tip that says why. The run waits on the tip alone, so
     // `empties=` is what the answer was; a button refusing for an empty
-    // summary looks the same, so the words are read too.
+    // summary looks the same, so the words are read too. With `again` the
+    // box is unticked and ticked again over that answer, and the run waits
+    // on the watch's new one: `watching=` the amend back in view as the
+    // tick went in. What it is for is the loop it would warn of.
     Verb {
         name: "amend-tip",
-        when: &[],
+        when: &[(
+            Arg::Is("again"),
+            "amend_tip empties=true enabled=false tip=true watching=true why=Amending would leave the last commit empty",
+        )],
         plain: "amend_tip empties=true enabled=false tip=true why=Amending would leave the last commit empty",
     },
     // The offer to take HEAD's authorship over, standing only where there

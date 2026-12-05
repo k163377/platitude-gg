@@ -57,6 +57,17 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "ask_over_notice shown=notice waiting=question holds=notice went=notice then=question in_place=true",
     },
+    // The move's question coming back while a name box or another
+    // question stands with a name typed: it waits its turn and comes down
+    // once that one is closed. `kept=true` is the claim, `waiting=1` the
+    // fixture half (an answer not yet heard keeps everything too), and
+    // `raised=main` that the question was kept, not dropped. One line for
+    // both: what stood is the argument's, not the line's.
+    Verb {
+        name: "question-waits",
+        when: &[],
+        plain: "question_waits kept=true waiting=1 raised=main",
+    },
     // The same bar, swept. `words=true` is the fixture half: `all=true` off
     // a bar with nothing in it (air, no fields) is green on a screen the
     // reader never sees.

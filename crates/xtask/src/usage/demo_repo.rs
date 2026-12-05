@@ -144,7 +144,8 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         unsigned  something staged, and signing on with a key that is not
                   there (commit-refused)
         prepush   a commit to push and a pre-push hook here that says no
-                  (push)
+        prepush-held  the same hook holding the push until the run lets it
+                  go, a linked worktree beside (push-left, git-wait)
         nonff     diverged, onto an origin that takes no rewrite
                   (receive.denyNonFastForwards — force-push)
         toolarge  a commit to push and an origin that unpacks no more than

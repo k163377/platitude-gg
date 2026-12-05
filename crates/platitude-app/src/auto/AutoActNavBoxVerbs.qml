@@ -339,7 +339,7 @@ Item {
                 return
             }
             if (op.at("start")) {
-                // The arming needs both sides holding the name (`RepoPage.armRenameTagRemote`), read once this run's
+                // The arming needs both sides holding the name (`RepoPage.renameTagRemote`), read once this run's
                 // fetch is through.
                 if (!Awaited.all("tag_remote_rename_fetched", {
                         "idle": repoTab.busyCount === 0,

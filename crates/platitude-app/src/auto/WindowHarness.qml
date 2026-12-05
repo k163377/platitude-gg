@@ -30,6 +30,7 @@ Item {
     required property var identityGate
     required property var dialogSeat
     required property var quitGate
+    required property var leaveGate
 
     /// The tab in front — the one seat that moves, so the window keeps writing it (`Main.qml`'s `Binding`).
     property var page: null
@@ -47,6 +48,7 @@ Item {
     readonly property var openFailedDialog: harness.dialogSeat.openFailedDialog
     readonly property var identityDialog: harness.identityGate.dialog
     readonly property var quitWaitDialog: harness.quitGate.dialog
+    readonly property var leaveWaitDialog: harness.leaveGate.dialog
 
     Component.onCompleted: {
         // Only for a verb or the identity hook, which read a dialog before it opens (`WindowDialogSeat`).
@@ -54,6 +56,7 @@ Item {
         harness.dialogSeat.keepBuilt = readsFirst
         harness.identityGate.keepBuilt = readsFirst
         harness.quitGate.keepBuilt = readsFirst
+        harness.leaveGate.keepBuilt = readsFirst
         // The band's cards too, as the page's menus are (`PageHarness`): a verb's window has every card built, whatever
         // it opens first. Their readings answer for a card never built as well (`TopBar.standDoor` …).
         harness.topBar.keepBuilt = Harness.autoAct !== ""
@@ -79,11 +82,12 @@ Item {
         value: Harness.autoAct !== "" ? 0.25 : -1
     }
     // A seeded write can land while the shot is still grabbing the wait, and the dialog's own close would take the
-    // window and the PNGs down (`finishAutoAct` ends the run alone).
+    // window and the PNGs down (`finishAutoAct` ends the run alone). `git-wait` is the run whose subject is the
+    // dialog's answer: its write fails, which leaves the window up.
     Binding {
         target: harness.quitWaitDialog
         property: "selfCloses"
-        value: Harness.autoAct === ""
+        value: Harness.autoAct === "" || Harness.autoAct === "git-wait"
     }
     // _PGG_AUTO_OPEN: ';'-separated repositories are the tabs, opened in order.
     Connections {
@@ -369,6 +373,7 @@ Item {
             folderDialog: harness.folderDialog
             settingsDialog: harness.settingsDialog
             quitWaitDialog: harness.quitWaitDialog
+            leaveWaitDialog: harness.leaveWaitDialog
         }
     }
 

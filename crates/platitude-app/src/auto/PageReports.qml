@@ -29,14 +29,14 @@ Item {
             Harness.report("force_delete_offered branch=" + reports.refusedDelete)
     }
 
-    /// The row stood in for while git deletes it, per list — read off what the window actually draws without
-    /// (`ops::StandIn`), so the line says a row left the screen. A delete touches at most one per list, so each row is
-    /// named once. State the tab keeps, read off its edges here, not an edge the page raises: a run that pressed and
-    /// made nothing go says no `gone_shown`, and does not pass.
-    readonly property string goneBranch: reports.repoTab.goneBranch
-    readonly property string goneRemote: reports.repoTab.goneRemote
-    readonly property string goneTag: reports.repoTab.goneTag
-    readonly property string goneStash: reports.repoTab.goneStash
+    /// The rows stood in for while git deletes them, per list — read off what the window actually draws without
+    /// (`ops::StandIn`), so the line says a row left the screen; every delete out's, in the order pressed, joined by
+    /// `,`. State the tab keeps, read off its edges here, not an edge the page raises: a run that pressed and made
+    /// nothing go says no `gone_shown`, and does not pass.
+    readonly property string goneBranch: reports.repoTab.goneBranch.join(",")
+    readonly property string goneRemote: reports.repoTab.goneRemote.join(",")
+    readonly property string goneTag: reports.repoTab.goneTag.join(",")
+    readonly property string goneStash: reports.repoTab.goneStash.join(",")
 
     function noteGone(kind, id) {
         if (id !== "")

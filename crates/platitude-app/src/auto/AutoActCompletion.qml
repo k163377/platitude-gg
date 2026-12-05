@@ -219,6 +219,8 @@ QtObject {
                 "move-ask", "ask-sweep", "switch-conflicted", "switch-held", "switch-mark",
                 // Nothing written: a report and a question over it, complete once both bars stop moving.
                 "ask-over-notice",
+                // Nothing written: the move's question waits behind a box or a question, complete once it stands.
+                "question-waits",
                 // The write barrier is behind these: the commands that clear the way and the
                 // move they carry only start once the question standing in the graph has been answered.
                 "switch-stopped-go", "switch-conflicted-go", "delete-branch-early", "delete-branch-early-far",
@@ -333,6 +335,8 @@ QtObject {
                 // Deferred though both commit: `quit-waits` photographs before the held write's answer, and
                 // `quit-locked` waits the landing out in its own sampler.
                 "quit-waits", "quit-locked",
+                // The same wait over a push, stood up by a road off the window or the tab in front.
+                "git-wait",
                 // The same close over a commit git has answered, its reading held by a silent walk; and the band's
                 // card once that walk is told silent.
                 "walk-silent-quit", "walk-silent-card",
@@ -345,7 +349,7 @@ QtObject {
                 "tab-mark", "tab-name", "tab-drag", "tab-hold", "tab-edge", "tab-carry",
                 "tab-pin", "tab-pin-go", "tab-open-go", "tab-open-moved-on",
                 "carried-open", "worktree-stand", "worktree-draft", "worktree-rename-stand", "worktree-tip",
-                "worktree-kept",
+                "worktree-kept", "push-left",
                 "window-fill", "solo", "gate-sweep", "window-floor",
                 "badges", "badges-hover", "badges-hover-early", "badges-all", "badges-all-hover",
                 "graph-stale", "graph-stopped", "no-lfs", "no-lfs-card",

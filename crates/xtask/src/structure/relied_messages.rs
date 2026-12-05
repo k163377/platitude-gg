@@ -109,7 +109,7 @@ fn strays(text: &str) -> (Vec<usize>, usize) {
 /// `tests.rs`, or any file under a `tests/` directory
 /// (rules-refs/structure.md「`mod tests` を専用ファイルへ出す時の置き場」) —
 /// or the helpers several of them share (`testkit.rs`).
-fn is_test_file(shown: &str) -> bool {
+pub(super) fn is_test_file(shown: &str) -> bool {
     let mut parts = shown.split('/');
     let name = parts.next_back().unwrap_or(shown);
     name == "tests.rs" || name == "testkit.rs" || parts.any(|dir| dir == "tests")
@@ -167,7 +167,7 @@ fn functions(text: &str) -> Vec<Function> {
 /// the attribute is on — a `mod tests;` or a block to its closing brace —
 /// and nothing after it, so the code below a test module declared at the
 /// top is still read.
-fn outside_tests(text: &str) -> Vec<(usize, &str)> {
+pub(super) fn outside_tests(text: &str) -> Vec<(usize, &str)> {
     let mut kept = Vec::new();
     // The depth of the test item being passed over, and whether it opened.
     let mut passing: Option<(i64, bool)> = None;

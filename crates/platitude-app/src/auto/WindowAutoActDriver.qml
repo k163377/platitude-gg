@@ -38,6 +38,7 @@ Item {
     property var folderDialog
     property var settingsDialog
     property GitWaitDialog quitWaitDialog
+    property GitWaitDialog leaveWaitDialog
     // Latched off the change signals: a failure can clear within one poll when a later command finishes.
     property bool commandsWrongSeen: false
     property bool errorLineSeen: false
@@ -121,11 +122,14 @@ Item {
         running: Harness.autoAct === "fetch-recover" || Harness.autoAct === "fetch-recover-held"
         onTriggered: {
             if (fetchRecoverActTimer.at("start")) {
+                // The fetch goes where its button would take the press: the refused fetch is out until its reads
+                // settle, and its door holds the press till then (`hub::Gate`, which turns a held press away).
                 if (!Awaited.all("fetch_recover_ready", {
                         "joined": fetchRecoverActTimer.joined(),
                         "wrong": driver.commandsWrongSeen,
                         "line": driver.errorLineSeen,
-                        "shown": window.curPage !== null && window.curPage.commandsShown }))
+                        "shown": window.curPage !== null && window.curPage.commandsShown,
+                        "door": window.curPage !== null && !window.curPage.pageTab.doorWaits("fetch", "") }))
                     return
                 // A run that ends at the ceiling after this stage was waiting for the recovery to take the news down.
                 fetchRecoverActTimer.input("fetched", () => {
@@ -216,5 +220,11 @@ Item {
     WindowSettingsActs {
         window: driver.window
         settingsDialog: driver.settingsDialog
+    }
+    WindowWaitActs {
+        window: driver.window
+        tabsModel: driver.tabsModel
+        quitWaitDialog: driver.quitWaitDialog
+        leaveWaitDialog: driver.leaveWaitDialog
     }
 }

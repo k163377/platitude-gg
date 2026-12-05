@@ -211,7 +211,7 @@ Item {
         function change() {
             if (followTimer.writes) {
                 return acts.driver.pressWrite("branch", () => {
-                    acts.repoTab.renameBranch("main", "trunk", false)
+                    acts.repoTab.renameBranch("main", "trunk", false, "")
                     return true
                 })
             }

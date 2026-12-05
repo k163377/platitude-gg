@@ -16,6 +16,7 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "hooked-auto" => hooked_auto(repo),
         "unsigned" => unsigned(repo),
         "prepush" => prepush(repo),
+        "prepush-held" => prepush_held(repo),
         "nonff" => nonff(repo),
         "toolarge" => toolarge(repo),
         "checkedout" => checkedout(repo),
@@ -195,6 +196,26 @@ fn prepush(repo: &mut DemoRepo) -> Result<(), String> {
         &repo.work.join(".git").join("hooks"),
         "pre-push",
         "#!/bin/sh\n\
+         echo \"src/app.txt:1: missing licence header\"\n\
+         echo \"lint: 1 problem found, nothing pushed\" >&2\n\
+         exit 1\n",
+    )
+}
+
+/// [`prepush`] held: the `pre-push` hook keeps the push out until the run
+/// lets it go ([`crate::verify::held_until_let_go`]) and then says no, a
+/// linked worktree beside — for a push the tab walks away from before git
+/// answers it (`push-left`).
+fn prepush_held(repo: &mut DemoRepo) -> Result<(), String> {
+    ahead_of_origin(repo)?;
+    repo.git(&["worktree", "add", "-b", "side/here", "../here"])?;
+    let hooks = repo.work.join(".git").join("hooks");
+    install_hook(&hooks, "hold", &crate::verify::held_until_let_go(2))?;
+    install_hook(
+        &hooks,
+        "pre-push",
+        "#!/bin/sh\n\
+         sh \"$(dirname \"$0\")/hold\"\n\
          echo \"src/app.txt:1: missing licence header\"\n\
          echo \"lint: 1 problem found, nothing pushed\" >&2\n\
          exit 1\n",

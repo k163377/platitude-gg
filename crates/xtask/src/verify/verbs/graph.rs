@@ -185,7 +185,14 @@ pub(super) const TABLE: &[Verb] = &[
     // the wait holds. The left menu opens on `origin/main` while it still
     // stands on HEAD's commit, so its merge and rebase stand greyed the same
     // way and go live once the fetch moves it; the cards it carries hold
-    // the rest, so fewer rows wait than on the chip's menu.
+    // the rest, so fewer rows wait than on the chip's menu. Raised on
+    // `origin/feature/topic-a` while the delete of another remote branch,
+    // `origin/feature/remote-only`, is out (`push`), no row waits: none of
+    // them reads what that delete changes (`held=none`). Its own branch's
+    // `push --delete` pressed on that menu behind the first (`push-twice`)
+    // queues as the second write out, and both go, one after the other,
+    // once git is let go: `queued=2`, each `gone`, the menu down with its
+    // press and nothing running.
     Verb {
         name: "menu-wait",
         when: &[
@@ -200,6 +207,14 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Is("merge"),
                 "menu_wait stage=during same=true held=all open=true why=wait",
+            ),
+            (
+                Arg::Is("push"),
+                "menu_wait stage=during same=true held=none open=true",
+            ),
+            (
+                Arg::Is("push-twice"),
+                "menu_wait_twice held=none queued=2 first=gone second=gone open=false busy=0",
             ),
             (
                 Arg::Is("conflict"),

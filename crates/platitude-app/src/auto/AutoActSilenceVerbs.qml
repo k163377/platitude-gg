@@ -82,19 +82,21 @@ Item {
                 const row = commitMenu.itemAt(i)
                 if (!row || !row.present || row.codeColSeat === undefined || row.subMenu || !row.startsCommand)
                     continue
-                if (row.ownBlocked && !row.withdrawn)
+                // A row greyed for its own reason is no wait — but one waiting for a write out is (`why` `running`,
+                // core's `menu::Why::Running`), as `menu-wait` counts them.
+                if (row.ownBlocked && row.why !== "running" && !row.withdrawn)
                     continue
                 rows++
                 if (row.blocked)
                     greyed++
             }
-            return greyed === rows ? "all" : greyed === 0 ? "none" : greyed + "/" + rows
+            return rows === 0 ? "nothing" : greyed === rows ? "all" : greyed === 0 ? "none" : greyed + "/" + rows
         }
         function line() {
             const log = page.commandsPane
             return "walk_silent menu=" + commitMenu.visible
                    + " held=" + silentTimer.held()
-                   + " why=" + (page.runningWhy !== "")
+                   + " why=" + (repoTab.writesOutIds().length > 0)
                    + " busy=" + repoTab.busyCount
                    + " reading=" + repoTab.settling
                    + " running=" + (log !== null && log.commandsModel.running)

@@ -160,13 +160,12 @@ Item {
                 stashDeleteItem.completeHold()
             }
         } else if (act === "stash-apply-row" || act === "stash-pop-row") {
-            // The first stash's graph row, applied or popped by the selector that row answers to, down the road the
-            // details pane's band and the row's menu both take from the page on (`repoTab.applyStash` /
-            // `page.popStash`); the menu's rows hand the selector up to it (tst_commitrowmenu).
+            // The first stash's graph row, applied or popped by its commit, down the road the details pane's band
+            // and the row's menu both take from the page on (`page.applyStash` / `page.popStash`); the menu's rows
+            // hand the commit up to it (tst_commitrowmenu).
             const stashOid = stashesModel.oidOfName(stashesModel.nameAt(0))
-            const selector = graphModel.stashRefOf(stashOid)
             if (act === "stash-apply-row") {
-                repoTab.applyStash(selector)
+                page.applyStash(stashOid)
             } else {
                 // A pop's row leaves the graph, the rebuild's edge; an apply keeps the plain write barrier.
                 driver.awaitGraphGone(GitFacts.commitKey(stashOid))
@@ -176,7 +175,7 @@ Item {
                 // so `back=true` is right there. `--preset stashes` is the subject: the row leaving is the top one,
                 // so whether it hands the top mark on shows in the picture.
                 driver.expectPopBack(GitFacts.stashLabel(stashesModel.nameAt(0)))
-                page.popStash(selector)
+                page.popStash(stashOid)
             }
         } else if (act === "wip-embedded") {
             // An embedded repository's row, whose pane answers with a sentence (core `details::embedded`). The
@@ -301,8 +300,12 @@ Item {
         } else if (act === "amend-tip") {
             // The commit button's refusal with the amend box ticked over a stage that takes back all HEAD changed
             // (`--preset undone`). Ticked as a hand ticks it, so HEAD's message is asked for too (`amendTipTimer`).
+            // With `again`, once that answer stands the box is unticked and ticked again: the watch begun with the
+            // last answer still standing takes it down inside the page's `amendInView` change (`RepoTab.watchAmend`),
+            // which a notify that binding reads would turn into a binding loop.
             page.showWip()
             acts.tickAmend()
+            amendTipTimer.retick = arg === "again"
             amendTipTimer.start()
         } else if (act === "commit-face") {
             // The signing tick's tip on the commit button's face; writes what a real pointer writes (`AvatarButton`).
@@ -833,22 +836,46 @@ Item {
     // the message is in, and the tip comes up only on a button that refuses — git's answer is what greys it, and the
     // run waits on the tip, never on the answer it reports (`empties=` is read, not waited for). The tip's own words
     // are read too: a refusal for anything else names that instead.
+    // `again` (`retick`): the first answer standing, the box is unticked — which lets HEAD's words go — and, the amend
+    // out of view, ticked again; the run then waits on the watch's new answer as well as the tip, since the tip of the
+    // first can still stand. `watching=` is the amend back in view as the second tick went in.
     PageStage {
         id: amendTipTimer
         name: "amend_tip"
+        /// Untick and tick the box again once the first answer stands (`amend-tip again`).
+        property bool retick: false
         onTriggered: {
-            if (!Awaited.all("amend_tip_ready", { "ready": !(wipPane.subjectText === "") }))
+            if (!Awaited.all("amend_tip_ready", { "ready": amendTipTimer.at("unticked")
+                                                           || !(wipPane.subjectText === "") }))
                 return
             if (amendTipTimer.at("start"))
                 amendTipTimer.input("pointed", () => {
                     wipPane.pointAtCommit = true
                 })
+            if (amendTipTimer.retick && !amendTipTimer.at("reticked")) {
+                if (amendTipTimer.at("pointed")) {
+                    if (Awaited.all("amend_tip_first", { "answered": repoTab.amendEmpties, "tip": Tips.box.visible }))
+                        amendTipTimer.input("unticked", () => {
+                            wipPane.setAmendChecked(false)
+                            page.amendToggled(false)
+                        })
+                } else if (amendTipTimer.at("unticked")) {
+                    if (Awaited.all("amend_tip_out", { "out": !page.amendInView }))
+                        amendTipTimer.input("reticked", () => {
+                            acts.tickAmend()
+                            amendTipTimer.witness("watching", page.amendInView)
+                        })
+                }
+                return
+            }
             amendTipTimer.complete({
                 "name": "amend_tip_shown",
-                "when": () => ({ "tip": Tips.box.visible }),
+                "when": () => amendTipTimer.retick ? { "tip": Tips.box.visible, "answered": repoTab.amendEmpties }
+                                                   : { "tip": Tips.box.visible },
                 "report": () => "amend_tip empties=" + repoTab.amendEmpties
                                 + " enabled=" + wipPane.commitBlock.commitEnabled
                                 + " tip=" + Tips.box.visible
+                                + (amendTipTimer.retick ? " watching=" + amendTipTimer.witnessed("watching") : "")
                                 + " why=" + Tips.box.text })
         }
     }

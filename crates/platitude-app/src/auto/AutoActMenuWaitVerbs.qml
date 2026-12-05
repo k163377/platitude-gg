@@ -88,15 +88,35 @@ Item {
     // い」), its `push --delete` still leased to where it stood and greyed: `waited=` says the menu went up waiting for
     // the fetch, `moved=` that the fetch moved the branch, `withdrawn=` the rows that greyed where they stand.
     // `menu-wait fetch-ref` is the same over the left menu's REMOTES row (`RefRowMenu.standAgain`).
+    // `menu-wait push`, over the default material: the graph row menu raised on `origin/feature/topic-a` while the
+    // delete of another remote branch, `origin/feature/remote-only`, is out and held by the run's git (`pushes`). A
+    // write out holds back only the rows that read what it changes, and none of these does: `held=none`, the rows the
+    // same as with nothing running (デザイン規約 §メニュー). `menu-wait push-twice` goes on from there: the menu's own
+    // remote branch deleted from under it while the first is still out — queued behind it, one write at a time
+    // (`queued=2`) —, then the run's git let go (`Harness.letHookGo`), and both land in turn: `first=` / `second=` say
+    // each remote branch went, `open=false` the menu went with its branch, and the window settles with nothing out.
     PageStage {
         id: menuWaitTimer
         name: "menu_wait"
         /// `""`, `after`, `stash`, `stash-ref`, `replay`, `replay-stop`, `replay-stop-ref`, `conflict`, `merge`,
-        /// `fetch` or `fetch-ref`, as above.
+        /// `fetch`, `fetch-ref`, `push` or `push-twice`, as above.
         property string mode: ""
         /// The forms whose write is a fetch, and the remote branch it moves.
         readonly property bool fetches: menuWaitTimer.mode === "fetch" || menuWaitTimer.mode === "fetch-ref"
         readonly property string fetched: "origin/main"
+        /// The form whose write is a `push --delete`, held by the run's git until the app is on its way out or the run
+        /// lets it go (`--slow-git push:…:until=writes-joining`, which the form implies): the remote branch it deletes,
+        /// and the remote branch the graph row's menu is raised on — another one, as a reader deleting one remote
+        /// branch after another meets it.
+        readonly property bool pushes: menuWaitTimer.mode === "push" || menuWaitTimer.twice
+        /// The form that deletes the menu's own remote branch under it, behind the first.
+        readonly property bool twice: menuWaitTimer.mode === "push-twice"
+        /// Whether the remote branch `name` is off the listing (`gone`) or still on it (`there`).
+        function gone(name) {
+            return remotesModel.oidOfName(name) === "" ? "gone" : "there"
+        }
+        readonly property string pushed: "origin/feature/remote-only"
+        readonly property string pushRow: "origin/feature/topic-a"
         /// A form that puts the rebase out rather than the commit.
         readonly property bool replays: menuWaitTimer.mode.startsWith("replay")
         /// The form that puts a merge out, held with `MERGE_HEAD` standing.
@@ -157,8 +177,9 @@ Item {
                 return page.openRefMenu("stash", stashesModel.nameAt(1), stashesModel.fullAt(1), row, true)
             if (menuWaitTimer.mode === "fetch-ref")
                 return page.openRefMenu("remote", menuWaitTimer.fetched, menuWaitTimer.fetched, row, true)
-            if (menuWaitTimer.mode === "fetch") {
-                page.openRowMenu(row, { "kind": "remote", "name": menuWaitTimer.fetched })
+            if (menuWaitTimer.mode === "fetch" || menuWaitTimer.pushes) {
+                page.openRowMenu(row, { "kind": "remote",
+                                        "name": menuWaitTimer.pushes ? menuWaitTimer.pushRow : menuWaitTimer.fetched })
                 return menuWaitTimer.level.visible
             }
             if (menuWaitTimer.mode === "replay-stop-ref")
@@ -176,10 +197,21 @@ Item {
             item.askMenu()
             return menuWaitTimer.level.visible
         }
+        /// Whether a row on show waits for a write out (core's `menu::Why::Running`, `MenuLines`).
+        function waits() {
+            const level = menuWaitTimer.level
+            for (let i = 0; i < level.count; i++) {
+                const row = level.itemAt(i)
+                if (row && row.present && row.why === "running")
+                    return true
+            }
+            return false
+        }
         /// The rows that start git — every row on show but the cards' titles, which open their cards whatever the rows
         /// inside say, and a row that reads the screen alone (`AppMenuItem.startsCommand`: `Copy path`) — and how many
-        /// of them grey. A row greyed for a reason of its own (`blockedReason`: the delete table's row on the branch
-        /// the tree is on) greys whether or not anything runs, so it is not one the wait holds.
+        /// of them grey. A row greyed for a reason of its own facts (`blockedReason`: the delete table's row on the
+        /// branch the tree is on) greys whether or not anything runs, so it is not one the wait holds; a row waiting
+        /// for the write (`running`) is.
         function held() {
             const level = menuWaitTimer.level
             let rows = 0
@@ -188,7 +220,7 @@ Item {
                 const row = level.itemAt(i)
                 if (!row || !row.present || row.codeColSeat === undefined || row.subMenu || !row.startsCommand)
                     continue
-                if (row.ownBlocked && !row.withdrawn)
+                if (row.ownBlocked && row.why !== "running" && !row.withdrawn)
                     continue
                 rows++
                 if (row.blocked)
@@ -258,7 +290,7 @@ Item {
             menuWaitTimer.witness("row", oid)
             menuWaitTimer.witness("idleRows", menuWaitTimer.level.offeredRows)
             menuWaitTimer.level.dismiss()
-            const popped = stashesModel.fullAt(0)
+            const popped = stashesModel.oidOfFull(stashesModel.fullAt(0))
             driver.pressWrite("stash-pop", () => {
                 page.popStash(popped)
                 return true
@@ -288,7 +320,7 @@ Item {
             menuWaitTimer.raise(oid)
             // Raised with the fetch out, the menu waits for it: what the forms are about, and what a fetch landed
             // before the raise would leave untried.
-            menuWaitTimer.witness("waited", menuWaitTimer.level.waiting === true)
+            menuWaitTimer.witness("waited", menuWaitTimer.waits())
             return true
         }
         /// The row's menu counted with nothing running and put down, then the write pressed under it: the replay
@@ -306,6 +338,19 @@ Item {
                     const handed = fileRowMenu.chosenConflicts().length
                     fileRowMenu.openInMergeTool()
                     return handed > 0
+                })
+            }
+            if (menuWaitTimer.pushes) {
+                const row = remotesModel.oidOfName(menuWaitTimer.pushRow)
+                const lease = remotesModel.oidOfName(menuWaitTimer.pushed)
+                if (row === "" || lease === "" || !menuWaitTimer.raise(row))
+                    return false
+                menuWaitTimer.witness("row", row)
+                menuWaitTimer.witness("idleRows", menuWaitTimer.level.offeredRows)
+                menuWaitTimer.level.dismiss()
+                return driver.pressWrite("push", () => {
+                    repoTab.deleteRemoteBranch(menuWaitTimer.pushed, lease)
+                    return true
                 })
             }
             if (menuWaitTimer.merges) {
@@ -396,10 +441,43 @@ Item {
                 op.input("raised", () => op.raise(op.witnessed("row")))
                 return
             }
-            if (op.mode === "" || op.mode === "conflict") {
+            if (op.twice) {
+                // The menu over the first delete, held by the run's git until the run lets it go: its own remote
+                // branch deleted from under it, the rows read first, and the second out behind the first (`queued=`,
+                // the writes out then). Let go, both land in turn, and the window settles with nothing out.
+                if (op.at("raised")) {
+                    op.input("second", () => {
+                        const lease = remotesModel.oidOfName(op.pushRow)
+                        if (lease === "" || !op.level.visible)
+                            return false
+                        op.witness("heldUnder", op.held())
+                        repoTab.deleteRemoteBranch(op.pushRow, lease)
+                        op.witness("queued", repoTab.writesOutIds().length)
+                        return true
+                    })
+                    return
+                }
+                if (op.at("second")) {
+                    op.input("released", () => Harness.letHookGo(),
+                             why => why === "" ? "" : "menu_wait let go " + why)
+                    return
+                }
+                op.complete({ "name": "menu_wait_twice",
+                              "when": () => ({ "first": op.gone(op.pushed) === "gone",
+                                               "second": op.gone(op.pushRow) === "gone",
+                                               "out": repoTab.writesOutIds().length === 0,
+                                               "closed": !op.level.visible,
+                                               "idle": repoTab.busyCount === 0 }),
+                              "report": () => "menu_wait_twice held=" + op.witnessed("heldUnder")
+                                              + " queued=" + op.witnessed("queued")
+                                              + " first=" + op.gone(op.pushed) + " second=" + op.gone(op.pushRow)
+                                              + " open=" + op.level.visible + " busy=" + repoTab.busyCount })
+                return
+            }
+            if (op.mode === "" || op.mode === "conflict" || op.pushes) {
                 // The menu stands over the write still out; the reads the press invalidated (the selected commit's
-                // own, the lists' rows) land while the hook holds the commit or the tool holds the file, and the
-                // picture is of them landed.
+                // own, the lists' rows) land while the hook holds the commit, the tool holds the file or the run's
+                // git holds the push, and the picture is of them landed.
                 if (landed) {
                     op.complete({ "name": "menu_wait_during", "when": () => ({ "landed": driver.wroteAndSettled() }),
                                   "report": () => op.missed("its reads could settle under the menu") })
@@ -454,12 +532,13 @@ Item {
                 return
             }
             // `after`, the stash forms and the replay's stop: the menu's own word that it stood again, beside the
-            // write's. The menu waits on every command of the window's out, the doors a replay holds included
-            // (`RepoPage.runningWhy`); the barrier answers for this run's write alone. The reads behind the write move
-            // what the rows stand on, and the menu follows a turn after: its rows are read once no follow is due.
+            // write's — no row on show waits any longer. A row waits on every write of the window's out whose
+            // footprint meets it, the doors a replay holds included (`MenuLines`); the barrier answers for this run's
+            // write alone. The reads behind the write move what the rows stand on, and the menu follows a turn after:
+            // its rows are read once no follow is due.
             op.complete({
                 "name": "menu_wait_up",
-                "when": () => ({ "written": driver.wroteAndSettled(), "stood": !op.level.waiting,
+                "when": () => ({ "written": driver.wroteAndSettled(), "stood": !op.waits(),
                                  "followed": op.lines !== null && !op.lines.followDue }),
                 "report": () => op.line("after") })
         }

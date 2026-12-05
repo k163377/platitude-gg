@@ -312,8 +312,8 @@ Item {
                + " blocked=" + row.ownBlocked
     }
     // The delete asked of the left pane's menu. The menu goes up and the row is pressed here, not in `run`: a menu
-    // opened while a write runs greys its delete row (`AppMenu.runningWhy`) and the page drops the request
-    // (`RepoPage.deleteRow`).
+    // opened while a write its delete row relies on is out has the row waiting (`MenuLines`, core's
+    // `menu::Why::Running`), and the page drops the request (`RepoPage.deleteRow`).
     PageStage {
         id: deleteRowTimer
         name: "delete_row"
@@ -381,8 +381,8 @@ Item {
     // `forced=` is the refusal as the card took it (`RefBranchMenu.forceDeleteBranch`, off the `refusedDelete`
     // `RefRowMenu` binds on it): the row wears `-D` from the early check either way, so nothing else tells a refusal
     // that reached the card from one the left menu dropped.
-    // The menu went up before that delete, so the write greys none of its rows (`AppMenu.waiting`); a row out of
-    // reach still takes no press (`AppMenuItem.completeHold`), and the sampler presses again on its next beat.
+    // The delete was pressed from this menu, so its row does not wait for its own write (`AppMenu.pressedWords`); a row
+    // out of reach still takes no press (`AppMenuItem.completeHold`), and the sampler presses again on its next beat.
     PageStage {
         id: forceDeleteTimer
         name: "force_delete"
@@ -814,7 +814,7 @@ Item {
             const arg = Harness.autoActArg
             if (op.at("start")) {
                 // The precondition is read here and nowhere else (app-ui.md §UI 自動化): the delete row is live only
-                // on a menu raised while nothing runs (`AppMenu.runningWhy`), and the BRANCH card it reads works its
+                // on a menu raised while nothing runs (`MenuLines`), and the BRANCH card it reads works its
                 // answers out once as the menu opens — put up a tick early, it asks nobody and the run waits out the
                 // watchdog.
                 if (!Awaited.all("delete_early_live", { "live": driver.menusLive() }))

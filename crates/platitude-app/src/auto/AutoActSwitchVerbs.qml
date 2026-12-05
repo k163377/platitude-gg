@@ -53,6 +53,15 @@ Item {
             page.showReport({ "kind": "update-rule", "remote": "origin", "name": "main", "fact": "" })
             askOverNoticeTimer.ref = arg === "" ? "origin/main" : arg
             askOverNoticeTimer.start()
+        } else if (act === "question-waits") {
+            // The question git's answer raises (`Move <branch> to <remote branch>?`) while the person is in another:
+            // the graph's name box with a name typed (`box`), or the upstream question with one (`question`). It waits
+            // its turn and comes down once that one is closed (`RepoPage.askInTurn`). `<remote ref>:<box|question>`;
+            // needs `--preset diverged`, where the move raises the question as it does for `move-ask`.
+            const parts = arg.split(":")
+            questionWaitsTimer.ref = parts[0] === "" ? "origin/main" : parts[0]
+            questionWaitsTimer.stands = parts.length > 1 ? parts[1] : "box"
+            questionWaitsTimer.start()
         } else if (act === "ask-sweep") {
             // The `move-ask` question, swept: while the bar stands over the list it is the only place its branch,
             // remote or folder is written (規約 §右のペインの字は掴める). Needs `--preset diverged`, where the question
@@ -68,7 +77,7 @@ Item {
             switchLandsTimer.branch = landing[0]
             switchLandsTimer.stashes = landing.length > 1 ? Number(landing[1]) : -1
             // Through the write barrier: the landing is the status the write's settle brings.
-            driver.pressWrite("switch-lands", () => page.switchToRef("branch", landing[0]) !== false)
+            driver.pressWrite("switch-lands", () => page.switchToRef("branch", landing[0]) === true)
             switchLandsTimer.start()
         } else if (act === "switch-held") {
             // A branch another worktree holds: the press stands the tab in that worktree and raises nothing
@@ -96,7 +105,7 @@ Item {
             switchStoppedTimer.go = act.endsWith("-go")
             // "-go" says the bar as it stopped, then answers it.
             switchStoppedTimer.order = switchStoppedTimer.go ? ["stopped", "answered"] : []
-            switchStoppedTimer.pressed = page.switchToRef("branch", arg.split(":")[0]) !== false
+            switchStoppedTimer.pressed = page.switchToRef("branch", arg.split(":")[0]) === true
             switchStoppedTimer.start()
         } else if (act === "switch-cleared") {
             // The question a blocked move raised, the way cleared under it by a press of this window that does not walk
@@ -109,7 +118,7 @@ Item {
             switchClearedTimer.order = ["asked", "cleared"]
             // The exit card is the uncommitted face's: the run reads from it, as a hand reaches it.
             page.showWip()
-            switchClearedTimer.pressed = page.switchToRef("branch", want[0]) !== false
+            switchClearedTimer.pressed = page.switchToRef("branch", want[0]) === true
             switchClearedTimer.start()
         } else if (act === "switch-remote") {
             page.switchToRef("remote", arg)
@@ -294,6 +303,73 @@ Item {
                 "name": "ask_over_notice_still",
                 "when": () => ({ "question": !op.moving(graphPane.askCard), "notice": !op.moving(page.noticeCard) }),
                 "report": () => op.line() })
+        }
+    }
+    /// Three beats: what stands — a name box or a question — open with a name typed in it; the move pressed and its
+    /// answer heard while that one stands; that one closed. The picture shows only the last, so the claims are in the
+    /// line: what stood kept with its name and no move question in its place when the answer came (`kept`), the move's
+    /// question waiting its turn then (`waiting` — the fixture half: an answer not yet heard would keep everything
+    /// too), and standing once the other is gone (`raised`).
+    PageStage {
+        id: questionWaitsTimer
+        name: "question_waits"
+        order: ["opened", "asked", "closed"]
+        /// The remote ref the move lands on, as `move-ask` takes it, and what stands meanwhile: `box` or `question`.
+        property string ref: ""
+        property string stands: ""
+        readonly property string typed: "kept-name"
+        /// What the run opened, standing with the name typed in it.
+        function standing() {
+            return questionWaitsTimer.stands === "box"
+                ? graphPane.namingOid !== "" && graphPane.view.namingText === questionWaitsTimer.typed
+                : upstreamFlow.asking && upstreamFlow.branchName === questionWaitsTimer.typed
+        }
+        onTriggered: {
+            const op = questionWaitsTimer
+            if (op.at("start")) {
+                op.input("opened", () => {
+                    if (op.stands === "box") {
+                        graphPane.startNaming(driver.graphModel.headRowOid)
+                        graphPane.view.namingText = op.typed
+                    } else {
+                        page.startUpstreamAsk(worktree.branch, "", false)
+                        upstreamFlow.branchName = op.typed
+                    }
+                })
+                return
+            }
+            if (op.at("opened")) {
+                if (!Awaited.all("question_waits_opened", { "standing": op.standing() }))
+                    return
+                op.input("asked", () => {
+                    op.witness("seenAtPress", page.seenMoveAskSeq)
+                    page.switchToRef("remote", op.ref)
+                })
+                return
+            }
+            if (op.at("asked")) {
+                if (!Awaited.all("question_waits_answer",
+                                 { "answered": page.seenMoveAskSeq > op.witnessed("seenAtPress") }))
+                    return
+                op.input("closed", () => {
+                    op.witness("kept", op.standing() && page.moveAsk === null)
+                    op.witness("waiting", page.answerAsks.length)
+                    if (op.stands === "box")
+                        graphPane.stopNaming()
+                    else
+                        page.stopRowAsk()
+                })
+                return
+            }
+            // Down with the move's question standing, or with nothing left to raise and no bar: a build that let the
+            // move's question take the other's place closed it above, and is judged on its line, not the watchdog.
+            op.complete({
+                "name": "question_waits_raised",
+                "when": () => ({ "ready": graphPane.askCard.settled && page.moveAsk !== null
+                                          || graphPane.askCard.shut && page.answerAsks.length === 0 }),
+                "report": () => "question_waits kept=" + op.witnessed("kept")
+                                + " waiting=" + op.witnessed("waiting")
+                                + " raised=" + (page.moveAsk === null ? "" : page.moveAsk.local) })
         }
     }
     // The carry-the-upstream question, read once the bar has settled. A run that answers it claims the bar as it stood

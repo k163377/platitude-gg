@@ -309,12 +309,11 @@ Item {
     }
     /// The worktree row this run's write takes out of its bucket, as `<bucket>:<path>` — or "" for the verbs the
     /// write barrier alone answers for. The write barrier already has the model re-read (the tab lets the write go
-    /// behind the models' drains, `RepoTab::settle_heard`), but a settle also comes for a write git refused and for one
-    /// whose re-read failed (of `WriteSettled.failed` the tab hears only a failed status, `TabMsg::StatusUnread`, read
-    /// by `ops::StageAhead` alone — not by the barrier, nor by this wait): the row leaving is what says this write
-    /// landed — a refusal leaves it for the watchdog to diagnose, a failed re-read until the next read. Read off the
-    /// row (verify-ui verbs.md「は着地まで待って撮る」), not a counter: a counter also moves for statuses nobody here
-    /// asked for.
+    /// behind the models' drains, `RepoTab::settle_heard`), but a settle also comes for a write git refused (one whose
+    /// re-read failed settles at the next read that lands, `SessionEvent::WriteUnseen`): the row leaving is what says
+    /// this write landed — a refusal leaves it for the watchdog to diagnose, a failed re-read until the next read. Read
+    /// off the row (verify-ui verbs.md「は着地まで待って撮る」), not a counter: a counter also moves for statuses
+    /// nobody here asked for.
     property string treeGoneRow: ""
     /// The graph row this run's write takes off the graph, by its key (`GraphModel.keyAt` — a stash's commit, or
     /// this window's uncommitted row), or undefined for the verbs the write barrier alone answers for.
@@ -563,11 +562,12 @@ Item {
     function wroteAndSettled() {
         return repoTab.wroteThrough() && repoTab.busyCount === 0
     }
-    /// Whether a menu raised now opens live: nothing this window asked git for is out, its reading included. One
-    /// raised before then waits with every row greyed (`RepoPage.runningWhy`, `AppMenu.runningWhy`) — the
-    /// precondition of every run that raises a menu to read or press its rows; `busyCount` falls ahead of it.
+    /// Whether a menu raised now opens with no row waiting: nothing this window asked git for is out, its reading
+    /// included (`RepoTab.writesOutIds`), and the doors are not held. One raised before then has the rows that rely on
+    /// what the writes out may change waiting (`MenuLines`, core's `menu::Why::Running`) — the precondition of every
+    /// run that raises a menu to read or press its rows; `busyCount` falls ahead of it.
     function menusLive() {
-        return page.runningWhy === ""
+        return repoTab.writesOutIds().length === 0 && page.doorsHeldWhy === ""
     }
     /// Runs a control's presses to their end, armed on the end: a write this run never pressed can answer before then
     /// (the opening fetch, or `push-tag`'s own on a drifted tag), and a barrier armed at the start would pass on it

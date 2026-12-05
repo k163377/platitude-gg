@@ -484,10 +484,8 @@ Item {
 
     // …and away and back: unsent words are filed under the worktree they were written in
     // (`Hub`'s `Tab::drafts`). `kept=` (one page
-    // throughout) is what makes `back=` a put-back rather than never taken away. `waits=` is what the page still
-    // waits on in the worktree arrived at, of the renames left asking in the one left (`RepoPage.leaveWorktree`):
-    // their answers were that session's and do not come, so a wait left standing takes the next session's answer
-    // for its own.
+    // throughout) is what makes `back=` a put-back rather than never taken away. The presses left waiting in the
+    // worktree left go with it on the tab (`ops::Answers::stand_elsewhere`), where no run can stand one up.
     WindowStage {
         id: worktreeDraftTimer
         name: "worktree_draft"
@@ -533,14 +531,6 @@ Item {
                 op.input("left", () => {
                     const home = page.pageTab.repoPath
                     page.pageWip.setMessage(op.typed, "")
-                    // A branch's and a tag's rename still asking when the tab moves, set as the ask leaves them: git
-                    // answers a local rename well inside the beat a move takes, so only a held-up git opens the
-                    // window.
-                    page.pendingRenameRemote = "origin"
-                    page.pendingRenameTo = "renamed"
-                    page.pendingRenameTagRemote = "origin"
-                    page.pendingRenameTagFrom = "v1"
-                    page.pendingRenameTagTo = "v2"
                     const stand = acts.standOf(page)
                     if (!op.standIn(page, full))
                         return false
@@ -555,18 +545,12 @@ Item {
                     "stood": op.settled(page, op.witnessed("away")),
                     "page": page !== null && PageSettled.settled(page) }))
                     return
-                // The box in the worktree arrived at, and the renames still waiting there — read before the way back.
+                // The box in the worktree arrived at — read before the way back.
                 op.input("returned", () => {
                     const awayEmpty = page.pageWip.subjectText === "" && page.pageWip.bodyText === ""
-                    const held = []
-                    if (page.pendingRenameRemote !== "")
-                        held.push("branch")
-                    if (page.pendingRenameTagRemote !== "")
-                        held.push("tag")
                     if (!op.standIn(page, op.witnessed("home")))
                         return false
                     op.witness("awayEmpty", awayEmpty)
-                    op.witness("waits", held.length > 0 ? held.join("+") : "none")
                 })
                 return
             }
@@ -584,8 +568,75 @@ Item {
                            // …and the pane holding them is the one on screen, the same half `tab-carry` reads.
                            + " wip=" + page.wipShown
                            + " kept=" + acts.standKept(op, page)
-                           + " waits=" + op.witnessed("waits")
                            + " away=" + op.witnessed("away")
+                } })
+        }
+    }
+
+    // A push still out as the tab stands in another worktree, turned down by git after it (`--preset prepush-held`,
+    // whose `pre-push` hook holds the push until the run lets it go, then says no): the page arrived at says so with
+    // the report's bar, as for a refusal nobody pressed for there (`BridgeSink::tell_left_refusal`, user decision —
+    // ask before changing). Ended on the tab's own word of it (`writeSeq`); `said=` / `says=` are the bar's two lines.
+    WindowStage {
+        id: pushLeftTimer
+        name: "push_left"
+        /// Push, stand in the other worktree with the push held, then let git answer it.
+        order: ["pushed", "left", "refused"]
+        running: Harness.autoAct === "push-left"
+        onTriggered: {
+            const op = pushLeftTimer
+            const page = window.curPage
+            if (op.at("start")) {
+                if (!Awaited.all("push_left_ready", {
+                    "open": page !== null && page.pageTab.state === "open" && !page.pageTab.standing,
+                    "loaded": page !== null && page.pageWorktree.loaded,
+                    "walked": page !== null && page.pageGraph.finishCount > 0 }))
+                    return
+                const trees = page.pageSidebar.worktreesModel
+                if (trees.shown() < 2)
+                    return
+                let away = ""
+                for (let row = 0; row < trees.shown() && away === ""; row++) {
+                    if (!acts.standsIn(page, trees.fullAt(row)))
+                        away = trees.fullAt(row)
+                }
+                if (away === "")
+                    return
+                op.input("pushed", () => {
+                    op.witness("away", away)
+                    page.pushNow()
+                })
+                return
+            }
+            if (op.at("pushed")) {
+                if (!Awaited.all("push_left_out", { "pushing": page.pageTab.pushing }))
+                    return
+                op.input("left", () => worktreeDraftTimer.standIn(page, op.witnessed("away")))
+                return
+            }
+            if (op.at("left")) {
+                if (!Awaited.all("push_left_away", { "stood": worktreeDraftTimer.settled(page, op.witnessed("away")) }))
+                    return
+                op.input("refused", () => {
+                    op.witness("seq", page.pageTab.writeSeq)
+                    Harness.letHookGo()
+                })
+                return
+            }
+            op.complete({
+                "name": "push_left_refused",
+                "when": () => {
+                    const page = window.curPage
+                    return { "stood": worktreeDraftTimer.settled(page, op.witnessed("away")),
+                             "told": page !== null && page.pageTab.writeSeq > op.witnessed("seq"),
+                             "page": page !== null && PageSettled.settled(page) }
+                },
+                "report": () => {
+                    const page = window.curPage
+                    return "push_left stood=" + worktreeDraftTimer.settled(page, op.witnessed("away"))
+                           + " notice=" + page.noticeCard.open
+                           + " said=" + page.noticeCard.label
+                           + " says=" + page.noticeCard.detail
                 } })
         }
     }

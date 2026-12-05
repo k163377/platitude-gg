@@ -627,6 +627,7 @@ fn embed_harness_qml() {
     qrc::embed!("auto/WindowShotMirrors.qml");
     qrc::embed!("auto/WindowStage.qml");
     qrc::embed!("auto/WindowTabActs.qml");
+    qrc::embed!("auto/WindowWaitActs.qml");
     qrc::embed!("auto/WindowTabPinActs.qml");
     qrc::embed!("auto/qmldir");
 }

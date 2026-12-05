@@ -126,15 +126,16 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "quit_wait dialog=true window=true busy=true",
     },
-    // The lock that takes no answer, and the write the quit was asked over
+    // The close held a second time, and the write the quit was asked over
     // landing anyway. `vetoes=2` is the door held a second time;
-    // `escape=false` is the policy Qt itself consults, so this goes red if
-    // `CloseOnEscape` comes back. `landed=true`: the hook held the commit,
-    // the close was pressed, and nothing was killed.
+    // `escape=true` is the policy Qt itself consults — Escape walks away
+    // as the dialog's `✕` does —, so this goes red if `CloseOnEscape`
+    // goes. `landed=true`: the hook held the commit, the close was
+    // pressed, and nothing was killed.
     Verb {
         name: "quit-locked",
         when: &[],
-        plain: "quit_lock dialog=true window=true escape=false vetoes=2 landed=true",
+        plain: "quit_lock dialog=true window=true escape=true vetoes=2 landed=true",
     },
     // The close asked over a commit git has answered, its reading held by a
     // walk git says nothing in: the gate lets the window go (`ready=true`,
@@ -191,12 +192,79 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // Away and back: `empty=` is the arrived worktree not wearing the words
     // typed in the one left, `back=` those words in the box again, `wip=`
-    // the pane holding them being the one on screen, `waits=` no rename's
-    // wait carried over from the worktree left.
+    // the pane holding them being the one on screen. That no press's wait
+    // is carried over from the worktree left is the tab's own
+    // (`repo_tab::tests::drain_boundaries`).
+    // A push still out as the tab stands in another worktree, turned down
+    // after it: the page arrived at says so with the report's bar, its two
+    // lines as for the push refused where it stood (`push --preset prepush`).
+    Verb {
+        name: "push-left",
+        when: &[],
+        plain: "push_left stood=true notice=true said=main was not sent to origin \
+                says=The pre-push hook turned it down — see GIT COMMANDS",
+    },
+    // A road off the window or off the tab in front asked while a push is
+    // out (`git-wait`). `wait`: the dialog up, the tab that pushed still in
+    // front and its push still out. `refused`: git turns the push down — the
+    // dialog down, the road dropped, the page in front saying so with the
+    // report's bar. `discard`: the discard pressed through — the push given
+    // up and the road taken at once (the other tab in front; the tab gone).
+    // `cancel`: the `✕` — the road dropped, the tab that pushed still in
+    // front (the window still up) and its push still out.
+    Verb {
+        name: "git-wait",
+        when: &[
+            (
+                Arg::Is("switch:wait"),
+                "git_wait road=switch dialog=true purpose=leave front=true pushing=true",
+            ),
+            (
+                Arg::Is("close:wait"),
+                "git_wait road=close dialog=true purpose=close front=true pushing=true",
+            ),
+            (
+                Arg::Is("switch:refused"),
+                "git_wait road=switch dialog=false front=true tabs=2 window=true notice=true \
+                 said=main was not sent to origin",
+            ),
+            (
+                Arg::Is("close:refused"),
+                "git_wait road=close dialog=false front=true tabs=2 window=true notice=true \
+                 said=main was not sent to origin",
+            ),
+            (
+                Arg::Is("quit:refused"),
+                "git_wait road=quit dialog=false front=true tabs=2 window=true notice=true \
+                 said=main was not sent to origin",
+            ),
+            (
+                Arg::Is("switch:discard"),
+                "git_wait road=switch dialog=false front=false tabs=2 window=true",
+            ),
+            (
+                Arg::Is("close:discard"),
+                "git_wait road=close dialog=false front=false tabs=1 window=true",
+            ),
+            (
+                Arg::Is("switch:cancel"),
+                "git_wait road=switch dialog=false front=true tabs=2 window=true pushing=true",
+            ),
+            (
+                Arg::Is("close:cancel"),
+                "git_wait road=close dialog=false front=true tabs=2 window=true pushing=true",
+            ),
+            (
+                Arg::Is("quit:cancel"),
+                "git_wait road=quit dialog=false front=true tabs=2 window=true pushing=true",
+            ),
+        ],
+        plain: "git_wait road=<switch|close|quit> with :wait, :refused, :discard or :cancel",
+    },
     Verb {
         name: "worktree-draft",
         when: &[],
-        plain: "worktree_draft empty=true back=true wip=true kept=true waits=none",
+        plain: "worktree_draft empty=true back=true wip=true kept=true",
     },
     // The worktree the tab stands in, its folder renamed: the tab stands in
     // the new folder (one tab, the page and its graph kept), the words written

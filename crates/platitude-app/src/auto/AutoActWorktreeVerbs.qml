@@ -239,8 +239,8 @@ Item {
         }
         onTriggered: {
             const op = worktreeTimer
-            // Asked as the menu opens (`GitFacts.menuOn`): opened while a write runs, the rows grey until it ends
-            // (`AppMenu.runningWhy`).
+            // Asked as the menu opens (`GitFacts.menuOn`): opened while a write runs, the rows it may change wait until
+            // it settles (`MenuLines`).
             if (!Awaited.all("worktree_menus_live", { "live": acts.driver.menusLive() }))
                 return
             if (op.at("start")) {
@@ -675,7 +675,7 @@ Item {
             return worktreeMenuTimer.onGraph ? driver.commitBranchCard.applies : driver.refBranchCard.applies
         }
         /// The menu up, and not greyed: the row's gate is read as the menu opens (`RefWorktreeMenu.standOn`) —
-        /// opened while a write runs, every row greys until it ends (`AppMenu.runningWhy`).
+        /// opened while a write runs, the rows it may change wait until it settles (`MenuLines`).
         function menuUp() {
             return { "live": driver.menusLive(), "menu": worktreeMenuTimer.menu.opened }
         }
@@ -796,7 +796,8 @@ Item {
                 "name": "worktree_held_ready",
                 "when": () => ({ "ready": driver.wroteAndSettled(), "page": PageSettled.settled(page) }),
                 "report": () => {
-                    const branch = repoTab.goneWorktreeBranch
+                    // The one worktree this run takes away: its branch, the first and only name.
+                    const branch = repoTab.goneWorktreeBranch.length > 0 ? repoTab.goneWorktreeBranch[0] : ""
                     const list = navProbe.listOf("branch")
                     const at = branch === "" ? -1 : branchesModel.rowOfName(branch)
                     const row = at < 0 || !list ? null : list.itemAtIndex(at)
@@ -816,7 +817,7 @@ Item {
             // The judged two first; the worktree and the count are the preset's.
             worktreeGoneTimer.complete({
                 "name": "worktree_gone_ready",
-                "when": () => ({ "ready": !(!driver.wroteAndSettled() || repoTab.goneWorktree !== "") }),
+                "when": () => ({ "ready": !(!driver.wroteAndSettled() || repoTab.goneWorktree.length > 0) }),
                 "report": () => "worktree_gone row=" + acts.rowOf("worktree", worktreeMenuTimer.worktree)
                                 + " log=" + page.commandsOpen
                                 + " worktree=" + worktreeMenuTimer.worktree

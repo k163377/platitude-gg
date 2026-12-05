@@ -18,7 +18,7 @@
 //!   the baseline follows it down; it may not grow.
 //! * **neither** — the backstop applies as written.
 //!
-//! Eleven other questions of how the tree is divided are counted here too:
+//! Twelve other questions of how the tree is divided are counted here too:
 //! the product's QML may not name a harness type ([`modules`]), a
 //! singleton past the tokens stands in a module of its own that only its
 //! readers import ([`singletons`]), the app's
@@ -35,11 +35,15 @@
 //! ([`relied_messages`]), the tooling stands its throwaway trees only
 //! where a sweep reaches them ([`throwaway`]), and a right-click menu's
 //! rows and reasons travel in core's words alone, each reason said in a
-//! sentence of its own ([`menu_words`]).
+//! sentence of its own ([`menu_words`]), the page asks the doors by the
+//! words the tab spells them in ([`door_words`]), and a relation the types
+//! hold is spelled in text by its one file alone ([`confined`]).
 //!
 //! The fn half of the same § is left to clippy's `too_many_lines`.
 
 mod canvases;
+mod confined;
+mod door_words;
 mod env;
 pub(crate) mod keys;
 pub(crate) mod labels;
@@ -102,6 +106,10 @@ const KEYS_LOOSE: &str = "line(s) writing a control's `text` / `title`, which Qt
     a capital letter or a digit written as it is";
 const TREES_UNSWEPT: &str = "spelling(s) standing a tree under the throwaway folder where no \
     sweep reads it, or excusing one that is gone (`structure::throwaway`)";
+const DOORS_OUT_OF_STEP: &str = "door word(s) out of step — the QML's with the tab's \
+    `door_of`: a word it has no door for waits on every write out (`structure::door_words`)";
+const SPELLINGS_STRAYED: &str = "line(s) spelling a relation's text outside the one file that \
+    builds it (`structure::confined`)";
 const WORDS_OUT_OF_STEP: &str = "menu word(s) out of step — the QML's with core's, a row's with \
     what the row keeps, the drawer's warning with `verify::gaps`: a reason with no sentence greys \
     its row with nothing said, a row's own `enabled` leaves it a stop for the keys off show \
@@ -169,6 +177,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let (stray_messages, word_readers) = relied_messages::check(&root)?;
     let (unswept, tooling_files) = throwaway::check(&root)?;
     let (stray_words, menu_files) = menu_words::check(&root)?;
+    let (stray_spellings, confined_files) = confined::check(&root)?;
+    let (stray_doors, door_files) = door_words::check(&root)?;
     let kinds = [
         (crossed.len() + looked_up.len(), SHIPPED_LACKS.to_string()),
         (out_of_step.len(), IMPORTS_OUT_OF_STEP.to_string()),
@@ -186,6 +196,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
         (loose_keys.len(), format!("{KEYS_LOOSE} ({})", keys::RULE)),
         (unswept.len(), TREES_UNSWEPT.to_string()),
         (stray_words.len(), WORDS_OUT_OF_STEP.to_string()),
+        (stray_spellings.len(), SPELLINGS_STRAYED.to_string()),
+        (stray_doors.len(), DOORS_OUT_OF_STEP.to_string()),
     ];
     failures.extend(crossed);
     failures.extend(out_of_step);
@@ -198,6 +210,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     failures.extend(stray_messages);
     failures.extend(unswept);
     failures.extend(stray_words);
+    failures.extend(stray_spellings);
+    failures.extend(stray_doors);
 
     for failure in &failures {
         println!("structure: {failure}");
@@ -218,7 +232,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
              {key_files} QML files leaving Qt's access keys to the keys the app gives, \
              {word_readers} core functions reading git's words through the table, \
              {tooling_files} tooling files standing their throwaway trees where a sweep reads, \
-             {menu_files} product files asking the menus in core's words \
+             {menu_files} product files asking the menus in core's words, \
+             {confined_files} product files leaving each relation's spelling to its one file, \
+             {door_files} QML files asking the doors in the tab's words \
              — PASS",
             counted.len(),
             comment_share(physical, code),

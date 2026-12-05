@@ -132,7 +132,9 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           one git turns down —, commands-fail,
                           commands-fail-shut, commands-clear, fetch-fail,
                           fetch-recover, fetch-recover-held, fetch-resume,
-                          push-retry, remote-refused, tag-refused,
+                          push-retry, push-left, remote-refused,
+                          git-wait <road>:wait|refused|cancel,
+                          tag-refused,
                           push-outdated, worktree-remove-refused,
                           commit-refused, notice-over-diff, stale-part —
                           which refuses a write of its own, without git —,
@@ -192,9 +194,11 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           has seen it silent
                           (walk:3600000:head=silent:until=writes-joining);
                           stage-held and stage-held-amend their add,
-                          force-push-hold its push and wip-commit-half
-                          during its commit, held until the app is on its
-                          way out (add:3600000:until=writes-joining).
+                          force-push-hold its push, menu-wait push and
+                          push-twice their push --delete and
+                          wip-commit-half during its commit, held until
+                          the app is on its way out
+                          (add:3600000:until=writes-joining).
         --other-git <ver> stand a second git beside the pictures, answering
                           <ver>, and tell the app where it is — a git that
                           answers and is *not* the one the run is on, which

@@ -37,8 +37,11 @@ const NO_LFS_VERBS: [&str; 4] = ["no-lfs", "no-lfs-card", "badges-all", "badges-
 /// what stands while a stage press is out (`AutoActFileRowVerbs`); and the
 /// same way the `git push` of `force-push-hold`, so its picture is of the
 /// force push under way, on the branch still diverged (`WindowBandActs`),
-/// and the `git commit` of `wip-commit-half during`, so its picture is of
-/// the commit under way, HEAD unmoved (`AutoActWipVerbs`).
+/// the `git commit` of `wip-commit-half during`, so its picture is of the
+/// commit under way, HEAD unmoved (`AutoActWipVerbs`), and the
+/// `push --delete` of `menu-wait push`, so the menu is photographed while a
+/// remote branch's delete is out (`AutoActMenuWaitVerbs`) — for
+/// `menu-wait push-twice` until the driver lets both go.
 fn slow_git_for(verb: &str, arg: &str) -> &'static str {
     match (verb, arg) {
         ("walk-silent", "landed") => "walk:3600000:head=silent:until=writes-joining",
@@ -46,6 +49,7 @@ fn slow_git_for(verb: &str, arg: &str) -> &'static str {
         ("stage-held" | "stage-held-amend", _) => "add:3600000:until=writes-joining",
         ("force-push-hold", _) => "push:3600000:until=writes-joining",
         ("wip-commit-half", "during") => "commit:3600000:until=writes-joining",
+        ("menu-wait", "push" | "push-twice") => "push:3600000:until=writes-joining",
         _ => "",
     }
 }
