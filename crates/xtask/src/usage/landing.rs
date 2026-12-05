@@ -83,9 +83,7 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       process's end is the wake-up. Ends with an error the moment the seat
       is not in the line: its permit closed, it left, or its /land was
       typed outside a seat; a line it cannot read (git not answering) is
-      read again for a minute before that ends it too. A head the awake
-      holder found nothing happening for, for two hours after the seat
-      reached the head, is let go by whoever reads the line next.
+      read again for a minute before that ends it too.
 
   land leave <why>
       This seat leaves the line of landings, for what stopped it: a

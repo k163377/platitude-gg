@@ -73,18 +73,6 @@ pub(super) fn bool_field(input: &str, key: &str) -> Option<bool> {
     after_colon.starts_with("false").then_some(false)
 }
 
-/// Returns the first JSON whole number for `key` in `input`; `None` when
-/// the field is absent or holds anything else.
-pub(super) fn number_field(input: &str, key: &str) -> Option<u64> {
-    let needle = format!("\"{key}\"");
-    let after_key = &input[input.find(&needle)? + needle.len()..];
-    let after_colon = after_key.trim_start().strip_prefix(':')?.trim_start();
-    let digits = after_colon
-        .find(|c: char| !c.is_ascii_digit())
-        .map_or(after_colon, |end| &after_colon[..end]);
-    digits.parse().ok()
-}
-
 /// The values of the JSON array `array` starts with, each as written
 /// ([`written_value`]); empty when it is no array or is cut short.
 pub(super) fn array_items(array: &str) -> Vec<&str> {
@@ -199,8 +187,7 @@ pub(super) fn printable(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        array_items, bool_field, number_field, object_entries, own_string_field, own_value_field,
-        string_field,
+        array_items, bool_field, object_entries, own_string_field, own_value_field, string_field,
     };
     use crate::seats::worktree_root;
 
@@ -269,15 +256,6 @@ mod tests {
         assert_eq!(bool_field(payload, "run_in_background"), Some(true));
         assert_eq!(bool_field(payload, "quiet"), Some(false));
         assert_eq!(bool_field(payload, "timeout"), None);
-    }
-
-    #[test]
-    fn reads_a_whole_number_and_nothing_else() {
-        let payload = r#"{"tool_input":{"delaySeconds": 1800,"reason":"wait","stop":true}}"#;
-        assert_eq!(number_field(payload, "delaySeconds"), Some(1800));
-        assert_eq!(number_field(payload, "reason"), None);
-        assert_eq!(number_field(payload, "stop"), None);
-        assert_eq!(number_field(payload, "prompt"), None);
     }
 
     #[test]

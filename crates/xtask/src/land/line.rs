@@ -8,8 +8,8 @@
 //! and everyone behind waits without a turn of its own: `wait` is a
 //! process that ends when the place changes, so a waiting session spends
 //! nothing. Every write of an entry, and every reading that writes one
-//! (dating the head, letting it go), holds the directory's lock: an entry
-//! is load-modify-store, and two processes at it lose one's change.
+//! (dating the head), holds the directory's lock: an entry is
+//! load-modify-store, and two processes at it lose one's change.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -501,8 +501,7 @@ impl Line {
 
 /// The line read off the entries and the seats' claims, under the
 /// directory's lock. The head's entry is dated at the head on first
-/// sight, and let go when the machine's holder found nothing happening
-/// for [`crate::awake::QUIET`] since then (`awake::last_quiet_release`).
+/// sight.
 pub(crate) fn read(dir: &str) -> Result<Line, String> {
     let (primary, trees) = crate::seats::primary_checkout(dir)?;
     let permits = Path::new(&primary).join(".permits");
@@ -537,8 +536,7 @@ pub(crate) fn read(dir: &str) -> Result<Line, String> {
         });
     }
     places.sort_by(|a, b| (a.entry.queued_at, &a.session).cmp(&(b.entry.queued_at, &b.session)));
-    let released = crate::awake::last_quiet_release(Path::new(&primary));
-    settle_the_head(&mut places, released);
+    date_the_head(&mut places);
     Ok(Line { places, primary })
 }
 
@@ -569,35 +567,15 @@ fn under(path: &str, root: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// Dates the head at the head, and lets a head go that the holder found
-/// quiet for [`crate::awake::QUIET`] after that date — the hang the user
-/// named, judged by the machine's own quiet, not by the line. Under the
-/// directory's lock (`read`).
-fn settle_the_head(places: &mut Vec<Place>, released: Option<u64>) {
-    while let Some(head) = places.first_mut() {
-        if head.entry.head_since == 0 {
-            head.entry.head_since = now();
-            store(&head.path, &head.entry);
-            break;
-        }
-        if !quiet_let_go(head.entry.head_since, released) {
-            break;
-        }
-        head.entry.left = format!(
-            "nothing happened on the machine for {}h after this seat reached the head",
-            crate::awake::QUIET.as_secs() / 3600
-        );
-        head.entry.left_at = now();
+/// Dates the head at the head, the first time a reading finds it there.
+/// Under the directory's lock (`read`).
+fn date_the_head(places: &mut [Place]) {
+    if let Some(head) = places.first_mut()
+        && head.entry.head_since == 0
+    {
+        head.entry.head_since = now();
         store(&head.path, &head.entry);
-        places.remove(0);
     }
-}
-
-/// Whether a quiet release at `released` finds a head dated `head_since`
-/// quiet for the whole of the holder's quiet (both in milliseconds).
-fn quiet_let_go(head_since: u64, released: Option<u64>) -> bool {
-    let quiet = u64::try_from(crate::awake::QUIET.as_millis()).unwrap_or(u64::MAX);
-    released.is_some_and(|at| at >= head_since.saturating_add(quiet))
 }
 
 /// What a landing changes that bears on the next seat's preparation.
@@ -762,8 +740,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Entry, Line, Place, RuleChanges, load, ordinal, parse, quiet_let_go, said_of_the_head,
-        settle_the_head, sort_rule_changes, store, tree_of, under,
+        Entry, Line, Place, RuleChanges, date_the_head, load, ordinal, parse, said_of_the_head,
+        sort_rule_changes, store, tree_of, under,
     };
     use crate::seats::Identity;
 
@@ -854,42 +832,31 @@ mod tests {
     }
 
     #[test]
-    fn the_head_is_dated_on_first_sight_and_let_go_only_after_a_whole_quiet() {
+    fn the_head_is_dated_on_first_sight_and_keeps_its_date() {
         let dir = crate::yard::Yard::new("line-head");
         let path = dir.join("s1.line");
         store(&path, &entry(100));
-        let mut places = vec![place("s1", "", "c", 100, &path)];
-        settle_the_head(&mut places, None);
-        assert_eq!(places.len(), 1);
+        let behind = dir.join("s2.line");
+        store(&behind, &entry(200));
+        let mut places = vec![
+            place("s1", "", "c", 100, &path),
+            place("s2", "", "b", 200, &behind),
+        ];
+        date_the_head(&mut places);
         let dated = load(&path).expect("entry");
         assert!(dated.head_since > 0, "the head is dated at the head");
         assert_eq!(places[0].entry.head_since, dated.head_since);
-        let quiet = u64::try_from(crate::awake::QUIET.as_millis()).expect("millis");
-        // A release inside the quiet after the date is no verdict on it.
-        assert!(!quiet_let_go(dated.head_since, Some(dated.head_since + 1)));
-        assert!(!quiet_let_go(dated.head_since, None));
-        assert!(quiet_let_go(
-            dated.head_since,
-            Some(dated.head_since + quiet)
-        ));
-        let mut stale = dated.clone();
-        stale.head_since = 1_000;
-        store(&path, &stale);
-        let behind = dir.join("s2.line");
-        store(&behind, &entry(200));
-        let mut stale_place = place("s1", "", "c", 100, &path);
-        stale_place.entry = stale;
-        let mut places = vec![stale_place, place("s2", "", "b", 200, &behind)];
-        settle_the_head(&mut places, Some(1_000 + quiet));
+        assert_eq!(load(&behind).expect("entry").head_since, 0, "only the head");
+        places[0].entry.head_since = 1_000;
+        date_the_head(&mut places);
         assert_eq!(
-            places.len(),
-            1,
-            "the quiet head is let go, the next is dated"
+            (
+                places[0].entry.head_since,
+                load(&path).expect("entry").head_since
+            ),
+            (1_000, dated.head_since),
+            "a dated head is neither dated again nor stored again"
         );
-        assert_eq!(places[0].session, "s2");
-        let gone = load(&path).expect("entry");
-        assert!(gone.left.contains("nothing happened"), "{}", gone.left);
-        assert!(load(&behind).expect("entry").head_since > 0);
     }
 
     #[test]

@@ -478,15 +478,7 @@ fn agent_control_changes_do_not_change_the_app_driver() {
     let g = build(&crate::tree::workspace_root()).expect("the graph of this tree");
     let src = format!("crates/{}/src", "xtask");
     let drivers = ["verify", "demo"].map(|part| format!("{src}/{part}/"));
-    for relative in [
-        "awake.rs",
-        "awake/codex.rs",
-        "awake/holder.rs",
-        "awake/codex/log.rs",
-        "hook/awake.rs",
-        "hook/codex.rs",
-        "hook/language.rs",
-    ] {
+    for relative in ["hook/codex.rs", "hook/codex_land.rs", "hook/language.rs"] {
         let changed = format!("{src}/{relative}");
         let reach = g.reach(std::slice::from_ref(&changed));
         let leaked: Vec<_> = reach

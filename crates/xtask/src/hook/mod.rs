@@ -8,8 +8,8 @@
 //! user's own words kept across a compaction (`compact`).
 //! Main moves on the permit the user's own `/land` opens (`permit`), and on
 //! that alone.
-//! Codex's hooks share activity and landing prompts (`codex`), and refuse
-//! the git that writes main by hand or takes the gate off (`codex_git`).
+//! Codex's hooks share landing prompts (`codex`), and refuse the git that
+//! writes main by hand or takes the gate off (`codex_git`).
 //!
 //! Each handler reads the hook's JSON payload from stdin and answers on
 //! stdout; printing nothing means "no objection".
@@ -28,7 +28,6 @@ use std::io::Read;
 
 pub(crate) mod approval;
 mod attribution;
-mod awake;
 mod background;
 pub(crate) mod board;
 mod chips;
@@ -76,23 +75,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     std::io::stdin()
         .read_to_string(&mut input)
         .map_err(|e| format!("failed to read hook payload: {e}"))?;
-    if matches!(event, "codex-session" | "codex-awake") {
+    if event == "codex-session" {
         codex::run(&input);
         return Ok(());
-    }
-    // Whether the session is at work (`awake`) is written before any
-    // handler answers, so a refusal or an early return leaves it said.
-    match event {
-        "prompt-submit" => awake::prompt(&input),
-        "pre-tool" => awake::tool_start(&input),
-        "post-tool" | "permission-denied" => awake::after_tool(&input),
-        "permission-request" => awake::permission_request(&input),
-        "elicitation" => awake::elicitation(&input, true),
-        "elicitation-result" => awake::elicitation(&input, false),
-        "stop" | "stop-failure" => awake::stopped(&input),
-        "subagent-start" => awake::subagent_start(&input),
-        "subagent-stop" => awake::subagent_stop(&input),
-        _ => {}
     }
     match event {
         "pre-write" => write::pre_write(&input),
@@ -111,8 +96,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
         // for a tool that no longer exists; `pre-tool` / `post-tool` carry
         // the chip guard.
         "pre-chip" | "post-chip" => Ok(()),
-        "stop-failure" | "permission-request" | "permission-denied" | "elicitation"
-        | "elicitation-result" | "subagent-start" | "subagent-stop" => Ok(()),
         other => Err(format!("unknown hook event: {other:?}")),
     }
 }
@@ -214,7 +197,6 @@ fn session_end(input: &str) -> Result<(), String> {
     chips::session_end(input);
     repeat::session_end(input);
     seat::session_end(input);
-    awake::session_end(input);
     Ok(())
 }
 

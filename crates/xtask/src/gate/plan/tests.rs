@@ -32,8 +32,8 @@ fn agent_controls_owe_tests_but_no_app_runs() {
     // Split paths keep these test subjects out of the graph's literal reads.
     let src = format!("crates/{}/src", "xtask");
     for file in [
-        format!("{src}/awake/codex.rs"),
-        format!("{src}/hook/awake.rs"),
+        format!("{src}/hook/codex.rs"),
+        format!("{src}/hook/codex_land.rs"),
         format!("{src}/hook/language.rs"),
         format!("{}/{}", ".codex", "hooks.json"),
         format!("{}/{}", ".claude", "settings.json"),

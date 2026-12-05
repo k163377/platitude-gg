@@ -17,8 +17,8 @@ claudeはこの資料を無視して
   `core.md`、`crates/platitude-app/**` では `app-ui.md` も読む。これらは `.claude/rules/` からの相対パス。自動で読み込む
   のは Claude だけ。
 - Claude のフック(`.claude/settings.json`)は Codex では動かない。Claude なら拒否される操作も自動では止まらないため、その
-  規則を自分で守る。`.codex/hooks.json` は Claude とスリープ保持・ land の発話許可を共有し、main を書く git と gate を外
-  すコマンドだけは拒む。設定と会話記録からの同期・拒否の範囲は `internal-docs/codex/ハーネス.md`。
+  規則を自分で守る。`.codex/hooks.json` は Claude と land の発話許可を共有し、main を書く git と gate を外すコマンドだけ
+  は拒む。設定と会話記録からの同期・拒否の範囲は `internal-docs/codex/ハーネス.md`。
 - UI の検証・起動では `.claude/skills/verify-ui/SKILL.md` を使い、動詞表は選んだ操作の項だけを探す。
 - 検査の実行前と作業の完了報告前に `.claude/skills/gate/SKILL.md` を読み、確認の段と gate の時機に従う。
 - レビューだけの依頼や Claude 向けの修正指示書には、`.agents/skills/platitude-claude-review/SKILL.md` を使う。実装中や
@@ -37,21 +37,6 @@ claudeはこの資料を無視して
 チャットでの返信・依頼の完了・ユーザーの入力待ち・再開をまたいで席を保つ。ユーザーが返却を指示した時だけ返し、land では
 共有の手順が返す。同じ席で作業を続ける。 rebase はユーザーの指示がある時だけ行う。作業中の変更は新しいコミットに積み、コ
 ミットログの squash / amend は land 時の再編で行う。
-
-席での作業中は共有スリープ保持機構を使う。信頼済みのネイティブ活動フックが Codex の活動を記録し、 Desktop の debug ログ
-で実際の承認・質問の要求と回答の観測を補う。 `cargo xtask` の <!--call:awake.codex.setup-->`awake codex setup` でログを
-一度設定し、 Desktop を完全終了して通常のアイコンから起動する。プロジェクトの活動フックは Desktop の
-`Settings > Hooks`(CLI は `/hooks`)で確認する。有効化と実験は [Codex ハーネス](internal-docs/codex/ハーネス.md) を参照す
-る。信頼済みの活動フックが動いていない場合は、作業開始時に `cargo xtask` の
-<!--call:awake.codex.work-->`awake codex work` を sandbox 外(`require_escalated`)で実行し、
-自分の活動記録と holder の `holding` を確認する。1 時間の活動 TTL が切れる前に更新する (長時間の検査中も同じ)。ユーザー
-へ応答を渡す前・ターン終了前に `cargo xtask` の
-<!--call:awake.codex.idle-->`awake codex idle` も同じ実行権限で実行する。
-祖先プロセスが見えないエラーや実行拒否は保持成功ではない。復旧できなければ未保持を報告する。スリープ制御を待機状態へ戻し
-ても席は返さない。有効化のために `CLAUDE_PID` や `CLAUDECODE` を設定しない。ネイティブフックは `PermissionRequest` の通
-知だけでは人待ちと判定しない。ログの補助が使えない、または要求を対応付けられない場合は、ネイティブフックの活動判定を保
-ち、 `cargo xtask` の <!--call:awake.status-->`awake` で診断を確認する。人待ちを推測したり、スリープを可能にするために席
-を返したりしない。
 
 ## 根拠を小さく、欠けなく読む
 

@@ -3,7 +3,6 @@
 mod app_build;
 mod app_env;
 mod app_out;
-mod awake;
 mod budget;
 mod command;
 mod commands;
@@ -92,7 +91,6 @@ fn main() -> ExitCode {
             Some("land") => land::run(&args[1..]),
             Some("kill") => gui::kill(&args[1..]),
             Some("launch") => gui::launch(&args[1..]),
-            Some("awake") => awake::run(&args[1..]),
             Some("hook") => hook::run(&args[1..]),
             Some("wrap") => wrap::run(&args[1..]),
             _ => {

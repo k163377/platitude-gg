@@ -65,7 +65,7 @@ fn observe(cwd: &str, session: &str, turn: &str, prompt: &str, at: u64) -> Resul
     let parent = receipt.parent().ok_or("no permit directory")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let _held = crate::locks::hold(&receipt.with_extension("codex-prompt-lock"))?;
-    let key = format!("{turn}\t{}", crate::awake::digest(words.trim()));
+    let key = format!("{turn}\t{}", digest(words.trim()));
     let mut seen = String::new();
     if let Ok(previous) = std::fs::read_to_string(&receipt) {
         let (time, prior) = previous
@@ -123,4 +123,13 @@ fn owned_seat(cwd: &str, session: &str) -> Result<String, String> {
         [seat] => Ok(seat.path.clone()),
         _ => Err("Codex landing needs exactly one seat claimed by this thread".into()),
     }
+}
+
+/// FNV-1a of a message's words: a name that tells one message of a turn
+/// from another in the receipt, not a digest to defend anything with.
+fn digest(words: &str) -> String {
+    let hash = words.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
 }
