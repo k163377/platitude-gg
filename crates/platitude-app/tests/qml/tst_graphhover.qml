@@ -31,6 +31,8 @@ Item {
     /// (`RepoPage.menuDoor`). The key is written first, so the door comes up whole.
     property string menuArea: ""
     property string menuKey: ""
+    /// The local branch the remotes' stand-in says reads a remote-tracking chip; empty for none.
+    property string trackedLocal: ""
 
     /// A commit row as the model hands one over, every role the delegate requires. Rows 3 and 5 carry a chip, and
     /// row 6 a chip whose names stack (two branches and a tag: the front card and a fan of two).
@@ -298,12 +300,15 @@ Item {
     RowHoverHost {
         id: host
         graphPane: pane
-        // The stacked rows' second lines: none, every branch standing alone.
+        // The stacked rows' second lines: none, every branch standing alone — but where a case names the local
+        // branch reading a remote-tracking one (`trackedLocal`).
         branchesModel: QtObject {
             function readingOf(name) { return undefined }
+            function countsOf(name) { return { "ahead": 2, "behind": 1, "level": false } }
+            function oidOfName(name) { return "b2" }
         }
         remotesModel: QtObject {
-            function trackedBy(name) { return "" }
+            function trackedBy(name) { return root.trackedLocal }
         }
         tagsModel: null
         tagAgainst: "origin"
@@ -455,6 +460,20 @@ Item {
             root.menuKey = root.oid(index)
             root.menuArea = "graph"
             KeyMenu.ask(at, () => rowMenu.offer())
+        }
+
+        /// A remote-tracking chip's card names the local branch reading it with that branch's measure, as the left
+        /// panel's REMOTES row opens on it: the same line (`NavFacts.branchLine`), handed its answers as a row's are.
+        function test_a_remote_chips_line_carries_the_measure_of_the_branch_it_names() {
+            root.trackedLocal = "feature/x"
+            const line = host.mateOf({ "kind": "remote", "name": "origin/feature/x" }, ({}), "a1")
+            root.trackedLocal = ""
+            verify(line !== null)
+            compare(line.text, "feature/x")
+            verify(line.counts !== undefined, "the measure rides the line")
+            compare(line.counts.ahead, 2)
+            compare(line.counts.behind, 1)
+            compare(line.to.oid, "b2")
         }
 
         /// A row of uncommitted work names no commit, and its empty id is the list's word for none too: with no box

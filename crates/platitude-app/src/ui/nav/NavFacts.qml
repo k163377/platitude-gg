@@ -119,11 +119,13 @@ QtObject {
     /// Those answers as the lines they draw, in reading order — the table. A line nobody filled is left out.
     function lines(kind, a) {
         const drawn = kind === "branch" ? [navFacts.worktreeLine(a), navFacts.readingLine(a)]
-                    : kind === "remote" ? [navFacts.branchLine(a.local, a, a.branchTo), navFacts.worktreeLine(a)]
+                    : kind === "remote" ? [navFacts.branchLine(a.local, a.counts, a.branchTo),
+                                           navFacts.worktreeLine(a)]
                     // The repository's own worktree is already named by its branch (`NavRowBody.homeWorktree`), so
                     // the line naming it again is left out; its measure goes to the row's own line (`NavRowBody`'s
                     // track seat).
-                    : kind === "worktree" ? [a.state === "MAIN" ? null : navFacts.branchLine(a.branch, a, a.branchTo),
+                    : kind === "worktree" ? [a.state === "MAIN" ? null
+                                                                : navFacts.branchLine(a.branch, a.counts, a.branchTo),
                                              navFacts.readingLine(a), navFacts.stateLine(a)]
                     // One line per remote carrying the tag — the one section whose lines are a list.
                     : kind === "tag" ? a.remotes.map(carried => navFacts.carrierLine(carried, a.note))
@@ -153,11 +155,12 @@ QtObject {
         return full === "" || oid === "" ? null : { "key": section + ":" + full, "oid": oid }
     }
 
-    /// A BRANCHES branch named from elsewhere: that section's mark and colour, and the measure its own row draws.
-    function branchLine(name, a, to) {
+    /// A BRANCHES branch named from elsewhere: that section's mark and colour, and the measure its own row draws
+    /// (`counts`, as `NavSectionModel.countsOf` answers it). `to` is where a press on the name goes (`place`).
+    function branchLine(name, counts, to) {
         return name === "" ? null
              : { "mark": "branch", "markTint": Theme.accent, "text": name, "tone": Theme.textSecondary,
-                 "counts": a.counts, "note": "", "to": to }
+                 "counts": counts, "note": "", "to": to }
     }
     /// The worktree holding the branch this row is about, in the WORKTREES section's mark and colour
     /// (規約 §ref の種別).
