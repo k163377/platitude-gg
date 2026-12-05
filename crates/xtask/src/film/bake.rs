@@ -11,7 +11,9 @@ use super::shoot::{CAPTIONS, SCENE_COPY};
 use super::{SIDES, Side, scene};
 use crate::png::Image;
 
-/// The clock the sides are put on, in milliseconds.
+/// The coarsest clock the sides are put on, in milliseconds. A scene that
+/// grabs more often (`tick`) is laid on a clock that fine: on this one, two
+/// sides a frame apart could land on one step.
 const STEP_MS: u64 = 40;
 
 /// How long the last frame stands before the film starts again.
@@ -55,9 +57,9 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     if sides.is_empty() {
         return Err(format!("no side of {} is shot yet", dir.display()));
     }
-    // Slowed and synced as the sides were shot: the scene each side keeps, which `same_scene` holds to one.
+    // The scene the sides were shot from, which `same_scene` holds to one: its
+    // syncs and how often it grabbed.
     let shot_from = scene::parse(&same_scene(&dir, &sides)?)?;
-    let slow = u64::from(shot_from.slow);
     let mut all: Vec<Vec<Row>> = sides
         .iter()
         .map(|side| rows(&dir.join(side.name), &captions))
@@ -95,10 +97,11 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         .filter_map(|(_, rows)| rows.last().map(|row| row.ms))
         .max()
         .unwrap_or_default();
+    let step = STEP_MS.min(u64::from(shot_from.tick));
     for (side, rows) in &runs {
         let out = dir.join(format!("{}.png", side.name));
         let picture_height = picture_height(&dir.join(side.name))?;
-        let (frames, ms) = bake(rows, picture_height, end, slow, &out)?;
+        let (frames, ms) = bake(rows, picture_height, end, step, &out)?;
         println!("film: {} — {frames} frames, {ms} ms", out.display());
     }
     println!("the last frame under each caption:");
@@ -269,18 +272,16 @@ pub(super) fn picture_height(side: &Path) -> Result<u32, String> {
     Ok(scene.views.iter().map(|view| view[3]).max().unwrap_or(0) * scene.scale)
 }
 
-/// The side as an APNG at `out`; says how many frames and milliseconds.
-/// `slow` stretches the shot's clock before the film's is laid over it: a
-/// film `slow` times slower picks its frames that much finer.
+/// The side as an APNG at `out`, the clock stepped every `step` ms up to
+/// `end`; says how many frames and milliseconds.
 fn bake(
     rows: &[Row],
     picture_height: u32,
     end: u64,
-    slow: u64,
+    step: u64,
     out: &Path,
 ) -> Result<(usize, u64), String> {
-    let times: Vec<u64> = rows.iter().map(|row| row.ms * slow).collect();
-    let end = end * slow;
+    let times: Vec<u64> = rows.iter().map(|row| row.ms).collect();
     let files: Vec<Vec<u8>> = rows
         .iter()
         .map(|row| std::fs::read(&row.file).map_err(|e| format!("{}: {e}", row.file.display())))
@@ -289,7 +290,7 @@ fn bake(
     // whose number the band keeps showing.
     let mut picked: Vec<(usize, u64)> = Vec::new();
     let mut kept: Option<(Image, usize)> = None;
-    for (index, ms) in timeline(&times, end, STEP_MS, HOLD_MS) {
+    for (index, ms) in timeline(&times, end, step, HOLD_MS) {
         let image = crate::png::decode(&files[index])
             .map_err(|e| format!("{}: {e}", rows[index].file.display()))?;
         let caption = rows[index].caption;

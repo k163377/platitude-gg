@@ -47,10 +47,6 @@ pub(super) struct Scene {
     /// A heavy repository's wait, on the demo's: what a change to how long
     /// the reader waits is filmed with, on both sides alike.
     pub(super) slow_git: String,
-    /// How many times slower than it was shot the film plays (`bake`):
-    /// what a frame or two decides — a read landing a beat earlier — is
-    /// seen at 1. The band's milliseconds stay the shot's own.
-    pub(super) slow: u32,
     /// How many tabs the window opens: the scene's repository in front,
     /// after as many empty ones as it takes (`shoot::tab_repos`) — a strip
     /// that overflows, for what the strip does.
@@ -131,7 +127,6 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
         scale: 1,
         tick: 80,
         slow_git: String::new(),
-        slow: 1,
         tabs: 1,
         captions: Vec::new(),
         syncs: Vec::new(),
@@ -175,7 +170,6 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
             "view" => scene.views.push(four(rest).map_err(at)?),
             "scale" => scene.scale = positive(rest).map_err(at)?,
             "tick" => scene.tick = positive(rest).map_err(at)?,
-            "slow" => scene.slow = positive(rest).map_err(at)?,
             "tabs" => scene.tabs = positive(rest).map_err(at)?,
             "slowgit" => {
                 crate::verify::git_shim::Slow::parse(rest).map_err(at)?;
@@ -379,13 +373,6 @@ git:commit --allow-empty -q -m more1
         );
         assert_eq!(scene.views, [[260, 88, 760, 340]]);
         assert_eq!(scene.tick, 40);
-        assert_eq!(
-            scene.slow, 1,
-            "a film plays as it was shot unless it says otherwise"
-        );
-        let slowed = parse(&SCENE.replace("tick 40\n", "tick 40\nslow 4\n")).expect("parses");
-        assert_eq!(slowed.slow, 4);
-        assert!(parse(&SCENE.replace("tick 40\n", "tick 40\nslow 0\n")).is_err());
         assert_eq!(scene.captions.len(), 2);
         assert_eq!(scene.steps[0], Step::Caption(0));
         assert_eq!(scene.steps[3], Step::Caption(1));
