@@ -300,8 +300,8 @@ pub(super) fn standing_name(state: &OpState) -> &'static str {
 /// whatever the tree).
 ///
 /// - **cherry-pick / revert / merge**: `--quit`, which keeps what earlier
-///   steps committed. The unmerged index it leaves cannot be stashed
-///   (`error: could not write index`), so conflicted paths are marked
+///   steps committed. git will not stash the unmerged index it leaves
+///   (in words that differ by release), so conflicted paths are marked
 ///   resolved first (markers become content, as `Mark all resolved`
 ///   does), and the tree goes into a stash that **stays there**: markers
 ///   belong to the branch they were made on.
@@ -408,8 +408,8 @@ async fn carry_across(
     // `stash push` that follows writes a resolved index and takes the marker
     // down with it, so the pop would land the resolution as plain staged
     // changes and call it a success. Only an unresolved conflict is safe by
-    // accident (`could not write index`). The backstop for every carried
-    // route; a plan run is refused before this
+    // accident: git will not stash an unmerged index. The backstop for
+    // every carried route; a plan run is refused before this
     // (`RepoSession::rebase_interactive`). A bisect carries — it is no
     // `InProgress` and survives a stash. Held by
     // `integrate_integration::standing_op` / `session_integration::standing_op`.
