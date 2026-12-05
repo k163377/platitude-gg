@@ -73,7 +73,7 @@ Item {
     /// Names past the name ceiling (`Theme.nameMaxChars`) cut in the middle — a remote's at its end (デザイン規約 §寸法
     /// 「upstream 名(remote-tracking 名)だけは末尾で切る」) — and the whole line given back by a hand on a cut name — a heading's
     /// (デザイン規約 §寸法「名前の天井」). Off, every name is drawn whole and wraps. Set on headings (the notice, the
-    /// question, the remote dialog, the discard log's band and card) and on the question's second line (user decision
+    /// question, the remote dialog, the discard log's band) and on the question's second line (user decision
     /// — ask before changing); the notice's second line and the tooltip are never cut. A copy takes the line as drawn,
     /// cut names included (`tst_cardcopy`).
     property bool holdsNames: false
@@ -207,15 +207,23 @@ Item {
             const icon = rooms[i] > 0 && i < drawn ? lineMarks.itemAt(i) : null
             let left = rooms[i] > 0 ? field.positionToRectangle(cardText.markRoomAt(i)).x
                                     : WordFace.groundStart(field.positionToRectangle(start).x)
+            let lineStart = start
             for (let at = start; at < end; at++) {
                 const here = field.positionToRectangle(at)
                 const next = field.positionToRectangle(at + 1)
                 const sameLine = Math.abs(next.y - here.y) < 1
                 if (at + 1 < end && sameLine)
                     continue
-                // The name's end on this line: where the next character stands, or past this one's own advance where
-                // the field wraps after it — and at a marked name's end, half a gap off its ink.
-                const right = sameLine ? next.x : here.x + codeFace.advanceWidth(line.charAt(mark[0] + at - start))
+                // The name's end on this line: where the next character stands, or past the last glyph's own advance
+                // where the field wraps after it — not past the space it broke at, which ends the line unseen — and
+                // at a marked name's end, half a gap off its ink.
+                let inked = at
+                while (!sameLine && inked > lineStart && /\s/.test(line.charAt(mark[0] + inked - start)))
+                    inked--
+                const right = sameLine ? next.x
+                                       : field.positionToRectangle(inked).x
+                                         + codeFace.advanceWidth(line.charAt(mark[0] + inked - start))
+                lineStart = at + 1
                 // A name cut at its end ends on the cut mark laid over its clear `…` (`codeCut`).
                 const endsOnMark = cardText.held.cutAts[i] === mark[3] - 1
                 const end_ = at + 1 !== end || !icon ? right + half
@@ -277,6 +285,14 @@ Item {
                 all.push([cardText.markRoomAt(i), room])
         })
         return all
+    }
+    /// Where each name stands, in the field's characters: `[start, end)` each — the characters set in the code face.
+    readonly property var nameSpans: {
+        const rooms = cardText.markRooms
+        return cardText.held.marks.map((mark, i) => {
+            const start = cardText.markRoomAt(i) + rooms[i]
+            return [start, start + mark[3]]
+        })
     }
 
     /// The pointer is on the words. The card ORs this into its `pointerInside` (`AppCard.contentPointed` —
@@ -401,11 +417,36 @@ Item {
     implicitHeight: cardText.capLines > 0
                     ? Math.min(field.implicitHeight, cardText.capLines * cardText.lineHeight)
                     : field.implicitHeight
-    /// The baseline of the line a character stands on (`charRect`): what a mark set in the sentence is drawn against
-    /// (`NavIcon.wordBase`). The field files the face's leading under each line (`QTextDocumentLayout`), so the
-    /// line's top is `ascent` over its baseline, as a `Text`'s is.
+    /// The baseline of the line a character stands on (`charRect` — `positionToRectangle` answers the line's top and
+    /// height): what a mark set in the sentence and a name's ground are drawn against (`NavIcon.wordBase`,
+    /// `codeGrounds`). The field files the leading under each line (`QTextDocumentLayout`), so the line's top is its
+    /// ascent over its baseline — the tallest of the faces set on that line (`QTextLine::ascent`): the code face's
+    /// alone on a line of nothing but a name (a stash's message wrapping). Read as the words' face there, the ground
+    /// stood off the ink by the two faces' difference.
     function baselineAt(rect) {
-        return rect.y + face.ascent
+        const mid = rect.y + rect.height / 2
+        const first = field.positionAt(0, mid)
+        const last = field.positionAt(field.width, mid)
+        const spans = cardText.nameSpans
+        let coded = false
+        let plain = last <= first
+        for (let p = first; p < last && !(coded && plain); p++) {
+            if (spans.some(span => p >= span[0] && p < span[1]))
+                coded = true
+            else
+                plain = true
+        }
+        return rect.y + Math.max(plain ? face.ascent : 0, coded ? codeFace.ascent : 0)
+    }
+    /// Where the words' last line ends and that line's baseline, in this item's coordinates — what an owner stands
+    /// something after the words on (the discard log's time, `RecoverPane`). One binding over the field's layout,
+    /// since `positionToRectangle` is a call.
+    readonly property point lastLineEnd: {
+        const laid = field.contentWidth + field.contentHeight + cardText.width
+        if (field.text === "" || field.length === 0 || laid <= 0)
+            return Qt.point(0, cardText.baselineOffset)
+        const end = field.positionToRectangle(field.length)
+        return Qt.point(field.x + end.x, field.y + cardText.baselineAt(end))
     }
     /// The first line's, so a row can stand the sentence on another item's baseline (`Qt.AlignBaseline`), as
     /// `LineText`'s. A row that leaves it on its default vertical centring stands the sentence half its leading

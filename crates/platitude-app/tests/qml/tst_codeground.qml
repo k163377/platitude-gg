@@ -117,6 +117,16 @@ Control {
         phraseTail: root.name
         phraseTailMark: "branch"
     }
+    // A stash's message in a discard log row opened in place (`RecoverPane`): a name and nothing else, wrapping on
+    // lines of its own — set in the code face alone, at spaces the lines end on.
+    CardText {
+        id: nameLines
+        x: 320
+        y: 260
+        width: 120
+        text: "On main: try the OAuth callback again"
+        marks: [[0, "", undefined, 37]]
+    }
     // Lines 16 apart, as Yu Gothic UI sets them at 12px: the offscreen database does not load that face, so the pitch
     // is given.
     CodeGround {
@@ -192,6 +202,20 @@ Control {
         return { over: first.y + 1 - first.lift / full - at.y,
                  under: at.y + ground.height - (last.y + last.lift / full) }
     }
+    /// How far `ground` runs past the last column of ink over it, in pixels: the words are light on its dark wash.
+    function pastInk(picture, ground) {
+        const at = ground.mapToItem(root, Qt.point(0, 0))
+        let ink = -1
+        for (let x = Math.floor(at.x); x < Math.ceil(at.x + ground.width); x++) {
+            for (let y = Math.ceil(at.y); y < Math.floor(at.y + ground.height); y++) {
+                if (Math.max(picture.red(x, y), picture.green(x, y), picture.blue(x, y)) > 128) {
+                    ink = x
+                    break
+                }
+            }
+        }
+        return at.x + ground.width - (ink + 1)
+    }
 
     TestCase {
         name: "CodeGround"
@@ -214,6 +238,26 @@ Control {
                 const air = root.clearance(picture, ground)
                 verify(air.over >= root.clear, what + ": clear of the ground's top, " + air.over.toFixed(2))
                 verify(air.under >= root.clear, what + ": clear of the ground's foot, " + air.under.toFixed(2))
+            }
+        }
+
+        /// A name on lines of its own stands each line's ground on that line's ink: the line is the code face's
+        /// alone, whose ascent sets its baseline (`CardText.baselineAt`), and a line a wrap ends stops its ground at
+        /// the last glyph, not past the space it broke at. Held inside, not half a pixel clear: the code face sets
+        /// its lines closer than the words' face, and a ground the pitch less half a gap (`CodeGround.height`) stands
+        /// about a pixel over the ink from `f` to `y` — split between top and foot to the whole pixel it is placed on.
+        function test_a_name_on_lines_of_its_own_keeps_each_ground_on_its_ink() {
+            tryVerify(() => nameLines.codeGrounds.length > 2)
+            const picture = grabImage(root)
+            const grounds = root.groundsOf(nameLines).sort((a, b) => a.y - b.y)
+            verify(grounds.length > 2, "the name on three lines")
+            const airs = grounds.map(ground => root.clearance(picture, ground))
+            const said = airs.map(air => air.over.toFixed(2) + "/" + air.under.toFixed(2)).join(", ")
+            verify(airs.every(air => air.over >= 0 && air.under >= 0),
+                   "each line's ink inside its ground, top/foot: " + said)
+            for (const ground of grounds.slice(0, -1)) {
+                const past = root.pastInk(picture, ground)
+                verify(past <= Theme.spaceXs, "a wrapped line's ground " + past.toFixed(2) + " past its last glyph")
             }
         }
 
