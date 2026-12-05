@@ -308,6 +308,16 @@ QtObject {
     function peekNameAt(row) {
         return probe.peek.rowNameAt(row)
     }
+    /// What the peek's own open row says (`SectionPeekPopup.openWords`). **Not `rowFactsWords`**: that asks the folded
+    /// panel's lists first, and the same key has the hidden section's row open too, read off the models that list is
+    /// handed — a peek handed fewer would pass there.
+    function peekFactsWords() {
+        return probe.peek.openWords()
+    }
+    /// Whether the peek's own row has its lines built (`SectionPeekPopup.openFactsItem`) — for the same reason.
+    function peekRowOpen() {
+        return probe.peek.openFactsItem() !== null
+    }
     readonly property bool peekStanding: probe.peek.opened
 
     function tipWordsAt(kind, row) {

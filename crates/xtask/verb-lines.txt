@@ -568,6 +568,7 @@ nav-peek-again branch	AppCardFace ChangeIcon GraphRowChips GraphRowDelegate Name
 nav-peek-away branch	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 nav-peek-into branch	AppCardFace ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu SectionPeekPopup TabItemDelegate WipTallyRow
 nav-peek-open 2	AppCardFace ChangeIcon GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu SectionPeekPopup TabItemDelegate WipTallyRow
+nav-peek-open worktree:1 --preset tracked-elsewhere	AppCardFace ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu SectionPeekPopup TabItemDelegate
 nav-peek-out branch	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 nav-peek-rename branch	AppCardFace ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavNameBox NavRowBody OpsPicker RefRowMenu RemoteRowMenu SectionPeekPopup TabItemDelegate WipTallyRow
 nav-peek-shut branch	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

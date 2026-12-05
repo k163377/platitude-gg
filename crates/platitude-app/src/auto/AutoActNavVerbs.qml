@@ -106,10 +106,14 @@ Item {
             menuPeekTimer.start()
         } else if (act === "nav-peek-open") {
             // A row opened inside the peeked section: what is read is that the popup makes room and stays up while
-            // the rows under it move.
+            // the rows under it move, and what the row says there — the same table as the section's own list
+            // (`NavFacts`), asked through the models the peek hands its rows. `[<section>:]<row>`, BRANCHES by default.
+            const parts = ("" + arg).split(":")
+            const section = parts.length > 1 ? parts[0] : "branch"
+            const row = parts[parts.length - 1]
             page.foldByHand(true)
-            navProbe.peekAt("branch")
-            peekOpenTimer.want = arg === "" ? 0 : Number(arg)
+            navProbe.peekAt(section)
+            peekOpenTimer.want = row === "" ? 0 : Number(row)
             peekOpenTimer.start()
         } else if (act === "tags-eye") {
             // The eye pressed at the TAGS band. The argument names the tag whose commit is the subject; `<tag>:back`
@@ -308,7 +312,7 @@ Item {
         name: "nav_peek_open"
         property int want: 0
         function opened() {
-            return { "row": navProbe.peekNameAt(peekOpenTimer.want) !== "", "open": navProbe.rowFactsOpen }
+            return { "row": navProbe.peekNameAt(peekOpenTimer.want) !== "", "open": navProbe.peekRowOpen() }
         }
         onTriggered: {
             const op = peekOpenTimer
@@ -324,8 +328,8 @@ Item {
                 "when": () => op.opened(),
                 "report": () => "nav_peek_open row=" + op.want
                                 + " name=" + navProbe.peekNameAt(op.want)
-                                + " peek=" + navProbe.peekStanding + " open=" + navProbe.rowFactsOpen
-                                + " says=" + navProbe.rowFactsWords() })
+                                + " peek=" + navProbe.peekStanding + " open=" + navProbe.peekRowOpen()
+                                + " says=" + navProbe.peekFactsWords() })
         }
     }
     // _PGG_AUTO_ACT=menu-peek. Each stage waits for the one before to land: the rail and the sections with rows to open

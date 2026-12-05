@@ -189,10 +189,11 @@ AppCard {
     x: peek.paneW
     y: peek.top
     width: peek.listW
-    // Header band (`NavHeader`, `rowHeight` — `headerHeight` is the fold block's) + rows + the frame's two lines, at
-    // most to the pane's foot. Never
-    // empty: a cell holding a zero does not open (NavRail).
-    height: Math.min(Theme.rowHeight + peekList.count * Theme.rowHeight + 2 * Theme.borderWidth,
+    // Header band (`NavHeader`, `rowHeight` — `headerHeight` is the fold block's) + rows + the room the open row grew by
+    // (`NavList.openRoom`, as a section of the panel asks for it) + the frame's two lines, at most to the pane's foot —
+    // only short of that does the list scroll the top away to show the lines. Never empty: a cell holding a zero does
+    // not open (NavRail).
+    height: Math.min(Theme.rowHeight + peekList.count * Theme.rowHeight + peekList.openRoom + 2 * Theme.borderWidth,
                      Math.max(0, peek.paneH - peek.top))
     // Keeps the frame out from under the content: `Popup` lays content over the whole face, and at zero the opaque
     // header band paints the frame out.
@@ -258,9 +259,11 @@ AppCard {
             // whichever list the row is in.
             offersFacts: true
             worktreesModel: peek.rail !== null ? peek.rail.modelOf("worktree") : null
-            // For REMOTES: where the branch reading a remote-tracking row stands, as the sections hand it
-            // (`NavSections`).
-            branchesModel: peek.rail !== null && peek.kind === "remote" ? peek.rail.modelOf("branch") : null
+            // For REMOTES and WORKTREES, the rows that speak of another's branch: where the branch reading a
+            // remote-tracking row stands, and what the branch a worktree holds reads and how far it stands from it — as
+            // the sections hand theirs (`NavSections`).
+            branchesModel: peek.rail !== null && (peek.kind === "remote" || peek.kind === "worktree")
+                           ? peek.rail.modelOf("branch") : null
             pushRemote: peek.repoTab.defaultRemote
             stretch: true
             remoteNames: peek.repoTab.remoteNames

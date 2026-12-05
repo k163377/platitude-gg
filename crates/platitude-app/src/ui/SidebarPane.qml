@@ -321,8 +321,9 @@ Rectangle {
     /// Which row has its facts open, in the sections below or the rail's section (`SectionPeekPopup`): one row for the
     /// pane, since only one pointer is ever resting (`SidebarRowGestures.openKey`).
     property alias openKey: rowGestures.openKey
-    /// Automation: whether a row is open, and what it says — read off the row itself, so a run cannot go green with
-    /// the wiring cut (_PGG_AUTO_ACT=nav-open).
+    /// Automation (_PGG_AUTO_ACT=nav-open): whether the pane names an open row (its one key), and what that row says —
+    /// the words read off the row itself, so a run cannot go green with the wiring cut. The folded rail's peek is read
+    /// off its own row (`NavProbe.peekFactsWords`): the same key has the hidden section's row open too.
     readonly property bool rowFactsOpen: sidebar.openKey !== ""
     function rowFactsWords() {
         const said = sections.openWords()

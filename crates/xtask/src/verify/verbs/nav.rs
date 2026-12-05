@@ -1057,7 +1057,16 @@ pub(super) const TABLE: &[Verb] = &[
     // peek went both leave a picture with no lines.
     Verb {
         name: "nav-peek-open",
-        when: &[],
+        when: &[(
+            // A WORKTREES row in the peek says what its section's row says
+            // (`nav-open worktree:1`): the branch it holds, that branch's
+            // measure and reading, asked of the branches' model the peek
+            // hands its rows. Read off the peek's own row (`says=`), not the
+            // hidden section's, which has the same key open.
+            Arg::Is("worktree:1"),
+            "peek=true open=true says=topic local= track=1/0 held= up=origin/feature/topic-a gone=false \
+             branch=feature/topic-a",
+        )],
         plain: "peek=true open=true",
     },
     // The four ways the pointer leaves the folded rail's open section:
