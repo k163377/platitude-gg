@@ -690,8 +690,9 @@ Item {
     /// (`worktreeHolding`), the only one holding the worktrees.
     property var sectionModel: null
     property var worktreesModel: null
-    /// The branches' own section, which a worktree's row asks about the branch it holds (`readingOf` / `countsOf`) —
-    /// what that branch's own row would say of itself. Null in every other list.
+    /// The branches' own section, which the rows speaking of another's branch ask about it — a worktree's row about the
+    /// branch it holds (`readingOf` / `countsOf`), a remote-tracking row about the branch reading it (`oidOfName`) —
+    /// what that branch's own row would say of itself. Null in the lists of BRANCHES, STASHES and TAGS.
     property var branchesModel: null
     /// TAGS only: the remote this window's tag rows act on, the reading a tag's open lines are read against
     /// (`NavList.pushRemote`).

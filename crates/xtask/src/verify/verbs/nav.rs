@@ -830,9 +830,12 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Is("worktree:2"),
                 "says=gone local= track=0/0 held= up= gone=false branch=gone/branch state=PRUNABLE",
             ),
-            // `--preset stashes`' newest entry: a stash's row opens on its
-            // message, the name it draws, not on the selector git knows it
-            // by (`stash@{0}`); nothing else is folded, so no line answers.
+            // `--preset stashes`' newest entry: no lookup — the run that
+            // says the section's list opens its rows (`NavSections`'
+            // `offersFacts`, which `tst_navfacts` sets on its row by hand
+            // and so never reaches), on the message the row draws, not on
+            // the selector git knows it by (`stash@{0}`). Nothing else is
+            // folded, so no line answers.
             (
                 Arg::Is("stash:0"),
                 "says=On main: third, with a sketch local= track=0/0 held= up= gone=false branch= state=",
