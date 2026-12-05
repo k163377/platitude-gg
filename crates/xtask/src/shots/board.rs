@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::stills::{self, Beside};
-use super::{Run, Shot, sweep};
+use super::{Frame, Run, Shot, sweep};
 use crate::seats::{SEATS, worktree_root};
 
 /// Every value `write_run` writes goes through `one_line`, which folds
@@ -169,12 +169,14 @@ fn record_with(
         let name = format!("{stem}-{n}-{from}");
         std::fs::copy(png, img.join(&name))
             .map_err(|e| format!("could not copy {}: {e}", png.display()))?;
+        let frames = frames(&img, &format!("{stem}-{n}-frames"), png)?;
         run.shots.push(Shot {
             file: format!("img/{name}"),
             from,
             caption: captions.get(n).cloned().unwrap_or_default(),
             width,
             height,
+            frames,
         });
     }
     write_run(&runs, &stem, &run)?;
@@ -182,6 +184,43 @@ fn record_with(
     // board holds one picture too many rather than none.
     sweep::supersede(&board, &run, &stem)?;
     sweep::rebuild(&board)
+}
+
+/// A picture that moves, put up a second time as its frames, one file
+/// each in a directory of their own under `img/`: a browser plays an APNG
+/// with no say over its speed or where it is, and a page opened from a
+/// file cannot read a file's bytes to take one apart itself (`page.rs`).
+/// One that will not come apart is put up as it is and plays by itself.
+fn frames(img: &Path, dir: &str, png: &Path) -> Result<Vec<Frame>, String> {
+    let file = std::fs::read(png).map_err(|e| format!("could not read {}: {e}", png.display()))?;
+    if !crate::png::moves(&file).map_err(|why| format!("{}: {why}", png.display()))? {
+        return Ok(Vec::new());
+    }
+    let split = match crate::png::split(&file) {
+        Ok(split) => split,
+        Err(why) => {
+            println!(
+                "board: {} plays by itself, without the board's controls: {why}",
+                png.display()
+            );
+            return Ok(Vec::new());
+        }
+    };
+    let held = img.join(dir);
+    std::fs::create_dir_all(&held).map_err(|e| format!("could not make {}: {e}", shown(&held)))?;
+    split
+        .iter()
+        .enumerate()
+        .map(|(k, (frame, ms))| {
+            let name = format!("{dir}/{k:04}.png");
+            std::fs::write(img.join(&name), frame)
+                .map_err(|e| format!("could not write {}: {e}", shown(&img.join(&name))))?;
+            Ok(Frame {
+                file: format!("img/{name}"),
+                ms: *ms,
+            })
+        })
+        .collect()
 }
 
 /// A picture's own name, which the run file says and the copy on the
@@ -285,6 +324,14 @@ fn write_run(runs: &Path, stem: &str, run: &Run) -> Result<(), String> {
             shot.height,
             one_line(&shot.caption)
         ));
+        // A shot's frames follow it.
+        for frame in &shot.frames {
+            text.push_str(&format!(
+                "frame{SEP}{}{SEP}{}\n",
+                one_line(&frame.file),
+                frame.ms
+            ));
+        }
     }
     let final_path = runs.join(format!("{stem}.tsv"));
     let staging = runs.join(format!("{stem}.tsv.part"));
@@ -324,7 +371,13 @@ pub(super) fn parse_run(text: &str) -> Option<Run> {
                     caption,
                     width,
                     height,
+                    frames: Vec::new(),
                 });
+            }
+            Some("frame") => {
+                let file = parts.next()?.to_string();
+                let ms = parts.next()?.parse().ok()?;
+                run.shots.last_mut()?.frames.push(Frame { file, ms });
             }
             _ => {}
         }

@@ -1,7 +1,7 @@
 //! `board`'s own tests, in a file of their own (structure.md §分割).
 
 use super::{
-    NEEDS_A_NAME, Run, Shot, load_runs, not_a_seat, one_line, parse_run, picture_name, slug,
+    Frame, NEEDS_A_NAME, Run, Shot, load_runs, not_a_seat, one_line, parse_run, picture_name, slug,
     write_run, written_label,
 };
 
@@ -125,6 +125,7 @@ fn no_value_written_can_write_a_line_of_its_own() {
             caption: caption.to_string(),
             width: 1,
             height: 1,
+            frames: Vec::new(),
         }],
     };
     let another = "before\nlabel\tanother";
@@ -140,6 +141,102 @@ fn no_value_written_can_write_a_line_of_its_own() {
     let back = load_runs(&runs);
     assert_eq!(back.len(), 1, "a tab in the name split the shot's cells");
     assert_eq!(back[0].shots[0].from, "app 1.png");
+}
+
+/// A picture that moves keeps its frames, in order and with their times,
+/// under the shot they belong to.
+#[test]
+fn the_frames_of_a_picture_that_moves_survive_the_round_trip() {
+    let runs = crate::yard::Yard::new("shots-frames-round-trip");
+    let shot = |file: &str, frames: &[(&str, u32)]| Shot {
+        file: file.to_string(),
+        from: "now.png".to_string(),
+        caption: String::new(),
+        width: 1,
+        height: 1,
+        frames: frames
+            .iter()
+            .map(|(file, ms)| Frame {
+                file: (*file).to_string(),
+                ms: *ms,
+            })
+            .collect(),
+    };
+    let run = Run {
+        label: "x".to_string(),
+        verb: String::new(),
+        seat: "a".to_string(),
+        at: 1,
+        side_by_side: true,
+        shots: vec![
+            shot("img/still.png", &[]),
+            shot(
+                "img/m.png",
+                &[
+                    ("img/m-frames/0000.png", 40),
+                    ("img/m-frames/0001.png", 70_000),
+                ],
+            ),
+        ],
+    };
+    write_run(&runs, "1-a-x", &run).expect("written");
+    let back = load_runs(&runs);
+    assert!(back[0].shots[0].frames.is_empty());
+    let frames: Vec<(&str, u32)> = back[0].shots[1]
+        .frames
+        .iter()
+        .map(|frame| (frame.file.as_str(), frame.ms))
+        .collect();
+    assert_eq!(
+        frames,
+        [
+            ("img/m-frames/0000.png", 40),
+            ("img/m-frames/0001.png", 70_000)
+        ]
+    );
+}
+
+/// Only a picture that moves comes apart, into a directory of its own.
+#[test]
+fn a_picture_that_moves_goes_up_as_its_frames_too() {
+    let yard = crate::yard::Yard::new("shots-frames");
+    let img = yard.join("img");
+    std::fs::create_dir_all(&img).expect("the board's pictures");
+    let red = crate::png::rgba(3, 2, |_, _| [255, 0, 0, 255]);
+    let blue = crate::png::rgba(3, 2, |_, _| [0, 0, 255, 255]);
+    let film = crate::png::animate(&[
+        crate::png::Frame { file: &red, ms: 40 },
+        crate::png::Frame {
+            file: &blue,
+            ms: 60,
+        },
+    ])
+    .expect("animates");
+    let (moving, still) = (yard.join("now.png"), yard.join("app.png"));
+    std::fs::write(&moving, &film).expect("the film");
+    std::fs::write(&still, &red).expect("the still");
+    let frames = super::frames(&img, "1-a-x-0-frames", &moving).expect("split");
+    let named: Vec<(&str, u32)> = frames
+        .iter()
+        .map(|frame| (frame.file.as_str(), frame.ms))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("img/1-a-x-0-frames/0000.png", 40),
+            ("img/1-a-x-0-frames/0001.png", 60)
+        ]
+    );
+    assert_eq!(
+        std::fs::read(img.join("1-a-x-0-frames/0001.png")).expect("written"),
+        blue
+    );
+    assert!(
+        super::frames(&img, "1-a-x-1-frames", &still)
+            .expect("read")
+            .is_empty()
+    );
+    assert!(!img.join("1-a-x-1-frames").exists());
 }
 
 /// The name the run file says is the name the copy is made under, so
@@ -176,6 +273,7 @@ fn a_comparison_is_a_seats_pictures_abreast_since_the_moment() {
                 caption: String::new(),
                 width: 1,
                 height: 1,
+                frames: Vec::new(),
             })
             .collect(),
     };
@@ -211,6 +309,7 @@ fn runs_come_back_in_the_order_they_went_up() {
             caption: String::new(),
             width: 1,
             height: 1,
+            frames: Vec::new(),
         }],
     };
     // Written out of order, so a directory order would show.

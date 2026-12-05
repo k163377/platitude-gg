@@ -1,8 +1,9 @@
 //! An animated PNG put together from PNG frames of one shape, chunk by
 //! chunk: each frame's own compressed stream is carried over whole
 //! (`IDAT` for the first, `fdAT` for the rest), so nothing is decoded or
-//! compressed again and the frames come out byte for byte. And told apart
-//! from a picture that stands still (`moves`).
+//! compressed again and the frames come out byte for byte. Taken apart
+//! again the same way (`split`), and told apart from a picture that
+//! stands still (`moves`).
 
 use super::chunks::{Chunk, SIGNATURE, chunks, word};
 use super::write::chunk;
@@ -72,6 +73,85 @@ pub(crate) fn moves(file: &[u8]) -> Result<bool, String> {
     Err("the file carries no image data".into())
 }
 
+/// An animation's frames, each a PNG of its own, and how long each
+/// stands: [`animate`] the other way round, carrying the same way. `fdAT`
+/// less its number goes back to being `IDAT`, and the chunks ahead of the
+/// first frame (the header first) open every one. Image data ahead of the
+/// first `fcTL` is the picture a reader that knows no animation shows, not
+/// a frame.
+pub(crate) fn split(file: &[u8]) -> Result<Vec<(Vec<u8>, u32)>, String> {
+    let mut head = SIGNATURE.to_vec();
+    let mut size: Option<Vec<u8>> = None;
+    let mut started = false;
+    let mut frames: Vec<(Vec<u8>, u32)> = Vec::new();
+    for item in chunks(file) {
+        let Chunk { kind, body } = item?;
+        match kind {
+            b"fcTL" => {
+                started = true;
+                let size = size.as_deref().ok_or("the file carries no header chunk")?;
+                frames.push((head.clone(), standing(body, size)?));
+            }
+            b"IDAT" | b"fdAT" => {
+                started = true;
+                let data = if kind == b"fdAT" {
+                    body.get(4..)
+                        .ok_or("an fdAT chunk ends before its number")?
+                } else {
+                    body
+                };
+                if let Some((frame, _)) = frames.last_mut() {
+                    chunk(frame, b"IDAT", data);
+                }
+            }
+            b"acTL" | b"IEND" => {}
+            _ if !started => {
+                if kind == b"IHDR" {
+                    size = body.get(..8).map(<[u8]>::to_vec);
+                }
+                let kind: &[u8; 4] = kind.try_into().map_err(|_| "a chunk type is four bytes")?;
+                chunk(&mut head, kind, body);
+            }
+            _ => {}
+        }
+    }
+    if frames.is_empty() {
+        return Err("the file carries no frames".into());
+    }
+    for (frame, _) in &mut frames {
+        chunk(frame, b"IEND", &[]);
+    }
+    Ok(frames)
+}
+
+/// How long a frame stands, out of its `fcTL`. A frame stands alone only
+/// as the whole picture put over nothing (blend: source), so one that
+/// covers part of it or is laid over the frame before is refused —
+/// `animate` writes neither.
+fn standing(control: &[u8], size: &[u8]) -> Result<u32, String> {
+    let whole = control.get(4..12) == Some(size)
+        && word(control, 12)? == 0
+        && word(control, 16)? == 0
+        && control.get(25) == Some(&0);
+    if !whole {
+        return Err(
+            "a frame that is not the whole picture put over nothing cannot stand alone".into(),
+        );
+    }
+    let half = |at: usize| {
+        control
+            .get(at..at + 2)
+            .map(|pair| u32::from(u16::from_be_bytes([pair[0], pair[1]])))
+            .ok_or("an fcTL chunk ends before its delay")
+    };
+    // A denominator of 0 means hundredths.
+    let denominator = match half(22)? {
+        0 => 100,
+        denominator => denominator,
+    };
+    Ok(half(20)? * 1000 / denominator)
+}
+
 /// A frame's header body and its image data chunks. A palette picture is
 /// refused: two frames could carry two palettes, and an APNG has one.
 fn parts(file: &[u8]) -> Result<(Vec<u8>, Vec<&[u8]>), String> {
@@ -117,7 +197,7 @@ fn frame_control(sequence: u32, header: &[u8], ms: u32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Frame, animate, moves, parts};
+    use super::{Frame, animate, frame_control, moves, parts, split};
     use crate::png::write::chunk;
     use crate::png::{decode, rgba};
 
@@ -231,5 +311,99 @@ mod tests {
         ];
         assert!(animate(&frames).is_err());
         assert!(parts(b"not a png").is_err());
+    }
+
+    /// Taken apart, an animation gives back the files it was made of, byte
+    /// for byte, each with its time — 70 s too, which went in as hundredths.
+    #[test]
+    fn an_animation_splits_back_into_its_frames() {
+        let red = rgba(3, 2, |_, _| [255, 0, 0, 255]);
+        let blue = rgba(3, 2, |_, _| [0, 0, 255, 255]);
+        let film = animate(&[
+            Frame { file: &red, ms: 40 },
+            Frame {
+                file: &blue,
+                ms: 70_000,
+            },
+            Frame {
+                file: &red,
+                ms: 1600,
+            },
+        ])
+        .expect("animates");
+        let frames = split(&film).expect("splits");
+        assert_eq!(
+            frames,
+            [(red.clone(), 40), (blue, 70_000), (red.clone(), 1600)]
+        );
+        assert!(
+            split(&red).is_err(),
+            "a picture standing still has no frames"
+        );
+    }
+
+    /// The picture ahead of the first `fcTL` is what a reader that knows no
+    /// animation shows: not one of the frames.
+    #[test]
+    fn the_picture_ahead_of_the_frames_is_not_one_of_them() {
+        let red = rgba(3, 2, |_, _| [255, 0, 0, 255]);
+        let blue = rgba(3, 2, |_, _| [0, 0, 255, 255]);
+        let (header, red_data) = parts(&red).expect("parts");
+        let (_, blue_data) = parts(&blue).expect("parts");
+        let mut film = super::SIGNATURE.to_vec();
+        chunk(&mut film, b"IHDR", &header);
+        chunk(&mut film, b"acTL", &[0, 0, 0, 1, 0, 0, 0, 0]);
+        chunk(&mut film, b"IDAT", red_data[0]);
+        chunk(&mut film, b"fcTL", &frame_control(0, &header, 40));
+        let mut numbered = 1u32.to_be_bytes().to_vec();
+        numbered.extend_from_slice(blue_data[0]);
+        chunk(&mut film, b"fdAT", &numbered);
+        chunk(&mut film, b"IEND", &[]);
+        assert_eq!(split(&film).expect("splits"), [(blue, 40)]);
+    }
+
+    /// A frame that covers part of the picture, or is laid over the one
+    /// before, is no picture by itself.
+    #[test]
+    fn a_frame_that_is_not_the_whole_picture_is_refused() {
+        assert!(split(&second_frame_bent(|_| {})).is_ok());
+        // Two columns of the three.
+        let narrow = second_frame_bent(|body| body[7] = 2);
+        assert!(split(&narrow).is_err_and(|why| why.contains("whole picture")));
+        // One column in from the left edge.
+        let moved = second_frame_bent(|body| body[15] = 1);
+        assert!(split(&moved).is_err_and(|why| why.contains("whole picture")));
+        // Blend: over.
+        let over = second_frame_bent(|body| body[25] = 1);
+        assert!(split(&over).is_err_and(|why| why.contains("whole picture")));
+    }
+
+    /// A delay over a denominator of 0 is in hundredths: `animate` never
+    /// writes one, and an animation from another writer may.
+    #[test]
+    fn a_delay_over_nothing_is_in_hundredths() {
+        let film = second_frame_bent(|body| body[20..24].copy_from_slice(&[0, 7, 0, 0]));
+        assert_eq!(split(&film).expect("splits")[1].1, 70);
+    }
+
+    /// Two red frames of 40 ms, the second frame's `fcTL` put through
+    /// `change`.
+    fn second_frame_bent(change: impl Fn(&mut Vec<u8>)) -> Vec<u8> {
+        let red = rgba(3, 2, |_, _| [255, 0, 0, 255]);
+        let film = animate(&[Frame { file: &red, ms: 40 }, Frame { file: &red, ms: 40 }])
+            .expect("animates");
+        let mut out = super::SIGNATURE.to_vec();
+        let mut seen = 0;
+        for (kind, mut body) in chunks(&film) {
+            if kind == "fcTL" {
+                seen += 1;
+                if seen == 2 {
+                    change(&mut body);
+                }
+            }
+            let kind: [u8; 4] = kind.as_bytes().try_into().expect("four bytes");
+            chunk(&mut out, &kind, &body);
+        }
+        out
     }
 }

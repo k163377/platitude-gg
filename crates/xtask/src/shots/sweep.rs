@@ -162,9 +162,10 @@ pub(super) fn rebuild(board: &Path) -> Result<PathBuf, String> {
 
 /// Deletes the pictures nothing points at — left by a run file deleted
 /// by hand, a `record` that failed after copying, or a sweep stopped
-/// partway (`take`). Answers how many
-/// went. A picture that will not delete is skipped: this runs on the way
-/// past every rebuild and must not fail the command actually asked for.
+/// partway (`take`). A directory of frames goes when nothing points into
+/// it. Answers how many went. A picture that will not delete is skipped:
+/// this runs on the way past every rebuild and must not fail the command
+/// actually asked for.
 fn collect_orphans(board: &Path) -> usize {
     let referenced = referenced_pictures(&board.join("runs"));
     let now = SystemTime::now();
@@ -180,10 +181,15 @@ fn collect_orphans(board: &Path) -> usize {
         else {
             continue;
         };
-        if !path.is_file() || !collectable(&name, &referenced, age(&path, now)) {
-            continue;
-        }
-        if std::fs::remove_file(&path).is_ok() {
+        let age = age(&path, now);
+        let went = if path.is_dir() {
+            collectable_frames(&name, &referenced, age) && std::fs::remove_dir_all(&path).is_ok()
+        } else {
+            path.is_file()
+                && collectable(&name, &referenced, age)
+                && std::fs::remove_file(&path).is_ok()
+        };
+        if went {
             gone += 1;
         }
     }
@@ -192,6 +198,12 @@ fn collect_orphans(board: &Path) -> usize {
 
 fn collectable(name: &str, referenced: &BTreeSet<String>, age: Duration) -> bool {
     age >= GRACE && !referenced.contains(&format!("img/{name}"))
+}
+
+/// A directory of frames (`board::frames`) whose files no run names.
+fn collectable_frames(name: &str, referenced: &BTreeSet<String>, age: Duration) -> bool {
+    let inside = format!("img/{name}/");
+    age >= GRACE && !referenced.iter().any(|file| file.starts_with(&inside))
 }
 
 /// Zero when the filesystem will not say, which keeps the picture.
@@ -217,10 +229,14 @@ fn referenced_pictures(runs: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-/// The picture each `shot` line of a run file names.
+/// The picture each `shot` line of a run file names, and the frame each
+/// `frame` line does.
 fn pictures_named_in(text: &str) -> Vec<String> {
     text.lines()
-        .filter_map(|line| line.strip_prefix("shot\t"))
+        .filter_map(|line| {
+            line.strip_prefix("shot\t")
+                .or_else(|| line.strip_prefix("frame\t"))
+        })
         .filter_map(|rest| rest.split('\t').next())
         .map(str::to_string)
         .collect()
@@ -249,6 +265,18 @@ fn take(board: &Path, run: &Run, path: &Path) -> Result<(), String> {
     remove(path)?;
     for shot in &run.shots {
         remove(&board.join(&shot.file))?;
+        for frame in &shot.frames {
+            remove(&board.join(&frame.file))?;
+        }
+        // The frames' directory, emptied.
+        if let Some(dir) = shot
+            .frames
+            .first()
+            .and_then(|frame| Path::new(&frame.file).parent())
+            && let Err(_left) = std::fs::remove_dir(board.join(dir))
+        {
+            // `collect_orphans` takes it once nothing points into it.
+        }
     }
     Ok(())
 }

@@ -138,6 +138,7 @@ mod tests {
                     caption: String::new(),
                     width: 1,
                     height: 1,
+                    frames: Vec::new(),
                 })
                 .collect(),
         }

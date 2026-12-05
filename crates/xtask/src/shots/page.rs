@@ -20,6 +20,14 @@
 //! chip moves between readings. The choice rides in the fragment: F5
 //! (`window.rs`) carries nothing else over. The arrows walk every view in
 //! the order the runs went up, filter or no.
+//!
+//! A picture that moves plays on the page's own clock, frame by frame out
+//! of the files `record` split it into, under a bar that stops it, moves
+//! it and sets its speed: an APNG in an `<img>` plays at its own speed and
+//! from wherever it is, and a page opened from a file cannot read a file's
+//! bytes to take one apart itself. One clock runs the whole view, so a
+//! before and an after baked on one clock (`film bake`) stay in step; a
+//! part that runs out holds its last frame until the clock comes round.
 
 use super::Run;
 
@@ -32,9 +40,9 @@ const STYLE: &str = r#"
  #head h2{margin:0 0 6px;font-size:11px;letter-spacing:.08em;color:#6f7fae;
   text-transform:uppercase;font-weight:600}
  #filter{display:flex;flex-wrap:wrap;gap:4px}
- #filter button{font:inherit;font-size:11px;padding:1px 8px;border-radius:9px;cursor:pointer;
-  background:#151d3a;color:#8494c0;border:1px solid #26315c}
- #filter button.on{background:#1d2b57;color:#e6ecff;border-color:#4a63b8}
+ #filter button,#player button{font:inherit;font-size:11px;padding:1px 8px;border-radius:9px;
+  cursor:pointer;background:#151d3a;color:#8494c0;border:1px solid #26315c}
+ #filter button.on,#player button.on{background:#1d2b57;color:#e6ecff;border-color:#4a63b8}
  #filter button:disabled{background:none;border-style:dashed;border-color:#2a3560;
   color:#4d598a;cursor:default}
  .run{padding:7px 12px 8px;border-bottom:1px solid #1a2445}
@@ -70,6 +78,14 @@ const STYLE: &str = r#"
   color:#8494c0;letter-spacing:.04em;overflow-wrap:anywhere}
  #imgs img{display:block;background:#000}
  #empty{position:absolute;inset:0;display:grid;place-items:center;color:#5c6a99}
+ #player{height:34px;flex:none;display:none;gap:10px;align-items:center;padding:0 12px;
+  background:#111a33;border-top:1px solid #24305a;user-select:none;white-space:nowrap}
+ #player.on{display:flex}
+ #play{width:38px}
+ #clock{flex:none;font-family:Consolas,monospace;color:#a8b6e0;white-space:pre}
+ #seek{flex:1;min-width:80px;accent-color:#5a8cff}
+ #rates{display:flex;gap:4px}
+ #player .hint{color:#7d8cb8}
 "#;
 
 const SCRIPT: &str = r#"
@@ -145,6 +161,12 @@ seats.forEach(s=>chip(s,'seat '+s,!held.has(s)));
 const asked=/^#seat-(.+)$/.exec(location.hash);
 pick(asked&&chips.has(asked[1])?asked[1]:'');
 let i=0,z=1,x=0,y=0;
+const player=document.getElementById('player'),seek=document.getElementById('seek'),
+ playb=document.getElementById('play'),clock=document.getElementById('clock'),
+ rates=document.getElementById('rates');
+// The view's moving parts (`filmOf`), null for a view that stands still;
+// `t` is where its clock stands, in milliseconds of the film.
+let film=null,t=0,rate=1,playing=false,scrub=false,last=0,ticking=0;
 // Nearest-neighbour is only right where it *adds* pixels at a whole
 // ratio. Shrinking with it drops them instead of averaging them, which
 // takes the 1px rules out and swaps flat colours for whichever
@@ -186,7 +208,7 @@ function fit(){if(!FLAT.length)return;
 // window's edge and the comparison is back in the reader's memory.
 function opening(){if(FLAT[i].parts.length>1)fit();else oneToOne()}
 function show(n){if(!FLAT.length)return;i=(n+FLAT.length)%FLAT.length;const s=FLAT[i];
- imgs.textContent='';imgs.style.display='';
+ imgs.textContent='';imgs.style.display='';const els=[];
  // The width and height are written on every picture, so the row is
  // laid out to its real size before any of them has loaded: otherwise
  // the first fit() of a view measures nothing and centres it wrongly.
@@ -194,7 +216,12 @@ function show(n){if(!FLAT.length)return;i=(n+FLAT.length)%FLAT.length;const s=FL
  // caption-then-picture pairs.
  s.parts.forEach(function(p){const fig=document.createElement('figure');
   const c=document.createElement('figcaption');c.textContent=p.cap;fig.append(c);
-  const im=new Image();im.src=p.file;im.width=p.w;im.height=p.h;fig.append(im);imgs.append(fig)});
+  const im=new Image();im.src=p.frames.length?p.frames[0].file:p.file;im.width=p.w;im.height=p.h;
+  fig.append(im);imgs.append(fig);els.push(im)});
+ // The bar comes and goes before the view is placed: the stage's height
+ // is what `place()` centres in.
+ film=filmOf(s,els);t=0;player.classList.toggle('on',!!film);setPlay(false);
+ if(film){seek.max=film.total;paint();setPlay(true)}
  barseat.textContent=s.seat;barseat.style.background=ink(s.seat);
  barseat.className='seat';barseat.title='taken in seat '+s.seat;
  document.getElementById('name').textContent=s.label;
@@ -205,6 +232,47 @@ function show(n){if(!FLAT.length)return;i=(n+FLAT.length)%FLAT.length;const s=FL
  side.querySelectorAll('.thumbs img').forEach(e=>e.classList.toggle('on',+e.dataset.k===i));
  const on=side.querySelector('.thumbs img.on');
  if(on)on.scrollIntoView({block:'nearest'});opening()}
+// Each moving part of the view: its <img>, its frames and when each
+// starts, and the frames loaded ahead so a swap shows at once.
+function filmOf(s,els){const parts=[];let total=0;
+ s.parts.forEach(function(p,k){if(!p.frames.length)return;let at=0;
+  const starts=p.frames.map(f=>{const st=at;at+=f.ms;return st});
+  const ahead=p.frames.map(f=>{const im=new Image();im.src=f.file;return im});
+  parts.push({el:els[k],files:p.frames.map(f=>f.file),starts:starts,ahead:ahead,on:0});
+  total=Math.max(total,at)});
+ return parts.length?{parts:parts,total:total}:null}
+// The frame standing at `u`: the last to start at or before it, so past
+// a part's end, its last.
+function frameAt(q,u){let k=0;while(k+1<q.starts.length&&q.starts[k+1]<=u)k++;return k}
+function secs(ms){return (ms/1000).toFixed(2)}
+function paint(){film.parts.forEach(function(q){const k=frameAt(q,t);
+  if(k!==q.on){q.on=k;q.el.src=q.files[k]}});
+ if(!scrub)seek.value=t;
+ const all=secs(film.total);clock.textContent=secs(t).padStart(all.length)+' / '+all+' s'}
+// The first frame's stamp can come before the moment play was pressed —
+// a frame is stamped at its start — so a step back is no step at all:
+// the clock would show the frame before the one it was stopped on.
+function tick(now){if(!scrub){t+=Math.max(0,now-last)*rate;if(t>=film.total)t%=film.total}
+ last=now;paint();ticking=requestAnimationFrame(tick)}
+function setPlay(on){playing=on;playb.textContent=on?'❚❚':'▶';
+ cancelAnimationFrame(ticking);if(on){last=performance.now();ticking=requestAnimationFrame(tick)}}
+// Back and on to where a picture in the view changes: a film stands
+// still for long stretches between its frames.
+function step(dir){setPlay(false);
+ const at=[...new Set(film.parts.flatMap(q=>q.starts))].sort((a,b)=>a-b);
+ const k=at.filter(s=>s<=t).length-1+dir;t=at[(k+at.length)%at.length];paint()}
+playb.onclick=()=>setPlay(!playing);
+// Held while the thumb is: the clock would pull it back every frame.
+seek.addEventListener('pointerdown',()=>{scrub=true});
+seek.addEventListener('input',()=>{t=+seek.value;paint()});
+// Let go anywhere, and the focus given back: a focused slider would take
+// the arrows that walk the views — which is why it is out of the tab
+// order too.
+addEventListener('pointerup',()=>{if(scrub){scrub=false;seek.blur()}});
+[.25,.5,1,2].forEach(function(r){const b=document.createElement('button');b.textContent=r+'×';
+ b.classList.toggle('on',r===rate);
+ b.onclick=()=>{rate=r;rates.querySelectorAll('button').forEach(c=>c.classList.toggle('on',c===b))};
+ rates.append(b)});
 function zoomAt(cx,cy,nz){x=cx-(cx-x)*(nz/z);y=cy-(cy-y)*(nz/z);z=nz;draw()}
 stage.addEventListener('wheel',function(e){e.preventDefault();const r=stage.getBoundingClientRect();
  zoomAt(e.clientX-r.left,e.clientY-r.top,
@@ -218,6 +286,8 @@ stage.addEventListener('pointerup',function(){drag=null;stage.classList.remove('
 addEventListener('keydown',function(e){
  if(e.key==='ArrowRight')show(i+1);
  else if(e.key==='ArrowLeft')show(i-1);
+ else if(film&&e.key===' '){e.preventDefault();setPlay(!playing)}
+ else if(film&&(e.key===','||e.key==='.'))step(e.key===','?-1:1);
  else if(e.key==='0')fit();
  else if('1248'.indexOf(e.key)>=0){const r=stage.getBoundingClientRect();
   zoomAt(r.width/2,r.height/2,+e.key)}});
@@ -234,7 +304,11 @@ const BODY: &str = r#"<div id="wrap"><div id="side"><div id="head">
   <kbd>1</kbd><kbd>2</kbd><kbd>4</kbd><kbd>8</kbd> exact
   <kbd>&larr;</kbd><kbd>&rarr;</kbd> next <kbd>F5</kbd> reload</span></div>
   <div id="stage"><div id="imgs"></div>
-  <div id="empty">no shots yet &mdash; <kbd>F5</kbd> once there are</div></div></div></div>"#;
+  <div id="empty">no shots yet &mdash; <kbd>F5</kbd> once there are</div></div>
+  <div id="player"><button id="play"></button><span id="clock"></span>
+  <input id="seek" type="range" min="0" value="0" step="any" tabindex="-1"><span id="rates"></span>
+  <span class="hint"><kbd>space</kbd> play <kbd>,</kbd><kbd>.</kbd> prev/next change</span></div></div>
+  </div>"#;
 
 pub(super) fn render(runs: &[Run]) -> String {
     let mut out = String::from(
@@ -272,13 +346,20 @@ fn data(runs: &[Run]) -> String {
                 out.push(',');
             }
             out.push_str(&format!(
-                "{{file:{},from:{},cap:{},w:{},h:{}}}",
+                "{{file:{},from:{},cap:{},w:{},h:{},frames:[",
                 js(&shot.file),
                 js(&shot.from),
                 js(&shot.caption),
                 shot.width,
                 shot.height
             ));
+            for (k, frame) in shot.frames.iter().enumerate() {
+                if k > 0 {
+                    out.push(',');
+                }
+                out.push_str(&format!("{{file:{},ms:{}}}", js(&frame.file), frame.ms));
+            }
+            out.push_str("]}");
         }
         out.push_str("]}");
     }
@@ -307,7 +388,7 @@ fn js(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Run, Shot};
+    use super::super::{Frame, Run, Shot};
     use super::{js, render};
 
     fn run(seat: &str, label: &str) -> Run {
@@ -323,6 +404,7 @@ mod tests {
                 caption: String::new(),
                 width: 1440,
                 height: 900,
+                frames: Vec::new(),
             }],
         }
     }
@@ -393,6 +475,7 @@ mod tests {
             caption: "after".to_string(),
             width: 1440,
             height: 900,
+            frames: Vec::new(),
         });
         let page = render(&[pair]);
         assert!(page.contains("abreast:true"));
@@ -472,6 +555,71 @@ mod tests {
         // No `image-rendering` on `#imgs img`: a rule there outranks what
         // `draw()` writes on the parent, and the flip would do nothing.
         assert!(page.contains("#imgs img{display:block;background:#000}"));
+    }
+
+    /// A picture that moves reaches the page as its frames, each with its
+    /// time; one that stands still with none.
+    #[test]
+    fn a_picture_that_moves_reaches_the_page_as_its_frames() {
+        let mut moving = run("a", "the menu opening");
+        moving.shots[0].frames = vec![
+            Frame {
+                file: "img/m-frames/0000.png".to_string(),
+                ms: 40,
+            },
+            Frame {
+                file: "img/m-frames/0001.png".to_string(),
+                ms: 60,
+            },
+        ];
+        let page = render(&[moving, run("a", "chip padding")]);
+        assert!(page.contains(
+            "frames:[{file:\"img/m-frames/0000.png\",ms:40},{file:\"img/m-frames/0001.png\",ms:60}]}"
+        ));
+        assert!(page.contains("h:900,frames:[]}"));
+        // The first frame stands in until the clock starts.
+        assert!(page.contains("im.src=p.frames.length?p.frames[0].file:p.file"));
+    }
+
+    /// The bar is there for a view that moves and gone for one that does
+    /// not — before the view is placed, since it takes the stage's height.
+    #[test]
+    fn the_player_stands_under_a_view_that_moves_alone() {
+        let page = render(&[run("a", "chip padding")]);
+        assert!(page.contains("#player{height:34px;flex:none;display:none;"));
+        assert!(page.contains("#player.on{display:flex}"));
+        assert!(page.contains("film=filmOf(s,els);t=0;player.classList.toggle('on',!!film);"));
+        let shown = page
+            .find("player.classList.toggle")
+            .expect("the bar comes and goes");
+        let placed = page.find("scrollIntoView({block:'nearest'});opening()}");
+        assert!(placed.is_some_and(|placed| shown < placed));
+    }
+
+    /// One clock for the view: a part past its end holds its last frame,
+    /// and the clock comes round to the start after the longest.
+    #[test]
+    fn a_part_that_runs_out_holds_its_last_frame() {
+        let page = render(&[run("a", "chip padding")]);
+        assert!(page.contains(
+            "function frameAt(q,u){let k=0;while(k+1<q.starts.length&&q.starts[k+1]<=u)k++;return k}"
+        ));
+        assert!(page.contains("total=Math.max(total,at)"));
+        assert!(page.contains("if(t>=film.total)t%=film.total"));
+    }
+
+    /// The clock leaves the thumb alone while it is held, never runs back,
+    /// and the speed scales the clock, not the frames' times.
+    #[test]
+    fn the_clock_lets_go_of_a_held_thumb() {
+        let page = render(&[run("a", "chip padding")]);
+        assert!(page.contains("function tick(now){if(!scrub){t+=Math.max(0,now-last)*rate;"));
+        assert!(page.contains("if(!scrub)seek.value=t;"));
+        assert!(
+            page.contains("addEventListener('pointerup',()=>{if(scrub){scrub=false;seek.blur()}})")
+        );
+        // The arrows walk the views, so the slider never holds the focus.
+        assert!(page.contains("step=\"any\" tabindex=\"-1\""));
     }
 
     #[test]

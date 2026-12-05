@@ -44,4 +44,17 @@ pub(crate) struct Shot {
     pub(crate) caption: String,
     pub(crate) width: u32,
     pub(crate) height: u32,
+    /// A picture that moves, one file a frame, in order: what the page
+    /// plays on a clock of its own (`page.rs`). Empty for a picture that
+    /// stands still, and for an animation its run file names no frames of,
+    /// which plays by itself.
+    pub(crate) frames: Vec<Frame>,
+}
+
+/// One frame of a picture that moves.
+pub(crate) struct Frame {
+    /// Board-relative, like [`Shot::file`].
+    pub(crate) file: String,
+    /// How long it stands.
+    pub(crate) ms: u32,
 }
