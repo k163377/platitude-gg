@@ -59,6 +59,7 @@
 - **本文を入れた枠は放っておくと末尾を表示する** — `text` 代入がカーソルを末尾に置き、`TextArea` が載っている `Flickable` を後から末尾へスクロールさせる。`cursorPosition = 0` も `Qt.callLater` も間に合ったり合わなかったりするので、先頭に留める意思を宣言して読み手が触るまで保つ(実装は `DescriptionBox.pinnedTop` / `MessageEditor.summaryPinned`)
 - **枠を広げただけでは `TextArea` が描き直さない** — TextEdit は動いた時しかノードを作り直さず、開いた枠の中で本文が元の高さで途切れる。数字では捕まらないので絵で見る(直し方は `DescriptionBox.repaint`)
 - **モデルの値の変化は property で受ける** — `DiffModel` 等の property は 1 本の `changed` を共有するので、`Connections` の `on<X>Changed` はどの property が動いても走り、中でモデルに問うと無限再帰(`RangeError: Maximum call stack`)。例は `DiffPane.rowsGen`
+- **binding の `on<X>Changed` から呼ばれる slot は、共有の `changed` を同期で出さない** — その QObject を読む binding が全部その場で走り直し、書き込みの途中の binding(`X` と、`X` を導いた側)を Qt が `Binding loop detected` と言う。値が動いた時にしか出ないので、順番や負荷で 1 回だけ赤くなる。その slot の中で動く値は自分の notify を持つ(`RepoTab.amend_empties_changed` —— 呼び手は `RepoPage.amendInView`、ヘッドレスは `amend-again --preset undone`。押下の slot の中で動く値が自分の notify を持つ `settling_changed` / `commit_waits_changed` も同じ手)
 
 - **行を作り直した直後は、行の hover を当てにしない** — Qt は止まった手の下へ来た item にも hover を配るが、配るのは一覧が行を組み直す前(下の「左メニューの行の重ね色」の ① ③)なので、古い位置に作られた行が取り、手の下の行は次の手の動きまで取らないことがある。「どの行にポインタが在るか」は行に訊かず、ペインが座標から引く(規約 §diff の中のステージ。例と引き金は `DiffPane.settlePointedRow` のコメント)
 - **行の hover は `HoverHandler`** — 上に重なる兄弟の hover 持ち(行の `+` = `stageButton`)へポインタが入ると、下の `MouseArea` の `containsMouse` が落ちる(次の行)。`HoverHandler` は passive なので落ちない

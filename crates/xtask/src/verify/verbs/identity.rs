@@ -27,6 +27,15 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "save_refused enabled=false tip=true \
                 why=Amending would leave the last commit empty — what is staged undoes it",
     },
+    // The same HEAD left and opened again: `kept=true` is git's answer
+    // that the amend empties still standing as the run came back — the
+    // state a binding loop on the return needs (`verify::loops` reads
+    // those); `empties=true` is the answer git gave again.
+    Verb {
+        name: "amend-again",
+        when: &[],
+        plain: "amend_again kept=true in_view=true empties=true",
+    },
     // A press elsewhere takes that caret back out, and the save row it put
     // up with it. `stood=true` is the caret having been in at all: a hook
     // that never reached the box would read the row down as well.

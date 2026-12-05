@@ -190,8 +190,9 @@ impl RepoTab {
         asked
     }
 
-    /// Runs `f`, then raises `settling_changed`, `commit_waits_changed` and
-    /// `unshown_changed`, in that order, for whichever of the three `f`
+    /// Runs `f`, then raises the notifies of the members that have their own
+    /// — `settling_changed`, `commit_waits_changed`, `unshown_changed` and
+    /// `amend_empties_changed`, in that order — for whichever of them `f`
     /// moved. Not around [`Self::ask_session`], which raises the first two
     /// itself — wrapped, a write it counts out on a settled tab raises
     /// `settling_changed` twice.
@@ -199,6 +200,7 @@ impl RepoTab {
         let was_settling = self.settling;
         let waiting = self.commit_waits;
         let turning = (self.fetching, self.pushing);
+        let empties = self.amend_empties;
         f(self);
         if self.settling != was_settling {
             self.settling_changed();
@@ -208,6 +210,9 @@ impl RepoTab {
         }
         if (self.fetching, self.pushing) != turning {
             self.unshown_changed();
+        }
+        if self.amend_empties != empties {
+            self.amend_empties_changed();
         }
     }
 
@@ -637,12 +642,13 @@ impl RepoTab {
     }
 
     /// Behind `watchAmend`: says to the session whether an amend is in view,
-    /// taking the last answer down as the watch starts.
+    /// taking the last answer down as the watch starts — told on its own
+    /// notify (`amend_empties_changed`).
     pub(super) fn amend_in_view(&mut self, on: bool) {
         self.amend_watched = on;
         if on && self.amend_empties {
             self.amend_empties = false;
-            self.changed();
+            self.amend_empties_changed();
         }
         self.with_session(|s| s.watch_amend(on));
     }

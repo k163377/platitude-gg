@@ -243,7 +243,11 @@ impl RepoTab {
         Member = head_message_seq,
         Notify = changed
     );
-    qproperty!("amendEmpties", Member = amend_empties, Notify = changed);
+    qproperty!(
+        "amendEmpties",
+        Member = amend_empties,
+        Notify = amend_empties_changed
+    );
     qproperty!(
         "lastWriteError",
         Member = last_write_error,
@@ -354,6 +358,14 @@ impl RepoTab {
     /// `changed` would have the page read the last drain's answers again.
     #[qsignal]
     pub(super) fn unshown_changed(&mut self);
+
+    /// `amendEmpties` moved. Its own: it falls inside `watchAmend`, which
+    /// the page calls from a binding's change handler
+    /// (`RepoPage.amendInView`), where `changed` would run every reader of
+    /// this tab — the bindings still being written among them, which Qt
+    /// then calls binding loops.
+    #[qsignal]
+    pub(super) fn amend_empties_changed(&mut self);
 
     /// The worktree this tab stands in would not open, and the repository has
     /// its own to stand in instead (`Hub::home_worktree`); the strip moves the

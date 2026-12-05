@@ -15,6 +15,7 @@
 - `amend-row`(`--preset conflict-staged` / `feature/clash --preset clashing` も撃つ): WIP ペインに amend の行が立つか — 詳細は `AutoActWipVerbs.qml`
 - `amend-tip --preset undone`: amend が HEAD を空にする時の commit ボタンの拒否とツールチップ — 詳細は `AutoActWipVerbs.qml`
 - `edit-message-refused <要約を 1 語> --preset undone`: `amend-tip` の詳細ペイン版(保存ボタンの拒否)— 詳細は `AutoActHistoryVerbs.qml`
+- `amend-again --preset undone`: 空になる amend の HEAD を離れて開き直す(戻りに binding loop が出ないこと)— 詳細は `AutoActHistoryVerbs.qml`
 - `amend-reset-author --preset authorship`(引数は `amend` と同じ): HEAD の author を identity で取り上げる amend — 詳細は `AutoActWipVerbs.qml`
 - `stash-file` / `switch` / `switch-remote` / `edit-message` / `edit-message-leave`(`switch` を止まった木・conflict の残る木で撃つと watchdog まで待つ — その 2 つは `switch-stopped` / `switch-conflicted`)— 詳細は `AutoActWipVerbs.qml` / `AutoActSwitchVerbs.qml` / `AutoActHistoryVerbs.qml`
 - `switch-remote-twice origin/feature/remote-only`: リモートにしか無いブランチのチップの連打を門が止めること(判定は報告行だけ)— 詳細は `AutoActSwitchVerbs.qml`

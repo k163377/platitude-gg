@@ -17,7 +17,8 @@ impl RepoTab {
 
     /// Everything the feed had waiting, folded into the properties QML
     /// reads under one `changed()` — which is why the write answers are
-    /// kept as a list (`write_answers`).
+    /// kept as a list (`write_answers`). The members with a notify of
+    /// their own are told on it as well ([`Self::telling_own_notifies`]).
     #[expect(clippy::too_many_lines)]
     pub(super) fn absorb(&mut self, batch: Vec<TabMsg>) {
         // The last notify's answers are over, the owners' and the group's

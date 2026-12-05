@@ -70,6 +70,15 @@ Item {
                               : act === "edit-message-leave" ? ["typed", "left"]
                               : ["typed"]
             rewordTimer.start()
+        } else if (act === "amend-again") {
+            // HEAD's own commit left for the one below and opened again, over a stage that takes back all HEAD
+            // changed (`--preset undone`): the amend comes back into view while git's last answer still says it
+            // empties. That answer is taken down as the watch starts (`RepoTab.watchAmend`), inside the change of
+            // the bindings that say an amend is in view (`RepoPage.amendInView` / `messageEdit`); told on the whole
+            // tab's notify, it would run them again while they are being written — binding loops, which
+            // `verify::loops` reads.
+            page.jumpToRef(worktree.headOid)
+            amendAgainTimer.start()
         } else if (act === "cherry-pick" || act === "cherry-pick-stops") {
             const pickOid = driver.autoActOid(arg)
             const pickRow = graphModel.rowOf(pickOid)
@@ -1286,6 +1295,40 @@ Item {
                 "report": () => "save_refused enabled=" + detailsPane.saveEnabled
                                 + " tip=" + detailsPane.saveTip.shown
                                 + " why=" + detailsPane.saveTip.words })
+        }
+    }
+    // `amend-again`: away once git has said the amend empties, back once the amend is out of view. `kept=` is that
+    // answer still standing as the run comes back — the state the return is about; `empties=` is git's answer again
+    // for the amend back in view.
+    PageStage {
+        id: amendAgainTimer
+        name: "amend_again"
+        order: ["away", "back"]
+        onTriggered: {
+            const op = amendAgainTimer
+            if (op.at("start")) {
+                if (!Awaited.all("amend_again_empties", { "card": driver.cardSettled, "inView": page.amendInView,
+                                                          "empties": repoTab.amendEmpties }))
+                    return
+                op.input("away", () => {
+                    const below = graphModel.rowOf(page.selectedOid) + 1
+                    page.activateRow(graphModel.oidAt(below), below)
+                })
+            }
+            if (op.at("away")) {
+                if (!Awaited.all("amend_again_out", { "card": driver.cardSettled, "out": !page.amendInView }))
+                    return
+                op.input("back", () => {
+                    op.witness("kept", repoTab.amendEmpties)
+                    page.jumpToRef(worktree.headOid)
+                })
+            }
+            op.complete({
+                "name": "amend_again_back",
+                "when": () => ({ "card": driver.cardSettled, "inView": page.amendInView,
+                                 "empties": repoTab.amendEmpties }),
+                "report": () => "amend_again kept=" + op.witnessed("kept") + " in_view=" + page.amendInView
+                                + " empties=" + repoTab.amendEmpties })
         }
     }
 }

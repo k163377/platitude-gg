@@ -484,10 +484,12 @@ FocusScope {
     /// Whether an amend is in view — the amend box ticked, or HEAD's own commit open in the details pane, whose save is
     /// an amend too. While one is, core asks whether it would leave HEAD changing nothing (`RepoTab.amendEmpties`) and
     /// asks again as the index or HEAD moves, whoever moves them (`RepoTab.watchAmend`). The page says only this; when
-    /// to ask is core's — a key of counts built here would miss another git staging as many files. Headless:
-    /// `amend-tip --preset undone` (waits for the tip alone; `empties=` is no wait condition),
-    /// `edit-message-refused reworded --preset undone`, `amend-row feature/clash --preset clashing` (the box ticked,
-    /// then the merge stops and takes the tick off).
+    /// to ask is core's — a key of counts built here would miss another git staging as many files. The slot runs inside
+    /// this binding's change, and `messageEdit`'s: what it moves, it tells on a notify of its own, never the tab's
+    /// `changed` (`RepoTab.amend_empties_changed`). Headless: `amend-tip --preset undone` (waits for the tip alone;
+    /// `empties=` is no wait condition), `edit-message-refused reworded --preset undone`,
+    /// `amend-row feature/clash --preset clashing` (the box ticked, then the merge stops and takes the tick off),
+    /// `amend-again --preset undone` (HEAD left and opened again while git's last answer says the amend empties).
     readonly property bool amendInView: !page.blank && repoTab.state === "open"
         && (page.amending || page.messageEdit === "amend")
     onAmendInViewChanged: repoTab.watchAmend(page.amendInView)
