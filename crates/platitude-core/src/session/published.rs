@@ -122,9 +122,12 @@ impl RepoSession {
             return RemoteTips::new(snapshot.remotes.iter().map(|b| b.oid).collect());
         }
         // A failed listing leaves the marks empty and the pass running;
-        // the next pass asks again.
+        // the next pass asks again. A cancelled one is no failure: what
+        // cancelled it stopped the pass it reads for, which installs
+        // nothing.
         match crate::refs::remote_tips(&self.executor, workdir, cancel).await {
             Ok(oids) => RemoteTips::new(oids),
+            Err(e) if e.is_cancelled() => RemoteTips::default(),
             Err(e) => {
                 tracing::warn!(error = %e, "could not read where the remotes are");
                 RemoteTips::default()
