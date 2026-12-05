@@ -38,7 +38,7 @@ pub(super) const TABLE: &[Verb] = &[
     // A stash rename git turned down, as a branch's is: before the new
     // entry went in (another git's lock — the box stays open, the gesture
     // going on), and after it, with the old one left beside it (half
-    // done). Both `warning` (デザイン規約 §答えの要らない報せ). Bare, the
+    // done). Both `warning` (デザイン規約 §状態「何に当てるか」). Bare, the
     // write's own boundary.
     Verb {
         name: "rename-stash",

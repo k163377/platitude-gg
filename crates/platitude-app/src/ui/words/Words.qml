@@ -862,13 +862,14 @@ QtObject {
                || kind === "stash-rename" || kind === "stash-rename-locked"
     }
 
-    /// The colour a report's own hairline wears: `warning` while the gesture is still going (the rename box is open,
-    /// or a half-done rename is left standing), `danger` once it is over (デザイン規約 §答えの要らない報せ). A worktree
-    /// git would not remove is `warning` too (user decision — ask before changing): the worktree still stands, with
-    /// what kept it there. So is one that was not made, or made with its hook failed: what stood in its way was there
-    /// before the press, which the menus warn of (デザイン規約 §答えの要らない報せ). On the axis a worktree not made is
-    /// `danger`'s, but the worktree reports keep to one yellow (user decision — ask before changing). So are another
-    /// worktree's changes not applied: nothing was written, and they are still there to try again.
+    /// The hairline of a refusal's report (`RepoPage.showReport`), read off its gesture
+    /// (デザイン規約 §状態「何に当てるか」): `warning` for the kinds whose gesture goes on — the rename box still open,
+    /// a half-done rename left standing — and `danger` for the rest. A worktree git would not remove is `warning` too
+    /// (user decision — ask before changing): the worktree still stands, with what kept it there. So is one that was
+    /// not made, or made with its hook failed: what stood in its way was there before the press, which the menus warn
+    /// of. On the axis a worktree not made is `danger`'s, but the worktree reports keep to one yellow (user decision —
+    /// ask before changing). So are another worktree's changes not applied: nothing was written, and they are still
+    /// there to try again.
     function reportTone(kind) {
         return Words.renameStillOpen(kind) || kind === "half-rename" || kind === "rename-unfinished"
                || Words.reportNamesWorktree(kind) ? "warning" : "danger"

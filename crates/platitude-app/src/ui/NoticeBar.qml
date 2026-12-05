@@ -16,11 +16,15 @@ import platitude.ui.bars
 Rectangle {
     id: bar
 
-    /// What did not happen, in this application's words (`Words.writeReported`).
+    /// The heading, in this application's words: what did not happen (`Words.writeReported`), or for a report that
+    /// is no refusal, what came out (デザイン規約 §答えの要らない報せ).
     property string label: ""
-    /// Why, in this application's words too — who said no, and where their own words are (`Words.writeReportedWhy`).
+    /// Why, in this application's words too — for a refusal, who said no and where their own words are
+    /// (`Words.writeReportedWhy`).
     property string detail: ""
-    /// Which state, if any, this report is in — `danger` / `warning` / empty (`Words.reportTone`).
+    /// The hairline's state colour, `danger` or `warning`, off what the report says
+    /// (デザイン規約 §状態「何に当てるか」): `Words.reportTone` for a refusal core recorded (`RepoPage.showReport`), and
+    /// named where it is raised for the rest. Empty only before the first report.
     property string tone: ""
     /// The names in the heading that wear their kind's mark in front of them (デザイン規約 §ref の種別「名前の印」) —
     /// a worktree's, a branch's, a tag's, the remote's — at the seat the heading's own sentence gives the name
@@ -107,7 +111,7 @@ Rectangle {
         enabled: bar.travelling
         NumberAnimation { duration: Metrics.animStandardMs }
     }
-    // The hairline carries the tone (`Words.reportTone`); the heading and words keep their own colours
+    // The hairline carries the tone (`tone`); the heading and words keep their own colours
     // (デザイン規約 §回数押し「警告の色は枠と印が持つ」).
     BandRule {
         color: bar.tone === "danger" ? Theme.danger

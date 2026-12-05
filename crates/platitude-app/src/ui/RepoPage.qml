@@ -918,15 +918,19 @@ FocusScope {
         // Three ways a range cannot be replayed. The detail is the row menu's too (`Words.rewriteRefusedWhy`); the
         // heading and `warning` are the plan's own (規約 §答えの要らない報せ): the row menu's report says one heading in `danger`,
         // since its gesture is over, and the plan's door one heading per shape in `warning`, since the range is still
-        // being composed — two colours on purpose, the axis of §状態 (user decision — ask before changing).
+        // being composed — two colours on purpose, 規約 §状態「何に当てるか」 (user decision — ask before changing).
         function onRefusedPlan(kind) {
             page.showNotice(Words.planRefused(kind), Words.rewriteRefusedWhy(kind), "warning")
         }
+        // A tip moved from outside put the plan away, and no press was turned down, so the hairline reads what happened
+        // (規約 §状態「何に当てるか」): nothing stands stopped, and only the draft went — `warning`, as the plan's own
+        // `Discard` (規約 §回数押しの色).
         function onStalePlan() {
             page.showNotice(qsTr("The branch tip moved"), qsTr("The plan was put away; nothing has run."), "warning")
         }
         // Said as the greyed rows say it (`Words.opDoing`), off the reading that put the plan away: the status that
-        // stood the operation up is the one `noteStanding` was handed.
+        // stood the operation up is the one `noteStanding` was handed. `warning`: what the report says is that
+        // operation under way, which its badge wears in `warning` too (規約 §状態「何に当てるか」).
         function onStandingOp() {
             page.showNotice(Words.opStarted(worktree.opName),
                             //: %1 is what the badge says is going on: merging, rebasing, cherry-picking, reverting or
@@ -2104,7 +2108,7 @@ FocusScope {
     /// cleared. What it was about rides the signal: a drain can bring several reports, so the tab holds none to read
     /// back.
     signal writeReported(var report)
-    /// `label` is what did not happen, `detail` the line under it, `tone` the state colour, if any; `marks` the names
+    /// `label` is the heading, `detail` the line under it, `tone` the hairline's (`NoticeBar`); `marks` the names
     /// in `label` that wear their marks, left out for none (`NoticeBar.marks`); `place` the word of `detail` that opens
     /// the command log, left out for none (`NoticeBar.detailPlace`); `detailMarks` the names in `detail` that wear
     /// theirs.
@@ -2979,6 +2983,8 @@ FocusScope {
         if (page.recoverLanding !== "")
             page.jumpToRef(page.recoverLanding)
         page.recoverLanding = ""
+        // `warning` (デザイン規約 §状態「何に当てるか」): the write went, nothing stands stopped, and the work is all
+        // here — in a stash, or unstaged.
         if (repoTab.restoreHow === "stash")
             page.showNotice(qsTr("The changes went to the stashes"),
                             qsTr("They would have conflicted with what is here now, so they wait as a stash."),

@@ -84,7 +84,7 @@ pub enum ReportKind {
     /// git is what changed since — a name taken in the moment, a rebase or
     /// a bisect begun. Nothing moved and the box
     /// stays open, so the gesture goes on
-    /// (デザイン規約 §答えの要らない報せ「下端の線は必ず状態色を着る」).
+    /// (デザイン規約 §状態「何に当てるか」).
     /// git's words are the log's; the screen says it in its own, and
     /// hands git's to neither the box nor the bar (user decision — ask
     /// before changing).
