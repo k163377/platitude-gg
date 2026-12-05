@@ -555,15 +555,15 @@ Item {
 
         // ---- STASHES -------------------------------------------------
 
-        /// A stash's row opens as every other section's does, on its message whole — the name it draws. git knows it
-        /// by its selector, which is no name to read. Nothing is folded beside the message, so no line opens under it,
-        /// and no tooltip says the message again on top.
+        /// A stash's row opens as every other section's does, on its message whole — the name it draws. The row is
+        /// known by its commit, which is no name to read. Nothing is folded beside the message, so no line opens under
+        /// it, and no tooltip says the message again on top.
         function test_a_stash_opens_on_its_message_whole() {
             const message = "On main: third, with a sketch"
-            const row = root.openRow(root.rowOf({ "kindHint": "stash", "name": message, "full": "stash@{0}" }))
+            const row = root.openRow(root.rowOf({ "kindHint": "stash", "name": message, "full": "3f2a1b0c" }))
             verify(row.expands)
             verify(row.factsOpen)
-            compare(row.factsName, message, "named by its message, not its selector")
+            compare(row.factsName, message, "named by its message, not its commit")
             compare(row.nameField.text, message, "and drawn whole in the name's place")
             verify(row.factsItem !== null)
             compare(row.factsLines.length, 0)

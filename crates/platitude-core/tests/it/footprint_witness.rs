@@ -556,7 +556,6 @@ witnessed! {
             oid: scene.tip("stash@{0}"),
         };
         stash_rename: Write::Stash(StashWrite::Rename { .. }) => nothing, |scene| StashWrite::Rename {
-            selector: "stash@{0}".into(),
             oid: scene.tip("stash@{0}"),
             message: "renamed".into(),
         };

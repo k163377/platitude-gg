@@ -49,7 +49,7 @@ QtObject {
     }
 
     property string menuOid: ""
-    // The stash's selector ("" on an ordinary commit); a stash gets its own menu (デザイン規約 §グラフ行の右クリック).
+    // The stash, by its commit ("" on an ordinary commit); a stash gets its own menu (デザイン規約 §グラフ行の右クリック).
     property string menuStashRef: ""
     // Whether a remote already has the menu's commit — the rewrite rows say so with a tag and do not ask
     // (デザイン規約 §回数押し「ローカルの履歴書き換えはクリック」). Read off the row (`GraphModel.publishedAt`), so it is
@@ -129,8 +129,8 @@ QtObject {
     }
 
     /// The menu stands again with the menu up (`MenuLines.standAgain`, whose `again` says why): what the rows stand on
-    /// is read again off the tree as it now is, the menu keeping its shape (`AppMenu.holdShape`) — the stash's selector
-    /// the row now answers to, the warnings and the presses off where HEAD now is, the BRANCH card off where its branch
+    /// is read again off the tree as it now is, the menu keeping its shape (`AppMenu.holdShape`) — the stash on its own
+    /// commit, the warnings and the presses off where HEAD now is, the BRANCH card off where its branch
     /// now points, the rows an operation stopped meanwhile takes away greyed. A row gone off the graph (a stash popped,
     /// a commit dropped), or the name the menu was aimed at taken away, leaves the menu nothing to act on. The pair's
     /// menu reads nothing of the tree: its links name the two commits, and it starts no git.

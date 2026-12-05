@@ -8,7 +8,8 @@ impl GraphModel {
     /// never the marks beside them: an identicon code is a number, and
     /// searching the whole record would answer `12345` with somebody's face.
     pub(super) fn hits(query: &Query, item: &GraphRowItem) -> bool {
-        // `body` and `stash_ref` are withheld (`platitude-core::find`).
+        // `body` is withheld (`platitude-core::find`). A stash's row holds no
+        // `stash@{n}` to withhold: `stash_ref` is its commit (`to_row_item`).
         query.matches(
             &item.oid_hex,
             &item.subject,
@@ -137,17 +138,15 @@ mod tests {
     }
 
     #[test]
-    fn a_stash_row_answers_to_its_message_and_not_to_its_selector() {
+    fn a_stash_row_answers_to_its_message() {
         let row = GraphRowItem {
             oid_hex: "3f2a1b0cdeadbeef".into(),
             subject: "On main: the login refactor".into(),
-            stash_ref: "stash@{0}".into(),
+            stash_ref: "3f2a1b0cdeadbeef".into(),
             ..GraphRowItem::default()
         };
         assert!(hits("login refactor", &row), "the row is its message");
-        // The selector is drawn nowhere.
-        assert!(!hits("stash@{0}", &row));
-        assert!(!hits("stash@", &row));
+        assert!(hits("3f2a", &row), "and its commit, as every row");
     }
 
     #[test]

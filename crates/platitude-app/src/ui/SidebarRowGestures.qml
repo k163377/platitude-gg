@@ -22,7 +22,7 @@ QtObject {
     required property NavSectionModel branchesModel
     required property NavSectionModel worktreesModel
     required property NavSectionModel tagsModel
-    /// The entries a stash's box follows (`followStashBox`).
+    /// The entries a stash's box stands on (`closeGoneStashBox`).
     required property NavSectionModel stashesModel
 
     /// The page's standing menu's door (`SidebarPane.menuDoor`), null while none stands — raised on these rows or
@@ -48,11 +48,11 @@ QtObject {
             if (p.withheld !== undefined)
                 gestures.withholdRename(key, p.withheld, p.mark)
             else
-                gestures.startEdit(p.kind, key, "rename", p.id, p.oid, gestures.typedName(p.kind, p.id, p.name))
+                gestures.startEdit(p.kind, key, "rename", p.id, "", gestures.typedName(p.kind, p.id, p.name))
         }
     }
     property alias activeKey: gestures.reclick.activeKey
-    /// The name a row is typed and renamed by: a stash's message (git knows it by its selector), a worktree's folder
+    /// The name a row is typed and renamed by: a stash's message (the row is known by its commit), a worktree's folder
     /// (git knows it by its path), a remote branch without the remote it lives on, and the id for everything else —
     /// the full name (`feature/login`), never the last part a folder row shows: retyped, that would quietly take the
     /// branch out of its folder.
@@ -183,7 +183,7 @@ QtObject {
         // since in another worktree), and a box closed first loses what was typed. The page takes it down on the
         // landing (`RepoPage.absorbWriteResult`).
         gestures.editWaiting = true
-        gestures.host.renameSubmitted(kind, id, oid, text.trim())
+        gestures.host.renameSubmitted(kind, id, text.trim())
     }
     /// A rename is out and git has not answered; the answer takes the box down, or leaves it holding the name to try
     /// again — the report says why, and the name was not what git turned down. So the box takes no refusal frame, and
@@ -224,25 +224,18 @@ QtObject {
         openRowSeat.openFacts(key, at, row, now, model, name)
     }
     function rowsRebuilt() {
-        gestures.followStashBox()
+        gestures.closeGoneStashBox()
         openRowSeat.rowsRebuilt()
     }
-    /// A stash's box stands on its entry, not on the number the row shows (user decision — ask before changing): an
-    /// entry taken off above it moves every one below up a number, and a box left on the number would stand on
-    /// another entry, as if the rename had moved to it. So the box goes up with its own entry (`editOid`), to the
-    /// number that entry has now — or, the entry gone, comes down (`stopEdit`): a box keyed on no row would hold the
+    /// A stash's box stands on its entry, not on the place git lists it at (user decision — ask before changing): the
+    /// row is known by its commit (`NavList.keyOf`), so an entry put on or taken off above it moves the box down or up
+    /// with its own row. The entry gone, the box comes down (`stopEdit`): a box keyed on no row would hold the
     /// questions git's answers raise (`RepoPage.askRoom`) and the folded rail's peek for nothing. Asked a turn after
     /// the rows changed (`rowsRebuiltLater`): inside the model's own news it would be borrowed twice.
-    function followStashBox() {
-        if (gestures.editKey === "" || gestures.editKind !== "stash")
-            return
-        const full = gestures.stashesModel.fullOfOid(gestures.editOid)
-        if (full === "") {
+    function closeGoneStashBox() {
+        if (gestures.editKey !== "" && gestures.editKind === "stash"
+                && gestures.stashesModel.oidOfFull(gestures.editId) === "")
             gestures.stopEdit()
-            return
-        }
-        gestures.editId = full
-        gestures.editKey = "stash:" + full
     }
     function closeFacts(key, now) {
         openRowSeat.closeFacts(key, now)
@@ -292,10 +285,10 @@ QtObject {
         // A stash is a shelf, and a folder a heading: both stay put.
     }
     /// The menu's way into the rename box, for anyone who cannot use the two-click gesture.
-    function beginRename(kind, id, text, oid) {
+    function beginRename(kind, id, text) {
         // On the row it names: a worktree's folder is renamed on the WORKTREES row (`NavList.keyOf`).
         const row = kind === "worktreeFolder" ? "worktree" : kind
-        gestures.startEdit(kind, row + ":" + id, "rename", id, oid, text)
+        gestures.startEdit(kind, row + ":" + id, "rename", id, "", text)
     }
     /// The new-branch box on any row that names a commit, not just a tag's.
     function beginBranchAt(kind, id, oidHex) {

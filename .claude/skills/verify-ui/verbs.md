@@ -131,7 +131,7 @@
 - `worktree-menu` / `worktree-graph` / `worktree-remove` / `worktree-remove-refused` / `worktree-held`(**worktree の WORKTREE カード**(規約 §左メニューの所作 の削除の表 / §メニュー の入れ子)。**引数は worktree のフォルダ名**(`worktree-graph` は `<folder>[:go]`)、土台は `--preset worktrees`。`-menu` / `-graph` はカードを立てて止まり、`-remove` / `-graph <folder>:go` は一覧から消えるまで、`-held` は押下の途中を撮り、`-refused` は `topic --preset carried --allow-write-failure`。このタブが立つ worktree は preset では撮れない(`--repo` で撃つ))— 詳細は `AutoActWorktreeVerbs.qml`
 - `worktree-add-menu` / `worktree-box` / `worktree-new` / `worktree-add` / `worktree-new-refused`(**WORKTREE カードの worktree を作る 2 行**(規約 §worktree を作る)。**引数は `<kind>:<ref>[=<名前>][@graph]`**(kind は `branch` / `remote` / `tag` / `worktree` / `commit`)。`-menu` は行を立て、`-box` は箱で止まり、`-new` / `-add` はタブが新しい worktree に立つまで、`-refused` は `--allow-write-failure` が要る。土台は `--preset basic` / `worktrees` / `rebase-conflict` / `worktree-places`)— 詳細は `AutoActWorktreeVerbs.qml`
 - `worktree-rename-box` / `worktree-rename`(**worktree の「間を空けた 2 回目のクリック」= 改名の所作**(規約 §グラフ行のダブルクリック「箱のプレースホルダ」/ §左メニューの所作)。**引数は `<folder>[=<名前>][@graph]`**、土台は `--preset worktrees`。`-box` は箱か断りの理由で止まり、`worktree-rename` は名前を送って一覧が替わるまで待つ。**このタブが立っている worktree の改名は `worktree-rename-stand`**)— 詳細は `AutoActWorktreeVerbs.qml`
-- `stash-apply-row`(グラフの stash 行を、その行の selector で apply。詳細ペインの帯と行のメニューがページから先で通る同じ道 —— メニューの行が selector を渡す所は tst_commitrowmenu)— 詳細は `AutoActWipVerbs.qml`
+- `stash-apply-row`(グラフの stash 行を、その行の commit で apply。詳細ペインの帯と行のメニューがページから先で通る同じ道 —— メニューの行が commit を渡す所は tst_commitrowmenu)— 詳細は `AutoActWipVerbs.qml`
 - `stash-pop-row`(同じく pop。本題は `--preset stashes`。pop した行がグラフから消え、名前がコミット箱へ戻るまで待つ)— 詳細は `AutoActWipVerbs.qml`
 - `delete-force` / `delete-tag-go` / `delete-stash-go` / `discard-file` / `delete-file`(`delete-force` は UI を通らず `-D` を撃つ。名前にしか無いコミット行がグラフから消える側は `feature/clash --preset clashing`)— 詳細は `AutoActRefVerbs.qml` / `AutoActFileRowVerbs.qml`
 - `discard-staged`(引数はパス。staged の行のメニューを出したまま止まり、行の文言を報告する)— 詳細は `AutoActFileRowVerbs.qml`
@@ -161,6 +161,7 @@
 - `eol-change`(引数 `unstaged` / `staged`、`--preset eol`。**EOL カードの文言が同じパスのまま変わる** — 詳細は `AutoActHoverGoneVerbs.qml` の `eolChangeTimer`)
 - `wip-reread`(引数 `same`(既定)/ `above` / `inside` / `staged` / `gone` / `fixed`、`--preset eol`。**状態の読み直しで作業ツリーの行が動いた時の手** — 詳細は `AutoActHoverGoneVerbs.qml` の `wipRereadTimer`、判定は `verify/verbs/diff.rs`)
 - `nav-reread`(引数 `above`(既定、`--preset manytags`)/ `short` / `gone`(`--preset basic`)。**読み直しの下の左メニューの開いた行** — 詳細は `AutoActRereadVerbs.qml` の `navTimer`)
+- `stash-reread menu|box --preset stashes`(STASHES の行に立てた印・詳細ペインの帯・開いた行・メニュー・名前の箱が、外の `git stash push` で番号がずれても同じ stash に付いたままか — 詳細は `AutoActRereadVerbs.qml` の `stashTimer`、判定は `verify/verbs/graph.rs`)
 - `recover-reread`(引数 `inside`(既定)/ `row`、`--preset discards`。**読み直しの下の破棄記録のカード** — 詳細は `AutoActRereadVerbs.qml` の `recoverTimer`)
 - `diff-reread`(引数 `above`(既定)/ `gone`、`--preset manyhunks`。**読み直しの下の diff の行** — 詳細は `AutoActRereadVerbs.qml` の `diffTimer`)
 - `tip-slide`(引数 `files[:<stage>]`(stage = `shown` / `slid` / `still` / `moved`(既定))、`--preset long`。**行と一緒に動く tip** — 詳細は `AutoActHoverGoneVerbs.qml` の `tipSlideTimer`)

@@ -32,7 +32,9 @@ const STASH_FIELDS: usize = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StashEntry {
-    /// Reflog selector (`stash@{0}`), the argument for later stash ops.
+    /// Reflog selector (`stash@{0}`): where the entry stood as listed. Never
+    /// what a write names it by — every entry put on or taken off above it
+    /// moves it; a write names the entry by `oid` ([`place`]).
     pub name: String,
     pub oid: Oid,
     /// Committer time (unix seconds).

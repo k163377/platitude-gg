@@ -301,7 +301,7 @@ pub struct NavSectionModel {
     filter: String,
     /// Rows this list is already showing as gone, while git is still
     /// being asked to delete them (デザイン規約 §消す操作は先に画面から消す).
-    /// Keyed by what git is asked about — a stash by its selector, a ref
+    /// Keyed by what git is asked about — a stash by its commit, a ref
     /// by its short name (`Source::is_named`).
     ///
     /// Shown as though the delete had landed, `total` included (a

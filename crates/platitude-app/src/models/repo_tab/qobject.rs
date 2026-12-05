@@ -1151,17 +1151,10 @@ impl RepoTab {
 
     /// Renames a stash entry. Built the same way, out of a re-store and a
     /// drop — so the entry moves to the top of the list. `oid` is the entry
-    /// the box was opened on: the selector alone names whatever stands
-    /// there by the press.
+    /// the box was opened on, wherever a push or drop since has moved it.
     #[qslot]
-    fn rename_stash(
-        &mut self,
-        selector: String,
-        oid: String,
-        message: String,
-        graph: bool,
-    ) -> bool {
-        self.stash_rename(selector, oid, message, crate::ops::NameBox::of(graph))
+    fn rename_stash(&mut self, oid: String, message: String, graph: bool) -> bool {
+        self.stash_rename(oid, message, crate::ops::NameBox::of(graph))
     }
 
     /// `git stash push -u` over the whole worktree, straight off the press

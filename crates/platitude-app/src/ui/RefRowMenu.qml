@@ -37,9 +37,9 @@ Item {
     required property NavSectionModel branchesModel
     required property NavSectionModel worktreesModel
     required property NavSectionModel tagsModel
-    /// Read through `menuFacts` too; where a remote branch points now and which selector a stash answers to now, for
-    /// the menu standing again (`standAgain`) — the stash off the listing, which holds every entry the graph's walk
-    /// may not reach.
+    /// Read through `menuFacts` too; where a remote branch points now and whether a stash is still listed, for the
+    /// menu standing again (`standAgain`) — the stash off the listing, which holds every entry the graph's walk may
+    /// not reach.
     required property NavSectionModel remotesModel
     required property NavSectionModel stashesModel
     /// What the GITHUB card at the foot stands on.
@@ -49,7 +49,7 @@ Item {
     /// and the left pane read one answer. The rows grey (`AppMenu.heldReason`).
     property string heldReason: ""
 
-    /// The row the menu stands on. `refId` is what git knows it by, which on a stash is a selector, apart from
+    /// The row the menu stands on. `refId` is what the row is known by, which on a stash is its commit, apart from
     /// the row's message, and on a worktree with no branch out its path. `refId` never appears in a sentence
     /// (デザイン規約 §メニュー).
     property string kind: ""
@@ -197,7 +197,7 @@ Item {
 
     /// The menu stands again with the menu up (`MenuLines.standAgain`, whose `again` says why): what the rows stand on
     /// is read again, the menu keeping its shape (`AppMenu.holdShape`) — on the commit the ref points at now, a stash's
-    /// row on the selector it now answers to. A ref taken away leaves the menu nothing to act on.
+    /// row on its own commit, wherever the list has moved it. A ref taken away leaves the menu nothing to act on.
     function standAgain(again) {
         // A branch renamed outside with the menu up answers to its new name (`NavSectionModel.renamedTo`): the menu
         // follows it there, as it follows the branch to another commit, and the BRANCH card with its leases
@@ -212,10 +212,7 @@ Item {
                 refRowMenu.renameFollowed(from, to)
             }
         }
-        // A stash answers to its place in the list, which the command may have moved; the rest to their names. Looked
-        // up in the stash list, not the graph: the graph's walk may not reach an old stash.
-        const full = refRowMenu.kind === "stash" ? refRowMenu.stashesModel.fullOfOid(refRowMenu.refOid)
-                                                 : refRowMenu.refId
+        const full = refRowMenu.refId
         if (full === "" || !refRowMenu.stillThere(refRowMenu.kind, full)) {
             refMenu.dismiss()
             return
@@ -228,7 +225,7 @@ Item {
                            refRowMenu.openedAim, again)
     }
     /// Whether the ref `full` of `kind` the menu stands on is still there, by its name (a stash by its commit,
-    /// `standAgain`): a branch with no commits yet is no ref git lists, and stands while the worktree the menu was
+    /// `oidNow`): a branch with no commits yet is no ref git lists, and stands while the worktree the menu was
     /// opened on still has it out.
     function stillThere(kind, full) {
         if (kind === "branch") {
@@ -248,8 +245,9 @@ Item {
         const now = refRowMenu.worktreesModel.worktreeFacts(worktreePath)
         return GitFacts.worktreeLeft(full, now !== undefined, now === undefined ? "" : now.branch)
     }
-    /// The commit the ref `full` of `kind` points at now; empty where it is gone or has none. A stash's commit does
-    /// not move. A remote branch that moved stands where it is — moved by a fetch outside, or by the one the menu
+    /// The commit the ref `full` of `kind` points at now; empty where it is gone or has none. A stash is known by its
+    /// commit, which does not move: looked up in the stash list, not the graph — the graph's walk may not reach an old
+    /// stash. A remote branch that moved stands where it is — moved by a fetch outside, or by the one the menu
     /// waited for (デザイン規約 §hover「外乱で閉じない」) —, its `push --delete` still leased to where it stood as the
     /// menu went up and greyed, since on the new tip it would take commits the menu never showed
     /// (`RefBranchMenu.standOn`).
@@ -264,6 +262,8 @@ Item {
             const worktree = refRowMenu.worktreesModel.worktreeFacts(full)
             return worktree === undefined ? "" : worktree.head
         }
+        if (kind === "stash")
+            return refRowMenu.stashesModel.oidOfFull(full)
         return refRowMenu.refOid
     }
 

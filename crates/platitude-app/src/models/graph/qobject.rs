@@ -392,7 +392,8 @@ impl GraphModel {
             .unwrap_or(-1)
     }
 
-    /// Reflog selector when the commit is a stash row (empty otherwise).
+    /// The stash the commit's row is, by its commit (`GraphRowItem::stash_ref`);
+    /// empty for a row that is no stash, and for a commit no row carries.
     #[qslot]
     fn stash_ref_of(&self, oid_hex: String) -> String {
         self.row_of_hex(&oid_hex)

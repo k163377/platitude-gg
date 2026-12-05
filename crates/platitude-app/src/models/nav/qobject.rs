@@ -723,10 +723,12 @@ impl NavSectionModel {
         self.told(Role::Full, &path, Role::OidHex)
     }
 
-    /// The commit the row git knows by `full` stands on, as hex; empty for
-    /// a name this listing does not hold. A stash's, by its selector — the
-    /// entry a rename means, whatever its number is by the press
-    /// (`SidebarPane.beginRename`).
+    /// The commit the row known by `full` stands on, as hex; empty for a
+    /// name this listing does not hold, whatever the filter. A stash is
+    /// known by its commit, so this is whether the entry is still listed —
+    /// what a menu, the details pane's band and a name box standing on it
+    /// ask after a read (`RefRowMenu.oidNow`, `RepoPage.onStashesSettled`,
+    /// `SidebarRowGestures.closeGoneStashBox`).
     #[qslot]
     fn oid_of_full(&self, full: String) -> String {
         self.told(Role::Full, &full, Role::OidHex)
@@ -762,20 +764,12 @@ impl NavSectionModel {
             .unwrap_or_default()
     }
 
-    /// The other way round: what the row git knows by this name shows —
-    /// for a stash, the message behind `stash@{0}`, which a pop reads while
-    /// the entry is still there. Asked of every entry, whatever the filter.
+    /// The other way round: what the row known by this name shows — for a
+    /// stash, known by its commit, its message, which a pop reads while the
+    /// entry is still there. Asked of every entry, whatever the filter.
     #[qslot]
     fn name_of_full(&self, full: String) -> String {
         self.told(Role::Full, &full, Role::Name)
-    }
-
-    /// What git knows the entry standing on `oid` by — for a stash, the
-    /// selector it answers to now, a write having renumbered the list.
-    /// Asked of every entry, whatever the filter; empty for none.
-    #[qslot]
-    fn full_of_oid(&self, oid: String) -> String {
-        self.told(Role::OidHex, &oid, Role::Full)
     }
 
     /// The local branch a press on the row `full` of `kind` lands on: a

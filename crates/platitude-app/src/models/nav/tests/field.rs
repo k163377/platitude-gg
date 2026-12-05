@@ -426,7 +426,11 @@ fn the_short_sections_read_out_of_what_arrived() {
     );
     model.arrange();
     assert_eq!(says(&model, 0, Role::Name), "On main: a thing");
-    assert_eq!(says(&model, 0, Role::Full), "stash@{0}");
+    assert_eq!(
+        says(&model, 0, Role::Full),
+        oid("c").to_hex(),
+        "a stash is known by its commit, not by its place in the list"
+    );
     assert_eq!(says(&model, 0, Role::OidHex), oid("c").to_hex());
 
     let entry = |path: &str, branch: Option<&str>, head: Option<&str>| {
@@ -940,7 +944,11 @@ fn a_branch_card_reads_its_upstream_off_one_record() {
         matches!(card("tag", "reads"), Some(CardRecord::Tag(_))),
         "a tag's row stands on its menu"
     );
-    assert_eq!(card("stash", "stash@{0}"), None, "a row with no card");
+    assert_eq!(
+        card("stash", &oid("c").to_hex()),
+        None,
+        "a row with no card"
+    );
 }
 
 /// Both doors' push answers off one snapshot, leased by one hand: the

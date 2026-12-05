@@ -82,17 +82,13 @@ impl RepoTab {
     /// Behind `renameStash`, from the name box `at`.
     pub(super) fn stash_rename(
         &mut self,
-        selector: String,
         oid: String,
         message: String,
         at: crate::ops::NameBox,
     ) -> bool {
-        let asked =
-            self.ask_on_object(Gate::Open, "stash rename", &oid, |oid| StashWrite::Rename {
-                selector,
-                oid,
-                message,
-            });
+        let asked = self.ask_on_object(Gate::Open, "stash rename", &oid, |oid| {
+            StashWrite::Rename { oid, message }
+        });
         self.renamed_from(at, asked, crate::ops::Carry::Nothing)
     }
 }

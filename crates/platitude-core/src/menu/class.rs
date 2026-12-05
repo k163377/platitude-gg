@@ -18,7 +18,7 @@ pub struct Shape<'a> {
     /// is its commit alone.
     pub kind: Option<RefKind>,
     /// What the row is asked by: a branch's, a remote branch's or a tag's
-    /// name as the chip wears it, a stash's selector, a worktree's path.
+    /// name as the chip wears it, a stash's commit, a worktree's path.
     pub name: &'a str,
     /// The local branch the row lands on: a branch row's own, a remote row's
     /// of its name, a worktree row's out there; empty for none.

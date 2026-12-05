@@ -22,8 +22,8 @@ import platitude.ui.face
 Rectangle {
     id: band
 
-    /// The reflog selector of the entry the band stands for, `""` hiding it. Not drawn, and not what the presses run
-    /// on: the page names the chosen entry by its commit (`RepoPage.popStash`).
+    /// The entry the band stands for, by its commit; `""` hides it. Not drawn: the presses name the chosen entry
+    /// through the page (`RepoPage.popStash`).
     property string stashRef: ""
     /// A write out may change what `apply` and `pop` take — the tree, the entry they bring back
     /// (`RepoTab.doorWaits("stash-entry", <its commit>)`, `doors::Door::StashEntry`): both go down until it has been

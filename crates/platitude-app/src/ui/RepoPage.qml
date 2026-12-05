@@ -284,7 +284,7 @@ FocusScope {
     /// as it now is (`LeaveFlow`); the presses that leave it put the question down themselves (`activateRow`,
     /// `jumpToRef`). This window's or another worktree's (`readKey`).
     readonly property bool wipShown: page.readKey !== undefined && page.readKey.kind !== "commit"
-    // Selected stash row's reflog selector ("" = not a stash).
+    /// The selected row's stash, by its commit (`GraphModel.stashRefOf`); "" where the row is no stash.
     property string selectedStashRef: ""
     /// Reads `key` (`readKey`; undefined for nothing until a landing is taken). **What the pane was about is let go of
     /// here and nowhere else**: a worktree being read stops handing the pane its list the moment the pane is about
@@ -548,7 +548,7 @@ FocusScope {
         // and an `apply` pressed just before answers first. Empty for one git named itself (`WIP on …`), which names
         // the commit, not the work. One its door turned away (`hub::Gate`: the slot answers false) sent nothing, and
         // the entry stays chosen, as does a pop already out.
-        const label = GitFacts.stashLabel(stashesModel.nameOfFull(stashesModel.fullOfOid(oid)))
+        const label = GitFacts.stashLabel(stashesModel.nameOfFull(oid))
         if (!repoTab.popStash(oid, label))
             return
         page.selectedStashRef = ""
@@ -1375,7 +1375,7 @@ FocusScope {
     /// git has for them.
     /// `graph`: the graph's chip sent it — the left menu's row otherwise. Each box waits on the last press typed into
     /// it and is told only that one's answer (`RepoTab.renameAnswers`, `told`).
-    function renameRow(kind, id, oid, name, graph) {
+    function renameRow(kind, id, name, graph) {
         if (kind === "branch") {
             // Which remote this branch speaks for has to be read before the rename: afterwards the row answers to the
             // new name. One already gone from the list is asked about too — the setting still names it.
@@ -1385,7 +1385,8 @@ FocusScope {
             // Which remote carries this name, read before the rename for the same reason (デザイン規約 §手元の改名の後のリモート).
             page.renameAsked(repoTab.renameTag(id, name, graph, page.renameTagRemote(id, name)), graph)
         } else if (kind === "stash") {
-            page.renameAsked(repoTab.renameStash(id, oid, name, graph), graph)
+            // A stash's row is known by its commit: the entry wherever a push or drop since has moved it.
+            page.renameAsked(repoTab.renameStash(id, name, graph), graph)
         } else if (kind === "worktreeFolder") {
             page.renameWorktreeFolder(id, name, graph)
         } else if (kind === "remote") {
@@ -3933,9 +3934,9 @@ FocusScope {
     Connections {
         target: stashesModel
         function onStashesSettled() {
-            // The band names the entry on show by the selector it answers to now: a drop renumbers the ones behind it.
-            if (page.selectedStashRef !== "")
-                page.selectedStashRef = stashesModel.fullOfOid(page.selectedOid)
+            // The band stands on the entry on show, by its commit; one taken off the list elsewhere takes it down.
+            if (page.selectedStashRef !== "" && stashesModel.oidOfFull(page.selectedStashRef) === "")
+                page.selectedStashRef = ""
             page.listingDrawn()
         }
     }
@@ -4092,7 +4093,7 @@ FocusScope {
                             repoTab.createTag(name, oidHex)
                     }
                     onWorktreeAtRequested: (oidHex, name) => page.worktreeFromBox(oidHex, name)
-                    onRenameSubmitted: (kind, id, oid, name) => page.renameRow(kind, id, oid, name, false)
+                    onRenameSubmitted: (kind, id, name) => page.renameRow(kind, id, name, false)
                     onAddRemoteRequested: publishFlow.startAddRemote()
                 }
 
@@ -4189,7 +4190,7 @@ FocusScope {
                             onCarriedOpenRequested: path => page.openRepositoryPathRequested(path)
                             onCarriedMenuRequested: (path, name) => page.openCarriedMenu(path, name)
                             onRowRenameRequested: (oidHex, chip) => page.startRename(oidHex, chip)
-                            onRenameSubmitted: (kind, id, oid, name) => page.renameRow(kind, id, oid, name, true)
+                            onRenameSubmitted: (kind, id, name) => page.renameRow(kind, id, name, true)
                             namingRefused: graphNameVerdict.refused
                             namingRefusedWhy: graphNameVerdict.refusedWhy
                             namingRefusedMark: graphNameVerdict.refusedMark

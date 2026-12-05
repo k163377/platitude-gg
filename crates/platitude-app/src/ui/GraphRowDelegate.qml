@@ -314,7 +314,7 @@ Item {
             avatar: rowItem.avatar
             avatarUrl: rowItem.avatar_url
             isWip: rowItem.asUncommitted
-            // Any word draws the stash's mark; a dropped stash has no `stash@{n}` to give.
+            // Any word draws the stash's mark; a dropped stash is in no list, so it has no `stash_ref` to give.
             stashRef: rowItem.asStash ? "stash" : rowItem.stash_ref
             provisional: rowItem.provisionalRow
             dimmed: rowItem.dimmed

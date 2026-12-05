@@ -21,13 +21,8 @@ use crate::discards;
 pub enum StashWrite {
     /// Renames a stash entry — stored again under the new label, old entry
     /// dropped (git has no rename for one — see [`crate::stash::rename`]).
-    /// `oid` is the entry the screen chose, `selector` where it stood, the
-    /// name a report gives it.
-    Rename {
-        selector: String,
-        oid: Oid,
-        message: String,
-    },
+    /// `oid` is the entry the screen chose.
+    Rename { oid: Oid, message: String },
     /// `git stash push`, over the whole working tree or only `paths`.
     Push {
         message: String,
@@ -66,16 +61,12 @@ fn popping(oid: Oid) -> Footprint {
 impl StashWrite {
     pub(super) fn plan(self, s: &Arc<RepoSession>) -> Planned {
         match self {
-            Self::Rename {
-                selector,
-                oid,
-                message,
-            } => Planned::new(
+            Self::Rename { oid, message } => Planned::new(
                 OperationKind::Stash,
                 AfterWrite::Graph,
                 Footprint::of([Scope::StashEntry(oid)]),
                 task(move |exec, repo, cancel| async move {
-                    stash::rename(&exec, &repo.workdir, &selector, oid, &message, &cancel).await
+                    stash::rename(&exec, &repo.workdir, oid, &message, &cancel).await
                 }),
             ),
             Self::Push {

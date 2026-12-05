@@ -7,7 +7,9 @@ import platitude.ui
 /// What a read does to the row under the hand and to what the hand is in, list by list (デザイン規約 §hover のツール
 /// チップ「外乱では閉じない」): the left menu's open row (`nav-reread`), the discard log's card (`recover-reread`) and
 /// the diff's rows (`diff-reread`). Each puts the pane's hand where a hand would be (`HandWatch.stir`), makes the read
-/// with a write of this window's or an edit from outside, and reports once the pane has weighed it (`RowKeep`).
+/// with a write of this window's or an edit from outside, and reports once the pane has weighed it (`RowKeep`). And
+/// what a stash pushed from outside, which renumbers every entry, does to whatever stands on a STASHES row
+/// (`stash-reread`).
 // `Item` because `QtObject` has no default property to hold the timers below.
 Item {
     id: acts
@@ -20,6 +22,10 @@ Item {
     readonly property var sidebar: driver.sidebarPane
     readonly property var diffPane: driver.diffPane
     readonly property var graphModel: driver.graphModel
+    readonly property var stashesModel: driver.stashesModel
+    readonly property var navProbe: driver.navProbe
+    readonly property var refMenu: driver.refMenu
+    readonly property var refRowMenu: driver.refRowMenu
 
     function run(act, arg) {
         if (act === "nav-reread") {
@@ -47,6 +53,17 @@ Item {
             // with the hand's own line put back as it was.
             diffTimer.how = arg === "" ? "above" : arg
             diffTimer.start()
+            return true
+        }
+        if (act === "stash-reread") {
+            // `<menu|box>` (`--preset stashes`) — the second STASHES row clicked, which the details pane reads; then
+            // `menu`: the hand on that row, its lines open, and its menu raised on its own line; `box`: its name box
+            // opened as the menu's `Rename` row opens it. Then a stash pushed from outside, as a terminal would, which
+            // moves every entry a place down.
+            stashTimer.form = arg === "" ? "menu" : arg
+            stashTimer.order = stashTimer.form === "box" ? ["clicked", "boxed", "pushed", "polled"]
+                                                        : ["clicked", "pointed", "raised", "pushed", "polled"]
+            stashTimer.start()
             return true
         }
         return false
@@ -168,6 +185,131 @@ Item {
         target: navTimer.model
         function onRowsArrived() {
             navTimer.reads++
+        }
+    }
+
+    // stash-reread. Whatever stands on a STASHES row stands on its entry, not on the number git lists it under: the
+    // click's mark (`SidebarRowGestures.activeKey`), the details pane's band (`RepoPage.selectedStashRef`), the open
+    // row (`OpenRowSeat.openKey`), the menu's door (`RepoPage.menuKey`, which holds that row open —
+    // `OpenRowSeat.menuOnRow`) and what the menu acts on (`RefRowMenu.refId`), and the name box
+    // (`SidebarRowGestures.editKey`). Each is said as the message of the entry it names once the push is read: every
+    // one says the row first clicked (`name=`), now a place further down.
+    PageStage {
+        id: stashTimer
+        name: "stash_reread"
+        order: ["clicked", "pointed", "raised", "pushed", "polled"]
+        property string form: "menu"
+        // Witnessed as the row is clicked: the message it shows (`name`); as the hand comes onto it, its key (`key`).
+        readonly property var list: acts.sidebar.autoSections.listOf("stash")
+        /// The message of the entry a row's key names now (`NavList.keyOf`); empty for another section's or none.
+        function named(key) {
+            return key.startsWith("stash:") ? acts.stashesModel.nameOfFull(key.slice("stash:".length)) : ""
+        }
+        /// The message shown by the row wearing `flag` (`factsOpen`, `editing`); empty for none.
+        function rowWith(flag) {
+            const list = stashTimer.list
+            for (let at = 0; list !== null && at < list.count; at++) {
+                const row = list.itemAtIndex(at)
+                if (row !== null && row[flag] === true)
+                    return row.name
+            }
+            return ""
+        }
+        /// A stash pushed from outside, as a terminal would: a tracked file changed and put away under `fourth`. Says
+        /// whether git took it.
+        function pushElsewhere() {
+            const repo = acts.repoTab.repoPath
+            return Harness.writeFile(repo + "/work.txt", "v1\nfourth\n") === ""
+                   && Harness.runGit(repo, ["stash", "push", "-m", "fourth"].join("\n")).startsWith("0 ")
+        }
+        function line() {
+            const op = stashTimer
+            return "stash_reread form=" + op.form
+                   + " listed=" + acts.stashesModel.total
+                   + " name=" + op.witnessed("name")
+                   + " active=" + op.named(acts.sidebar.activeKey)
+                   + " band=" + acts.stashesModel.nameOfFull(acts.page.selectedStashRef)
+                   + (op.form === "box"
+                      ? " box=" + op.named(acts.sidebar.editKey) + " boxed=" + op.rowWith("editing")
+                      : " open=" + op.rowWith("factsOpen") + " door=" + op.named(acts.page.menuKey)
+                        + " menu=" + acts.stashesModel.nameOfFull(acts.refRowMenu.refId))
+        }
+        onTriggered: {
+            const op = stashTimer
+            const list = op.list
+            if (op.at("start")) {
+                if (!Awaited.all("stash_reread_rows", { "listed": acts.stashesModel.total === 3,
+                                                       "row": acts.navProbe.tipNameAt("stash", 1) !== "",
+                                                       "page": PageSettled.settled(acts.page) }))
+                    return
+                // Clicked again each beat until the view has built the row.
+                op.input("clicked", () => {
+                    const name = acts.navProbe.tipNameAt("stash", 1)
+                    if (!acts.navProbe.clickRow("stash", 1))
+                        return false
+                    op.witness("name", name)
+                })
+                return
+            }
+            if (op.at("clicked")) {
+                // The details pane on the clicked stash, its band up.
+                if (!Awaited.all("stash_reread_band", {
+                        "band": acts.page.selectedStashRef !== "",
+                        "chosen": acts.page.selectedOid === acts.stashesModel.oidOfName(op.witnessed("name")),
+                        "page": PageSettled.settled(acts.page) }))
+                    return
+                if (op.form === "box") {
+                    op.input("boxed", () => acts.sidebar.beginRename("stash", acts.stashesModel.fullAt(1),
+                                                                      op.witnessed("name")))
+                    return
+                }
+                const row = list.itemAtIndex(1)
+                if (!Awaited.all("stash_reread_row", { "row": row !== null }))
+                    return
+                op.input("pointed", () => {
+                    op.witness("key", row.rowKey)
+                    acts.sidebar.hand.stir(acts.middleOf(row))
+                })
+                return
+            }
+            if (op.at("pointed")) {
+                if (!Awaited.all("stash_reread_open", { "open": acts.sidebar.openKey === op.witnessed("key"),
+                                                        "lines": op.rowWith("factsOpen") !== "" }))
+                    return
+                op.input("raised", () => acts.navProbe.afterOpen("rightclick-name", "stash", 1))
+                return
+            }
+            if (op.at("boxed") || op.at("raised")) {
+                if (!Awaited.all("stash_reread_up", {
+                        "box": op.form !== "box" || op.rowWith("editing") !== "",
+                        "menu": op.form === "box" || acts.refMenu.opened,
+                        "held": op.form === "box" || acts.sidebar.rowGestures.menuOnOpenRow }))
+                    return
+                op.input("pushed", () => op.pushElsewhere())
+                return
+            }
+            if (op.at("pushed")) {
+                // Asked again each beat until the push is read: the window hears it only by reading the list again.
+                op.input("polled", () => {
+                    acts.repoTab.pollNow()
+                    return acts.stashesModel.total === 4
+                })
+                return
+            }
+            // What the rows say stands across a polish pass: the box follows the rows a turn after they change
+            // (`SidebarRowGestures.rowsRebuiltLater`), and the menu stands again a turn after the read
+            // (`MenuLines.followDue`).
+            if (!Awaited.all("stash_reread_laid", { "laid": op.still("stash_reread_line", op.line()) }))
+                return
+            op.complete({
+                "name": "stash_reread_read",
+                "when": () => ({ "read": acts.stashesModel.total === 4,
+                                 "rows": op.list !== null && op.list.count === 4,
+                                 "menu": op.form === "box"
+                                         || (acts.refMenu.opened && !acts.refRowMenu.lines.followDue),
+                                 "weighed": !acts.sidebar.rowKeep.busy,
+                                 "page": PageSettled.settled(acts.page) }),
+                "report": () => op.line() })
         }
     }
 

@@ -834,8 +834,8 @@ pub(super) const TABLE: &[Verb] = &[
             // says the section's list opens its rows (`NavSections`'
             // `offersFacts`, which `tst_navfacts` sets on its row by hand
             // and so never reaches), on the message the row draws, not on
-            // the selector git knows it by (`stash@{0}`). Nothing else is
-            // folded, so no line answers.
+            // the commit the row is known by. Nothing else is folded, so no
+            // line answers.
             (
                 Arg::Is("stash:0"),
                 "says=On main: third, with a sketch local= track=0/0 held= up= gone=false branch= state=",

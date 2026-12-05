@@ -13,7 +13,8 @@ Item {
     StashActionsBand {
         id: band
         width: root.width
-        stashRef: "stash@{0}"
+        // The entry, by its commit.
+        stashRef: "3f2a1b0c"
     }
     SignalSpy {
         id: pops

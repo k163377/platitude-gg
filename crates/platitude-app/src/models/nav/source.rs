@@ -295,20 +295,15 @@ impl Source {
     }
 
     /// Whether the entry at `at` is one of `names`, read as the stand-in
-    /// names it (`ops::stand_in::Rows`): a stash entry by its commit, which
-    /// stays its own as a drop ahead renumbers the selectors; else
-    /// `Entry::full` where there is one, the name otherwise. How a row shows
-    /// as gone while its delete is out (`NavSectionModel::set_hidden`).
+    /// names it (`ops::stand_in::Rows`): `Entry::full` where there is one —
+    /// a stash entry's commit —, the name otherwise. How a row shows as gone
+    /// while its delete is out (`NavSectionModel::set_hidden`).
     pub(super) fn is_named(&self, at: usize, names: &[String]) -> bool {
         self.entry(at).is_some_and(|of| {
-            let commit;
-            let key = match of {
-                Entry::Stash(stash) => {
-                    commit = stash.oid.to_hex();
-                    commit.as_str()
-                }
-                _ if !of.full().is_empty() => of.full(),
-                _ => of.name(),
+            let full = of.full();
+            let key = match full.as_str() {
+                "" => of.name(),
+                full => full,
             };
             names.iter().any(|named| named == key)
         })
@@ -490,22 +485,25 @@ impl<'a> Entry<'a> {
         match self {
             Self::Local(branch) | Self::Remote(branch) => &branch.short,
             Self::Tag(tag) => &tag.short,
-            // A stash shows its message; the selector that names it to
-            // git rides in `full`.
+            // A stash shows its message; its commit rides in `full`.
             Self::Stash(stash) => &stash.message,
             Self::Worktree { entry, .. } => leaf_of(&entry.path),
             Self::File { item, .. } => item.path(),
         }
     }
 
-    /// What git knows the row by, where that is not what it shows. A ref
-    /// has none until the tree writes one (`field`).
-    pub(super) fn full(self) -> &'a str {
+    /// What the row is known by, where that is not what it shows: a
+    /// worktree's path, a file's, and a stash's commit — not the place git
+    /// lists it at (`stash@{1}`), which every entry put on or taken off above
+    /// it moves, so a row, a click, a box or a menu door keyed by it would
+    /// stand on another entry after a read. A ref has none until the tree
+    /// writes one (`field`).
+    pub(super) fn full(self) -> Value<'a> {
         match self {
-            Self::Local(_) | Self::Remote(_) | Self::Tag(_) => "",
-            Self::Stash(stash) => &stash.name,
-            Self::Worktree { entry, .. } => &entry.path,
-            Self::File { item, .. } => item.path(),
+            Self::Local(_) | Self::Remote(_) | Self::Tag(_) => Value::Said(""),
+            Self::Stash(stash) => Value::Spelled(stash.oid.to_hex()),
+            Self::Worktree { entry, .. } => Value::Said(&entry.path),
+            Self::File { item, .. } => Value::Said(item.path()),
         }
     }
 }

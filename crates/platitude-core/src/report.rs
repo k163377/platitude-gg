@@ -786,10 +786,10 @@ mod tests {
             "error: could not delete reference refs/tags/v1: cannot lock references",
             "error: stash@{1}: Could not drop stash entry",
         ] {
-            let err = half_renamed("stash@{0}", failed(said));
+            let err = half_renamed("On main: chosen", failed(said));
             let report = err.report().expect("a report");
             assert_eq!(report.kind, ReportKind::HalfRenamed, "{said}");
-            assert_eq!(report.name, "stash@{0}");
+            assert_eq!(report.name, "On main: chosen");
             assert!(report.fact.is_empty(), "{said}");
             assert!(
                 err.to_string().contains("Could not drop stash entry")
@@ -798,7 +798,7 @@ mod tests {
             );
         }
         let cancelled = half_renamed(
-            "stash@{0}",
+            "On main: chosen",
             crate::error::GitError::Cancelled {
                 command: "git stash drop".to_string(),
             },

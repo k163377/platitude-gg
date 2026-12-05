@@ -153,7 +153,7 @@ Item {
     signal editAccepted(string text)
     signal editCancelled()
     /// Right-click on a ref row; the page owns the menu because delegates are recycled out from under an open popup.
-    /// `name` is what the row shows, `full` what git knows it by (a stash shows a message and answers to a selector).
+    /// `name` is what the row shows, `full` what it is known by (a stash shows a message and is known by its commit).
     /// `aim` is a remote the press named on its own — a TAGS row's carrier line (`NavRowFacts.lineMenu`) — else empty.
     signal refMenuRequested(string name, string full, string oidHex, string aim)
     /// Right-click on a remote's own row, the only folder row with anything behind it (デザイン規約 §左メニューの所作).
@@ -427,20 +427,19 @@ Item {
         navRow.rowClicked()
         navRow.ordinaryClick(modifiers)
     }
-    /// What the box a second click opens is named after: the row's kind, what git knows it by, the commit it is on,
-    /// and the name it shows (a stash is typed by its message, not by its selector). A worktree row renames the branch
-    /// it has out, else its folder (known to git by its path) — or opens no box and says why (`withheld`): what the
-    /// rename changes is decided by what the row holds (user decision — ask before changing). The gesture is a
-    /// worktree's only way to its rename: no menu row (§左メニューの所作「右クリックは所作で届かないものだけ」).
+    /// What the box a second click opens is named after: the row's kind, what it is known by, and the name it shows (a
+    /// stash is typed by its message, not by its commit). A worktree row renames the branch it has out, else its
+    /// folder (known to git by its path) — or opens no box and says why (`withheld`): what the rename changes is
+    /// decided by what the row holds (user decision — ask before changing). The gesture is a worktree's only way to its
+    /// rename: no menu row (§左メニューの所作「右クリックは所作で届かないものだけ」).
     function renameNames() {
         if (navRow.kindHint === "worktree" && navRow.bucket !== "")
-            return { "kind": "branch", "id": navRow.bucket, "oid": navRow.oid_hex, "name": navRow.bucket }
+            return { "kind": "branch", "id": navRow.bucket, "name": navRow.bucket }
         if (navRow.kindHint === "worktree" && navRow.worktreeRename !== "box")
             return { "withheld": Words.worktreeRenameWithheld(navRow.worktreeRename, navRow.name), "mark": navRow.name }
         return {
             "kind": navRow.kindHint === "worktree" ? "worktreeFolder" : navRow.kindHint,
             "id": navRow.full !== "" ? navRow.full : navRow.name,
-            "oid": navRow.oid_hex,
             "name": navRow.name
         }
     }

@@ -32,7 +32,7 @@ ColumnLayout {
     readonly property real listRoom: Math.max(0, detailsPane.height - 2 * Theme.headerHeight)
     /// Read off the model: the file list below answers to it, and the two must turn over together.
     readonly property bool choosing: detailsPane.details.selectionCount > 1
-    // Reflog selector when the selected row is a stash ("" otherwise).
+    // The selected row's stash, by its commit ("" where it is no stash).
     property string stashRef: ""
     /// Whether the commit on show is a stash entry (`CommitAuthorRow.stashed`). Taken as a commit's details land, not
     /// read off `stashRef`: the selection moves at the click and the details a beat later, and between the two the

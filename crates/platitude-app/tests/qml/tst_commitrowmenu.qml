@@ -584,10 +584,10 @@ Item {
         }
 
         /// A stash's row has what brings the stash back — `apply` keeps the entry, `pop` drops it once its changes are
-        /// in — and its drop, as its row on the left, each greyed on core's word; a press hands up the selector the
-        /// row answers to.
+        /// in — and its drop, as its row on the left, each greyed on core's word; a press hands up the commit the row
+        /// stands on.
         function test_a_stash_row_brings_it_back_or_drops_it() {
-            menu.stashRef = "stash@{1}"
+            menu.stashRef = "abc123"
             menu.standFresh("stash")
             root.lines.answer = root.menuOf({ "apply-stash": "", "pop-stash": "", "drop-stash": "" })
             menu.offerStash()

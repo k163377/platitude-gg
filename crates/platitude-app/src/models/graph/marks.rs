@@ -393,7 +393,7 @@ mod tests {
         model.push_mark(commit(oid(1), &[]));
         model.rows = vec![
             GraphRowItem {
-                stash_ref: "stash@{0}".into(),
+                stash_ref: oid(5).to_hex(),
                 ..GraphRowItem::default()
             },
             GraphRowItem::default(),

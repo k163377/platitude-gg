@@ -21,22 +21,21 @@ use crate::oid::Oid;
 /// `oid` is the entry the screen chose: a push or drop made elsewhere
 /// since moves every number, so the entry is read and dropped by its commit,
 /// wherever it stands. One that has left the list is turned down before
-/// anything is written. `selector` is where it stood on the screen, the
-/// name a report gives it.
+/// anything is written.
 ///
 /// Every refusal is a report, as a branch's and a tag's are: git turning
 /// the new entry down — another git holding the stash's lock, mostly —
 /// before it went in ([`crate::report::stash_not_renamed`]), and the old
-/// one staying beside it after ([`crate::report::half_renamed`]).
+/// one staying beside it after ([`crate::report::half_renamed`]), named by
+/// the label it had, as the screen names an entry.
 pub async fn rename(
     executor: &GitExecutor,
     workdir: &Path,
-    selector: &str,
     oid: Oid,
     message: &str,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
-    super::place(executor, workdir, oid, cancel).await?;
+    let was = super::place(executor, workdir, oid, cancel).await?.message;
     let entry = read_entry(executor, workdir, oid, cancel)
         .await
         .map_err(crate::report::stash_not_renamed)?;
@@ -79,7 +78,7 @@ pub async fn rename(
     };
     super::drop(executor, workdir, &old, cancel)
         .await
-        .map_err(|failed| crate::report::half_renamed(selector, failed))
+        .map_err(|failed| crate::report::half_renamed(&was, failed))
 }
 
 struct StashCommit {

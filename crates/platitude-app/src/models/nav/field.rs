@@ -45,11 +45,10 @@ impl NavSectionModel {
         };
         match role {
             Role::Name => Value::Said(Self::shown_name(of, from)),
-            Role::Full => Value::Said(if self.tree_named && of.full().is_empty() {
-                of.name()
-            } else {
-                of.full()
-            }),
+            Role::Full => match of.full() {
+                full if self.tree_named && full.as_str().is_empty() => Value::Said(of.name()),
+                full => full,
+            },
             Role::Depth => Value::Number(depth),
             Role::Folder => Value::Flag(false),
             Role::OidHex => match of {

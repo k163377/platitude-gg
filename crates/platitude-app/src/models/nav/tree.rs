@@ -15,7 +15,7 @@ impl NavSectionModel {
             let Some(of) = self.all.entry(at) else {
                 continue;
             };
-            root.insert(of.full(), |from| (at as u32, from as u32));
+            root.insert(of.full().as_str(), |from| (at as u32, from as u32));
         }
         fn emit(
             node: &DirNode<(u32, u32)>,

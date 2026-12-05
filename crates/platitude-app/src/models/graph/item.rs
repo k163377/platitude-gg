@@ -38,7 +38,10 @@ pub struct GraphRowItem {
     pub(super) geometry: Lanes,
     /// The chips the row carries, in the order the front card reads them.
     pub(super) labels: Chips,
-    /// `stash@{n}` when the row is a stash; empty otherwise.
+    /// The stash the row is, by its commit; empty on any other row. Not the
+    /// place git lists it at (`stash@{n}`), which every entry put on or
+    /// taken off above it moves: the details pane's band and a menu stand
+    /// on the entry, not on the place (`GraphModel.stashRefOf`).
     pub(super) stash_ref: String,
     /// The find bar's line is in this row; false everywhere with no query.
     /// Dimming keys off `searching`, so all-false with no query dims
@@ -103,8 +106,14 @@ pub(super) fn to_row_item(
     let Some(commit) = row.commit() else {
         return placed;
     };
+    let oid_hex = commit.oid.to_hex();
     GraphRowItem {
-        oid_hex: commit.oid.to_hex(),
+        stash_ref: if commit.stash_ref.is_empty() {
+            String::new()
+        } else {
+            oid_hex.clone()
+        },
+        oid_hex,
         author: commit.author.clone(),
         author_email: commit.author_email.clone(),
         author_time: commit.time,
@@ -114,7 +123,6 @@ pub(super) fn to_row_item(
         co_authors: crate::encode::mates_of(&commit.co_authors),
         body: commit.body.clone(),
         labels: crate::encode::chips_of(&commit.labels, pr),
-        stash_ref: commit.stash_ref.clone(),
         ..placed
     }
 }
@@ -408,9 +416,9 @@ mod tests {
         }
     }
 
-    fn stash(oid_hex: &str, stash_ref: &str) -> GraphRowItem {
+    fn stash(oid_hex: &str) -> GraphRowItem {
         GraphRowItem {
-            stash_ref: stash_ref.into(),
+            stash_ref: oid_hex.into(),
             ..commit(oid_hex)
         }
     }
@@ -427,20 +435,53 @@ mod tests {
 
     #[test]
     fn newest_commit_row_walks_past_the_worktree_and_the_stashes() {
-        let rows = [
-            wip(),
-            stash("c3", "stash@{0}"),
-            stash("d4", "stash@{1}"),
-            commit("a1"),
-        ];
+        let rows = [wip(), stash("c3"), stash("d4"), commit("a1")];
         assert_eq!(newest_commit_row(&rows), Some(3));
     }
 
     #[test]
     fn newest_commit_row_is_none_where_the_window_holds_no_commit() {
-        let rows = [wip(), stash("c3", "stash@{0}")];
+        let rows = [wip(), stash("c3")];
         assert_eq!(newest_commit_row(&rows), None);
         assert_eq!(newest_commit_row(&[]), None);
+    }
+
+    /// A stash's row carries the stash by its commit, not by the place git
+    /// lists it at, which a push over it moves: the details pane's band and
+    /// the row's menu stand on the entry (`GraphModel.stashRefOf`).
+    #[test]
+    fn a_stash_row_carries_its_commit_not_its_place() {
+        use platitude_core::session::{CommitNode, LogRow, RowNode};
+        let oid = platitude_core::Oid::from_hex_str(&"c3".repeat(20)).expect("an oid");
+        let row = |stash_ref: &str| LogRow {
+            row: 0,
+            node_lane: 0,
+            node_color: 0,
+            width: 1,
+            segments: Vec::new(),
+            node: RowNode::Commit(CommitNode {
+                oid,
+                short_sha: String::new(),
+                author: String::new(),
+                author_email: String::new(),
+                co_authors: Vec::new(),
+                time: 0,
+                subject: String::new(),
+                body: String::new(),
+                labels: Vec::new(),
+                stash_ref: stash_ref.into(),
+                published: false,
+                parents: Box::default(),
+                provisional: false,
+            }),
+        };
+        let avatars = crate::hub::AvatarUrls::default();
+        let pr = std::collections::HashSet::new();
+        assert_eq!(
+            to_row_item(&row("stash@{1}"), &avatars, &pr).stash_ref,
+            oid.to_hex()
+        );
+        assert_eq!(to_row_item(&row(""), &avatars, &pr).stash_ref, "");
     }
 
     /// A chosen row carries the credits as the same list the graph row

@@ -211,7 +211,7 @@ Item {
                 verify(!row.offered, "nothing a name answers for")
             }
             const stash = root.linesOf([])
-            card.standOn("stash", "stash@{0}", "abc123", { "card": undefined, "menu": stash, "tagAt": "" })
+            card.standOn("stash", "abc123", "abc123", { "card": undefined, "menu": stash, "tagAt": "" })
             root.lines.answer = stash
             verify(!card.applies, "and a stash has no card at all")
         }

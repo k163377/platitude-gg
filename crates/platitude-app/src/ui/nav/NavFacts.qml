@@ -75,8 +75,8 @@ QtObject {
         const named = local !== "" ? local : branch
         const tip = named === "" || row.branchesModel === null ? "" : row.branchesModel.oidOfName(named)
         return {
-            // A worktree is named by its folder and lives at a path, a stash by its message (git knows it by its
-            // selector, `stash@{0}`); every other row is named by its full name.
+            // A worktree is named by its folder and lives at a path, a stash by its message (the row is known by its
+            // commit); every other row is named by its full name.
             "name": (kind === "worktree" || kind === "stash") && leaf ? row.name : row.fullName,
             "path": kind === "worktree" && leaf ? row.fullName : "",
             "remotes": remotes,

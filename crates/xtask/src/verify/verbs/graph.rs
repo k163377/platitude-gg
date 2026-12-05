@@ -158,8 +158,8 @@ pub(super) const TABLE: &[Verb] = &[
     // gave with nothing running; `held=` is how many of them grey — every
     // one while the commit runs, none once it has landed, the menu still up.
     // Raised on the second stash as the first is popped — its graph row or
-    // its left menu row — the menu stands again on the selector that entry
-    // answers to once the pop is read. Raised mid-rebase (`replay`), it
+    // its left menu row — the menu stands again on that entry, by its
+    // commit, one place up once the pop is read. Raised mid-rebase (`replay`), it
     // answers the commit's line: the rows stand on the tree as it was
     // asked, not on the rewrite's detached HEAD — and the branch they name
     // is the one the rebase holds while HEAD is on none, `named=main`.
@@ -222,7 +222,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::OneOf(&["stash", "stash-ref"]),
-                "menu_wait stage=after same=true held=none open=true was=stash@{1} selector=stash@{0}",
+                "menu_wait stage=after same=true held=none open=true was=1 at=0",
             ),
             (
                 Arg::Is("replay"),
@@ -1016,6 +1016,23 @@ pub(super) const TABLE: &[Verb] = &[
             (Arg::Is("gone"), "nav_reread how=gone open=false"),
         ],
         plain: "nav_reread how=above open=true kept=true still=false",
+    },
+    // A stash pushed from outside moves every entry a place down: the
+    // click's mark, the details pane's band, the open row, the menu's door
+    // and what the menu acts on (`menu`), and the name box (`box`) stay on
+    // the entry clicked — each said as the message of the entry it names.
+    Verb {
+        name: "stash-reread",
+        when: &[(
+            Arg::Is("box"),
+            "stash_reread form=box listed=4 name=On main: second angle \
+             active=On main: second angle band=On main: second angle \
+             box=On main: second angle boxed=On main: second angle",
+        )],
+        plain: "stash_reread form=menu listed=4 name=On main: second angle \
+                active=On main: second angle band=On main: second angle \
+                open=On main: second angle door=On main: second angle \
+                menu=On main: second angle",
     },
     // A discard the log reads in at its top under the card of an entry: the
     // card the hand is inside stays where it opened, the hand held; the

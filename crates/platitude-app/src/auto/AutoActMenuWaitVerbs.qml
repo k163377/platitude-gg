@@ -57,10 +57,10 @@ Item {
     // before the commit; `held=` is how many of them grey, which a picture of grey rows next to a picture of missing
     // ones cannot say — `nothing` where no row is left to count, so `all` never stands for none.
     // `menu-wait stash`, over `--preset stashes`: the second entry's graph row menu, raised in the turn the first is
-    // popped — the pop asked for and not started — waits for it all the same, and stands again on the selector the
-    // entry answers to once the pop is read (`CommitMenuState.standAgain`): `was=` is the one it went up on,
-    // `selector=` the one a press now acts on. `menu-wait stash-ref` is the same over the left menu's STASHES row
-    // (`RefRowMenu.standAgain`).
+    // popped — the pop asked for and not started — waits for it all the same, and stands again on that entry, by its
+    // commit, once the pop is read (`CommitMenuState.standAgain`): `was=` is where it stood in the list as the menu
+    // went up, `at=` where the entry a press now acts on stands — one place up. `menu-wait stash-ref` is the same over
+    // the left menu's STASHES row (`RefRowMenu.standAgain`).
     // `menu-wait replay`, over `--preset replay`: the plain form's line with a rebase out instead of the commit, the
     // menu raised once the rewrite shows mid-way, and photographed once its worktree row stands too (`replayRow`).
     // `named=` is the branch the `reset` card's title names — the one the rebase holds while HEAD is on none, read off
@@ -140,8 +140,8 @@ Item {
         /// The worktree row the conflict form raises its menu on, and hands to the merge editor.
         readonly property string conflicted: "both.txt"
         // Witnessed by the press that puts the write in: `row`, the row the menu is raised on — a commit's oid, or the
-        // conflict form's path; `idleRows`, the rows it offered with nothing running; for the stash forms `raisedOn`,
-        // the selector it went up on again.
+        // conflict form's path; `idleRows`, the rows it offered with nothing running; for the stash forms `raisedAt`,
+        // where the stash it went up on again stood in the list then.
         /// The level the menu opens as: a stash's graph row has its own, the left menu is another, and a worktree
         /// file's row another.
         readonly property var level: menuWaitTimer.mode === "stash" ? acts.stashMenu
@@ -155,9 +155,17 @@ Item {
                          : menuWaitTimer.level === fileMenu ? fileRowMenu : commitMenuState
             return opener ? opener.lines : null
         }
-        /// The selector the stash's menu acts on.
-        readonly property string selector: menuWaitTimer.mode === "stash-ref" ? refRowMenu.refId
-                                                                              : commitMenuState.menuStashRef
+        /// The stash the menu acts on, by its commit.
+        readonly property string entry: menuWaitTimer.mode === "stash-ref" ? refRowMenu.refId
+                                                                           : commitMenuState.menuStashRef
+        /// Where the stash `oid` stands in the list on show now, -1 where it is gone.
+        function placeOf(oid) {
+            for (let at = 0; at < stashesModel.shown(); at++) {
+                if (stashesModel.fullAt(at) === oid)
+                    return at
+            }
+            return -1
+        }
         /// The branch the menu's rows name: the `reset` card's title, or on the left menu the `rebase` row's.
         function named() {
             return menuWaitTimer.mode === "replay-stop-ref" ? refRebaseItem.refName : resetMenu.titleRef
@@ -257,12 +265,14 @@ Item {
         function line(stage) {
             const level = menuWaitTimer.level
             const stash = menuWaitTimer.mode === "stash" || menuWaitTimer.mode === "stash-ref"
-            const was = stash ? menuWaitTimer.witnessed("raisedOn") : ""
+            // Where the stash stood as the menu went up again, and where the stash it stands on stands now.
             return "menu_wait stage=" + stage
                    + " same=" + (level.offeredRows === menuWaitTimer.witnessed("idleRows"))
                    + " held=" + menuWaitTimer.held()
                    + " open=" + level.visible
-                   + (was !== "" ? " was=" + was + " selector=" + menuWaitTimer.selector : "")
+                   + (stash ? " was=" + menuWaitTimer.witnessed("raisedAt")
+                              + " at=" + menuWaitTimer.placeOf(menuWaitTimer.entry)
+                            : "")
                    + (menuWaitTimer.replays ? " named=" + menuWaitTimer.named() + " stopped=" + menuWaitTimer.stopped()
                                             : "")
                    + (menuWaitTimer.mode === "conflict" ? menuWaitTimer.sides() : "")
@@ -290,13 +300,13 @@ Item {
             menuWaitTimer.witness("row", oid)
             menuWaitTimer.witness("idleRows", menuWaitTimer.level.offeredRows)
             menuWaitTimer.level.dismiss()
-            const popped = stashesModel.oidOfFull(stashesModel.fullAt(0))
+            const popped = stashesModel.fullAt(0)
             driver.pressWrite("stash-pop", () => {
                 page.popStash(popped)
                 return true
             })
             menuWaitTimer.raise(oid)
-            menuWaitTimer.witness("raisedOn", menuWaitTimer.selector)
+            menuWaitTimer.witness("raisedAt", menuWaitTimer.placeOf(menuWaitTimer.entry))
             return true
         }
         /// `origin/main` put back where `main` stands, as a terminal would (`git update-ref`): the far side is ahead of

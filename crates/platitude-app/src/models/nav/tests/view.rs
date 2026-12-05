@@ -520,6 +520,52 @@ fn a_stash_pushed_over_the_others_leaves_them_standing() {
     assert_eq!(edit.kept, vec![(0, 1), (1, 2)]);
 }
 
+/// What a row is known by is what the panel keys the click, the open row,
+/// the name box and the menu's door on (`NavList.keyOf`): for a stash its
+/// commit, which still finds the same entry — its row, its message — once a
+/// stash pushed over it has moved every place in the list, and finds
+/// nothing once it has left the list.
+#[test]
+fn a_stash_is_known_by_its_commit_through_a_push_over_it() {
+    let entry = |name: &str, digit: &str| platitude_core::stash::StashEntry {
+        name: name.to_string(),
+        oid: oid(digit),
+        time: 0,
+        message: format!("WIP {digit}"),
+        stands: None,
+    };
+    let mut model = section(
+        "stashes",
+        Source::Stashes(vec![entry("stash@{0}", "a"), entry("stash@{1}", "b")]),
+    );
+    model.arrange();
+    let key = says(&model, 1, Role::Full);
+    assert_eq!(key, oid("b").to_hex());
+
+    model.take(Source::Stashes(vec![
+        entry("stash@{0}", "c"),
+        entry("stash@{1}", "a"),
+        entry("stash@{2}", "b"),
+    ]));
+    model.arrange();
+    assert_eq!(model.row_of(&key), 2, "the row moved down with its entry");
+    assert_eq!(says(&model, 2, Role::Name), "WIP b");
+    assert_eq!(model.told(Role::Full, &key, Role::Name), "WIP b");
+    assert_eq!(model.told(Role::Full, &key, Role::OidHex), key);
+
+    model.take(Source::Stashes(vec![
+        entry("stash@{0}", "c"),
+        entry("stash@{1}", "a"),
+    ]));
+    model.arrange();
+    assert_eq!(model.row_of(&key), -1);
+    assert_eq!(
+        model.told(Role::Full, &key, Role::OidHex),
+        "",
+        "an entry gone from the list is no row to stand on"
+    );
+}
+
 /// A tag deleted from outside goes alone; the tags either side stay.
 #[test]
 fn a_tag_taken_away_goes_alone() {

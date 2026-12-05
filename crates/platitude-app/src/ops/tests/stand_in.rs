@@ -214,7 +214,7 @@ fn a_listing_already_in_hand_settles_the_answer_that_follows_it() {
 #[test]
 fn a_stash_listing_in_hand_settles_the_answer_that_follows_it() {
     let mut gone = StandIn::default();
-    gone.asked(&[(Row::Stash, "stash@{0}")], Some(OURS));
+    gone.asked(&[(Row::Stash, "9f4a21c0")], Some(OURS));
     gone.listing_applied(Row::Stash, AFTERWARDS);
     gone.answered(OURS, false, FENCE);
     assert_eq!(gone.rows(), &Rows::default());
@@ -223,13 +223,13 @@ fn a_stash_listing_in_hand_settles_the_answer_that_follows_it() {
 #[test]
 fn the_stash_waits_for_its_own_listing() {
     let mut gone = StandIn::default();
-    gone.asked(&[(Row::Stash, "stash@{0}")], Some(OURS));
+    gone.asked(&[(Row::Stash, "9f4a21c0")], Some(OURS));
     gone.answered(OURS, false, FENCE);
     gone.listing_applied(Row::Branch, AFTERWARDS);
     gone.listing_applied(Row::Remote, AFTERWARDS);
     gone.listing_applied(Row::Tag, AFTERWARDS);
     gone.look_again();
-    assert_eq!(gone.rows().stash, ["stash@{0}"]);
+    assert_eq!(gone.rows().stash, ["9f4a21c0"]);
     gone.listing_applied(Row::Stash, AFTERWARDS);
     gone.look_again();
     assert_eq!(gone.rows(), &Rows::default());
@@ -238,11 +238,11 @@ fn the_stash_waits_for_its_own_listing() {
 #[test]
 fn a_stash_listing_from_before_the_write_answers_for_nothing() {
     let mut gone = StandIn::default();
-    gone.asked(&[(Row::Stash, "stash@{0}")], Some(OURS));
+    gone.asked(&[(Row::Stash, "9f4a21c0")], Some(OURS));
     gone.answered(OURS, false, FENCE);
     gone.listing_applied(Row::Stash, IN_FLIGHT);
     gone.look_again();
-    assert_eq!(gone.rows().stash, ["stash@{0}"]);
+    assert_eq!(gone.rows().stash, ["9f4a21c0"]);
 }
 
 #[test]

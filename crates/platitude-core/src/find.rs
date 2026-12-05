@@ -302,8 +302,8 @@ mod tests {
 
     #[test]
     fn a_stash_is_found_by_the_message_the_row_shows() {
-        // Keeping the selector out is the caller's (`GraphModel::hits`)
-        // and tested there.
+        // The selector never reaches the app's row, which carries the
+        // stash by its commit (`GraphRowItem::stash_ref`, tested there).
         let r = row("On main: the login refactor", &[], &[], &[]);
         assert!(hits("login refactor", &r));
     }

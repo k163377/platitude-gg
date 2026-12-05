@@ -25,7 +25,7 @@ QtObject {
 
     /// The box: whether one is open, what it makes — `rename`, or a new `branch` / `tag` / `worktree` — the kind of
     /// the row it stands on (`branch` / `remote` / `tag` / `stash` / `worktreeFolder` …), that row's id (a ref's full
-    /// name, a worktree's path, a stash's selector) and what is typed.
+    /// name, a worktree's path, a stash's commit) and what is typed.
     property bool open: false
     /// The box's own write is out and git has not answered it (`SidebarRowGestures.editWaiting`,
     /// `GraphPane.namingWaiting`): what that write holds is no reason to turn its name down (`worktreeHeld`).
