@@ -117,7 +117,8 @@ Item {
     function keyOf(name) {
         const keys = { "esc": Qt.Key_Escape, "menu": Qt.Key_Menu, "enter": Qt.Key_Return, "up": Qt.Key_Up,
                        "down": Qt.Key_Down, "left": Qt.Key_Left, "right": Qt.Key_Right, "tab": Qt.Key_Tab,
-                       "f": Qt.Key_F, "f2": Qt.Key_F2, "f10": Qt.Key_F10, "space": Qt.Key_Space,
+                       "c": Qt.Key_C, "v": Qt.Key_V, "f": Qt.Key_F, "f2": Qt.Key_F2, "f10": Qt.Key_F10,
+                       "space": Qt.Key_Space,
                        "delete": Qt.Key_Delete, "backspace": Qt.Key_Backspace, "home": Qt.Key_Home,
                        "end": Qt.Key_End, "pageup": Qt.Key_PageUp, "pagedown": Qt.Key_PageDown }
         return keys[name]

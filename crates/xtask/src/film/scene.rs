@@ -73,6 +73,8 @@ const KEYS: &[&str] = &[
     "left",
     "right",
     "tab",
+    "c",
+    "v",
     "f",
     "f2",
     "f10",
