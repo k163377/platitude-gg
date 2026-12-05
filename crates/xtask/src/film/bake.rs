@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use super::changes::{changed, same_size};
 use super::cut::Clock;
 use super::shoot::{CAPTIONS, SCENE_COPY};
-use super::{SIDES, Side, scene};
+use super::{SIDES, scene};
 use crate::png::Image;
 
 /// The coarsest clock the sides are put on, in milliseconds. A scene that
@@ -28,7 +28,7 @@ pub(super) struct Row {
 
 pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     let mut scene_file = None;
-    let mut named: Vec<&'static Side> = Vec::new();
+    let mut named: Vec<&'static str> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -45,10 +45,11 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     let scene_file = scene_file.ok_or("film bake needs the scene file")?;
     let dir = super::scene_dir(tree, &scene_file)?;
     let captions = captions(&dir)?;
-    let sides: Vec<&Side> = if named.is_empty() {
+    let sides: Vec<&str> = if named.is_empty() {
         SIDES
             .iter()
-            .filter(|side| dir.join(side.name).join("frames.tsv").is_file())
+            .copied()
+            .filter(|side| dir.join(side).join("frames.tsv").is_file())
             .collect()
     } else {
         named
@@ -61,19 +62,19 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     let shot_from = scene::parse(&same_scene(&dir, &sides)?)?;
     let mut all: Vec<Vec<Row>> = sides
         .iter()
-        .map(|side| rows(&dir.join(side.name), &captions))
+        .map(|side| rows(&dir.join(side), &captions))
         .collect::<Result<_, String>>()?;
     for &caption in &shot_from.syncs {
         let moments = sides
             .iter()
             .zip(&all)
             .map(|(side, rows)| {
-                let picture_height = picture_height(&dir.join(side.name))?;
+                let picture_height = picture_height(&dir.join(side))?;
                 first_change(rows, caption, picture_height, image)?.ok_or_else(|| {
                     format!(
                         "side {}: nothing on screen changed under `{}`, the caption its `sync` lays \
                          the sides on",
-                        side.name, captions[caption]
+                        side, captions[caption]
                     )
                 })
             })
@@ -82,7 +83,7 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         let said: Vec<String> = sides
             .iter()
             .zip(delays)
-            .map(|(side, by)| format!("{} {by} ms later", side.name))
+            .map(|(side, by)| format!("{} {by} ms later", side))
             .collect();
         println!(
             "film: `{}` laid on its first change — {}",
@@ -90,15 +91,15 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
             said.join(", ")
         );
     }
-    let runs: Vec<(&Side, Vec<Row>)> = sides.into_iter().zip(all).collect();
+    let runs: Vec<(&str, Vec<Row>)> = sides.into_iter().zip(all).collect();
     let steps = runs
         .iter()
-        .map(|(side, rows)| steps(rows, picture_height(&dir.join(side.name))?, image))
+        .map(|(side, rows)| steps(rows, picture_height(&dir.join(side))?, image))
         .collect::<Result<Vec<_>, String>>()?;
     let clock = clock(&runs, &steps, &captions, shot_from.realtime);
     let step = STEP_MS.min(u64::from(shot_from.tick));
     for ((side, rows), steps) in runs.iter().zip(&steps) {
-        let out = dir.join(format!("{}.png", side.name));
+        let out = dir.join(format!("{}.png", side));
         let times: Vec<u64> = rows.iter().map(|row| clock.at(row.ms)).collect();
         let (frames, ms) = bake(rows, &times, steps, &clock, step, &out)?;
         println!("film: {} — {frames} frames, {ms} ms", out.display());
@@ -111,7 +112,7 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         println!("  {caption}");
         for (side, rows) in &runs {
             if let Some(row) = rows.iter().rev().find(|row| row.caption == number) {
-                println!("    {}: {} ({} ms)", side.name, row.file.display(), row.ms);
+                println!("    {}: {} ({} ms)", side, row.file.display(), row.ms);
             }
         }
     }
@@ -120,7 +121,7 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
 
 /// The film's clock over the sides' rows; says what it cut.
 fn clock(
-    runs: &[(&Side, Vec<Row>)],
+    runs: &[(&str, Vec<Row>)],
     steps: &[Vec<bool>],
     captions: &[String],
     realtime: bool,
@@ -158,13 +159,14 @@ pub(super) fn captions(dir: &Path) -> Result<Vec<String>, String> {
 /// them shows that change as the difference.
 /// The scene every side was shot from — one text for all, or which side
 /// was shot from another.
-fn same_scene(dir: &Path, sides: &[&Side]) -> Result<String, String> {
+fn same_scene(dir: &Path, sides: &[&str]) -> Result<String, String> {
     let texts: Vec<(&str, String)> = sides
         .iter()
+        .copied()
         .map(|side| {
-            let path = dir.join(side.name).join(SCENE_COPY);
+            let path = dir.join(side).join(SCENE_COPY);
             std::fs::read_to_string(&path)
-                .map(|text| (side.name, text))
+                .map(|text| (side, text))
                 .map_err(|e| format!("reading {}: {e}", path.display()))
         })
         .collect::<Result<_, String>>()?;
@@ -304,8 +306,8 @@ fn line_up(sides: &mut [Vec<Row>], moments: &[usize]) -> Vec<u64> {
 }
 
 /// The height of the picture of the window atop a side's frames: the band
-/// under it is the component's own — the side's tag, the caption by its
-/// number in frames.tsv, and the frame's number, which every frame changes.
+/// under it is the component's own — the frame's number, which every frame
+/// changes, and the caption by its number in frames.tsv.
 /// The component's `lens` stands the tiles in one row, as tall as the
 /// tallest view, with the band right under it.
 pub(super) fn picture_height(side: &Path) -> Result<u32, String> {

@@ -290,10 +290,10 @@ fn positive(text: &str) -> Result<u32, String> {
     }
 }
 
-/// The arg the component plays: the views, the scale, the tick, the
-/// side's tag and colour, then the steps. Text a person wrote goes
-/// percent-encoded, so no separator inside it splits it.
-pub(super) fn arg(scene: &Scene, tag: &str, colour: &str) -> String {
+/// The arg the component plays: the views, the scale, the tick, then the
+/// steps. Text a person wrote goes percent-encoded, so no separator inside
+/// it splits it.
+pub(super) fn arg(scene: &Scene) -> String {
     let views: Vec<String> = scene
         .views
         .iter()
@@ -303,8 +303,6 @@ pub(super) fn arg(scene: &Scene, tag: &str, colour: &str) -> String {
         views.join("/"),
         scene.scale.to_string(),
         scene.tick.to_string(),
-        encoded(tag),
-        colour.to_string(),
     ];
     for step in &scene.steps {
         parts.push(match step {
@@ -395,16 +393,22 @@ git:commit --allow-empty -q -m more1
     #[test]
     fn the_arg_carries_the_header_and_encodes_what_a_person_wrote() {
         let scene = parse(SCENE).expect("parses");
-        let played = arg(&scene, "今", "success");
+        let played = arg(&scene);
         let parts: Vec<&str> = played.split(';').collect();
-        assert_eq!(
-            parts[..5],
-            ["260,88,760,340", "1", "40", "%E4%BB%8A", "success"]
-        );
-        assert_eq!(parts[5], "c:0|-");
-        assert!(parts[8].starts_with("c:1|%E5%85%88"));
-        assert_eq!(parts[11], "git:commit --allow-empty -q -m more1");
+        assert_eq!(parts[..3], ["260,88,760,340", "1", "40"]);
+        assert_eq!(parts[3], "c:0|-");
+        assert!(parts[6].starts_with("c:1|%E5%85%88"));
+        assert_eq!(parts[9], "git:commit --allow-empty -q -m more1");
         assert_eq!(encoded("a b;c|d"), "a%20b%3Bc%7Cd");
+        let header = parts
+            .iter()
+            .position(|part| part.starts_with("c:"))
+            .expect("the scene starts with a caption");
+        assert!(
+            super::super::inject::component()
+                .contains(&format!("acts.steps = parts.slice({header})")),
+            "the component reads the steps past the arg's header of {header}"
+        );
     }
 
     #[test]

@@ -73,77 +73,20 @@ pub(crate) static CHANGES: command::Command = command::Command {
 
 pub(crate) static COMMANDS: &[&command::Command] = &[&IN, &OUT, &SHOOT, &BAKE, &CHANGES];
 
-/// One side of a comparison: the tree it is shot from, and the tag its
-/// frames carry.
-struct Side {
-    name: &'static str,
-    /// The band's word for the side, in the board's language.
-    tag: &'static str,
-    /// The tag's colour, as the name of a Theme token.
-    colour: &'static str,
-}
-
-/// Every side, in the order `bake` puts them: what is compared against
-/// first.
-const SIDES: &[Side] = &[
-    Side {
-        name: "before",
-        tag: "直す前",
-        colour: "danger",
-    },
-    Side {
-        name: "main",
-        tag: "main",
-        colour: "danger",
-    },
-    Side {
-        name: "after",
-        tag: "直した後",
-        colour: "success",
-    },
-    Side {
-        name: "now",
-        tag: "今",
-        colour: "success",
-    },
-    // A proposal's candidates, named as the board names them (`.claude/rules/proposals.md`: A, B, …).
-    Side {
-        name: "a",
-        tag: "案 A",
-        colour: "textLink",
-    },
-    Side {
-        name: "b",
-        tag: "案 B",
-        colour: "textLink",
-    },
-    Side {
-        name: "c",
-        tag: "案 C",
-        colour: "textLink",
-    },
-    Side {
-        name: "d",
-        tag: "案 D",
-        colour: "textLink",
-    },
-    Side {
-        name: "e",
-        tag: "案 E",
-        colour: "textLink",
-    },
-    Side {
-        name: "f",
-        tag: "案 F",
-        colour: "textLink",
-    },
+/// Every side of a comparison — the tree it is shot from, named as its
+/// directory under the scene's — in the order `bake` puts them: what is
+/// compared against first. `a` to `f` are a proposal's candidates, the
+/// board's A to F (`.claude/rules/proposals.md`).
+const SIDES: &[&str] = &[
+    "before", "main", "after", "now", "a", "b", "c", "d", "e", "f",
 ];
 
-fn side(name: &str) -> Result<&'static Side, String> {
-    SIDES.iter().find(|side| side.name == name).ok_or_else(|| {
-        let names: Vec<&str> = SIDES.iter().map(|side| side.name).collect();
-        format!("`{name}` is no side ({})", names.join(" "))
-    })
+fn side(name: &str) -> Result<&'static str, String> {
+    SIDES
+        .iter()
+        .copied()
+        .find(|side| *side == name)
+        .ok_or_else(|| format!("`{name}` is no side ({})", SIDES.join(" ")))
 }
 
 /// Where a scene's repositories, settings and frames go: under this tree's

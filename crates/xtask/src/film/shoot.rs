@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::Side;
 use super::scene::{self, Repo, Scene};
 
 /// The scene's repository as built once: every side copies it. Named so no
@@ -24,7 +23,7 @@ pub(super) const CAPTIONS: &str = "captions.txt";
 
 pub(super) struct Options {
     pub(super) scenes: Vec<PathBuf>,
-    pub(super) side: &'static Side,
+    pub(super) side: &'static str,
     pub(super) build: bool,
     pub(super) fresh_base: bool,
 }
@@ -77,7 +76,7 @@ fn shoot(
     dir: &Path,
     scene: &Scene,
     text: &str,
-    side: &Side,
+    side: &str,
     build: bool,
     fresh_base: bool,
 ) -> Result<(), String> {
@@ -87,20 +86,17 @@ fn shoot(
         .ok_or("a copied repository stands in a root")?;
     prep(root, &work, &scene.prep)?;
 
-    let config = fresh(&dir.join(format!("cfg-{}", side.name)))?;
+    let config = fresh(&dir.join(format!("cfg-{}", side)))?;
     std::fs::write(config.join("state.toml"), state(scene))
         .map_err(|e| format!("writing the state: {e}"))?;
-    let shots = fresh(&dir.join(side.name))?;
+    let shots = fresh(&dir.join(side))?;
     std::fs::write(shots.join(SCENE_COPY), text).map_err(|e| e.to_string())?;
     std::fs::write(dir.join(CAPTIONS), scene.captions.join("\n") + "\n")
         .map_err(|e| e.to_string())?;
 
     let exe = std::env::current_exe().map_err(|e| format!("where this runner is: {e}"))?;
     let mut command = Command::new(exe);
-    command
-        .arg("verify-ui")
-        .arg("film")
-        .arg(scene::arg(scene, side.tag, side.colour));
+    command.arg("verify-ui").arg("film").arg(scene::arg(scene));
     // The tab opened last is the one in front: the scene's own.
     for tab in tab_repos(dir, side, scene.tabs)? {
         command.arg("--repo").arg(tab);
@@ -136,7 +132,7 @@ fn shoot(
             .lines()
             .filter(|line| !line.trim().is_empty())
             .count(),
-        side.name,
+        side,
         shots.display()
     );
     // The frames stay for `changes` to read; what the run judged is not
@@ -157,7 +153,7 @@ fn ceiling_ms(scene: &Scene) -> u64 {
 
 /// The side's own copy of the scene's base, built first if it is not
 /// standing (or another preset's, or `fresh` asks for it).
-fn repository(dir: &Path, scene: &Scene, side: &Side, fresh: bool) -> Result<PathBuf, String> {
+fn repository(dir: &Path, scene: &Scene, side: &str, fresh: bool) -> Result<PathBuf, String> {
     let base = dir.join(BASE);
     match &scene.repo {
         Repo::Preset(preset) => {
@@ -184,7 +180,7 @@ fn repository(dir: &Path, scene: &Scene, side: &Side, fresh: bool) -> Result<Pat
         }
         Repo::Made => {}
     }
-    let root = dir.join(format!("pgg-film-{}", side.name));
+    let root = dir.join(format!("pgg-film-{}", side));
     crate::demo::copy_root(&base, &root)?;
     let work = root.join("repo");
     own_repository(&work)?;
@@ -239,11 +235,11 @@ fn prep(root: &Path, work: &Path, prep: &[Vec<String>]) -> Result<(), String> {
 /// The tabs a scene opens before its own (`tabs <n>`): empty repositories,
 /// named apart so the strip reads them as tabs of their own, built again
 /// for each side.
-fn tab_repos(dir: &Path, side: &Side, tabs: u32) -> Result<Vec<PathBuf>, String> {
+fn tab_repos(dir: &Path, side: &str, tabs: u32) -> Result<Vec<PathBuf>, String> {
     if tabs <= 1 {
         return Ok(Vec::new());
     }
-    let root = fresh(&dir.join(format!("pgg-film-tabs-{}", side.name)))?;
+    let root = fresh(&dir.join(format!("pgg-film-tabs-{}", side)))?;
     (1..tabs)
         .map(|n| {
             let path = root.join(format!("tab-{n:02}"));

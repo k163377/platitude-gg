@@ -20,7 +20,7 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     let scene_file = scene_file.ok_or("film changes needs the scene file")?;
     let dir = super::scene_dir(tree, &scene_file)?;
     let captions = super::bake::captions(&dir)?;
-    let shots = dir.join(side.name);
+    let shots = dir.join(side);
     // The band's number changes every frame: only the picture above it is
     // compared, and a caption is told by its number.
     let picture_height = super::bake::picture_height(&shots)?;

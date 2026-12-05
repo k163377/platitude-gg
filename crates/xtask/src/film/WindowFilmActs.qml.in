@@ -12,9 +12,9 @@ import platitude.ui.input
 // input — QtTest's TestEvent, real mouse and key events through the window, so hover is Qt's own — and grabs the
 // scene's views of the window (the content with the overlay over it), the hand and the caption band under them, every
 // tick into Harness.shotDir as fNNNN.png (sNNNN.png under the setup, see `number`), with frames.tsv beside them.
-// The arg (film/scene.rs writes it): "<views>;<scale>;<tick ms>;<tag>;<tag colour>;<step>;<step>…", the views as
-// x,y,w,h in window coordinates joined by "/", the tag and the captions percent-encoded, the colour a Theme token's
-// name. Steps:
+// The arg (film/scene.rs writes it): "<views>;<scale>;<tick ms>;<step>;<step>…", the views as x,y,w,h in window
+// coordinates joined by "/", the captions percent-encoded. A frame does not name its side: the board does, above it.
+// Steps:
 //   c:n|text caption · w:ms wait · m:x,y move · g:x0,y0,x1,y1,ms glide · l:x,y left click · r:x,y right click
 //   d:x,y left press · u:x,y left release (moves and glides between them carry the button)
 //   wh:n wheel notches · wr:d wheel delta · k:name key · kc:mod,name key with a modifier · t:text type
@@ -39,9 +39,11 @@ Item {
     property int tick: 80
     property var views: []
     property int scale: 1
-    property string tag: ""
-    property string tagColour: "textPrimary"
     property real band: 0
+    /// The band's caption stands under the number rather than beside it (`measure`).
+    property bool captionUnder: false
+    /// The number's height in the band: a line, or more on a frame narrower than the widest number.
+    property real numberHeight: 0
     property point hand: Qt.point(-1, -1)
     /// The left button is down (`d:` … `u:`): moves and glides carry it, so a drag goes to its grabber.
     property bool held: false
@@ -133,22 +135,31 @@ Item {
         acts.views = parts[0].split("/").map(v => v.split(",").map(Number))
         acts.scale = Number(parts[1])
         acts.tick = Number(parts[2])
-        acts.tag = decodeURIComponent(parts[3])
-        acts.tagColour = parts[4]
-        acts.steps = parts.slice(5)
+        acts.steps = parts.slice(3)
         Harness.report("film begin steps=" + acts.steps.length + " views=" + parts[0] + " scale=" + acts.scale)
     }
-    /// The band's height is the tallest caption's, wrapped to the frame's width: every frame has one size.
+    /// The band's layout and height, one for every frame of the film. The number comes first, at the band's top left in
+    /// a room as wide as the widest number a film reaches, so neither a long caption nor a growing number moves it or
+    /// the caption. The caption stands beside it, wrapped to the rest of the frame's width, where that makes the band
+    /// shorter; else under it, wrapped to the band's whole width — on a frame too narrow for a caption beside the
+    /// number, and where both come out as tall.
     function measure() {
-        let tallest = tagText.height
-        for (const step of acts.steps) {
-            if (!step.startsWith("c:"))
-                continue
-            measuring.text = decodeURIComponent(step.substring(step.indexOf("|") + 1))
-            tallest = Math.max(tallest, measuring.contentHeight)
-        }
+        const captions = acts.steps.filter(step => step.startsWith("c:"))
+            .map(step => decodeURIComponent(step.substring(step.indexOf("|") + 1)))
+        const tallest = width => Math.max(0, ...captions.map(text => acts.heightOf(text, true, width)))
+        acts.numberHeight = acts.heightOf(numberRoom.text, false, strip.inner)
+        const besideHeight = strip.besideWidth > 0 ? Math.max(acts.numberHeight, tallest(strip.besideWidth)) : Infinity
+        const underHeight = acts.numberHeight + tallest(strip.inner)
         measuring.text = ""
-        acts.band = Math.ceil(tallest) + 2 * Theme.spaceSm
+        acts.captionUnder = underHeight <= besideHeight
+        acts.band = Math.ceil(Math.min(besideHeight, underHeight)) + 2 * Theme.spaceSm
+    }
+    /// The height of `text` in the band's font, wrapped to `width`.
+    function heightOf(text, bold, width) {
+        measuring.font.bold = bold
+        measuring.width = width
+        measuring.text = text
+        return measuring.contentHeight
     }
     function play() {
         acts.start = Date.now()
@@ -394,7 +405,7 @@ Item {
     }
 
     // What a frame is taken of: each view of the content with the overlay over it, magnified by `scale` without
-    // smoothing, the hand over them, and the band that names the side, the caption and the frame's number. Behind
+    // smoothing, the hand over them, and the band with the frame's number and the caption. Behind
     // everything; the grab renders it on its own. `bake::picture_height` takes the band to start right under the
     // tallest tile: the frames are compared above it.
     Item {
@@ -468,27 +479,35 @@ Item {
                 }
             }
         }
+        // The band, laid out as `measure` chose: the number at the top left, the caption beside it or under it.
         Rectangle {
+            id: strip
+
+            /// The band inside its margins: what the number, and the caption under it, wrap to.
+            readonly property real inner: width - 2 * Theme.spaceMd
+            /// The caption beside the number: past the widest number, wrapped to the rest of the band.
+            readonly property real besideX: Theme.spaceMd + numberRoom.width + Theme.spaceLg
+            readonly property real besideWidth: width - besideX - Theme.spaceMd
+
             y: row.height
             width: lens.width
             height: acts.band
             color: Theme.bgElevated
 
             Text {
-                id: tagText
-
                 x: Theme.spaceMd
                 y: Theme.spaceSm
-                text: acts.tag
-                color: Theme[acts.tagColour]
+                width: Math.min(implicitWidth, strip.inner)
+                wrapMode: Text.Wrap
+                text: acts.number > 0 ? acts.bandMs + " ms  コマ " + acts.number : ""
+                color: Theme.textSecondary
                 font.family: Theme.uiFamily
                 font.pixelSize: Theme.fontXl
-                font.bold: true
             }
             Text {
-                x: measuring.x
-                y: Theme.spaceSm
-                width: measuring.width
+                x: acts.captionUnder ? Theme.spaceMd : strip.besideX
+                y: acts.captionUnder ? Theme.spaceSm + acts.numberHeight : Theme.spaceSm
+                width: acts.captionUnder ? strip.inner : strip.besideWidth
                 wrapMode: Text.Wrap
                 text: acts.bandCaption
                 color: Theme.textPrimary
@@ -496,28 +515,17 @@ Item {
                 font.pixelSize: Theme.fontXl
                 font.bold: true
             }
-            Text {
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.spaceMd
-                y: Theme.spaceSm
-                text: acts.number > 0 ? acts.bandMs + " ms  コマ " + acts.number : ""
-                color: Theme.textSecondary
-                font.family: Theme.uiFamily
-                font.pixelSize: Theme.fontXl
-            }
         }
+        // `measure`'s ruler: the band's font wrapped to a width it is given.
         Text {
             id: measuring
 
-            x: tagText.x + tagText.width + Theme.spaceLg
-            width: lens.width - x - Theme.spaceLg - numberRoom.width - Theme.spaceMd
             visible: false
             wrapMode: Text.Wrap
             font.family: Theme.uiFamily
             font.pixelSize: Theme.fontXl
-            font.bold: true
         }
-        // The caption wraps short of the widest number a film reaches, so a growing number never runs into it.
+        // The number's room: the widest number a film reaches, so a growing number never runs into the caption.
         Text {
             id: numberRoom
 
