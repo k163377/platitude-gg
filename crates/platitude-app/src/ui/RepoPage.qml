@@ -2865,6 +2865,17 @@ FocusScope {
             ? page.recoverEntries[page.recoverPick] : null
     /// Whether the discard log is up over the left menu.
     property bool recoverOpen: false
+    /// The moment the log last opened, which its folds are read against (`RecoverEntries.bucketOf`): an entry stays in
+    /// its fold until the log is closed and opened again.
+    property real recoverSince: page.recoverNow
+    /// Which of the log's folds are open, by `RecoverEntries.buckets`. The tab's, in memory only: closing the log
+    /// leaves them as they were, a new tab opens the first alone.
+    property var recoverFolds: ({ "day": true, "days3": false, "week": false, "older": false })
+    function toggleRecoverFold(bucket) {
+        const folds = Object.assign({}, page.recoverFolds)
+        folds[bucket] = folds[bucket] !== true
+        page.recoverFolds = folds
+    }
     /// The entry picked in it, -1 for none. One at a time.
     property int recoverPick: -1
     /// The seat lit: something was just thrown away, and this says where it went. Every write that can leave something
@@ -2949,6 +2960,7 @@ FocusScope {
             recoverBlink.stop()
             page.recoverLit = false
             page.recoverNow = Math.floor(Date.now() / 1000)
+            page.recoverSince = page.recoverNow
             page.readDiscards()
             // The list takes the menu's place, which the rail has no room for.
             if (page.listFolded)

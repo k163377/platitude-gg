@@ -256,6 +256,13 @@ Item {
     /// No height where no line is drawn, so the rows under it do not move. The air is the name box's (`spaceXs`), the
     /// value the box a row's name opens into already uses.
     implicitHeight: lines.implicitHeight > 0 ? lines.implicitHeight + Theme.spaceXs : 0
+    /// Where the last line's words end and its baseline, in this item's coordinates; x -1 with no line drawn — what an
+    /// owner stands after them (the discard log's time, `RecoverPane`).
+    readonly property point lastEnd: {
+        const last = lineSeats.count > 0 ? lineSeats.itemAt(lineSeats.count - 1) : null
+        return last === null ? Qt.point(-1, 0)
+                             : Qt.point(lines.x + last.x + last.wordsEnd.x, lines.y + last.y + last.wordsEnd.y)
+    }
 
     // The supplement: a line's note (why it wears a warning), the row's own name's (the same, on TAGS), or the block's
     // path (WORKTREES — also asked for from the row's own line). A row never has a path and a note; where one did, the

@@ -69,6 +69,45 @@ Item {
                 compare(shown.listTitleOf(row(kind, "side", one)), shown.titleOf(row(kind, "side", one)), kind)
         }
 
+        /// The row's first line is its name, and what was done goes to its own line: the lead is the name the list
+        /// title opens with, none where it opens on no name.
+        function test_a_row_of_the_list_leads_with_the_name_it_opens_on() {
+            const one = [part("branch", { name: "x", lost: 2 })]
+            compare(shown.listLeadOf(row("reset", "main", one)), "main".length)
+            compare(shown.listLeadOf(row("popped-stash", "On main: x", one)), "On main: x".length)
+            compare(shown.listLeadOf(row("force-pushed", "main", one, "origin")), "origin/main".length)
+            compare(shown.listLeadOf(row("reset", "", one)), 0, "Detached HEAD is no name")
+            compare(shown.listLeadOf(row("left-detached", "c", one)), 0)
+            compare(shown.listLeadOf(row("discarded", "", [part("changes", { files: 2 })])), 0)
+        }
+
+        /// Work thrown away alone is told by the row itself (`2 files discarded`): its part says nothing more in the
+        /// open row. A stash's part is the row's too; one copy of several, or one that lost files, is said apart.
+        function test_the_part_the_row_says_is_not_said_again() {
+            const changes = part("changes", { files: 2 })
+            compare(shown.inRowOf(row("discarded", "", [changes]), changes), true)
+            compare(shown.inRowOf(row("discarded", "", [changes, changes]), changes), false)
+            compare(shown.inRowOf(row("discarded", "", [part("changes", { files: 2, notCopied: 1 })]),
+                                  part("changes", { files: 2, notCopied: 1 })), false)
+            const stash = part("stash", { name: "On main: x" })
+            compare(shown.inRowOf(row("dropped-stash", "On main: x", [stash]), stash), true)
+            const branch = part("branch", { name: "x", lost: 2 })
+            compare(shown.inRowOf(row("reset", "main", [branch]), branch), false)
+        }
+
+        /// The folds go by how long before the log opened an entry was taken, not by the clock: the first day, three
+        /// days, a week, and older — one taken since stands in the first.
+        function test_a_fold_is_how_long_before_the_log_opened() {
+            const since = 1790000000
+            compare(shown.bucketOf(since - 86399, since), "day")
+            compare(shown.bucketOf(since - 86400, since), "days3")
+            compare(shown.bucketOf(since - 3 * 86400 + 1, since), "days3")
+            compare(shown.bucketOf(since - 3 * 86400, since), "week")
+            compare(shown.bucketOf(since - 7 * 86400 + 1, since), "week")
+            compare(shown.bucketOf(since - 7 * 86400, since), "older")
+            compare(shown.bucketOf(since + 60, since), "day", "taken after the log opened")
+        }
+
         /// The row's names are code with no mark of their own — the row's mark says the kind.
         function test_a_row_of_the_list_sets_its_names_as_code_with_no_mark() {
             const one = [part("branch", { name: "x", lost: 2 })]

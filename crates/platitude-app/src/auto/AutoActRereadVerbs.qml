@@ -5,7 +5,7 @@ import platitude
 import platitude.ui
 
 /// What a read does to the row under the hand and to what the hand is in, list by list (デザイン規約 §hover のツール
-/// チップ「外乱では閉じない」): the left menu's open row (`nav-reread`), the discard log's card (`recover-reread`) and
+/// チップ「外乱では閉じない」): the left menu's open row (`nav-reread`), the discard log's open row (`recover-reread`) and
 /// the diff's rows (`diff-reread`). Each puts the pane's hand where a hand would be (`HandWatch.stir`), makes the read
 /// with a write of this window's or an edit from outside, and reports once the pane has weighed it (`RowKeep`). And
 /// what a stash pushed from outside, which renumbers every entry, does to whatever stands on a STASHES row
@@ -41,9 +41,8 @@ Item {
             return true
         }
         if (act === "recover-reread") {
-            // `<inside|row>` — the discard log's card out on an entry, the hand inside it (`inside`) or on its row
-            // (`row`), and a tag made and deleted here, which the log reads in at the top (`--preset discards`).
-            recoverTimer.how = arg === "" ? "inside" : arg
+            // The discard log's row open on an entry under the hand, and a tag made and deleted here, which the log
+            // reads in at the top (`--preset discards`).
             recoverTimer.start()
             return true
         }
@@ -313,14 +312,12 @@ Item {
         }
     }
 
-    // recover-reread. The log's card seat (`RecoverPane.entryKeep`) and its keeper (`RecoverPane.rowKeep`).
+    // recover-reread. The log's open row seat (`RecoverPane.entryKeep`) and its keeper (`RecoverPane.rowKeep`).
     PageStage {
         id: recoverTimer
         name: "recover_reread"
         order: ["opened", "pointed", "made", "deleted"]
-        property string how: "inside"
-        // Witnessed as the tag is made: the entry the card stood for (`atBefore`) and where its content stood in the
-        // window (`cardAt`).
+        // Witnessed as the tag is made: the entry whose row is open (`atBefore`).
         readonly property var pane: acts.sidebar.autoRecover
         onTriggered: {
             const op = recoverTimer
@@ -345,17 +342,10 @@ Item {
                 return
             }
             if (op.at("pointed")) {
-                if (!Awaited.all("recover_reread_card", { "card": pane.cardOpen }))
+                if (!Awaited.all("recover_reread_open", { "open": pane.rowOpen }))
                     return
                 op.input("made", () => {
-                    op.witness("atBefore", pane.cardAt)
-                    const card = pane.entryHoverCard
-                    op.witness("cardAt", card.contentItem.mapToItem(null, Qt.point(0, 0)))
-                    if (op.how === "inside") {
-                        // The hand inside the card, which the list no longer hears.
-                        card.contentPointed = true
-                        pane.hand.stir(Qt.point(-1, -1))
-                    }
+                    op.witness("atBefore", pane.openAt)
                     // Something thrown away here: a tag made and taken away again, which the log reads in at its top.
                     driver.pressWrite("create-tag", () => {
                         acts.repoTab.createTag("recover-reread", acts.graphModel.headRowOid)
@@ -379,18 +369,14 @@ Item {
                 "name": "recover_reread_read",
                 "when": () => ({ "settled": driver.wroteAndSettled(),
                                  "answered": acts.page.recoverAnswered,
-                                 "moved": !op.pane.cardOpen || op.pane.cardAt !== op.witnessed("atBefore"),
+                                 "moved": !op.pane.rowOpen || op.pane.openAt !== op.witnessed("atBefore"),
                                  "weighed": !op.pane.rowKeep.busy,
                                  "page": PageSettled.settled(acts.page) }),
                 "report": () => {
                     const log = recoverTimer.pane
-                    const at = log.entryHoverCard.contentItem.mapToItem(null, Qt.point(0, 0))
-                    const was = op.witnessed("cardAt")
-                    return "recover_reread how=" + op.how
-                           + " card=" + log.cardOpen
-                           + " placed=" + (log.cardOpen && at.x === was.x && at.y === was.y)
+                    return "recover_reread open=" + log.rowOpen
                            + " still=" + log.hand.stillHeld
-                           + " at=" + op.witnessed("atBefore") + "->" + log.cardAt
+                           + " at=" + op.witnessed("atBefore") + "->" + log.openAt
                 } })
         }
     }

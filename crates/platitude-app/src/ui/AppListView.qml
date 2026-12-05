@@ -38,8 +38,8 @@ ListView {
             appList.focus = false
     }
     /// What stands over these rows and is no row: a stand-in on an edge of the list (`HeadPinRow`, `GraphHeadPin`'s
-    /// press area, `RecoverPane.pickPin`). A row under it is not under the hand — rows read the hand by geometry, and
-    /// the stand-in's own hand is the same pane's.
+    /// press area, a fold's in `RecoverPane`). A row under it is not under the hand — rows read the hand by geometry,
+    /// and the stand-in's own hand is the same pane's.
     property Item shield: null
     function shieldAt(scenePoint) {
         const over = appList.shield

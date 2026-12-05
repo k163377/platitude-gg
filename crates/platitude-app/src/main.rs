@@ -323,7 +323,6 @@ fn main() {
     qrc::embed!("ui/RebasePlanRunBar.qml");
     qrc::embed!("ui/RecoverBand.qml");
     qrc::embed!("ui/RecoverEntries.qml");
-    qrc::embed!("ui/RecoverHoverCard.qml");
     qrc::embed!("ui/RecoverMark.qml");
     qrc::embed!("ui/RecoverPane.qml");
     qrc::embed!("ui/RecoverToggle.qml");

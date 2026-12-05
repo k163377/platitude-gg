@@ -162,7 +162,7 @@
 - `wip-reread`(引数 `same`(既定)/ `above` / `inside` / `staged` / `gone` / `fixed`、`--preset eol`。**状態の読み直しで作業ツリーの行が動いた時の手** — 詳細は `AutoActHoverGoneVerbs.qml` の `wipRereadTimer`、判定は `verify/verbs/diff.rs`)
 - `nav-reread`(引数 `above`(既定、`--preset manytags`)/ `short` / `gone`(`--preset basic`)。**読み直しの下の左メニューの開いた行** — 詳細は `AutoActRereadVerbs.qml` の `navTimer`)
 - `stash-reread menu|box --preset stashes`(STASHES の行に立てた印・詳細ペインの帯・開いた行・メニュー・名前の箱が、外の `git stash push` で番号がずれても同じ stash に付いたままか — 詳細は `AutoActRereadVerbs.qml` の `stashTimer`、判定は `verify/verbs/graph.rs`)
-- `recover-reread`(引数 `inside`(既定)/ `row`、`--preset discards`。**読み直しの下の破棄記録のカード** — 詳細は `AutoActRereadVerbs.qml` の `recoverTimer`)
+- `recover-reread`(`--preset discards`。**読み直しの下の破棄記録の開いた行** — 詳細は `AutoActRereadVerbs.qml` の `recoverTimer`)
 - `diff-reread`(引数 `above`(既定)/ `gone`、`--preset manyhunks`。**読み直しの下の diff の行** — 詳細は `AutoActRereadVerbs.qml` の `diffTimer`)
 - `tip-slide`(引数 `files[:<stage>]`(stage = `shown` / `slid` / `still` / `moved`(既定))、`--preset long`。**行と一緒に動く tip** — 詳細は `AutoActHoverGoneVerbs.qml` の `tipSlideTimer`)
 - `card-latch [<段>]`(段は `card` / `menu` / `dismissed` / `back`(省略は `back`)。HEAD 行のカードをメニューの blocker が下ろして latch し、2px の揺れで解けて rest の後に戻る — 詳細は `AutoActCardFlowVerbs.qml` の `cardLatchTimer`)
@@ -443,7 +443,7 @@
 - `replace-remote-box <remote>/<old>:<入れておく名前>`(リモートブランチの差し替えの入力欄。既にリモートに在る名前を渡せば拒否された枠が撮れる — 詳細は `AutoActNavBoxVerbs.qml`)
 - `avatar-rest` / `avatar-hover` / `avatar-tip` / `avatar-assign` / `avatar-badge` / `avatar-settings` / `avatar-row-lit` / `avatar-remove` / `avatar-combo`(アバター一式: 静止 / ペンのバッジ / バッジの文 / 与える / バッジ / 設定一覧 / Remove の hover(赤い側)/ 回数押しで消した後 / 候補の combo — 詳細は `AutoActFindVerbs.qml` / `WindowSettingsActs.qml`、判定は `verify/verbs/identity.rs`)
 - `avatar-enter`(**候補欄の Enter が `Choose avatar…` の扉を開く**(`SettingsAppPane.qml`)。**絵では判定できない** — 詳細は `WindowSettingsActs.qml` の `avatarEnterTimer`、判定は `verify/verbs/identity.rs`)
-- `recover [fold,lit,blink]` / `recover-open [<n>|none][,fold,lit,card,filter:<語>,restore,part:<n>,short,scroll:<行>,<menu|dbl|again>:<tip|passed>,dbl:list,floor[,notice,askform,long]]`(破棄記録(`platitude_core::discards`)の席・一覧・帯・カード・復元・選択中の行の固定・仮表示中の行の右クリックとダブルクリックと改名。**`--preset discards`** が全種を持ち(番号は `xtask::demo::discards`)、**`--preset discards-deep`** は窓の外の 1 件、**`--preset discards-ceilings`** は帯の天井(長い名前・枝 8 本と 30 本ほか)、`floor` は窓を幅も高さも床へ下ろしてログを上げ、`notice` / `askform`(`long` で 49 字の名前)を帯の上に頼み(立つのは一度に 1 本 —— 報せ → 質問 → 帯。後のものは待つ)、グラフの行が残るかを `graphKept=` で言う — 引数と報告行は `AutoActRecoverVerbs.qml`、判定は `verify/verbs/recover.rs`)
+- `recover [fold,lit,blink]` / `recover-open [<n>|none][,fold,lit,open[:<n>],unfold,width:<px>,filter:<語>,restore,part:<n>,short,scroll:<行>,<menu|dbl|again>:<tip|passed>,dbl:list,floor[,notice,askform,long]]`(破棄記録(`platitude_core::discards`)の席・一覧・帯・開いた行・復元・選択中の行の固定・仮表示中の行の右クリックとダブルクリックと改名。**`--preset discards`** が全種を持ち(番号は `xtask::demo::discards`)、**`--preset discards-deep`** は窓の外の 1 件、**`--preset discards-ceilings`** は帯の天井(長い名前・枝 8 本と 30 本ほか)、`floor` は窓を幅も高さも床へ下ろしてログを上げ、`notice` / `askform`(`long` で 49 字の名前)を帯の上に頼み(立つのは一度に 1 本 —— 報せ → 質問 → 帯。後のものは待つ)、グラフの行が残るかを `graphKept=` で言う — 引数と報告行は `AutoActRecoverVerbs.qml`、判定は `verify/verbs/recover.rs`)
 - `recover-escape --preset discards`(仮表示の Esc: 下りる・読み直しの下でも下りる・キーボードが一覧へ戻る・F5 の下で黄色の `Not loaded` を言わない。**絵では判定できない** — 詳細は `AutoActRecoverVerbs.qml` の `escapeTimer`、判定は `verify/verbs/recover.rs`)
 
 ## 動詞ごとの読み方・仕込み

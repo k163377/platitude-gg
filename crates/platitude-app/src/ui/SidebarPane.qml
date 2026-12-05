@@ -349,7 +349,10 @@ Rectangle {
         id: sections
         anchors.fill: parent
         anchors.bottomMargin: sidebar.footRoom
-        visible: !sidebar.collapsed
+        // Not under the discard log either: the rows read the panel's hand by place (`paneHand`), which the log's
+        // ground does not stop, so a row covered by the log would light and open its tip under an entry the hand rests
+        // on. Hidden, they keep their scroll and fold for when the log goes.
+        visible: !sidebar.collapsed && !sidebar.recoverShown
         enabled: !sidebar.frozen
         opacity: sidebar.frozen ? Metrics.dimFade : 1
         addHeld: sidebar.doorsHeld

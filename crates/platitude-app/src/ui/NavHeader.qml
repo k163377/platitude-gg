@@ -18,6 +18,7 @@ import platitude.ui.words
 Rectangle {
     id: header
     property string caption
+    /// The section's mark after the chevron; "" for none.
     property string iconKind: "branch"
     property color iconTint: Theme.textSecondary
     property int count: 0
@@ -115,7 +116,10 @@ Rectangle {
                 tint: header.empty ? Theme.textMuted : Theme.textSecondary
             }
         }
+        // None for a band with no kind of its own (the discard log's folds, `RecoverPane`): the caption stands
+        // after the chevron.
         NavIcon {
+            visible: header.iconKind !== ""
             kind: header.iconKind
             // Unavailable greys the mark with the words (規約 §無効); `*Dim` would say something about the kind.
             tint: header.empty ? Theme.textMuted : header.iconTint

@@ -5,13 +5,13 @@ import platitude
 import platitude.ui
 
 /// The discard log's seat and its list, put on screen for a picture — an entry picked from it, on the
-/// graph under the band that tells it, the card a rest on an entry opens, what a press on the band's `Restore` leaves,
+/// graph under the band that tells it, the row a rest on an entry opens, what a press on the band's `Restore` leaves,
 /// what the rows answer a hand with while the entry is on the graph, and Esc on it.
 ///
 /// The list reads the reflogs and the record's ref (`refs/pgg/discards`) as it opens, so the fixture is a preset:
 /// `--preset discards` holds every kind of entry under forty commits (numbered in `xtask::demo::discards`),
 /// `--preset discards-deep` one entry past the graph's window, `--preset discards-ceilings` the entries that reach
-/// what the band can hold (numbered in the same place). The loading ring and how the card opens are
+/// what the band can hold (numbered in the same place). The loading ring and how a row opens are
 /// `tests/qml/tst_recoverpane.qml`'s, the words `tst_recoverwords.qml`'s.
 // `Item` because `QtObject` has no default property to hold the samplers below.
 Item {
@@ -30,11 +30,15 @@ Item {
     /// for the picture, `blink` blinks it as a discard does and frames it once the blink is over; for `recover-open`
     /// (the list is built by its first standing, `SidebarPane.recoverLog`, so `recover` has none to read)
     /// `filter:<words>` types into the list's filter (no comma: it splits the looks), a number picks that entry, by
-    /// its place in the whole list (0 when none is named), `none` picks none, `card` rests a hand on the first entry
-    /// the list shows, none picked (the card is in overlay.png), and `restore` / `part:<n>` press the band's `Restore`
-    /// for the whole entry / its part n once it is on the graph — a refused press frames the band still standing.
-    /// `short` stands the window at its floor, where the preset's rows overflow the list, and `scroll:<rows>` then
-    /// scrolls the list that far down: what the picked entry's stand-in rides an edge over (`RecoverPane.pickPin`).
+    /// its place in the whole list (0 when none is named), `none` picks none, `open` rests a hand on the first entry
+    /// the list shows (`open:<n>` on the nth), none picked, and its row opens, `unfold` and `width:<px>` stand the
+    /// folds and the left panel as the run says where it reads them, and `restore` / `part:<n>` press the band's
+    /// `Restore` for the whole entry / its part n once it is on the graph — a refused press frames the band still
+    /// standing.
+    /// `short` stands the window at its floor, where a fold's rows overflow its list — with every fold open
+    /// (`unfold`), the older fold's (the preset's entries 7 to 18) —, and `scroll:<rows>` then scrolls the picked
+    /// entry's fold that far down: what the picked entry's stand-in rides an edge over
+    /// (`RecoverPane.FoldSection.pinPlace`).
     /// `<gesture>:<row>` puts a hand on a row of the entry on the graph: `menu` right-clicks it and, where that opens
     /// nothing, double-clicks it and puts the same two in from its chip's list; `dbl` double-clicks it; `again` clicks
     /// it twice, spaced as a rename's two clicks are, then a dim named row at once. `tip` is the entry's tip, `list` the
@@ -101,13 +105,19 @@ Item {
     readonly property bool foldWanted: acts.looks.indexOf("fold") >= 0
     /// The entry this run picks, -1 for none.
     readonly property int pickWanted: {
-        if (!acts.opens || acts.looks.indexOf("none") >= 0 || acts.cardWanted)
+        if (!acts.opens || acts.looks.indexOf("none") >= 0 || acts.openWanted)
             return -1
         const named = acts.looks.filter(look => /^\d+$/.test(look))
         return named.length > 0 ? Number(named[0]) : 0
     }
-    /// Whether this run rests a hand on the first entry the list shows, so the picture holds its card.
-    readonly property bool cardWanted: acts.opens && acts.looks.indexOf("card") >= 0
+    /// Whether this run rests a hand on the first entry the list shows, so the picture holds its row open.
+    readonly property bool openWanted: acts.opens
+                                       && acts.looks.some(look => look === "open" || look.startsWith("open:"))
+    /// `open:<n>` rests on the nth entry the list shows (the first by default).
+    readonly property int openAt: {
+        const named = acts.looks.filter(look => look.startsWith("open:"))
+        return named.length > 0 ? Number(named[0].substring("open:".length)) : 0
+    }
     /// Whether this run stands the window on its floor once the entry is on the graph.
     readonly property bool floorWanted: acts.opens && acts.looks.indexOf("floor") >= 0
     /// The part this run brings back from the picked entry — -1 for all of it — and whether it presses at all.
@@ -139,6 +149,13 @@ Item {
             page.blinkRecover()
         if (acts.foldWanted)
             page.foldByHand(true)
+        // `unfold` opens every fold of the list, as a reader's presses on their headings would.
+        if (acts.looks.indexOf("unfold") >= 0)
+            page.recoverFolds = ({ "day": true, "days3": true, "week": true, "older": true })
+        // `width:<px>` stands the left panel that wide, as a drag of its edge would (the floor holds, `minOpenWidth`).
+        const widths = acts.looks.filter(look => look.startsWith("width:"))
+        if (widths.length > 0)
+            page.setSidebarWidth(Number(widths[0].substring("width:".length)))
         if (act === "recover-open" && !page.recoverOpen)
             page.toggleRecover()
         // Typed once the log stands, as a reader types into its field: the log is built by its first standing
@@ -150,7 +167,7 @@ Item {
             page.Window.window.height = Math.ceil(page.Window.window.floorHeight)
         // The pick, the hand's rest, the band's press and the scroll are each the stage the frame waits behind.
         recoverTimer.order = (acts.pickWanted >= 0 ? ["picked"] : [])
-            .concat(acts.cardWanted ? ["rested"] : acts.restoreWanted ? ["pressed"]
+            .concat(acts.openWanted ? ["rested"] : acts.restoreWanted ? ["pressed"]
                     : acts.floorWanted ? ["floored"] : acts.scrollRows >= 0 ? ["scrolled"] : [])
             .concat(acts.gesture === "again" ? ["first_click", "second_click"]
                     : acts.gesture !== "" ? [acts.gesture] : [])
@@ -166,13 +183,13 @@ Item {
         const log = sidebarPane.autoRecover
         return "recover open=" + page.recoverOpen
                + " entries=" + page.recoverEntries.length
-               // What the filter left, and whether an entry's card is out.
-               + " listed=" + (log !== null ? log.shownEntries.count : 0)
+               // What the filter left, and whether an entry's row is open.
+               + " listed=" + (log !== null ? log.matched : 0)
                // Whether the view went to the picked entry: all of its tip's row on screen.
                + " tipShown=" + (graph.provisionalTipRow >= 0 && view.rowOnScreen(graph.provisionalTipRow))
                // Where the picked entry's stand-in stands: its own seat, an edge, or none with its row on screen.
                + " pin=" + (log !== null ? log.pinPlace : "none")
-               + " card=" + (log !== null && log.cardOpen)
+               + " row=" + (log !== null && log.rowOpen)
                + " pick=" + page.recoverPick
                // The picked entry drawn on the graph for now.
                + " shown=" + graph.provisionalOn
@@ -233,13 +250,14 @@ Item {
             const past = graph.provisionalWalked && graph.provisionalTipRow < 0
             return { "shown": graph.provisionalOn, "drawn_or_past": drawn || past, "walked": graph.provisionalWalked }
         }
-        /// The list laid out at the floor the run asked for (`shortWanted`, a look of the open log): its rows
-        /// overflow it.
+        /// The folds laid out at the floor the run asked for (`shortWanted`, a look of the open log): a fold's rows
+        /// overflow its list.
         function listShort() {
             if (!acts.shortWanted)
                 return ({})
-            const list = sidebarPane.autoRecover.entryList
-            return { "overflows": list.contentHeight > list.height }
+            return { "overflows": sidebarPane.autoRecover.sections.some(section => section.list.visible
+                                                                         && section.list.contentHeight
+                                                                            > section.list.height) }
         }
         onTriggered: {
             const op = recoverTimer
@@ -265,12 +283,12 @@ Item {
                 }))
                     return
             }
-            if (acts.cardWanted) {
+            if (acts.openWanted) {
                 // The rest answers whether it took: the beat after asks again.
-                if (!op.input("rested", () => sidebarPane.autoRecover.restOnShown(0)))
+                if (!op.input("rested", () => sidebarPane.autoRecover.restOnShown(acts.openAt)))
                     return
                 op.stop()
-                cardTimer.start()
+                rowTimer.start()
                 return
             }
             if (acts.restoreWanted) {
@@ -439,7 +457,7 @@ Item {
                         acts.driver.graphPane.takeKeyboard()
                         op.witness("hand", acts.driver.graphPane.view.activeFocus)
                         op.witness("took", page.escapePressed())
-                        op.witness("list", sidebarPane.autoRecover.entryList.activeFocus)
+                        op.witness("list", sidebarPane.autoRecover.keysHeld)
                     })
             } else if (op.at("escaped")) {
                 if (Awaited.all("recover_escape_down", { "down": !graph.provisionalOn,
@@ -470,19 +488,19 @@ Item {
                                     + " pick=" + page.recoverPick
                                     + " shown=" + page.pageGraph.provisionalOn
                                     + " open=" + page.recoverOpen
-                                    + " listKeys=" + sidebarPane.autoRecover.entryList.activeFocus
+                                    + " listKeys=" + sidebarPane.autoRecover.keysHeld
                                     + " graphKeys=" + acts.driver.graphPane.view.activeFocus
                                     + " notLoaded=" + acts.notLoaded })
             }
         }
     }
-    // The card is out once it says it opened.
+    // The row stands open once the log says so.
     PageStage {
-        id: cardTimer
-        name: "recover_card"
-        onTriggered: cardTimer.complete({
-            "name": "recover_card_ready",
-            "when": () => ({ "ready": sidebarPane.autoRecover.cardOpen }),
+        id: rowTimer
+        name: "recover_row"
+        onTriggered: rowTimer.complete({
+            "name": "recover_row_ready",
+            "when": () => ({ "ready": sidebarPane.autoRecover.rowOpen }),
             "report": () => acts.frameLine() })
     }
     // The restore answered — the write's own count moved — and the list read again after it, the entry put down; the

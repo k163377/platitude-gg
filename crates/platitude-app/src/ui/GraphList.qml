@@ -266,8 +266,8 @@ AppListView {
             spanLater.restart()
     }
     // The span is measured against the view's height, and bars rising over the list change that with no move of the
-    // view: the discard band itself, standing a layout pass after the pick landed the view (`recover-open 18,short`),
-    // a report or a question, the window going down.
+    // view: the discard band itself, standing a layout pass after the pick landed the view
+    // (`recover-open 18,unfold,short`), a report or a question, the window going down.
     onHeightChanged: {
         if (graphList.graphModel.provisionalOn)
             spanLater.restart()

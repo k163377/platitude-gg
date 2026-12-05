@@ -40,6 +40,8 @@ RowLayout {
     property bool aimed: false
     /// How far the words run across the field: the field fills the line, and a short name is a sliver of it.
     readonly property real wordsWidth: Math.min(words.implicitWidth, words.width)
+    /// Where the words' last line ends and its baseline, in this line's coordinates (`CardText.lastLineEnd`).
+    readonly property point wordsEnd: Qt.point(words.x + words.lastLineEnd.x, words.y + words.lastLineEnd.y)
     /// The middle of the words in another item's coordinates, where a run puts the press it cannot make with a hand
     /// (_PGG_AUTO_ACT=nav-follow).
     function wordsMiddle(item) {

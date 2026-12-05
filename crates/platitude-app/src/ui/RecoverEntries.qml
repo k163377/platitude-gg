@@ -5,9 +5,9 @@ import platitude.ui.words
 // What the discard log's rows say: one operation that took something away, as the model reads it —
 // `{key, kind, name, remote, worktree, worktreePath, at, lost, parts, byPart}`, each part `{restore, name, with, look,
 // tip, remote, lost, files, notCopied, worktreePath}` (`DiscardModel.rows`). The rows draw `{key, mark, tint, badged,
-// paired, title, titleMarks, listTitle, listMarks, at, worktree, worktreeMark, parts, byPart}`, each part `{mark, tint,
-// badged, text, restore, restoreMarks}` (`RecoverPane`, `RecoverBand`, `RecoverHoverCard`, the marks through
-// `RecoverMark`) — the words are said here, where they can be translated.
+// paired, title, titleMarks, listTitle, listMarks, listLead, at, worktree, worktreeMark, parts, byPart}`, each part
+// `{mark, tint, badged, text, inRow, restore, restoreMarks}` (`RecoverPane` and its open row, `RecoverBand`, the marks
+// through `RecoverMark`) — the words are said here, where they can be translated.
 //
 // The verbs are the ones other tools bring things back with: GitHub's `Restore branch`, the Windows Recycle Bin's
 // `Restore all items` (`RecoverBand`). The times, what each part took and what its restore makes of it, and the
@@ -104,8 +104,8 @@ QtObject {
     }
     /// How long ago `at` was, in the list's one column of times. Within the hour by minutes, within the day by hours,
     /// then by the calendar; a week back and further reads as the date, where a count stops telling days apart. The
-    /// moment in full is the card's and the band's (`whenWords`). Minutes and hours are written short, the unit's
-    /// letter against the number (`39m`, `11h`), so the narrow menu gives the row's title what it can.
+    /// moment in full is the band's (`whenWords`) — an open row keeps this one. Minutes and hours are written short,
+    /// the unit's letter against the number (`39m`, `11h`), so the narrow menu gives the row's title what it can.
     function ago(at, now) {
         const secs = Math.max(0, now - at)
         if (secs < 60)
@@ -123,6 +123,23 @@ QtObject {
         if (days < 7)
             return qsTr("%1 days ago").arg(days)
         return Qt.formatDate(then, "yyyy-MM-dd")
+    }
+    /// The list's folds, newest first: the last 24 hours, then 3 days, then 7 days, then the rest.
+    readonly property var buckets: ["day", "days3", "week", "older"]
+    /// Which fold an entry stands in, by how long before `since` it was taken — the moment the list opened
+    /// (`RepoPage.recoverSince`), not the clock: no entry moves between folds while the list stands, and one taken
+    /// since stands in the first.
+    function bucketOf(at, since) {
+        const secs = Math.max(0, since - at)
+        return secs < 86400 ? "day" : secs < 3 * 86400 ? "days3" : secs < 7 * 86400 ? "week" : "older"
+    }
+    /// A fold's heading, in the left menu's sections' capitals (`NavHeader`). The spans are the ones a browser's
+    /// history clears by (Chrome's `Last 24 hours`, `Last 7 days`).
+    function bucketCaption(bucket) {
+        return bucket === "day" ? qsTr("LAST 24 HOURS")
+             : bucket === "days3" ? qsTr("LAST 3 DAYS")
+             : bucket === "week" ? qsTr("LAST 7 DAYS")
+             : qsTr("OLDER")
     }
     /// The time in full: the moment first, so every such line starts in one column, then how long ago — left off once
     /// the list already writes the date, which the moment begins with.
@@ -174,6 +191,15 @@ QtObject {
         default:
             return shown.titleWith(row, name, row.remote)
         }
+    }
+    /// How much of that row's words is the name they open on — 0 where they open on words (`2 files discarded`,
+    /// `Detached HEAD reset`): the list puts the name on a line of its own and what was done to it under it.
+    function listLeadOf(row) {
+        const lead = row.kind === "dropped-stash" || row.kind === "popped-stash" ? row.name
+                   : ["discarded", "deleted-untracked", "left-detached"].indexOf(row.kind) >= 0 ? ""
+                   : ["deleted-remote-branch", "force-pushed"].indexOf(row.kind) >= 0 ? row.remote + "/" + row.name
+                   : row.name === "" ? "" : shown.spokenOf(row)
+        return lead !== "" && shown.listTitleOf(row).indexOf(lead) === 0 ? lead.length : 0
     }
     /// The names that row says, as code with no mark of their own — the row's mark says the kind (`CardText.marks`
     /// with the kind left empty): the title's, and a stash's message.
@@ -310,6 +336,13 @@ QtObject {
         return Words.marksOf((name, withName) => shown.restoredWith(part, name, withName),
                              [[part.name, named], [part.with === undefined ? "" : part.with, withMark]])
     }
+    /// Whether the list row's own words already say what this part took (`takenOf`), so its open row leaves the line
+    /// out: a stash's message, which the row opens on; the work thrown away, where it is the entry's one part and all
+    /// of it was copied — the title counts the same files.
+    function inRowOf(row, part) {
+        return part.restore === "stash"
+               || part.restore === "changes" && row.parts.length === 1 && part.notCopied === 0
+    }
     function partOf(row, part) {
         // Thrown-away work goes back into a worktree named as everything else names it.
         const into = shown.worktreeAt(part.worktreePath, part.name)
@@ -327,6 +360,7 @@ QtObject {
             tint: shown.tintOf(mark, theirs),
             badged: theirs,
             text: shown.takenOf(row, part),
+            inRow: shown.inRowOf(row, part),
             restore: shown.restoredAs(said),
             restoreMarks: shown.restoreMarksOf(said, into.mark),
             look: part.look
@@ -350,6 +384,7 @@ QtObject {
             titleMarks: shown.titleMarksOf(row),
             listTitle: shown.listTitleOf(row),
             listMarks: shown.listMarksOf(row),
+            listLead: shown.listLeadOf(row),
             at: row.at,
             worktree: row.worktree === "" ? "" : worktree.name,
             worktreeMark: worktree.mark,

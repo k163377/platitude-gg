@@ -1,5 +1,5 @@
 //! The discard log (`platitude_core::discards`): its seat, the list, an entry on the
-//! graph under the band, the card a rest opens, what the band's `Restore`
+//! graph under the band, the row a rest opens, what the band's `Restore`
 //! leaves, and what the rows answer a hand with while the entry is on the graph.
 
 use super::{Arg, Verb};
@@ -59,16 +59,17 @@ pub(super) const TABLE: &[Verb] = &[
             (Arg::Has("filter:zzz"), "entries=19 listed=0"),
             // The picked entry stays in the list however it stands: its stand-in takes
             // a seat of its own under a filter that leaves its row out, and rides the
-            // edge its row went out of (`RecoverPane.pickPin`).
-            (Arg::Has("filter:Deleted"), "pin=seat card=false pick=3"),
-            (Arg::Has("scroll:"), "pin=top card=false pick=0"),
+            // edge its row went out of (`RecoverPane.FoldSection.pinPlace`).
+            (Arg::Has("filter:Deleted"), "pin=seat row=false pick=3"),
+            (Arg::Has("scroll:"), "pin=top row=false pick=7"),
             // The tip's row whole too: the band stands a layout pass after the
             // pick landed the view (`GraphList.keepToSpan`).
             (
                 Arg::Has("short"),
-                "tipShown=true pin=bottom card=false pick=18",
+                "tipShown=true pin=bottom row=false pick=18",
             ),
-            (Arg::Has("card"), "card=true pick=-1"),
+            // A rest on the first entry the list shows: its row open, nothing picked.
+            (Arg::Has("open"), "row=true pick=-1"),
             // The window at its floor: the graph keeps its rows under the one
             // bar standing, read off the view. A report or a question raised
             // over the entry stands alone, the band waiting behind it.

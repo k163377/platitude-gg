@@ -1034,13 +1034,13 @@ pub(super) const TABLE: &[Verb] = &[
                 open=On main: second angle door=On main: second angle \
                 menu=On main: second angle",
     },
-    // A discard the log reads in at its top under the card of an entry: the
-    // card the hand is inside stays where it opened, the hand held; the
-    // hand on the entry's row sees the card go with the row's place.
+    // A discard the log reads in at its top under the hand on an entry's open
+    // row: the row stays open on its entry where the read put it, the hand
+    // held until it moves.
     Verb {
         name: "recover-reread",
-        when: &[(Arg::Is("row"), "recover_reread how=row card=false")],
-        plain: "recover_reread how=inside card=true placed=true still=true",
+        when: &[],
+        plain: "recover_reread open=true still=true at=2->3",
     },
     // The diff read again under the hand on a changed line: a line written
     // in above it is taken back by the scroll — the same line stays under
