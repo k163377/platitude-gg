@@ -9,7 +9,7 @@ impl RepoTab {
         let Some(feed) = self.feed.clone() else {
             return;
         };
-        self.telling_waits(|tab| {
+        self.telling_own_notifies(|tab| {
             tab.absorb(feed.drain());
             tab.changed();
         });
@@ -310,7 +310,7 @@ impl RepoTab {
         }
         // Where the call runs, the tab tells QML what moved.
         if let Some(me) = &self.self_handle {
-            me.invoke_mut(move |tab| tab.telling_waits(|tab| tab.settle_drained(id)));
+            me.invoke_mut(move |tab| tab.telling_own_notifies(|tab| tab.settle_drained(id)));
         }
     }
 
@@ -340,7 +340,7 @@ impl RepoTab {
     }
 
     /// Copies what `unshown` holds into the two members the toolbar's
-    /// rings bind to. Whoever moved it tells (`telling_waits`).
+    /// rings bind to. Whoever moved it tells (`telling_own_notifies`).
     pub(super) fn read_unshown(&mut self) {
         self.fetching = self.unshown.iter().any(|(_, kind)| {
             matches!(

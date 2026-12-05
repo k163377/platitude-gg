@@ -106,7 +106,7 @@ impl RepoTab {
     /// Behind the `restand` slot: forgets the worktree being left, then tells
     /// QML what moved.
     pub(super) fn restand_told(&mut self) {
-        self.telling_waits(|tab| {
+        self.telling_own_notifies(|tab| {
             tab.forget_the_worktree();
             tab.changed();
         });

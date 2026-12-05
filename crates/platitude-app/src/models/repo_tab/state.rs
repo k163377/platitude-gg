@@ -195,7 +195,7 @@ impl RepoTab {
     /// moved. Not around [`Self::ask_session`], which raises the first two
     /// itself — wrapped, a write it counts out on a settled tab raises
     /// `settling_changed` twice.
-    pub(super) fn telling_waits(&mut self, f: impl FnOnce(&mut Self)) {
+    pub(super) fn telling_own_notifies(&mut self, f: impl FnOnce(&mut Self)) {
         let was_settling = self.settling;
         let waiting = self.commit_waits;
         let turning = (self.fetching, self.pushing);
@@ -296,7 +296,7 @@ impl RepoTab {
         if id == 0 {
             return;
         }
-        self.telling_waits(|tab| {
+        self.telling_own_notifies(|tab| {
             tab.counted_out(id);
         });
     }
