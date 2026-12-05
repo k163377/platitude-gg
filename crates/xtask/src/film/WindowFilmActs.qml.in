@@ -20,7 +20,8 @@ import platitude.ui.input
 //   wh:n wheel notches · wr:d wheel delta · k:name key · kc:mod,name key with a modifier · t:text type
 //   kd:name key down · ku:name key up · kr:up|down one repeat of an arrow held over the graph
 //   fw:path|text write a file in the repository (\n \r escaped) · cp:from|to copy a file over another in it
-//   git:a b c run git in the repository · rt:fn|arg a write of the tab's (`@head` HEAD's commit)
+//   git:a b c run git in the repository · rt:fn|arg a write of the tab's (`@head` HEAD's commit, `@dir/<name>` a
+//   path beside the repository)
 //   pg:fn|arg a page function
 Item {
     id: acts
@@ -71,7 +72,16 @@ Item {
     property bool ended: false
     /// The hands painted so far: a canvas grabbed before its first paint is empty.
     property int painted: 0
-    readonly property string repo: Harness.autoOpen.split(";")[0]
+    /// The scene's repository: the last the window opens, the tab in front — `tabs n` opens empty ones ahead of it
+    /// (film/shoot.rs).
+    readonly property string repo: {
+        const opened = Harness.autoOpen.split(";")
+        return opened[opened.length - 1]
+    }
+    /// The folder the scene's repository stands in — where a path a write names beside it goes (`@dir/<name>`), the
+    /// same words on every side, whose copies stand in folders of their own.
+    readonly property string dir: acts.repo.substring(0, Math.max(acts.repo.lastIndexOf("/"),
+                                                                    acts.repo.lastIndexOf("\\")))
 
     component Hand: Canvas {
         required property color fill
@@ -261,7 +271,8 @@ Item {
             const seats = acts.seatsOf(acts.window.curPage)
             const parts = arg.split("|")
             const args = parts.slice(1).map(a => a === "@head" ? seats.graphModel.headRowOid
-                                                : a === "@false" ? false : a === "@true" ? true : a)
+                                                : a === "@false" ? false : a === "@true" ? true
+                                                : a.startsWith("@dir/") ? acts.dir + a.substring(4) : a)
             Harness.report("film tab " + arg + " " + (seats !== null))
             if (seats !== null)
                 seats.repoTab[parts[0]](...args)
