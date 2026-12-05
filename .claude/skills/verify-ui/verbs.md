@@ -72,7 +72,7 @@
 - `nav-filter <文字列>`: 左メニュー上端の入力欄で 5 セクションを一斉に絞り込む — 詳細は `AutoActNavVerbs.qml`
 - `nav-tip <section>:<row>[:<filter>]`(登録は `remote:0` / `branch:0`(意匠の 1 枚)/ `branch:2 --preset nested`): 開かない行の hover のツールチップ(開く行は `nav-open`)— 詳細は `AutoActNavOpenVerbs.qml` と `verify/verbs/nav.rs`
 
-- `nav-open`(**左メニューの行が下へ開いて段で答える側** — 引数 `branch:<row>[:<filter>]` / `remote:<row>[:<filter>]` / `worktree:<row>` / `head[:<filter>][:<畳む行>]`(現在ブランチの張り付き行 `HeadPinRow`)。引数ごとの preset は登録表の行 — 詳細は `AutoActNavOpenVerbs.qml` の `navTipTimer`、引数ごとの判定は `verify/verbs/nav.rs`)
+- `nav-open`(**左メニューの行が下へ開いて段で答える側** — 引数 `branch:<row>[:<filter>]` / `remote:<row>[:<filter>]` / `worktree:<row>` / `stash:<row>` / `head[:<filter>][:<畳む行>]`(現在ブランチの張り付き行 `HeadPinRow`)。引数ごとの preset は登録表の行 — 詳細は `AutoActNavOpenVerbs.qml` の `navTipTimer`、引数ごとの判定は `verify/verbs/nav.rs`)
 - `nav-open-foot`(引数なし / `away` / `bar`、**`--preset stack` 必須**。末尾までスクロールした一覧の最後の行が開く側 — 詳細は `AutoActNavOpenVerbs.qml` の `navTipTimer`)
 - `nav-open-then`(引数 `away` / `edit` / `menu` / `filter` / `rightclick` / `rightclick-name` / `sweep` / `tap`(行は `branch:2` 固定)。行が開いた後に手が次にやること — 詳細は `AutoActNavOpenVerbs.qml`)
 - `nav-drag-open`(引数 `<section>:<row>[:<filter>]`(既定 `branch:2`)。閉じた行を待たずに掴む = 行がその場で開き、押下が行の席のフルネームの選択になる(規約 §左メニューの所作)— 詳細は `AutoActNavOpenVerbs.qml` の `dragOpenTimer`)

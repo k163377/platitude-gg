@@ -15,8 +15,9 @@ import platitude.ui.words
 /// of the same name is another branch, 規約 §ref の種別), so a ref nobody tracks opens on its name only. WORKTREES — the
 /// branch it has out with its measure, that branch's upstream as BRANCHES says it, and `Folder is gone`; the path is
 /// the supplement, never a line (`NavRowFacts.path`). TAGS — one line per remote carrying the name, in name order;
-/// which of them stands on the right reading is said by colour, not by order (`carrierLine`). The remote's own row,
-/// fold rows and STASHES rows do not open (`NavItemDelegate.expands`).
+/// which of them stands on the right reading is said by colour, not by order (`carrierLine`). STASHES — no line: the
+/// message whole is all a stash's row has folded. The remote's own row and fold rows do not open
+/// (`NavItemDelegate.expands`).
 ///
 /// The relations are one read from different ends — a branch names its worktree and its reading, a remote-tracking
 /// ref the branch reading it and that branch's worktree, a worktree its branch — so the lines are the same parts in a
@@ -74,8 +75,9 @@ QtObject {
         const named = local !== "" ? local : branch
         const tip = named === "" || row.branchesModel === null ? "" : row.branchesModel.oidOfName(named)
         return {
-            // A worktree is named by its folder and lives at a path; every other row is named by its full name.
-            "name": kind === "worktree" && leaf ? row.name : row.fullName,
+            // A worktree is named by its folder and lives at a path, a stash by its message (git knows it by its
+            // selector, `stash@{0}`); every other row is named by its full name.
+            "name": (kind === "worktree" || kind === "stash") && leaf ? row.name : row.fullName,
             "path": kind === "worktree" && leaf ? row.fullName : "",
             "remotes": remotes,
             // The remote this window's tag rows act on, and who the right reading belongs to. TAGS only.

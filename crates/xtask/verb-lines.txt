@@ -538,6 +538,7 @@ nav-open branch:2	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavFactLine
 nav-open head::1 --preset nested	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-open head:topic	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 nav-open remote:1:topic-a --preset tracked-elsewhere	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+nav-open stash:0 --preset stashes	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-open worktree:1 --preset tracked-elsewhere	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-open worktree:2 --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-open-foot --preset stack	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

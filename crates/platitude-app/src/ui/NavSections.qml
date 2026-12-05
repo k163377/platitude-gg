@@ -28,7 +28,7 @@ ColumnLayout {
     /// turn; **the stand-in first** — while it is on screen its own row is not (`HeadPinRow`). **A list that opens rows
     /// goes here and into `openGeom`**: one key names the open row, so a list left out still draws its open row but
     /// drops it from every report line.
-    readonly property var openable: [headPin, branchList, remoteList, worktreeList, tagList]
+    readonly property var openable: [headPin, branchList, remoteList, worktreeList, stashList, tagList]
     function openWords() {
         for (const list of sections.openable) {
             const said = list.openWords()
@@ -50,7 +50,8 @@ ColumnLayout {
     function openGeom() {
         return branchList.openRow() !== null ? branchList.openGeom()
              : remoteList.openRow() !== null ? remoteList.openGeom()
-             : worktreeList.openRow() !== null ? worktreeList.openGeom() : tagList.openGeom()
+             : worktreeList.openRow() !== null ? worktreeList.openGeom()
+             : stashList.openRow() !== null ? stashList.openGeom() : tagList.openGeom()
     }
     /// Whether the open row is showing whole, lines included — asked of whichever list holds it.
     function openShown() {
@@ -293,6 +294,8 @@ ColumnLayout {
         kindHint: "stash"
         gestures: sections.gestures
         paneHand: sections.paneHand
+        // Rows open on their message whole, with no line under it (`NavFacts`).
+        offersFacts: true
         Layout.verticalStretchFactor: sections.sectionPull
         // A stash is a commit: clicking shows its stashed changes in the details pane.
         onRefActivated: oidHex => sections.refActivated(oidHex)

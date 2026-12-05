@@ -702,14 +702,15 @@ Item {
     /// shows a folder name; the whole of it is its path).
     /// **A tag's row folds the remotes carrying its name** — a tag has no namespace, so each carrier takes a line
     /// (`NavFacts.carrierLine`). A row with nothing else to say still opens: the name in full is reason enough — a
-    /// worktree's bare entry and a tag no remote carries included. A tag only a remote has opens too: it is on no graph
-    /// row, so this is the one place that says where the name is.
+    /// worktree's bare entry, a tag no remote carries and every stash (its name is its message) included. A tag only a
+    /// remote has opens too: it is on no graph row, so this is the one place that says where the name is.
     readonly property bool expands:
         navRow.opensFacts
         && !navRow.folder
         && (navRow.kindHint === "branch"
             || navRow.kindHint === "worktree"
             || navRow.kindHint === "tag"
+            || navRow.kindHint === "stash"
             || (navRow.kindHint === "remote" && !navRow.isRemoteRow))
     /// Whether this row is the open one. The marks it spells out leave the row's own line while it is, so they are
     /// seen to move down rather than stand twice. **The key carries the section** (`NavList.keyOf`): a name a remote
@@ -725,10 +726,10 @@ Item {
 
     // Hover says the name in full — what a folded or elided row cannot show (デザイン規約 §hover のツールチップ) — and
     // only the name: where the row leads (`Switch to <name>` / `Create a branch at <name>`) the section and the
-    // gestures already say (§左メニューの所作). A folder row says its full path. A stash's name is its message; nobody
-    // hovers to learn `stash@{0}`. The rows that open — local and remote branches, tags, worktrees, and the current
-    // branch's pinned row (`HeadPinRow.tipWords`) — carry no full-name tip: they open down to the full name, and what
-    // the opened row puts up is a supplement only — a worktree's path, why a tag wears `warning` (`NavRowFacts`).
+    // gestures already say (§左メニューの所作). A folder row says its full path. The rows that open — local and remote
+    // branches, tags, worktrees, stashes, and the current branch's pinned row (`HeadPinRow.tipWords`) — carry no
+    // full-name tip: they open down to the full name, and what the opened row puts up is a supplement only — a
+    // worktree's path, why a tag wears `warning` (`NavRowFacts`).
     readonly property string hoverText: {
         const full = navRow.fullName
         // A row that opens says it all under itself, name included (one pointer opens one thing). Its fold parents
@@ -743,8 +744,6 @@ Item {
         // fold key is its path.
         if (navRow.folder)
             return navRow.kindHint === "file" ? navRow.orig_path : full
-        if (navRow.kindHint === "stash")
-            return navRow.name
         if (navRow.kindHint === "branch" || navRow.kindHint === "tag" || navRow.kindHint === "remote")
             return full
         // A marked row's card names the path as its first line (規約 §hover のツールチップ「1 つのポインタが開けるものは

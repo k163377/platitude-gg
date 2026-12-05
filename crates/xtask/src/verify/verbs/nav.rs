@@ -734,10 +734,11 @@ pub(super) const TABLE: &[Verb] = &[
     // answered the same pointer on the way in (by opening — every
     // repository has a row there), so an empty overlay is the row's own
     // answer. `wants=` / `tip=` are the row's words and the shared instance
-    // carrying them. Rows left on this side: the remote's own row, stashes,
-    // the working tree's files (BRANCHES / REMOTES / WORKTREES go through
-    // `nav-open`, tags `nav-open-tag`). `branch:2 --preset nested` is the
-    // folder `backend` at `team/backend`: a tip built from the shown
+    // carrying them. Rows left on this side: the remote's own row, fold
+    // rows, the working tree's files (BRANCHES / REMOTES / WORKTREES /
+    // STASHES go through `nav-open`, tags `nav-open-tag`).
+    // `branch:2 --preset nested` is the folder `backend` at
+    // `team/backend`: a tip built from the shown
     // segment instead of the fold key fails there, where a top-level folder
     // would spell the two the same.
     Verb {
@@ -828,6 +829,13 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Is("worktree:2"),
                 "says=gone local= track=0/0 held= up= gone=false branch=gone/branch state=PRUNABLE",
+            ),
+            // `--preset stashes`' newest entry: a stash's row opens on its
+            // message, the name it draws, not on the selector git knows it
+            // by (`stash@{0}`); nothing else is folded, so no line answers.
+            (
+                Arg::Is("stash:0"),
+                "says=On main: third, with a sketch local= track=0/0 held= up= gone=false branch= state=",
             ),
         ],
         plain: "wants=false tip=false open=true",

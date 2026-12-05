@@ -254,10 +254,9 @@ AppCard {
             kindHint: peek.kind
             gestures: peek.gestures
             paneHand: peek.paneHand
-            // Rows open under themselves as in the sections — all but STASHES, which keeps the tooltip. Worktrees
-            // are read off their own section whichever list the row is in.
-            offersFacts: peek.kind === "branch" || peek.kind === "remote" || peek.kind === "worktree"
-                         || peek.kind === "tag"
+            // Rows open under themselves as in the sections, every section's. Worktrees are read off their own section
+            // whichever list the row is in.
+            offersFacts: true
             worktreesModel: peek.rail !== null ? peek.rail.modelOf("worktree") : null
             // For REMOTES: where the branch reading a remote-tracking row stands, as the sections hand it
             // (`NavSections`).

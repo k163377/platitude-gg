@@ -346,10 +346,10 @@ Item {
     // WORKTREES row, the one section every repository has — so an empty overlay still says the pointer arrived
     // somewhere. The hand leaves it on the beat it opened, before its supplement could show, so it raises nothing.
     //
-    // `nav-tip <section>:<row>[:<filter>]` (`branch` / `remote` / `stash` / `tag`) reads a row that answers with the
-    // shared tooltip: stash leaves, every section's fold parents (a folder row's tip is its full path), and REMOTES'
-    // own remote row (`remote:0`, the one row whose tip is a sentence about its role). Leaves of BRANCHES / REMOTES /
-    // WORKTREES, the pinned current branch and tag leaves open under themselves instead (`nav-open` / `nav-open-tag`;
+    // `nav-tip <section>:<row>[:<filter>]` (`branch` / `remote` / `tag`) reads a row that answers with the shared
+    // tooltip: every section's fold parents (a folder row's tip is its full path), and REMOTES' own remote row
+    // (`remote:0`, the one row whose tip is a sentence about its role). Leaves of BRANCHES / REMOTES / WORKTREES /
+    // STASHES, the pinned current branch and tag leaves open under themselves instead (`nav-open` / `nav-open-tag`;
     // a worktree's states, locked or folder gone, are pictured there) and answer `wants=false tip=false`, so the
     // registered lines come from rows that do not open. Those claim `lit=true wants=true tip=true` and
     // `open=false aside=true` (`aside=`: the tip stands beside the target row, over neither neighbour). `lit=` says
