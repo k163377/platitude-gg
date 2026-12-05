@@ -215,6 +215,35 @@ impl TabsModel {
         self.follow_tab_worktree(tab_id, path);
     }
 
+    /// The road off the tab in front was held while git is at the writes
+    /// asked there (`TabsModel::holds`); `closing` where it closes that tab.
+    /// The window shows the wait and asks after it by a timer
+    /// (`WindowLeaveGate`): a listener calling back in from here would find
+    /// this model still borrowed.
+    #[qsignal]
+    pub(super) fn leave_held(&mut self, closing: bool);
+
+    /// Where the held road stands: `waiting`, `went` once its writes all
+    /// landed and it was taken, `stayed` where one failed and it was
+    /// dropped — the page in front says why —, empty with none held.
+    #[qslot]
+    fn poll_leave(&mut self) -> String {
+        self.poll_held().word().to_string()
+    }
+
+    /// Discards the writes the held road waits for and takes it
+    /// (`Hub::abandon_tab_writes`).
+    #[qslot]
+    fn force_leave(&mut self) {
+        self.force_held();
+    }
+
+    /// Drops the held road, the writes left running (`TabsModel::drop_held`).
+    #[qslot]
+    fn drop_leave(&mut self) {
+        self.drop_held();
+    }
+
     /// Closes the tab holding `tab_id` (`TabsModel::close`).
     #[qslot]
     fn close_tab(&mut self, tab_id: i32) {
@@ -234,6 +263,15 @@ impl TabsModel {
     #[qslot]
     pub(super) fn set_current_index(&mut self, index: i32) {
         if index != self.current_index && index >= -1 && index < self.items.len() as i32 {
+            let coming = usize::try_from(index)
+                .ok()
+                .and_then(|at| self.items.get(at))
+                .map(|tab| tab.tab_id);
+            if let Some(tab_id) = coming
+                && self.holds(Leave::Show(tab_id))
+            {
+                return;
+            }
             self.leave_front();
             self.current_tab = usize::try_from(index)
                 .ok()

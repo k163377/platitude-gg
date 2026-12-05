@@ -12,9 +12,9 @@ import platitude.ui.words
 // bar (デザイン規約 §立っている質問は 1 か所で聞く「言葉はバーに 1 度だけ」); `askDetail` stays empty and `AskBar` folds it —
 // except while the old remote branch is `gone`: there the answers are not the three, and the line says why
 // (user decision — ask before changing). Asked only after a branch with an upstream, or a tag the remote holds
-// under the same name on the same commit, was renamed (`RepoPage.carryBranchRenameOver` / `armRenameTagRemote`).
-// Raised once the rename has landed
-// (`RepoPage`, on `writeBranchOp` / `writeTagOp`), from what was read before it. Headless: `rename-local-upstream*` /
+// under the same name on the same commit, was renamed (`RepoPage.carryBranchRenameOver` / `renameTagRemote`).
+// Raised once that rename's own answer has landed
+// (`RepoPage.absorbRenameAnswers`, by its id), from what was read before it. Headless: `rename-local-upstream*` /
 // `rename-tag-remote*`.
 Item {
     id: carryFlow
@@ -128,7 +128,7 @@ Item {
         carryFlow.raise("branch", oldRef, newRef, oidHex)
     }
     /// …and a renamed tag: the two names, and the remote the old one also stands on. `oidHex` is taken by the caller
-    /// before the rename: the rows are rebuilt behind the answer that raises this (`RepoPage.armRenameTagRemote`). It
+    /// before the rename: the rows are rebuilt behind the answer that raises this (`RepoPage.renameTagRemote`). It
     /// is where the old name stands over there too — the caller asks only where the two agree — so it is also the
     /// lease.
     function startTagAsk(remote, from, to, oidHex) {

@@ -133,7 +133,7 @@ Rectangle {
                     bucketHeader.repoTab.unstageAll()
                 else if (bucketHeader.section === "conflicts")
                     // This band names this bucket alone; `stageAll()` would reach the unstaged one beside it. Core
-                    // gathers the paths (`RepoSession::stage_conflicted`): the delegates answer only for the rows
+                    // gathers the paths (`TreeWrite::StageConflicted`): the delegates answer only for the rows
                     // built. Headless `resolve-all`.
                     bucketHeader.repoTab.stageConflicted()
                 else

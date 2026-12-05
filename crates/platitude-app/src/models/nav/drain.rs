@@ -38,6 +38,9 @@ impl NavSectionModel {
                             moved = true;
                             self.refs_revision = self.refs_revision.wrapping_add(1);
                             self.last_refs = Some(Arc::clone(&snapshot));
+                            // What a row's push sends by
+                            // (`hub::branch_push_spec`).
+                            crate::hub::refs_drawn(self.tab_id, &self.section, &snapshot);
                             arrived |= self.take(match self.section.as_str() {
                                 "branches" => Source::Locals(snapshot),
                                 "remotes" => Source::Remotes(snapshot),

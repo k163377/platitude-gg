@@ -1,9 +1,7 @@
 //! The carry-across moves and rewrites: the order their steps go in. The
 //! stash round both share is [`super::stash_round`].
 
-use super::stash_round::{
-    STASH_TOP, pop_back_after_failure, pop_back_split_first, stash_everything,
-};
+use super::stash_round::{pop_back_after_failure, pop_back_split_first, stash_everything};
 use super::*;
 
 /// Everything one `git rebase --interactive` needs, so the carry's two
@@ -372,6 +370,48 @@ pub(super) async fn move_carrying(
     }
 }
 
+/// Moves `local` — a branch HEAD does not stand on — from `tip` onto
+/// `onto` and lands on it, as `switch --force-create` would, but held to
+/// the tip it was weighed at: the branch first ([`branch::move_if_at`]),
+/// then a plain switch carrying the work ([`move_carrying`]). A landing git
+/// refuses puts the branch back on `tip`, held to `onto` in turn — moved
+/// again since, it stays where it was moved to. One git made and then
+/// failed on (a post-checkout hook's status, a carried stash that would
+/// not come back) has HEAD on the branch already: the branch stays under
+/// it, or HEAD's files and index would read as undoing the commits it was
+/// moved by.
+pub(super) async fn move_held(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    local: &str,
+    tip: Oid,
+    onto: Oid,
+    cancel: &CancellationToken,
+) -> Result<branch::HeldMove, GitError> {
+    let moved = branch::move_if_at(executor, &repo.workdir, local, tip, onto, cancel).await?;
+    if let branch::HeldMove::MovedUnder = moved {
+        return Ok(moved);
+    }
+    let landing = CheckoutTarget::Branch {
+        name: local.to_string(),
+    };
+    let Err(refusal) = move_carrying(executor, repo, &landing, cancel).await else {
+        return Ok(moved);
+    };
+    let head = crate::refs::head_state(executor, &repo.workdir, cancel).await;
+    if head.is_ok_and(|head| head.branch.as_deref() == Some(local)) {
+        return Err(refusal);
+    }
+    match branch::move_if_at(executor, &repo.workdir, local, onto, tip, cancel).await {
+        Ok(branch::HeldMove::Moved) => {}
+        Ok(branch::HeldMove::MovedUnder) => {
+            tracing::warn!("a refused landing found the branch moved again, and left it there");
+        }
+        Err(back) => tracing::warn!(%back, "a refused landing could not put the branch back"),
+    }
+    Err(refusal)
+}
+
 /// Stash, run `what`, put back — with the staged/unstaged split kept
 /// (`--index`), so the work exists somewhere other than a marked-up file.
 /// `refusal` is what git said first, kept for the dead ends with nothing
@@ -390,7 +430,7 @@ pub(super) async fn move_carrying(
 /// The restore is skipped when the command stops part-way: git will not
 /// write into an index holding unmerged paths, so a `pop` does nothing
 /// while reporting the conflict it walked into
-/// (`RepoSession::stash_pop`). The entry stays in the stash list for the person settling the
+/// (`StashWrite::Pop`). The entry stays in the stash list for the person settling the
 /// conflict, where the same commands typed by hand would leave it.
 async fn carry_across(
     executor: &GitExecutor,
@@ -410,21 +450,21 @@ async fn carry_across(
     // changes and call it a success. Only an unresolved conflict is safe by
     // accident: git will not stash an unmerged index. The backstop for
     // every carried route; a plan run is refused before this
-    // (`RepoSession::rebase_interactive`). A bisect carries — it is no
+    // (`HistoryWrite::RebaseInteractive`). A bisect carries — it is no
     // `InProgress` and survives a stash. Held by
     // `integrate_integration::standing_op` / `session_integration::standing_op`.
     let state = opstate::detect(executor, &repo.workdir, cancel).await?;
     if integrate::InProgress::from_state(&state).is_some() {
         return Err(what.under_standing(&state, refusal));
     }
-    if !stash_everything(executor, repo, cancel).await? {
+    let Some(entry) = stash_everything(executor, repo, cancel).await? else {
         // Cleaned since the refusal: nothing to carry, so just rerun.
         return match what.attempt(executor, repo, cancel).await? {
             Attempt::Done => Ok(integrate::Landing::Done),
             Attempt::Stopped => Ok(integrate::Landing::Stopped),
             Attempt::Blocked(again) => Err(again),
         };
-    }
+    };
     match what.attempt(executor, repo, cancel).await {
         Ok(Attempt::Done) => {}
         // No pop: the work stays in the stash (see above,
@@ -434,7 +474,7 @@ async fn carry_across(
             // Not something a stash gets past (a `--skip-worktree` file,
             // say): put the work back and report git's first refusal,
             // unless the pop fails.
-            stash::pop(executor, &repo.workdir, STASH_TOP, cancel).await?;
+            stash::pop(executor, &repo.workdir, entry, cancel).await?;
             return Err(refusal);
         }
         Err(error) => {
@@ -445,11 +485,11 @@ async fn carry_across(
                 .await?
                 .any()
             {
-                pop_back_after_failure(executor, repo, cancel).await;
+                pop_back_after_failure(executor, repo, entry, cancel).await;
             }
             return Err(error);
         }
     }
-    pop_back_split_first(executor, repo, cancel).await?;
+    pop_back_split_first(executor, repo, entry, cancel).await?;
     Ok(integrate::Landing::Done)
 }

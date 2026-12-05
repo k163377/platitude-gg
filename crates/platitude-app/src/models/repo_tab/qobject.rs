@@ -11,10 +11,10 @@
 //! signature questions and every push that writes its id down to
 //! `ops_remote`, attaching the feed, config (a branch's upstream too) and
 //! the remote-name lookups to `ops_config`, deletes to `ops_delete`,
-//! standing in another worktree to `restand`, the write door, a write
-//! counted out for another model, commit, the amend watch, the editor's
-//! draft, checkout, reset, the worktree add and move and the header line
-//! (`lastError`) to `state`, the awaited write to `write_watch`. A slot
+//! standing in another worktree to `restand`, the write door, commit, the
+//! amend watch, the editor's draft, checkout, reset, the worktree add and
+//! move and the header line (`lastError`) to `state`, the writes out and
+//! the doors to `reach`, the awaited write to `write_watch`. A slot
 //! whose rule reads nothing but its arguments belongs in `GitFacts`, not
 //! here.
 //!
@@ -47,7 +47,27 @@ impl RepoTab {
     qproperty!("lastErrorWhy", Member = last_error_why, Notify = changed);
     qproperty!("tagsShown", Member = tags_shown, Notify = changed);
     qproperty!("busyCount", Member = busy_count, Notify = changed);
-    qproperty!("settling", Member = settling, Notify = settling_changed);
+    // A write of the session standing is out (`ops::Outs::any_open`):
+    // asked for, running, or answered with the reads behind it not yet
+    // drained into the models. It falls only behind those drains
+    // (`drain::settle_drained`), so what reads it going down — a menu
+    // standing again, a door opening — reads the models as the write left
+    // them. `busyCount` drops at git's answer, ahead of that. None while the
+    // tab stands down: no session stands.
+    qproperty!("settling", Read = settling, Notify = settling_changed);
+    pub(super) fn settling(&self) -> bool {
+        !self.standing && self.outs.borrow().any_open()
+    }
+    qproperty!(
+        "writesOutRevision",
+        Member = writes_out_revision,
+        Notify = settling_changed
+    );
+    qproperty!(
+        "treeWritesOut",
+        Member = tree_writes_out,
+        Notify = settling_changed
+    );
     qproperty!("busyOp", Member = busy_op, Notify = changed);
     qproperty!("standing", Member = standing, Notify = changed);
     qproperty!("replaying", Member = replaying, Notify = changed);
@@ -92,7 +112,7 @@ impl RepoTab {
     );
     // git's answer to the plain delete a menu stayed up for, by name
     // (`RefBranchMenu`); where it stands in this notify is
-    // `branchDeleteAnswer()` (`ops::BranchDeleteOut`).
+    // `branchDeleteAnswers()` (`ops::Answers`).
     qproperty!(
         "branchDeleteLanded",
         Member = branch_delete_landed,
@@ -103,31 +123,33 @@ impl RepoTab {
         Member = branch_delete_refused,
         Notify = changed
     );
-    // The rows a delete has taken off the screen, one name per list
-    // (デザイン規約 §消す操作は先に画面から消す); when they go and come back
-    // is `ops::StandIn`'s.
+    // The rows the deletes out have taken off the screen, every delete's
+    // names in each list (デザイン規約 §消す操作は先に画面から消す); when they
+    // go and come back is `ops::StandIn`'s.
     // Each list reads its own; the graph's chips are keyed off the whole
-    // (`goneRows`, `GraphModel.setGone`). The worktree going is drawn as its
-    // chip's name where it is on no branch, as the branch it has out where
-    // it is on one (`ops::Row::WorktreeChip` / `WorktreeBranch`).
+    // (`goneRows`, `GraphModel.setGone`), all of them as `goneSeq` moves.
+    // The worktree going is drawn as its chip's name where it is on no
+    // branch, as the branch it has out where it is on one
+    // (`ops::Row::WorktreeChip` / `WorktreeBranch`).
+    qproperty!("goneSeq", Member = gone_seq, Notify = changed);
     qproperty!("goneBranch", Read = gone_branch, Notify = changed);
-    fn gone_branch(&self) -> &String {
+    fn gone_branch(&self) -> &Vec<String> {
         &self.gone.branch
     }
     qproperty!("goneRemote", Read = gone_remote, Notify = changed);
-    fn gone_remote(&self) -> &String {
+    fn gone_remote(&self) -> &Vec<String> {
         &self.gone.remote
     }
     qproperty!("goneTag", Read = gone_tag, Notify = changed);
-    fn gone_tag(&self) -> &String {
+    fn gone_tag(&self) -> &Vec<String> {
         &self.gone.tag
     }
     qproperty!("goneStash", Read = gone_stash, Notify = changed);
-    fn gone_stash(&self) -> &String {
+    fn gone_stash(&self) -> &Vec<String> {
         &self.gone.stash
     }
     qproperty!("goneWorktree", Read = gone_worktree, Notify = changed);
-    fn gone_worktree(&self) -> &String {
+    fn gone_worktree(&self) -> &Vec<String> {
         &self.gone.worktree
     }
     qproperty!(
@@ -135,7 +157,7 @@ impl RepoTab {
         Read = gone_worktree_chip,
         Notify = changed
     );
-    fn gone_worktree_chip(&self) -> &String {
+    fn gone_worktree_chip(&self) -> &Vec<String> {
         &self.gone.worktree_chip
     }
     qproperty!(
@@ -143,7 +165,7 @@ impl RepoTab {
         Read = gone_worktree_branch,
         Notify = changed
     );
-    fn gone_worktree_branch(&self) -> &String {
+    fn gone_worktree_branch(&self) -> &Vec<String> {
         &self.gone.worktree_branch
     }
     qproperty!("goneRows", Read = gone_rows, Notify = changed);
@@ -266,41 +288,14 @@ impl RepoTab {
     // paced read ended in this notify (`TabMsg::PacedRead`).
     qproperty!("pacedSeq", Member = paced_seq, Notify = changed);
     qproperty!("pacedWorktrees", Member = paced_worktrees, Notify = changed);
-    // The branch a push was sent for — the toolbar's or the branch row's —:
-    // refusals are remembered per branch and an answer does not name it
-    // (`pushAnswer()`, `ops::PushOut`).
-    qproperty!(
-        "pushAnswerBranch",
-        Member = push_answer_branch,
-        Notify = changed
-    );
-    // …and the row a ref row's push was about, which answers under the same
-    // word (`refPushAnswer()`, `ops::PushOut`).
-    qproperty!("refPushTarget", Member = ref_push_target, Notify = changed);
-    // …and the folder the worktree a menu asked for was to be made in
-    // (`worktreeAnswer()`, `ops::Press`).
-    qproperty!(
-        "worktreeAnswerPath",
-        Member = worktree_answer_path,
-        Notify = changed
-    );
-    // …and both folders of the one a name box renamed, and whether this tab
-    // stood in it (`worktreeMoveAnswer()`, `moveWorktree`).
-    qproperty!(
-        "worktreeMoveFrom",
-        Member = worktree_move_from,
-        Notify = changed
-    );
-    qproperty!(
-        "worktreeMoveTo",
-        Member = worktree_move_to,
-        Notify = changed
-    );
-    qproperty!(
-        "worktreeMoveStanding",
-        Member = worktree_move_standing,
-        Notify = changed
-    );
+    // What the page's doors and buttons wait on among its presses out, each
+    // until its own answer (`ops::Waits`: `planRun`, `worktreeMove`, `diff`,
+    // `recover`), and whether every door is held (`doorsHeld`,
+    // `RepoTab::doors_held` — the tree a menu stands on reads the same).
+    qproperty!("pressesOut", Read = presses_out, Notify = changed);
+    fn presses_out(&self) -> crate::encode::One<crate::ops::PressesOut> {
+        crate::encode::One::new(self.presses_now())
+    }
     // Meanings, classified in `drain::settle_write`, of the last answer in
     // this notify nobody was waiting for by name; a reader waiting for one
     // answer reads the `writeAnswer*` slots.
@@ -316,17 +311,33 @@ impl RepoTab {
         Notify = changed
     );
     qproperty!("writeReworded", Member = write_reworded, Notify = changed);
-    qproperty!("writeBranchOp", Member = write_branch_op, Notify = changed);
-    qproperty!("writeTagOp", Member = write_tag_op, Notify = changed);
     qproperty!("writeFetched", Member = write_fetched, Notify = changed);
     qproperty!("moveAskLocal", Member = move_ask_local, Notify = changed);
     qproperty!("moveAskStart", Member = move_ask_start, Notify = changed);
     qproperty!("moveAskLost", Member = move_ask_lost, Notify = changed);
+    qproperty!("moveAskTip", Member = move_ask_tip, Notify = changed);
+    qproperty!("moveAskOnto", Member = move_ask_onto, Notify = changed);
+    qproperty!("moveAskFollow", Member = move_ask_follow, Notify = changed);
     qproperty!("moveAskSeq", Member = move_ask_seq, Notify = changed);
+    qproperty!("moveOverLocal", Member = move_over_local, Notify = changed);
+    qproperty!("moveOverCount", Member = move_over_count, Notify = changed);
+    qproperty!("moveOverSeq", Member = move_over_seq, Notify = changed);
     // A fetch, whoever asked for it, and a push: started, and what it left
     // not in the models yet (`RepoTab::unshown`).
     qproperty!("fetching", Member = fetching, Notify = unshown_changed);
     qproperty!("pushing", Member = pushing, Notify = unshown_changed);
+    // The worktree a menu raised now stands its rows on, while a write out
+    // may move the tree or HEAD or the doors are held (`RepoTab::hold_tree`):
+    // `treeHeld`, read anew on `treeAtAskRevision` (`treeAtAsk()`).
+    qproperty!("treeHeld", Read = tree_held, Notify = settling_changed);
+    fn tree_held(&self) -> bool {
+        self.tree_at_ask.is_some()
+    }
+    qproperty!(
+        "treeAtAskRevision",
+        Member = tree_at_ask_revision,
+        Notify = settling_changed
+    );
     qproperty!("autoFetchSeq", Member = auto_fetch_seq, Notify = changed);
     qproperty!("fetchFailures", Member = fetch_failures, Notify = changed);
     qproperty!(
@@ -340,22 +351,25 @@ impl RepoTab {
     #[qsignal]
     pub(super) fn changed(&mut self);
 
-    /// `settling` moved. Its own: it rises inside the slot that asks for a
-    /// write (`ask_session`), where `changed` would run every reader of
-    /// this tab — the page's absorbing ones too — before the slot has done
-    /// its own bookkeeping.
+    /// `settling`, `writesOutRevision` or `treeWritesOut` moved. Its own:
+    /// it rises inside the slot that asks for a write (`ask_session`),
+    /// where `changed` would run every reader of this tab — the page's
+    /// absorbing ones too — before the slot has done its own bookkeeping.
     #[qsignal]
     pub(super) fn settling_changed(&mut self);
 
-    /// `commitWaits` moved. Its own, for `settling`'s reason: a write
-    /// counts out from the slot that asks for it (`ask_session`) and a press
+    /// `commitWaits` moved. Its own, for `settling`'s reason: a write is
+    /// out from the slot that asks for it (`ask_session`) and a press
     /// stands from the slot that pressed (`pressed_ahead`).
     #[qsignal]
     pub(super) fn commit_waits_changed(&mut self);
 
-    /// `fetching` or `pushing` moved. Its own: they fall in the call the
-    /// tab posts itself (`drain::settle_heard`), outside any drain, where
-    /// `changed` would have the page read the last drain's answers again.
+    /// A write joined or left `unshown` (`fetching`, `pushing`,
+    /// `pushTurnsFor`). Its own: it moves in the call the tab posts itself
+    /// (`drain::settle_heard`), outside any drain, where `changed` is raised
+    /// only when something it covers moved too (`drain::settle_told`) — the
+    /// rings alone would have every reader of the tab look again for
+    /// nothing.
     #[qsignal]
     pub(super) fn unshown_changed(&mut self);
 
@@ -414,67 +428,116 @@ impl RepoTab {
         self.write_answer_at(index).map_or(0, |a| a.seq)
     }
 
-    /// Where the answer to the press given `id` stands in this notify's
-    /// list, or nothing — a reader holding an id reads nothing into the
-    /// order or count of the rest.
-    #[qslot]
-    fn write_answer_index(&self, id: i32) -> Optional<i32> {
-        Self::answer_place(
-            u64::try_from(id)
-                .ok()
-                .and_then(|id| self.write_answer_index_of(id)),
-        )
-    }
-
     /// Where the editor's own commit answered in this notify, or nothing —
     /// matched by the press's id, whatever order the answers came in
-    /// (`ops::TreeOut`). Its other wait — the tree itself — is asked for
-    /// (`takeCommitLanding`). Each of the six below is the same for a press
-    /// of its own.
+    /// (`ops::Answers`). Its other wait — the tree itself — is asked for
+    /// (`takeCommitLanding`). The slots below whose words begin `…` say the
+    /// same for a press of their own.
     #[qslot]
     pub(super) fn commit_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.commit_out.answer())
+        Self::answer_place(self.answers.answer(crate::ops::Kind::Commit))
     }
 
     /// …the stash press that took the worktree away, its tree asked for the
     /// same way (`takeStashLanding`).
     #[qslot]
     pub(super) fn stash_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.stash_out.answer())
+        Self::answer_place(self.answers.answer(crate::ops::Kind::Stash))
     }
 
-    /// …a branch's push, the toolbar's or the branch row's
-    /// (`pushAnswerBranch`).
+    /// …the branches' pushes — the toolbar's, a branch row's, the
+    /// question's —, every one this notify carried, in the order they came;
+    /// the branch each was sent for is `pushBranchAt` (`ops::Answers`).
     #[qslot]
-    pub(super) fn push_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.push_out.answer())
+    pub(super) fn push_answers(&self) -> Vec<i32> {
+        self.answers
+            .answers(crate::ops::Kind::Push)
+            .filter_map(|at| i32::try_from(at).ok())
+            .collect()
     }
 
-    /// …a ref row's push (`refPushTarget`).
+    /// This notify's refusals of writes a session the tab has left ran,
+    /// none of them a press's here, in the order they came
+    /// (`drain::left_answered`): each told as a refusal nobody pressed for
+    /// (`RepoPage.absorbLeftRefusals`).
     #[qslot]
-    pub(super) fn ref_push_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.ref_push_out.answer())
+    pub(super) fn left_refusals(&self) -> Vec<i32> {
+        self.left_refusals
+            .iter()
+            .filter_map(|at| i32::try_from(*at).ok())
+            .collect()
+    }
+
+    /// Whether this notify carried a refused move (`RepoPage.moveLanding`).
+    #[qslot]
+    pub(super) fn move_refused(&self) -> bool {
+        self.move_refused
+    }
+
+    /// The branch the push answered at `at` in this notify was sent for —
+    /// refusals are remembered per branch, and an answer does not name it;
+    /// empty for an answer that is no branch push's.
+    #[qslot]
+    pub(super) fn push_branch_at(&self, at: i32) -> String {
+        usize::try_from(at)
+            .ok()
+            .and_then(|at| self.answers.push_branch_at(at))
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// …the pushes ref rows sent, every one this notify carried, in the
+    /// order they came (`ops::Answers`).
+    #[qslot]
+    pub(super) fn ref_push_answers(&self) -> Vec<i32> {
+        self.answers
+            .answers(crate::ops::Kind::RefPush)
+            .filter_map(|at| i32::try_from(at).ok())
+            .collect()
     }
 
     /// …the worktree a menu asked for (`worktreeAnswerPath`).
     #[qslot]
     pub(super) fn worktree_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.worktree_out.answer())
+        Self::answer_place(self.answers.answer(crate::ops::Kind::WorktreeAdd))
     }
 
-    /// …the folder a name box renamed (`worktreeMoveFrom` /
-    /// `worktreeMoveTo`).
+    /// The folder that worktree was to be made in.
     #[qslot]
-    pub(super) fn worktree_move_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.worktree_move_out.answer())
+    fn worktree_answer_path(&self) -> String {
+        self.answers.worktree_path().to_string()
     }
 
-    /// …the plain delete a menu stayed up for (`branchDeleteLanded` /
-    /// `branchDeleteRefused`) — how the page tells the answer in hand from
+    /// …the name boxes' renames — a ref's, a stash entry's, a worktree's
+    /// folder —, every one this notify carried, in the order they came, each
+    /// with its box and what it carries (`encode::RenameAnswer`).
+    #[qslot]
+    fn rename_answers(&self) -> crate::encode::Listed<crate::encode::RenameAnswer> {
+        crate::encode::Listed::new(
+            self.answers
+                .renamed()
+                .map(|r| crate::encode::RenameAnswer::of(&r))
+                .collect(),
+        )
+    }
+
+    /// The name the pop this notify answered brings back, where it landed;
+    /// empty otherwise (`RepoPage.absorbPopLabel`).
+    #[qslot]
+    fn popped_label(&self) -> String {
+        self.answers.popped().to_string()
+    }
+
+    /// …the plain deletes a menu stayed up for (`branchDeleteLanded` /
+    /// `branchDeleteRefused` the last one's), every one this notify carried,
+    /// in the order they came — how the page tells the answers in hand from
     /// the one standing over (`RepoPage.absorbBranchDelete`).
     #[qslot]
-    pub(super) fn branch_delete_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.branch_delete_out.answer())
+    pub(super) fn branch_delete_answers(&self) -> Vec<i32> {
+        self.answers
+            .answers(crate::ops::Kind::BranchDelete)
+            .filter_map(|at| i32::try_from(at).ok())
+            .collect()
     }
 
     /// The number of the first HEAD report after that write
@@ -663,14 +726,6 @@ impl RepoTab {
         self.restand_told();
     }
 
-    /// A write the page had another model ask for in this same turn, counted
-    /// out from its acceptance (`counted_out`): queued behind another write,
-    /// it would otherwise only count from its start.
-    #[qslot]
-    fn count_write(&mut self, id: i32) {
-        self.count_write_told(id);
-    }
-
     /// Hands the commit editor's unsent words to the hub, which is what
     /// holds them while this tab has no page (`hub::Draft`).
     #[qslot]
@@ -802,7 +857,7 @@ impl RepoTab {
     /// Discards the gathered rows, keyed the same way (destructive).
     /// Unstaged edits, untracked files and staged changes each go by
     /// their own command, and a staged rename takes the name it came
-    /// from with it (`RepoSession::discard_chosen`).
+    /// from with it (`TreeWrite::DiscardChosen`).
     ///
     /// The rows go at the press, ahead of git (デザイン規約 §消す操作は先に
     /// 画面から消す, `ops::StageAhead`).
@@ -842,7 +897,7 @@ impl RepoTab {
     /// no paths are gathered here.
     #[qslot]
     fn stage_conflicted(&mut self) {
-        self.ask_session(|s| s.stage_conflicted());
+        self.ask_session(Gate::Open, TreeWrite::StageConflicted);
     }
 
     /// Stages part of one file's diff — or unstages it, for a `staged`
@@ -871,22 +926,8 @@ impl RepoTab {
         fingerprint: String,
         whole: bool,
     ) -> bool {
-        let spot = Spot {
-            kind,
-            path,
-            orig_path,
-            hunk,
-            line,
-            fingerprint,
-            whole,
-        };
-        let mut went = false;
-        self.press_told(|tab| {
-            let (out, moved) = tab.stage_chosen(spot);
-            went = out;
-            moved
-        });
-        went
+        let spot = Spot::at(kind, path, orig_path, hunk, line, fingerprint, whole);
+        self.part_told(spot, Self::stage_chosen)
     }
 
     /// Throws away part of one file's unstaged diff, addressed the same way
@@ -908,22 +949,8 @@ impl RepoTab {
         fingerprint: String,
         whole: bool,
     ) -> bool {
-        let spot = Spot {
-            kind,
-            path,
-            orig_path,
-            hunk,
-            line,
-            fingerprint,
-            whole,
-        };
-        let mut went = false;
-        self.press_told(|tab| {
-            let (out, moved) = tab.discard_chosen(spot);
-            went = out;
-            moved
-        });
-        went
+        let spot = Spot::at(kind, path, orig_path, hunk, line, fingerprint, whole);
+        self.part_told(spot, Self::discard_chosen)
     }
 
     /// Commits the index from the editor's two fields. Both empty is only
@@ -970,25 +997,38 @@ impl RepoTab {
     /// onto a local branch, a new one tracking a remote-tracking ref, or a
     /// local branch moved to a start first — what the branch alone had is
     /// left unreferenced, so the UI asks first.
+    ///
+    /// Answers whether the queue took it: a move its door holds is turned
+    /// away (`hub::Gate`), and the page marks nothing on its way then
+    /// (`RepoPage.moveLanding`).
     #[qslot]
     fn checkout(
         &mut self,
         target: crate::encode::Optional<platitude_core::branch::CheckoutTarget>,
         leaving: bool,
-    ) {
-        match target.as_ref() {
-            Some(target) => self.move_head(target.clone(), leaving),
-            None => tracing::warn!("a move that goes nowhere"),
-        }
+    ) -> bool {
+        self.move_head((*target).clone(), leaving)
     }
 
     /// Moves an existing local branch to `start` and lands on it, but only
     /// where nothing is lost by it: a branch that has merely fallen behind
     /// fast-forwards straight away, and one holding commits of its own
     /// comes back as `moveAskSeq` for the UI to ask about.
+    /// Answers whether the queue took it, as [`Self::checkout`] does.
+    /// `tip` / `onto`: the branch's tip and the commit it moves onto as the
+    /// `Move <branch> to <remote branch>?` question showed them (`moveAskTip` / `moveAskOnto`), as
+    /// answered — both empty before any question
+    /// (`TreeWrite::CheckoutMovingBranch::agreed`).
     #[qslot]
-    fn checkout_moving_branch(&mut self, local: String, start: String, leaving: bool) {
-        self.ask_session(|s| s.checkout_moving_branch(local, start, leaving));
+    fn checkout_moving_branch(
+        &mut self,
+        local: String,
+        start: String,
+        leaving: bool,
+        tip: String,
+        onto: String,
+    ) -> bool {
+        self.branch_moved_onto(local, start, leaving, crate::encode::move_seen(&tip, &onto))
     }
 
     /// Moves the current branch to the commit `oid` names; `mode` is
@@ -1001,21 +1041,25 @@ impl RepoTab {
     /// Creates a branch at `start_point` (HEAD when empty).
     #[qslot]
     fn create_branch(&mut self, name: String, start_point: String, switch_to: bool) {
-        let start = crate::encode::optional_text(start_point);
-        self.ask_session(|s| s.create_branch(name, start, switch_to));
+        self.branch_create(name, start_point, switch_to);
     }
 
     /// Deletes a local branch, and takes its row off the screen behind the
     /// press (`ops_delete`). Without `force`, git refuses an unmerged one
     /// — and that answer is the menu's to catch (`branch_delete`).
     #[qslot]
-    fn delete_branch(&mut self, name: String, force: bool) {
+    fn delete_branch(&mut self, name: String, force: bool) -> bool {
         self.branch_delete(name, force)
     }
 
+    /// Answers whether the queue took it; the box (`graph`, the graph's
+    /// chip) waits on its own answer, and the branch `remote` holds, read
+    /// before the rename, is asked about on its landing
+    /// (`RepoPage.absorbRenameAnswers`). Never forced: a name taken is the
+    /// box's to turn down (`NameVerdict`).
     #[qslot]
-    fn rename_branch(&mut self, from: String, to: String, force: bool) {
-        self.ask_session(|s| s.rename_branch(from, to, force));
+    fn rename_branch(&mut self, from: String, to: String, graph: bool, remote: String) -> bool {
+        self.branch_rename(from, to, crate::ops::NameBox::of(graph), remote)
     }
 
     /// Records the remote branch `branch` is measured against, as
@@ -1023,11 +1067,7 @@ impl RepoTab {
     /// records it is core's to decide (`branch::set_upstream`).
     #[qslot]
     fn set_upstream(&mut self, branch: String, remote: String, remote_branch: String) {
-        let target = RemoteBranch {
-            remote,
-            branch: remote_branch,
-        };
-        self.upstream_set(branch, target);
+        self.upstream_named(branch, remote, remote_branch);
     }
 
     /// Records, as `branch`'s upstream, a branch of its own name on the
@@ -1036,10 +1076,7 @@ impl RepoTab {
     /// upstream is gone from over there (`RenameCarryFlow.gone`).
     #[qslot]
     fn point_upstream(&mut self, branch: String, old_upstream: String) {
-        if let Some(old) = self.tracked(&old_upstream) {
-            let target = old.beside(&branch);
-            self.upstream_set(branch, target);
-        }
+        self.upstream_beside(branch, old_upstream);
     }
 
     /// Leaves `branch` measured against nothing (`branch::unset_upstream`).
@@ -1054,7 +1091,10 @@ impl RepoTab {
     #[qslot]
     fn create_tag(&mut self, name: String, oid: String) {
         let at = crate::encode::pinned_oid(&oid);
-        self.ask_pinned("create tag", at, |s, at| s.create_tag(name, at));
+        self.ask_pinned(Gate::Open, "create tag", at, |at| NameWrite::CreateTag {
+            name,
+            at,
+        });
     }
 
     /// Sends one tag to one remote. `expect` pins a leased
@@ -1090,10 +1130,18 @@ impl RepoTab {
     }
 
     /// Renames a tag. git has none, so core builds it out of a new name on
-    /// the same object and a delete of the old one.
+    /// the same object and a delete of the old one. Answers whether the
+    /// queue took it, as `rename_branch` does, the pair over there `tag`
+    /// carries asked about on its landing.
     #[qslot]
-    fn rename_tag(&mut self, from: String, to: String) {
-        self.ask_session(|s| s.rename_tag(from, to));
+    fn rename_tag(
+        &mut self,
+        from: String,
+        to: String,
+        graph: bool,
+        tag: Optional<crate::ops::TagPair>,
+    ) -> bool {
+        self.tag_rename(from, to, crate::ops::NameBox::of(graph), (*tag).clone())
     }
 
     #[qslot]
@@ -1106,10 +1154,14 @@ impl RepoTab {
     /// the box was opened on: the selector alone names whatever stands
     /// there by the press.
     #[qslot]
-    fn rename_stash(&mut self, selector: String, oid: String, message: String) {
-        self.ask_on_object("stash rename", &oid, |s, oid| {
-            s.rename_stash(selector, oid, message)
-        });
+    fn rename_stash(
+        &mut self,
+        selector: String,
+        oid: String,
+        message: String,
+        graph: bool,
+    ) -> bool {
+        self.stash_rename(selector, oid, message, crate::ops::NameBox::of(graph))
     }
 
     /// `git stash push -u` over the whole worktree, straight off the press
@@ -1127,21 +1179,21 @@ impl RepoTab {
         self.stash_chosen_paths(message)
     }
 
-    /// `git stash pop` on the given selector (stash-row action). Answers
-    /// with the id the queue accepted it under, so the page can find the
-    /// pop's own answer among the stash answers that look alike
-    /// (`writeAnswerIndex`); zero where no session took it.
+    /// `git stash pop` on the entry `oid` names (stash-row action; core acts
+    /// on that commit wherever it stands as the write runs,
+    /// `StashWrite::Pop`). Answers whether the queue took it; its own answer
+    /// gives back `label`, the entry's name read at the press
+    /// (`poppedLabel`).
     #[qslot]
-    fn pop_stash(&mut self, selector: String) -> i32 {
-        let asked = self.ask_session(|s| s.stash_pop(selector));
-        asked.map_or(0, bridge_id)
+    fn pop_stash(&mut self, oid: String, label: String) -> bool {
+        self.stash_pop(oid, label)
     }
 
-    /// `git stash apply` on the given selector (keeps the stash). No id
+    /// `git stash apply` on the entry `oid` names (keeps the stash). No id
     /// comes back: the entry stays, so nothing waits on this answer.
     #[qslot]
-    fn apply_stash(&mut self, selector: String) {
-        self.ask_session(|s| s.stash_apply(selector));
+    fn apply_stash(&mut self, oid: String) {
+        self.stash_apply(oid);
     }
 
     /// Another worktree's uncommitted work, at `path` as its row names it,
@@ -1150,13 +1202,86 @@ impl RepoTab {
     /// any other.
     #[qslot]
     fn apply_carried(&mut self, path: String) {
-        self.ask_session(|s| s.apply_carried(path));
+        self.ask_session(Gate::Open, ElsewhereWrite::ApplyCarried { there: path });
     }
 
-    /// `git stash drop` (destructive): the entry's row goes at the press.
+    /// `git stash drop` (destructive) on the entry `oid` names: the entry's
+    /// row goes at the press.
     #[qslot]
-    fn drop_stash(&mut self, selector: String) {
-        self.stash_drop(selector);
+    fn drop_stash(&mut self, oid: String) {
+        self.stash_drop(oid);
+    }
+
+    /// That worktree (`treeHeld`); nothing read where none is held.
+    #[qslot]
+    fn tree_at_ask(&self) -> crate::encode::Reading {
+        crate::encode::One::new(self.tree_at_ask.clone().unwrap_or_default())
+    }
+
+    /// A menu stands fresh (`MenuLines.capture`), `stand` its number — 0
+    /// the first time: it stands under the writes out now and those asked
+    /// while it is up (`ops::MenuStands`). Answers its number.
+    #[qslot]
+    fn stand_menu(&mut self, stand: i32) -> i32 {
+        self.menu_stood(stand)
+    }
+
+    /// What the writes menu `stand` stands under may change, as words for
+    /// `GitFacts`' menu slots (`Footprint::words`) — empty while none is —,
+    /// remembered for `menuMoved`.
+    #[qslot]
+    fn menu_under(&mut self, stand: i32) -> Vec<String> {
+        self.menu_read(stand)
+    }
+
+    /// What moved under menu `stand` since that read (`ops::Moved`): `open`,
+    /// one out as it opened settled; `all`, any of them.
+    #[qslot]
+    fn menu_moved(&self, stand: i32) -> crate::encode::One<crate::ops::Moved> {
+        crate::encode::One::new(self.menu_shift(stand))
+    }
+
+    /// The writes out of this tab now, from ask to settle, by id.
+    #[qslot]
+    fn writes_out_ids(&self) -> Vec<i32> {
+        self.out_ids()
+            .into_iter()
+            .filter_map(|id| i32::try_from(id).ok())
+            .collect()
+    }
+
+    /// Whether the door `door` waits for a write out of this tab: one whose
+    /// footprint meets what the door relies on (`platitude_core::doors`),
+    /// `name` the branch, the remote branch or the stash entry's commit it
+    /// names where it names one, HEAD where the tab's worktree drew it
+    /// (`hub::drawn_tree`).
+    #[qslot]
+    fn door_waits(&self, door: String, name: String) -> bool {
+        self.door_waits_for(&door, &name)
+    }
+
+    /// A switch to the remote branch `start` landing on the local branch
+    /// `local`: one door, as the press asks it (`Door::SwitchRemote`).
+    #[qslot]
+    fn switch_remote_waits(&self, start: String, local: String) -> bool {
+        self.switch_remote_waits_for(&start, &local)
+    }
+
+    /// The publish question's door: `branch` — HEAD's or not — sent to the
+    /// remote branch `target` (`Door::Publish`).
+    #[qslot]
+    fn publish_waits(&self, branch: String, target: String) -> bool {
+        self.publish_waits_for(&branch, &target)
+    }
+
+    /// Whether the toolbar's push ring turns for the push of HEAD's branch to
+    /// `target`: a push-kind write started and not yet on screen that its
+    /// door waits for (`RepoTab::push_turns`). Asked again on
+    /// `unshown_changed`.
+    #[qslot]
+    fn push_turns_for(&self, target: String) -> bool {
+        let tree = crate::hub::drawn_tree(self.tab_id);
+        self.push_turns(&target, tree.head())
     }
 
     /// `git worktree add`: a new worktree at `path`. `mode` says what
@@ -1179,12 +1304,12 @@ impl RepoTab {
 
     /// `git worktree move`: the worktree at `from` takes the folder `to`,
     /// beside it — a name box's rename of a worktree on no branch. `name` is
-    /// its folder now, for a refusal's heading. Says whether the write was
-    /// taken; only then is there an answer for the page to wait for
-    /// (`worktreeMoveAnswer`).
+    /// its folder now, for a refusal's heading; `graph`, the graph's chip
+    /// sent it. Says whether the write was taken; only then is there an
+    /// answer for the page to wait for (`renameAnswers`).
     #[qslot]
-    fn move_worktree(&mut self, from: String, to: String, name: String) -> bool {
-        self.worktree_move(from, to, name)
+    fn move_worktree(&mut self, from: String, to: String, name: String, graph: bool) -> bool {
+        self.worktree_move(from, to, name, crate::ops::NameBox::of(graph))
     }
 
     /// `git worktree remove` (destructive): its rows go at the press
@@ -1220,7 +1345,7 @@ impl RepoTab {
 
     /// The page is acting on the worktree it has: answers whether this
     /// window's own stash is what emptied it, and settles that press
-    /// (`ops::TreeOut`). Asked from both halves of the pair (a status
+    /// (`ops::Answers`). Asked from both halves of the pair (a status
     /// landing, a write answering) — the first gets nothing — and asking
     /// spends it, so there is nothing for a binding to follow. The answer
     /// is the write's fence, as `writeAnswerHeadSeq` gives it, or 0 for no.
@@ -1257,8 +1382,7 @@ impl RepoTab {
     /// `git fetch --prune`; an empty remote fetches all of them.
     #[qslot]
     fn fetch(&mut self, remote: String) {
-        let remote = crate::encode::optional_text(remote);
-        self.ask_session(|s| s.fetch(remote));
+        self.fetch_remote(remote);
     }
 
     /// The `pull` row's press (デザイン規約 §取り込んで合流させる). An empty
@@ -1271,15 +1395,17 @@ impl RepoTab {
         self.pull_or_fast_forward(branch);
     }
 
-    /// Pushes the checked-out branch to wherever it tracks, or to the
-    /// default remote when it tracks nothing yet. `force` is `""` /
-    /// `"lease"` / `"force"`; `expect` pins the remote commit the
+    /// Pushes the branch HEAD is on, as the worktree drew it, to wherever it
+    /// tracks, or to the default remote when it tracks nothing yet. `force`
+    /// is `""` / `"lease"` / `"force"`; `expect` pins the remote commit the
     /// user saw, and left empty the lease is git's own
-    /// (`RepoTab::push_force`). `branch` is what the button shows, recorded
-    /// with the press's id so the answer comes back to it (`ops::PushOut`).
+    /// (`RepoTab::push_force`). Where it goes and whether it records an
+    /// upstream are decided off the keys the screen drew, as the button
+    /// draws them (`hub::head_push_spec`); the branch is recorded with the press's id
+    /// so the answer comes back to it (`ops::Answers`).
     #[qslot]
-    fn push_current(&mut self, branch: String, force: String, expect: String) {
-        self.current_push(branch, force, expect);
+    fn push_current(&mut self, force: String, expect: String) {
+        self.current_push(force, expect);
     }
 
     /// The first push of `branch` — the one the question named, checked
@@ -1293,18 +1419,14 @@ impl RepoTab {
         remote_branch: String,
         expect: String,
     ) {
-        let target = RemoteBranch {
-            remote,
-            branch: remote_branch,
-        };
-        self.branch_publish(branch, target, expect);
+        self.branch_publish(branch, remote, remote_branch, expect);
     }
 
     /// `git remote add <name> <url>`. Contacts nothing — a URL that goes
     /// nowhere is recorded just the same, and the push finds out.
     #[qslot]
     fn add_remote(&mut self, name: String, url: String) {
-        self.ask_session(|s| s.add_remote(name, url));
+        self.ask_session(Gate::Open, RemoteWrite::AddRemote { name, url });
     }
 
     /// The fetch URL a remote is written down with, empty for a name this
@@ -1318,15 +1440,17 @@ impl RepoTab {
     /// `checkout.defaultRemote` both; an empty name clears the two.
     /// Clearing reaches this repository's config only — a mark set for
     /// every repository stays, and marking another remote is what moves it.
+    /// A remote row's, and the publish question's box beside a remote
+    /// (`PublishFlow`, [`crate::hub::Gate::Open`]): no door either way.
     #[qslot]
     fn mark_origin(&mut self, name: String) {
-        self.ask_session(|s| s.mark_origin(name));
+        self.ask_session(Gate::Open, RemoteWrite::MarkOrigin { name });
     }
 
     /// `git remote set-url <name> <url>`.
     #[qslot]
     fn set_remote_url(&mut self, name: String, url: String) {
-        self.ask_session(|s| s.set_remote_url(name, url));
+        self.ask_session(Gate::Open, RemoteWrite::SetUrl { name, url });
     }
 
     /// Asks what a push of `branch` as `remote_branch` would meet on
@@ -1336,11 +1460,7 @@ impl RepoTab {
     /// `remoteBranchRevision`, with `remoteBranchState`.
     #[qslot]
     fn check_remote_branch(&mut self, branch: String, remote: String, remote_branch: String) {
-        let target = RemoteBranch {
-            remote,
-            branch: remote_branch,
-        };
-        self.look_up_remote_branch(target, branch)
+        self.look_up_remote_branch(branch, remote, remote_branch)
     }
 
     /// What the last answer is about — what `checkRemoteBranch` was asked
@@ -1369,7 +1489,10 @@ impl RepoTab {
     /// The push of a branch row's menu: `branch`, checked out or not, to
     /// wherever its marks and upstream send it. `force` is `""` /
     /// `"lease"`; `expect` pins the remote commit the row showed,
-    /// and left empty the lease is git's own (`RepoTab::push_force`).
+    /// and left empty the lease is git's own (`RepoTab::push_force`). Where
+    /// it goes and whether it records an upstream are decided off the
+    /// branches the sidebar drew, as the row draws them
+    /// (`hub::branch_push_spec`).
     #[qslot]
     fn push_named(&mut self, branch: String, force: String, expect: String) {
         self.named_push(branch, force, expect)
@@ -1381,10 +1504,7 @@ impl RepoTab {
     /// takes nothing away over there.
     #[qslot]
     fn point_upstream_and_push(&mut self, branch: String, old_upstream: String) {
-        if let Some(old) = self.tracked(&old_upstream) {
-            let target = old.beside(&branch);
-            self.point_and_push(branch, target);
-        }
+        self.point_and_push(branch, &old_upstream);
     }
 
     /// Replaces the branch the row `remote_ref` shows with one called `to`
@@ -1443,31 +1563,42 @@ impl RepoTab {
     /// Applies the commit `oid` names on top of HEAD.
     #[qslot]
     fn cherry_pick(&mut self, oid: String) {
-        self.ask_on_object("cherry-pick", &oid, |s, oid| s.cherry_pick(oid));
+        self.ask_on_head(Gate::Open, "cherry-pick", &oid, |oid, head| {
+            HistoryWrite::CherryPick { oid, head }
+        });
     }
 
     /// Folds a commit into its parent (one-commit interactive rebase).
     #[qslot]
     fn squash_into_parent(&mut self, oid: String) {
-        self.ask_on_object("squash", &oid, |s, oid| s.squash_into_parent(oid));
+        self.ask_on_head(Gate::Open, "squash", &oid, |oid, head| {
+            HistoryWrite::Squash { oid, head }
+        });
     }
 
     /// Leaves one commit out of the history, replaying what came after it.
     #[qslot]
     fn drop_commit(&mut self, oid: String) {
-        self.ask_on_object("drop", &oid, |s, oid| s.drop_commit(oid));
+        self.ask_on_head(Gate::Open, "drop", &oid, |oid, head| HistoryWrite::Drop {
+            oid,
+            head,
+        });
     }
 
-    /// Replaces one commit's message (`reword_from_fields`).
+    /// Replaces one commit's message (`reword_from_fields`). Answers
+    /// whether the queue took it: one its door turns away sent nothing
+    /// (`RepoPage.saveMessage`).
     #[qslot]
-    fn reword_commit(&mut self, oid: String, subject: String, body: String) {
-        self.reword_from_fields(oid, subject, body);
+    fn reword_commit(&mut self, oid: String, subject: String, body: String) -> bool {
+        self.reword_from_fields(oid, subject, body)
     }
 
     /// Undoes the commit `oid` names in a new commit on top of HEAD.
     #[qslot]
     fn revert(&mut self, oid: String) {
-        self.ask_on_object("revert", &oid, |s, oid| s.revert(oid));
+        self.ask_on_head(Gate::Open, "revert", &oid, |oid, head| {
+            HistoryWrite::Revert { oid, head }
+        });
     }
 
     /// The way out of whatever is in progress: `how` is `"continue"` /
@@ -1499,7 +1630,7 @@ impl RepoTab {
     /// Records which merge tool to launch; empty clears the choice.
     #[qslot]
     fn set_merge_tool(&mut self, tool: String) {
-        self.ask_session(|s| s.set_merge_tool(tool));
+        self.ask_session(Gate::Open, HistoryWrite::SetMergeTool { tool });
     }
 
     /// Asks for the configured merge tool; the answer arrives on the

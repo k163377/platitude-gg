@@ -66,7 +66,10 @@ impl Hub {
             crate::harness::station(crate::harness::Station::SettingsFlush);
             hub.flush_state();
             crate::harness::station(crate::harness::Station::TabsClosing);
-            let mut writes = std::mem::take(&mut hub.parked_writes);
+            let mut writes: Vec<_> = std::mem::take(&mut hub.parked_writes)
+                .into_iter()
+                .map(|parked| parked.write)
+                .collect();
             // Joined with the sessions' writes (`hub::saves`).
             let saves = hub.saves.take_all();
             let saves_joined = saves.len();

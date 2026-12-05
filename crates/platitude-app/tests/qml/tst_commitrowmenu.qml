@@ -94,18 +94,16 @@ Item {
         published: false
         rebasePublished: false
         lines: root.lines
-        tipHeldElsewhere: false
         switchAsks: false
         heldLeaf: ""
         pullRuns: "here"
         pullUpstream: "origin/feature/topic-a"
-        hardResetTakes: 0
         hardResetNotCopied: false
         onSwitchRequested: (kind, name) => root.asked = "switch " + kind + " " + name
         onCherryPickRequested: oidHex => root.asked = "cherry-pick " + oidHex
         onRevertRequested: oidHex => root.asked = "revert " + oidHex
-        onApplyStashRequested: selector => root.asked = "apply " + selector
-        onPopStashRequested: selector => root.asked = "pop " + selector
+        onApplyStashRequested: oid => root.asked = "apply " + oid
+        onPopStashRequested: oid => root.asked = "pop " + oid
         onMergeRequested: ref => root.asked = "merge " + ref
         onRebaseRequested: ref => root.asked = "rebase " + ref
         onPullRequested: branch => root.asked = branch === "" ? "pull" : "pull " + branch
@@ -134,6 +132,15 @@ Item {
         for (let i = 0; i < menu.menu.count; i++) {
             const item = menu.menu.itemAt(i)
             if (item && item.code === code && item.codeColSeat !== undefined)
+                return item
+        }
+        return undefined
+    }
+    /// The row of the kind `word` (`AppMenuItem.word`) on `level`; undefined for none.
+    function rowFor(level, word) {
+        for (let i = 0; i < level.count; i++) {
+            const item = level.itemAt(i)
+            if (item && item.word === word)
                 return item
         }
         return undefined
@@ -178,14 +185,15 @@ Item {
     }
 
     /// `fields` names only what this case is about; its `lines` changes core's answer (`commitLines`) row by row — a
-    /// word greys the row for that reason, `null` takes it away.
+    /// word greys the row for that reason, `null` takes it away —, and its `warns` what core says a row's press takes
+    /// beyond its words (`menu::Warn::word`) over the branch alone holding its tip (`only-holder` on `drop`).
     function aimAt(fields) {
         const all = { "targetKind": "branch", "targetName": "feature/topic-a", "switchAsks": false, "heldLeaf": "",
                       "pullRuns": "here", "pullUpstream": "origin/feature/topic-a", "published": false,
-                      "rebasePublished": false, "hardResetTakes": 0, "hardResetNotCopied": false, "opName": "" }
+                      "rebasePublished": false, "hardResetNotCopied": false, "opName": "" }
         const rows = Object.assign({}, root.commitLines)
         for (const key in fields) {
-            if (key !== "lines")
+            if (key !== "lines" && key !== "warns")
                 all[key] = fields[key]
         }
         for (const row in (fields.lines || {})) {
@@ -197,15 +205,17 @@ Item {
         for (const key in all)
             menu[key] = all[key]
         root.firstRows = rows
+        root.firstWarns = Object.assign({ "drop": "only-holder" }, fields.warns || {})
         root.drawn()
         root.asked = ""
     }
     /// The first level's own rows (`aimAt`) and the cards' and the rows they lend it (the facts `offer` and
     /// `standCards` stand the cards on): core answers both in one answer, which the menu is drawn by (`MenuLines`).
     property var firstRows: ({})
+    property var firstWarns: ({})
     property var cardRows: ({})
     function drawn() {
-        root.lines.answer = root.menuOf(Object.assign({}, root.cardRows, root.firstRows))
+        root.lines.answer = root.menuOf(Object.assign({}, root.cardRows, root.firstRows), { "warns": root.firstWarns })
     }
     function offer(facts) {
         menu.standFresh("commit")
@@ -236,21 +246,17 @@ Item {
         }
         function cleanup() {
             menu.menu.dismiss()
-            menu.runningWhy = ""
             menu.heldReason = ""
-            root.lines.waiting = false
+            root.lines.treeHeld = false
             root.lines.release()
             stood.clear()
         }
-        /// A command out and its end as the page says them (`RepoPage.onRunningWhyChanged`): the rows' reason and the
-        /// tree it was asked on (`MenuLines.waiting`).
-        function startCommand() {
-            menu.runningWhy = Words.otherCommandRunning
-            root.lines.waiting = true
-        }
-        function endCommand() {
-            menu.runningWhy = ""
-            root.lines.waiting = false
+        /// Core's answer with every row of `lines` waiting for a write out (`menu::Why::Running`).
+        function waitingAll(lines) {
+            const all = {}
+            for (const row in lines)
+                all[row] = "running"
+            return all
         }
 
         /// The move row is there exactly when core says so (`menu::Row::Reach`); a move that cannot be
@@ -362,7 +368,8 @@ Item {
             for (const row of ["branch-here", "cherry-pick", "revert", "squash", "drop", "rebase-interactive", "merge",
                                "rebase", "reset-soft", "reset-mixed", "reset-hard", "tag-here"])
                 standing[row] = "standing"
-            root.aimAt({ published: true, rebasePublished: true, hardResetTakes: 2, opName: "rebase", lines: standing })
+            root.aimAt({ published: true, rebasePublished: true, opName: "rebase", lines: standing,
+                         warns: { "reset-hard": "uncommitted" } })
             root.offer(root.stand())
             const resetTitle = root.titleOf(menu.resetSubmenu)
             verify(resetTitle.greyed, "the reset card's title greys with every row inside")
@@ -377,7 +384,7 @@ Item {
             }
             compare(menu.switchItem.blockedWhy, "")
 
-            root.aimAt({ published: true, rebasePublished: true, hardResetTakes: 2 })
+            root.aimAt({ published: true, rebasePublished: true, warns: { "reset-hard": "uncommitted" } })
             compare(root.row("merge").blockedWhy, "")
             compare(menu.hardResetRow.blockedWhy, "")
             verify(!resetTitle.greyed, "the title comes back with the rows")
@@ -389,7 +396,7 @@ Item {
         /// warning goes with the press it warns of, whatever greys the row (`AppMenuItem.greyed`), and comes back with
         /// it.
         function test_a_row_the_menu_holds_back_warns_of_nothing() {
-            root.aimAt({ published: true, rebasePublished: true, hardResetTakes: 2 })
+            root.aimAt({ published: true, rebasePublished: true, warns: { "reset-hard": "uncommitted" } })
             root.offer(root.stand())
             verify(menu.menu.openSub(menu.resetSubmenu))
             const warned = [root.row("squash"), root.row("drop"), root.row("rebase --interactive"),
@@ -479,32 +486,47 @@ Item {
         /// The held rows wear `warning` — what they throw away comes back from the discard record — and `--hard`
         /// takes `danger` only where a file it takes is one the record cannot copy (デザイン規約 §回数押し の色の表).
         function test_a_held_row_warns_and_only_an_uncopied_reset_is_danger() {
-            root.aimAt({ hardResetTakes: 2 })
+            root.aimAt({ warns: { "reset-hard": "uncommitted" } })
             verify(Qt.colorEqual(menu.hardResetRow.holdTone, Theme.warning), "copied whole")
             verify(Qt.colorEqual(menu.dropItem.holdTone, Theme.warning), "a dropped commit")
             verify(Qt.colorEqual(menu.stashDropItem.holdTone, Theme.warning), "a dropped stash")
 
-            root.aimAt({ hardResetTakes: 2, hardResetNotCopied: true })
+            root.aimAt({ hardResetNotCopied: true, warns: { "reset-hard": "uncommitted" } })
             verify(Qt.colorEqual(menu.hardResetRow.holdTone, Theme.danger), "a file the copy cannot take")
         }
 
-        /// A menu raised under a git command this window started keeps the rows it has with nothing running, every one
-        /// greyed with what it waits for, and gives them back the moment the command ends — the same menu, still up,
-        /// saying so for the page to stand the rows on what the command left (デザイン規約 §メニュー).
-        function test_a_menu_raised_under_a_running_command_waits_for_it_with_every_row() {
+        /// What a press takes beyond its words is core's, on the row's line (`menu::Warn`): the drop is held while the
+        /// branch alone holds its tip and a plain click once something else does, and `--hard` says it takes
+        /// uncommitted changes only where core says tracked files hold some.
+        function test_what_a_press_takes_is_cores_word_on_its_line() {
             root.aimAt({})
-            menu.runningWhy = ""
+            root.offer(root.stand())
+            verify(menu.menu.openSub(menu.resetSubmenu))
+            compare(menu.dropItem.holdPresses, Metrics.holdPressesWarned, "only the branch holds the tip")
+            compare(menu.hardResetRow.tag, "", "nothing uncommitted goes")
+
+            root.aimAt({ warns: { "drop": "", "reset-hard": "uncommitted" } })
+            compare(menu.dropItem.holdPresses, 0, "something else holds it")
+            compare(menu.hardResetRow.tag, "uncommitted too")
+        }
+
+        /// A menu raised under a write that meets its rows keeps the rows it has with nothing out, each greyed saying
+        /// what it waits for (core's `menu::Why::Running`), and gives them back as a stand lets the wait go — the same
+        /// menu, still up, keeping its shape (デザイン規約 §メニュー).
+        function test_a_menu_raised_under_a_write_its_rows_rely_on_waits_for_it() {
+            root.aimAt({})
             root.offer(root.stand())
             const idle = root.rowsOf(menu.menu)
             menu.menu.dismiss()
             verify(idle.rows > 0)
-            compare(idle.greyed, 0, "nothing runs, nothing greys")
+            compare(idle.greyed, 0, "nothing out, nothing greys")
 
-            startCommand()
-            root.offer(root.stand())
+            root.aimAt({ lines: waitingAll(root.commitLines) })
+            root.offer(root.stand({ "menu": root.menuOf(waitingAll(root.branchLines),
+                                                        { "upstreamWhere": "remote" }) }))
             verify(menu.menu.visible, "the menu comes up")
             const under = root.rowsOf(menu.menu)
-            compare(under.rows, idle.rows, "with the rows it has with nothing running")
+            compare(under.rows, idle.rows, "with the rows it has with nothing out")
             compare(under.greyed, under.rows, "every one of them waiting")
             compare(menu.switchItem.blockedWhy, Words.otherCommandRunning, "and saying what for")
             verify(menu.menu.openSub(menu.branchCard))
@@ -512,28 +534,12 @@ Item {
             verify(card.rows > 0)
             compare(card.greyed, card.rows, "a card opened under it waits too")
 
-            endCommand()
-            compare(root.rowsOf(menu.menu).greyed, 0, "back the moment it ends")
+            root.lines.again("wait")
+            root.aimAt({})
+            root.standCards(root.stand(), "abc123", "wait")
+            compare(root.rowsOf(menu.menu).greyed, 0, "back as the wait is let go")
             compare(root.rowsOf(menu.branchCard).greyed, 0)
             verify(menu.menu.visible, "with the menu still up")
-            compare(stood.count, 1, "which stands it again once")
-            compare(stood.signalArguments[0][0], "wait", "as the wait it was")
-            menu.menu.dismiss()
-        }
-
-        /// A card opened under a command its menu was raised before waits for it, so the command's end stands the menu
-        /// as a wait — once, the card's wait and the menu's end being the one end (`MenuLines.commandEnded`).
-        function test_a_card_opened_under_a_command_makes_its_end_a_wait() {
-            root.aimAt({})
-            root.offer(root.stand())
-            startCommand()
-            compare(root.rowsOf(menu.menu).greyed, 0, "the menu up before it waits for nothing")
-            verify(menu.menu.openSub(menu.branchCard))
-            const card = root.rowsOf(menu.branchCard)
-            compare(card.greyed, card.rows, "the card opened under it waits")
-            endCommand()
-            compare(stood.count, 1, "the end stands the menu once")
-            compare(stood.signalArguments[0][0], "wait", "as a wait")
             menu.menu.dismiss()
         }
 
@@ -595,9 +601,9 @@ Item {
                 return null
             }
             coded("apply").triggered()
-            compare(root.asked, "apply stash@{1}")
+            compare(root.asked, "apply abc123", "named by the commit, which no renumbering moves")
             coded("pop").triggered()
-            compare(root.asked, "pop stash@{1}")
+            compare(root.asked, "pop abc123")
             verify(menu.stashDropItem.offered)
             compare(menu.stashDropItem.blockedReason, "")
             root.lines.answer = root.menuOf({ "apply-stash": "opening", "pop-stash": "opening",
@@ -610,24 +616,23 @@ Item {
         }
 
         /// Another worktree's uncommitted row has a menu of its own — its door named by the folder, and the apply, both
-        /// handing up the path the row names — and it waits as the others do: raised under a command, every row greys
-        /// and the end is said; stood again on a conflict, the apply greys where it is; and a withdrawal takes this
+        /// handing up the path the row names — and it waits as the others do: raised under a write its rows rely on,
+        /// each greys saying so; stood again on a conflict, the apply greys where it is; and a withdrawal takes this
         /// menu down, not the commit's (`CommitMenuState.standAgain`).
         function test_the_carried_row_menu_waits_and_withdraws_as_the_others() {
             menu.carriedPath = "C:/w/topic"
             menu.carriedName = "topic"
             menu.standFresh("carried")
-            root.lines.answer = root.menuOf({ "reach": "", "apply-changes": "" })
-            startCommand()
+            root.lines.answer = root.menuOf({ "reach": "running", "apply-changes": "running" })
             menu.offerCarried()
             verify(menu.carriedShowing)
             const under = root.rowsOf(menu.carriedRowMenu)
             compare(under.rows, 2, "the door and the apply")
             compare(under.greyed, 2, "every one waiting")
-            endCommand()
-            compare(root.rowsOf(menu.carriedRowMenu).greyed, 0, "back the moment it ends")
-            compare(stood.count, 1, "which stands it again once")
-            compare(stood.signalArguments[0][0], "wait")
+            compare(menu.carriedApplyItem.blockedReason, Words.otherCommandRunning)
+            root.lines.again("wait")
+            root.lines.answer = root.menuOf({ "reach": "", "apply-changes": "" })
+            compare(root.rowsOf(menu.carriedRowMenu).greyed, 0, "back as the wait is let go")
             compare(menu.carriedOpenItem.codeName, "topic")
 
             root.lines.again("wait")
@@ -666,17 +671,27 @@ Item {
             menu.carriedRowMenu.dismiss()
         }
 
-        /// Only a command running as the menu opened is waited for: one started under a menu already up — the plain
-        /// branch delete stands for git's answer with the menu up — greys nothing.
-        function test_a_menu_already_up_greys_nothing_for_a_command_started_under_it() {
+        /// A row pressed through in the open menu keeps what it said when the stand that follows has it waiting for the
+        /// write it asked itself — its hold and git's answer stand on (`AppMenu.pressedWords`); a sibling the same
+        /// write meets waits for it (`MenuLines.drawLevel`).
+        function test_a_pressed_row_does_not_wait_for_its_own_write() {
             root.aimAt({})
-            menu.runningWhy = ""
             root.offer(root.stand())
-            verify(menu.menu.openSub(menu.branchCard))
-            menu.runningWhy = Words.otherCommandRunning
-            compare(root.rowsOf(menu.menu).greyed, 0)
-            compare(root.rowsOf(menu.branchCard).greyed, 0)
-            menu.runningWhy = ""
+            const plain = root.rowFor(menu.menu, "delete-branch")
+            verify(plain !== undefined)
+            // Pressed through the row's own hold (`AppMenuItem`'s `HoldDriver.finished`), as a hand does.
+            verify(plain.holdPresses > 0, "the plain delete is a hold")
+            tryVerify(() => plain.holdDrive !== null)
+            for (let i = 0; i < plain.holdPresses; i++) {
+                plain.holdDrive.begin()
+                plain.holdDrive.letUp()
+            }
+            verify(menu.menu.pressedWords.indexOf("delete-branch") >= 0, "the press noted itself")
+            root.lines.again("follow")
+            root.standCards(root.stand({ "menu": root.menuOf(waitingAll(root.branchLines),
+                                                             { "upstreamWhere": "remote" }) }), "abc123", "follow")
+            compare(plain.why, "", "the pressed row keeps what it said")
+            compare(root.rowFor(menu.menu, "delete-both").why, "running", "its sibling waits")
             menu.menu.dismiss()
         }
 

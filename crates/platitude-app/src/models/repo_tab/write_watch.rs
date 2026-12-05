@@ -1,7 +1,7 @@
 //! The one write a run is waiting for, kept by the id its own ask was
 //! given (rules-refs/app-ui.md「自動化の write barrier」).
 //!
-//! No event says which write is *yours*; only the id `RepoSession::write`
+//! No event says which write is *yours*; only the id `RepoSession::submit`
 //! hands back does, so the ask keeps it here inside that call
 //! (`RepoTab::ask_session`) and every question afterwards is equality
 //! against it. Ids are not a sequence (`OperationId`): `>=` would let

@@ -7,8 +7,15 @@ use crate::support::session::{opened, write_answer, write_result};
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_hook, oid};
 use platitude_core::OperationKind;
+use platitude_core::branch::ResetMode;
 use platitude_core::commit::CommitOptions;
+use platitude_core::footprint::{Reliance, Scope};
+use platitude_core::integrate::MergeOptions;
+use platitude_core::remote::TrackingRef;
+use platitude_core::report::ReportKind;
 use platitude_core::session::SessionEvent;
+use platitude_core::session::{HistoryWrite, NameWrite, RemoteWrite, TreeWrite};
+use platitude_core::{branch::CheckoutTarget, remote::PushForce};
 
 /// Writes are serialized per session: stage requests asked for at once
 /// must all land. Without the lock they race on `.git/index.lock` and some
@@ -28,7 +35,11 @@ async fn concurrent_writes_are_serialized() {
     let (sink, session) = opened(&repo).await;
 
     for n in 0..COUNT {
-        session.stage_paths(vec![format!("f{n}.txt")]);
+        session
+            .submit(TreeWrite::StagePaths {
+                paths: vec![format!("f{n}.txt")],
+            })
+            .expect("accepted");
     }
 
     let finished = sink
@@ -74,10 +85,13 @@ async fn a_conflicting_rebase_reports_progress_and_aborts_through_the_session() 
 
     let (sink, session) = opened(&repo).await;
 
-    session.rebase(
-        "main".into(),
-        platitude_core::integrate::RebaseOptions::default(),
-    );
+    session
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".into(),
+            options: platitude_core::integrate::RebaseOptions::default(),
+        })
+        .expect("accepted");
 
     let error = sink
         .wait_for("rebase reported", |evs| {
@@ -113,7 +127,11 @@ async fn a_conflicting_rebase_reports_progress_and_aborts_through_the_session() 
         .await;
     assert_eq!((progress.current, progress.total), (1, 2));
 
-    session.resolve_current(platitude_core::integrate::Continuation::Abort);
+    session
+        .submit(HistoryWrite::Resolve {
+            continuation: platitude_core::integrate::Continuation::Abort,
+        })
+        .expect("accepted");
     // The clean status must come after the abort: `wait_for` never drains,
     // so a bare "any clean StatusLoaded" matches the opening one and races
     // the abort.
@@ -139,7 +157,7 @@ async fn a_conflicting_rebase_reports_progress_and_aborts_through_the_session() 
     session.close_and_wait().await;
 }
 
-/// `stage_conflicted` is `git add` over the unmerged paths and nothing
+/// `TreeWrite::StageConflicted` is `git add` over the unmerged paths and nothing
 /// else: a merge stopped on all four kinds of conflict (`UU`, `AA`, `DU`,
 /// `UD`) settles whole, and a modification beside it stays out of the
 /// index (the difference from `git add --all`).
@@ -182,7 +200,9 @@ async fn marking_the_conflicts_resolved_leaves_the_rest_of_the_tree_alone() {
     repo.write_file("bystander.txt", "read while settling this\n");
 
     let (sink, session) = opened(&repo).await;
-    session.stage_conflicted();
+    session
+        .submit(TreeWrite::StageConflicted)
+        .expect("accepted");
     assert_eq!(
         write_result(&sink, OperationKind::Stage).await,
         None,
@@ -238,11 +258,16 @@ async fn the_quit_gate_lets_a_write_go_at_its_answer() {
         },
         move || {
             counted
-                .send(watched.local_writes_pending())
+                .send(watched.asked_writes_pending())
                 .expect("the test waits for the count");
         },
     );
-    session.commit("answered".into(), CommitOptions::default());
+    session
+        .submit(TreeWrite::Commit {
+            message: "answered".into(),
+            options: CommitOptions::default(),
+        })
+        .expect("accepted");
     assert_eq!(
         bounded("the count at the commit's answer", at_answer)
             .await
@@ -251,6 +276,80 @@ async fn the_quit_gate_lets_a_write_go_at_its_answer() {
         "counted out at git's answer, the reads behind it still ahead"
     );
     assert_eq!(write_result(&sink, OperationKind::Commit).await, None);
+    session.close_and_wait().await;
+}
+
+/// A push somebody asked for is not given up with the tab
+/// (`operation::Lane::Remote`): queued behind a commit held in its hook, it
+/// still goes out after a close, and the pending count the quit gate reads
+/// counts it until git has answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_close_lets_an_asked_push_run_out() {
+    let (bare, mut work) = crate::support::remote::origin_and_clone();
+    let mut bare = bare;
+    work.git(&["branch", "sent"]);
+    work.write_file("new.txt", "content\n");
+    work.git(&["add", "new.txt"]);
+    let release = work.path.join("hook-release");
+    work.write_hook("pre-commit", &barrier_hook(&release));
+
+    let (sink, session) = opened(&work).await;
+    session
+        .submit(TreeWrite::Commit {
+            message: "held in its hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .expect("accepted");
+    sink.wait_for("the commit started", |evs| {
+        evs.iter()
+            .any(|e| {
+                matches!(
+                    e,
+                    SessionEvent::WriteStarted {
+                        kind: OperationKind::Commit,
+                        ..
+                    }
+                )
+            })
+            .then_some(())
+    })
+    .await;
+    session
+        .submit(RemoteWrite::Push {
+            spec: platitude_core::remote::PushSpec {
+                target: crate::support::remote::far("origin", "sent"),
+                lands: crate::support::remote::far("origin", "sent").tracking_ref(),
+                local: "refs/heads/sent".into(),
+                set_upstream: false,
+                force: platitude_core::remote::PushForce::None,
+            },
+        })
+        .expect("accepted");
+    assert_eq!(
+        session.asked_writes_pending(),
+        2,
+        "the commit and the push queued behind it are counted"
+    );
+
+    session.close();
+    std::fs::write(&release, b"go").expect("release the hook");
+
+    assert_eq!(
+        write_result(&sink, OperationKind::Push).await,
+        None,
+        "the push went out behind the close"
+    );
+    let done = crate::support::wait::bounded(
+        "the write loop ends with the queue drained",
+        session.take_write_join().expect("the loop's task"),
+    )
+    .await;
+    assert!(done.is_ok(), "the loop ended without panicking: {done:?}");
+    assert!(
+        bare.git_ok(&["rev-parse", "--verify", "--quiet", "refs/heads/sent"]),
+        "the remote has what was asked for before the close"
+    );
+    assert_eq!(session.asked_writes_pending(), 0, "and the count drained");
     session.close_and_wait().await;
 }
 
@@ -270,10 +369,12 @@ async fn a_close_waits_out_the_running_write_and_the_queue() {
     repo.write_hook("pre-commit", &barrier_hook(&release));
 
     let (sink, session) = opened(&repo).await;
-    session.commit(
-        "survives the close".into(),
-        platitude_core::commit::CommitOptions::default(),
-    );
+    session
+        .submit(TreeWrite::Commit {
+            message: "survives the close".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .expect("accepted");
     sink.wait_for("the commit started", |evs| {
         evs.iter()
             .any(|e| {
@@ -289,7 +390,13 @@ async fn a_close_waits_out_the_running_write_and_the_queue() {
     })
     .await;
     // Queued while the commit is held: the close below must keep it.
-    session.create_branch("queued-behind".into(), None, false);
+    session
+        .submit(NameWrite::CreateBranch {
+            name: "queued-behind".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .expect("accepted");
 
     session.close();
     // Released only after the close, so git was provably alive when the
@@ -327,7 +434,7 @@ async fn a_close_waits_out_the_running_write_and_the_queue() {
         "the branch asked for before the close exists after it"
     );
     assert_eq!(
-        session.local_writes_pending(),
+        session.asked_writes_pending(),
         0,
         "the pending count drained with the loop"
     );
@@ -355,10 +462,19 @@ async fn each_ask_is_answered_under_the_id_it_was_given() {
 
     let (sink, session) = opened(&repo).await;
     let held = session
-        .commit("held by the hook".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     let mine = session
-        .create_branch("topic".into(), None, false)
+        .submit(NameWrite::CreateBranch {
+            name: "topic".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .map(|asked| asked.id)
         .expect("the branch was accepted");
     assert_ne!(held, mine, "two asks, two ids");
     assert!(
@@ -392,7 +508,11 @@ async fn a_waiting_unasked_fetch_yields_to_an_asked_write_behind_it() {
     // An hour, so only the hand-stepped tick fires.
     session.set_auto_fetch(Some(std::time::Duration::from_secs(3600)));
     let held = session
-        .commit("held by the hook".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     let ticker = session.auto_fetch_ticker().expect("auto fetch is on");
     assert!(
@@ -400,7 +520,12 @@ async fn a_waiting_unasked_fetch_yields_to_an_asked_write_behind_it() {
         "the running timer took the tick"
     );
     let branch = session
-        .create_branch("topic".into(), None, false)
+        .submit(NameWrite::CreateBranch {
+            name: "topic".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .map(|asked| asked.id)
         .expect("the branch was accepted");
 
     std::fs::write(&release, b"go").expect("the hook is released");
@@ -434,7 +559,13 @@ async fn a_reset_moves_the_branch_through_the_write_queue() {
     repo.commit_file("f.txt", "1\n", "second");
 
     let (sink, session) = opened(&repo).await;
-    session.reset(oid(&root), platitude_core::branch::ResetMode::Mixed);
+    session
+        .submit(TreeWrite::Reset {
+            head: repo.head_seen(),
+            at: oid(&root),
+            mode: platitude_core::branch::ResetMode::Mixed,
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Reset).await, None);
 
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), root);
@@ -443,6 +574,187 @@ async fn a_reset_moves_the_branch_through_the_write_queue() {
         "main",
         "the branch moved, not just HEAD"
     );
+    session.close_and_wait().await;
+}
+
+/// A push queued behind a switch sends the branch its press named, not the
+/// one HEAD stands on as it runs (`RemoteWrite::Push`, decided as pressed):
+/// the far side gets `main`'s commit and no `side`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_push_queued_behind_a_switch_sends_the_branch_its_press_named() {
+    let (mut bare, mut work) = crate::support::remote::origin_and_clone();
+    work.git(&["branch", "side"]);
+    let pressed = work.commit_file_id("main.txt", "1\n", "on main");
+    let (sink, session) = opened(&work).await;
+    let spec = crate::support::push::toolbar_spec_from(&sink, 0, "main", PushForce::None)
+        .await
+        .expect("a destination");
+    let switch = session
+        .submit(TreeWrite::Checkout {
+            target: CheckoutTarget::Branch {
+                name: "side".into(),
+            },
+        })
+        .map(|asked| asked.id)
+        .expect("the switch is accepted");
+    let push = session
+        .submit(RemoteWrite::Push { spec })
+        .map(|asked| asked.id)
+        .expect("the push is accepted");
+    assert_eq!(write_answer(&sink, switch).await, None);
+    assert_eq!(write_answer(&sink, push).await, None);
+    assert_eq!(work.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "side");
+    assert_eq!(bare.git(&["rev-parse", "refs/heads/main"]), pressed);
+    assert!(
+        bare.git(&["for-each-ref", "refs/heads/side"]).is_empty(),
+        "the branch HEAD went to stays here"
+    );
+    session.close_and_wait().await;
+}
+
+/// The report kind the write accepted under `id` was refused with.
+async fn refused_as(
+    sink: &crate::support::session::CaptureSink,
+    id: platitude_core::OperationId,
+) -> Option<ReportKind> {
+    sink.wait_for("the write's own answer", |evs| {
+        evs.iter().find_map(|e| match e {
+            SessionEvent::WriteFinished {
+                id: got, report, ..
+            } if *got == id => Some(report.as_ref().map(|report| report.kind)),
+            _ => None,
+        })
+    })
+    .await
+}
+
+/// A merge pressed on `main` and queued behind a switch to `side` acts on
+/// the branch it was pressed on or on nothing (`HeadSeen`): refused before
+/// git runs it, `side` where it was and no merge standing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_queued_behind_a_switch_is_refused_with_nothing_touched() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "0\n", "root");
+    repo.git(&["branch", "side"]);
+    repo.git(&["switch", "-q", "-c", "topic"]);
+    repo.commit_file("t.txt", "t\n", "on topic");
+    repo.git(&["switch", "-q", "main"]);
+    let side = repo.git(&["rev-parse", "side"]);
+    let seen = repo.head_seen();
+    let (sink, session) = opened(&repo).await;
+    let switch = session
+        .submit(TreeWrite::Checkout {
+            target: CheckoutTarget::Branch {
+                name: "side".into(),
+            },
+        })
+        .map(|asked| asked.id)
+        .expect("the switch is accepted");
+    let merge = session
+        .submit(HistoryWrite::Merge {
+            rev: "topic".into(),
+            options: MergeOptions::default(),
+            head: seen,
+        })
+        .map(|asked| asked.id)
+        .expect("the merge is accepted");
+    assert_eq!(write_answer(&sink, switch).await, None);
+    assert_eq!(refused_as(&sink, merge).await, Some(ReportKind::HeadLeft));
+    assert_eq!(
+        repo.git(&["rev-parse", "side"]),
+        side,
+        "nothing merged into side"
+    );
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "side");
+    assert!(!repo.path.join(".git/MERGE_HEAD").exists());
+    session.close_and_wait().await;
+}
+
+/// A reset holds to the commit its press weighed: queued behind a commit
+/// on the same branch it is refused, and the commit stays; a merge queued
+/// behind the same commit still goes into the branch it was pressed on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reset_queued_behind_a_commit_is_refused_and_a_merge_is_not() {
+    let mut repo = TestRepo::init();
+    let root = repo.commit_file_id("a.txt", "0\n", "root");
+    repo.git(&["switch", "-q", "-c", "topic"]);
+    repo.commit_file("t.txt", "t\n", "on topic");
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit_file("b.txt", "1\n", "one");
+    repo.write_file("c.txt", "2\n");
+    repo.git(&["add", "c.txt"]);
+    let seen = repo.head_seen();
+    let (sink, session) = opened(&repo).await;
+    let commit = session
+        .submit(TreeWrite::Commit {
+            message: "two".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
+        .expect("the commit is accepted");
+    let reset = session
+        .submit(TreeWrite::Reset {
+            at: oid(&root),
+            mode: ResetMode::Hard,
+            head: seen.clone(),
+        })
+        .map(|asked| asked.id)
+        .expect("the reset is accepted");
+    let merge = session
+        .submit(HistoryWrite::Merge {
+            rev: "topic".into(),
+            options: MergeOptions::default(),
+            head: seen,
+        })
+        .map(|asked| asked.id)
+        .expect("the merge is accepted");
+    assert_eq!(write_answer(&sink, commit).await, None);
+    assert_eq!(refused_as(&sink, reset).await, Some(ReportKind::HeadMoved));
+    assert_eq!(write_answer(&sink, merge).await, None);
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s", "HEAD^1"]),
+        "two",
+        "the commit stayed"
+    );
+    session.close_and_wait().await;
+}
+
+/// A push goes where its press saw it go: decided off the keys the status
+/// read (`HeadPush::spec`), it sends there whatever the keys say by its
+/// turn — `main` measured against `origin/other` from a terminal after
+/// the press lands on `origin/main`, under the footprint it was accepted
+/// with. The next status reads the move, and a press then goes there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_push_goes_where_its_press_saw_it_go() {
+    let (mut bare, mut work) = crate::support::remote::origin_and_clone();
+    work.git(&["config", "branch.main.remote", "origin"]);
+    work.git(&["config", "branch.main.merge", "refs/heads/main"]);
+    let pressed = work.commit_file_id("main.txt", "1\n", "on main");
+    let (sink, session) = opened(&work).await;
+    let spec = crate::support::push::toolbar_spec_from(&sink, 0, "main", PushForce::None)
+        .await
+        .expect("a destination");
+    work.git(&["config", "branch.main.merge", "refs/heads/other"]);
+    let accepted = session
+        .submit(RemoteWrite::Push { spec })
+        .expect("the push is accepted");
+    let tracking =
+        |short: &str| Reliance::nothing().on(Scope::Tracking(TrackingRef::listed(short)));
+    assert!(accepted.footprint.meets(&tracking("origin/main")));
+    assert!(!accepted.footprint.meets(&tracking("origin/other")));
+    assert_eq!(write_answer(&sink, accepted.id).await, None);
+    crate::support::session::write_settled(&sink, accepted.id).await;
+    assert_eq!(bare.git(&["rev-parse", "main"]).trim(), pressed.trim());
+    assert!(
+        !bare.git_ok(&["rev-parse", "--verify", "--quiet", "refs/heads/other"]),
+        "nothing sent where the press did not see it go"
+    );
+    let from = sink.events.lock().unwrap().len();
+    crate::support::session::poll_landed(&session).await;
+    let next = crate::support::push::toolbar_spec_from(&sink, from, "main", PushForce::None)
+        .await
+        .expect("a destination");
+    assert_eq!(next.target.branch, "other", "the next press goes there");
     session.close_and_wait().await;
 }
 
@@ -464,9 +776,24 @@ mod periodic {
 
         let (sink, session) = opened(&repo).await;
 
-        session.stage_paths(vec!["new.txt".into()]);
-        session.commit("add new file".into(), CommitOptions::default());
-        session.create_branch("feature".into(), None, true);
+        session
+            .submit(TreeWrite::StagePaths {
+                paths: vec!["new.txt".into()],
+            })
+            .expect("accepted");
+        session
+            .submit(TreeWrite::Commit {
+                message: "add new file".into(),
+                options: CommitOptions::default(),
+            })
+            .expect("accepted");
+        session
+            .submit(NameWrite::CreateBranch {
+                name: "feature".into(),
+                start_point: None,
+                switch_to: true,
+            })
+            .expect("accepted");
 
         let done = sink
             .wait_for("three writes finished", |evs| {

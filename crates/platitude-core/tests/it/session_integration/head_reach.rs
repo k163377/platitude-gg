@@ -6,6 +6,7 @@
 
 use crate::support::session::{CaptureSink, TestSession, opened, poll_landed};
 use crate::support::{TestRepo, oid};
+use platitude_core::session::HistoryWrite;
 use platitude_core::session::SessionEvent;
 
 /// A session's first answer about the tip; the session is closed after.
@@ -173,7 +174,11 @@ mod periodic {
 
         let (sink, session) = opened(&repo).await;
         let id = session
-            .drop_commit(oid(&middle))
+            .submit(HistoryWrite::Drop {
+                oid: oid(&middle),
+                head: repo.head_seen(),
+            })
+            .map(|asked| asked.id)
             .expect("the drop is taken");
         assert_eq!(write_answer(&sink, id).await, None);
         let rewritten = repo.git(&["rev-parse", "HEAD"]);
@@ -190,7 +195,11 @@ mod periodic {
         );
 
         let id = session
-            .drop_commit(oid(&rewritten))
+            .submit(HistoryWrite::Drop {
+                head: repo.head_seen(),
+                oid: oid(&rewritten),
+            })
+            .map(|asked| asked.id)
             .expect("the drop is taken");
         assert_eq!(write_answer(&sink, id).await, None);
         assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "root");

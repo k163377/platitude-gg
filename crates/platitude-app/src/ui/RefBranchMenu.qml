@@ -85,7 +85,8 @@ AppMenu {
     /// The upstream taken off (`RepoTab.unsetUpstream`), for the carrying menu, which holds the tab.
     signal unsetUpstreamRequested(string branch)
     /// The branch sent where its marks and upstream say (`RepoTab.pushNamed`): `force` `""` or `"lease"`, `expect` the
-    /// commit the card showed the far side on — the lease's pin, as the slot names it.
+    /// commit the card showed the far side on — the lease's pin, as the slot names it. Where it goes the tab decides
+    /// off the branches the sidebar drew (`hub::branch_push_spec`).
     signal pushRequested(string branch, string force, string expect)
     /// Its first push: the page asks where it goes, in the window's one question bar (`PublishFlow.startPublishAsk`),
     /// opening on `upstream`, where the branch already points.
@@ -312,7 +313,7 @@ AppMenu {
     // (§メニュー「例外は削除行だけ」) — the upstream, not the branch, as code behind its mark. The plain delete's two
     // presses in the plain ink (user decision — ask before changing): what goes is one setting, and `Set upstream…`
     // puts it back (§回数押しの色). The press runs
-    // `unsetUpstreamRequested` → the carrying menu → `RepoTab.unsetUpstream` → `RepoSession::unset_upstream`
+    // `unsetUpstreamRequested` → the carrying menu → `RepoTab.unsetUpstream` → `NameWrite::UnsetUpstream`
     // (`AfterWrite::Config`). Headless: `unset-upstream [chip:]<branch>` reads the row, `unset-upstream-go` presses it
     // through until the list's `cardOf` names no upstream.
     AppMenuItem {

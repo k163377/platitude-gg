@@ -20,6 +20,9 @@ pub struct Shape<'a> {
     /// What the row is asked by: a branch's, a remote branch's or a tag's
     /// name as the chip wears it, a stash's selector, a worktree's path.
     pub name: &'a str,
+    /// The local branch the row lands on: a branch row's own, a remote row's
+    /// of its name, a worktree row's out there; empty for none.
+    pub local: &'a str,
     /// The branch `merge`, `rebase`, the rewrites and `reset` move, whose
     /// name their rows say, and how the tab holds it: HEAD's, or — while a
     /// stopped rebase or bisect keeps HEAD detached — the one it keeps
@@ -31,8 +34,17 @@ pub struct Shape<'a> {
     /// kept branch compares nothing, whatever it tracks.
     pub tab_upstream: &'a str,
     /// A local branch's configured upstream, where the row is one that has
-    /// one.
+    /// one: where it stands, which decides the rows.
     pub upstream: Option<UpstreamShape>,
+    /// The name that upstream goes by, which the rows' reliance reads
+    /// through (`menu::reading`) — whether or not it stands: the card's,
+    /// and for the branch HEAD is on where the card names none, the tree's
+    /// (git's count, before any listing has it). Read for a branch whose
+    /// tree has no upstream yet as well: the two listings land apart, and
+    /// a write out may be changing the one the card names. `None` where
+    /// neither names one, which reads every remote-tracking ref and every
+    /// branch where an upstream stands.
+    pub upstream_name: Option<UpstreamName<'a>>,
     /// Which sides of a tag hold the name; `None` where nobody has
     /// answered, which reads as a tag here.
     pub tag_sides: Option<TagSides>,
@@ -76,6 +88,48 @@ impl Seen {
             "graph" => Some(Self::Graph { provisional: false }),
             "provisional" => Some(Self::Graph { provisional: true }),
             _ => None,
+        }
+    }
+}
+
+/// A branch's upstream by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamName<'a> {
+    /// A remote branch, as the listing names it (`origin/main`).
+    Remote(&'a str),
+    /// A branch here.
+    Here(&'a str),
+}
+
+/// A branch's upstream as far as relying on it goes: by its name, none, or
+/// there by no name the reading has — counted against, or a branch the
+/// listing has not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamRead<'a> {
+    Nothing,
+    Named(UpstreamName<'a>),
+    Unnamed,
+}
+
+impl UpstreamRead<'_> {
+    /// A reliance on where the upstream stands: a remote branch by its
+    /// tracking ref — the anchor every write that moves it names —, a branch
+    /// here by its tip, with HEAD where it is HEAD's branch (`head`); an
+    /// unnamed one, every remote-tracking ref and every branch, the safe
+    /// side. The one reading of an upstream, for the rows that read one
+    /// (`menu::reading`) and the doors (`Door::DeleteBranch`).
+    #[must_use]
+    pub fn relies(self, head: Option<&str>) -> crate::footprint::Reliance {
+        use crate::footprint::{Reliance, Scope};
+        match self {
+            Self::Nothing => Reliance::nothing(),
+            Self::Named(UpstreamName::Remote(short)) => {
+                Reliance::nothing().on(Scope::Tracking(crate::remote::TrackingRef::listed(short)))
+            }
+            Self::Named(UpstreamName::Here(branch)) => Reliance::nothing().branch(branch, head),
+            Self::Unnamed => Reliance::nothing()
+                .on(Scope::AllTracking)
+                .on(Scope::Branches),
         }
     }
 }

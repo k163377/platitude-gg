@@ -99,8 +99,8 @@ pub struct WorktreeModel {
     pull_blocked: bool,
     /// What the last status read of the push of its branch
     /// (`StatusMsg::push`), shown through `head_push` only while it is the
-    /// branch HEAD is on.
-    status_push: platitude_core::remote::StatusPush,
+    /// branch HEAD is on. None where that status carried no reading.
+    status_push: Option<platitude_core::remote::StatusPush>,
     op_text: String,
     /// The same operation in git's spelling (`cherry-pick`), for the pill
     /// that says the whole command (デザイン規約 §git 用語のコード表記).
@@ -458,6 +458,7 @@ impl WorktreeModel {
     fn restage(&mut self) {
         if self.loaded && self.tally() {
             self.settle();
+            self.tell_drawn();
             self.changed();
         }
     }
@@ -489,6 +490,10 @@ impl WorktreeModel {
             moves_blocked: self.moves_blocked,
             upstream: self.upstream.clone(),
             upstream_counted: self.counts_settled && self.status.upstream_counts.is_some(),
+            upstream_here: matches!(
+                self.head_push_now(),
+                platitude_core::remote::HeadPush::Read(head) if head.status.upstream_here()
+            ),
             diverged: self.pull_blocked,
             kept: self.kept.clone(),
         }
@@ -503,7 +508,12 @@ impl WorktreeModel {
         } else {
             self.branch.as_str()
         };
-        platitude_core::remote::HeadPush::of(head, self.unborn, &self.status, &self.status_push)
+        platitude_core::remote::HeadPush::of(
+            head,
+            self.unborn,
+            &self.status,
+            self.status_push.as_ref(),
+        )
     }
 
     /// That, and what the menus' rows draw beside it.
@@ -548,7 +558,7 @@ impl WorktreeModel {
         self.upstream = String::new();
         self.upstream_counts = platitude_core::AheadBehind::default();
         self.pull_blocked = false;
-        self.status_push = platitude_core::remote::StatusPush::default();
+        self.status_push = None;
         self.op_text = String::new();
         self.op_command = String::new();
         self.op_name = String::new();
@@ -598,6 +608,9 @@ impl WorktreeModel {
         self.op_state = platitude_core::opstate::OpState::default();
         // Each session counts its stamps from the start.
         self.badge_looked = 0;
+        // Before the hub lets the old session go (`TabsModel::stand_at`):
+        // the hub keeps where HEAD was drawn for the writes still out there.
+        crate::hub::tree_forgotten(self.tab_id, self.tree_standing(), self.head_push_now());
     }
 
     /// Folds in the feed's batch in the session's order, so a status never
@@ -623,13 +636,25 @@ impl WorktreeModel {
         }
         if arrived {
             self.settle();
-            let reading = self.tree_reading();
-            if self.seen_reading.as_ref() != Some(&reading) {
-                self.seen_reading = Some(reading);
-                self.reading_revision = self.reading_revision.wrapping_add(1);
-            }
+            self.tell_drawn();
         }
         arrived
+    }
+
+    /// What the screen is about to show — where HEAD stands, which the
+    /// doors rely on (`hub::drawn_tree`), and the reading a menu raised
+    /// under a write out stands on (`hub::drawn_reading`) — and its
+    /// branch's push, which the toolbar's push sends by
+    /// (`hub::head_push_spec`). After a status lands and after the stage
+    /// presses out redraw the counts (`restage`): the copy is what
+    /// `reading` would read.
+    fn tell_drawn(&mut self) {
+        let reading = self.tree_reading();
+        crate::hub::tree_drawn(self.tab_id, reading.clone(), self.head_push_now());
+        if self.seen_reading.as_ref() != Some(&reading) {
+            self.seen_reading = Some(reading);
+            self.reading_revision = self.reading_revision.wrapping_add(1);
+        }
     }
 
     fn take_head(&mut self, head: HeadMsg) {

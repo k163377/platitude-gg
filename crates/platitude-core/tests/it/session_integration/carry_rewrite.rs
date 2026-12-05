@@ -7,6 +7,7 @@ use crate::support::session::{
 use crate::support::{TestRepo, oid};
 use platitude_core::OperationKind;
 use platitude_core::sequencer::RebaseStep;
+use platitude_core::session::HistoryWrite;
 use platitude_core::session::SessionEvent;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -18,14 +19,25 @@ async fn squash_and_reword_run_through_the_write_queue() {
     let fold = repo.commit_file_id("c.txt", "three\n", "fold me in");
 
     let (sink, session) = opened(&repo).await;
-    session.squash_into_parent(oid(&fold));
+    session
+        .submit(HistoryWrite::Squash {
+            oid: oid(&fold),
+            head: repo.head_seen(),
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Squash).await, None);
     assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]), "2");
 
     // Rewording HEAD takes the amend path: no replay, same parent.
     let parent = repo.git(&["rev-parse", "HEAD~1"]);
     let head = repo.git(&["rev-parse", "HEAD"]);
-    session.reword(oid(&head), "reworded head\n".into());
+    session
+        .submit(HistoryWrite::Reword {
+            head: repo.head_seen(),
+            oid: oid(&head),
+            message: "reworded head\n".into(),
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "reworded head");
     assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), parent);
@@ -44,13 +56,14 @@ fn rewrite_route(sink: &CaptureSink) -> Vec<&'static str> {
             continue;
         };
         let words = command_words(display);
-        // Longest first: "stash pop --index" also starts with "stash
-        // pop", and every interactive rebase with "rebase".
+        // Longest first: "stash apply --index" also starts with "stash
+        // apply", and every interactive rebase with "rebase".
         for step in [
             "rebase --interactive",
             "stash push",
-            "stash pop --index",
-            "stash pop",
+            "stash apply --index",
+            "stash apply",
+            "stash drop",
             "rebase",
         ] {
             if words.starts_with(step) {
@@ -67,8 +80,9 @@ fn stopped_part_way(repo: &TestRepo) -> bool {
 }
 
 /// A squash over a dirty tree goes round through `stash` → `squash` →
-/// `stash pop --index` (デザイン規約 §未コミット変更がある状態で履歴を書き換える),
-/// so the staged and unstaged halves stay apart — `--autostash` restores
+/// `stash apply --index` → `stash drop` (デザイン規約
+/// §未コミット変更がある状態で履歴を書き換える), so the staged and
+/// unstaged halves stay apart — `--autostash` restores
 /// with a plain apply and brings everything back unstaged.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_squash_over_a_dirty_tree_carries_the_work_across() {
@@ -83,7 +97,12 @@ async fn a_squash_over_a_dirty_tree_carries_the_work_across() {
     repo.write_file("u.txt", "untracked\n");
 
     let (sink, session) = opened(&repo).await;
-    session.squash_into_parent(oid(&fold));
+    session
+        .submit(HistoryWrite::Squash {
+            oid: oid(&fold),
+            head: repo.head_seen(),
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Squash).await, None);
 
     assert_eq!(
@@ -93,7 +112,8 @@ async fn a_squash_over_a_dirty_tree_carries_the_work_across() {
             "rebase --interactive",
             "stash push",
             "rebase --interactive",
-            "stash pop --index",
+            "stash apply --index",
+            "stash drop",
         ]
     );
     assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]), "2");
@@ -139,7 +159,13 @@ async fn a_rebase_onto_over_a_dirty_tree_carries_the_work_across() {
     repo.write_file("u.txt", "untracked\n");
 
     let (sink, session) = opened(&repo).await;
-    session.rebase("main".into(), rebase_onto());
+    session
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".into(),
+            options: rebase_onto(),
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Rebase).await, None);
 
     assert_eq!(
@@ -149,7 +175,8 @@ async fn a_rebase_onto_over_a_dirty_tree_carries_the_work_across() {
             "rebase",
             "stash push",
             "rebase",
-            "stash pop --index",
+            "stash apply --index",
+            "stash drop",
         ]
     );
     assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]), "3");
@@ -187,7 +214,13 @@ async fn a_rebase_onto_that_stops_leaves_the_work_in_the_stash() {
     repo.write_file("keep.txt", "uncommitted\n");
 
     let (sink, session) = opened(&repo).await;
-    session.rebase("main".into(), rebase_onto());
+    session
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".into(),
+            options: rebase_onto(),
+        })
+        .expect("accepted");
     assert_eq!(
         write_result(&sink, OperationKind::Rebase).await,
         None,
@@ -214,7 +247,7 @@ async fn a_rebase_onto_that_stops_leaves_the_work_in_the_stash() {
 }
 
 /// The replay goes through and the restore collides: markers in the files
-/// and the entry kept, as a move lands (`RepoSession::checkout`). Nothing
+/// and the entry kept, as a move lands (`TreeWrite::Checkout`). Nothing
 /// failed.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restore_that_collides_lands_in_the_files_and_keeps_the_entry() {
@@ -228,7 +261,12 @@ async fn a_restore_that_collides_lands_in_the_files_and_keeps_the_entry() {
     repo.write_file("file.txt", "a\nlocal\nc\n");
 
     let (sink, session) = opened(&repo).await;
-    session.drop_commit(oid(&gone));
+    session
+        .submit(HistoryWrite::Drop {
+            oid: oid(&gone),
+            head: repo.head_seen(),
+        })
+        .expect("accepted");
     assert_eq!(
         write_result(&sink, OperationKind::Drop).await,
         None,
@@ -241,7 +279,7 @@ async fn a_restore_that_collides_lands_in_the_files_and_keeps_the_entry() {
             "rebase --interactive",
             "stash push",
             "rebase --interactive",
-            "stash pop --index",
+            "stash apply --index",
         ]
     );
     assert!(!stopped_part_way(&repo), "the replay itself finished");
@@ -260,7 +298,7 @@ async fn a_restore_that_collides_lands_in_the_files_and_keeps_the_entry() {
 
 /// The replay stops part-way and the restore is held back: a pop onto an
 /// index with unmerged paths does nothing yet reports a collision
-/// (`RepoSession::stash_pop`).
+/// (`StashWrite::Pop`).
 /// The work waits in the stash until the operation is over.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replay_that_stops_part_way_leaves_the_work_in_the_stash() {
@@ -273,7 +311,12 @@ async fn a_replay_that_stops_part_way_leaves_the_work_in_the_stash() {
     repo.write_file("base.txt", "uncommitted\n");
 
     let (sink, session) = opened(&repo).await;
-    session.drop_commit(oid(&gone));
+    session
+        .submit(HistoryWrite::Drop {
+            oid: oid(&gone),
+            head: repo.head_seen(),
+        })
+        .expect("accepted");
     assert_eq!(
         write_result(&sink, OperationKind::Drop).await,
         None,
@@ -327,13 +370,12 @@ async fn a_commit_landing_inside_the_carry_is_refused_rather_than_dropped() {
 
     let (sink, session) = opened(&repo).await;
     let release = sink.park_once("the carry", reached_the_stash);
-    session.rebase_interactive(
-        base,
-        vec![RebaseStep::pick(head.clone(), "the plan's only step")],
-        platitude_core::integrate::RebaseOptions::default(),
-        // The tip the plan was composed against: sound when it was pressed.
-        oid(&head),
-    );
+    session
+        .submit(
+            HistoryWrite::RebaseInteractive { upstream: base, steps: vec![RebaseStep::pick(head.clone(), "the plan's only step")], options: platitude_core::integrate::RebaseOptions::default(), expect_head: // The tip the plan was composed against: sound when it was pressed.
+        oid(&head) },
+        )
+        .expect("accepted");
     // The sink records before running the hook, so the delivery holding
     // the write answers this.
     sink.wait_for("the carry reaching its stash", |events| {
@@ -353,7 +395,12 @@ async fn a_commit_landing_inside_the_carry_is_refused_rather_than_dropped() {
     );
     assert_eq!(
         rewrite_route(&sink),
-        vec!["rebase --interactive", "stash push", "stash pop"],
+        vec![
+            "rebase --interactive",
+            "stash push",
+            "stash apply",
+            "stash drop"
+        ],
         "the second spawn never happened, and the work came back"
     );
     assert_eq!(
@@ -418,7 +465,12 @@ async fn a_commit_landing_after_a_one_commit_edits_todo_is_refused() {
 
     let (sink, session) = opened(&repo).await;
     let release = sink.park_once("the edit", reached_the_tip_check);
-    session.drop_commit(oid(&doomed));
+    session
+        .submit(HistoryWrite::Drop {
+            oid: oid(&doomed),
+            head: repo.head_seen(),
+        })
+        .expect("accepted");
     sink.wait_for("the edit reaching its tip check", |events| {
         events.iter().any(reached_the_tip_check).then_some(())
     })
@@ -489,7 +541,12 @@ async fn a_commit_landing_inside_a_one_commit_edits_carry_is_refused() {
 
     let (sink, session) = opened(&repo).await;
     let release = sink.park_once("the carry", reached_the_stash);
-    session.drop_commit(oid(&doomed));
+    session
+        .submit(HistoryWrite::Drop {
+            oid: oid(&doomed),
+            head: repo.head_seen(),
+        })
+        .expect("accepted");
     sink.wait_for("the carry reaching its stash", |events| {
         events.iter().any(reached_the_stash).then_some(())
     })
@@ -507,7 +564,12 @@ async fn a_commit_landing_inside_a_one_commit_edits_carry_is_refused() {
     );
     assert_eq!(
         rewrite_route(&sink),
-        vec!["rebase --interactive", "stash push", "stash pop"],
+        vec![
+            "rebase --interactive",
+            "stash push",
+            "stash apply",
+            "stash drop"
+        ],
         "the second spawn never happened, and the work came back"
     );
     assert_eq!(
@@ -555,7 +617,12 @@ mod periodic {
         repo.write_file("u.txt", "untracked\n");
 
         let (sink, session) = opened(&repo).await;
-        session.drop_commit(oid(&gone));
+        session
+            .submit(HistoryWrite::Drop {
+                oid: oid(&gone),
+                head: repo.head_seen(),
+            })
+            .expect("accepted");
         assert_eq!(write_result(&sink, OperationKind::Drop).await, None);
 
         assert_eq!(
@@ -592,10 +659,21 @@ mod periodic {
         repo.write_file("t.txt", "unstaged edit\n");
 
         let (sink, session) = opened(&repo).await;
-        session.rebase("main".into(), rebase_onto());
+        session
+            .submit(HistoryWrite::Rebase {
+                head: repo.head_seen(),
+                upstream: "main".into(),
+                options: rebase_onto(),
+            })
+            .expect("accepted");
         assert_eq!(write_result(&sink, OperationKind::Rebase).await, None);
         let fold = repo.git(&["rev-parse", "HEAD"]);
-        session.squash_into_parent(oid(&fold));
+        session
+            .submit(HistoryWrite::Squash {
+                oid: oid(&fold),
+                head: repo.head_seen(),
+            })
+            .expect("accepted");
         assert_eq!(write_result(&sink, OperationKind::Squash).await, None);
 
         assert_eq!(
@@ -604,11 +682,13 @@ mod periodic {
                 "rebase",
                 "stash push",
                 "rebase",
-                "stash pop --index",
+                "stash apply --index",
+                "stash drop",
                 "rebase --interactive",
                 "stash push",
                 "rebase --interactive",
-                "stash pop --index",
+                "stash apply --index",
+                "stash drop",
             ]
         );
         assert_eq!(

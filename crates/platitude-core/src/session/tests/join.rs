@@ -27,6 +27,8 @@ fn tag(name: &str, commit: Oid, annotated: bool) -> RefEntry {
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
+        tracks: None,
+        merge: None,
     }
 }
 
@@ -41,6 +43,8 @@ fn branch(name: &str, commit: Oid) -> RefEntry {
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
+        tracks: None,
+        merge: None,
     }
 }
 
@@ -78,6 +82,8 @@ fn a_branch_says_whether_its_reading_stands_on_the_same_commit() {
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
+        tracks: None,
+        merge: None,
     };
     let mut main = branch("main", oid(1));
     main.upstream = Some(crate::Name::from("refs/remotes/origin/main"));
@@ -115,6 +121,8 @@ fn a_branchs_card_reads_where_its_upstream_stands() {
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
+        tracks: None,
+        merge: None,
     };
     let tracks = |name: &str, upstream: &str| RefEntry {
         upstream: Some(crate::Name::from(format!("refs/remotes/{upstream}"))),
@@ -193,6 +201,8 @@ fn a_reading_carries_the_branch_that_is_measured_against_it() {
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
+        tracks: None,
+        merge: None,
     };
     let mut main = branch("main", oid(2));
     main.upstream = Some(crate::Name::from("refs/remotes/origin/main"));
@@ -301,6 +311,8 @@ fn the_graph_cloud_on_a_branch_follows_the_fold() {
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
+        tracks: None,
+        merge: None,
     };
     let mut main = branch("main", oid(1));
     main.upstream = Some(crate::Name::from("refs/remotes/origin/main"));

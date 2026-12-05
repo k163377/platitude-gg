@@ -36,7 +36,7 @@ Rectangle {
     /// Automation: whether the heading names a worktree — the report whose name is a folder's, not a ref's.
     readonly property bool namesWorktree: bar.marks.some(mark => mark[1] === "tree" || mark[1] === "home")
     /// The one word of `detail` that is a place to go, and where (デザイン規約 §hover のツールチップ「2 行目の中の 1 語は
-    /// 行き先にできる」, `Words.commandsHref`); empty for none.
+    /// 行き先にできる」, `Words.commandsHref` / `discardsHref`); empty for none.
     property string detailPlace: ""
     property string detailHref: ""
     /// That word was pressed; the page goes there (`RepoPage.tipLinkAsked`).

@@ -637,6 +637,7 @@ fn a_branch_another_worktree_holds_wears_the_state_in_the_shared_slot() {
         remote_urls: Vec::new(),
         marks: platitude_core::remote::KeptMarks::default(),
         push_tracks: Vec::new(),
+        upstream_keys: Vec::new(),
         renamed: Vec::new(),
     };
     snap.locals.sort_by(|a, b| a.short.cmp(&b.short));
@@ -651,7 +652,7 @@ fn a_branch_another_worktree_holds_wears_the_state_in_the_shared_slot() {
 
     // The worktree holding it is being removed: nobody's until the listing says
     // (デザイン規約 §消す操作は先に画面から消す).
-    model.released = "feature/topic-a".to_string();
+    model.released = vec!["feature/topic-a".to_string()];
     assert_eq!(model.told(Role::Name, "feature/topic-a", Role::Change), "");
 }
 
@@ -693,6 +694,7 @@ fn a_branch_carries_the_upstream_that_is_not_here_in_the_shared_slot() {
         remote_urls: Vec::new(),
         marks: platitude_core::remote::KeptMarks::default(),
         push_tracks: Vec::new(),
+        upstream_keys: Vec::new(),
         renamed: Vec::new(),
     };
     snap.locals.sort_by(|a, b| a.short.cmp(&b.short));

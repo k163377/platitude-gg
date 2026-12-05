@@ -65,7 +65,7 @@ fn status_msg(
         sides: platitude_core::conflict::Sides::default(),
         op_message: String::new(),
         merge_tool: String::new(),
-        push: platitude_core::remote::StatusPush::default(),
+        push: Some(platitude_core::remote::StatusPush::default()),
         eol_marks: Arc::new(Vec::new()),
         lfs_needed: 0,
         not_copied: Arc::new(Vec::new()),

@@ -1,0 +1,507 @@
+//! The writes that reach a remote or its configuration: fetch, the pulls,
+//! the pushes, a remote's branches, and the remotes' settings. What the
+//! pushes share — the record of what a forced one replaced, the catch-up
+//! fetch behind a refusal — is `session::ops_remote`'s.
+
+use std::time::Duration;
+
+use super::super::build::{Integrate, integrate_carrying};
+use super::super::discard_record::{record_token, remote_tip};
+use super::super::leaving::LeavingRef;
+use super::*;
+use crate::discards;
+
+/// A write that reaches a remote, or what this repository says of one.
+pub enum RemoteWrite {
+    /// `git fetch --prune`; `None` fetches every remote.
+    ///
+    /// Refreshed as refs-only ([`AfterWrite::Refs`]): a fetch writes
+    /// `refs/remotes/*` and `FETCH_HEAD`, nothing nearer the working tree.
+    /// So it is no status poll — a tree made dirty outside this window
+    /// lands on the following tick.
+    Fetch { remote: Option<String> },
+    /// `git pull --ff-only --no-rebase`: the branch the worktree is on,
+    /// brought up to its upstream ([`remote::pull`]).
+    ///
+    /// Refreshed as a history move ([`AfterWrite::Graph`]): the fast-forward
+    /// lands on this branch, its index and working tree. Uncommitted work git
+    /// would write over is carried across (`build::integrate_carrying`), as a
+    /// merge's is. A fast-forward drops no commit, so nothing goes on the
+    /// discard record. Onto the branch `head` saw, or not at all
+    /// ([`HeadSeen`]).
+    Pull { head: HeadSeen },
+    /// The pull of a branch this worktree is not on
+    /// ([`remote::fast_forward`]).
+    ///
+    /// Refreshed as refs-only ([`AfterWrite::Refs`]), as a fetch is: it
+    /// writes the branch, the remote-tracking ref and `FETCH_HEAD`, nothing
+    /// nearer this worktree. A fast-forward drops no commit, so nothing goes
+    /// on the discard record.
+    FastForward { branch: String },
+    /// `git push` for one branch, as `spec` names it — the toolbar's push of
+    /// HEAD's branch and a branch row's, decided as pressed off the keys the
+    /// screen drew the push from ([`remote::push_spec`]): the branch by its
+    /// name, so a push queued behind another sends what was pressed, to
+    /// where the press saw it go. What it may change is named off the same
+    /// value.
+    Push { spec: remote::PushSpec },
+    /// The first push of `branch`, to the target the user just named.
+    ///
+    /// Apart from [`Self::Push`] because no key here says where this goes;
+    /// the answer becomes the upstream, so it is asked once per branch.
+    Publish {
+        branch: String,
+        target: remote::RemoteBranch,
+        expect: Option<Oid>,
+    },
+    /// `git remote add <name> <url>`.
+    ///
+    /// Nothing is contacted, so a URL that goes nowhere succeeds and stays
+    /// until a push finds out; [`Self::SetUrl`] is the way back.
+    AddRemote { name: String, url: String },
+    /// Marks a remote as this repository's origin, or clears the mark
+    /// (empty name) — both keys either way (`remote.pushDefault` and
+    /// `checkout.defaultRemote`, [`remote::OriginMarks`]).
+    ///
+    /// **Clearing reaches the repository's own config only**: a global
+    /// value stays, and git has no local spelling for "not set" (an empty
+    /// local value means "no destination"). Against a global mark, move it
+    /// to another remote.
+    ///
+    /// Queued for the refresh behind it: the sidebar reads the mark off the
+    /// refs snapshot.
+    MarkOrigin { name: String },
+    /// `git remote set-url <name> <url>` — correcting a URL typed wrong.
+    SetUrl { name: String, url: String },
+    /// `git push <remote> --delete <branch>`, leased to `expect`, the commit
+    /// the screen showed it on ([`remote::delete_remote_branch`]). A remote
+    /// that moved since is caught up with, as a push is
+    /// (`RepoSession::catch_up_after`). The commits only the remote branch
+    /// held leave the graph at once (`session::leaving`). Once recorded, the
+    /// upstream comes off what tracked it (`RepoSession::untrack_deleted`).
+    DeleteRemoteBranch {
+        target: remote::TrackedBranch,
+        expect: Oid,
+    },
+    /// Deletes a branch here and on its remote as one write, the remote half
+    /// leased to `expect` as in [`Self::DeleteRemoteBranch`].
+    ///
+    /// The local half goes first because it can refuse, stopping the pair
+    /// with nothing touched (core.md「複合操作は 1 手目が失敗したら止める」) —
+    /// and it has to: `push --delete` takes the remote-tracking ref with it,
+    /// and a plain `branch --delete` merged only into that upstream is then
+    /// refused as not merged, leaving the remote gone and the branch here
+    /// (minimum version and the development machine). A refused lease stops
+    /// the pair half-way instead, with the branch gone here and its commit
+    /// reachable from the remote-tracking ref — the catch-up fetch moves that
+    /// ref on to where the remote went, and where it was force pushed the
+    /// reflog still holds it — and the write answers with the refused half.
+    /// No `push --dry-run` goes ahead of the local half to avoid that stop
+    /// (user decision — ask before changing).
+    ///
+    /// A kind of its own ([`OperationKind::DeleteBranchEverywhere`]): it
+    /// answers as a branch write, but the far end paces its second half.
+    ///
+    /// Plain or forced, both names leave the graph at once, and the commits
+    /// only they held with them (`session::leaving`): what a plain delete was
+    /// merged into may be the remote branch going too. Stopped half-way, the
+    /// graph takes it as a refusal and puts everything back; the walk behind
+    /// takes away again the commits only the branch here held — the known
+    /// gap the sidebar's `StandIn` has too.
+    DeleteBranchEverywhere {
+        branch: String,
+        target: remote::TrackedBranch,
+        force: bool,
+        expect: Oid,
+    },
+    /// Points a branch at a remote branch and then sends it there — the
+    /// answer to a rename here that takes nothing away over there
+    /// (デザイン規約 §手元の改名の後のリモート).
+    ///
+    /// **The setting goes down first** (user decision — ask before
+    /// changing). `push --set-upstream` records the pair only once the push
+    /// landed, so a refused push would leave the branch measured against the
+    /// name it was renamed away from; written first, the toolbar's `push` is
+    /// the retry ([`branch::set_upstream`] writes the pair straight for a
+    /// name not yet fetched). A refusal for knowing the remote only as it
+    /// was is caught up with as any push's is.
+    PointUpstreamAndPush {
+        branch: String,
+        target: remote::RemoteBranch,
+    },
+    /// Replaces `old` with a branch named `to` on the same remote, which git
+    /// does as a push and a delete (see [`remote::replace_remote_branch`]),
+    /// the delete leased to `expect`, and caught up with as a push is. The
+    /// UI asks first: the old name is destroyed.
+    ReplaceRemoteBranch {
+        old: remote::TrackedBranch,
+        to: String,
+        expect: Oid,
+    },
+}
+
+/// What a fetch of every remote may change — the asked one's and the
+/// unasked ones' (`session::auto_fetch`): `git fetch --prune` moves every
+/// remote-tracking ref it reads, brings the tags it follows, and the tag
+/// listings are read again behind it.
+pub(in crate::session) fn fetch_footprint() -> Footprint {
+    Footprint::of([Scope::AllTracking, Scope::Tags, Scope::all_far_tags()])
+}
+
+/// What a push of `branch` may change: the remote-tracking ref it lands on
+/// (`lands`, as the press named it — `remote::PushSpec::lands`),
+/// whether commits are on a remote ([`Scope::Published`]), and what the
+/// branch is set to where the push records its upstream
+/// ([`Scope::BranchConfig`], by the name the press sends): the push moves
+/// no local branch.
+fn push_footprint(branch: &str, lands: remote::TrackingRef, records_upstream: bool) -> Footprint {
+    let footprint = Footprint::of([Scope::Tracking(lands), Scope::Published]);
+    if records_upstream {
+        footprint.with(Scope::BranchConfig(branch.to_string()))
+    } else {
+        footprint
+    }
+}
+
+/// The remote `name`'s settings, and so what its tags read as: a URL set
+/// elsewhere answers `ls-remote` for another repository, and a remote added
+/// has been heard to carry nothing yet.
+fn remote_footprint(name: &str) -> Footprint {
+    Footprint::of([Scope::Remotes, Scope::far_tags_on(name)])
+}
+
+impl RemoteWrite {
+    pub(super) fn plan(self, s: &Arc<RepoSession>) -> Planned {
+        let timeout = s.network_timeout();
+        let s = Arc::clone(s);
+        match self {
+            Self::Fetch { remote } => Planned::new(
+                OperationKind::Fetch,
+                AfterWrite::Refs,
+                fetch_footprint(),
+                task(move |exec, repo, cancel| async move {
+                    s.fetch_and_read_tags(&exec, &repo.workdir, remote.as_deref(), timeout, &cancel)
+                        .await
+                }),
+            ),
+            Self::Pull { head } => pull(s, timeout, head),
+            Self::FastForward { branch } => Planned::new(
+                OperationKind::FastForward,
+                AfterWrite::Refs,
+                Footprint::of([
+                    Scope::BranchTip(branch.clone()),
+                    Scope::AllTracking,
+                    Scope::Tags,
+                ]),
+                task(move |exec, repo, cancel| async move {
+                    remote::fast_forward(&exec, &repo.workdir, &branch, timeout, &cancel).await
+                }),
+            ),
+            Self::Push { spec } => push(s, timeout, spec),
+            Self::Publish {
+                branch,
+                target,
+                expect,
+            } => publish(s, timeout, branch, target, expect),
+            Self::AddRemote { name, url } => Planned::new(
+                OperationKind::Remote,
+                AfterWrite::Config,
+                remote_footprint(&name),
+                task(move |exec, repo, cancel| async move {
+                    remote::add(&exec, &repo.workdir, &name, &url, &cancel).await
+                }),
+            ),
+            // Where a push goes, which says nothing of any remote's tags.
+            Self::MarkOrigin { name } => Planned::new(
+                OperationKind::Remote,
+                AfterWrite::Config,
+                Footprint::of([Scope::Remotes]),
+                task(move |exec, repo, cancel| async move {
+                    if name.is_empty() {
+                        remote::clear_origin(&exec, &repo.workdir, &cancel).await
+                    } else {
+                        remote::mark_origin(&exec, &repo.workdir, &name, &cancel).await
+                    }
+                }),
+            ),
+            // What the remote was heard to carry was the old URL's: gone with
+            // it, read again by the next fetch (`forget_remote_tags`).
+            Self::SetUrl { name, url } => Planned::new(
+                OperationKind::Remote,
+                AfterWrite::Config,
+                remote_footprint(&name),
+                task(move |exec, repo, cancel| async move {
+                    remote::set_url(&exec, &repo.workdir, &name, &url, &cancel).await?;
+                    s.forget_remote_tags(&name);
+                    Ok(())
+                }),
+            ),
+            Self::DeleteRemoteBranch { target, expect } => {
+                delete_remote_branch(s, timeout, target, expect)
+            }
+            Self::DeleteBranchEverywhere {
+                branch,
+                target,
+                force,
+                expect,
+            } => delete_branch_everywhere(s, timeout, branch, target, force, expect),
+            Self::PointUpstreamAndPush { branch, target } => {
+                point_upstream_and_push(s, timeout, branch, target)
+            }
+            Self::ReplaceRemoteBranch { old, to, expect } => {
+                replace_remote_branch(s, timeout, old, to, expect)
+            }
+        }
+    }
+}
+
+// `git pull` with no arguments fetches the whole remote and follows its
+// tags, then moves HEAD's branch, carrying the work through the stash where
+// it has to.
+fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
+    Planned::new(
+        OperationKind::Pull,
+        AfterWrite::Graph,
+        Footprint::of([
+            Scope::Tree,
+            Scope::Head,
+            Scope::Stash,
+            Scope::AllTracking,
+            Scope::Tags,
+        ]),
+        task(move |exec, repo, cancel| async move {
+            super::head::head_stands(&exec, &repo, &seen, super::head::Holds::Branch, &cancel)
+                .await?;
+            let what = Integrate::Pull { timeout };
+            let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
+            s.note_landing(landing);
+            Ok(())
+        }),
+    )
+}
+
+fn push(s: Arc<RepoSession>, timeout: Duration, spec: remote::PushSpec) -> Planned {
+    let local = spec
+        .local
+        .strip_prefix("refs/heads/")
+        .unwrap_or(&spec.local);
+    let footprint = push_footprint(local, spec.lands.clone(), spec.set_upstream);
+    let records = spec.set_upstream;
+    let planned = Planned::new(
+        OperationKind::Push,
+        AfterWrite::Graph,
+        footprint,
+        task(move |exec, repo, cancel| async move {
+            s.push_recorded(&exec, &repo, &spec, timeout, &cancel).await
+        }),
+    );
+    if records {
+        planned.writing_here()
+    } else {
+        planned
+    }
+}
+
+// The answer becomes the upstream (`remote::publish_spec`).
+fn publish(
+    s: Arc<RepoSession>,
+    timeout: Duration,
+    branch: String,
+    target: remote::RemoteBranch,
+    expect: Option<Oid>,
+) -> Planned {
+    Planned::new(
+        OperationKind::Push,
+        AfterWrite::Graph,
+        push_footprint(&branch, target.tracking_ref(), true),
+        task(move |exec, repo, cancel| async move {
+            let spec = remote::publish_spec(&branch, &target, expect);
+            s.push_recorded(&exec, &repo, &spec, timeout, &cancel).await
+        }),
+    )
+    .writing_here()
+}
+
+fn delete_remote_branch(
+    s: Arc<RepoSession>,
+    timeout: Duration,
+    target: remote::TrackedBranch,
+    expect: Oid,
+) -> Planned {
+    let leaving = s.resolve_leaving(&[LeavingRef::Remote(&target)]);
+    // The remote-tracking ref, which is also the anchor of every branch
+    // tracking it: the delete untracks them as it runs.
+    let footprint = Footprint::of([Scope::Tracking(target.tracking_ref())]);
+    let removes = vec![Removed::RemoteBranch(target.short().to_string())];
+    Planned::new(
+        OperationKind::Push,
+        AfterWrite::Name { status: false },
+        footprint,
+        task(move |exec, repo, cancel| async move {
+            if s.measures_head(None, Some(&target)) {
+                s.owe_status();
+            }
+            let far = target.far();
+            let before = remote_tip(&exec, &repo.workdir, far, Some(expect), &cancel).await?;
+            let result =
+                remote::delete_remote_branch(&exec, &repo.workdir, far, expect, timeout, &cancel)
+                    .await;
+            s.catch_up_after(&result, far.remote.clone());
+            result?;
+            if let Some(before) = before {
+                let keep = record_token();
+                let written = discards::record_remote_delete(
+                    &exec,
+                    &repo.workdir,
+                    &repo.git_dir,
+                    &before,
+                    &keep,
+                )
+                .await;
+                s.recorded(written);
+            }
+            s.untrack_deleted(&exec, &repo, far, &cancel).await;
+            Ok(())
+        }),
+    )
+    .taking(removes, leaving)
+    .writing_here()
+}
+
+fn delete_branch_everywhere(
+    s: Arc<RepoSession>,
+    timeout: Duration,
+    branch: String,
+    target: remote::TrackedBranch,
+    force: bool,
+    expect: Oid,
+) -> Planned {
+    let leaving = s.resolve_leaving(&[LeavingRef::Branch(&branch), LeavingRef::Remote(&target)]);
+    let footprint = Footprint::of([
+        Scope::BranchTip(branch.clone()),
+        Scope::BranchConfig(branch.clone()),
+        Scope::Tracking(target.tracking_ref()),
+    ]);
+    let removes = vec![
+        Removed::Branch(branch.clone()),
+        Removed::RemoteBranch(target.short().to_string()),
+    ];
+    Planned::new(
+        OperationKind::DeleteBranchEverywhere,
+        AfterWrite::Name { status: false },
+        footprint,
+        task(move |exec, repo, cancel| async move {
+            if s.measures_head(Some(&branch), Some(&target)) {
+                s.owe_status();
+            }
+            let far = target.far();
+            let here = discards::branch_before(&exec, &repo.workdir, &branch, &cancel).await?;
+            let there = remote_tip(&exec, &repo.workdir, far, Some(expect), &cancel).await?;
+            branch::delete(&exec, &repo.workdir, &branch, force, &cancel).await?;
+            s.own_config_rewrite();
+            let result =
+                remote::delete_remote_branch(&exec, &repo.workdir, far, expect, timeout, &cancel)
+                    .await;
+            s.catch_up_after(&result, far.remote.clone());
+            // The branch here went whatever the remote said.
+            if let Some(here) = here {
+                let there = there.filter(|_| result.is_ok());
+                let keep = record_token();
+                let written = discards::record_branch_delete(
+                    &exec,
+                    &repo.workdir,
+                    &repo.git_dir,
+                    &here,
+                    there.as_ref(),
+                    &keep,
+                )
+                .await;
+                s.recorded(written);
+            }
+            result?;
+            // Other branches here may have tracked it too.
+            s.untrack_deleted(&exec, &repo, far, &cancel).await;
+            Ok(())
+        }),
+    )
+    .taking(removes, leaving)
+}
+
+// The upstream is written first, by `branch::set_upstream`.
+fn point_upstream_and_push(
+    s: Arc<RepoSession>,
+    timeout: Duration,
+    branch: String,
+    target: remote::RemoteBranch,
+) -> Planned {
+    Planned::new(
+        OperationKind::Push,
+        AfterWrite::Graph,
+        push_footprint(&branch, target.tracking_ref(), true),
+        task(move |exec, repo, cancel| async move {
+            branch::set_upstream(&exec, &repo.workdir, &branch, &target, &cancel).await?;
+            let spec = remote::PushSpec {
+                lands: target.tracking_ref(),
+                target,
+                local: format!("refs/heads/{branch}"),
+                set_upstream: false,
+                force: remote::PushForce::None,
+            };
+            let result = remote::push(&exec, &repo.workdir, &spec, timeout, &cancel).await;
+            s.catch_up_after(&result, spec.target.remote);
+            result
+        }),
+    )
+    .writing_here()
+}
+
+fn replace_remote_branch(
+    s: Arc<RepoSession>,
+    timeout: Duration,
+    old: remote::TrackedBranch,
+    to: String,
+    expect: Oid,
+) -> Planned {
+    // The old name's ref and the branches tracking it, which go over to the
+    // new name, and the new name's ref, named as every push names where it
+    // lands (`push_footprint`).
+    let footprint = Footprint::of([
+        Scope::Tracking(old.tracking_ref()),
+        Scope::Tracking(old.beside(&to).tracking_ref()),
+        Scope::Published,
+    ]);
+    Planned::new(
+        OperationKind::Push,
+        AfterWrite::Graph,
+        footprint,
+        task(move |exec, repo, cancel| async move {
+            let before = remote_tip(&exec, &repo.workdir, old.far(), Some(expect), &cancel).await?;
+            let result = remote::replace_remote_branch(
+                &exec,
+                &repo.workdir,
+                &old,
+                &to,
+                expect,
+                timeout,
+                &cancel,
+            )
+            .await;
+            s.catch_up_after(&result, old.far().remote.clone());
+            result?;
+            if let Some(before) = before {
+                let keep = record_token();
+                let written = discards::record_remote_delete(
+                    &exec,
+                    &repo.workdir,
+                    &repo.git_dir,
+                    &before,
+                    &keep,
+                )
+                .await;
+                s.recorded(written);
+            }
+            Ok(())
+        }),
+    )
+    .writing_here()
+}

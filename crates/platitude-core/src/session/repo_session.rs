@@ -177,12 +177,18 @@ pub struct RepoSession {
     /// this one out again, so the sidebar can tell "the same" by pointer
     /// instead of rebuilding every section on the Qt thread.
     pub(super) last_snapshot: Mutex<Option<Arc<RefsSnapshot>>>,
-    /// Local writes handed to the queue whose git has not answered yet —
-    /// the ones a close lets run out ([`Lane::Local`]); the reads behind
-    /// them are not counted (`write::git_answered`). What the application's
-    /// quit gate reads: zero on every open session is the moment the window
-    /// may go.
-    pub(super) local_writes: std::sync::atomic::AtomicUsize,
+    /// Writes somebody asked for, handed to the queue, whose git has not
+    /// answered yet — the ones a close lets run out ([`Lane::Local`],
+    /// [`Lane::Remote`]; an unasked fetch dies with the close); the reads
+    /// behind them are not counted (`write::git_answered`). What the
+    /// application's quit gate reads: zero on every open session is the
+    /// moment the window may go.
+    pub(super) asked_writes: std::sync::atomic::AtomicUsize,
+    /// How many asked writes git answered with a failure — a refusal, an
+    /// error, a timeout; not one given up on ([`RepoSession::abandon_asked_writes`]).
+    pub(super) asked_writes_failed: std::sync::atomic::AtomicU64,
+    /// The asked writes given up on ([`RepoSession::abandon_asked_writes`]).
+    pub(super) abandoned: Mutex<Abandoned>,
     /// The write loop's own task. Handed to the application on the way
     /// out ([`RepoSession::take_write_join`]): dropping the runtime drops
     /// the loop mid-write, and `kill_on_drop` then ends git itself — so a
@@ -198,6 +204,10 @@ pub struct RepoSession {
     /// repository stretches its own interval. Not a thread per tab — the
     /// polls are already tasks on the multi-thread runtime.
     pub(super) poll_gate: Coalesce,
+    /// The writes git has answered whose result is not on screen yet, in the
+    /// order they came ([`super::graph_refresh::Unseen`]): the next poll to
+    /// start takes them, and says each once its reads have landed.
+    pub(super) unseen: Mutex<Vec<super::graph_refresh::Unseen>>,
     /// One read of the other worktrees at a time — one worktree's, or a
     /// pass over all of them. A pass asked for while one runs is owed to
     /// it; a paced read is a chance ask, its pace planning it again.
@@ -236,7 +246,8 @@ pub struct RepoSession {
     pub(super) write_order: Mutex<Option<Arc<WriteOrder>>>,
     /// Held while a write takes its place in that order and goes into the
     /// queue above, so the two can never disagree about which write came
-    /// first ([`RepoSession::write`] says what disagreeing would cost).
+    /// first (`RepoSession::submit`'s acceptance says what disagreeing would
+    /// cost).
     /// Nothing else about a write is under it.
     pub(super) accepting: Mutex<()>,
     /// Whether the reads the queue has still to make behind the writes git
@@ -252,6 +263,9 @@ pub struct RepoSession {
     /// fenced read holds its flight until it has asked, and the queue's
     /// read of that kind waits on the same flight (`write::settle`).
     pub(super) unread_tree: std::sync::atomic::AtomicBool,
+    /// The write running now owes the status a read behind it
+    /// ([`RepoSession::owe_status`]); taken down as its answer is read.
+    pub(super) status_owed: std::sync::atomic::AtomicBool,
     pub(super) unread_refs: std::sync::atomic::AtomicBool,
     /// The deletes out now, whose commits the graph stands in for
     /// (`session::leaving`). The session's own, not the graph's record: a
@@ -286,7 +300,7 @@ pub struct RepoSession {
     pub(super) worktree_holders: Mutex<Arc<super::joins::WorktreeHolders>>,
     /// The worktree listing as git last gave it, before the removals under
     /// way were left out: what the holders are noted from again when a
-    /// removal is asked for (`RepoSession::remove_worktree`).
+    /// removal is asked for (`TreeWrite::RemoveWorktree`).
     pub(super) worktrees_listed: Mutex<Arc<Vec<crate::worktrees::WorktreeEntry>>>,
     /// Where each other worktree's HEAD stood when the listing last
     /// named it, by the key its path is compared on (`joins::same_path_key`).
@@ -424,11 +438,13 @@ impl RepoSession {
         self.commands.set_recording(recording);
     }
 
-    /// Cancels everything this session is doing — except the local
-    /// writes already asked for, running and queued alike, which run to
-    /// completion on tokens of their own ([`Lane::Local`]). Intake stops,
-    /// and the network-paced requests in the tail die on this cancel.
-    /// Idempotent.
+    /// Cancels everything this session is doing — except the writes
+    /// already asked for, running and queued alike, local or over the
+    /// network, which run to completion on tokens of their own
+    /// ([`Lane::Local`], [`Lane::Remote`]; a network one still ends at its
+    /// time budget, and a give-up still reaches them,
+    /// [`RepoSession::abandon_asked_writes`]). Intake stops, and the unasked
+    /// fetches and the reads in the tail die on this cancel. Idempotent.
     ///
     /// Those writes keep their places in the worktree's order
     /// (`session::write_order`): a session opened over this one queues
@@ -440,11 +456,16 @@ impl RepoSession {
         if let Some(order) = self.write_order() {
             order.leave(self);
         }
+        // Nothing is read here from now on. A poll holding some of them
+        // says them itself as its reads die on this cancel
+        // (`graph_refresh`'s `poll_reads`).
+        let unseen = std::mem::take(&mut *relock(&self.unseen));
+        self.say_at_close(unseen);
         self.forget_the_screens_copy();
     }
 
     /// [`Self::close`], answered once the runs this session manages have
-    /// ended: the local writes the close lets run on have landed, every git
+    /// ended: the asked writes the close lets run on have landed, every git
     /// the session started is reaped, and on Windows a run the close
     /// stopped is gone with what its git had started (`process::family`).
     /// A process outside those runs is not its to wait for. A write loop
@@ -545,12 +566,35 @@ impl RepoSession {
         *relock(&self.eol_baselines) = HashMap::new();
     }
 
-    /// How many local writes are queued or have git still running — the
-    /// ones [`RepoSession::close`] lets run out (network writes die with
-    /// the session). Zero is the moment no git writing here would outlast a
-    /// shutdown; the reads behind an answered write stop with the close.
-    pub fn local_writes_pending(&self) -> usize {
-        self.local_writes.load(Ordering::SeqCst)
+    /// How many writes somebody asked for are queued or have git still
+    /// running — the ones [`RepoSession::close`] lets run out (an unasked
+    /// fetch dies with the session). Zero is the moment no git writing here
+    /// would outlast a shutdown; the reads behind an answered write stop
+    /// with the close.
+    pub fn asked_writes_pending(&self) -> usize {
+        self.asked_writes.load(Ordering::SeqCst)
+    }
+
+    /// How many asked writes git has answered with a failure — a refusal,
+    /// an error, a timeout — since the session opened. Read across a wait,
+    /// not alone: a rise means one of the writes waited for failed, and the
+    /// application's leave and quit gates stay for the page to say so.
+    pub fn asked_writes_failed(&self) -> u64 {
+        self.asked_writes_failed.load(Ordering::SeqCst)
+    }
+
+    /// Gives up on every asked write accepted so far, where the person
+    /// chose to go without waiting for them (user decision — ask before
+    /// changing): one still queued answers as cancelled without running,
+    /// and a network one git is running is cancelled. A local one git is
+    /// running runs to its end: stopped part way it would leave the
+    /// repository half-written (a lock left behind, a rebase half done).
+    /// Writes accepted afterwards run as asked.
+    pub fn abandon_asked_writes(&self) {
+        let mut abandoned = relock(&self.abandoned);
+        abandoned.generation += 1;
+        abandoned.token.cancel();
+        abandoned.token = CancellationToken::new();
     }
 
     /// The write loop's task, for a caller that has to outwait it: the

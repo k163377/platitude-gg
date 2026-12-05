@@ -27,6 +27,9 @@ QtObject {
     /// the row it stands on (`branch` / `remote` / `tag` / `stash` / `worktreeFolder` …), that row's id (a ref's full
     /// name, a worktree's path, a stash's selector) and what is typed.
     property bool open: false
+    /// The box's own write is out and git has not answered it (`SidebarRowGestures.editWaiting`,
+    /// `GraphPane.namingWaiting`): what that write holds is no reason to turn its name down (`worktreeHeld`).
+    property bool waiting: false
     property string mode: ""
     property string kind: ""
     property string rowId: ""
@@ -67,18 +70,40 @@ QtObject {
         : Words.heldByOperation(verdict.held.by, verdict.held.here,
                                 verdict.worktreesModel.worktreeName(verdict.held.path).called)
 
+    /// A new branch's box makes the branch and switches to it (`Door::BranchName`, which keeps the box from
+    /// opening too — `RepoPage.rowDoubleClicked`): a write out since that may move HEAD, or the held doors, would
+    /// turn the press away after the box came down, and the name with it. So the box turns the name down while one
+    /// is out and keeps it for Enter again. Read off the tab's writes out (`writesOutRevision`) and where HEAD is
+    /// drawn (`headRevision`), which the door reads.
+    readonly property bool branchHeld: verdict.mode === "branch" && verdict.repoTab.writesOutRevision >= 0
+        && verdict.headRevision >= 0
+        && (verdict.repoTab.pressesOut.doorsHeld || verdict.repoTab.doorWaits("branch-name", ""))
+    /// Moves with the worktree's reading (`WorktreeModel.readingRevision`): where HEAD is drawn, which a new
+    /// branch's door reads (`branchHeld`).
+    property int headRevision: 0
+    /// A new worktree's box and a worktree folder's rename are turned away at the press while every door is held — a
+    /// replay, a plan's run, a worktree's move (`RepoPage.addWorktreeAt`, `RepoPage.renameWorktreeFolder`), which can
+    /// begin after the box opened: the box turns the name down meanwhile and keeps it for Enter once they open, as a
+    /// new branch's does (`branchHeld`). Not a box waiting on its own move, which holds the doors itself (`waiting`).
+    readonly property bool worktreeHeld: (verdict.mode === "worktree" || verdict.kind === "worktreeFolder")
+        && !verdict.waiting && verdict.repoTab.pressesOut.doorsHeld
+
     /// Whether what is typed cannot be accepted, and why — empty for a name the box takes.
     readonly property bool refused: verdict.refusedWhy !== ""
     readonly property string refusedWhy: {
         if (!verdict.open)
             return ""
         // A worktree's folder follows the disk's rules, not git's, and nothing git said goes into its box.
-        if (verdict.kind === "worktreeFolder")
-            return Words.worktreeRenameRefused(verdict.text, verdict.folderPlace)
+        if (verdict.kind === "worktreeFolder") {
+            const folder = Words.worktreeRenameRefused(verdict.text, verdict.folderPlace)
+            return folder === "" && verdict.worktreeHeld ? Words.otherCommandRunning : folder
+        }
         // A new worktree is warned of what stands in its way before the press — that is the box's whole answer.
-        if (verdict.mode === "worktree")
-            return Words.worktreeNameRefused(verdict.text, verdict.branchesModel.nameClash(verdict.name, ""),
-                                             verdict.worktreePlace)
+        if (verdict.mode === "worktree") {
+            const made = Words.worktreeNameRefused(verdict.text, verdict.branchesModel.nameClash(verdict.name, ""),
+                                                   verdict.worktreePlace)
+            return made === "" && verdict.name !== "" && verdict.worktreeHeld ? Words.otherCommandRunning : made
+        }
         const name = verdict.name
         const tag = verdict.namesTag
         // A new branch or tag: git's rules, then the names already there.
@@ -87,7 +112,8 @@ QtObject {
                 return ""
             if (!(tag ? GitFacts.validTagName(name) : GitFacts.validBranchName(name)))
                 return Words.notAName
-            return Words.nameClashed((tag ? verdict.tagsModel : verdict.branchesModel).nameClash(name, ""), tag)
+            const clash = Words.nameClashed((tag ? verdict.tagsModel : verdict.branchesModel).nameClash(name, ""), tag)
+            return clash === "" && verdict.branchHeld ? Words.otherCommandRunning : clash
         }
         if (!verdict.renaming)
             return ""

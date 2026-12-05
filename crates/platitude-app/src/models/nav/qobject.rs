@@ -203,14 +203,13 @@ impl NavSectionModel {
         }
     }
 
-    /// Shows a row as already gone: the name the page has just asked git
-    /// to delete — one per list, a delete touching at most one of each
-    /// kind — or empty to put it back (デザイン規約 §消す操作は先に画面から消す).
-    /// When it goes back is the page's call (`hidden`); a name no row here
-    /// carries changes nothing.
+    /// Shows rows as already gone: the names the page has asked git to
+    /// delete, every delete out's; a name no longer handed comes back
+    /// (デザイン規約 §消す操作は先に画面から消す). When it goes back is the
+    /// page's call (`hidden`); a name no row here carries changes nothing.
     #[qslot]
-    fn set_hidden(&mut self, name: String) {
-        let hidden: Vec<String> = crate::encode::optional_text(name).into_iter().collect();
+    fn set_hidden(&mut self, names: Vec<String>) {
+        let hidden: Vec<String> = names.into_iter().filter(|name| !name.is_empty()).collect();
         if self.hidden == hidden {
             return;
         }
@@ -219,15 +218,15 @@ impl NavSectionModel {
         self.changed();
     }
 
-    /// Draws `branch` as held by no other worktree: the one holding it is
-    /// being removed (デザイン規約 §消す操作は先に画面から消す). Empty puts the
-    /// mark back.
+    /// Draws `branches` as held by no other worktree: the ones holding them
+    /// are being removed (デザイン規約 §消す操作は先に画面から消す). A branch no
+    /// longer handed gets its mark back.
     #[qslot]
-    fn set_released(&mut self, branch: String) {
-        if self.released == branch {
+    fn set_released(&mut self, branches: Vec<String>) {
+        if self.released == branches {
             return;
         }
-        self.released = branch;
+        self.released = branches;
         self.reshape();
         self.changed();
     }

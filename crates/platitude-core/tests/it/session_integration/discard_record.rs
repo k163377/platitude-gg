@@ -18,6 +18,9 @@ use platitude_core::integrate::{Continuation, RebaseOptions};
 use platitude_core::patch::HunkSelect;
 use platitude_core::remote::PushForce;
 use platitude_core::session::SessionEvent;
+use platitude_core::session::{
+    ElsewhereWrite, FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, StashWrite, TreeWrite,
+};
 use platitude_core::stage::DiscardSide;
 
 async fn listed(repo: &TestRepo) -> Vec<Discard> {
@@ -52,10 +55,13 @@ async fn discarded_files_are_on_the_record_and_come_back() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .discard_chosen(vec![
-            ("a.txt".to_string(), DiscardSide::Unstaged),
-            ("u.txt".to_string(), DiscardSide::Untracked),
-        ])
+        .submit(TreeWrite::DiscardChosen {
+            choices: vec![
+                ("a.txt".to_string(), DiscardSide::Unstaged),
+                ("u.txt".to_string(), DiscardSide::Untracked),
+            ],
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["status", "--porcelain=v1"]), "");
@@ -67,7 +73,10 @@ async fn discarded_files_are_on_the_record_and_come_back() {
         .find(|entry| entry.kind == DiscardKind::Discarded)
         .expect("the discard is listed");
     let id = session
-        .restore_discard(entry.parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: entry.parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
 
@@ -91,10 +100,13 @@ async fn a_refused_discard_leaves_no_record() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .discard_chosen(vec![
-            ("a.txt".to_string(), DiscardSide::Unstaged),
-            ("missing.txt".to_string(), DiscardSide::Unstaged),
-        ])
+        .submit(TreeWrite::DiscardChosen {
+            choices: vec![
+                ("a.txt".to_string(), DiscardSide::Unstaged),
+                ("missing.txt".to_string(), DiscardSide::Unstaged),
+            ],
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert!(
         write_answer(&sink, id).await.is_some(),
@@ -129,7 +141,12 @@ async fn discard_hunk(
     };
     let seen = fp(&info(repo).await, &target).await;
     let id = session
-        .discard_partial(target, vec![HunkSelect::whole(at)], seen)
+        .submit(TreeWrite::DiscardPartial {
+            target,
+            selects: vec![HunkSelect::whole(at)],
+            seen,
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert_eq!(write_answer(sink, id).await, None);
 }
@@ -148,7 +165,10 @@ async fn restore_newest_work(
         .nth(nth)
         .expect("the discard is listed");
     let id = session
-        .restore_discard(entry.parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: entry.parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(sink, id).await, None);
 }
@@ -217,7 +237,12 @@ async fn a_hunk_discard_refused_leaves_no_record() {
     repo.write_file("f.txt", &hunks(true, false));
 
     let id = session
-        .discard_partial(target, vec![HunkSelect::whole(0)], seen)
+        .submit(TreeWrite::DiscardPartial {
+            target,
+            selects: vec![HunkSelect::whole(0)],
+            seen,
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert!(
         write_answer(&sink, id).await.is_some(),
@@ -244,7 +269,10 @@ async fn a_staged_rename_comes_back_with_both_its_names() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .discard_chosen(vec![("new.txt".to_string(), DiscardSide::Staged)])
+        .submit(TreeWrite::DiscardChosen {
+            choices: vec![("new.txt".to_string(), DiscardSide::Staged)],
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["status", "--porcelain=v1"]), "", "both names");
@@ -258,7 +286,7 @@ async fn a_staged_rename_comes_back_with_both_its_names() {
 /// Work thrown away in a linked worktree and brought back from the
 /// main one waits its turn there: a commit accepted in that worktree before
 /// the restore takes in only what was staged for it, and the work comes
-/// back staged behind it (`RepoSession::write_into`). The commit is held by a hook
+/// back staged behind it (`ElsewhereWrite::RestoreDiscard`, `Orders::Into`). The commit is held by a hook
 /// across the restore's acceptance; the witness is the moment the restore
 /// starts, read off the commit's own answers then — the commit's tree alone
 /// would let a restore that did not wait pass, since the hook lets go
@@ -275,7 +303,10 @@ async fn work_brought_back_into_another_worktree_waits_for_its_commit() {
     repo.git(&["-C", &at, "add", "f.txt"]);
     let (side_sink, side) = crate::support::session::opened_at(&linked).await;
     let id = side
-        .discard_chosen(vec![("f.txt".to_string(), DiscardSide::Staged)])
+        .submit(TreeWrite::DiscardChosen {
+            choices: vec![("f.txt".to_string(), DiscardSide::Staged)],
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert_eq!(write_answer(&side_sink, id).await, None);
 
@@ -284,7 +315,11 @@ async fn work_brought_back_into_another_worktree_waits_for_its_commit() {
     let release = repo.path.with_file_name("hook-release");
     repo.write_hook("pre-commit", &crate::support::barrier_hook(&release));
     let commit = side
-        .commit("g alone".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "g alone".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit is accepted");
     side_sink
         .wait_for("the commit reached git", |evs| {
@@ -322,7 +357,10 @@ async fn work_brought_back_into_another_worktree_waits_for_its_commit() {
         );
     }
     let restore = session
-        .restore_discard(entry.parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: entry.parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     std::fs::write(&release, b"go").expect("release the hook");
 
@@ -358,10 +396,13 @@ async fn a_discard_failing_half_way_is_on_the_record() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .discard_chosen(vec![
-            ("a.txt".to_string(), DiscardSide::Unstaged),
-            ("missing.txt".to_string(), DiscardSide::Staged),
-        ])
+        .submit(TreeWrite::DiscardChosen {
+            choices: vec![
+                ("a.txt".to_string(), DiscardSide::Unstaged),
+                ("missing.txt".to_string(), DiscardSide::Staged),
+            ],
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert!(
         write_answer(&sink, id).await.is_some(),
@@ -375,7 +416,10 @@ async fn a_discard_failing_half_way_is_on_the_record() {
         .find(|entry| entry.kind == DiscardKind::Discarded)
         .expect("the discard is listed");
     let id = session
-        .restore_discard(entry.parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: entry.parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["status", "--porcelain=v1"]), "M a.txt");
@@ -404,7 +448,12 @@ async fn what_a_hard_reset_writes_over_is_copied() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .reset(oid(&target), ResetMode::Hard)
+        .submit(TreeWrite::Reset {
+            head: repo.head_seen(),
+            at: oid(&target),
+            mode: ResetMode::Hard,
+        })
+        .map(|asked| asked.id)
         .expect("the reset is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["status", "--porcelain=v1"]), "?? other.txt");
@@ -446,7 +495,10 @@ async fn a_repository_inside_stays_off_the_record() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .discard_chosen(vec![("nested/".to_string(), DiscardSide::Untracked)])
+        .submit(TreeWrite::DiscardChosen {
+            choices: vec![("nested/".to_string(), DiscardSide::Untracked)],
+        })
+        .map(|asked| asked.id)
         .expect("the discard is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
 
@@ -482,7 +534,11 @@ async fn a_worktree_on_no_commit_goes_off_the_record() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .remove_worktree(side_path, "side".to_string())
+        .submit(TreeWrite::RemoveWorktree {
+            path: side_path,
+            name: "side".to_string(),
+        })
+        .map(|asked| asked.id)
         .expect("the removal is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
 
@@ -514,36 +570,55 @@ async fn writes_that_leave_commits_behind_tell_the_log() {
     };
 
     let id = session
-        .commit("held".to_string(), amend())
+        .submit(TreeWrite::Commit {
+            message: "held".to_string(),
+            options: amend(),
+        })
+        .map(|asked| asked.id)
         .expect("the amend is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(told(&sink).len(), 0, "`kept` holds what the amend replaced");
     let id = session
-        .commit("left".to_string(), amend())
+        .submit(TreeWrite::Commit {
+            message: "left".to_string(),
+            options: amend(),
+        })
+        .map(|asked| asked.id)
         .expect("the amend is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(told(&sink).len(), 1, "only main had what this one replaced");
 
     let id = session
-        .reset(oid(&repo.git(&["rev-parse", "kept"])), ResetMode::Soft)
+        .submit(TreeWrite::Reset {
+            head: repo.head_seen(),
+            at: oid(&repo.git(&["rev-parse", "kept"])),
+            mode: ResetMode::Soft,
+        })
+        .map(|asked| asked.id)
         .expect("the reset is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(told(&sink).len(), 2, "the reset left the amended commit");
 
     repo.git(&["switch", "--quiet", "--detach", "kept"]);
     let id = session
-        .checkout(CheckoutTarget::Branch {
-            name: "main".to_string(),
+        .submit(TreeWrite::Checkout {
+            target: CheckoutTarget::Branch {
+                name: "main".to_string(),
+            },
         })
+        .map(|asked| asked.id)
         .expect("the move is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(told(&sink).len(), 2, "a branch holds the detached commit");
     repo.git(&["switch", "--quiet", "--detach", "kept"]);
     repo.commit_file("d.txt", "1\n", "d1");
     let id = session
-        .checkout(CheckoutTarget::Branch {
-            name: "main".to_string(),
+        .submit(TreeWrite::Checkout {
+            target: CheckoutTarget::Branch {
+                name: "main".to_string(),
+            },
         })
+        .map(|asked| asked.id)
         .expect("the move is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(told(&sink).len(), 3, "only the detached HEAD had d1");
@@ -590,13 +665,21 @@ async fn branches_moved_together_after_a_stop_are_one_entry() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .rebase("main".to_string(), RebaseOptions::default())
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".to_string(),
+            options: RebaseOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the rebase is accepted");
     assert_eq!(write_answer(&sink, id).await, None, "a stop is no failure");
     repo.write_file("b.txt", "both\n");
     repo.git(&["add", "b.txt"]);
     let id = session
-        .resolve_current(Continuation::Continue)
+        .submit(HistoryWrite::Resolve {
+            continuation: Continuation::Continue,
+        })
+        .map(|asked| asked.id)
         .expect("the continue is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert!(!repo.git_ok(&["rev-parse", "--verify", "--quiet", "REBASE_HEAD"]));
@@ -622,7 +705,12 @@ async fn two_branches_on_one_tip_one_rebase_moved_both_come_back() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .rebase("main".to_string(), RebaseOptions::default())
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".to_string(),
+            options: RebaseOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the rebase is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(
@@ -644,7 +732,10 @@ async fn two_branches_on_one_tip_one_rebase_moved_both_come_back() {
         "{found:#?}"
     );
     let id = session
-        .restore_discard(found[0].parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: found[0].parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["rev-parse", "alias-pgg-restored"]), tip);
@@ -669,7 +760,12 @@ async fn a_rebase_of_one_branch_is_one_part_and_comes_back() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .rebase("main".to_string(), RebaseOptions::default())
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".to_string(),
+            options: RebaseOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the rebase is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(
@@ -695,7 +791,10 @@ async fn a_rebase_of_one_branch_is_one_part_and_comes_back() {
     );
 
     let id = session
-        .restore_discard(found[0].parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: found[0].parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["rev-parse", "top-pgg-restored"]), tip);
@@ -716,7 +815,11 @@ async fn a_deleted_branch_is_on_the_record_and_comes_back() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .delete_branch("spike".to_string(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "spike".to_string(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("the delete is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     let found = listed(&repo).await;
@@ -726,7 +829,10 @@ async fn a_deleted_branch_is_on_the_record_and_comes_back() {
         .expect("the delete is listed");
 
     let id = session
-        .restore_discard(entry.parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: entry.parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["rev-parse", "spike"]), tip.trim());
@@ -750,7 +856,10 @@ async fn a_dropped_stash_is_on_the_record_and_comes_back() {
     let (sink, session) = opened(&repo).await;
 
     let id = session
-        .stash_drop("stash@{0}".to_string())
+        .submit(StashWrite::Drop {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
         .expect("the drop is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     let found = listed(&repo).await;
@@ -760,7 +869,10 @@ async fn a_dropped_stash_is_on_the_record_and_comes_back() {
         .expect("the drop is listed");
 
     let id = session
-        .restore_discard(entry.parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: entry.parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["rev-parse", "stash@{0}"]), stash);
@@ -785,13 +897,19 @@ async fn a_pinned_overwrite_records_the_commit_it_was_leased_to() {
     work.git(&["update-ref", "refs/remotes/origin/over", "main"]);
     let (sink, session) = opened(&work).await;
 
+    let spec = crate::support::push::toolbar_spec_from(
+        &sink,
+        0,
+        "over",
+        PushForce::WithLease {
+            expect: oid(&first),
+        },
+    )
+    .await
+    .expect("a destination");
     let id = session
-        .push_current(
-            "origin".into(),
-            PushForce::WithLease {
-                expect: oid(&first),
-            },
-        )
+        .submit(RemoteWrite::Push { spec })
+        .map(|asked| asked.id)
         .expect("the push is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
 
@@ -828,15 +946,28 @@ async fn what_went_from_a_remote_is_on_the_record_and_comes_back_here() {
     let (sink, session) = opened(&work).await;
 
     let id = session
-        .delete_remote_branch(row("origin", "gone"), oid(&gone))
+        .submit(RemoteWrite::DeleteRemoteBranch {
+            target: row("origin", "gone"),
+            expect: oid(&gone),
+        })
+        .map(|asked| asked.id)
         .expect("the delete is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
+    let spec =
+        crate::support::push::toolbar_spec_from(&sink, 0, "over", PushForce::WithTrackingLease)
+            .await
+            .expect("a destination");
     let id = session
-        .push_current("origin".into(), PushForce::WithTrackingLease)
+        .submit(RemoteWrite::Push { spec })
+        .map(|asked| asked.id)
         .expect("the push is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     let id = session
-        .delete_remote_tag(far_tag("origin", "v1"), oid(&object))
+        .submit(FarTagWrite::Delete {
+            target: far_tag("origin", "v1"),
+            expect: oid(&object),
+        })
+        .map(|asked| asked.id)
         .expect("the tag's delete is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
 
@@ -876,7 +1007,10 @@ async fn what_went_from_a_remote_is_on_the_record_and_comes_back_here() {
     );
 
     let id = session
-        .restore_discard(found[1].parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: found[1].parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(work.git(&["rev-parse", "over-pgg-restored"]), first.trim());
@@ -898,11 +1032,19 @@ async fn a_remote_annotated_tag_is_recorded_as_the_remote_held_it() {
     let (sink, session) = opened(&work).await;
 
     let id = session
-        .delete_remote_tag(far_tag("origin", "v1"), oid(&shown))
+        .submit(FarTagWrite::Delete {
+            target: far_tag("origin", "v1"),
+            expect: oid(&shown),
+        })
+        .map(|asked| asked.id)
         .expect("the delete is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     let id = session
-        .delete_tag_everywhere(far_tag("origin", "v2"), oid(&shown))
+        .submit(FarTagWrite::DeleteEverywhere {
+            target: far_tag("origin", "v2"),
+            expect: oid(&shown),
+        })
+        .map(|asked| asked.id)
         .expect("the delete is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
 
@@ -927,7 +1069,10 @@ async fn a_remote_annotated_tag_is_recorded_as_the_remote_held_it() {
     );
 
     let id = session
-        .restore_discard(found[1].parts.clone())
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: found[1].parts.clone(),
+        })
+        .map(|asked| asked.id)
         .expect("the restore is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(work.git(&["rev-parse", "refs/tags/v1-pgg-restored"]), v1);
@@ -948,7 +1093,11 @@ async fn a_tag_pushed_over_is_recorded_as_the_remote_held_it() {
     let (sink, session) = opened(&work).await;
 
     let id = session
-        .push_tag(far_tag("origin", "v1"), Some(oid(&shown)))
+        .submit(FarTagWrite::Push {
+            target: far_tag("origin", "v1"),
+            expect: Some(oid(&shown)),
+        })
+        .map(|asked| asked.id)
         .expect("the push is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
 

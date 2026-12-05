@@ -12,6 +12,7 @@ use crate::support::exec::env;
 use crate::support::session::{opened_at, write_answer, write_settled};
 use platitude_core::report::ReportKind;
 use platitude_core::session::SessionEvent;
+use platitude_core::session::TreeWrite;
 use platitude_core::worktrees;
 
 /// A repository with one commit and a linked worktree beside it on no
@@ -188,7 +189,12 @@ async fn the_worktree_a_session_stands_in_moves_from_the_repositorys_own_directo
     let (sink, session) = opened_at(Path::new(&from)).await;
 
     let id = session
-        .move_worktree(from.clone(), to.clone(), "standing".into())
+        .submit(TreeWrite::MoveWorktree {
+            from: from.clone(),
+            to: to.clone(),
+            name: "standing".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
 
     assert_eq!(write_answer(&sink, id).await, None, "git moved it");
@@ -215,7 +221,12 @@ async fn another_worktree_moves_and_the_listing_names_it_anew() {
     let (sink, session) = opened_at(&repo.path).await;
 
     let id = session
-        .move_worktree(from.clone(), to.clone(), "other".into())
+        .submit(TreeWrite::MoveWorktree {
+            from: from.clone(),
+            to: to.clone(),
+            name: "other".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
 
     assert_eq!(write_answer(&sink, id).await, None);

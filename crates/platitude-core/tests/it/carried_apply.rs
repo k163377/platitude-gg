@@ -16,6 +16,7 @@ use platitude_core::commit::CommitOptions;
 use platitude_core::discards;
 use platitude_core::process::CommandEnd;
 use platitude_core::report::{ReportKind, WriteReport};
+use platitude_core::session::{ElsewhereWrite, TreeWrite};
 use platitude_core::session::{RepoSession, SessionEvent};
 
 /// `main` with one five-line file, and a linked worktree `side` on a branch
@@ -68,7 +69,10 @@ async fn answered(
 async fn apply_side(repo: &TestRepo, side: &Path) -> (Option<String>, Option<WriteReport>) {
     let (sink, session) = opened(repo).await;
     let id = session
-        .apply_carried(side.to_string_lossy().into_owned())
+        .submit(ElsewhereWrite::ApplyCarried {
+            there: side.to_string_lossy().into_owned(),
+        })
+        .map(|asked| asked.id)
         .expect("the apply is accepted");
     let answer = answered(&sink, id).await;
     session.close_and_wait().await;
@@ -90,7 +94,10 @@ async fn apply_side_logged(
 ) -> ((Option<String>, Option<WriteReport>), (CommandEnd, String)) {
     let (sink, session) = opened(repo).await;
     let id = session
-        .apply_carried(side.to_string_lossy().into_owned())
+        .submit(ElsewhereWrite::ApplyCarried {
+            there: side.to_string_lossy().into_owned(),
+        })
+        .map(|asked| asked.id)
         .expect("the apply is accepted");
     let answer = answered(&sink, id).await;
     session.close_and_wait().await;
@@ -443,7 +450,11 @@ async fn a_write_accepted_there_first_is_done_before_the_work_is_read() {
     let sink = CaptureSink::new();
     let there = open_on(&sink, &side, 1).await;
     let commit = there
-        .commit("held by the hook".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit is accepted");
     sink.wait_for("the commit reached git", |evs| {
         evs.iter()
@@ -458,7 +469,8 @@ async fn a_write_accepted_there_first_is_done_before_the_work_is_read() {
     // Windows may hand out in its short form.
     let there_path = repo.git_in(&side, &["rev-parse", "--show-toplevel"]);
     let apply = here
-        .apply_carried(there_path)
+        .submit(ElsewhereWrite::ApplyCarried { there: there_path })
+        .map(|asked| asked.id)
         .expect("the apply is accepted");
     std::fs::write(&release, b"go").expect("release the hook");
 

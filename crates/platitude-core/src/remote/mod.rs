@@ -22,6 +22,7 @@ mod route;
 mod standing;
 mod tags;
 mod tracked;
+mod tracking_ref;
 mod unreached;
 
 pub use self::branch::{
@@ -45,8 +46,10 @@ pub use self::pull::{fast_forward, pull};
 #[cfg(debug_assertions)]
 pub use self::push::mock_push_tracks;
 pub use self::push::{
-    PushForce, PushSpec, plan_current_push, plan_push, publish_spec, push, push_track, push_tracks,
+    PushForce, PushSpec, SendKeys, UpstreamKeys, publish_spec, push, push_spec, push_track,
+    push_tracks,
 };
+pub(crate) use self::route::THIS_REPOSITORY;
 pub use self::route::{Marked, PushRoute, Upstream};
 pub use self::standing::{HeadBranch, HeadPush, PushFacts, PushStanding, PushTrack, StatusPush};
 pub use self::tags::{
@@ -54,6 +57,7 @@ pub use self::tags::{
     parse_ls_remote_tags, push_tag, replace_remote_tag,
 };
 pub use self::tracked::TrackedBranch;
+pub use self::tracking_ref::TrackingRef;
 pub use self::unreached::{Unreached, unreached};
 
 /// Default time budget for commands that talk to a remote.

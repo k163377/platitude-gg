@@ -301,6 +301,7 @@ fn main() {
     qrc::embed!("ui/PublishFlow.qml");
     qrc::embed!("ui/PublishForm.qml");
     qrc::embed!("ui/GitWaitDialog.qml");
+    qrc::embed!("ui/WindowLeaveGate.qml");
     qrc::embed!("ui/WindowQuitGate.qml");
     qrc::embed!("ui/RefChip.qml");
     qrc::embed!("ui/RefChipStack.qml");

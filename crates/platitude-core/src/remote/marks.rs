@@ -4,7 +4,7 @@
 //!
 //! How git treats `remote.pushDefault` (measured on git 2.55): a push
 //! resolves `branch.<n>.pushRemote`, then `remote.pushDefault`, then
-//! `branch.<n>.remote` (`super::plan_push`), so with the mark set a branch
+//! `branch.<n>.remote` (`super::push_spec`), so with the mark set a branch
 //! tracking `origin/main` sends its same-named refspec to the marked
 //! remote. A name that is no remote is taken for a URL (`'nope' does not
 //! appear to be a git repository`). An empty local value does not cancel
@@ -95,8 +95,9 @@ pub struct BranchPushRemote {
 /// — what a menu on a branch the worktree is not on weighs where its push
 /// goes by (`session::RefsSnapshot::branch_push`). The branch the worktree
 /// is on has its mark here too, but its push weighs the one every status
-/// tick reads fresh ([`push_marks`]); a send reads its branch's keys again
-/// by name.
+/// tick reads fresh ([`push_marks`]). A row's press sends by these beside
+/// what the refs listing read the branch tracking
+/// (`session::RefsSnapshot::branch_push_spec`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct KeptMarks {
     pub origin: OriginMarks,
@@ -235,18 +236,22 @@ fn each_scoped_record(bytes: &[u8], mut each: impl FnMut(&str, &str, Option<&str
 /// it, what the branch tracks (`branch.<branch>.remote` / `.merge`), and
 /// the fetch refspecs that name the tracking ref of that.
 ///
-/// The one reader of one branch's keys, shared by [`super::plan_push`] and
-/// the status tick: a second spelling, in another layer, lets a fork
-/// workflow's label name a remote the push never goes to. The marks'
-/// order is read once ([`Self::marked`]), which the send matches on and
-/// the label's route weighs ([`Self::status_push`]); how the two then name the
+/// The status tick's reader of one branch's keys, which the toolbar draws
+/// its push from and its press sends by ([`Self::status_push`],
+/// [`super::StatusPush::send_keys`], [`super::push_spec`]); the refs
+/// listing reads every other branch's (`refs::REFS_FORMAT_ARG`,
+/// `session::RefsSnapshot::branch_push_spec`). Both decide through the one
+/// [`super::push_spec`]: a second spelling, in another layer, lets a fork
+/// workflow's label name a remote the push never goes to. The marks' order
+/// is read once ([`Self::marked`]), which the send matches on and the
+/// label's route weighs ([`Self::status_push`]); how the two then name the
 /// destination is held together by a test (the route's module doc). Every
 /// branch's own mark at once is [`kept_marks`]'s. Net:
 /// `push_default_integration`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PushMarks {
     /// The branch's own mark, which beats every other (order:
-    /// [`super::plan_push`]). `None` where unset.
+    /// [`super::push_spec`]). `None` where unset.
     pub push_remote: Option<String>,
     /// The repository's mark, with the level that set it.
     pub push_default: Option<PushDefault>,
@@ -274,10 +279,11 @@ impl PushMarks {
     }
 
     /// What a status carries of these keys ([`super::StatusPush`]): both
-    /// marks, and whether the upstream is a branch here — which
-    /// configuration alone says ([`Self::upstream_is_here`]). The counts
-    /// over there are the tick's to add, where the route it gives
-    /// ([`super::StatusPush::route`]) says they speak.
+    /// marks, and what the branch tracks — whether the upstream is a branch
+    /// here among it, which configuration alone says
+    /// ([`Self::upstream_is_here`]). The counts over there are the tick's
+    /// to add, where the route it gives ([`super::StatusPush::route`]) says
+    /// they speak.
     pub fn status_push(&self) -> super::StatusPush {
         super::StatusPush {
             push_remote: self.push_remote.clone(),
@@ -285,7 +291,10 @@ impl PushMarks {
                 .push_default
                 .as_ref()
                 .map(|marked| marked.remote.clone()),
-            upstream_here: self.upstream_is_here(),
+            upstream_keys: super::UpstreamKeys {
+                remote: self.tracks.clone(),
+                merge: self.merge.clone(),
+            },
             track: None,
         }
     }
@@ -310,7 +319,7 @@ impl PushMarks {
     /// name is the tracking ref's (`mirror/origin/main`). With no mark set
     /// it is what the toolbar then says a push goes to, while the send goes
     /// to the tracked remote's branch (`origin`, `main`:
-    /// [`super::plan_push`]); with a mark on that remote the name is cut as
+    /// [`super::push_spec`]); with a mark on that remote the name is cut as
     /// another remote's, so the push reads as going elsewhere with nothing
     /// counted ([`super::PushStanding::Elsewhere`]). Exceptional, and left
     /// as it is — no second name is carried for it (user decision — ask

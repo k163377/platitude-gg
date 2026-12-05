@@ -235,6 +235,22 @@ impl AppBackend {
         Hub::with(Hub::writes_settled).unwrap_or(true)
     }
 
+    /// How many asked writes git has answered with a failure on the open
+    /// tabs (`Hub::writes_failed`), compared by the quit gate across its
+    /// wait: a rise keeps the window open, and the page says why.
+    #[qslot]
+    fn writes_failed(&self) -> i32 {
+        Hub::with(|hub| hub.writes_failed())
+            .map_or(0, |failed| i32::try_from(failed).unwrap_or(i32::MAX))
+    }
+
+    /// Discards every open tab's asked writes (`Hub::abandon_writes`): the
+    /// quit gate's way out, where the person chose to go without waiting.
+    #[qslot]
+    fn abandon_writes(&self) {
+        Hub::with(|hub| hub.abandon_writes());
+    }
+
     /// The settings screen closed: the open repositories read
     /// `rebase.updateRefs` again (`Hub::reread_update_refs`).
     #[qslot]

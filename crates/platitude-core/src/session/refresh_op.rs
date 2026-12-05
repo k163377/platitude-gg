@@ -169,7 +169,11 @@ impl RepoSession {
         } else {
             Ok(None)
         };
-        told.unwrap_or_else(|_| self.standing.push_of(branch).and_then(|kept| kept.track))
+        told.unwrap_or_else(|_| {
+            self.standing
+                .push_of(branch)
+                .and_then(|kept| kept.push.track)
+        })
     }
 
     /// What a status carries about the push of its branch
@@ -179,36 +183,66 @@ impl RepoSession {
     /// ([`remote::PushMarks::upstream_name`]) in place of git's shortening,
     /// before anything weighs it. Read every tick so a mark moved from a
     /// terminal shows on the next one; a detached HEAD has nothing to push.
-    /// A marks read that fails leaves git's name and repeats the branch's
-    /// last reading whole, so its counts stay beside the marks they were
-    /// read under. A moved
-    /// repository's mark also sends the refs out again
-    /// ([`RepoSession::note_push_default`]), for the sidebar's badge and the
-    /// other branches' rows.
+    /// A marks read that fails repeats the branch's last reading whole —
+    /// the upstream's name as that reading put it among it, never git's
+    /// shortening, which a branch here named like a remote one bends —, so
+    /// its counts stay beside the marks they were read under; with none, it
+    /// carries nothing, which stands the push closed until a read succeeds
+    /// (user decision — ask before changing: nothing goes out wrong, and the
+    /// next tick's read opens it). A moved repository's mark also sends the
+    /// refs out again ([`RepoSession::note_push_default`]), for the
+    /// sidebar's badge and the other branches' rows.
     async fn read_status_push(
         self: &Arc<Self>,
         workdir: &std::path::Path,
         status: &mut WorktreeStatus,
         cancel: &CancellationToken,
-    ) -> remote::StatusPush {
-        let Some(branch) = status.branch_head.clone() else {
-            return remote::StatusPush::default();
-        };
-        let Ok(marks) = remote::push_marks(&self.executor, workdir, &branch, cancel).await else {
-            return self.standing.push_of(&branch).unwrap_or_default();
+    ) -> Option<remote::StatusPush> {
+        let branch = status.branch_head.clone()?;
+        let marks = match remote::push_marks(&self.executor, workdir, &branch, cancel).await {
+            Ok(marks) => marks,
+            Err(error) => {
+                tracing::warn!(%error, branch, "the keys a push of HEAD's branch is decided by");
+                return self.repeat_status_push(&branch, status);
+            }
         };
         self.note_push_default(&marks.push_default);
-        if status.upstream.is_some()
-            && let Some(named) = marks.upstream_name()
-        {
-            status.upstream = Some(named);
+        let named = status
+            .upstream
+            .is_some()
+            .then(|| marks.upstream_name())
+            .flatten();
+        if let Some(named) = &named {
+            status.upstream = Some(named.clone());
         }
         let mut push = marks.status_push();
         push.track = self
             .read_push_track(workdir, &branch, status, &push, cancel)
             .await;
-        self.standing.set_push(&branch, push.clone());
-        push
+        self.standing.set_push(
+            &branch,
+            super::standing::KeptPush {
+                push: push.clone(),
+                upstream: named,
+            },
+        );
+        Some(push)
+    }
+
+    /// The branch's last push reading, where a marks read could not tell —
+    /// the upstream's name as that reading put it in `status` with it.
+    fn repeat_status_push(
+        &self,
+        branch: &str,
+        status: &mut WorktreeStatus,
+    ) -> Option<remote::StatusPush> {
+        let kept = self.standing.push_of(branch)?;
+        if status.upstream.is_some()
+            && let Some(named) = kept.upstream
+        {
+            status.upstream = Some(named);
+        }
+        Some(kept.push)
     }
 
     /// [`remote::PushRoute::counts_elsewhere`] for this status, along the

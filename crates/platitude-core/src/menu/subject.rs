@@ -1,7 +1,7 @@
 //! The subject a ref's or a graph row's menu is handed (`GitFacts.menuOn`):
 //! the row it opens on, parted into what is there and its state.
 
-use super::class::{Seen, Shape, UpstreamShape, WorktreeShape};
+use super::class::{Seen, Shape, UpstreamName, UpstreamShape, WorktreeShape};
 use super::line::{Facts, History, Placing, State};
 use crate::Oid;
 use crate::offers::{
@@ -36,6 +36,20 @@ pub struct Subject<'a> {
     pub worktree: Option<RowWorktree>,
     pub placing: Placing,
     pub push: PushStanding,
+    /// The local branch the row lands on: a branch row's own, a remote row's
+    /// of its name, a worktree row's out there; empty for none.
+    pub local: &'a str,
+    /// The upstream the row's card names; `None` for none.
+    pub upstream: Option<UpstreamName<'a>>,
+    /// The remote branch a push of the row's branch goes to, as the listing
+    /// names it (`origin/main`); empty where it is not known.
+    pub push_to: &'a str,
+    /// Something besides the branch HEAD is on reaches its tip
+    /// (`WorktreeModel.headReachedElsewhere`).
+    pub tip_held_elsewhere: bool,
+    /// Tracked files hold changes `--hard` takes besides the commits
+    /// (`WorktreeModel.hardResetTakes`).
+    pub uncommitted: bool,
 }
 
 impl Subject<'_> {
@@ -142,14 +156,27 @@ impl<'a> Facts<'a> {
                 _ => Some(UpstreamShape::Gone),
             }
         });
+        // HEAD's branch is named by the tree where its card names nothing:
+        // git counts it against that upstream before any listing has it.
+        let name = row.upstream.or_else(|| {
+            (heads_own && !tree.upstream.is_empty()).then(|| {
+                if tree.upstream_here {
+                    UpstreamName::Here(&tree.upstream)
+                } else {
+                    UpstreamName::Remote(&tree.upstream)
+                }
+            })
+        });
         Self {
             shape: Shape {
                 seen: row.seen,
                 kind: row.kind,
                 name: row.name,
                 moved: tree.moved(),
+                local: row.local,
                 tab_upstream: &tree.upstream,
                 upstream,
+                upstream_name: name,
                 tag_sides: tag.and_then(|tag| tag.sides),
                 worktree: row.worktree.map(|worktree| WorktreeShape {
                     main: worktree.main,
@@ -168,8 +195,11 @@ impl<'a> Facts<'a> {
                 tag_remote: tag.is_some_and(|tag| tag.has_remote()),
                 tag_held: tag.map_or(TagDeleteHeld::No, |tag| tag.held_back),
                 push: row.push,
+                push_to: row.push_to,
                 locked: row.worktree.is_some_and(|worktree| worktree.locked),
                 placing: row.placing,
+                tip_held_elsewhere: row.tip_held_elsewhere,
+                uncommitted: row.uncommitted,
             },
         }
     }

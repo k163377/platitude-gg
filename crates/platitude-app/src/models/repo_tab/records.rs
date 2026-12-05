@@ -146,9 +146,9 @@ mod tests {
         };
         assert_eq!(crate::hub::Draft::from_map(&draft.to_map()), Some(draft));
         let rows = crate::ops::Rows {
-            branch: "topic".into(),
-            worktree_chip: "topic-tree".into(),
-            worktree_branch: "topic".into(),
+            branch: vec!["topic".into(), "spike".into()],
+            worktree_chip: vec!["topic-tree".into()],
+            worktree_branch: vec!["topic".into()],
             ..crate::ops::Rows::default()
         };
         assert_eq!(crate::ops::Rows::from_map(&rows.to_map()), Some(rows));

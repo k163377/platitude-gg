@@ -24,10 +24,18 @@ impl Default for RepoTab {
             tags_shown: true,
             busy_count: 0,
             busy_op: String::new(),
-            unsettled: Vec::new(),
             settled: std::collections::VecDeque::new(),
-            settling: false,
+            settling_told: false,
+            outs: std::rc::Rc::default(),
+            writes_out_revision: 0,
+            tree_writes_out: false,
+            tree_writes_settled: 0,
+            tree_at_ask: None,
+            tree_at_ask_revision: 0,
+            tree_settled_seen: 0,
             standing: false,
+            stand_opened: false,
+            stand_drawn: false,
             replaying: false,
             merge_tools: Vec::new(),
             merge_tools_loading: false,
@@ -39,10 +47,10 @@ impl Default for RepoTab {
             remote_branch_theirs: 0,
             branch_delete_asked: String::new(),
             branch_delete_merged: String::new(),
-            branch_delete_out: crate::ops::BranchDeleteOut::default(),
             branch_delete_landed: String::new(),
             branch_delete_refused: String::new(),
             gone: crate::ops::Rows::default(),
+            gone_seq: 0,
             staging_seq: 0,
             staging_all_out: false,
             staging_moving: Vec::new(),
@@ -50,7 +58,6 @@ impl Default for RepoTab {
             staging_rows_unseen: false,
             ahead_unseen: false,
             diff_writes_out: false,
-            outstanding: Vec::new(),
             commit_waits: false,
             signature_wanted: String::new(),
             author_name: String::new(),
@@ -106,22 +113,12 @@ impl Default for RepoTab {
             write_stale_diff: false,
             write_moved_head: false,
             write_reworded: false,
-            write_branch_op: false,
-            write_tag_op: false,
             write_fetched: false,
             write_answers: Vec::new(),
-            commit_out: crate::ops::TreeOut::default(),
-            stash_out: crate::ops::TreeOut::default(),
-            push_out: crate::ops::PushOut::default(),
-            push_answer_branch: String::new(),
-            ref_push_out: crate::ops::PushOut::default(),
-            ref_push_target: String::new(),
-            worktree_out: crate::ops::Press::default(),
-            worktree_answer_path: String::new(),
-            worktree_move_out: crate::ops::Press::default(),
-            worktree_move_from: String::new(),
-            worktree_move_to: String::new(),
-            worktree_move_standing: false,
+            left_refusals: Vec::new(),
+            move_refused: false,
+            answers: crate::ops::Answers::default(),
+            menu_stands: crate::ops::MenuStands::default(),
             diff_reread: crate::ops::DiffReread::default(),
             tree_seen: 0,
             tree_emptied: false,
@@ -129,7 +126,13 @@ impl Default for RepoTab {
             move_ask_local: String::new(),
             move_ask_start: String::new(),
             move_ask_lost: 0,
+            move_ask_follow: false,
+            move_ask_tip: String::new(),
+            move_ask_onto: String::new(),
             move_ask_seq: 0,
+            move_over_local: String::new(),
+            move_over_count: 0,
+            move_over_seq: 0,
             unshown: Vec::new(),
             fetching: false,
             pushing: false,
@@ -153,62 +156,87 @@ impl RepoTab {
         crate::hub::with_session(self.tab_id, f);
     }
 
-    /// The one door a write leaves this tab by. Answers with the id the
-    /// session accepted it under — nothing with no session or a closed one.
+    /// This tab's door to the one a write leaves the application by
+    /// (`hub::ask`), through the press's `gate`. Answers with the id the
+    /// session accepted it under — nothing where the gate holds it, with no
+    /// session or a closed one.
     ///
-    /// Every waiter on a write keys on this id (`RepoPage.pendingPopId`,
+    /// Every waiter on a write keys on this id (`ops::Answers`,
     /// `ops::StandIn`, `write_watch`); the watch takes it inside this
     /// call, the only moment the id is anybody's in particular.
     ///
     /// Says what moved, each on its own notify (`settling_changed`,
     /// `commit_waits_changed`): `settling`, and the writes out the Commit
     /// button waits on (`commit_waits`) — a queued write counts from
-    /// here.
-    pub(super) fn ask_session(
+    /// here. The names the write takes away leave the screen here too, as
+    /// the session accepted them ([`Self::took_away`]), so no press can
+    /// forget its rows.
+    pub(super) fn ask_session(&mut self, gate: Gate<'_>, write: impl Into<Write>) -> Option<u64> {
+        self.ask_showing(gate, write, Shown::default())
+    }
+
+    /// [`Self::ask_session`] for a delete whose rows the screen knows more
+    /// of than its names ([`Shown`]).
+    pub(super) fn ask_showing(
         &mut self,
-        f: impl FnOnce(
-            &Arc<platitude_core::session::RepoSession>,
-        ) -> Option<platitude_core::OperationId>,
+        gate: Gate<'_>,
+        write: impl Into<Write>,
+        shown: Shown<'_>,
     ) -> Option<u64> {
-        let asked = crate::hub::from_session(self.tab_id, f)
-            .flatten()
-            .map(platitude_core::OperationId::as_u64);
-        self.write_watch.asked(asked);
-        if let Some(id) = asked {
-            // From here, not from its start: a write queued behind another
-            // starts only once that one has answered, and where its kind
-            // joins no burst, once it has settled (`session::write`).
-            if self.unsettle(id) {
-                self.settling_changed();
-            }
-            let waiting = self.commit_waits;
-            self.write_out(id);
-            if self.commit_waits != waiting {
-                self.commit_waits_changed();
-            }
+        // Standing in another worktree until its session says where it is,
+        // every door waits (`door_waits_on`), and so does the press itself:
+        // a QML `enabled` a turn behind, or a press in the turn of the
+        // stand, would reach a session not open yet.
+        let accepted = if self.standing {
+            None
+        } else {
+            crate::hub::ask(self.tab_id, gate, write)
+        };
+        self.write_watch
+            .asked(accepted.as_ref().map(|asked| asked.id.as_u64()));
+        let accepted = accepted?;
+        let id = accepted.id.as_u64();
+        // Settling from here, on the writes out (`hub::ask`), not from its
+        // start: a write queued behind another starts only once that one
+        // has answered, and where its kind joins no burst, once it has
+        // settled (`session::write`).
+        if self.read_holds() {
+            self.settling_changed();
         }
-        asked
+        let waiting = self.commit_waits;
+        self.read_writes_out(false);
+        if self.commit_waits != waiting {
+            self.commit_waits_changed();
+        }
+        let rows = rows_taken(&accepted.removes, shown);
+        if !rows.is_empty() {
+            self.took_away(&rows, id);
+        }
+        Some(id)
     }
 
     /// Runs `f`, then raises the notifies of the members that have their own
     /// — `settling_changed`, `commit_waits_changed`, `unshown_changed` and
     /// `amend_empties_changed`, in that order — for whichever of them `f`
-    /// moved. Not around [`Self::ask_session`], which raises the first two
-    /// itself — wrapped, a write it counts out on a settled tab raises
-    /// `settling_changed` twice.
+    /// moved: the third for any write joining or leaving `unshown`, so a
+    /// binding that asks which of them the push waits for (`push_turns`)
+    /// asks again; the last for the amend's answer a drain brings or a
+    /// restand takes down. Not around
+    /// [`Self::ask_session`], which raises the first two itself — wrapped,
+    /// a write it puts out on a settled tab raises `settling_changed`
+    /// twice.
     pub(super) fn telling_own_notifies(&mut self, f: impl FnOnce(&mut Self)) {
-        let was_settling = self.settling;
         let waiting = self.commit_waits;
-        let turning = (self.fetching, self.pushing);
+        let turning = self.unshown.clone();
         let empties = self.amend_empties;
         f(self);
-        if self.settling != was_settling {
+        if self.read_holds() {
             self.settling_changed();
         }
         if self.commit_waits != waiting {
             self.commit_waits_changed();
         }
-        if (self.fetching, self.pushing) != turning {
+        if self.unshown != turning {
             self.unshown_changed();
         }
         if self.amend_empties != empties {
@@ -216,25 +244,14 @@ impl RepoTab {
         }
     }
 
-    /// A write is out — accepted at this tab's door, or seen starting where it
-    /// was asked elsewhere (`TabMsg::WriteState`) — until its answer
-    /// (`write_answered`): the Commit button waits on it
-    /// (`read_writes_out`).
-    pub(super) fn write_out(&mut self, id: u64) {
-        if !self.outstanding.contains(&id) {
-            self.outstanding.push(id);
-        }
-        self.read_writes_out(false);
-    }
-
-    /// git's answer to any write: no longer out for the Commit button, and
-    /// handed to the stage presses by id — refused, a press's rows come back
+    /// git's answer to any write — no longer waited on by the Commit button
+    /// and the diff's marks, as the sink noted ahead of this drain
+    /// (`ops::Finished`) — handed to the stage presses by id — refused, a press's rows come back
     /// within this drain, so its one notify tells the refusal about rows
     /// already back on screen; landed, they stay where they went.
     ///
     /// No notify of its own: this runs inside `drain`.
     pub(super) fn write_answered(&mut self, id: u64, failed: bool, reads_from: u64) {
-        self.outstanding.retain(|out| *out != id);
         let moved =
             crate::hub::stage_ahead(self.tab_id, |ahead| ahead.answered(id, failed, reads_from));
         self.read_writes_out(moved);
@@ -248,8 +265,11 @@ impl RepoTab {
     /// the open diff went (`ahead_unseen` — the diff draws again); and
     /// whether the Commit button waits — on a write out, a press holding
     /// the index's writes back (`StageAhead::index_unseen`) or the stand
-    /// (`commit_waits`). Answers whether anything QML reads moved.
+    /// (`commit_waits`). Answers whether anything `changed` covers moved —
+    /// the Commit button's wait has a notify of its own
+    /// (`commit_waits_changed`, raised by `telling_own_notifies`).
     pub(super) fn read_writes_out(&mut self, moved: bool) -> bool {
+        let unanswered = self.outs.borrow().unanswered_ids();
         let (all_out, moving, unseen, index_unseen, ahead_unseen, diff_writes_out) =
             crate::hub::stage_ahead(self.tab_id, |ahead| {
                 (
@@ -258,10 +278,16 @@ impl RepoTab {
                     ahead.unseen(),
                     ahead.index_unseen(),
                     ahead.ahead_unseen(),
-                    self.outstanding.iter().any(|id| !ahead.part_on_drawn(*id)),
+                    unanswered
+                        .iter()
+                        .any(|id| !ahead.part_on_drawn(*id) && self.moves_tree(*id)),
                 )
             });
-        let waits = !self.outstanding.is_empty() || index_unseen || self.standing;
+        // Only a write meeting what the commit relies on (`Door::Commit`): a
+        // push, a fetch, a remote's or a tag's delete leave what a commit
+        // takes be — and an amend waits for a push, whose `already pushed`
+        // tag it reads. The rule `hub::ask` turns the press away on.
+        let waits = self.standing || self.commit_gate_holds(index_unseen);
         let staged = moved
             || all_out != self.staging_all_out
             || moving != self.staging_moving
@@ -269,7 +295,6 @@ impl RepoTab {
             || index_unseen != self.staging_unseen
             || ahead_unseen != self.ahead_unseen
             || diff_writes_out != self.diff_writes_out;
-        let shifted = staged || waits != self.commit_waits;
         if staged {
             self.staging_seq = self.staging_seq.wrapping_add(1);
         }
@@ -280,52 +305,49 @@ impl RepoTab {
         self.ahead_unseen = ahead_unseen;
         self.diff_writes_out = diff_writes_out;
         self.commit_waits = waits;
-        shifted
+        staged
     }
 
-    /// A write another model asked for in this same turn
-    /// (`DiscardModel.restoreAt`), counted out from its acceptance as the
-    /// tab's own are (`ask_session`): settling, and out for the Commit
-    /// button.
-    pub(super) fn counted_out(&mut self, id: u64) {
-        self.unsettle(id);
-        self.write_out(id);
-    }
-
-    /// Behind `countWrite`: the id as the page holds it, counted out and
-    /// told; one that names no write (negative, or 0) counts nothing.
-    pub(super) fn count_write_told(&mut self, id: i32) {
-        let Ok(id) = u64::try_from(id) else {
-            return;
-        };
-        if id == 0 {
-            return;
-        }
-        self.telling_own_notifies(|tab| {
-            tab.counted_out(id);
-        });
-    }
-
-    /// Counts a write of this tab's out until what it left has been read
-    /// again (`settling`). Says whether the tab was settled before.
-    pub(super) fn unsettle(&mut self, id: u64) -> bool {
-        if !self.unsettled.contains(&id) {
-            self.unsettled.push(id);
-        }
-        let was_settled = !self.settling;
-        self.settling = true;
-        was_settled
-    }
-
-    /// The session of the worktree this tab was stood in has answered (open
-    /// or not), so the count `RepoTab::restand` took goes back. Guarded:
-    /// every opening calls it, and one nobody stood for holds no count.
+    /// The session of the worktree this tab was stood in has opened: the
+    /// stand is over once the worktree has drawn where HEAD is too
+    /// ([`Self::stood_drawn`]). Guarded: every opening calls it, and one
+    /// nobody stood for holds no count.
     pub(super) fn stood(&mut self) {
         if !self.standing {
             return;
         }
+        self.stand_opened = true;
+        if self.stand_drawn {
+            self.end_stand();
+        }
+    }
+
+    /// The worktree this tab was stood in has drawn where HEAD is: the stand
+    /// is over once its session has opened too ([`Self::stood`]).
+    pub(super) fn stood_drawn(&mut self) {
+        if !self.standing {
+            return;
+        }
+        self.stand_drawn = true;
+        if self.stand_opened {
+            self.end_stand();
+        }
+    }
+
+    /// The stand is over — the worktree stood in is open and drawn, or its
+    /// session said no —, so the count `RepoTab::restand` took goes back.
+    /// The menus stood on what was drawn while the tab stood: a write still
+    /// out has them stand on the worktree's own reading now (`hold_tree`
+    /// takes it again).
+    pub(super) fn end_stand(&mut self) {
+        if !self.standing {
+            return;
+        }
         self.standing = false;
-        self.busy_count = (self.busy_count - 1).max(0);
+        if self.tree_at_ask.take().is_some() {
+            self.tree_at_ask_revision = self.tree_at_ask_revision.wrapping_add(1);
+        }
+        self.read_unshown();
         self.read_writes_out(false);
     }
 
@@ -342,16 +364,18 @@ impl RepoTab {
         self.tree_emptied = emptied;
     }
 
-    /// Behind `takeStashLanding` (`ops::TreeOut`): the write's fence where
+    /// Behind `takeStashLanding` (`ops::Answers`): the write's fence where
     /// the stash took the tree.
     pub(super) fn stash_landing_taken(&mut self) -> Option<u64> {
-        self.stash_out.taken(self.tree_seen, self.tree_emptied)
+        self.answers
+            .taken(crate::ops::Kind::Stash, self.tree_seen, self.tree_emptied)
     }
 
-    /// Behind `takeCommitLanding` (`ops::TreeOut`): the write's fence where
+    /// Behind `takeCommitLanding` (`ops::Answers`): the write's fence where
     /// the editor's commit took the whole tree.
     pub(super) fn commit_landing_taken(&mut self) -> Option<u64> {
-        self.commit_out.taken(self.tree_seen, self.tree_emptied)
+        self.answers
+            .taken(crate::ops::Kind::Commit, self.tree_seen, self.tree_emptied)
     }
 
     /// Behind `takeDiffRead` (`ops::DiffReread`).
@@ -517,37 +541,33 @@ impl RepoTab {
     /// back: asked with what the pin decodes to, and turned away where
     /// it names no object ([`Self::pin_turned_away`]) — the one door of
     /// every such write.
-    pub(super) fn ask_pinned<T>(
+    pub(super) fn ask_pinned<T, W: Into<Write>>(
         &mut self,
+        gate: Gate<'_>,
         what: &str,
         pin: Result<T, platitude_core::oid::OidParseError>,
-        f: impl FnOnce(
-            &Arc<platitude_core::session::RepoSession>,
-            T,
-        ) -> Option<platitude_core::OperationId>,
+        write: impl FnOnce(T) -> W,
     ) -> Option<u64> {
         match pin {
-            Ok(pin) => self.ask_session(|s| f(s, pin)),
+            Ok(pin) => self.ask_session(gate, write(pin)),
             Err(_) => self.pin_turned_away(what),
         }
     }
 
     /// [`Self::ask_pinned`] for a write made on the object its row showed
     /// — a name taken off a remote leased to it, a commit rewritten, reset
-    /// to, picked or reverted, a stash entry renamed by it: with none to pin to — an empty pin as much
-    /// as a malformed one — nothing is asked. Where the write is two
-    /// commands, the first has not run either.
-    pub(super) fn ask_on_object(
+    /// to, picked or reverted, a stash entry renamed by it: with none to
+    /// pin to — an empty pin as much as a malformed one — nothing is asked.
+    /// Where the write is two commands, the first has not run either.
+    pub(super) fn ask_on_object<W: Into<Write>>(
         &mut self,
+        gate: Gate<'_>,
         what: &str,
         object: &str,
-        f: impl FnOnce(
-            &Arc<platitude_core::session::RepoSession>,
-            platitude_core::Oid,
-        ) -> Option<platitude_core::OperationId>,
+        write: impl FnOnce(platitude_core::Oid) -> W,
     ) -> Option<u64> {
         let pin = crate::encode::oid_arg(object).ok_or(platitude_core::oid::OidParseError);
-        self.ask_pinned(what, pin, f)
+        self.ask_pinned(gate, what, pin, write)
     }
 
     /// A remote row as a press on it is carried ([`TrackedBranch::listed`]),
@@ -557,19 +577,45 @@ impl RepoTab {
         TrackedBranch::listed(remote_ref, self.remote_names.iter().map(String::as_str))
     }
 
-    /// Moves HEAD, taking uncommitted work along (`RepoSession::checkout`).
+    /// Moves HEAD, taking uncommitted work along (`TreeWrite::Checkout`):
+    /// through the switch's door, to the branch it lands on — a remote
+    /// branch's by its ref and the local branch of its name. Behind
+    /// `checkout`; no target is a move that goes nowhere, and nothing goes.
     pub(super) fn move_head(
         &mut self,
-        target: platitude_core::branch::CheckoutTarget,
+        target: Option<platitude_core::branch::CheckoutTarget>,
         leaving: bool,
-    ) {
-        self.ask_session(|s| {
-            if leaving {
-                s.checkout_leaving_operation(target)
-            } else {
-                s.checkout(target)
+    ) -> bool {
+        use platitude_core::branch::CheckoutTarget;
+        let Some(target) = target else {
+            tracing::warn!("a move that goes nowhere");
+            return false;
+        };
+        let lands = match &target {
+            CheckoutTarget::Branch { .. } => None,
+            CheckoutTarget::Track { remote_ref, .. } => super::holds::lands_of(remote_ref),
+            CheckoutTarget::ForceCreate { start, .. } => super::holds::lands_of(start),
+        };
+        let door = match &target {
+            CheckoutTarget::Branch { name } => Door::Switch { name },
+            CheckoutTarget::Track { local, .. } | CheckoutTarget::ForceCreate { local, .. } => {
+                Door::SwitchRemote {
+                    lands: lands.as_ref(),
+                    local,
+                }
             }
-        });
+        };
+        let gate = Gate::Door(door);
+        let target = target.clone();
+        self.ask_session(
+            gate,
+            if leaving {
+                TreeWrite::CheckoutLeavingOperation { target }
+            } else {
+                TreeWrite::Checkout { target }
+            },
+        )
+        .is_some()
     }
 
     /// Whether a write that takes the index whole — a commit, the details
@@ -594,7 +640,7 @@ impl RepoTab {
     /// The press records the id it was accepted under in the same breath:
     /// the answer cannot say whose press it was, and only its own answer
     /// empties the editor — and only its own tree read, taken after that
-    /// answer, lands the page (`ops::TreeOut`).
+    /// answer, lands the page (`ops::Answers`).
     ///
     /// **Not while a stage or unstage press holds it back**
     /// ([`Self::staging_turns_away`]).
@@ -606,7 +652,7 @@ impl RepoTab {
         reset_author: bool,
     ) {
         if self.staging_turns_away("commit") {
-            self.commit_out.asked(None);
+            self.answers.asked(None, crate::ops::Asked::Commit);
             return;
         }
         let message = platitude_core::commit::join_message(&subject, &body);
@@ -619,8 +665,11 @@ impl RepoTab {
             allow_empty: false,
             reset_author: amend && reset_author,
         };
-        let asked = self.ask_session(|s| s.commit(message, options));
-        self.commit_out.asked(asked);
+        let asked = self.ask_session(
+            Gate::Commit { amend },
+            TreeWrite::Commit { message, options },
+        );
+        self.answers.asked(asked, crate::ops::Asked::Commit);
     }
 
     /// The details pane's save of a commit's message: HEAD is amended,
@@ -629,26 +678,45 @@ impl RepoTab {
     /// takes what is staged too.
     ///
     /// **Not while a stage or unstage press holds it back**
-    /// ([`Self::staging_turns_away`]).
-    pub(super) fn reword_from_fields(&mut self, oid: String, subject: String, body: String) {
+    /// ([`Self::staging_turns_away`]). Answers whether the queue took it.
+    pub(super) fn reword_from_fields(
+        &mut self,
+        oid: String,
+        subject: String,
+        body: String,
+    ) -> bool {
         if self.staging_turns_away("amend") {
-            return;
+            return false;
         }
         let message = platitude_core::commit::join_message(&subject, &body);
         if message.is_empty() {
-            return;
+            return false;
         }
-        self.ask_on_object("reword", &oid, |s, oid| s.reword(oid, message));
+        self.ask_on_head(Gate::Door(Door::Reword), "reword", &oid, |oid, head| {
+            HistoryWrite::Reword { oid, message, head }
+        })
+        .is_some()
     }
 
     /// Behind `watchAmend`: says to the session whether an amend is in view,
     /// taking the last answer down as the watch starts — told on its own
     /// notify (`amend_empties_changed`).
     pub(super) fn amend_in_view(&mut self, on: bool) {
+        // What moves here is said on its own notifies alone
+        // (`amend_empties_changed`, `commit_waits_changed`): the page calls
+        // this from its `amendInView` handler, and the tab's whole notify
+        // would have that binding read the tab again inside its own change
+        // — a loop. Nothing the stage presses hold moved with the box.
         self.amend_watched = on;
         if on && self.amend_empties {
             self.amend_empties = false;
             self.amend_empties_changed();
+        }
+        // An amend waits on more than a commit (`hub::Gate::Commit`).
+        let waiting = self.commit_waits;
+        self.read_writes_out(false);
+        if self.commit_waits != waiting {
+            self.commit_waits_changed();
         }
         self.with_session(|s| s.watch_amend(on));
     }
@@ -670,10 +738,14 @@ impl RepoTab {
         Hub::with(|hub| hub.draft(self.tab_id)).unwrap_or_default()
     }
 
-    /// The add slot's mode word, turned into what core stands the new worktree
-    /// on, and the press written down with its folder so the answer can
-    /// say where to go. An unknown word is a caller's bug and makes
-    /// nothing.
+    /// Behind `addWorktree` — through `RepoPage.addWorktreeAt`, a branch
+    /// row's menu (`worktreeAddRequested`) and the name box of `Create
+    /// worktree here…` (`RepoPage.worktreeFromBox`), in the sidebar and on
+    /// the graph; a row's or a form's press ([`crate::hub::Gate::Open`]):
+    /// the mode word turned into what core stands the new worktree on, and
+    /// the press written down with its folder so the answer can say where to
+    /// go. An unknown word is a
+    /// caller's bug and makes nothing.
     pub(super) fn worktree_add(
         &mut self,
         path: String,
@@ -698,23 +770,65 @@ impl RepoTab {
                 return;
             }
         };
-        let asked = self.ask_session(|s| s.add_worktree(path.clone(), on, name));
-        self.worktree_out.asked(asked);
-        self.worktree_answer_path = path;
+        let asked = self.ask_session(
+            Gate::Open,
+            TreeWrite::AddWorktree {
+                path: path.clone(),
+                on,
+                name,
+            },
+        );
+        self.answers
+            .asked(asked, crate::ops::Asked::WorktreeAdd { path });
     }
 
-    /// `git worktree move`: the folder at `from` renamed to `to`, beside it.
-    /// Whether this tab stands in it is written down at the press — the
-    /// answer decides where the tab stands next (`worktreeMoveStanding`).
+    /// `git worktree move`: the folder at `from` renamed to `to`, beside it,
+    /// from the name box `at`. Whether this tab stands in it is written
+    /// down at the press — the answer decides where the tab stands next
+    /// (`renameAnswers`), and every door holds until it (`pressesOut`).
     /// Says whether the queue took it: only then does an answer come.
-    pub(super) fn worktree_move(&mut self, from: String, to: String, name: String) -> bool {
-        let asked = self.ask_session(|s| s.move_worktree(from.clone(), to.clone(), name));
-        self.worktree_move_out.asked(asked);
-        self.worktree_move_standing = platitude_core::session::same_path_key(&self.repo_path)
-            == platitude_core::session::same_path_key(&from);
-        self.worktree_move_from = from;
-        self.worktree_move_to = to;
+    pub(super) fn worktree_move(
+        &mut self,
+        from: String,
+        to: String,
+        name: String,
+        at: crate::ops::NameBox,
+    ) -> bool {
+        let asked = self.ask_session(
+            Gate::Open,
+            TreeWrite::MoveWorktree {
+                from: from.clone(),
+                to: to.clone(),
+                name,
+            },
+        );
+        let standing = self.stands_in(&from);
+        let asked_for = crate::ops::Asked::WorktreeMove {
+            from,
+            to,
+            standing,
+            at,
+        };
+        if self.press_asked(asked, asked_for) {
+            self.changed();
+        }
         asked.is_some()
+    }
+
+    /// `asked` went to the queue under `accepted` (`ops::Answers::asked`).
+    /// Says whether what the page's doors and buttons wait on moved
+    /// (`pressesOut`), for the caller to raise `changed`.
+    pub(super) fn press_asked(&mut self, accepted: Option<u64>, asked: crate::ops::Asked) -> bool {
+        let before = self.answers.waits();
+        self.answers.asked(accepted, asked);
+        self.answers.waits() != before
+    }
+
+    /// Whether this tab stands in the worktree at `folder`, however the tab
+    /// and git spell it.
+    pub(super) fn stands_in(&self, folder: &str) -> bool {
+        platitude_core::session::same_path_key(&self.repo_path)
+            == platitude_core::session::same_path_key(folder)
     }
 
     /// The reset slot's mode word, turned into core's enum; an unknown
@@ -731,7 +845,30 @@ impl RepoTab {
                 return;
             }
         };
-        self.ask_on_object("reset", &oid, |s, at| s.reset(at, mode));
+        self.ask_on_head(Gate::Open, "reset", &oid, |at, head| TreeWrite::Reset {
+            at,
+            mode,
+            head,
+        });
+    }
+
+    /// Where the tab's worktree drew HEAD (`hub::drawn_tree`): what a press
+    /// acting on it holds its write to as it runs (`session::HeadSeen`).
+    pub(super) fn head_seen(&self) -> platitude_core::session::HeadSeen {
+        crate::hub::drawn_tree(self.tab_id).head_seen()
+    }
+
+    /// [`Self::ask_on_object`] for a write that acts on HEAD's branch, held
+    /// to where the tab drew HEAD as it was pressed ([`Self::head_seen`]).
+    pub(super) fn ask_on_head<W: Into<Write>>(
+        &mut self,
+        gate: Gate<'_>,
+        what: &str,
+        object: &str,
+        write: impl FnOnce(platitude_core::Oid, platitude_core::session::HeadSeen) -> W,
+    ) -> Option<u64> {
+        let head = self.head_seen();
+        self.ask_on_object(gate, what, object, |oid| write(oid, head))
     }
 }
 

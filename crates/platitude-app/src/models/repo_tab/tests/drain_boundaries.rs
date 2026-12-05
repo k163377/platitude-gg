@@ -1,6 +1,6 @@
 //! How a write's boundaries out of the feed — its start, its answer, its
 //! settle — reach the run's watch (`write_watch`) and the tab's settling
-//! (`unsettle`, `settle_heard`, `settle_drained`), which of them the
+//! (`hub::ask`, `settle_heard`, `settle_drained`), which of them the
 //! toolbar's fetch and push rings turn between (`unshown`), and which
 //! settled ids the tab keeps for the log's receipts.
 //!
@@ -9,7 +9,7 @@
 //! would deliver it: behind every drain posted by then.
 
 use super::super::*;
-use super::drain_inputs::{OURS, SOMEBODY_ELSE, answered, started};
+use super::drain_inputs::{OURS, SOMEBODY_ELSE, answered, standing_on, started};
 use platitude_core::OperationKind as K;
 
 /// The settle as the session says it. It carries only the id; `_kind`
@@ -21,7 +21,7 @@ fn settle_msg(id: u64, _kind: K) -> TabMsg {
 /// One of the tab's drains as Qt delivers it: whatever its feed holds by
 /// then, not what it held when the drain was posted (`hub::Feed`).
 fn drain(tab: &mut RepoTab, feed: &Feed<TabMsg>) {
-    tab.absorb(feed.drain());
+    tab.hear(feed.drain());
 }
 
 /// A run armed its watch and had an ask taken under `id` — by hand, since
@@ -40,7 +40,7 @@ fn watching(id: u64) -> RepoTab {
 #[test]
 fn the_boundaries_reach_the_watch_and_nothing_else_opens_it() {
     let mut tab = watching(OURS);
-    tab.absorb(vec![
+    tab.hear(vec![
         started(SOMEBODY_ELSE, K::AutoFetch),
         answered(SOMEBODY_ELSE, K::AutoFetch, ""),
         settle_msg(SOMEBODY_ELSE, K::AutoFetch),
@@ -52,7 +52,7 @@ fn the_boundaries_reach_the_watch_and_nothing_else_opens_it() {
         "but it is not the one being waited on"
     );
 
-    tab.absorb(vec![answered(OURS, K::Commit, "")]);
+    tab.hear(vec![answered(OURS, K::Commit, "")]);
     assert_eq!(
         tab.write_watch_stage(),
         "answered",
@@ -60,7 +60,7 @@ fn the_boundaries_reach_the_watch_and_nothing_else_opens_it() {
     );
     assert!(!tab.wrote_through());
 
-    tab.absorb(vec![settle_msg(OURS, K::Commit)]);
+    tab.hear(vec![settle_msg(OURS, K::Commit)]);
     assert_eq!(
         tab.write_watch_stage(),
         "answered",
@@ -84,7 +84,7 @@ fn a_write_numbered_after_this_one_and_finished_first_does_not_open_it() {
 
     // Somebody else's write, in front in the queue and higher in the
     // numbering, all the way through.
-    tab.absorb(vec![
+    tab.hear(vec![
         started(SOMEBODY_ELSE, K::Branch),
         answered(SOMEBODY_ELSE, K::Branch, ""),
         settle_msg(SOMEBODY_ELSE, K::Branch),
@@ -100,7 +100,7 @@ fn a_write_numbered_after_this_one_and_finished_first_does_not_open_it() {
         "the watch keeps its own"
     );
 
-    tab.absorb(vec![
+    tab.hear(vec![
         answered(OURS, K::Commit, ""),
         settle_msg(OURS, K::Commit),
     ]);
@@ -112,7 +112,7 @@ fn a_write_numbered_after_this_one_and_finished_first_does_not_open_it() {
 #[test]
 fn nor_does_one_numbered_before_it() {
     let mut tab = watching(SOMEBODY_ELSE);
-    tab.absorb(vec![
+    tab.hear(vec![
         started(OURS, K::Commit),
         answered(OURS, K::Commit, ""),
         settle_msg(OURS, K::Commit),
@@ -120,7 +120,7 @@ fn nor_does_one_numbered_before_it() {
     tab.settle_drained(OURS);
     assert!(!tab.wrote_through());
 
-    tab.absorb(vec![
+    tab.hear(vec![
         answered(SOMEBODY_ELSE, K::Branch, ""),
         settle_msg(SOMEBODY_ELSE, K::Branch),
     ]);
@@ -131,7 +131,7 @@ fn nor_does_one_numbered_before_it() {
 #[test]
 fn a_run_with_no_write_of_its_own_never_passes() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![
+    tab.hear(vec![
         started(OURS, K::Commit),
         answered(OURS, K::Commit, ""),
         settle_msg(OURS, K::Commit),
@@ -156,7 +156,7 @@ fn the_tab_says_where_the_watch_stands_and_judges_nothing() {
     assert_eq!(tab.write_watch_stage(), "armed", "and it arms regardless");
     assert_eq!(tab.watched_write_id(), 0);
 
-    tab.absorb(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
     assert_eq!(
         tab.write_watch_stage(),
         "armed",
@@ -167,41 +167,43 @@ fn the_tab_says_where_the_watch_stands_and_judges_nothing() {
 /// A write keeps the tab settling from its asking past git's answer, until
 /// what it left has been read again and drained into the models — what a
 /// menu raised under it waits on before it stands its rows again
-/// (`AppMenu.runningWhy`). One queued behind it keeps the tab settling
+/// (`writesOutRevision`). One queued behind it keeps the tab settling
 /// across the gap before it starts. A settle for an id this tab never
 /// asked for (an unasked fetch's) settles nothing.
 #[test]
 fn a_write_settles_after_its_answer_not_at_it() {
     let mut tab = RepoTab::default();
-    assert!(tab.unsettle(1), "asked for on a settled tab");
-    assert!(!tab.unsettle(2), "and another queued behind it");
-    tab.absorb(vec![started(1, K::Commit)]);
-    tab.absorb(vec![answered(1, K::Commit, "")]);
+    assert!(!tab.settling(), "a settled tab");
+    tab.put_out(1, None);
+    tab.put_out(2, None);
+    assert!(tab.settling(), "asked for, and another queued behind it");
+    tab.hear(vec![started(1, K::Commit)]);
+    tab.hear(vec![answered(1, K::Commit, "")]);
     assert_eq!(tab.busy_count, 0, "git has answered");
-    assert!(tab.settling, "and its reading is still out");
-    tab.absorb(vec![TabMsg::WriteSettled { id: 9 }]);
+    assert!(tab.settling(), "and its reading is still out");
+    tab.hear(vec![TabMsg::WriteSettled { id: 9 }]);
     tab.settle_drained(9);
     assert!(
-        tab.settling,
+        tab.settling(),
         "a settle nobody here asked for settles nothing"
     );
-    tab.absorb(vec![TabMsg::WriteSettled { id: 1 }]);
+    tab.hear(vec![TabMsg::WriteSettled { id: 1 }]);
     tab.settle_drained(1);
     assert!(
-        tab.settling,
+        tab.settling(),
         "its own reads are in, and the one queued behind has not started"
     );
-    tab.absorb(vec![started(2, K::Stash)]);
-    tab.absorb(vec![
+    tab.hear(vec![started(2, K::Stash)]);
+    tab.hear(vec![
         answered(2, K::Stash, ""),
         TabMsg::WriteSettled { id: 2 },
     ]);
     assert!(
-        tab.settling,
+        tab.settling(),
         "counted once, at its asking, and the models still to drain"
     );
     tab.settle_drained(2);
-    assert!(!tab.settling);
+    assert!(!tab.settling());
 }
 
 /// A tab watching its own write `OURS`, asked for and out, and its feed
@@ -216,7 +218,7 @@ fn settled_on_the_feed() -> (RepoTab, Arc<Feed<TabMsg>>) {
         feed: Some(feed.clone()),
         ..watching(OURS)
     };
-    tab.unsettle(OURS);
+    tab.put_out(OURS, None);
     feed.push(started(OURS, K::Commit));
     feed.push(answered(OURS, K::Commit, ""));
     feed.push(TabMsg::WriteSettled { id: OURS });
@@ -225,7 +227,7 @@ fn settled_on_the_feed() -> (RepoTab, Arc<Feed<TabMsg>>) {
 
 /// Neither the run's watch nor `settling` lets go on the settle itself.
 fn assert_still_out(tab: &RepoTab, when: &str) {
-    assert!(tab.settling, "settling fell {when}");
+    assert!(tab.settling(), "settling fell {when}");
     assert_eq!(
         tab.write_watch_stage(),
         "answered",
@@ -252,7 +254,7 @@ fn a_settle_taken_by_a_drain_posted_ahead_of_the_models_opens_nothing() {
     // The models' drains run here, then the drain the settle's push posted.
     drain(&mut tab, &feed);
     tab.settle_drained(OURS);
-    assert!(!tab.settling);
+    assert!(!tab.settling());
     assert!(tab.wrote_through());
 }
 
@@ -268,7 +270,7 @@ fn nor_does_a_second_drain_posted_ahead_of_them() {
 
     drain(&mut tab, &feed);
     tab.settle_drained(OURS);
-    assert!(!tab.settling);
+    assert!(!tab.settling());
     assert!(tab.wrote_through());
 }
 
@@ -278,19 +280,19 @@ fn nor_does_a_second_drain_posted_ahead_of_them() {
 #[test]
 fn a_call_lets_go_of_its_own_write_alone() {
     let mut tab = watching(SOMEBODY_ELSE);
-    tab.unsettle(OURS);
-    tab.unsettle(SOMEBODY_ELSE);
-    tab.absorb(vec![
+    tab.put_out(OURS, None);
+    tab.put_out(SOMEBODY_ELSE, None);
+    tab.hear(vec![
         answered(OURS, K::Stage, ""),
         settle_msg(OURS, K::Stage),
         answered(SOMEBODY_ELSE, K::Commit, ""),
         settle_msg(SOMEBODY_ELSE, K::Commit),
     ]);
     tab.settle_drained(OURS);
-    assert!(tab.settling, "the later write's reads are still to drain");
+    assert!(tab.settling(), "the later write's reads are still to drain");
     assert!(!tab.wrote_through());
     tab.settle_drained(SOMEBODY_ELSE);
-    assert!(!tab.settling);
+    assert!(!tab.settling());
     assert!(tab.wrote_through());
 }
 
@@ -301,30 +303,30 @@ fn a_call_lets_go_of_its_own_write_alone() {
 fn the_writes_seen_settle_are_kept_for_the_logs_receipts() {
     let mut tab = RepoTab::default();
     assert!(tab.settled_writes().is_empty());
-    tab.absorb(vec![
+    tab.hear(vec![
         TabMsg::WriteSettled { id: 4 },
         TabMsg::WriteSettled { id: 2 },
     ]);
     assert_eq!(tab.settled_writes(), vec![4, 2]);
-    tab.absorb((10..20).map(|id| TabMsg::WriteSettled { id }).collect());
+    tab.hear((10..20).map(|id| TabMsg::WriteSettled { id }).collect());
     assert_eq!(tab.settled_writes(), (12..20).collect::<Vec<i32>>());
 }
 
-/// A write this tab did not ask for itself — a restore off the discard
-/// record — is counted from its start; one asked for before the models
-/// have drained the last keeps the tab settling.
+/// A write that did not go on through `hub::ask` is counted from its start;
+/// one asked for before the models have drained the last keeps the tab
+/// settling.
 #[test]
 fn a_write_asked_elsewhere_settles_from_its_start() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![started(3, K::Restore)]);
-    assert!(tab.settling);
-    tab.absorb(vec![
+    tab.hear(vec![started(3, K::Fetch)]);
+    assert!(tab.settling());
+    tab.hear(vec![
         answered(3, K::Restore, ""),
         TabMsg::WriteSettled { id: 3 },
     ]);
-    tab.unsettle(4);
+    tab.put_out(4, None);
     tab.settle_drained(3);
-    assert!(tab.settling);
+    assert!(tab.settling());
 }
 
 /// A fetch nobody pressed as the bridge carries it (`BridgeSink`): off the
@@ -350,17 +352,94 @@ fn rings(tab: &RepoTab) -> (bool, bool) {
 fn a_ring_turns_past_gits_answer_until_what_the_write_left_is_in_the_models() {
     for (kind, turning) in [(K::Fetch, (true, false)), (K::Push, (false, true))] {
         let mut tab = RepoTab::default();
-        tab.unsettle(OURS);
+        tab.put_out(OURS, None);
         assert_eq!(rings(&tab), (false, false), "{kind:?} asked for");
-        tab.absorb(vec![started(OURS, kind)]);
+        tab.hear(vec![started(OURS, kind)]);
         assert_eq!(rings(&tab), turning, "{kind:?} started");
-        tab.absorb(vec![answered(OURS, kind, "")]);
+        tab.hear(vec![answered(OURS, kind, "")]);
         assert_eq!(tab.busy_count, 0, "git has answered the {kind:?}");
         assert_eq!(rings(&tab), turning, "and what it left is not read yet");
-        tab.absorb(vec![settle_msg(OURS, kind)]);
+        tab.hear(vec![settle_msg(OURS, kind)]);
         assert_eq!(rings(&tab), turning, "read, and the models yet to drain it");
         tab.settle_drained(OURS);
         assert_eq!(rings(&tab), (false, false), "the {kind:?}'s ring stopped");
+    }
+}
+
+/// The push ring turns for the pushes the toolbar's push waits for
+/// (`RepoTab::push_turns`): a branch's push meets the push that lands where
+/// it lands (`PushSpec::lands`) and no other, recording its upstream or
+/// not; a `push --delete` meets only the push to the branch it deletes; a
+/// tag's push meets none. Each footprint is the one core gives the write
+/// as it takes it (an installed hub's session, which runs nothing).
+#[test]
+fn the_push_ring_turns_only_for_a_push_the_push_waits_for() {
+    use platitude_core::remote::{PushForce, PushSpec, RemoteBranch, RemoteTag, TrackedBranch};
+    use platitude_core::session::{FarTagWrite, RemoteWrite, Write};
+    let commit = platitude_core::Oid::from_hex(&[b'1'; 40]).expect("an oid");
+    let tab_id = crate::hub::testkit::installed_tab();
+    crate::hub::testkit::open_installed_tab(tab_id);
+    let footprint = |write: Write| {
+        crate::hub::ask(tab_id, crate::hub::Gate::Open, write)
+            .expect("taken")
+            .footprint
+    };
+    let far = |branch: &str| RemoteBranch {
+        remote: "origin".into(),
+        branch: branch.into(),
+    };
+    let push = |local: &str, set_upstream: bool| {
+        let target = far(local);
+        Write::Remote(RemoteWrite::Push {
+            spec: PushSpec {
+                local: format!("refs/heads/{local}"),
+                lands: target.tracking_ref(),
+                target,
+                set_upstream,
+                force: PushForce::None,
+            },
+        })
+    };
+    let delete = footprint(Write::Remote(RemoteWrite::DeleteRemoteBranch {
+        target: TrackedBranch::listed("origin/feature", ["origin"]).expect("a remote branch"),
+        expect: commit,
+    }));
+    let tag = footprint(Write::FarTag(FarTagWrite::Push {
+        target: RemoteTag {
+            remote: "origin".into(),
+            tag: "v1".into(),
+        },
+        expect: None,
+    }));
+    let main_push = footprint(push("main", false));
+    let feature_push = footprint(push("feature", false));
+    let first_push = footprint(push("topic", true));
+    for (footprint, main, feature) in [
+        (delete, false, true),
+        (tag, false, false),
+        (main_push, true, false),
+        (feature_push, false, true),
+        (first_push, false, false),
+    ] {
+        let mut tab = RepoTab::default();
+        tab.put_out(OURS, Some(footprint.clone()));
+        tab.hear(vec![started(OURS, K::Push)]);
+        assert!(tab.pushing, "{footprint:?} is a push-kind write out");
+        assert_eq!(
+            tab.push_turns("origin/main", standing_on("main").head()),
+            main,
+            "{footprint:?}: the push to origin/main"
+        );
+        assert_eq!(
+            tab.push_turns("origin/feature", standing_on("feature").head()),
+            feature,
+            "{footprint:?}: the push to origin/feature"
+        );
+        tab.settle_drained(OURS);
+        assert!(
+            !tab.push_turns("origin/feature", standing_on("feature").head()),
+            "{footprint:?} on screen"
+        );
     }
 }
 
@@ -369,12 +448,12 @@ fn a_ring_turns_past_gits_answer_until_what_the_write_left_is_in_the_models() {
 #[test]
 fn a_refused_push_turns_the_ring_as_long() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![
+    tab.hear(vec![
         started(OURS, K::Push),
         answered(OURS, K::Push, "! [rejected] main -> main (fetch first)"),
     ]);
     assert!(tab.pushing);
-    tab.absorb(vec![settle_msg(OURS, K::Push)]);
+    tab.hear(vec![settle_msg(OURS, K::Push)]);
     assert!(tab.pushing);
     tab.settle_drained(OURS);
     assert!(!tab.pushing);
@@ -387,20 +466,20 @@ fn a_refused_push_turns_the_ring_as_long() {
 fn a_fetch_nobody_pressed_turns_the_ring_the_same_and_nothing_else() {
     for kind in [K::AutoFetch, K::OpenFetch] {
         let mut tab = RepoTab::default();
-        tab.absorb(vec![unasked(SOMEBODY_ELSE, kind, true)]);
+        tab.hear(vec![unasked(SOMEBODY_ELSE, kind, true)]);
         assert_eq!(rings(&tab), (true, false), "{kind:?} started");
         assert_eq!(tab.busy_count, 0);
-        assert!(!tab.settling);
+        assert!(!tab.settling());
 
-        tab.absorb(vec![unasked(SOMEBODY_ELSE, kind, false)]);
+        tab.hear(vec![unasked(SOMEBODY_ELSE, kind, false)]);
         assert_eq!(tab.auto_fetch_seq, 1, "git has answered the {kind:?}");
         assert!(tab.fetching, "and what it brought is not read yet");
-        tab.absorb(vec![settle_msg(SOMEBODY_ELSE, kind)]);
+        tab.hear(vec![settle_msg(SOMEBODY_ELSE, kind)]);
         assert!(tab.fetching, "read, and the models yet to drain it");
 
         tab.settle_drained(SOMEBODY_ELSE);
         assert_eq!(rings(&tab), (false, false));
-        assert!(!tab.settling);
+        assert!(!tab.settling());
     }
 }
 
@@ -410,9 +489,9 @@ fn a_fetch_nobody_pressed_turns_the_ring_the_same_and_nothing_else() {
 #[test]
 fn each_ring_follows_its_own_operation() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![started(1, K::Commit), started(2, K::Pull)]);
+    tab.hear(vec![started(1, K::Commit), started(2, K::Pull)]);
     assert_eq!(rings(&tab), (false, false));
-    tab.absorb(vec![
+    tab.hear(vec![
         answered(1, K::Commit, ""),
         settle_msg(1, K::Commit),
         answered(2, K::Pull, ""),
@@ -422,12 +501,12 @@ fn each_ring_follows_its_own_operation() {
     tab.settle_drained(1);
     tab.settle_drained(2);
 
-    tab.absorb(vec![started(3, K::Push), unasked(4, K::AutoFetch, true)]);
+    tab.hear(vec![started(3, K::Push), unasked(4, K::AutoFetch, true)]);
     assert_eq!(rings(&tab), (true, true));
-    tab.absorb(vec![answered(3, K::Push, ""), settle_msg(3, K::Push)]);
+    tab.hear(vec![answered(3, K::Push, ""), settle_msg(3, K::Push)]);
     tab.settle_drained(3);
     assert_eq!(rings(&tab), (true, false), "the fetch is still out");
-    tab.absorb(vec![
+    tab.hear(vec![
         unasked(4, K::AutoFetch, false),
         settle_msg(4, K::AutoFetch),
     ]);
@@ -439,8 +518,72 @@ fn each_ring_follows_its_own_operation() {
 #[test]
 fn standing_elsewhere_stops_the_rings() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![started(1, K::Push), unasked(2, K::OpenFetch, true)]);
+    tab.hear(vec![started(1, K::Push), unasked(2, K::OpenFetch, true)]);
     assert_eq!(rings(&tab), (true, true));
     tab.forget_the_worktree();
     assert_eq!(rings(&tab), (false, false));
+}
+
+/// A rename's wait and what it carries over there, and the doors a plan's
+/// run holds, go with the worktree left: their answers were that session's
+/// and do not come here (`BridgeSink::retire_reads`).
+#[test]
+fn standing_elsewhere_lets_every_presss_wait_go() {
+    let mut tab = RepoTab::default();
+    tab.answers.asked(
+        Some(OURS),
+        crate::ops::Asked::Rename {
+            at: crate::ops::NameBox::Sidebar,
+            carry: crate::ops::Carry::Branch {
+                remote: "origin".into(),
+                to: "renamed".into(),
+            },
+        },
+    );
+    tab.answers
+        .asked(Some(SOMEBODY_ELSE), crate::ops::Asked::PlanRun);
+    assert!(tab.answers.waits().plan_run);
+    tab.forget_the_worktree();
+    assert_eq!(tab.answers.waits(), crate::ops::Waits::default());
+    tab.hear(vec![
+        answered(OURS, K::Branch, ""),
+        answered(SOMEBODY_ELSE, K::Rebase, ""),
+    ]);
+    assert_eq!(
+        tab.answers.renamed().count(),
+        0,
+        "no box and nothing over there"
+    );
+}
+
+/// A press of another model's whose answer came ahead of its word on the
+/// feed (`hub::ask_pressed` tells it after the session took the write): the
+/// batch's presses are read first, so the answer is the press's and the
+/// doors it held open again.
+#[test]
+fn a_press_told_behind_its_answer_is_still_answered() {
+    let mut tab = RepoTab::default();
+    tab.hear(vec![
+        answered(OURS, K::Rebase, ""),
+        TabMsg::Pressed {
+            id: OURS,
+            asked: crate::ops::Asked::PlanRun,
+        },
+    ]);
+    assert!(!tab.answers.waits().plan_run, "answered, not waiting on");
+    assert_eq!(tab.answers.answer(crate::ops::Kind::PlanRun), Some(0));
+}
+
+/// A tab standing down settles for nothing: the writes out it asked are
+/// another session's to settle now — and says so as it stands down, ahead of
+/// the hub letting that session go.
+#[test]
+fn standing_elsewhere_settles_for_nothing() {
+    let mut tab = RepoTab::default();
+    tab.put_out(OURS, None);
+    assert!(tab.read_holds());
+    assert!(tab.settling());
+    tab.forget_the_worktree();
+    assert!(!tab.settling());
+    assert!(tab.read_holds(), "said as it stands down");
 }

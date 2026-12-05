@@ -9,6 +9,7 @@ use crate::support::TestRepo;
 use crate::support::session::{CaptureSink, opened, write_answer, write_settled};
 use crate::support::wait::bounded;
 use platitude_core::commit::CommitOptions;
+use platitude_core::session::TreeWrite;
 use platitude_core::session::{Recording, RepoSession, SessionEvent};
 
 /// The answers so far, in the order they came.
@@ -221,7 +222,11 @@ async fn the_index_a_commit_leaves_is_asked_about_at_its_answer() {
 
     let release = status_held(&sink, &session).await;
     let id = session
-        .commit("one again".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "one again".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     let from = sink

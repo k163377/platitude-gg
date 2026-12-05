@@ -473,9 +473,9 @@ pub fn scenario() -> (TestRepo, String) {
 /// running. The rest is the session's own (`Deref`).
 ///
 /// A push or fetch the test asked for is awaited to its answer before the
-/// close: the close cancels network writes, so a test that does not wait
-/// hits the cancel whatever it asserts — and the cancel stops only git
-/// itself, leaving the `git-receive-pack` / `git-upload-pack` it started
+/// close all the same: the close lets it run out (`Lane::Remote`), and
+/// `close_and_wait` waits it out with the queue, but an unasked fetch's
+/// cancel stops only git itself, leaving the `git-upload-pack` it started
 /// standing in the clone and the origin.
 pub struct TestSession {
     session: Arc<RepoSession>,

@@ -20,11 +20,20 @@ Item {
         property bool settling: false
         property bool stagingUnseen: false
         property string state: "open"
+        /// The writes out as `RepoTab` keeps them: the command these cases run is a write of the tree, so the doors
+        /// that rely on the tree wait on it (`RepoTab.doorWaits`), from its ask to what it left being read; a door this
+        /// stand-in does not know waits on nothing, so a door read under the wrong word stays open and the case fails.
+        property int writesOutRevision: 0
+        readonly property var treeDoors: ["tree", "stash"]
+        function doorWaits(door, name) {
+            return tab.treeDoors.indexOf(door) >= 0 && (tab.busyCount > 0 || tab.settling)
+        }
         function resolveOperation(how) {}
         function pushStash(name) {}
     }
     readonly property QtObject tree: QtObject {
         id: tree
+        property int readingRevision: 0
         property string opText: "REBASING"
         property string opAlso: ""
         property int opStep: 1

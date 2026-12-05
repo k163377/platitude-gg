@@ -79,10 +79,12 @@ Rectangle {
         held: sidebar.doorsHeld
         menuDoor: sidebar.menuDoor
         repoTab: sidebar.repoTab
+        headRevision: sidebar.worktree.readingRevision
         remotesModel: sidebar.remotesModel
         branchesModel: sidebar.branchesModel
         worktreesModel: sidebar.worktreesModel
         tagsModel: sidebar.tagsModel
+        stashesModel: sidebar.stashesModel
     }
     // The hand over the panel (`HandWatch`), heard once on the panel — an ancestor of every row, since a sibling over
     // them takes their hover. The rows read their light and their rest off it, never off their own hover: a row

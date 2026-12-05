@@ -1,10 +1,8 @@
-//! History integration: merge, rebase (plain and interactive), sequencer
-//! edits, cherry-pick / revert, and conflict / merge-tool handling.
+//! What the history writes (`writes::HistoryWrite`) share — the landing, a
+//! sequencer plan run and told to the discard log — and the reads beside
+//! them: an interactive rebase's plan, the merge tools to offer.
 
-use super::build::{
-    Integrate, Replay, Rewrite, integrate_carrying, rewrite_carrying, run_plan, standing_name,
-};
-use super::discard_record::{rebase_began_on, stopped_rebase_tips};
+use super::build::run_plan;
 use super::*;
 
 /// Numbers every plan ask this process makes, so an answer can say which
@@ -51,106 +49,6 @@ impl RepoSession {
             }),
             None => tracing::warn!("a stop was noted with no write being served"),
         }
-    }
-
-    /// `git merge <rev>`, carrying uncommitted work across where git would
-    /// write over it ([`integrate_carrying`]).
-    pub fn merge(
-        self: &Arc<Self>,
-        rev: String,
-        options: integrate::MergeOptions,
-    ) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Merge,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let what = Integrate::Merge {
-                    rev: &rev,
-                    options: &options,
-                };
-                let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
-                session.note_landing(landing);
-                Ok(())
-            },
-        )
-    }
-
-    /// `git rebase <upstream>`, carrying uncommitted work across like every
-    /// other rewrite here (デザイン規約 §未コミット変更がある状態で履歴を書き換える).
-    pub fn rebase(
-        self: &Arc<Self>,
-        upstream: String,
-        options: integrate::RebaseOptions,
-    ) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Rebase,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let before = session.tips_before(&exec, &repo, &cancel).await?;
-                let head = session.moving_off(&exec, &repo, &head(), &cancel).await?;
-                let rewrite = Rewrite::Onto {
-                    upstream: &upstream,
-                    options: &options,
-                };
-                let landing = rewrite_carrying(&exec, &repo, &rewrite, &cancel).await?;
-                session.note_landing(landing);
-                session
-                    .record_rebase_group(&exec, &repo, before, &cancel)
-                    .await;
-                session.tell_if_left(&exec, &repo, &head, &cancel).await;
-                Ok(())
-            },
-        )
-    }
-
-    /// `git rebase --interactive` with a plan assembled in the UI. The todo
-    /// editor is the helper binary shipped beside the application.
-    ///
-    /// `expect_head` is the tip the plan was composed against
-    /// (pinned when the plan opens). A tip moved since — a terminal,
-    /// another session — is refused with nothing touched, or the todo
-    /// would silently drop whatever landed. It travels with the plan
-    /// because the carry spawns the replay twice and both check it
-    /// ([`Replay::tip_still_stands`]).
-    ///
-    /// **A standing operation is refused too**, before anything is spawned.
-    /// A merge / cherry-pick / revert stopped from a terminal leaves HEAD
-    /// where it was, so the tip check passes, and the replay would destroy
-    /// it: git refuses the rebase in the words the carry reads as a dirty
-    /// tree, and the stash that follows takes `MERGE_HEAD` with it
-    /// (`session_integration::standing_op`). The set is the badge's
-    /// (`opText != ""`), bisect included — wider than the carry's own guard.
-    pub fn rebase_interactive(
-        self: &Arc<Self>,
-        upstream: String,
-        steps: Vec<sequencer::RebaseStep>,
-        options: integrate::RebaseOptions,
-        expect_head: Oid,
-    ) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Rebase,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let state = opstate::detect(&exec, &repo.workdir, &cancel).await?;
-                if state.any() {
-                    return Err(report::rewrite_while_standing(standing_name(&state)));
-                }
-                let before = session.tips_before(&exec, &repo, &cancel).await?;
-                let head = session.moving_off(&exec, &repo, &head(), &cancel).await?;
-                let replay = Replay::of(&upstream, &steps, options, expect_head)?;
-                let landing =
-                    rewrite_carrying(&exec, &repo, &Rewrite::Replay(&replay), &cancel).await?;
-                session.note_landing(landing);
-                session
-                    .record_rebase_group(&exec, &repo, before, &cancel)
-                    .await;
-                session.tell_if_left(&exec, &repo, &head, &cancel).await;
-                Ok(())
-            },
-        )
     }
 
     /// Asks what an interactive rebase from `from` (a full commit id)
@@ -207,81 +105,9 @@ impl RepoSession {
         });
     }
 
-    /// Folds one commit into its parent.
-    pub fn squash_into_parent(self: &Arc<Self>, oid: Oid) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Squash,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let plan = sequencer::plan_edit(
-                    &exec,
-                    &repo.workdir,
-                    oid,
-                    sequencer::Edit::SquashIntoParent,
-                    &cancel,
-                )
-                .await?;
-                session.run_plan_told(&exec, &repo, &plan, &cancel).await
-            },
-        )
-    }
-
-    /// Leaves one commit out of the history.
-    pub fn drop_commit(self: &Arc<Self>, oid: Oid) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Drop,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let plan =
-                    sequencer::plan_edit(&exec, &repo.workdir, oid, sequencer::Edit::Drop, &cancel)
-                        .await?;
-                session.run_plan_told(&exec, &repo, &plan, &cancel).await
-            },
-        )
-    }
-
-    /// Replaces one commit's message; the newest is amended, not replayed.
-    ///
-    /// The amend is `git commit --amend` over the index, as the commit
-    /// box's is: what is staged goes into HEAD with the words, and the
-    /// status that leaves is told as git answers
-    /// ([`Self::note_index_committed`]) where one can be — the conditions
-    /// are `StatusTold::answered`'s.
-    pub fn reword(self: &Arc<Self>, oid: Oid, message: String) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Reword,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let head = commit::head_oid(&exec, &repo.workdir, &cancel).await?;
-                if head == oid {
-                    let options = CommitOptions {
-                        amend: true,
-                        ..Default::default()
-                    };
-                    commit::commit(&exec, &repo, &message, options, &cancel).await?;
-                    session.note_index_committed();
-                    session.tell_if_left(&exec, &repo, &[head], &cancel).await;
-                    return Ok(());
-                }
-                let plan = sequencer::plan_edit(
-                    &exec,
-                    &repo.workdir,
-                    oid,
-                    sequencer::Edit::Reword(message),
-                    &cancel,
-                )
-                .await?;
-                session.run_plan_told(&exec, &repo, &plan, &cancel).await
-            },
-        )
-    }
-
     /// Runs a squash / drop / reword plan, the branches it moved together
     /// and what it moved HEAD off told to the discard log as a rebase's are.
-    async fn run_plan_told(
+    pub(super) async fn run_plan_told(
         &self,
         exec: &GitExecutor,
         repo: &RepoInfo,
@@ -295,95 +121,6 @@ impl RepoSession {
         self.record_rebase_group(exec, repo, before, cancel).await;
         self.tell_if_left(exec, repo, &head, cancel).await;
         Ok(())
-    }
-
-    /// `git cherry-pick <oid>`.
-    pub fn cherry_pick(self: &Arc<Self>, oid: Oid) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::CherryPick,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let revs = [oid.to_hex()];
-                let landing = integrate::cherry_pick(&exec, &repo.workdir, &revs, &cancel).await?;
-                session.note_landing(landing);
-                Ok(())
-            },
-        )
-    }
-
-    /// `git revert <oid>`.
-    pub fn revert(self: &Arc<Self>, oid: Oid) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Revert,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let revs = [oid.to_hex()];
-                let landing = integrate::revert(&exec, &repo.workdir, &revs, &cancel).await?;
-                session.note_landing(landing);
-                Ok(())
-            },
-        )
-    }
-
-    /// Continues / aborts / skips whatever operation is in progress. A
-    /// rebase moving branches together moves them as it finishes, so the
-    /// continue or skip that finishes it puts them on the discard record as
-    /// one (`RepoSession::record_rebase_group`); an abort or a quit moves none.
-    pub fn resolve_current(
-        self: &Arc<Self>,
-        continuation: integrate::Continuation,
-    ) -> Option<OperationId> {
-        let session = Arc::clone(self);
-        self.write(
-            OperationKind::Resolve,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let (before, began) = match continuation {
-                    integrate::Continuation::Continue | integrate::Continuation::Skip => (
-                        stopped_rebase_tips(&repo.git_dir),
-                        rebase_began_on(&repo.git_dir),
-                    ),
-                    integrate::Continuation::Abort | integrate::Continuation::Quit => (None, None),
-                };
-                integrate::resolve_current(&exec, &repo.workdir, continuation, &cancel).await?;
-                session
-                    .record_rebase_group(&exec, &repo, before, &cancel)
-                    .await;
-                let began: Vec<Oid> = began.into_iter().collect();
-                session.tell_if_left(&exec, &repo, &began, &cancel).await;
-                Ok(())
-            },
-        )
-    }
-
-    /// Resolves conflicted paths by taking one side wholesale.
-    pub fn take_side(
-        self: &Arc<Self>,
-        paths: Vec<String>,
-        side: conflict::Side,
-    ) -> Option<OperationId> {
-        self.write(
-            OperationKind::Resolve,
-            AfterWrite::Snapshots,
-            move |exec, repo, cancel| async move {
-                conflict::take_side(&exec, &repo.workdir, &paths, side, &cancel).await
-            },
-        )
-    }
-
-    /// Hands conflicted paths to `git mergetool` (empty does nothing —
-    /// `conflict::mergetool`).
-    /// Holds the write lock for as long as the user keeps the tool open.
-    pub fn mergetool(self: &Arc<Self>, paths: Vec<String>) -> Option<OperationId> {
-        self.write(
-            OperationKind::Mergetool,
-            AfterWrite::Snapshots,
-            move |exec, repo, cancel| async move {
-                conflict::mergetool(&exec, &repo.workdir, &paths, &cancel).await
-            },
-        )
     }
 
     /// Reads what the settings field can offer: tools named in config
@@ -459,26 +196,10 @@ impl RepoSession {
             .store(true, std::sync::atomic::Ordering::SeqCst);
         self.refresh_status();
     }
-
-    /// Records which merge tool to launch; empty clears the choice.
-    pub fn set_merge_tool(self: &Arc<Self>, tool: String) -> Option<OperationId> {
-        // The refresh behind this write has to re-read the name, or the
-        // menu row would repeat the one from before the write.
-        self.merge_tool_wanted
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        self.write(
-            // Not `Mergetool`: the pane reads that as a tool being open.
-            OperationKind::Config,
-            AfterWrite::Snapshots,
-            move |exec, repo, cancel| async move {
-                conflict::set_merge_tool(&exec, &repo.workdir, &tool, &cancel).await
-            },
-        )
-    }
 }
 
 /// The rev [`RepoSession::moving_off`] reads for a write that moves HEAD's
 /// branch.
-fn head() -> Vec<String> {
+pub(super) fn head() -> Vec<String> {
     vec!["HEAD".to_string()]
 }

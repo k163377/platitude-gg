@@ -42,7 +42,7 @@ pub(super) fn remote(short: &str) -> platitude_core::session::BranchItem {
     }
 }
 
-pub(super) fn local(short: &str, is_head: bool) -> platitude_core::session::BranchItem {
+pub(crate) fn local(short: &str, is_head: bool) -> platitude_core::session::BranchItem {
     platitude_core::session::BranchItem {
         short: short.into(),
         full: format!("refs/heads/{short}").into(),
@@ -125,6 +125,7 @@ pub(super) fn carried(
         remote_urls: Vec::new(),
         marks: platitude_core::remote::KeptMarks::default(),
         push_tracks: Vec::new(),
+        upstream_keys: Vec::new(),
         renamed: Vec::new(),
     };
     // The index the name lookups go through, the way the joins build it.

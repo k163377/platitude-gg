@@ -4,12 +4,15 @@
 
 use std::sync::Arc;
 
-use platitude_core::session::{PaceBounds, PassStep, Recording, RepoSession, SessionEvent};
+use platitude_core::session::{
+    FollowUp, PaceBounds, PassStep, Recording, RepoSession, SessionEvent,
+};
 
 use crate::support::TestRepo;
 use crate::support::remote::{far, origin_and_clone};
-use crate::support::session::{CaptureSink, open_with_doors, opened, write_settled};
+use crate::support::session::{CaptureSink, open_with_doors, opened, poll_landed, write_settled};
 use crate::support::wait::bounded;
+use platitude_core::session::{NameWrite, RemoteWrite, TreeWrite};
 
 fn times(commands: &[String], needle: &str) -> usize {
     commands.iter().filter(|c| c.contains(needle)).count()
@@ -109,7 +112,10 @@ async fn a_fetch_that_brings_nothing_down_reads_only_the_refs() {
     reads_over(&session).await;
     let from = sink.events.lock().unwrap().len();
 
-    let id = session.fetch(None).expect("accepted");
+    let id = session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .map(|asked| asked.id)
+        .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, [], "every read landed");
     let ran = sink.commands_since(from);
     for (needle, expected) in [
@@ -151,7 +157,10 @@ async fn a_fetch_that_brings_nothing_down_walks_a_graph_left_behind() {
     session.set_recording(Recording::WithBackground);
     let from = sink.events.lock().unwrap().len();
 
-    let id = session.fetch(None).expect("accepted");
+    let id = session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .map(|asked| asked.id)
+        .expect("accepted");
     assert_eq!(
         write_settled(&sink, id).await,
         [],
@@ -170,6 +179,96 @@ async fn a_fetch_that_brings_nothing_down_walks_a_graph_left_behind() {
     session.close_and_wait().await;
 }
 
+/// A read asked for a write of a session that went
+/// (`RepoSession::read_for`) is said behind a read begun after the ask: a
+/// branch made before it is in a listing told ahead of the word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_for_a_gone_write_is_said_behind_a_read_begun_after_it() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "1\n", "root");
+    let (sink, session) = opened(&repo).await;
+    settled(&sink, &session).await;
+    repo.git(&["branch", "made-outside"]);
+    session.read_for(7);
+    let (listed, said) = sink
+        .wait_for("the word for the write", |evs| {
+            let said = evs
+                .iter()
+                .position(|e| matches!(e, SessionEvent::ReadFor { id } if id.as_u64() == 7))?;
+            let listed = evs.iter().position(|e| {
+                matches!(e, SessionEvent::RefsLoaded { snapshot, .. }
+                    if snapshot.local_named("made-outside").is_some())
+            });
+            Some((listed, said))
+        })
+        .await;
+    assert!(
+        listed.is_some_and(|at| at < said),
+        "the listing with the branch goes out first: {listed:?} / {said}"
+    );
+    session.close_and_wait().await;
+}
+
+/// …and is not said behind a read that failed: the screen does not hold
+/// what the write left. The next poll whose reads all land says it — the
+/// same rule as a write of this session's own whose reads behind failed,
+/// and told as that one is: which reads failed, once, at the first poll
+/// that fails (a stage press is let off at a failed status by it).
+///
+/// `git status` refuses a `status.aheadBehind` it cannot read as a boolean.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_for_a_gone_write_waits_for_a_read_that_lands() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "1\n", "root");
+    let (sink, session) = opened(&repo).await;
+    settled(&sink, &session).await;
+    repo.git(&["config", "status.aheadBehind", "bogus"]);
+    session.read_for(7);
+    let told = |events: &[SessionEvent]| {
+        events
+            .iter()
+            .filter(|e| {
+                matches!(e, SessionEvent::WriteUnseen { id, failed }
+                    if id.as_u64() == 7 && failed.contains(&FollowUp::Status))
+            })
+            .count()
+    };
+    sink.wait_for("the failed status told for it", |evs| {
+        (told(evs) > 0).then_some(())
+    })
+    .await;
+    reads_over(&session).await;
+    // A second poll that fails tells nothing more.
+    poll_landed(&session).await;
+    let said = |events: &[SessionEvent]| {
+        events
+            .iter()
+            .position(|e| matches!(e, SessionEvent::ReadFor { id } if id.as_u64() == 7))
+    };
+    // Judged outside the events lock, which a panic would poison.
+    let (early, times) = {
+        let events = sink.events.lock().unwrap();
+        (said(&events), told(&events))
+    };
+    assert_eq!(early, None, "nothing read for it landed");
+    assert_eq!(times, 1, "told once");
+
+    repo.git(&["config", "--unset", "status.aheadBehind"]);
+    poll_landed(&session).await;
+    let (landed, said) = {
+        let events = sink.events.lock().unwrap();
+        let landed = events
+            .iter()
+            .rposition(|e| matches!(e, SessionEvent::StatusLoaded { .. }));
+        (landed, said(&events))
+    };
+    assert!(
+        landed.zip(said).is_some_and(|(landed, said)| landed < said),
+        "said behind the status that landed: {landed:?} / {said:?}"
+    );
+    session.close_and_wait().await;
+}
+
 /// One that brings a commit walks once, and lists the stashes once — the
 /// walk's own read, published.
 #[tokio::test(flavor = "multi_thread")]
@@ -179,7 +278,10 @@ async fn a_fetch_that_brings_a_commit_down_walks_once() {
     let from = settled(&sink, &session).await;
     commit_upstream(&bare);
 
-    let id = session.fetch(None).expect("accepted");
+    let id = session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .map(|asked| asked.id)
+        .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
     let ran = sink.commands_since(from);
     for (needle, expected) in [("log -z", 1), ("status", 1), ("stash list", 1)] {
@@ -197,7 +299,11 @@ async fn setting_an_upstream_walks_nothing() {
     let from = settled(&sink, &session).await;
 
     let id = session
-        .set_upstream("main".into(), far("origin", "main"))
+        .submit(NameWrite::SetUpstream {
+            branch: "main".into(),
+            target: far("origin", "main"),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
     let ran = sink.commands_since(from);
@@ -225,7 +331,11 @@ async fn a_commit_lists_the_stashes_once() {
     let from = settled(&sink, &session).await;
 
     let id = session
-        .commit("second".into(), Default::default())
+        .submit(TreeWrite::Commit {
+            message: "second".into(),
+            options: Default::default(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
     let ran = sink.commands_since(from);
@@ -257,7 +367,11 @@ async fn removing_a_worktree_on_no_branch_walks_once() {
     let from = settled(&sink, &session).await;
 
     let id = session
-        .remove_worktree(worktree_arg.clone(), "loose".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: worktree_arg.clone(),
+            name: "loose".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
     let ran = sink.commands_since(from);
@@ -472,4 +586,68 @@ async fn a_focus_does_not_walk_a_stash_list_a_newer_one_replaced() {
         "the focus's walk drew the dropped stash back"
     );
     session.close_and_wait().await;
+}
+
+/// A write left unseen settles with a close that comes while a poll holds
+/// it: the close finds the list empty, and the poll's reads, dying on the
+/// close, hand the write back to nobody — so the poll says it as the close
+/// would have.
+///
+/// `git status` refuses a `status.aheadBehind` it cannot read as a boolean,
+/// so the reads behind the write fail and keep it unseen; the poll is
+/// parked on its refs read (a branch made outside moves them) while the
+/// session closes.
+// `worker_threads = 2`: the hook below parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_write_left_unseen_settles_with_a_close_that_comes_during_a_poll() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "1\n", "root");
+    let (sink, session) = opened(&repo).await;
+    settled(&sink, &session).await;
+    repo.git(&["config", "status.aheadBehind", "bogus"]);
+    let id = session
+        .submit(NameWrite::CreateBranch {
+            name: "made".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .expect("accepted")
+        .id;
+    sink.wait_for("the write unseen", |events| {
+        events
+            .iter()
+            .any(|e| matches!(e, SessionEvent::WriteUnseen { id: got, .. } if *got == id))
+            .then_some(())
+    })
+    .await;
+
+    repo.git(&["branch", "outside"]);
+    let from = sink.events.lock().unwrap().len();
+    let release = sink.park_once("the poll's refs read", |e| {
+        matches!(e, SessionEvent::RefsLoaded { .. })
+    });
+    let poll = session.refresh_poll_tracked();
+    sink.wait_for("the poll parked on its refs read", |events| {
+        events[from..]
+            .iter()
+            .any(|e| matches!(e, SessionEvent::RefsLoaded { .. }))
+            .then_some(())
+    })
+    .await;
+    session.close();
+    release.send(()).expect("let the poll go");
+    bounded("the poll", poll.outcome()).await;
+    let said = || {
+        sink.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| matches!(e, SessionEvent::WriteSettled { id: got, .. } if *got == id))
+            .count()
+    };
+    // Judged before the wait below closes again: a second close would find
+    // what the poll handed back, and the application closes once.
+    assert_eq!(said(), 1, "settled with the close");
+    session.close_and_wait().await;
+    assert_eq!(said(), 1, "settled once");
 }

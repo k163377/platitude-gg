@@ -294,14 +294,22 @@ impl Source {
             )
     }
 
-    /// Whether the entry at `at` is one of `names`, read as git is asked
-    /// about it: `Entry::full` where there is one (a stash's selector),
-    /// the name otherwise. How a row shows as gone while its delete is
-    /// out (`NavSectionModel::set_hidden`).
+    /// Whether the entry at `at` is one of `names`, read as the stand-in
+    /// names it (`ops::stand_in::Rows`): a stash entry by its commit, which
+    /// stays its own as a drop ahead renumbers the selectors; else
+    /// `Entry::full` where there is one, the name otherwise. How a row shows
+    /// as gone while its delete is out (`NavSectionModel::set_hidden`).
     pub(super) fn is_named(&self, at: usize, names: &[String]) -> bool {
         self.entry(at).is_some_and(|of| {
-            let full = of.full();
-            let key = if full.is_empty() { of.name() } else { full };
+            let commit;
+            let key = match of {
+                Entry::Stash(stash) => {
+                    commit = stash.oid.to_hex();
+                    commit.as_str()
+                }
+                _ if !of.full().is_empty() => of.full(),
+                _ => of.name(),
+            };
             names.iter().any(|named| named == key)
         })
     }

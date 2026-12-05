@@ -261,6 +261,11 @@ ApplicationWindow {
         window: root
         anchors.fill: parent
     }
+    WindowLeaveGate {
+        id: leaveGate
+        tabsModel: tabsModel
+        anchors.fill: parent
+    }
 
     // A stop came from outside (`app_backend/console.rs`, `signals.rs`), or a different git was chosen: this
     // window closes, and for the latter `main` starts the successor once the settings files are let go of
@@ -336,11 +341,12 @@ ApplicationWindow {
             windowShape: windowShape,
             windowTip: windowTip,
             // The seats, not their dialogs: those are built on being asked for (`WindowDialogSeat.keepBuilt`,
-            // `IdentityGate.keepBuilt`, `WindowQuitGate.keepBuilt`).
+            // `IdentityGate.keepBuilt`, `WindowQuitGate.keepBuilt`, `WindowLeaveGate.keepBuilt`).
             identityGate: identityGate,
             dialogSeat: dialogSeat,
             folderDialog: folderDialog,
-            quitGate: quitGate
+            quitGate: quitGate,
+            leaveGate: leaveGate
         })
     }
     // The tab in front is the one seat that moves under the harness.

@@ -13,6 +13,7 @@ use std::path::Path;
 use crate::support::TestRepo;
 use crate::support::holders;
 use crate::support::session::{opened, write_settled};
+use platitude_core::session::TreeWrite;
 
 /// `FILE_SHARE_READ | FILE_SHARE_WRITE`: everything but delete sharing,
 /// the handle git and `std::fs` never open.
@@ -175,7 +176,10 @@ async fn a_session_write_refused_names_who_holds_the_index() {
     sink.opening_settled(&session).await;
     let held = held(&repo.path.join(".git").join("index"));
     let id = session
-        .stage_paths(vec!["a.txt".to_string()])
+        .submit(TreeWrite::StagePaths {
+            paths: vec!["a.txt".to_string()],
+        })
+        .map(|asked| asked.id)
         .expect("the stage was accepted");
     write_settled(&sink, id).await;
     drop(held);

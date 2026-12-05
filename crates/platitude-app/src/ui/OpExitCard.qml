@@ -24,13 +24,16 @@ Rectangle {
     /// not) — the conflicted rows say theirs, so not while one stands.
     readonly property bool continueWaits:
         opExitCard.repoTab.stagingUnseen && opExitCard.worktree.conflictCount === 0
-    /// A git command of the window's is out — running, or answered with what it left not yet read again
-    /// (`RepoTab.settling`). Every way out stays down through both, the merge's button too (user decision — ask before
-    /// changing), as the toolbar's `stash` does (`BandStashButton`): git answers ahead of that reading, so the stop on
-    /// screen is still the one before the answer, and a press would land on a stop nobody has seen. A row pressed
-    /// through keeps its fill and ring as long (`OpExitRow.waiting`), and none says why
-    /// (`OpExitRow.blockedWhy`). Net: `tst_stagingwaits`.
-    readonly property bool commandOut: opExitCard.repoTab.busyCount > 0 || opExitCard.repoTab.settling
+    /// The tree's door waits (`RepoTab.doorWaits("tree")`: core's `Door::Tree`, held while a write out meets what it
+    /// relies on — `Footprint::meets` — from its ask to what it left being read again). Every way out stays down
+    /// through it, the merge's button too (user decision — ask before changing), as the toolbar's `stash` does
+    /// (`BandStashButton`): git answers ahead of that reading, so the stop on screen is still the one before the
+    /// answer, and a press would land on a stop nobody has seen. A write that meets none of it leaves the stop as it
+    /// is, and the ways out open. A row pressed through keeps its fill and ring as long (`OpExitRow.waiting`), and
+    /// none says why (`OpExitRow.blockedWhy`). Net: `tst_stagingwaits`.
+    readonly property bool commandOut: opExitCard.repoTab.writesOutRevision >= 0
+                                       && opExitCard.worktree.readingRevision >= 0
+                                       && opExitCard.repoTab.doorWaits("tree", "")
     readonly property real codeColW: {
         let widest = 0
         for (let i = 0; i < opExitCol.children.length; i++) {

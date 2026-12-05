@@ -13,8 +13,6 @@ use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 
 use super::RemoteBranch;
-use super::list::current_branch;
-use super::marks::{PushMarks, push_marks};
 use super::refusal::{Sent, refusal};
 use super::route::Marked;
 use super::standing::PushTrack;
@@ -45,6 +43,63 @@ pub enum PushForce {
     Force,
 }
 
+/// What a branch tracks, as configuration names it: `branch.<n>.remote` —
+/// `.` for this repository — and `branch.<n>.merge`, the branch there by
+/// its full name. Where a push of the branch goes when no mark sends it
+/// elsewhere ([`push_spec`]); `None` where unset.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct UpstreamKeys {
+    pub remote: Option<String>,
+    pub merge: Option<String>,
+}
+
+impl UpstreamKeys {
+    /// The remote key is this repository (`.`): a push by these keys stays
+    /// here, whatever git names the upstream — a branch here, or a
+    /// remote-tracking ref set by hand.
+    #[must_use]
+    pub fn here(&self) -> bool {
+        self.remote.as_deref() == Some(super::route::THIS_REPOSITORY)
+    }
+
+    /// The keys a push is decided by: these, under `marked`.
+    #[must_use]
+    pub fn keys<'a>(&'a self, marked: Marked<'a>) -> SendKeys<'a> {
+        SendKeys {
+            marked,
+            tracks: self.remote.as_deref(),
+            merge: self.merge.as_deref(),
+            upstream: None,
+        }
+    }
+}
+
+/// The keys one branch's push is decided by, as one read found them
+/// ([`push_spec`]): which way the marks point, what the branch tracks
+/// ([`UpstreamKeys`]), and the name the same read lists the upstream under.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SendKeys<'a> {
+    pub marked: Marked<'a>,
+    pub tracks: Option<&'a str>,
+    pub merge: Option<&'a str>,
+    /// The upstream's remote-tracking ref as git lists it (`copy/main`):
+    /// where a push to the upstream lands here ([`PushSpec::lands`]). None
+    /// where it does not resolve, or was not read.
+    pub upstream: Option<&'a str>,
+}
+
+impl<'a> SendKeys<'a> {
+    /// These keys, beside the name the same read lists the upstream under
+    /// (empty for none).
+    #[must_use]
+    pub fn listed_as(self, upstream: Option<&'a str>) -> Self {
+        Self {
+            upstream: upstream.filter(|name| !name.is_empty()),
+            ..self
+        }
+    }
+}
+
 /// What to push where.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushSpec {
@@ -59,22 +114,25 @@ pub struct PushSpec {
     /// Record the pushed branch as upstream (`--set-upstream`).
     pub set_upstream: bool,
     pub force: PushForce,
+    /// The remote-tracking ref the push moves here, by the name git lists
+    /// it under: what it may change on this side, which the write's
+    /// footprint and the push's door both name. A push to the upstream
+    /// lands where the fetch refspec files the upstream (`copy/main` under
+    /// `+refs/heads/*:refs/remotes/copy/*`, a pull request's `origin/pr/12`
+    /// — [`SendKeys::upstream`]); any other where the default refspec would
+    /// ([`RemoteBranch::tracking_ref`]). Two upstreams land elsewhere than
+    /// this names, both held for a ref the push does not move: one the
+    /// fetch files outside `refs/remotes/` (`+refs/heads/*:refs/mirror/*`)
+    /// has no name in those terms — a row asks where the branch goes
+    /// instead, and the toolbar's is git's own short name taken as one
+    /// (`refs/remotes/mirror/…`); and a pull request's head, which the push
+    /// files under the merge's own name (`refs/remotes/origin/refs/pull/…`).
+    /// What they do move no row draws.
+    pub lands: super::TrackingRef,
 }
 
-/// Works out where the branch that is checked out should be pushed
-/// ([`plan_push`]). A detached HEAD is an error.
-pub async fn plan_current_push(
-    executor: &GitExecutor,
-    workdir: &Path,
-    fallback_remote: &str,
-    force: PushForce,
-    cancel: &CancellationToken,
-) -> Result<PushSpec, GitError> {
-    let branch = current_branch(executor, workdir, cancel).await?;
-    plan_push(executor, workdir, &branch, fallback_remote, force, cancel).await
-}
-
-/// Works out where `branch` should be pushed, checked out or not.
+/// Works out where `branch` should be pushed, checked out or not, off the
+/// keys a read found ([`SendKeys`]).
 ///
 /// git's order (git-config(5)): the branch's `pushRemote`, then
 /// `remote.pushDefault`, then what the branch tracks, and only then
@@ -86,77 +144,53 @@ pub async fn plan_current_push(
 ///
 /// Wherever this comes to this repository (`.`,
 /// [`THIS_REPOSITORY`](super::route::THIS_REPOSITORY);
-/// `PushStanding::StaysHere`) it is an error rather than a `git push .`,
+/// `PushStanding::StaysHere`) it sends nothing rather than a `git push .`,
 /// whose refspec moves a branch here (exit 0; git's own plain push, under
 /// the default `push.default=simple`, refuses the differing name instead):
 /// a branch measured against a branch here (`branch.<name>.remote = .`)
-/// and marked to no remote, and a mark naming `.` itself — each with words
-/// of its own, saying which key to look at. A mark on a remote sends a
-/// branch measured against one here to that remote under its own name,
-/// its upstream left as it was (user decision — ask before changing).
+/// and marked to no remote, and a mark naming `.` itself. Nor does a
+/// repository with no remote at all. The button stands unpressable, or asks
+/// where to, in each (`HeadPush::spec`), so nothing says why here. A mark
+/// on a remote sends a branch measured against one here to that remote
+/// under its own name, its upstream left as it was (user decision — ask
+/// before changing).
 ///
-/// The upstream is read from configuration: `origin/main` cannot be split
-/// reliably (remote names and branch names may both hold slashes).
-pub async fn plan_push(
-    executor: &GitExecutor,
-    workdir: &Path,
-    branch: &str,
-    fallback_remote: &str,
-    force: PushForce,
-    cancel: &CancellationToken,
-) -> Result<PushSpec, GitError> {
-    // Read fresh, all four keys in one process: they can move in a
-    // terminal between two of this application's reads. The same read as
-    // the status tick, so the two cannot drift apart.
-    let marks = push_marks(executor, workdir, branch, cancel).await?;
-
-    decide_push(branch, &marks, fallback_remote, force)
-}
-
-/// What the keys read above come to: the destination, the name the
-/// branch goes under there, and whether this push records an upstream.
+/// **Decided as pressed, off the keys the screen drew the push from**: the
+/// status tick's for the branch HEAD is on (`HeadPush::spec`), the refs
+/// listing's for any other (`session::RefsSnapshot::branch_push_spec`).
+/// The write sends what this says (`RemoteWrite::Push`), and what it may
+/// change is named off the same value — a key moved from a terminal after
+/// the read shows at the next one, and a press made before it goes where
+/// the screen showed it going. The upstream is read from configuration:
+/// `origin/main` cannot be split reliably (remote names and branch names
+/// may both hold slashes).
 ///
 /// Pure so this module's tests can walk every arrangement of the keys;
 /// through git each would cost a clone and two bare repositories.
-fn decide_push(
+pub fn push_spec(
     branch: &str,
-    marks: &PushMarks,
+    keys: SendKeys<'_>,
     fallback_remote: &str,
     force: PushForce,
-) -> Result<PushSpec, GitError> {
-    let refused = |message: String| GitError::UnexpectedOutput {
-        command: "git push".to_string(),
-        message,
-    };
-    let (tracks, merge) = (marks.tracks.as_deref(), marks.merge.as_deref());
-    let remote = match marks.marked() {
-        Marked::Here => {
-            return Err(refused(format!(
-                "{branch} is set to push to this repository (.), not a remote"
-            )));
-        }
+) -> Option<PushSpec> {
+    let (tracks, merge) = (keys.tracks, keys.merge);
+    let remote = match keys.marked {
+        Marked::Here => return None,
         Marked::Remote(remote) => remote,
         Marked::Unmarked => match tracks {
-            Some(_) if marks.upstream_is_here() => {
-                return Err(refused(format!(
-                    "the upstream of {branch} is a local branch, and no remote is set to push it to"
-                )));
-            }
+            Some(super::route::THIS_REPOSITORY) => return None,
             Some(tracks) => tracks,
-            None if fallback_remote.is_empty() => {
-                return Err(refused(
-                    "this repository has no remote to push to".to_string(),
-                ));
-            }
+            None if fallback_remote.is_empty() => return None,
             None => fallback_remote,
         },
     };
 
-    let remote_branch = match (tracks, merge) {
+    // To the upstream: under its name there, landing where it is listed.
+    let (remote_branch, listed) = match (tracks, merge) {
         (Some(tracks), Some(merge)) if tracks == remote => {
-            merge.trim_prefix("refs/heads/").to_string()
+            (merge.trim_prefix("refs/heads/").to_string(), keys.upstream)
         }
-        _ => branch.to_string(),
+        _ => (branch.to_string(), None),
     };
 
     // Recorded only where the branch tracks nothing. A branch that already
@@ -164,14 +198,17 @@ fn decide_push(
     // rewrites `branch.<name>.remote`, where the branch fetches from.
     let set_upstream = tracks.is_none() || merge.is_none();
 
-    Ok(PushSpec {
-        target: RemoteBranch {
-            remote: remote.to_string(),
-            branch: remote_branch,
-        },
+    let target = RemoteBranch {
+        remote: remote.to_string(),
+        branch: remote_branch,
+    };
+    let lands = listed.map_or_else(|| target.tracking_ref(), super::TrackingRef::listed);
+    Some(PushSpec {
+        target,
         local: format!("refs/heads/{branch}"),
         set_upstream,
         force,
+        lands,
     })
 }
 
@@ -192,6 +229,7 @@ pub fn publish_spec(branch: &str, target: &RemoteBranch, expect: Option<Oid>) ->
             None => PushForce::None,
             Some(expect) => PushForce::WithLease { expect },
         },
+        lands: target.tracking_ref(),
     }
 }
 
@@ -268,7 +306,7 @@ const TRACK_FIELDS: &str = "%(push)%00%(push:remotename)%00%(push:remoteref)%00%
 /// refspecs (`%(push)`) and counting against it (`%(push:track)`).
 ///
 /// Asked as `push.default=current`, the branch under its own name — the
-/// refspec [`plan_push`] sends there. The default `simple` names
+/// refspec [`push_spec`] sends there. The default `simple` names
 /// no destination that is not the upstream (`@{push}`: `cannot resolve
 /// 'simple' push to a single destination`).
 ///
@@ -369,7 +407,7 @@ fn track_of(branch: &str, line: &[u8]) -> Option<PushTrack> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::remote::marks::PushDefault;
+    use crate::remote::marks::{PushDefault, PushMarks};
 
     const REMOTES: [&str; 2] = ["fork", "origin"];
 
@@ -407,16 +445,18 @@ mod tests {
         push_remote: &str,
         push_default: &str,
         fallback: &str,
-    ) -> Result<PushSpec, GitError> {
-        decide_push(
+    ) -> Option<PushSpec> {
+        push_spec(
             branch,
-            &marks(tracks, merge, push_remote, push_default),
+            marks(tracks, merge, push_remote, push_default)
+                .status_push()
+                .send_keys(),
             fallback,
             PushForce::None,
         )
     }
 
-    /// The keys [`push_marks`] reads, empty standing for one that is not
+    /// The keys [`crate::remote::push_marks`] reads, empty standing for one that is not
     /// set; every remote fetches its branches under its own name.
     fn marks(tracks: &str, merge: &str, push_remote: &str, push_default: &str) -> PushMarks {
         let some = |value: &str| (!value.is_empty()).then(|| value.to_string());
@@ -538,13 +578,12 @@ mod tests {
         );
     }
 
-    /// An error rather than a refspec against an empty name.
+    /// Nothing rather than a refspec against an empty name.
     #[test]
     fn a_repository_with_no_remote_has_nowhere_to_send() {
-        let err = plan("main", "", "", "", "", "").expect_err("nowhere to push");
-        assert!(err.to_string().contains("no remote to push to"), "{err}");
+        assert_eq!(plan("main", "", "", "", "", ""), None, "nowhere to push");
         assert!(
-            plan("main", "", "", "", "", "origin").is_ok(),
+            plan("main", "", "", "", "", "origin").is_some(),
             "a fallback is a destination"
         );
     }
@@ -616,9 +655,11 @@ mod tests {
     /// none, there is no send: git's `.` would move the branch here.
     #[test]
     fn a_branch_measured_against_one_here_goes_where_a_mark_says_or_nowhere() {
-        let err = plan("topic", ".", "refs/heads/origin/base", "", "", "origin")
-            .expect_err("no remote is named");
-        assert!(err.to_string().contains("is a local branch"), "{err}");
+        assert_eq!(
+            plan("topic", ".", "refs/heads/origin/base", "", "", "origin"),
+            None,
+            "no remote is named"
+        );
         // `.` named outright, by either key: git's push would move the
         // branch here all the same — or, tracking a remote, onto itself.
         for (tracks, merge, push_remote, push_default) in [
@@ -626,9 +667,11 @@ mod tests {
             (".", "refs/heads/origin/base", "", "."),
             ("origin", "refs/heads/topic", ".", ""),
         ] {
-            let err = plan("topic", tracks, merge, push_remote, push_default, "origin")
-                .expect_err("this repository is no remote");
-            assert!(err.to_string().contains("this repository"), "{err}");
+            assert_eq!(
+                plan("topic", tracks, merge, push_remote, push_default, "origin"),
+                None,
+                "this repository is no remote: {tracks} {push_remote:?} {push_default:?}"
+            );
         }
 
         for (push_remote, push_default) in [("fork", ""), ("", "fork"), ("fork", "origin")] {
@@ -647,16 +690,18 @@ mod tests {
         }
     }
 
-    /// The label ([`PushRoute::target`]) and the send ([`decide_push`])
+    /// The label ([`PushRoute::target`]) and the send ([`push_spec`])
     /// spell one order twice — the label off the upstream's name, the send
     /// off the keys — so this walks every arrangement of the three keys
-    /// through both, from the same [`PushMarks`]: the label as the status
-    /// tick builds it, the upstream named from the keys
-    /// ([`PushMarks::upstream_name`]) and the route taken off what the
-    /// status carries of them ([`PushMarks::status_push`]). Where the send
-    /// has nowhere to go, the label names nothing.
+    /// through both, from the same [`PushMarks`] as the status tick reads
+    /// and carries them: the upstream named from the keys
+    /// ([`PushMarks::upstream_name`]), the route and the send taken off
+    /// what the status carries ([`PushMarks::status_push`]). The branch
+    /// tracks one of another name, so a send that takes the wrong name goes
+    /// red. Where the send has nowhere to go, the label names nothing; where
+    /// it goes, it lands where the label names.
     #[test]
-    fn the_label_names_the_remote_the_send_uses() {
+    fn the_label_names_where_the_send_goes_and_lands() {
         // (branch.main.pushRemote, remote.pushDefault, what the branch tracks)
         for (push_remote, push_default, tracks) in [
             ("", "", "origin"),
@@ -679,20 +724,83 @@ mod tests {
             let merge = if tracks.is_empty() {
                 ""
             } else {
-                "refs/heads/main"
+                "refs/heads/trunk"
             };
             let keys = marks(tracks, merge, push_remote, push_default);
-            let sent = decide_push("main", &keys, "origin", PushForce::None)
-                .map(|spec| spec.target.to_string())
-                .unwrap_or_default();
             let upstream = keys.upstream_name().unwrap_or_default();
             let carried = keys.status_push();
-            let route = carried.route(&upstream, REMOTES);
+            let sent = push_spec(
+                "main",
+                carried.send_keys().listed_as(Some(&upstream)),
+                "origin",
+                PushForce::None,
+            );
+            let label = carried.route(&upstream, REMOTES).target("main", "origin");
+            let what = format!(
+                "pushRemote={push_remote:?} pushDefault={push_default:?} tracks={tracks:?}"
+            );
             assert_eq!(
-                route.target("main", "origin").unwrap_or_default(),
-                sent,
-                "pushRemote={push_remote:?} pushDefault={push_default:?} tracks={tracks:?}: \
-                 the label and the send disagree"
+                label.clone().unwrap_or_default(),
+                sent.as_ref()
+                    .map(|spec| spec.target.to_string())
+                    .unwrap_or_default(),
+                "{what}: the label and the send disagree"
+            );
+            if let (Some(label), Some(sent)) = (label, sent) {
+                assert_eq!(
+                    sent.lands,
+                    super::super::TrackingRef::listed(&label),
+                    "{what}: the send lands elsewhere than the label names"
+                );
+            }
+        }
+    }
+
+    /// Under a fetch refspec that files the upstream under another name,
+    /// the send goes to the branch over there and lands — what its door
+    /// and its footprint name — where the label says: the name git lists
+    /// the upstream under, never the default refspec's.
+    #[test]
+    fn a_push_to_the_upstream_lands_where_the_refspec_files_it() {
+        for (merge, refspec, listed, there) in [
+            (
+                "refs/heads/trunk",
+                "+refs/heads/*:refs/remotes/copy/*",
+                "copy/trunk",
+                "trunk",
+            ),
+            (
+                "refs/pull/12/head",
+                "+refs/pull/*/head:refs/remotes/origin/pr/*",
+                "origin/pr/12",
+                "refs/pull/12/head",
+            ),
+        ] {
+            let mut keys = marks("origin", merge, "", "");
+            keys.fetch = vec![("origin".to_string(), refspec.to_string())];
+            let upstream = keys.upstream_name().expect("the refspec takes it in");
+            assert_eq!(upstream, listed);
+            let carried = keys.status_push();
+            let sent = push_spec(
+                "main",
+                carried.send_keys().listed_as(Some(&upstream)),
+                "origin",
+                PushForce::None,
+            )
+            .expect("a send");
+            assert_eq!(sent.target, far("origin", there), "{refspec}");
+            assert_eq!(
+                sent.lands,
+                super::super::TrackingRef::listed(listed),
+                "{refspec}"
+            );
+            assert_eq!(
+                carried
+                    .route(&upstream, REMOTES)
+                    .target("main", "origin")
+                    .as_deref(),
+                Some(listed),
+                "{refspec}: the label"
             );
         }
     }

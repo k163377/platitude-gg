@@ -412,6 +412,32 @@ pub async fn is_in_history(
     }
 }
 
+/// The commits `one` and `other` name — two ends a write holds to
+/// (`session::MoveSeen`). One `rev-parse --verify` each: without
+/// `--verify`, rev-parse echoes `--end-of-options` back among the commits.
+pub async fn two_commits(
+    executor: &GitExecutor,
+    workdir: &Path,
+    one: &str,
+    other: &str,
+    cancel: &CancellationToken,
+) -> Result<(Oid, Oid), GitError> {
+    let commit = |rev: &str| {
+        let cmd = GitCommand::new()
+            .cwd(workdir)
+            .args(["rev-parse", "--verify", "--end-of-options"])
+            .arg(format!("{rev}^{{commit}}"));
+        async move {
+            let out = executor.run(cmd, cancel).await?;
+            Oid::from_hex_str(out.stdout_utf8().trim()).map_err(|_| GitError::UnexpectedOutput {
+                command: "git rev-parse --verify".to_string(),
+                message: "a commit was expected".to_string(),
+            })
+        }
+    };
+    Ok((commit(one).await?, commit(other).await?))
+}
+
 /// How many commits `rev` reaches that `tip` does not — what a force push
 /// of `tip` would take off the far side (デザイン規約 §相手の履歴を置き換える),
 /// or what a branch `rev` moved onto `tip` would lose. Only asked when

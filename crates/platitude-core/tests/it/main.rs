@@ -18,6 +18,7 @@ mod eol_integration;
 mod eol_setting_integration;
 mod exec;
 mod exec_input;
+mod footprint_witness;
 mod holders;
 mod identity_integration;
 mod input_costs;

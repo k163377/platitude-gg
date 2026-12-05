@@ -165,7 +165,13 @@ const HELD_KEY: &str = "held";
 /// Known gap: a chip knows its folder's name only, so another worktree on
 /// no branch whose folder has the same name, on another commit, hides too
 /// while the delete is out. The rows and core's holders go by path.
-pub fn gone_keys(branch: &str, remote: &str, tag: &str, worktree: &str, held: &str) -> Vec<String> {
+pub fn gone_keys<S: AsRef<str>>(
+    branch: &[S],
+    remote: &[S],
+    tag: &[S],
+    worktree: &[S],
+    held: &[S],
+) -> Vec<String> {
     [
         ("branch", branch),
         ("remote", remote),
@@ -174,6 +180,7 @@ pub fn gone_keys(branch: &str, remote: &str, tag: &str, worktree: &str, held: &s
         (HELD_KEY, held),
     ]
     .into_iter()
+    .flat_map(|(kind, names)| names.iter().map(move |name| (kind, name.as_ref())))
     .filter(|(_, name)| !name.is_empty())
     .map(|(kind, name)| chip_key(kind, name))
     .collect()
@@ -399,22 +406,64 @@ mod tests {
         ]);
         // A tag sharing the branch's name stays: the kind is part of the
         // identity.
-        let shown = chips_shown(&chips, &gone_keys("main", "", "", "", ""));
+        let shown = chips_shown(
+            &chips,
+            &gone_keys(
+                &["main"],
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+            ),
+        );
         assert_eq!(shown.len(), 2);
         assert_eq!(shown[0].kind, LabelKind::Tag);
         assert_eq!(shown[1].name, "origin/main");
         assert_eq!(
-            chips_shown(&chips, &gone_keys("main", "origin/main", "main", "", "")),
+            chips_shown(
+                &chips,
+                &gone_keys(
+                    &["main"],
+                    &["origin/main"],
+                    &["main"],
+                    &[] as &[&str],
+                    &[] as &[&str]
+                )
+            ),
             Chips::default()
         );
         assert_eq!(chips_shown(&chips, &[]), chips);
         assert_eq!(
-            chips_shown(&Chips::default(), &gone_keys("main", "", "", "", "")),
+            chips_shown(
+                &Chips::default(),
+                &gone_keys(
+                    &["main"],
+                    &[] as &[&str],
+                    &[] as &[&str],
+                    &[] as &[&str],
+                    &[] as &[&str]
+                )
+            ),
             Chips::default()
         );
-        assert!(gone_keys("", "", "", "", "").is_empty());
+        assert!(
+            gone_keys(
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str]
+            )
+            .is_empty()
+        );
         assert_eq!(
-            gone_keys("main", "", "v1", "", ""),
+            gone_keys(
+                &["main"],
+                &[] as &[&str],
+                &["v1"],
+                &[] as &[&str],
+                &[] as &[&str]
+            ),
             ["branch:main", "tag:v1"]
         );
     }
@@ -440,12 +489,30 @@ mod tests {
             label("loose", LabelKind::Worktree),
         ]);
 
-        let shown = chips_shown(&chips, &gone_keys("", "", "", "", "topic"));
+        let shown = chips_shown(
+            &chips,
+            &gone_keys(
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+                &["topic"],
+            ),
+        );
         assert_eq!(shown.len(), 4);
         assert!(!shown[0].held && !shown[0].locked, "{:?}", shown[0]);
         assert!(shown[1].held, "another worktree's branch keeps its frame");
 
-        let shown = chips_shown(&chips, &gone_keys("", "", "", "spike", ""));
+        let shown = chips_shown(
+            &chips,
+            &gone_keys(
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+                &["spike"],
+                &[] as &[&str],
+            ),
+        );
         assert_eq!(
             shown
                 .iter()
@@ -455,7 +522,13 @@ mod tests {
         );
         assert!(shown[0].held, "a worktree on no branch marks no branch");
         assert_eq!(
-            gone_keys("", "", "", "spike", "topic"),
+            gone_keys(
+                &[] as &[&str],
+                &[] as &[&str],
+                &[] as &[&str],
+                &["spike"],
+                &["topic"]
+            ),
             ["worktree:spike", "held:topic"]
         );
     }

@@ -4,8 +4,8 @@
 // Test scaffolding may panic; `allow-*-in-tests` only covers `#[test]` fns.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
-use crate::support::TestRepo;
 use crate::support::exec::env;
+use crate::support::{TestRepo, oid};
 use platitude_core::stash::{self, PushOptions};
 use platitude_core::status;
 
@@ -42,7 +42,7 @@ async fn stash_push_drop_and_pop() {
         "working tree restored"
     );
 
-    stash::pop(&exec, &repo.path, &entries[0].name, &cancel)
+    stash::pop(&exec, &repo.path, entries[0].oid, &cancel)
         .await
         .expect("stash pop");
     assert_eq!(
@@ -69,15 +69,16 @@ async fn apply_and_pop_put_staged_work_back_unstaged_whatever_stash_index_says()
     repo.write_file("a.txt", "staged\n");
     repo.git(&["add", "a.txt"]);
     repo.git(&["stash", "push", "-m", "staged work"]);
+    let entry = oid(&repo.git(&["rev-parse", "stash@{0}"]));
     let (exec, cancel) = env();
 
-    stash::apply(&exec, &repo.path, "stash@{0}", &cancel)
+    stash::apply(&exec, &repo.path, entry, &cancel)
         .await
         .expect("stash apply");
     assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "", "apply");
     repo.git(&["checkout", "--", "a.txt"]);
 
-    stash::pop(&exec, &repo.path, "stash@{0}", &cancel)
+    stash::pop(&exec, &repo.path, entry, &cancel)
         .await
         .expect("stash pop");
     assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "", "pop");
@@ -113,7 +114,7 @@ async fn stash_includes_untracked_when_asked() {
     );
 
     let entries = stash::load(&exec, &repo.path, &cancel).await.expect("list");
-    stash::apply(&exec, &repo.path, &entries[0].name, &cancel)
+    stash::apply(&exec, &repo.path, entries[0].oid, &cancel)
         .await
         .expect("apply");
     assert!(repo.path.join("new.txt").exists());
@@ -126,7 +127,10 @@ async fn stash_includes_untracked_when_asked() {
         "apply keeps the entry"
     );
 
-    stash::drop(&exec, &repo.path, &entries[0].name, &cancel)
+    let placed = stash::place(&exec, &repo.path, entries[0].oid, &cancel)
+        .await
+        .expect("still listed");
+    stash::drop(&exec, &repo.path, &placed, &cancel)
         .await
         .expect("drop");
     assert!(
@@ -135,6 +139,81 @@ async fn stash_includes_untracked_when_asked() {
             .expect("list")
             .is_empty()
     );
+}
+
+/// The entry [`stash::place`] found is the one a drop takes, whatever was
+/// put on or taken off the list after it was found — here one put on top
+/// and an older one taken off, which leave its number naming its newer
+/// neighbour: git finds it by its reflog time as it removes it. In both
+/// ref stores. (`TestRepo` stamps each git run a minute after the last, so
+/// every entry has a second of its own.)
+#[tokio::test]
+async fn a_drop_takes_its_entry_whatever_moved_on_the_list_since() {
+    let repos = [Some(TestRepo::init()), TestRepo::init_reftable()];
+    for mut repo in repos.into_iter().flatten() {
+        repo.commit_file("a.txt", "0\n", "root");
+        for n in 1..=4 {
+            repo.write_file("a.txt", &format!("{n}\n"));
+            repo.git(&["stash", "push", "-m", &format!("s{n}")]);
+        }
+        let (exec, cancel) = env();
+        let s2 = oid(&repo.git(&["rev-parse", "stash@{2}"]));
+        let placed = stash::place(&exec, &repo.path, s2, &cancel)
+            .await
+            .expect("listed");
+
+        // Meanwhile, elsewhere.
+        repo.write_file("a.txt", "5\n");
+        repo.git(&["stash", "push", "-m", "s5"]);
+        repo.git(&["stash", "drop", "stash@{4}"]);
+        assert_ne!(
+            oid(&repo.git(&["rev-parse", "stash@{2}"])),
+            s2,
+            "its number names another entry by now"
+        );
+
+        stash::drop(&exec, &repo.path, &placed, &cancel)
+            .await
+            .expect("drop");
+        let left: Vec<String> = stash::load(&exec, &repo.path, &cancel)
+            .await
+            .expect("list")
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect();
+        assert_eq!(left, ["On main: s5", "On main: s4", "On main: s3"]);
+    }
+}
+
+/// A pop takes the entry asked for with another stashed on top of it since
+/// — the carried moves' entry, put back after a move another program
+/// stashed during (`session::stash_round`).
+#[tokio::test]
+async fn a_pop_takes_its_entry_under_another_stashed_since() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "0\n", "root");
+    repo.write_file("a.txt", "mine\n");
+    repo.git(&["stash", "push", "-m", "mine"]);
+    let mine = oid(&repo.git(&["rev-parse", "stash@{0}"]));
+    repo.write_file("b.txt", "theirs\n");
+    repo.git(&["stash", "push", "--include-untracked", "-m", "theirs"]);
+    let (exec, cancel) = env();
+
+    stash::pop(&exec, &repo.path, mine, &cancel)
+        .await
+        .expect("pop");
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("a.txt")).unwrap(),
+        "mine\n"
+    );
+    assert!(!repo.path.join("b.txt").exists(), "theirs stays stashed");
+    let left: Vec<String> = stash::load(&exec, &repo.path, &cancel)
+        .await
+        .expect("list")
+        .into_iter()
+        .map(|entry| entry.message)
+        .collect();
+    assert_eq!(left, ["On main: theirs"]);
 }
 
 #[tokio::test]
@@ -180,7 +259,8 @@ async fn stash_limited_to_one_path_leaves_the_rest_behind() {
         "an untracked file outside the path stays"
     );
 
-    stash::pop_with_index(&exec, &repo.path, "stash@{0}", &cancel)
+    let entry = oid(&repo.git(&["rev-parse", "stash@{0}"]));
+    stash::pop_with_index(&exec, &repo.path, entry, &cancel)
         .await
         .expect("pop --index");
     let s = status::load(&exec, &repo.path, &cancel)

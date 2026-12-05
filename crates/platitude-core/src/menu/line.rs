@@ -1,9 +1,13 @@
-//! Whether a row can be pressed now, read off everything known.
+//! What a menu's rows read and say: the facts of what it is opened on, and
+//! each row's line — whether it can be pressed, decided off those facts
+//! ([`super::decide`]) and the writes the menu stands under.
 
 use super::class::{Below, Chosen, Class, Shape, Tie};
+use super::decide::decide;
 use super::row::Row;
 use crate::Oid;
-use crate::offers::{MovedBranch, PullRuns, RefKind, TagDeleteHeld, TreeStanding};
+use crate::footprint::Footprint;
+use crate::offers::{PullRuns, RefKind, TagDeleteHeld, TreeStanding};
 use crate::remote::PushStanding;
 use crate::stash::StashStanding;
 use crate::worktrees::Keeper;
@@ -39,9 +43,19 @@ pub struct State<'a> {
     pub tag_held: TagDeleteHeld,
     /// What a push of the row's branch can do.
     pub push: PushStanding,
+    /// The remote branch that push goes to, as the listing names it
+    /// (`origin/main`); empty where it is not known, which reads every
+    /// remote-tracking ref.
+    pub push_to: &'a str,
     /// The worktree the row names or leads to is locked.
     pub locked: bool,
     pub placing: Placing,
+    /// Something besides the branch HEAD is on reaches its tip
+    /// (`reachable::reached_without`): a drop leaves its commits reachable.
+    pub tip_held_elsewhere: bool,
+    /// Tracked files hold changes `--hard` takes besides the commits
+    /// (`status::Counts::hard_reset_takes`).
+    pub uncommitted: bool,
 }
 
 impl State<'_> {
@@ -145,7 +159,7 @@ impl Placing {
 
     /// Why no new worktree can be made off the row: no place known yet, or
     /// none at all; `None` where one goes beside the repository's own.
-    fn none_why(self) -> Option<Why> {
+    pub(super) fn none_why(self) -> Option<Why> {
         match self {
             Self::Unread => Some(Why::WorktreesUnread),
             Self::Nowhere(nowhere) => Some(Why::Nowhere(nowhere)),
@@ -165,12 +179,23 @@ pub enum Nowhere {
     DriveRoot,
 }
 
-/// Everything a ref's or a graph row's line reads: what is there, and its
-/// state.
+/// Everything a ref's or a graph row's line reads: what is there — the
+/// names of what it is tied to among it — and its state. Read only inside
+/// the menu: a row's line through one reading per row ([`super::decide`]),
+/// and what a press sends beside it — whether the switch asks first
+/// (`Subject::switch_asks`), where the pull runs ([`Self::pull_runs`]) —
+/// off the same facts, which that row's reading relies on.
 #[derive(Debug, Clone, Copy)]
 pub struct Facts<'a> {
-    pub shape: Shape<'a>,
-    pub state: State<'a>,
+    pub(super) shape: Shape<'a>,
+    pub(super) state: State<'a>,
+}
+
+impl Facts<'_> {
+    /// What the `pull` row runs where the class has one ([`pull_runs`]).
+    pub fn pull_runs(&self) -> PullRuns {
+        pull_runs(&self.shape)
+    }
 }
 
 /// What a menu is opened on, with everything its rows read: what is there
@@ -201,11 +226,37 @@ pub enum On<'a> {
     Remote { marked: bool },
 }
 
-/// One drawn row: its kind, and whether it can be pressed.
+/// One drawn row: its kind, whether it can be pressed, and what its press
+/// takes beyond its words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Line {
     pub row: Row,
     pub can: Can,
+    pub warn: Option<Warn>,
+}
+
+/// What a row's press takes beyond what its words say, decided with its
+/// line off the same reading ([`super::decide`]). A greyed row draws none
+/// (デザイン規約 §無効 — `AppMenuItem.warning`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Warn {
+    /// The drop takes commits nothing but the branch holds: the press is
+    /// held, a count of presses (デザイン規約 §回数押し).
+    OnlyHolder,
+    /// `--hard` takes uncommitted changes of tracked files besides the
+    /// commits (`uncommitted too`). Untracked files alone are not it: git
+    /// leaves them.
+    Uncommitted,
+}
+
+impl Warn {
+    /// The word the menu's record carries it in (`AppMenuItem.warn`).
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::OnlyHolder => "only-holder",
+            Self::Uncommitted => "uncommitted",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -346,6 +397,11 @@ pub enum Why {
     /// not name it yet (`RefsSnapshot::branch_push`, closed). The menu
     /// stands again as the listing moves.
     Unread,
+    /// A write the menu stands under may change what the row reads or acts
+    /// on ([`super::decide`]): it waits for that write to settle, and the
+    /// menu stands again then. Said after the row's own reasons — a row its
+    /// own facts grey says those.
+    Running,
 }
 
 impl Why {
@@ -387,45 +443,37 @@ impl Why {
             Self::NothingToFoldInto => "no-fold",
             Self::AlreadyOrigin => "already-origin",
             Self::Unread => "unread",
+            Self::Running => "running",
         }
     }
-}
-
-/// The first reason that holds, or [`Can::Yes`].
-fn first<const N: usize>(reasons: [(bool, Why); N]) -> Can {
-    reasons
-        .into_iter()
-        .find_map(|(holds, why)| holds.then_some(Can::No(why)))
-        .unwrap_or(Can::Yes)
-}
-
-/// The first reason given, or [`Can::Yes`] — [`first`] for reasons a fact
-/// names itself ([`Placing`]).
-fn first_given<const N: usize>(reasons: [Option<Why>; N]) -> Can {
-    reasons
-        .into_iter()
-        .flatten()
-        .next()
-        .map_or(Can::Yes, Can::No)
 }
 
 /// The menu opened on `on`: every row its class has, in drawing order, each
 /// with whether it can be pressed. `None` where it offers nothing. Until the
 /// tab has finished opening (`open`), every row greys under one reason
-/// ([`Why::Opening`]).
-pub fn lines(open: bool, on: &On<'_>) -> Option<Vec<Line>> {
+/// ([`Why::Opening`]). `under` is what the writes the menu stands under may
+/// change, together: a row their footprint meets waits for them
+/// ([`Why::Running`]), after its own reasons.
+pub fn lines(open: bool, on: &On<'_>, under: &Footprint) -> Option<Vec<Line>> {
     let class = Class::on(on)?;
     Some(
         class
             .rows()
             .into_iter()
-            .map(|row| Line {
-                row,
-                can: if open {
-                    can(row, on)
-                } else {
-                    Can::No(Why::Opening)
-                },
+            .map(|row| {
+                let decision = decide(row, on);
+                Line {
+                    row,
+                    can: if !open {
+                        Can::No(Why::Opening)
+                    } else {
+                        match decision.can {
+                            Can::Yes if under.meets(&decision.relies) => Can::No(Why::Running),
+                            can => can,
+                        }
+                    },
+                    warn: decision.warn,
+                }
             })
             .collect(),
     )
@@ -442,249 +490,6 @@ pub fn stash_why(stash: StashStanding) -> Option<Why> {
     }
 }
 
-/// What `row` of the class `on` makes can do, read off `on`'s facts. The
-/// files' rows other than `stash` stand on nothing but the files; a plan's
-/// rows only edit the todo, which the plan's own button runs whatever the
-/// repository stands in.
-fn can(row: Row, on: &On<'_>) -> Can {
-    match *on {
-        On::Ref(facts) => ref_can(row, &facts),
-        // A conflict on either side greys it (user decision — ask before
-        // changing) — here first, so with both the reason says here. That
-        // worktree's count is its row's, as old as its last read
-        // (`session::pace`); the write reads the tree afresh when its turn
-        // comes (`RepoSession::apply_carried`).
-        On::Carried {
-            conflicts_here,
-            conflicts_there,
-        } => match row {
-            Row::ApplyChanges => first([
-                (conflicts_here, Why::ConflictsHere),
-                (conflicts_there, Why::ConflictsThere),
-            ]),
-            _ => Can::Yes,
-        },
-        On::Files { stash, .. } => match row {
-            Row::StashFiles => stash_why(stash).map_or(Can::Yes, Can::No),
-            _ => Can::Yes,
-        },
-        // `drop` below every step leaves a fold nowhere to land: git stops
-        // on such a todo (`RebasePlanModel`'s `fold_lands`, the line its
-        // demotion of a stranded fold holds too).
-        On::Step(below) => match row {
-            Row::StepSquash | Row::StepFixup => {
-                first([(below == Below::Dropped, Why::NothingToFoldInto)])
-            }
-            _ => Can::Yes,
-        },
-        On::Remote { marked } => match row {
-            Row::MarkOrigin => first([(marked, Why::AlreadyOrigin)]),
-            _ => Can::Yes,
-        },
-    }
-}
-
-/// What `row` of a ref's or a graph row's class can do on `facts`.
-fn ref_can(row: Row, facts: &Facts<'_>) -> Can {
-    let Facts { shape, state } = facts;
-    let tie = shape.tie();
-    let unborn = state.commit.is_none();
-    let standing = standing(shape, state);
-    let current = tie == Tie::Head;
-    let held = state.held;
-    // Nothing else holds a branch a stopped operation here keeps — HEAD is
-    // on none, and git keeps a branch to one worktree —, so its reason is
-    // said first on the rows that take the branch itself (its deletes,
-    // `worktree add`). The rows that move it say the operation, as they do
-    // for HEAD's branch (`Why::StoppedOperation`).
-    let kept = match tie {
-        Tie::Kept(by) => Some(Can::No(Why::KeptBy(by))),
-        Tie::Head | Tie::Apart { .. } => None,
-    };
-    match row {
-        Row::BranchHere | Row::TagHere => first([
-            (unborn, Why::NoCommitsYet),
-            (standing, Why::StoppedOperation),
-        ]),
-        // Nothing in this worktree is touched: mid-operation too.
-        Row::WorktreeHere => first_given([
-            unborn.then_some(Why::NoCommitsYet),
-            state.placing.none_why(),
-        ]),
-        // What stands in the move's way presses through to a question.
-        Row::Reach | Row::DropStash | Row::UnsetUpstream | Row::DeleteTag => Can::Yes,
-        // What stands in a stash's way — an unmerged index, local changes
-        // it would overwrite — is git's to say, on the bar, as for the
-        // details pane's band (`StashActionsBand`).
-        Row::ApplyStash | Row::PopStash => Can::Yes,
-        Row::CherryPick
-        | Row::Revert
-        | Row::Squash
-        | Row::Drop
-        | Row::RebaseInteractive
-        | Row::Merge
-        | Row::Rebase
-        | Row::ResetSoft
-        | Row::ResetMixed
-        | Row::ResetHard => history(row, state, standing),
-        Row::Pull => pull(shape, state),
-        // A branch with no commit has no ref, so no listing names it and its
-        // answer stays closed until the first commit: that is the reason.
-        Row::Push if unborn => Can::No(Why::NoCommitsYet),
-        // Closed answers no press: a plain one would send with nothing asked
-        // where the branch goes (`asks` is `Publish`'s alone). The listing
-        // catching up with the tree answers it.
-        Row::Push => match state.push {
-            PushStanding::Closed => Can::No(Why::Unread),
-            PushStanding::Unborn => Can::No(Why::NoCommitsYet),
-            PushStanding::StaysHere => Can::No(Why::StaysHere),
-            PushStanding::Clean => Can::No(Why::NothingToSend),
-            PushStanding::Publish
-            | PushStanding::Elsewhere
-            | PushStanding::Ready
-            | PushStanding::Behind
-            | PushStanding::Diverged => Can::Yes,
-        },
-        Row::DeleteBranch | Row::DeleteRemoteBranch | Row::DeleteBoth => {
-            delete_branch(row, shape, state, kept)
-        }
-        Row::SetUpstream => first([
-            (unborn, Why::NoCommitsYet),
-            (!state.has_remote, Why::NoRemote),
-        ]),
-        Row::WorktreeAdd => {
-            let remote = shape.kind == Some(RefKind::Remote);
-            kept.unwrap_or(first_given([
-                current.then_some(Why::OnThisBranch),
-                (remote && state.namesake_there()).then_some(Why::LocalBranchThere),
-                (!remote && held).then_some(Why::CheckedOutElsewhere),
-                state.placing.none_why(),
-                (state.placing == Placing::Beside { taken: true }).then_some(Why::PlaceTaken),
-            ]))
-        }
-        // The lock first: the one reason the reader has to go and undo.
-        Row::RemoveWorktree => first([
-            (state.locked, Why::Locked),
-            (
-                shape.worktree.is_some_and(|worktree| worktree.here),
-                Why::ShownHere,
-            ),
-        ]),
-        Row::PushTag => first([(!state.tag_remote, Why::NoRemote)]),
-        Row::DeleteRemoteTag | Row::DeleteTagBoth => first([
-            (state.tag_held == TagDeleteHeld::Drifted, Why::TagDrifted),
-            (state.tag_held == TagDeleteHeld::Unnamed, Why::TagUnnamed),
-            (!state.tag_remote, Why::NoRemote),
-        ]),
-        // No class of a ref or a graph row has these: `Class::of` makes no
-        // carried row's, files', step's or remote's class, and `can` reads
-        // their own facts.
-        Row::ApplyChanges
-        | Row::KeepOurs
-        | Row::TakeTheirs
-        | Row::MergeTool
-        | Row::StashFiles
-        | Row::Discard
-        | Row::StepPick
-        | Row::StepReword
-        | Row::StepEdit
-        | Row::StepSquash
-        | Row::StepFixup
-        | Row::StepDrop
-        | Row::RemoteUrl
-        | Row::MarkOrigin => Can::Yes,
-    }
-}
-
-/// The rows that write on HEAD or move the branch the tab moves: greyed
-/// while an operation stands (`standing`), where HEAD's branch has no
-/// commits to undo, rebase or rewrite yet, on a commit a rewrite cannot
-/// reach, and where the press would do nothing on a commit HEAD's branch
-/// has already — HEAD's own, which nothing is brought in from or moved to,
-/// or one behind it, which a merge brings nothing in from and a rebase
-/// moves nothing onto down a straight line.
-fn history(row: Row, state: &State<'_>, standing: bool) -> Can {
-    let tree = state.tree;
-    let unborn = state.commit.is_none();
-    let head_unborn = tree.head_unborn();
-    let on_head = state
-        .commit
-        .is_some_and(|commit| tree.is_head(&commit.to_hex()));
-    let in_history = state.history.is_some_and(History::holds);
-    let straight = state.history == Some(History::Straight);
-    match row {
-        // It only adds a commit, on any HEAD — an unborn one takes it as its
-        // first. One behind HEAD is not said: what git makes of it is in
-        // the lines since (`Why::InHistory`).
-        Row::CherryPick => first([
-            (standing, Why::StoppedOperation),
-            (on_head, Why::SameCommit),
-        ]),
-        // Into an unborn branch it takes the branch to the commit.
-        Row::Merge => first([
-            (unborn, Why::NoCommitsYet),
-            (standing, Why::StoppedOperation),
-            (on_head, Why::SameCommit),
-            (in_history, Why::InHistory),
-        ]),
-        Row::Rebase => first([
-            (unborn, Why::NoCommitsYet),
-            (standing, Why::StoppedOperation),
-            (head_unborn, Why::HeadUnborn),
-            (on_head, Why::SameCommit),
-            (straight, Why::InHistory),
-        ]),
-        Row::ResetSoft | Row::ResetMixed | Row::ResetHard => first([
-            (standing, Why::StoppedOperation),
-            (on_head, Why::AlreadyThere),
-        ]),
-        // They rewrite what HEAD's branch has, HEAD's commit included — an
-        // unborn branch has nothing, and a commit off its history is not
-        // theirs to rewrite.
-        Row::Squash | Row::Drop | Row::RebaseInteractive => first([
-            (standing, Why::StoppedOperation),
-            (head_unborn, Why::HeadUnborn),
-            (state.history == Some(History::Off), Why::OffBranch),
-        ]),
-        // Revert, the rest `ref_can` hands here: it undoes any commit on top
-        // of HEAD — an unborn branch has nothing to undo it on.
-        _ => first([
-            (standing, Why::StoppedOperation),
-            (head_unborn, Why::HeadUnborn),
-        ]),
-    }
-}
-
-/// The rows that take a branch's name away — the local branch, the remote
-/// branch it reads, or both —, `kept` the reason a stopped operation's hold
-/// on the branch gives first.
-fn delete_branch(row: Row, shape: &Shape<'_>, state: &State<'_>, kept: Option<Can>) -> Can {
-    let current = shape.tie() == Tie::Head;
-    match row {
-        // The reading goes on its own: what holds the local branch back
-        // holds nothing over there, and a remote row's own delete reaches it
-        // whatever stands here.
-        Row::DeleteRemoteBranch => first([(
-            shape.kind == Some(RefKind::Branch) && state.drifted,
-            Why::ReadingDrifted,
-        )]),
-        // The local half's reasons first, since `DeleteBoth` runs it first.
-        _ => kept.unwrap_or(first([
-            (current, Why::OnThisBranch),
-            (state.held, Why::CheckedOutElsewhere),
-            (row == Row::DeleteBoth && state.drifted, Why::ReadingDrifted),
-        ])),
-    }
-}
-
-/// An operation stands: the badge says so, or HEAD's reading names a branch
-/// a stopped rebase or bisect keeps. The two land apart, HEAD's first, so
-/// the rows that move the kept branch grey off the same reading that makes
-/// them ([`Shape::moved`]), whichever lands first.
-fn standing(shape: &Shape<'_>, state: &State<'_>) -> bool {
-    state.tree.op_standing() || matches!(shape.moved, Some(MovedBranch::Kept { .. }))
-}
-
 /// What the `pull` row runs where the class has one: `git pull` on either
 /// end of the tab's own comparison — the tab's branch, or the remote branch
 /// it reads —, else the row's own branch fast-forwarded to its upstream.
@@ -693,35 +498,5 @@ pub fn pull_runs(shape: &Shape<'_>) -> PullRuns {
         PullRuns::Here
     } else {
         PullRuns::Aside
-    }
-}
-
-/// The `pull` row: greyed by what stands in this tree where it runs here,
-/// and where it runs aside by what holds that branch first. Nothing is
-/// pulled while an operation stands (user decision — ask before changing).
-/// Every judgement is by counts alone, as of the last fetch: a far side
-/// that moved since leaves the row live, git refuses the press, and the log
-/// comes up. An upstream no row of the listing answers to has no row at all
-/// ([`super::UpstreamShape::Gone`]): where git has no ref by its name
-/// either, there is nothing to pull from as of the last fetch — git answers
-/// `no such ref was fetched` (measured on 2.55) —, and a fetch that finds
-/// the branch made again reads it back.
-fn pull(shape: &Shape<'_>, state: &State<'_>) -> Can {
-    let standing = standing(shape, state);
-    match pull_runs(shape) {
-        // Over a diverged tree the operation is what is said.
-        PullRuns::Here => first([
-            (standing, Why::StoppedOperation),
-            (state.tree.diverged, Why::Diverged),
-        ]),
-        // The holder first: nothing done here lifts it — the pull is done
-        // in its tab. The operation is finished here, and own commits are
-        // taken in from the branch itself, which the reader cannot switch
-        // to from here.
-        PullRuns::Aside => first([
-            (state.held, Why::CheckedOutElsewhere),
-            (standing, Why::StoppedOperation),
-            (state.ahead > 0, Why::OwnCommits),
-        ]),
     }
 }

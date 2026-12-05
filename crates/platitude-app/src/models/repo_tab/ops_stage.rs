@@ -44,19 +44,25 @@ impl RepoTab {
             return false;
         }
         let reach = Reach::Paths(paths.iter().cloned().collect());
-        let asked = self.ask_session(move |s| match side {
-            Side::Stage => s.stage_paths(paths),
-            Side::Unstage => s.unstage_paths(paths),
-        });
+        let asked = self.ask_session(
+            Gate::Open,
+            match side {
+                Side::Stage => TreeWrite::StagePaths { paths },
+                Side::Unstage => TreeWrite::UnstagePaths { paths },
+            },
+        );
         self.pressed_ahead(side, reach, asked)
     }
 
     /// The same for a bucket's `Stage all` / `Unstage all`.
     pub(super) fn move_all(&mut self, side: Side) -> bool {
-        let asked = self.ask_session(|s| match side {
-            Side::Stage => s.stage_all(),
-            Side::Unstage => s.unstage_all(),
-        });
+        let asked = self.ask_session(
+            Gate::Open,
+            match side {
+                Side::Stage => TreeWrite::StageAll,
+                Side::Unstage => TreeWrite::UnstageAll,
+            },
+        );
         self.pressed_ahead(side, Reach::All, asked)
     }
 
@@ -64,7 +70,7 @@ impl RepoTab {
     /// press down), told the way the slot's readers hear it: the rows on
     /// `changed`, the Commit button's wait on its own notify
     /// (`commit_waits_changed`) — which the door may have said already in
-    /// the same turn, for the write it counted out (`ask_session`).
+    /// the same turn, for the write it put out (`ask_session`).
     pub(super) fn press_told(&mut self, press: impl FnOnce(&mut Self) -> bool) {
         let waiting = self.commit_waits;
         if press(self) {
@@ -75,8 +81,27 @@ impl RepoTab {
         }
     }
 
+    /// A part pressed from a slot (`stageSelection`, `discardSelection`):
+    /// `choose` asks its door and writes it down ([`Self::stage_chosen`],
+    /// [`Self::discard_chosen`]), told as [`Self::press_told`] tells.
+    /// Answers whether a write went out.
+    pub(super) fn part_told(
+        &mut self,
+        spot: Spot,
+        choose: fn(&mut Self, Spot) -> (bool, bool),
+    ) -> bool {
+        let mut went = false;
+        self.press_told(|tab| {
+            let (out, moved) = choose(tab, spot);
+            went = out;
+            moved
+        });
+        went
+    }
+
     /// The press, written down with the hub under the id the door gave it;
-    /// answers whether anything QML reads moved — a press taken always does.
+    /// answers whether anything `changed` covers moved — a press taken
+    /// always does.
     /// No notify of its own: the slot that pressed tells what moved, the
     /// rows on its `changed` and the Commit button's wait on its own
     /// (`commit_waits_changed`).
@@ -109,7 +134,7 @@ impl RepoTab {
     }
 
     /// Discards the gathered rows (destructive); core sorts them into
-    /// commands (`RepoSession::discard_chosen`). The rows go at the press
+    /// commands (`TreeWrite::DiscardChosen`). The rows go at the press
     /// (`StageAhead::asked_discard`); answers whether anything QML reads
     /// moved, as [`Self::pressed_ahead`] does.
     pub(super) fn discard_chosen_rows(&mut self) -> bool {
@@ -124,7 +149,7 @@ impl RepoTab {
             return false;
         }
         let pressed = chosen.clone();
-        let asked = self.ask_session(move |s| s.discard_chosen(chosen));
+        let asked = self.ask_session(Gate::Open, TreeWrite::DiscardChosen { choices: chosen });
         let taken =
             crate::hub::stage_ahead(self.tab_id, |ahead| ahead.asked_discard(&pressed, asked));
         self.read_writes_out(taken)
@@ -183,14 +208,34 @@ impl RepoTab {
             .then(|| crate::hub::stage_ahead(self.tab_id, |ahead| ahead.pressed_on(&key, seen)))
             .flatten()
             .map(|(read, ahead)| PressedOn { seen, read, ahead });
-        let asked = self.ask_session(move |s| match (verb, on) {
-            (PartVerb::Discard, Some(on)) => s.discard_partial_on(target, selects, on),
-            (PartVerb::Discard, None) => s.discard_partial(target, selects, seen),
-            (_, Some(on)) => s.apply_partial_on(target, selects, on),
-            (_, None) => s.apply_partial(target, selects, seen),
-        });
+        let asked = self.ask_session(
+            Gate::Open,
+            match (verb, on) {
+                (PartVerb::Discard, Some(on)) => TreeWrite::DiscardPartialOn {
+                    target,
+                    selects,
+                    on,
+                },
+                (PartVerb::Discard, None) => TreeWrite::DiscardPartial {
+                    target,
+                    selects,
+                    seen,
+                },
+                (_, Some(on)) => TreeWrite::ApplyPartialOn {
+                    target,
+                    selects,
+                    on,
+                },
+                (_, None) => TreeWrite::ApplyPartial {
+                    target,
+                    selects,
+                    seen,
+                },
+            },
+        );
+        let waited = self.press_asked(asked, crate::ops::Asked::Diff);
         if untracked {
-            return (asked.is_some(), self.read_writes_out(false));
+            return (asked.is_some(), self.read_writes_out(false) || waited);
         }
         let part = Part {
             verb,
@@ -204,7 +249,7 @@ impl RepoTab {
             },
         };
         let taken = crate::hub::stage_ahead(self.tab_id, |ahead| ahead.asked_part(part, asked));
-        (asked.is_some(), self.read_writes_out(taken))
+        (asked.is_some(), self.read_writes_out(taken) || waited)
     }
 }
 
@@ -221,6 +266,29 @@ pub(super) struct Spot {
     pub line: i32,
     pub fingerprint: String,
     pub whole: bool,
+}
+
+impl Spot {
+    /// In the order the slots take it (`stageSelection`, `discardSelection`).
+    pub(super) fn at(
+        kind: String,
+        path: String,
+        orig_path: String,
+        hunk: i32,
+        line: i32,
+        fingerprint: String,
+        whole: bool,
+    ) -> Self {
+        Self {
+            kind,
+            path,
+            orig_path,
+            hunk,
+            line,
+            fingerprint,
+            whole,
+        }
+    }
 }
 
 #[cfg(test)]

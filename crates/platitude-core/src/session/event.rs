@@ -211,8 +211,10 @@ pub enum SessionEvent {
         /// marks among it. Rides the status so it is never read against
         /// another branch; the toolbar weighs the push under these marks,
         /// not the refs snapshot's copy of the repository's
-        /// ([`crate::remote::StatusPush::push_default`]).
-        push: crate::remote::StatusPush,
+        /// ([`crate::remote::StatusPush::push_default`]). None with HEAD
+        /// detached, and where the keys could not be read and the branch has
+        /// no last reading ([`crate::remote::HeadPush::Moving`]).
+        push: Option<crate::remote::StatusPush>,
         /// Pending paths whose change has something to say about line
         /// endings. Shared: most status reads repeat the previous answer.
         eol_marks: Arc<Vec<EolMark>>,
@@ -459,15 +461,34 @@ pub enum SessionEvent {
         op: &'static str,
         error: GitError,
     },
-    /// A branch move would take commits off the branch, so it was not made.
-    /// Nothing changed; the UI asks before running it for real
-    /// ([`RepoSession::checkout`] with [`CheckoutTarget::ForceCreate`]).
-    /// `lost` is how many commits `local` holds that `start` does not —
-    /// what the move takes off it, never 0.
+    /// A branch move would take commits off the branch that no answer agreed
+    /// to, or the branch moved under the move twice, so it was not made; or
+    /// one landed on the commit it agreed to while `start` stands elsewhere
+    /// now, and asks whether to follow it (`follow`).
+    /// The UI asks before running it
+    /// ([`super::TreeWrite::CheckoutMovingBranch`] with `agreed`). `lost` is
+    /// how many commits `local` holds that `start` does not — what the move
+    /// takes off it; 0 only where it asks to follow, or where the branch
+    /// moved under the move twice.
     MoveNeedsAsk {
         local: String,
         start: String,
         lost: u32,
+        /// The tip and the commit it moves onto the count was taken
+        /// between: the answer holds to them
+        /// ([`super::TreeWrite::CheckoutMovingBranch`]'s `agreed`).
+        seen: super::MoveSeen,
+        /// The move landed and `start` moved on from where it landed: asked
+        /// whether to follow it. A first asking otherwise.
+        follow: bool,
+    },
+    /// A landed move wrote over `count` commits written to `local` from
+    /// outside after what it moved was weighed — while the question stood, or
+    /// while the move was on its way (`branch::written_over`). They left the
+    /// branch with the move; the discard log lists them with its line.
+    MoveRanOver {
+        local: String,
+        count: u32,
     },
     /// The walk that put the discard log's entry on the graph, or took it
     /// off (`tip` `None`), has landed ([`RepoSession::show_discard`]): a
@@ -485,11 +506,14 @@ pub enum SessionEvent {
         restored: Vec<crate::discards::Restored>,
     },
     /// The queue took a write up: git is about to run it. `id` is the
-    /// acceptance's ([`RepoSession::write`]); every later event about
+    /// acceptance's ([`RepoSession::submit`]); every later event about
     /// this write carries it.
     WriteStarted {
         id: OperationId,
         kind: OperationKind,
+        /// What it may change, as accepted ([`Accepted::footprint`]):
+        /// a write the tab did not ask for itself is known from here.
+        footprint: crate::footprint::Footprint,
     },
     /// git stopped part-way through a write, leaving the operation
     /// standing to be finished. The
@@ -548,19 +572,44 @@ pub enum SessionEvent {
     /// — and those reads cover what each of the burst asks, which can be
     /// more than this write's own.
     ///
-    /// `failed` names the reads that did not put the write's result on
-    /// screen, the same under every write of the burst. Each also went out as
-    /// [`OpFailed`](SessionEvent::OpFailed), which carries no id; this ties
-    /// it to the write. A graph rebuild a newer request took over is
-    /// answered by that request's pass.
+    /// `failed` names a walk that did not put the write's result on screen,
+    /// the same under every write of the burst; it also went out as
+    /// [`OpFailed`](SessionEvent::OpFailed), which carries no id, and this
+    /// ties it to the write. A graph rebuild a newer request took over is
+    /// answered by that request's pass. Where the tree, the refs or a
+    /// listing behind the write did not land, the write is not settled here
+    /// but told [`WriteUnseen`](SessionEvent::WriteUnseen), and settles at
+    /// the next poll whose reads land, with nothing failed.
     ///
     /// Sent where nothing is read behind the write too, with nothing
     /// failed, so the boundaries balance while the session closes: a write
-    /// cancelled with the session, and one that answered after it closed.
+    /// cancelled with the session, one that answered after it closed, and
+    /// one still unseen at the close.
     WriteSettled {
         id: OperationId,
         kind: OperationKind,
         failed: Vec<FollowUp>,
+    },
+    /// The first reads for the write under `id` are over and `failed` did
+    /// not land ([`FollowUp::holds_the_write`]): what the screen holds of
+    /// the tree, the refs or the listings is from before it. For a write of
+    /// this session's, said in place of its
+    /// [`WriteSettled`](SessionEvent::WriteSettled); for one of a session
+    /// that went ([`RepoSession::read_for`]), at the first poll for it that
+    /// fails. Either way said once, and the settle — `WriteSettled` or
+    /// [`ReadFor`](SessionEvent::ReadFor) — follows at the next poll whose
+    /// reads all land (`graph_refresh::Unseen`). Each failure also went out
+    /// as [`OpFailed`](SessionEvent::OpFailed).
+    WriteUnseen {
+        id: OperationId,
+        failed: Vec<FollowUp>,
+    },
+    /// A read begun after [`RepoSession::read_for`] was asked for `id` — a
+    /// write of a session that went — has landed: what it told went out
+    /// ahead of this. The settle of that write, as far as this session's
+    /// page is concerned.
+    ReadFor {
+        id: OperationId,
     },
     /// A git command was asked for (command log) — told at the ask, before
     /// its slot and its spawn. Only what the user asked for, unless

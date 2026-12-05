@@ -1,9 +1,11 @@
 //! The rows the window is showing as gone while git is being asked to
 //! delete them (デザイン規約 §消す操作は先に画面から消す).
 
-/// Which list a stood-in row was taken out of — one name per list at most:
-/// a delete touches at most one row of each (`Delete both` touches two
-/// lists under one write).
+use platitude_core::session::Removed;
+
+/// Which list a stood-in row was taken out of. One delete touches at most
+/// one row of each (`Delete both` touches two lists under one write);
+/// several deletes out at once each take their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
     Branch,
@@ -39,48 +41,46 @@ impl Row {
             _ => None,
         }
     }
+
+    /// The marks that ride on this row, taken and put back with it.
+    fn riders(self) -> &'static [Row] {
+        match self {
+            Self::Worktree => &[Self::WorktreeChip, Self::WorktreeBranch],
+            _ => &[],
+        }
+    }
+
+    /// It rides on another row and answers for nothing on its own.
+    fn rides(self) -> bool {
+        matches!(self, Self::WorktreeChip | Self::WorktreeBranch)
+    }
 }
 
-/// What is being shown as gone, one name per list — what the lists and the
-/// graph's chips are drawn from; empty is nothing stood in for.
+/// What is being shown as gone, per list — what the lists and the graph's
+/// chips are drawn from: every delete out's names together, in the order
+/// they were pressed; empty is nothing stood in for.
 ///
-/// Named as git names the rows (a stash by its selector, a ref by its short
-/// name), so a refusal puts back exactly what the press took away.
+/// Named as the rows stay named while writes move them (a stash entry by
+/// its commit, a ref by its short name), so a refusal puts back exactly
+/// what the press took away, and a drop ahead renumbering the stash list
+/// hides no other entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Rows {
-    pub branch: String,
-    pub remote: String,
-    pub tag: String,
-    pub stash: String,
-    pub worktree: String,
-    /// [`Row::WorktreeChip`]: the folder's name, empty for a worktree with a
-    /// branch out.
-    pub worktree_chip: String,
-    /// [`Row::WorktreeBranch`]: empty for a worktree on no branch.
-    pub worktree_branch: String,
+    pub branch: Vec<String>,
+    pub remote: Vec<String>,
+    pub tag: Vec<String>,
+    pub stash: Vec<String>,
+    pub worktree: Vec<String>,
+    /// [`Row::WorktreeChip`]: the folder's name of a worktree going on no
+    /// branch.
+    pub worktree_chip: Vec<String>,
+    /// [`Row::WorktreeBranch`]: the branch a worktree going has out.
+    pub worktree_branch: Vec<String>,
 }
 
 impl Rows {
-    /// Shows one row as gone. An empty name stands nothing in: it is what a
-    /// list is told when it is to put everything back.
-    fn put(&mut self, row: Row, name: &str) {
-        if name.is_empty() {
-            return;
-        }
-        *self.seat(row) = name.to_string();
-    }
-
-    /// Puts one kind back, whatever it was — a worktree with what it marked.
-    fn clear(&mut self, row: Row) {
-        self.seat(row).clear();
-        if row == Row::Worktree {
-            self.worktree_chip.clear();
-            self.worktree_branch.clear();
-        }
-    }
-
-    fn seat(&mut self, row: Row) -> &mut String {
-        match row {
+    fn add(&mut self, row: Row, name: &str) {
+        let seat = match row {
             Row::Branch => &mut self.branch,
             Row::Remote => &mut self.remote,
             Row::Tag => &mut self.tag,
@@ -88,16 +88,10 @@ impl Rows {
             Row::Worktree => &mut self.worktree,
             Row::WorktreeChip => &mut self.worktree_chip,
             Row::WorktreeBranch => &mut self.worktree_branch,
+        };
+        if !seat.iter().any(|held| held == name) {
+            seat.push(name.to_string());
         }
-    }
-
-    /// The marks ride on their worktree: without it they stand nothing in.
-    fn is_empty(&self) -> bool {
-        self.branch.is_empty()
-            && self.remote.is_empty()
-            && self.tag.is_empty()
-            && self.stash.is_empty()
-            && self.worktree.is_empty()
     }
 }
 
@@ -151,23 +145,88 @@ impl Applied {
 /// session took away, which no answer can name.
 const CARRIED: u64 = u64::MAX;
 
-/// One delete, from the press to the reading that proves it: the rows it
-/// took off the screen, the write they are waiting on, and how far that
-/// write has got.
+/// One delete out: the rows it took off the screen, the write they are
+/// waiting on, and how far that write has got.
+#[derive(Debug)]
+struct Delete {
+    /// The write, as the bridge carries an `OperationId`.
+    id: u64,
+    rows: Vec<(Row, String)>,
+    /// Whether that write has answered and git did it; a reading answers
+    /// for the rows only after it has.
+    landed: bool,
+    /// The smallest stamp a listing that saw what this write left can
+    /// carry (`WriteFinished::reads_from`).
+    reads_from: u64,
+}
+
+/// What the screen knows of a delete's rows beyond the names its write takes
+/// away (`session::Removed`, [`rows_taken`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Shown<'a> {
+    /// A remote tag's row leaves with it: the remote alone had the name. One
+    /// held here too keeps its row and loses the badge (`RefTagMenu`).
+    pub far_tag_row: bool,
+    /// A worktree's folder name and the branch it has out (empty for none):
+    /// the chip with its folder's name goes where it is on no branch, the
+    /// branch's mark as another worktree's where it has one out — the branch
+    /// keeps its row.
+    pub worktree: (&'a str, &'a str),
+}
+
+/// The rows the names a write takes away stand for on this screen: each
+/// name's own row, a remote tag's only where the remote alone had it, and a
+/// worktree's with its chip and its branch's mark ([`Shown`]).
+#[must_use]
+pub fn rows_taken(removes: &[Removed], shown: Shown<'_>) -> Vec<(Row, String)> {
+    let mut rows = Vec::new();
+    for removed in removes {
+        match removed {
+            Removed::Branch(name) => rows.push((Row::Branch, name.clone())),
+            Removed::RemoteBranch(name) => rows.push((Row::Remote, name.clone())),
+            Removed::Tag(name) => rows.push((Row::Tag, name.clone())),
+            Removed::FarTag(name) => {
+                if shown.far_tag_row {
+                    rows.push((Row::Tag, name.clone()));
+                }
+            }
+            Removed::Stash(oid) => rows.push((Row::Stash, oid.to_hex())),
+            Removed::Worktree(path) => {
+                let (name, branch) = shown.worktree;
+                rows.push((Row::Worktree, path.clone()));
+                if branch.is_empty() {
+                    rows.push((Row::WorktreeChip, name.to_string()));
+                }
+                rows.push((Row::WorktreeBranch, branch.to_string()));
+            }
+        }
+    }
+    rows.retain(|(_, name)| !name.is_empty());
+    rows
+}
+
+/// Every delete out, each from its press to the reading that proves it.
 ///
 /// 1. [`Self::asked`] — the press. The rows go and the accepted id is
-///    written down. Where none was accepted (the session is closed) the
-///    rows stay put: only an answer puts them back.
+///    written down with them. Where none was accepted (the session is
+///    closed) the rows stay put: only an answer puts them back.
 /// 2. [`Self::answered`] — git's answer to that id alone (every stash
 ///    operation answers under the same word, and a fetch behind a press
-///    answers in the middle of it). Refused, and the rows come straight
-///    back, so the refusal is about a row on screen; landed, and they stay
-///    away.
+///    answers in the middle of it). Refused, and that delete's rows come
+///    straight back, so the refusal is about a row on screen; landed, and
+///    they stay away.
 /// 3. [`Self::look_again`] — a list has drawn a reading. Each row answers
 ///    off the list that draws it ([`Applied`]; a composite delete's two
 ///    rows go as their two lists reach them): the stash listing is a read
 ///    of its own, landing apart from the refs (`session::write`), so
 ///    measured against the refs' a dropped entry would be back until it lands.
+///
+/// Several deletes are out at once — the screen holds back only the presses
+/// a write out may change (`RepoTab::door_waits_for`, core's
+/// `menu::decide`), so a second remote branch's delete goes in while the
+/// first is still on the network. Each is its own record: one's answer
+/// moves only its rows, and a name two of them took stays gone while either
+/// stands.
 ///
 /// Only a listing that saw the write answers: the answer and the listings
 /// arrive in no fixed order, and a read in flight when the write ended
@@ -183,66 +242,61 @@ const CARRIED: u64 = u64::MAX;
 /// same one error as a refused local half — so a landed local delete is
 /// put back too, until the refs read takes it away again. Telling them
 /// apart needs a result per half from core, not taken for a rare road
-/// (why local first: `RepoSession::delete_branch_everywhere`). A
+/// (why local first: `RemoteWrite::DeleteBranchEverywhere`). A
 /// tag's pair runs the remote half first, so there the put-back is right.
-///
-/// Matching the id is enough: another write's answer moves nothing here,
-/// and which listing answers is its stamp's to say, not its arrival's. A
-/// write queued behind this one can answer before any listing is read (the
-/// queue reads once behind a burst — `session::write`), and the listing read
-/// behind both looked after each.
 #[derive(Debug, Default)]
 pub struct StandIn {
-    rows: Rows,
-    /// The write the rows are waiting on, as the bridge carries an
-    /// `OperationId` — zero while none is out.
-    waiting: u64,
-    /// Whether that write has answered and git did it; a reading answers
-    /// for the rows only after it has.
-    landed: bool,
-    /// The smallest stamp a listing that saw what this write left can
-    /// carry (`WriteFinished::reads_from`); zero while none is out.
-    reads_from: u64,
-    /// What each list has drawn. Kept across a delete ending, so a listing
-    /// applied before the answer is still proof when the answer lands;
+    deletes: Vec<Delete>,
+    /// What each list has drawn. Kept across deletes ending, so a listing
+    /// applied before an answer is still proof when the answer lands;
     /// thrown away only with the session ([`Self::session_gone`]).
     applied: Applied,
+    /// Every delete's rows together, as the lists draw them ([`Self::rows`]).
+    shown: Rows,
 }
 
 impl StandIn {
     /// Takes this press's rows off the screen, under the id the queue
     /// accepted its write with.
-    ///
-    /// A press while another delete still stands (between an answer and
-    /// its reading — the UI offers no second delete while a write runs)
-    /// takes the wait over, the later name winning its own list.
     pub fn asked(&mut self, rows: &[(Row, &str)], accepted: Option<u64>) {
         let Some(id) = accepted.filter(|id| *id != 0) else {
             tracing::debug!("delete the queue took nothing for leaves its rows where they are");
             return;
         };
-        for (row, name) in rows {
-            self.rows.put(*row, name);
+        let rows: Vec<(Row, String)> = rows
+            .iter()
+            .filter(|(_, name)| !name.is_empty())
+            .map(|(row, name)| (*row, (*name).to_string()))
+            .collect();
+        if rows.is_empty() {
+            return;
         }
-        self.waiting = id;
-        self.landed = false;
+        self.deletes.push(Delete {
+            id,
+            rows,
+            landed: false,
+            reads_from: 0,
+        });
+        self.reshow();
     }
 
-    /// git answered a write; only this one's own answer moves anything.
+    /// git answered a write; only that write's own delete moves.
     ///
     /// A landing settles at once where a listing at or above `reads_from`
     /// was already applied — whichever of the two arrives second completes
     /// the pair.
     pub fn answered(&mut self, id: u64, failed: bool, reads_from: u64) {
-        if self.waiting == 0 || self.waiting != id {
+        let Some(at) = self.deletes.iter().position(|delete| delete.id == id) else {
             return;
-        }
+        };
         if failed {
-            self.put_back();
+            self.deletes.remove(at);
+            self.reshow();
             return;
         }
-        self.landed = true;
-        self.reads_from = reads_from;
+        let delete = &mut self.deletes[at];
+        delete.landed = true;
+        delete.reads_from = reads_from;
         self.look_again();
     }
 
@@ -252,22 +306,36 @@ impl StandIn {
         self.applied.note(row, at);
     }
 
-    /// A list has drawn what it was handed: ask every row whether the list
-    /// that draws *it* has caught up.
+    /// A list has drawn what it was handed: ask every delete's rows whether
+    /// the list that draws *each* has caught up.
     ///
     /// One door for all five, taking no list: a caller naming the list it
     /// came from could name it wrongly, and a stash edge sent to a refs
     /// door would leave the stash row standing for good.
     pub fn look_again(&mut self) {
-        for row in [
-            Row::Branch,
-            Row::Remote,
-            Row::Tag,
-            Row::Stash,
-            Row::Worktree,
-        ] {
-            self.settle_row(row);
+        let applied = &self.applied;
+        for delete in &mut self.deletes {
+            if !delete.landed {
+                continue;
+            }
+            let reads_from = delete.reads_from;
+            let gone: Vec<Row> = delete
+                .rows
+                .iter()
+                .map(|(row, _)| *row)
+                .filter(|row| !row.rides() && applied.at(*row) >= reads_from)
+                .collect();
+            for row in gone {
+                delete
+                    .rows
+                    .retain(|(held, _)| *held != row && !row.riders().contains(held));
+            }
         }
+        // A delete whose last own row went is over: its riders go with it,
+        // and a late answer under its spent id moves nothing.
+        self.deletes
+            .retain(|delete| delete.rows.iter().any(|(row, _)| !row.rides()));
+        self.reshow();
     }
 
     /// The session behind this tab is gone (`Hub::release_tab` /
@@ -285,54 +353,40 @@ impl StandIn {
     ///
     /// The numbers go: a new session counts its reads from zero
     /// (`session::Standing`), so a stamp kept from the last one would answer
-    /// for a delete no listing has been read for.
+    /// for a delete no listing has been read for. Every delete's rows wait as
+    /// one, on any reading of the next session.
     pub fn session_gone(&mut self) {
-        let rows = std::mem::take(&mut self.rows);
+        let rows: Vec<(Row, String)> = std::mem::take(&mut self.deletes)
+            .into_iter()
+            .flat_map(|delete| delete.rows)
+            .collect();
         *self = Self::default();
         if rows.is_empty() {
             return;
         }
-        self.rows = rows;
-        // Nothing the gone session numbered can be this id again.
-        self.waiting = CARRIED;
-        self.landed = true;
-        // Any reading of the next session: its stamps start at 1.
-        self.reads_from = 1;
+        self.deletes.push(Delete {
+            // Nothing the gone session numbered can be this id again.
+            id: CARRIED,
+            rows,
+            landed: true,
+            // Any reading of the next session: its stamps start at 1.
+            reads_from: 1,
+        });
+        self.reshow();
     }
 
     /// The rows to draw as gone.
     pub fn rows(&self) -> &Rows {
-        &self.rows
+        &self.shown
     }
 
-    /// The rows come back and the wait is over — git refused, or the
-    /// last of them was proved gone. What the lists have drawn stays.
-    fn put_back(&mut self) {
-        self.rows = Rows::default();
-        self.waiting = 0;
-        self.landed = false;
-        self.reads_from = 0;
-    }
-
-    /// Whether the list that draws `row` has drawn a listing that speaks
-    /// for what the write left.
-    fn answers_for(&self, row: Row) -> bool {
-        self.landed && self.applied.at(row) >= self.reads_from
-    }
-
-    fn settle_row(&mut self, row: Row) {
-        if !self.answers_for(row) {
-            return;
+    fn reshow(&mut self) {
+        let mut shown = Rows::default();
+        for delete in &self.deletes {
+            for (row, name) in &delete.rows {
+                shown.add(*row, name);
+            }
         }
-        self.rows.clear(row);
-        self.settle();
-    }
-
-    /// Nothing left to stand in for: the wait goes with the last row, so
-    /// a late answer under the spent id moves nothing.
-    fn settle(&mut self) {
-        if self.rows.is_empty() {
-            self.put_back();
-        }
+        self.shown = shown;
     }
 }

@@ -36,12 +36,14 @@ impl Record for OpenRepo {
     }
 }
 
+mod leave;
 mod qobject;
 mod strip;
 #[cfg(test)]
 mod tests;
 
 // The siblings reach these through `use super::*`.
+use leave::Leave;
 use strip::{Landing, landing_for, title_of};
 
 // ---------------------------------------------------------------------------
@@ -158,6 +160,10 @@ pub struct TabsModel {
     /// Whether anything in that queue is still waiting on git
     /// (`opening`).
     opening: bool,
+    /// The road off the tab in front held for its writes (`leave`).
+    held: Option<leave::Held>,
+    /// A held road being taken: the roads it walks pass the gate.
+    leaving_now: bool,
 }
 
 impl Default for TabsModel {
@@ -175,6 +181,8 @@ impl Default for TabsModel {
             attached: false,
             asking: VecDeque::new(),
             opening: false,
+            held: None,
+            leaving_now: false,
         }
     }
 }

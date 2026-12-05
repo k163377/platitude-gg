@@ -182,9 +182,10 @@ impl RepoSession {
         // it, so it draws the worktrees against where the listing says they
         // stand now — a worktree that has committed since its reading is
         // asked for again by that drawing (`relay::carried_current`). The
-        // stashes too where this read answers
-        // for a write another session landed here (`RepoSession::read_again`).
-        let with_stashes = with_stashes || ticket.owed;
+        // stashes too where this read answers for a write — one another
+        // session landed here (`RepoSession::read_again`), or one not on
+        // screen yet (`PollTicket::reads_listings`).
+        let with_stashes = with_stashes || ticket.reads_listings();
         let listings = async {
             if with_stashes {
                 self.read_listings().await

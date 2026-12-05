@@ -179,11 +179,11 @@ impl GraphModel {
         usize::try_from(row).map_or(self.provisional_on, |row| self.provisional_menu_shut(row))
     }
 
-    /// The rows a delete has taken off the screen (`RepoTab.goneRows`),
-    /// handed on whole: the refs whose chips to leave undrawn, at most one
-    /// per kind (a delete touches at most one of each), and for a worktree
-    /// going its chip (the folder's name) or the branch whose mark it is;
-    /// empty ones put theirs back, as a refused delete does. The keys are
+    /// The rows the deletes out have taken off the screen
+    /// (`RepoTab.goneRows`), handed on whole: the refs whose chips to leave
+    /// undrawn, every delete's, and for a worktree going its chip (the
+    /// folder's name) or the branch whose mark it is; a name no longer
+    /// handed puts its chip back, as a refused delete does. The keys are
     /// built here — what a chip answers to is not the page's business.
     #[qslot]
     fn set_gone(&mut self, rows: crate::encode::One<crate::ops::Rows>) {

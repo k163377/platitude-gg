@@ -58,6 +58,19 @@ AppMenuItem {
         deleteRow.card.forceDeleteRequested(deleteRow.facts.refId)
     }
 
+    /// git refused the plain delete while the menu stood: the row is `-D` now, and its own write — which holds
+    /// nothing from the refusal on, git having deleted nothing (`ops::Outs::turned_down_untouched`) — is no longer
+    /// what it stands for. Any other write out on the branch greys it as it holds its door (`AppMenu.noteAnswered`).
+    /// A property's value, as `landing` is.
+    readonly property Connections refusal: Connections {
+        target: deleteRow.card
+        function onForceDeleteBranchChanged() {
+            if (deleteRow.card.answersHere(deleteRow.card.forceDeleteBranch) && deleteRow.menu !== null
+                    && deleteRow.menu.noteAnswered !== undefined)
+                deleteRow.menu.noteAnswered(deleteRow.word)
+        }
+    }
+
     /// The plain delete landed while the menu stood: through the row, so a git that answers inside the floor still
     /// leaves the full fill its time. A property's value, not a bare child, as `forcesHeld` is on the pair's row.
     /// No picture tells it (a menu closed and one never opened look alike): the verbs `delete-branch-chip` (graph

@@ -62,7 +62,7 @@ fn status_of(
         sides: platitude_core::conflict::Sides::default(),
         op_message: String::new(),
         merge_tool: String::new(),
-        push: platitude_core::remote::StatusPush::default(),
+        push: Some(platitude_core::remote::StatusPush::default()),
         eol_marks: Arc::new(Vec::new()),
         lfs_needed: 0,
         not_copied: Arc::new(Vec::new()),
@@ -381,18 +381,21 @@ fn the_push_destinations_counts_are_the_branch_they_were_read_with() {
         },
     };
     if let StateMsg::Status(status) = &mut read {
-        status.push = platitude_core::remote::StatusPush {
+        status.push = Some(platitude_core::remote::StatusPush {
             push_remote: Some("fork".to_string()),
             push_default: Some("origin".to_string()),
-            upstream_here: true,
+            upstream_keys: platitude_core::remote::UpstreamKeys {
+                remote: Some(".".to_string()),
+                merge: Some("refs/heads/main".to_string()),
+            },
             track: Some(track.clone()),
-        };
+        });
     }
     model.absorb(vec![head_on("feature", ROOT, 1), read]);
     let held = model.head_push_now();
     let told = &held.read().expect("feature as the status read it").status;
     assert_eq!(told.track, Some(track));
-    assert!(told.upstream_here);
+    assert!(told.upstream_here());
     assert_eq!(told.push_remote.as_deref(), Some("fork"));
 
     model.absorb(vec![head_on("main", NEXT, 2)]);
@@ -708,6 +711,7 @@ fn the_records_carry_each_field_in_its_own_seat() {
         moves_blocked: true,
         upstream: "origin/feature/日本語".into(),
         upstream_counted: true,
+        upstream_here: false,
         diverged: true,
         kept: Some(KeptBranch {
             branch: "release/日本語".into(),

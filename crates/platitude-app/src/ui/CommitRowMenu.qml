@@ -29,9 +29,6 @@ Item {
     /// Why every row is out while a history-replaying write holds the doors (`RepoPage.doorsHeldWhy`). Every card
     /// takes it; the rows stay and grey (`AppMenu.heldReason`).
     property string heldReason: ""
-    /// What the rows say while they wait for a git command this window started (`RepoPage.runningWhy`). Every card
-    /// takes it; a card opened under one keeps its rows and greys them until it ends (`AppMenu.runningWhy`).
-    property string runningWhy: ""
     /// The operation stopped in the tree the rows stand on (`CommitMenuState.menuOpName`). Every card takes it, for
     /// the rows greyed on it to name (`AppMenu.opName`).
     property string opName: ""
@@ -64,9 +61,6 @@ Item {
     /// The rows the menu and its cards have and why each is greyed, as core answered the stand
     /// (`CommitMenuState.lines`): a commit row's — its commit's, its name's and the cards' —, or a stash's.
     required property MenuLines lines
-    /// Whether anything besides this branch still reaches the tip — what decides whether the drop row is held
-    /// (`CommitMenuState.menuTipHeldElsewhere`, the same answer `RebasePlanRunBar` is handed).
-    required property bool tipHeldElsewhere
     /// Whether the move to the row's name asks first (`CommitMenuState`).
     required property bool switchAsks
     /// …or leads to the worktree holding that name instead: the name that worktree goes by (`RefRowMenu.heldLeaf`).
@@ -77,9 +71,6 @@ Item {
     required property string pullRuns
     /// The remote branch that name tracks, which the `own` reason names (`RefRowMenu.pullUpstream`).
     required property string pullUpstream
-    /// How many uncommitted files `--hard` takes besides the commits (`status::Counts::hard_reset_takes`); 0 on a
-    /// clean tree.
-    required property int hardResetTakes
     /// Whether what `--hard` takes holds a file the discard record cannot copy (`WorktreeModel.hardResetNotCopied`),
     /// which holds the row in `danger` (デザイン規約 §回数押し の色の表).
     required property bool hardResetNotCopied
@@ -106,9 +97,11 @@ Item {
     /// the row is a plain click.
     signal planRequested(string oidHex)
     signal resetRequested(string mode)
-    signal applyStashRequested(string selector)
-    signal popStashRequested(string selector)
-    signal dropStashRequested(string selector)
+    /// A stash entry's `apply` / `pop` / `drop`, named by its commit (`oid`): a write queued in front may renumber
+    /// the selectors before the press (`RepoPage.popStash`).
+    signal applyStashRequested(string oid)
+    signal popStashRequested(string oid)
+    signal dropStashRequested(string oid)
     /// The BRANCH card's five, passed straight up — raised by its own rows and by the push row and delete table on the
     /// first level: the delete git may still refuse, the upstream set (`UpstreamFlow`) and taken off, the push, and the
     /// first push's question (`PublishFlow`).
@@ -250,18 +243,17 @@ Item {
     AppMenu {
         id: stashMenu
         heldReason: rowMenu.heldReason
-        runningWhy: rowMenu.runningWhy
         opName: rowMenu.opName
         // `apply` keeps the entry, `pop` drops it once its changes are in: a plain click each, nothing is lost.
         AppMenuItem {
             code: "apply"
             word: "apply-stash"
-            onTriggered: rowMenu.applyStashRequested(rowMenu.stashRef)
+            onTriggered: rowMenu.applyStashRequested(rowMenu.oid)
         }
         AppMenuItem {
             code: "pop"
             word: "pop-stash"
-            onTriggered: rowMenu.popStashRequested(rowMenu.stashRef)
+            onTriggered: rowMenu.popStashRequested(rowMenu.oid)
         }
         // Held (デザイン規約 §回数押し): what is dropped leaves the list, and only the discard record brings it back. The
         // left menu's stash row offers it in the same words (`RefRowMenu`).
@@ -272,7 +264,7 @@ Item {
             holdPresses: Metrics.holdPressesWarned
             onHeld: {
                 stashDeleteItem.closeMenu()
-                rowMenu.dropStashRequested(rowMenu.stashRef)
+                rowMenu.dropStashRequested(rowMenu.oid)
             }
         }
     }
@@ -280,12 +272,11 @@ Item {
     // Another worktree's uncommitted row: its door, then its work brought here (デザイン規約 §別の worktree を読む).
     // These two rows only (user decision — ask before changing), and no WORKTREE card (`RefWorktreeMenu`):
     // `worktree remove` / `prune` destroy, and a worktree holding uncommitted work gets no row that takes it away.
-    // It waits as the other two do (`runningWhy`, its end `MenuLines.commandEnded`). Headless `carried-menu` /
+    // It waits as the other two do (`MenuLines.under`, its end `MenuLines.settleStand`). Headless `carried-menu` /
     // `carried-apply` / `carried-apply-refused`.
     AppMenu {
         id: carriedMenu
         heldReason: rowMenu.heldReason
-        runningWhy: rowMenu.runningWhy
         opName: rowMenu.opName
         onClosed: rowMenu.dismissed()
         // The row's double-click, in the words and seat a branch another worktree holds has (`switchCommitItem`).
@@ -322,7 +313,6 @@ Item {
     AppMenu {
         id: commitMenu
         heldReason: rowMenu.heldReason
-        runningWhy: rowMenu.runningWhy
         opName: rowMenu.opName
         onClosed: rowMenu.dismissed()
         // Which rows stand, in what order and seat, is the type's answer (`MenuLines`); GITHUB, outside the type, at
@@ -390,7 +380,8 @@ Item {
             onTriggered: rowMenu.squashRequested(rowMenu.oid)
         }
         // Held while this branch alone holds its tip; a plain click once something else does, since the commits then
-        // stay drawn and a cherry-pick brings them back (デザイン規約 §回数押し; what counts as holding:
+        // stay drawn and a cherry-pick brings them back (デザイン規約 §回数押し). Whether anything else holds it is
+        // core's, off the reading the row's line is (`menu::Warn::OnlyHolder`; what counts as holding:
         // `reachable.rs`). The row's warning colour goes with the mark: only where something is lost. The only row
         // here that takes a commit away. Local only: taking it off a remote needs a force push, which has its own
         // hold.
@@ -402,7 +393,7 @@ Item {
             whyNames: ({ "head": rowMenu.branch })
             reasonMarkWord: dropCommitItem.why === "head-unborn" ? rowMenu.branch : ""
             reasonMarkKind: "branch"
-            holdPresses: rowMenu.tipHeldElsewhere ? 0 : Metrics.holdPressesWarned
+            holdPresses: dropCommitItem.warn === "only-holder" ? Metrics.holdPressesWarned : 0
             // The commit is the row's; the branch whose history it leaves is HEAD's, and the warning is the reading's —
             // a press made on another branch, or without the warning, says nothing of it.
             premise: rowMenu.branch + "\n" + dropCommitItem.warning
@@ -463,7 +454,6 @@ Item {
             // Every row inside greyed — a stopped operation, HEAD's own commit — greys the title with them, and it
             // still opens to show why (`AppMenuItem.cardOut`).
             heldReason: rowMenu.heldReason
-            runningWhy: rowMenu.runningWhy
             opName: rowMenu.opName
             titleCode: "reset"
             //: Follows the `reset` chip: "reset main here".
@@ -499,8 +489,9 @@ Item {
                 // the left menu's `WORKTREES` lists git worktrees, so the word would name another thing. No count:
                 // the uncommitted row behind the menu counts from the same status, and `%n … file(s)` would show
                 // `(s)` verbatim, since no translation loads (規約 §タイポグラフィ「複数形を `(s)` で畳まない」). Tracked
-                // files only (`hardResetTakes`): over a tree dirty with untracked files alone there is no warning.
-                warning: rowMenu.hardResetTakes > 0 ? qsTr("uncommitted too") : ""
+                // files only, as core says off the reading the row's line is (`menu::Warn::Uncommitted`): over a tree
+                // dirty with untracked files alone there is no warning.
+                warning: hardResetItem.warn === "uncommitted" ? qsTr("uncommitted too") : ""
                 word: "reset-hard"
                 holdPresses: Metrics.holdPressesWarned
                 // The commits come back from the branch's reflog and the uncommitted changes from the discard
@@ -556,7 +547,6 @@ Item {
         RefBranchMenu {
             id: branchCommitMenu
             heldReason: rowMenu.heldReason
-            runningWhy: rowMenu.runningWhy
             opName: rowMenu.opName
             refusedDelete: rowMenu.refusedDelete
             landedDelete: rowMenu.landedDelete
@@ -578,7 +568,6 @@ Item {
         RefWorktreeMenu {
             id: worktreeCommitMenu
             heldReason: rowMenu.heldReason
-            runningWhy: rowMenu.runningWhy
             opName: rowMenu.opName
             onWorktreeHereRequested: oidHex => rowMenu.worktreeHereRequested(oidHex)
             onWorktreeAddRequested: (mode, branch, start, path, name) =>
@@ -589,7 +578,6 @@ Item {
         RefTagMenu {
             id: tagCommitMenu
             heldReason: rowMenu.heldReason
-            runningWhy: rowMenu.runningWhy
             opName: rowMenu.opName
             onTagHereRequested: oidHex => rowMenu.tagHereRequested(oidHex)
             onPushTagRequested: (remote, tag, expect) => rowMenu.pushTagRequested(remote, tag, expect)

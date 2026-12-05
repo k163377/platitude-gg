@@ -10,6 +10,7 @@ use crate::support::session::{
     write_settled,
 };
 use platitude_core::OperationKind;
+use platitude_core::session::{NameWrite, TreeWrite};
 use platitude_core::session::{Recording, RefreshOutcome, SessionEvent};
 
 /// Committing also turns the tree clean (the WIP row goes); reacting to
@@ -24,12 +25,13 @@ async fn a_write_rebuilds_the_graph_once() {
     // Root + WIP row settled, so every later stream event reacts to a write.
     sink.opened_graph(&session, 2).await;
 
-    session.stage_all();
+    session.submit(TreeWrite::StageAll).expect("accepted");
     let commit = session
-        .commit(
-            "add new file".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "add new file".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     // Settled is the end of the commit's refresh: the reads behind it, the
     // rebuild included, have published.
@@ -486,7 +488,12 @@ async fn setting_an_upstream_rebuilds_what_the_rows_read() {
     let (sink, session) = opened(&work).await;
     sink.opening_snapshots().await;
 
-    session.set_upstream("topic".into(), far("origin", "other"));
+    session
+        .submit(NameWrite::SetUpstream {
+            branch: "topic".into(),
+            target: far("origin", "other"),
+        })
+        .expect("accepted");
 
     let upstream = sink
         .wait_for("the snapshot published after the upstream write", |evs| {
@@ -555,7 +562,12 @@ async fn unsetting_an_upstream_rebuilds_what_the_rows_read() {
     );
 
     for branch in UNSET {
-        let id = session.unset_upstream(branch.into()).expect("accepted");
+        let id = session
+            .submit(NameWrite::UnsetUpstream {
+                branch: branch.into(),
+            })
+            .map(|asked| asked.id)
+            .expect("accepted");
         assert_eq!(write_answer(&sink, id).await, None, "{branch}: git took it");
         assert_eq!(write_settled(&sink, id).await, []);
     }

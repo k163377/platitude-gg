@@ -96,7 +96,8 @@ ActionButton {
     busy: fetchButton.busyLatched || (fetchButton.curPage !== null && fetchButton.curPage.pageTab.fetching)
     enabled: fetchButton.curPage !== null
              && fetchButton.curPage.pageTab.remoteCount > 0
-             && (fetchButton.stopped || fetchButton.curPage.pageTab.busyCount === 0)
+             && (fetchButton.stopped || fetchButton.curPage.pageTab.writesOutRevision >= 0
+                 && !fetchButton.curPage.pageTab.doorWaits("fetch", ""))
     tip: {
         if (fetchButton.curPage === null)
             return ""

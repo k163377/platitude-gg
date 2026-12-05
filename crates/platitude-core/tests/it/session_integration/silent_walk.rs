@@ -15,6 +15,7 @@ use crate::support::TestRepo;
 use crate::support::session::{opened, pass_of, write_result};
 use platitude_core::OperationKind;
 use platitude_core::commit::CommitOptions;
+use platitude_core::session::TreeWrite;
 use platitude_core::session::{self, FollowUp, SessionEvent};
 
 /// The commit's settling does not wait on the walk gone silent behind it:
@@ -32,7 +33,12 @@ async fn a_silent_walk_lets_the_write_settle_and_lands_after() {
 
     let (sink, session) = opened(&repo).await;
     let from = sink.events.lock().unwrap().len();
-    session.commit("after a silent walk".into(), CommitOptions::default());
+    session
+        .submit(TreeWrite::Commit {
+            message: "after a silent walk".into(),
+            options: CommitOptions::default(),
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Commit).await, None);
 
     let failed = sink

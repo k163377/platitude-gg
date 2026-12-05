@@ -103,7 +103,11 @@ impl NavSectionModel {
                 // Shares the worktree rows' slot and seat (`item::HELD`).
                 // Not while the worktree holding it is being removed.
                 Entry::Local(branch)
-                    if branch.held_elsewhere && branch.short.as_str() != self.released =>
+                    if branch.held_elsewhere
+                        && !self
+                            .released
+                            .iter()
+                            .any(|going| going == branch.short.as_str()) =>
                 {
                     Value::Said(HELD)
                 }

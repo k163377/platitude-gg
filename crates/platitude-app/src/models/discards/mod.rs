@@ -7,13 +7,14 @@
 //! is opened and when it is asked again, not on the session's refresh. An
 //! answer is matched to its ask by number, and the next ask cancels the
 //! read before it. A restore is a write, queued on the tab's session like
-//! every other (`RepoSession::restore_discard`).
+//! every other (`ElsewhereWrite::RestoreDiscard`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use platitude_core::Oid;
 use platitude_core::discards::Discard;
+use platitude_core::session::ElsewhereWrite;
 use qtbridge::qobject;
 use tokio_util::sync::CancellationToken;
 
@@ -226,7 +227,15 @@ impl DiscardModel {
         if parts.is_empty() {
             return None;
         }
-        crate::hub::from_session(self.tab_id, |session| session.restore_discard(parts)).flatten()
+        // It brings back any kind of thing: every write out holds it.
+        let gate = crate::hub::Gate::Door(platitude_core::doors::Door::Recover);
+        crate::hub::ask_pressed(
+            self.tab_id,
+            gate,
+            ElsewhereWrite::RestoreDiscard { parts },
+            crate::ops::Asked::Recover,
+        )
+        .map(|asked| asked.id)
     }
 }
 

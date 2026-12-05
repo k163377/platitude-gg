@@ -17,10 +17,17 @@ import platitude.ui
 // (`Menu.moveItem`), not rebuilt —, so a press under way and the held shape keep. Rows outside the type (`Copy path`,
 // the GITHUB card) name no kind and stand after the drawn ones, in the order declared.
 //
-// It also says when a standing menu stands again, one rule for every opener: what the rows read moved while nothing is
-// out (`moved`), or the command that was out ended (`waiting` off) — once, as a wait when a level on show had waited for
-// it, else as a follow (`commandEnded`). The opener answers `standAgain`: it reads what the rows stand on now and hands
-// a new answer — or closes the menu, the thing it was opened on gone.
+// It also says what the menu stands under and when a standing menu stands again, one rule for every opener. **A row
+// waits only for a write out that may change what it reads** (core's `menu::decide` against each write's footprint —
+// `menu::Why::Running`): the writes out of the tab as the menu opened, and the ones asked while it is up — a row
+// pressed in it, whose write its siblings would act on wrongly —, which the tab keeps for each menu by the number it
+// hands it (`capture`, `under`, `RepoTab.standMenu`, `ops::MenuStands`). The pressed row itself keeps
+// what it said: its hold and git's answer to it stand on (`AppMenuItem.held`, `pressedWords`). It stands again when one
+// of those settles or another is asked (`outRevision`), what the rows read moved while no tree write is out (`moved`),
+// or the tree write that was out ended (`treeHeld` off, `treeLetGo`) — once a turn, as a wait where what the writes out
+// as the menu opened may change moved while a row waited, else as a follow (`settleStand`). The opener answers
+// `standAgain`: it reads what the rows stand on now and hands a new answer — or closes the menu, the thing it was
+// opened on gone.
 //
 // A `QtObject`: the menus hold it as a property value (rules-refs/app-ui.md「Item の中に置く `QtObject` 製の部品は
 // 読み取り専用プロパティの値にする」). Nets: `tst_menulines` (the drawing), `tst_menuwait` / `tst_commitrowmenu` (the
@@ -29,7 +36,8 @@ QtObject {
     id: menuLines
 
     /// The stand's answer, whole: its `lines` in drawing order, each a row's `word` (`menu::Row::word`), `why` it is
-    /// greyed (`menu::Why::word`, empty while live) and its seat — `group` the first-level group (a card's row, its
+    /// greyed (`menu::Why::word`, empty while live), whether that is a write out (`running`), what its press takes
+    /// beyond its words (`warn`, `menu::Warn::word`) and its seat — `group` the first-level group (a card's row, its
     /// card's), `card` the card it hangs behind and `cardGroup` its group in there, both empty on the first level
     /// (`encode::MenuLine`). Undefined before the first stand.
     property var answer: undefined
@@ -50,13 +58,30 @@ QtObject {
     /// `moved` moved since the menu last stood: a follow is still to come. Any stand reads what moved and settles it,
     /// so a command's end landing in the turn of its move stands the menu once.
     property bool followDue: false
-    /// A command the menus wait for is out (`RepoPage.treeAtAsk` set): the rows stand on the tree as it was asked, and
-    /// follow nothing until it ends (`commandEnded`).
-    property bool waiting: false
+    /// A write that may move the tree or HEAD is out (`RepoPage.treeAtAsk` set): the rows stand on the tree as it was
+    /// asked — the opener's `standAgain` reads that, whatever stands the menu again —, follow no reading that moves
+    /// meanwhile (`moved`), and stand again when it ends (`treeLetGo`).
+    property bool treeHeld: false
+    /// The tab whose writes the menu stands under (`RepoTab`); null — or one that keeps no writes (a test's) —: none,
+    /// and no row waits.
+    property var tab: null
+    readonly property bool tabWrites: menuLines.tab !== null && menuLines.tab.standMenu !== undefined
+    /// `RepoTab.writesOutRevision`, bound by the opener: a write settling or asked stands the menu again.
+    property int outRevision: 0
+    /// The number the tab keeps this menu's stand under (`RepoTab.standMenu`); 0 before the first.
+    property int stand: 0
+    /// The fresh stand had a row waiting: what the writes out as the menu opened may change moving stands it again as a
+    /// wait.
+    property bool openWaited: false
+    /// A fresh stand's draw is still to come (`release`): it takes `openWaited` from what it draws.
+    property bool freshStandDue: false
+    /// The tree write that was out ended since the menu last stood.
+    property bool treeEnded: false
     /// The menu is up and stands again: the opener reads again what the rows stand on and hands the answer — or closes
-    /// the menu, what it was opened on gone. `again`: `wait` for a command a level on show waited for that ended,
-    /// `follow` for what moved with the menu up, a command's end that none waited for included — the cards' rows that
-    /// reach over there keep their leases either way, and git's answers about a branch hold only while following
+    /// the menu, what it was opened on gone. `again`: `wait` where what the writes out as the menu opened may change
+    /// moved while a row waited (`settleStand`), `follow` for anything else that moved with the menu up — a write
+    /// ending with no row waiting, one a row of it asked settling, a reading moved — the cards' rows that reach over
+    /// there keep their leases either way, and git's answers about a branch hold only while following
     /// (`RefBranchMenu.standOn`).
     signal standAgain(string again)
 
@@ -77,11 +102,30 @@ QtObject {
     function live(row) {
         return menuLines.has(row) && menuLines.why(row) === ""
     }
+    /// Whether a row of the answer waits for a write out (`menu::Why::Running`).
+    function waits() {
+        return menuLines.answer !== undefined && menuLines.answer.lines.some(line => line.running)
+    }
+
+    /// The writes the menu stands under, settled as it stands fresh: the ones out now — the ones asked after join them
+    /// (`under`).
+    function capture() {
+        if (menuLines.tabWrites)
+            menuLines.stand = menuLines.tab.standMenu(menuLines.stand)
+    }
+    /// What the writes the menu stands under may change, as the menu slots take it (`GitFacts.menuOn`'s `under`):
+    /// every opener hands this to each stand. The tab remembers what it read, for `settleStand` to tell what moved.
+    function under() {
+        return menuLines.tabWrites ? menuLines.tab.menuUnder(menuLines.stand) : []
+    }
 
     /// Before a fresh stand: the shape a standing menu held goes, on every level (`AppMenu.releaseShape`). The stand
     /// reads whatever moved.
     function release() {
         menuLines.followDue = false
+        menuLines.treeEnded = false
+        menuLines.capture()
+        menuLines.freshStandDue = true
         menuLines.eachLevel(level => level.releaseShape())
     }
     /// The menu stands again with it up — `why` as `standAgain` says it. Nothing while it is down, and no follow is
@@ -89,34 +133,58 @@ QtObject {
     /// a follow still due has nothing left to do.
     function again(why) {
         menuLines.followDue = false
+        menuLines.treeEnded = false
         if (menuLines.menu === null || !menuLines.menu.visible)
             return
         menuLines.eachLevel(level => level.holdShape())
         menuLines.standAgain(why)
     }
-    function follow() {
-        if (menuLines.followDue && !menuLines.waiting)
-            menuLines.again("follow")
+    /// The tree write that was out ended: the menu stands again on the tree as it is, with whatever settled in the same
+    /// turn (`settleStand`) — once.
+    function treeLetGo() {
+        menuLines.treeEnded = true
+        restandLater.restart()
     }
-    /// The command that was out ended: every level lets its wait go (`AppMenu.waiting`) and the menu stands again
-    /// once — as a wait when a level on show had waited for it, else following what it moved. The one end the rule
-    /// reads: the levels' own `runningWhy` ends with it, and standing on both would stand the menu twice.
-    function commandEnded() {
-        let waited = false
-        menuLines.eachLevel(level => {
-            waited = waited || (level.visible && level.waiting)
-            level.waiting = false
-        })
-        menuLines.again(waited ? "wait" : "follow")
+    /// Everything that stands the menu again in a turn, read in one place so the turn stands it once, whichever cause
+    /// comes first: what the menu stands under moved, or the tree write ended — as a wait where what the writes out as
+    /// the menu opened may change moved (`ops::Moved.open`) while the fresh stand had a row waiting (git's answers
+    /// about a branch are asked again then, `RefBranchMenu.standOn`), else as a follow, which keeps them: a write a row
+    /// of the open menu asked settling is that row's answer arriving —; or, with no tree write out, what the rows read
+    /// moved (`moved`). The stand reads all of it, so the other cause's turn finds nothing left.
+    /// Which write the waiting row waited for is not told apart: of two out as the menu opened that may change
+    /// different things, the one no row waited for settling stands a wait too, and git's answers about a branch are
+    /// asked again — a forced delete git's refusal offered goes back to the plain one until git answers again. Two such
+    /// writes out as a menu opens is rare, telling them apart is a record per row, and nothing but the answer is lost:
+    /// left so.
+    function settleStand() {
+        if (menuLines.menu === null || !menuLines.menu.visible)
+            return
+        let kind = menuLines.treeEnded ? "follow" : ""
+        if (menuLines.tabWrites) {
+            const moved = menuLines.tab.menuMoved(menuLines.stand)
+            if (moved.open && menuLines.openWaited)
+                kind = "wait"
+            else if (moved.all)
+                kind = "follow"
+        }
+        if (kind === "" && menuLines.followDue && !menuLines.treeHeld)
+            kind = "follow"
+        if (kind !== "")
+            menuLines.again(kind)
     }
     onMovedChanged: {
         menuLines.followDue = true
         followLater.restart()
     }
-    onWaitingChanged: if (!menuLines.waiting) menuLines.commandEnded()
+    onTreeHeldChanged: if (!menuLines.treeHeld) menuLines.treeLetGo()
+    onOutRevisionChanged: restandLater.restart()
     readonly property TurnLater followLater: TurnLater {
         id: followLater
-        onTriggered: menuLines.follow()
+        onTriggered: menuLines.settleStand()
+    }
+    readonly property TurnLater restandLater: TurnLater {
+        id: restandLater
+        onTriggered: menuLines.settleStand()
     }
 
     /// `act` on the first level and on every card under it — one outside the type too (`GitHubMenu`), whose rows
@@ -148,6 +216,10 @@ QtObject {
     function draw() {
         if (menuLines.menu === null || menuLines.answer === undefined)
             return
+        if (menuLines.freshStandDue) {
+            menuLines.freshStandDue = false
+            menuLines.openWaited = menuLines.waits()
+        }
         const missed = []
         menuLines.drawLevel(menuLines.menu, "", missed)
         menuLines.undrawn = missed
@@ -162,11 +234,14 @@ QtObject {
         for (const line of menuLines.answer.lines) {
             if (card !== "") {
                 if (line.card === card)
-                    entries.push({ "card": "", "word": line.word, "why": line.why, "group": line.cardGroup })
+                    entries.push({ "card": "", "word": line.word, "why": line.why, "running": line.running,
+                                   "warn": line.warn, "group": line.cardGroup })
             } else if (line.card === "") {
-                entries.push({ "card": "", "word": line.word, "why": line.why, "group": line.group })
+                entries.push({ "card": "", "word": line.word, "why": line.why, "running": line.running,
+                               "warn": line.warn, "group": line.group })
             } else if (entries.length === 0 || entries[entries.length - 1].card !== line.card) {
-                entries.push({ "card": line.card, "word": "", "why": "", "group": line.group })
+                entries.push({ "card": line.card, "word": "", "why": "", "running": false, "warn": "",
+                               "group": line.group })
             }
         }
         return entries
@@ -188,7 +263,14 @@ QtObject {
             parts.push(item.word)
             const entry = entries.find(each => each.card === "" && each.word === item.word)
             item.offered = entry !== undefined
-            item.why = entry !== undefined ? entry.why : ""
+            // A row pressed in this menu does not wait for its own write until git answers it: its hold and git's
+            // answer stand on (`AppMenu.pressedWords`).
+            const ownWrite = entry !== undefined && entry.running
+                             && (level.pressedWords || []).indexOf(item.word) >= 0
+            if (!ownWrite) {
+                item.why = entry !== undefined ? entry.why : ""
+                item.warn = entry !== undefined ? entry.warn : ""
+            }
         }
         for (const entry of entries) {
             if (parts.indexOf(entry.card !== "" ? "card:" + entry.card : entry.word) < 0)

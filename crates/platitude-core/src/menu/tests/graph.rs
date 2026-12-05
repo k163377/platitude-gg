@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::testkit::*;
+use crate::footprint::Footprint;
 use crate::menu::{Can, History, On, Row, Seen, Subject, Why, lines};
 use crate::offers::{RefKind, Tracks, TreeStanding};
 
@@ -225,7 +226,7 @@ fn another_worktrees_changes_come_here_but_over_a_conflict() {
             conflicts_here: here,
             conflicts_there: there,
         };
-        lines(open, &on)
+        lines(open, &on, &Footprint::none())
             .unwrap_or_default()
             .into_iter()
             .map(|line| (line.row, line.can))
@@ -255,4 +256,44 @@ fn another_worktrees_changes_come_here_but_over_a_conflict() {
         at(&carried(true, true), Row::ApplyChanges),
         greyed(Why::ConflictsHere)
     );
+}
+
+/// What a row's press takes beyond its words is decided with its line: a
+/// drop is held while nothing but the branch holds its tip, and `--hard`
+/// says it takes uncommitted changes where tracked files hold some — off
+/// the reading whose write out holds the row back too.
+#[test]
+fn a_drop_and_a_hard_reset_say_what_their_press_takes() {
+    use crate::footprint::Scope;
+    use crate::menu::{Facts, Warn, reliance};
+    let tree = on_main();
+    let warns = |subject: &Subject<'_>| -> BTreeMap<Row, Warn> {
+        lines(
+            true,
+            &On::Ref(Facts::of_subject(subject)),
+            &Footprint::none(),
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|line| line.warn.map(|warn| (line.row, warn)))
+        .collect()
+    };
+    let commit = on_graph(row(None, "", &tree));
+    assert_eq!(
+        warns(&commit),
+        BTreeMap::from([(Row::Drop, Warn::OnlyHolder)])
+    );
+    let kept = Subject {
+        tip_held_elsewhere: true,
+        uncommitted: true,
+        ..commit
+    };
+    assert_eq!(
+        warns(&kept),
+        BTreeMap::from([(Row::ResetHard, Warn::Uncommitted)])
+    );
+    let drop = reliance(Row::Drop, &On::Ref(Facts::of_subject(&kept)));
+    assert!(Footprint::of([Scope::Tag("v1".into())]).meets(&drop));
+    let hard = reliance(Row::ResetHard, &On::Ref(Facts::of_subject(&kept)));
+    assert!(Footprint::of([Scope::Tree]).meets(&hard));
 }

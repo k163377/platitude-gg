@@ -9,6 +9,7 @@ use crate::support::integrate::conflicting_branches;
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{open_unawaited, opened, poll_landed, write_result};
 use crate::support::wait::bounded;
+use platitude_core::session::TreeWrite;
 use platitude_core::session::{RefreshOutcome, SessionEvent};
 use platitude_core::worktrees::Keeper;
 use platitude_core::{OperationKind, commit};
@@ -119,7 +120,11 @@ async fn the_read_after_a_write_reports_head_even_where_it_stayed() {
         .expect("the opening reported HEAD");
 
     // Staging reads the tree and nothing else behind it (`AfterWrite::Tree`).
-    session.stage_paths(vec!["f.txt".to_string()]);
+    session
+        .submit(TreeWrite::StagePaths {
+            paths: vec!["f.txt".to_string()],
+        })
+        .expect("accepted");
     let error = write_result(&sink, OperationKind::Stage).await;
     assert_eq!(error, None);
     let owed =

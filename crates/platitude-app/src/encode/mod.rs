@@ -2,6 +2,7 @@
 //! shapes `wire` defines — nothing crosses the bridge as a string to be
 //! taken apart.
 
+mod answers;
 mod checkout;
 mod columns;
 mod counts;
@@ -28,6 +29,7 @@ mod words;
 #[cfg(test)]
 mod tests;
 
+pub use answers::RenameAnswer;
 pub use checkout::SwitchMove;
 pub use columns::{Candidates, widest_lines};
 pub use counts::shown_count;
@@ -54,8 +56,8 @@ pub use select::{diff_key, hunk_selection, worktree_target};
 pub use text_end::{Ended, TextEnd};
 pub use tree::{Reading, Standing, TreeReading};
 pub(crate) use wire::{
-    Fields, Listed, One, Optional, Record, field, oid_arg, oid_text, optional_record,
-    optional_text, pinned_oid,
+    Fields, Listed, One, Optional, Record, bridge_id, field, move_seen, oid_arg, oid_text,
+    optional_record, optional_text, pinned_oid,
 };
 // `EndingWords` is not re-exported: no caller names it, and in this private
 // module a `pub use` nobody names is an unused import.

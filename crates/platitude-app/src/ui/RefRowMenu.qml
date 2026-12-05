@@ -19,8 +19,8 @@ Item {
 
     required property RepoTab repoTab
     required property WorktreeModel worktree
-    /// The worktree as it stood when the command the menus wait for was asked (`RepoPage.treeAtAsk`); null while
-    /// nothing is out. Back to null with the menu up, the rows stand on what the command left (`MenuLines.waiting`).
+    /// The worktree as it stood when the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`);
+    /// null while none is. Back to null with the menu up, the rows stand on what the write left (`MenuLines.treeHeld`).
     property var treeAtAsk: null
     /// What the rows are read off, set by the door that stands them: the worktree's `reading` — or, for a menu raised
     /// under a command, `treeAtAsk`. Handed to `GitFacts` as it is, never built here. Null before the first door, as
@@ -48,10 +48,6 @@ Item {
     /// Why every row is out while the window's write doors are held (`RepoPage.doorsHeldWhy`), handed down so this
     /// and the left pane read one answer. The rows grey (`AppMenu.heldReason`).
     property string heldReason: ""
-    /// What the rows say while they wait for a git command this window started (`RepoPage.runningWhy`). No running
-    /// command is asked about: a menu opened under one keeps its rows and greys them until it ends
-    /// (`AppMenu.runningWhy`), so it has one shape whenever it is opened.
-    property string runningWhy: ""
 
     /// The row the menu stands on. `refId` is what git knows it by, which on a stash is a selector, apart from
     /// the row's message, and on a worktree with no branch out its path. `refId` never appears in a sentence
@@ -73,7 +69,9 @@ Item {
         id: lines
         menu: refMenu
         moved: refRowMenu.readRevision
-        waiting: refRowMenu.treeAtAsk !== null
+        treeHeld: refRowMenu.treeAtAsk !== null
+        tab: refRowMenu.repoTab
+        outRevision: refRowMenu.repoTab.writesOutRevision || 0
         onStandAgain: again => refRowMenu.standAgain(again)
     }
     /// Whether `switch` will raise a question (an operation standing, or unmerged files), worn as the row's `!` so it
@@ -153,9 +151,11 @@ Item {
     signal worktreeHereRequested(string oidHex)
     signal worktreeAddRequested(string mode, string branch, string start, string path, string name)
     signal deleteRequested(string kind, string id, string name, string oidHex)
-    signal applyStashRequested(string selector)
-    signal popStashRequested(string selector)
-    signal dropStashRequested(string selector)
+    /// A stash entry's `apply` / `pop` / `drop`, named by its commit (`refOid`), as the graph's stash row names it
+    /// (`CommitRowMenu`).
+    signal applyStashRequested(string oid)
+    signal popStashRequested(string oid)
+    signal dropStashRequested(string oid)
     /// The WORKTREE card's `worktree remove`, which takes the worktree's row off the screen at the press (`RepoTab`).
     signal removeWorktreeRequested(string path, string name, string holds)
     /// Which remote branch a local one is measured against — the branch card's row, answered in the page's one bar
@@ -221,7 +221,9 @@ Item {
             return
         }
         const oidHex = refRowMenu.oidNow(refRowMenu.kind, full)
-        refRowMenu.tree = refRowMenu.worktree.reading
+        // On the tree as the write out that may move it was asked, as at the opening: a write it does not wait for
+        // settling ahead of it stands the menu again, and the tree read under that write is partway.
+        refRowMenu.tree = refRowMenu.treeAtAsk !== null ? refRowMenu.treeAtAsk : refRowMenu.worktree.reading
         refRowMenu.standOn(refRowMenu.kind, refRowMenu.refName, full, oidHex, refRowMenu.openedFor,
                            refRowMenu.openedAim, again)
     }
@@ -277,7 +279,7 @@ Item {
         refRowMenu.openedAim = aim === undefined ? "" : aim
         // Core's type (`menu::lines`), asked once per stand: the rows and the cards read the answer, not the models.
         const facts = menuFacts.stand("listed", kind, full, oidHex, refRowMenu.tree, refRowMenu.openedAim, oidHex,
-                                      worktreePath)
+                                      worktreePath, lines.under())
         branchMenu.standOn(kind, name, full, oidHex, facts, again)
         tagMenu.standOn(kind, full, oidHex, facts, again)
         worktreeMenu.standOn(facts)
@@ -313,7 +315,6 @@ Item {
     AppMenu {
         id: refMenu
         heldReason: refRowMenu.heldReason
-        runningWhy: refRowMenu.runningWhy
         opName: refRowMenu.opName
         // Nothing to clear at the close: a refused delete's `-D` is left standing, the card clears it as the menu
         // opens (`RefBranchMenu.standOn`), and nothing reads it while the menu is down.
@@ -342,7 +343,7 @@ Item {
             // through to a question, marked by `asks` (user decision — ask before changing) — a greyed row says why on
             // hover only, and the hand reaching for it is the reader who wants to know. Held doors still hold it
             // (`heldReason`) — a move mid-rewrite is the exit nobody meant (§フル interactive rebase) — and so does a
-            // command the menu waits for (`runningWhy`).
+            // write out it relies on (core's `menu::Why::Running`).
             asks: refRowMenu.switchAsks
             // Through the chips' dispatcher: a remote branch whose local one already exists cannot simply be created.
             onTriggered: refRowMenu.switchRequested(refRowMenu.kind, refRowMenu.refId)
@@ -424,12 +425,12 @@ Item {
         AppMenuItem {
             code: "apply"
             word: "apply-stash"
-            onTriggered: refRowMenu.applyStashRequested(refRowMenu.refId)
+            onTriggered: refRowMenu.applyStashRequested(refRowMenu.refOid)
         }
         AppMenuItem {
             code: "pop"
             word: "pop-stash"
-            onTriggered: refRowMenu.popStashRequested(refRowMenu.refId)
+            onTriggered: refRowMenu.popStashRequested(refRowMenu.refOid)
         }
         // Held: what is dropped leaves the list, and only the discard record brings it back. The graph's stash row
         // offers it in the same words (`CommitRowMenu`).
@@ -440,14 +441,13 @@ Item {
             holdPresses: Metrics.holdPressesWarned
             onHeld: {
                 refStashDropItem.closeMenu()
-                refRowMenu.dropStashRequested(refRowMenu.refId)
+                refRowMenu.dropStashRequested(refRowMenu.refOid)
             }
         }
         // The same card the graph row's menu carries.
         RefBranchMenu {
             id: branchMenu
             heldReason: refRowMenu.heldReason
-            runningWhy: refRowMenu.runningWhy
             opName: refRowMenu.opName
             // git's two answers, live: the card turns the delete rows on them while the menu stands.
             refusedDelete: refRowMenu.repoTab.branchDeleteRefused
@@ -474,7 +474,6 @@ Item {
         RefWorktreeMenu {
             id: worktreeMenu
             heldReason: refRowMenu.heldReason
-            runningWhy: refRowMenu.runningWhy
             opName: refRowMenu.opName
             onWorktreeHereRequested: oidHex => refRowMenu.worktreeHereRequested(oidHex)
             onWorktreeAddRequested: (mode, branch, start, path, name) =>
@@ -485,7 +484,6 @@ Item {
         RefTagMenu {
             id: tagMenu
             heldReason: refRowMenu.heldReason
-            runningWhy: refRowMenu.runningWhy
             opName: refRowMenu.opName
             onTagHereRequested: oidHex => refRowMenu.tagHereRequested(oidHex)
             onPushTagRequested: (remote, tag, expect) => refRowMenu.repoTab.pushTag(remote, tag, expect)

@@ -45,5 +45,6 @@ mod standing_reads;
 mod stream;
 mod window;
 mod write_burst;
+mod write_give_up;
 mod write_order;
 mod write_queue;

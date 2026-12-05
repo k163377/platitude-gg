@@ -72,12 +72,6 @@ impl RebasePlanModel {
     #[qsignal]
     fn standing_op(&mut self);
 
-    /// The plan was handed over and put away. Said at the press, since
-    /// `replaying` only rises when the queue starts the write
-    /// (`RepoPage.planRunOut` holds the gap).
-    #[qsignal]
-    fn plan_ran(&mut self);
-
     #[qslot]
     fn attach(&mut self, tab_id: i32) {
         self.tab_id = tab_id;
@@ -276,7 +270,7 @@ impl RebasePlanModel {
     }
 
     /// Runs the plan as one queued write pinned to the tip it was composed
-    /// against (`RepoSession::rebase_interactive`), and puts the draft
+    /// against (`HistoryWrite::RebaseInteractive`), and puts the draft
     /// away at once — the badge, the WIP landing and the exit card take
     /// over (デザイン規約 §進行中の操作から出る).
     #[qslot]
@@ -293,9 +287,12 @@ impl RebasePlanModel {
             tracing::warn!("turned away: the plan has no tip to pin");
             return;
         };
-        self.queue_run(self.onto_oid.clone(), self.todo_steps(), expect, self.root);
+        // Turned away at its gate, or no session: the plan stays as it was
+        // composed, to run again.
+        if !self.queue_run(self.onto_oid.clone(), self.todo_steps(), expect, self.root) {
+            return;
+        }
         self.close();
-        self.plan_ran();
     }
 
     /// A held run's last press: the todo is taken as it stands and the plan
@@ -336,9 +333,13 @@ impl RebasePlanModel {
                 expect,
                 root,
             }) => {
-                self.queue_run(upstream, steps, expect, root);
+                // Turned away: the plan stays, its lock let go with the
+                // answer (`take_accepted`).
+                if !self.queue_run(upstream, steps, expect, root) {
+                    self.changed();
+                    return;
+                }
                 self.close();
-                self.plan_ran();
             }
             Some(answer::Answer::Discard) => self.close(),
             None => {}
@@ -390,7 +391,7 @@ impl RebasePlanModel {
     /// One strike: a report naming an operation was taken while one stood,
     /// so there is no stale reading to wait out.
     ///
-    /// Doubles core's own refusal (`RepoSession::rebase_interactive`) on
+    /// Doubles core's own refusal (`HistoryWrite::RebaseInteractive`) on
     /// purpose: the screen's part is to offer only a button that can be
     /// pressed, so the plan falls closed while an operation stands.
     fn note_op(&mut self, op_standing: bool) {

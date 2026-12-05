@@ -2,13 +2,15 @@
 //! except an unasked fetch, which yields while it waits ([`Line::next`])
 //! — and behind them the refreshes they invalidated.
 //!
-//! **Three boundaries, one id.** *Accepted* when [`RepoSession::write`]
-//! hands its [`OperationId`] back (synchronously, so queue order is the
+//! **Three boundaries, one id.** *Accepted* when [`RepoSession::submit`]
+//! hands its id back (synchronously, so queue order is the
 //! order the UI asked in; a closed session hands back nothing). git's
 //! answer is [`SessionEvent::WriteFinished`], before anything is read
 //! again. *Settled* is [`SessionEvent::WriteSettled`], once reads that
-//! looked after the write have published what it invalidated (naming
-//! those that did not land). Every event and every git command under the
+//! looked after the write have published what it invalidated — where the
+//! tree, the refs or a listing behind it did not land, at the next poll
+//! whose reads do (`graph_refresh::Unseen`); a walk that did not land is
+//! named in it. Every event and every git command under the
 //! request carries the id, so a consumer matches its own write by id, not
 //! by arrival order (`crate::operation`).
 //!
@@ -48,175 +50,19 @@
 //! * the reads behind a write are the writing session's own, and a closed
 //!   session makes none — the next holder of the tree reads what it left.
 
+use super::graph_refresh::Unseen;
 use super::refresh::Listed;
 use super::*;
 
 impl RepoSession {
-    /// Accepts one write for the queue. Answers with the id every event
-    /// about the write will carry, or `None` once the session's loop has
-    /// ended (an id then would name a write nothing answers).
-    pub(super) fn write<F, Fut>(
-        self: &Arc<Self>,
-        kind: OperationKind,
-        after: AfterWrite,
-        task: F,
-    ) -> Option<OperationId>
-    where
-        F: FnOnce(GitExecutor, RepoInfo, CancellationToken) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), GitError>> + Send + 'static,
-    {
-        self.write_taking(kind, after, &[], task)
-    }
-
-    /// [`Self::write`] for a delete: what only `names` hold leaves the
-    /// graph now, and comes back if git refuses (`session::leaving`).
-    pub(super) fn write_taking<F, Fut>(
-        self: &Arc<Self>,
-        kind: OperationKind,
-        after: AfterWrite,
-        names: &[LeavingRef<'_>],
-        task: F,
-    ) -> Option<OperationId>
-    where
-        F: FnOnce(GitExecutor, RepoInfo, CancellationToken) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), GitError>> + Send + 'static,
-    {
-        self.accept(kind, after, names, Vec::new(), task)
-    }
-
-    /// [`Self::write`] for one that also puts work into other worktrees —
-    /// those whose git directories are `into` (a restore of work
-    /// thrown away there, `RepoSession::restore_discard`). It takes its turn
-    /// in each of their orders as well as its own, from the same instant: what
-    /// was accepted there before it — a commit, a reset, a rebase — runs
-    /// first, and nothing accepted there after it runs under it. A plain
-    /// `git commit` there runs its `pre-commit` hook with the index unlocked
-    /// and reads the index again after it, so work put in meanwhile would go
-    /// into that commit (`work_brought_back_into_another_worktree_waits_for_its_commit`).
-    /// The sessions open on those worktrees read them again once it lands.
-    pub(super) fn write_into<F, Fut>(
-        self: &Arc<Self>,
-        kind: OperationKind,
-        after: AfterWrite,
-        into: &[PathBuf],
-        task: F,
-    ) -> Option<OperationId>
-    where
-        F: FnOnce(GitExecutor, RepoInfo, CancellationToken) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), GitError>> + Send + 'static,
-    {
-        let own = self.write_order();
-        let mut orders: Vec<Arc<WriteOrder>> = Vec::new();
-        for git_dir in into {
-            let order = write_order::of(git_dir);
-            let known = own
-                .iter()
-                .chain(&orders)
-                .any(|held| Arc::ptr_eq(held, &order));
-            if !known {
-                orders.push(order);
-            }
-        }
-        self.accept(kind, after, &[], orders, task)
-    }
-
-    /// [`Self::write`] for one that reads work out of the worktree at
-    /// `there` (as git spells its path): where a session of this process
-    /// stands on that worktree, it takes its turn in that one's order as
-    /// well ([`Self::write_into`]), so what was accepted there before it
-    /// — a commit, a stash — is done before it reads. A tree nobody here
-    /// writes to has no order to wait in.
-    pub(super) fn write_reading<F, Fut>(
-        self: &Arc<Self>,
-        kind: OperationKind,
-        after: AfterWrite,
-        there: &str,
-        task: F,
-    ) -> Option<OperationId>
-    where
-        F: FnOnce(GitExecutor, RepoInfo, CancellationToken) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), GitError>> + Send + 'static,
-    {
-        let own = self.write_order();
-        let orders: Vec<Arc<WriteOrder>> = write_order::on_workdir(there)
-            .filter(|order| !own.iter().any(|held| Arc::ptr_eq(held, order)))
-            .into_iter()
-            .collect();
-        self.accept(kind, after, &[], orders, task)
-    }
-
-    fn accept<F, Fut>(
-        self: &Arc<Self>,
-        kind: OperationKind,
-        after: AfterWrite,
-        names: &[LeavingRef<'_>],
-        into: Vec<Arc<WriteOrder>>,
-        task: F,
-    ) -> Option<OperationId>
-    where
-        F: FnOnce(GitExecutor, RepoInfo, CancellationToken) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), GitError>> + Send + 'static,
-    {
-        let leaving = if names.is_empty() {
-            None
-        } else {
-            self.resolve_leaving(names)
-        };
-        let stands_in = leaving.is_some();
-        // The place in the tree's order is taken inside the call that
-        // hands the id back, so a tab opened over a running write cannot
-        // step in front of it (`session::write_order`). Taken by what
-        // changes this worktree ([`OperationKind::writes_here`]), not by lane:
-        // a composite delete is network-paced yet takes a ref away here.
-        //
-        // **Numbered, placed and queued under one lock.** The loop serves
-        // the queue in order — but for an unasked fetch, which takes no
-        // place (`Line::next`) — and each request waits for its own
-        // place, so a pair placed in the other order than queued leaves the
-        // loop waiting, for good, on a place held by a request only it can
-        // run.
-        // Numbered outside, two racing requests could also be logged in the
-        // wrong order across sessions. Ids answer to equality alone
-        // ([`OperationId`]).
-        let (operation, local, sent) = {
-            let _accepting = relock(&self.accepting);
-            let operation = Operation::new(kind, after);
-            let local = operation.lane == Lane::Local;
-            let own = kind.writes_here().then(|| self.write_order()).flatten();
-            let (place, into) = write_order::take_places(own.as_ref(), &into);
-            // Counted before it is sent, so the count can never trail the
-            // queue: the loop's decrement pairs with exactly one increment.
-            if local {
-                self.local_writes.fetch_add(1, Ordering::SeqCst);
-            }
-            // Written down before it is sent, so no answer can come for a
-            // delete that is not.
-            if let Some(leaving) = leaving {
-                self.leave(operation.id, leaving);
-            }
-            // Fails only once the loop has ended.
-            let sent = self.write_tx.send(WriteRequest {
-                operation,
-                place,
-                into,
-                run: Box::new(move |exec, repo, cancel| Box::pin(task(exec, repo, cancel))),
-            });
-            (operation, local, sent)
-        };
-        // A refused request is dropped here with its place, which is how
-        // a tree stops waiting for a write nobody will run.
-        if sent.is_err() {
-            if local {
-                self.local_writes.fetch_sub(1, Ordering::SeqCst);
-            }
-            self.leaving_done(operation.id);
-            tracing::debug!(?operation, "write not accepted: the session is closed");
-            return None;
-        }
-        if stands_in {
-            self.relay_screen_soon();
-        }
-        Some(operation.id)
+    /// Said by a running write that took away a name HEAD's branch is
+    /// measured against ([`Self::measures_head`]): the reads behind it take
+    /// the status too ([`AfterWrite::with_status`]). Asked as the write
+    /// runs, not as it is accepted — a write queued ahead (a switch, an
+    /// upstream set) can change what HEAD is measured against before this
+    /// one runs, and the writes ahead have been read behind by then.
+    pub(super) fn owe_status(&self) {
+        self.status_owed.store(true, Ordering::SeqCst);
     }
 
     /// The write this session's queue is serving right now, the reads
@@ -264,10 +110,12 @@ impl RepoSession {
     /// behind it ([`Line::next`]).
     ///
     /// A close stops intake only: the running write and the queued tail
-    /// still run (the quit gate holds the window for them —
-    /// `local_writes`), the network-paced ones dying at once on the
-    /// cancelled token. `biased`, so a landed close enters drain mode
-    /// deterministically.
+    /// still run — the asked network ones too, on tokens of their own (the
+    /// quit gate holds the window for them — `asked_writes`) —, an unasked
+    /// fetch dying at once on the cancelled token. Asked writes given up on
+    /// answer without running, or are cancelled where git is sending
+    /// (`RepoSession::abandon_asked_writes`). `biased`, so a landed
+    /// close enters drain mode deterministically.
     pub(super) async fn write_loop(
         self: Arc<Self>,
         queue: tokio::sync::mpsc::UnboundedReceiver<WriteRequest>,
@@ -359,13 +207,6 @@ impl RepoSession {
         // itself (`RepoSession::read_status_again`).
         self.unread_tree.store(false, Ordering::SeqCst);
         self.unread_refs.store(false, Ordering::SeqCst);
-        for write in &burst.writes {
-            self.sink.event(SessionEvent::WriteSettled {
-                id: write.id,
-                kind: write.kind,
-                failed: failed.clone(),
-            });
-        }
         // The last write's places go back here; the tree is free from here
         // on.
         let released = burst.give_back();
@@ -375,6 +216,9 @@ impl RepoSession {
             self.leaving_done(write.id);
         }
         *relock(&self.write_running) = None;
+        // Said once the tree is free, so a poll asked at the word is not
+        // turned away as a write running.
+        self.settle_or_keep(&burst, &failed);
         if let Some(released) = released {
             self.tell_the_others(released);
         }
@@ -383,6 +227,38 @@ impl RepoSession {
         // ([`RepoSession::take_the_read_owed`]). Any lane — a push owes it
         // as a commit does.
         self.take_the_read_owed();
+    }
+
+    /// Says the writes of `burst` settled — or, where the tree, the refs or a
+    /// listing behind them did not land, unseen, and keeps them for the next
+    /// poll whose reads land (`graph_refresh::Unseen`). Decided and said under
+    /// the lock on what is unseen: a poll takes them only after the word, and
+    /// a close either comes after and settles them (`RepoSession::close`, or
+    /// the poll holding them as it closes, `say_at_close`) or came before,
+    /// and a closed session reads nothing more, so they settle here.
+    fn settle_or_keep(&self, burst: &Burst, failed: &[FollowUp]) {
+        let mut unseen = relock(&self.unseen);
+        if !self.root_cancel.is_cancelled() && failed.iter().any(|read| read.holds_the_write()) {
+            for write in &burst.writes {
+                self.sink.event(SessionEvent::WriteUnseen {
+                    id: write.id,
+                    failed: failed.to_vec(),
+                });
+                unseen.push(Unseen::Own {
+                    id: write.id,
+                    kind: write.kind,
+                });
+            }
+            return;
+        }
+        drop(unseen);
+        for write in &burst.writes {
+            self.sink.event(SessionEvent::WriteSettled {
+                id: write.id,
+                kind: write.kind,
+                failed: failed.to_vec(),
+            });
+        }
     }
 
     /// Tells the sessions that kept out of the trees a write was in, its
@@ -401,13 +277,48 @@ impl RepoSession {
     }
 
     /// git has answered a write, or it never ran: the quit gate stops
-    /// counting it (`local_writes`, by lane). The reads behind it are left
-    /// out on purpose — a close stops them, so a quit has nothing of theirs
-    /// to wait for, and a walk gone silent would hold the window for good.
+    /// counting it (`asked_writes`; an unasked fetch is never counted). The
+    /// reads behind it are left out on purpose — a close stops them, so a
+    /// quit has nothing of theirs to wait for, and a walk gone silent would
+    /// hold the window for good.
     fn git_answered(&self, lane: Lane) {
-        if lane == Lane::Local {
-            self.local_writes.fetch_sub(1, Ordering::SeqCst);
+        if lane.asked() {
+            self.asked_writes.fetch_sub(1, Ordering::SeqCst);
         }
+    }
+
+    /// Answers a write that never ran: its id went out at acceptance, so
+    /// the boundaries are owed — a caller holding it waits for them.
+    fn answer_unrun(&self, held: Held, footprint: Footprint, error: String, burst: &mut Burst) {
+        let Operation { id, kind, lane, .. } = held.operation;
+        self.git_answered(lane);
+        let fence = self.standing.fence();
+        self.sink.event(SessionEvent::WriteStarted {
+            id,
+            kind,
+            footprint,
+        });
+        self.sink.event(SessionEvent::WriteFinished {
+            id,
+            kind,
+            error: Some(error),
+            report: None,
+            head_seq: fence.head_seq,
+            reads_from: fence.reads_from,
+        });
+        burst.answered(held, None, false);
+    }
+
+    /// The token an asked network write runs on — the session's give-up's
+    /// child (`abandon_asked_writes`) —, or `None` for an asked write given up
+    /// on while it waited its turn. Both are read under one lock, so a
+    /// give-up landing after this still cancels the token.
+    fn give_up_token(&self, lane: Lane, generation: u64) -> Option<CancellationToken> {
+        let abandoned = relock(&self.abandoned);
+        if lane.asked() && abandoned.generation != generation {
+            return None;
+        }
+        Some(abandoned.token.child_token())
     }
 
     /// Runs one write to git's answer and puts it on `burst`, with what it
@@ -417,7 +328,9 @@ impl RepoSession {
             operation,
             place,
             into,
+            footprint,
             run,
+            generation,
         } = request;
         let Operation {
             id,
@@ -438,33 +351,35 @@ impl RepoSession {
             into,
         };
         let Some(info) = self.repo_info() else {
-            // The id went out at acceptance, so the boundaries are owed —
-            // a caller holding it waits for them. Every entry point sits
-            // behind an open repository, so reaching here is a bug.
+            // Every entry point sits behind an open repository, so reaching
+            // here is a bug.
             tracing::debug!(?operation, "write refused: no repository is open");
-            self.git_answered(lane);
-            let fence = self.standing.fence();
-            self.sink.event(SessionEvent::WriteStarted { id, kind });
-            self.sink.event(SessionEvent::WriteFinished {
-                id,
-                kind,
-                error: Some("no repository is open".to_string()),
-                report: None,
-                head_seq: fence.head_seq,
-                reads_from: fence.reads_from,
-            });
-            burst.answered(held, None, false);
+            let error = "no repository is open".to_string();
+            self.answer_unrun(held, footprint, error, burst);
             return;
         };
-        self.sink.event(SessionEvent::WriteStarted { id, kind });
+        let Some(give_up) = self.give_up_token(lane, generation) else {
+            tracing::debug!(?operation, "write given up before it ran");
+            let error = GitError::Cancelled {
+                command: format!("{kind:?}"),
+            };
+            self.answer_unrun(held, footprint, error.to_string(), burst);
+            return;
+        };
+        self.sink.event(SessionEvent::WriteStarted {
+            id,
+            kind,
+            footprint,
+        });
         // The lane decides the supervision (`Lane`): a local write runs
-        // unbudgeted on a token nothing cancels, even through a close; the
-        // others keep the stock budget and die with the session. Unasked
-        // fetches run on their own handle (`Kept::UnaskedUnlessItFails`)
-        // and never raise the panel by being a row.
+        // unbudgeted on a token nothing cancels, even through a close; an
+        // asked network write keeps the stock budget on a token a close
+        // does not cancel — only a give-up does; an unasked fetch dies with
+        // the session, on its own handle (`Kept::UnaskedUnlessItFails`), and
+        // never raises the panel by being a row.
         let (exec, cancel) = match lane {
             Lane::UnaskedFetch => (self.exec_unasked_fetch.clone(), self.root_cancel.clone()),
-            Lane::Remote => (self.exec_user.clone(), self.root_cancel.clone()),
+            Lane::Remote => (self.exec_user.clone(), give_up),
             Lane::Local => (
                 self.exec_user.clone().without_stock_timeouts(),
                 CancellationToken::new(),
@@ -473,10 +388,22 @@ impl RepoSession {
         // Every command the task spawns names the write it runs under, so
         // a compound write is several rows under one id in the log.
         let result = run(exec.under(id), info, cancel).await;
-        self.git_answered(lane);
-        // Only a network write is cancelled (a local token is nobody's to
-        // cancel): the session is closing, and nothing is read behind it.
+        // A write that found as it ran that it moved what HEAD is measured
+        // against owes the status a read (`RepoSession::owe_status`).
+        let after = if self.status_owed.swap(false, Ordering::SeqCst) {
+            after.with_status()
+        } else {
+            after
+        };
+        // An unasked fetch is cancelled by the session closing, an asked
+        // network write by a give-up; nothing is read behind either.
         let cancelled = result.as_ref().is_err_and(GitError::is_cancelled);
+        // Counted ahead of the answer, so a gate that finds nothing pending
+        // finds the failure too (`asked_writes_failed`).
+        if lane.asked() && result.is_err() && !cancelled {
+            self.asked_writes_failed.fetch_add(1, Ordering::SeqCst);
+        }
+        self.git_answered(lane);
         if !cancelled {
             self.note_unread(after);
         }
@@ -650,17 +577,15 @@ impl RepoSession {
     /// differently (`AfterWrite::Refs`) — in series on purpose: a join
     /// would run the read the series saves.
     ///
-    /// A delete moves a ref every time, so it is told at acceptance whether
+    /// A delete moves a ref every time, so it is told as it runs whether
     /// the tree is owed a read, and reads none otherwise
-    /// (`AfterWrite::Name`).
+    /// (`AfterWrite::Name`, `RepoSession::measures_head`).
     ///
     /// The listings are read with the rest, and the stashes they list go to
     /// the walk, which reads none of its own (`walk_inputs`). They are
     /// awaited: `WriteSettled` is only worth sending once all have
-    /// published, and a listing still out when a later delete answers lets
-    /// that one's refusal put the first one's row back on screen — the app
-    /// stands rows in under one write at a time (`ops::StandIn`), which is
-    /// why no delete joins a burst (`OperationKind::joins_a_burst`).
+    /// published — the app lets each delete's stood-in rows go on its own
+    /// answer and the first listing read at or after it (`ops::StandIn`).
     async fn read_behind(self: &Arc<Self>, burst: &Burst) -> Behind {
         let owed = burst.owed;
         if burst.told_ahead && owed.walk && owed.tree == TreeRead::Always {
@@ -1188,7 +1113,9 @@ mod tests {
             operation: Operation::new(kind, AfterWrite::Tree),
             place: None,
             into: Vec::new(),
+            footprint: crate::footprint::Footprint::everything(),
             run: Box::new(|_, _, _| Box::pin(async { Ok(()) })),
+            generation: 0,
         }
     }
 

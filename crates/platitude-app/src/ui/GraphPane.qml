@@ -169,6 +169,8 @@ Rectangle {
     readonly property bool renameWithheld: graphList.withheldOid !== ""
     function openNameBox(oidHex, mode, kind, id, text) {
         graphArea.dropWithheld()
+        // A new box waits on nothing: an earlier rename's answer is no business of the name typed here.
+        graphArea.namingWaiting = false
         graphList.askOid = ""
         // All before `namingOid`: the box comes up already wearing its own placeholder, and what it opened holding is
         // what a press elsewhere weighs against (`dropEmptyBoxes`).
@@ -271,7 +273,11 @@ Rectangle {
     /// `CardText.marks`).
     function startAsking(oidHex, label, detail, accept, danger, hold = false, tip = "", form = null, code = "",
                          refName = "", refTint = Theme.textLink, refMark = "", marks = null) {
-        graphArea.stopNaming()
+        // A box whose rename is out stays for git's answer (user decision — `namingWaiting`): a question another press
+        // raised meanwhile is no answer to it. The questions git's answers raise wait for every box to close
+        // (`RepoPage.askInTurn`).
+        if (!graphArea.namingWaiting)
+            graphArea.stopNaming()
         // Down before the new one goes in, or the last question's typing comes back under these words (`AskBar.form`).
         askBar.form = null
         askBar.form = form

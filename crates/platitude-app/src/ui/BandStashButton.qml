@@ -12,11 +12,12 @@ import platitude.ui.words
 // is git's spelling". One action: nothing is asked, since anything that could be asked fits later and elsewhere — a
 // name is given on the STASHES row (規約 §左メニューの所作 の改名), half the tree is set aside by a file row's `stash`.
 // A name already written is used, though (`WipPane.stashName`). A plain button: a stash discards nothing, so it has no
-// warning colour, and the write is local, so no ring (規約 §進行中・回数押しの定数); while any other git command runs it
-// goes down like the rest, and stays down until what that command left has been read again (`RepoTab.settling`; user
-// decision — ask before changing): git answers ahead of that reading, and a press in between would set aside a tree
-// the screen is not showing yet — its own press included, so it takes one press at a time. Boxed with fetch and push
-// though its word never changes (`TopBar.widestAction`).
+// warning colour, and the write is local, so no ring (規約 §進行中・回数押しの定数); while a git command out may change
+// the tree or the stash list it goes down, and stays down until what that command left has been read again (`waits`;
+// user decision — ask before changing): git answers ahead of that reading, and a press in between would set aside a
+// tree the screen is not showing yet — its own press included, so it takes one press at a time. A command that touches
+// neither — a push, a remote's delete — leaves it up. Boxed with fetch and push though its word never changes
+// (`TopBar.widestAction`).
 ActionButton {
     id: stashButton
 
@@ -38,12 +39,15 @@ ActionButton {
     frameColor: Theme.borderStrong
     // The canvas inside the frame, like the two beside it (`BandFetchButton`).
     faceColor: Theme.bgSurface
+    /// A write out may change what a stash takes — the tree, the stash list (`RepoTab.doorWaits("stash")`): a push or
+    /// a remote's delete leaves it be. From the ask to what it left being read.
+    readonly property bool waits: stashButton.curPage !== null && stashButton.curPage.pageTab.writesOutRevision >= 0
+                                  && stashButton.curPage.pageTab.doorWaits("stash", "")
     // No `!`, hold or ring (header). Down while a rebase plan is composed (its run button is the one
     // write), and while the pane reads another worktree — a press would set aside *this* window's changes
     // (`RepoPage.wipWritable`). Down too while a stage or unstage press holds it back, as the commit button is
     // (`Words.stagingWait`): what it sets aside is the index git holds, not yet the one on screen.
-    enabled: stashButton.mode === "ready" && stashButton.curPage.pageTab.busyCount === 0
-             && !stashButton.curPage.pageTab.settling
+    enabled: stashButton.mode === "ready" && !stashButton.waits
              && !stashButton.curPage.pageTab.stagingUnseen
              && !stashButton.curPage.planShown && stashButton.curPage.wipWritable
     tip: {
@@ -56,7 +60,7 @@ ActionButton {
             return Words.stagingWait
         // Another git command out — running, where the band says it, or answered and still being read back, the
         // same wait's tail.
-        if (stashButton.curPage.pageTab.busyCount > 0 || stashButton.curPage.pageTab.settling)
+        if (stashButton.waits)
             return ""
         // The freeze names itself: a tree that could be stashed looks no different while a plan stands over it.
         if (stashButton.curPage.planShown)

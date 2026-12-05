@@ -550,6 +550,35 @@ impl RepoSession {
         drop(self.start_refresh_poll());
     }
 
+    /// A write the tab asked of a session that went — `id`, as
+    /// [`OperationId::as_u64`] spelled it — has answered: reads the
+    /// repository again as [`Self::read_again`] does, and says
+    /// [`SessionEvent::ReadFor`] once a read begun after this call has
+    /// landed ([`Unseen`] — a read that fails keeps it for the next poll and,
+    /// the first time, says [`SessionEvent::WriteUnseen`], as a write of this
+    /// session's own whose reads failed is kept and told).
+    /// Nothing of that session's reaches the page, and a push or a fetch
+    /// tells no other session (`OperationKind::writes_here`): this is how the
+    /// page knows the screen holds what the write left.
+    ///
+    /// Taken by the next poll to start ([`Self::begin_poll`]), whoever
+    /// starts it — a refused one is owed and taken as the reason goes: while
+    /// a write of this session runs (the fetch of a return among them) the
+    /// word waits for it — one over the network up to its time budget
+    /// (`remote::DEFAULT_NETWORK_TIMEOUT`), a local one to its end. A closed
+    /// session says nothing.
+    ///
+    /// Left as it is, needing a page that went and a race in the same
+    /// instant: where this read found nothing moved, the word goes ahead of
+    /// a walk another pass may still be drawing.
+    pub fn read_for(self: &Arc<Self>, id: u64) {
+        relock(&self.unseen).push(Unseen::Gone {
+            id: OperationId::of(id),
+            told: false,
+        });
+        self.read_again();
+    }
+
     /// Takes the read owed, if one is — called wherever the reason it was
     /// refused has just gone: a poll handing the slot back, and this
     /// session's burst of writes ending (`write::settle`).
@@ -582,7 +611,7 @@ impl RepoSession {
         // Nobody follows a tick that was taken over (`RefreshTask::ask`).
         let (finished, task) = RefreshTask::pending(None);
         self.runtime.spawn(async move {
-            let owed = ticket.owed;
+            let owed = ticket.reads_listings();
             let listings = async {
                 if owed {
                     s.read_listings().await
@@ -620,12 +649,16 @@ impl RepoSession {
         };
         // The reads below answer for anything that landed before this
         // moment; a write landing inside them owes the next poll
-        // ([`Self::read_again`]).
+        // ([`Self::read_again`]). The writes not on screen are taken after:
+        // one put on before this moment is answered by reads that start
+        // after it ([`Self::read_for`] puts it on before it owes the read).
         let owed = self.poll_gate.take_owed();
+        let unseen = std::mem::take(&mut *relock(&self.unseen));
         Ok(PollTicket {
             turn,
             held: self.graph_passes.enter(),
             owed,
+            unseen,
         })
     }
 
@@ -639,7 +672,12 @@ impl RepoSession {
         ticket: PollTicket,
         listings: impl Future<Output = (StashRead, Listed)>,
     ) -> PollRead {
-        let PollTicket { turn, held, .. } = ticket;
+        let PollTicket {
+            turn,
+            held,
+            mut unseen,
+            ..
+        } = ticket;
         // Settled before either read starts: inside the join, the status
         // read could consume the line-ending staleness before the refs
         // read sets it, leaving a withdrawn notice standing. Idempotent —
@@ -651,7 +689,14 @@ impl RepoSession {
         // neither — the listings are their only word.
         let (refs, tree, (stashes, listed)) =
             tokio::join!(self.read_refs(), self.read_status(), listings);
+        let failed: Vec<FollowUp> = [(refs, FollowUp::Refs), (tree, FollowUp::Status)]
+            .into_iter()
+            .filter_map(|(read, named)| (read == Reread::Failed).then_some(named))
+            .chain(listed.failed.iter().copied())
+            .collect();
         let moved = refs == Reread::Moved || tree == Reread::Moved || stashes.moved;
+        // The walk below is this number's or a later one's.
+        let walk = self.graph_passes.next_ask();
         let outcome = if moved || listed.walk {
             self.walk_here(stashes).await
         } else {
@@ -663,9 +708,66 @@ impl RepoSession {
         // Given back without taking what is owed: the caller takes it
         // through `take_the_read_owed`, which keeps out of a running write.
         drop(turn);
+        if !failed.is_empty() {
+            // Kept for the next poll, ahead of any put on since, so they are
+            // said in the order they came; told and kept under one lock, as
+            // a write of this session's is (`write::settle_or_keep`).
+            let mut kept = relock(&self.unseen);
+            // Closed while these reads ran (they failed on it): the close
+            // found the list without them, and nothing will read for them.
+            if self.root_cancel.is_cancelled() {
+                drop(kept);
+                self.say_at_close(unseen);
+                return PollRead {
+                    outcome,
+                    _held: held,
+                };
+            }
+            for told in unseen
+                .iter_mut()
+                .filter_map(|write| write.first_failure(&failed))
+            {
+                self.sink.event(told);
+            }
+            kept.splice(0..0, unseen);
+            return PollRead {
+                outcome,
+                _held: held,
+            };
+        }
+        // A walk another pass took over has drawn nothing: what this one
+        // read reaches the screen with that pass, so the word for the
+        // writes read for waits for its answer — given the single flight
+        // back first, so no poll waits on that walk.
+        if outcome == RefreshOutcome::Cancelled && !unseen.is_empty() {
+            self.graph_passes
+                .landed_after(walk, &self.root_cancel)
+                .await;
+        }
+        // Behind every read and walk above, so the page has what they told
+        // before it hears this.
+        if self.root_cancel.is_cancelled() {
+            self.say_at_close(unseen);
+        } else {
+            for write in unseen {
+                self.sink.event(write.said());
+            }
+        }
         PollRead {
             outcome,
             _held: held,
+        }
+    }
+
+    /// What a close says of the writes left unseen: one of this session's
+    /// settles with it, as one that answers after it does
+    /// (`SessionEvent::WriteSettled`); one of a session before says
+    /// nothing, as [`Self::read_for`] says of a closed session.
+    pub(super) fn say_at_close(&self, unseen: Vec<Unseen>) {
+        for write in unseen {
+            if matches!(write, Unseen::Own { .. }) {
+                self.sink.event(write.said());
+            }
         }
     }
 
@@ -710,6 +812,71 @@ pub(super) struct PollTicket {
     /// answered by this poll ([`RepoSession::read_again`]): it then reads
     /// the listings too, whoever started it.
     pub(super) owed: bool,
+    /// The writes whose result this poll reads for ([`Unseen`]), said once
+    /// its reads have landed.
+    unseen: Vec<Unseen>,
+}
+
+impl PollTicket {
+    /// Whether this poll reads the stash and worktree listings as well as
+    /// the refs and the tree: where it answers for a write — one another
+    /// session landed here, or one not on screen yet, which can have moved
+    /// either listing.
+    pub(super) fn reads_listings(&self) -> bool {
+        self.owed || !self.unseen.is_empty()
+    }
+}
+
+/// A write git has answered whose result no read has put on screen yet: one
+/// of this session's whose reads behind it did not all land
+/// (`write::settle`), or one of a session that went, which this session reads
+/// again for ([`RepoSession::read_for`]). Either way it is said once a poll
+/// begun after it has landed the refs, the tree and both listings — its
+/// settle, or the word for the session that went —, and a poll where one of
+/// them fails keeps it for the next: what the screen holds is from before the
+/// write until then, and a page holding the write out goes on holding. Which
+/// reads failed is told once, at the first failure, for both
+/// ([`SessionEvent::WriteUnseen`]): a stage press is let off on it. The
+/// walk is not waited for here: a silent or failed one has its own word
+/// (`RefreshOutcome::Silent`, `LogStale`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unseen {
+    /// Told at its settle (`write::settle_or_keep`).
+    Own {
+        id: OperationId,
+        kind: OperationKind,
+    },
+    /// `told` once a poll for it has failed ([`Self::first_failure`]).
+    Gone { id: OperationId, told: bool },
+}
+
+impl Unseen {
+    /// What says it is on screen now.
+    pub(super) fn said(self) -> SessionEvent {
+        match self {
+            Self::Own { id, kind } => SessionEvent::WriteSettled {
+                id,
+                kind,
+                failed: Vec::new(),
+            },
+            Self::Gone { id, .. } => SessionEvent::ReadFor { id },
+        }
+    }
+
+    /// What tells the page that `failed` did not land for this write, where
+    /// it has not been told yet.
+    pub(super) fn first_failure(&mut self, failed: &[FollowUp]) -> Option<SessionEvent> {
+        match self {
+            Self::Gone { id, told } if !*told => {
+                *told = true;
+                Some(SessionEvent::WriteUnseen {
+                    id: *id,
+                    failed: failed.to_vec(),
+                })
+            }
+            Self::Own { .. } | Self::Gone { .. } => None,
+        }
+    }
 }
 
 /// What a poll came to, and its place among the graph passes, held until

@@ -5,7 +5,7 @@ const SHA_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const SHA_T: &str = "1111111111111111111111111111111111111111";
 
 fn line(fields: [&str; 8]) -> Vec<u8> {
-    let mut v = fields.join("\u{0}").into_bytes();
+    let mut v = [&fields[..], &["", ""]].concat().join("\u{0}").into_bytes();
     v.push(b'\n');
     v
 }
@@ -100,12 +100,23 @@ fn skips_malformed_lines_but_keeps_the_rest() {
 }
 
 #[test]
-fn a_ref_requires_exactly_eight_fields_including_an_empty_last_one() {
-    let fields = ["refs/heads/main", "commit", SHA_A, "", "", "", "1", ""];
+fn a_ref_requires_exactly_ten_fields_including_an_empty_last_one() {
+    let fields = [
+        "refs/heads/main",
+        "commit",
+        SHA_A,
+        "",
+        "",
+        "",
+        "1",
+        "",
+        "",
+        "",
+    ];
     let valid = fields.join("\0");
     assert!(parse_line(valid.as_bytes()).unwrap().is_some());
 
-    for malformed in [fields[..7].join("\0"), format!("{valid}\0")] {
+    for malformed in [fields[..9].join("\0"), format!("{valid}\0")] {
         assert_eq!(
             parse_line(malformed.as_bytes()),
             Err(RefsParseError(malformed)),
@@ -169,6 +180,8 @@ fn entry(kind: RefNamespace, name: &str, short: &str, upstream: Option<&str>) ->
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
+        tracks: None,
+        merge: None,
     }
 }
 
@@ -401,4 +414,93 @@ fn the_first_slash_answers_where_no_configured_remote_does() {
     );
     // No slash at all is still not a remote branch.
     assert_eq!(split_remote_ref_or_first_slash("main", []), None);
+}
+
+/// What a branch tracks rides the listing as git writes it — `.` for this
+/// repository and a merge outside `refs/heads/` among it (git 2.55's
+/// `%(upstream:remotename)` / `%(upstream:remoteref)`) — and nothing where
+/// git names no upstream: a branch that tracks nothing, or whose keys
+/// lead to none.
+#[test]
+fn a_branch_reads_what_it_tracks_off_the_listing() {
+    let fixture = |short: &str, upstream: &str, remote: &str, merge: &str| {
+        let name = format!("refs/heads/{short}");
+        let fields = [
+            name.as_str(),
+            "commit",
+            SHA_A,
+            "",
+            upstream,
+            "",
+            "1",
+            "",
+            remote,
+            merge,
+        ];
+        let mut v = fields.join("\u{0}").into_bytes();
+        v.push(b'\n');
+        v
+    };
+    let mut bytes = fixture(
+        "main",
+        "refs/remotes/origin/main",
+        "origin",
+        "refs/heads/main",
+    );
+    bytes.extend(fixture("local", "refs/heads/main", ".", "refs/heads/main"));
+    bytes.extend(fixture(
+        "pr",
+        "refs/remotes/origin/pr/12",
+        "origin",
+        "refs/pull/12/head",
+    ));
+    bytes.extend(fixture("none", "", "", ""));
+    let refs = parse_refs(&bytes);
+    let tracks: Vec<(Option<&str>, Option<&str>)> = refs
+        .iter()
+        .map(|entry| (entry.tracks.as_deref(), entry.merge.as_deref()))
+        .collect();
+    assert_eq!(
+        tracks,
+        [
+            (Some("origin"), Some("refs/heads/main")),
+            (Some("."), Some("refs/heads/main")),
+            (Some("origin"), Some("refs/pull/12/head")),
+            (None, None),
+        ]
+    );
+}
+
+/// A branch's upstream is a branch here by the name git gives it, which
+/// the row draws; its push stays here by the remote key `.`, which the
+/// press reads. The two part on a remote-tracking ref set by hand (git 2.55
+/// lists `refs/remotes/origin/main` under `remotename` `.`): drawn as the
+/// remote branch, pushed nowhere.
+#[test]
+fn an_upstream_is_here_by_its_name_and_its_push_by_the_key() {
+    let entry = |upstream: &str, tracks: &str| RefEntry {
+        name: "refs/heads/topic".into(),
+        short: "topic".into(),
+        kind: RefNamespace::LocalBranch,
+        target: Oid::from_hex(SHA_A.as_bytes()).expect("an oid"),
+        peeled: None,
+        upstream: Some(upstream.into()),
+        is_head: false,
+        created_unix: 1,
+        counts: crate::AheadBehind::default(),
+        tracks: Some(tracks.into()),
+        merge: Some(upstream.into()),
+    };
+    let here = |upstream: &str, tracks: &str| {
+        let entry = entry(upstream, tracks);
+        (entry.upstream_is_here(), entry.tracks_here())
+    };
+    assert_eq!(here("refs/heads/base", "."), (true, true));
+    assert_eq!(here("refs/heads/origin/main", "."), (true, true));
+    assert_eq!(
+        here("refs/remotes/origin/main", "."),
+        (false, true),
+        "set by hand"
+    );
+    assert_eq!(here("refs/remotes/origin/main", "origin"), (false, false));
 }

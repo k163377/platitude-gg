@@ -162,6 +162,24 @@ impl TestRepo {
         drop(on_busy);
     }
 
+    /// Where HEAD stands now, as a press made on the screen's reading of it
+    /// carries it (`session::HeadSeen`).
+    pub fn head_seen(&mut self) -> platitude_core::session::HeadSeen {
+        let branch = if self.git_ok(&["symbolic-ref", "-q", "HEAD"]) {
+            let full = self.git(&["symbolic-ref", "-q", "HEAD"]);
+            full.trim_start_matches("refs/heads/").to_string()
+        } else {
+            String::new()
+        };
+        let tip = self
+            .git_ok(&["rev-parse", "--verify", "-q", "HEAD"])
+            .then(|| self.git(&["rev-parse", "HEAD"]));
+        platitude_core::session::HeadSeen::on(
+            &branch,
+            tip.and_then(|tip| platitude_core::Oid::from_hex(tip.as_bytes()).ok()),
+        )
+    }
+
     /// Runs git in the repo and panics on failure. Returns trimmed stdout.
     pub fn git(&mut self, args: &[&str]) -> String {
         let dir = self.path.clone();

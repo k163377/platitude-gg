@@ -72,8 +72,8 @@ fn composite_landed() -> StandIn {
 #[test]
 fn a_press_takes_its_row_off_the_screen_before_git_answers() {
     let gone = branch_asked();
-    assert_eq!(gone.rows().branch, "feature/x");
-    assert_eq!(gone.rows().remote, "");
+    assert_eq!(gone.rows().branch, ["feature/x"]);
+    assert_eq!(gone.rows().remote, Vec::<String>::new());
 }
 
 // No answer is coming to put the row back: it would stay gone until the
@@ -106,7 +106,7 @@ fn a_refusal_puts_back_exactly_what_the_press_took() {
 fn somebody_elses_answer_leaves_the_row_standing() {
     let mut gone = branch_asked();
     gone.answered(SOMEBODY_ELSE, true, FENCE);
-    assert_eq!(gone.rows().branch, "feature/x");
+    assert_eq!(gone.rows().branch, ["feature/x"]);
     // …and this write's own answer still lands afterwards, whatever came
     // in between.
     gone.answered(OURS, true, FENCE);
@@ -117,7 +117,7 @@ fn somebody_elses_answer_leaves_the_row_standing() {
 #[test]
 fn a_landing_leaves_the_row_away_until_the_refs_arrive() {
     let mut gone = branch_landed();
-    assert_eq!(gone.rows().branch, "feature/x");
+    assert_eq!(gone.rows().branch, ["feature/x"]);
     every_list_drew(&mut gone, AFTERWARDS);
     assert_eq!(gone.rows(), &Rows::default());
 }
@@ -128,7 +128,7 @@ fn a_listing_that_looked_before_the_write_ended_answers_for_nothing() {
     every_list_drew(&mut gone, IN_FLIGHT);
     assert_eq!(
         gone.rows().branch,
-        "feature/x",
+        ["feature/x"],
         "it was read before the write ended and says nothing about it"
     );
     // The write's own read, behind it, is what the row goes on.
@@ -152,7 +152,7 @@ fn a_section_that_has_caught_up_answers_only_for_its_own_row() {
     gone.look_again();
     assert_eq!(
         gone.rows().tag,
-        "v1.0",
+        ["v1.0"],
         "the branches section has caught up; the tags section has not"
     );
     gone.listing_applied(Row::Tag, AFTERWARDS);
@@ -165,10 +165,14 @@ fn the_composite_goes_one_row_at_a_time_as_its_lists_catch_up() {
     let mut gone = composite_landed();
     gone.listing_applied(Row::Remote, AFTERWARDS);
     gone.look_again();
-    assert_eq!(gone.rows().remote, "", "the remotes section has caught up");
+    assert_eq!(
+        gone.rows().remote,
+        Vec::<String>::new(),
+        "the remotes section has caught up"
+    );
     assert_eq!(
         gone.rows().branch,
-        "feature/x",
+        ["feature/x"],
         "the branches section has not"
     );
     gone.listing_applied(Row::Branch, AFTERWARDS);
@@ -182,8 +186,8 @@ fn the_composite_goes_the_other_way_round_just_as_well() {
     let mut gone = composite_landed();
     gone.listing_applied(Row::Branch, AFTERWARDS);
     gone.look_again();
-    assert_eq!(gone.rows().branch, "");
-    assert_eq!(gone.rows().remote, "origin/feature/x");
+    assert_eq!(gone.rows().branch, Vec::<String>::new());
+    assert_eq!(gone.rows().remote, ["origin/feature/x"]);
     gone.listing_applied(Row::Remote, AFTERWARDS);
     gone.look_again();
     assert_eq!(gone.rows(), &Rows::default());
@@ -193,7 +197,7 @@ fn the_composite_goes_the_other_way_round_just_as_well() {
 fn a_reading_that_arrives_before_the_answer_answers_for_nothing() {
     let mut gone = branch_asked();
     every_list_drew(&mut gone, AFTERWARDS);
-    assert_eq!(gone.rows().branch, "feature/x");
+    assert_eq!(gone.rows().branch, ["feature/x"]);
 }
 
 // …but it is kept: whichever of the answer and the listing comes second
@@ -225,7 +229,7 @@ fn the_stash_waits_for_its_own_listing() {
     gone.listing_applied(Row::Remote, AFTERWARDS);
     gone.listing_applied(Row::Tag, AFTERWARDS);
     gone.look_again();
-    assert_eq!(gone.rows().stash, "stash@{0}");
+    assert_eq!(gone.rows().stash, ["stash@{0}"]);
     gone.listing_applied(Row::Stash, AFTERWARDS);
     gone.look_again();
     assert_eq!(gone.rows(), &Rows::default());
@@ -238,7 +242,7 @@ fn a_stash_listing_from_before_the_write_answers_for_nothing() {
     gone.answered(OURS, false, FENCE);
     gone.listing_applied(Row::Stash, IN_FLIGHT);
     gone.look_again();
-    assert_eq!(gone.rows().stash, "stash@{0}");
+    assert_eq!(gone.rows().stash, ["stash@{0}"]);
 }
 
 #[test]
@@ -251,8 +255,8 @@ fn the_composite_takes_two_rows_and_one_answer_puts_both_back() {
         ],
         Some(OURS),
     );
-    assert_eq!(gone.rows().branch, "feature/x");
-    assert_eq!(gone.rows().remote, "origin/feature/x");
+    assert_eq!(gone.rows().branch, ["feature/x"]);
+    assert_eq!(gone.rows().remote, ["origin/feature/x"]);
     gone.answered(OURS, true, FENCE);
     assert_eq!(gone.rows(), &Rows::default());
 }
@@ -265,22 +269,62 @@ fn an_answer_under_a_spent_id_moves_nothing() {
     every_list_drew(&mut gone, AFTERWARDS);
     gone.asked(&[(Row::Tag, "v1.0")], Some(SOMEBODY_ELSE));
     gone.answered(OURS, true, FENCE);
-    assert_eq!(gone.rows().tag, "v1.0");
+    assert_eq!(gone.rows().tag, ["v1.0"]);
 }
 
-// The one window where two deletes are on screen at once: the first has
-// answered, its listing has not arrived, and the second is pressed.
+// Two deletes on screen at once: the first has answered, its listing has
+// not arrived, and the second is pressed. Each waits on its own answer and
+// fence.
 #[test]
-fn a_second_press_takes_the_wait_over_without_putting_the_first_back() {
+fn a_second_press_waits_on_its_own_without_holding_the_first() {
     let mut gone = branch_landed();
     gone.asked(&[(Row::Tag, "v1.0")], Some(SOMEBODY_ELSE));
-    assert_eq!(gone.rows().branch, "feature/x");
-    assert_eq!(gone.rows().tag, "v1.0");
-    // The refs read now waits on the second write's answer and fence.
+    assert_eq!(gone.rows().branch, ["feature/x"]);
+    assert_eq!(gone.rows().tag, ["v1.0"]);
     every_list_drew(&mut gone, AFTERWARDS);
-    assert_eq!(gone.rows().branch, "feature/x");
+    assert!(
+        gone.rows().branch.is_empty(),
+        "the first's own listing put it down"
+    );
+    assert_eq!(gone.rows().tag, ["v1.0"], "the second has not answered");
     gone.answered(SOMEBODY_ELSE, false, AFTERWARDS + 1);
     every_list_drew(&mut gone, AFTERWARDS + 2);
+    assert_eq!(gone.rows(), &Rows::default());
+}
+
+/// Two remote branches' deletes out at once — the second pressed while the
+/// first is on the network: both rows are away, and the first's refusal
+/// brings back its own row alone.
+#[test]
+fn a_refusal_among_deletes_out_puts_back_its_own_row_alone() {
+    let mut gone = StandIn::default();
+    gone.asked(&[(Row::Remote, "origin/x")], Some(OURS));
+    gone.asked(&[(Row::Remote, "origin/y")], Some(SOMEBODY_ELSE));
+    assert_eq!(gone.rows().remote, ["origin/x", "origin/y"]);
+    gone.answered(OURS, true, 0);
+    assert_eq!(gone.rows().remote, ["origin/y"], "the refused one is back");
+    gone.answered(SOMEBODY_ELSE, false, FENCE);
+    every_list_drew(&mut gone, FENCE);
+    assert_eq!(gone.rows(), &Rows::default());
+}
+
+/// A name two deletes out took stays away while either stands: the one
+/// refused puts back nothing the other still stands in for.
+#[test]
+fn a_name_two_deletes_took_stays_away_while_either_stands() {
+    let mut gone = StandIn::default();
+    gone.asked(&[(Row::Branch, "feature/x")], Some(OURS));
+    gone.asked(
+        &[
+            (Row::Branch, "feature/x"),
+            (Row::Remote, "origin/feature/x"),
+        ],
+        Some(SOMEBODY_ELSE),
+    );
+    assert_eq!(gone.rows().branch, ["feature/x"], "one name, once");
+    gone.answered(OURS, true, 0);
+    assert_eq!(gone.rows().branch, ["feature/x"]);
+    gone.answered(SOMEBODY_ELSE, true, 0);
     assert_eq!(gone.rows(), &Rows::default());
 }
 
@@ -290,17 +334,17 @@ fn a_second_press_takes_the_wait_over_without_putting_the_first_back() {
 fn letting_the_session_go_keeps_the_rows_until_the_next_session_lists() {
     let mut gone = worktree_asked();
     gone.session_gone();
-    assert_eq!(gone.rows().worktree, "C:/work/topic");
-    assert_eq!(gone.rows().worktree_chip, "topic");
+    assert_eq!(gone.rows().worktree, ["C:/work/topic"]);
+    assert_eq!(gone.rows().worktree_chip, ["topic"]);
     // An answer under the gone session's id is not one this can hear.
     gone.answered(OURS, true, FENCE);
-    assert_eq!(gone.rows().worktree, "C:/work/topic");
+    assert_eq!(gone.rows().worktree, ["C:/work/topic"]);
     // The next session's first readings, stamped from 1.
     gone.listing_applied(Row::Worktree, 1);
     gone.look_again();
     assert_eq!(
         gone.rows().worktree,
-        "C:/work/topic",
+        ["C:/work/topic"],
         "the chip is still the refs' to say"
     );
     gone.listing_applied(Row::Branch, 1);
@@ -316,15 +360,23 @@ fn letting_a_session_with_nothing_stood_in_go_leaves_nothing_waiting() {
     assert_eq!(gone.rows(), &Rows::default());
 }
 
-/// A press in the next session takes the wait over; the rows carried from
-/// the last one go with its listing.
+/// A press in the next session waits on its own answer; the rows carried
+/// from the last one go with that session's first listing.
 #[test]
-fn a_press_after_the_session_went_takes_the_wait_over() {
+fn a_press_after_the_session_went_waits_beside_the_carried_rows() {
     let mut gone = worktree_asked();
     gone.session_gone();
     gone.asked(&[(Row::Branch, "feature/x")], Some(SOMEBODY_ELSE));
     every_list_drew(&mut gone, 1);
-    assert_eq!(gone.rows().worktree, "C:/work/topic");
+    assert!(
+        gone.rows().worktree.is_empty(),
+        "carried, put down by the first listing"
+    );
+    assert_eq!(
+        gone.rows().branch,
+        ["feature/x"],
+        "the press waits on its answer"
+    );
     gone.answered(SOMEBODY_ELSE, false, 3);
     every_list_drew(&mut gone, 3);
     assert_eq!(gone.rows(), &Rows::default());
@@ -344,7 +396,7 @@ fn a_reading_drawn_under_the_session_before_answers_for_nothing() {
     every_list_drew(&mut gone, 0);
     assert_eq!(
         gone.rows().branch,
-        "feature/x",
+        ["feature/x"],
         "nothing this session read has reached the sidebar yet"
     );
 
@@ -398,7 +450,7 @@ fn a_removed_worktree_waits_for_its_own_listing() {
         gone.listing_applied(row, AFTERWARDS);
     }
     gone.look_again();
-    assert_eq!(gone.rows().worktree, "C:/work/topic");
+    assert_eq!(gone.rows().worktree, ["C:/work/topic"]);
     gone.listing_applied(Row::Worktree, AFTERWARDS);
     gone.look_again();
     assert_eq!(gone.rows(), &Rows::default());
@@ -417,11 +469,11 @@ fn a_removed_worktree_s_marks_wait_for_the_refs_too() {
         ],
         Some(OURS),
     );
-    assert_eq!(gone.rows().worktree_branch, "topic");
+    assert_eq!(gone.rows().worktree_branch, ["topic"]);
     gone.answered(OURS, false, FENCE);
     gone.listing_applied(Row::Worktree, AFTERWARDS);
     gone.look_again();
-    assert_eq!(gone.rows().worktree_branch, "topic");
+    assert_eq!(gone.rows().worktree_branch, ["topic"]);
     gone.listing_applied(Row::Branch, AFTERWARDS);
     gone.look_again();
     assert_eq!(gone.rows(), &Rows::default());
@@ -433,4 +485,31 @@ fn a_refused_removal_puts_the_marks_back_with_the_row() {
     let mut gone = worktree_asked();
     gone.answered(OURS, true, FENCE);
     assert_eq!(gone.rows(), &Rows::default());
+}
+
+/// Two deletes in one list, each landed behind its own fence: a listing
+/// stamped at or after the first fence and before the second answers for the
+/// first alone — each record holds its own `reads_from`.
+#[test]
+fn each_delete_lets_go_at_its_own_fence() {
+    let mut gone = StandIn::default();
+    gone.asked(&[(Row::Remote, "origin/x")], Some(OURS));
+    gone.asked(&[(Row::Remote, "origin/y")], Some(SOMEBODY_ELSE));
+    gone.answered(OURS, false, FENCE);
+    gone.answered(SOMEBODY_ELSE, false, AFTERWARDS);
+    assert_eq!(
+        gone.rows().remote,
+        ["origin/x", "origin/y"],
+        "no listing yet"
+    );
+    gone.listing_applied(Row::Remote, FENCE);
+    gone.look_again();
+    assert_eq!(
+        gone.rows().remote,
+        ["origin/y"],
+        "the first one's listing came"
+    );
+    gone.listing_applied(Row::Remote, AFTERWARDS);
+    gone.look_again();
+    assert!(gone.rows().remote.is_empty(), "and the second one's");
 }

@@ -221,7 +221,8 @@ Item {
                                 "commit", "commit-hook", "commit-unsigned",
                                 "commit-locked", "stash-gone", "stale-stage", "stage-locked", "unstage-locked",
                                 "discard-locked", "conflicted-part", "tip-moved", "op-standing", "pre-rebase",
-                                "rewrite-unsigned", "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked"])
+                                "rewrite-unsigned", "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked",
+                                "head-left", "head-moved"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
         }
@@ -250,8 +251,9 @@ Item {
             compare(Words.writeReported("rename-locked", "origin", "main"), "main was not renamed")
             compare(Words.writeReported("half-rename", "origin", "main"), "The rename did not finish")
             compare(Words.writeReported("rename-unfinished", "", "renamed"), "The rename did not finish")
-            for (const kind of ["stash-rename", "stash-rename-locked", "stash-gone"])
+            for (const kind of ["stash-rename", "stash-rename-locked"])
                 compare(Words.writeReported(kind, "", ""), "The stash was not renamed", kind)
+            compare(Words.writeReported("stash-gone", "", ""), "Nothing was done to the stash")
             for (const kind of ["stale-stage", "stage-locked"])
                 compare(Words.writeReported(kind, "", ""), "Nothing was staged", kind)
             for (const kind of ["stale-unstage", "unstage-locked"])
@@ -272,6 +274,21 @@ Item {
                            "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked"]
             for (const kind of kinds)
                 compare(Words.writeReported(kind, "origin", "main"), "The history was not rewritten", kind)
+        }
+
+        /// A write held to the HEAD its press saw (`session::HeadSeen`) — a merge, a pull, a replay, a reset — did
+        /// nothing, whichever it was; the line underneath says what moved. A report's lines, not a rewrite's: the
+        /// plan's door is never refused so and owes them none.
+        function test_a_write_held_to_its_head_says_nothing_was_changed() {
+            const owed = {
+                "head-left": "The current branch changed after this was pressed.",
+                "head-moved": "The current branch moved after this was pressed."
+            }
+            for (const kind in owed) {
+                compare(Words.writeReported(kind, "origin", "main"), "Nothing was changed", kind)
+                compare(Words.writeReportedWhy(kind), owed[kind], kind)
+                compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+            }
         }
 
         /// Every second line is ours, never anybody's message (デザイン規約 §答えの要らない報せ). Where git ran and

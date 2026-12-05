@@ -72,28 +72,16 @@ fn a_merge_that_stopped_does_not_claim_the_tip() {
     assert!(!at_tip(&tab), "nothing landed at the tip to go to");
 }
 
-#[test]
-fn a_branch_answer_says_so_whichever_way_it_went() {
-    assert!(settled(K::Branch, "").write_branch_op);
-    assert!(settled(K::Branch, "error: not fully merged").write_branch_op);
-    assert!(!settled(K::Tag, "").write_branch_op);
-}
-
-#[test]
-fn a_tag_answer_says_so_whichever_way_it_went() {
-    assert!(settled(K::Tag, "").write_tag_op);
-    assert!(settled(K::Tag, "fatal: tag 'v1.0' already exists").write_tag_op);
-    assert!(settled(K::DeleteTagEverywhere, "").write_tag_op);
-    assert!(!settled(K::Branch, "").write_tag_op);
-    // A rename's question sends a push, so its own answer must not re-raise it.
-    assert!(!settled(K::Push, "").write_tag_op);
-}
-
 // ---- the toolbar's push ----------------------------------------------
 
 fn push_pressed() -> RepoTab {
     let mut tab = RepoTab::default();
-    tab.push_out.asked(Some(OURS), "topic".into());
+    tab.answers.asked(
+        Some(OURS),
+        crate::ops::Asked::Push {
+            branch: "topic".into(),
+        },
+    );
     tab
 }
 
@@ -102,12 +90,12 @@ fn push_pressed() -> RepoTab {
 #[test]
 fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words() {
     let mut tab = push_pressed();
-    tab.absorb(vec![
+    tab.hear(vec![
         answered(OURS, K::Push, "! [rejected] topic -> topic (fetch first)"),
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
-    assert_eq!(*tab.push_answer(), Some(0), "the press's own answer, by id");
-    assert_eq!(tab.push_answer_branch, "topic");
+    assert_eq!(tab.push_answers(), [0], "the press's own answer, by id");
+    assert_eq!(tab.push_branch_at(0), "topic");
     assert!(tab.write_answers[0].failed);
     assert_eq!(
         tab.write_answers[0].error, "! [rejected] topic -> topic (fetch first)",
@@ -122,7 +110,7 @@ fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words()
 #[test]
 fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
     let mut tab = push_pressed();
-    tab.absorb(vec![reported(
+    tab.hear(vec![reported(
         OURS,
         K::Push,
         "! [rejected] topic -> topic (fetch first)",
@@ -132,7 +120,7 @@ fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
             "topic",
         )),
     )]);
-    assert_eq!(*tab.push_answer(), Some(0));
+    assert_eq!(tab.push_answers(), [0]);
     let answer = &tab.write_answers[0];
     assert!(answer.failed);
     assert_eq!(answer.report.as_ref().expect("a report").kind, "outdated");
@@ -146,26 +134,27 @@ fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
     assert_eq!(tab.write_report, None);
 }
 
-// The reader switched branches and pushed again before the first came back.
+// Another branch pushed before the first came back: both are out at
+// once, and each answer is handed over with its own branch.
 #[test]
-fn two_pushes_in_a_row_are_answered_by_id_and_neither_twice() {
+fn two_pushes_out_at_once_are_each_answered_with_their_own_branch() {
     let mut tab = push_pressed();
-    tab.push_out.asked(Some(SOMEBODY_ELSE), "other".into());
-    tab.absorb(vec![
+    tab.answers.asked(
+        Some(SOMEBODY_ELSE),
+        crate::ops::Asked::Push {
+            branch: "other".into(),
+        },
+    );
+    tab.hear(vec![
         answered(OURS, K::Push, ""),
         answered(SOMEBODY_ELSE, K::Push, "! [rejected]"),
     ]);
-    assert_eq!(
-        *tab.push_answer(),
-        Some(1),
-        "the second press's answer, not the first's"
-    );
-    assert_eq!(tab.push_answer_branch, "other");
+    assert_eq!(tab.push_answers(), [0, 1], "both presses' own answers");
+    assert_eq!(tab.push_branch_at(0), "topic");
+    assert_eq!(tab.push_branch_at(1), "other");
+    assert!(!tab.write_answers[0].failed);
     assert!(tab.write_answers[1].failed);
-    assert!(
-        !tab.write_refused,
-        "the first press's answer is the leftover, and it landed"
-    );
+    assert!(!tab.write_refused, "neither falls to the group");
 }
 
 // Sent by a page that has since gone. Both owners (toolbar and ref row)
@@ -173,24 +162,22 @@ fn two_pushes_in_a_row_are_answered_by_id_and_neither_twice() {
 #[test]
 fn a_push_nobody_here_pressed_for_falls_to_the_group() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
-    assert_eq!(*tab.push_answer(), None);
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
+    assert!(tab.push_answers().is_empty());
     assert!(tab.write_refused);
     assert_eq!(tab.last_write_error, "! [rejected]");
 }
 
-// The next drain says -1, so the page cannot act on the same refusal twice.
+// The next drain hands nothing over, so the page cannot act on the same
+// refusal twice.
 #[test]
 fn the_push_answer_is_this_notifys_own() {
     let mut tab = push_pressed();
-    tab.absorb(vec![answered(OURS, K::Push, "! [rejected]")]);
-    assert_eq!(*tab.push_answer(), Some(0));
-    tab.absorb(vec![no_answer()]);
-    assert_eq!(*tab.push_answer(), None);
-    assert_eq!(
-        tab.push_answer_branch, "topic",
-        "the branch outlives the answer, for the refusal remembered against it"
-    );
+    tab.hear(vec![answered(OURS, K::Push, "! [rejected]")]);
+    assert_eq!(tab.push_answers(), [0]);
+    tab.hear(vec![no_answer()]);
+    assert!(tab.push_answers().is_empty());
+    assert_eq!(tab.push_branch_at(0), "", "no push answered there now");
 }
 
 // ---- the group: a fetch, a move of HEAD, a reword --------------------
@@ -263,7 +250,7 @@ fn a_run_and_the_fetch_behind_it() -> Vec<TabMsg> {
 #[test]
 fn every_answer_in_one_drain_is_published_not_just_the_last() {
     let mut tab = RepoTab::default();
-    tab.absorb(a_run_and_the_fetch_behind_it());
+    tab.hear(a_run_and_the_fetch_behind_it());
     assert!(
         !tab.last_write_stopped,
         "the fetch starting took the stop back down"
@@ -279,7 +266,7 @@ fn every_answer_in_one_drain_is_published_not_just_the_last() {
 #[test]
 fn the_runs_answer_keeps_the_stop_that_was_its_own() {
     let mut tab = RepoTab::default();
-    tab.absorb(a_run_and_the_fetch_behind_it());
+    tab.hear(a_run_and_the_fetch_behind_it());
     let run = &tab.write_answers[0];
     assert!(run.stopped, "git stopped part-way through this one");
     assert!(!run.failed);
@@ -297,7 +284,7 @@ fn each_answer_carries_the_seq_it_was_counted_at() {
     let mut tab = RepoTab::default();
     settle(&mut tab, K::Push, "", None);
     let before = tab.write_seq;
-    tab.absorb(a_run_and_the_fetch_behind_it());
+    tab.hear(a_run_and_the_fetch_behind_it());
     let seqs: Vec<i32> = tab.write_answers.iter().map(|a| a.seq).collect();
     assert_eq!(seqs, [before + 1, before + 2]);
 }
@@ -305,7 +292,7 @@ fn each_answer_carries_the_seq_it_was_counted_at() {
 #[test]
 fn a_landing_at_the_tip_is_found_in_the_list_a_fetch_answered_over() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![answered(1, K::Merge, ""), answered(1, K::Fetch, "")]);
+    tab.hear(vec![answered(1, K::Merge, ""), answered(1, K::Fetch, "")]);
     assert!(!at_tip(&tab), "the answer that came last is the fetch's");
     let landed: Vec<K> = tab
         .write_answers
@@ -319,9 +306,9 @@ fn a_landing_at_the_tip_is_found_in_the_list_a_fetch_answered_over() {
 #[test]
 fn a_drain_with_no_write_answer_publishes_none() {
     let mut tab = RepoTab::default();
-    tab.absorb(a_run_and_the_fetch_behind_it());
+    tab.hear(a_run_and_the_fetch_behind_it());
     assert_eq!(tab.write_answers.len(), 2);
-    tab.absorb(vec![no_answer()]);
+    tab.hear(vec![no_answer()]);
     assert!(tab.write_answers.is_empty());
 }
 
@@ -335,6 +322,61 @@ fn menu_standing() -> RepoTab {
     tab
 }
 
+/// The `-D` a refusal turned the row into, with the menu still standing on
+/// the refused delete's reads: that refusal holds nothing — git refuses
+/// `-d` before it deletes anything (`Outs::turned_down_untouched`) —, any
+/// other write out on the branch holds the door, as it holds the row.
+#[test]
+fn a_refused_plain_delete_holds_nothing_back() {
+    use platitude_core::footprint::{Footprint, Scope};
+    let on_feature = || {
+        Some(Footprint::of([
+            Scope::BranchTip("feature".into()),
+            Scope::BranchConfig("feature".into()),
+        ]))
+    };
+    let mut tab = menu_standing();
+    tab.outs.borrow_mut().out(OURS, on_feature());
+    assert!(
+        tab.door_waits_for("delete-branch", "feature"),
+        "not refused yet"
+    );
+    tab.hear(vec![answered(
+        OURS,
+        K::Branch,
+        "error: the branch 'feature' is not fully merged",
+    )]);
+    assert_eq!(tab.branch_delete_refused, "feature");
+    assert_eq!(tab.out_ids(), [OURS], "out until its reads land");
+    assert!(!tab.door_waits_for("delete-branch", "feature"));
+    tab.outs.borrow_mut().out(SOMEBODY_ELSE, on_feature());
+    assert!(
+        tab.door_waits_for("delete-branch", "feature"),
+        "a write of somebody else's on the branch still holds it"
+    );
+}
+
+/// A plain delete git refuses with a report — the far side's half, after
+/// the branch here went — changed something, and holds on.
+#[test]
+fn a_reported_refusal_of_a_delete_holds_on() {
+    use platitude_core::footprint::{Footprint, Scope};
+    let mut tab = menu_standing();
+    tab.outs.borrow_mut().out(
+        OURS,
+        Some(Footprint::of([Scope::BranchTip("feature".into())])),
+    );
+    tab.hear(vec![reported(
+        OURS,
+        K::Branch,
+        "the remote kept it",
+        Some(platitude_core::WriteReport::local(
+            platitude_core::ReportKind::HeadLeft,
+        )),
+    )]);
+    assert!(tab.door_waits_for("delete-branch", "feature"));
+}
+
 // The card reads the answer by its own name (`RefBranchMenu`): taken, the
 // menu goes; turned down, the delete row turns into `-D`. The fetch behind
 // the press answers in the same drain and looks exactly like an answer to
@@ -342,14 +384,15 @@ fn menu_standing() -> RepoTab {
 #[test]
 fn a_plain_delete_git_took_names_the_branch_over_the_fetch_behind_it() {
     let mut tab = menu_standing();
-    tab.absorb(vec![
+    tab.hear(vec![
         answered(OURS, K::Branch, ""),
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
     assert_eq!(tab.branch_delete_landed, "feature");
     assert_eq!(tab.branch_delete_refused, "");
-    assert!(
-        tab.branch_delete_answer().is_some(),
+    assert_eq!(
+        tab.branch_delete_answers().len(),
+        1,
         "and this notify carried it"
     );
     assert!(
@@ -361,7 +404,7 @@ fn a_plain_delete_git_took_names_the_branch_over_the_fetch_behind_it() {
 #[test]
 fn a_plain_delete_git_refused_names_the_branch_for_the_row_to_turn_on() {
     let mut tab = menu_standing();
-    tab.absorb(vec![answered(
+    tab.hear(vec![answered(
         OURS,
         K::Branch,
         "error: the branch 'feature' is not fully merged",
@@ -376,7 +419,7 @@ fn a_plain_delete_git_refused_names_the_branch_for_the_row_to_turn_on() {
 #[test]
 fn a_branch_answer_nobody_stayed_up_for_names_nothing() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![answered(OURS, K::Branch, "error: not fully merged")]);
+    tab.hear(vec![answered(OURS, K::Branch, "error: not fully merged")]);
     assert_eq!(tab.branch_delete_refused, "");
     assert!(
         tab.write_refused,
@@ -388,13 +431,12 @@ fn a_branch_answer_nobody_stayed_up_for_names_nothing() {
 #[test]
 fn the_delete_answer_stands_but_says_which_notify_carried_it() {
     let mut tab = menu_standing();
-    tab.absorb(vec![answered(OURS, K::Branch, "")]);
-    assert!(tab.branch_delete_answer().is_some());
-    tab.absorb(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
+    tab.hear(vec![answered(OURS, K::Branch, "")]);
+    assert_eq!(tab.branch_delete_answers().len(), 1);
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
     assert_eq!(tab.branch_delete_landed, "feature", "the answer stands");
-    assert_eq!(
-        *tab.branch_delete_answer(),
-        None,
+    assert!(
+        tab.branch_delete_answers().is_empty(),
         "and says this notify carried none of it"
     );
     tab.arm_branch_delete("other", Some(SOMEBODY_ELSE));
@@ -406,7 +448,7 @@ fn the_delete_answer_stands_but_says_which_notify_carried_it() {
 #[test]
 fn a_refusal_with_a_report_turns_no_row() {
     let mut tab = menu_standing();
-    tab.absorb(vec![reported(
+    tab.hear(vec![reported(
         OURS,
         K::Branch,
         "remote: refused",
@@ -418,9 +460,9 @@ fn a_refusal_with_a_report_turns_no_row() {
     )]);
     assert_eq!(tab.branch_delete_refused, "");
     assert_eq!(tab.branch_delete_landed, "");
+    let at = tab.branch_delete_answers()[0];
     let answer = tab
-        .branch_delete_answer()
-        .and_then(|at| tab.write_answer_at(at))
+        .write_answer_at(at)
         .expect("the plain delete's own answer");
     assert_eq!(
         answer.report.as_ref().expect("a report").kind,
@@ -428,64 +470,85 @@ fn a_refusal_with_a_report_turns_no_row() {
     );
 }
 
-// ---- the list, searched by a press's id ------------------------------
+/// Two plain deletes out — one of `feature`, then one of `other` while the
+/// first waits its turn — each answer is its own press's: the first one's
+/// refusal names `feature` for its row, and does not fall to the group for
+/// the command log.
+#[test]
+fn two_plain_deletes_out_each_answer_their_own_press() {
+    let mut tab = menu_standing();
+    tab.arm_branch_delete("other", Some(SOMEBODY_ELSE));
+    tab.hear(vec![answered(
+        OURS,
+        K::Branch,
+        "error: the branch 'feature' is not fully merged",
+    )]);
+    assert_eq!(tab.branch_delete_refused, "feature");
+    assert!(!tab.write_refused, "the first press's own answer");
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Branch, "")]);
+    assert_eq!(tab.branch_delete_landed, "other");
+    assert_eq!(tab.branch_delete_refused, "");
+    assert_eq!(tab.branch_delete_answers().len(), 1);
+}
+
+// ---- the pop, found by the id its press was given --------------------
 
 fn stash_answered(id: u64, error: &str) -> TabMsg {
     answered(id, K::Stash, error)
 }
 
+/// A pop pressed with the name of the entry it brings back.
+fn pop_pressed(id: u64) -> RepoTab {
+    let mut tab = RepoTab::default();
+    tab.answers.asked(
+        Some(id),
+        crate::ops::Asked::Pop {
+            label: "half-done parser".into(),
+        },
+    );
+    tab
+}
+
 // An apply that landed and a pop git refused look alike to the group and
 // to the op name; only the id tells them apart.
 #[test]
-fn an_answer_is_found_by_the_id_its_press_was_given_whatever_came_in_between() {
-    let mut tab = RepoTab::default();
-    tab.absorb(vec![
+fn a_pop_is_answered_by_its_own_id_whatever_came_in_between() {
+    let mut tab = pop_pressed(8);
+    tab.hear(vec![
         stash_answered(7, ""),
         stash_answered(
             8,
             "error: Your local changes to the following files would be overwritten by merge",
         ),
     ]);
-    assert_eq!(tab.write_answer_index_of(8), Some(1));
-    assert!(
-        tab.write_answer_at(1).is_some_and(|a| a.failed),
-        "the pop's own answer says it was refused"
-    );
-    assert_eq!(tab.write_answer_index_of(7), Some(0));
-    assert!(
-        tab.write_answer_at(0).is_some_and(|a| !a.failed),
-        "the apply's own answer says it landed"
-    );
     assert_eq!(
-        tab.write_answer_index_of(9),
-        None,
-        "a press that did not answer in this notify is not found"
+        tab.answers.popped(),
+        "",
+        "the pop's own answer says it was refused, the apply's landing not"
     );
     assert!(
         tab.write_refused,
         "the group describes the last answer, which was the refusal"
     );
-}
-
-#[test]
-fn the_id_finds_the_answer_wherever_it_stands_in_the_list() {
-    let mut tab = RepoTab::default();
-    tab.absorb(vec![stash_answered(8, "refused"), stash_answered(7, "")]);
-    assert_eq!(tab.write_answer_index_of(8), Some(0));
-    assert_eq!(tab.write_answer_index_of(7), Some(1));
-    assert!(tab.write_answer_at(0).is_some_and(|a| a.failed));
-}
-
-#[test]
-fn a_notify_that_carried_no_answer_says_so() {
-    let mut tab = RepoTab::default();
-    tab.absorb(vec![stash_answered(7, "")]);
-    assert_eq!(tab.write_answer_index_of(7), Some(0));
-    tab.absorb(vec![no_answer()]);
+    let mut tab = pop_pressed(8);
+    tab.hear(vec![stash_answered(8, ""), stash_answered(7, "refused")]);
     assert_eq!(
-        tab.write_answer_index_of(7),
-        None,
-        "the answer this notify did not carry is not found in it"
+        tab.answers.popped(),
+        "half-done parser",
+        "wherever it stands"
+    );
+}
+
+#[test]
+fn a_pop_answered_in_an_earlier_notify_is_not_told_again() {
+    let mut tab = pop_pressed(7);
+    tab.hear(vec![stash_answered(7, "")]);
+    assert_eq!(tab.answers.popped(), "half-done parser");
+    tab.hear(vec![no_answer()]);
+    assert_eq!(
+        tab.answers.popped(),
+        "",
+        "the answer this notify did not carry is not told in it"
     );
 }
 
@@ -495,7 +558,7 @@ fn a_notify_that_carried_no_answer_says_so() {
 /// that finds the tree gone (`state::commit_from_fields`).
 fn editor_pressed() -> RepoTab {
     let mut tab = RepoTab::default();
-    tab.commit_out.asked(Some(OURS));
+    tab.answers.asked(Some(OURS), crate::ops::Asked::Commit);
     tab
 }
 
@@ -509,7 +572,7 @@ fn for_the_editor(tab: &RepoTab) -> Option<&WriteAnswer> {
 #[test]
 fn the_editors_commit_answers_over_the_fetch_behind_it() {
     let mut tab = editor_pressed();
-    tab.absorb(vec![
+    tab.hear(vec![
         answered(OURS, K::Commit, ""),
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
@@ -525,7 +588,7 @@ fn the_editors_commit_answers_over_the_fetch_behind_it() {
 #[test]
 fn the_order_the_two_came_back_in_is_not_read_into() {
     let mut tab = editor_pressed();
-    tab.absorb(vec![
+    tab.hear(vec![
         answered(SOMEBODY_ELSE, K::Fetch, ""),
         answered(OURS, K::Commit, ""),
     ]);
@@ -539,11 +602,11 @@ fn the_order_the_two_came_back_in_is_not_read_into() {
 #[test]
 fn the_editor_is_told_once() {
     let mut tab = editor_pressed();
-    tab.absorb(vec![answered(OURS, K::Commit, "")]);
+    tab.hear(vec![answered(OURS, K::Commit, "")]);
     assert!(for_the_editor(&tab).is_some());
-    tab.absorb(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
     assert_eq!(*tab.commit_answer(), None, "this drain carried none of it");
-    tab.absorb(vec![no_answer()]);
+    tab.hear(vec![no_answer()]);
     assert_eq!(*tab.commit_answer(), None);
 }
 
@@ -552,7 +615,7 @@ fn the_editor_is_told_once() {
 #[test]
 fn a_refused_commit_keeps_its_words_past_the_landing_beside_it() {
     let mut tab = editor_pressed();
-    tab.absorb(vec![
+    tab.hear(vec![
         reported(
             OURS,
             K::Commit,
@@ -581,9 +644,9 @@ fn a_refused_commit_keeps_its_words_past_the_landing_beside_it() {
 #[test]
 fn a_drain_whose_answer_had_an_owner_leaves_the_group_saying_nothing() {
     let mut tab = editor_pressed();
-    tab.absorb(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
     assert!(tab.write_refused);
-    tab.absorb(vec![answered(OURS, K::Commit, "")]);
+    tab.hear(vec![answered(OURS, K::Commit, "")]);
     assert!(
         !tab.write_refused,
         "the push's refusal was the last drain's news"
@@ -618,7 +681,7 @@ fn fenced(id: u64, kind: K, error: &str) -> TabMsg {
 /// gone (`ops_remote::stash_push`).
 fn tree_stashed() -> RepoTab {
     let mut tab = RepoTab::default();
-    tab.stash_out.asked(Some(OURS));
+    tab.answers.asked(Some(OURS), crate::ops::Asked::Stash);
     tab
 }
 
@@ -627,11 +690,11 @@ fn tree_stashed() -> RepoTab {
 #[test]
 fn the_stash_that_emptied_the_tree_is_ours_over_the_fetch_behind_it() {
     let mut tab = tree_stashed();
-    tab.absorb(vec![
+    tab.hear(vec![
         fenced(OURS, K::Stash, ""),
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
-    assert!(tab.stash_out.ours());
+    assert!(tab.answers.landing(crate::ops::Kind::Stash));
     let answer = tab
         .stash_answer()
         .and_then(|at| tab.write_answer_at(at))
@@ -653,10 +716,13 @@ fn the_stash_that_emptied_the_tree_is_ours_over_the_fetch_behind_it() {
 #[test]
 fn the_landing_stands_until_the_tree_is_read() {
     let mut tab = tree_stashed();
-    tab.absorb(vec![fenced(OURS, K::Stash, "")]);
-    tab.absorb(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
-    tab.absorb(vec![no_answer()]);
-    assert!(tab.stash_out.ours(), "nothing in between answered for it");
+    tab.hear(vec![fenced(OURS, K::Stash, "")]);
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
+    tab.hear(vec![no_answer()]);
+    assert!(
+        tab.answers.landing(crate::ops::Kind::Stash),
+        "nothing in between answered for it"
+    );
     assert_eq!(
         *tab.stash_answer(),
         None,
@@ -673,7 +739,7 @@ fn the_landing_stands_until_the_tree_is_read() {
 #[test]
 fn a_refused_stash_claims_no_tree_and_keeps_its_words() {
     let mut tab = tree_stashed();
-    tab.absorb(vec![fenced(
+    tab.hear(vec![fenced(
         OURS,
         K::Stash,
         "error: Your local changes would be overwritten",
@@ -697,7 +763,7 @@ fn a_refused_stash_claims_no_tree_and_keeps_its_words() {
 #[test]
 fn somebody_elses_stash_answer_claims_no_tree() {
     let mut tab = RepoTab::default();
-    tab.absorb(vec![fenced(SOMEBODY_ELSE, K::Stash, "")]);
+    tab.hear(vec![fenced(SOMEBODY_ELSE, K::Stash, "")]);
     tab.tree_was_read(FENCE, EMPTIED);
     assert!(tab.stash_landing_taken().is_none());
     assert_eq!(*tab.stash_answer(), None);
@@ -717,7 +783,7 @@ fn a_tree_read_empty_before_the_answer_still_lands_the_press() {
         tab.stash_landing_taken().is_none(),
         "nothing to settle on yet"
     );
-    tab.absorb(vec![fenced(OURS, K::Stash, "")]);
+    tab.hear(vec![fenced(OURS, K::Stash, "")]);
     assert!(
         tab.stash_landing_taken().is_some(),
         "the answer settles on the tree already read"
@@ -732,7 +798,7 @@ fn a_landing_owed_in_the_drain_that_refuses_somebody_elses_write() {
     let mut tab = tree_stashed();
     tab.tree_was_read(FENCE, EMPTIED);
     // A push, not a fetch (`fetch_first_failed`); any refusal would do.
-    tab.absorb(vec![
+    tab.hear(vec![
         fenced(OURS, K::Stash, ""),
         answered(SOMEBODY_ELSE, K::Push, "! [rejected]"),
     ]);
@@ -758,7 +824,7 @@ fn a_landing_owed_in_the_drain_that_refuses_somebody_elses_write() {
 #[test]
 fn the_commit_that_emptied_the_tree_lands_on_its_fence_whichever_half_comes_first() {
     let mut tab = editor_pressed();
-    tab.absorb(vec![fenced(OURS, K::Commit, "")]);
+    tab.hear(vec![fenced(OURS, K::Commit, "")]);
     tab.tree_was_read(IN_FLIGHT, EMPTIED);
     assert!(
         tab.commit_landing_taken().is_none(),
@@ -774,7 +840,7 @@ fn the_commit_that_emptied_the_tree_lands_on_its_fence_whichever_half_comes_firs
         tab.commit_landing_taken().is_none(),
         "nothing to settle on yet"
     );
-    tab.absorb(vec![fenced(OURS, K::Commit, "")]);
+    tab.hear(vec![fenced(OURS, K::Commit, "")]);
     assert_eq!(tab.commit_landing_taken(), Some(FENCE));
 }
 
@@ -782,11 +848,11 @@ fn the_commit_that_emptied_the_tree_lands_on_its_fence_whichever_half_comes_firs
 #[test]
 fn a_commit_that_left_files_or_was_refused_claims_no_tree() {
     let mut tab = editor_pressed();
-    tab.absorb(vec![fenced(OURS, K::Commit, "")]);
+    tab.hear(vec![fenced(OURS, K::Commit, "")]);
     tab.tree_was_read(FENCE, STILL_DIRTY);
     assert!(tab.commit_landing_taken().is_none());
     let mut tab = editor_pressed();
-    tab.absorb(vec![fenced(OURS, K::Commit, "nothing to commit")]);
+    tab.hear(vec![fenced(OURS, K::Commit, "nothing to commit")]);
     tab.tree_was_read(FENCE, EMPTIED);
     assert!(tab.commit_landing_taken().is_none());
     assert!(
@@ -800,7 +866,7 @@ fn a_commit_that_left_files_or_was_refused_claims_no_tree() {
 
 fn ref_push_pressed() -> RepoTab {
     let mut tab = RepoTab::default();
-    tab.ref_push_asked("origin/topic", Some(OURS));
+    tab.ref_push_asked(Some(OURS));
     tab
 }
 
@@ -823,13 +889,13 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
             )),
         );
         let fetch = answered(SOMEBODY_ELSE, K::Fetch, "");
-        tab.absorb(if fetch_first {
+        tab.hear(if fetch_first {
             vec![fetch, refusal]
         } else {
             vec![refusal, fetch]
         });
 
-        let at = tab.ref_push_answer().unwrap_or_else(|| {
+        let at = *tab.ref_push_answers().first().unwrap_or_else(|| {
             panic!("the press's own answer, by id (fetch first: {fetch_first})")
         });
         let answer = tab.write_answer_at(at).expect("the answer it points at");
@@ -838,10 +904,6 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
             answer.report.as_ref().expect("a report").kind,
             "delete-rule"
         );
-        assert_eq!(
-            tab.ref_push_target, "origin/topic",
-            "named with the row it was sent for"
-        );
         // The group is the fetch's, which landed.
         assert!(tab.write_fetched && !tab.write_refused);
         assert_eq!(tab.write_report, None);
@@ -849,22 +911,36 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
 }
 
 /// An answer left standing would be read again under the next press, which
-/// this drain brought no answer for (`Press::new_notify`).
+/// this drain brought no answer for (`Answers::new_notify`).
 #[test]
 fn a_ref_rows_push_does_not_hand_the_next_press_the_last_answer() {
     let mut tab = ref_push_pressed();
-    tab.absorb(vec![answered(OURS, K::Push, "refused")]);
-    assert!(tab.ref_push_answer().is_some());
+    tab.hear(vec![answered(OURS, K::Push, "refused")]);
+    assert_eq!(tab.ref_push_answers().len(), 1);
 
-    tab.ref_push_asked("origin/other", Some(SOMEBODY_ELSE));
-    tab.absorb(vec![answered(OURS, K::Push, "refused")]);
-    assert_eq!(
-        *tab.ref_push_answer(),
-        None,
+    tab.ref_push_asked(Some(SOMEBODY_ELSE));
+    tab.hear(vec![answered(OURS, K::Push, "refused")]);
+    assert!(
+        tab.ref_push_answers().is_empty(),
         "the answer standing is the first press's, and that press is over"
     );
-    assert_eq!(
-        tab.ref_push_target, "origin/other",
-        "and the row waited for is the one just pressed"
-    );
+}
+
+/// Two remote deletes out at once, both answered in one notify: each is
+/// the page's to tell, the refusal of one beside the landing of the other.
+#[test]
+fn every_ref_rows_answer_in_a_notify_is_handed_over() {
+    let mut tab = ref_push_pressed();
+    tab.ref_push_asked(Some(SOMEBODY_ELSE));
+    tab.hear(vec![
+        answered(SOMEBODY_ELSE, K::Push, ""),
+        answered(OURS, K::Push, "refused"),
+    ]);
+    let answers = tab.ref_push_answers();
+    assert_eq!(answers.len(), 2, "both presses' own answers");
+    let failed: Vec<bool> = answers
+        .iter()
+        .map(|at| tab.write_answer_at(*at).expect("an answer").failed)
+        .collect();
+    assert_eq!(failed, [false, true], "in the order they came");
 }

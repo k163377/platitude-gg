@@ -16,11 +16,13 @@ import platitude.ui
 // tracking ref of where a mark sends it (`remote::standing`). The destination is named as the remote branch
 // (`origin/feature/x`); `…` says the question comes first.
 //
-// The press is answered by the toolbar's owner (`RepoTab.pushAnswer` → `PublishFlow.pushFails`), not by a ref row's
-// (`refPushAnswer`): a refusal is about the branch, whichever door sent it, and with one owner only one push is out at
-// a time (`PublishFlow.pushDoorsOpen`). A first push asks through `RepoPage.startPublishAskFor`: the question names
-// this branch, marks its row, and checks the far name against its history. The table: `tst_branchcard`; headless
-// `push-branch-menu` / `-ask` / `-go` (`[chip:]<branch>`, `--preset others-behind`).
+// The press is answered by the toolbar's owner (`RepoTab.pushAnswers` → `PublishFlow.pushFails`), not by a ref row's
+// (`refPushAnswers`): a refusal is about the branch, whichever door sent it. The press sends where the row shows it
+// going, decided off the keys the row draws from (`hub::branch_push_spec`): the write holds back only what reads that,
+// so another branch's push stays pressable while this one is out (`menu::decide`'s `Push`). A first push asks through
+// `RepoPage.startPublishAskFor`: the question names this branch, marks its row, and checks the far name against its
+// history. The table: `tst_branchcard`; headless `push-branch-menu` / `-ask` / `-go` (`[chip:]<branch>`,
+// `--preset others-behind`).
 AppMenuItem {
     id: pushRow
 

@@ -2,9 +2,9 @@ import QtQuick
 import QtTest
 import platitude.ui.words
 
-// What a branch loses, said of the branch (`Words.losesCommits`): the line under `Move <branch> here?` and under the
-// first push that overwrites (デザイン規約 §長さ「失うもの 1 行」). One sentence for each count, and the name where the
-// line's mark is seated.
+// What a branch loses, said of the branch (`Words.losesCommits`): the line under `Move <branch> to <remote branch>?`
+// and under the first push that overwrites (デザイン規約 §長さ「失うもの 1 行」). One sentence for each count, and the
+// name where the line's mark is seated.
 Item {
     TestCase {
         name: "LoseWords"

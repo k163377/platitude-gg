@@ -1,7 +1,7 @@
 //! Writing Platitude GG's own record, read back by `records`: one line on
 //! [`RECORD_REF`]'s reflog per operation, under the identity `Platitude GG`
 //! and never the user's (`RECORDER`). Only what git keeps no line for: a
-//! move off a tip (reset, `Move here`, a rewrite, amend, a pull) is git's
+//! move off a tip (reset, `Move <branch> to <remote branch>`, a rewrite, amend, a pull) is git's
 //! own line in the branch's reflog and is not written here — but for the
 //! branches one rebase moved together (`record_moves`) and the work a
 //! `reset --hard` threw away, whose `Moved:` (ref, old, new) names git's
@@ -153,30 +153,26 @@ pub async fn tag_before(
     }))
 }
 
-/// Reads a stash entry as it stands, before a drop or pop; `None` for no
-/// such entry.
+/// Reads the stash entry [`crate::stash::place`] found, before a drop or
+/// pop takes it.
 pub async fn stash_before(
     executor: &GitExecutor,
     workdir: &Path,
-    selector: &str,
+    placed: &crate::stash::Placed,
     cancel: &CancellationToken,
-) -> Result<Option<StashBefore>, GitError> {
-    let entries = crate::stash::load(executor, workdir, cancel).await?;
-    let Some(entry) = entries.into_iter().find(|entry| entry.name == selector) else {
-        return Ok(None);
-    };
+) -> Result<StashBefore, GitError> {
     let untracked = commit_of(
         executor,
         workdir,
-        &format!("{}^3", entry.oid.to_hex()),
+        &format!("{}^3", placed.oid.to_hex()),
         cancel,
     )
     .await?;
-    Ok(Some(StashBefore {
-        commit: entry.oid,
-        message: entry.message,
+    Ok(StashBefore {
+        commit: placed.oid,
+        message: placed.message.clone(),
         untracked,
-    }))
+    })
 }
 
 /// The commit `rev` names, `None` where it names none or another kind of

@@ -1,10 +1,11 @@
 //! A menu as core answers it for one stand (`GitFacts.menuOn` and the
 //! other doors — `carriedMenu`, `filesMenu`, `remoteMenu`,
-//! `RebasePlanModel.stepMenu`): the rows its class has, why each greys and
-//! the seat each stands in, which `MenuLines` draws the menu by, and what
-//! a press on some of them sends, in fields QML reads by name.
+//! `RebasePlanModel.stepMenu`): the rows its class has, why each greys,
+//! what each press takes beyond its words and the seat each stands in,
+//! which `MenuLines` draws the menu by, and what a press on some of them
+//! sends, in fields QML reads by name.
 
-use platitude_core::menu::{Can, Card, CardGroup, Line};
+use platitude_core::menu::{Can, Card, CardGroup, Line, Warn, Why};
 use platitude_core::offers::{PullRuns, UpstreamPlace, WorktreeCheckout};
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
@@ -28,6 +29,12 @@ pub struct MenuLine {
     /// It acts on the worktree the WORKTREE card stands on, whatever branch
     /// that has out (`menu::Row::on_worktree`).
     pub on_worktree: bool,
+    /// What its press takes beyond its words (`menu::Warn::word`), empty
+    /// where it takes nothing more.
+    pub warn: String,
+    /// It waits for a write out (`menu::Why::Running`) — what a menu
+    /// standing under the writes reads it by.
+    pub running: bool,
 }
 
 impl MenuLine {
@@ -43,6 +50,8 @@ impl MenuLine {
             card: place.card().map_or("", Card::word).to_string(),
             card_group: place.order().1.map_or("", CardGroup::word).to_string(),
             on_worktree: line.row.on_worktree(),
+            warn: line.warn.map_or("", Warn::word).to_string(),
+            running: line.can == Can::No(Why::Running),
         }
     }
 }
@@ -56,6 +65,8 @@ impl Record for MenuLine {
             .put("card", &self.card)
             .put("cardGroup", &self.card_group)
             .put("onWorktree", &self.on_worktree)
+            .put("warn", &self.warn)
+            .put("running", &self.running)
             .done()
     }
 
@@ -67,6 +78,25 @@ impl Record for MenuLine {
             card: field(map, "card")?,
             card_group: field(map, "cardGroup")?,
             on_worktree: field(map, "onWorktree")?,
+            warn: field(map, "warn")?,
+            running: field(map, "running")?,
+        })
+    }
+}
+
+/// `open` / `all`, what moved under a standing menu (`RepoTab.menuMoved`).
+impl Record for crate::ops::Moved {
+    fn to_map(&self) -> QVariantMap {
+        Fields::new()
+            .put("open", &self.open)
+            .put("all", &self.all)
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            open: field(map, "open")?,
+            all: field(map, "all")?,
         })
     }
 }
@@ -163,18 +193,32 @@ mod tests {
                 Line {
                     row: Row::BranchHere,
                     can: Can::Yes,
+                    warn: None,
                 },
                 Line {
                     row: Row::Push,
                     can: Can::No(Why::NothingToSend),
+                    warn: None,
                 },
                 Line {
                     row: Row::RemoveWorktree,
                     can: Can::No(Why::Locked),
+                    warn: None,
+                },
+                Line {
+                    row: Row::ResetHard,
+                    can: Can::Yes,
+                    warn: Some(Warn::Uncommitted),
                 },
                 Line {
                     row: Row::TagHere,
                     can: Can::Yes,
+                    warn: None,
+                },
+                Line {
+                    row: Row::Pull,
+                    can: Can::No(Why::Running),
+                    warn: None,
                 },
             ],
             true,
@@ -193,23 +237,38 @@ mod tests {
                     line.card.as_str(),
                     line.card_group.as_str(),
                     line.on_worktree,
+                    line.warn.as_str(),
+                    line.running,
                 )
             })
             .collect();
         assert_eq!(
             seats,
             [
-                ("branch-here", "", "start", "", "", false),
-                ("push", "clean", "sync", "", "", false),
+                ("branch-here", "", "start", "", "", false, "", false),
+                ("push", "clean", "sync", "", "", false, "", false),
                 (
                     "remove-worktree",
                     "locked",
                     "worktree-card",
                     "worktree",
                     "delete",
-                    true
+                    true,
+                    "",
+                    false
                 ),
-                ("tag-here", "", "tag-card", "tag", "make", false),
+                (
+                    "reset-hard",
+                    "",
+                    "into-here",
+                    "reset",
+                    "move",
+                    false,
+                    "uncommitted",
+                    false
+                ),
+                ("tag-here", "", "tag-card", "tag", "make", false, "", false),
+                ("pull", "running", "sync", "", "", false, "", true),
             ]
         );
         assert_eq!(

@@ -64,7 +64,7 @@ pub(super) struct Told {
     pub(super) sides: conflict::Sides,
     pub(super) op_message: String,
     pub(super) merge_tool: String,
-    pub(super) push: remote::StatusPush,
+    pub(super) push: Option<remote::StatusPush>,
     pub(super) eol_marks: Arc<Vec<EolMark>>,
     pub(super) lfs_needed: usize,
     pub(super) not_copied: Arc<Vec<String>>,
@@ -360,12 +360,15 @@ mod tests {
             sides: conflict::Sides::default(),
             op_message: String::new(),
             merge_tool: "meld".to_string(),
-            push: remote::StatusPush {
+            push: Some(remote::StatusPush {
                 push_remote: Some("fork".to_string()),
                 push_default: None,
-                upstream_here: true,
+                upstream_keys: remote::UpstreamKeys {
+                    remote: Some(".".to_string()),
+                    merge: Some("refs/heads/main".to_string()),
+                },
                 track: None,
-            },
+            }),
             eol_marks: Arc::new(vec![mark("both.txt", true), mark("both.txt", false)]),
             lfs_needed: 4,
             not_copied: Arc::new(vec!["big.bin".to_string()]),
@@ -401,8 +404,12 @@ mod tests {
         assert_eq!(
             (
                 left.merge_tool.as_str(),
-                left.push.push_remote.as_deref(),
-                left.push.upstream_here,
+                left.push
+                    .as_ref()
+                    .and_then(|push| push.push_remote.as_deref()),
+                left.push
+                    .as_ref()
+                    .is_some_and(remote::StatusPush::upstream_here),
                 left.lfs_needed,
                 left.not_copied.as_slice()
             ),

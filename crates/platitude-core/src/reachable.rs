@@ -145,6 +145,8 @@ mod tests {
             is_head,
             created_unix: 0,
             counts: crate::AheadBehind::default(),
+            tracks: None,
+            merge: None,
         }
     }
 

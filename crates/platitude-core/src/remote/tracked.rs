@@ -1,6 +1,6 @@
 //! A remote branch as this repository lists it.
 
-use super::RemoteBranch;
+use super::{RemoteBranch, TrackingRef};
 
 /// A remote branch as a row here shows it — `origin/feature/x`, the
 /// remote-tracking ref `refs/remotes/origin/feature/x` — with the branch
@@ -48,8 +48,8 @@ impl TrackedBranch {
     }
 
     /// The remote-tracking ref itself, `refs/remotes/<short>`.
-    pub fn tracking_ref(&self) -> String {
-        format!("refs/remotes/{}", self.short)
+    pub fn tracking_ref(&self) -> TrackingRef {
+        TrackingRef::listed(&self.short)
     }
 
     /// The branch over there this row mirrors.
@@ -82,7 +82,10 @@ mod tests {
     fn the_row_keeps_its_name_and_the_far_side_is_cut_at_the_owning_remote() {
         let row = listed("team/fork/feature/x", &["team", "team/fork"]).expect("a remote row");
         assert_eq!(row.short(), "team/fork/feature/x");
-        assert_eq!(row.tracking_ref(), "refs/remotes/team/fork/feature/x");
+        assert_eq!(
+            row.tracking_ref().as_str(),
+            "refs/remotes/team/fork/feature/x"
+        );
         assert_eq!(
             row.far(),
             &RemoteBranch {

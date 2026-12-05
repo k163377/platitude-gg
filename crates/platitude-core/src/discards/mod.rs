@@ -10,8 +10,8 @@
 //!
 //! **Listed, of Platitude GG's own writes**: a local branch deleted
 //! (`Delete both`'s local half included) or moved off its tip — reset
-//! (`--soft` / `--mixed` / `--hard`), `Move here` (`switch --force-create`),
-//! history rewritten (rebase, squash, drop, reword, reorder), amend, a pull
+//! (`--soft` / `--mixed` / `--hard`), `Move <branch> to <remote branch>`
+//! (`update-ref` / `switch --force-create`), history rewritten (rebase, squash, drop, reword, reorder), amend, a pull
 //! that rebases; a remote branch deleted (its row, `push --delete` from the
 //! local row, `Delete both`, a remote branch replaced, the delete-and-make
 //! after a rename here) or force-pushed; a worktree removed; a stash
@@ -93,7 +93,8 @@ pub enum DiscardKind {
     /// (`integrate::RebaseOptions`).
     Rebase,
     /// The branch set somewhere by hand (`branch --force`,
-    /// `switch --force-create` — Platitude GG's `Move here`).
+    /// `switch --force-create`, `update-ref` with its reflog line —
+    /// Platitude GG's `Move <branch> to <remote branch>`).
     Moved,
     /// A worktree left a detached HEAD.
     LeftDetached,

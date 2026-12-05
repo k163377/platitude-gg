@@ -153,3 +153,66 @@ fn a_standing_reads_back_from_its_word() {
     assert_eq!(StashStanding::from_word(""), None);
     assert_eq!(StashStanding::from_word("Ready"), None);
 }
+
+/// `stash list -z --date=unix` names each entry by its reflog second.
+#[test]
+fn the_place_listing_reads_each_entry_s_reflog_second() {
+    let bytes = z(&[
+        "stash@{1796428804}",
+        SHA,
+        "On main: s4",
+        "stash@{1796428803}",
+        BASE,
+        "On main: s3",
+    ]);
+    let listed = parse_placed(&bytes).unwrap();
+    let times: Vec<i64> = listed.iter().map(|entry| entry.time).collect();
+    assert_eq!(times, [1_796_428_804, 1_796_428_803]);
+    assert_eq!(listed[1].message, "On main: s3");
+    assert!(parse_placed(b"").unwrap().is_empty());
+    assert!(parse_placed(&z(&["stash@{0}", SHA])).is_err());
+}
+
+/// The list newest first, one entry per reflog second given.
+fn list_of(times: &[i64]) -> Vec<Listed> {
+    times
+        .iter()
+        .map(|&time| Listed {
+            time,
+            oid: crate::oid::Oid::from_hex_str(SHA).unwrap(),
+            message: String::new(),
+        })
+        .collect()
+}
+
+/// git removes the newest entry older than the date it is given, so an
+/// entry no newer one shares a second with is named by its second plus
+/// one — an older one sharing it changes nothing.
+#[test]
+fn an_entry_no_newer_one_shares_a_second_with_is_named_by_its_time() {
+    assert_eq!(
+        name_at(&list_of(&[400, 300, 200, 100]), 2),
+        "stash@{1970-01-01 00:03:21 +0000}"
+    );
+    assert_eq!(
+        name_at(&list_of(&[400, 300, 200, 200]), 2),
+        "stash@{1970-01-01 00:03:21 +0000}"
+    );
+}
+
+/// Where its time would name another entry — a newer one in its second, or
+/// times out of the list's order — it is named by its number.
+#[test]
+fn an_entry_its_time_cannot_single_out_is_named_by_its_number() {
+    assert_eq!(name_at(&list_of(&[400, 200, 200, 100]), 2), "stash@{2}");
+    assert_eq!(name_at(&list_of(&[400, 300, 200, 250]), 2), "stash@{2}");
+    assert_eq!(name_at(&list_of(&[150, 300, 200, 100]), 2), "stash@{2}");
+}
+
+#[test]
+fn a_second_is_written_as_a_utc_date_git_reads() {
+    assert_eq!(utc_date(0), "1970-01-01 00:00:00 +0000");
+    assert_eq!(utc_date(-1), "1969-12-31 23:59:59 +0000");
+    assert_eq!(utc_date(951_782_400), "2000-02-29 00:00:00 +0000");
+    assert_eq!(utc_date(1_796_428_805), "2026-12-05 00:00:05 +0000");
+}

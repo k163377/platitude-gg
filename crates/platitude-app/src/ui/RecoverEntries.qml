@@ -247,7 +247,8 @@ QtObject {
         case "force-pushed-tag":
             return qsTr("%1 force-pushed to %2").arg(name).arg(remote)
         default:
-            // "moved": the branch set somewhere by hand — `branch --force`, the graph's `Move here`.
+            // "moved": the branch set somewhere by hand — `branch --force`, the graph's
+            // `Move <branch> to <remote branch>`.
             return qsTr("%1 moved").arg(name)
         }
     }

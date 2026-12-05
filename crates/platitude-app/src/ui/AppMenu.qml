@@ -88,32 +88,27 @@ Menu {
     /// hangs off; empty for a menu outside the type.
     property string word: ""
 
-    /// Non-empty: every row is out right now, for this reason (read through `AppMenuItem.blockedWhy`). The rows grey
-    /// where they stand (デザイン規約 §メニュー「右クリックのメニューの行は、対象の分類で決まる」); a title row greys with
-    /// its card's rows and still opens it, since the rows inside say why (`AppMenuItem.cardOut`).
+    /// Non-empty: every row that starts git is out right now, for this reason — the held doors (a replay's, bundled
+    /// live; read through `AppMenuItem.blockedWhy`). The rows grey where they stand (デザイン規約 §メニュー「右クリック
+    /// のメニューの行は、対象の分類で決まる」); a title row greys with its card's rows and still opens it, since the
+    /// rows inside say why (`AppMenuItem.cardOut`). A write out holds back only the rows that rely on what it may
+    /// change, each saying so in its own `why` (`MenuLines`; core's `menu::Why::Running`). Nets: `tst_commitrowmenu` /
+    /// `tst_menuwait`; headless `menu-wait` / `menu-wait after` (`--preset slowhook`), `menu-wait stash` / `stash-ref`
+    /// (`--preset stashes`), `menu-wait replay` (`--preset replay`), `menu-wait push`.
     property string heldReason: ""
-    /// Non-empty while a git command this window asked for is out, its reading included (`RepoPage.runningWhy`): what
-    /// a row says while it waits for it. Live, but **what greys the rows is whether one was out as this menu opened**
-    /// (`waiting`): a menu opened under one keeps the rows it has with nothing out, so its shape does not depend on
-    /// when it was opened (デザイン規約 §メニュー). One opened before it greys nothing — a row of its own may have
-    /// started it and still stand for git's answer (`BranchDeleteRow`'s plain delete): greyed live, that row would grey
-    /// before the answer and blank its hold (`AppMenuItem.onBlockedChanged`). A replay's `heldReason`, by contrast, is
-    /// bundled live. Nets: `tst_commitrowmenu` / `tst_menuwait` /
-    /// `repo_tab::tests::drain_boundaries::a_write_settles_after_its_answer_not_at_it`; headless `menu-wait` /
-    /// `menu-wait after` (`--preset slowhook`), `menu-wait stash` / `stash-ref` (`--preset stashes`),
-    /// `menu-wait replay` (`--preset replay`).
-    property string runningWhy: ""
-    /// Opened — or the menu carrying it opened — while `runningWhy` stood (`settleWaiting`), until that command ends:
-    /// the menu's `MenuLines` lets every level's go then and stands the menu again, as a wait when one on show had
-    /// waited (`MenuLines.commandEnded`) — the rows a press would now act on wrongly, a stash renumbered under its
-    /// selector or a reset over a merge that stopped, are only right off the new reading. Nothing else lets it go, so
-    /// **only a level of a `MenuLines` (its `menu`, or a card that menu carries) is handed a `runningWhy`**: a menu of
-    /// its own would still wait with the command over, and grey every row at once under the next one, its holds with
-    /// them. The end is read once there, before any level lets its wait go, so it is never this menu's to undo.
-    property bool waiting: false
-    /// Why every row is out right now, as the rows read it: the held doors first, then the command this menu waits for.
-    readonly property string rowsHeldWhy: appMenu.heldReason !== "" ? appMenu.heldReason
-                                        : appMenu.waiting ? appMenu.runningWhy : ""
+    /// The words of the rows pressed through on this level since it last stood fresh (`AppMenuItem.held`) and not
+    /// answered yet: such a row does not wait for the write it asked (`MenuLines.drawLevel`). Answered, it waits as
+    /// its door does — for every write out but its own, which by then holds nothing (a plain delete's refusal,
+    /// `BranchDeleteRow.refusal`).
+    property var pressedWords: []
+    function notePressed(word) {
+        if (word !== "" && appMenu.pressedWords.indexOf(word) < 0)
+            appMenu.pressedWords = appMenu.pressedWords.concat([word])
+    }
+    function noteAnswered(word) {
+        if (appMenu.pressedWords.indexOf(word) >= 0)
+            appMenu.pressedWords = appMenu.pressedWords.filter(each => each !== word)
+    }
     /// The operation stopped in the tree the rows stand on, as git spells it (`WorktreeModel.opName`, off the opener's
     /// `tree`): what the reason of a row greyed for it is said from (`Words.menuWhy`'s `op`), the same on every row of
     /// the level.
@@ -141,6 +136,7 @@ Menu {
     /// Lets the shape go, for an opener about to stand a fresh menu.
     function releaseShape() {
         appMenu.shapeHeld = false
+        appMenu.pressedWords = []
         for (let i = 0; i < appMenu.count; i++) {
             const row = appMenu.itemAt(i)
             if (row && row.shapeHeld === true)
@@ -257,19 +253,7 @@ Menu {
     // (デザイン規約 §git 用語のコード表記「メニュー内のチップは 1 本の列を共有する」). Settled as the menu opens, so a
     // chip that changes while the card stands (`branch -D`) moves no row's words.
     property real codeColW: 0
-    /// Settles `waiting` as the menu opens, for the cards it carries too: their rows are this menu's, opened under the
-    /// same command, so a card not open yet waits with them — and its title row greys from the first
-    /// (`AppMenuItem.cardOut`). A card settles again as it opens.
-    function settleWaiting() {
-        appMenu.waiting = appMenu.runningWhy !== ""
-        for (let i = 0; i < appMenu.count; i++) {
-            const row = appMenu.itemAt(i)
-            if (row && row.subMenu && row.subMenu.settleWaiting !== undefined)
-                row.subMenu.settleWaiting()
-        }
-    }
     onAboutToShow: {
-        appMenu.settleWaiting()
         let widest = 0
         for (let i = 0; i < appMenu.count; i++) {
             const row = appMenu.itemAt(i)

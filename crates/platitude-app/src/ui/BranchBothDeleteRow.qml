@@ -4,7 +4,7 @@ import platitude.ui.words
 
 // The delete table's third row: the branch and its remote reading together. Two commands, so words and no code
 // (§git 用語のコード表記). The local half runs first; its refusal stops the pair with nothing touched, and a refused
-// lease on the remote half stops it with the local one done (`RepoSession::delete_branch_everywhere`). It stands on
+// lease on the remote half stops it with the local one done (`RemoteWrite::DeleteBranchEverywhere`). It stands on
 // the BRANCH card's answers (`RefBranchMenu.state`).
 AppMenuItem {
     id: bothDeleteRow

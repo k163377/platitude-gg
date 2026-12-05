@@ -36,8 +36,15 @@ ActionButton {
     kind: "push"
     // The ring turns until what the push left is on screen — the counts, the remote's chip on its new row — not until
     // git's answer, as fetch's does (`RepoTab.pushing`, `BandFetchButton`; user decision — ask before changing). The
-    // `!` of a refusal comes at the answer all the same (`failed`).
+    // `!` of a refusal comes at the answer all the same (`failed`). It turns only for a push this one waits for
+    // (`RepoTab.pushTurnsFor`): a ring takes no press, and a delete of another remote branch leaves the push to be
+    // pressed (user decision — ask before changing). A tag's push and another branch's leave it too: its door waits
+    // for no write it does not meet (規約 §メニュー). A page back on the tab while its push is out turns none — the
+    // press that waited went with the page that left — and the door keeps the button grey until the push lands (user
+    // decision — ask before changing).
     busy: pushButton.curPage !== null && pushButton.curPage.pageTab.pushing
+          && pushButton.curPage.pageWorktree.readingRevision >= 0
+          && pushButton.curPage.pageTab.pushTurnsFor(pushButton.facts.target)
     // The command in every state; a first push is not called `Publish` (規約 §リモートへ送る). No counts: the label would
     // change width with them and move the panel's row — they are on the sidebar's `↑N ↓M` and in the tip. Every state
     // is the shared box's width (`TopBar.widestAction`).

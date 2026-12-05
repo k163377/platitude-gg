@@ -186,7 +186,7 @@ Item {
             heldMenu.dismiss()
             root.heldLines.release()
             root.outsideApplies = true
-            root.lines.waiting = false
+            root.lines.treeHeld = false
             root.stood = ""
             root.next = undefined
             root.hiddenStops = []
@@ -454,13 +454,13 @@ Item {
             root.lines.moved = "one"
             tryCompare(root, "stood", "follow")
             root.stood = ""
-            root.lines.waiting = true
+            root.lines.treeHeld = true
             followCame.clear()
             root.lines.moved = "two"
             tryCompare(followCame, "count", 1)
             compare(root.stood, "", "nothing follows while a command is out")
-            root.lines.waiting = false
-            compare(root.stood, "follow", "its end stands the menu on what it left")
+            root.lines.treeHeld = false
+            tryCompare(root, "stood", "follow", undefined, "its end stands the menu on what it left, a turn later")
         }
 
         /// A fresh stand in the turn of a move has read it: the follow the move asked for finds nothing due

@@ -8,9 +8,12 @@
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
+use crate::support::push::{row, row_spec};
 use crate::support::remote::{far, moved_over_there, origin_and_clone};
+use crate::support::session::opened;
 use platitude_core::branch::{self, CheckoutTarget};
-use platitude_core::remote::{self, PushForce};
+use platitude_core::remote::{self, PushForce, PushStanding};
+use platitude_core::session::RemoteWrite;
 
 /// A `file://` remote answers instantly; the budget just has to exist.
 const NET: std::time::Duration = remote::DEFAULT_NETWORK_TIMEOUT;
@@ -25,6 +28,50 @@ fn upstream_of(repo: &mut TestRepo, branch: &str) -> Option<String> {
         &format!("refs/heads/{branch}"),
     ]);
     (!printed.is_empty()).then_some(printed)
+}
+
+/// Keys git cannot follow to an upstream — a remote no configuration
+/// names, a merge with no remote beside it — list neither an upstream nor
+/// the keys (`refs::REFS_FORMAT_ARG`): the row asks where the branch goes
+/// and its press sends nothing, as for a branch that tracks nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn keys_that_lead_to_no_upstream_leave_the_row_asking() {
+    let (_origin, mut repo) = origin_and_clone();
+    repo.git(&["branch", "lost", "main"]);
+    repo.git(&["config", "branch.lost.remote", "nowhere"]);
+    repo.git(&["config", "branch.lost.merge", "refs/heads/main"]);
+    repo.git(&["branch", "half", "main"]);
+    repo.git(&["config", "branch.half.merge", "refs/heads/main"]);
+    let (exec, cancel) = env();
+    let listed = platitude_core::refs::load(&exec, &repo.path, &cancel)
+        .await
+        .expect("the listing");
+    for name in ["lost", "half"] {
+        let entry = listed
+            .iter()
+            .find(|entry| entry.short == name)
+            .expect("listed");
+        assert_eq!(
+            (
+                entry.upstream.as_deref(),
+                entry.tracks.as_deref(),
+                entry.merge.as_deref()
+            ),
+            (None, None, None),
+            "{name}"
+        );
+    }
+
+    let (sink, session) = opened(&repo).await;
+    for name in ["lost", "half"] {
+        assert_eq!(
+            row(&sink, name).await.standing,
+            PushStanding::Publish,
+            "{name}"
+        );
+        assert_eq!(row_spec(&sink, name, PushForce::None).await, None, "{name}");
+    }
+    session.close_and_wait().await;
 }
 
 /// An upstream fetched outside the remote branches
@@ -71,9 +118,10 @@ async fn an_upstream_fetched_outside_the_remote_branches_is_counted_unlisted_and
         "no remote row for the mirror ref: {listed:#?}"
     );
 
-    let spec = remote::plan_current_push(
+    let spec = crate::support::push::spec_now(
         &exec,
         &clone.path,
+        "main",
         "origin",
         PushForce::WithTrackingLease,
         &cancel,
@@ -259,9 +307,16 @@ async fn an_upstream_the_next_push_has_to_make_is_recorded_all_the_same() {
         "nothing here answers to the name until the push makes it"
     );
 
-    let plan = remote::plan_current_push(&exec, &clone.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan off the keys just written");
+    let plan = crate::support::push::spec_now(
+        &exec,
+        &clone.path,
+        "topic",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan off the keys just written");
     assert_eq!(
         plan.target,
         far("origin", "brand-new"),
@@ -284,7 +339,7 @@ async fn an_upstream_the_next_push_has_to_make_is_recorded_all_the_same() {
 }
 
 /// A refused push still leaves the upstream written — why
-/// `RepoSession::point_upstream_and_push` writes the pair first rather
+/// `RemoteWrite::PointUpstreamAndPush` writes the pair first rather
 /// than use `push --set-upstream`, which records it only on a push that
 /// landed (デザイン規約 §手元の改名の後のリモート). The remote is a path to
 /// nothing: no network (実装計画 §10).
@@ -304,7 +359,12 @@ async fn a_push_the_far_side_turns_down_still_leaves_the_upstream_written() {
     );
 
     let (sink, session) = crate::support::session::opened(&repo).await;
-    session.point_upstream_and_push("main".into(), far("origin", "main-renamed"));
+    session
+        .submit(RemoteWrite::PointUpstreamAndPush {
+            branch: "main".into(),
+            target: far("origin", "main-renamed"),
+        })
+        .expect("accepted");
     let error = sink
         .wait_for("WriteFinished", |evs| {
             evs.iter().find_map(|e| match e {

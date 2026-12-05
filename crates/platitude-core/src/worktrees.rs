@@ -318,7 +318,7 @@ pub async fn add(
             local.as_str(),
             "--",
             path,
-            &format!("refs/remotes/{remote_ref}"),
+            crate::remote::TrackingRef::listed(remote_ref).as_str(),
         ]),
     };
     let command = cmd.describe();

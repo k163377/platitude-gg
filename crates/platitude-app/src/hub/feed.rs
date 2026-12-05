@@ -140,8 +140,14 @@ impl<T> Feed<T> {
     /// the wake names a QML object about to be destroyed (the page that
     /// comes back attaches its own).
     pub fn release(&self) {
+        self.release_but(|_| None);
+    }
+
+    /// [`Self::release`], keeping what `keep` makes of each message.
+    pub fn release_but(&self, keep: impl Fn(T) -> Option<T>) {
         let mut s = self.lock();
-        s.queue.clear();
+        let queue = std::mem::take(&mut s.queue);
+        s.queue = queue.into_iter().filter_map(keep).collect();
         s.consumer = None;
     }
 
@@ -153,8 +159,14 @@ impl<T> Feed<T> {
     /// restart with the model, so one stale `Started` leaves it on a number
     /// the new stream never reaches and none of its chunks is drawn.
     pub fn clear_queued(&self) {
+        self.clear_queued_but(|_| None);
+    }
+
+    /// [`Self::clear_queued`], keeping what `keep` makes of each message.
+    pub fn clear_queued_but(&self, keep: impl Fn(T) -> Option<T>) {
         let mut guard = self.lock();
-        guard.queue.clear();
+        let queue = std::mem::take(&mut guard.queue);
+        guard.queue = queue.into_iter().filter_map(keep).collect();
         guard.latest = None;
     }
 }
@@ -229,6 +241,9 @@ impl<T> FeedOps for Feed<T> {
 const COMMANDS: &str = "commands";
 /// The graph's, for the same reason ([`Feeds::clear_queued_reads_but_the_graph`]).
 const GRAPH: &str = "graph";
+/// The tab's own feed's, for the same walk: it keeps what a session that
+/// went still says ([`TabMsg::outliving_its_session`]).
+const TAB: &str = "tab";
 
 impl Feeds {
     /// Every feed with its report name — the one list of feeds, which the
@@ -237,7 +252,7 @@ impl Feeds {
     /// repository nobody is reading.
     pub fn each(&self) -> [(&'static str, &dyn FeedOps); 17] {
         [
-            ("tab", &*self.tab),
+            (TAB, &*self.tab),
             (GRAPH, &*self.graph),
             ("refs-branches", &*self.refs_branches),
             ("refs-remotes", &*self.refs_remotes),
@@ -257,10 +272,18 @@ impl Feeds {
         ]
     }
 
-    /// Empties every queue and forgets every consumer ([`Feed::release`]).
+    /// Empties every queue and forgets every consumer ([`Feed::release`]) —
+    /// but for what a session that went still says of its writes, which
+    /// the tab's feed keeps for the page coming back
+    /// ([`TabMsg::outliving_its_session`]): queued as the page left, it is
+    /// told as one the sink hands on after the release is
+    /// (`BridgeSink::retire`).
     pub fn release_all(&self) {
-        for (_, feed) in self.each() {
-            feed.release();
+        for (name, feed) in self.each() {
+            match name {
+                TAB => self.tab.release_but(TabMsg::outliving_its_session),
+                _ => feed.release(),
+            }
         }
     }
 
@@ -270,8 +293,13 @@ impl Feeds {
     ///
     /// The log is the one feed that outlives the session: a command
     /// message names the session that ran it (`CommandMsg`) and belongs to
-    /// rows staying on screen. A feed added later is emptied unless it is
-    /// spelled out here.
+    /// rows staying on screen. The tab's feed keeps what a session that went
+    /// still says of the writes it ran on ([`TabMsg::outliving_its_session`]),
+    /// and is told to read its writes out again: the word that one of them
+    /// was answered may be among what went (`BridgeSink::note_answer`), and
+    /// a page that never heard it holds for that write until the next one
+    /// moves the list. A feed added later is emptied unless it is spelled
+    /// out here.
     pub fn clear_queued_reads(&self) {
         self.clear_queued_but(&[COMMANDS]);
     }
@@ -289,10 +317,13 @@ impl Feeds {
 
     fn clear_queued_but(&self, kept: &[&str]) {
         for (name, feed) in self.each() {
-            if !kept.contains(&name) {
-                feed.clear_queued();
+            match name {
+                _ if kept.contains(&name) => {}
+                TAB => self.tab.clear_queued_but(TabMsg::outliving_its_session),
+                _ => feed.clear_queued(),
             }
         }
+        self.tab.push(TabMsg::OutsMoved);
     }
 }
 

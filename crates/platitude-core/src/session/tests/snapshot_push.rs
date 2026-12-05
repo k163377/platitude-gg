@@ -47,7 +47,9 @@ fn remote_branch(short: &str, at: u8) -> BranchItem {
 }
 
 /// A repository with `origin` and `fork`, the remote branches named, and
-/// `locals` (sorted here, as the listing sorts them).
+/// `locals` (sorted here, as the listing sorts them). A branch measured
+/// against one here tracks `.`, as the listing reads its keys: git names
+/// an upstream here under that key alone.
 fn snapshot(mut locals: Vec<BranchItem>, remotes: &[(&str, u8)]) -> RefsSnapshot {
     locals.sort_by(|a, b| a.short.cmp(&b.short));
     let mut remotes: Vec<BranchItem> = remotes
@@ -55,10 +57,22 @@ fn snapshot(mut locals: Vec<BranchItem>, remotes: &[(&str, u8)]) -> RefsSnapshot
         .map(|(short, at)| remote_branch(short, *at))
         .collect();
     remotes.sort_by(|a, b| a.short.cmp(&b.short));
+    let upstream_keys = locals
+        .iter()
+        .filter(|branch| branch.upstream_here)
+        .map(|branch| {
+            let keys = crate::remote::UpstreamKeys {
+                remote: Some(".".to_string()),
+                merge: Some(format!("refs/heads/{}", branch.upstream_named())),
+            };
+            (branch.short.clone(), keys)
+        })
+        .collect();
     RefsSnapshot {
         locals,
         remotes,
         remote_names: vec!["fork".to_string(), "origin".to_string()],
+        upstream_keys,
         ..RefsSnapshot::default()
     }
 }
@@ -191,7 +205,7 @@ fn against_here(short: &str, upstream: &str, ahead: u32, listed: bool) -> Branch
         upstream_here: true,
         upstream_oid: listed.then(|| oid(b'1')),
         upstream_gone: if listed { "" } else { upstream }.into(),
-        upstream_local: "".into(),
+        upstream_local: if listed { upstream } else { "" }.into(),
         counts: crate::AheadBehind { ahead, behind: 0 },
         ..branch(short, b'2')
     }
@@ -233,7 +247,7 @@ fn a_branch_measured_against_one_here_sends_only_once_that_one_is_gone() {
 
 /// A mark sends a branch measured against one here to a remote all the
 /// same — the push names the branch there and leaves the upstream be
-/// (`remote::plan_push`) —, so its row is the toolbar's form, not out.
+/// (`remote::push_spec`) —, so its row is the toolbar's form, not out.
 #[test]
 fn a_mark_sends_a_branch_measured_against_one_here_where_it_says() {
     let mut at = snapshot(
@@ -434,4 +448,143 @@ fn counts_against_where_a_mark_used_to_send_the_branch_speak_for_nothing() {
         },
         "not an overwrite of mirror leased to fork's tip"
     );
+}
+
+/// What a row's press sends is decided off the same listing the row draws
+/// from (`RefsSnapshot::branch_push_spec`): where the branch tracks — the
+/// merge's name over there, its upstream left as it is —, where its own
+/// mark sends it under its own name, and nothing where it tracks nothing —
+/// the row asks where it goes, and the question sends —, for the branch
+/// the worktree is on, or one the listing does not hold.
+#[test]
+fn a_rows_press_sends_where_its_listing_decides() {
+    use crate::remote::{PushForce, RemoteBranch, UpstreamKeys};
+    let mut at = snapshot(
+        vec![
+            branch("main", b'1'),
+            tracking("topic", "origin/work", 1, 0),
+            branch("fresh", b'1'),
+        ],
+        &[("origin/work", b'2')],
+    );
+    at.upstream_keys = vec![(
+        "topic".into(),
+        UpstreamKeys {
+            remote: Some("origin".into()),
+            merge: Some("refs/heads/work".into()),
+        },
+    )];
+    let on_main = TreeStanding::on("main");
+    let sent = |at: &RefsSnapshot, short: &str| {
+        at.branch_push_spec(short, "origin", PushForce::None, &on_main)
+            .map(|spec| (spec.target, spec.set_upstream))
+    };
+    let far = |remote: &str, branch: &str| RemoteBranch {
+        remote: remote.to_string(),
+        branch: branch.to_string(),
+    };
+    assert_eq!(sent(&at, "topic"), Some((far("origin", "work"), false)));
+    assert_eq!(sent(&at, "fresh"), None, "it asks where it goes");
+    assert_eq!(sent(&at, "main"), None, "the toolbar's");
+    assert_eq!(sent(&at, "gone"), None, "not in the listing");
+    at.marks.branch_push_remotes = vec![marked("topic", "fork")];
+    assert_eq!(sent(&at, "topic"), Some((far("fork", "topic"), false)));
+}
+
+/// The label a row draws (`branch_push`) and what its press sends
+/// (`branch_push_spec`), read off one listing over every arrangement of the
+/// branch's mark and what it tracks: the press goes where the label names
+/// and lands on the ref the label names — under a fetch refspec that files
+/// the upstream elsewhere too —, and sends nothing where the row asks where
+/// it goes or names nowhere.
+#[test]
+fn a_rows_press_goes_and_lands_where_its_label_names() {
+    use crate::remote::{PushForce, TrackingRef, UpstreamKeys};
+    let keys = |remote: &str, merge: &str| UpstreamKeys {
+        remote: Some(remote.into()),
+        merge: Some(merge.into()),
+    };
+    // (what the listing holds of `topic`, its keys, whether the remote
+    // branch it tracks is filed under the default refspec's name)
+    let tracked = [
+        (
+            tracking("topic", "origin/trunk", 1, 0),
+            Some(keys("origin", "refs/heads/trunk")),
+            true,
+        ),
+        (
+            tracking("topic", "copy/trunk", 1, 0),
+            Some(keys("origin", "refs/heads/trunk")),
+            false,
+        ),
+        (
+            against_here("topic", "base", 1, true),
+            Some(keys(".", "refs/heads/base")),
+            true,
+        ),
+        // A remote-tracking ref set by hand under `.`: drawn as the remote
+        // branch, its commit read off that row (`RefJoins::upstream_commit`),
+        // and a push by the keys stays here.
+        (
+            BranchItem {
+                upstream_oid: Some(oid(b'2')),
+                ..tracking("topic", "origin/trunk", 1, 0)
+            },
+            Some(keys(".", "refs/remotes/origin/trunk")),
+            true,
+        ),
+        (branch("topic", b'2'), None, true),
+    ];
+    let on_main = TreeStanding::on("main");
+    for (item, upstream_keys, default_named) in tracked {
+        for mark in ["", "fork", "origin"] {
+            let mut at = snapshot(
+                vec![branch("main", b'1'), branch("base", b'1'), item.clone()],
+                &[
+                    ("origin/trunk", b'2'),
+                    ("copy/trunk", b'2'),
+                    ("fork/topic", b'3'),
+                ],
+            );
+            at.upstream_keys = upstream_keys
+                .clone()
+                .map(|keys| ("topic".into(), keys))
+                .into_iter()
+                .collect();
+            if !mark.is_empty() {
+                at.marks.branch_push_remotes = vec![marked("topic", mark)];
+            }
+            // Filed elsewhere and marked to its own remote, the upstream's
+            // name is cut as another remote's, and the label names where a
+            // mark elsewhere would send it: the exception
+            // `PushMarks::upstream_name` leaves as it is.
+            if !default_named && mark == "origin" {
+                continue;
+            }
+            let what = format!("{:?} marked {mark:?}", item.upstream);
+            let facts = row(&at, "topic");
+            let sent = at.branch_push_spec("topic", "origin", PushForce::None, &on_main);
+            match (facts.target.as_deref(), sent) {
+                (Some(label), Some(sent)) => {
+                    assert!(!facts.standing.asks(), "{what}: the question sends");
+                    assert_eq!(sent.lands, TrackingRef::listed(label), "{what}");
+                    if default_named {
+                        assert_eq!(sent.target.to_string(), label, "{what}");
+                    }
+                }
+                (_, None) => {
+                    assert!(
+                        facts.target.is_none() || facts.standing.asks(),
+                        "{what}: the label names {:?}, the press sends nothing",
+                        facts.target
+                    );
+                    assert!(
+                        upstream_keys.is_none() || mark.is_empty(),
+                        "{what}: a branch that tracks somewhere, marked, sends"
+                    );
+                }
+                (None, Some(sent)) => panic!("{what}: sent to {} under no label", sent.target),
+            }
+        }
+    }
 }

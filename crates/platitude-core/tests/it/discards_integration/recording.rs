@@ -613,10 +613,13 @@ async fn a_dropped_or_popped_stash_is_the_entry_itself() {
     repo.git(&["stash", "push", "--include-untracked", "-m", "try again"]);
     let (executor, cancel) = env();
     let dir = git_dir(&repo);
-    let before = discards::stash_before(&executor, &repo.path, "stash@{0}", &cancel)
+    let entry = oid(&repo.git(&["rev-parse", "stash@{0}"]));
+    let placed = platitude_core::stash::place(&executor, &repo.path, entry, &cancel)
         .await
-        .expect("read the stash")
         .expect("the entry is there");
+    let before = discards::stash_before(&executor, &repo.path, &placed, &cancel)
+        .await
+        .expect("read the stash");
     repo.git(&["stash", "drop"]);
 
     discards::record_stash(&executor, &repo.path, &dir, &before, false, &cancel)

@@ -19,7 +19,8 @@ impl RepoTab {
             squash: false,
             message: (!message.trim().is_empty()).then_some(message),
         };
-        self.ask_session(|s| s.merge(rev, options));
+        let head = self.head_seen();
+        self.ask_session(Gate::Open, HistoryWrite::Merge { rev, options, head });
     }
 
     /// Behind `rebase`: onto `onto` where one is given.
@@ -28,16 +29,25 @@ impl RepoTab {
             onto: crate::encode::optional_text(onto),
             ..Default::default()
         };
-        self.ask_session(|s| s.rebase(upstream, options));
+        let head = self.head_seen();
+        self.ask_session(
+            Gate::Open,
+            HistoryWrite::Rebase {
+                upstream,
+                options,
+                head,
+            },
+        );
     }
 
     /// Behind `pull`: the worktree's own branch where `branch` is empty, a
     /// fast-forward of the branch named otherwise.
     pub(super) fn pull_or_fast_forward(&mut self, branch: String) {
         if let Some(branch) = crate::encode::optional_text(branch) {
-            self.ask_session(|s| s.fast_forward(branch));
+            self.ask_session(Gate::Open, RemoteWrite::FastForward { branch });
         } else {
-            self.ask_session(platitude_core::session::RepoSession::pull);
+            let head = self.head_seen();
+            self.ask_session(Gate::Open, RemoteWrite::Pull { head });
         }
     }
 
@@ -57,7 +67,10 @@ impl RepoTab {
                 return;
             }
         };
-        self.ask_session(|s| s.resolve_current(continuation));
+        self.ask_session(
+            Gate::Door(Door::Tree),
+            HistoryWrite::Resolve { continuation },
+        );
     }
 
     pub(super) fn take_side(&mut self, side: String) {
@@ -74,7 +87,7 @@ impl RepoTab {
         if paths.is_empty() {
             return;
         }
-        self.ask_session(|s| s.take_side(paths, side));
+        self.ask_session(Gate::Open, HistoryWrite::TakeSide { paths, side });
     }
 
     pub(super) fn run_merge_tool(&mut self) {
@@ -82,7 +95,7 @@ impl RepoTab {
         if paths.is_empty() {
             return;
         }
-        self.ask_session(|s| s.mergetool(paths));
+        self.ask_session(Gate::Open, HistoryWrite::Mergetool { paths });
     }
 
     pub(super) fn list_merge_tools(&mut self) {

@@ -11,6 +11,7 @@ use crate::support::TestRepo;
 use crate::support::remote::far;
 use crate::support::session::{CaptureSink, open_unawaited, opened, poll_landed, write_result};
 use platitude_core::OperationKind;
+use platitude_core::session::RemoteWrite;
 use platitude_core::session::{AutoFetchTicker, OpenFetch, SessionEvent};
 
 /// One hand-stepped tick, under the suite's backstop: a starved timer task
@@ -175,21 +176,36 @@ async fn a_push_refused_as_out_of_date_fetches_what_it_was_missing() {
     let (mut origin, mut clone, known) = outrun();
 
     let (sink, session) = opened(&clone).await;
-    session.push_current(String::new(), platitude_core::remote::PushForce::None);
+    let spec = crate::support::push::toolbar_spec_from(
+        &sink,
+        0,
+        "main",
+        platitude_core::remote::PushForce::None,
+    )
+    .await
+    .expect("a destination");
+    session
+        .submit(RemoteWrite::Push { spec })
+        .expect("accepted");
 
     caught_up(&sink, &mut origin, &mut clone, &known).await;
     session.close_and_wait().await;
 }
 
 /// The same for the push that keeps a renamed branch's remote name
-/// (`point_upstream_and_push`), the one push not sent through the
-/// session's own `push`.
+/// (`RemoteWrite::PointUpstreamAndPush`), the one push not sent as the
+/// session's own `RemoteWrite::Push`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rename_kept_over_there_refused_as_out_of_date_fetches_too() {
     let (mut origin, mut clone, known) = outrun();
 
     let (sink, session) = opened(&clone).await;
-    session.point_upstream_and_push("main".into(), far("origin", "main"));
+    session
+        .submit(RemoteWrite::PointUpstreamAndPush {
+            branch: "main".into(),
+            target: far("origin", "main"),
+        })
+        .expect("accepted");
 
     caught_up(&sink, &mut origin, &mut clone, &known).await;
     session.close_and_wait().await;
@@ -240,13 +256,15 @@ async fn caught_up(sink: &CaptureSink, origin: &mut TestRepo, clone: &mut TestRe
         "the refusal is reported as it stands"
     );
 
-    // A failed fetch ends the wait: one catch-up is queued per refusal, so
-    // a broken environment would otherwise time out naming the wait.
+    // The catch-up is a fetch nobody asked for: it holds no gate, and its
+    // failure is no asked write's. A failed fetch ends the wait: one
+    // catch-up is queued per refusal, so a broken environment would
+    // otherwise time out naming the wait.
     sink.wait_for("the fetch that answers it", |evs| {
         evs.iter()
             .any(|e| match e {
                 SessionEvent::WriteFinished {
-                    kind: OperationKind::Fetch,
+                    kind: OperationKind::AutoFetch,
                     error,
                     ..
                 } => {
@@ -395,7 +413,9 @@ async fn an_ask_held_for_a_local_only_repository_fires_nothing() {
         OpenFetch::Spent,
         "the opening redeemed the ask rather than leaving it held"
     );
-    session.fetch(None);
+    session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Fetch).await, None);
     assert_eq!(
         sink.count(|e| matches!(
@@ -429,7 +449,9 @@ async fn the_timer_queues_nothing_where_there_is_no_remote() {
     );
 
     // By hand the same fetch runs: the gate is only on what nobody asked for.
-    session.fetch(None);
+    session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Fetch).await, None);
     assert_eq!(
         sink.count(|e| matches!(
@@ -514,7 +536,9 @@ async fn a_fetch_that_brings_nothing_down_reads_no_status() {
     assert_eq!(auto_fetch_done(&sink, 2).await, None);
 
     // The write that closes the second tick's window.
-    session.fetch(None);
+    session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Fetch).await, None);
 
     {

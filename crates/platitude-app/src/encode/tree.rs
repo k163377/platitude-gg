@@ -38,6 +38,16 @@ pub struct TreeReading {
 
 pub type Reading = One<TreeReading>;
 
+/// A standing with nothing else read beside it.
+impl From<TreeStanding> for TreeReading {
+    fn from(standing: TreeStanding) -> Self {
+        Self {
+            standing,
+            ..Self::default()
+        }
+    }
+}
+
 /// The standing alone (`WorktreeModel.standing`).
 pub type Standing = One<TreeStanding>;
 
@@ -52,6 +62,7 @@ fn put_standing(fields: Fields, standing: &TreeStanding) -> Fields {
         .put("movesBlocked", &standing.moves_blocked)
         .put("upstream", &standing.upstream)
         .put("upstreamCounted", &standing.upstream_counted)
+        .put("upstreamHere", &standing.upstream_here)
         .put("pullBlocked", &standing.diverged)
         .put(
             "keptBranch",
@@ -76,6 +87,7 @@ fn read_standing(map: &QVariantMap) -> Option<TreeStanding> {
         moves_blocked: field(map, "movesBlocked")?,
         upstream: field(map, "upstream")?,
         upstream_counted: field(map, "upstreamCounted")?,
+        upstream_here: field(map, "upstreamHere")?,
         diverged: field(map, "pullBlocked")?,
         kept: read_kept(map)?,
     })
@@ -149,6 +161,7 @@ mod tests {
                 moves_blocked: true,
                 upstream: "origin/feature/日本語".into(),
                 upstream_counted: true,
+                upstream_here: false,
                 diverged: true,
                 kept: Some(KeptBranch {
                     branch: "release/日本語".into(),

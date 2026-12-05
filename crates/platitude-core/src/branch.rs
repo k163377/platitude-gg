@@ -7,6 +7,7 @@ use std::path::Path;
 
 use tokio_util::sync::CancellationToken;
 
+use crate::Oid;
 use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 
@@ -21,7 +22,10 @@ pub enum CheckoutTarget {
     Track { remote_ref: String, local: String },
     /// An existing local branch, moved to `start` before landing on it.
     /// Commits only that branch had are left unreferenced (the UI asks
-    /// first). One command, so git does both or neither.
+    /// first). One command, so git does both or neither — and holds to no
+    /// tip: a branch moved from outside since it was read is written over.
+    /// `Move <branch> to <remote branch>` takes this form only for the branch HEAD stands on, which
+    /// git has no held form for; any other goes through [`move_if_at`].
     ///
     /// Always with `--no-track`: `branch.autoSetupMerge` (on by default)
     /// reaches an existing branch too, so a remote-tracking `start` swaps
@@ -45,7 +49,7 @@ pub enum CheckoutOutcome {
     Moved,
     /// git refused because uncommitted work stands in the way, touching
     /// nothing. Carries the refusal: the caller retries through a stash
-    /// (`RepoSession::checkout`), and a second refusal is reported in git's
+    /// (`TreeWrite::Checkout`), and a second refusal is reported in git's
     /// own words.
     Blocked(GitError),
 }
@@ -82,7 +86,7 @@ fn work_is_in_the_way(said: &str) -> bool {
 /// have it.
 ///
 /// A collision is carried by stashing across the move
-/// (`RepoSession::checkout`), not `--merge`: that reports a conflicted
+/// (`TreeWrite::Checkout`), not `--merge`: that reports a conflicted
 /// result as success with nothing to abort, and refuses while anything is
 /// staged.
 pub async fn checkout(
@@ -118,6 +122,127 @@ pub async fn checkout(
             _ => Err(refusal),
         },
     }
+}
+
+/// What a branch move held to a tip found ([`move_if_at`]).
+#[derive(Debug)]
+pub enum HeldMove {
+    /// The branch stood on the tip, and stands on the new commit now.
+    Moved,
+    /// The branch stood elsewhere — moved from outside since it was read —
+    /// so nothing was written.
+    MovedUnder,
+}
+
+/// Puts the local branch `local` on `onto` only where it still stands on
+/// `tip`: `update-ref`'s old value, which git compares under the ref's
+/// lock, so a branch moved from outside since it was read is never written
+/// over (measured on 2.55: `cannot lock ref …: is at X but expected Y`,
+/// exit 128, the branch untouched). The reflog line is the one `switch
+/// --force-create` and `branch -f` write, which the discard log finds a
+/// move by (`discards::moves::kind_of`). Neither HEAD nor the tree moves,
+/// and no upstream setting is touched (`--no-track`'s reason,
+/// [`CheckoutTarget::ForceCreate`]).
+pub async fn move_if_at(
+    executor: &GitExecutor,
+    workdir: &Path,
+    local: &str,
+    tip: Oid,
+    onto: Oid,
+    cancel: &CancellationToken,
+) -> Result<HeldMove, GitError> {
+    let own = format!("refs/heads/{local}");
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        // Exit 128 answers "the branch stands elsewhere" (read below), but
+        // for a lock another git holds, which the log raises as git's own
+        // refusal; on any other ground it is the failure made here.
+        .answers_by_code(128)
+        .except_when_it_says(crate::relied_messages::LOCK_TAKEN)
+        .args(["update-ref", "-m"])
+        .arg(format!("branch: Reset to {}", onto.to_hex()))
+        .args(["--end-of-options", own.as_str()])
+        .arg(onto.to_hex())
+        .arg(tip.to_hex());
+    let out = executor.run_unchecked(cmd, cancel).await?;
+    if out.code == 0 {
+        return Ok(HeldMove::Moved);
+    }
+    // Where the branch stands now, not the refusal's words: a branch off the
+    // tip is the one refusal the caller weighs again; a gone one is weighed
+    // again too, and that weighing says it is gone.
+    let read = GitCommand::new()
+        .cwd(workdir)
+        .answers_by_code(1)
+        .args(["rev-parse", "--verify", "--quiet", "--end-of-options"])
+        .arg(&own);
+    let now = executor.run_unchecked(read, cancel).await?;
+    if now.code == 0 && now.stdout_utf8().trim() == tip.to_hex() {
+        Err(GitError::Failed {
+            command: format!("git update-ref {own}"),
+            code: out.code,
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    } else {
+        Ok(HeldMove::MovedUnder)
+    }
+}
+
+/// How many commits a reset of the local branch `local` onto `onto` wrote
+/// over beyond what its tip `tip` held when the move was shown or weighed: a
+/// commit written to it from outside since goes with the move — an agreed
+/// move goes on whatever the branch holds, and the branch HEAD stands on
+/// moves holding to no tip ([`CheckoutTarget::ForceCreate`]). Where the
+/// branch stood just before is read off its reflog — the line after the
+/// newest one at `onto`, which the move wrote (measured on 2.55: the line of
+/// `switch --force-create`'s `branch: Reset to …` and of `update-ref` follows
+/// the outside commit's) — and counted against both commits. 0 where it
+/// stood on `tip`, and where no reflog says (`core.logAllRefUpdates` off,
+/// which keeps nothing of such a commit either).
+pub async fn written_over(
+    executor: &GitExecutor,
+    workdir: &Path,
+    local: &str,
+    tip: Oid,
+    onto: Oid,
+    cancel: &CancellationToken,
+) -> Result<u32, GitError> {
+    let own = format!("refs/heads/{local}");
+    let read = GitCommand::new()
+        .cwd(workdir)
+        .args([
+            "log",
+            "--walk-reflogs",
+            "--ignore-missing",
+            "--max-count=64",
+            "--format=%H",
+        ])
+        .arg(&own)
+        .arg("--");
+    let out = executor.run(read, cancel).await?;
+    let text = out.stdout_utf8();
+    let mut values = text.lines().skip_while(|value| *value != onto.to_hex());
+    let before = match (values.next(), values.next()) {
+        (Some(_), Some(before)) if before != tip.to_hex() => before.to_string(),
+        _ => return Ok(0),
+    };
+    let count = GitCommand::new()
+        .cwd(workdir)
+        .args(["rev-list", "--count"])
+        .arg(&before)
+        .arg("--not")
+        .arg(tip.to_hex())
+        .arg(onto.to_hex())
+        .arg("--");
+    let counted = executor.run(count, cancel).await?;
+    counted
+        .stdout_utf8()
+        .trim()
+        .parse()
+        .map_err(|_| GitError::UnexpectedOutput {
+            command: format!("git rev-list --count {before} --not …"),
+            message: "a count was expected".to_string(),
+        })
 }
 
 /// What a reset does to the index and the working tree once the branch
@@ -270,7 +395,7 @@ pub(crate) async fn has_branch(
 ///
 /// git can reach that state itself (2.55): `status --porcelain=v2` gives
 /// `branch.upstream` with no `branch.ab` (`WorktreeStatus::upstream_counts` none) and
-/// `%(upstream:track)` gives `[gone]`. `plan_current_push` then builds
+/// `%(upstream:track)` gives `[gone]`. `push_spec` then builds
 /// `<local>:refs/heads/<branch>` as recorded and makes it, and the counts
 /// start once the tracking ref comes. A bare `git push` would not
 /// (`push.default=simple` refuses a different name with `fatal: The upstream
@@ -289,7 +414,7 @@ pub async fn set_upstream(
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
     let upstream = target.tracking_ref();
-    if ref_is_here(executor, workdir, &upstream, cancel).await? {
+    if ref_is_here(executor, workdir, upstream.as_str(), cancel).await? {
         let cmd = GitCommand::new().cwd(workdir).args([
             "branch",
             &format!("--set-upstream-to={upstream}"),

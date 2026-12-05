@@ -22,11 +22,18 @@ import platitude.ui.face
 Rectangle {
     id: band
 
-    /// Reflog selector — what `apply` and `pop` are run on, and `""` hides the band. Not drawn.
+    /// The reflog selector of the entry the band stands for, `""` hiding it. Not drawn, and not what the presses run
+    /// on: the page names the chosen entry by its commit (`RepoPage.popStash`).
     property string stashRef: ""
+    /// A write out may change what `apply` and `pop` take — the tree, the entry they bring back
+    /// (`RepoTab.doorWaits("stash-entry", <its commit>)`, `doors::Door::StashEntry`): both go down until it has been
+    /// read, so a second `pop` is never out beside the first (`ops::Asked::Pop`) and neither lands on a tree moving
+    /// under it. A drop or a rename of another entry does not take them down. Down, they say nothing on hover, as
+    /// every button that cannot be pressed (規約 §無効); their names stay.
+    property bool held: false
 
-    signal applyRequested(string selector)
-    signal popRequested(string selector)
+    signal applyRequested()
+    signal popRequested()
 
     /// One box for both words, the two answers to one question: each sized to its own word, the shorter would be the
     /// visibly smaller target (デザイン規約 §余白). Measured off the chips, which are what is drawn.
@@ -76,14 +83,16 @@ Rectangle {
             words: "apply"
             padding: Theme.spaceSm
             implicitWidth: band.actBox + 2 * padding
-            tip: qsTr("Apply this stash, keeping it")
-            onClicked: band.applyRequested(band.stashRef)
+            enabled: !band.held
+            tip: applyButton.enabled ? qsTr("Apply this stash, keeping it") : ""
+            onClicked: band.applyRequested()
             contentItem: CodeChip {
                 id: applyChip
                 word: applyButton.words
                 size: Theme.fontSm
                 buttonWord: true
-                tint: Theme.textPrimary
+                // Down, the word takes the disabled colour (デザイン規約 §無効).
+                tint: band.held ? Theme.textMuted : Theme.textPrimary
             }
         }
         HoverToolButton {
@@ -91,14 +100,16 @@ Rectangle {
             words: "pop"
             padding: Theme.spaceSm
             implicitWidth: band.actBox + 2 * padding
-            tip: qsTr("Apply this stash and drop it")
-            onClicked: band.popRequested(band.stashRef)
+            enabled: !band.held
+            tip: popButton.enabled ? qsTr("Apply this stash and drop it") : ""
+            onClicked: band.popRequested()
             contentItem: CodeChip {
                 id: popChip
                 word: popButton.words
                 size: Theme.fontSm
                 buttonWord: true
-                tint: Theme.textPrimary
+                // Down, the word takes the disabled colour (デザイン規約 §無効).
+                tint: band.held ? Theme.textMuted : Theme.textPrimary
             }
         }
     }

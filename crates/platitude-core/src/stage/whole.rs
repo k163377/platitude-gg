@@ -242,7 +242,7 @@ pub async fn discard_chosen(
 /// [`discard_to_head`]). Which staged paths are renames is read from
 /// status here, in the write: a list made in the UI predates the writes
 /// queued ahead of this one (as in
-/// [`stage_conflicted`](crate::session::RepoSession::stage_conflicted)).
+/// [`stage_conflicted`](crate::session::TreeWrite::StageConflicted)).
 pub async fn with_old_names(
     executor: &GitExecutor,
     workdir: &Path,

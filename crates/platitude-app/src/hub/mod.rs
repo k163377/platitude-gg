@@ -24,6 +24,7 @@ use platitude_core::status::WorktreeStatus;
 use platitude_core::{OperationId, OperationKind};
 use qtbridge::QmlObject;
 
+mod ask;
 mod feed;
 mod life;
 mod msg;
@@ -36,6 +37,8 @@ pub(crate) mod testkit;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use ask::gate_held;
+pub use ask::{Gate, ask, ask_pressed, outs_of, prune_closed};
 pub use feed::{Feed, Feeds, Wake, attach_feed, attached};
 pub use msg::{
     CarriedStatusMsg, CloneMsg, CommandMsg, DetailsMsg, DiffMsg, GraphMsg, HeadMsg, OpProgressMsg,
@@ -44,13 +47,14 @@ pub use msg::{
 };
 pub use prefs::AvatarUrls;
 pub use tabs::{
-    diff_asked, diff_drawn, diff_parts, from_session, listing_applied, stage_ahead, stand_in,
-    status_drawn, status_picture, with_session,
+    branch_push_spec, diff_asked, diff_drawn, diff_parts, drawn_branches, drawn_reading,
+    drawn_tree, from_session, head_push_spec, listing_applied, refs_drawn, stage_ahead, stand_in,
+    status_drawn, status_picture, tree_drawn, tree_forgotten, with_session,
 };
 
-/// The commit message typed into a tab and not committed yet — the one
-/// thing that survives `Hub::release_tab`, since no repository can be
-/// asked for it again. `amending` travels with it: an amend message put
+/// The commit message typed into a tab and not committed yet — kept past
+/// `Hub::release_tab` for the next page, since no repository can be asked
+/// for it again. `amending` travels with it: an amend message put
 /// back into a plain commit editor would make a second commit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Draft {
@@ -98,6 +102,46 @@ struct Tab {
     /// each reader can ask as it draws, in a drain of its own. Reset with the
     /// session.
     stage_ahead: crate::ops::StageAhead,
+    /// The writes out of this tab, each by its footprint (`ops::Outs`):
+    /// one list, which every model's press puts its write on in the call
+    /// that has it accepted (`hub::ask`), shared with the tab's model
+    /// (`RepoTab::attach_feed`), which settles them.
+    outs: std::rc::Rc<RefCell<crate::ops::Outs>>,
+    /// What the tab's worktree read as it last drew it (`WorktreeModel`,
+    /// `tree_drawn`): the HEAD the doors rely on
+    /// (`platitude_core::doors::Head`), read here rather than off the page,
+    /// which could pass whatever it read, and the whole reading a menu
+    /// raised under a write out stands on (`RepoTab::hold_tree`).
+    drawn_tree: crate::encode::TreeReading,
+    /// What `drawn_tree` was as the page forgot the worktree it is leaving
+    /// (`tree_forgotten`): the HEAD the writes still out there are read
+    /// against as the tab stands in another (`Hub::restand_tab`). The page
+    /// forgets before the hub lets the session go, and draws nothing then,
+    /// so the hub keeps it until either; none once a reading is drawn again.
+    left_tree: Option<platitude_core::offers::TreeStanding>,
+    /// The page forgot the worktree it is leaving (`tree_forgotten`), and the
+    /// one it stands in now has not drawn where HEAD is yet: its first such
+    /// drawing is told to the tab (`TabMsg::TreeDrawn`), whose stand lasts
+    /// until it (`RepoTab::stood_drawn`).
+    draw_owed: bool,
+    /// The push of the branch HEAD is on, as the worktree drew it beside
+    /// `drawn_tree`: what the toolbar's push sends by (`head_push_spec`).
+    drawn_head_push: platitude_core::remote::HeadPush,
+    /// The branches as the sidebar last drew them (`refs_drawn`): what a
+    /// row's push sends by (`branch_push_spec`) and a branch's delete door
+    /// reads its upstream off (`drawn_branches`). Only while a page draws
+    /// them: let go with the session as the tab leaves the front
+    /// (`Hub::release_tab`), its memory being what the release is for.
+    drawn_branches: Arc<platitude_core::session::RefsSnapshot>,
+}
+
+/// A session let go of mid-write, and its write loop, which runs on
+/// (`Hub::park_writes_of`).
+struct Parked {
+    /// Kept for the quit's way out, which gives its writes up too
+    /// (`Hub::abandon_writes`).
+    session: Arc<RepoSession>,
+    write: tokio::task::JoinHandle<()>,
 }
 
 /// Application-wide state living on the Qt main thread.
@@ -122,7 +166,7 @@ pub struct Hub {
     /// Write loops of sessions released or closed mid-write, which run on
     /// (`RepoSession::close`) — how the quit gate and the shutdown still
     /// see them. Pruned where read (`Hub::writes_settled`).
-    parked_writes: Vec<tokio::task::JoinHandle<()>>,
+    parked_writes: Vec<Parked>,
     /// Configuration writes asked for outside any session, held until git
     /// answers and seen by the quit gate and the shutdown like
     /// `parked_writes` (`hub::saves`).

@@ -38,6 +38,12 @@ pub struct TreeStanding {
     /// where the branch tracks nothing, where the ref is gone (git's
     /// `[gone]`), and while the branch has no commit to count with.
     pub upstream_counted: bool,
+    /// `upstream` is a branch here (`branch.<name>.remote = .`), as the
+    /// last status's reading of HEAD's push says (`StatusPush::upstream_here`)
+    /// — a remote branch's name otherwise, and while that reading is not
+    /// about this branch yet: the short name git gives a branch here can
+    /// read like a remote branch's.
+    pub upstream_here: bool,
     /// The branch and its upstream have both moved
     /// (`WorktreeModel.pullBlocked`).
     pub diverged: bool,
@@ -70,6 +76,14 @@ impl<'a> MovedBranch<'a> {
 }
 
 impl TreeStanding {
+    /// Where a press made on this reading saw HEAD, for a write that acts
+    /// on it to hold to (`session::HeadSeen`).
+    #[must_use]
+    pub fn head_seen(&self) -> crate::session::HeadSeen {
+        let branch = if self.detached { "" } else { &self.branch };
+        crate::session::HeadSeen::on(branch, crate::Oid::from_hex(self.head_oid.as_bytes()).ok())
+    }
+
     /// HEAD is on a branch — one a merge, a rebase or a reset can move.
     pub fn on_branch(&self) -> bool {
         !self.detached && !self.branch.is_empty()

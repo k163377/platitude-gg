@@ -5,21 +5,19 @@
 
 use super::*;
 
-/// The entry a [`stash_everything`] just made, for the moves that put it
-/// back.
-pub(super) const STASH_TOP: &str = "stash@{0}";
-
-/// Stashes the whole working tree out of a move's way, answering whether
-/// an entry of ours was really made.
+/// Stashes the whole working tree out of a move's way, answering the entry
+/// of ours it made — `None` where it made none: a clean tree (cleaned from a
+/// terminal since the refusal) stashes nothing while exiting 0, and the
+/// entry on top is then somebody else's.
 ///
-/// A clean tree (cleaned from a terminal since the refusal) stashes
-/// nothing while exiting 0; then [`STASH_TOP`] names somebody else's work
-/// and is left alone.
+/// The moves put the entry back by its commit ([`stash::pop`]), not as
+/// `stash@{0}`: the move between can take long enough for another worktree
+/// or program to stash on top of it.
 pub(super) async fn stash_everything(
     executor: &GitExecutor,
     repo: &RepoInfo,
     cancel: &CancellationToken,
-) -> Result<bool, GitError> {
+) -> Result<Option<Oid>, GitError> {
     let options = stash::PushOptions {
         include_untracked: true,
         keep_index: false,
@@ -27,11 +25,16 @@ pub(super) async fn stash_everything(
     };
     let before = stash::tip(executor, &repo.workdir, cancel).await?;
     stash::push(executor, &repo.workdir, "", options, &[], cancel).await?;
-    Ok(stash::tip(executor, &repo.workdir, cancel).await? != before)
+    let after = stash::tip(executor, &repo.workdir, cancel).await?;
+    if after == before {
+        return Ok(None);
+    }
+    Ok(after.and_then(|hex| Oid::from_hex_str(&hex).ok()))
 }
 
 /// Puts the carried work back once the move or the rewrite has landed,
 /// keeping the staged/unstaged split for as long as git will take it.
+/// `entry` is the one [`stash_everything`] made.
 ///
 /// A non-zero exit is judged by the working tree ([`conflicts_now`]):
 /// unmerged paths mean the restore landed and awaits settling — the
@@ -42,9 +45,10 @@ pub(super) async fn stash_everything(
 pub(super) async fn pop_back_split_first(
     executor: &GitExecutor,
     repo: &RepoInfo,
+    entry: Oid,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
-    let kept_index = stash::pop_with_index(executor, &repo.workdir, STASH_TOP, cancel).await;
+    let kept_index = stash::pop_with_index(executor, &repo.workdir, entry, cancel).await;
     if kept_index.is_ok() || conflicts_now(executor, repo, cancel).await? {
         return Ok(());
     }
@@ -52,7 +56,7 @@ pub(super) async fn pop_back_split_first(
     // ("conflicts in index. Try without --index.") and leaves everything in
     // place; its advice is the fallback, losing only the staged/unstaged
     // split.
-    match stash::pop(executor, &repo.workdir, STASH_TOP, cancel).await {
+    match stash::pop(executor, &repo.workdir, entry, cancel).await {
         Ok(()) => Ok(()),
         Err(error) => {
             if conflicts_now(executor, repo, cancel).await? {
@@ -66,15 +70,16 @@ pub(super) async fn pop_back_split_first(
 
 /// Best-effort restore after a move or replay that failed outright (an
 /// `Err`, including refusals the classifiers do not know), before the
-/// caller surfaces git's error. If the pop fails too it is logged and the
-/// entry stays in the stash list: the original error is the one worth
-/// showing.
+/// caller surfaces git's error. If the pop of `entry` (the one
+/// [`stash_everything`] made) fails too it is logged and the entry stays
+/// in the stash list: the original error is the one worth showing.
 pub(super) async fn pop_back_after_failure(
     executor: &GitExecutor,
     repo: &RepoInfo,
+    entry: Oid,
     cancel: &CancellationToken,
 ) {
-    if let Err(error) = stash::pop(executor, &repo.workdir, STASH_TOP, cancel).await {
+    if let Err(error) = stash::pop(executor, &repo.workdir, entry, cancel).await {
         tracing::warn!(
             %error,
             "the switch failed and the stashed work could not be popped back; \

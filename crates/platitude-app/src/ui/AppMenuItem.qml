@@ -20,6 +20,9 @@ MenuItem {
     /// Why the type greys the row (`menu::Why::word`), written by `MenuLines` with `offered`; empty while it can be
     /// pressed. The row says it in `blockedReason`, with the names its words seat (`whyNames`).
     property string why: ""
+    /// What the type says the row's press takes beyond its words (`menu::Warn::word`), written by `MenuLines` with
+    /// `why`; empty where it takes nothing more. The row draws it as its own `warning` or hold.
+    property string warn: ""
     /// The names `Words.menuWhy` seats in that reason (the worktree holding a branch, where a push goes).
     property var whyNames: ({})
     /// What a press is leased to — the commit over there the row stood on as the menu went up — moved since: the row
@@ -235,14 +238,14 @@ MenuItem {
     /// empty (a name the reason seats, not handed) leave the row greyed all the same —, for any other its words.
     readonly property bool ownBlocked: menuItem.word !== "" ? menuItem.why !== "" : menuItem.blockedReason !== ""
     /// Whether pressing this row starts git — itself, or through the box or bar it opens — which is what the menu's
-    /// held doors and a command already running hold back (`AppMenu.rowsHeldWhy`). A row that only reads what is on
-    /// screen (`Copy path`) is never held.
+    /// held doors hold back (`AppMenu.heldReason`). A row that only reads what is on screen (`Copy path`) is never
+    /// held.
     property bool startsCommand: true
-    /// The same, said once for the whole menu (`AppMenu.rowsHeldWhy`). A card's title row skips it: the rows inside
+    /// The same, said once for the whole menu (`AppMenu.heldReason`). A card's title row skips it: the rows inside
     /// carry the line (the card holds and waits on its own), and the title greys with them (`cardOut`).
     readonly property string menuHeldReason:
         menuItem.subMenu || !menuItem.startsCommand ? ""
-        : menuItem.menu !== null && menuItem.menu.rowsHeldWhy !== undefined ? menuItem.menu.rowsHeldWhy : ""
+        : menuItem.menu !== null && menuItem.menu.heldReason !== undefined ? menuItem.menu.heldReason : ""
     /// What a row that stopped applying while its menu stood says (`withdrawn`) — under a command that ran, or a change
     /// made outside: the menu is what went stale (user decision — ask before changing).
     readonly property string withdrawnWhy: qsTr("This menu is out of date — open it again")
@@ -371,8 +374,8 @@ MenuItem {
     /// Automation: every press at once without a hand behind them — on a row a hand could press. Answers whether
     /// they went in, so a run that met the row out of reach waits rather than counting presses nothing landed. A row
     /// of a card opened under a write can still be grey once the run's `wroteAndSettled()` is true: the card waits on
-    /// every command of the window's out, not that write alone (`AppMenu.waiting`). A refused press has armed the
-    /// write's watch again, so the retry must not read the earlier write's passage afresh — latch it
+    /// every write of the window's out whose footprint meets it, not that write alone (`MenuLines`). A refused press
+    /// has armed the write's watch again, so the retry must not read the earlier write's passage afresh — latch it
     /// (`AutoActRefVerbs`' `forceDeleteTimer`).
     function completeHold() {
         if (!menuItem.present || menuItem.greyed)
@@ -678,7 +681,11 @@ MenuItem {
                 premise: menuItem.premise
                 // Last: the seat may go with it.
                 onSpoiledChanged: menuItem.spoiled = holdDrive.spoiled
-                onFinished: menuItem.held()
+                onFinished: {
+                    if (menuItem.menu !== null && menuItem.menu.notePressed !== undefined)
+                        menuItem.menu.notePressed(menuItem.word)
+                    menuItem.held()
+                }
                 onLanded: {
                     if (!menuItem.closesAfterFloor)
                         return

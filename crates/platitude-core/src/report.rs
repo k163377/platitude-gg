@@ -32,13 +32,13 @@ pub enum ReportKind {
     /// git would not send at all: the remote holds commits the send would
     /// drop (`fetch first`, `non-fast-forward`, `remote ref updated since
     /// checkout`). The session has already queued the fetch that shows
-    /// them ([`crate::session::RepoSession::push`]).
+    /// them ([`crate::session::RemoteWrite::Push`]).
     Outdated,
     /// A lease the remote has left (`stale info`): the ref — a branch or a
     /// tag — moved or went over there since the screen read it, so nothing
     /// pinned to that reading was sent. Caught up with as
     /// [`Self::Outdated`] is: a fetch for a branch, that remote's tags read
-    /// again for a tag (`RepoSession::push_tag`).
+    /// again for a tag (`FarTagWrite::Push`).
     Moved,
     /// The same refusal for a delete.
     MovedDelete,
@@ -101,9 +101,8 @@ pub enum ReportKind {
     /// made and the old one is still there. The one report about something
     /// half done, hence its state colour (デザイン規約 §状態「進行中で対処が要る」).
     /// Whatever stopped the second half — git turning the old name's
-    /// removal down, a lock it named, or this end finding the stash list
-    /// moved so that which entry to drop could not be worked out — the log
-    /// has that step's words, and the screen says one thing: both names
+    /// removal down, or a lock it named — the log has that step's words,
+    /// and the screen says one thing: both names
     /// stand (gitの扱い.md §分類しない物 — a lock race in the gap between two
     /// commands is too rare to tell apart).
     HalfRenamed,
@@ -211,8 +210,10 @@ pub enum ReportKind {
     /// first.
     DropAllCommits,
 
-    /// The two the outside world makes after the plan was worked out — the
-    /// premise going while the write is on its way (`GitError::Withheld`).
+    /// What moved between the plan or the press and git — the premise going
+    /// while the write is on its way (`GitError::Withheld`): the plan's two
+    /// from outside the window, HEAD's two from outside or from a write
+    /// queued ahead of it here.
     ///
     /// The branch moved after the plan was composed: a rebase silently
     /// drops what the fixed todo leaves out, so the replay is refused with
@@ -222,6 +223,16 @@ pub enum ReportKind {
     /// the rewrite reached git (typically started from a terminal). The
     /// report's fact names it, as git spells it.
     RewriteWhileStanding,
+    /// HEAD went to another branch — onto one or off one among it —
+    /// between the press and the write's turn (`session::HeadSeen`): the
+    /// write would act on a branch it was not pressed on, so it is refused
+    /// with nothing touched.
+    HeadLeft,
+    /// HEAD stayed on the branch it was on, or stayed detached, and moved
+    /// between the press and the write's turn, where the press weighed what
+    /// it takes from where HEAD stood (a reset, or any of them detached):
+    /// refused with nothing touched.
+    HeadMoved,
 
     /// What only git's run can tell — after it started, so its row is in
     /// the log with the words.
@@ -411,18 +422,6 @@ pub fn half_renamed(name: &str, failed: crate::error::GitError) -> crate::error:
         return failed;
     }
     half_done(name, ReportKind::HalfRenamed, &failed)
-}
-
-/// A stash rename that got as far as the new entry, stopped here because
-/// the list moved: which entry to drop could not be worked out
-/// ([`ReportKind::HalfRenamed`]).
-#[must_use]
-pub fn half_renamed_list_moved(selector: &str) -> crate::error::GitError {
-    let moved = crate::error::GitError::UnexpectedOutput {
-        command: "git rev-parse --verify".to_string(),
-        message: "the stash list moved while renaming".to_string(),
-    };
-    half_done(selector, ReportKind::HalfRenamed, &moved)
 }
 
 /// No command of its own ran, so the message for the log is the step's
@@ -668,6 +667,26 @@ pub fn rewrite_tip_moved() -> crate::error::GitError {
     )
 }
 
+/// A write acting on HEAD, which went to another branch since the press
+/// ([`ReportKind::HeadLeft`]).
+#[must_use]
+pub fn head_left() -> crate::error::GitError {
+    withheld(
+        WriteReport::local(ReportKind::HeadLeft),
+        "HEAD went to another branch after this was pressed; nothing was changed".to_string(),
+    )
+}
+
+/// A write that holds to HEAD's commit, which moved where it stood — on its
+/// branch, or detached — since the press ([`ReportKind::HeadMoved`]).
+#[must_use]
+pub fn head_moved() -> crate::error::GitError {
+    withheld(
+        WriteReport::local(ReportKind::HeadMoved),
+        "the current branch moved after this was pressed; nothing was changed".to_string(),
+    )
+}
+
 /// A rewrite asked for while an operation was standing. `standing` is
 /// git's own verb for it, which the log keeps and the screen's line names
 /// (the report's fact, [`ReportKind::RewriteWhileStanding`]): read at the
@@ -749,26 +768,11 @@ impl WriteReport {
 mod tests {
     use super::*;
 
-    /// The failed step is this application's own, so the screen writes the
-    /// sentence (rules-refs/app-ui.md「Rust に文言を置かない」) and the step's
-    /// words go only to the log.
-    #[test]
-    fn a_half_done_rename_names_the_ref_and_quotes_nobody() {
-        let err = half_renamed_list_moved("stash@{0}");
-
-        let report = err.report().expect("a report");
-        assert_eq!(report.kind, ReportKind::HalfRenamed);
-        assert_eq!(report.name, "stash@{0}");
-        assert!(report.fact.is_empty());
-        assert!(
-            err.to_string().contains("the stash list moved"),
-            "the step's own words reach the log: {err}"
-        );
-    }
-
     /// git turning the old name's removal down is one report whatever it
     /// said — a lock in either ref store, or nothing more than that it
-    /// could not — and its words go to the log under the step's row.
+    /// could not — and its words go to the log under the step's row. The
+    /// screen writes the sentence (rules-refs/app-ui.md「Rust に文言を置かな
+    /// い」), quoting nobody.
     #[test]
     fn a_half_done_rename_git_stopped_is_one_report_with_gits_words_for_the_log() {
         let failed = |stderr: &str| crate::error::GitError::Failed {
@@ -786,6 +790,7 @@ mod tests {
             let report = err.report().expect("a report");
             assert_eq!(report.kind, ReportKind::HalfRenamed, "{said}");
             assert_eq!(report.name, "stash@{0}");
+            assert!(report.fact.is_empty(), "{said}");
             assert!(
                 err.to_string().contains("Could not drop stash entry")
                     || err.to_string().contains("could not delete reference"),
@@ -966,7 +971,7 @@ mod tests {
             Some(ReportKind::StashRenameRefused)
         );
         let other = crate::error::GitError::Rejected {
-            message: "could not read stash@{0}".to_string(),
+            message: "could not read the stash 9f4a21c0".to_string(),
         };
         assert_eq!(kind(stash_not_renamed(other)), None);
     }

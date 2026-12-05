@@ -18,6 +18,7 @@ use platitude_core::OperationKind;
 use platitude_core::commit;
 use platitude_core::remote::{self, PushForce, PushSpec};
 use platitude_core::report::ReportKind;
+use platitude_core::session::RemoteWrite;
 use platitude_core::session::SessionEvent;
 
 /// A `file://` remote answers instantly; the budget just has to exist.
@@ -227,7 +228,7 @@ async fn a_replace_whose_delete_is_refused_leaves_both_names_and_the_tracking() 
     );
 }
 
-/// `Delete both` runs the local half first (`RepoSession::delete_branch_everywhere`
+/// `Delete both` runs the local half first (`RemoteWrite::DeleteBranchEverywhere`
 /// says why), so a refused lease stops it half-way: the branch is gone here
 /// and the remote keeps theirs. The refusal is the outdated one a push
 /// gives, and so is what follows it: a fetch, after which the commit the
@@ -240,7 +241,13 @@ async fn delete_both_refused_by_the_lease_keeps_the_commit_under_the_remote_trac
     let (sink, session) = opened(&work).await;
 
     let id = session
-        .delete_branch_everywhere("topic".into(), row("origin", "topic"), false, oid(&shown))
+        .submit(RemoteWrite::DeleteBranchEverywhere {
+            branch: "topic".into(),
+            target: row("origin", "topic"),
+            force: false,
+            expect: oid(&shown),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let refused = write_answer(&sink, id).await;
 
@@ -252,7 +259,7 @@ async fn delete_both_refused_by_the_lease_keeps_the_commit_under_the_remote_trac
     assert_eq!(bare.git(&["rev-parse", "topic"]), theirs);
 
     assert_eq!(
-        write_result(&sink, OperationKind::Fetch).await,
+        write_result(&sink, OperationKind::AutoFetch).await,
         None,
         "the refusal is caught up with, as a push's is"
     );
@@ -304,7 +311,12 @@ async fn a_branch_the_worktree_is_not_on_is_published_and_weighed_as_itself() {
     );
 
     let id = session
-        .publish("topic".into(), far("origin", "shared"), None)
+        .submit(RemoteWrite::Publish {
+            branch: "topic".into(),
+            target: far("origin", "shared"),
+            expect: None,
+        })
+        .map(|asked| asked.id)
         .expect("the write is accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(
@@ -438,6 +450,7 @@ mod periodic {
             &work.path,
             &PushSpec {
                 target: far("origin", "temp"),
+                lands: far("origin", "temp").tracking_ref(),
                 local: "temp".into(),
                 set_upstream: false,
                 force: PushForce::None,
@@ -683,6 +696,7 @@ mod periodic {
             &work.path,
             &PushSpec {
                 target: far("origin", "main"),
+                lands: far("origin", "main").tracking_ref(),
                 local: "main".into(),
                 set_upstream: false,
                 force: PushForce::None,

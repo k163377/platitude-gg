@@ -137,18 +137,15 @@ impl RepoSession {
         pass_hooks: Option<Arc<dyn PassHooks>>,
         opening: Opening,
     ) -> Arc<Self> {
-        let Opening {
-            recording,
-            first_pass,
-            drawn,
-        } = opening;
         // The pass number comes with a kept graph: a counter starting over
         // would have this session's first pass refused as already seen
         // (`GraphModel::take_chunk`).
-        let shared = drawn.map_or_else(Shared::default, |carried| carried.0);
+        let shared = opening
+            .drawn
+            .map_or_else(Shared::default, |carried| carried.0);
         let passes = shared.generation;
         let (write_tx, write_rx) = tokio::sync::mpsc::unbounded_channel();
-        let commands = Arc::new(CommandFeed::new(Arc::clone(&sink), recording));
+        let commands = Arc::new(CommandFeed::new(Arc::clone(&sink), opening.recording));
         let observer: Arc<dyn crate::process::CommandObserver> = Arc::clone(&commands) as _;
         // Every handle below counts into it (`RepoSession::stand_down`).
         let live = Arc::new(crate::process::Live::default());
@@ -180,7 +177,7 @@ impl RepoSession {
             write_running: Mutex::new(None),
             graph_passes: Arc::default(),
             pass_hooks,
-            first_pass,
+            first_pass: opening.first_pass,
             graph_stale: std::sync::atomic::AtomicBool::new(false),
             graph_silent: std::sync::atomic::AtomicBool::new(false),
             standing: Standing::default(),
@@ -201,9 +198,12 @@ impl RepoSession {
             refs_key: Mutex::new(None),
             join_key: Mutex::new(None),
             last_snapshot: Mutex::new(None),
-            local_writes: std::sync::atomic::AtomicUsize::new(0),
+            asked_writes: std::sync::atomic::AtomicUsize::new(0),
+            asked_writes_failed: std::sync::atomic::AtomicU64::new(0),
+            abandoned: Mutex::default(),
             write_join: Mutex::new(None),
             poll_gate: Coalesce::default(),
+            unseen: Mutex::new(Vec::new()),
             carried_pass: Coalesce::default(),
             other_worktrees: super::carried::OtherWorktrees::default(),
             pacing: super::pacer::Pacing::default(),
@@ -217,6 +217,7 @@ impl RepoSession {
             write_order: Mutex::new(None),
             accepting: Mutex::new(()),
             unread_tree: std::sync::atomic::AtomicBool::new(false),
+            status_owed: std::sync::atomic::AtomicBool::new(false),
             unread_refs: std::sync::atomic::AtomicBool::new(false),
             leaving: Mutex::new(Vec::new()),
             walk_landed: std::sync::atomic::AtomicU64::new(0),

@@ -7,6 +7,7 @@
 //! call, and a call one argument short leaves the single line
 //! `Error: Insufficient arguments` and kills the calling function there.
 
+use platitude_core::footprint::Footprint;
 use std::ops::RangeInclusive;
 
 use platitude_core::menu;
@@ -178,14 +179,15 @@ impl GitFacts {
     /// `seen` is which row was right-clicked, by its entrance's word
     /// (`menu::Seen::from_word`): a word it is not answers no rows.
     ///
-    /// `tree` is the model's own record handed on as it was read:
+    /// `tree` is the model's own record handed on as it was read, whole:
     /// `WorktreeModel.reading` as the menu stood on it — the model's, or the
-    /// one kept while a command is out (`RepoPage.treeAtAsk`) —, or
-    /// `WorktreeModel.standing` where a binding or a press reads the tree as
-    /// it is; this slot reads the standing's part of either. QML builds
-    /// none: a map short of a field reads as the default tree (no HEAD,
-    /// nothing standing) with only a warning in the log (`encode::One`).
-    /// Every slot here that takes a `tree` takes it so.
+    /// one kept while a command is out (`RepoPage.treeAtAsk`). The rows read
+    /// its standing, and what a drop or `--hard` takes beyond its words
+    /// (`menu::Warn`) its counts. The other slots here that take a `tree`
+    /// take a `TreeStanding`: `WorktreeModel.standing`, or the standing's
+    /// part of a reading. QML builds none: a map short of a field reads as
+    /// the default tree (no HEAD, nothing standing) with only a warning in
+    /// the log (`encode::One`).
     ///
     /// `lead` is the row and where it leads, as the worktrees section
     /// answered it (`NavSectionModel.leadOf`) — the WORKTREE card's
@@ -205,6 +207,9 @@ impl GitFacts {
     /// where it cannot say.
     /// `push` is a branch's push as `NavSectionModel.branchPushFacts`
     /// answered it, `undefined` on any other row.
+    /// `under` is what the writes the menu stands under may change, as
+    /// `RepoTab.menuUnder` spells it (`Footprint::words`): a row it meets
+    /// waits (`menu::Why::Running`). Every menu slot here takes it so.
     #[qslot]
     #[expect(
         clippy::too_many_arguments,
@@ -216,11 +221,12 @@ impl GitFacts {
         oid_hex: String,
         history: String,
         open: bool,
-        tree: One<TreeStanding>,
+        tree: crate::encode::Reading,
         lead: One<RowLead>,
         card: Optional<CardRecord>,
         local_listed: bool,
         push: Optional<PushRecord>,
+        under: Vec<String>,
     ) -> One<MenuAnswer> {
         use platitude_core::offers;
         let Some(seen) = menu::Seen::from_word(&seen) else {
@@ -238,13 +244,15 @@ impl GitFacts {
             far,
             local_listed,
             push.as_ref(),
+            card.as_ref(),
         );
         let facts = menu::Facts::of_subject(&row);
-        let lines = menu::lines(row.open, &menu::On::Ref(facts)).unwrap_or_default();
+        let under = Footprint::from_words(&under);
+        let lines = menu::lines(row.open, &menu::On::Ref(facts), &under).unwrap_or_default();
         let has = |wanted: menu::Row| lines.iter().any(|line| line.row == wanted);
         let upstream = match &*card {
             Some(CardRecord::Branch(upstream)) => {
-                offers::upstream_place(&upstream.upstream, upstream.upstream_here, &tree)
+                offers::upstream_place(&upstream.upstream, upstream.upstream_here, &tree.standing)
             }
             _ => UpstreamPlace::None,
         };
@@ -252,7 +260,7 @@ impl GitFacts {
             &lines,
             row.switch_asks(),
             upstream,
-            has(menu::Row::Pull).then(|| menu::pull_runs(&facts.shape)),
+            has(menu::Row::Pull).then(|| facts.pull_runs()),
             has(menu::Row::WorktreeAdd)
                 .then(|| row.worktree_checkout())
                 .flatten(),
@@ -289,12 +297,13 @@ impl GitFacts {
         open: bool,
         tree: crate::encode::Reading,
         conflicted_there: i32,
+        under: Vec<String>,
     ) -> One<MenuAnswer> {
         let on = menu::On::Carried {
             conflicts_here: tree.conflict_count > 0,
             conflicts_there: conflicted_there > 0,
         };
-        let lines = menu::lines(open, &on).unwrap_or_default();
+        let lines = menu::lines(open, &on, &Footprint::from_words(&under)).unwrap_or_default();
         One::new(MenuAnswer::of_lines(&lines))
     }
 
@@ -312,6 +321,7 @@ impl GitFacts {
         open: bool,
         sections: Vec<String>,
         tree: crate::encode::Reading,
+        under: Vec<String>,
     ) -> One<MenuAnswer> {
         let routed: Vec<Routing> = sections
             .iter()
@@ -328,7 +338,8 @@ impl GitFacts {
             chosen,
             stash: standing.unwrap_or(StashStanding::Ready),
         };
-        let lines = menu::lines(open && standing.is_some(), &on).unwrap_or_default();
+        let under = Footprint::from_words(&under);
+        let lines = menu::lines(open && standing.is_some(), &on, &under).unwrap_or_default();
         One::new(MenuAnswer::of_lines(&lines))
     }
 
@@ -337,9 +348,16 @@ impl GitFacts {
     /// (`menu::lines`). `marked_origin` is `RepoTab.markedOrigin`, empty
     /// where the keys name no one remote.
     #[qslot]
-    fn remote_menu(&self, open: bool, remote: String, marked_origin: String) -> One<MenuAnswer> {
+    fn remote_menu(
+        &self,
+        open: bool,
+        remote: String,
+        marked_origin: String,
+        under: Vec<String>,
+    ) -> One<MenuAnswer> {
         let marked = !remote.is_empty() && remote == marked_origin;
-        let lines = menu::lines(open, &menu::On::Remote { marked }).unwrap_or_default();
+        let under = Footprint::from_words(&under);
+        let lines = menu::lines(open, &menu::On::Remote { marked }, &under).unwrap_or_default();
         One::new(MenuAnswer::of_lines(&lines))
     }
 
@@ -695,7 +713,8 @@ impl GitFacts {
 /// The row as the menu's type reads it (`menu::Subject`): the kind only
 /// where the row names a ref of a kind a menu names itself by — a row that
 /// names none is a commit's —, the WORKTREE card's worktree off the row's,
-/// and where a new one goes off the worktrees' answer.
+/// where a new one goes off the worktrees' answer, and what a drop or
+/// `--hard` takes off the tree's reading.
 #[expect(
     clippy::too_many_arguments,
     reason = "the slot's records, handed on as `GitFacts.menuOn` took them"
@@ -706,11 +725,23 @@ fn subject<'a>(
     commit: Option<platitude_core::Oid>,
     history: Option<menu::History>,
     open: bool,
-    tree: &'a TreeStanding,
+    reading: &'a crate::encode::TreeReading,
     far: FarSide,
     local_listed: bool,
-    push: Option<&PushRecord>,
+    push: Option<&'a PushRecord>,
+    card: Option<&'a CardRecord>,
 ) -> menu::Subject<'a> {
+    // The anchors of what the row reads through (`menu::reading`): the
+    // branch it lands on, that branch's upstream as its card names it, and
+    // where its push goes.
+    let upstream = match card {
+        Some(CardRecord::Branch(up)) if !up.upstream.is_empty() => Some(if up.upstream_here {
+            menu::UpstreamName::Here(&up.upstream)
+        } else {
+            menu::UpstreamName::Remote(&up.upstream)
+        }),
+        _ => None,
+    };
     menu::Subject {
         seen,
         kind: (!lead.full.is_empty())
@@ -720,7 +751,7 @@ fn subject<'a>(
         commit,
         history,
         open,
-        tree,
+        tree: &reading.standing,
         leads: lead.leads,
         far,
         local_listed,
@@ -733,6 +764,11 @@ fn subject<'a>(
         push: push
             .and_then(|push| PushStanding::from_word(&push.state))
             .unwrap_or_default(),
+        local: &lead.local,
+        upstream,
+        push_to: push.map_or("", |push| push.target.as_str()),
+        tip_held_elsewhere: reading.head_reached_elsewhere,
+        uncommitted: reading.hard_reset_takes > 0,
     }
 }
 

@@ -156,7 +156,16 @@ struct Inner {
     /// read would drop a diverged `push -f` to the plain shape for a tick,
     /// and a hold under way with it; one failed marks read would name the
     /// upstream while the push goes where the marks say.
-    push: Option<(String, crate::remote::StatusPush)>,
+    push: Option<(String, KeptPush)>,
+}
+
+/// One tick's push reading of the branch HEAD is on ([`Standing::push_of`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct KeptPush {
+    pub(super) push: crate::remote::StatusPush,
+    /// The upstream's name as that tick put it in the status — as the send
+    /// names it (`PushMarks::upstream_name`); `None` where it left git's.
+    pub(super) upstream: Option<String>,
 }
 
 impl Default for Standing {
@@ -310,14 +319,14 @@ impl Standing {
 
     /// The kept push reading where it is about `branch`; nothing where the
     /// last read was about another.
-    pub(super) fn push_of(&self, branch: &str) -> Option<crate::remote::StatusPush> {
+    pub(super) fn push_of(&self, branch: &str) -> Option<KeptPush> {
         match &self.lock().push {
             Some((kept, push)) if kept == branch => Some(push.clone()),
             _ => None,
         }
     }
 
-    pub(super) fn set_push(&self, branch: &str, push: crate::remote::StatusPush) {
+    pub(super) fn set_push(&self, branch: &str, push: KeptPush) {
         self.lock().push = Some((branch.to_string(), push));
     }
 
@@ -362,9 +371,13 @@ mod tests {
             }),
             ..crate::remote::StatusPush::default()
         };
+        let kept = KeptPush {
+            push,
+            upstream: Some("origin/main".to_string()),
+        };
         assert_eq!(standing.push_of("main"), None);
-        standing.set_push("main", push.clone());
-        assert_eq!(standing.push_of("main"), Some(push));
+        standing.set_push("main", kept.clone());
+        assert_eq!(standing.push_of("main"), Some(kept));
         assert_eq!(
             standing.push_of("topic"),
             None,

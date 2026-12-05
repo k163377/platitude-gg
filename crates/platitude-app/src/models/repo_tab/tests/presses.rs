@@ -1,0 +1,459 @@
+//! A press through its slot against the door its button reads: the gate the
+//! slot asks through (`hub::ask`) and the door the page asks by word
+//! (`RepoTab.doorWaits`) or by its own question hold under the same writes
+//! out, and let the press go under the same. A hub is installed with one tab
+//! whose session stands on the runtime nobody drives (`hub::testkit`), so a
+//! write its gate lets through is accepted and never starts; one write out
+//! stands in front, meeting one scope at a time.
+//!
+//! Not walked here: a plan's run and a restore, asked by models of their own
+//! (`RebasePlanModel::queue_run`, `DiscardModel`) through one door each
+//! (`Door::Plan`, `Door::Recover`), named once in the ask itself — a press
+//! from here would need those models' asks opened to this module, for one
+//! constant — whose word is the page's
+//! (`tests::holds::every_door_is_asked_by_one_road`).
+
+use platitude_core::branch::CheckoutTarget;
+use platitude_core::footprint::{Footprint, Scope};
+use platitude_core::remote::{HeadPush, TrackedBranch, TrackingRef};
+
+use super::super::*;
+use super::drain_inputs::standing_on;
+
+/// The write out in front of every press, by an id no session gives.
+const PROBE: u64 = u64::MAX - 1;
+const OID: &str = "0123456789abcdef0123456789abcdef01234567";
+/// Another stash entry than the one the presses name.
+const OTHER: &str = "89abcdef0123456789abcdef0123456789abcdef";
+
+/// Each kind of scope a write out can name, one at a time — HEAD on `main`,
+/// the branch the presses name `side`, the stash entry they name `OID` and
+/// another, `OTHER`.
+fn scopes() -> Vec<Scope> {
+    vec![
+        Scope::Tree,
+        Scope::Head,
+        Scope::Operation,
+        Scope::BranchTip("main".into()),
+        Scope::BranchTip("side".into()),
+        Scope::BranchConfig("main".into()),
+        Scope::BranchConfig("side".into()),
+        Scope::Branches,
+        Scope::Tracking(TrackingRef::listed("origin/main")),
+        Scope::Tracking(TrackingRef::listed("origin/side")),
+        Scope::AllTracking,
+        Scope::Published,
+        Scope::Tag("v1".into()),
+        Scope::Tags,
+        Scope::all_far_tags(),
+        Scope::far_tags_on("origin"),
+        Scope::Stash,
+        Scope::StashEntry(platitude_core::Oid::from_hex(OID.as_bytes()).expect("an oid")),
+        Scope::StashEntry(platitude_core::Oid::from_hex(OTHER.as_bytes()).expect("an oid")),
+        Scope::Worktrees,
+        Scope::Remotes,
+        Scope::ToolConfig,
+    ]
+}
+
+/// A tab on the installed hub's one tab, open, HEAD drawn on `main` —
+/// tracking `origin/main` as its status read it —, and one write out under
+/// `scope`.
+fn tab_under(scope: &Scope) -> RepoTab {
+    use platitude_core::remote::{HeadBranch, StatusPush, UpstreamKeys};
+    let tab_id = crate::hub::testkit::installed_tab();
+    crate::hub::testkit::open_installed_tab(tab_id);
+    let main = HeadPush::Read(HeadBranch {
+        name: "main".into(),
+        upstream: Some("origin/main".into()),
+        status: StatusPush {
+            upstream_keys: UpstreamKeys {
+                remote: Some("origin".into()),
+                merge: Some("refs/heads/main".into()),
+            },
+            ..StatusPush::default()
+        },
+        ..HeadBranch::default()
+    });
+    crate::hub::tree_drawn(tab_id, standing_on("main"), main);
+    let tab = RepoTab {
+        tab_id,
+        state: "open".into(),
+        outs: crate::hub::outs_of(tab_id).expect("the installed tab"),
+        ..RepoTab::default()
+    };
+    tab.outs
+        .borrow_mut()
+        .out(PROBE, Some(Footprint::of([scope.clone()])));
+    tab
+}
+
+/// One press, the question its button asks, and what each is called.
+struct Pair {
+    what: &'static str,
+    waits: fn(&RepoTab) -> bool,
+    press: fn(&mut RepoTab),
+}
+
+fn pairs() -> Vec<Pair> {
+    local_pairs()
+        .into_iter()
+        .chain(branch_pairs())
+        .chain(remote_pairs())
+        .collect()
+}
+
+/// The presses that write here: the stash, the tree, a commit, a reword.
+fn local_pairs() -> Vec<Pair> {
+    vec![
+        Pair {
+            what: "stash: the band's push",
+            waits: |tab| tab.door_waits_for("stash", ""),
+            press: |tab| tab.stash_push(String::new()),
+        },
+        Pair {
+            what: "stash: the chosen files",
+            waits: |tab| tab.door_waits_for("stash", ""),
+            press: |tab| {
+                tab.pending_paths = vec!["a.txt".to_string()];
+                tab.stash_chosen_paths(String::new());
+            },
+        },
+        Pair {
+            what: "stash: pop",
+            waits: |tab| tab.door_waits_for("stash-entry", OID),
+            press: |tab| {
+                tab.stash_pop(OID.into(), "label".into());
+            },
+        },
+        Pair {
+            what: "stash: apply",
+            waits: |tab| tab.door_waits_for("stash-entry", OID),
+            press: |tab| tab.stash_apply(OID.into()),
+        },
+        Pair {
+            what: "tree: a stopped operation's way out",
+            waits: |tab| tab.door_waits_for("tree", ""),
+            press: |tab| tab.settle_operation("abort".into()),
+        },
+        Pair {
+            what: "reword",
+            waits: |tab| tab.door_waits_for("reword", ""),
+            press: |tab| {
+                tab.reword_from_fields(OID.into(), "subject".into(), String::new());
+            },
+        },
+        Pair {
+            what: "commit",
+            waits: |tab| tab.commit_gate_holds(false),
+            press: |tab| tab.commit_from_fields("subject".into(), String::new(), false, false),
+        },
+    ]
+}
+
+/// The presses on a branch here: a switch, a name, a delete.
+fn branch_pairs() -> Vec<Pair> {
+    vec![
+        Pair {
+            what: "switch",
+            waits: |tab| tab.door_waits_for("switch", "side"),
+            press: |tab| {
+                tab.move_head(
+                    Some(CheckoutTarget::Branch {
+                        name: "side".into(),
+                    }),
+                    false,
+                );
+            },
+        },
+        Pair {
+            what: "switch to a remote branch",
+            waits: |tab| tab.switch_remote_waits_for("origin/side", "side"),
+            press: |tab| {
+                tab.move_head(
+                    Some(CheckoutTarget::Track {
+                        local: "side".into(),
+                        remote_ref: "origin/side".into(),
+                    }),
+                    false,
+                );
+            },
+        },
+        Pair {
+            what: "move a branch onto a remote branch",
+            waits: |tab| tab.switch_remote_waits_for("origin/side", "side"),
+            press: |tab| {
+                tab.branch_moved_onto("side".into(), "origin/side".into(), false, None);
+            },
+        },
+        Pair {
+            what: "branch-name: made and switched to",
+            waits: |tab| tab.door_waits_for("branch-name", ""),
+            press: |tab| tab.branch_create("new".into(), String::new(), true),
+        },
+        Pair {
+            what: "delete-branch",
+            waits: |tab| tab.door_waits_for("delete-branch", "side"),
+            press: |tab| {
+                tab.branch_delete("side".into(), false);
+            },
+        },
+    ]
+}
+
+/// The presses that talk to a remote.
+fn remote_pairs() -> Vec<Pair> {
+    vec![
+        Pair {
+            what: "delete-branch: here and over there",
+            waits: |tab| tab.door_waits_for("delete-branch", "side"),
+            press: |tab| {
+                let target =
+                    TrackedBranch::listed("origin/side", ["origin"]).expect("a remote branch");
+                tab.branch_delete_everywhere("side".into(), target, false, OID.into());
+            },
+        },
+        Pair {
+            what: "push: the toolbar's",
+            waits: |tab| tab.door_waits_for("push", "origin/main"),
+            press: |tab| tab.current_push(String::new(), String::new()),
+        },
+        Pair {
+            what: "publish",
+            waits: |tab| tab.publish_waits_for("side", "origin/side"),
+            press: |tab| {
+                tab.branch_publish("side".into(), "origin".into(), "side".into(), String::new());
+            },
+        },
+    ]
+}
+
+/// Each press is held exactly where its button waits, under every scope a
+/// write out can name: a slot whose gate is not its button's door —
+/// another door, or none — goes red here.
+#[test]
+fn every_press_is_held_where_its_button_waits() {
+    for pair in pairs() {
+        let mut held_somewhere = false;
+        for scope in scopes() {
+            let mut tab = tab_under(&scope);
+            let waits = (pair.waits)(&tab);
+            let before = tab.out_ids().len();
+            (pair.press)(&mut tab);
+            let went = tab.out_ids().len() > before;
+            assert_eq!(went, !waits, "{}: under {scope:?}", pair.what);
+            held_somewhere |= waits;
+        }
+        assert!(held_somewhere, "{}: some write out holds it", pair.what);
+    }
+}
+
+/// The band's fetch goes under every write out, as its button stands
+/// pressable: it reads nothing off the screen (`Door::Fetch`).
+#[test]
+fn the_bands_fetch_goes_under_every_write_out() {
+    for scope in scopes() {
+        let mut tab = tab_under(&scope);
+        assert!(!tab.door_waits_for("fetch", ""), "under {scope:?}");
+        let before = tab.out_ids().len();
+        tab.fetch_remote(String::new());
+        assert_eq!(tab.out_ids().len(), before + 1, "under {scope:?}");
+    }
+}
+
+/// The amend's Commit is held exactly where its button waits with the box
+/// ticked (`amend_watched` — `Door::Commit { amend: true }`, which reads
+/// whether HEAD was pushed besides what a commit takes).
+#[test]
+fn an_amend_is_held_where_its_button_waits() {
+    let mut held_somewhere = false;
+    for scope in scopes() {
+        let mut tab = tab_under(&scope);
+        tab.amend_watched = true;
+        let waits = tab.commit_gate_holds(false);
+        let before = tab.out_ids().len();
+        tab.commit_from_fields("subject".into(), String::new(), true, false);
+        assert_eq!(tab.out_ids().len() > before, !waits, "under {scope:?}");
+        held_somewhere |= waits;
+    }
+    assert!(held_somewhere, "some write out holds it");
+}
+
+/// A branch's delete reads the upstream git measures `--delete` against off
+/// the branches as the sidebar drew them (`ops_delete::delete_door`): a
+/// write on another remote branch holds it while the listing has not read
+/// the branch — any upstream, the safe side — and leaves it be once the
+/// listing names the upstream; a write on that upstream holds it.
+#[test]
+fn a_branchs_delete_reads_its_upstream_as_the_sidebar_drew_it() {
+    let tracking = |short: &str| Scope::Tracking(TrackingRef::listed(short));
+    let side = platitude_core::session::BranchItem {
+        upstream: "origin/side".into(),
+        ..crate::models::nav::testkit::local("side", false)
+    };
+    let drawn = std::sync::Arc::new(platitude_core::session::RefsSnapshot {
+        locals: vec![side],
+        ..platitude_core::session::RefsSnapshot::default()
+    });
+    let tab = tab_under(&tracking("origin/other"));
+    assert!(
+        tab.door_waits_for("delete-branch", "side"),
+        "not read: any upstream"
+    );
+    crate::hub::refs_drawn(tab.tab_id, "branches", &drawn);
+    assert!(
+        !tab.door_waits_for("delete-branch", "side"),
+        "its upstream is origin/side"
+    );
+    let tab = tab_under(&tracking("origin/side"));
+    crate::hub::refs_drawn(tab.tab_id, "branches", &drawn);
+    assert!(tab.door_waits_for("delete-branch", "side"));
+}
+
+/// The toolbar's push is held by a write on where it lands as the worktree
+/// drew the upstream — `copy/main` under a renaming fetch refspec — and
+/// let through by one on the default refspec's name for it
+/// (`PushSpec::lands`, the door `push_pressed` asks through).
+#[test]
+fn the_toolbars_push_is_held_where_the_drawn_upstream_is_filed() {
+    use platitude_core::remote::{HeadBranch, StatusPush, UpstreamKeys};
+    for (out, held) in [("copy/main", true), ("origin/main", false)] {
+        let mut tab = tab_under(&Scope::Tracking(TrackingRef::listed(out)));
+        let main = HeadPush::Read(HeadBranch {
+            name: "main".into(),
+            upstream: Some("copy/main".into()),
+            status: StatusPush {
+                upstream_keys: UpstreamKeys {
+                    remote: Some("origin".into()),
+                    merge: Some("refs/heads/main".into()),
+                },
+                ..StatusPush::default()
+            },
+            ..HeadBranch::default()
+        });
+        crate::hub::tree_drawn(tab.tab_id, standing_on("main"), main);
+        let before = tab.out_ids().len();
+        tab.current_push(String::new(), String::new());
+        assert_eq!(tab.out_ids().len() == before, held, "a write out on {out}");
+    }
+}
+
+/// A press acting on HEAD holds its write to HEAD where the worktree drew
+/// it (`RepoTab::head_seen`, `TreeStanding::head_seen`): the branch and its
+/// commit, or detached the commit alone.
+#[test]
+fn a_press_on_head_holds_to_head_as_the_worktree_drew_it() {
+    use platitude_core::session::HeadSeen;
+    let tab = tab_under(&Scope::ToolConfig);
+    let at = platitude_core::Oid::from_hex(OID.as_bytes()).ok();
+    let mut on_main = standing_on("main");
+    on_main.head_oid = OID.into();
+    crate::hub::tree_drawn(tab.tab_id, on_main.clone(), HeadPush::NoBranch);
+    assert_eq!(tab.head_seen(), HeadSeen::on("main", at));
+    let detached = platitude_core::offers::TreeStanding {
+        detached: true,
+        ..on_main
+    };
+    crate::hub::tree_drawn(tab.tab_id, detached, HeadPush::NoBranch);
+    assert_eq!(tab.head_seen(), HeadSeen::on("", at));
+}
+
+/// A press of another model's (`hub::ask_pressed` — a plan's run, a
+/// restore) reaches the tab on the feed as the tab drains it: out from the
+/// ask, waited on as the press asked (`TabMsg::Pressed`), and let go at its
+/// own answer.
+#[test]
+fn a_press_another_model_made_is_waited_on_through_the_feed_until_its_answer() {
+    use platitude_core::OperationKind as K;
+    let mut tab = tab_under(&Scope::ToolConfig);
+    let push = platitude_core::session::StashWrite::Push {
+        message: String::new(),
+        options: platitude_core::stash::PushOptions::default(),
+        paths: Vec::new(),
+    };
+    let id = crate::hub::ask_pressed(
+        tab.tab_id,
+        crate::hub::Gate::Open,
+        push,
+        crate::ops::Asked::PlanRun,
+    )
+    .expect("accepted")
+    .id
+    .as_u64();
+    assert!(tab.out_ids().contains(&id), "out from the ask");
+    assert!(!tab.doors_held(), "not heard of yet");
+    tab.hear(crate::hub::testkit::tab_feed_drained(tab.tab_id));
+    assert!(tab.doors_held(), "waited on as the press asked");
+    tab.hear(vec![super::drain_inputs::answered(id, K::Rebase, "")]);
+    assert!(!tab.doors_held(), "its own answer lets it go");
+}
+
+/// …and turned away while the tab stands in another worktree that has not
+/// drawn where HEAD is (`hub::tree_forgotten`), as the tab's own presses
+/// are: it would reach a session not open yet.
+#[test]
+fn a_press_another_model_made_waits_out_the_stand() {
+    let tab = tab_under(&Scope::ToolConfig);
+    let press = || {
+        crate::hub::ask_pressed(
+            tab.tab_id,
+            crate::hub::Gate::Open,
+            platitude_core::session::StashWrite::Push {
+                message: String::new(),
+                options: platitude_core::stash::PushOptions::default(),
+                paths: Vec::new(),
+            },
+            crate::ops::Asked::PlanRun,
+        )
+    };
+    crate::hub::tree_forgotten(
+        tab.tab_id,
+        platitude_core::offers::TreeStanding::default(),
+        HeadPush::NoBranch,
+    );
+    assert!(press().is_none(), "turned away in the stand");
+    let mut on_main = standing_on("main");
+    on_main.head_oid = OID.into();
+    crate::hub::tree_drawn(tab.tab_id, on_main, HeadPush::NoBranch);
+    assert!(press().is_some(), "taken once HEAD is drawn");
+}
+
+/// The `-D` a refused plain delete turned its row into goes through its
+/// door, which that refusal no longer holds: git refuses `-d` before it
+/// deletes anything (`Outs::turned_down_untouched`). Anything else out
+/// that meets the door holds it.
+#[test]
+fn the_force_delete_after_a_refusal_waits_on_others_alone() {
+    use platitude_core::OperationKind as K;
+    const REFUSED: u64 = 77;
+    let refused_under = |scope: &Scope| {
+        let mut tab = tab_under(scope);
+        tab.outs.borrow_mut().out(
+            REFUSED,
+            Some(Footprint::of([
+                Scope::BranchTip("side".into()),
+                Scope::BranchConfig("side".into()),
+            ])),
+        );
+        tab.arm_branch_delete("side", Some(REFUSED));
+        tab.hear(vec![super::drain_inputs::answered(
+            REFUSED,
+            K::Branch,
+            "error: the branch 'side' is not fully merged",
+        )]);
+        tab
+    };
+    let mut tab = refused_under(&Scope::Stash);
+    let before = tab.out_ids().len();
+    tab.branch_delete("side".into(), true);
+    assert_eq!(tab.out_ids().len(), before + 1, "the -D goes");
+
+    let mut tab = refused_under(&Scope::BranchTip("side".into()));
+    let before = tab.out_ids().len();
+    tab.branch_delete("side".into(), true);
+    assert_eq!(
+        tab.out_ids().len(),
+        before,
+        "another write on the branch holds it"
+    );
+}

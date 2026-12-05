@@ -9,6 +9,7 @@ use std::time::Duration;
 use crate::support::TestRepo;
 use crate::support::session::{opened_with, other_worktree_rows, scenario, write_settled};
 use crate::support::wait::bounded;
+use platitude_core::session::TreeWrite;
 use platitude_core::session::{PaceBounds, Recording, SessionEvent};
 
 /// A second worktree beside `repo`, dirty enough to draw a row.
@@ -312,7 +313,11 @@ async fn a_worktree_removed_from_the_app_takes_a_row_read_before_it_was_cleaned(
         .trim()
         .to_string();
     let id = session
-        .remove_worktree(listed, "worktree".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: listed,
+            name: "worktree".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
     bounded("the walks behind it", session.wait_for_graph_passes()).await;

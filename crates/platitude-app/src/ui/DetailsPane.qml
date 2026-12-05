@@ -50,8 +50,12 @@ ColumnLayout {
     }
     // The page decides (`RepoPage.messageEdit` → `offers::message_edit`).
     property bool editable: false
-    // A write is already running, so nothing new starts.
+    // A write out may change what the save reads — the tree, HEAD, whether the commit is on a remote
+    // (`RepoTab.doorWaits("reword")`) —, so nothing new starts.
     property bool busy: false
+    /// The same for the stash band's `apply` / `pop` of the entry shown (`RepoTab.doorWaits("stash-entry")`,
+    /// `StashActionsBand.held`).
+    property bool stashHeld: false
     // Why the boxes are read-only, in one line ("" when they are not).
     property string editBlocked: ""
     // A remote already has this commit: the save row says so (デザイン規約 §回数押し「ローカルの履歴書き換えはクリック」).
@@ -178,8 +182,10 @@ ColumnLayout {
     signal copyRequested(string text)
     /// Automation only: the row that draws the commit's values (verify-ui).
     readonly property alias valueRow: block.valueRow
-    signal applyStashRequested(string selector)
-    signal popStashRequested(string selector)
+    /// The band's `apply` / `pop` of the entry on show — the page names it by the commit it chose
+    /// (`RepoPage.selectedOid`), which no renumbering moves.
+    signal applyStashRequested()
+    signal popStashRequested()
     signal messageSubmitted(string oidHex, string subject, string body)
 
     // ---- message editor state: the boxes are filled by hand — typing would break a binding for good, and the next
@@ -406,8 +412,9 @@ ColumnLayout {
     StashActionsBand {
         Layout.fillWidth: true
         stashRef: detailsPane.stashRef
-        onApplyRequested: selector => detailsPane.applyStashRequested(selector)
-        onPopRequested: selector => detailsPane.popStashRequested(selector)
+        held: detailsPane.stashHeld
+        onApplyRequested: detailsPane.applyStashRequested()
+        onPopRequested: detailsPane.popStashRequested()
     }
     // A picture of the choice, whose presses drop a commit or find it on the graph: picking is the graph's, and a
     // second place to pick is a second place the choice could disagree with itself.

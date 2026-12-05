@@ -22,7 +22,9 @@
 //! snapshot of its tests.
 
 mod class;
+mod decide;
 mod line;
+mod reading;
 mod row;
 mod subject;
 #[cfg(test)]
@@ -30,10 +32,13 @@ mod tests;
 
 pub use class::{
     Below, BranchClass, Chosen, Class, RemoteClass, RemoteStand, Seen, Shape, Stand, StepClass,
-    TagClass, Tie, UpstreamShape, WorktreeClass, WorktreeKind, WorktreeShape,
+    TagClass, Tie, UpstreamName, UpstreamRead, UpstreamShape, WorktreeClass, WorktreeKind,
+    WorktreeShape,
 };
+#[cfg(test)]
+pub(crate) use decide::reliance;
 pub use line::{
-    Can, Facts, History, Line, Nowhere, On, Placing, State, Why, lines, pull_runs, stash_why,
+    Can, Facts, History, Line, Nowhere, On, Placing, State, Warn, Why, lines, pull_runs, stash_why,
 };
 pub use row::{Card, CardGroup, Group, Part, Place, Row};
 pub use subject::{RowWorktree, Subject, WorktreeOut, worktree_left};

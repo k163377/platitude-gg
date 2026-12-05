@@ -18,9 +18,9 @@
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
-use crate::support::push::{row, toolbar_from};
+use crate::support::push::{row, row_spec, toolbar_from, toolbar_spec_from};
 use crate::support::remote::{far, origin_and_clone};
-use crate::support::session::{opened, poll_landed, write_answer};
+use crate::support::session::{opened, poll_landed};
 use platitude_core::remote::{self, PushForce, PushStanding, PushTrack};
 use platitude_core::session::SessionEvent;
 
@@ -96,9 +96,16 @@ async fn the_mark_decides_where_the_branch_goes_and_what_it_is_counted_against()
         (Some("origin/topic"), PushStanding::Ready)
     );
     session.close_and_wait().await;
-    let plan = remote::plan_current_push(&exec, &work.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plan = crate::support::push::spec_now(
+        &exec,
+        &work.path,
+        "topic",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     assert_eq!(
         (&plan.target, plan.set_upstream),
         (&far("origin", "topic"), false)
@@ -158,7 +165,10 @@ async fn a_remote_upstream_is_named_as_the_send_names_it() {
                 SessionEvent::StatusLoaded { status, push, .. }
                     if status.branch_head.as_deref() == Some("beside") =>
                 {
-                    Some((status.upstream.clone(), push.track.clone()))
+                    Some((
+                        status.upstream.clone(),
+                        push.as_ref().and_then(|push| push.track.clone()),
+                    ))
                 }
                 _ => None,
             })
@@ -172,9 +182,16 @@ async fn a_remote_upstream_is_named_as_the_send_names_it() {
         ("origin/base", None),
         "the mark is the upstream's own remote, so no counts of its own are read"
     );
-    let plan = remote::plan_current_push(&exec, &work.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plan = crate::support::push::spec_now(
+        &exec,
+        &work.path,
+        "beside",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     assert_eq!(
         facts.target,
         Some(plan.target.to_string()),
@@ -255,7 +272,8 @@ async fn the_status_says_the_upstream_is_here() {
                 SessionEvent::StatusLoaded { status, push, .. }
                     if status.branch_head.as_deref() == Some("topic") =>
                 {
-                    Some((push.upstream_here, push.track.clone()))
+                    let push = push.as_ref()?;
+                    Some((push.upstream_here(), push.track.clone()))
                 }
                 _ => None,
             })
@@ -277,26 +295,18 @@ async fn the_status_says_the_upstream_is_here() {
 
 /// Neither door sends `topic`, its push having nowhere but here to go: the
 /// toolbar (HEAD on it) and its row (HEAD on main) both stand on
-/// `standing`, naming no destination, both pushes are refused with words
-/// holding `why`, and nothing moves here or over there.
-async fn neither_door_sends(
-    bare: &mut TestRepo,
-    work: &mut TestRepo,
-    standing: PushStanding,
-    why: &str,
-) {
+/// `standing`, naming no destination, neither press has anything to send —
+/// the keys decide no push — and nothing moves here or over there.
+async fn neither_door_sends(bare: &mut TestRepo, work: &mut TestRepo, standing: PushStanding) {
     let before = tips(bare, work);
 
     let (sink, session) = opened(work).await;
     let toolbar = toolbar_from(&sink, 0, "topic").await;
     assert_eq!((toolbar.target, toolbar.standing), (None, standing));
-    let toolbar_push = session
-        .push_current("origin".into(), PushForce::None)
-        .expect("the write is accepted");
-    let refused = write_answer(&sink, toolbar_push).await;
-    assert!(
-        refused.as_deref().is_some_and(|said| said.contains(why)),
-        "the toolbar's: {refused:?}"
+    assert_eq!(
+        toolbar_spec_from(&sink, 0, "topic", PushForce::None).await,
+        None,
+        "the toolbar's press"
     );
     session.close_and_wait().await;
 
@@ -307,15 +317,26 @@ async fn neither_door_sends(
         (row.standing, row.target, row.lease),
         (standing, None, None)
     );
-    let row_push = session
-        .push_named("topic".into(), "origin".into(), PushForce::None)
-        .expect("the write is accepted");
-    let refused = write_answer(&sink, row_push).await;
-    assert!(
-        refused.as_deref().is_some_and(|said| said.contains(why)),
-        "the row's: {refused:?}"
+    assert_eq!(
+        row_spec(&sink, "topic", PushForce::None).await,
+        None,
+        "the row's press"
     );
     session.close_and_wait().await;
+    let (exec, cancel) = env();
+    assert_eq!(
+        crate::support::push::spec_now(
+            &exec,
+            &work.path,
+            "topic",
+            "origin",
+            PushForce::None,
+            &cancel,
+        )
+        .await,
+        None,
+        "nowhere to send"
+    );
 
     assert_eq!(
         tips(bare, work),
@@ -329,13 +350,37 @@ async fn neither_door_sends(
 async fn marked_to_no_remote_neither_door_sends() {
     let (mut bare, mut work) = topic_against_a_branch_here();
     work.git(&["config", "--unset", "branch.topic.pushRemote"]);
-    neither_door_sends(
-        &mut bare,
-        &mut work,
-        PushStanding::StaysHere,
-        "is a local branch",
-    )
-    .await;
+    neither_door_sends(&mut bare, &mut work, PushStanding::StaysHere).await;
+}
+
+/// A remote-tracking ref set by hand as the upstream under `.`
+/// (`branch.topic.merge = refs/remotes/origin/base`): git lists it by that
+/// ref's name, so the row draws origin's own `base`, while a push by the
+/// keys stays here all the same — neither door sends.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remote_tracking_ref_set_by_hand_under_dot_draws_there_and_stays_here() {
+    let (mut bare, mut work) = topic_against_a_branch_here();
+    work.git(&["config", "--unset", "branch.topic.pushRemote"]);
+    work.git(&["config", "branch.topic.merge", "refs/remotes/origin/base"]);
+    neither_door_sends(&mut bare, &mut work, PushStanding::StaysHere).await;
+
+    let (sink, session) = opened(&work).await;
+    let drawn = sink
+        .wait_for("a snapshot listing topic", |evs| {
+            evs.iter().rev().find_map(|e| match e {
+                SessionEvent::RefsLoaded { snapshot, .. } => snapshot
+                    .local_named("topic")
+                    .map(|topic| (topic.upstream.to_string(), topic.upstream_here)),
+                _ => None,
+            })
+        })
+        .await;
+    session.close_and_wait().await;
+    assert_eq!(
+        drawn,
+        ("origin/base".to_string(), false),
+        "drawn as origin's own base"
+    );
 }
 
 /// The branch here deleted: git's `[gone]`, a first push for the toolbar

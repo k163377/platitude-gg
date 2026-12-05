@@ -10,6 +10,7 @@ use crate::support::TestRepo;
 use crate::support::oid;
 use crate::support::remote::{origin_and_clone, row};
 use crate::support::session::{CaptureSink, opened, scenario, write_settled};
+use platitude_core::session::{NameWrite, RemoteWrite, TreeWrite};
 
 fn times(commands: &[String], needle: &str) -> usize {
     commands.iter().filter(|c| c.contains(needle)).count()
@@ -48,7 +49,13 @@ async fn a_branch_delete_reads_the_refs_and_the_graph_and_nothing_else() {
 
     for (name, force) in [("side", false), ("unmerged", true)] {
         let from = sink.events.lock().unwrap().len();
-        let id = session.delete_branch(name.into(), force).expect("accepted");
+        let id = session
+            .submit(NameWrite::DeleteBranch {
+                name: name.into(),
+                force,
+            })
+            .map(|asked| asked.id)
+            .expect("accepted");
         assert_eq!(
             write_settled(&sink, id).await,
             [],
@@ -97,7 +104,11 @@ async fn deleting_the_branch_head_is_measured_against_reads_the_status_again() {
 
     let from = sink.events.lock().unwrap().len();
     let id = session
-        .delete_branch("base".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "base".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
 
@@ -125,7 +136,11 @@ async fn a_remote_branch_delete_reads_the_status_only_for_heads_upstream() {
     for (branch, shown, reads) in [("other", other, 0), ("topic", topic, 1)] {
         let from = sink.events.lock().unwrap().len();
         let id = session
-            .delete_remote_branch(row("origin", branch), oid(&shown))
+            .submit(RemoteWrite::DeleteRemoteBranch {
+                target: row("origin", branch),
+                expect: oid(&shown),
+            })
+            .map(|asked| asked.id)
             .expect("accepted");
         assert_eq!(write_settled(&sink, id).await, []);
         let ran = sink.commands_since(from);
@@ -160,7 +175,11 @@ async fn a_remote_branch_delete_reads_the_status_for_heads_upstream_or_heads_nam
     ] {
         let from = sink.events.lock().unwrap().len();
         let id = session
-            .delete_remote_branch(row("origin", branch), oid(&shown))
+            .submit(RemoteWrite::DeleteRemoteBranch {
+                target: row("origin", branch),
+                expect: oid(&shown),
+            })
+            .map(|asked| asked.id)
             .expect("accepted");
         assert_eq!(write_settled(&sink, id).await, []);
         let ran = sink.commands_since(from);
@@ -170,6 +189,55 @@ async fn a_remote_branch_delete_reads_the_status_for_heads_upstream_or_heads_nam
             "the delete of origin/{branch}: {ran:#?}"
         );
     }
+    session.close_and_wait().await;
+}
+
+/// Whether HEAD is measured against the remote branch is decided as the
+/// delete runs (`RepoSession::measures_head`): queued behind a switch to the
+/// branch that tracks it, the delete reads the status the switch left. Asked
+/// for while HEAD stood elsewhere, decided then it would read none, and the
+/// screen would keep the upstream the delete took away.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remote_branch_delete_queued_behind_a_switch_reads_for_where_head_is_then() {
+    let (_bare, mut work) = origin_and_clone();
+    let topic = pushed(&mut work, "topic");
+    let (sink, session) = opened(&work).await;
+    sink.opening_settled(&session).await;
+    session.set_recording(Recording::WithBackground);
+
+    let switch = session
+        .submit(TreeWrite::Checkout {
+            target: platitude_core::branch::CheckoutTarget::Branch {
+                name: "topic".into(),
+            },
+        })
+        .map(|asked| asked.id)
+        .expect("accepted");
+    let delete = session
+        .submit(RemoteWrite::DeleteRemoteBranch {
+            target: row("origin", "topic"),
+            expect: oid(&topic),
+        })
+        .map(|asked| asked.id)
+        .expect("accepted");
+    assert_eq!(write_settled(&sink, switch).await, []);
+    assert_eq!(write_settled(&sink, delete).await, []);
+    let started = sink
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .position(|e| matches!(e, SessionEvent::WriteStarted { id, .. } if *id == delete))
+        .expect("the delete started");
+    let ran = sink.commands_since(started);
+    assert!(
+        times(&ran, "status") >= 1,
+        "HEAD tracks origin/topic as the delete runs: {ran:#?}"
+    );
+    assert!(
+        last_status(&sink).upstream_counts.is_none(),
+        "and the screen says topic tracks nothing"
+    );
     session.close_and_wait().await;
 }
 
@@ -184,7 +252,11 @@ async fn a_remote_branch_delete_leaves_no_gone_upstream_behind() {
     sink.opening_settled(&session).await;
 
     let id = session
-        .delete_remote_branch(row("origin", "topic"), oid(&shown))
+        .submit(RemoteWrite::DeleteRemoteBranch {
+            target: row("origin", "topic"),
+            expect: oid(&shown),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
 

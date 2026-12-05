@@ -14,6 +14,7 @@ use platitude_core::details::{self, DiffTarget};
 use platitude_core::parse::diff::parse_patch;
 use platitude_core::parts::{Moves, Part};
 use platitude_core::patch::HunkSelect;
+use platitude_core::session::TreeWrite;
 use platitude_core::session::{RepoSession, SessionEvent};
 use platitude_core::stage::PressedOn;
 
@@ -47,7 +48,11 @@ fn status_read(event: &SessionEvent) -> bool {
 /// behind it are in the queue when it answers.
 fn held(session: &Arc<RepoSession>) -> OperationId {
     session
-        .commit("held by the hook".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted")
 }
 
@@ -83,7 +88,12 @@ async fn hunks_pressed_one_after_another_join_one_burst() {
 
     let commit = held(&session);
     let first = session
-        .apply_partial(target.clone(), vec![HunkSelect::whole(0)], seen)
+        .submit(TreeWrite::ApplyPartial {
+            target: target.clone(),
+            selects: vec![HunkSelect::whole(0)],
+            seen,
+        })
+        .map(|asked| asked.id)
         .expect("the first hunk was accepted");
     // The drawing has the first hunk taken out: the second is its hunk 0.
     let on = PressedOn {
@@ -96,7 +106,12 @@ async fn hunks_pressed_one_after_another_join_one_burst() {
         }],
     };
     let second = session
-        .apply_partial_on(target, vec![HunkSelect::whole(0)], on)
+        .submit(TreeWrite::ApplyPartialOn {
+            target,
+            selects: vec![HunkSelect::whole(0)],
+            on,
+        })
+        .map(|asked| asked.id)
         .expect("the second hunk was accepted");
     std::fs::write(&release, b"go").expect("release the hook");
 

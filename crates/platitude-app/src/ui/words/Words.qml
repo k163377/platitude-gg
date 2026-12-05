@@ -208,6 +208,11 @@ QtObject {
     /// `RepoPage.tipLinkAsked`). Not translated: the tip's writer and the page that reads it back must spell it the
     /// same in every language. The scheme is this application's own, so nothing else takes it for an address to open.
     readonly property string commandsHref: "pgg:commands"
+    /// The discard log's own name — its seat (`RecoverToggle`) and the word a report that sends a reader there points
+    /// at. Plural, as the sections' names are: the things thrown away, one entry each.
+    readonly property string discardsTitle: qsTr("DISCARDS")
+    /// The name the discard log answers to as a report's link (`RepoPage.tipLinkAsked`), as `commandsHref`.
+    readonly property string discardsHref: "pgg:discards"
 
     /// The way out that writes nothing, at the three dialogs' foot. Dialogs only: the plan has no box to dismiss, so
     /// its way out names what goes (`RebasePlanPane` — `Discard`).
@@ -358,6 +363,8 @@ QtObject {
         case "already-origin": return qsTr("Already marked as origin")
         //: A branch's push row while the branch list is read again — the tree has moved on before the list.
         case "unread": return qsTr("Wait for the branches to be read again")
+        // A write out of this window may change what the row reads or acts on (`menu::Why::Running`).
+        case "running": return Words.otherCommandRunning
         default: return ""
         }
     }
@@ -554,8 +561,10 @@ QtObject {
         case "rename-unfinished": return qsTr("The rename did not finish")
         // `stash@{n}` is no name the screen shows, and the message the row shows can be long.
         case "stash-rename":
-        case "stash-rename-locked":
-        case "stash-gone": return qsTr("The stash was not renamed")
+        case "stash-rename-locked": return qsTr("The stash was not renamed")
+        // Gone before its rename, apply, pop or drop ran (`stash::place`): whichever was asked, nothing was done,
+        // and the line underneath says why (user decision — ask before changing).
+        case "stash-gone": return qsTr("Nothing was done to the stash")
         case "worktree-kept":
         case "worktree-locked":
         case "worktree-refused": return qsTr("%1 was not removed").arg(name)
@@ -589,6 +598,10 @@ QtObject {
         case "rewrite-commit-hook":
         case "rewrite-locked":
         case "rewrite-untracked": return Words.historyNotRewritten
+        // A merge, a pull, a replay or a reset held to the HEAD its press saw (`session::HeadSeen`): which of them it
+        // was is the pressed row's, and none of them did anything.
+        case "head-left":
+        case "head-moved": return qsTr("Nothing was changed")
         default: return qsTr("The commit was not made")
         }
     }
@@ -678,6 +691,14 @@ QtObject {
         // Dropped or popped elsewhere since it was chosen.
         case "stash-gone":
             return qsTr("It is no longer in the stash list.")
+        // A merge, a pull, a replay or a reset held to the HEAD its press saw (`session::HeadSeen`), moved since — from
+        // outside this window, by a write queued ahead of it, or under a row pressed before its menu stood again — one
+        // sentence of cause, as `tip-moved` (デザイン規約 §答えの要らない報せ). Detached and moved to another commit is
+        // `head-moved` (`ReportKind::HeadMoved`).
+        case "head-left":
+            return qsTr("The current branch changed after this was pressed.")
+        case "head-moved":
+            return qsTr("The current branch moved after this was pressed.")
         // A lock file another git held at that moment, or one a crashed git left behind — git's own words leave both
         // open, and so does this line: trying again is the answer to the first, and the log's line names the file for
         // the second. The words are git's (lockfile.c `unable_to_lock_message`, as 2.43.0 to 2.56.0 write them).
@@ -829,8 +850,8 @@ QtObject {
             return qsTr("The commit below this one is not in this clone. Replaying from here would cut the branch off from the rest of its history.")
         case "drop-all":
             return qsTr("This is the last commit, and a branch cannot be left with no history at all.")
-        // The two about right now: something outside this window moved between the press and git. One sentence of
-        // cause each — a longer line wraps and pushes history rows off the screen (デザイン規約 §答えの要らない報せ).
+        // About right now: something outside this window moved between the press and git. One sentence of cause — a
+        // longer line wraps and pushes history rows off the screen (デザイン規約 §答えの要らない報せ).
         case "tip-moved":
             return qsTr("The branch moved after this was worked out.")
         // Said as the greyed rows say it (`opDoing`), off core's reading at the refusal.
@@ -876,11 +897,42 @@ QtObject {
     }
 
     /// What a branch loses, said of the branch: the line under the question that moves it onto another
-    /// (`Move <branch> here?`) and under the first push that overwrites it (デザイン規約 §長さ「失うもの 1 行」).
-    /// A sentence for each count — `commit(s)` would reach the reader as written.
+    /// (`Move <branch> to <remote branch>?`) and under the first push that overwrites it
+    /// (デザイン規約 §長さ「失うもの 1 行」). A sentence for each count — `commit(s)` would reach the reader as
+    /// written.
     function losesCommits(name, count) {
         return count === 1 ? qsTr("%1 loses %n commit.", "", count).arg(name)
                            : qsTr("%1 loses %n commits.", "", count).arg(name)
+    }
+    /// The heading of the question a move of a local branch onto the remote branch it lands on asks
+    /// (`RepoPage.askMoveBranchOnto`): where it goes named, not pointed at with "here" — the bar stands over that
+    /// commit's row, but asked again it may come down long after the press that raised it (user decision — ask before
+    /// changing).
+    function moveBranchTo(name, to) {
+        //: %1 is a branch, %2 the remote branch it is moved to.
+        return qsTr("Move %1 to %2?").arg(name).arg(to)
+    }
+    /// The same asked once the move landed on the commit it agreed to, where the remote branch it went onto stands
+    /// elsewhere now — a fetch (`SessionEvent::MoveNeedsAsk.follow`): what moved is said first, as a lease the remote
+    /// left is (`has changed since the last fetch`), then whether to do it `again`; the second line stays what the
+    /// move takes (`losesCommits`). The words are a user decision — ask before changing.
+    function startMovedAsk(to, name) {
+        //: %1 is a remote branch, %2 the branch moved to it.
+        return qsTr("%1 has changed. Move %2 to it again?").arg(to).arg(name)
+    }
+    /// The report a landed move leaves where it wrote over commits written to the branch from outside after the
+    /// question showed it — while it stood, or while the move was on its way (`SessionEvent::MoveRanOver`): what the
+    /// branch lost beyond what the question showed (`losesCommits`), then where it is kept — the discard log's name its
+    /// link. The words, the split into two lines and the link are a user decision — ask before changing.
+    function branchRanOver(name, count) {
+        //: %1 is a branch.
+        return count === 1 ? qsTr("%1 lost %n more commit.", "", count).arg(name)
+                           : qsTr("%1 lost %n more commits.", "", count).arg(name)
+    }
+    function ranOverKept(count) {
+        //: %1 is the discard log's own title.
+        return count === 1 ? qsTr("It is kept in %1.").arg(Words.discardsTitle)
+                           : qsTr("They are kept in %1.").arg(Words.discardsTitle)
     }
 
     /// What the two sides each did to a conflicted file, from git's two stage letters. A sentence about one side calls

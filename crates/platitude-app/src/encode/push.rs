@@ -82,9 +82,12 @@ impl Record for PushRecord {
 }
 
 /// In Qt's spellings of "nothing": an empty `branch` for HEAD on no
-/// branch and while the last status is another branch's (`settled` down,
-/// which tells the two apart), an
-/// empty name for the upstream and each mark; the upstream's counts and
+/// branch and while nothing of its push is known — the last status another
+/// branch's, or no reading of its keys yet (`settled` down, which tells the
+/// two apart) —, an
+/// empty name for the upstream, each mark and each key of what the branch
+/// tracks (`tracksRemote`, `tracksMerge` — what the press is decided by
+/// beside the marks, `hub::head_push_spec`); the upstream's counts and
 /// the destination's tracking ref are records of their own, left out
 /// where there is none (`Fields::put_record`). `tracked` says the first is
 /// there, for the harness, which reads it, `settled` and the two marks
@@ -101,7 +104,22 @@ impl Record for HeadPush {
             .put("settled", &self.settled())
             .put("unborn", &read.unborn)
             .put("upstream", read.upstream.as_deref().unwrap_or_default())
-            .put("upstreamHere", &read.status.upstream_here)
+            .put(
+                "tracksRemote",
+                read.status
+                    .upstream_keys
+                    .remote
+                    .as_deref()
+                    .unwrap_or_default(),
+            )
+            .put(
+                "tracksMerge",
+                read.status
+                    .upstream_keys
+                    .merge
+                    .as_deref()
+                    .unwrap_or_default(),
+            )
             .put("tracked", &read.upstream_counts.is_some())
             .put_record("upstreamCounts", read.upstream_counts.as_ref())
             .put(
@@ -133,7 +151,10 @@ impl Record for HeadPush {
             status: StatusPush {
                 push_remote: optional_text(field(map, "pushRemote")?),
                 push_default: optional_text(field(map, "pushDefault")?),
-                upstream_here: field(map, "upstreamHere")?,
+                upstream_keys: platitude_core::remote::UpstreamKeys {
+                    remote: optional_text(field(map, "tracksRemote")?),
+                    merge: optional_text(field(map, "tracksMerge")?),
+                },
                 track: optional_record(map, "pushTrack")?,
             },
         }))
@@ -180,7 +201,10 @@ mod tests {
             status: StatusPush {
                 push_remote: Some("fork".into()),
                 push_default: Some("origin".into()),
-                upstream_here: false,
+                upstream_keys: platitude_core::remote::UpstreamKeys {
+                    remote: Some("origin".into()),
+                    merge: Some("refs/heads/feature/日本語".into()),
+                },
                 track: Some(PushTrack {
                     remote: "fork".into(),
                     tracking: "fork/feature/日本語".into(),

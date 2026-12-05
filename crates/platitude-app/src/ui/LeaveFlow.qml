@@ -98,9 +98,10 @@ Item {
     }
     /// The pill: the question as it stands at the press. Leaving only while something is in the way — the plain move
     /// goes through the gate again, so a blocker come back meanwhile raises this question again rather than being put
-    /// down unasked.
+    /// down unasked. Answers what the move answered: `false`, turned away at its door, keeps the question up for the
+    /// press again (`RepoPage.answerRowAsk`).
     function answer() {
-        leaveFlow.go(leaveFlow.blocked)
+        return leaveFlow.go(leaveFlow.blocked)
     }
     /// Reads what stands in the way off the tree as one read left it. Read off the model, not off `blocked`: inside the
     /// read's one notice the bindings over it may not have caught up yet.

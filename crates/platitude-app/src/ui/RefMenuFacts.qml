@@ -45,7 +45,8 @@ QtObject {
     /// - `oid`, `push`, `merged`: the row's commit, and the BRANCH card's push row (`NavSectionModel.branchPushFacts`,
     ///   which core's answer reads too) and plain delete off the drawn rows (`GraphModel.branchDeleteMerged`);
     /// - `tagAt`: the commit the tag here points at now (`RefTagMenu`).
-    function stand(seen, kind, full, oidHex, tree, aim, branchAt, worktreePath) {
+    /// `under` is what the writes the menu stands under may change (`MenuLines.under`).
+    function stand(seen, kind, full, oidHex, tree, aim, branchAt, worktreePath, under) {
         const lead = refMenuFacts.leadOf(kind, full, worktreePath === undefined ? "" : worktreePath)
         const card = refMenuFacts.branchesModel.cardOf(kind, full, refMenuFacts.repoTab.defaultRemote, aim)
         const open = refMenuFacts.repoTab.state === "open"
@@ -56,7 +57,7 @@ QtObject {
         // any row's merge and rebase of a commit the branch has already (`menu::History`).
         const history = open ? refMenuFacts.graphModel.historyOf(oidHex, tree.headOid) : ""
         const menu = GitFacts.menuOn(seen, oidHex, history, open, tree, lead, card, refMenuFacts.landsListed(lead),
-                                     push)
+                                     push, under === undefined ? [] : under)
         return {
             "lead": lead,
             "menu": menu,

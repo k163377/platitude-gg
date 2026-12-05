@@ -2,22 +2,29 @@
 
 use std::sync::Arc;
 
-use platitude_core::remote::{RemoteBranch, RemoteTag, TrackedBranch};
+use platitude_core::doors::Door;
+use platitude_core::remote::{PushForce, PushSpec, RemoteBranch, RemoteTag, TrackedBranch};
+use platitude_core::session::{
+    ElsewhereWrite, FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, StashWrite, TreeWrite, Write,
+};
 use platitude_core::{OperationKind, ReportKind};
 use qtbridge::{QmlObject, qobject};
 
-use crate::encode::Optional;
-use crate::hub::{Feed, Hub, TabMsg};
+use crate::encode::{Optional, bridge_id};
+use crate::hub::{Feed, Gate, Hub, TabMsg};
+use crate::ops::{Shown, rows_taken};
 use crate::urlpath::picker_folder_url;
 
 use super::qml_register;
 
 mod drain;
+mod holds;
 mod ops_branch;
 mod ops_config;
 mod ops_conflict;
 mod ops_delete;
 mod ops_remote;
+mod ops_rename;
 mod ops_stage;
 mod ops_stash;
 mod qobject;
@@ -64,37 +71,62 @@ pub struct RepoTab {
     /// by a later fetch that lands.
     last_error_from_fetch: bool,
     tags_shown: bool,
-    /// Write commands currently in flight (they are serialized per session,
-    /// but requests can queue up).
+    /// The writes started that git has not answered (`unshown`, as the sink
+    /// noted the answers, `ops::Finished`) — a fetch nobody pressed
+    /// aside —, and the stand (`standing`). A copy for the binding, read
+    /// again with `unshown` (`drain::read_unshown`).
     busy_count: i32,
     busy_op: String,
-    /// The writes asked for (or started, where asked elsewhere) whose
-    /// re-reads are not in the models yet, by id: each leaves at the call
-    /// the tab posts itself on hearing it settle (`drain::settle_heard`).
-    /// `busy_count` rises at a write's start and drops at git's answer,
-    /// ahead of what it left being read again; a menu that waits on a
-    /// write stands its rows on that reading, so it waits on this
-    /// (`settling`).
-    unsettled: Vec<u64>,
     /// The writes this tab saw settle last, oldest first — whoever asked
     /// for them. Their commands reach the command log on a feed of its own
     /// (`hub::Feeds`), and the log's receipt is asked after by these ids
     /// (`settled_writes`, `CommandsModel.recorded`).
     settled: std::collections::VecDeque<u64>,
-    /// A write is in `unsettled`: asked for, running, or answered with the
-    /// reads behind it not yet drained into the models. It falls only
-    /// behind those drains (`drain::settle_heard`), so what reads it going
-    /// down — a menu standing again, a door opening — reads the models as
-    /// the write left them.
-    settling: bool,
-    /// The tab moved to another worktree and the new session has not
-    /// said where it is yet (`Hub::restand_tab`).
+    /// The writes out of this tab, each with the order it was asked in and
+    /// what it may change: what the menus and the doors hold back on. The
+    /// hub's list, taken as the tab attaches (`hub::outs_of`) — every
+    /// model's press puts its write on it (`hub::ask`); the tab settles them
+    /// (`reach`).
+    outs: std::rc::Rc<std::cell::RefCell<crate::ops::Outs>>,
+    /// `settling` as `settling_changed` last told it (`read_holds`).
+    settling_told: bool,
+    /// The list's revision as `settling_changed` last told it
+    /// (`writesOutRevision`).
+    writes_out_revision: i32,
+    /// A write out may move the tree or HEAD, or the tab is `standing`: a
+    /// menu raised now stands on the tree as it was asked (`hold_tree`) —
+    /// the poll reads straight through a replay.
+    tree_writes_out: bool,
+    /// Counts the writes that may have moved the tree as each settles
+    /// (`out_settled`): with another still out, the menus stand on what
+    /// it left (`hold_tree`).
+    tree_writes_settled: i32,
+    /// The worktree a menu raised now stands its rows on, while a write out
+    /// may move the tree or HEAD or the doors are held (`hold_tree`); none
+    /// while neither — the menus read the worktree.
+    tree_at_ask: Option<crate::encode::TreeReading>,
+    /// Moves with each reading taken into it, and with its going
+    /// (`treeAtAskRevision`).
+    tree_at_ask_revision: i32,
+    /// `tree_writes_settled` as `hold_tree` last read it.
+    tree_settled_seen: i32,
+    /// The tab moved to another worktree, and the new session has not said
+    /// where it is yet or the worktree has not drawn where HEAD is
+    /// (`Hub::restand_tab`, `stood` / `stood_drawn`).
     ///
-    /// Counted in `busy_count` while it lasts, so every door waits: a
-    /// write asked in the gap reaches a session with no repository open
-    /// and is refused (`RepoSession::run_write`). Held apart from the
-    /// count so putting it down is not a write's answer.
+    /// While it lasts every door waits (`door_waits_on`) and a press of any
+    /// model is turned away (`ask_showing`, `hub::ask`): a write asked in
+    /// the gap would reach a session with no repository open and be
+    /// refused (`RepoSession::run_write`), and a menu raised in it
+    /// would stand on the worktree left or on nothing read (user decision
+    /// — ask before changing: a worktree move may take a moment, the
+    /// screen may not be wrong).
     standing: bool,
+    /// Of a stand: the new session has answered (`TabMsg::Opened`).
+    stand_opened: bool,
+    /// Of a stand: the worktree stood in has drawn where HEAD is
+    /// (`TabMsg::TreeDrawn`).
+    stand_drawn: bool,
     /// Whether the write in flight replays history a commit at a time
     /// (`OperationKind::replays_history`); the page holds its write doors
     /// down off this alone.
@@ -137,28 +169,30 @@ pub struct RepoTab {
     /// the press.
     branch_delete_asked: String,
     branch_delete_merged: String,
-    /// The plain `branch --delete` out for git's answer — the one press
-    /// whose menu stays up, so a refusal lands on the row that asked
-    /// (`BranchDeleteRow`'s plain delete, `onHeld`); `-D` and `Delete both`
-    /// stand for nothing. The press writes the name down with its write's
-    /// id (`ops::BranchDeleteOut`): a drain can carry several answers, and
-    /// only the id tells which is this menu's.
-    branch_delete_out: crate::ops::BranchDeleteOut,
-    /// How git answered it: the branch whose plain delete it took, and the
-    /// one it turned down. The BRANCH card reads its own name here, and
+    /// How git answered the plain `branch --delete` a menu stayed up for —
+    /// the one press whose menu does, so a refusal lands on the row that
+    /// asked (`BranchDeleteRow`'s plain delete, `onHeld`); `-D` and `Delete
+    /// both` stand for nothing: the branch whose plain delete it took, and
+    /// the one it turned down (`ops::Answers::delete_landed`, copied here
+    /// where it moves). The BRANCH card reads its own name here, and
     /// the delete row closes the menu or turns into `-D` on it
     /// (`RefBranchMenu` / `BranchDeleteRow`). Kept until the next plain
     /// delete is asked, unlike the write group: the card reads it as an
     /// edge and may not have been drawn yet.
     branch_delete_landed: String,
     branch_delete_refused: String,
-    /// The rows a delete is standing in for, one name per list, which the
-    /// sidebar and the graph draw without (デザイン規約 §消す操作は先に画面から消す).
+    /// The rows the deletes out are standing in for, every delete's names
+    /// in each list, which the sidebar and the graph draw without
+    /// (デザイン規約 §消す操作は先に画面から消す).
     ///
     /// A copy: `ops::StandIn` decides, held by the hub per tab so a write
     /// outlives the page; kept here so a binding reads it outside the hub's
     /// borrow (`ops_delete`).
     gone: crate::ops::Rows,
+    /// Moves whenever `gone` does: the page hands the lists and the graph
+    /// their names on it (`RepoPage.syncGone`) — the lists themselves are
+    /// arrays, which a binding reads anew on every notify.
+    gone_seq: i32,
     /// Moves whenever the file rows a stage or unstage moved ahead of git
     /// move, or what they hold back does (`ops::StageAhead`, held by the hub
     /// per tab): the page has the lists and the counts draw again on it
@@ -189,15 +223,11 @@ pub struct RepoTab {
     /// press on rows that write moves would be refused. Its own parts leave
     /// them pressable, so hunk after hunk joins one burst.
     diff_writes_out: bool,
-    /// The writes this tab knows to be out, by id — accepted at its own door
-    /// (`ask_session`) or at another model's in the same turn (`counted_out`,
-    /// a restore off the discard record), or seen starting where nobody here
-    /// asked (`TabMsg::WriteState`: the paced fetch) — until git's answer:
-    /// queued ones too, which `busy_count` does not count until they start.
-    outstanding: Vec<u64>,
-    /// Whether the Commit button waits: on a write out (`outstanding` — one
-    /// queued would be committed with its work in it, which no row on screen
-    /// showed), on a press that writes the index the screen has not caught
+    /// Whether the Commit button waits: on a write out whose answer is not
+    /// the page's yet (`ops::Outs::unanswered`) and whose footprint meets
+    /// what a commit takes (`hub::Gate::Commit` — one queued would be
+    /// committed with its work in it, which no row on screen showed), on a
+    /// press that writes the index the screen has not caught
     /// up with (`staging_unseen` — until then the rows are the press's
     /// word, not git's, landed or not; the one press let off sooner is
     /// `StageAhead::index_unseen`'s to say), and on a tab still standing in
@@ -366,7 +396,7 @@ pub struct RepoTab {
     write_watch: WriteWatch,
     /// The last answer of this notify that no press named, classified
     /// (`drain::fold_into_group`); each such answer rewrites the whole
-    /// group. An answer that went to an owner is left out (`ops::Press`) —
+    /// group. An answer that went to an owner is left out (`ops::Answers`) —
     /// a copy here would have the page act on it twice. Emptied at the top
     /// of every drain.
     ///
@@ -385,12 +415,6 @@ pub struct RepoTab {
     write_moved_head: bool,
     /// A reword landed: the saved message is on its commit.
     write_reworded: bool,
-    /// The answer was about a branch (create / delete / rename), whichever
-    /// way it went; what the page armed for one reads this beside its own
-    /// state.
-    write_branch_op: bool,
-    /// The same as `write_branch_op`, for a tag.
-    write_tag_op: bool,
     /// The answer was a fetch, landed or not. A failed fetch has said so
     /// already (count, header line, panel), so the page tells that news
     /// from another report in the same panel (`CommandsOwner`).
@@ -404,21 +428,22 @@ pub struct RepoTab {
     /// stop are lost to the fetch. What waits for one answer looks here.
     /// The report is the answer's own (`writeAnswerReport`): two refusals
     /// in one drain would leave the group only the later.
-    /// `writeAnswerIndex(id)` finds one by id (nothing for none); ids come only
-    /// from `ask_session`, and reach QML only for
-    /// `popStash`. The bridge gets one slot per field, added with its
+    /// A press's own answer is found by its id on the tab (`ops::Answers`),
+    /// never by QML. The bridge gets one slot per field, added with its
     /// `TabMsg` once something reads it.
     ///
     /// Emptied at the top of every drain, or a notify raised elsewhere
     /// would have the list read a second time (the `seq` turns away an
     /// answer already counted).
     write_answers: Vec<WriteAnswer>,
-    /// The commit the editor sent, waiting for the answer that empties
-    /// its boxes — by the id the press wrote down
-    /// (`state::commit_from_fields`), whatever order the answers arrive
-    /// in (`ops::TreeOut`: it can empty the tree, and whether the status that
-    /// finds it empty is its doing is asked for, `takeCommitLanding`).
-    commit_out: crate::ops::TreeOut,
+    /// Where in `write_answers` this notify's refusals of a session the tab
+    /// has left stand, none of them a press's here
+    /// (`drain::left_answered`). Emptied with it.
+    left_refusals: Vec<usize>,
+    /// This notify carried a refused move (`OperationKind::Checkout`):
+    /// nothing it sent is on its way to the screen (`RepoPage.moveLanding`).
+    /// Put down with it.
+    move_refused: bool,
     /// The open diff read again where a write answered, waiting for the
     /// status that write publishes behind it (`ops::DiffReread`). A slot,
     /// not a property: it has an answer only while a status is being
@@ -428,67 +453,51 @@ pub struct RepoTab {
     /// HEAD its counts stood beside, and whether they left it empty
     /// (`noteTreeRead`).
     ///
-    /// Kept once: `diff_reread`, `stash_out` and `commit_out` are all
-    /// answered against it, and two copies could disagree. Written whether or not anything
-    /// waits — status and answer are drained apart, and this often
-    /// arrives first.
+    /// Kept once: `diff_reread` and the tree presses' landings
+    /// (`ops::Answers::taken`) are all answered against it, and two copies
+    /// could disagree. Written whether or not anything waits — status and
+    /// answer are drained apart, and this often arrives first.
     tree_seen: u64,
     tree_emptied: bool,
-    /// The stash this window pressed to take the worktree away,
-    /// waiting for the reading that finds the tree empty
-    /// (`ops::TreeOut`).
-    ///
-    /// Whether that tree is the one on screen is asked once, when the page
-    /// acts on a tree, and asking spends it (`takeStashLanding`) — a
-    /// binding would read an answer already gone.
-    stash_out: crate::ops::TreeOut,
-    /// A branch's push — plain, leased, or the question's first push, from
-    /// the toolbar or the branch's row — waiting for its own answer, with
-    /// the branch it was sent for (`ops::PushOut`). A remote branch's
-    /// replace and delete answer as `push` too, beside a fetch in the same
-    /// drain; only the id says whose it was.
-    push_out: crate::ops::PushOut,
-    /// The branch that press was sent for, which a refusal is remembered
-    /// against (デザイン規約 §リモートへ送る).
-    push_answer_branch: String,
-    /// The pushes a ref row sends that are no branch's push — the two
-    /// `push --delete`s, the replace git has no command for, and the three
-    /// pairs that do something here as well as over there (a branch
-    /// row's own push is `push_out`'s). Owned for the toolbar's reason: in the
-    /// group, a fetch in the same drain would take the refusal over
-    /// (`drain::fold_into_group`).
-    ref_push_out: crate::ops::PushOut,
-    /// The row that press was about.
-    ref_push_target: String,
-    /// The worktree a menu asked git to make, waiting for its own
-    /// answer: landed, the tab goes and stands in it; refused, the report
-    /// is that answer's (`RepoPage.absorbWorktreeAnswer`). Owned: in the group
-    /// a fetch in the same drain would take the refusal over.
-    worktree_out: crate::ops::Press,
-    /// The folder that press was to make.
-    worktree_answer_path: String,
-    /// The worktree whose folder a name box asked git to rename, waiting for
-    /// its own answer: the box comes down on it or keeps the refusal, and a
-    /// tab that stood in that worktree stands in its new place — or back in
-    /// the old one (`RepoPage.absorbWorktreeMove`). Owned, as `worktree_out`.
-    worktree_move_out: crate::ops::Press,
-    /// The folder that press was in and the one it was to take, and whether
-    /// this tab stood in it.
-    worktree_move_from: String,
-    worktree_move_to: String,
-    worktree_move_standing: bool,
+    /// The presses waiting for their own answer, by the id each write took
+    /// (`ops::Answers`): the editor's commit and the stash press, each
+    /// waiting for the answer and then the reading that finds the tree
+    /// empty (`takeCommitLanding`, `takeStashLanding` — asking spends it,
+    /// so a binding would read an answer already gone); the branches'
+    /// pushes and the ref rows', the plain deletes, the worktree a menu
+    /// asked to make and the folder a name box renamed — owned: in the
+    /// group, a fetch in the same drain would take a refusal over
+    /// (`drain::fold_into_group`) —; and the presses that only wait on
+    /// their answer while the group says it: the name boxes' renames, a
+    /// plan's run, a pop, a restore, the diff's parts (`pressesOut`,
+    /// `renameAnswers`, `poppedLabel`).
+    answers: crate::ops::Answers,
+    /// What each open menu stands under (`standMenu`, `ops::MenuStands`).
+    menu_stands: crate::ops::MenuStands,
     /// That write did not happen, and something outside this application
     /// said so — a protected branch, a rule, a hook, a stale picture of
     /// the remote (デザイン規約 §答えの要らない報せ).
     ///
     /// The last answer's ([`Reported`]); none where it brought none.
     write_report: Option<Reported>,
-    /// A branch move that would take commits off the branch, waiting to be
-    /// asked about, and how many it would take. Nothing has happened yet.
+    /// A branch move waiting to be asked about — one that would take
+    /// commits off the branch, or one landed whose start moved on —, how
+    /// many it would take, and the tip and the commit it moves onto that
+    /// count was taken between (`MoveSeen`, the answer's), and whether it
+    /// asks to follow a start that moved on from where the move landed.
     move_ask_local: String,
     move_ask_start: String,
     move_ask_lost: i32,
+    move_ask_tip: String,
+    move_ask_onto: String,
+    move_ask_follow: bool,
     move_ask_seq: i32,
+    /// A landed move that wrote over commits written to the branch from
+    /// outside after it was shown, and how many (`TabMsg::MoveRanOver`), told
+    /// on each rise of the seq.
+    move_over_local: String,
+    move_over_count: i32,
+    move_over_seq: i32,
     /// The writes started whose result has not reached the models, by id
     /// with their kind: from the start — a fetch nobody pressed too
     /// (`TabMsg::AutoFetch`), which counts in nothing else here: the shared
@@ -496,13 +505,17 @@ pub struct RepoTab {
     /// interval — until the reads behind the write are in the models
     /// (`drain::settle_drained`, the boundary `settling` falls on). The one
     /// place that says which operation the screen is still waiting to
-    /// show; `fetching` and `pushing` are copies for bindings.
+    /// show; `fetching`, `pushing` and `busy_count` are copies for
+    /// bindings.
     unshown: Vec<(u64, OperationKind)>,
     /// A fetch is among `unshown` — pressed, the interval's or an
     /// opening's — and a push is (every write that answers as one: a
     /// branch's, a tag's, a `push --delete`). The toolbar's two rings turn
     /// on these: past git's answer, until what the fetch or the push left
-    /// has reached the models (デザイン規約 §進行中・回数押しの定数).
+    /// has reached the models (デザイン規約 §進行中・回数押しの定数) — the
+    /// push's only for the ones its door waits for (`push_turns`): a ring
+    /// takes no press, and a delete of another remote branch or a tag's
+    /// push leaves the push to be pressed.
     fetching: bool,
     pushing: bool,
     /// How many automatic fetches have answered since the tab stood
@@ -528,14 +541,13 @@ pub struct RepoTab {
 
 /// One write's answer as it arrived, for the readers that wait on a
 /// particular one (`RepoTab::write_answers`), its meanings named on this
-/// side of the bridge as `settle_write` names them for the group. `id` is
-/// the one the queue handed back at the press; `seq` is where `write_seq`
-/// counted it, so a run holding no id tells its answer from one counted
+/// side of the bridge as `settle_write` names them for the group — a
+/// press's own found by its id on the tab (`ops::Answers`). `seq` is where
+/// `write_seq` counted it, so a run holding no id tells its answer from one counted
 /// before it pressed; `head_seq` is the first report of HEAD after the
 /// write (`TabMsg::WriteState::head_seq`), which a tip landing arms on;
 /// `reads_from` is the same fence for the listings.
 struct WriteAnswer {
-    id: u64,
     seq: i32,
     /// Which write — the type itself; the word QML reads is made at the
     /// slot (`writeAnswerOp`).
@@ -558,10 +570,3 @@ struct WriteAnswer {
 /// asked after: a run asks after its own writes, and others' — an unasked
 /// fetch — may settle between.
 const KEEP_SETTLED: usize = 8;
-
-/// A session's running number (a write's id, a HEAD report's) as the
-/// bridge carries it. Both count from one and never reach `i32::MAX`, so
-/// the saturation is a formality.
-fn bridge_id(number: u64) -> i32 {
-    i32::try_from(number).unwrap_or(i32::MAX)
-}

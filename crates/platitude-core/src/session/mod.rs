@@ -29,6 +29,7 @@ use crate::commit::{self, CommitOptions};
 use crate::conflict;
 use crate::details::{self, CommitDetails, DiffTarget};
 use crate::error::GitError;
+use crate::footprint::{Footprint, Scope};
 use crate::graph::{GraphBuilder, GraphRow, Segment};
 use crate::identity;
 use crate::integrate;
@@ -81,7 +82,6 @@ mod ops_integrate;
 mod ops_refs;
 mod ops_remote;
 mod ops_remote_tags;
-mod ops_stash;
 mod ops_tree;
 mod pace;
 mod pacer;
@@ -108,6 +108,7 @@ mod tests;
 mod walk;
 mod write;
 mod write_order;
+mod writes;
 
 use asks::{Coalesce, Lap, Takeover, Turn};
 pub use auto_fetch::OpenFetch;
@@ -126,7 +127,7 @@ pub use graph_refresh::{
 };
 pub use joins::same_path_key;
 use latest::Latest;
-use leaving::{Leaving, LeavingRef};
+use leaving::Leaving;
 pub use model::{CommitNode, LabelKind, LogOptions, LogRow, RefLabel, RelaidRow, RowNode, Whose};
 pub(crate) use model::{HeadMarks, LabelIndex};
 pub use open::{DrawnGraph, FirstPass};
@@ -150,8 +151,8 @@ pub use snapshot::{
 use standing::{HeadHold, HeadOffer, HeadPublished, Standing};
 pub use state::AutoFetchTicker;
 use state::{
-    AutoFetch, ConfigStamp, Derived, EndingContext, Footer, OpenFetchState, Operation, Reread,
-    Shared, StashListings, StashRead, WorktreeRead, WriteRequest,
+    Abandoned, AutoFetch, ConfigStamp, Derived, EndingContext, Footer, OpenFetchState, Operation,
+    Reread, Shared, StashListings, StashRead, WorktreeRead, WriteRequest,
 };
 /// The integration tests' mock of [`walk_silence`] (mry builds it into
 /// debug builds only); the function is public so they can lock it.
@@ -165,6 +166,10 @@ use walk::{Building, WalkInputs};
 pub use write::mock_unread_ceiling;
 pub use write::unread_ceiling;
 use write_order::WriteOrder;
+pub use writes::{
+    Accepted, ElsewhereWrite, FarTagWrite, HeadSeen, HistoryWrite, MoveSeen, NameWrite,
+    RemoteWrite, Removed, StashWrite, TreeWrite, Write,
+};
 
 use crate::operation::{Lane, OperationId, OperationKind};
 
@@ -230,10 +235,11 @@ pub const fn log_window_step(initial: u32) -> u32 {
     if initial < 4 { 1 } else { initial / 4 }
 }
 
-/// One of the reads a write's settling waits for — what
-/// [`SessionEvent::WriteSettled`] names when one of them did not put the
-/// write's result on screen. The label is the one the failure itself went
-/// out under ([`SessionEvent::OpFailed`]), so the two name the same read.
+/// One of the reads a write's settling waits for. The walk not landing is
+/// what [`SessionEvent::WriteSettled`] names; the others keep the write
+/// unsettled until a read lands ([`FollowUp::holds_the_write`]). The label is
+/// the one the failure itself went out under ([`SessionEvent::OpFailed`]),
+/// so the two name the same read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FollowUp {
     /// The working tree and the standing operation.
@@ -250,6 +256,19 @@ pub enum FollowUp {
 }
 
 impl FollowUp {
+    /// Whether a write stays unsettled while this read behind it has not
+    /// landed: the tree, the refs and the two listings, which the menus and
+    /// the doors are decided from (`graph_refresh::Unseen`). The walk has a
+    /// word of its own (`LogStale`, `RefreshOutcome::Silent`), and the
+    /// identity decides nothing a write leaves.
+    #[must_use]
+    pub fn holds_the_write(self) -> bool {
+        match self {
+            Self::Status | Self::Refs | Self::Stashes | Self::Worktrees => true,
+            Self::Graph | Self::Author => false,
+        }
+    }
+
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
@@ -302,13 +321,26 @@ pub enum AfterWrite {
     /// edits `branch.<name>.*` alone — [`RepoSession::own_config_rewrite`]).
     ///
     /// `status` where the name was what HEAD is measured against
-    /// ([`RepoSession::measures_head`]): the status's `# branch.ab` and the
+    /// ([`RepoSession::measures_head`], asked as the write runs —
+    /// [`RepoSession::owe_status`]): the status's `# branch.ab` and the
     /// push counts read that ref (`session_integration::delete_reads`).
     Name { status: bool },
     /// Working tree / index / stash only.
     Snapshots,
     /// History or refs moved, so the graph has to be rebuilt too.
     Graph,
+}
+
+impl AfterWrite {
+    /// A name taken away that turned out, as it ran, to be what HEAD is
+    /// measured against ([`RepoSession::owe_status`]); any other reads as
+    /// it was.
+    pub(super) fn with_status(self) -> Self {
+        match self {
+            Self::Name { .. } => Self::Name { status: true },
+            other => other,
+        }
+    }
 }
 
 /// Receives session events; implementations must be non-blocking.

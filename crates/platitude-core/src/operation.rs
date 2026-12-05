@@ -3,8 +3,7 @@
 //! of write it is, and which lane serves it.
 //!
 //! **One id from the press to the last publish.** The queue hands the id
-//! back when it accepts the request (`RepoSession::write` and every entry
-//! point on it; none where it accepts none — an id nobody will answer is
+//! back when it accepts the request (`RepoSession::submit`; none where it accepts none — an id nobody will answer is
 //! worse than a refusal), and everything said about that write carries
 //! it: its start, a stop, `SessionEvent::WriteFinished`,
 //! `SessionEvent::WriteSettled`, and every git command spawned under it
@@ -42,6 +41,11 @@ impl OperationId {
     #[must_use]
     pub fn as_u64(self) -> u64 {
         self.0
+    }
+
+    /// The id an integer bridge spelled as [`Self::as_u64`].
+    pub(crate) fn of(id: u64) -> Self {
+        Self(id)
     }
 }
 
@@ -145,10 +149,10 @@ impl OperationKind {
 
     /// Whether a person asked for a write of this kind, rather than the
     /// application firing a fetch on its own. Read off the lane
-    /// ([`Lane::UnaskedFetch`]) so the two cannot disagree.
+    /// ([`Lane::asked`]) so the two cannot disagree.
     #[must_use]
     pub fn asked_for(self) -> bool {
-        self.lane() != Lane::UnaskedFetch
+        self.lane().asked()
     }
 
     /// Which lane serves a write of this kind.
@@ -202,9 +206,12 @@ impl OperationKind {
     /// network but move a ref here, so they stay behind a rename accepted
     /// before them (read off the lane, a new session's delete overtakes an
     /// old session's accepted rename: `fatal: no branch named`). `false`
-    /// only for a push and the three fetches, whose
-    /// effect is all at the other end — ordering them would hold a commit
-    /// behind a round trip for nothing. Exhaustive for the lane's reason.
+    /// only for a push and the three fetches, whose effect is at the other
+    /// end and on the remote-tracking refs — ordering them would hold a
+    /// commit behind a round trip for nothing. A push that writes this
+    /// repository's configuration too takes its turn all the same, by the
+    /// write rather than the kind (`Planned::writing_here`). Exhaustive for
+    /// the lane's reason.
     #[must_use]
     pub fn writes_here(self) -> bool {
         match self {
@@ -289,13 +296,15 @@ impl OperationKind {
     /// line, because nothing is saved by it: they do not come in rows.
     ///
     /// **No delete of a name joins** — a branch, a tag, a stash or a
-    /// worktree. The application stands those rows in under one write at a
-    /// time and a refusal puts every row back (`ops::StandIn` in the app),
-    /// so a second delete answering before the listing behind the first has
-    /// been read would draw the first one's row back. The rows a stage, an
-    /// unstage or a discard moves at its press are held per write instead,
-    /// each let go by its own answer and the stamp of the status after it
-    /// (`ops::StageAhead` in the app), so those join.
+    /// worktree. A branch's, here or over there, decides as it runs whether
+    /// the status is owed a read, off the snapshot the writes ahead of it
+    /// were read into (`RepoSession::measures_head`): joined behind one, it
+    /// would decide off a snapshot that write is not in yet, and leave HEAD's
+    /// upstream on screen after taking it away. A tag's, a stash's and a
+    /// worktree's read nothing so; they are kept out with the branch's, one
+    /// rule for every name's delete. None waits on the reads between for
+    /// what the reader sees: each takes its rows off the screen at its press
+    /// (`ops::StandIn` in the app, a record per write).
     ///
     /// **The one place the set is written**, as with [`Self::lane`].
     #[must_use]
@@ -346,20 +355,34 @@ pub enum Lane {
     ///
     /// A close stops intake only: the running write and the queued ones
     /// still run (`RepoSession::close`). The application's quit gate waits
-    /// for them (`RepoSession::local_writes_pending`,
+    /// for them (`RepoSession::asked_writes_pending`,
     /// `Hub::writes_settled`), and its exit joins
     /// `RepoSession::take_write_join` before the runtime drops — before
     /// `kill_on_drop` could end git mid-write. Pinned by
     /// `session_integration::write_queue::a_close_waits_out_the_running_write_and_the_queue`.
     Local,
     /// Paced by the far end of a network connection, whose one real way to
-    /// hang is a remote that stopped answering. Keeps the stock time
-    /// budget and dies with the session.
+    /// hang is a remote that stopped answering: keeps the stock time budget,
+    /// which ends it there. Asked for by somebody, it is not given up with
+    /// the tab (user decision — ask before changing): a close stops intake
+    /// only, and the running write and the queued ones run out, as the
+    /// local lane's do, on a token only the person's give-up cancels
+    /// (`RepoSession::abandon_asked_writes`). The quit gate waits for them
+    /// (`RepoSession::asked_writes_pending`).
     Remote,
     /// The remote lane on a handle of its own, for the fetches nobody
     /// asked for: one that lands leaves no command-log row, and one git
     /// said no to leaves its own (`process::Kept::UnaskedUnlessItFails`).
     UnaskedFetch,
+}
+
+impl Lane {
+    /// Whether a write on this lane is one somebody asked for: every lane
+    /// but the unasked fetches'.
+    #[must_use]
+    pub fn asked(self) -> bool {
+        self != Self::UnaskedFetch
+    }
 }
 
 #[cfg(test)]

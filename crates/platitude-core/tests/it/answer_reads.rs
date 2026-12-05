@@ -10,7 +10,7 @@ use crate::support::TestRepo;
 use crate::support::exec::{assert_answered, logged};
 use platitude_core::details::{self, DiffTarget};
 use platitude_core::process::CommandEnd;
-use platitude_core::{Oid, preview, stash};
+use platitude_core::{Oid, preview};
 
 #[track_caller]
 fn assert_read_what_exists(ends: &[CommandEnd]) {
@@ -114,30 +114,69 @@ async fn colouring_a_deleted_file_answers_by_code() {
     assert_answered(&log.ends_of(&["rev-parse", "--verify"]), "the side probe");
 }
 
-/// Renaming probes the shifted entry before dropping the old one; 0 (the
-/// store pushed it) and 1 (the refusing arm) are both answers.
+/// A branch move held to a tip answers "the branch stands elsewhere" with
+/// 128 (`branch::move_if_at`): moved from outside, the branch is left where
+/// it was moved to, and the refusal is an answer, not a failure for the log.
 #[tokio::test]
-async fn renaming_a_stash_probes_by_code() {
+async fn a_move_held_to_a_tip_the_branch_left_answers_by_code() {
     let mut repo = TestRepo::init();
     repo.commit_file("a.txt", "one\n", "root");
-    repo.write_file("a.txt", "two\n");
-    repo.git(&["stash", "push", "-m", "before"]);
-    let oid = repo.git(&["rev-parse", "stash@{0}"]);
+    let tip = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["branch", "held"]);
+    let onto = repo.commit_file_id("a.txt", "two\n", "onto");
+    let outside = repo.git(&["commit-tree", "-p", "held", "-m", "outside", "held^{tree}"]);
+    repo.git(&["update-ref", "refs/heads/held", &outside]);
     let (exec, log, cancel) = logged();
 
-    stash::rename(
+    let moved = platitude_core::branch::move_if_at(
         &exec,
         &repo.path,
-        "stash@{0}",
-        crate::support::oid(&oid),
-        "after",
+        "held",
+        crate::support::oid(&tip),
+        crate::support::oid(&onto),
         &cancel,
     )
     .await
-    .expect("rename");
+    .expect("a branch elsewhere is an answer");
 
+    assert!(matches!(
+        moved,
+        platitude_core::branch::HeldMove::MovedUnder
+    ));
+    assert_eq!(repo.git(&["rev-parse", "held"]), outside);
+    assert_eq!(
+        log.ends_of(&["update-ref"]),
+        vec![CommandEnd::Answered(128)]
+    );
     assert_answered(
         &log.ends_of(&["rev-parse", "--verify"]),
-        "the shifted-entry probe",
+        "the branch read again",
     );
+}
+
+/// …but 128 for a branch another git holds locked is that git's refusal,
+/// a failure for the log: the branch still stands on the tip.
+#[tokio::test]
+async fn a_move_held_to_a_tip_another_git_holds_locked_fails() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    let tip = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["branch", "held"]);
+    let onto = repo.commit_file_id("a.txt", "two\n", "onto");
+    std::fs::write(repo.path.join(".git/refs/heads/held.lock"), "").expect("the lock");
+    let (exec, log, cancel) = logged();
+
+    let moved = platitude_core::branch::move_if_at(
+        &exec,
+        &repo.path,
+        "held",
+        crate::support::oid(&tip),
+        crate::support::oid(&onto),
+        &cancel,
+    )
+    .await;
+
+    assert!(moved.is_err(), "{moved:?}");
+    assert_eq!(repo.git(&["rev-parse", "held"]), tip);
+    assert_eq!(log.ends_of(&["update-ref"]), vec![CommandEnd::Exited(128)]);
 }

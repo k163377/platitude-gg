@@ -1,6 +1,6 @@
 //! What a write leaves on Platitude GG's own record of what it took
-//! (`discards::record`), and the write that brings a part of it back
-//! (`discards::restore`).
+//! (`discards::record`). The write that brings a part of it back
+//! (`discards::restore`) is `writes::ElsewhereWrite::RestoreDiscard`.
 //!
 //! **The record follows the write's own step**: what has to be read before
 //! the thing goes — a copy of the work, a branch's upstream, a stash's
@@ -21,6 +21,16 @@ use std::collections::{BTreeSet, HashSet};
 
 use super::*;
 use crate::discards::{self, Copied, CopyOf, CopyOperation, RemoteTip, TagBefore};
+
+/// The token a line written after a remote write landed runs on: none a
+/// close or a give-up cancels. The write has happened, and the line is a
+/// local write of its own (core.md: a local write runs to its end) — the
+/// remote lane's token, which a give-up cancels
+/// (`RepoSession::abandon_asked_writes`), would drop it, and could kill
+/// the record's `update-ref` holding its lock.
+pub(super) fn record_token() -> CancellationToken {
+    CancellationToken::new()
+}
 
 impl RepoSession {
     /// Answers a line written after a write landed: the log is told, and a
@@ -95,7 +105,7 @@ impl RepoSession {
     /// does not list (as does one only the stash or another worktree's
     /// detached HEAD holds). A failure here fails nothing: the write landed.
     ///
-    /// Asked after amend, reset, the rebase family, pull, `Move here`,
+    /// Asked after amend, reset, the rebase family, pull, `Move <branch> to <remote branch>`,
     /// leaving a detached HEAD and a continue that ends a rebase; a checkout
     /// off a branch does not count HEAD, which the branch still holds.
     pub(super) async fn tell_if_left(
@@ -172,65 +182,6 @@ impl RepoSession {
         let written =
             discards::record_moves(exec, &repo.workdir, &repo.git_dir, &moved, cancel).await;
         self.recorded(written);
-    }
-
-    /// Brings back `parts` of one entry of the discard log, one after
-    /// another — the whole entry and a single part alike — each part
-    /// the record gave leaving a note that it is back. A part git refuses
-    /// stops the rest, as the first step of a composite write does, and its
-    /// refusal is the write's.
-    ///
-    /// Work goes back into the worktree it was thrown out of, which may be
-    /// another than this session's: the restore waits its turn there too
-    /// ([`Self::write_into`]), so a commit accepted there first does not
-    /// take in what comes back.
-    pub fn restore_discard(self: &Arc<Self>, parts: Vec<discards::Part>) -> Option<OperationId> {
-        let into: Vec<PathBuf> = parts
-            .iter()
-            .filter_map(|part| match &part.restore {
-                discards::Restore::Changes { git_dir, .. } if !git_dir.is_empty() => {
-                    Some(PathBuf::from(git_dir))
-                }
-                _ => None,
-            })
-            .collect();
-        let s = Arc::clone(self);
-        self.write_into(
-            OperationKind::Restore,
-            AfterWrite::Graph,
-            &into,
-            move |exec, repo, cancel| async move {
-                let mut restored = Vec::new();
-                let mut outcome = Ok(());
-                for part in &parts {
-                    match discards::restore(&exec, &repo.workdir, &part.restore, &cancel).await {
-                        Ok(how) => restored.push(how),
-                        Err(error) => {
-                            outcome = Err(error);
-                            break;
-                        }
-                    }
-                    if let Some((record, at)) = part.record {
-                        let noted = discards::record_restored(
-                            &exec,
-                            &repo.workdir,
-                            &repo.git_dir,
-                            &record,
-                            at,
-                            &cancel,
-                        )
-                        .await;
-                        if let Err(error) = noted {
-                            s.fail("discard record", error);
-                        }
-                    }
-                }
-                if !restored.is_empty() {
-                    s.sink.event(SessionEvent::DiscardsChanged { restored });
-                }
-                outcome
-            },
-        )
     }
 }
 
@@ -451,7 +402,7 @@ pub(super) async fn remote_tip(
 ) -> Result<Option<RemoteTip>, GitError> {
     let rev = match expect {
         Some(expect) => expect.to_hex(),
-        None => target.tracking_ref(),
+        None => target.tracking_ref().into_string(),
     };
     Ok(discards::commit_of(exec, workdir, &rev, cancel)
         .await?
@@ -459,14 +410,6 @@ pub(super) async fn remote_tip(
             target: target.clone(),
             tip,
         }))
-}
-
-/// The token a line goes on the record under, once the write it follows
-/// landed: none a close cancels. The write has happened, and the line is a
-/// local write of its own (core.md: a local write runs to its end, a close
-/// included) — a remote lane's token would drop it with the session.
-pub(super) fn record_token() -> CancellationToken {
-    CancellationToken::new()
 }
 
 /// A remote's tag as the lease read it (`remote::HeldTag`), for the record:

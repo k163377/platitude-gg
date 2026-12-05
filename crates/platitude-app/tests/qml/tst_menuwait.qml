@@ -3,12 +3,14 @@ import QtTest
 import platitude.ui
 import platitude.ui.words
 
-// What a menu's rows wait for (`AppMenu.rowsHeldWhy`): the rows that start git grey behind held doors and under a
-// command running as the menu opened; a row that only reads what is on screen (`Copy path`) stays live under both.
-// When that command ends with the menu up, its `MenuLines` stands it again once (`commandEnded`) and the opener stands
-// the rows with the menu keeping its shape (`holdShape`). A card's title row greys with the rows inside it and still
-// opens the card.
-// Which rows a real menu holds is `tst_commitrowmenu.qml`'s.
+// What a menu's rows wait for: the rows that start git grey behind held doors (`AppMenu.heldReason`), and a row waits
+// for a write out only where what the write may change meets what the row reads (`MenuLines.under`, core's
+// `menu::Why::Running`) — the writes out as the menu opened, and those asked while it is up. A row that only reads what
+// is on screen (`Copy path`) stays live. When what the menu stands under moves with the menu up, its `MenuLines`
+// stands it again once a turn (`settleStand`) and the opener stands the rows with the menu keeping its shape
+// (`holdShape`). A card's title row greys with the rows inside it and still opens the card.
+// Which rows a real menu holds is `tst_commitrowmenu.qml`'s; which rows a write's footprint meets is core's
+// (`menu::tests::running`).
 Item {
     id: root
     width: 320
@@ -63,7 +65,6 @@ Item {
         AppMenu {
             id: card
             words: "BRANCH"
-            runningWhy: carrying.runningWhy
             AppMenuItem {
                 id: inside
                 words: "Set upstream…"
@@ -77,12 +78,68 @@ Item {
         }
     }
 
-    /// What a remote's menu reads off its tab.
+    /// What a remote's menu reads off its tab, and the writes out of it as `RepoTab` keeps them, each `{ id, words }`,
+    /// its footprint's words — and each menu's stand over them as `ops::MenuStands` keeps it (`standMenu` /
+    /// `menuUnder` / `menuMoved`): every write out, those out as it stood read apart by id.
     readonly property QtObject remoteTab: QtObject {
         id: remoteTab
         property string state: "open"
         property string markedOrigin: "origin"
         property var remoteNames: ["origin", "fork"]
+        property var out: []
+        property int asks: 0
+        property int writesOutRevision: 0
+        property var stands: []
+        /// The words of the writes out `over` may change together: those of these ids still out, or every write out
+        /// for null (`ops::Over`).
+        function words(over) {
+            const words = []
+            for (const write of remoteTab.out) {
+                if (over !== null && over.indexOf(write.id) < 0)
+                    continue
+                for (const word of write.words) {
+                    if (words.indexOf(word) < 0)
+                        words.push(word)
+                }
+            }
+            return words
+        }
+        function standMenu(stand) {
+            const fresh = { "held": remoteTab.out.map(write => write.id), "open": "", "all": "" }
+            if (stand > 0) {
+                remoteTab.stands[stand - 1] = fresh
+                return stand
+            }
+            remoteTab.stands.push(fresh)
+            return remoteTab.stands.length
+        }
+        function menuUnder(stand) {
+            const all = remoteTab.words(null)
+            const held = remoteTab.stands[stand - 1]
+            if (held !== undefined) {
+                held.open = remoteTab.words(held.held).join(" ")
+                held.all = all.join(" ")
+            }
+            return all
+        }
+        function menuMoved(stand) {
+            const held = remoteTab.stands[stand - 1]
+            if (held === undefined)
+                return { "open": false, "all": false }
+            const open = remoteTab.words(held.held).join(" ") !== held.open
+            return { "open": open, "all": open || remoteTab.words(null).join(" ") !== held.all }
+        }
+        /// A write asked, its footprint `words`; answers its id.
+        function ask(words) {
+            remoteTab.asks++
+            remoteTab.out = remoteTab.out.concat([{ "id": remoteTab.asks, "words": words }])
+            remoteTab.writesOutRevision++
+            return remoteTab.asks
+        }
+        function settle(id) {
+            remoteTab.out = remoteTab.out.filter(write => write.id !== id)
+            remoteTab.writesOutRevision++
+        }
     }
 
     /// No remote here is GitHub's: the menu's GITHUB card stays out (`GitHubLinks.ofRemote`).
@@ -111,6 +168,17 @@ Item {
         target: remoteMenu.lines.followLater
         signalName: "triggered"
     }
+    /// Each stand-again the remote's menu asked for a turn later, as it comes (`MenuLines.restandLater`).
+    SignalSpy {
+        id: restandCame
+        target: remoteMenu.lines.restandLater
+        signalName: "triggered"
+    }
+    /// A row's tip ask moving (`TipAsk.asked`).
+    SignalSpy {
+        id: askedMoved
+        signalName: "askedChanged"
+    }
 
     TestCase {
         name: "MenuWait"
@@ -118,7 +186,6 @@ Item {
 
         function cleanup() {
             menu.dismiss()
-            menu.runningWhy = ""
             menu.heldReason = ""
             shaped.dismiss()
             shaped.releaseShape()
@@ -126,15 +193,15 @@ Item {
             root.comesOffered = false
             root.staysText = "Stays"
             remoteMenu.menu.dismiss()
-            remoteMenu.runningWhy = ""
             remoteMenu.treeAtAsk = null
+            remoteTab.out = []
             stood.clear()
             followCame.clear()
+            restandCame.clear()
             remoteTab.markedOrigin = "origin"
             remoteTab.remoteNames = ["origin", "fork"]
             card.dismiss()
             carrying.dismiss()
-            carrying.runningWhy = ""
             root.insideWhy = ""
             root.readsInside = false
         }
@@ -166,109 +233,147 @@ Item {
             verify(!title.greyed, "and so does the greyed row coming back")
         }
 
-        /// Opened under a command, a menu's cards wait with it before they open (`AppMenu.settleWaiting`), so their
-        /// titles grey from the first; the command over, they come back.
-        function test_a_card_title_greys_under_the_command_its_menu_opened_under() {
-            carrying.runningWhy = Words.otherCommandRunning
-            verify(carrying.offer())
-            verify(carried.blocked, "the menu's own row waits")
-            const title = titleOf(card)
-            verify(!card.visible, "the card is not open")
-            verify(title.greyed, "and its title greys with the rows waiting in it")
-            carrying.runningWhy = ""
-            verify(!carried.blocked)
-            verify(!title.greyed, "the command over, the title is live again")
-        }
-
         function test_a_row_that_only_reads_is_never_held() {
-            menu.runningWhy = Words.otherCommandRunning
-            verify(menu.offer())
-            compare(starts.blockedWhy, Words.otherCommandRunning, "a row that starts git waits for the one running")
-            verify(!reads.blocked, "one that reads the screen does not")
-            menu.dismiss()
-
-            menu.runningWhy = ""
             menu.heldReason = Words.otherCommandRunning
             verify(menu.offer())
-            verify(starts.blocked)
-            verify(!reads.blocked, "nor behind the held doors")
+            verify(starts.blocked, "a row that starts git waits behind the held doors")
+            verify(!reads.blocked, "one that reads the screen does not")
         }
 
-        /// The page lets a command go as `RepoPage.onRunningWhyChanged` does: the rows' reason and the tree it was
-        /// asked on, in the order `treeFirst` says.
-        function endCommand(treeFirst) {
-            if (treeFirst)
-                remoteMenu.treeAtAsk = null
-            remoteMenu.runningWhy = ""
-            remoteMenu.treeAtAsk = null
+        /// The mark row of the remote's menu, and the row that holds its URL.
+        function markRow() {
+            return remoteMenu.menu.itemAt(1)
         }
-        function startCommand() {
-            remoteMenu.runningWhy = Words.otherCommandRunning
-            remoteMenu.treeAtAsk = ({})
+        function urlRow() {
+            return remoteMenu.menu.itemAt(0)
         }
 
-        /// A command's end stands a menu that waited for it once, as a wait, whichever of the two the page lets go
-        /// first (`MenuLines.commandEnded`): standing on both would ask git's answers again for nothing
+        /// A write out as the menu opens holds back the rows that rely on what it may change, each saying so; its
+        /// settle stands the menu again once, as a wait (`MenuLines.settleStand`).
+        function test_a_write_that_meets_the_rows_holds_them_until_it_settles() {
+            const id = remoteTab.ask(["remotes"])
+            verify(remoteMenu.offerOn("fork"))
+            compare(markRow().why, "running", "the mark waits for the remotes' write")
+            compare(markRow().blockedReason, Words.otherCommandRunning, "saying so")
+            compare(urlRow().why, "running")
+            remoteTab.settle(id)
+            tryCompare(stood, "count", 1)
+            compare(stood.signalArguments[0][0], "wait", "as a wait: a row waited since the menu opened")
+            compare(markRow().why, "")
+            compare(urlRow().why, "")
+        }
+
+        /// A write out that may change nothing the rows read holds none back, and its settle stands the menu again as
+        /// a follow — no row waited (core's `menu::decide`).
+        function test_a_write_that_meets_nothing_the_rows_read_holds_none() {
+            const id = remoteTab.ask(["tag:v1", "far-tags:origin:v1"])
+            verify(remoteMenu.offerOn("fork"))
+            compare(markRow().why, "", "a tag's delete leaves the remote's rows be")
+            compare(urlRow().why, "")
+            remoteTab.settle(id)
+            tryCompare(stood, "count", 1)
+            compare(stood.signalArguments[0][0], "follow", "nothing waited")
+            compare(markRow().why, "")
+        }
+
+        /// A write asked with the menu up — a row pressed in it — holds back the rows it meets from then on, so a
+        /// sibling does not act on what it changes; its settle follows, keeping git's answers
         /// (`RefBranchMenu.standOn`).
-        function test_a_command_end_stands_a_menu_that_waited_once() {
-            for (const treeFirst of [false, true]) {
-                stood.clear()
-                startCommand()
-                verify(remoteMenu.offerOn("fork"))
-                endCommand(treeFirst)
-                compare(stood.count, 1, "once, the tree let go first: " + treeFirst)
-                compare(stood.signalArguments[0][0], "wait", "as a wait")
-                remoteMenu.menu.dismiss()
-                tryVerify(() => !remoteMenu.menu.visible)
-            }
+        function test_a_write_asked_under_the_open_menu_holds_the_rows_it_meets() {
+            verify(remoteMenu.offerOn("fork"))
+            compare(markRow().why, "")
+            const id = remoteTab.ask(["remotes"])
+            tryCompare(stood, "count", 1)
+            compare(stood.signalArguments[0][0], "follow")
+            compare(markRow().why, "running", "the siblings wait for it")
+            remoteTab.settle(id)
+            tryCompare(stood, "count", 2)
+            compare(stood.signalArguments[1][0], "follow", "and its settle is the answer arriving")
+            compare(markRow().why, "")
         }
 
-        /// A command started under a menu already up was never waited for: its end stands the menu once, following
-        /// what it moved. A menu down has nothing to stand again.
-        function test_a_command_end_under_a_menu_raised_before_it_follows_once() {
+        /// Two writes out as the menu opens, both meeting the rows: the first settling leaves what the menu stands
+        /// under as it was, so it stands nothing and the rows keep waiting for the second; its settle lets them go, as
+        /// a wait.
+        function test_the_first_of_two_writes_settling_leaves_the_rows_waiting_for_the_second() {
+            const first = remoteTab.ask(["remotes"])
+            const second = remoteTab.ask(["remotes"])
             verify(remoteMenu.offerOn("fork"))
-            startCommand()
-            endCommand(false)
-            compare(stood.count, 1)
-            compare(stood.signalArguments[0][0], "follow", "following what it moved")
-            remoteMenu.menu.dismiss()
-            tryVerify(() => !remoteMenu.menu.visible)
-
-            stood.clear()
-            startCommand()
-            verify(remoteMenu.offerOn("fork"))
-            remoteMenu.menu.dismiss()
-            tryVerify(() => !remoteMenu.menu.visible)
-            endCommand(false)
-            compare(stood.count, 0, "nor one that ends with the menu down")
+            compare(markRow().why, "running")
+            restandCame.clear()
+            remoteTab.settle(first)
+            tryCompare(restandCame, "count", 1)
+            compare(stood.count, 0, "what the menu stands under did not move")
+            compare(markRow().why, "running", "the second is still out")
+            remoteTab.settle(second)
+            tryCompare(stood, "count", 1)
+            compare(stood.signalArguments[0][0], "wait")
+            compare(markRow().why, "")
         }
 
-        /// A command's end lets go the wait of a menu that waited for it (`MenuLines.commandEnded`): the next command,
-        /// started with the menu still up, was not out as it opened and greys nothing (`AppMenu.waiting`).
-        function test_a_command_end_lets_the_wait_go_for_the_next_command() {
-            startCommand()
+        /// A write out as the menu opened settling, with one asked since still out: it stands the menu as a wait, and
+        /// the rows wait on for the later one, which the menu stands under too.
+        function test_a_write_asked_since_holds_the_rows_past_the_settle_of_the_one_out_at_opening() {
+            const opening = remoteTab.ask(["remotes"])
             verify(remoteMenu.offerOn("fork"))
-            verify(remoteMenu.menu.waiting, "opened under the command")
-            endCommand(false)
-            verify(!remoteMenu.menu.waiting, "let go at its end")
-            startCommand()
-            compare(remoteMenu.menu.rowsHeldWhy, "", "the next command was not out as the menu opened")
-            endCommand(false)
+            const since = remoteTab.ask(["remotes", "tool"])
+            tryCompare(stood, "count", 1)
+            compare(stood.signalArguments[0][0], "follow", "asked with the menu up")
+            remoteTab.settle(opening)
+            tryCompare(stood, "count", 2)
+            compare(stood.signalArguments[1][0], "wait", "a row waited for it since the menu opened")
+            compare(markRow().why, "running", "the one asked since is still out")
+            remoteTab.settle(since)
+            tryCompare(stood, "count", 3)
+            compare(markRow().why, "")
         }
 
-        /// A command's end landing in the turn of its move stands the menu once, as a wait: that stand reads what
-        /// moved, so the follow the move asked for a turn later finds nothing left (`MenuLines.followDue`).
-        function test_a_command_end_in_the_turn_of_its_move_stands_once() {
-            startCommand()
+        /// The tree write that was out ending in the turn another write settles stands the menu once.
+        function test_a_tree_write_end_and_a_settle_in_one_turn_stand_once() {
+            const id = remoteTab.ask(["tree", "head"])
+            remoteMenu.treeAtAsk = ({})
+            verify(remoteMenu.offerOn("fork"))
+            compare(markRow().why, "", "the remote's rows read no tree")
+            remoteTab.settle(id)
+            remoteMenu.treeAtAsk = null
+            tryCompare(stood, "count", 1)
+            compare(restandCame.count, 1, "once: both asked the one stand")
+            compare(stood.signalArguments[0][0], "follow")
+        }
+
+        /// A settle landing in the turn of what it moved stands the menu once: that stand reads what moved, so the
+        /// follow the move asked for a turn later finds nothing left (`MenuLines.followDue`).
+        function test_a_settle_in_the_turn_of_its_move_stands_once() {
+            const id = remoteTab.ask(["remotes"])
             verify(remoteMenu.offerOn("fork"))
             stood.clear()
             followCame.clear()
             remoteTab.markedOrigin = "fork"
-            endCommand(false)
-            compare(stood.count, 1)
+            remoteTab.settle(id)
+            tryCompare(stood, "count", 1)
             compare(stood.signalArguments[0][0], "wait")
             tryCompare(followCame, "count", 1)
             compare(stood.count, 1, "the follow came and stood nothing")
+        }
+
+        /// The hovered row's tip is asked straight through a stand that ends its wait: its reason goes from waiting to
+        /// its own in one stand, never through none, so the tip's rest does not start over (`TipAsk.asked`,
+        /// `HoverSeat`).
+        function test_a_stand_that_ends_a_wait_keeps_the_hovered_rows_tip_asked() {
+            const id = remoteTab.ask(["remotes"])
+            verify(remoteMenu.offerOn("fork"))
+            const mark = markRow()
+            mark.tipForced = true
+            verify(mark.tip.asked, "the waiting row says why")
+            askedMoved.target = mark.tip
+            askedMoved.clear()
+            remoteTab.markedOrigin = "fork"
+            remoteTab.settle(id)
+            tryCompare(stood, "count", 1)
+            compare(mark.why, "already-origin", "stood on its own reason")
+            verify(mark.tip.asked)
+            compare(askedMoved.count, 0, "asked all the way through")
+            mark.tipForced = false
         }
 
         /// The rows on show as the shape is held stay, a row that stopped applying greyed where it is; a row that
@@ -340,34 +445,34 @@ Item {
             const mark = remoteMenu.menu.itemAt(1)
             remoteMenu.treeAtAsk = ({})
             remoteTab.markedOrigin = "fork"
-            remoteMenu.lines.follow()
+            remoteMenu.lines.settleStand()
             verify(!mark.greyed, "nothing followed while the command is out")
             remoteMenu.treeAtAsk = null
-            verify(mark.greyed, "its end stands the rows on what it left")
+            tryVerify(() => mark.greyed, undefined, "its end stands the rows on what it left")
             compare(mark.blockedReason, Words.menuWhy("already-origin"))
         }
 
-        /// A remote's menu stands again the same way: the mark row the command made moot greys where it is; a remote
-        /// the command took away takes the menu down.
+        /// A remote's menu stands again the same way: the mark row a write made moot greys where it is; a remote the
+        /// write took away takes the menu down.
         function test_a_remote_menu_stands_again_keeping_its_shape() {
-            startCommand()
+            let id = remoteTab.ask(["remotes"])
             verify(remoteMenu.offerOn("fork"))
             compare(remoteMenu.menu.offeredRows, 2)
-            const mark = remoteMenu.menu.itemAt(1)
+            const mark = markRow()
             remoteTab.markedOrigin = "fork"
             verify(mark.present, "held still while it waits")
-            endCommand(false)
+            remoteTab.settle(id)
+            tryVerify(() => mark.why === "already-origin", undefined, "the mark it no longer needs greys where it is")
             compare(remoteMenu.menu.offeredRows, 2, "stood again with its rows")
-            verify(mark.greyed, "the mark it no longer needs greys where it is")
             compare(mark.blockedReason, Words.menuWhy("already-origin"))
 
             remoteMenu.menu.dismiss()
             tryVerify(() => !remoteMenu.menu.visible)
             remoteTab.markedOrigin = "origin"
-            startCommand()
+            id = remoteTab.ask(["remotes"])
             verify(remoteMenu.offerOn("fork"))
             remoteTab.remoteNames = ["origin"]
-            endCommand(false)
+            remoteTab.settle(id)
             tryVerify(() => !remoteMenu.menu.visible, undefined, "a remote gone leaves the menu nothing to act on")
         }
     }

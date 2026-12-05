@@ -65,6 +65,12 @@ pub struct RefsSnapshot {
     /// HEAD is on, counted by the status tick. Only those with such a ref
     /// here; read only where some branch goes elsewhere.
     pub push_tracks: Vec<(String, crate::remote::PushTrack)>,
+    /// What each local branch tracks as the listing read it
+    /// (`RefEntry::tracks` / `merge`), in branch name order — only those
+    /// whose upstream git names, gone or not: what a row's push is decided
+    /// by beside its mark (`Self::branch_push_spec`), off the reading the
+    /// row draws.
+    pub upstream_keys: Vec<(crate::Name, crate::remote::UpstreamKeys)>,
     /// Local branches renamed while the window stood — `git branch -m`,
     /// outside or the window's own — as `(old, new)` by short name: a rename
     /// told apart from a branch deleted and
@@ -275,6 +281,54 @@ impl RefsSnapshot {
         .closed_unless(open)
     }
 
+    /// What the push row of `short`'s menu sends, `force` as pressed: the
+    /// push decided off the keys this listing read beside what the row
+    /// draws ([`crate::remote::push_spec`]) — the branch's mark and what it
+    /// tracks —, `fallback` where it tracks nothing, marked nowhere, and
+    /// landing on the upstream under the name the row reads it by. `None`
+    /// where the row answers nothing ([`Self::branch_push`]: the branch HEAD
+    /// is on, one not listed), where it asks where the branch goes — the
+    /// first push's question sends that (`RemoteWrite::Publish`), and keys
+    /// set that name no upstream git can find read here as none — and
+    /// where the push goes nowhere.
+    pub fn branch_push_spec(
+        &self,
+        short: &str,
+        fallback: &str,
+        force: crate::remote::PushForce,
+        tree: &TreeStanding,
+    ) -> Option<crate::remote::PushSpec> {
+        let branch = self.local_named(short)?;
+        if branch.is_head || tree.is_current(short) {
+            return None;
+        }
+        if self
+            .branch_push(short, fallback, true, tree)
+            .standing
+            .asks()
+        {
+            return None;
+        }
+        let keys = self
+            .keys_of(short)
+            .keys(self.marks.marked(short))
+            .listed_as(Some(branch.upstream.as_str()));
+        crate::remote::push_spec(short, keys, fallback, force)
+    }
+
+    /// What local branch `short` tracks, as the listing read its keys;
+    /// none where git names no upstream off them.
+    fn keys_of(&self, short: &str) -> &crate::remote::UpstreamKeys {
+        static NONE: crate::remote::UpstreamKeys = crate::remote::UpstreamKeys {
+            remote: None,
+            merge: None,
+        };
+        self.upstream_keys
+            .binary_search_by(|(name, _)| name.as_str().cmp(short))
+            .ok()
+            .map_or(&NONE, |at| &self.upstream_keys[at].1)
+    }
+
     /// What a menu's `push` row on the local branch `short` stands on: the
     /// toolbar's reading (`remote::PushFacts::read`, the one resolver), fed
     /// this branch's row, its own mark and the counts of where that mark
@@ -317,12 +371,12 @@ impl RefsSnapshot {
         // (`status`), offers the push: the two doors part in that
         // configuration, which gets no mechanism of its own (user decision
         // — ask before changing).
-        let upstream = Upstream::of_listing(
-            &branch.upstream,
-            branch.upstream_here,
-            &branch.upstream_gone,
-        );
-        let counted = if branch.upstream_here {
+        // Here by the keys, as the press reads them: an upstream set by
+        // hand to a remote-tracking ref under `.` draws as that remote
+        // branch, and its push stays here all the same.
+        let here = self.keys_of(short).here();
+        let upstream = Upstream::of_listing(&branch.upstream, here, &branch.upstream_gone);
+        let counted = if here {
             branch.upstream_oid.is_some()
         } else {
             !branch.upstream.is_empty()
@@ -570,9 +624,10 @@ pub struct BranchItem {
     /// and [`Self::upstream_gone`], at most one of the three is filled —
     /// which one is where the configured upstream stands.
     pub upstream_local: crate::Name,
-    /// The configured upstream is a branch here (`branch.<n>.remote = .`),
-    /// listed or gone ([`crate::refs::RefEntry::upstream_is_here`]). The
-    /// short names above cannot say so: a branch here may be called
+    /// The configured upstream is a branch here, listed or gone
+    /// ([`crate::refs::RefEntry::upstream_is_here`]) — where its row
+    /// stands, not where a push goes (the keys', `RefsSnapshot::branch_push`).
+    /// The short names above cannot say so: a branch here may be called
     /// `origin/main`.
     pub upstream_here: bool,
     /// The commit the configured upstream stands on (under `remote = .` a
@@ -622,6 +677,17 @@ impl BranchItem {
             .into_iter()
             .find(|named| !named.is_empty())
             .map_or("", |named| named.as_str())
+    }
+
+    /// The upstream this branch is configured with, as relying on it reads
+    /// it ([`crate::menu::UpstreamRead`]): by its name, here or on a remote.
+    pub fn upstream_read(&self) -> crate::menu::UpstreamRead<'_> {
+        use crate::menu::{UpstreamName, UpstreamRead};
+        match self.upstream_named() {
+            "" => UpstreamRead::Nothing,
+            named if self.upstream_here => UpstreamRead::Named(UpstreamName::Here(named)),
+            named => UpstreamRead::Named(UpstreamName::Remote(named)),
+        }
     }
 
     /// Where the upstream this branch is configured with stands: off the

@@ -1,83 +1,20 @@
-//! What a write does to a name: creating, renaming and taking away
-//! branches and tags, and the upstream a branch follows.
-//!
-//! Beside [`super::ops_tree`], which is what a write does to the files.
+//! What the name writes (`writes::NameWrite`) and a remote branch's delete
+//! read as they run — whether the name is what HEAD is measured against —
+//! and the ask whether a branch's delete would go through.
 
 use super::*;
-use crate::discards;
 
 impl RepoSession {
-    /// Creates a branch, optionally switching to it.
-    pub fn create_branch(
-        self: &Arc<Self>,
-        name: String,
-        start_point: Option<String>,
-        switch_to: bool,
-    ) -> Option<OperationId> {
-        self.write(
-            OperationKind::Branch,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                branch::create(
-                    &exec,
-                    &repo.workdir,
-                    &name,
-                    start_point.as_deref(),
-                    switch_to,
-                    &cancel,
-                )
-                .await
-            },
-        )
-    }
-
-    /// Deletes a branch here. Forced, the commits only it held leave the
-    /// graph at once (`session::leaving`); a plain delete takes none with
-    /// it — git refuses one whose tip is not merged into its upstream or
-    /// HEAD, and the graph draws both. The branch as it stood, upstream and
-    /// all, goes on the discard record (`discards::record`).
-    pub fn delete_branch(self: &Arc<Self>, name: String, force: bool) -> Option<OperationId> {
-        let status = self.measures_head(Some(&name), None);
-        let names = [LeavingRef::Branch(&name)];
-        let leaving: &[LeavingRef<'_>] = if force { &names } else { &[] };
-        let target = name.clone();
-        let s = Arc::clone(self);
-        self.write_taking(
-            OperationKind::Branch,
-            AfterWrite::Name { status },
-            leaving,
-            move |exec, repo, cancel| async move {
-                let before =
-                    discards::branch_before(&exec, &repo.workdir, &target, &cancel).await?;
-                branch::delete(&exec, &repo.workdir, &target, force, &cancel).await?;
-                s.own_config_rewrite();
-                if let Some(before) = before {
-                    let written = discards::record_branch_delete(
-                        &exec,
-                        &repo.workdir,
-                        &repo.git_dir,
-                        &before,
-                        None,
-                        &cancel,
-                    )
-                    .await;
-                    s.recorded(written);
-                }
-                Ok(())
-            },
-        )
-    }
-
     /// Whether taking these names away moves what HEAD's branch is
     /// measured against, so the status behind the write is owed a read
     /// ([`AfterWrite::Name`]): its upstream — a remote branch, or under
     /// `remote = .` a branch here — or the remote branch of its own name a
     /// push elsewhere counts against.
     ///
-    /// Off the snapshot on screen, which the menu offering the delete was
-    /// read from; two binary searches, whatever the number of refs. With no
-    /// snapshot, or HEAD on no branch, the answer is no: the next tick's
-    /// status reads whatever there is.
+    /// Asked as the write runs ([`Self::owe_status`]), off the snapshot the
+    /// writes ahead of it were read into; two binary searches, whatever the
+    /// number of refs. With no snapshot, or HEAD on no branch, the answer is
+    /// no: the next tick's status reads whatever there is.
     pub(super) fn measures_head(
         &self,
         local: Option<&str>,
@@ -155,114 +92,5 @@ impl RepoSession {
             s.sink
                 .event(SessionEvent::BranchDeleteChecked { branch, merged });
         });
-    }
-
-    /// Points a local branch at the remote branch it is measured against.
-    ///
-    /// `target` arrives as a pair, as the question was answered — a pair
-    /// cannot be read two ways where `origin/x` can
-    /// ([`branch::set_upstream`]). Queued: the counts beside the branch,
-    /// the delete's reference point and a push's target all come off this
-    /// setting, and the refresh behind the write redraws them.
-    pub fn set_upstream(
-        self: &Arc<Self>,
-        branch: String,
-        target: remote::RemoteBranch,
-    ) -> Option<OperationId> {
-        self.write(
-            OperationKind::Branch,
-            AfterWrite::Config,
-            move |exec, repo, cancel| async move {
-                branch::set_upstream(&exec, &repo.workdir, &branch, &target, &cancel).await
-            },
-        )
-    }
-
-    /// Leaves a local branch measured against nothing
-    /// ([`branch::unset_upstream`]). Asked only of a branch the listing
-    /// shows with an upstream, whose keys `branch --set-upstream-to` and
-    /// this app write to the repository's own file. Queued and redrawn as
-    /// [`Self::set_upstream`] is.
-    pub fn unset_upstream(self: &Arc<Self>, branch: String) -> Option<OperationId> {
-        self.write(
-            OperationKind::Branch,
-            AfterWrite::Config,
-            move |exec, repo, cancel| async move {
-                branch::unset_upstream(&exec, &repo.workdir, &branch, &cancel).await
-            },
-        )
-    }
-
-    pub fn rename_branch(
-        self: &Arc<Self>,
-        from: String,
-        to: String,
-        force: bool,
-    ) -> Option<OperationId> {
-        self.write(
-            OperationKind::Branch,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                branch::rename(&exec, &repo.workdir, &from, &to, force, &cancel).await
-            },
-        )
-    }
-
-    /// Puts a tag on `at`, HEAD where none. Lightweight and unforced: an
-    /// existing name is git's to refuse (see [`crate::tag::create`]).
-    pub fn create_tag(self: &Arc<Self>, name: String, at: Option<Oid>) -> Option<OperationId> {
-        self.write(
-            OperationKind::Tag,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                let commit = at.map(|at| at.to_hex()).unwrap_or_default();
-                tag::create(&exec, &repo.workdir, &name, &commit, &cancel).await
-            },
-        )
-    }
-
-    /// Renames a tag: a new name on the same object, then the old name
-    /// dropped (git has no rename of its own — see [`crate::tag`]).
-    pub fn rename_tag(self: &Arc<Self>, from: String, to: String) -> Option<OperationId> {
-        self.write(
-            OperationKind::Tag,
-            AfterWrite::Graph,
-            move |exec, repo, cancel| async move {
-                tag::rename(&exec, &repo.workdir, &from, &to, &cancel).await
-            },
-        )
-    }
-
-    /// Deletes a tag. What it marked may have nothing else reaching it, so
-    /// the UI asks first — and those commits leave the graph at once
-    /// (`session::leaving`). The object it named goes on the discard record
-    /// (`discards::record`).
-    pub fn delete_tag(self: &Arc<Self>, name: String) -> Option<OperationId> {
-        let target = name.clone();
-        let s = Arc::clone(self);
-        self.write_taking(
-            OperationKind::Tag,
-            AfterWrite::Name { status: false },
-            &[LeavingRef::Tag(&name)],
-            move |exec, repo, cancel| async move {
-                let here = format!("refs/tags/{target}");
-                let before =
-                    discards::tag_before(&exec, &repo.workdir, &target, &here, &cancel).await?;
-                tag::delete(&exec, &repo.workdir, &target, &cancel).await?;
-                if let Some(before) = before {
-                    let written = discards::record_tag_delete(
-                        &exec,
-                        &repo.workdir,
-                        &repo.git_dir,
-                        Some(&before),
-                        None,
-                        &cancel,
-                    )
-                    .await;
-                    s.recorded(written);
-                }
-                Ok(())
-            },
-        )
     }
 }

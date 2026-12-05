@@ -12,8 +12,15 @@ pub(super) struct BridgeSink {
     /// Set when the tab was released or closed. A write the close let run
     /// on (`RepoSession::close`) answers late, possibly into the fresh
     /// session a reselected tab opened over the same `Feeds`; retired, it
-    /// goes nowhere.
+    /// goes nowhere — but its answer told as the left session's
+    /// ([`Self::tell_left_answer`]).
     pub(super) retired: std::sync::atomic::AtomicBool,
+    /// Set when the tab was closed: no page will stand for it again, so
+    /// nothing is told at all.
+    closed: std::sync::atomic::AtomicBool,
+    /// The writes asked of this session git has answered, noted for the
+    /// tab's writes out whatever became of the page (`ops::Finished`).
+    finished: Arc<crate::ops::Finished>,
     /// The same for a page that stays (`Hub::restand_tab`): reads about the
     /// worktree being left are dropped, but the command log still hears how a
     /// write that ran on ended — its row is on screen.
@@ -25,14 +32,87 @@ pub(super) struct BridgeSink {
 }
 
 impl BridgeSink {
-    pub(super) fn new(feeds: Arc<Feeds>, run: u64) -> Self {
+    /// A sink for run `run` of the tab whose feeds are `feeds`, noting git's
+    /// answers into the tab's writes out (`finished`, `ops::Outs::finished`).
+    pub(super) fn new(feeds: Arc<Feeds>, run: u64, finished: Arc<crate::ops::Finished>) -> Self {
         Self {
             feeds,
             run,
             retired: std::sync::atomic::AtomicBool::new(false),
+            closed: std::sync::atomic::AtomicBool::new(false),
+            finished,
             retired_for_reads: std::sync::atomic::AtomicBool::new(false),
             remotes_told: Mutex::new(std::sync::Weak::new()),
         }
+    }
+
+    /// git answered an asked write: noted whether or not the event goes on.
+    /// Noted before the sink reads whether it carries the event
+    /// ([`Self::answer_not_carried`]): the page retires the sink before it
+    /// closes its writes out (`ops::Outs::close_all`), so an answer noted
+    /// first leaves with the close, and one noted after it is read as not
+    /// carried — never left closed and answered with nobody told.
+    fn note_answer(&self, event: &SessionEvent) -> bool {
+        match event {
+            SessionEvent::WriteFinished { id, kind, .. } if kind.asked_for() => {
+                self.finished.note(id.as_u64());
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// An answer noted ([`Self::note_answer`]) that the sink does not carry
+    /// — retired, or a page that stays standing elsewhere: the tab's page is
+    /// woken to take a write of a session that went off its writes out
+    /// (`ops::Outs::prune_closed`), and the answer is told where it is owed
+    /// ([`Self::tell_left_answer`]).
+    fn answer_not_carried(&self, event: &SessionEvent) {
+        if let SessionEvent::WriteFinished {
+            id,
+            kind,
+            error,
+            report,
+            ..
+        } = event
+        {
+            self.tell_left_answer(id.as_u64(), *kind, error.as_ref(), report.as_ref());
+            self.feeds.tab.push(TabMsg::OutsMoved);
+        }
+    }
+
+    /// git answered a write this session ran on for a page that stands
+    /// elsewhere now (`retire_reads`): a refusal is heard there
+    /// (`TabMsg::LeftAnswered`) — by the press that still waits on it, a
+    /// branch's push, or as one nobody pressed for: the report's bar, or
+    /// the log with git's first line in the header, as any refusal — for
+    /// the reader asked for it and is to hear how it ended, wherever the tab
+    /// stands. A landing says nothing on the page — what it left is the
+    /// worktree left's —; a branch's push landing is told all the same, for
+    /// its press here to put the branch's mark down. Retired whole as its
+    /// tab left the front (`retire`), the answer waits in the tab's feed for
+    /// the page that stands for it when it comes back (kept as a session
+    /// opens: `TabMsg::outliving_its_session`); a closed tab's (`close`)
+    /// tells nothing.
+    fn tell_left_answer(
+        &self,
+        id: u64,
+        kind: OperationKind,
+        error: Option<&String>,
+        report: Option<&platitude_core::WriteReport>,
+    ) {
+        if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        if error.is_none() && kind != OperationKind::Push {
+            return;
+        }
+        self.feeds.tab.push(TabMsg::LeftAnswered {
+            id,
+            kind,
+            error: error.cloned().unwrap_or_default(),
+            report: report.cloned(),
+        });
     }
 
     /// Whether `event` still goes through: everything until retired; after
@@ -63,10 +143,17 @@ impl BridgeSink {
         false
     }
 
-    /// No more of this session's answers reach the feeds.
+    /// No more of this session's answers reach the feeds, but what is told
+    /// as the left session's ([`Self::tell_left_answer`]).
     pub(super) fn retire(&self) {
         self.retired
             .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Retired, and its tab closed: nothing reaches the feeds.
+    pub(super) fn close(&self) {
+        self.retire();
+        self.closed.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Only the command log's messages reach the feeds from now on (see
@@ -80,7 +167,11 @@ impl BridgeSink {
 impl SessionSink for BridgeSink {
     #[expect(clippy::too_many_lines)]
     fn event(&self, event: SessionEvent) {
+        let answered = self.note_answer(&event);
         if !self.carries(&event) {
+            if answered {
+                self.answer_not_carried(&event);
+            }
             return;
         }
         match event {
@@ -429,11 +520,23 @@ impl SessionSink for BridgeSink {
                 .feeds
                 .tab
                 .push(TabMsg::op_error(format!("{op}: {error}"))),
-            SessionEvent::MoveNeedsAsk { local, start, lost } => {
-                self.feeds.tab.push(TabMsg::MoveNeedsAsk {
+            SessionEvent::MoveNeedsAsk {
+                local,
+                start,
+                lost,
+                seen,
+                follow,
+            } => self.feeds.tab.push(TabMsg::MoveNeedsAsk {
+                local,
+                start,
+                lost: crate::encode::shown_count(lost),
+                seen,
+                follow,
+            }),
+            SessionEvent::MoveRanOver { local, count } => {
+                self.feeds.tab.push(TabMsg::MoveRanOver {
                     local,
-                    start,
-                    lost: crate::encode::shown_count(lost),
+                    count: crate::encode::shown_count(count),
                 })
             }
             SessionEvent::DiscardsChanged { restored } => {
@@ -553,6 +656,7 @@ impl SessionSink for BridgeSink {
             SessionEvent::WriteStarted {
                 id,
                 kind: kind @ (OperationKind::AutoFetch | OperationKind::OpenFetch),
+                ..
             } => {
                 self.feeds.tab.push(TabMsg::AutoFetch {
                     id: id.as_u64(),
@@ -576,21 +680,36 @@ impl SessionSink for BridgeSink {
             }
             // The log's receipt as well as the tab's: the write's commands
             // went out on the log's feed, which drains apart from the tab's.
-            SessionEvent::WriteSettled { id, failed, .. } => {
+            SessionEvent::WriteSettled { id, .. } => {
                 self.feeds.commands.push(CommandMsg::Settled {
                     operation: id.as_u64(),
                 });
+                self.feeds
+                    .tab
+                    .push(TabMsg::WriteSettled { id: id.as_u64() });
+            }
+            // The write stays out until its settle; only a failed status is
+            // the tab's to hear before then (`TabMsg::StatusUnread`).
+            SessionEvent::WriteUnseen { id, failed } => {
                 if failed.contains(&platitude_core::session::FollowUp::Status) {
                     self.feeds
                         .tab
                         .push(TabMsg::StatusUnread { id: id.as_u64() });
                 }
-                self.feeds
-                    .tab
-                    .push(TabMsg::WriteSettled { id: id.as_u64() });
             }
             SessionEvent::WriteStopped { .. } => self.feeds.tab.push(TabMsg::WriteStopped),
-            SessionEvent::WriteStarted { id, kind } => {
+            SessionEvent::ReadFor { id } => {
+                self.feeds.tab.push(TabMsg::ReadFor { id: id.as_u64() })
+            }
+            SessionEvent::WriteStarted {
+                id,
+                kind,
+                footprint,
+            } => {
+                self.feeds.tab.push(TabMsg::WriteFootprint {
+                    id: id.as_u64(),
+                    footprint,
+                });
                 self.feeds.tab.push(TabMsg::WriteState {
                     id: id.as_u64(),
                     kind,
@@ -635,7 +754,7 @@ impl SessionSink for BridgeSink {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use platitude_core::session::FollowUp;
+    use platitude_core::session::{FollowUp, TreeWrite};
 
     /// The two messages a settle puts on the tab's feed, by write.
     fn told(feeds: &Feeds) -> Vec<(&'static str, u64)> {
@@ -651,33 +770,210 @@ mod tests {
             .collect()
     }
 
-    /// A write that settled behind a status read that failed tells the tab
-    /// so under the write's id, ahead of the settle: a reader that takes the
-    /// settle as the write's last word has the failure by then. Another
-    /// read failing is the settle alone.
+    /// A write whose status read behind it failed tells the tab so under its
+    /// id, and nothing more until it settles; another read failing tells
+    /// nothing. A settle is the settle alone, whatever walk it names.
     #[test]
-    fn a_settle_behind_a_failed_status_read_says_so_ahead_of_the_settle() {
+    fn an_unseen_write_tells_a_failed_status_and_its_settle_comes_later() {
         // An id is the queue's to give: a write through the door of a
         // session nobody drives is accepted and never starts.
         let tab = testkit::installed_tab();
         testkit::open_installed_tab(tab);
-        let id = from_session(tab, |s| s.stage_paths(vec!["a.txt".to_string()]))
-            .flatten()
-            .expect("accepted");
+        let id = from_session(tab, |s| {
+            s.submit(TreeWrite::StagePaths {
+                paths: vec!["a.txt".to_string()],
+            })
+            .map(|asked| asked.id)
+        })
+        .flatten()
+        .expect("accepted");
         let feeds = Arc::new(Feeds::default());
-        let sink = BridgeSink::new(Arc::clone(&feeds), 1);
-        let settled = |failed| SessionEvent::WriteSettled {
+        let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
+        let unseen = |failed| SessionEvent::WriteUnseen { id, failed };
+
+        sink.event(unseen(vec![FollowUp::Worktrees]));
+        assert_eq!(told(&feeds), []);
+        sink.event(unseen(vec![FollowUp::Worktrees, FollowUp::Status]));
+        assert_eq!(told(&feeds), [("unread", id.as_u64())]);
+        sink.event(SessionEvent::WriteSettled {
             id,
             kind: OperationKind::Stage,
-            failed,
-        };
-
-        sink.event(settled(vec![FollowUp::Graph]));
+            failed: vec![FollowUp::Graph],
+        });
         assert_eq!(told(&feeds), [("settled", id.as_u64())]);
-        sink.event(settled(vec![FollowUp::Graph, FollowUp::Status]));
+    }
+
+    /// git's answer to an asked write is noted for the tab's writes out
+    /// whatever became of the page: retired, the sink drops the answer and
+    /// wakes the page to take the write of the session that went off the
+    /// list (`ops::Outs::prune_closed`). An unasked fetch's is not noted.
+    #[test]
+    fn an_answer_is_noted_after_the_sink_is_retired() {
+        let tab = testkit::installed_tab();
+        testkit::open_installed_tab(tab);
+        let id = from_session(tab, |s| {
+            s.submit(TreeWrite::StagePaths {
+                paths: vec!["a.txt".to_string()],
+            })
+            .map(|asked| asked.id)
+        })
+        .flatten()
+        .expect("accepted");
+        let feeds = Arc::new(Feeds::default());
+        let finished = Arc::new(crate::ops::Finished::default());
+        let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::clone(&finished));
+        let answer = |kind| SessionEvent::WriteFinished {
+            id,
+            kind,
+            error: None,
+            report: None,
+            head_seq: 0,
+            reads_from: 0,
+        };
+        let woken = || {
+            feeds
+                .tab
+                .drain()
+                .iter()
+                .filter(|message| matches!(message, TabMsg::OutsMoved))
+                .count()
+        };
+        sink.retire_reads();
+        sink.event(answer(OperationKind::Push));
+        assert!(finished.has(id.as_u64()));
+        assert_eq!(woken(), 1, "a page standing elsewhere is woken");
+        sink.retire();
+        sink.event(answer(OperationKind::AutoFetch));
+        assert_eq!(woken(), 0, "nobody asked for it");
+        sink.event(answer(OperationKind::Push));
+        assert_eq!(woken(), 1, "the page is woken, the answer itself dropped");
+    }
+
+    /// A write the page left standing elsewhere that git turned down is
+    /// told to it as a refusal nobody there pressed for — with its report,
+    /// or without for the page to head the log with git's first line
+    /// (`RepoTab::left_answered`); a landing says nothing, and a closed tab's
+    /// refusal goes nowhere. A session opening over the page keeps the word
+    /// (`Feeds::clear_queued_reads`) — git's refusal told the page as its
+    /// own and not drained yet too, as nobody's; a landing goes.
+    #[test]
+    fn a_refusal_of_a_session_the_page_left_is_told_to_it() {
+        let tab = testkit::installed_tab();
+        testkit::open_installed_tab(tab);
+        let id = from_session(tab, |s| {
+            s.submit(TreeWrite::StagePaths {
+                paths: vec!["a.txt".to_string()],
+            })
+            .map(|asked| asked.id)
+        })
+        .flatten()
+        .expect("accepted");
+        let feeds = Arc::new(Feeds::default());
+        let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
+        let answer = |error: Option<&str>, report| SessionEvent::WriteFinished {
+            id,
+            kind: OperationKind::Push,
+            error: error.map(str::to_string),
+            report,
+            head_seq: 0,
+            reads_from: 0,
+        };
+        let told = || {
+            feeds
+                .tab
+                .drain()
+                .into_iter()
+                .filter_map(|message| match message {
+                    TabMsg::LeftAnswered { error, report, .. } if error.is_empty() => {
+                        assert!(report.is_none());
+                        Some("landed")
+                    }
+                    TabMsg::LeftAnswered { report, .. } => {
+                        Some(report.map_or("refused", |_| "reported"))
+                    }
+                    TabMsg::OpError { .. } => Some("header"),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        sink.retire_reads();
+        let hook = platitude_core::WriteReport::on_remote(
+            platitude_core::ReportKind::PrePush,
+            "origin",
+            "main",
+        );
+        sink.event(answer(Some("hook said no"), Some(hook)));
+        assert_eq!(told(), ["reported"]);
+        sink.event(answer(Some("unreachable"), None));
+        assert_eq!(told(), ["refused"]);
+        sink.event(answer(Some("unreachable"), None));
+        feeds.clear_queued_reads();
+        assert_eq!(told(), ["refused"], "kept as the next session opens");
+        let carried = BridgeSink::new(Arc::clone(&feeds), 2, Arc::default());
+        carried.event(answer(Some("unreachable"), None));
+        carried.event(answer(None, None));
+        feeds.clear_queued_reads();
         assert_eq!(
-            told(&feeds),
-            [("unread", id.as_u64()), ("settled", id.as_u64())]
+            told(),
+            ["refused", "landed"],
+            "told as its own, then left: the left session's, a push's landing among them"
+        );
+        sink.event(answer(None, None));
+        assert_eq!(
+            told(),
+            ["landed"],
+            "a push's landing, for its press here to put its mark down"
+        );
+        sink.retire();
+        sink.event(answer(Some("unreachable"), None));
+        feeds.clear_queued_reads();
+        assert_eq!(
+            told(),
+            ["refused"],
+            "a tab gone from the front hears it as it comes back"
+        );
+        sink.close();
+        sink.event(answer(Some("unreachable"), None));
+        assert!(told().is_empty(), "a closed tab hears nothing");
+    }
+
+    /// A session opening over the page empties what the last one queued
+    /// and tells the page, last, to read its writes out again
+    /// (`Feeds::clear_queued_reads`): the word that one of them was answered
+    /// may be among what went.
+    #[test]
+    fn a_session_opening_tells_the_page_to_read_its_writes_out_again() {
+        let feeds = Feeds::default();
+        feeds.tab.push(TabMsg::WriteSettled { id: 1 });
+        feeds.tab.push(TabMsg::OutsMoved);
+        feeds.tab.push(TabMsg::WriteSettled { id: 2 });
+        feeds.clear_queued_reads();
+        let left = feeds.tab.drain();
+        assert!(matches!(left.as_slice(), [TabMsg::OutsMoved]), "{left:?}");
+    }
+
+    /// The standing session's read for a write of one that went reaches the
+    /// tab under that write's id: what lets the Commit button and the diff's
+    /// marks go (`RepoTab::read_for_heard`).
+    #[test]
+    fn a_read_for_a_gone_sessions_write_reaches_the_tab() {
+        let tab = testkit::installed_tab();
+        testkit::open_installed_tab(tab);
+        let id = from_session(tab, |s| {
+            s.submit(TreeWrite::StagePaths {
+                paths: vec!["a.txt".to_string()],
+            })
+            .map(|asked| asked.id)
+        })
+        .flatten()
+        .expect("accepted");
+        let feeds = Arc::new(Feeds::default());
+        let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
+        sink.event(SessionEvent::ReadFor { id });
+        let told = feeds.tab.drain();
+        assert!(
+            matches!(told.as_slice(), [TabMsg::ReadFor { id: read }] if *read == id.as_u64()),
+            "{told:?}"
         );
     }
 
@@ -689,13 +985,22 @@ mod tests {
     fn an_unasked_fetch_is_told_under_the_id_its_settle_comes_under() {
         let tab = testkit::installed_tab();
         testkit::open_installed_tab(tab);
-        let id = from_session(tab, |s| s.stage_paths(vec!["a.txt".to_string()]))
-            .flatten()
-            .expect("accepted");
+        let id = from_session(tab, |s| {
+            s.submit(TreeWrite::StagePaths {
+                paths: vec!["a.txt".to_string()],
+            })
+            .map(|asked| asked.id)
+        })
+        .flatten()
+        .expect("accepted");
         let feeds = Arc::new(Feeds::default());
-        let sink = BridgeSink::new(Arc::clone(&feeds), 1);
+        let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
         for kind in [OperationKind::AutoFetch, OperationKind::OpenFetch] {
-            sink.event(SessionEvent::WriteStarted { id, kind });
+            sink.event(SessionEvent::WriteStarted {
+                id,
+                kind,
+                footprint: platitude_core::footprint::Footprint::everything(),
+            });
             sink.event(SessionEvent::WriteFinished {
                 id,
                 kind,
@@ -748,7 +1053,7 @@ mod tests {
     #[test]
     fn a_status_reaches_every_reader_as_the_allocation_the_session_sent() {
         let feeds = Arc::new(Feeds::default());
-        let sink = BridgeSink::new(Arc::clone(&feeds), 1);
+        let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
         let status = Arc::new(WorktreeStatus {
             items: vec![platitude_core::status::StatusItem::Untracked {
                 path: "new.txt".to_string(),
@@ -764,7 +1069,7 @@ mod tests {
             sides: platitude_core::conflict::Sides::default(),
             op_message: String::new(),
             merge_tool: String::new(),
-            push: platitude_core::remote::StatusPush::default(),
+            push: None,
             eol_marks: Arc::default(),
             lfs_needed: 0,
             not_copied: Arc::default(),

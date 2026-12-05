@@ -56,11 +56,16 @@ QtObject {
     }
     /// `menu::lines` through `remoteMenu`: where the remote is, and the origin mark, greyed on the remote the keys
     /// already name; every row greyed while the tab opens.
-    function remoteMenu(open, remote, markedOrigin) {
+    /// `under`: the writes the menu stands under, as footprint words (`RepoTab.menuUnder`). Both rows rely on the
+    /// remotes (`menu::decide`), so a footprint naming them — or everything — has them wait, after the mark's own
+    /// reason (`menu::lines`).
+    function remoteMenu(open, remote, markedOrigin, under) {
         if (!open)
             return seated({ "rows": ["remote-url", "mark-origin"], "whys": ["opening", "opening"] })
         const marked = remote !== "" && remote === markedOrigin
-        return seated({ "rows": ["remote-url", "mark-origin"], "whys": ["", marked ? "already-origin" : ""] })
+        const waits = (under || []).some(word => word === "remotes" || word === "everything")
+        const running = waits ? "running" : ""
+        return seated({ "rows": ["remote-url", "mark-origin"], "whys": [running, marked ? "already-origin" : running] })
     }
     /// Each row's seat, as `encode::MenuAnswer` carries it (`menu::Row::place`): its first-level group, its card and
     /// the card's group, and whether it acts on the worktree itself (`menu::Row::on_worktree`) — in core's drawing
@@ -112,20 +117,24 @@ QtObject {
         "remote-url": ["configure", "", "", false],
         "mark-origin": ["configure", "", "", false]
     })
-    /// A hand-built answer (`rows` / `whys`, in any order, and any other field) as core's comes: its `lines` in
-    /// drawing order, each with its seat (`encode::MenuLine`).
+    /// A hand-built answer (`rows` / `whys`, in any order, `warns` by row, and any other field) as core's comes: its
+    /// `lines` in drawing order, each with its seat and what its press takes beyond its words
+    /// (`encode::MenuLine`).
     function seated(answer) {
         const order = Object.keys(seats)
         const at = answer.rows.map((row, i) => i)
                               .sort((a, b) => order.indexOf(answer.rows[a]) - order.indexOf(answer.rows[b]))
+        const warns = answer.warns || {}
         const lines = at.map(i => {
             const seat = seats[answer.rows[i]]
-            return { "word": answer.rows[i], "why": answer.whys[i], "group": seat[0], "card": seat[1],
-                     "cardGroup": seat[2], "onWorktree": seat[3] }
+            return { "word": answer.rows[i], "why": answer.whys[i], "running": answer.whys[i] === "running",
+                     "group": seat[0], "card": seat[1], "cardGroup": seat[2], "onWorktree": seat[3],
+                     "warn": warns[answer.rows[i]] || "" }
         })
         const out = Object.assign({}, answer, { "lines": lines })
         delete out.rows
         delete out.whys
+        delete out.warns
         return out
     }
 }

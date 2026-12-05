@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
 import platitude.ui.face
+import platitude.ui.words
 
 // The seat that opens the list of what destructive operations took away, stacked on the git
 // commands' seat at the foot of the left menu and dressed as that seat, colours included: a section band while the
@@ -74,8 +75,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         // Centred on its capitals, not on its line box (`NavHeader.capsLift`).
         anchors.verticalCenterOffset: -WordFace.capitalDrop(recoverName)
-        // Plural, as the sections' names are: the things thrown away, one entry each.
-        text: qsTr("DISCARDS")
+        text: Words.discardsTitle
         font.pixelSize: Theme.fontMd
         font.weight: Theme.fontWeightStrong
         color: Theme.textSecondary

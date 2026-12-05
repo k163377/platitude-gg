@@ -1,10 +1,13 @@
 //! Stash listing and stash operations.
 //!
-//! Selectors (`stash@{0}`) come from a listing and are passed straight
-//! back: the numbering shifts under every push and drop, so an invented
-//! one could name someone else's entry. The one exception is [`rename`],
-//! which finds its entry by oid and checks the shifted selector by oid
-//! before dropping.
+//! **An entry is acted on by its commit, never by its number**: the
+//! numbering (`stash@{0}`) shifts under every push and drop — the writes
+//! queued ahead, another worktree's (`refs/stash` is shared by every
+//! worktree), another program's —, so a number read off a listing can name
+//! another entry by the time git acts. git takes a commit for an apply;
+//! a drop takes a place in the list, which [`place`] names so git finds
+//! the entry itself as it removes it, and a pop is the two in turn
+//! ([`pop`]).
 
 use std::path::Path;
 
@@ -144,6 +147,161 @@ pub fn parse_stashes(bytes: &[u8]) -> Result<Vec<StashEntry>, StashParseError> {
     Ok(out)
 }
 
+/// `--format=` for the listing [`place`] reads, with `-z` and
+/// `--date=unix`: the reflog selector — `stash@{<its reflog time>}` under
+/// that date format —, the commit and the reflog subject.
+const PLACE_FORMAT_ARG: &str = "--format=%gd%x00%H%x00%gs";
+
+const PLACE_FIELDS: usize = 3;
+
+/// A stash entry found in the list as a write runs ([`place`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub oid: Oid,
+    /// The reflog subject, as [`StashEntry::message`].
+    pub message: String,
+    /// What `stash drop` is given for it ([`place`]).
+    name: String,
+}
+
+/// One record of the [`PLACE_FORMAT_ARG`] listing.
+struct Listed {
+    /// Reflog time, unix seconds.
+    time: i64,
+    oid: Oid,
+    message: String,
+}
+
+/// Finds the entry `oid` in the list as it stands now — read as a write
+/// runs, past the writes queued ahead of it. One no longer listed is
+/// refused as [`crate::report::stash_gone`].
+///
+/// git removes an entry by its place in the list alone (`stash drop`, and
+/// the drop in `stash pop`), working the place out again inside its own
+/// run as it removes it. A number names whatever stands there by then;
+/// **the entry is named by its reflog time**, which no entry put on or
+/// taken off elsewhere meanwhile moves: `stash@{<its second + 1>}` is
+/// removed as the newest entry older than that (v2.43.0 reflog.c
+/// `reflog_delete` counts the entries with `timestamp < date` and prunes
+/// the entry at that count from the oldest; measured on 2.55, files and
+/// reftable alike — `stash_integration::a_drop_takes_its_entry_whatever_moved_on_the_list_since`). Where
+/// another entry newer than it shares its second, or an older one is later
+/// (a clock set back), its time does not single it out, and its number off
+/// this listing names it — the one case a change made elsewhere between
+/// this listing and git's own can move. So does the entry itself taken off
+/// elsewhere in that instant: the time then names the one below it, as any
+/// place does. Both cases stay — user decision, ask before changing: git
+/// takes no commit for a drop (one is refused as "not a stash reference"),
+/// and each needs another program at the stash within that instant.
+pub async fn place(
+    executor: &GitExecutor,
+    workdir: &Path,
+    oid: Oid,
+    cancel: &CancellationToken,
+) -> Result<Placed, GitError> {
+    find(executor, workdir, oid, cancel)
+        .await?
+        .ok_or_else(|| crate::report::stash_gone(&oid.to_hex()))
+}
+
+/// [`place`], `None` for an entry no longer listed.
+async fn find(
+    executor: &GitExecutor,
+    workdir: &Path,
+    oid: Oid,
+    cancel: &CancellationToken,
+) -> Result<Option<Placed>, GitError> {
+    let cmd = GitCommand::new().cwd(workdir).args([
+        "stash",
+        "list",
+        "-z",
+        "--date=unix",
+        PLACE_FORMAT_ARG,
+    ]);
+    let out = executor.run(cmd, cancel).await?;
+    let listed = parse_placed(&out.stdout).map_err(|e| GitError::UnexpectedOutput {
+        command: "git stash list".to_string(),
+        message: e.to_string(),
+    })?;
+    Ok(listed
+        .iter()
+        .position(|entry| entry.oid == oid)
+        .map(|at| Placed {
+            oid,
+            message: listed[at].message.clone(),
+            name: name_at(&listed, at),
+        }))
+}
+
+/// The name `stash drop` removes the entry at `at` by ([`place`]): its
+/// reflog time plus a second where every newer entry is later and every
+/// older one is not, its number otherwise.
+fn name_at(listed: &[Listed], at: usize) -> String {
+    let time = listed[at].time;
+    let newer_later = listed[..at].iter().all(|entry| entry.time > time);
+    let older_not_later = listed[at + 1..].iter().all(|entry| entry.time <= time);
+    if newer_later && older_not_later {
+        format!("stash@{{{}}}", utc_date(time + 1))
+    } else {
+        format!("stash@{{{at}}}")
+    }
+}
+
+/// `secs` as `YYYY-MM-DD HH:MM:SS +0000`, a date git reads exactly
+/// (`--date=iso`'s form).
+fn utc_date(secs: i64) -> String {
+    let (days, of_day) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Days since 1970-01-01 to a civil date (Howard Hinnant's
+    // `civil_from_days`).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} +0000",
+        of_day / 3_600,
+        of_day % 3_600 / 60,
+        of_day % 60
+    )
+}
+
+/// Parses `stash list -z --date=unix` output produced with
+/// [`PLACE_FORMAT_ARG`].
+fn parse_placed(bytes: &[u8]) -> Result<Vec<Listed>, StashParseError> {
+    let tokens: Vec<&[u8]> = bytes.split(|b| *b == 0).collect();
+    let tokens = match tokens.split_last() {
+        Some((last, rest)) if last.iter().all(|b| b.is_ascii_whitespace()) => rest,
+        _ => &tokens[..],
+    };
+    if tokens.len() % PLACE_FIELDS != 0 {
+        return Err(StashParseError);
+    }
+    tokens
+        .as_chunks::<PLACE_FIELDS>()
+        .0
+        .iter()
+        .map(|[selector, oid, message]| {
+            let selector = std::str::from_utf8(selector).map_err(|_| StashParseError)?;
+            let time = selector
+                .trim()
+                .strip_prefix("stash@{")
+                .and_then(|rest| rest.strip_suffix('}'))
+                .and_then(|secs| secs.parse().ok())
+                .ok_or(StashParseError)?;
+            Ok(Listed {
+                time,
+                oid: Oid::from_hex(oid).map_err(|_| StashParseError)?,
+                message: String::from_utf8_lossy(message).into_owned(),
+            })
+        })
+        .collect()
+}
+
 pub async fn load(
     executor: &GitExecutor,
     workdir: &Path,
@@ -225,10 +383,64 @@ pub async fn push(
     executor.run(cmd, cancel).await.map(|_| ())
 }
 
-/// `git stash pop <selector>`: restores and removes the entry, what was
-/// staged in it unstaged — `--no-index` holds that against `stash.index`
-/// (a key since 2.52), which would make it [`pop_with_index`] (builtin/stash.c
-/// `git_stash_config`; the option is the minimum's too).
+/// `git stash pop`, of the entry `oid`: [`apply`], then the entry dropped
+/// where it stands by then ([`place`], [`drop`]) — what git's own pop does
+/// in one run (builtin/stash.c `pop_stash`: the apply, and the drop only
+/// where that went through), with the entry named so no change made to the
+/// list meanwhile moves it. An entry taken off the list elsewhere by then
+/// leaves nothing to drop.
+///
+/// Fails as the apply does, the entry kept — a conflicted restore among
+/// them, as git keeps it ([`apply`] on the exit code).
+pub async fn pop(
+    executor: &GitExecutor,
+    workdir: &Path,
+    oid: Oid,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    apply(executor, workdir, oid, cancel).await?;
+    drop_if_listed(executor, workdir, oid, cancel).await
+}
+
+/// [`pop`] with `--index`: restores the entry *and* the split between what
+/// was staged in it and what was not. On a conflict git gives up on the
+/// index part ("Index was not unstashed") and leaves the markers; the entry
+/// is kept, which is the way back.
+pub async fn pop_with_index(
+    executor: &GitExecutor,
+    workdir: &Path,
+    oid: Oid,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .answers_by_code(1)
+        .args(["stash", "apply", "--index"])
+        .arg(oid.to_hex());
+    executor.run(cmd, cancel).await?;
+    drop_if_listed(executor, workdir, oid, cancel).await
+}
+
+/// The drop that ends a [`pop`]: nothing to do where the entry has left
+/// the list since.
+async fn drop_if_listed(
+    executor: &GitExecutor,
+    workdir: &Path,
+    oid: Oid,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    match find(executor, workdir, oid, cancel).await? {
+        Some(placed) => drop(executor, workdir, &placed, cancel).await,
+        None => Ok(()),
+    }
+}
+
+/// `git stash apply <commit>`: restores the entry `oid` and keeps it. git
+/// takes any commit shaped as a stash for an apply (builtin/stash.c
+/// `apply_stash` asks no stash reference of it, unlike `pop_stash` and
+/// `drop_stash`), so the entry is named by itself, wherever it stands.
+/// What was staged in it lands unstaged — `--no-index` holds that against
+/// `stash.index` (a key since 2.52; the option is the minimum's too).
 ///
 /// Answers by code: exit 1 covers both a conflicted restore and, up to
 /// 2.55, a no-op (from 2.56 git turns down with 128 and keeps 1 for a
@@ -236,61 +448,24 @@ pub async fn push(
 /// tree, and the write it belongs to says whether it failed.
 ///
 /// No caller reads the value, only zero or not, so where a write lands does
-/// not move with the version (git `786fc39046`): `session::ops_stash`'s pop
+/// not move with the version (git `786fc39046`): `session::writes::StashWrite::Pop`
 /// and apply, `stash_round::pop_back_split_first` and `carried_apply` weigh
 /// a non-zero end against the unmerged paths, `build`'s `stash::pop(…)?`
 /// fails as it is, `stash_round::pop_back_after_failure` only logs it. Only
 /// the command log's row moves: up to 2.55 a refusal is an answer's row
 /// (`carried_apply` alone fails it on the refusal's words,
 /// `except_when_it_says`), from 2.56 a failed one.
-pub async fn pop(
+pub async fn apply(
     executor: &GitExecutor,
     workdir: &Path,
-    selector: &str,
-    cancel: &CancellationToken,
-) -> Result<(), GitError> {
-    let cmd = GitCommand::new().cwd(workdir).answers_by_code(1).args([
-        "stash",
-        "pop",
-        "--no-index",
-        selector,
-    ]);
-    executor.run(cmd, cancel).await.map(|_| ())
-}
-
-/// `git stash pop --index`: restores the entry *and* the split between
-/// what was staged in it and what was not.
-///
-/// Exit 1 as in [`pop`]. On a conflict git gives up on the index part
-/// ("Index was not unstashed"), leaves the markers and keeps the entry,
-/// which is the way back.
-pub async fn pop_with_index(
-    executor: &GitExecutor,
-    workdir: &Path,
-    selector: &str,
+    oid: Oid,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
     let cmd = GitCommand::new()
         .cwd(workdir)
         .answers_by_code(1)
-        .args(["stash", "pop", "--index", selector]);
-    executor.run(cmd, cancel).await.map(|_| ())
-}
-
-/// `git stash apply <selector>`: restores and keeps the entry. Exit 1 and
-/// `--no-index` as in [`pop`].
-pub async fn apply(
-    executor: &GitExecutor,
-    workdir: &Path,
-    selector: &str,
-    cancel: &CancellationToken,
-) -> Result<(), GitError> {
-    let cmd = GitCommand::new().cwd(workdir).answers_by_code(1).args([
-        "stash",
-        "apply",
-        "--no-index",
-        selector,
-    ]);
+        .args(["stash", "apply", "--no-index"])
+        .arg(oid.to_hex());
     executor.run(cmd, cancel).await.map(|_| ())
 }
 
@@ -328,25 +503,17 @@ pub fn label_in(message: &str) -> &str {
     message
 }
 
-/// `git stash drop <selector>`: discards the entry. The caller confirms
-/// first.
+/// `git stash drop`: discards the entry [`place`] found, by the name it
+/// gave. The caller confirms first.
 pub async fn drop(
     executor: &GitExecutor,
     workdir: &Path,
-    selector: &str,
+    placed: &Placed,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
-    run_selector(executor, workdir, "drop", selector, cancel).await
-}
-
-async fn run_selector(
-    executor: &GitExecutor,
-    workdir: &Path,
-    op: &str,
-    selector: &str,
-    cancel: &CancellationToken,
-) -> Result<(), GitError> {
-    let cmd = GitCommand::new().cwd(workdir).args(["stash", op, selector]);
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args(["stash", "drop", &placed.name]);
     executor.run(cmd, cancel).await.map(|_| ())
 }
 

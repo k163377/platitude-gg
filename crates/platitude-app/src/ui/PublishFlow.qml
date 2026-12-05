@@ -59,7 +59,7 @@ Item {
     /// `push-target forkmark --preset forkmark` for no tracking ref.
     ///
     /// `state` is the standing's word, which only the words the button says branch on (`BandPushButton.sentenceTo`):
-    /// `closed` (no branch to send, a status still another branch's, or a tab not open), `unborn`, `publish`,
+    /// `closed` (no branch to send, nothing of its push known yet, or a tab not open), `unborn`, `publish`,
     /// `stays-here`, `elsewhere`, `ready`, `clean`, `behind`, `diverged` — the table is core's
     /// (`remote::PushStanding`). The counts are the last fetch's, so they prove the negative only: a push may still be
     /// refused.
@@ -68,11 +68,19 @@ Item {
         return publishFlow.remotesModel.headPushFacts(publishFlow.worktree.headPush, publishFlow.repoTab.defaultRemote,
                                                  publishFlow.repoTab.state === "open")
     }
-    /// Nothing this window asked git for is out — from the press, not from when the queue starts it (`settling` rises
-    /// at the ask, `busyCount` only once the write runs). A push is answered by its one owner (`RepoTab.pushAnswer`),
-    /// so the doors that send one beside another — the toolbar's button, the question's pill — wait on this, and only
-    /// one is ever out.
-    readonly property bool pushDoorsOpen: publishFlow.repoTab.busyCount === 0 && !publishFlow.repoTab.settling
+    /// No write out of this window may change what a push of HEAD's branch reads — HEAD and its branch, the remotes,
+    /// where it goes (`RepoTab.doorWaits("push", …)`, from the ask, not from when the queue starts it). A remote's
+    /// delete elsewhere leaves it open, and so does another branch's push: a push sends where its press saw it go
+    /// (`hub::head_push_spec`). Each push is answered by its own id (`RepoTab.pushAnswers`, `ops::Answers`).
+    readonly property bool pushDoorsOpen: publishFlow.repoTab.writesOutRevision >= 0
+                                          && publishFlow.worktree.readingRevision >= 0
+                                          && !publishFlow.repoTab.doorWaits("push", publishFlow.pushFacts.target)
+    /// The question's own: the branch it sends and where to (`publishLocal` / `publishTarget`) — raised from a branch's
+    /// row, neither need be HEAD's (`RepoTab.publishWaits`).
+    readonly property bool publishDoorsOpen: publishFlow.repoTab.writesOutRevision >= 0
+                                             && publishFlow.worktree.readingRevision >= 0
+                                             && !publishFlow.repoTab.publishWaits(publishFlow.publishLocal,
+                                                                                  publishFlow.publishTarget)
     /// A plain press sends (`remote::PushStanding::sends_plain`) and the doors are open.
     readonly property bool canPush: publishFlow.pushFacts.sendsPlain && publishFlow.pushDoorsOpen
     /// The held overwrite reaches (`remote::PushStanding::overwrites`) and the doors are open.
@@ -87,15 +95,17 @@ Item {
     readonly property bool pushFailed: publishFlow.pushFails.has(publishFlow.worktree.branch)
     readonly property string pushFailReason:
         publishFlow.pushFailed ? publishFlow.pushFails.get(publishFlow.worktree.branch) : ""
-    /// The branch travels with the press: the tab keeps it beside the push's id and hands it back with the answer
-    /// (`RepoTab.pushAnswer` / `pushAnswerBranch`) — nothing here holds it across the round trip.
+    /// The tab decides the branch, where it goes and whether it records an upstream off what the screen drew — the
+    /// keys this button's facts are read from (`hub::head_push_spec`) — and keeps the branch beside the push's id,
+    /// handing it back with the answer (`RepoTab.pushAnswers` / `pushBranchAt`): nothing here holds it across the
+    /// round trip.
     function pushNow() {
         if (publishFlow.pushFacts.asks) {
             // A gone branch here names no remote, whatever its name reads like (`startPublishAsk`).
             publishFlow.startPublishAsk(publishFlow.worktree.branch, publishFlow.pushFacts.upstream, "")
             return
         }
-        publishFlow.repoTab.pushCurrent(publishFlow.worktree.branch, "", "")
+        publishFlow.repoTab.pushCurrent("", "")
     }
     /// Leased against the commit this window shows (`pushFacts.lease`), not the tracking ref — a background fetch
     /// moves that and would make it a plain force. A remote that moved since is refused, and core answers with a
@@ -104,22 +114,25 @@ Item {
     /// tracking ref (`remote::PushForce::WithTrackingLease`): the press is offered as what git would do, not held back
     /// for what the list does not draw (user decision — ask before changing).
     function forcePush() {
-        publishFlow.repoTab.pushCurrent(publishFlow.worktree.branch, "lease", publishFlow.pushFacts.lease)
+        publishFlow.repoTab.pushCurrent("lease", publishFlow.pushFacts.lease)
     }
-    /// A branch's push has come back — the toolbar's or a branch row's —, found by its id (`RepoTab.pushAnswer`,
-    /// undefined when this notify carries none; the page calls this once per notify). Reads that answer's own words
-    /// (`writeAnswerFailed(at)` / `writeAnswerError(at)`; why by id: `ops::PushOut`).
+    /// The branches' pushes that came back in this notify — the toolbar's or a branch row's —, each found by its id
+    /// (`RepoTab.pushAnswers`, empty when this notify carries none; the page calls this once per notify). Reads each
+    /// answer's own words (`writeAnswerFailed(at)` / `writeAnswerError(at)`; why by id: `ops::Answers`), in the order
+    /// they came, so a branch's later answer is the one it keeps.
     function noteWriteAnswer() {
-        const at = publishFlow.repoTab.pushAnswer()
-        if (at === undefined)
+        const answers = publishFlow.repoTab.pushAnswers()
+        if (answers.length === 0)
             return
-        const sent = publishFlow.repoTab.pushAnswerBranch
         const fails = new Map(publishFlow.pushFails)
-        if (publishFlow.repoTab.writeAnswerFailed(at))
-            fails.set(sent, publishFlow.repoTab.writeAnswerError(at))
-        else
-            // Landed: that branch's last refusal goes.
-            fails.delete(sent)
+        for (const at of answers) {
+            const sent = publishFlow.repoTab.pushBranchAt(at)
+            if (publishFlow.repoTab.writeAnswerFailed(at))
+                fails.set(sent, publishFlow.repoTab.writeAnswerError(at))
+            else
+                // Landed: that branch's last refusal goes.
+                fails.delete(sent)
+        }
         publishFlow.pushFails = fails
     }
     /// The refs moved: a branch the listing no longer holds takes its refusal with it, so one made again under the
@@ -247,15 +260,15 @@ Item {
     // for the next question anyway. Headless: `publish-dismiss` — the retracting bar is in no picture, so its must_say
     // is the whole check.
     // Shut until the remote has answered for this name (the word drops, the frame stays — §無効), then words, colour
-    // and gesture change at once. Shut while a write is out too, as the toolbar's button is (`pushDoorsOpen`): a
-    // question raised from a branch's row can stand while the toolbar sends another, and only one send is ever out.
+    // and gesture change at once. Shut while a write is out that may change what this push reads, as the toolbar's
+    // button is (`publishDoorsOpen`, `pushDoorsOpen`): the question's own branch and where it goes.
     // Dressing: an information question wears the accent (`askNeutral`); the word is `textPrimary` in every form and
     // only the held `push -f` takes colour — the toolbar's `push` is white in every clickable state, so a press with
     // one question in between has no reason to change its dress (§立っている質問は 1 か所で聞く).
     Binding {
         target: publishFlow.graphPane
         property: "askAnswerable"
-        value: publishFlow.publishFilled && publishFlow.publishChecked && publishFlow.pushDoorsOpen
+        value: publishFlow.publishFilled && publishFlow.publishChecked && publishFlow.publishDoorsOpen
         when: publishFlow.publishAsking
         restoreMode: Binding.RestoreNone
     }

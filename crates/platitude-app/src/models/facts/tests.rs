@@ -16,6 +16,15 @@ fn tree() -> One<TreeStanding> {
     })
 }
 
+/// The whole reading a menu stands on, `standing` the part its rules read,
+/// with nothing uncommitted and nothing besides the branch holding its tip.
+fn reading(standing: One<TreeStanding>) -> crate::encode::Reading {
+    One::new(crate::encode::TreeReading {
+        standing: (*standing).clone(),
+        ..crate::encode::TreeReading::default()
+    })
+}
+
 /// The row `topic`, out in the worktree `other` under a lock, with a
 /// place for one of its own.
 fn held_topic() -> RowLead {
@@ -76,11 +85,12 @@ fn menu_seen(
         "ab".repeat(20),
         String::new(),
         true,
-        tree(),
+        reading(tree()),
         One::new(lead),
         card,
         true,
         push,
+        Vec::new(),
     ))
     .clone()
 }
@@ -200,11 +210,12 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
             "ab".repeat(20),
             history.to_string(),
             true,
-            tree(),
+            reading(tree()),
             One::new(RowLead::default()),
             Optional::none(),
             false,
             Optional::none(),
+            Vec::new(),
         );
         why_of(&menu, row).map(str::to_string)
     };
@@ -223,6 +234,41 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
     );
     assert_eq!(why("past-merge", "merge"), Some("in-history".to_string()));
     assert_eq!(why("straight", "cherry-pick"), Some(String::new()));
+}
+
+/// What a graph row's drop and `--hard` take beyond their words is read off
+/// the whole reading the menu stands on (`WorktreeModel.reading`), and said
+/// on their lines (`menu::Warn::word`): the drop is held while nothing but
+/// the branch holds its tip, and `--hard` takes uncommitted changes where
+/// tracked files hold some.
+#[test]
+fn a_graph_rows_drop_and_hard_reset_say_what_the_reading_has_them_take() {
+    let warns = |held_elsewhere: bool, takes: i32| {
+        let menu = GitFacts.menu_on(
+            "graph".to_string(),
+            "ab".repeat(20),
+            "straight".to_string(),
+            true,
+            One::new(crate::encode::TreeReading {
+                head_reached_elsewhere: held_elsewhere,
+                hard_reset_takes: takes,
+                ..(*reading(tree())).clone()
+            }),
+            One::new(RowLead::default()),
+            Optional::none(),
+            false,
+            Optional::none(),
+            Vec::new(),
+        );
+        menu.lines
+            .iter()
+            .filter(|line| !line.warn.is_empty())
+            .map(|line| (line.word.clone(), line.warn.clone()))
+            .collect::<Vec<_>>()
+    };
+    let pair = |word: &str, warn: &str| (word.to_string(), warn.to_string());
+    assert_eq!(warns(false, 0), [pair("drop", "only-holder")]);
+    assert_eq!(warns(true, 2), [pair("reset-hard", "uncommitted")]);
 }
 
 /// While the branch HEAD is on has no commit yet, as the tree's reading
@@ -249,11 +295,12 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             "ab".repeat(20),
             String::new(),
             true,
-            tree,
+            reading(tree),
             One::new(lead),
             Optional::none(),
             false,
             Optional::none(),
+            Vec::new(),
         ))
         .clone()
     };
@@ -275,11 +322,12 @@ fn a_ref_menu_reads_its_commit_as_an_object_name() {
             oid.to_string(),
             String::new(),
             true,
-            tree(),
+            reading(tree()),
             One::new(held_topic()),
             topic_card(),
             true,
             Optional::none(),
+            Vec::new(),
         );
         (
             why_of(&menu, "branch-here").map(str::to_string),
@@ -349,7 +397,7 @@ fn a_carried_menu_reads_both_sides_conflicts() {
             conflict_count: here,
             ..crate::encode::TreeReading::default()
         });
-        (*GitFacts.carried_menu(open, reading, there)).clone()
+        (*GitFacts.carried_menu(open, reading, there, Vec::new())).clone()
     };
     let clean = menu(true, 0, 0);
     assert_eq!(clean.words(), ["reach", "apply-changes"]);
@@ -379,7 +427,7 @@ fn a_files_menu_reads_the_sections_chosen_and_the_trees_stash() {
             stash_standing: stash.to_string(),
             ..crate::encode::TreeReading::default()
         });
-        (*GitFacts.files_menu(open, sections, tree)).clone()
+        (*GitFacts.files_menu(open, sections, tree, Vec::new())).clone()
     };
     let menu = |sections: &[&str], stash: &str| menu_in(true, sections, stash);
     let mixed = menu(&["conflicts", "unstaged"], "conflicts");
@@ -428,7 +476,7 @@ fn a_files_menu_reads_the_sections_chosen_and_the_trees_stash() {
 #[test]
 fn a_remote_menu_greys_the_mark_on_the_marked_remote() {
     let menu = |open: bool, remote: &str, marked: &str| {
-        (*GitFacts.remote_menu(open, remote.to_string(), marked.to_string())).clone()
+        (*GitFacts.remote_menu(open, remote.to_string(), marked.to_string(), Vec::new())).clone()
     };
     assert_eq!(
         menu(true, "origin", "").words(),
@@ -493,11 +541,12 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
             "ab".repeat(20),
             String::new(),
             open,
-            tree(),
+            reading(tree()),
             One::new(lead),
             topic_card(),
             true,
             Optional::none(),
+            Vec::new(),
         ))
         .clone()
     };
@@ -526,11 +575,12 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
         "ab".repeat(20),
         String::new(),
         true,
-        rebasing,
+        reading(rebasing),
         One::new(topic),
         topic_card(),
         true,
         Optional::none(),
+        Vec::new(),
     ))
     .clone();
     assert_eq!(why_of(&stopped, "worktree-add"), Some("rebasing"));

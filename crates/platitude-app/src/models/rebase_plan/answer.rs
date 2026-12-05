@@ -4,6 +4,7 @@
 //! put away meanwhile takes the answer with it for good.
 
 use platitude_core::sequencer::RebaseStep;
+use platitude_core::session::HistoryWrite;
 
 use super::RebasePlanModel;
 
@@ -82,20 +83,27 @@ impl RebasePlanModel {
     }
 
     /// Hands the todo to the session as one queued write pinned to the tip
-    /// it was composed against (`RepoSession::rebase_interactive`).
+    /// it was composed against (`HistoryWrite::RebaseInteractive`). Answers
+    /// whether the session took it; out from here for every door and menu
+    /// of the tab (`hub::ask`).
     pub(super) fn queue_run(
         &self,
         upstream: String,
         steps: Vec<RebaseStep>,
         expect: platitude_core::Oid,
         root: bool,
-    ) {
+    ) -> bool {
         let options = platitude_core::integrate::RebaseOptions {
             root,
             ..Default::default()
         };
-        crate::hub::with_session(self.tab_id, move |s| {
-            s.rebase_interactive(upstream, steps, options, expect);
-        });
+        let write = HistoryWrite::RebaseInteractive {
+            upstream,
+            steps,
+            options,
+            expect_head: expect,
+        };
+        let gate = crate::hub::Gate::Door(platitude_core::doors::Door::Plan);
+        crate::hub::ask_pressed(self.tab_id, gate, write, crate::ops::Asked::PlanRun).is_some()
     }
 }

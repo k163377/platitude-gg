@@ -73,17 +73,26 @@ async fn a_first_push_sends_the_branch_and_not_the_tag_of_its_name() {
     );
 }
 
-/// The branch HEAD is on is named the same way: beside the tag, its short
-/// name is `heads/topic`, which would plan the push of a branch that does
-/// not exist and record it as the upstream.
+/// The toolbar's push of the branch HEAD is on goes by the name the screen
+/// drew it on (`HeadPush::spec`, the name `refs::head_state` reads in
+/// full — beside the tag, the short one is `heads/topic`, which would plan
+/// the push of a branch that does not exist): planned by it, the branch
+/// goes and the upstream is left as it was.
 #[tokio::test]
 async fn the_toolbars_push_sends_the_branch_and_not_the_tag_of_its_name() {
     let (mut bare, mut work) = topic_tracked_beside_its_tag();
     let (exec, cancel) = env();
 
-    let spec = remote::plan_current_push(&exec, &work.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let spec = crate::support::push::spec_now(
+        &exec,
+        &work.path,
+        "topic",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     remote::push(&exec, &work.path, &spec, NET, &cancel)
         .await
         .expect("push");

@@ -172,13 +172,11 @@ impl StashListings {
         self.count
     }
 
-    /// The commit the newest listing has under `selector` (`stash@{0}`).
-    pub(super) fn oid_of(&self, selector: &str) -> Option<Oid> {
+    /// Whether the newest listing has the entry `oid`.
+    pub(super) fn lists(&self, oid: Oid) -> bool {
         self.last
-            .as_ref()?
-            .iter()
-            .find(|entry| entry.name == selector)
-            .map(|entry| entry.oid)
+            .as_ref()
+            .is_some_and(|listed| listed.iter().any(|entry| entry.oid == oid))
     }
 }
 
@@ -208,21 +206,24 @@ pub(super) struct WriteRequest {
     pub(super) place: Option<super::write_order::Place>,
     /// Places in the orders of the other worktrees the write puts
     /// work into (a restore of work thrown away there), taken with `place`
-    /// and held as long ([`RepoSession::write_into`]).
+    /// and held as long (`writes::Orders::Into`).
     pub(super) into: Vec<super::write_order::Place>,
-    #[expect(
-        clippy::type_complexity,
-        reason = "a boxed async job needs its shape spelled out"
-    )]
-    pub(super) run: Box<
-        dyn FnOnce(
-                GitExecutor,
-                RepoInfo,
-                CancellationToken,
-            ) -> std::pin::Pin<
-                Box<dyn std::future::Future<Output = Result<(), GitError>> + Send>,
-            > + Send,
-    >,
+    /// What it may change, as it was accepted: what `WriteStarted` says.
+    pub(super) footprint: Footprint,
+    pub(super) run: super::writes::Task,
+    /// [`Abandoned::generation`] when it was accepted: one older than the
+    /// session's was given up on before it ran.
+    pub(super) generation: u64,
+}
+
+/// The asked writes a session gave up on (`RepoSession::abandon_asked_writes`):
+/// each give-up starts a generation, and cancels the token an asked network
+/// write runs on — a child of the one standing when it started — before a
+/// fresh one takes its place.
+#[derive(Default)]
+pub(super) struct Abandoned {
+    pub(super) generation: u64,
+    pub(super) token: tokio_util::sync::CancellationToken,
 }
 
 /// What a pass reported under its graph: how far the walk got, and

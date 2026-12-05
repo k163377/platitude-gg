@@ -336,6 +336,8 @@ pub(super) fn refs_keys(refs: &[RefEntry], head: &HeadState) -> RefsKeys {
         entry.is_head.hash(&mut rest);
         entry.created_unix.hash(&mut rest);
         entry.counts.hash(&mut rest);
+        entry.tracks.hash(&mut rest);
+        entry.merge.hash(&mut rest);
     }
     head.branch.hash(&mut walk);
     head.oid.hash(&mut walk);
@@ -377,6 +379,59 @@ pub(super) fn join_key(
     hasher.finish()
 }
 
+/// A remote branch's row: the branch measured against this reading, and its
+/// counts — the opened row draws them beside it (デザイン規約 §左メニューの所作).
+fn remote_item(r: &RefEntry, joins: &RefJoins<'_>) -> BranchItem {
+    BranchItem {
+        short: r.short.clone(),
+        full: r.name.clone(),
+        oid: r.commit_oid(),
+        has_remote: true,
+        is_head: false,
+        upstream: crate::Name::default(),
+        upstream_gone: crate::Name::default(),
+        upstream_local: crate::Name::default(),
+        upstream_here: false,
+        upstream_oid: None,
+        upstream_drifted: false,
+        // Nobody's checkout. Whether the branch a `switch` here
+        // would create is held is `RefRowMenu`'s question.
+        held_elsewhere: false,
+        tracked_by: joins
+            .tracked_by(r)
+            .map(|local| local.short.clone())
+            .unwrap_or_default(),
+        counts: joins
+            .tracked_by(r)
+            .map(|local| local.counts)
+            .unwrap_or_default(),
+    }
+}
+
+/// What each local branch of the listing tracks, in branch name order —
+/// only those whose upstream git names (`RefsSnapshot::upstream_keys`).
+fn upstream_keys_of(refs: &[RefEntry]) -> Vec<(crate::Name, crate::remote::UpstreamKeys)> {
+    let text = |name: &Option<crate::Name>| name.as_deref().map(str::to_string);
+    let mut tracks: Vec<_> = refs
+        .iter()
+        .filter(|r| {
+            r.kind == RefNamespace::LocalBranch && (r.tracks.is_some() || r.merge.is_some())
+        })
+        .map(|r| {
+            let keys = crate::remote::UpstreamKeys {
+                remote: text(&r.tracks),
+                merge: text(&r.merge),
+            };
+            (r.short.clone(), keys)
+        })
+        .collect();
+    tracks.sort_by(|a, b| a.0.cmp(&b.0));
+    // The snapshot lives as long as the repository is open, as its other
+    // lists do (`build_snapshot`).
+    tracks.shrink_to_fit();
+    tracks
+}
+
 /// Builds the sorted sidebar snapshot. Tags only a remote has are listed
 /// too, and a name on both sides is listed once — which commits the sides
 /// point at is the graph's to say.
@@ -391,6 +446,7 @@ pub(super) fn build_snapshot(
         // Carried on for the tag rows, which open on which remotes have
         // them (`RefsSnapshot::remote_tags`).
         remote_tags: std::sync::Arc::clone(remote_tags),
+        upstream_keys: upstream_keys_of(refs),
         ..Default::default()
     };
     for r in refs {
@@ -417,32 +473,7 @@ pub(super) fn build_snapshot(
                     counts: r.counts,
                 });
             }
-            // The branch measured against this reading, and its counts —
-            // the opened row draws them beside it (デザイン規約 §左メニューの所作).
-            RefNamespace::RemoteBranch => snapshot.remotes.push(BranchItem {
-                short: r.short.clone(),
-                full: r.name.clone(),
-                oid: r.commit_oid(),
-                has_remote: true,
-                is_head: false,
-                upstream: crate::Name::default(),
-                upstream_gone: crate::Name::default(),
-                upstream_local: crate::Name::default(),
-                upstream_here: false,
-                upstream_oid: None,
-                upstream_drifted: false,
-                // Nobody's checkout. Whether the branch a `switch` here
-                // would create is held is `RefRowMenu`'s question.
-                held_elsewhere: false,
-                tracked_by: joins
-                    .tracked_by(r)
-                    .map(|local| local.short.clone())
-                    .unwrap_or_default(),
-                counts: joins
-                    .tracked_by(r)
-                    .map(|local| local.counts)
-                    .unwrap_or_default(),
-            }),
+            RefNamespace::RemoteBranch => snapshot.remotes.push(remote_item(r, joins)),
             RefNamespace::Tag => snapshot.tags.push(TagItem {
                 short: r.short.clone(),
                 oid: r.commit_oid(),

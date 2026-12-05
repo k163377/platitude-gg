@@ -285,6 +285,7 @@ impl Footprint for crate::session::RefsSnapshot {
             + self.remote_urls.heap_bytes()
             + self.marks.heap_bytes()
             + self.push_tracks.heap_bytes()
+            + self.upstream_keys.heap_bytes()
             + self.renamed.heap_bytes()
     }
 }
@@ -309,6 +310,12 @@ impl Footprint for crate::remote::KeptMarks {
     }
 }
 
+impl Footprint for crate::remote::UpstreamKeys {
+    fn heap_bytes(&self) -> usize {
+        self.remote.heap_bytes() + self.merge.heap_bytes()
+    }
+}
+
 impl Footprint for crate::remote::PushTrack {
     fn heap_bytes(&self) -> usize {
         self.remote.heap_bytes() + self.tracking.heap_bytes()
@@ -317,7 +324,10 @@ impl Footprint for crate::remote::PushTrack {
 
 impl Footprint for crate::remote::StatusPush {
     fn heap_bytes(&self) -> usize {
-        self.push_remote.heap_bytes() + self.push_default.heap_bytes() + self.track.heap_bytes()
+        self.push_remote.heap_bytes()
+            + self.push_default.heap_bytes()
+            + self.upstream_keys.heap_bytes()
+            + self.track.heap_bytes()
     }
 }
 

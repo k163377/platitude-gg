@@ -314,6 +314,13 @@ impl GitExecutor {
         self
     }
 
+    /// The write this handle runs under ([`GitExecutor::under`]); `None`
+    /// outside one.
+    #[must_use]
+    pub fn operation(&self) -> Option<OperationId> {
+        self.operation
+    }
+
     /// The command as it would have to be typed to do the same thing,
     /// fixed environment and configuration included.
     fn describe_full(&self, cmd: &GitCommand) -> String {

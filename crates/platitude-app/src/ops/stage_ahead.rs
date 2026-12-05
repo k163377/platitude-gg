@@ -327,10 +327,13 @@ impl StagePress {
 /// end there too, but not for as long as the read keeps failing. Let off, the
 /// doors open on rows that are still the press's word: each row it names
 /// shows what the press did, drawn wrong where [`moved`] cannot tell two
-/// shapes apart. A press that left a row to the status keeps the wait — that
-/// row is drawn as it was before the press, so a commit would record what no
-/// row shows — and so do a whole bucket's (`git add --all` takes files no
-/// status listed), a part and a discard.
+/// shapes apart. The write itself settles only at a status that lands, as any
+/// write whose read behind it failed (`graph_refresh::Unseen`); the press let
+/// off leaves the writes out at once ([`Self::let_off`]), so the doors on the
+/// tree open with the index's writes. A press that left a row to the status
+/// keeps the wait — that row is drawn as it was before the press, so a commit
+/// would record what no row shows — and so do a whole bucket's (`git add
+/// --all` takes files no status listed), a part and a discard.
 ///
 /// **Whether a press moved every row is written down as it is drawn**
 /// ([`Pictured`], [`Self::picture`]), where the move itself is not: the
@@ -453,17 +456,34 @@ impl StageAhead {
         Some(id)
     }
 
-    /// The status the queue read behind write `id` failed
-    /// (`TabMsg::StatusUnread`): git answered the press, and the one read
-    /// asked for behind it drew nothing. Written down on the press — whether
-    /// the doors stop waiting on it is [`Self::index_unseen`]'s to say — and
-    /// its rows stay where it put them until the next status that lands,
-    /// which lets it go as any does. Nothing for a write that is no press of
-    /// these, or one git has not answered: no read was made behind that.
+    /// The first status read for write `id` failed (`TabMsg::StatusUnread`) —
+    /// the queue's behind it, or the standing session's for a press made on
+    /// a session that went: git answered the press, and that read drew
+    /// nothing. Written down on the press — whether the doors stop waiting on
+    /// it is [`Self::index_unseen`]'s to say — and its rows stay where it put
+    /// them until the next status that lands, which lets it go as any does.
+    /// Nothing for a write that is no press of these, or one git has not
+    /// answered: no read was made for that.
     pub fn read_failed(&mut self, id: u64) {
         if let Some(press) = self.presses.iter_mut().find(|p| p.id == id && p.landed) {
             press.unread = true;
         }
+    }
+
+    /// The presses the wait is let go for ([`StageAhead`]'s one exception —
+    /// a status read failed behind each, and every picture drawn of it moved
+    /// every row it names): the screen already shows what each did. Their
+    /// writes stay unsettled until a status lands (`graph_refresh::Unseen`),
+    /// so the tab lets them out of the writes out here, as a settle would
+    /// (`ops::Outs::settled`) — else the doors on the tree would hold where
+    /// the index's writes no longer do.
+    #[must_use]
+    pub fn let_off(&self) -> Vec<u64> {
+        self.presses
+            .iter()
+            .filter(|press| press.unread && press.pictured == Pictured::AllMoved)
+            .map(|press| press.id)
+            .collect()
     }
 
     /// git answered a write; only a press's own answer moves anything. Says

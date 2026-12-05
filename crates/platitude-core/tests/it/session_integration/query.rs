@@ -11,6 +11,7 @@ use crate::support::session::{CaptureSink, opened, opened_with, poll_landed, wri
 use platitude_core::OperationKind;
 use platitude_core::details::DiffTarget;
 use platitude_core::session::{DiffReadOutcome, Recording, RefreshOutcome, SessionEvent};
+use platitude_core::session::{HistoryWrite, NameWrite, TreeWrite};
 
 /// Asks coalesce, but one made while a read runs books a repeat, and the
 /// repeat sees what changed in between.
@@ -116,7 +117,11 @@ async fn the_ways_in_to_a_status_read_never_run_two_at_once() {
     // The two ways in that could read straight past it.
     session.refresh_poll();
     repo.write_file("f.txt", "dirty\n");
-    session.stage_paths(vec!["f.txt".to_string()]);
+    session
+        .submit(TreeWrite::StagePaths {
+            paths: vec!["f.txt".to_string()],
+        })
+        .expect("accepted");
     // git's answer comes before the reads that settle behind the write, so
     // all three asks are out before the parked read is let go.
     write_result(&sink, OperationKind::Stage).await;
@@ -143,7 +148,7 @@ async fn the_ways_in_to_a_status_read_never_run_two_at_once() {
 }
 
 /// The same pair under a replay, the one write the poll is let through
-/// (`RepoSession::refresh_poll`). `stage_paths` cannot make this pair: a
+/// (`RepoSession::refresh_poll`). `TreeWrite::StagePaths` cannot make this pair: a
 /// write that does not replay turns the tick away before it reads.
 ///
 /// The tick is asked on git's answer to the write, which arrives before
@@ -175,7 +180,13 @@ async fn a_poll_let_through_by_a_replay_does_not_read_beside_it() {
     })
     .await;
 
-    session.rebase("main".into(), Default::default());
+    session
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".into(),
+            options: Default::default(),
+        })
+        .expect("accepted");
     // The reads that settle behind the replay are stuck on the park, so the
     // write still holds the repository at the line below.
     assert_eq!(write_result(&sink, OperationKind::Rebase).await, None);
@@ -392,7 +403,13 @@ async fn the_remotes_are_read_once_until_something_could_have_changed_them() {
     // A write drops the answer; its post-write snapshot is the boundary
     // after the replacement read.
     let before_write = snapshots(&sink);
-    session.create_branch("side".into(), None, false);
+    session
+        .submit(NameWrite::CreateBranch {
+            name: "side".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .expect("accepted");
     write_result(&sink, OperationKind::Branch).await;
     settle(before_write + 1).await;
     assert_eq!(reads(&sink), 1, "{:?}", sink.commands_since(0));

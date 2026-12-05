@@ -20,9 +20,19 @@ use crate::process::{GitCommand, GitExecutor};
 /// walk an upstream on the same commit, so a level branch and a ref with
 /// no upstream (tags, remote-tracking) pay nothing — and the commit-graph
 /// keeps a deep divergence cheap.
-pub const REFS_FORMAT_ARG: &str = "--format=%(refname)%00%(objecttype)%00%(objectname)%00%(*objectname)%00%(upstream)%00%(HEAD)%00%(creatordate:unix)%00%(upstream:track)";
+///
+/// What a branch tracks rides it too (`%(upstream:remotename)`,
+/// `%(upstream:remoteref)`: `branch.<n>.remote` and `.merge` as written,
+/// `.` and a merge outside `refs/heads/` among them) — read with the
+/// upstream the row draws, so a row's push is decided off the same reading
+/// (`RefsSnapshot::branch_push_spec`, `RefsSnapshot::upstream_keys`).
+/// Only where git names an upstream (`%(upstream)`), gone or not (git
+/// 2.55): keys it cannot follow to one — a remote with no configuration,
+/// one key alone, a merge no fetch refspec takes in — come empty, as for a
+/// branch that tracks nothing.
+pub const REFS_FORMAT_ARG: &str = "--format=%(refname)%00%(objecttype)%00%(objectname)%00%(*objectname)%00%(upstream)%00%(HEAD)%00%(creatordate:unix)%00%(upstream:track)%00%(upstream:remotename)%00%(upstream:remoteref)";
 
-const REFS_FIELDS: usize = 8;
+const REFS_FIELDS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefNamespace {
@@ -58,6 +68,13 @@ pub struct RefEntry {
     /// to their upstream by name afterwards, and whether these counts speak
     /// is decided there (`RefsSnapshot::branch_push`).
     pub counts: crate::AheadBehind,
+    /// `branch.<n>.remote` for a local branch (`.` for this repository);
+    /// `None` where git names no upstream off the keys ([`REFS_FORMAT_ARG`]),
+    /// and for every other ref.
+    pub tracks: Option<crate::Name>,
+    /// `branch.<n>.merge`, the branch it tracks there by its full name;
+    /// `None` as `tracks` is.
+    pub merge: Option<crate::Name>,
 }
 
 impl RefEntry {
@@ -66,14 +83,24 @@ impl RefEntry {
         self.peeled.unwrap_or(self.target)
     }
 
-    /// The configured upstream is a branch here (`branch.<n>.remote = .`),
-    /// there or gone: git names it by its own full name, where a remote
-    /// branch's goes through the fetch refspec (`refs/remotes/…`). Told by
-    /// that name only — a branch here may be called `origin/main`.
+    /// The configured upstream is a branch here, there or gone: git names
+    /// it by its own full name, where a remote branch's goes through the
+    /// fetch refspec (`refs/remotes/…`) — as does a remote-tracking ref set
+    /// by hand under `branch.<n>.remote = .`, which the row draws as the
+    /// remote branch it is. Told by that name only — a branch here may be
+    /// called `origin/main`. Where the push goes is the key's
+    /// ([`Self::tracks_here`]).
     pub fn upstream_is_here(&self) -> bool {
         self.upstream
             .as_deref()
             .is_some_and(|up| up.starts_with("refs/heads/"))
+    }
+
+    /// `branch.<n>.remote` is this repository (`.`): a push by the keys
+    /// stays here (`remote::push_spec`), whatever the upstream is named —
+    /// a branch here, or a remote-tracking ref set by hand.
+    pub fn tracks_here(&self) -> bool {
+        self.tracks.as_deref() == Some(crate::remote::THIS_REPOSITORY)
     }
 }
 
@@ -143,6 +170,10 @@ fn parse_line(line: &[u8]) -> Result<Option<RefEntry>, RefsParseError> {
         .and_then(|s| s.trim().parse().ok())
         .unwrap_or(0);
     let counts = parse_track(fields[7]);
+    let text = |field: &[u8]| {
+        (!field.is_empty()).then(|| crate::Name::from(String::from_utf8_lossy(field).as_ref()))
+    };
+    let (tracks, merge) = (text(fields[8]), text(fields[9]));
 
     Ok(Some(RefEntry {
         name,
@@ -154,6 +185,8 @@ fn parse_line(line: &[u8]) -> Result<Option<RefEntry>, RefsParseError> {
         is_head,
         created_unix,
         counts,
+        tracks,
+        merge,
     }))
 }
 

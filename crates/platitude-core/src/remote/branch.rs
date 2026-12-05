@@ -16,6 +16,7 @@ use crate::process::{GitCommand, GitExecutor};
 use super::push::{PushForce, PushSpec, porcelain_push, push};
 use super::tags::split_ls_remote_line;
 use super::tracked::TrackedBranch;
+use super::tracking_ref::TrackingRef;
 
 /// A branch on a remote: the remote as git is handed it, and the branch's
 /// name over there — not the branch here it goes from or is measured for,
@@ -46,8 +47,8 @@ impl RemoteBranch {
     /// name the default fetch refspec gives it, not one resolved through
     /// the remote's own `fetch` refspecs. `.` has none — no ref goes by
     /// `refs/remotes/./<branch>`.
-    pub fn tracking_ref(&self) -> String {
-        format!("refs/remotes/{self}")
+    pub fn tracking_ref(&self) -> TrackingRef {
+        TrackingRef::listed(&self.to_string())
     }
 
     /// `<remote> <branch>`, the pair as the discard record keeps it
@@ -280,9 +281,11 @@ pub async fn replace_remote_branch(
     timeout: Duration,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
+    let target = old.beside(to);
     let spec = PushSpec {
-        target: old.beside(to),
-        local: old.tracking_ref(),
+        lands: target.tracking_ref(),
+        target,
+        local: old.tracking_ref().into_string(),
         set_upstream: false,
         force: PushForce::None,
     };
@@ -372,7 +375,10 @@ mod tests {
     fn the_pair_spells_its_names_from_both_halves() {
         let pair = far("team/fork", "feature/x");
         assert_eq!(pair.head_ref(), "refs/heads/feature/x");
-        assert_eq!(pair.tracking_ref(), "refs/remotes/team/fork/feature/x");
+        assert_eq!(
+            pair.tracking_ref().as_str(),
+            "refs/remotes/team/fork/feature/x"
+        );
         assert_eq!(pair.to_string(), "team/fork/feature/x");
     }
 

@@ -11,6 +11,7 @@ use crate::support::session::{
 use crate::support::{TestRepo, oid};
 use platitude_core::OperationKind;
 use platitude_core::sequencer::{RebaseStep, TodoAction};
+use platitude_core::session::HistoryWrite;
 
 fn diverged() -> TestRepo {
     let mut repo = TestRepo::init();
@@ -86,18 +87,17 @@ async fn a_plan_run_under_a_standing_merge_is_refused_before_anything_is_spawned
     let resolved = std::fs::read_to_string(repo.path.join("f.txt")).expect("read");
 
     let (sink, session) = opened(&repo).await;
-    session.rebase_interactive(
-        base,
-        vec![RebaseStep {
+    session
+        .submit(
+            HistoryWrite::RebaseInteractive { upstream: base, steps: vec![RebaseStep {
             action: TodoAction::Pick,
             oid: head.clone(),
             subject: "main change".into(),
             message: None,
-        }],
-        platitude_core::integrate::RebaseOptions::default(),
-        // The very tip the plan was composed against.
-        oid(&head),
-    );
+        }], options: platitude_core::integrate::RebaseOptions::default(), expect_head: // The very tip the plan was composed against.
+        oid(&head) },
+        )
+        .expect("accepted");
     let refusal = write_result(&sink, OperationKind::Rebase)
         .await
         .expect("the run is refused");
@@ -143,7 +143,12 @@ async fn a_squash_under_a_standing_merge_stops_at_the_carry() {
     let head = repo.git(&["rev-parse", "HEAD"]);
 
     let (sink, session) = opened(&repo).await;
-    session.squash_into_parent(oid(&head));
+    session
+        .submit(HistoryWrite::Squash {
+            oid: oid(&head),
+            head: repo.head_seen(),
+        })
+        .expect("accepted");
     let refusal = write_result(&sink, OperationKind::Squash)
         .await
         .expect("the squash is refused");
@@ -191,10 +196,13 @@ async fn a_rebase_onto_under_a_standing_cherry_pick_stops_at_the_carry() {
     let head = repo.git(&["rev-parse", "HEAD"]);
 
     let (sink, session) = opened(&repo).await;
-    session.rebase(
-        "side".into(),
-        platitude_core::integrate::RebaseOptions::default(),
-    );
+    session
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "side".into(),
+            options: platitude_core::integrate::RebaseOptions::default(),
+        })
+        .expect("accepted");
     let refusal = write_result(&sink, OperationKind::Rebase)
         .await
         .expect("the rebase is refused");
@@ -234,10 +242,13 @@ async fn a_dirty_tree_under_a_bisect_still_carries() {
     repo.write_file("a.txt", "uncommitted\n");
 
     let (sink, session) = opened(&repo).await;
-    session.rebase(
-        "main".into(),
-        platitude_core::integrate::RebaseOptions::default(),
-    );
+    session
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            upstream: "main".into(),
+            options: platitude_core::integrate::RebaseOptions::default(),
+        })
+        .expect("accepted");
     assert_eq!(
         write_result(&sink, OperationKind::Rebase).await,
         None,

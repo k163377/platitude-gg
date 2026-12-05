@@ -153,7 +153,7 @@ impl GitError {
 
     /// Whether git would not send because what this end holds about the
     /// remote is older than the remote itself — the one report with a
-    /// move behind it (`RepoSession::push` fetches on it).
+    /// move behind it (`RemoteWrite::Push` fetches on it).
     pub fn is_outdated(&self) -> bool {
         self.report()
             .is_some_and(|report| report.kind.is_outdated())

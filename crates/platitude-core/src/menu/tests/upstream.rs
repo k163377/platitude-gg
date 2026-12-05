@@ -147,6 +147,7 @@ fn where_an_upstream_stands_is_the_listings_or_gits_count() {
     let counted = on_main();
     let uncounted = TreeStanding {
         upstream_counted: false,
+        upstream_here: false,
         ..on_main()
     };
     let shape = |far: FarSide, name, tree: &TreeStanding| {
@@ -258,6 +259,7 @@ fn the_tabs_own_pull_is_one_from_a_ref_git_counts_and_none_from_one_gone() {
     );
     let gone = TreeStanding {
         upstream_counted: false,
+        upstream_here: false,
         ..on_main()
     };
     assert_eq!(pull(&current(&gone, tracking(Tracks::Gone, 0))), None);

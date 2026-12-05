@@ -155,6 +155,7 @@ async fn push_main(work: &Path) -> Result<(), platitude_core::GitError> {
     let (exec, cancel) = env();
     let spec = PushSpec {
         target: far("origin", "main"),
+        lands: far("origin", "main").tracking_ref(),
         local: "main".into(),
         set_upstream: false,
         force: PushForce::None,

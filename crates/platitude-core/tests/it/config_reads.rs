@@ -108,9 +108,16 @@ async fn planning_a_push_answers_by_code() {
     repo.commit_file("a.txt", "one\n", "root");
     let (exec, log, cancel) = logged();
 
-    let spec = remote::plan_current_push(&exec, &repo.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("plan");
+    let spec = crate::support::push::spec_now(
+        &exec,
+        &repo.path,
+        "main",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("plan");
 
     assert!(
         spec.set_upstream,

@@ -8,6 +8,7 @@ use crate::support::session::{CaptureSink, command_words, opened, write_result, 
 use platitude_core::OperationKind;
 use platitude_core::integrate::MergeOptions;
 use platitude_core::session::SessionEvent;
+use platitude_core::session::{HistoryWrite, RemoteWrite};
 
 /// The route taken, as the commands issued.
 fn route(sink: &CaptureSink) -> Vec<&'static str> {
@@ -17,13 +18,14 @@ fn route(sink: &CaptureSink) -> Vec<&'static str> {
             continue;
         };
         let words = command_words(display);
-        // Longest first: "stash pop --index" also starts with "stash pop".
+        // Longest first: "stash apply --index" also starts with "stash apply".
         for step in [
             "merge",
             "pull",
             "stash push",
-            "stash pop --index",
-            "stash pop",
+            "stash apply --index",
+            "stash apply",
+            "stash drop",
         ] {
             if words.starts_with(step) {
                 out.push(step);
@@ -45,8 +47,8 @@ fn read(repo: &TestRepo, rel: &str) -> String {
 }
 
 /// A fast-forward git refuses over a changed file goes round through a
-/// stash — `merge` → `stash push` → `merge` → `stash pop --index` — and
-/// the work comes back over the merged file.
+/// stash — `merge` → `stash push` → `merge` → `stash apply --index` →
+/// `stash drop` — and the work comes back over the merged file.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_over_work_in_its_way_carries_the_work_across() {
     let mut repo = TestRepo::init();
@@ -58,11 +60,23 @@ async fn a_merge_over_work_in_its_way_carries_the_work_across() {
     let side = repo.git(&["rev-parse", "side"]);
 
     let (sink, session) = opened(&repo).await;
-    session.merge("side".into(), MergeOptions::default());
+    session
+        .submit(HistoryWrite::Merge {
+            head: repo.head_seen(),
+            rev: "side".into(),
+            options: MergeOptions::default(),
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Merge).await, None);
     assert_eq!(
         route(&sink),
-        vec!["merge", "stash push", "merge", "stash pop --index"]
+        vec![
+            "merge",
+            "stash push",
+            "merge",
+            "stash apply --index",
+            "stash drop"
+        ]
     );
     assert_eq!(
         repo.git(&["rev-parse", "HEAD"]),
@@ -96,11 +110,21 @@ async fn a_pull_over_work_in_its_way_carries_the_work_across() {
     work.write_file("b.txt", &six("one", "6"));
 
     let (sink, session) = opened(&work).await;
-    session.pull();
+    session
+        .submit(RemoteWrite::Pull {
+            head: work.head_seen(),
+        })
+        .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Pull).await, None);
     assert_eq!(
         route(&sink),
-        vec!["pull", "stash push", "pull", "stash pop --index"]
+        vec![
+            "pull",
+            "stash push",
+            "pull",
+            "stash apply --index",
+            "stash drop"
+        ]
     );
     assert_eq!(
         work.git(&["rev-parse", "HEAD"]),
@@ -128,7 +152,13 @@ async fn a_merge_that_stops_after_the_carry_leaves_the_work_in_the_stash() {
     repo.write_file("b.txt", &six("one", "6"));
 
     let (sink, session) = opened(&repo).await;
-    session.merge("side".into(), MergeOptions::default());
+    session
+        .submit(HistoryWrite::Merge {
+            head: repo.head_seen(),
+            rev: "side".into(),
+            options: MergeOptions::default(),
+        })
+        .expect("accepted");
     assert_eq!(
         write_result(&sink, OperationKind::Merge).await,
         None,
@@ -164,7 +194,13 @@ async fn a_merge_that_fails_outright_stashes_nothing() {
     repo.write_file("a.txt", "uncommitted\n");
 
     let (sink, session) = opened(&repo).await;
-    session.merge("no-such-branch".into(), MergeOptions::default());
+    session
+        .submit(HistoryWrite::Merge {
+            head: repo.head_seen(),
+            rev: "no-such-branch".into(),
+            options: MergeOptions::default(),
+        })
+        .expect("accepted");
     assert!(
         write_result(&sink, OperationKind::Merge).await.is_some(),
         "git rejected the name"
@@ -201,11 +237,23 @@ mod periodic {
         repo.git(&["add", "staged.txt"]);
 
         let (sink, session) = opened(&repo).await;
-        session.merge("side".into(), MergeOptions::default());
+        session
+            .submit(HistoryWrite::Merge {
+                head: repo.head_seen(),
+                rev: "side".into(),
+                options: MergeOptions::default(),
+            })
+            .expect("accepted");
         assert_eq!(write_result(&sink, OperationKind::Merge).await, None);
         assert_eq!(
             route(&sink),
-            vec!["merge", "stash push", "merge", "stash pop --index"],
+            vec![
+                "merge",
+                "stash push",
+                "merge",
+                "stash apply --index",
+                "stash drop"
+            ],
             "git's own autostash did not run in the carry's place"
         );
         assert_eq!(

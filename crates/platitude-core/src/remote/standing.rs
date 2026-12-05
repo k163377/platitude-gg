@@ -1,9 +1,10 @@
 //! The pure half of a push: what one could do, decided from
 //! configuration and counts already in hand.
 //!
-//! Nothing here runs git; [`super::push`] does, and the two must resolve
-//! the same destination or the toolbar names a remote the send never goes
-//! to. The name shown, the counts, whether it can be pressed and the lease
+//! Nothing here runs git; [`super::push`] does, sending what the press
+//! decided off the same keys ([`super::push_spec`]), and the two must
+//! resolve the same destination or the toolbar names a remote the send
+//! never goes to. The name shown, the counts, whether it can be pressed and the lease
 //! all come from that one destination, on the toolbar and on a branch's
 //! row alike. Read off names instead, a branch `topic` measured against a
 //! branch here called `origin/base` and marked `pushRemote = origin`
@@ -23,10 +24,10 @@ use crate::oid::Oid;
 pub enum PushStanding {
     /// No branch here to send: detached, or nothing checked out — and,
     /// for the branch HEAD is on, nothing known of it yet: the last status
-    /// is still another branch's ([`HeadPush::Moving`]). Nothing is sent
-    /// from a tab that is not open ([`PushFacts::closed_unless`]), and a
-    /// branch's row leaves the branch HEAD is on to the toolbar
-    /// (`session::RefsSnapshot::branch_push`).
+    /// is still another branch's, or could not read its keys
+    /// ([`HeadPush::Moving`]). Nothing is sent from a tab that is not open
+    /// ([`PushFacts::closed_unless`]), and a branch's row leaves the branch
+    /// HEAD is on to the toolbar (`session::RefsSnapshot::branch_push`).
     #[default]
     Closed,
     /// No commits yet: git refuses the send (`src refspec <branch> does
@@ -37,12 +38,14 @@ pub enum PushStanding {
     Publish,
     /// The push resolves to this repository (`.`,
     /// [`THIS_REPOSITORY`](super::route::THIS_REPOSITORY)):
-    /// measured against a branch here ([`Upstream::Here`]) and marked to no
-    /// remote, or marked to `.` itself by either key. A send there moves a
+    /// measured against it ([`Upstream::Here`] — a branch here, or a
+    /// remote-tracking ref set by hand) and marked to no remote, or marked
+    /// to `.` itself by either key. A send there moves a
     /// branch here — the upstream where that is a branch here (`git push .
     /// <branch>:<it>`), else the branch onto itself — which is no send to
     /// anywhere, so none is offered: the toolbar and a branch's row stand
-    /// unpressable saying why, and the send refuses too. Not asked as a
+    /// unpressable saying why, and a press that comes anyway sends nothing
+    /// (`super::push_spec` gives none: `HeadPush::spec`). Not asked as a
     /// first push either: the answer would rewrite the upstream as a
     /// remote's, and under a `.` mark the push would still stay here. The
     /// two ways are one standing, and the UI gives both the same reason
@@ -153,9 +156,12 @@ pub struct PushTrack {
 /// What a status tick reads of the push of its branch, beside the status
 /// itself (`RepoSession::read_status_push`): read for the branch the status
 /// names, so it never pairs with another, and the counts read under the
-/// marks beside them. Display and standing only — a send reads the keys
-/// again ([`super::plan_current_push`]). Default for a detached HEAD; where
-/// the keys could not be read, the branch's last reading whole.
+/// marks beside them: what the toolbar draws the push from, and what its
+/// press sends by ([`HeadPush::spec`]). Where the keys could not be read,
+/// the branch's last reading whole; with none, nothing is carried
+/// (`SessionEvent::StatusLoaded::push`) — a reading of no keys would send
+/// where a branch that tracks nothing goes, and record that as its
+/// upstream.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StatusPush {
     /// The branch's own mark, `branch.<branch>.pushRemote`; `None` where
@@ -174,10 +180,10 @@ pub struct StatusPush {
     /// pair one moment's mark with another's counts (pinned by
     /// `push_default_integration::a_mark_moved_outside_reaches_the_toolbar_whole`).
     pub push_default: Option<String>,
-    /// The upstream is a branch here (`branch.<branch>.remote = .` —
-    /// [`super::PushMarks::upstream_is_here`]): the short name git gives
-    /// it can read like a remote branch's.
-    pub upstream_here: bool,
+    /// What the branch tracks (`branch.<branch>.remote` / `.merge`): where
+    /// its push goes with no mark, and whether the upstream is a branch
+    /// here ([`Self::upstream_here`]).
+    pub upstream_keys: super::UpstreamKeys,
     /// The counts against where a mark sends the push, when that is not
     /// the upstream's remote and the upstream is there to count against
     /// ([`PushRoute::counts_elsewhere`]); none
@@ -187,6 +193,23 @@ pub struct StatusPush {
 }
 
 impl StatusPush {
+    /// The upstream is a branch here (`branch.<branch>.remote = .` —
+    /// [`super::PushMarks::upstream_is_here`]): the short name git gives
+    /// it can read like a remote branch's.
+    #[must_use]
+    pub fn upstream_here(&self) -> bool {
+        self.upstream_keys.here()
+    }
+
+    /// The keys the push is decided by ([`super::push_spec`]).
+    #[must_use]
+    pub fn send_keys(&self) -> super::SendKeys<'_> {
+        self.upstream_keys.keys(Marked::of(
+            self.push_remote.as_deref(),
+            self.push_default.as_deref(),
+        ))
+    }
+
     /// The push's route under the two marks this read found, measured
     /// against `upstream` — as the status names it, empty where none; a
     /// branch here where configuration says so ([`Self::upstream_here`]) —
@@ -200,7 +223,7 @@ impl StatusPush {
         remotes: impl IntoIterator<Item = &'a str>,
     ) -> PushRoute<'a> {
         PushRoute::new(
-            Upstream::of(upstream, self.upstream_here),
+            Upstream::of(upstream, self.upstream_here()),
             Marked::of(self.push_remote.as_deref(), self.push_default.as_deref()),
             remotes,
         )
@@ -212,17 +235,23 @@ impl StatusPush {
 /// toolbar asks about (`WorktreeModel.headPush`). A branch's row is
 /// answered off the refs instead (`session::RefsSnapshot::branch_push`).
 ///
-/// Only a status about the branch HEAD is on says anything of its push:
-/// between a move of HEAD and the status behind it, that status is the
-/// last branch's — its own mark among it —, so the push stands closed and
-/// names no destination.
+/// Only a status about the branch HEAD is on, with its keys read, says
+/// anything of its push: between a move of HEAD and the status behind it,
+/// that status is the last branch's — its own mark among it —, and a
+/// status that could not read the keys, with no reading before it, has
+/// none. Either way the push stands closed and names no destination.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one per worktree model and a copy in the hub, never in a collection"
+)]
 pub enum HeadPush {
     /// No branch to send: HEAD detached, or not read yet.
     #[default]
     NoBranch,
-    /// On a branch the last status is not about yet: nothing of its push
-    /// is known, so nothing of it — its name neither — is held.
+    /// On a branch the last status is not about yet, or whose keys that
+    /// status could not read (nor any before it): nothing of its push is
+    /// known, so nothing of it — its name neither — is held.
     Moving,
     /// On a branch, as the last status read it.
     Read(HeadBranch),
@@ -232,21 +261,22 @@ impl HeadPush {
     /// The push of `head`, the branch HEAD is on (empty where HEAD is on
     /// none), as the last status `status` and the push reading taken with it
     /// (`push`, `StatusLoaded::push`) say it — read only where that status is
-    /// about `head`, moving until it is. `unborn`: `head` has no commit yet.
-    /// What the app holds (`WorktreeModel.headPush`) and what a test reads
-    /// the toolbar off are both this.
+    /// about `head` and carries a reading, moving until it does. `unborn`:
+    /// `head` has no commit yet. What the app holds
+    /// (`WorktreeModel.headPush`) and what a test reads the toolbar off are
+    /// both this.
     pub fn of(
         head: &str,
         unborn: bool,
         status: &crate::status::WorktreeStatus,
-        push: &StatusPush,
+        push: Option<&StatusPush>,
     ) -> Self {
         if head.is_empty() {
             return Self::NoBranch;
         }
-        if status.branch_head.as_deref() != Some(head) {
+        let Some(push) = push.filter(|_| status.branch_head.as_deref() == Some(head)) else {
             return Self::Moving;
-        }
+        };
         Self::Read(HeadBranch {
             name: head.to_string(),
             unborn,
@@ -257,7 +287,8 @@ impl HeadPush {
     }
 
     /// The branch HEAD is on as the last status read it; none where HEAD
-    /// is on no branch, or the status is still another branch's.
+    /// is on no branch, or nothing of its push is known yet
+    /// ([`Self::Moving`]).
     pub fn read(&self) -> Option<&HeadBranch> {
         match self {
             Self::Read(branch) => Some(branch),
@@ -265,7 +296,30 @@ impl HeadPush {
         }
     }
 
-    /// Whether the last status is about where HEAD is — what a reader of
+    /// What the toolbar's press sends, `force` as pressed: the branch's
+    /// push decided off the keys the status read beside what the button
+    /// draws ([`super::push_spec`]), `fallback_remote` where it tracks
+    /// nothing, marked nowhere, and landing on the upstream under the name
+    /// the status gives it. `None` where HEAD is on no branch, nothing of
+    /// its push is known, or the push goes nowhere — where the button stands
+    /// unpressable (`PushStanding::Closed`, `PushStanding::StaysHere`) or
+    /// asks where to instead (no remote at all: `PushStanding::Publish`).
+    #[must_use]
+    pub fn spec(&self, fallback_remote: &str, force: super::PushForce) -> Option<super::PushSpec> {
+        let branch = self.read()?;
+        super::push_spec(
+            &branch.name,
+            branch
+                .status
+                .send_keys()
+                .listed_as(branch.upstream.as_deref()),
+            fallback_remote,
+            force,
+        )
+    }
+
+    /// Whether something of the push of the branch HEAD is on is known —
+    /// the last status is about it and carried its keys: what a reader of
     /// the push after a move of HEAD waits for.
     pub fn settled(&self) -> bool {
         !matches!(self, Self::Moving)
@@ -537,8 +591,9 @@ mod tests {
 
     const REMOTES: [&str; 3] = ["origin", "my", "my/fork"];
 
-    /// HEAD's push is read off a status about HEAD's branch alone: the last
-    /// branch's status leaves it moving, and HEAD on no branch has none.
+    /// HEAD's push is read off a status about HEAD's branch alone, with its
+    /// keys read: the last branch's status leaves it moving, a status that
+    /// carries no reading of them too, and HEAD on no branch has none.
     #[test]
     fn heads_push_is_read_only_off_a_status_about_its_branch() {
         let status = crate::status::WorktreeStatus {
@@ -552,7 +607,7 @@ mod tests {
         };
         let push = StatusPush::default();
         assert_eq!(
-            HeadPush::of("main", false, &status, &push),
+            HeadPush::of("main", false, &status, Some(&push)),
             HeadPush::Read(HeadBranch {
                 name: "main".into(),
                 unborn: false,
@@ -561,9 +616,19 @@ mod tests {
                 status: push.clone(),
             })
         );
-        let moved = HeadPush::of("topic", false, &status, &push);
+        let moved = HeadPush::of("topic", false, &status, Some(&push));
         assert!(!moved.settled() && moved.read().is_none(), "{moved:?}");
-        assert_eq!(HeadPush::of("", false, &status, &push), HeadPush::NoBranch);
+        let unread = HeadPush::of("main", false, &status, None);
+        assert_eq!(
+            unread,
+            HeadPush::Moving,
+            "keys never read: nothing to send by"
+        );
+        assert_eq!(unread.spec("origin", super::super::PushForce::None), None);
+        assert_eq!(
+            HeadPush::of("", false, &status, Some(&push)),
+            HeadPush::NoBranch
+        );
     }
 
     /// The route the branch's own mark and the repository's give, empty
@@ -1161,7 +1226,7 @@ mod tests {
     #[test]
     fn the_head_names_its_upstream_only_where_it_is_a_remotes() {
         let mut here = branch(None);
-        here.status.upstream_here = true;
+        here.status.upstream_keys.remote = Some(".".to_string());
         here.status.push_default = Some("my".to_string());
         let facts_here = facts(&HeadPush::Read(here));
         assert_eq!(

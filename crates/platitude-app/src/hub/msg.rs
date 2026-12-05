@@ -104,12 +104,63 @@ pub enum TabMsg {
     WriteSettled {
         id: u64,
     },
-    /// The status read the queue made behind that write did not land
-    /// (`SessionEvent::WriteSettled::failed` naming `FollowUp::Status`),
-    /// pushed ahead of its `WriteSettled`. A stage press that moved every
-    /// row it names stops holding the doors on it
-    /// (`ops::StageAhead::read_failed`); the press itself stands until the
-    /// next status that lands.
+    /// What a write starting may change, as the session accepted it
+    /// (`SessionEvent::WriteStarted::footprint`), ahead of its
+    /// `WriteState`: a write that did not go on through `hub::ask` holds
+    /// back only what it meets, as an asked one does
+    /// (`RepoTab::put_out`).
+    WriteFootprint {
+        id: u64,
+        footprint: platitude_core::footprint::Footprint,
+    },
+    /// The tab's writes out moved — a write went on at its ask
+    /// (`hub::ask`), whichever model asked, a session opened, or git
+    /// answered a write of a session that went (`BridgeSink`'s answer not
+    /// carried): the tab reads them again (`RepoTab::outs_heard`).
+    OutsMoved,
+    /// The worktree the tab stands in drew where HEAD is, the first time
+    /// since the page forgot the one it left (`hub::tree_drawn`): the stand
+    /// is over once its session has answered too (`RepoTab::stood_drawn`).
+    TreeDrawn,
+    /// A press of another model's went out under `id` at its ask
+    /// (`hub::ask_pressed`) — a plan's run, a restore —, for the tab to wait
+    /// on its own answer as for its own presses (`ops::Answers`). Read
+    /// ahead of every answer in the batch it came in (`RepoTab::absorb`):
+    /// put on after the session took the write, it can trail the answer.
+    Pressed {
+        id: u64,
+        asked: crate::ops::Asked,
+    },
+    /// git answered a write `id` of a session the tab has left standing
+    /// elsewhere (`BridgeSink::retire_reads`) — a refusal, or a branch's
+    /// push landing (`error` empty). Handed to the press here that still
+    /// waits on it — a branch's push, whose mark is the branch's wherever
+    /// the page stands (`ops::Answers::stand_elsewhere`) —; else a refusal
+    /// is told as one nobody here pressed for (`RepoTab::left_answered`),
+    /// the reader having asked for it wherever the tab stands now — the
+    /// report's bar, or the log's header line where git wrote no report.
+    /// Kept when a session opening empties the feed
+    /// ([`Self::outliving_its_session`]).
+    LeftAnswered {
+        id: u64,
+        kind: OperationKind,
+        error: String,
+        report: Option<platitude_core::WriteReport>,
+    },
+    /// The session standing read the repository again for `id`, a write
+    /// of a session that went (`SessionEvent::ReadFor`): what it left is in
+    /// the models once the drains ahead are through, and it leaves the
+    /// writes out then (`RepoTab::read_for_heard`).
+    ReadFor {
+        id: u64,
+    },
+    /// The first status read for that write did not land — the queue's behind
+    /// it, or the one the session standing made for a write of a session
+    /// that went (`SessionEvent::WriteUnseen` naming `FollowUp::Status`): the
+    /// write stays out until the next poll whose reads land settles it. A stage
+    /// press that moved every row it names stops holding the doors on it,
+    /// and leaves the writes out as at a settle (`ops::StageAhead::let_off`);
+    /// the press itself stands until the next status that lands.
     StatusUnread {
         id: u64,
     },
@@ -119,11 +170,22 @@ pub enum TabMsg {
     /// its Commit button waits on them (`RepoTab::read_writes_out`).
     PressLetGo,
     /// A branch move would take `lost` commits off the branch and was not
-    /// made.
+    /// made, or one landed and its start moved on (`follow`: asked whether to
+    /// follow it); `seen` is the tip and the commit it moves onto that count
+    /// was taken between, which the answer holds to
+    /// (`SessionEvent::MoveNeedsAsk`).
     MoveNeedsAsk {
         local: String,
         start: String,
         lost: i32,
+        seen: platitude_core::session::MoveSeen,
+        follow: bool,
+    },
+    /// A landed move wrote over `count` commits written to `local` from
+    /// outside after it was shown (`SessionEvent::MoveRanOver`).
+    MoveRanOver {
+        local: String,
+        count: i32,
     },
     /// What the discard log lists changed under a write
     /// (`SessionEvent::DiscardsChanged`): `restored` is how each part a
@@ -223,6 +285,34 @@ pub enum TabMsg {
 }
 
 impl TabMsg {
+    /// What the message still says of a session that went, which the page
+    /// is to hear whatever session stands next — kept when one opening
+    /// empties the tab's feed (`Feeds::clear_queued_reads`): a refusal told
+    /// as nobody's. git's refusal queued as the session's own, the page
+    /// leaving before it drained it, is told so too — and a branch's push
+    /// landing, whose mark its press here still waits on
+    /// (`ops::Answers::stand_elsewhere`).
+    #[must_use]
+    pub fn outliving_its_session(self) -> Option<Self> {
+        match self {
+            Self::LeftAnswered { .. } => Some(self),
+            Self::WriteState {
+                id,
+                kind,
+                running: false,
+                error,
+                report,
+                ..
+            } if !error.is_empty() || kind == OperationKind::Push => Some(Self::LeftAnswered {
+                id,
+                kind,
+                error,
+                report,
+            }),
+            _ => None,
+        }
+    }
+
     /// A failure for the command log's header line, with the word the
     /// line is written from where the failure is a remote out of reach.
     pub fn op_error(message: String) -> Self {
@@ -514,8 +604,9 @@ pub struct StatusMsg {
     /// the config again.
     pub merge_tool: String,
     /// What the tick read of the push of the status's branch. Rides the
-    /// status because it is per-branch: read for the branch in `status`.
-    pub push: platitude_core::remote::StatusPush,
+    /// status because it is per-branch: read for the branch in `status`;
+    /// none where nothing of it could be read.
+    pub push: Option<platitude_core::remote::StatusPush>,
     /// Pending files whose change has something to say about line endings.
     pub eol_marks: Arc<Vec<platitude_core::session::EolMark>>,
     /// Pending files that need Git LFS where git cannot run it.

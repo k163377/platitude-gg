@@ -107,8 +107,12 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `for-each-ref`: `--points-at=` (2.7), `--count`,
 ///   `--sort=refname:short`, `--format=` with `refname[:short]`,
 ///   `objecttype`, `objectname`, `*objectname`, `upstream[:track]`,
-///   `HEAD`, `creatordate:unix`, `push`, `push:remotename`, `push:remoteref`,
-///   `push:track`.
+///   `upstream:remotename`, `upstream:remoteref` (both 2.16), `HEAD`,
+///   `creatordate:unix`, `push`, `push:remotename`, `push:remoteref`,
+///   `push:track`. What the two upstream fields carry is read whole through
+///   a row's push: `.` by `push_default_integration` /
+///   `upstream_here_integration`, a merge outside `refs/heads/` by
+///   `push_default_integration`.
 ///   `-c push.default=current` plus `refs/heads/<branch>` is covered by
 ///   `push_default_integration`, including the push destination fields.
 /// - `log`: `-z`, `-1`, `-r`, `-p`, `--name-status`, `--date-order`,
@@ -163,10 +167,15 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `rm`: `--cached`, `-r`, `-f` / `--force`, `--quiet`, `--ignore-unmatch`.
 /// - `show`: `-z`, `-r`, `--name-status`, `--find-renames`,
 ///   `--diff-merges=first-parent` (2.31), `--format=`.
-/// - `stash`: `list -z --format=`, `push -m` / `--message`,
+/// - `stash`: `list -z --format=` (`--date=unix` as `log`'s, which `%gd`
+///   then spells `stash@{<reflog seconds>}`), `push -m` / `--message`,
 ///   `--include-untracked`, `--keep-index`, `--staged` (2.35),
-///   `pop --index` / `--no-index` and `apply --no-index` (gitcli's negation
-///   of the `OPT_BOOL`, against `stash.index` (2.52)), `drop`, `store -m`.
+///   `apply --index` / `--no-index` (gitcli's negation of the `OPT_BOOL`,
+///   against `stash.index` (2.52)) of a commit (git-stash.txt v2.43.0:
+///   "<stash> may be any commit that looks like" one, for apply only),
+///   `drop stash@{<date>}` (the reflog date form, git-stash.txt's
+///   `stash@{2.hours.ago}`; which entry it removes is v2.43.0 `reflog.c`
+///   `reflog_delete`, `stash::place`), `store -m`.
 /// - `status`: `--porcelain=v2` (2.11), `-z`, `--branch`, `-uall`, `-uno`.
 /// - `switch`: `--create`, `--force-create`, `--track`, `--no-track`.
 ///   `upstream_integration` checks `--no-track` plus `--force-create`;
@@ -175,7 +184,8 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `--end-of-options`.
 /// - `update-index`: `--add`, `--cacheinfo <mode>,<object>,<path>` (2.0),
 ///   `--force-remove`, `--`; `update-ref`: `--create-reflog` (2.6), `-m`,
-///   `<ref> <new>`, `--end-of-options <ref> <new> ""` (create-only CAS).
+///   `<ref> <new>`, `--end-of-options <ref> <new> ""` (create-only CAS),
+///   `-m <msg> --end-of-options <ref> <new> <old>` (CAS; `branch::move_if_at`).
 /// - `worktree`: `list --porcelain -z` (`-z` 2.36), `remove -- <path>`
 ///   and `move -- <worktree> <new-path>` (both 2.17), `add --quiet
 ///   [-b <name>] [--track] [--detach] -- <path> <start>` (`OPT__QUIET` in

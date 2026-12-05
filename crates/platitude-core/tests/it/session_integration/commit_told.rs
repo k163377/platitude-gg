@@ -19,6 +19,7 @@ use crate::support::{TestRepo, oid};
 use platitude_core::OperationId;
 use platitude_core::commit::CommitOptions;
 use platitude_core::session::{FollowUp, PassStep, Recording, RepoSession, SessionEvent};
+use platitude_core::session::{HistoryWrite, RemoteWrite, TreeWrite};
 use platitude_core::status::{StatusItem, WorktreeStatus};
 
 /// One status as the session told it.
@@ -192,7 +193,11 @@ async fn status_parked(
 
 fn commit(session: &Arc<RepoSession>, message: &str, options: CommitOptions) -> OperationId {
     session
-        .commit(message.into(), options)
+        .submit(TreeWrite::Commit {
+            message: message.into(),
+            options,
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted")
 }
 
@@ -472,7 +477,8 @@ fn fail_the_next_refs_read(sink: &Arc<CaptureSink>, repo: &TestRepo) {
 /// hang the worktree row on the commit before, and the status read, finding
 /// the row as told, would walk nothing more. The walk waits for that read,
 /// which puts HEAD where the commit left it — one walk, the worktree row on
-/// the commit's lane.
+/// the commit's lane. The commit settles at the next poll, whose refs read
+/// lands (`graph_refresh::Unseen`).
 // `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_commit_whose_refs_read_failed_is_walked_behind_its_status() {
@@ -493,7 +499,15 @@ async fn a_commit_whose_refs_read_failed_is_walked_behind_its_status() {
     })
     .await;
     release.send(()).expect("the parked status is waiting");
-    assert_eq!(write_settled(&sink, id).await, [FollowUp::Refs]);
+    // Served once the commit's reads are over: its answer closes the reads
+    // behind the commit.
+    let next = session
+        .submit(TreeWrite::StagePaths {
+            paths: vec!["loose.txt".to_string()],
+        })
+        .map(|asked| asked.id)
+        .expect("the stage was accepted");
+    assert_eq!(write_settled(&sink, next).await, [], "every read landed");
     let head = repo.git(&["rev-parse", "HEAD"]);
     {
         let events = sink.events.lock().unwrap();
@@ -502,11 +516,11 @@ async fn a_commit_whose_refs_read_failed_is_walked_behind_its_status() {
             .into_iter()
             .find(|told| told.looked > answered.reads_from)
             .expect("the status read behind the commit");
-        let settled = settled_at(&events, id);
+        let over = answer(&events, next).at;
         let walked: Vec<(usize, LanedIds)> = events
             .iter()
             .enumerate()
-            .take(settled)
+            .take(over)
             .skip(answered.at)
             .filter_map(|(at, e)| match e {
                 SessionEvent::LogReplaced { rows, .. } => Some((
@@ -527,6 +541,8 @@ async fn a_commit_whose_refs_read_failed_is_walked_behind_its_status() {
         assert_eq!(rows[1].1, rows[0].1, "and on its lane: {rows:?}");
         assert!(*at > read.at, "walked behind the status read");
     }
+    poll_landed(&session).await;
+    assert_eq!(write_settled(&sink, id).await, [], "settled at the poll");
     session.close_and_wait().await;
 }
 
@@ -585,7 +601,12 @@ async fn a_reword_of_head_is_told_as_a_commit_is() {
     quiet(&sink, &session).await;
 
     let id = session
-        .reword(oid(&head), "root, reworded".into())
+        .submit(HistoryWrite::Reword {
+            head: repo.head_seen(),
+            oid: oid(&head),
+            message: "root, reworded".into(),
+        })
+        .map(|asked| asked.id)
         .expect("the reword was accepted");
     assert_eq!(write_settled(&sink, id).await, [], "every read landed");
     {
@@ -633,7 +654,12 @@ async fn a_reword_that_replays_tells_nothing_ahead() {
     quiet(&sink, &session).await;
 
     let id = session
-        .reword(oid(&first), "root, reworded".into())
+        .submit(HistoryWrite::Reword {
+            head: repo.head_seen(),
+            oid: oid(&first),
+            message: "root, reworded".into(),
+        })
+        .map(|asked| asked.id)
         .expect("the reword was accepted");
     assert_eq!(write_answer(&sink, id).await, None, "the replay landed");
     assert_eq!(write_settled(&sink, id).await, [], "every read landed");
@@ -712,14 +738,16 @@ async fn a_commit_behind_a_stage_whose_status_failed_waits_for_its_status() {
     quiet(&sink, &session).await;
 
     repo.git(&["config", "status.aheadBehind", "bogus"]);
-    let stage = session
-        .stage_paths(vec!["root.txt".to_string()])
-        .expect("the stage was accepted");
-    assert_eq!(
-        write_settled(&sink, stage).await,
-        [FollowUp::Status],
-        "the status behind the stage did not land"
-    );
+    let stage = session.submit(TreeWrite::StagePaths {
+        paths: vec!["root.txt".to_string()],
+    });
+    assert!(stage.is_some(), "the stage was accepted");
+    sink.wait_for("the status behind the stage failed", |evs| {
+        evs.iter()
+            .any(|e| matches!(e, SessionEvent::OpFailed { op, .. } if *op == FollowUp::Status.label()))
+            .then_some(())
+    })
+    .await;
     repo.git(&["config", "--unset", "status.aheadBehind"]);
 
     let id = commit(&session, "the staged edit", CommitOptions::default());
@@ -758,7 +786,10 @@ async fn a_commit_behind_another_sessions_stage_waits_for_its_status() {
 
     let release = sink.park_once("the read the other's stage asks for", is_status_spawn);
     let stage = other
-        .stage_paths(vec!["root.txt".to_string()])
+        .submit(TreeWrite::StagePaths {
+            paths: vec!["root.txt".to_string()],
+        })
+        .map(|asked| asked.id)
         .expect("the stage was accepted");
     assert_eq!(write_settled(&other_sink, stage).await, []);
     sink.wait_for("this session was asked to read again", |evs| {
@@ -798,7 +829,10 @@ async fn a_commit_behind_a_fetch_that_brought_nothing_is_still_told() {
     let (sink, session) = opened(&repo).await;
     quiet(&sink, &session).await;
 
-    let fetch = session.fetch(None).expect("the fetch was accepted");
+    let fetch = session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .map(|asked| asked.id)
+        .expect("the fetch was accepted");
     assert_eq!(write_settled(&sink, fetch).await, [], "every read landed");
     {
         let events = sink.events.lock().unwrap();
@@ -962,7 +996,10 @@ async fn a_stage_behind_a_commit_is_answered_by_no_status_of_the_commits() {
     })
     .await;
     let stage = session
-        .stage_paths(vec!["root.txt".to_string()])
+        .submit(TreeWrite::StagePaths {
+            paths: vec!["root.txt".to_string()],
+        })
+        .map(|asked| asked.id)
         .expect("the stage was accepted");
     release.send(()).expect("the parked status is waiting");
     assert_eq!(write_settled(&sink, id).await, []);

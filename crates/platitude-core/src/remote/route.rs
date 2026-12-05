@@ -1,22 +1,22 @@
 //! Where git's order sends a push: the branch's own mark, then the
 //! repository's, then what the branch tracks (git-config(5);
-//! [`super::plan_push`]). The marks are read in that order once, into
+//! [`super::push_spec`]). The marks are read in that order once, into
 //! [`Marked`], which the send matches on as well; the route weighs them
 //! against the upstream as the toolbar and a branch's row name it, for the
 //! standing and the label. The send works its destination out of the keys
 //! themselves (`branch.<n>.remote` / `.merge`), so the label and the send
 //! still spell the upstream's half twice — held together only by
-//! `push::tests::the_label_names_the_remote_the_send_uses`, which walks
-//! every arrangement of the keys through both.
+//! `push::tests::the_label_names_where_the_send_goes_and_lands`, which
+//! walks every arrangement of the keys through both.
 
 /// git's name for this repository where a remote's goes — in
 /// `branch.<n>.remote` (the upstream is a branch here) and in a mark alike.
 /// A push there moves a branch here; it sends nothing anywhere.
-pub(super) const THIS_REPOSITORY: &str = ".";
+pub(crate) const THIS_REPOSITORY: &str = ".";
 
 /// What a branch is measured against, as its configuration names it —
-/// the toolbar's from the status tick (`PushMarks::upstream_is_here`), a
-/// row's from the listing (`RefEntry::upstream_is_here`). Net:
+/// the toolbar's from the status tick (`StatusPush::upstream_here`), a
+/// row's from the listing's keys (`UpstreamKeys::here`). Net:
 /// `upstream_here_integration`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Upstream<'a> {
@@ -27,8 +27,10 @@ pub enum Upstream<'a> {
     /// listed — or git's own short name for an upstream fetched outside
     /// them ([`super::PushMarks::upstream_name`]).
     Remote(&'a str),
-    /// A branch here (`branch.<n>.remote = .`). Told by configuration,
-    /// never off a name: a branch here may be called `origin/main`.
+    /// This repository (`branch.<n>.remote = .`): a branch here, or a
+    /// remote-tracking ref set by hand — a push stays here either way.
+    /// Told by the key, never off a name: a branch here may be called
+    /// `origin/main`.
     Here,
 }
 
@@ -43,8 +45,8 @@ impl<'a> Upstream<'a> {
         }
     }
 
-    /// A local branch's upstream as the refs listing reads it: a branch
-    /// here where configuration says so, there or gone; the remote branch
+    /// A local branch's upstream as the refs listing reads it: here where
+    /// its keys say so (`here`), there or gone; the remote branch
     /// it speaks for where the listing has one (`listed`, empty for none);
     /// else the name it was configured for and lost (`gone`, empty for
     /// none). One reading for the refs read that weighs which branches to
@@ -302,7 +304,7 @@ mod tests {
         );
     }
 
-    /// Every arm of `plan_push`'s destination.
+    /// Every arm of the destination `push_spec` decides.
     #[test]
     fn a_target_follows_gits_own_order() {
         let target = |upstream, marked| route(upstream, marked).target("main", "origin");

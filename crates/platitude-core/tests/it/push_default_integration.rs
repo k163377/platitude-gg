@@ -22,10 +22,11 @@ use crate::support::exec::{env, logged_global};
 use crate::support::oid;
 use crate::support::push::{row, row_in, toolbar, toolbar_from};
 use crate::support::remote::far;
-use crate::support::session::{CaptureSink, opened, poll_landed, write_answer, write_settled};
+use crate::support::session::{CaptureSink, opened, poll_landed, write_answer};
 use platitude_core::GitError;
 use platitude_core::process::GitExecutor;
 use platitude_core::remote::{self, PushForce};
+use platitude_core::session::RemoteWrite;
 use platitude_core::session::{Recording, SessionEvent};
 use tokio_util::sync::CancellationToken;
 
@@ -122,9 +123,16 @@ async fn a_metacharacter_branch_reads_its_own_mark() {
         "the decoy keeps its own mark"
     );
 
-    let plan = remote::plan_current_push(&exec, &repo.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plan = crate::support::push::spec_now(
+        &exec,
+        &repo.path,
+        "wip.v2+x",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     assert_eq!(
         plan.target,
         far("fork", "wip.v2+x"),
@@ -146,9 +154,16 @@ async fn a_metacharacter_branch_reads_its_own_upstream() {
     repo.git(&["config", "branch.wipAv22x.remote", "fork"]);
     repo.git(&["config", "branch.wipAv22x.merge", "refs/heads/decoy"]);
 
-    let plan = remote::plan_current_push(&exec, &repo.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plan = crate::support::push::spec_now(
+        &exec,
+        &repo.path,
+        "wip.v2+x",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     assert_eq!(
         plan.target,
         far("origin", "far"),
@@ -178,9 +193,16 @@ async fn a_global_mark_is_read_and_sent_alike() {
         "another level set it; it cannot be unset here"
     );
 
-    let plan = remote::plan_current_push(&exec, &repo.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plan = crate::support::push::spec_now(
+        &exec,
+        &repo.path,
+        "main",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     let label = remote::PushRoute::new(
         remote::Upstream::Remote("origin/main"),
         marks.marked(),
@@ -208,9 +230,10 @@ async fn a_global_mark_is_read_and_sent_alike() {
         .await
         .expect("an answer");
     assert_eq!(marks.push_remote.as_deref(), Some("origin"));
-    let plan = remote::plan_current_push(&exec, &repo.path, "fork", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plan =
+        crate::support::push::spec_now(&exec, &repo.path, "main", "fork", PushForce::None, &cancel)
+            .await
+            .expect("a plan");
     assert_eq!(plan.target.remote, "origin");
 }
 
@@ -249,7 +272,7 @@ async fn push_leased(
     let force = PushForce::WithLease {
         expect: oid(expect),
     };
-    let spec = remote::plan_current_push(exec, repo, "origin", force, cancel)
+    let spec = crate::support::push::spec_now(exec, repo, "main", "origin", force, cancel)
         .await
         .expect("a plan");
     remote::push(exec, repo, &spec, NET, cancel).await
@@ -301,9 +324,16 @@ async fn a_push_elsewhere_is_counted_against_the_destinations_own_ref() {
         "the toolbar leases to the fork's own tip, as it shows it"
     );
 
-    let plain = remote::plan_current_push(&exec, &repo.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plain = crate::support::push::spec_now(
+        &exec,
+        &repo.path,
+        "main",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     remote::push(&exec, &repo.path, &plain, NET, &cancel)
         .await
         .expect_err("git refuses by the fork's main");
@@ -341,7 +371,9 @@ async fn the_status_carries_the_destinations_counts_only_where_the_push_goes_els
             .unwrap()
             .iter()
             .filter_map(|e| match e {
-                SessionEvent::StatusLoaded { push, .. } => Some(push.track.clone()),
+                SessionEvent::StatusLoaded { push, .. } => {
+                    Some(push.as_ref().and_then(|push| push.track.clone()))
+                }
                 _ => None,
             })
             .collect()
@@ -385,9 +417,9 @@ async fn the_status_carries_the_destinations_counts_only_where_the_push_goes_els
             evs.iter().find_map(|e| match e {
                 SessionEvent::StatusLoaded {
                     push:
-                        remote::StatusPush {
+                        Some(remote::StatusPush {
                             track: Some(track), ..
-                        },
+                        }),
                     ..
                 } => Some(track.clone()),
                 _ => None,
@@ -471,8 +503,8 @@ async fn counts_fetched_under_another_name_still_speak_for_the_marked_remote() {
 /// read it — `.` and a name no remote has alike —, the way the send reads
 /// it, never as if unmarked (`RepoTab.pushDefault` drops both, for the
 /// remote the repository calls origin). Marked to `.`, the push stays here
-/// and the send refuses; marked to a name no remote has, the push goes
-/// there under the branch's own name, and so does the send.
+/// and its press sends nothing; marked to a name no remote has, the push
+/// goes there under the branch's own name, and so does the send.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_toolbar_weighs_the_repositorys_mark_as_the_send_does() {
     let (_origin, _fork, mut repo) = origin_fork_and_clone();
@@ -485,17 +517,11 @@ async fn the_toolbar_weighs_the_repositorys_mark_as_the_send_does() {
         (here.standing, here.target),
         (remote::PushStanding::StaysHere, None)
     );
-    let sent = session
-        .push_current("origin".into(), PushForce::None)
-        .expect("the write is accepted");
-    let refused = write_answer(&sink, sent).await;
-    assert!(
-        refused
-            .as_deref()
-            .is_some_and(|said| said.contains("this repository")),
-        "the send: {refused:?}"
+    assert_eq!(
+        crate::support::push::toolbar_spec_from(&sink, 0, "main", PushForce::None).await,
+        None,
+        "the press sends nothing"
     );
-    write_settled(&sink, sent).await;
 
     repo.git(&["config", "remote.pushDefault", "gone"]);
     let from = sink.events.lock().unwrap().len();
@@ -506,9 +532,16 @@ async fn the_toolbar_weighs_the_repositorys_mark_as_the_send_does() {
         (gone.standing, gone.target.as_deref()),
         (remote::PushStanding::Elsewhere, Some("gone/main"))
     );
-    let plan = remote::plan_current_push(&exec, &repo.path, "origin", PushForce::None, &cancel)
-        .await
-        .expect("a plan");
+    let plan = crate::support::push::spec_now(
+        &exec,
+        &repo.path,
+        "main",
+        "origin",
+        PushForce::None,
+        &cancel,
+    )
+    .await
+    .expect("a plan");
     assert_eq!(plan.target, far("gone", "main"), "where the send goes");
 }
 
@@ -518,7 +551,7 @@ fn toolbar_passes(sink: &CaptureSink, from: usize) -> Vec<(remote::PushStanding,
     type Held<'a> = (
         Option<(
             &'a platitude_core::status::WorktreeStatus,
-            &'a remote::StatusPush,
+            Option<&'a remote::StatusPush>,
         )>,
         Option<&'a platitude_core::session::RefsSnapshot>,
     );
@@ -540,7 +573,7 @@ fn toolbar_passes(sink: &CaptureSink, from: usize) -> Vec<(remote::PushStanding,
         }
         let moved = match event {
             SessionEvent::StatusLoaded { status, push, .. } => {
-                held.0 = Some((status.as_ref(), push));
+                held.0 = Some((status.as_ref(), push.as_ref()));
                 true
             }
             SessionEvent::RefsLoaded { snapshot, .. } => {
@@ -637,21 +670,26 @@ async fn a_branch_aside_is_counted_and_sent_where_its_mark_says() {
         "only ahead of the upstream, diverged from where the push goes, leased to its tip there"
     );
 
+    let pressed = |force| crate::support::push::row_spec(&sink, "main", force);
     let plain = session
-        .push_named("main".into(), "origin".into(), PushForce::None)
+        .submit(RemoteWrite::Push {
+            spec: pressed(PushForce::None).await.expect("a destination"),
+        })
+        .map(|asked| asked.id)
         .expect("the write is accepted");
     assert!(
         write_answer(&sink, plain).await.is_some(),
         "git refuses by the fork's main"
     );
     let leased = session
-        .push_named(
-            "main".into(),
-            "origin".into(),
-            PushForce::WithLease {
+        .submit(RemoteWrite::Push {
+            spec: pressed(PushForce::WithLease {
                 expect: oid(&fork_tip),
-            },
-        )
+            })
+            .await
+            .expect("a destination"),
+        })
+        .map(|asked| asked.id)
         .expect("the write is accepted");
     assert_eq!(write_answer(&sink, leased).await, None);
     let fork_path = fork.path.clone();
@@ -665,6 +703,104 @@ async fn a_branch_aside_is_counted_and_sent_where_its_mark_says() {
         "aside",
         "the worktree stays where it was"
     );
+    session.close_and_wait().await;
+}
+
+/// Under a fetch refspec that files a remote's branches under another
+/// name (`+refs/heads/*:refs/remotes/copy/*`), a row's label names the
+/// upstream as git lists it, and the row's press goes to the branch over
+/// there and lands — what its footprint names — where the label says,
+/// never under the default refspec's name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_under_a_renaming_refspec_lands_where_its_label_says() {
+    use platitude_core::footprint::{Reliance, Scope};
+    let (mut origin, mut repo) = crate::support::remote::origin_and_clone();
+    let origin_path = origin.path.clone();
+    repo.git(&[
+        "config",
+        "--replace-all",
+        "remote.origin.fetch",
+        "+refs/heads/*:refs/remotes/copy/*",
+    ]);
+    repo.git(&["fetch", "origin"]);
+    repo.git(&["switch", "--no-track", "-c", "work", "copy/main"]);
+    repo.git(&["config", "branch.work.remote", "origin"]);
+    repo.git(&["config", "branch.work.merge", "refs/heads/main"]);
+    let pressed = repo.commit_file_id("work.txt", "1\n", "work");
+    repo.git(&["switch", "--detach"]);
+    let (sink, session) = opened(&repo).await;
+
+    let facts = row(&sink, "work").await;
+    assert_eq!(
+        (facts.standing, facts.target.as_deref()),
+        (remote::PushStanding::Ready, Some("copy/main"))
+    );
+    let spec = crate::support::push::row_spec(&sink, "work", PushForce::None)
+        .await
+        .expect("a destination");
+    assert_eq!(
+        (spec.target.clone(), spec.lands.clone()),
+        (
+            far("origin", "main"),
+            remote::TrackingRef::listed("copy/main")
+        )
+    );
+    let accepted = session
+        .submit(RemoteWrite::Push { spec })
+        .expect("the write is accepted");
+    let tracking =
+        |short: &str| Reliance::nothing().on(Scope::Tracking(remote::TrackingRef::listed(short)));
+    assert!(accepted.footprint.meets(&tracking("copy/main")));
+    assert!(!accepted.footprint.meets(&tracking("origin/main")));
+    assert_eq!(write_answer(&sink, accepted.id).await, None);
+    assert_eq!(
+        origin.git_in(&origin_path, &["rev-parse", "main"]).trim(),
+        pressed.trim(),
+        "origin's main holds the work"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "refs/remotes/copy/main"]).trim(),
+        pressed.trim(),
+        "and the push moved the ref it named here"
+    );
+    session.close_and_wait().await;
+}
+
+/// A branch that tracks a pull request's head, taken in by a fetch
+/// refspec of its own (`+refs/pull/*/head:refs/remotes/origin/pr/*`): the
+/// listing carries the merge outside `refs/heads/`, the row's label names
+/// the ref that refspec files it under, and the row's press is said to
+/// land there (`PushSpec::lands`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_tracking_a_pull_request_lands_where_its_label_says() {
+    let (mut origin, mut repo) = crate::support::remote::origin_and_clone();
+    let origin_path = origin.path.clone();
+    origin.git_in(&origin_path, &["update-ref", "refs/pull/12/head", "main"]);
+    repo.git(&[
+        "config",
+        "--add",
+        "remote.origin.fetch",
+        "+refs/pull/*/head:refs/remotes/origin/pr/*",
+    ]);
+    repo.git(&["fetch", "origin"]);
+    // Set by hand: `--track` reads the default refspec backwards first and
+    // records `refs/heads/pr/12`.
+    repo.git(&["switch", "--no-track", "-c", "review", "origin/pr/12"]);
+    repo.git(&["config", "branch.review.remote", "origin"]);
+    repo.git(&["config", "branch.review.merge", "refs/pull/12/head"]);
+    repo.commit_file("review.txt", "1\n", "review work");
+    repo.git(&["switch", "main"]);
+    let (sink, session) = opened(&repo).await;
+
+    let facts = row(&sink, "review").await;
+    assert_eq!(
+        (facts.standing, facts.target.as_deref()),
+        (remote::PushStanding::Ready, Some("origin/pr/12"))
+    );
+    let spec = crate::support::push::row_spec(&sink, "review", PushForce::None)
+        .await
+        .expect("a destination");
+    assert_eq!(spec.lands, remote::TrackingRef::listed("origin/pr/12"));
     session.close_and_wait().await;
 }
 
@@ -698,7 +834,12 @@ async fn a_branch_measured_against_one_here_goes_where_its_mark_says() {
     );
 
     let plain = session
-        .push_named("stacked".into(), "origin".into(), PushForce::None)
+        .submit(RemoteWrite::Push {
+            spec: crate::support::push::row_spec(&sink, "stacked", PushForce::None)
+                .await
+                .expect("a destination"),
+        })
+        .map(|asked| asked.id)
         .expect("the write is accepted");
     assert_eq!(write_answer(&sink, plain).await, None);
     let fork_path = fork.path.clone();
@@ -790,9 +931,11 @@ async fn a_count_read_that_cannot_tell_repeats_the_last_answer() {
 /// A status tick whose marks read cannot tell repeats the branch's last
 /// push reading whole — the marks with the counts read under them: an
 /// empty one would weigh the toolbar's push by the upstream alone, a plain
-/// push over the fork it diverged from. The read answers until the test
-/// says, then fails (`remote::mock_push_marks`, on this thread's runtime
-/// as above).
+/// push over the fork it diverged from — and the upstream's name as that
+/// reading put it: beside a branch here called `origin/main`, git's own
+/// shortening would be `remotes/origin/main`, landing a push under
+/// `refs/remotes/remotes/…`. The read answers until the test says, then
+/// fails (`remote::mock_push_marks`, on this thread's runtime as above).
 #[tokio::test]
 #[mry::lock(remote::push_marks)]
 async fn a_marks_read_that_cannot_tell_repeats_the_last_push_reading() {
@@ -818,23 +961,34 @@ async fn a_marks_read_that_cannot_tell_repeats_the_last_push_reading() {
             }),
             tracks: Some("origin".to_string()),
             merge: Some("refs/heads/main".to_string()),
+            fetch: vec![(
+                "origin".to_string(),
+                "+refs/heads/*:refs/remotes/origin/*".to_string(),
+            )],
             ..remote::PushMarks::default()
         })
     });
-    let (_origin, _fork, repo) = fork_diverged();
+    let (_origin, _fork, mut repo) = fork_diverged();
+    repo.git(&["branch", "origin/main", "main"]);
     let (sink, session) = opened(&repo).await;
     sink.opening_settled(&session).await;
     let last_push = |from: usize| {
         sink.wait_for("a status", move |evs| {
             evs[from..].iter().rev().find_map(|e| match e {
                 SessionEvent::StatusLoaded { status, push, .. } => {
-                    Some((status.items.len(), push.clone()))
+                    Some((status.items.len(), status.upstream.clone(), push.clone()))
                 }
                 _ => None,
             })
         })
     };
-    let (_, read) = last_push(0).await;
+    let (_, named, read) = last_push(0).await;
+    assert_eq!(
+        named.as_deref(),
+        Some("origin/main"),
+        "as the send names it"
+    );
+    let read = read.expect("the keys read");
     assert_eq!(
         (
             read.push_default.as_deref(),
@@ -851,12 +1005,64 @@ async fn a_marks_read_that_cannot_tell_repeats_the_last_push_reading() {
     )
     .expect("write a file");
     poll_landed(&session).await;
-    let (files, repeated) = last_push(from).await;
+    let (files, repeated_name, repeated) = last_push(from).await;
     assert_eq!(files, 1, "the tick after the change");
-    assert_eq!(repeated, read);
+    assert_eq!(repeated, Some(read));
+    assert_eq!(repeated_name, named, "not git's `remotes/origin/main`");
     assert!(
         failed.load(Ordering::SeqCst) >= 1,
         "that tick asked for the marks and was not told"
+    );
+    session.close_and_wait().await;
+}
+
+/// A marks read that cannot tell, with no last reading to repeat, carries
+/// nothing: the toolbar stands closed and its press sends nothing — a
+/// reading of no keys would push where a branch that tracks nothing goes
+/// and record that as its upstream (`HeadPush::Moving`).
+#[tokio::test]
+#[mry::lock(remote::push_marks)]
+async fn a_marks_read_that_never_told_leaves_nothing_to_press() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let failed = std::sync::Arc::new(AtomicUsize::new(0));
+    let count = std::sync::Arc::clone(&failed);
+    remote::mock_push_marks().returns_with(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        Err(GitError::UnexpectedOutput {
+            command: "git config".to_string(),
+            message: "made to fail".to_string(),
+        })
+    });
+    let (_origin, _fork, repo) = fork_diverged();
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    let carried = sink
+        .wait_for("a status of main", |evs| {
+            evs.iter().rev().find_map(|e| match e {
+                SessionEvent::StatusLoaded { status, push, .. }
+                    if status.branch_head.as_deref() == Some("main") =>
+                {
+                    Some(push.clone())
+                }
+                _ => None,
+            })
+        })
+        .await;
+    assert!(
+        failed.load(Ordering::SeqCst) >= 1,
+        "the marks were asked for"
+    );
+    assert_eq!(carried, None, "nothing read, nothing carried");
+    assert_eq!(
+        crate::support::push::toolbar_from(&sink, 0, "main")
+            .await
+            .standing,
+        remote::PushStanding::Closed
+    );
+    assert_eq!(
+        crate::support::push::toolbar_spec_from(&sink, 0, "main", PushForce::None).await,
+        None,
+        "the press sends nothing"
     );
     session.close_and_wait().await;
 }

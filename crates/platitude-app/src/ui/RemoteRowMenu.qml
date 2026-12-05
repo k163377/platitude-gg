@@ -20,9 +20,6 @@ Item {
     /// Why both rows are out while the write doors are held (`RepoPage.doorsHeldWhy`): configuration, but still a
     /// write (`AppMenu.heldReason`).
     property string heldReason: ""
-    /// What the rows say while they wait for a git command this window started (`RepoPage.runningWhy`): a menu opened
-    /// under one greys them until it ends (`AppMenu.runningWhy`).
-    property string runningWhy: ""
 
     /// The remote the menu stands on.
     property string remote: ""
@@ -32,7 +29,9 @@ Item {
     readonly property MenuLines lines: MenuLines {
         menu: remoteRowMenu.menu
         moved: remoteRowMenu.standsOn
-        waiting: remoteRowMenu.treeAtAsk !== null
+        treeHeld: remoteRowMenu.treeAtAsk !== null
+        tab: remoteRowMenu.repoTab
+        outRevision: remoteRowMenu.repoTab.writesOutRevision || 0
         onStandAgain: {
             if (remoteRowMenu.repoTab.remoteNames.indexOf(remoteRowMenu.remote) < 0)
                 remoteRowMenu.menu.dismiss()
@@ -49,9 +48,9 @@ Item {
     /// What the rows read off the tab, which the menu standing follows (`MenuLines.moved`).
     readonly property string standsOn: remoteRowMenu.repoTab.markedOrigin + "\n"
                                        + remoteRowMenu.repoTab.remoteNames.join("\n")
-    /// The worktree as the command the menus wait for was asked (`RepoPage.treeAtAsk`); null while nothing is out.
-    /// While it stands, the rows keep what they stood on, as every opener's (`MenuLines.waiting`); back to null, they
-    /// stand on what the command left.
+    /// The worktree as the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`); null while none
+    /// is. While it stands, the rows keep what they stood on, as every opener's (`MenuLines.treeHeld`); back to null,
+    /// they stand on what the write left.
     property var treeAtAsk: null
 
     /// The form for this remote's URL — the same dialog `Add remote…` opens, with the half that is already known
@@ -70,14 +69,14 @@ Item {
         return menu.offer()
     }
     function standOn() {
-        remoteRowMenu.lines.answer = GitFacts.remoteMenu(remoteRowMenu.repoTab.state === "open", remoteRowMenu.remote,
-                                                         remoteRowMenu.repoTab.markedOrigin)
+        remoteRowMenu.lines.answer = GitFacts.remoteMenu(remoteRowMenu.repoTab.state === "open",
+                                                         remoteRowMenu.remote, remoteRowMenu.repoTab.markedOrigin,
+                                                         remoteRowMenu.lines.under())
     }
 
     AppMenu {
         id: menu
         heldReason: remoteRowMenu.heldReason
-        runningWhy: remoteRowMenu.runningWhy
 
         AppMenuItem {
             //: Opens the form that holds this remote's URL. Says the same words as the form's own heading.

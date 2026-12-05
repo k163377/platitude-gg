@@ -14,9 +14,9 @@ QtObject {
 
     required property RepoTab repoTab
     required property WorktreeModel worktree
-    /// The worktree as it stood when the command the menus wait for was asked (`RepoPage.treeAtAsk`); null while
-    /// nothing is out. Back to null with the menu up, the rows stand on what the command left (`MenuLines.waiting`) — a
-    /// menu up as it ran, waiting for it or not.
+    /// The worktree as it stood when the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`);
+    /// null while none is. Back to null with the menu up, the rows stand on what the write left (`MenuLines.treeHeld`)
+    /// — a menu up as it ran, waiting for it or not.
     property var treeAtAsk: null
     /// What the rows are read off, set by the door that stands them: the worktree's `reading` — or, for a menu raised
     /// under a command, `treeAtAsk`. Handed to `GitFacts` as it is, never built here. Null before the first door, not
@@ -65,7 +65,9 @@ QtObject {
     readonly property MenuLines lines: MenuLines {
         id: lines
         moved: menuState.readRevision
-        waiting: menuState.treeAtAsk !== null
+        treeHeld: menuState.treeAtAsk !== null
+        tab: menuState.repoTab
+        outRevision: menuState.repoTab.writesOutRevision || 0
         onStandAgain: again => menuState.standAgain(again)
     }
     /// Whether the move to the row's name asks first.
@@ -79,20 +81,16 @@ QtObject {
     /// `RefRowMenu`'s `pull` row reads.
     property string menuPullRuns: ""
     property string menuPullUpstream: ""
-    /// How many files the `--hard` row would take besides the commits, off the reading the rows stand on — read with
-    /// them, not bound to the model, so its warning comes and goes as the menu stands again (デザイン規約 §メニュー).
-    property int menuHardResetTakes: 0
-    /// Whether those files hold one the discard record cannot copy, off the same reading: it dresses the row.
+    /// Whether what the `--hard` row takes besides the commits holds a file the discard record cannot copy, off the
+    /// reading the rows stand on — read with them, not bound to the model, so its tone comes and goes as the menu
+    /// stands again (デザイン規約 §メニュー). Whether it takes any is core's, on the row's line (`menu::Warn`).
     property bool menuHardResetNotCopied: false
     /// The operation stopped in that reading, which the rows greyed for it name (`AppMenu.opName`).
     property string menuOpName: ""
-    /// Whether anything besides this branch still reaches the tip, which decides whether the drop row is held — off
-    /// the same reading. A hold mark coming re-indents every row (`AppMenu.holdIndent`), which only the menu standing
-    /// again brings: the press count the commit now needs wins over the words' x.
-    property bool menuTipHeldElsewhere: false
 
     /// The menu on another worktree's uncommitted row (デザイン規約 §別の worktree を読む), at `path` as the row names
-    /// it — read off the tree as `openRowMenu` reads it, and greyed while a command is out as every menu is.
+    /// it — read off the tree as `openRowMenu` reads it, its rows waiting for the writes out that meet them as every
+    /// menu's do (`MenuLines`).
     function openCarriedMenu(path, name) {
         const menu = menuState.menu
         menu.standFresh("carried")
@@ -114,7 +112,7 @@ QtObject {
     function standCarried() {
         const carried = menuState.graphModel.carriedAt(menuState.carriedRow())
         const there = carried === undefined || carried.tally === undefined ? 0 : carried.tally.conflicted
-        lines.answer = GitFacts.carriedMenu(menuState.repoTab.state === "open", menuState.tree, there)
+        lines.answer = GitFacts.carriedMenu(menuState.repoTab.state === "open", menuState.tree, there, lines.under())
     }
 
     function openRowMenu(oidHex) {
@@ -146,7 +144,7 @@ QtObject {
                 menu.withdraw()
                 return
             }
-            menuState.tree = menuState.worktree.reading
+            menuState.tree = menuState.treeAtAsk !== null ? menuState.treeAtAsk : menuState.worktree.reading
             menuState.standCarried()
             return
         }
@@ -166,7 +164,8 @@ QtObject {
             menu.withdraw()
             return
         }
-        menuState.tree = menuState.worktree.reading
+        // On the tree as the write out that may move it was asked, as at the opening (`RefRowMenu.standAgain`).
+        menuState.tree = menuState.treeAtAsk !== null ? menuState.treeAtAsk : menuState.worktree.reading
         const facts = menuState.standRow(menuState.menuOid, aimAt)
         if (facts !== null)
             menu.standCards(facts, aimAt, again)
@@ -194,19 +193,17 @@ QtObject {
     function standRow(oidHex, aimAt) {
         menuState.menuOid = oidHex
         menuState.menuStashRef = menuState.graphModel.stashRefOf(oidHex)
-        // No running command is asked about: the menu waits for one with its rows greyed (`AppMenu.runningWhy`), so it
-        // has one shape whenever it is opened. A stash's row is the stash's, as its left row is.
+        // No running write is asked about: the rows it may change wait for it (`MenuLines.under`), so the menu has one
+        // shape whenever it is opened. A stash's row is the stash's, as its left row is.
         if (menuState.menuStashRef !== "") {
             lines.answer = menuFacts.stand("graph", "stash", menuState.menuStashRef, oidHex, menuState.tree, "",
-                                           oidHex).menu
+                                           oidHex, undefined, lines.under()).menu
             return null
         }
         menuState.menuPublished = menuState.graphModel.publishedAt(oidHex)
         menuState.menuRebasePublished = menuState.graphModel.rebaseRewritesPublished(oidHex, menuState.tree.headOid)
-        menuState.menuHardResetTakes = menuState.tree.hardResetTakes
         menuState.menuHardResetNotCopied = menuState.tree.hardResetNotCopied
         menuState.menuOpName = menuState.tree.opName
-        menuState.menuTipHeldElsewhere = menuState.tree.headReachedElsewhere
         // The commit's rows, and the name the menu is aimed at: its `switch` and `pull` rows and every card at the
         // foot, the BRANCH card where its branch points (`aimAt`). A chip drawing one remote's reading of a tag names
         // that remote on its own, so the TAG card's `push` and deletes act on it (user decision — ask before changing;
@@ -216,7 +213,8 @@ QtObject {
         const name = menuState.menu.targetName
         const seen = menuState.graphModel.provisionalAt(menuState.graphModel.rowOf(oidHex)) ? "provisional" : "graph"
         const facts = menuFacts.stand(seen, kind, name, oidHex, menuState.tree,
-                                      kind === "tag" ? menuState.tagsModel.tagAimAt(name, oidHex) : "", aimAt)
+                                      kind === "tag" ? menuState.tagsModel.tagAimAt(name, oidHex) : "", aimAt,
+                                      undefined, lines.under())
         const menu = facts.menu
         lines.answer = menu
         menuState.menuSwitchAsks = menu.switchAsks

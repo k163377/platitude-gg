@@ -21,7 +21,7 @@ import platitude.ui.words
 // `RenameCarryFlow` / `PublishFlow`), `RowHoverHost`, `SplitBarWatch`, `CommandsOwner`, `GitHubLinks`, `RecoverEntries`
 // and the harness (`PageHarness`). Next out is the discard log (`recover*`, `DiscardModel`): a part handed the page as
 // `PageLayout` is, but an `Item` (its timer, blink and `Connections` go with it), once the page's writes into its state
-// are calls into it — `absorbWriteResult` clears `recoverAwaits`, `leaveWorktree` puts the pick and its walk down —
+// are calls into it — `leaveWorktree` puts the pick and its walk down —
 // and what `RecoverPane` reads off `curPage` (`menuStanding` with it) is the part's to hand on. Past it is one tab's
 // state machine: following the selection, opening and closing the diff, settling write results and owning the models,
 // meshed through `selectedOid` / `repoTab`, which moves only with the redesign in which only the page writes page
@@ -109,48 +109,40 @@ FocusScope {
             page.foldedByPlan = false
         }
     }
-    /// A plan's run is handed over and its replay not started — `replaying` rises only when the queue *starts* the
-    /// write, so the hold begins here at the press. **Not a `writeSeq` wait**: the timer's fetch may answer first and
-    /// would free the doors with the rebase still to come. Let go once `replayRunning` takes over.
-    property bool planRunOut: false
     readonly property bool replayRunning: repoTab.replaying
-    onReplayRunningChanged: if (page.replayRunning) page.planRunOut = false
     /// **The left pane is out two different ways** (デザイン規約 §フル interactive rebase). This one is the plan's: the
     /// whole pane but the `>_` band goes to the disabled step, from the press (`SidebarPane.frozen`).
     readonly property bool sidebarFrozen: page.planShown
-    /// The other, from where the plan ends: a replay is running (`RepoTab.replaying`) or its run is out and not
-    /// started — and while a worktree's rename is out (`worktreeMoveOut`). Nothing freezes; each door is held and
-    /// says this line until git answers (`SidebarPane.doorsHeld` / `AppMenu.heldReason`) — one line, so the pane
-    /// and the menus cannot disagree.
-    readonly property string doorsHeldWhy:
-        page.replayRunning || page.planRunOut || page.worktreeMoveOut ? Words.otherCommandRunning : ""
-    /// A worktree's rename is out, from the press to its answer (`absorbWorktreeMove`): its answer is waited for by
-    /// name, one at a time, and the session of a tab standing in that worktree has stood down for it
-    /// (`RepoSession::move_worktree`) — nothing else may be written meanwhile.
-    property bool worktreeMoveOut: false
-    /// What a menu's rows say while they wait for a git command this window asked for (`AppMenu.runningWhy`): until
-    /// what it left has been read again and the models hold it (`RepoTab.settling`) and the doors are let go (a plan's
-    /// run is asked for elsewhere, and counted only once it starts). A menu opened under one stands again on that
-    /// reading the moment it ends. `busyCount` alone ends too early: it drops at git's answer, before the reading.
-    /// Not `moveLanding`: a move's landing is inside the reading again already, and one that failed to come down would
-    /// keep every menu waiting.
-    readonly property string runningWhy:
-        repoTab.busyCount > 0 || repoTab.settling || page.doorsHeldWhy !== "" ? Words.otherCommandRunning : ""
-    /// The worktree as it stood when the command the menus wait for was asked: what a menu raised under it stands its
-    /// rows on (`CommitMenuState.tree`, `RefRowMenu.tree`, `FileRowMenu.tree`), whatever the write. The poll reads
-    /// straight through the writes that replay — a rebase's detached HEAD and `REBASING` partway, the `MERGE_HEAD` /
-    /// `CHERRY_PICK_HEAD` a merge or a cherry-pick leaves while its commit is made — and rows standing on that are not
-    /// the rows the menu has with nothing running (デザイン規約 §メニュー). Null while nothing is out: a menu standing
-    /// reads the worktree, and one up as it goes null stands again on it (`MenuLines.waiting`). The model's
-    /// `reading` kept in a `var` property is what the property held then: kept in a JS variable, it would read what the
-    /// property holds now (`encode::tests::wire_qml`).
-    property var treeAtAsk: null
-    onRunningWhyChanged: {
-        if (page.runningWhy === "")
-            page.treeAtAsk = null
-        else if (page.treeAtAsk === null)
-            page.treeAtAsk = worktree.reading
+    /// The other, from where the plan ends: a replay running, a plan's run or a worktree's rename out
+    /// (`RepoTab.pressesOut.doorsHeld`, which says when). Nothing freezes; each door is held and says this line until
+    /// git answers (`SidebarPane.doorsHeld` / `AppMenu.heldReason`) — one line, so the pane and the menus cannot
+    /// disagree.
+    readonly property string doorsHeldWhy: repoTab.pressesOut.doorsHeld ? Words.otherCommandRunning : ""
+    /// Whether the door `door` waits for a write out of this tab (`RepoTab.doorWaits`): one whose footprint meets what
+    /// the door relies on, `name` what it names, HEAD where the worktree drew it. Read inside a binding, it follows the
+    /// writes out (`writesOutRevision`) and the worktree's reading (`readingRevision`), HEAD among it.
+    function doorWaits(door, name) {
+        return repoTab.writesOutRevision >= 0 && worktree.readingRevision >= 0 && repoTab.doorWaits(door, name)
     }
+    /// The same for a switch to the remote branch `start` landing on the local branch `local` (empty for none named):
+    /// one door, as the press asks it (`RepoTab.switchRemoteWaits`).
+    function switchRemoteWaits(start, local) {
+        return repoTab.writesOutRevision >= 0 && worktree.readingRevision >= 0
+            && repoTab.switchRemoteWaits(start, local)
+    }
+    /// The worktree a menu raised now stands its rows on (`CommitMenuState.tree`, `RefRowMenu.tree`,
+    /// `FileRowMenu.tree`): while a write out may move the tree or HEAD — a stage, a commit, a switch, a replay — or
+    /// the doors are held, the tree as it was asked, kept by the tab (`RepoTab.treeAtAsk`, `RepoTab::hold_tree` says
+    /// when it is taken). A write out holds back only the rows and doors that rely on what it may change (`MenuLines`,
+    /// `RepoTab.doorWaits`): a push, a fetch, a remote's or a tag's delete leave the tree be, and a menu raised under
+    /// them stands on the tree as it is. Null while none is held: a menu standing reads the worktree, and one up as it
+    /// goes null stands again on it (`MenuLines.treeHeld`). Held until what the write left has been read again
+    /// (`RepoTab.settling`): `busyCount` alone ends too early. Taken only as the tab takes or drops it
+    /// (`treeAtAskRevision`), never by a binding over the tab's every notify: a reading is built as it is read, and
+    /// carries `notCopied`, as long as the pending files a discard cannot copy (`WorktreeModel.reading`).
+    property var treeAtAsk: null
+    readonly property int treeAtAskSeen: repoTab.treeAtAskRevision
+    onTreeAtAskSeenChanged: page.treeAtAsk = repoTab.treeHeld ? repoTab.treeAtAsk() : null
     /// Bumped each time something a menu's rows stand on has been read again and moved: what the menus read of the
     /// worktree (`WorktreeModel.readingRevision`), a list's rows (`NavSectionModel.changed`, said as they move and as a
     /// fold or the filter shows them otherwise — a stand that finds nothing moved writes nothing), a graph pass
@@ -442,6 +434,7 @@ FocusScope {
             }
             page.absorbHeadMessage()
             page.absorbMoveAsk()
+            page.absorbMoveOver()
             page.absorbWriteResult()
             page.absorbFetchRecovery()
             page.absorbPacedReads()
@@ -538,14 +531,6 @@ FocusScope {
         wipPane.setMessage(subject, body)
     }
 
-    /// The name of the entry a pop brings back, held until git says the pop landed. **Read at the press**: by the
-    /// answer the entry is off the list. Empty for one git named itself (`WIP on …`), which names the commit, not the
-    /// work.
-    property string pendingPopLabel: ""
-    /// The id the queue gave the pop at the press (`RepoTab.popStash`); zero while no pop is out. **Every stash
-    /// operation answers under the same word** (`writeAnswerOp` cannot say whose): an `apply` pressed just before
-    /// answers first, and counted by turn its landing would pass for the pop's. Only the pop's own answer disarms it.
-    property int pendingPopId: 0
     /// Both ways in to a pop — the graph row's menu and the details pane's band — so the name comes back from one
     /// place. A pop gives the name back to the commit box (user decision — ask before changing): the work returns to
     /// the tree and the entry goes, so the box is the one place left to hold it. An `apply` keeps the entry, so its
@@ -553,32 +538,33 @@ FocusScope {
     /// the commit the work stood on. The entry is looked up whatever the list's filter (`NavSectionModel.nameOfFull`).
     /// Nets: core's `session_integration::operations`, the app's `repo_tab::tests::drain`. Headless: `stash-pop-row`,
     /// whose `graph_settled … back=` reads the box's `subjectText`.
-    function popStash(selector) {
-        page.pendingPopLabel = GitFacts.stashLabel(stashesModel.nameOfFull(selector))
-        page.pendingPopId = repoTab.popStash(selector)
+    ///
+    /// **Every stash press names its entry by the commit** (`oid`) — the row's, the menu's, the band's choice —, and
+    /// core acts on that commit wherever it stands as the write runs (`stash` module doc): a number copied at a click
+    /// names another entry once a drop has renumbered the list.
+    function popStash(oid) {
+        // The name is read at the press, while the entry is there — by the answer it is off the list — and held with
+        // the pop until its own answer (`RepoTab.poppedLabel`): **every stash operation answers under the same word**,
+        // and an `apply` pressed just before answers first. Empty for one git named itself (`WIP on …`), which names
+        // the commit, not the work. One its door turned away (`hub::Gate`: the slot answers false) sent nothing, and
+        // the entry stays chosen, as does a pop already out.
+        const label = GitFacts.stashLabel(stashesModel.nameOfFull(stashesModel.fullOfOid(oid)))
+        if (!repoTab.popStash(oid, label))
+            return
         page.selectedStashRef = ""
     }
-    /// The answer to that pop, found by id among this notify's (`RepoTab.writeAnswerIndex`); a notify without it leaves
-    /// the wait standing. Read ahead of `absorbLeftoverAnswer`, so a refusal reaches here too. The words go in only
-    /// where the pop landed, and **only into empty boxes** (`absorbOpMessage`) — both: a description with no summary is
-    /// not an empty editor. A pop that conflicted landed (git keeps the entry): the name then stands in the box and the
-    /// list both, but the work is in the tree, so the words about it belong in the box.
+    /// The pop's own landing gives the name back (`RepoTab.poppedLabel`, empty where this notify carried none, or the
+    /// pop was refused). The words go in **only into empty boxes** (`absorbOpMessage`) — both: a description with no
+    /// summary is not an empty editor. A pop that conflicted landed (git keeps the entry): the name then stands in the
+    /// box and the list both, but the work is in the tree, so the words about it belong in the box.
     function absorbPopLabel() {
-        if (page.pendingPopId === 0)
-            return
-        const answer = repoTab.writeAnswerIndex(page.pendingPopId)
-        if (answer === undefined)
-            return
-        const carried = page.pendingPopLabel
-        const landed = !repoTab.writeAnswerFailed(answer)
-        page.pendingPopLabel = ""
-        page.pendingPopId = 0
-        if (landed && carried !== "" && wipPane.subjectText === "" && wipPane.bodyText === "")
+        const carried = repoTab.poppedLabel()
+        if (carried !== "" && wipPane.subjectText === "" && wipPane.bodyText === "")
             wipPane.setMessage(carried, "")
     }
 
     // An amend runs straight even when HEAD is pushed (デザイン規約 §回数押し「ローカルの履歴書き換えはクリック」). The
-    // slot records the queue's id itself (`ops::Press`).
+    // slot records the queue's id itself (`ops::Answers`).
     function commitNow() {
         // Another worktree's changes show in `CarriedPane`, which has no commit button; this is the belt under it.
         if (!page.wipWritable)
@@ -636,27 +622,34 @@ FocusScope {
             if (!made)
                 return
         }
-        page.openRepositoryPathRequested(repoTab.worktreeAnswerPath)
+        page.openRepositoryPathRequested(repoTab.worktreeAnswerPath())
     }
-    /// The answer to a branch's push, the toolbar's or the branch row's — its own answer (`RepoTab.pushAnswer`,
-    /// undefined for none). Only a refusal is the page's; the button's mark is `PublishFlow.noteWriteAnswer`'s. **An
-    /// answer with an owner never falls to the group's `lastWriteError`**, so without this step neither
+    /// The answers to the branches' pushes, the toolbar's or a branch row's — their own answers, several out at once
+    /// (`RepoTab.pushAnswers`). Only a refusal is the page's; the button's mark is `PublishFlow.noteWriteAnswer`'s.
+    /// **An answer with an owner never falls to the group's `lastWriteError`**, so without this step neither
     /// `push-outdated`'s report nor `push --preset unreachable`'s log comes out. Headless: `push` / `push-retry`.
     function absorbPushAnswer() {
-        const answer = repoTab.pushAnswer()
-        if (answer === undefined || !repoTab.writeAnswerFailed(answer))
-            return
-        page.tellRefusal(answer)
+        for (const answer of repoTab.pushAnswers()) {
+            if (repoTab.writeAnswerFailed(answer))
+                page.tellRefusal(answer)
+        }
     }
-    /// The answer to a push a **ref row** sent — the `push --delete`s, the replace, the pairs that do something here
-    /// as well as over there (`RepoTab.refPushAnswer`, undefined for none). **Its own answer**: read by word, a fetch
-    /// in the same drain would swallow the refusal. The rows a delete took come back through the delete's own owner;
-    /// this carries only why.
+    /// git's refusals of writes the worktree the tab left ran, none of them a press's here (`RepoTab.leftRefusals`):
+    /// each told as any refusal nobody pressed for, on a list of their own — in the group they would take the place of
+    /// this worktree's own answer in the same notify (`absorbLeftoverAnswer`).
+    function absorbLeftRefusals() {
+        for (const answer of repoTab.leftRefusals())
+            page.tellRefusal(answer)
+    }
+    /// The answers to the pushes **ref rows** sent — the `push --delete`s, the replace, the pairs that do something
+    /// here as well as over there (`RepoTab.refPushAnswers`), several out at once. **Their own answers**: read by word,
+    /// a fetch in the same drain would swallow a refusal. The rows a delete took come back through the delete's own
+    /// owner; this carries only why.
     function absorbRefPushAnswer() {
-        const answer = repoTab.refPushAnswer()
-        if (answer === undefined || !repoTab.writeAnswerFailed(answer))
-            return
-        page.tellRefusal(answer)
+        for (const answer of repoTab.refPushAnswers()) {
+            if (repoTab.writeAnswerFailed(answer))
+                page.tellRefusal(answer)
+        }
     }
     /// A refusal somebody outside made (a hook, a remote newer than our picture) comes down as a report
     /// (デザイン規約 §答えの要らない報せ). Returns whether there was one; otherwise each caller does its own thing.
@@ -694,7 +687,8 @@ FocusScope {
     /// nothing: the screen takes a move in long after the write answered (refs are published after the answer,
     /// `session::write`), so a second press on a remote branch would send the same `switch --create` and be refused.
     /// **Ends at the move's own landing** — HEAD on the branch and the branch listed (`offers::move_landed`; not a
-    /// seq, which moves for reads nobody asked for) — or at a refusal or the move's question (`absorbMoveAsk`).
+    /// seq, which moves for reads nobody asked for) — or at the move's refusal (`RepoTab.moveRefused`, whatever else
+    /// the notify carried) or its question (`absorbMoveAsk`).
     property string moveLanding: ""
     function absorbMoveLanding() {
         if (page.moveLanding !== ""
@@ -703,15 +697,19 @@ FocusScope {
             page.moveLanding = ""
     }
 
+    /// Answers whether the press did anything — the move sent, or the question in front of it raised; false for a move
+    /// its door turned away (`hub::Gate`), which sent nothing (`answerRowAsk`).
     function switchTo(move, leaving) {
         if (page.standsInTheWay(leaving)) {
-            leaveFlow.startAsk(move.local, function (leave) { page.switchTo(move, leave) })
-            return
+            leaveFlow.startAsk(move.local, function (leave) { return page.switchTo(move, leave) })
+            return true
         }
         // Marked where the move goes out: the question a blocked move raises comes back through here, and a press
-        // held behind a bar has sent nothing yet.
+        // held behind a bar has sent nothing yet — nor one its door turned away, which no answer ends.
+        if (!repoTab.checkout(move, leaving === true))
+            return false
         page.moveLanding = move.local
-        repoTab.checkout(move, leaving === true)
+        return true
     }
 
     // ---- moving out of what stands in a move's way --------------------
@@ -720,9 +718,10 @@ FocusScope {
     // §進行中の操作から出る). **Asked before anything is sent** — git's refusal would put a red log line where a question
     // belongs. **Gated in both `switchToRef` (the hand's road) and `switchTo` (automation and the force road)**: the
     // first alone lets `checkoutMovingBranch`'s "what would be lost" read run under the standing operation; the second
-    // alone raises `Move here?` and the abort question back to back. **The agreement travels as the `leaving`
-    // argument**, never a page property: re-entered, the gate would read its own answer and stand for ever. Headless:
-    // `switch-mark <branch>:asks|plain`, `switch-stopped[-go]`, `switch-conflicted[-go]`, `switch-held`.
+    // alone raises `Move <branch> to <remote branch>?` and the abort question back to back. **The agreement travels as
+    // the `leaving` argument**, never a page property: re-entered, the gate would read its own answer and stand for
+    // ever. Headless: `switch-mark <branch>:asks|plain`, `switch-stopped[-go]`, `switch-conflicted[-go]`,
+    // `switch-held`.
     function standsInTheWay(leaving) {
         return leaving !== true && worktree.movesBlocked
     }
@@ -736,6 +735,22 @@ FocusScope {
         onAskRequested: (oidHex, label, detail, danger, run, code, refName, refTint) =>
             page.startRowAsk(oidHex, label, detail, danger, "", run, danger, "", null, code, refName, refTint, "branch")
     }
+    /// The move a leave question stands in front of — `{kind, name, local}` as `switchToRef` reads it, a remote
+    /// branch's for `Move <branch> to <remote branch>?`'s —, or null.
+    property var leaveAsk: null
+    /// Its pill may be pressed: nothing holds the move behind it (`switchToRef`'s guards and doors) — shut meanwhile,
+    /// as `Move <branch> to <remote branch>?`'s is (`moveAskOpen`), rather than pressed for nothing.
+    readonly property bool leaveAskOpen: page.leaveAsk === null
+        || (page.moveLanding === "" && page.doorsHeldWhy === ""
+            && !(page.leaveAsk.kind === "remote" ? page.switchRemoteWaits(page.leaveAsk.name, page.leaveAsk.local)
+                                                  : page.doorWaits("switch", page.leaveAsk.name)))
+    Binding {
+        target: graphPane
+        property: "askAnswerable"
+        value: page.leaveAskOpen
+        when: leaveFlow.asking && page.leaveAsk !== null
+        restoreMode: Binding.RestoreNone
+    }
 
     // ---- what a chip leads to --------------------------------------
     // `chip` is the chip as it is drawn (`encode::Chip`); null is a row that draws none.
@@ -744,27 +759,31 @@ FocusScope {
             page.switchToRef(chip.kind, chip.name)
     }
     /// Answers whether the press did anything — a move sent, or a question raised in front of one. `false` is a press
-    /// turned away, which the headless double press reads (動詞 `switch-remote-twice`): from outside, both presses
-    /// look alike.
+    /// turned away by what holds it, which the headless double press reads (動詞 `switch-remote-twice`): from outside,
+    /// both presses look alike. `null` is one with nothing to move by this reading — the branch already out, a tag, a
+    /// worktree gone —, and a question standing in front of it goes with it (`answerRowAsk`).
     function switchToRef(kind, name, leaving) {
         // A worktree on no branch, named by its path (the menus' `Open`, `RefRowMenu.offerOn`): the tab goes and
         // stands in it, as its WORKTREES row's double-click does — ahead of the gate below, since it writes nothing.
         if (kind === "worktree") {
             if (worktreesModel.worktreeFacts(name) === undefined)
-                return false
+                return null
             page.openRepositoryPathRequested(name)
             return true
         }
-        // `busyCount` alone is not the gate: it rises only when the queue starts the write and is down before the
-        // screen catches up (`moveLanding`); the held doors cover a plan's run not yet started (`doorsHeldWhy`).
-        // Every graph door comes through here.
-        if (repoTab.state !== "open" || repoTab.busyCount > 0 || page.moveLanding !== ""
-                || page.doorsHeldWhy !== "")
+        // A move landing (`moveLanding`) and the held doors (`doorsHeldWhy` — a replay, a plan's run, a worktree's
+        // rename) hold every switch; past them, the door waits only for a write out that meets what it relies on
+        // (below). Every graph door comes through here.
+        if (repoTab.state !== "open" || page.moveLanding !== "" || page.doorsHeldWhy !== "")
             return false
         // Which move the lookups add up to is core's rule (offers::switch_action); a remote row's holder is asked of
         // the local branch it lands on — the row read as its menu reads it, through the same part (`RefMenuFacts`).
         const lead = refFacts.leadOf(kind, name, "")
         const local = lead.local
+        // A remote branch's lands on the local one of its name, which a write out may be deleting or moving: the
+        // door waits for both, as the menu's row does (`menu::decide`'s `Reach`).
+        if (kind === "remote" ? page.switchRemoteWaits(name, local) : page.doorWaits("switch", name))
+            return false
         const press = GitFacts.switchMove(lead, worktree.standing, refFacts.landsListed(lead))
         const action = press.action
         // A branch another worktree holds is the one refusal no stash or put-down can clear (offers::SwitchAction), so
@@ -779,44 +798,87 @@ FocusScope {
         }
         // The branch already out, a tag or the detached marker moves nothing, so it raises nothing either — ahead of
         // the leave question, which would put the work down for a move never sent (`switch-conflicted main`). A tag's
-        // row offers a branch at its commit instead (`startNaming`).
+        // row offers a branch at its commit instead (`startNaming`). A leave question standing for a move that became
+        // this since — the operation it would undo ended under it, HEAD back on the branch — goes on its press.
         if (action === "")
-            return false
+            return null
         // Ahead of the branches below: the one that lands on an existing local branch asks git what the move would
         // cost before it moves, and that read is worth nothing while an operation is standing.
         if (page.standsInTheWay(leaving)) {
-            leaveFlow.startAsk(local, function (leave) { page.switchToRef(kind, name, leave) })
+            leaveFlow.startAsk(local, function (leave) { return page.switchToRef(kind, name, leave) })
+            page.leaveAsk = { "kind": kind, "name": name, "local": local }
             return true
         }
         // `switch` and `materialize` are a checkout core spells (`SwitchAction::checkout`).
         if (press.checkout !== undefined)
-            page.switchTo(press.checkout, leaving)
-        else if (action === "move") {
+            return page.switchTo(press.checkout, leaving)
+        if (action === "move") {
             // Whether to ask is git's to answer — a branch that only fell behind loses nothing. The question comes back
             // as `moveAskSeq`, the operation still standing for its answer to undo (core asks before it aborts).
+            if (!repoTab.checkoutMovingBranch(local, name, leaving === true, "", ""))
+                return false
             page.moveLanding = local
-            repoTab.checkoutMovingBranch(local, name, leaving === true)
         }
         return true
     }
 
     // Landing on the remote branch moves the existing local one onto it — the one move here that can take commits off
-    // a branch, `lost` of them (`SessionEvent::MoveNeedsAsk.lost`, the second line). Raised only when `lost` > 0 —
-    // a branch that only fell behind moves unasked (`switch -C`) — so it is always a hold: something is thrown away.
-    function askMoveBranchOnto(local, remoteRef, lost) {
-        // The branch in the heading through its seat, so it takes the colour and the mark a name takes there
-        // (`AskBar.labelSentence`).
+    // a branch, `lost` of them (`SessionEvent::MoveNeedsAsk.lost`, the second line). Raised only when `lost` > 0 — a
+    // branch that only fell behind moves unasked —, save where the branch moved under the move twice, which asks
+    // whatever it takes; held (§回数押し) whenever something is thrown away, pressed once where nothing is.
+    // **The answer is the two commits it showed** (`tip` → `onto`, `checkoutMovingBranch`'s `agreed`): agreed, the move
+    // lands on the commit the bar stands on, whatever the branch holds by then — the press was to move it there,
+    // losing what that loses (user decision — ask before changing). Commits written to the branch from outside after
+    // the question showed it go with the move and are told once it landed (`absorbMoveOver`); where the remote branch
+    // stands elsewhere by then (a fetch), it is asked about once the move landed, whether to follow it (`follow`). The
+    // pill is shut while a write out meets what the move relies on, as the switch's doors are (`moveAskOpen`).
+    // **Where it goes is named, not pointed at** (`Words.moveBranchTo`, user decision — ask before changing): the bar
+    // stands over that commit's row, but asked again it may come down long after the press that raised it.
+    function askMoveBranchOnto(local, remoteRef, lost, tip, onto, follow) {
+        const branch = [local, "branch", GitFacts.isCurrent(worktree.standing, local) ? Theme.textLink
+                                                                                       : Theme.textPrimary]
+        const start = [remoteRef, "remote"]
+        // The heading in plain words, its names each behind its mark, the branch in its own colour; its words and its
+        // marks come off the same sentence.
+        const [heading, names] = follow ? [(to, name) => Words.startMovedAsk(to, name), [start, branch]]
+                                       : [(name, to) => Words.moveBranchTo(name, to), [branch, start]]
         page.startRowAsk(
-            remotesModel.oidOfName(remoteRef),
-            qsTr("Move %1 here?"),
-            Words.losesCommits(local, lost),
+            onto,
+            heading.apply(null, names.map(named => named[0])),
+            lost > 0 ? Words.losesCommits(local, lost) : "",
             false,
             qsTr("Move"),
-            function () { page.switchTo(GitFacts.moveOnto(local, remoteRef)) },
-            true, "", null, "", local,
-            GitFacts.isCurrent(worktree.standing, local) ? Theme.textLink : Theme.textPrimary, "branch",
-            { detail: Words.marksOf(name => Words.losesCommits(name, lost), [[local, "branch"]]) })
+            function () { return page.moveAgreed(local, remoteRef, tip, onto) },
+            lost > 0, "", null, "", "", undefined, "",
+            { label: Words.marksOf(heading, names),
+              detail: lost > 0 ? Words.marksOf(name => Words.losesCommits(name, lost), [[local, "branch"]]) : [] })
+        page.moveAsk = { "local": local, "start": remoteRef }
         page.moveBranchAsked(local)
+    }
+    /// The `Move <branch> to <remote branch>?` question standing — the branch and where it goes —, or null.
+    property var moveAsk: null
+    /// Its pill may be pressed: no write out meets what the move relies on (`switchToRef`'s doors).
+    readonly property bool moveAskOpen: page.moveAsk === null
+        || (page.doorsHeldWhy === "" && !page.switchRemoteWaits(page.moveAsk.start, page.moveAsk.local))
+    Binding {
+        target: graphPane
+        property: "askAnswerable"
+        value: page.moveAskOpen
+        when: page.moveAsk !== null
+        restoreMode: Binding.RestoreNone
+    }
+    /// The answer: the move from `tip` onto `onto`, taking off what the question showed. Answers what the move answered
+    /// (`answerRowAsk`): `false` turned away at its door.
+    function moveAgreed(local, start, tip, onto, leaving) {
+        if (page.standsInTheWay(leaving)) {
+            leaveFlow.startAsk(local, function (leave) { return page.moveAgreed(local, start, tip, onto, leave) })
+            page.leaveAsk = { "kind": "remote", "name": start, "local": local }
+            return true
+        }
+        if (!repoTab.checkoutMovingBranch(local, start, leaving === true, tip, onto))
+            return false
+        page.moveLanding = local
+        return true
     }
     /// Automation: the question above was raised, about `local` — the bar carries no name a run could read back.
     signal moveBranchAsked(string local)
@@ -912,11 +974,6 @@ FocusScope {
     }
     Connections {
         target: planModel
-        // Set only once a run really went out: `runPlan` turns away a plan that asks for nothing, and a hold for a
-        // write never sent would never be let go.
-        function onPlanRan() {
-            page.planRunOut = true
-        }
         // Three ways a range cannot be replayed. The detail is the row menu's too (`Words.rewriteRefusedWhy`); the
         // heading and `warning` are the plan's own (規約 §答えの要らない報せ): the row menu's report says one heading in `danger`,
         // since its gesture is over, and the plan's door one heading per shape in `warning`, since the range is still
@@ -967,6 +1024,8 @@ FocusScope {
         upstreamFlow.asking = false
         renameCarryFlow.asking = false
         leaveFlow.asking = false
+        page.moveAsk = null
+        page.leaveAsk = null
         page.rowAskRun = run
         // Over the discard band, the question takes its place at its height (`BarTravel`).
         if (!graphPane.asking && recoverBand.visible) {
@@ -978,6 +1037,8 @@ FocusScope {
     }
     function stopRowAsk() {
         page.rowAskRun = null
+        page.moveAsk = null
+        page.leaveAsk = null
         publishFlow.publishAsking = false
         upstreamFlow.asking = false
         renameCarryFlow.asking = false
@@ -995,11 +1056,58 @@ FocusScope {
         else if (noticeBar.shut && page.recoverBandWanted)
             recoverBand.enterFrom = height
     }
+    /// The answer runs with its question standing: a run that answers `false` was turned away at its door
+    /// (`hub::Gate`) and sent nothing, so the question stays for the press again once what holds it settles. Taken, or
+    /// with nothing left to do (`null`, `switchToRef`), the question goes — unless the run raised another in its place.
     function answerRowAsk() {
         const run = page.rowAskRun
-        page.stopRowAsk()
-        if (run)
-            run()
+        if (run && run() === false)
+            return
+        if (page.rowAskRun === run)
+            page.stopRowAsk()
+    }
+
+    // ---- the questions git's answers raise ----------------------------
+    /// `Move <branch> to <remote branch>?` (`absorbMoveAsk`) and what a landed rename carries over there
+    /// (`absorbRenameAnswers`) come back from git while the person may be in another question or typing in a name box.
+    /// They wait their turn rather than take that one's place (user decision — ask before changing) — raised over it,
+    /// the bar would throw away what was typed or chosen there (`startRowAsk`, `GraphPane.startAsking`), and the left
+    /// menu's box would lose the keyboard to the pill — and stand in the order they came once no question stands and
+    /// no name box is open, as a question waits behind a report (デザイン規約 §立っている質問は 1 か所で聞く). Each is
+    /// raised as its turn comes, so what it checks it reads then. A press's own question takes the bar at once: the
+    /// person asked for it. Headless: `question-waits`.
+    property var answerAsks: []
+    readonly property bool askRoom: !graphPane.asking && graphPane.namingOid === "" && sidebarPane.editKey === ""
+    // A beat later: raised inside its own change, the bar going up would change what `askRoom` reads (a binding loop).
+    onAskRoomChanged: Qt.callLater(page.raiseAnswerAsks)
+    function askInTurn(raise) {
+        page.answerAsks = page.answerAsks.concat([raise])
+        page.raiseAnswerAsks()
+    }
+    function raiseAnswerAsks() {
+        while (page.askRoom && page.answerAsks.length > 0) {
+            const raise = page.answerAsks[0]
+            page.answerAsks = page.answerAsks.slice(1)
+            raise()
+        }
+    }
+
+    // A landed move that wrote over commits written to the branch from outside after the question showed it — while
+    // it stood, or while the move was on its way (`SessionEvent::MoveRanOver`): told, pointing at the discard log that
+    // keeps them. A report that needs no answer (デザイン規約 §答えの要らない報せ) but no refusal — the move happened — so
+    // its hairline is `warning` by デザイン規約 §状態, as "The changes went to the stashes": nothing stands stopped,
+    // and what it took the discard log brings back (user decision — ask before changing). That it went beyond what was
+    // agreed to is the bar's coming down and the heading's `more` to say.
+    property int seenMoveOverSeq: 0
+    function absorbMoveOver() {
+        if (repoTab.moveOverSeq === page.seenMoveOverSeq)
+            return
+        page.seenMoveOverSeq = repoTab.moveOverSeq
+        const [local, count] = [repoTab.moveOverLocal, repoTab.moveOverCount]
+        const heading = name => Words.branchRanOver(name, count)
+        page.showNotice(heading(local), Words.ranOverKept(count), "warning",
+                        Words.marksOf(heading, [[local, "branch", Theme.textLink]]), Words.discardsTitle, undefined,
+                        Words.discardsHref)
     }
 
     // On its own counter: the same move can be asked about twice in a row, and only a fresh answer may raise the
@@ -1011,7 +1119,10 @@ FocusScope {
         page.seenMoveAskSeq = repoTab.moveAskSeq
         // The move came back as a question: nothing is on its way to the screen, so the next press may go.
         page.moveLanding = ""
-        page.askMoveBranchOnto(repoTab.moveAskLocal, repoTab.moveAskStart, repoTab.moveAskLost)
+        const [local, start, lost, tip, onto, follow] = [repoTab.moveAskLocal, repoTab.moveAskStart,
+                                                         repoTab.moveAskLost, repoTab.moveAskTip, repoTab.moveAskOnto,
+                                                         repoTab.moveAskFollow]
+        page.askInTurn(function () { page.askMoveBranchOnto(local, start, lost, tip, onto, follow) })
     }
 
     // ---- what a branch is measured against --------------------------
@@ -1142,7 +1253,6 @@ FocusScope {
             // Every row moves something, so the whole card is held while the doors are, raised from a graph chip too
             // (デザイン規約 §メニュー「入口が違っても同じ操作は同じ文」).
             heldReason: page.doorsHeldWhy
-            runningWhy: page.runningWhy
             repoTab: repoTab
             worktree: worktree
             treeAtAsk: page.treeAtAsk
@@ -1162,9 +1272,9 @@ FocusScope {
             onWorktreeAddRequested: (mode, branch, start, path, name) =>
                                         page.addWorktreeAt(path, mode, branch, start, name)
             onDeleteRequested: (kind, id, name, oidHex) => page.deleteRow(kind, id, name, oidHex)
-            onApplyStashRequested: selector => repoTab.applyStash(selector)
-            onPopStashRequested: selector => page.popStash(selector)
-            onDropStashRequested: selector => page.dropStashNow(selector)
+            onApplyStashRequested: oid => page.applyStash(oid)
+            onPopStashRequested: oid => page.popStash(oid)
+            onDropStashRequested: oid => page.dropStashNow(oid)
             onUpstreamRequested: (branch, counterpart, unsettable) =>
                 page.startUpstreamAsk(branch, counterpart, unsettable)
             onPublishRequested: (branch, upstream) => page.startPublishAskFor(branch, upstream)
@@ -1178,7 +1288,6 @@ FocusScope {
         active: page.keepBuilt
         sourceComponent: RemoteRowMenu {
             heldReason: page.doorsHeldWhy
-            runningWhy: page.runningWhy
             treeAtAsk: page.treeAtAsk
             repoTab: repoTab
             githubLinks: githubLinks
@@ -1264,33 +1373,33 @@ FocusScope {
     // ---- what the sidebar's rows ask for ---------------------------
     /// Unconfirmed: a name is not history. A tag and a stash are re-made under the new name by core — the only rename
     /// git has for them.
-    function renameRow(kind, id, oid, name) {
+    /// `graph`: the graph's chip sent it — the left menu's row otherwise. Each box waits on the last press typed into
+    /// it and is told only that one's answer (`RepoTab.renameAnswers`, `told`).
+    function renameRow(kind, id, oid, name, graph) {
         if (kind === "branch") {
             // Which remote this branch speaks for has to be read before the rename: afterwards the row answers to the
             // new name. One already gone from the list is asked about too — the setting still names it.
-            page.pendingRenameRemote = branchesModel.upstreamToCarry(id, repoTab.remoteNames)
-            page.pendingRenameTo = name
-            repoTab.renameBranch(id, name, false)
+            const remote = branchesModel.upstreamToCarry(id, repoTab.remoteNames)
+            page.renameAsked(repoTab.renameBranch(id, name, graph, remote), graph)
         } else if (kind === "tag") {
             // Which remote carries this name, read before the rename for the same reason (デザイン規約 §手元の改名の後のリモート).
-            page.armRenameTagRemote(id, name)
-            repoTab.renameTag(id, name)
+            page.renameAsked(repoTab.renameTag(id, name, graph, page.renameTagRemote(id, name)), graph)
         } else if (kind === "stash") {
-            repoTab.renameStash(id, oid, name)
+            page.renameAsked(repoTab.renameStash(id, oid, name, graph), graph)
         } else if (kind === "worktreeFolder") {
-            page.renameWorktreeFolder(id, name)
+            page.renameWorktreeFolder(id, name, graph)
         } else if (kind === "remote") {
             // A remote branch's box leads to the replace over there, whose question carries both names
             // (`askReplaceRemote`) — so, unlike every rename, the box comes down now: left waiting, a dismissed
             // question would leave it standing with nothing coming (デザイン規約 §答えの要らない報せ).
-            page.noteRenameLanded()
+            page.noteRenameLanded(graph)
             page.askReplaceRemote(id, name)
         }
     }
 
     /// A worktree on no branch takes the folder `name` beside its own (`git worktree move`); `path` is where it is.
     /// Both boxes turned down every name that cannot go there. Its answer is waited for by name (`absorbWorktreeMove`).
-    function renameWorktreeFolder(path, name) {
+    function renameWorktreeFolder(path, name, graph) {
         const facts = worktreesModel.worktreeFacts(path)
         const place = worktreesModel.renamedWorktreeFor(path, name)
         // Gone from the listing since the box opened (or no folder's name, which the box never sends): nothing to ask,
@@ -1298,93 +1407,105 @@ FocusScope {
         // report (`worktrees::check_move`).
         // A box opened before the doors were held (another rename out) is not sent either.
         if (facts === undefined || place === undefined || page.doorsHeldWhy !== "") {
-            page.noteRenameRefused()
+            page.noteRenameRefused(graph)
             return
         }
-        page.worktreeMoveOut = repoTab.moveWorktree(path, place.path, facts.name)
-        if (!page.worktreeMoveOut)
-            page.noteRenameRefused()
+        if (!repoTab.moveWorktree(path, place.path, facts.name, graph))
+            page.noteRenameRefused(graph)
     }
-    /// The answer to a worktree's rename (`RepoTab.worktreeMoveAnswer`, undefined for none): either box comes down on
-    /// it, or — refused — stays open holding the name with no refusal on it, so Enter tries again; the bar says why and
+    /// The answer to a worktree's rename (`RepoTab.renameAnswers`, `worktree`): its box comes down on it, or —
+    /// refused — stays open holding the name with no refusal on it, so Enter tries again; the bar says why and
     /// points at the log for git's words (デザイン規約 §答えの要らない報せ). Nothing goes into the box: the name's own faults were
     /// turned down before the press, and what is left is git's alone — a worktree holding submodules is the usual one,
     /// which knowing beforehand would cost a read at every open. **A tab standing in that worktree stands again**: its
-    /// session stood down for the move (`RepoSession::move_worktree`), so it takes up the new folder — or the old one,
+    /// session stood down for the move (`TreeWrite::MoveWorktree`), so it takes up the new folder — or the old one,
     /// refused — on a session of its own, the graph staying (デザイン規約 §タブの所作「立ち位置を変えても、画面は建て直さない」).
     function absorbWorktreeMove() {
-        const answer = repoTab.worktreeMoveAnswer()
-        if (answer === undefined)
-            return
-        page.worktreeMoveOut = false
-        const failed = repoTab.writeAnswerFailed(answer)
-        if (failed) {
-            page.noteRenameRefused()
-            page.tellRefusal(answer)
-        } else {
-            page.noteRenameLanded()
+        for (const answer of repoTab.renameAnswers()) {
+            if (!answer.worktree)
+                continue
+            if (repoTab.writeAnswerFailed(answer.at)) {
+                if (answer.told)
+                    page.noteRenameRefused(answer.graph)
+                page.tellRefusal(answer.at)
+            } else if (answer.told) {
+                page.noteRenameLanded(answer.graph)
+            }
+            if (answer.follow !== undefined)
+                page.worktreeFollowRequested(answer.follow)
         }
-        if (repoTab.worktreeMoveStanding)
-            page.worktreeFollowRequested(failed ? repoTab.worktreeMoveFrom : repoTab.worktreeMoveTo)
     }
     /// The tab stands in `path` again — the worktree it stood in, its folder renamed or kept
     /// (`TabsModel.followWorktree`).
     signal worktreeFollowRequested(string path)
 
-    /// The remote branch a just-renamed local one spoke for, and the name it took — the question about what the remote
-    /// does with it waits until git says the local rename landed.
-    property string pendingRenameRemote: ""
-    property string pendingRenameTo: ""
-
-    /// The same for a tag: the remote carrying the name too, and the two names — the tags section's answers
-    /// (`NavSectionModel.tagSides`), which stop for the old name once the rename lands, so taken before it.
-    property string pendingRenameTagRemote: ""
-    property string pendingRenameTagFrom: ""
-    property string pendingRenameTagTo: ""
-    /// And the commit the bar marks, **taken before the write** (a rename never moves the object, [`tag::rename`]):
-    /// asked for the new name when the answer lands, it races the read that rebuilds the rows.
-    property string pendingRenameTagOid: ""
-    /// Reads them **only where the pair over there would change the name and nothing else** (デザイン規約
-    /// §手元の改名の後のリモート): the remote's copy must stand where ours does, or the push and delete would move the
-    /// mark too; and the new name must be free there, or the push is refused outright.
-    function armRenameTagRemote(from, to) {
-        page.forgetRenameTagRemote()
+    /// A rename was asked from the box `graph` names, `taken` whether the session took it — not taken, nothing will
+    /// answer, and the box keeps the name for Enter to try again, as on a refusal. Otherwise **only its own answer
+    /// takes the box down or leaves it holding the name** (`absorbRenameAnswers`): other writes run beside it — a
+    /// remote branch's delete pressed before it answers first —, a rename pressed from the other box is that box's,
+    /// and a rename typed into this box again is the one it waits on now (`ops::Answers`, `told`).
+    function renameAsked(taken, graph) {
+        if (!taken)
+            page.noteRenameRefused(graph)
+    }
+    /// The pair over there a tag's rename would carry, or undefined: the remote carrying the name too, the two names —
+    /// the tags section's answers (`NavSectionModel.tagSides`), which stop for the old name once the rename lands, so
+    /// taken before it — and the commit the bar marks, **taken before the write** (a rename never moves the object,
+    /// [`tag::rename`]): asked for the new name when the answer lands, it races the read that rebuilds the rows. Read
+    /// **only where the pair over there would change the name and nothing else**
+    /// (デザイン規約 §手元の改名の後のリモート): the remote's copy must stand where ours does, or the push and delete
+    /// would move the mark too; and the new name must be free there, or the push is refused outright.
+    function renameTagRemote(from, to) {
         const remote = repoTab.defaultRemote
         if (remote === "" || from === to)
-            return
+            return undefined
         if (tagsModel.tagSides(from) !== "both" || tagsModel.remoteTagDrift(remote, from) !== "")
-            return
+            return undefined
         // The new name taken anywhere: here git's rename refuses first, over there the push would.
         if (tagsModel.tagSides(to) !== "")
-            return
-        page.pendingRenameTagRemote = remote
-        page.pendingRenameTagFrom = from
-        page.pendingRenameTagTo = to
-        page.pendingRenameTagOid = tagsModel.oidOfName(from)
+            return undefined
+        return { "remote": remote, "from": from, "to": to, "oid": tagsModel.oidOfName(from) }
     }
-    function forgetRenameTagRemote() {
-        page.pendingRenameTagRemote = ""
-        page.pendingRenameTagFrom = ""
-        page.pendingRenameTagTo = ""
-        page.pendingRenameTagOid = ""
-    }
-    /// Both halves let go of — the branch's wait and the tag's: the rename they wait on will not land.
-    function forgetRenameCarry() {
-        page.pendingRenameRemote = ""
-        page.pendingRenameTo = ""
-        page.forgetRenameTagRemote()
+    /// The renames' own answers in this notify (`RepoTab.renameAnswers`), each told to its own box: landed, or refused
+    /// for what the box cannot fix (a half-done rename), it comes down; refused for a lock or a name taken since, it
+    /// stays holding the name (`Words.renameStillOpen`). What a landed one carries over there (デザイン規約
+    /// §手元の改名の後のリモート) is asked only then: the remote is still under the old name.
+    function absorbRenameAnswers() {
+        for (const answer of repoTab.renameAnswers()) {
+            if (answer.worktree)
+                continue
+            const report = repoTab.writeAnswerReport(answer.at)
+            // A box typed into again since waits on that press instead; this one's carry is still asked.
+            if (answer.told) {
+                if (repoTab.writeAnswerFailed(answer.at) && report !== undefined
+                        && Words.renameStillOpen(report.kind))
+                    page.noteRenameRefused(answer.graph)
+                else
+                    page.noteRenameLanded(answer.graph)
+            }
+            // In its turn (`askInTurn`): another rename's carry, or a box still being typed in, may stand.
+            const branch = answer.branch
+            if (branch !== undefined)
+                page.askInTurn(function () { page.carryBranchRenameOver(branch.remote, branch.to) })
+            const tag = answer.tag
+            if (tag !== undefined)
+                page.askInTurn(function () { renameCarryFlow.startTagAsk(tag.remote, tag.from, tag.to, tag.oid) })
+        }
     }
 
-    /// A rename's box stays open until git answers; these are the two words back to it. **Both boxes are told** and
-    /// only the one that was waiting acts — the left menu's row and the graph's chip know nothing of each other
-    /// (デザイン規約 §答えの要らない報せ).
-    function noteRenameLanded() {
-        sidebarPane.noteRenameLanded()
-        graphPane.renameLanded()
+    /// A rename's box stays open until git answers; these are the two words back to the box `graph` names — the graph's
+    /// chip, or the left menu's row (デザイン規約 §答えの要らない報せ).
+    function noteRenameLanded(graph) {
+        if (graph)
+            graphPane.renameLanded()
+        else
+            sidebarPane.noteRenameLanded()
     }
-    function noteRenameRefused() {
-        sidebarPane.noteRenameRefused()
-        graphPane.renameRefused()
+    function noteRenameRefused(graph) {
+        if (graph)
+            graphPane.renameRefused()
+        else
+            sidebarPane.noteRenameRefused()
     }
 
     /// Replacing a branch on a remote with one under a new name, which git has no command for: core pushes the new
@@ -1451,19 +1572,19 @@ FocusScope {
     /// log yet (`absorbWriteResult`), spent by that row's own arrival. Counted, because the refusal and the write
     /// result arrive on separate paths, in no fixed order.
     property int answeredFailures: 0
-    /// The answer to the plain delete a menu stayed up for — its own answer (`RepoTab.branchDeleteAnswer`, undefined
-    /// for none), which no count of answers could tell from the delete before it.
+    /// The answers to the plain deletes a menu stayed up for — each its own press's (`RepoTab.branchDeleteAnswers`),
+    /// which no count of answers could tell from the delete before it.
     function absorbBranchDelete() {
-        const answer = repoTab.branchDeleteAnswer()
-        if (answer === undefined)
-            return
-        // Landed: the menu goes by itself (`BranchDeleteRow`). Refused by git itself: the card turns the row into the
-        // held `-D` and **the row is the answer** — nothing is raised over it (git measures against the upstream, so
-        // a refusal need not mean commits would be lost).
-        if (!repoTab.writeAnswerFailed(answer))
-            return
-        // Left: the far side keeping the branch, which the row cannot answer — the bar carries it.
-        page.reportRefusal(answer)
+        // Each plain delete's own answer, several in one notify where two were out.
+        for (const answer of repoTab.branchDeleteAnswers()) {
+            // Landed: the menu goes by itself (`BranchDeleteRow`). Refused by git itself: the card turns the row into
+            // the held `-D` and **the row is the answer** — nothing is raised over it (git measures against the
+            // upstream, so a refusal need not mean commits would be lost).
+            if (!repoTab.writeAnswerFailed(answer))
+                continue
+            // Left: the far side keeping the branch, which the row cannot answer — the bar carries it.
+            page.reportRefusal(answer)
+        }
     }
 
     // ---- what the window is already showing as gone ------------------
@@ -1472,41 +1593,23 @@ FocusScope {
     // cover the refs read and walk after the write (ci/baseline/code-costs-windows-x64.md).
     //
     // **Which rows, and for how long, is `ops::StandIn`'s** (per tab in the hub, so it outlives this page); this page
-    // hands each name to the list that draws it. One key per kind — a delete touches at most one of each; empty is
-    // nothing shown as gone.
-    readonly property string goneBranch: repoTab.goneBranch
-    readonly property string goneRemote: repoTab.goneRemote
-    readonly property string goneTag: repoTab.goneTag
-    readonly property string goneStash: repoTab.goneStash
-    readonly property string goneWorktree: repoTab.goneWorktree
-    /// What the worktree going marks elsewhere: its chip on the graph where it is on no branch, the branch it has out
-    /// where it has one (that branch's frame on the graph, its mark in the branches list).
-    readonly property string goneWorktreeChip: repoTab.goneWorktreeChip
-    readonly property string goneWorktreeBranch: repoTab.goneWorktreeBranch
-    /// The chips that go with the rows are the graph model's to key (`GraphModel.setGone` / `encode::gone_keys`). A
-    /// dropped stash has no chip: it is a graph row, not a name on one, which the session lays out again without
-    /// (`session::leaving`).
+    // hands each kind's names to the list that draws it — every delete out's, several at once; empty is nothing shown
+    // as gone. Handed all together as they move (`RepoTab.goneSeq`, moved by the read the tab's attach makes too): the
+    // names are arrays, which a binding would read anew on every notify of the tab.
+    readonly property int goneSeq: repoTab.goneSeq
+    onGoneSeqChanged: page.syncGone()
+    /// What the worktree going marks elsewhere is its chip on the graph where it is on no branch, the branch it has
+    /// out where it has one (that branch's frame on the graph, its mark in the branches list). The chips that go with
+    /// the rows are the graph model's to key (`GraphModel.setGone` / `encode::gone_keys`). A dropped stash has no chip:
+    /// it is a graph row, not a name on one, which the session lays out again without (`session::leaving`).
     function syncGone() {
+        branchesModel.setHidden(repoTab.goneBranch)
+        remotesModel.setHidden(repoTab.goneRemote)
+        tagsModel.setHidden(repoTab.goneTag)
+        stashesModel.setHidden(repoTab.goneStash)
+        worktreesModel.setHidden(repoTab.goneWorktree)
+        branchesModel.setReleased(repoTab.goneWorktreeBranch)
         graphModel.setGone(repoTab.goneRows)
-    }
-    onGoneBranchChanged: {
-        branchesModel.setHidden(page.goneBranch)
-        page.syncGone()
-    }
-    onGoneRemoteChanged: {
-        remotesModel.setHidden(page.goneRemote)
-        page.syncGone()
-    }
-    onGoneTagChanged: {
-        tagsModel.setHidden(page.goneTag)
-        page.syncGone()
-    }
-    onGoneStashChanged: stashesModel.setHidden(page.goneStash)
-    onGoneWorktreeChanged: worktreesModel.setHidden(page.goneWorktree)
-    onGoneWorktreeChipChanged: page.syncGone()
-    onGoneWorktreeBranchChanged: {
-        branchesModel.setReleased(page.goneWorktreeBranch)
-        page.syncGone()
     }
 
     // ---- what the window is already showing as staged ------------------
@@ -1544,19 +1647,24 @@ FocusScope {
         page.deleteRowAsked = false
         if (kind !== "branch")
             return
-        // The menu stays open for git's answer, so it can be clicked twice; the second click is the same request.
-        if (repoTab.busyCount > 0)
+        // The menu stays open for git's answer, so it can be clicked twice; the second click is the same request — and
+        // a write out that may change what the delete reads holds it (`RepoTab.doorWaits`).
+        if (page.doorWaits("delete-branch", id))
             return
         // `-d`: git's refusal turns the row into the held `-D` (デザイン規約 §左メニューの所作). The tab keeps which
         // branch the answer is about and the BRANCH card reads it there for the delete rows (`RefBranchMenu.refused`);
         // the same slot takes the row off screen (`ops_delete`).
-        repoTab.deleteBranch(id, false)
-        page.deleteRowAsked = true
+        page.deleteRowAsked = repoTab.deleteBranch(id, false)
+    }
+    /// An `apply` on the entry standing on `oid` (`popStash`). Core applies that commit as the write runs
+    /// (`StashWrite::Apply`): a write queued in front may renumber the list.
+    function applyStash(oid) {
+        repoTab.applyStash(oid)
     }
     /// Held (デザイン規約 §回数押し).
-    function dropStashNow(ref) {
-        repoTab.dropStash(ref)
-        if (page.selectedStashRef === ref)
+    function dropStashNow(oid) {
+        repoTab.dropStash(oid)
+        if (page.selectedStashRef !== "" && page.selectedOid === oid)
             page.selectedStashRef = ""
     }
 
@@ -1573,7 +1681,6 @@ FocusScope {
         anchors.fill: parent
         active: page.keepBuilt
         sourceComponent: FileRowMenu {
-            runningWhy: page.runningWhy
             repoTab: repoTab
             worktree: worktree
             treeAtAsk: page.treeAtAsk
@@ -1761,7 +1868,6 @@ FocusScope {
             // Held on the same answer as the left pane's rows: a reset or drop mid-replay is the same accident a
             // switch would be.
             heldReason: page.doorsHeldWhy
-            runningWhy: page.runningWhy
             opName: commitMenuState.menuOpName
             onCopyRequested: text => clipboard.copy(text)
             branch: worktree.movedBranch
@@ -1775,9 +1881,7 @@ FocusScope {
             heldHome: commitMenuState.menuHeldHome
             pullRuns: commitMenuState.menuPullRuns
             pullUpstream: commitMenuState.menuPullUpstream
-            hardResetTakes: commitMenuState.menuHardResetTakes
             hardResetNotCopied: commitMenuState.menuHardResetNotCopied
-            tipHeldElsewhere: commitMenuState.menuTipHeldElsewhere
             // git's answers to the branch's plain delete, live while the menu stands (`RefBranchMenu`).
             refusedDelete: repoTab.branchDeleteRefused
             landedDelete: repoTab.branchDeleteLanded
@@ -1795,15 +1899,15 @@ FocusScope {
             onDropRequested: oidHex => page.dropCommit(oidHex)
             onPlanRequested: oidHex => page.startRebasePlan(oidHex)
             onResetRequested: mode => page.moveBranchHere(mode)
-            onApplyStashRequested: selector => repoTab.applyStash(selector)
-            onPopStashRequested: selector => page.popStash(selector)
-            onDropStashRequested: selector => page.dropStashNow(selector)
+            onApplyStashRequested: oid => page.applyStash(oid)
+            onPopStashRequested: oid => page.popStash(oid)
+            onDropStashRequested: oid => page.dropStashNow(oid)
             // Another worktree's uncommitted row: the door its double-click opens, and its work applied here.
             onCarriedOpenRequested: path => page.openRepositoryPathRequested(path)
             onCarriedApplyRequested: path => {
                 // The report names the worktree by its folder alone; whether it was the repository's own, and what it
                 // goes by, is known here on the way in (`showReport`). No second apply can be asked before the report:
-                // the menus hold while a write is out.
+                // the apply row waits for a write out that may move the tree, this one included (`menu::decide`).
                 page.appliedFrom = worktreesModel.worktreeName(path)
                 repoTab.applyCarried(path)
             }
@@ -1890,11 +1994,13 @@ FocusScope {
     readonly property NameVerdict graphNameVerdict: NameVerdict {
         id: graphNameVerdict
         repoTab: repoTab
+        headRevision: worktree.readingRevision
         remotesModel: remotesModel
         worktreesModel: worktreesModel
         branchesModel: branchesModel
         tagsModel: tagsModel
         open: graphPane.namingOid !== ""
+        waiting: graphPane.namingWaiting
         mode: graphPane.namingMode
         kind: graphPane.namingKind
         rowId: graphPane.namingId
@@ -1910,9 +2016,9 @@ FocusScope {
             page.activateChip(chip)
             return
         }
-        // Held on the same answers as the switch (`switchToRef`): the box is a branch about to be written, and a plan's
-        // run is out before `busyCount` says anything.
-        if (repoTab.busyCount === 0 && page.doorsHeldWhy === "")
+        // The box makes a branch at the row and switches to it: it waits for a write out that may move HEAD
+        // (`branch-name`), and for the held doors, as the switch does (`switchToRef`).
+        if (!page.doorWaits("branch-name", "") && page.doorsHeldWhy === "")
             graphPane.startNaming(oidHex)
     }
 
@@ -1979,9 +2085,12 @@ FocusScope {
     // ---- editing the selected commit's message ---------------------
     // Run straight even for a pushed commit, as `squashCommit`.
     function saveMessage(oidHex, subject, body) {
-        // A reword leaves the history's shape alone, so the rewritten commit lands on the same row.
-        page.rewordRow = graphModel.rowOf(oidHex)
-        repoTab.rewordCommit(oidHex, subject, body)
+        // A reword leaves the history's shape alone, so the rewritten commit lands on the same row — marked only for
+        // a save the queue took: one its door turned away (`hub::Gate`) sends nothing, and the mark would stand to
+        // move the selection when another write takes the commit away.
+        const row = graphModel.rowOf(oidHex)
+        if (repoTab.rewordCommit(oidHex, subject, body))
+            page.rewordRow = row
     }
     // Row to re-select once the rewritten graph arrives (-1 = none).
     property int rewordRow: -1
@@ -1990,7 +2099,7 @@ FocusScope {
     // where typing lands (HEAD's own commit only, user decision), `stash` / `not-head` / `standing` where it does not,
     // `""` with no message. A live binding: a commit that stops being HEAD stops taking keys there and then. No
     // `replays` word: the boxes run only the amend, so the save button's phrase is `commit --amend` alone (core's
-    // `RepoSession::reword` replays a commit under HEAD, but nothing in the UI hands it one).
+    // `HistoryWrite::Reword` replays a commit under HEAD, but nothing in the UI hands it one).
     readonly property string messageEdit: GitFacts.messageEdit(
         !page.blank && repoTab.state === "open", worktree.standing, detailsModel.shaHex, page.selectedStashRef !== "")
 
@@ -2111,10 +2220,10 @@ FocusScope {
     /// back.
     signal writeReported(var report)
     /// `label` is the heading, `detail` the line under it, `tone` the hairline's (`NoticeBar`); `marks` the names
-    /// in `label` that wear their marks, left out for none (`NoticeBar.marks`); `place` the word of `detail` that opens
-    /// the command log, left out for none (`NoticeBar.detailPlace`); `detailMarks` the names in `detail` that wear
-    /// theirs.
-    function showNotice(label, detail, tone, marks, place, detailMarks) {
+    /// in `label` that wear their marks, left out for none (`NoticeBar.marks`); `place` the word of `detail` that is a
+    /// link, left out for none (`NoticeBar.detailPlace`), and `href` where it goes — the command log left out
+    /// (`tipLinkAsked`); `detailMarks` the names in `detail` that wear theirs.
+    function showNotice(label, detail, tone, marks, place, detailMarks, href) {
         // Dressed, then raised — so nothing is written on a bar the reader can see (`NoticeBar.open`).
         noticeBar.label = label
         noticeBar.detail = detail
@@ -2122,7 +2231,7 @@ FocusScope {
         noticeBar.marks = marks === undefined ? [] : marks
         noticeBar.detailMarks = detailMarks === undefined ? [] : detailMarks
         noticeBar.detailPlace = place === undefined ? "" : place
-        noticeBar.detailHref = noticeBar.detailPlace === "" ? "" : Words.commandsHref
+        noticeBar.detailHref = noticeBar.detailPlace === "" ? "" : href === undefined ? Words.commandsHref : href
         // Not over a pill being pressed through or its full fill (`GraphPane.askAnswering`; user decision — ask before
         // changing): the answer under way keeps the middle, and the report takes the question's place as it is over —
         // as the question goes (`askHandsOver`), or over it still standing, a count given up on (`raiseNotice`).
@@ -2191,11 +2300,12 @@ FocusScope {
             return
         page.seenWriteSeq = repoTab.writeSeq
         page.diffReadForAnswers = false
-        // The press has its answer; the rest of the wait is the read (`diffSettling`).
-        page.diffAwaits = false
-        page.recoverAwaits = false
+        // A move refused sent nothing on its way to the screen, whatever else this notify carried.
+        if (repoTab.moveRefused())
+            page.moveLanding = ""
         publishFlow.noteWriteAnswer()
         page.absorbPushAnswer()
+        page.absorbLeftRefusals()
         page.absorbRefPushAnswer()
         page.absorbPopLabel()
         page.absorbCommitAnswer()
@@ -2203,19 +2313,18 @@ FocusScope {
         page.absorbStashAnswer()
         page.absorbWorktreeAnswer()
         page.absorbWorktreeMove()
+        page.absorbRenameAnswers()
         // The status and this answer drain apart: the tree a stash or a commit of ours emptied may already be read,
         // with nothing left to ask. Whose doing an empty tree is, the press says (`takeStashLanding` /
         // `takeCommitLanding`, asked inside); a poll with no edge of its own moves nobody.
         page.leaveWipWhenDone(false)
         page.absorbLeftoverAnswer()
     }
-    /// This notify's answers nobody waited for by name (`RepoTab::fold_into_group`): the timer's fetch, a write from a
-    /// page since gone. Its early returns end only this; the named presses are answered before it, where a refusal in
-    /// this group cannot reach them.
+    /// This notify's answers nobody here waited for by name (`RepoTab::fold_into_group`): the timer's fetch, a write
+    /// whose press went with an earlier page. Its early returns end only this; the named presses and the worktree
+    /// left's refusals are answered before it, where a refusal in this group cannot reach them.
     function absorbLeftoverAnswer() {
         if (repoTab.writeRefused) {
-            // Nothing moved, so no landing will put `moveLanding` down; this is its one put-down without one.
-            page.moveLanding = ""
             // Rows taken away for this write are already back: the delete's owner restored them on the answer itself
             // (`ops_delete::delete_answered`).
             //
@@ -2224,21 +2333,13 @@ FocusScope {
             if (repoTab.writeStaleDiff)
                 page.readDiffForAnswer()
             const report = repoTab.writeReport()
-            // Unless git turned the rename down, the box has nothing to answer and closes as on a landing (a
-            // half-finished rename too: its row is what could not be found).
-            if (report === undefined || !Words.renameStillOpen(report.kind))
-                page.noteRenameLanded()
-            // Refused from outside: a report, as `reportRefusal`.
+            // Refused from outside: a report, as `reportRefusal`. A refused rename's box is its own answer's
+            // (`absorbRenameAnswers`); the bar says why (デザイン規約 §答えの要らない報せ).
             if (report !== undefined) {
-                // A refused rename leaves its box open holding the name, to try again; the bar says why
-                // (デザイン規約 §答えの要らない報せ).
-                if (Words.renameStillOpen(report.kind))
-                    page.noteRenameRefused()
                 page.showReport(report)
                 if (!commandsModel.failed)
                     page.answeredFailures++
                 commandsModel.noteAnswered()
-                page.forgetRenameCarry()
                 page.writeReported(report)
                 return
             }
@@ -2247,30 +2348,7 @@ FocusScope {
             if (!repoTab.writeFetched)
                 commandsOwner.newsTakes()
             page.commandsOpen = true
-            // A rename that did not happen has nothing to carry over.
-            page.forgetRenameCarry()
             return
-        }
-        // The name went in, so its box comes down — only once the queue has drained: a fetch queued ahead answers
-        // first, and closing on it would leave the rename's refusal nowhere to go.
-        if (repoTab.busyCount === 0)
-            page.noteRenameLanded()
-        // The remote is still under the old name; asked only now the rename landed (デザイン規約 §手元の改名の後のリモート).
-        if (repoTab.writeBranchOp && page.pendingRenameRemote !== "") {
-            const spokenFor = page.pendingRenameRemote
-            const took = page.pendingRenameTo
-            page.pendingRenameRemote = ""
-            page.pendingRenameTo = ""
-            page.carryBranchRenameOver(spokenFor, took)
-        }
-        // The tag's half, on the same terms.
-        if (repoTab.writeTagOp && page.pendingRenameTagRemote !== "") {
-            const on = page.pendingRenameTagRemote
-            const was = page.pendingRenameTagFrom
-            const now = page.pendingRenameTagTo
-            const at = page.pendingRenameTagOid
-            page.forgetRenameTagRemote()
-            renameCarryFlow.startTagAsk(on, was, now, at)
         }
         // Where the answer sends the reader, read per answer this notify carried (`RepoTab::write_answers`): a write
         // starting in the same drain (the fetch after a run) would already have lowered a single stop flag. The two
@@ -2401,20 +2479,20 @@ FocusScope {
         // The seats these come from are not offered on another worktree's file (`DiffPane.partial`); this is the belt.
         if (!page.wipWritable)
             return
-        // The fingerprint rides along: the write refuses to apply indices to drifted bytes. `diffAwaits` is set from
-        // the slot's answer (`diffSettling`). The part leaves the rows at the press (`restage`), and the file row
-        // with it where it took every change (`takesAll`).
-        page.diffAwaits = repoTab.stageSelection(page.diffKind, page.diffPath, page.diffOrigPath, hunk, line,
-                                                 diffModel.fingerprint, diffModel.takesAll(hunk, line))
+        // The fingerprint rides along: the write refuses to apply indices to drifted bytes. The press waits for its
+        // own answer (`diffAwaits`). The part leaves the rows at the press (`restage`), and the file row with it where
+        // it took every change (`takesAll`).
+        repoTab.stageSelection(page.diffKind, page.diffPath, page.diffOrigPath, hunk, line, diffModel.fingerprint,
+                               diffModel.takesAll(hunk, line))
     }
     /// Discards one hunk, unasked: the hold on its own heading's button is the consent (`DiffRowDelegate`'s
     /// `Discard hunk`).
     function discardHunkNow(hunk) {
         if (!page.wipWritable)
             return
-        // Armed by the answer (`diffSettling`); the hunk leaves at the press, as a staged one does.
-        page.diffAwaits = repoTab.discardSelection(page.diffKind, page.diffPath, page.diffOrigPath, hunk, -1,
-                                                   diffModel.fingerprint, diffModel.takesAll(hunk, -1))
+        // Waited for as a stage is (`diffAwaits`); the hunk leaves at the press, as a staged one does.
+        repoTab.discardSelection(page.diffKind, page.diffPath, page.diffOrigPath, hunk, -1, diffModel.fingerprint,
+                                 diffModel.takesAll(hunk, -1))
     }
 
     // ---- what the reader lands on when a side runs out ---------------
@@ -2569,25 +2647,26 @@ FocusScope {
             return repoTab.pressReaches(from, page.diffPath)
         return repoTab.pressOut(from, page.diffPath)
     }
-    /// Whether the diff on screen is still catching up with a write — a press out, the queue busy, a read out, rows
-    /// relabelled from the other side, or the pane waiting for where its file went: the paced re-read holds off
-    /// meanwhile (`pollDiff`), and automation reads the pane as unsettled. **Every part ends by itself** — holding on
-    /// "the tree has not been read yet" instead wedges for good on a write that moves no row (the second line of a
-    /// file on both sides). `busyCount` alone is not enough: it rises when the queue starts the write, not at the
-    /// press. `diffAwaits` rises on the press's own answer that it was queued (`stageSelection`; set before it, a press
-    /// turned away at the door would wedge the same way) and falls on the write's answer (`absorbWriteResult`). The
-    /// marks wait on less (`diffPressable`).
-    property bool diffAwaits: false
+    /// Whether the diff on screen is still catching up with a write — a press out, a write out that may move the
+    /// tree, a read out, rows relabelled from the other side, or the pane waiting for where its file went: the paced
+    /// re-read holds off meanwhile (`pollDiff`), and automation reads the pane as unsettled. **Every part ends by
+    /// itself** — holding on "the tree has not been read yet" instead wedges for good on a write that moves no row (the
+    /// second line of a file on both sides). `diffAwaits` is a part's press the queue took, until its own answer
+    /// (`RepoTab.pressesOut`; one turned away at the door waits for nothing); the write out that may move the tree
+    /// holds past it, from its ask to its settle (`RepoTab.treeWritesOut`). A write that moves no file — a push, a
+    /// fetch, a remote's delete — holds nothing: the queue being busy with one would stop the re-read for as long as
+    /// a remote takes to answer. The marks wait on less (`diffPressable`).
+    readonly property bool diffAwaits: repoTab.pressesOut.diff
     readonly property bool diffSettling:
-        page.diffAwaits || repoTab.busyCount > 0 || diffModel.loading || diffModel.relabelled || page.diffMoving
+        page.diffAwaits || repoTab.treeWritesOut || diffModel.loading || diffModel.relabelled || page.diffMoving
     /// Whether the pane's marks take a press (`DiffPane.busy`) — core refuses (`Rejected`) a press made on rows that
     /// have since moved. **A part pressed here is already in the drawing** (`RepoTab.diffWritesOut` leaves it out),
     /// and a press on the rows it left is placed in that drawing (`StageAhead::pressed_on`), so the next hunk or line
     /// takes a press while the one before is still queued or running — and joins its burst, one read behind them all
-    /// (デザイン規約 §diff の中のステージ). What the drawing does not hold still holds them: any other write out (it
-    /// moves rows the drawing does not know of), a part of a shape not drawn ahead (`DiffModel.laidExact` — core
-    /// places nothing behind it), and rows relabelled as the file's new side at a press (`landAhead`), whose places are
-    /// in the other side's diff.
+    /// (デザイン規約 §diff の中のステージ). What the drawing does not hold still holds them: any other write that may
+    /// move the tree and whose answer is not the page's yet (`Outs::unanswered`; it moves rows the drawing does not
+    /// know of), a part of a shape not drawn ahead (`DiffModel.laidExact` — core places nothing behind it), and rows
+    /// relabelled as the file's new side at a press (`landAhead`), whose places are in the other side's diff.
     readonly property bool diffPressable:
         !repoTab.diffWritesOut && !diffModel.loading && diffModel.laidExact && !diffModel.relabelled
         && !page.diffMoving
@@ -2721,11 +2800,14 @@ FocusScope {
         page.commandsOpen = true
         page.commandsAttention = true
     }
-    /// The one link tooltips, the notice bar's line and the diff pane's unread line carry (`Words.commandsHref`); other
-    /// hrefs are ignored — a tip is not a browser.
+    /// The links tooltips, the notice bar's line and the diff pane's unread line carry: the command log
+    /// (`Words.commandsHref`) and the discard log (`Words.discardsHref`, a report's alone); other hrefs are ignored — a
+    /// tip is not a browser.
     function tipLinkAsked(href) {
         if (href === Words.commandsHref)
             page.raiseCommands()
+        else if (href === Words.discardsHref)
+            page.raiseRecover()
     }
     /// The reader putting the panel away — its `Clear` and closing mark, and Escape.
     function shutCommands() {
@@ -2849,6 +2931,11 @@ FocusScope {
         PauseAnimation { duration: Metrics.blinkMs }
         PropertyAction { target: page; property: "recoverLit"; value: false }
     }
+    /// The discard log brought up, as its seat's press opens it — a link's, which never closes it.
+    function raiseRecover() {
+        if (!page.recoverOpen || page.listFolded)
+            page.toggleRecover()
+    }
     function toggleRecover() {
         // Folded (a diff took the screen, or the window has no room for the list), an open list is not on it: the rail's
         // press brings it back, as a section's way back does, rather than closing what cannot be seen.
@@ -2956,7 +3043,7 @@ FocusScope {
         }
     }
     /// The band's press: the picked entry's part `part` brought back, or every part (-1) — one write on the session
-    /// (`RepoSession::restore_discard`). The first thing it stands on the graph is selected once it has. Answers
+    /// (`ElsewhereWrite::RestoreDiscard`). The first thing it stands on the graph is selected once it has. Answers
     /// whether the session took it.
     function restoreRecover(part) {
         if (page.recoverPick < 0)
@@ -2964,19 +3051,19 @@ FocusScope {
         const tips = discardModel.partTipsAt(page.recoverPick)
         const looks = page.recoverPicked.parts.map(p => p.look)
         const first = part >= 0 ? part : looks.findIndex(look => look !== "uncommitted")
-        page.recoverLanding = first >= 0 && looks[first] !== "uncommitted" ? tips[first] : ""
-        const asked = discardModel.restoreAt(page.recoverPick, part)
-        // Counted out from here, as the tab's own writes are: a menu raised while it waits its turn waits for it.
-        if (asked !== 0)
-            repoTab.countWrite(asked)
-        page.recoverAwaits = asked !== 0
-        return page.recoverAwaits
+        const landing = first >= 0 && looks[first] !== "uncommitted" ? tips[first] : ""
+        // Out from its ask for every door and menu of the tab (`hub::ask`): one raised while it waits its turn waits
+        // for it. One its door turned away marks nothing.
+        const asked = discardModel.restoreAt(page.recoverPick, part) !== 0
+        if (asked)
+            page.recoverLanding = landing
+        return asked
     }
     property string recoverLanding: ""
-    /// A restore taken and not answered yet: the band's buttons wait for the answer, not for the write to start — one
-    /// waiting its turn in another worktree's order has not started, and a second press would bring the same part back
-    /// twice. Set by the press's answer, as `diffAwaits` is.
-    property bool recoverAwaits: false
+    /// A restore taken and not answered yet: the band's buttons wait for its own answer, not for the write to start —
+    /// one waiting its turn in another worktree's order has not started, and a second press would bring the same part
+    /// back twice (`RepoTab.pressesOut`).
+    readonly property bool recoverAwaits: repoTab.pressesOut.recover
     /// A restore came back: what it stood is selected, and work that did not come back as it was thrown away says where
     /// it went (`discards::restore`) — the report a write that did not do all it was asked gives (デザイン規約 §答えの要らない報せ).
     /// Nothing showier (user decision): the graph's focus on what came back, and the entry gone from the list.
@@ -3092,24 +3179,20 @@ FocusScope {
             page.closeDiff()
         // The same for the details read, which would otherwise wait in silence (`standSettled`).
         page.owedDetails = detailsModel.loading
-        // Every answer still awaited was that session's and will not come (`Hub::let_go_of_session`). Left armed each
-        // is a wait nothing ends — and one armed by number (`pendingPopId`) would take the next session's write,
-        // counted from the start again, for its own. The landings go too: they are about the tree left.
-        page.pendingPopLabel = ""
-        page.pendingPopId = 0
+        // Every answer still awaited was that session's and will not come here (`Hub::let_go_of_session`): the presses'
+        // waits go with the tab's, but for a branch's push, whose answer the session left still gives
+        // (`ops::Answers::stand_elsewhere`, `TabMsg::LeftAnswered`). The landings go too: they are about the tree left.
         page.wantHeadMessage = false
-        page.forgetRenameCarry()
-        page.diffAwaits = false
-        page.recoverAwaits = false
         page.moveLanding = ""
         page.pendingHeadSelect = false
         page.pendingHeadAsked = false
         page.pendingHeadFromSeq = 0
         page.pendingWipSelect = false
         page.rewordRow = -1
-        page.planRunOut = false
         // A standing question was asked of the tree left — the leave question would read the arriving one's tree and
-        // say what never happened in it — and the tab walks away from it.
+        // say what never happened in it — and the tab walks away from it, and from those still waiting their turn,
+        // dropped first: taking the bar down makes room for them.
+        page.answerAsks = []
         page.stopRowAsk()
         // The discard log's entry was walked by that session (`GraphModel.restand` takes it off the rows), and an open
         // list is that worktree's reading: it reads again once the worktree arrived at has settled (`standSettled`).
@@ -3561,7 +3644,7 @@ FocusScope {
         // off it. The landing below stays armed for the reader coming back to their own row.
         if (!page.wipWritable)
             return
-        // Whether a press of this window's own emptied it — the stash, or the editor's commit (`ops::TreeOut`) —
+        // Whether a press of this window's own emptied it — the stash, or the editor's commit (`ops::Answers`) —
         // **asked from both sides of the pair**: the status and the answer arrive in no fixed order, and the first
         // asks and gets nothing. Answered with the write's fence, the first report of HEAD after it.
         const ours = Math.max(repoTab.takeStashLanding(), repoTab.takeCommitLanding())
@@ -3850,6 +3933,9 @@ FocusScope {
     Connections {
         target: stashesModel
         function onStashesSettled() {
+            // The band names the entry on show by the selector it answers to now: a drop renumbers the ones behind it.
+            if (page.selectedStashRef !== "")
+                page.selectedStashRef = stashesModel.fullOfOid(page.selectedOid)
             page.listingDrawn()
         }
     }
@@ -4006,7 +4092,7 @@ FocusScope {
                             repoTab.createTag(name, oidHex)
                     }
                     onWorktreeAtRequested: (oidHex, name) => page.worktreeFromBox(oidHex, name)
-                    onRenameSubmitted: (kind, id, oid, name) => page.renameRow(kind, id, oid, name)
+                    onRenameSubmitted: (kind, id, oid, name) => page.renameRow(kind, id, oid, name, false)
                     onAddRemoteRequested: publishFlow.startAddRemote()
                 }
 
@@ -4055,7 +4141,9 @@ FocusScope {
                         reach: page.recoverReach
                         canWalkFurther: graphModel.truncated && !graphModel.growing
                         step: graphModel.windowStep
-                        busy: repoTab.busyCount > 0 || page.recoverAwaits
+                        // A restore brings back any kind of thing: every write out holds it, a queued one too
+                        // (`Door::Recover`).
+                        busy: page.doorWaits("recover", "") || page.recoverAwaits
                         room: centreColumn.height - pageLayout.graphKeptHeight
                         onRestoreAsked: part => page.restoreRecover(part)
                         onDismissed: page.pickRecover(page.recoverPick)
@@ -4101,7 +4189,7 @@ FocusScope {
                             onCarriedOpenRequested: path => page.openRepositoryPathRequested(path)
                             onCarriedMenuRequested: (path, name) => page.openCarriedMenu(path, name)
                             onRowRenameRequested: (oidHex, chip) => page.startRename(oidHex, chip)
-                            onRenameSubmitted: (kind, id, oid, name) => page.renameRow(kind, id, oid, name)
+                            onRenameSubmitted: (kind, id, oid, name) => page.renameRow(kind, id, oid, name, true)
                             namingRefused: graphNameVerdict.refused
                             namingRefusedWhy: graphNameVerdict.refusedWhy
                             namingRefusedMark: graphNameVerdict.refusedMark
@@ -4298,7 +4386,8 @@ FocusScope {
                               : page.messageEdit === "standing"
                                 ? Words.finishStoppedFirst(worktree.opName)
                                 : ""
-                        busy: repoTab.busyCount > 0
+                        busy: page.doorWaits("reword", "")
+                        stashHeld: page.doorWaits("stash-entry", page.selectedOid)
                         published: page.selectedPublished
                         // Only HEAD's own commit is saved, and only over something staged can that empty it.
                         amendEmpties: page.messageEdit === "amend" && worktree.stagedCount > 0
@@ -4341,8 +4430,8 @@ FocusScope {
                         // The badge's press goes to the window, which owns the settings card.
                         onAvatarEditRequested: (name, email) => page.avatarSettingsRequested(name, email)
                         onCopyRequested: text => clipboard.copy(text)
-                        onApplyStashRequested: selector => repoTab.applyStash(selector)
-                        onPopStashRequested: selector => page.popStash(selector)
+                        onApplyStashRequested: page.applyStash(page.selectedOid)
+                        onPopStashRequested: page.popStash(page.selectedOid)
                     }
 
                     // Built the first time a plan stands (`onPlanActiveChanged`) and kept from then on
@@ -4368,7 +4457,7 @@ FocusScope {
                             plan: planModel
                             pushedCount: page.planPushed
                             tipHeldElsewhere: worktree.headReachedElsewhere
-                            busy: repoTab.busyCount > 0
+                            busy: page.doorWaits("plan", "")
                         }
                     }
                 }

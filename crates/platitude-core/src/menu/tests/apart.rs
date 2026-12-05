@@ -1,13 +1,14 @@
 //! The menus whose subject no [`crate::menu::Shape`] makes: the working
 //! tree's chosen files, a plan's step, a remote's own row.
 
+use crate::footprint::Footprint;
 use crate::menu::{Below, Can, Chosen, On, Row, Why, lines};
 use crate::stash::StashStanding;
 
 /// What every row of the menu opened on `on` says, in drawing order, in an
 /// open tab.
 fn said(on: &On<'_>) -> Vec<(Row, Can)> {
-    lines(true, on)
+    lines(true, on, &Footprint::none())
         .expect("a menu")
         .iter()
         .map(|line| (line.row, line.can))
@@ -77,7 +78,7 @@ fn every_subject_greys_while_the_tab_opens() {
         On::Step(Below::Landing),
         On::Remote { marked: false },
     ] {
-        for line in lines(false, &on).expect("a menu") {
+        for line in lines(false, &on, &Footprint::none()).expect("a menu") {
             assert_eq!(line.can, Can::No(Why::Opening), "{on:?} {:?}", line.row);
         }
     }

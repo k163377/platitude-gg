@@ -25,18 +25,22 @@ impl RepoTab {
         // alike: a classification read a second time sequences the screen
         // twice off one answer.
         self.write_answers.clear();
+        self.left_refusals.clear();
+        self.move_refused = false;
         self.paced_worktrees.clear();
-        self.commit_out.new_notify();
-        self.branch_delete_out.new_notify();
+        self.answers.new_notify();
         self.read_branch_delete_out();
-        self.stash_out.new_notify();
-        self.push_out.new_notify();
-        self.read_push_out();
-        self.ref_push_out.new_notify();
-        self.read_ref_push_out();
-        self.worktree_out.new_notify();
-        self.worktree_move_out.new_notify();
         self.clear_write_group();
+        // Every press another model made is waited on before any answer in
+        // the batch is read: `hub::ask_pressed` puts its word on after the
+        // session took the write, so a write answered at once can be ahead
+        // of it on the feed — never in an earlier batch, as the press and
+        // the drain are both this thread's.
+        for msg in &batch {
+            if let TabMsg::Pressed { id, asked } = msg {
+                self.answers.asked(Some(*id), asked.clone());
+            }
+        }
         for msg in batch {
             match msg {
                 TabMsg::Opened { title, path } => {
@@ -79,11 +83,18 @@ impl RepoTab {
                         self.error_kind = kind.into();
                         self.error_path = path;
                         self.error = message;
-                        // Still an answer: the doors are let go of.
-                        self.stood();
+                        // Still an answer: the doors are let go of, with
+                        // nothing to draw.
+                        self.end_stand();
                     }
                 }
                 TabMsg::OpError { message, why } => {
+                    // The worktree stood in opened and a read of it failed:
+                    // its HEAD may never be drawn, and the doors are let go
+                    // of rather than held on a drawing that is not coming.
+                    if self.stand_opened {
+                        self.end_stand();
+                    }
                     self.last_error = message;
                     self.last_error_why = why;
                     self.last_error_from_fetch = false;
@@ -208,11 +219,25 @@ impl RepoTab {
                         self.fetch_settled(&error, false);
                     }
                 }
-                TabMsg::MoveNeedsAsk { local, start, lost } => {
+                TabMsg::MoveNeedsAsk {
+                    local,
+                    start,
+                    lost,
+                    seen,
+                    follow,
+                } => {
                     self.move_ask_local = local;
                     self.move_ask_start = start;
                     self.move_ask_lost = lost;
+                    self.move_ask_tip = seen.tip.to_hex();
+                    self.move_ask_onto = seen.onto.to_hex();
+                    self.move_ask_follow = follow;
                     self.move_ask_seq += 1;
+                }
+                TabMsg::MoveRanOver { local, count } => {
+                    self.move_over_local = local;
+                    self.move_over_count = count;
+                    self.move_over_seq += 1;
                 }
                 TabMsg::DiscardsChanged { restored } => {
                     self.discard_seq += 1;
@@ -250,19 +275,17 @@ impl RepoTab {
                     reads_from,
                 } => {
                     if running {
-                        self.busy_count += 1;
-                        // Counted already where this tab or another model
-                        // asked for it (`ask_session`, `counted_out`); a write
-                        // nobody here asked for — the paced fetch — counts
-                        // here.
-                        self.unsettle(id);
+                        // Out already where this tab or another model asked
+                        // for it (`hub::ask`); one that started without going
+                        // on there goes on here.
+                        self.put_out(id, None);
                         self.started_unshown(id, kind);
                         self.replaying = kind.replays_history();
                         self.busy_op = kind.label().to_string();
                         // Whatever the last write left standing, this one
                         // has not stopped yet.
                         self.last_write_stopped = false;
-                        self.write_out(id);
+                        self.read_writes_out(false);
                     } else {
                         self.settle_write(id, kind, error, report, head_seq, reads_from);
                     }
@@ -272,11 +295,24 @@ impl RepoTab {
                 // unasked fetch settles too, under an id nothing here
                 // started.
                 TabMsg::WriteSettled { id } => self.settle_heard(id),
+                TabMsg::WriteFootprint { id, footprint } => self.put_out(id, Some(footprint)),
+                TabMsg::OutsMoved => self.outs_heard(),
+                TabMsg::TreeDrawn => self.stood_drawn(),
+                TabMsg::Pressed { .. } => {}
+                TabMsg::ReadFor { id } => self.read_for_heard(id),
+                TabMsg::LeftAnswered {
+                    id,
+                    kind,
+                    error,
+                    report,
+                } => self.left_answered(id, kind, error, report),
                 TabMsg::PressLetGo => {
+                    self.let_presses_off();
                     self.read_writes_out(false);
                 }
                 TabMsg::StatusUnread { id } => {
                     crate::hub::stage_ahead(self.tab_id, |ahead| ahead.read_failed(id));
+                    self.let_presses_off();
                     self.read_writes_out(false);
                 }
             }
@@ -311,7 +347,37 @@ impl RepoTab {
         }
         // Where the call runs, the tab tells QML what moved.
         if let Some(me) = &self.self_handle {
-            me.invoke_mut(move |tab| tab.telling_own_notifies(|tab| tab.settle_drained(id)));
+            me.invoke_mut(move |tab| tab.telling_own_notifies(|tab| tab.settle_told(id)));
+        }
+    }
+
+    /// The stage presses a failed status read let off
+    /// (`ops::StageAhead::let_off`) leave the writes out as at a settle:
+    /// their own settle waits for a status that lands.
+    fn let_presses_off(&mut self) {
+        for id in crate::hub::stage_ahead(self.tab_id, |ahead| ahead.let_off()) {
+            self.out_settled(id);
+        }
+    }
+
+    /// The session standing read again for `id`, a write of a session that
+    /// went (`RepoSession::read_for`): through the same posted call as a
+    /// settle ([`Self::settle_heard`]), since the read's listings may sit in
+    /// a drain of the models' not run yet — off the writes out where the
+    /// call runs. No log receipt: the write's log went with its session.
+    fn read_for_heard(&mut self, id: u64) {
+        if let Some(me) = &self.self_handle {
+            me.invoke_mut(move |tab| tab.telling_own_notifies(|tab| tab.settle_told(id)));
+        }
+    }
+
+    /// [`Self::settle_drained`] where a posted call runs it, telling QML
+    /// what moved under `changed` — the diff's marks (`diffWritesOut`), the
+    /// stage presses' members: no drain tells for a posted call, and
+    /// [`Self::telling_own_notifies`] tells only its own four.
+    fn settle_told(&mut self, id: u64) {
+        if self.settle_drained(id) {
+            self.changed();
         }
     }
 
@@ -322,13 +388,18 @@ impl RepoTab {
     /// turning for it (`unshown`). Drawn is not promised
     /// (`AutoShotDriver`), and a read the settle does not wait for — the
     /// tip's reach (`session::write::settle_after`) — may land after. A
-    /// write asked for since keeps the tab settling.
-    pub(super) fn settle_drained(&mut self, id: u64) {
+    /// write asked for since keeps the tab settling. Answers whether
+    /// anything `changed` covers moved ([`Self::read_writes_out`]).
+    pub(super) fn settle_drained(&mut self, id: u64) -> bool {
         self.write_watch.settled(id);
-        self.unsettled.retain(|out| *out != id);
-        self.settling = !self.unsettled.is_empty();
+        self.out_settled(id);
+        // An amend waits for a write meeting it until it settles
+        // (`hub::Gate::Commit`), and a session's that went until the read
+        // for it lands (`Outs::unanswered`).
+        let moved = self.read_writes_out(false);
         self.unshown.retain(|(out, _)| *out != id);
         self.read_unshown();
+        moved
     }
 
     /// A write has started, whoever asked for it: what it leaves is on
@@ -341,8 +412,20 @@ impl RepoTab {
     }
 
     /// Copies what `unshown` holds into the two members the toolbar's
-    /// rings bind to. Whoever moved it tells (`telling_own_notifies`).
+    /// rings bind to, and `busy_count`: of `unshown`, the writes git has not
+    /// answered — as the sink noted ahead of the drain (`ops::Finished`) —
+    /// that are not a fetch nobody pressed, and the stand. Whoever moved
+    /// them tells (`telling_own_notifies`, `changed`).
     pub(super) fn read_unshown(&mut self) {
+        let finished = self.outs.borrow().finished();
+        let running = self
+            .unshown
+            .iter()
+            .filter(|(id, kind)| kind.asked_for() && !finished.has(*id))
+            .count();
+        self.busy_count = i32::try_from(running)
+            .unwrap_or(i32::MAX)
+            .saturating_add(i32::from(self.standing));
         self.fetching = self.unshown.iter().any(|(_, kind)| {
             matches!(
                 kind,
@@ -355,16 +438,9 @@ impl RepoTab {
             .any(|(_, kind)| *kind == OperationKind::Push);
     }
 
-    /// Where the answer to the write with this id stands in this
-    /// notify's list, or `None` where it did not answer in this notify.
-    pub(super) fn write_answer_index_of(&self, id: u64) -> Option<usize> {
-        self.write_answers.iter().position(|a| a.id == id)
-    }
-
     /// Where an answer stands in this notify's list, as the bridge numbers
     /// it, or nothing where this notify carried none — a press's own
-    /// (`commitAnswer()` and its six neighbours) or one found by id
-    /// (`writeAnswerIndex`).
+    /// (`commitAnswer()` and its neighbours).
     pub(super) fn answer_place(at: Option<usize>) -> Optional<i32> {
         Optional::new(at.and_then(|at| i32::try_from(at).ok()))
     }
@@ -417,7 +493,7 @@ impl RepoTab {
     /// (app-ui.md: no business logic in QML) and handed to whoever pressed
     /// for it.
     ///
-    /// A press that wrote its id down with an owner (`ops::Press`) is
+    /// A press that wrote its id down with an owner (`ops::Answers`) is
     /// handed its answer; only the answers no owner named fold into the
     /// group — a delete's rows (`ops::StandIn`) are handed every answer
     /// beside it. One drain notifies once, so the group can describe only
@@ -431,7 +507,7 @@ impl RepoTab {
         head_seq: u64,
         reads_from: u64,
     ) {
-        self.busy_count = (self.busy_count - 1).max(0);
+        self.read_unshown();
         if self.busy_count == 0 {
             self.busy_op = String::new();
             self.replaying = false;
@@ -439,12 +515,7 @@ impl RepoTab {
         // Who said no and what about. It rides the answer below: a drain
         // can bring several, each with its own report.
         let reported = report.is_some();
-        let report = report.map(|report| Reported {
-            kind: report_word(report.kind),
-            remote: report.remote,
-            name: report.name,
-            fact: report.fact,
-        });
+        let report = report.map(Reported::of);
         // A fetch the user asked for counts as the timer's do.
         if kind == OperationKind::Fetch {
             self.fetch_settled(&error, true);
@@ -485,7 +556,6 @@ impl RepoTab {
         self.write_watch.answered(id);
         // Kept whole: what an owner is handed (`write_answers`).
         self.write_answers.push(WriteAnswer {
-            id,
             seq: self.write_seq,
             kind,
             stopped: self.last_write_stopped,
@@ -500,45 +570,83 @@ impl RepoTab {
         // Handed to whoever named this write at the press, and stops
         // there: a copy in the group would have the page act on the one
         // answer twice.
-        let mut answered_for = false;
-        if self.commit_out.answered(id, at, !landed, head_seq) {
-            answered_for = true;
+        let outcome = crate::ops::Outcome {
+            failed: !landed,
+            reported,
+            head_seq,
+        };
+        // git refuses `-d` before it deletes anything; a report says the
+        // far side's half failed after the branch here went.
+        if !landed && !reported && self.answers.asks_branch_delete(id) {
+            self.outs.borrow_mut().turned_down_untouched(id);
         }
-        if self.branch_delete_out.answered(id, at, !landed, reported) {
+        if self.answers.answered(id, at, outcome) {
             self.read_branch_delete_out();
-            answered_for = true;
-        }
-        if self.stash_out.answered(id, at, !landed, head_seq) {
-            answered_for = true;
-        }
-        if self.push_out.answered(id, at) {
-            self.read_push_out();
-            answered_for = true;
-        }
-        if self.ref_push_out.answered(id, at) {
-            self.read_ref_push_out();
-            answered_for = true;
-        }
-        if self.worktree_out.answered(id, at) || self.worktree_move_out.answered(id, at) {
-            answered_for = true;
-        }
-        if !answered_for {
+        } else {
             self.fold_into_group(kind, landed, at);
         }
+        // A move refused: nothing it sent is on its way to the screen,
+        // whatever else this notify carried (`RepoPage.moveLanding`).
+        self.move_refused |= !landed && kind == OperationKind::Checkout;
         self.last_write_error = error;
     }
 
-    /// The branch the toolbar's push — or a branch row's — was sent for,
-    /// copied to a plain member for bindings to read; where its answer
-    /// stands is the press's own (`pushAnswer()`).
-    fn read_push_out(&mut self) {
-        self.push_answer_branch = self.push_out.branch().to_string();
-    }
-
-    /// The same for the pushes a ref row sends: the row that press was
-    /// about (`refPushAnswer()`).
-    fn read_ref_push_out(&mut self) {
-        self.ref_push_target = self.ref_push_out.branch().to_string();
+    /// git answered the write `id` of a session this tab has left
+    /// (`TabMsg::LeftAnswered`, `error` empty for a landing): handed to the
+    /// press here that still waits on it — a branch's push, whose mark the
+    /// page sets or puts down (`ops::Answers::stand_elsewhere`) —; else a
+    /// refusal is told as one nobody here pressed for, on a list of its own
+    /// ([`Self::left_refusals`]) — never the group, where it would take the
+    /// place of this worktree's own answer in the same notify. Counted in
+    /// `write_seq` and nothing else of the write's: its count, its rows and
+    /// its place among the writes out went with that session
+    /// (`Hub::let_go_of_session`, `ops::Outs::prune_closed`). A landing no
+    /// press here waits on says nothing.
+    pub(super) fn left_answered(
+        &mut self,
+        id: u64,
+        kind: OperationKind,
+        error: String,
+        report: Option<platitude_core::WriteReport>,
+    ) {
+        let failed = !error.is_empty();
+        if !failed && !self.answers.waits_on(id) {
+            return;
+        }
+        self.write_seq += 1;
+        let reported = report.is_some();
+        self.write_answers.push(WriteAnswer {
+            seq: self.write_seq,
+            kind,
+            stopped: false,
+            failed,
+            error: error.clone(),
+            at_tip: false,
+            head_seq: 0,
+            reads_from: 0,
+            report: report.map(Reported::of),
+        });
+        let at = self.write_answers.len() - 1;
+        let outcome = crate::ops::Outcome {
+            failed,
+            reported,
+            head_seq: 0,
+        };
+        if !self.answers.answered(id, at, outcome) && failed {
+            self.left_refusals.push(at);
+        }
+        if !failed {
+            return;
+        }
+        // No report for the bar: git's first line heads the log, as an
+        // `OpError` would.
+        if !reported {
+            let message = format!("{}: {error}", kind.label());
+            self.last_error_why = TabMsg::unreached_word(&message);
+            self.last_error = message;
+            self.last_error_from_fetch = false;
+        }
+        self.last_write_error = error;
     }
 
     /// One answer nobody was waiting for by name, folded into the group
@@ -561,17 +669,6 @@ impl RepoTab {
         self.write_moved_head =
             landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset);
         self.write_reworded = landed && kind == OperationKind::Reword;
-        // A delete that reaches the remote too took a branch's row all
-        // the same.
-        self.write_branch_op = matches!(
-            kind,
-            OperationKind::Branch | OperationKind::DeleteBranchEverywhere
-        );
-        // The same for tags.
-        self.write_tag_op = matches!(
-            kind,
-            OperationKind::Tag | OperationKind::DeleteTagEverywhere
-        );
         self.write_fetched = kind == OperationKind::Fetch;
         let Some(answer) = self.write_answers.get(at) else {
             return;
@@ -585,10 +682,21 @@ impl RepoTab {
         self.write_stale_diff = false;
         self.write_moved_head = false;
         self.write_reworded = false;
-        self.write_branch_op = false;
-        self.write_tag_op = false;
         self.write_fetched = false;
         self.write_report = None;
+    }
+}
+
+impl Reported {
+    /// Who said no and what about, in the word the page picks the report's
+    /// lines by ([`report_word`]).
+    fn of(report: platitude_core::WriteReport) -> Self {
+        Self {
+            kind: report_word(report.kind),
+            remote: report.remote,
+            name: report.name,
+            fact: report.fact,
+        }
     }
 }
 
@@ -647,6 +755,8 @@ fn report_word(kind: ReportKind) -> String {
         ReportKind::DropAllCommits => "drop-all",
         ReportKind::RewriteTipMoved => "tip-moved",
         ReportKind::RewriteWhileStanding => "op-standing",
+        ReportKind::HeadLeft => "head-left",
+        ReportKind::HeadMoved => "head-moved",
         ReportKind::RewritePreRebase => "pre-rebase",
         ReportKind::RewriteUnsigned => "rewrite-unsigned",
         ReportKind::RewriteCommitHook => "rewrite-commit-hook",

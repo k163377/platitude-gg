@@ -18,8 +18,8 @@ Item {
 
     required property RepoTab repoTab
     required property WorktreeModel worktree
-    /// The worktree as it stood when the command the menus wait for was asked (`RepoPage.treeAtAsk`); null while
-    /// nothing is out. Back to null with the menu up, the rows stand on what the command left (`MenuLines.waiting`).
+    /// The worktree as it stood when the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`);
+    /// null while none is. Back to null with the menu up, the rows stand on what the write left (`MenuLines.treeHeld`).
     property var treeAtAsk: null
     /// What the rows are read off, set by the door that stands them: the worktree's `reading` — or, for a menu raised
     /// under a command, `treeAtAsk`. Null before the first door, as `CommitMenuState.tree`.
@@ -30,9 +30,6 @@ Item {
     /// Which rows are chosen (`chosenRows()` skips folder rows, which nothing here acts on).
     required property WipPane wipPane
 
-    /// What the rows say while they wait for a git command this window started (`RepoPage.runningWhy`): a menu opened
-    /// under one keeps its rows and greys them until it ends (`AppMenu.runningWhy`).
-    property string runningWhy: ""
 
     /// The section of the row right-clicked, as the menu opened — what the automation reads (`offered`); the rows
     /// stand on the whole choice (`lines`).
@@ -44,13 +41,16 @@ Item {
     readonly property MenuLines lines: MenuLines {
         menu: fileMenu
         moved: fileRowMenu.readRevision
-        waiting: fileRowMenu.treeAtAsk !== null
+        treeHeld: fileRowMenu.treeAtAsk !== null
+        tab: fileRowMenu.repoTab
+        outRevision: fileRowMenu.repoTab.writesOutRevision || 0
         onStandAgain: again => {
             if (fileRowMenu.wipPane.chosenRows().length === 0) {
                 fileMenu.dismiss()
                 return
             }
-            fileRowMenu.tree = fileRowMenu.worktree.reading
+            // On the tree as the write out that may move it was asked, as at the opening (`RefRowMenu.standAgain`).
+            fileRowMenu.tree = fileRowMenu.treeAtAsk !== null ? fileRowMenu.treeAtAsk : fileRowMenu.worktree.reading
             fileRowMenu.standOn(again === "follow")
         }
     }
@@ -93,7 +93,7 @@ Item {
         for (let i = 0; i < chosen.length; i++)
             sections.push(chosen[i].bucket)
         fileRowMenu.lines.answer = GitFacts.filesMenu(fileRowMenu.repoTab.state === "open", sections,
-                                                      fileRowMenu.tree)
+                                                      fileRowMenu.tree, fileRowMenu.lines.under())
         if (following !== true)
             fileRowMenu.plan = fileRowMenu.planDiscard()
         else if (fileRowMenu.plan)
@@ -187,7 +187,6 @@ Item {
 
     AppMenu {
         id: fileMenu
-        runningWhy: fileRowMenu.runningWhy
         // Named by branch — during a rebase `--ours` / `--theirs` swap over (デザイン規約 §conflict の ours / theirs).
         // Plain clicks: a conflicted file has no settled version to lose.
         // Each side's branch behind its mark (デザイン規約 §ref の種別「名前の印」), plain — the branch stood on in its

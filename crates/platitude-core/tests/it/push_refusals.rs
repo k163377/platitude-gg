@@ -35,6 +35,7 @@ async fn push_main_with(
 ) -> Result<(), GitError> {
     let spec = PushSpec {
         target: far(remote, "main"),
+        lands: far(remote, "main").tracking_ref(),
         local: "main".into(),
         set_upstream: false,
         force,
@@ -101,6 +102,7 @@ async fn a_refspec_git_turned_down_is_not_the_hooks() {
     let (exec, cancel) = env();
     let spec = PushSpec {
         target: far("origin", "no-such-branch"),
+        lands: far("origin", "no-such-branch").tracking_ref(),
         local: "no-such-branch".into(),
         set_upstream: false,
         force: PushForce::None,

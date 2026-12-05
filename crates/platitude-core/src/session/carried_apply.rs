@@ -25,32 +25,13 @@ use super::stash_round::conflicts_now;
 use super::*;
 use crate::discards;
 
-impl RepoSession {
-    /// Applies the uncommitted work of the worktree at `there` — as the
-    /// worktree listing spells it (`Carried::path`) — to this one. It
-    /// waits for any write a session open there has accepted first
-    /// ([`Self::write_reading`]), so it never reads that tree half-written by
-    /// one; it reads that tree as it stands when its turn comes.
-    pub fn apply_carried(self: &Arc<Self>, there: String) -> Option<OperationId> {
-        let source = there.clone();
-        self.write_reading(
-            OperationKind::Stash,
-            AfterWrite::Tree,
-            &source,
-            move |exec, repo, cancel| async move {
-                apply_work(&exec, &repo, &there, &cancel).await
-            },
-        )
-    }
-}
-
-/// The write: refused before git where the work cannot be read whole or a
+/// The write (`writes::ElsewhereWrite::ApplyCarried`): refused before git where the work cannot be read whole or a
 /// file here stands where one of its untracked files goes — git applies the
 /// tracked changes before it finds that, and leaves them (`could not restore
 /// untracked files from stash`, measured on 2.55;
 /// `git_leaves_the_tracked_half_applied`) — then `git stash apply` of the
 /// rest, whose conflicts are a landing as an apply's are
-/// ([`RepoSession::stash_apply`]), and the untracked files only once that
+/// (`writes::StashWrite::Apply`), and the untracked files only once that
 /// has landed: git's own apply puts them in after turning the rest down too
 /// (`do_apply_stash` jumps to `restore_untracked` when its merge fails).
 /// So a refusal over work here in the way, or over an untracked file where
@@ -71,7 +52,7 @@ impl RepoSession {
 /// applied, with git's words as the failure. Where a tracked `d/f` was
 /// removed there for an untracked file `d`, the folder `d/` here is refused
 /// before git, which would empty it in the merge and go through.
-async fn apply_work(
+pub(super) async fn apply_work(
     exec: &GitExecutor,
     repo: &RepoInfo,
     there: &str,

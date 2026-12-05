@@ -13,6 +13,7 @@ use crate::support::remote::{far, origin_and_clone, row};
 use crate::support::session::{opened, write_answer};
 use platitude_core::process::CommandEnd;
 use platitude_core::remote;
+use platitude_core::session::RemoteWrite;
 use platitude_core::session::SessionEvent;
 
 /// A `file://` remote answers instantly; the budget just has to exist.
@@ -136,7 +137,13 @@ async fn delete_both_takes_the_upstream_off_the_branches_left_here() {
     sink.opening_settled(&session).await;
 
     let id = session
-        .delete_branch_everywhere("topic".into(), row("origin", "topic"), true, oid(&shown))
+        .submit(RemoteWrite::DeleteBranchEverywhere {
+            branch: "topic".into(),
+            target: row("origin", "topic"),
+            force: true,
+            expect: oid(&shown),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     session.close_and_wait().await;
@@ -162,7 +169,11 @@ async fn an_upstream_that_will_not_come_off_is_the_logs_not_the_writes() {
     std::fs::write(&lock, "").expect("hold the config file");
 
     let id = session
-        .delete_remote_branch(row("origin", "topic"), oid(&shown))
+        .submit(RemoteWrite::DeleteRemoteBranch {
+            target: row("origin", "topic"),
+            expect: oid(&shown),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let answer = write_answer(&sink, id).await;
     std::fs::remove_file(&lock).expect("let the config file go");

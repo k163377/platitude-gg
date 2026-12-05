@@ -14,6 +14,7 @@ use crate::support::session::{
     CaptureSink, open_with_doors, opened, scenario, write_answer, write_settled,
 };
 use crate::support::{TestRepo, barrier_hook};
+use platitude_core::session::{NameWrite, RemoteWrite, StashWrite, TreeWrite};
 
 /// A branch off main with one commit nothing else holds; its id.
 fn off_main(repo: &mut TestRepo, name: &str) -> String {
@@ -80,7 +81,11 @@ async fn a_forced_delete_takes_what_only_it_held_off_the_graph_before_git_answer
 
     let from = mark(&sink);
     let id = session
-        .delete_branch("unmerged".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "unmerged".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let rows = relaid(&sink, from, 0).await;
     assert!(!answered(&sink, id), "git was still held inside the delete");
@@ -109,7 +114,11 @@ async fn a_plain_delete_lays_nothing_out() {
     sink.opened_graph(&session, 5).await;
 
     let id = session
-        .delete_branch("side".into(), false)
+        .submit(NameWrite::DeleteBranch {
+            name: "side".into(),
+            force: false,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
     assert_eq!(
@@ -137,7 +146,11 @@ async fn a_refused_delete_puts_its_commits_back_at_the_answer() {
 
     let from = mark(&sink);
     let id = session
-        .delete_branch("unmerged".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "unmerged".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert!(!relaid(&sink, from, 0).await.contains(&tip));
 
@@ -193,7 +206,11 @@ async fn a_walk_landing_while_the_delete_is_out_keeps_the_commits_off() {
 
     let from = mark(&sink);
     let id = session
-        .delete_branch("unmerged".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "unmerged".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert!(!relaid(&sink, from, 0).await.contains(&tip));
     let outcome = crate::support::wait::bounded(
@@ -227,7 +244,11 @@ async fn a_remote_branch_delete_takes_what_only_the_remote_held() {
 
     let from = mark(&sink);
     let id = session
-        .delete_remote_branch(row("origin", "theirs"), oid(&theirs))
+        .submit(RemoteWrite::DeleteRemoteBranch {
+            target: row("origin", "theirs"),
+            expect: oid(&theirs),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let rows = relaid(&sink, from, 0).await;
     assert!(!answered(&sink, id), "the push was still held over there");
@@ -252,7 +273,12 @@ async fn a_tag_delete_takes_what_only_the_tag_held() {
     sink.opened_graph(&session, 6).await;
 
     let from = mark(&sink);
-    let id = session.delete_tag("lone-tag".into()).expect("accepted");
+    let id = session
+        .submit(NameWrite::DeleteTag {
+            name: "lone-tag".into(),
+        })
+        .map(|asked| asked.id)
+        .expect("accepted");
     let rows = relaid(&sink, from, 0).await;
     assert!(!answered(&sink, id), "git was still held inside the delete");
     assert!(!rows.contains(&lone), "{rows:#?}");
@@ -275,7 +301,11 @@ async fn a_landed_delete_whose_walk_failed_stays_off_the_graph() {
 
     doors.fail_every_pass(PassStep::Swapping);
     let id = session
-        .delete_branch("first".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "first".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(
         write_settled(&sink, id).await,
@@ -285,7 +315,11 @@ async fn a_landed_delete_whose_walk_failed_stays_off_the_graph() {
 
     let from = mark(&sink);
     let id = session
-        .delete_branch("second".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "second".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let rows = relaid(&sink, from, 0).await;
     assert!(
@@ -333,10 +367,11 @@ async fn commit_held(
     session: &std::sync::Arc<platitude_core::session::RepoSession>,
 ) -> platitude_core::OperationId {
     let id = session
-        .commit(
-            "held".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     sink.wait_for("the commit reached git", |evs| {
         evs.iter()
@@ -378,7 +413,12 @@ async fn a_dropped_stash_leaves_the_graph_at_the_press() {
 
     let commit = commit_held(&sink, &session).await;
     let from = mark(&sink);
-    let id = session.stash_drop("stash@{0}".into()).expect("accepted");
+    let id = session
+        .submit(StashWrite::Drop {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
+        .expect("accepted");
     let rows = relaid(&sink, from, 0).await;
     let early = answered(&sink, id);
 
@@ -416,7 +456,11 @@ async fn a_removed_worktree_takes_what_only_it_held_off_the_graph_at_the_press()
     let commit = commit_held(&sink, &session).await;
     let from = mark(&sink);
     let id = session
-        .remove_worktree(listed, "loose".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: listed,
+            name: "loose".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let rows = relaid(&sink, from, 0).await;
     let early = answered(&sink, id);
@@ -461,12 +505,20 @@ async fn a_landed_removal_s_commits_stay_off_the_next_delete_s_graph() {
     sink.opened_graph(&session, 7).await;
 
     let id = session
-        .remove_worktree(listed, "loose".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: listed,
+            name: "loose".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_settled(&sink, id).await, []);
     let from = mark(&sink);
     let id = session
-        .delete_branch("unmerged".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "unmerged".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let rows = relaid(&sink, from, 0).await;
     assert!(!rows.contains(&unmerged), "{rows:#?}");
@@ -500,7 +552,11 @@ async fn a_refused_removal_puts_its_commits_back_at_the_answer() {
     let commit = commit_held(&sink, &session).await;
     let from = mark(&sink);
     let id = session
-        .remove_worktree(listed, "loose".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: listed,
+            name: "loose".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let gone = relaid(&sink, from, 0).await;
 
@@ -575,7 +631,11 @@ async fn a_removed_worktree_s_branch_is_given_back_at_the_press() {
     let commit = commit_held(&sink, &session).await;
     let from = sink.count(|_| true);
     let id = session
-        .remove_worktree(listed, "out".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: listed,
+            name: "out".into(),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     sink.wait_for("the branch given back", |evs| {
         evs[from..]

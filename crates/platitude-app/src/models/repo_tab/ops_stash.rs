@@ -1,4 +1,5 @@
-//! The stash: uncommitted work put away in an entry.
+//! The stash: uncommitted work put away in an entry, an entry brought back,
+//! and one renamed. An entry's drop is a delete's (`ops_delete`).
 
 use super::*;
 
@@ -10,7 +11,7 @@ impl RepoTab {
     /// `message` is the summary standing in the commit box, or empty for
     /// git's own `WIP on …`; the press asks nothing.
     ///
-    /// The press writes down its id (`ops::TreeOut`): the reading that
+    /// The press writes down its id (`ops::Answers`): the reading that
     /// finds the tree empty comes long after the answer, when only the
     /// press can say whose doing it was.
     ///
@@ -18,7 +19,7 @@ impl RepoTab {
     /// ([`Self::staging_turns_away`]).
     pub(super) fn stash_push(&mut self, message: String) {
         if self.staging_turns_away("stash") {
-            self.stash_out.asked(None);
+            self.answers.asked(None, crate::ops::Asked::Stash);
             return;
         }
         let options = platitude_core::stash::PushOptions {
@@ -26,8 +27,15 @@ impl RepoTab {
             keep_index: false,
             staged_only: false,
         };
-        let asked = self.ask_session(|s| s.stash_push(message, options, Vec::new()));
-        self.stash_out.asked(asked);
+        let asked = self.ask_session(
+            Gate::Door(Door::Stash),
+            StashWrite::Push {
+                message,
+                options,
+                paths: Vec::new(),
+            },
+        );
+        self.answers.asked(asked, crate::ops::Asked::Stash);
     }
 
     /// The same over the gathered files only — it can empty the tree too,
@@ -42,7 +50,55 @@ impl RepoTab {
             keep_index: false,
             staged_only: false,
         };
-        let asked = self.ask_session(|s| s.stash_push(message, options, paths));
-        self.stash_out.asked(asked);
+        let asked = self.ask_session(
+            Gate::Door(Door::Stash),
+            StashWrite::Push {
+                message,
+                options,
+                paths,
+            },
+        );
+        self.answers.asked(asked, crate::ops::Asked::Stash);
     }
+
+    /// Behind `popStash`, through the entry's door (`Door::StashEntry`):
+    /// the pop waits for its own answer with the name it brings back
+    /// (`ops::Asked::Pop`, `poppedLabel`).
+    pub(super) fn stash_pop(&mut self, oid: String, label: String) -> bool {
+        let asked = self.ask_on_object(entry_door(&oid), "stash pop", &oid, |oid| {
+            StashWrite::Pop { oid }
+        });
+        self.answers.asked(asked, crate::ops::Asked::Pop { label });
+        asked.is_some()
+    }
+
+    /// Behind `applyStash`, through the entry's door as the pop.
+    pub(super) fn stash_apply(&mut self, oid: String) {
+        self.ask_on_object(entry_door(&oid), "stash apply", &oid, |oid| {
+            StashWrite::Apply { oid }
+        });
+    }
+
+    /// Behind `renameStash`, from the name box `at`.
+    pub(super) fn stash_rename(
+        &mut self,
+        selector: String,
+        oid: String,
+        message: String,
+        at: crate::ops::NameBox,
+    ) -> bool {
+        let asked =
+            self.ask_on_object(Gate::Open, "stash rename", &oid, |oid| StashWrite::Rename {
+                selector,
+                oid,
+                message,
+            });
+        self.renamed_from(at, asked, crate::ops::Carry::Nothing)
+    }
+}
+
+/// The door of the entry standing on `oid`; open for one that names no
+/// commit, which `ask_on_object` turns away itself.
+fn entry_door(oid: &str) -> Gate<'static> {
+    crate::encode::oid_arg(oid).map_or(Gate::Open, |entry| Gate::Door(Door::StashEntry { entry }))
 }

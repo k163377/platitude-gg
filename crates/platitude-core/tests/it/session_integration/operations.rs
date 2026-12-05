@@ -4,14 +4,15 @@
 
 use std::sync::Arc;
 
-use crate::support::TestRepo;
 use crate::support::session::{
     CaptureSink, PassDoors, TestSession, open_with_doors, opened, poll_landed, write_answer,
     write_settled,
 };
 use crate::support::wait::bounded;
+use crate::support::{TestRepo, oid};
 use platitude_core::commit::CommitOptions;
 use platitude_core::session::{FollowUp, PassStep, RepoSession, SessionEvent};
+use platitude_core::session::{HistoryWrite, NameWrite, StashWrite, TreeWrite};
 use platitude_core::{OperationId, OperationKind};
 
 /// A clean tree with one entry on the stash: a change to `f.txt`.
@@ -20,6 +21,15 @@ fn holding_one_stash() -> TestRepo {
     repo.commit_file("f.txt", "base\n", "root");
     repo.write_file("f.txt", "changed\n");
     repo.git(&["stash", "push", "-m", "held"]);
+    repo
+}
+
+/// Two entries on the stash, each a change to `f.txt`: `first` older
+/// (`stash@{1}`), `second` on top (`stash@{0}`).
+fn holding_two_stashes() -> TestRepo {
+    let mut repo = holding_one_stash();
+    repo.write_file("f.txt", "second\n");
+    repo.git(&["stash", "push", "-m", "second"]);
     repo
 }
 
@@ -54,10 +64,16 @@ async fn a_pop_behind_an_apply_answers_under_its_own_id() {
     let (sink, session) = opened(&repo).await;
 
     let apply = session
-        .stash_apply("stash@{0}".into())
+        .submit(StashWrite::Apply {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     let pop = session
-        .stash_pop("stash@{0}".into())
+        .submit(StashWrite::Pop {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     assert_ne!(apply, pop, "two presses, two ids");
 
@@ -101,14 +117,20 @@ async fn a_pop_behind_an_apply_answers_under_its_own_id() {
 /// joins no burst (`OperationKind::joins_a_burst`).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_write_that_joins_no_burst_starts_once_the_one_in_front_is_settled() {
-    let repo = holding_one_stash();
+    let mut repo = holding_one_stash();
     let (sink, session) = opened(&repo).await;
 
     let apply = session
-        .stash_apply("stash@{0}".into())
+        .submit(StashWrite::Apply {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     let pop = session
-        .stash_pop("stash@{0}".into())
+        .submit(StashWrite::Pop {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     assert!(
         write_settled(&sink, pop).await.is_empty(),
@@ -165,14 +187,20 @@ async fn a_write_that_joins_no_burst_starts_once_the_one_in_front_is_settled() {
 /// write would be a failure nothing on screen answers for.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_command_of_a_compound_write_carries_its_id() {
-    let repo = holding_one_stash();
+    let mut repo = holding_one_stash();
     let (sink, session) = opened(&repo).await;
 
     let apply = session
-        .stash_apply("stash@{0}".into())
+        .submit(StashWrite::Apply {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     let pop = session
-        .stash_pop("stash@{0}".into())
+        .submit(StashWrite::Pop {
+            oid: oid(&repo.git(&["rev-parse", "stash@{0}"])),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     assert!(
         write_settled(&sink, pop).await.is_empty(),
@@ -267,7 +295,10 @@ async fn a_write_is_not_settled_until_the_reads_its_listings_asked_for_have_land
     // again with both listings (`AfterWrite::Snapshots`): the tree and the
     // refs read the same, so the only walk behind it is the listing's.
     let id = session
-        .set_merge_tool("vimdiff".to_string())
+        .submit(HistoryWrite::SetMergeTool {
+            tool: "vimdiff".to_string(),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     bounded("the listing's walk reached the door", at_the_door)
         .await
@@ -315,7 +346,11 @@ async fn a_read_that_failed_is_named_under_the_writes_own_id() {
 
     doors.fail_every_pass(PassStep::Swapping);
     let id = session
-        .commit("record it".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "record it".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     assert_eq!(
         write_answer(&sink, id).await,
@@ -334,35 +369,68 @@ async fn a_read_that_failed_is_named_under_the_writes_own_id() {
     session.close_and_wait().await;
 }
 
-/// A stage whose status read failed settles naming the status under its id,
-/// with the file staged and no status published that looked after the write
-/// — what a consumer drawing the write ahead of git keeps waiting on
-/// (the app's `ops::StageAhead`). What failed is the one read behind the
-/// write: the next read that lands publishes a status from past the write's
-/// fence.
+/// A stage whose status read failed is not settled: no status on screen
+/// looked after it, so a page holding it out until its settle keeps holding.
+/// The writes behind it go on; the next poll whose reads all land settles
+/// it, behind the status that looked past its fence.
 ///
 /// `git status` refuses a `status.aheadBehind` it cannot read as a boolean;
 /// `git add` reads none of it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_status_that_failed_behind_a_stage_is_named_and_the_next_read_answers_it() {
+async fn a_stage_whose_status_failed_settles_at_the_next_read_that_lands() {
     let mut repo = TestRepo::init();
     repo.commit_file("f.txt", "base\n", "root");
+    repo.commit_file("g.txt", "base\n", "second");
     repo.write_file("f.txt", "changed\n");
+    repo.write_file("g.txt", "changed\n");
     let (sink, session) = opened(&repo).await;
     sink.opening_settled(&session).await;
     repo.git(&["config", "status.aheadBehind", "bogus"]);
 
-    let id = session
-        .stage_paths(vec!["f.txt".to_string()])
-        .expect("the session is open");
+    let stage = |path: &str| {
+        session
+            .submit(TreeWrite::StagePaths {
+                paths: vec![path.to_string()],
+            })
+            .map(|asked| asked.id)
+            .expect("the session is open")
+    };
+    let id = stage("f.txt");
     assert_eq!(write_answer(&sink, id).await, None, "git staged the file");
+    sink.wait_for("the status behind the stage failed", |evs| {
+        evs.iter()
+            .any(|e| matches!(e, SessionEvent::OpFailed { op, .. } if *op == FollowUp::Status.label()))
+            .then_some(())
+    })
+    .await;
+    repo.git(&["config", "--unset", "status.aheadBehind"]);
+    // Asked once the stage's reads are under way, so served after them.
+    let next = stage("g.txt");
+    assert_eq!(
+        write_settled(&sink, next).await,
+        [],
+        "every read behind it landed"
+    );
+    let settled = |events: &[SessionEvent]| {
+        events
+            .iter()
+            .position(|e| matches!(e, SessionEvent::WriteSettled { id: got, .. } if *got == id))
+    };
+    // Judged outside the events lock, which a panic would poison.
+    let early = settled(&sink.events.lock().unwrap());
+    assert_eq!(
+        early, None,
+        "nothing that landed has looked after the stage"
+    );
+
+    poll_landed(&session).await;
     assert_eq!(
         write_settled(&sink, id).await,
-        [FollowUp::Status],
-        "the status behind the stage did not land, and the write says so by id"
+        [],
+        "settled at the read that landed"
     );
-    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "f.txt");
-    let looked_past_the_write = |events: &[SessionEvent]| {
+    let (said, spoken) = {
+        let events = sink.events.lock().unwrap();
         let fence = events.iter().find_map(|e| match e {
             SessionEvent::WriteFinished {
                 id: got,
@@ -370,25 +438,19 @@ async fn a_status_that_failed_behind_a_stage_is_named_and_the_next_read_answers_
                 ..
             } if *got == id => Some(*reads_from),
             _ => None,
-        })?;
-        events.iter().rev().find_map(|e| match e {
-            SessionEvent::StatusLoaded { status, looked, .. } if *looked >= fence => {
-                Some(status.clone())
-            }
-            _ => None,
-        })
+        });
+        let spoken = events.iter().position(|e| {
+            matches!(e, SessionEvent::StatusLoaded { looked, .. } if fence.is_some_and(|fence| *looked >= fence))
+        });
+        (settled(&events), spoken)
     };
-    // Judged outside the events lock, which a panic would poison.
-    let spoken = looked_past_the_write(&sink.events.lock().unwrap());
-    assert_eq!(spoken, None, "no status speaks for the write yet");
-
-    repo.git(&["config", "--unset", "status.aheadBehind"]);
-    poll_landed(&session).await;
-    let spoken = looked_past_the_write(&sink.events.lock().unwrap());
-    let status = spoken.expect("the tick's status looked after the write");
+    assert!(
+        spoken.zip(said).is_some_and(|(spoken, said)| spoken < said),
+        "the status past the fence goes out first: {spoken:?} / {said:?}"
+    );
     assert_eq!(
-        status.staged().map(|item| item.path()).collect::<Vec<_>>(),
-        ["f.txt"]
+        repo.git(&["diff", "--cached", "--name-only"]),
+        "f.txt\ng.txt"
     );
     session.close_and_wait().await;
 }
@@ -458,7 +520,11 @@ async fn a_write_waits_for_the_rebuild_that_took_its_own_over() {
     );
 
     let id = session
-        .commit("record it".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "record it".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     assert_eq!(
         write_answer(&sink, id).await,
@@ -536,12 +602,21 @@ async fn the_queue_holds_a_write_that_joins_no_burst_until_the_replacement_has_l
     );
 
     let id = session
-        .commit("record it".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "record it".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     // Queued behind the commit, before anything of the commit's has
     // settled: what the queue has to hold.
     let behind = session
-        .create_branch("behind".into(), None, false)
+        .submit(NameWrite::CreateBranch {
+            name: "behind".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     assert_eq!(
         write_answer(&sink, id).await,
@@ -599,7 +674,11 @@ async fn a_write_whose_replacement_failed_says_the_graph_did_not_land() {
     });
 
     let id = session
-        .commit("record it".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "record it".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the session is open");
     assert_eq!(
         write_answer(&sink, id).await,
@@ -618,10 +697,12 @@ async fn a_write_whose_replacement_failed_says_the_graph_did_not_land() {
 /// ever answer one.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_closed_session_accepts_nothing() {
-    let repo = holding_one_stash();
+    let mut repo = holding_one_stash();
+    let entry = oid(&repo.git(&["rev-parse", "stash@{0}"]));
     let (sink, session) = opened(&repo).await;
     let drop = session
-        .stash_drop("stash@{0}".into())
+        .submit(StashWrite::Drop { oid: entry })
+        .map(|asked| asked.id)
         .expect("an open session accepts");
     assert!(write_settled(&sink, drop).await.is_empty());
 
@@ -634,14 +715,104 @@ async fn a_closed_session_accepts_nothing() {
     assert!(ended.is_ok(), "the loop ended without panicking: {ended:?}");
 
     assert_eq!(
-        session.stash_drop("stash@{0}".into()),
+        session
+            .submit(StashWrite::Drop { oid: entry })
+            .map(|asked| asked.id),
         None,
         "nothing is accepted once the loop has ended"
     );
     assert_eq!(
-        session.local_writes_pending(),
+        session.asked_writes_pending(),
         0,
         "and nothing was counted for the request that was not taken"
     );
     session.close_and_wait().await;
+}
+
+/// Where an entry stands is read as the write runs (`stash::selector_now`):
+/// a drop queued ahead renumbers the entry behind it, and the apply still
+/// takes the entry the screen chose, by its commit — not whatever stands at
+/// its old place, nor git's refusal of a place no longer there.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_apply_queued_behind_a_drop_takes_the_entry_it_was_asked_for() {
+    let mut repo = holding_two_stashes();
+    let first = oid(&repo.git(&["rev-parse", "stash@{1}"]));
+    let second = oid(&repo.git(&["rev-parse", "stash@{0}"]));
+    let (sink, session) = opened(&repo).await;
+
+    let drop = session
+        .submit(StashWrite::Drop { oid: second })
+        .map(|asked| asked.id)
+        .expect("the session is open");
+    let apply = session
+        .submit(StashWrite::Apply { oid: first })
+        .map(|asked| asked.id)
+        .expect("the session is open");
+    assert_eq!(write_answer(&sink, drop).await, None, "the drop landed");
+    assert_eq!(
+        write_answer(&sink, apply).await,
+        None,
+        "the apply found its entry where the drop left it"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("f.txt")).expect("f.txt"),
+        "changed\n",
+        "and brought back the first change"
+    );
+    assert_eq!(
+        repo.git(&["stash", "list"]).lines().count(),
+        1,
+        "an apply keeps it"
+    );
+    session.close_and_wait().await;
+}
+
+/// An entry gone from the list by the time a pop, an apply or a drop of it
+/// runs is refused as gone (`report::stash_gone`), never taken for whatever
+/// stands at its old place: nothing is restored, and the entry below it —
+/// at its old number by then — stays. The drop names its entry by time
+/// (`stash::place`), so this holds of the name it would have given git too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_write_on_an_entry_dropped_ahead_of_it_is_refused_as_gone() {
+    /// A write on the entry named by its commit.
+    type OnEntry = fn(platitude_core::Oid) -> StashWrite;
+    let writes: [(&str, OnEntry); 3] = [
+        ("pop", |oid| StashWrite::Pop { oid }),
+        ("apply", |oid| StashWrite::Apply { oid }),
+        ("drop", |oid| StashWrite::Drop { oid }),
+    ];
+    for (what, write) in writes {
+        let mut repo = holding_two_stashes();
+        let first = oid(&repo.git(&["rev-parse", "stash@{1}"]));
+        let second = repo.git(&["rev-parse", "stash@{0}"]);
+        let (sink, session) = opened(&repo).await;
+
+        let drop = session
+            .submit(StashWrite::Drop { oid: first })
+            .map(|asked| asked.id)
+            .expect("the session is open");
+        let asked = session
+            .submit(write(first))
+            .map(|asked| asked.id)
+            .expect("the session is open");
+        assert_eq!(write_answer(&sink, drop).await, None, "the drop landed");
+        let refusal = write_answer(&sink, asked)
+            .await
+            .unwrap_or_else(|| panic!("the {what} was refused"));
+        assert!(
+            refusal.contains("no longer in the list"),
+            "the {what} refused as gone: {refusal}"
+        );
+        assert_eq!(
+            repo.git(&["stash", "list", "--format=%H"]),
+            second,
+            "the {what}: the entry standing at its old place stays"
+        );
+        assert_eq!(
+            repo.git(&["status", "--porcelain"]),
+            "",
+            "the {what}: nothing restored"
+        );
+        session.close_and_wait().await;
+    }
 }

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::Oid;
+use crate::footprint::Footprint;
 use crate::menu::{Can, Facts, On, Placing, Row, Seen, Subject, Why, lines};
 use crate::offers::{
     BranchFar, FarSide, Leads, RefKind, TagDeleteHeld, TagFar, TagSides, Tracks, TreeStanding,
@@ -35,6 +36,7 @@ pub(super) fn on_main() -> TreeStanding {
         head_oid: HEAD.into(),
         upstream: "origin/main".into(),
         upstream_counted: true,
+        upstream_here: false,
         ..TreeStanding::on("main")
     }
 }
@@ -83,6 +85,11 @@ pub(super) fn row<'a>(kind: Option<RefKind>, name: &'a str, tree: &'a TreeStandi
         worktree: None,
         placing: Placing::Beside { taken: false },
         push: PushStanding::Ready,
+        local: "",
+        upstream: None,
+        push_to: "",
+        tip_held_elsewhere: false,
+        uncommitted: false,
     }
 }
 
@@ -98,11 +105,15 @@ pub(super) fn on_graph(row: Subject<'_>) -> Subject<'_> {
 /// What every row of the menu on `row` says; a row the menu does not have
 /// is absent.
 pub(super) fn said(row: &Subject<'_>) -> BTreeMap<Row, Can> {
-    lines(row.open, &On::Ref(Facts::of_subject(row)))
-        .unwrap_or_default()
-        .into_iter()
-        .map(|line| (line.row, line.can))
-        .collect()
+    lines(
+        row.open,
+        &On::Ref(Facts::of_subject(row)),
+        &Footprint::none(),
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|line| (line.row, line.can))
+    .collect()
 }
 
 pub(super) fn at(menu: &BTreeMap<Row, Can>, row: Row) -> Option<Can> {

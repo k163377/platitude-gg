@@ -404,12 +404,14 @@ fn a_flat_section_leaves_out_the_row_shown_as_gone() {
     assert_eq!(model.total, 1);
 }
 
-/// The page hands over a stash's selector, not its message.
+/// The page hands over a stash entry's commit (`ops::stand_in::Rows`) —
+/// not its message, nor its selector, which a drop ahead of it moves onto
+/// another entry.
 #[test]
-fn a_stash_is_hidden_by_the_selector_git_knows_it_by() {
-    let entry = |name: &str, message: &str| platitude_core::stash::StashEntry {
+fn a_stash_is_hidden_by_its_commit() {
+    let entry = |name: &str, at: &str, message: &str| platitude_core::stash::StashEntry {
         name: name.to_string(),
-        oid: oid("a"),
+        oid: oid(at),
         time: 0,
         message: message.to_string(),
         stands: None,
@@ -417,16 +419,17 @@ fn a_stash_is_hidden_by_the_selector_git_knows_it_by() {
     let mut model = section(
         "stashes",
         Source::Stashes(vec![
-            entry("stash@{0}", "WIP on main"),
-            entry("stash@{1}", "WIP on topic"),
+            entry("stash@{0}", "a", "WIP on main"),
+            entry("stash@{1}", "b", "WIP on topic"),
         ]),
     );
-    // The shown message hides nothing.
-    model.hidden = vec!["WIP on main".to_string()];
-    model.arrange();
-    assert_eq!(model.shown_rows(), 2);
+    for unseen in ["WIP on main", "stash@{0}"] {
+        model.hidden = vec![unseen.to_string()];
+        model.arrange();
+        assert_eq!(model.shown_rows(), 2, "{unseen} hides nothing");
+    }
 
-    model.hidden = vec!["stash@{0}".to_string()];
+    model.hidden = vec![oid("a").to_hex()];
     model.arrange();
     assert_eq!(model.shown_rows(), 1);
     assert_eq!(says(&model, 0, Role::Name), "WIP on topic");

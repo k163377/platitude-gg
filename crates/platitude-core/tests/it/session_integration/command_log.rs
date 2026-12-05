@@ -1,6 +1,7 @@
 //! The command log holds what the user asked for, and not the background.
 
 use crate::support::session::{opened, scenario};
+use platitude_core::session::TreeWrite;
 use platitude_core::session::{Recording, SessionEvent};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -14,7 +15,7 @@ async fn the_command_log_holds_what_the_user_asked_for() {
         "opening reads a dozen times over; none of it is the user's doing"
     );
 
-    session.stage_all();
+    session.submit(TreeWrite::StageAll).expect("accepted");
     let id = sink
         .wait_for("the staging command", |evs| {
             evs.iter().find_map(|e| match e {

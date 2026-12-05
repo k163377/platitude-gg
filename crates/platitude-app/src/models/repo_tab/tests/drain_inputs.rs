@@ -4,6 +4,15 @@
 use super::super::*;
 use platitude_core::OperationKind as K;
 
+/// The worktree standing on `branch` (empty detached), as it draws HEAD for
+/// the doors (`hub::drawn_tree`).
+pub(super) fn standing_on(branch: &str) -> platitude_core::offers::TreeStanding {
+    platitude_core::offers::TreeStanding {
+        branch: branch.to_string(),
+        ..platitude_core::offers::TreeStanding::default()
+    }
+}
+
 /// The id the queue gave the press under test, and one it gave somebody else.
 pub(super) const OURS: u64 = 7;
 pub(super) const SOMEBODY_ELSE: u64 = 8;
@@ -52,12 +61,35 @@ pub(super) fn no_answer() -> TabMsg {
 }
 
 /// Write 1's answer, settled into `tab` without the feed, with no HEAD
-/// report or listing stamp behind it.
+/// report or listing stamp behind it — noted first, as the sink notes it.
 pub(super) fn settle(
     tab: &mut RepoTab,
     kind: K,
     error: impl Into<String>,
     report: Option<platitude_core::WriteReport>,
 ) {
+    tab.outs.borrow().finished().note(1);
     tab.settle_write(1, kind, error.into(), report, 0, 0);
+}
+
+impl RepoTab {
+    /// `batch` as the bridge carries it: the sink notes each answer to a
+    /// write asked for before the page drains it (`BridgeSink::note_answer`
+    /// — the record the writes out read, `ops::Finished`), and the page
+    /// absorbs the lot.
+    pub(super) fn hear(&mut self, batch: Vec<TabMsg>) {
+        for msg in &batch {
+            if let TabMsg::WriteState {
+                id,
+                kind,
+                running: false,
+                ..
+            } = msg
+                && kind.asked_for()
+            {
+                self.outs.borrow().finished().note(*id);
+            }
+        }
+        self.absorb(batch);
+    }
 }

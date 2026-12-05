@@ -533,6 +533,23 @@ pub(crate) fn oid_arg(hex: &str) -> Option<platitude_core::Oid> {
     pinned_oid(hex).ok().flatten()
 }
 
+/// The branch tip and the commit a `Move <branch> to <remote branch>?` question showed
+/// (`moveAskTip` / `moveAskOnto`), as answered; none where either is no
+/// object — before any question.
+pub(crate) fn move_seen(tip: &str, onto: &str) -> Option<platitude_core::session::MoveSeen> {
+    oid_arg(tip)
+        .zip(oid_arg(onto))
+        .map(|(tip, onto)| platitude_core::session::MoveSeen { tip, onto })
+}
+
+/// A running number (a write's id — one count for the whole process,
+/// `platitude_core::OperationId` —, a session's HEAD report's) as the
+/// bridge carries it. Both count from one and never reach `i32::MAX`, so
+/// the saturation is a formality.
+pub(crate) fn bridge_id(number: u64) -> i32 {
+    i32::try_from(number).unwrap_or(i32::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

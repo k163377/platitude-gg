@@ -43,13 +43,13 @@ fn head(name: &str, email: &str, shown_name: &str, shown_email: &str) -> Vec<Tab
 #[test]
 fn another_persons_head_is_offered_and_wears_both_faces() {
     let mut tab = RepoTab::default();
-    tab.absorb(identity(
+    tab.hear(identity(
         "Demo User",
         "demo@example.com",
         "Demo User",
         "demo@example.com",
     ));
-    tab.absorb(head(
+    tab.hear(head(
         "Yuki Tanaka",
         "yuki@example.com",
         "Yuki Tanaka",
@@ -65,13 +65,13 @@ fn another_persons_head_is_offered_and_wears_both_faces() {
 #[test]
 fn an_old_address_mailmap_folds_into_the_identitys_is_one_face() {
     let mut tab = RepoTab::default();
-    tab.absorb(identity(
+    tab.hear(identity(
         "Demo User",
         "demo@example.com",
         "Demo User",
         "demo@example.com",
     ));
-    tab.absorb(head(
+    tab.hear(head(
         "Demo User",
         "demo@old.example.com",
         "Demo User",
@@ -86,13 +86,13 @@ fn an_old_address_mailmap_folds_into_the_identitys_is_one_face() {
 #[test]
 fn an_identity_under_an_address_mailmap_maps_away_is_one_face_with_its_commit() {
     let mut tab = RepoTab::default();
-    tab.absorb(identity(
+    tab.hear(identity(
         "Demo User",
         "demo@old.example.com",
         "Demo User",
         "demo@example.com",
     ));
-    tab.absorb(head(
+    tab.hear(head(
         "Demo User",
         "demo@new.example.com",
         "Demo User",
@@ -106,14 +106,14 @@ fn an_identity_under_an_address_mailmap_maps_away_is_one_face_with_its_commit() 
 #[test]
 fn no_second_face_before_the_identity_is_read() {
     let mut tab = RepoTab::default();
-    tab.absorb(head(
+    tab.hear(head(
         "Yuki Tanaka",
         "yuki@example.com",
         "Yuki Tanaka",
         "yuki@example.com",
     ));
     assert!(!tab.head_author_another);
-    tab.absorb(identity(
+    tab.hear(identity(
         "Demo User",
         "demo@example.com",
         "Demo User",
@@ -127,15 +127,15 @@ fn no_second_face_before_the_identity_is_read() {
 #[test]
 fn only_another_identity_waits_for_its_spelling() {
     let mut tab = RepoTab::default();
-    tab.absorb(identity(
+    tab.hear(identity(
         "Demo User",
         "demo@old.example.com",
         "Demo User",
         "demo@example.com",
     ));
-    tab.absorb(vec![configured("Demo User", "demo@old.example.com")]);
+    tab.hear(vec![configured("Demo User", "demo@old.example.com")]);
     assert_eq!(tab.author_shown_email, "demo@example.com", "read again");
-    tab.absorb(vec![configured("Ada", "ada@example.com")]);
+    tab.hear(vec![configured("Ada", "ada@example.com")]);
     assert_eq!(
         tab.author_shown_email, "ada@example.com",
         "another identity"
@@ -147,19 +147,19 @@ fn only_another_identity_waits_for_its_spelling() {
 #[test]
 fn an_empty_answer_lets_heads_author_go() {
     let mut tab = RepoTab::default();
-    tab.absorb(identity(
+    tab.hear(identity(
         "Demo User",
         "demo@example.com",
         "Demo User",
         "demo@example.com",
     ));
-    tab.absorb(head(
+    tab.hear(head(
         "Yuki Tanaka",
         "yuki@example.com",
         "Yuki Tanaka",
         "yuki@example.com",
     ));
-    tab.absorb(vec![TabMsg::HeadAuthor {
+    tab.hear(vec![TabMsg::HeadAuthor {
         author: platitude_core::commit::HeadAuthor::default(),
     }]);
     assert!(!tab.head_author_differs);

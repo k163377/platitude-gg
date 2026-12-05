@@ -20,6 +20,7 @@ use platitude_core::commit::CommitOptions;
 use platitude_core::session::{
     self, FollowUp, PassStep, Recording, RelaidRow, RepoSession, SessionEvent,
 };
+use platitude_core::session::{NameWrite, RemoteWrite, TreeWrite};
 
 /// The file a hook's barrier waits for, where no status reads it.
 fn release_of(repo: &TestRepo) -> std::path::PathBuf {
@@ -63,13 +64,20 @@ async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) -> usize {
 
 fn held_commit(session: &Arc<RepoSession>) -> OperationId {
     session
-        .commit("held by the hook".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted")
 }
 
 fn stage(session: &Arc<RepoSession>, path: &str) -> OperationId {
     session
-        .stage_paths(vec![path.to_string()])
+        .submit(TreeWrite::StagePaths {
+            paths: vec![path.to_string()],
+        })
+        .map(|asked| asked.id)
         .expect("the stage was accepted")
 }
 
@@ -300,7 +308,10 @@ async fn the_reads_are_made_before_a_write_that_reaches_the_network() {
 
     let commit = held_commit(&session);
     let before = stage(&session, "a.txt");
-    let fetch = session.fetch(None).expect("the fetch was accepted");
+    let fetch = session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .map(|asked| asked.id)
+        .expect("the fetch was accepted");
     let after = stage(&session, "b.txt");
     std::fs::write(&release, b"go").expect("release the hook");
 
@@ -509,7 +520,11 @@ async fn a_delete_in_front_of_a_burst_keeps_its_rows_off_until_the_walk_behind_i
 
     let at_first = sink.count(|_| true);
     let first = session
-        .delete_branch("unmerged".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "unmerged".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("the delete was accepted");
     let behind = stage(&session, "held.txt");
     assert!(!relaid(&sink, at_first, 0).await.contains(&first_tip));
@@ -519,7 +534,11 @@ async fn a_delete_in_front_of_a_burst_keeps_its_rows_off_until_the_walk_behind_i
     // The first delete has landed and nothing has walked behind it.
     let at_second = sink.count(|_| true);
     let second = session
-        .delete_branch("unmerged-too".into(), true)
+        .submit(NameWrite::DeleteBranch {
+            name: "unmerged-too".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
         .expect("the second delete was accepted");
     let rows = relaid(&sink, at_second, 0).await;
     assert!(!rows.contains(&second_tip), "{rows:#?}");
@@ -771,7 +790,11 @@ async fn a_status_a_fetch_fenced_off_asks_again_behind_a_burst_already_read() {
     let from = quiet(&sink, &session).await;
 
     let commit = session
-        .commit("read behind in full".into(), CommitOptions::default())
+        .submit(TreeWrite::Commit {
+            message: "read behind in full".into(),
+            options: CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     assert_eq!(write_settled(&sink, commit).await, [], "every read landed");
     bounded(
@@ -788,7 +811,10 @@ async fn a_status_a_fetch_fenced_off_asks_again_behind_a_burst_already_read() {
         (evs.iter().filter(|e| is_status_spawn(e)).count() > spawned).then_some(())
     })
     .await;
-    let fetch = session.fetch(None).expect("the fetch was accepted");
+    let fetch = session
+        .submit(RemoteWrite::Fetch { remote: None })
+        .map(|asked| asked.id)
+        .expect("the fetch was accepted");
     assert_eq!(write_settled(&sink, fetch).await, [], "every read landed");
 
     release.send(()).expect("the parked status is waiting");
@@ -925,7 +951,12 @@ async fn a_close_during_the_reads_still_serves_the_write_waiting_behind_them() {
 
     let commit = held_commit(&session);
     let behind = session
-        .create_branch("behind".into(), None, false)
+        .submit(NameWrite::CreateBranch {
+            name: "behind".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .map(|asked| asked.id)
         .expect("the branch was accepted");
     // The first refs listing from here on is the one read behind the commit:
     // nothing else reads while it is inside git. Not the first status, which

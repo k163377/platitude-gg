@@ -252,7 +252,7 @@ mod reading;
 mod role;
 mod source;
 #[cfg(test)]
-mod testkit;
+pub(crate) mod testkit;
 #[cfg(test)]
 mod tests;
 mod tree;
@@ -313,7 +313,7 @@ pub struct NavSectionModel {
     /// drawn as nobody's while git is still asked (`HELD` left off — the
     /// worktree's own row is the worktrees section's `hidden`). Empty for
     /// none; when it comes back is `ops::StandIn`'s, as for `hidden`.
-    released: String,
+    released: Vec<String>,
     total: i32,
     /// Rows on screen — what filtering, folding and the run leave shown.
     /// A property because the pane's share of room is bound to it.

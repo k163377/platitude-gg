@@ -13,6 +13,7 @@ use crate::support::oid;
 use crate::support::remote::{far, row};
 use crate::support::session::{opened, pass_of, write_answer, write_settled};
 use crate::support::{TestRepo, barrier_filter, barrier_hook};
+use platitude_core::session::{NameWrite, RemoteWrite, TreeWrite};
 use platitude_core::session::{RefreshOutcome, RepoSession, SessionEvent};
 
 /// A repository with one commit, a file staged for a second, and a hook
@@ -42,10 +43,11 @@ async fn a_reopened_tab_writes_behind_the_close_it_found_running() {
 
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
-        .commit(
-            "held by the hook".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     closing_sink
         .wait_for("the commit reached git", |evs| {
@@ -60,7 +62,12 @@ async fn a_reopened_tab_writes_behind_the_close_it_found_running() {
     // A second session on the same index, with a queue of its own.
     let (reopened_sink, reopened) = opened(&repo).await;
     let branch = reopened
-        .create_branch("after-the-close".into(), None, false)
+        .submit(NameWrite::CreateBranch {
+            name: "after-the-close".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .map(|asked| asked.id)
         .expect("the branch was accepted");
 
     // Only now may the commit finish.
@@ -96,11 +103,76 @@ async fn a_reopened_tab_writes_behind_the_close_it_found_running() {
         .await;
         assert!(ended.is_ok(), "{whose} loop ended cleanly: {ended:?}");
         assert_eq!(
-            session.local_writes_pending(),
+            session.asked_writes_pending(),
             0,
             "{whose} session has nothing left for the gate to wait on"
         );
     }
+    closing.close_and_wait().await;
+    reopened.close_and_wait().await;
+}
+
+/// A push that records an upstream here takes its turn in the tree's order,
+/// as a push that changes nothing here does not: a rename the reopened tab
+/// asks while the closed tab's publish is still out runs behind it, and the
+/// renamed branch tracks what the publish recorded. Run ahead of it, the
+/// rename leaves git writing `branch.topic.*` for a branch gone — or the
+/// push finding no `topic` to send.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rename_waits_behind_a_closed_tabs_publish() {
+    let (_origin, mut work) = crate::support::remote::origin_and_clone();
+    work.git(&["branch", "topic"]);
+    let release = work.path.join("hook-release");
+    work.write_hook("pre-push", &barrier_hook(&release));
+
+    let (closing_sink, closing) = opened(&work).await;
+    let publish = closing
+        .submit(RemoteWrite::Publish {
+            branch: "topic".into(),
+            target: far("origin", "topic"),
+            expect: None,
+        })
+        .map(|asked| asked.id)
+        .expect("the publish was accepted");
+    closing_sink
+        .wait_for("the publish reached git", |evs| {
+            evs.iter()
+                .any(|e| matches!(e, SessionEvent::WriteStarted { id, .. } if *id == publish))
+                .then_some(())
+        })
+        .await;
+    closing.close();
+
+    let (reopened_sink, reopened) = opened(&work).await;
+    let rename = reopened
+        .submit(NameWrite::RenameBranch {
+            from: "topic".into(),
+            to: "t2".into(),
+            force: false,
+        })
+        .map(|asked| asked.id)
+        .expect("the rename was accepted");
+
+    std::fs::write(&release, b"go").expect("release the hook");
+    assert_eq!(
+        write_answer(&closing_sink, publish).await,
+        None,
+        "the publish landed"
+    );
+    assert_eq!(
+        write_answer(&reopened_sink, rename).await,
+        None,
+        "and the rename behind it"
+    );
+    assert_eq!(
+        work.git(&["config", "--get", "branch.t2.merge"]),
+        "refs/heads/topic",
+        "the renamed branch tracks what the publish recorded"
+    );
+    assert!(
+        !work.git_ok(&["config", "--get", "branch.topic.merge"]),
+        "nothing is left for the old name"
+    );
     closing.close_and_wait().await;
     reopened.close_and_wait().await;
 }
@@ -117,10 +189,11 @@ async fn a_reopened_tab_keeps_out_of_the_tree_and_is_told_when_it_is_free() {
 
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
-        .commit(
-            "held by the hook".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     closing_sink
         .wait_for("the commit reached git", |evs| {
@@ -203,10 +276,11 @@ async fn a_close_lets_go_of_the_screens_copy_while_its_write_runs() {
     );
 
     let commit = session
-        .commit(
-            "held by the hook".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     sink.wait_for("the commit reached git", |evs| {
         evs.iter()
@@ -276,6 +350,23 @@ fn drawn_bytes(session: &Arc<RepoSession>) -> usize {
         .sum()
 }
 
+/// `writer`'s push of `late` to origin: a write that changes nothing here,
+/// so it tells no other session's tree.
+fn push_late(writer: &Arc<RepoSession>) -> platitude_core::OperationId {
+    writer
+        .submit(RemoteWrite::Push {
+            spec: platitude_core::remote::PushSpec {
+                target: far("origin", "late"),
+                lands: far("origin", "late").tracking_ref(),
+                local: "late".into(),
+                set_upstream: false,
+                force: platitude_core::remote::PushForce::None,
+            },
+        })
+        .map(|asked| asked.id)
+        .expect("the push was accepted")
+}
+
 /// A write that lands while another session is already reading is still
 /// read by it afterwards.
 ///
@@ -303,21 +394,19 @@ async fn a_write_landing_inside_a_read_is_read_again_when_that_read_ends() {
     reader.refresh_poll();
 
     let late = writer
-        .create_branch("late".into(), None, false)
+        .submit(NameWrite::CreateBranch {
+            name: "late".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .map(|asked| asked.id)
         .expect("the branch was accepted");
     write_settled(&writer_sink, late).await;
     // The next request starts only after the branch's `tell_the_tree`, so
     // the refused tick is provably behind us. A push, because it writes
     // nothing here: a second local write would tell the tree again and
     // supply the very wake this test must miss.
-    let pushed = writer
-        .push(platitude_core::remote::PushSpec {
-            target: far("origin", "late"),
-            local: "late".into(),
-            set_upstream: false,
-            force: platitude_core::remote::PushForce::None,
-        })
-        .expect("the push was accepted");
+    let pushed = push_late(&writer);
     writer_sink
         .wait_for("the writer's loop moved on to the next request", |evs| {
             evs.iter()
@@ -401,17 +490,15 @@ async fn a_read_owed_is_taken_when_this_session_s_own_write_ends() {
     // (2) The news arrives and is refused for being busy. The push
     // witnesses that `tell_the_tree` is behind us and wakes nobody itself.
     let late = writer
-        .create_branch("late".into(), None, false)
+        .submit(NameWrite::CreateBranch {
+            name: "late".into(),
+            start_point: None,
+            switch_to: false,
+        })
+        .map(|asked| asked.id)
         .expect("the branch was accepted");
     write_settled(&writer_sink, late).await;
-    let pushed = writer
-        .push(platitude_core::remote::PushSpec {
-            target: far("origin", "late"),
-            local: "late".into(),
-            set_upstream: false,
-            force: platitude_core::remote::PushForce::None,
-        })
-        .expect("the push was accepted");
+    let pushed = push_late(&writer);
     writer_sink
         .wait_for("the writer's loop moved on to the next request", |evs| {
             evs.iter()
@@ -422,7 +509,10 @@ async fn a_read_owed_is_taken_when_this_session_s_own_write_ends() {
 
     // (3) A write of the reader's own, held inside git by the filter.
     let staged = reader
-        .stage_paths(vec!["held.txt".into()])
+        .submit(TreeWrite::StagePaths {
+            paths: vec!["held.txt".into()],
+        })
+        .map(|asked| asked.id)
         .expect("the stage was accepted");
     reader_sink
         .wait_for("the stage reached git", |evs| {
@@ -501,10 +591,11 @@ async fn a_read_in_flight_at_the_close_does_not_refill_what_it_gave_back() {
     sink.opening_settled(&session).await;
 
     let commit = session
-        .commit(
-            "held by the hook".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     sink.wait_for("the commit reached git", |evs| {
         evs.iter()
@@ -599,10 +690,11 @@ async fn a_worktree_being_removed_is_out_of_a_reopened_tab_s_listing_until_git_a
 
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
-        .commit(
-            "held by the hook".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     closing_sink
         .wait_for("the commit reached git", |evs| {
@@ -613,7 +705,11 @@ async fn a_worktree_being_removed_is_out_of_a_reopened_tab_s_listing_until_git_a
         .await;
     // Queued behind the held commit: what the close lets run on.
     let removal = closing
-        .remove_worktree(listed.clone(), "kept".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: listed.clone(),
+            name: "kept".into(),
+        })
+        .map(|asked| asked.id)
         .expect("the removal was accepted");
     closing.close();
 
@@ -679,10 +775,11 @@ async fn a_tab_in_another_worktree_lists_a_refused_removal_again() {
 
     let (writer_sink, writer) = opened(&repo).await;
     let commit = writer
-        .commit(
-            "held by the hook".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     writer_sink
         .wait_for("the commit reached git", |evs| {
@@ -692,7 +789,11 @@ async fn a_tab_in_another_worktree_lists_a_refused_removal_again() {
         })
         .await;
     let removal = writer
-        .remove_worktree(listed.clone(), "kept".into())
+        .submit(TreeWrite::RemoveWorktree {
+            path: listed.clone(),
+            name: "kept".into(),
+        })
+        .map(|asked| asked.id)
         .expect("the removal was accepted");
 
     let (beside_sink, beside_tab) = crate::support::session::opened_at(&beside).await;
@@ -750,10 +851,11 @@ async fn a_composite_delete_takes_its_turn_for_the_half_that_is_here() {
 
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
-        .commit(
-            "held by the hook".into(),
-            platitude_core::commit::CommitOptions::default(),
-        )
+        .submit(TreeWrite::Commit {
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
         .expect("the commit was accepted");
     closing_sink
         .wait_for("the commit reached git", |evs| {
@@ -764,7 +866,12 @@ async fn a_composite_delete_takes_its_turn_for_the_half_that_is_here() {
         .await;
     // Queued behind the held commit: what the close has to keep.
     let rename = closing
-        .rename_branch("victim".into(), "survivor".into(), false)
+        .submit(NameWrite::RenameBranch {
+            from: "victim".into(),
+            to: "survivor".into(),
+            force: false,
+        })
+        .map(|asked| asked.id)
         .expect("the rename was accepted");
     closing.close();
 
@@ -772,7 +879,13 @@ async fn a_composite_delete_takes_its_turn_for_the_half_that_is_here() {
     // The lease is never weighed: the local half is what refuses.
     let unweighed = oid(&repo.git(&["rev-parse", "HEAD"]));
     let removal = reopened
-        .delete_branch_everywhere("victim".into(), row("origin", "victim"), false, unweighed)
+        .submit(RemoteWrite::DeleteBranchEverywhere {
+            branch: "victim".into(),
+            target: row("origin", "victim"),
+            force: false,
+            expect: unweighed,
+        })
+        .map(|asked| asked.id)
         .expect("the delete was accepted");
 
     std::fs::write(&release, b"go").expect("release the hook");

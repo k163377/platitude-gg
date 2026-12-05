@@ -281,7 +281,11 @@ impl RebasePlanModel {
         } else {
             Below::Dropped
         };
-        crate::encode::MenuAnswer::of_lines(&lines(true, &On::Step(below)).unwrap_or_default())
+        // A plan's rows edit the todo alone, which no write out reaches.
+        let none = platitude_core::footprint::Footprint::none();
+        crate::encode::MenuAnswer::of_lines(
+            &lines(true, &On::Step(below), &none).unwrap_or_default(),
+        )
     }
 
     /// Sends every fold with nothing but drops (or nothing) below it back

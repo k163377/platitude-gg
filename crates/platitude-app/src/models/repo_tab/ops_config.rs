@@ -13,7 +13,7 @@ impl RepoTab {
             self.take_down_last_error();
         }
         self.with_session(|s| s.resume_auto_fetch());
-        self.ask_session(|s| s.fetch(None));
+        self.ask_session(Gate::Open, RemoteWrite::Fetch { remote: None });
         self.changed();
     }
 
@@ -29,6 +29,18 @@ impl RepoTab {
     pub(super) fn attach_feed(&mut self, tab_id: i32) {
         self.tab_id = tab_id;
         self.state = "loading".into();
+        if let Some(outs) = crate::hub::outs_of(tab_id) {
+            self.outs = outs;
+        }
+        // What a session that went still has out holds this page too, until
+        // git answers it (`ops::Outs::close_all`).
+        crate::hub::prune_closed(tab_id);
+        // Told as a drain tells it (`telling_own_notifies`): the bindings already
+        // read the empty list the page was built over, and the first drain
+        // finds nothing moved since this read.
+        if self.read_holds() {
+            self.settling_changed();
+        }
         // Before the notify, so the first frame already leaves out what a
         // delete is standing in for (`ops_delete::read_stand_in`).
         self.read_stand_in();

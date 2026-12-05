@@ -179,9 +179,11 @@ fn classes_made() -> Vec<Class> {
                                         seen,
                                         kind,
                                         name,
+                                        local: "",
                                         moved,
                                         tab_upstream,
                                         upstream,
+                                        upstream_name: None,
                                         tag_sides,
                                         worktree,
                                     }));

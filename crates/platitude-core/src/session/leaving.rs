@@ -27,6 +27,7 @@ use std::collections::HashSet;
 
 use super::relay::{Standing, Walked};
 use super::*;
+use crate::remote::TrackingRef;
 
 /// One delete that is out.
 #[derive(Debug, Clone)]
@@ -64,8 +65,9 @@ pub(super) enum LeavingRef<'a> {
     /// A worktree, by its path as git lists it. Only one on no branch
     /// stands on anything here: a branch it has out stays.
     Worktree(&'a str),
-    /// A stash entry, by its selector (`stash@{0}`).
-    Stash(&'a str),
+    /// A stash entry, by its commit: a selector can name another entry by
+    /// the time the write runs (`writes::StashWrite`).
+    Stash(Oid),
 }
 
 /// The names of one delete, resolved against the snapshot on screen and
@@ -195,7 +197,7 @@ impl Holders {
                 stays(format!("refs/heads/{}", label.text))
                     || self.folded_remote(&label.text).is_some_and(stays)
             }
-            LabelKind::RemoteBranch => stays(format!("refs/remotes/{}", label.text)),
+            LabelKind::RemoteBranch => stays(TrackingRef::listed(&label.text).into_string()),
             // A tag only a remote has is no starting point of the walk.
             LabelKind::Tag => label.here && stays(format!("refs/tags/{}", label.text)),
         }
@@ -208,7 +210,7 @@ impl Holders {
         let snapshot = self.snapshot.as_ref()?;
         let item = snapshot.local_named(local)?;
         (item.tracks() == crate::offers::Tracks::Together)
-            .then(|| format!("refs/remotes/{}", item.upstream))
+            .then(|| TrackingRef::listed(&item.upstream).into_string())
     }
 }
 
@@ -238,7 +240,10 @@ impl RepoSession {
                 }
                 LeavingRef::Remote(target) => {
                     let tip = snapshot.and_then(|s| s.remote_named(target.short()));
-                    pending.take_ref(target.tracking_ref(), tip.map(|item| item.oid));
+                    pending.take_ref(
+                        target.tracking_ref().into_string(),
+                        tip.map(|item| item.oid),
+                    );
                 }
                 LeavingRef::Tag(tag) => {
                     let tip = snapshot
@@ -261,8 +266,8 @@ impl RepoSession {
                         pending.worktrees.push(key);
                     }
                 }
-                LeavingRef::Stash(selector) => {
-                    if let Some(oid) = relock(&self.stash_listings).oid_of(selector) {
+                LeavingRef::Stash(oid) => {
+                    if relock(&self.stash_listings).lists(oid) {
                         pending.tips.push(oid);
                         pending.stashes.push(oid);
                     }
@@ -274,7 +279,7 @@ impl RepoSession {
 
     /// Writes a delete down under the id its write was accepted with —
     /// from inside the acceptance, so no answer can arrive for a delete
-    /// not yet written down (`RepoSession::write_taking`).
+    /// not yet written down (`RepoSession::submit`).
     pub(super) fn leave(&self, write: OperationId, pending: Pending) {
         relock(&self.leaving).push(Leaving {
             write,
@@ -362,7 +367,7 @@ impl RepoSession {
     /// graph's lock, which is where the list of deletes is read: one
     /// written down after a pass read it would never be laid. The list's
     /// own lock is let go before the pass over the window — a press takes
-    /// it on the UI thread (`write_taking`).
+    /// it on the UI thread (`RepoSession::submit`).
     pub(super) fn doomed_under_lock(
         &self,
         walked: &Walked,

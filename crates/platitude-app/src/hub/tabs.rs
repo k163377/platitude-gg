@@ -7,19 +7,75 @@
 //! `Harness.openSessionCount` is the one way to say "two tabs, one
 //! repository" — a picture cannot.
 
+use std::path::Path;
+
 use super::sink::BridgeSink;
 use super::*;
+
+/// The asked writes of a tab's session ([`Hub::tab_writes`]): how many git
+/// is still at, and how many it has answered with a failure since the
+/// session opened — compared across a wait, never read alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabWrites {
+    pub pending: usize,
+    pub failed: u64,
+}
 
 /// What becomes of the page reading a tab's feeds when the session
 /// behind it is let go ([`Hub::let_go_of_session`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PageAfter {
+enum PageAfter<'a> {
     /// It goes with the session: the tab left the front, and its models
     /// are destroyed (`RepoPageStack`).
     TakenDown,
     /// It stays and reads the next session on this tab — the tab
-    /// standing in another worktree (`Hub::restand_tab`).
-    Standing,
+    /// standing in the worktree at this path (`Hub::restand_tab`).
+    Standing(&'a Path),
+}
+
+impl Tab {
+    /// What the tab keeps of its session's writes, past the page — the
+    /// rows a delete took off, the file rows a stage moved, the writes out —
+    /// lets go of the session that went ([`Hub::let_go_of_session`]). The
+    /// one place each is told; the page lets go of its own copies as it
+    /// leaves (`RepoTab::forget_the_worktree`).
+    fn session_gone(&mut self, page: PageAfter<'_>) {
+        // Rows a delete took off wait for the next session's lists, and
+        // the lists' drawn readings are dropped: the answer that would have
+        // put them down is this session's, kept out by the retired sink,
+        // and the readings carry this session's stamps
+        // (`ops::StandIn::session_gone`).
+        self.stand_in.session_gone();
+        // The same for the file rows a stage moved: no answer of this
+        // session's is coming, and the next one's status is the truth
+        // (`ops::StageAhead::session_gone`).
+        self.stage_ahead.session_gone();
+        // The writes it was asked for run on to their end
+        // (`session::write`), and none settles now: each stays out until
+        // git answers it, which the retired sink still notes
+        // (`ops::Outs::close_all`) — for a page standing in another
+        // worktree, as that worktree sees it ([`Self::writes_elsewhere`]).
+        match page {
+            PageAfter::TakenDown => self.outs.borrow_mut().close_all(),
+            PageAfter::Standing(to) => self.writes_elsewhere(to),
+        }
+        // No session stands to read for them: the next one's opening reads
+        // what they left.
+        self.outs.borrow_mut().prune_closed(false);
+    }
+
+    /// The writes out, read as the worktree at `to` — the one the tab
+    /// stands in next — sees them, HEAD where the one left drew it
+    /// (`ops::Outs::close_all_elsewhere`): the page's last word on it as it
+    /// forgot it, else what it drew last, which a tab off the front keeps
+    /// from when it was in front.
+    fn writes_elsewhere(&mut self, to: &Path) {
+        let left = self.left_tree.take();
+        let there = left.as_ref().unwrap_or(&self.drawn_tree.standing).there();
+        self.outs
+            .borrow_mut()
+            .close_all_elsewhere(there, &self.path, to);
+    }
 }
 
 impl Hub {
@@ -135,6 +191,12 @@ impl Hub {
                 drafts: HashMap::new(),
                 stand_in: crate::ops::StandIn::default(),
                 stage_ahead: crate::ops::StageAhead::default(),
+                outs: std::rc::Rc::default(),
+                drawn_tree: crate::encode::TreeReading::default(),
+                left_tree: None,
+                draw_owed: false,
+                drawn_head_push: platitude_core::remote::HeadPush::default(),
+                drawn_branches: Arc::default(),
             },
         );
         Some(id)
@@ -173,10 +235,17 @@ impl Hub {
         if !self.tabs.contains_key(&id) {
             return false;
         }
-        let standing = self.let_go_of_session(id, PageAfter::Standing);
+        let standing = self.let_go_of_session(id, PageAfter::Standing(&path));
         let Some(tab) = self.tabs.get_mut(&id) else {
             return false;
         };
+        // A tab off the front holds no session; the writes out of the one
+        // it held run on, closed as it left the front, and read as the
+        // worktree it left sees them. Pointed elsewhere, it reads them as
+        // a page standing does.
+        if !standing {
+            tab.writes_elsewhere(&path);
+        }
         tab.path = path;
         if standing {
             self.open_session(id, FirstPass::Swapped);
@@ -230,7 +299,8 @@ impl Hub {
         }
         let feeds = Arc::clone(&tab.feeds);
         let applied = self.settings.defaults.clone();
-        let sink = Arc::new(BridgeSink::new(feeds, run));
+        let finished = tab.outs.borrow().finished();
+        let sink = Arc::new(BridgeSink::new(feeds, run, finished));
         let hooks = crate::harness::pass_hooks();
         let session = match first_pass {
             FirstPass::Streamed => {
@@ -297,7 +367,7 @@ impl Hub {
     /// Lets go of the session behind a tab and answers whether there was
     /// one — shared by [`Hub::release_tab`] and [`Hub::restand_tab`];
     /// `page` is the whole difference.
-    fn let_go_of_session(&mut self, id: i32, page: PageAfter) -> bool {
+    fn let_go_of_session(&mut self, id: i32, page: PageAfter<'_>) -> bool {
         let Some(tab) = self.tabs.get_mut(&id) else {
             return false;
         };
@@ -320,7 +390,7 @@ impl Hub {
                 }
                 None
             }
-            PageAfter::Standing => Some(session.take_drawn_graph(|| {
+            PageAfter::Standing(_) => Some(session.take_drawn_graph(|| {
                 if let Some(sink) = &sink {
                     sink.retire_reads();
                 }
@@ -330,6 +400,8 @@ impl Hub {
         match page {
             PageAfter::TakenDown => {
                 tab.feeds.release_all();
+                // The next page draws them again before anything presses.
+                tab.drawn_branches = Arc::default();
                 // The page's diff pane goes with it, and the pictures held
                 // for it (`preview_images`).
                 crate::preview_images::release_tab(id);
@@ -338,18 +410,9 @@ impl Hub {
             // would be left attached to nothing. Queued reads are the old
             // worktree's; the log's messages stay, and the graph's, which
             // the record taken above counts.
-            PageAfter::Standing => tab.feeds.clear_queued_reads_but_the_graph(),
+            PageAfter::Standing(_) => tab.feeds.clear_queued_reads_but_the_graph(),
         }
-        // Rows a delete took off wait for the next session's lists, and
-        // the lists' drawn readings are dropped: the answer that would have
-        // put them down is this session's, kept out by the retired sink,
-        // and the readings carry this session's stamps
-        // (`ops::StandIn::session_gone`).
-        tab.stand_in.session_gone();
-        // The same for the file rows a stage moved: no answer of this
-        // session's is coming, and the next one's status is the truth
-        // (`ops::StageAhead::session_gone`).
-        tab.stage_ahead.session_gone();
+        tab.session_gone(page);
         self.park_writes_of(&session);
         true
     }
@@ -392,7 +455,7 @@ impl Hub {
     pub fn close_tab(&mut self, id: i32) {
         if let Some(tab) = self.tabs.remove(&id) {
             if let Some(sink) = tab.sink {
-                sink.retire();
+                sink.close();
             }
             if let Some(session) = tab.session {
                 session.close();
@@ -405,8 +468,9 @@ impl Hub {
         }
     }
 
-    /// Keeps a closed session's write loop while it has a local write to
-    /// finish (`RepoSession::close`), so [`Hub::writes_settled`] and
+    /// Keeps a closed session's write loop while it has an asked write to
+    /// finish — local, or over the network (`RepoSession::close`), so
+    /// [`Hub::writes_settled`] and
     /// [`Hub::shutdown`] still see it. Call after the close: no new write
     /// can start then, so zero pending means the queue is done.
     ///
@@ -414,29 +478,86 @@ impl Hub {
     /// this write through the worktree's order
     /// (`platitude_core::session::write_order`), not through this handle.
     fn park_writes_of(&mut self, session: &Arc<RepoSession>) {
-        if session.local_writes_pending() == 0 {
+        if session.asked_writes_pending() == 0 {
             return;
         }
         if let Some(write) = session.take_write_join() {
-            self.parked_writes.push(write);
+            self.parked_writes.push(Parked {
+                session: Arc::clone(session),
+                write,
+            });
         }
     }
 
-    /// Whether every write git was asked for is done: open tabs' local
+    /// Whether every write git was asked for is done: open tabs' asked
     /// writes, the parked writes of closed tabs, and the saves
     /// (`hub::saves`). A write is done at git's answer; the reads behind it
-    /// stop with the close (`RepoSession::local_writes_pending`). The quit
+    /// stop with the close (`RepoSession::asked_writes_pending`). The quit
     /// gate (`WindowQuitGate`) keeps the window until this is true, so the
     /// join in [`Hub::shutdown`] waits for no git that is writing.
     pub fn writes_settled(&mut self) -> bool {
-        self.parked_writes.retain(|write| !write.is_finished());
+        self.parked_writes
+            .retain(|parked| !parked.write.is_finished());
         self.parked_writes.is_empty()
             && self.saves.pending() == 0
             && self.tabs.values().all(|tab| {
                 tab.session
                     .as_ref()
-                    .is_none_or(|session| session.local_writes_pending() == 0)
+                    .is_none_or(|session| session.asked_writes_pending() == 0)
             })
+    }
+
+    /// The asked writes of the session standing on the tab holding `id`
+    /// (`RepoSession::asked_writes_pending` / `asked_writes_failed`): what
+    /// the leave gate waits on and compares across its wait
+    /// (`TabsModel::holds`). `None` where no session stands there.
+    ///
+    /// Not the writes a session the tab let go of left running (a worktree
+    /// moved to mid-write, `parked_writes`): their answer is told on the
+    /// tab's page wherever it stands, and when it is next in front if it is
+    /// not (`BridgeSink::tell_left_answer`).
+    pub fn tab_writes(&self, id: i32) -> Option<TabWrites> {
+        let session = self.tabs.get(&id)?.session.as_ref()?;
+        Some(TabWrites {
+            pending: session.asked_writes_pending(),
+            failed: session.asked_writes_failed(),
+        })
+    }
+
+    /// Gives up on the asked writes of the session standing on the tab
+    /// holding `id` (`RepoSession::abandon_asked_writes`): the leave gate's
+    /// way out, where the person chose to go without waiting.
+    pub fn abandon_tab_writes(&self, id: i32) {
+        if let Some(session) = self.tabs.get(&id).and_then(|tab| tab.session.as_ref()) {
+            session.abandon_asked_writes();
+        }
+    }
+
+    /// How many asked writes git has answered with a failure on the open
+    /// tabs' sessions, summed: what the quit gate compares across its wait,
+    /// whose page in front says why. Not those of a session let go of
+    /// mid-write (`parked_writes`): a quit is not held for one of them
+    /// failing — a worktree moved to with a write out, a quit, then git
+    /// turning it down — though the page in front tells it.
+    pub fn writes_failed(&self) -> u64 {
+        self.tabs
+            .values()
+            .filter_map(|tab| tab.session.as_ref())
+            .map(|session| session.asked_writes_failed())
+            .sum()
+    }
+
+    /// Gives up on every asked write still out — the open tabs' and those
+    /// of sessions let go of mid-write (`parked_writes`): the quit gate's way
+    /// out. A configuration save (`hub::saves`) is not given up: it is a
+    /// local write, which runs to its end whatever is asked
+    /// (`RepoSession::abandon_asked_writes`).
+    pub fn abandon_writes(&self) {
+        let open = self.tabs.values().filter_map(|tab| tab.session.as_ref());
+        let parked = self.parked_writes.iter().map(|parked| &parked.session);
+        for session in open.chain(parked) {
+            session.abandon_asked_writes();
+        }
     }
 
     /// Re-reads every open tab's author configuration: sessions cache it,
@@ -592,6 +713,141 @@ fn stage_ahead_drawing<R: Default>(
     .unwrap_or_default()
 }
 
+/// Tab `tab_id`'s worktree drew `tree` — where HEAD stands as the screen
+/// shows it (`WorktreeModel`), and the rest of its reading — and
+/// `head_push`, the push of the branch HEAD is on beside it. The doors read
+/// HEAD off it ([`drawn_tree`]), the menus the reading ([`drawn_reading`]),
+/// the toolbar's push where it sends ([`head_push_spec`]).
+pub fn tree_drawn(
+    tab_id: i32,
+    tree: impl Into<crate::encode::TreeReading>,
+    head_push: platitude_core::remote::HeadPush,
+) {
+    let tree = tree.into();
+    // Where HEAD stands, read: a drawing before the first HEAD report (a
+    // count redrawn under a stage press) says nothing of the worktree yet.
+    let head_read =
+        !tree.standing.head_oid.is_empty() || !tree.standing.branch.is_empty() || tree.unborn;
+    Hub::with(|hub| {
+        if let Some(tab) = hub.tabs.get_mut(&tab_id) {
+            tab.drawn_tree = tree;
+            tab.drawn_head_push = head_push;
+            tab.left_tree = None;
+            if tab.draw_owed && head_read {
+                tab.draw_owed = false;
+                tab.feeds.tab.push(TabMsg::TreeDrawn);
+            }
+        }
+    });
+}
+
+/// Tab `tab_id`'s page forgot the worktree it is leaving and draws `tree`
+/// and `head_push`, the nothing it knows now ([`tree_drawn`]) — keeping
+/// where HEAD was drawn there for the session about to be let go
+/// (`Hub::restand_tab`), which comes after.
+pub fn tree_forgotten(
+    tab_id: i32,
+    tree: impl Into<crate::encode::TreeReading>,
+    head_push: platitude_core::remote::HeadPush,
+) {
+    let tree = tree.into();
+    Hub::with(|hub| {
+        if let Some(tab) = hub.tabs.get_mut(&tab_id) {
+            let left = std::mem::replace(&mut tab.drawn_tree, tree).standing;
+            tab.drawn_head_push = head_push;
+            tab.left_tree = Some(left);
+            tab.draw_owed = true;
+        }
+    });
+}
+
+/// Tab `tab_id`'s sidebar section `section` drew `snapshot`
+/// (`NavSectionModel`). Only the branches' is kept: what a row's push and
+/// a branch's delete door read (`branch_push_spec`, [`drawn_branches`]).
+pub fn refs_drawn(
+    tab_id: i32,
+    section: &str,
+    snapshot: &Arc<platitude_core::session::RefsSnapshot>,
+) {
+    if section != "branches" {
+        return;
+    }
+    Hub::with(|hub| {
+        if let Some(tab) = hub.tabs.get_mut(&tab_id) {
+            tab.drawn_branches = Arc::clone(snapshot);
+        }
+    });
+}
+
+/// The branches as tab `tab_id`'s sidebar last drew them ([`refs_drawn`]);
+/// an empty listing before it has, and for a tab this hub does not have.
+pub fn drawn_branches(tab_id: i32) -> Arc<platitude_core::session::RefsSnapshot> {
+    Hub::with(|hub| {
+        hub.tabs
+            .get(&tab_id)
+            .map(|tab| Arc::clone(&tab.drawn_branches))
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// What a press on tab `tab_id`'s toolbar push sends, `force` as pressed:
+/// the push of the branch HEAD is on decided off what the worktree drew of
+/// it (`HeadPush::spec`) — the keys the button's facts are read from
+/// (`RefsSnapshot::head_push`, `PublishFlow.pushFacts`). `fallback` is
+/// where a branch that tracks nothing, marked nowhere, goes. `None` while
+/// HEAD is on no branch or nothing of its push is known, where the push
+/// goes nowhere, and where it asks where to instead (no remote at all).
+pub fn head_push_spec(
+    tab_id: i32,
+    fallback: &str,
+    force: platitude_core::remote::PushForce,
+) -> Option<platitude_core::remote::PushSpec> {
+    Hub::with(|hub| hub.tabs.get(&tab_id)?.drawn_head_push.spec(fallback, force)).flatten()
+}
+
+/// What a press on the push row of `branch`'s menu sends, `force` as
+/// pressed: decided off the branches as the sidebar drew them and HEAD as
+/// the worktree did — the reading the row draws from
+/// (`RefsSnapshot::branch_push_spec`, `BranchPushRow`). `None` where the
+/// row answers nothing (a branch that listing does not stand behind, the
+/// branch HEAD is on), where it asks where the branch goes instead, and
+/// where the push goes nowhere.
+pub fn branch_push_spec(
+    tab_id: i32,
+    branch: &str,
+    fallback: &str,
+    force: platitude_core::remote::PushForce,
+) -> Option<platitude_core::remote::PushSpec> {
+    Hub::with(|hub| {
+        let tab = hub.tabs.get(&tab_id)?;
+        tab.drawn_branches
+            .branch_push_spec(branch, fallback, force, &tab.drawn_tree.standing)
+    })
+    .flatten()
+}
+
+/// Where tab `tab_id`'s worktree stands as it last drew it; nowhere
+/// (`TreeStanding::default`) before it has drawn, and for a tab this hub
+/// does not have.
+pub fn drawn_tree(tab_id: i32) -> platitude_core::offers::TreeStanding {
+    Hub::with(|hub| {
+        hub.tabs
+            .get(&tab_id)
+            .map(|tab| tab.drawn_tree.standing.clone())
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// The whole of what tab `tab_id`'s worktree read as it last drew it
+/// ([`tree_drawn`]); nothing read before it has drawn.
+pub fn drawn_reading(tab_id: i32) -> crate::encode::TreeReading {
+    Hub::with(|hub| hub.tabs.get(&tab_id).map(|tab| tab.drawn_tree.clone()))
+        .flatten()
+        .unwrap_or_default()
+}
+
 /// One of a tab's status readers has drawn a status that looked at `looked`
 /// (`ops::StageAhead::drawn`).
 pub fn status_drawn(tab_id: i32, reader: crate::ops::Reader, looked: u64) {
@@ -702,6 +958,58 @@ mod tests {
     fn picture() -> PictureBlob {
         let oid = Oid::from_hex_str("0123456789abcdef0123456789abcdef01234567").expect("an id");
         PictureBlob::new(oid, 3, "logo.png")
+    }
+
+    /// The quit gate waits on a write an open tab asked for until git has
+    /// answered it (`Hub::writes_settled`) — a push too, which a close lets
+    /// run out; with none out, on nothing.
+    #[test]
+    fn the_quit_waits_on_a_push_an_open_tab_has_out() {
+        use platitude_core::remote::{PushForce, PushSpec, RemoteBranch};
+        use platitude_core::session::RemoteWrite;
+        let tab = super::super::testkit::installed_tab();
+        super::super::testkit::open_installed_tab(tab);
+        let settled = || Hub::with(Hub::writes_settled).expect("a hub");
+        assert!(settled(), "nothing asked");
+        let push = RemoteWrite::Push {
+            spec: PushSpec {
+                target: RemoteBranch {
+                    remote: "origin".into(),
+                    branch: "main".into(),
+                },
+                local: "refs/heads/main".into(),
+                set_upstream: false,
+                force: PushForce::None,
+                lands: platitude_core::remote::TrackingRef::listed("origin/main"),
+            },
+        };
+        from_session(tab, |s| s.submit(push).map(|asked| asked.id))
+            .flatten()
+            .expect("accepted");
+        assert!(!settled(), "the push holds it");
+    }
+
+    /// A session opening on a tab drops what was queued for the page from
+    /// the one before — a word that one of its writes settled among it — and
+    /// tells the page to read its writes out again
+    /// (`Feeds::clear_queued_reads`).
+    #[test]
+    fn a_session_opening_drops_the_last_ones_queued_reads() {
+        let tab = super::super::testkit::installed_tab();
+        let feeds = Hub::with(|hub| Arc::clone(&hub.tabs[&tab].feeds)).expect("a hub");
+        feeds.tab.push(TabMsg::WriteSettled { id: 1 });
+        super::super::testkit::open_installed_tab(tab);
+        let left = feeds.tab.drain();
+        assert!(
+            !left
+                .iter()
+                .any(|msg| matches!(msg, TabMsg::WriteSettled { .. })),
+            "{left:?}"
+        );
+        assert!(
+            left.iter().any(|msg| matches!(msg, TabMsg::OutsMoved)),
+            "{left:?}"
+        );
     }
 
     /// A closed tab's page goes without its diff pane clearing, so the

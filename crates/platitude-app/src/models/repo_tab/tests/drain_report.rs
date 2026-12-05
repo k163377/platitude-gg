@@ -232,11 +232,6 @@ fn the_refusals_only_gits_run_tells_reach_the_page_under_their_names() {
             "half-rename",
             "",
         ),
-        (
-            report::half_renamed_list_moved("stash@{0}"),
-            "half-rename",
-            "",
-        ),
         (report::stash_not_renamed(failed), "stash-rename-locked", ""),
         (report::stash_gone("9f4a21c0"), "stash-gone", ""),
         (
@@ -349,10 +344,14 @@ fn the_plan_door_names_the_same_refused_history_the_same_way() {
 #[test]
 fn the_worktree_a_menu_asked_for_is_answered_by_name_with_its_report() {
     let mut tab = RepoTab::default();
-    tab.worktree_out.asked(Some(7));
-    tab.worktree_answer_path = "C:/work/repo.worktrees/hotfix-patch".into();
+    tab.answers.asked(
+        Some(7),
+        crate::ops::Asked::WorktreeAdd {
+            path: "C:/work/repo.worktrees/hotfix-patch".into(),
+        },
+    );
     let refused = platitude_core::WriteReport::about(ReportKind::WorktreeNotAdded, "hotfix-patch");
-    tab.absorb(vec![reported(
+    tab.hear(vec![reported(
         7,
         K::Worktree,
         "git worktree add exited with code 255",
@@ -372,32 +371,55 @@ fn the_worktree_a_menu_asked_for_is_answered_by_name_with_its_report() {
         "hotfix-patch"
     );
     assert_eq!(
-        tab.worktree_answer_path, "C:/work/repo.worktrees/hotfix-patch",
+        tab.answers.worktree_path(),
+        "C:/work/repo.worktrees/hotfix-patch",
         "the folder the press was for"
     );
     assert_eq!(tab.write_report, None, "nobody else reads it off the group");
 
-    tab.absorb(vec![no_answer()]);
+    tab.hear(vec![no_answer()]);
     assert_eq!(*tab.worktree_answer(), None, "told once");
 }
 
 /// A worktree's folder renamed from a name box answers to its own press,
-/// with its report — the bar says it, the box keeps the name — and to
-/// nobody else's.
+/// with its report — the bar says it, the box keeps the name — and the
+/// folders the press named, and to nobody else's.
 #[test]
 fn a_renamed_worktree_is_answered_by_name() {
     let mut tab = RepoTab::default();
-    tab.worktree_move_out.asked(Some(9));
+    tab.answers.asked(
+        Some(9),
+        crate::ops::Asked::WorktreeMove {
+            from: "c:/work/loose".into(),
+            to: "c:/work/renamed".into(),
+            standing: true,
+            at: crate::ops::NameBox::Graph,
+        },
+    );
     let refused = platitude_core::WriteReport::about(ReportKind::WorktreeNotRenamed, "loose");
-    tab.absorb(vec![reported(
+    tab.hear(vec![reported(
         9,
         K::Worktree,
         "git worktree move exited with code 128",
         Some(refused),
     )]);
+    let renamed: Vec<_> = tab.answers.renamed().collect();
+    let [moved] = renamed.as_slice() else {
+        panic!("one answer to a name box: {renamed:?}");
+    };
+    assert!(moved.worktree && moved.failed);
+    assert_eq!(
+        moved.from,
+        crate::ops::NameBox::Graph,
+        "told to its own box"
+    );
+    assert_eq!(
+        moved.follow,
+        Some("c:/work/loose"),
+        "refused, the tab stands in the folder it stood in"
+    );
     let answer = tab
-        .worktree_move_answer()
-        .and_then(|at| tab.write_answer_at(at))
+        .write_answer_at(i32::try_from(moved.at).expect("an index"))
         .expect("its own answer");
     assert!(answer.failed);
     assert_eq!(
@@ -415,33 +437,15 @@ fn a_renamed_worktree_is_answered_by_name() {
 
 /// The press writes down whether this tab stands in the worktree it renames
 /// — however the tab and git spell the folder — and that tab stands again on
-/// the answer (`RepoPage.absorbWorktreeMove`). No session here: nothing is
-/// asked, the note is the press's own.
+/// the answer (`RepoPage.absorbWorktreeMove`).
 #[test]
 fn a_rename_press_says_whether_the_tab_stands_in_that_worktree() {
-    let mut tab = RepoTab {
+    let tab = RepoTab {
         repo_path: "C:\\Work\\Loose".into(),
         ..RepoTab::default()
     };
-    tab.worktree_move(
-        "c:/work/loose".into(),
-        "c:/work/renamed".into(),
-        "loose".into(),
-    );
-    assert!(tab.worktree_move_standing, "the tab's own worktree");
-    assert_eq!(
-        (
-            tab.worktree_move_from.as_str(),
-            tab.worktree_move_to.as_str()
-        ),
-        ("c:/work/loose", "c:/work/renamed")
-    );
-    tab.worktree_move(
-        "c:/work/loose-twin".into(),
-        "c:/work/twin".into(),
-        "loose-twin".into(),
-    );
-    assert!(!tab.worktree_move_standing, "another worktree");
+    assert!(tab.stands_in("c:/work/loose"), "the tab's own worktree");
+    assert!(!tab.stands_in("c:/work/loose-twin"), "another worktree");
 }
 
 /// An identity read that failed is an answer too: the commit button stops
@@ -453,11 +457,11 @@ fn an_identity_that_could_not_be_read_is_an_answer() {
     let mut tab = RepoTab::default();
     assert!(!tab.identity_read, "nothing read yet");
 
-    tab.absorb(vec![TabMsg::AuthorUnread]);
+    tab.hear(vec![TabMsg::AuthorUnread]);
     assert!(tab.identity_read, "the button waits no longer");
     assert!(tab.identity_unread);
 
-    tab.absorb(vec![TabMsg::Author {
+    tab.hear(vec![TabMsg::Author {
         name: "Ada".into(),
         email: "ada@example.com".into(),
         complete: true,
@@ -466,4 +470,153 @@ fn an_identity_that_could_not_be_read_is_an_answer() {
     }]);
     assert!(tab.identity_read && tab.identity_ready);
     assert!(!tab.identity_unread, "the read that landed answers instead");
+}
+
+/// A write the tab left running in the worktree it stood in, turned down
+/// after the tab stood elsewhere (`TabMsg::LeftAnswered`), no press here
+/// waiting on it: the page reads it as a refusal nobody pressed for, on its
+/// own list — never the group, which this worktree's own answer in the
+/// same notify keeps — and nothing of the writes out here moves for it.
+#[test]
+fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
+    let mut tab = RepoTab::default();
+    tab.put_out(4, None);
+    let busy = tab.busy_count;
+    let hook = platitude_core::WriteReport::on_remote(ReportKind::PrePush, "origin", "main");
+    tab.hear(vec![
+        TabMsg::LeftAnswered {
+            id: 31,
+            kind: K::Push,
+            error: "lint: 1 problem found, nothing pushed".into(),
+            report: Some(hook),
+        },
+        TabMsg::WriteState {
+            id: 4,
+            kind: K::Checkout,
+            running: false,
+            error: String::new(),
+            report: None,
+            head_seq: 1,
+            reads_from: 0,
+        },
+    ]);
+    assert_eq!(tab.left_refusals(), [0]);
+    let report = tab.write_answers[0]
+        .report
+        .as_ref()
+        .expect("the bar's report");
+    assert_eq!(
+        (report.kind.as_str(), report.name.as_str()),
+        ("pre-push", "main")
+    );
+    assert!(!tab.write_refused, "the group is this worktree's landing");
+    assert_eq!(tab.write_seq, 2, "two answers the page reads");
+    assert!(tab.push_answers().is_empty(), "no press here is answered");
+    assert_eq!(tab.last_error, "", "the bar says it");
+
+    let mut tab = RepoTab::default();
+    tab.put_out(4, None);
+    tab.hear(vec![TabMsg::LeftAnswered {
+        id: 32,
+        kind: K::Push,
+        error: "lint: 1 problem found, nothing pushed".into(),
+        report: None,
+    }]);
+    assert_eq!(tab.busy_count, busy, "no write of this session's ended");
+    assert_eq!(tab.outs.borrow().open_ids(), [4], "nor did one settle");
+    assert_eq!(
+        tab.last_write_error,
+        "lint: 1 problem found, nothing pushed"
+    );
+    tab.hear(vec![TabMsg::LeftAnswered {
+        id: 33,
+        kind: K::Fetch,
+        error: String::new(),
+        report: None,
+    }]);
+    assert_eq!(
+        tab.write_seq, 1,
+        "a landing nobody here waits on says nothing"
+    );
+
+    // With no report git's first line heads the log.
+    tab.hear(vec![TabMsg::LeftAnswered {
+        id: 34,
+        kind: K::Push,
+        error: "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+            .into(),
+        report: None,
+    }]);
+    assert!(tab.write_report.is_none());
+    assert!(
+        tab.last_error.ends_with("terminal prompts disabled"),
+        "{}",
+        tab.last_error
+    );
+    assert_eq!(
+        tab.last_error_why, "credentials",
+        "the header's word for it"
+    );
+}
+
+/// A branch's push pressed here and answered after the tab stood elsewhere
+/// (`TabMsg::LeftAnswered`) is its press's answer still: the branch's mark
+/// is set by the refusal and put down by a later landing
+/// (`PublishFlow.pushFails`, `pushAnswers`), and neither is told as
+/// nobody's.
+#[test]
+fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
+    let mut tab = RepoTab::default();
+    for id in [41, 42] {
+        tab.answers.asked(
+            Some(id),
+            crate::ops::Asked::Push {
+                branch: "topic".into(),
+            },
+        );
+    }
+    tab.forget_the_worktree();
+    tab.hear(vec![TabMsg::LeftAnswered {
+        id: 41,
+        kind: K::Push,
+        error: "unreachable".into(),
+        report: None,
+    }]);
+    assert_eq!(tab.push_answers(), [0]);
+    assert!(tab.write_answers[0].failed);
+    assert_eq!(tab.answers.push_branch_at(0), Some("topic"));
+    assert!(tab.left_refusals().is_empty(), "not nobody's");
+    tab.hear(vec![TabMsg::LeftAnswered {
+        id: 42,
+        kind: K::Push,
+        error: String::new(),
+        report: None,
+    }]);
+    assert_eq!(tab.push_answers(), [0]);
+    assert!(!tab.write_answers[0].failed, "landed: the mark goes");
+}
+
+/// A refused move puts `RepoPage.moveLanding` down whatever else the
+/// notify carried — an unowned landing folded after it leaves the group
+/// landed (`RepoTab::move_refused`).
+#[test]
+fn a_refused_move_is_said_whatever_lands_after_it() {
+    let mut tab = RepoTab::default();
+    let answer = |id, kind, error: &str| TabMsg::WriteState {
+        id,
+        kind,
+        running: false,
+        error: error.into(),
+        report: None,
+        head_seq: 1,
+        reads_from: 0,
+    };
+    tab.hear(vec![
+        answer(51, K::Checkout, "fatal: a branch named 'x' already exists"),
+        answer(52, K::Fetch, ""),
+    ]);
+    assert!(!tab.write_refused, "the group is the fetch's");
+    assert!(tab.move_refused());
+    tab.hear(vec![answer(53, K::Fetch, "")]);
+    assert!(!tab.move_refused(), "put down with the notify");
 }

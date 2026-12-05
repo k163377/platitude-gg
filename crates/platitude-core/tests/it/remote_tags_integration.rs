@@ -23,6 +23,7 @@ use crate::support::oid;
 use crate::support::remote::far_tag;
 use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
 use platitude_core::remote;
+use platitude_core::session::{FarTagWrite, RemoteWrite};
 use platitude_core::session::{
     LabelKind, Recording, RefLabel, RefsSnapshot, RemoteTagRefreshOutcome, RepoSession,
     SessionEvent, SessionSink, TagItem,
@@ -241,7 +242,7 @@ async fn replacing_a_tag_on_a_remote_pushes_the_new_name_and_deletes_the_old() {
 }
 
 /// The push goes first, so a refused name has taken nothing away. The
-/// application never asks this (`RepoPage.armRenameTagRemote`); what is
+/// application never asks this (`RepoPage.renameTagRemote`); what is
 /// pinned is that the order makes a refusal harmless.
 #[tokio::test]
 async fn a_replace_the_remote_refuses_leaves_the_old_name_standing() {
@@ -374,7 +375,7 @@ async fn a_replace_whose_delete_is_refused_leaves_both_names() {
 }
 
 /// `Delete both` of a tag runs the remote half first
-/// (`RepoSession::delete_tag_everywhere`): a refused lease leaves the name
+/// (`FarTagWrite::DeleteEverywhere`): a refused lease leaves the name
 /// here as well as there. Leased to what is there, both go.
 #[tokio::test(flavor = "multi_thread")]
 async fn delete_both_of_a_tag_refused_by_the_lease_touches_nothing() {
@@ -383,7 +384,11 @@ async fn delete_both_of_a_tag_refused_by_the_lease_touches_nothing() {
     let (sink, session) = opened(&work).await;
 
     let id = session
-        .delete_tag_everywhere(far_tag("origin", "v-both"), oid(&root))
+        .submit(FarTagWrite::DeleteEverywhere {
+            target: far_tag("origin", "v-both"),
+            expect: oid(&root),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert!(
         write_answer(&sink, id).await.is_some(),
@@ -408,7 +413,11 @@ async fn delete_both_of_a_tag_refused_by_the_lease_touches_nothing() {
 
     work.git(&["push", "origin", "v-local"]);
     let id = session
-        .delete_tag_everywhere(far_tag("origin", "v-local"), oid(&head))
+        .submit(FarTagWrite::DeleteEverywhere {
+            target: far_tag("origin", "v-local"),
+            expect: oid(&head),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert_eq!(write_answer(&sink, id).await, None);
     assert!(!work.git_ok(&["rev-parse", "--verify", "refs/tags/v-local"]));
@@ -425,7 +434,11 @@ async fn a_tag_the_remote_holds_elsewhere_is_read_again_on_the_refusal() {
     let (sink, session) = opened(&work).await;
 
     let id = session
-        .push_tag(far_tag("origin", "v-drift"), None)
+        .submit(FarTagWrite::Push {
+            target: far_tag("origin", "v-drift"),
+            expect: None,
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     assert!(write_answer(&sink, id).await.is_some(), "git refuses it");
     let snapshot = refs_after_write(&sink, id).await;
@@ -447,7 +460,11 @@ async fn a_tag_the_remote_holds_elsewhere_is_read_again_on_the_refusal() {
 async fn delete_both_of_a_tag_reads_the_remote_again_where_the_local_half_fails() {
     let (_bare, mut work, root, _head) = tag_scenario();
     let (sink, session) = opened(&work).await;
-    session.fetch(Some("origin".into()));
+    session
+        .submit(RemoteWrite::Fetch {
+            remote: Some("origin".into()),
+        })
+        .expect("accepted");
     let before = snapshot_after_the_fetch(&sink).await;
     assert!(
         before
@@ -465,7 +482,11 @@ async fn delete_both_of_a_tag_reads_the_remote_again_where_the_local_half_fails(
     std::fs::write(&lock, b"").expect("hold the tag's ref lock");
 
     let id = session
-        .delete_tag_everywhere(far_tag("origin", "v-both"), oid(&root))
+        .submit(FarTagWrite::DeleteEverywhere {
+            target: far_tag("origin", "v-both"),
+            expect: oid(&root),
+        })
+        .map(|asked| asked.id)
         .expect("accepted");
     let answer = write_answer(&sink, id).await;
 
@@ -680,6 +701,34 @@ async fn a_remote_that_would_not_answer_is_named_rather_than_left_silent() {
     session.close_and_wait().await;
 }
 
+/// What a remote was heard to carry was its old URL's: setting the URL
+/// again takes it away (`RepoSession::forget_remote_tags`), and the refs the
+/// write is read behind say so — until the next fetch reads the new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_url_set_again_forgets_what_the_old_one_carried() {
+    let (_bare, work, _root, _head) = tag_scenario();
+    let elsewhere = TestRepo::init();
+    let (sink, session) = opened_recording(&work).await;
+    session.set_auto_fetch(Some(Duration::from_secs(600)));
+    asked_past_busy(&session).await;
+    tags_loaded(&sink, some_tag_has_a_remote).await;
+    let set = session
+        .submit(RemoteWrite::SetUrl {
+            name: "origin".into(),
+            url: elsewhere.file_url(),
+        })
+        .map(|asked| asked.id)
+        .expect("the write is accepted");
+    assert_eq!(write_answer(&sink, set).await, None);
+    let after = refs_after_write(&sink, set).await;
+    assert!(
+        !some_tag_has_a_remote(&after.tags),
+        "nothing is said of the old URL's tags: {:?}",
+        after.tags
+    );
+    session.close_and_wait().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_interval_that_is_on_is_permission_to_look_without_being_asked() {
     let (_bare, work, _root, _head) = tag_scenario();
@@ -777,7 +826,11 @@ async fn with_the_interval_off_nothing_reaches_the_network_unasked() {
     // An opening read still in flight can deliver its badge-less listing
     // after the write, where `snapshot_after_the_fetch` looks.
     sink.opening_settled(&session).await;
-    session.fetch(Some("origin".into()));
+    session
+        .submit(RemoteWrite::Fetch {
+            remote: Some("origin".into()),
+        })
+        .expect("accepted");
     assert!(some_tag_has_a_remote(
         &snapshot_after_the_fetch(&sink).await.tags
     ));
@@ -846,7 +899,11 @@ async fn a_remote_tag_completion_returns_its_single_flight_slot() {
 async fn a_drift_is_listed_by_remote_with_the_commit_a_lease_would_name() {
     let (_bare, work, root, _head) = tag_scenario();
     let (sink, session) = opened_recording(&work).await;
-    session.fetch(Some("origin".into()));
+    session
+        .submit(RemoteWrite::Fetch {
+            remote: Some("origin".into()),
+        })
+        .expect("accepted");
     let snapshot = snapshot_after_the_fetch(&sink).await;
 
     let drifts: Vec<(&str, &str, String)> = snapshot
@@ -923,7 +980,11 @@ mod periodic {
     async fn a_drifted_tag_puts_its_name_on_both_rows() {
         let (_bare, work, root, head) = tag_scenario();
         let (sink, session) = opened_recording(&work).await;
-        session.fetch(Some("origin".into()));
+        session
+            .submit(RemoteWrite::Fetch {
+                remote: Some("origin".into()),
+            })
+            .expect("accepted");
         snapshot_after_the_fetch(&sink).await;
 
         // Both sides of the drift are on main, so each row carries the name.
@@ -981,7 +1042,11 @@ mod periodic {
             "and nothing is listed that this repository does not hold"
         );
 
-        session.fetch(Some("origin".into()));
+        session
+            .submit(RemoteWrite::Fetch {
+                remote: Some("origin".into()),
+            })
+            .expect("accepted");
         let after = snapshot_after_the_fetch(&sink).await;
 
         assert!(tag(&after, "v-both").has_remote);

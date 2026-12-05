@@ -5,6 +5,7 @@
 //! upstream and its pull are `upstream`'s.
 
 use super::testkit::*;
+use crate::footprint::Footprint;
 use crate::menu::{
     Can, Facts, History, Nowhere, On, Placing, Row, RowWorktree, Subject, Why, WorktreeOut, lines,
     worktree_left,
@@ -432,7 +433,14 @@ fn a_stash_is_applied_popped_or_dropped() {
 fn a_listed_row_naming_nothing_has_no_menu() {
     let tree = on_main();
     let named = row(None, "", &tree);
-    assert_eq!(lines(named.open, &On::Ref(Facts::of_subject(&named))), None);
+    assert_eq!(
+        lines(
+            named.open,
+            &On::Ref(Facts::of_subject(&named)),
+            &Footprint::none()
+        ),
+        None
+    );
 }
 
 #[test]

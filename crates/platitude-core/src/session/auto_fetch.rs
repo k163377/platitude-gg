@@ -180,7 +180,9 @@ impl RepoSession {
     /// right after handing the session its settings, so it is already set.
     /// Once a session (`OpenFetch::Spent`), and only on opening: setting
     /// the interval queues nothing on the write queue
-    /// (`remote_tags_integration`).
+    /// (`remote_tags_integration`). A tab holds a session only while in
+    /// front (`Hub::release_tab`), so a tab coming back to the front opens
+    /// one anew and fetches again, as on its first opening.
     ///
     /// Either end can arrive first — this call or the opening — so
     /// whichever arrives second fires it and the other gets
@@ -237,9 +239,8 @@ impl RepoSession {
         };
         let timeout = self.network_timeout();
         let s = Arc::clone(self);
-        let accepted = self.write(
+        let accepted = self.submit_unasked_fetch(
             OperationKind::OpenFetch,
-            AfterWrite::Refs,
             move |exec, repo, cancel| async move {
                 let _permit = permit;
                 s.fetch_and_read_tags(&exec, &repo.workdir, None, timeout, &cancel)
@@ -445,9 +446,8 @@ impl RepoSession {
         };
         let timeout = self.network_timeout();
         let s = Arc::clone(self);
-        let accepted = self.write(
+        let accepted = self.submit_unasked_fetch(
             OperationKind::AutoFetch,
-            AfterWrite::Refs,
             move |exec, repo, cancel| async move {
                 let _permit = permit;
                 s.fetch_and_read_tags(&exec, &repo.workdir, None, timeout, &cancel)

@@ -118,7 +118,7 @@ pub async fn read_repo(
 /// Names each worktree a part puts work back into by its git directory
 /// as a session opened there names it ([`super::restore::worktree_at`]): the key
 /// of that worktree's write order, which the restore takes its turn in
-/// (`RepoSession::write_into`).
+/// (`session::writes::Orders::Into`).
 /// Once per worktree; a worktree gone — a folder left where it stood included — is
 /// named by nothing.
 async fn name_worktrees(

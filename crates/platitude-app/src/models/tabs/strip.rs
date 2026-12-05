@@ -131,6 +131,12 @@ impl TabsModel {
 
     /// Puts a tab for `worktree` at the end of the strip and moves to it.
     pub(super) fn open_new(&mut self, worktree: String, repo: String) {
+        if self.holds(Leave::Open {
+            worktree: worktree.clone(),
+            repo: repo.clone(),
+        }) {
+            return;
+        }
         let title = title_of(&repo);
         let Some(Some(tab_id)) = Hub::with(|hub| {
             hub.open_tab(
@@ -168,6 +174,9 @@ impl TabsModel {
     pub(super) fn close(&mut self, tab_id: i32) {
         let closing = self.items.iter().position(|t| t.tab_id == tab_id);
         let front = closing.is_some() && self.current_tab == Some(tab_id);
+        if front && self.holds(Leave::Close(tab_id)) {
+            return;
+        }
         // The front tab says its goodbyes (`leaving_tab`) before the hub
         // closes its session, while the page is still whole.
         if front {
@@ -212,7 +221,7 @@ impl TabsModel {
     /// stood in, its folder renamed (the tab follows the new folder — user
     /// decision, ask before changing), or the same folder after a rename git
     /// refused, on a session of its own either way — the one it had stood
-    /// down for the move (`RepoSession::move_worktree`). The same worktree
+    /// down for the move (`TreeWrite::MoveWorktree`). The same worktree
     /// both ways, so what was typed there goes with it (`Hub::carry_draft`):
     /// git's spelling of the old folder need not be the tab's.
     pub(super) fn follow_tab_worktree(&mut self, tab_id: i32, worktree: String) {
@@ -223,7 +232,7 @@ impl TabsModel {
     }
 
     /// [`Self::switch_worktree`] and [`Self::follow_tab_worktree`]'s one road.
-    fn stand_at(&mut self, at: usize, worktree: String, carried: bool) {
+    pub(super) fn stand_at(&mut self, at: usize, worktree: String, carried: bool) {
         let Some(item) = self.items.get(at) else {
             return;
         };
@@ -232,6 +241,15 @@ impl TabsModel {
         // in from outside can name another tab's repository, and that tab
         // has no page or session — it is only pointed elsewhere.
         let front = self.current_tab == Some(standing);
+        if !front
+            && self.holds(Leave::Stand {
+                tab_id: standing,
+                worktree: worktree.clone(),
+                carried,
+            })
+        {
+            return;
+        }
         if front {
             // Before the hub moves: drafts are filed under the worktree they
             // were written in (`Hub::hold_draft`).

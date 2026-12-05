@@ -22,11 +22,15 @@ QtObject {
     required property NavSectionModel branchesModel
     required property NavSectionModel worktreesModel
     required property NavSectionModel tagsModel
+    /// The entries a stash's box follows (`followStashBox`).
+    required property NavSectionModel stashesModel
 
     /// The page's standing menu's door (`SidebarPane.menuDoor`), null while none stands — raised on these rows or
     /// anywhere else. One property: what is weighed is both at once, that a menu stands and whether it is the open
     /// row's.
     property var menuDoor: null
+    /// The worktree's reading's revision, for the box's verdict (`NameVerdict.headRevision`).
+    property int headRevision: 0
     readonly property bool menuOpen: gestures.menuDoor !== null
 
     /// The pane's write doors are held (`SidebarPane.doorsHeld`). Only the two gestures that write, or open a box to
@@ -90,11 +94,13 @@ QtObject {
     /// What the box may accept, and why not — the verdict the graph's box is given too (`NameVerdict`).
     readonly property NameVerdict editVerdict: NameVerdict {
         repoTab: gestures.repoTab
+        headRevision: gestures.headRevision
         remotesModel: gestures.remotesModel
         worktreesModel: gestures.worktreesModel
         branchesModel: gestures.branchesModel
         tagsModel: gestures.tagsModel
         open: gestures.editKey !== ""
+        waiting: gestures.editWaiting
         mode: gestures.editMode
         kind: gestures.editKind
         rowId: gestures.editId
@@ -119,6 +125,8 @@ QtObject {
         gestures.editOid = oid
         gestures.editText = text
         gestures.editOpenedWith = text
+        // A new box waits on nothing: a rename still out elsewhere lands without taking it down (`renameLanded`).
+        gestures.editWaiting = false
         gestures.editKey = key
     }
     /// What the box opened holding — a worktree's folder name, which is no rename to send back (git knows the worktree
@@ -146,7 +154,8 @@ QtObject {
         // nothing (`NameVerdict.refusedWhy`).
         if ((mode === "branch" || mode === "tag" || mode === "worktree") && text.trim() === "")
             return
-        const was = kind === "worktreeFolder" ? gestures.editOpenedWith
+        // What the box opened holding, as `typedName` put it there: a stash's message and a folder's name are no ids.
+        const was = kind === "worktreeFolder" || kind === "stash" ? gestures.editOpenedWith
                   : kind === "remote" ? gestures.remoteBranchHalf(id) : id
         if (mode === "branch") {
             gestures.stopEdit()
@@ -164,7 +173,7 @@ QtObject {
             return
         }
         // The name it opened with, unchanged: not a rename, just the way out.
-        if (text.trim() === was) {
+        if (text.trim() === was.trim()) {
             gestures.stopEdit()
             return
         }
@@ -215,7 +224,25 @@ QtObject {
         openRowSeat.openFacts(key, at, row, now, model, name)
     }
     function rowsRebuilt() {
+        gestures.followStashBox()
         openRowSeat.rowsRebuilt()
+    }
+    /// A stash's box stands on its entry, not on the number the row shows (user decision — ask before changing): an
+    /// entry taken off above it moves every one below up a number, and a box left on the number would stand on
+    /// another entry, as if the rename had moved to it. So the box goes up with its own entry (`editOid`), to the
+    /// number that entry has now — or, the entry gone, comes down (`stopEdit`): a box keyed on no row would hold the
+    /// questions git's answers raise (`RepoPage.askRoom`) and the folded rail's peek for nothing. Asked a turn after
+    /// the rows changed (`rowsRebuiltLater`): inside the model's own news it would be borrowed twice.
+    function followStashBox() {
+        if (gestures.editKey === "" || gestures.editKind !== "stash")
+            return
+        const full = gestures.stashesModel.fullOfOid(gestures.editOid)
+        if (full === "") {
+            gestures.stopEdit()
+            return
+        }
+        gestures.editId = full
+        gestures.editKey = "stash:" + full
     }
     function closeFacts(key, now) {
         openRowSeat.closeFacts(key, now)
