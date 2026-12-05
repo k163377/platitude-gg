@@ -455,6 +455,8 @@
 
 **最低バージョンを割った git(`old-git` / `old-git-card` / `old-git-fold`)と LFS の無い git(`no-lfs` / `no-lfs-card`、`--preset lfs`)は本物を建てる** — xtask が自分自身の exe を git の名前で子の PATH の先頭に置き、`--version` / `git lfs` にだけ答えて残りは本物の git へ素通しする(アプリは普通に動いたまま)。**動詞名で自動**、他の動詞には `--old-git <版>` / `--no-lfs` で着せる。`old-git` / `no-lfs` の引数は幅か `floor` — 詳細は `WindowBadgeActs.qml` と `verify/git_shim.rs` / `verify/run.rs`。
 
+**記録が残らない discard(回数押しが `danger` の側 = 規約 §回数押しの色)は preset に無い** — 使い捨ての木を作って `--repo` で渡す。最初のコミットの前の untracked は `demo-repo empty` の木にファイルを 1 つ書いて `delete-file <そのファイル>`。写せない LFS のファイルは `demo-repo lfs` の木に `git config filter.lfs.clean cat` と `filter.lfs.required true` を立て(フィルタは動かし、LFS が動かないことは `--no-lfs` が言う = status を止めないため)、`--no-lfs` で `discard-file art/cover.psd` / `reset-menu`。同じ木の `discard-file README.md` と `reset-menu` の `drop` は `warning` のまま(色はパスごと)。
+
 **アバターは `avatar-*`**(**引数は取り込む画像のパス**。保管庫は実行ごとに空なので、見るものはまず入れる。**`avatar-assign` とカードの 4 つ(`avatar-settings` / `avatar-row-lit` / `avatar-remove` / `avatar-combo`)は引数を省くと xtask が画像を作って渡す**。**パスを手で渡す run は `gate --verb` に乗らない**(パスは OS ごとに別物)。**引数を取らない `avatar-tip` / `avatar-rest` / `avatar-hover` はそのまま乗る** — 詳細は `AutoActFindVerbs.qml` / `WindowSettingsActs.qml` と `verify/repos.rs`)。
 
 ## 通信中(リング)と起動直後の狙い方
