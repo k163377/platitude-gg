@@ -25,9 +25,19 @@ Item {
 
     implicitWidth: pieces.at < 0 ? headLabel.implicitWidth
                                  : headLabel.implicitWidth + mark.implicitWidth + tailLabel.implicitWidth
-    implicitHeight: headLabel.implicitHeight
-    baselineOffset: headLabel.y + headLabel.baselineOffset
+    implicitHeight: baseRuler.implicitHeight
+    baselineOffset: baseRuler.y + baseRuler.baselineOffset
 
+    // The pieces' line: a cut that left no head has no line of its own to stand the mark on — an empty label has no
+    // baseline, and the mark would stand above the ground.
+    PlainTextLabel {
+        id: baseRuler
+        visible: false
+        height: pieces.height
+        verticalAlignment: Text.AlignVCenter
+        text: "x"
+        font: pieces.font
+    }
     PlainTextLabel {
         id: headLabel
         height: pieces.height
@@ -40,7 +50,7 @@ Item {
         id: mark
         visible: pieces.at >= 0
         x: headLabel.implicitWidth
-        y: headLabel.y + headLabel.baselineOffset - mark.baselineOffset
+        y: baseRuler.y + baseRuler.baselineOffset - mark.baselineOffset
         font: pieces.font
         color: pieces.color
     }
