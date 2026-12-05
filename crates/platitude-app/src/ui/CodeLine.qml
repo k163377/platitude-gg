@@ -1,14 +1,16 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.face
 import platitude.ui.words
 
 // One line of words with its names set as code (デザイン規約 §ref の種別「文の中の名前」), never wrapped: the words and
 // the names side by side, each name behind its kind's mark where it has one. Where the column is too narrow it is cut
 // one of two ways (`cutAt`):
 // - `end`: the piece the column's edge falls in cut there with `…` (`CutName` / `CodeChip`, `cutAt: "end"`), nothing
-//   after it — a discard list row, whose own mark says the kind and whose hover card says the rest. Its name stands
-//   first, so what was done gives way before the name does.
+//   after it — a discard list row, whose own mark says the kind and whose open row says the rest. Its name stands
+//   first, so what was done gives way before the name does. A name the edge leaves no room for a glyph and the mark
+//   is not drawn — it would be its ground alone — and the words before it end on the mark instead (`moreAt`).
 // - `middle`: the names give way in the middle, never the words round them, the longer first down to an even share
 //   (デザイン規約 §メニュー「入りきらない行は名前だけを真ん中で縮める」, a remote's at its end — §寸法) — a pane's line
 //   (`DiffFileNotices`' one-sided conflict), whose whole line a hand on it gets back.
@@ -23,6 +25,9 @@ Item {
     property color color: Theme.textPrimary
     /// `end` or `middle` — see above.
     property string cutAt: "end"
+    /// A hand on a line cut in the middle gets the whole line back in a tip; off where the whole of it is said
+    /// elsewhere (the discard log's open row, `RecoverPane`).
+    property bool tips: true
 
     /// The words and the names in order: `{text, code, kind, own}`.
     readonly property var pieces: {
@@ -41,16 +46,26 @@ Item {
     }
     /// Whether the line was cut to the column.
     readonly property bool cutting: row.natural > line.width + 0.5
+    /// The width the whole line asks for, uncut — whatever the column is.
+    readonly property real natural: row.natural
     /// The width each piece asks for: its own, or `middle`'s share of what the words leave for a name. A piece is
     /// still held to what is left of the column where it stands.
-    readonly property var wants: {
+    readonly property var wants: line.fit.wants
+    /// The piece that ends on the cut mark though the whole of it fits (`CutName.more`): at `end`, the words before a
+    /// name the edge leaves less room than a glyph and the mark — the rest of the column theirs, the name and what
+    /// follows not drawn. -1 for none.
+    readonly property int moreAt: line.fit.more
+    /// `wants` and `moreAt`, weighed together.
+    readonly property var fit: {
         const naturals = []
         for (let i = 0; i < row.built; i++) {
             const piece = pieceRepeater.itemAt(i)
             naturals.push(piece === null ? 0 : piece.natural)
         }
-        if (line.cutAt !== "middle" || !line.cutting)
-            return naturals
+        if (!line.cutting)
+            return { wants: naturals, more: -1 }
+        if (line.cutAt !== "middle")
+            return line.endFit(naturals)
         const names = []
         let room = line.width
         naturals.forEach((natural, i) => {
@@ -72,7 +87,27 @@ Item {
                 out[names[j]] = even
             break
         }
-        return out
+        return { wants: out, more: -1 }
+    }
+    /// `end`'s `fit`: each piece its own width, the one the edge falls in cut there — or, where that is a name left
+    /// less than its `floor` after words, those words carrying the cut to the edge instead (`moreAt`).
+    function endFit(naturals) {
+        let x = 0
+        for (let i = 0; i < naturals.length; i++) {
+            if (x + naturals[i] > line.width + 0.5) {
+                const edge = pieceRepeater.itemAt(i)
+                if (i === 0 || edge === null || !line.pieces[i].code || line.pieces[i - 1].code
+                        || line.width - x >= edge.floor)
+                    break
+                const out = naturals.slice()
+                out[i - 1] = line.width - (x - naturals[i - 1])
+                for (let j = i; j < out.length; j++)
+                    out[j] = 0
+                return { wants: out, more: i - 1 }
+            }
+            x += naturals[i]
+        }
+        return { wants: naturals, more: -1 }
     }
     /// The whole line's names behind their marks, for the tip a cut line puts up (`TipAsk.marksNow`).
     readonly property var tipMarks: line.marks
@@ -86,13 +121,20 @@ Item {
     readonly property TipAsk lineTip: TipAsk {
         id: lineTip
         target: line
-        asked: line.cutAt === "middle" && line.cutting && lineHover.hovered
+        asked: line.tips && line.cutAt === "middle" && line.cutting && lineHover.hovered
         words: line.text
     }
 
     HoverHandler {
         id: lineHover
-        enabled: line.cutAt === "middle"
+        enabled: line.tips && line.cutAt === "middle"
+    }
+    /// The least of a name a cut at the end still says: a glyph of it and the mark (`floor`).
+    TextMetrics {
+        id: cutFloor
+        font.family: Theme.monoFamily
+        font.pixelSize: line.pixelSize
+        text: "x" + WordFace.cutGlyph
     }
     // The words' line and baseline in this box, for the chips to stand on and a row's mark to be set against.
     CutName {
@@ -129,6 +171,8 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property real natural: piece.modelData.code ? chip.wantWidth : words.implicitWidth
+                /// The least room a name cut at the end is drawn in: its mark's and a glyph with the cut mark.
+                readonly property real floor: piece.modelData.code ? chip.markRoom + cutFloor.advanceWidth : 0
                 /// What it asks for, no further than what is left of the column at this piece — nothing once the edge
                 /// is passed. Kept in the row even then (a `Row` leaves a hidden child where it was): what it draws
                 /// goes instead.
@@ -146,6 +190,7 @@ Item {
                     anchors.fill: parent
                     text: piece.modelData.code ? "" : piece.modelData.text
                     cutAt: "end"
+                    more: piece.index === line.moreAt
                     pixelSize: line.pixelSize
                     color: line.color
                 }
