@@ -54,7 +54,7 @@ Item {
     /// unnumbered — and named sNNNN.png.
     property int number: 0
     /// When the first frame past the setup was asked for, -1 before it: the band says each frame's milliseconds from
-    /// it, the clock `bake` lays every side on — a slowed film keeps saying the shot's own time.
+    /// it, the clock `bake` lays every side on — the shot's own time, which jumps where `bake` cuts a still.
     property real clockFrom: -1
     /// The band's milliseconds, set with `number`.
     property int bandMs: 0

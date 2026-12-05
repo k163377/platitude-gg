@@ -12,6 +12,7 @@
 mod bake;
 mod changes;
 mod cli;
+mod cut;
 mod inject;
 mod scene;
 mod shoot;

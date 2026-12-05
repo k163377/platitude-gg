@@ -1,12 +1,14 @@
 //! `film bake`: a scene's sides into one APNG each, on one clock — the
 //! setup cut, each side's time counted from its first frame after it, a
-//! `sync` caption's first change laid at one moment on every side, and
-//! every side as long as the longest — so a before and an after set side
-//! by side on the board play in step.
+//! `sync` caption's first change laid at one moment on every side, the
+//! stills no side changes in cut short (`cut`), and every side as long as
+//! the longest — so a before and an after set side by side on the board
+//! play in step.
 
 use std::path::{Path, PathBuf};
 
 use super::changes::{changed, same_size};
+use super::cut::Clock;
 use super::shoot::{CAPTIONS, SCENE_COPY};
 use super::{SIDES, Side, scene};
 use crate::png::Image;
@@ -15,9 +17,6 @@ use crate::png::Image;
 /// grabs more often (`tick`) is laid on a clock that fine: on this one, two
 /// sides a frame apart could land on one step.
 const STEP_MS: u64 = 40;
-
-/// How long the last frame stands before the film starts again.
-const HOLD_MS: u64 = 1600;
 
 /// One grabbed frame, as the side's frames.tsv names it.
 pub(super) struct Row {
@@ -58,7 +57,7 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         return Err(format!("no side of {} is shot yet", dir.display()));
     }
     // The scene the sides were shot from, which `same_scene` holds to one: its
-    // syncs and how often it grabbed.
+    // syncs, how often it grabbed, and whether it keeps the shot's clock.
     let shot_from = scene::parse(&same_scene(&dir, &sides)?)?;
     let mut all: Vec<Vec<Row>> = sides
         .iter()
@@ -92,16 +91,16 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         );
     }
     let runs: Vec<(&Side, Vec<Row>)> = sides.into_iter().zip(all).collect();
-    let end = runs
+    let steps = runs
         .iter()
-        .filter_map(|(_, rows)| rows.last().map(|row| row.ms))
-        .max()
-        .unwrap_or_default();
+        .map(|(side, rows)| steps(rows, picture_height(&dir.join(side.name))?, image))
+        .collect::<Result<Vec<_>, String>>()?;
+    let clock = clock(&runs, &steps, &captions, shot_from.realtime);
     let step = STEP_MS.min(u64::from(shot_from.tick));
-    for (side, rows) in &runs {
+    for ((side, rows), steps) in runs.iter().zip(&steps) {
         let out = dir.join(format!("{}.png", side.name));
-        let picture_height = picture_height(&dir.join(side.name))?;
-        let (frames, ms) = bake(rows, picture_height, end, step, &out)?;
+        let times: Vec<u64> = rows.iter().map(|row| clock.at(row.ms)).collect();
+        let (frames, ms) = bake(rows, &times, steps, &clock, step, &out)?;
         println!("film: {} — {frames} frames, {ms} ms", out.display());
     }
     println!("the last frame under each caption:");
@@ -117,6 +116,32 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The film's clock over the sides' rows; says what it cut.
+fn clock(
+    runs: &[(&Side, Vec<Row>)],
+    steps: &[Vec<bool>],
+    captions: &[String],
+    realtime: bool,
+) -> Clock {
+    let sides: Vec<&[Row]> = runs.iter().map(|(_, rows)| rows.as_slice()).collect();
+    if realtime {
+        return Clock::shot(&sides);
+    }
+    let clock = Clock::cut(&sides, steps, captions);
+    if !clock.cuts.is_empty() {
+        let said: Vec<String> = clock
+            .cuts
+            .iter()
+            .map(|(at, stood, kept)| format!("{at} ms: {stood} → {kept} ms"))
+            .collect();
+        println!(
+            "film: what stands still on every side, cut — {}",
+            said.join(", ")
+        );
+    }
+    clock
 }
 
 pub(super) fn captions(dir: &Path) -> Result<Vec<String>, String> {
@@ -208,6 +233,25 @@ fn image(row: &Row) -> Result<Image, String> {
     crate::png::decode(&bytes).map_err(|e| format!("{}: {e}", row.file.display()))
 }
 
+/// Of each row, whether it shows another picture above the band or another
+/// caption than the row before it; the first row does.
+fn steps(
+    rows: &[Row],
+    picture_height: u32,
+    image: impl Fn(&Row) -> Result<Image, String>,
+) -> Result<Vec<bool>, String> {
+    let mut out = Vec::with_capacity(rows.len());
+    let mut before: Option<(Image, usize)> = None;
+    for row in rows {
+        let next = image(row)?;
+        out.push(!before.as_ref().is_some_and(|(picture, caption)| {
+            same_frame((picture, *caption), (&next, row.caption), picture_height)
+        }));
+        before = Some((next, row.caption));
+    }
+    Ok(out)
+}
+
 /// The row `caption`'s first change on screen is grabbed in: the first
 /// under it whose picture above the band is not the row's before it. None
 /// when nothing changed under it.
@@ -272,16 +316,16 @@ pub(super) fn picture_height(side: &Path) -> Result<u32, String> {
     Ok(scene.views.iter().map(|view| view[3]).max().unwrap_or(0) * scene.scale)
 }
 
-/// The side as an APNG at `out`, the clock stepped every `step` ms up to
-/// `end`; says how many frames and milliseconds.
+/// The side as an APNG at `out`, its rows at `times` on the film's clock,
+/// stepped every `step` ms; says how many frames and milliseconds.
 fn bake(
     rows: &[Row],
-    picture_height: u32,
-    end: u64,
+    times: &[u64],
+    steps: &[bool],
+    clock: &Clock,
     step: u64,
     out: &Path,
 ) -> Result<(usize, u64), String> {
-    let times: Vec<u64> = rows.iter().map(|row| row.ms).collect();
     let files: Vec<Vec<u8>> = rows
         .iter()
         .map(|row| std::fs::read(&row.file).map_err(|e| format!("{}: {e}", row.file.display())))
@@ -289,20 +333,10 @@ fn bake(
     // A frame grabbed while nothing moved stands as the one kept before it,
     // whose number the band keeps showing.
     let mut picked: Vec<(usize, u64)> = Vec::new();
-    let mut kept: Option<(Image, usize)> = None;
-    for (index, ms) in timeline(&times, end, step, HOLD_MS) {
-        let image = crate::png::decode(&files[index])
-            .map_err(|e| format!("{}: {e}", rows[index].file.display()))?;
-        let caption = rows[index].caption;
-        let still = kept.as_ref().is_some_and(|(before, before_caption)| {
-            same_frame((before, *before_caption), (&image, caption), picture_height)
-        });
+    for (index, ms) in timeline(times, clock.end, step, clock.hold) {
         match picked.last_mut() {
-            Some((_, total)) if still => *total += ms,
-            _ => {
-                picked.push((index, ms));
-                kept = Some((image, caption));
-            }
+            Some((kept, total)) if !moved(steps, *kept, index) => *total += ms,
+            _ => picked.push((index, ms)),
         }
     }
     let frames: Vec<crate::png::Frame> = picked
@@ -315,6 +349,13 @@ fn bake(
     let film = crate::png::animate(&frames)?;
     std::fs::write(out, film).map_err(|e| format!("writing {}: {e}", out.display()))?;
     Ok((picked.len(), picked.iter().map(|(_, ms)| ms).sum()))
+}
+
+/// Whether a row after `kept`, up to `index`, steps to another picture.
+fn moved(steps: &[bool], kept: usize, index: usize) -> bool {
+    steps
+        .get(kept + 1..=index)
+        .is_none_or(|between| between.contains(&true))
 }
 
 /// Whether the `next` frame shows what the `before` one does: the picture
@@ -356,8 +397,11 @@ fn timeline(times: &[u64], end: u64, step: u64, hold: u64) -> Vec<(usize, u64)> 
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Row, first_change, line_up, same_frame, timeline};
-    use crate::png::{decode, rgba};
+    use super::{
+        CAPTIONS, Row, SCENE_COPY, first_change, line_up, moved, run, same_frame, steps, timeline,
+    };
+    use crate::png::{decode, rgba, split};
+    use crate::yard::Yard;
 
     fn row(ms: u64, caption: usize, file: &str) -> Row {
         Row {
@@ -365,6 +409,83 @@ mod tests {
             file: PathBuf::from(file),
             caption,
         }
+    }
+
+    /// A 6x5 frame: four rows of picture over one of band, a dot at `dot`
+    /// and the band's mark at `band`.
+    fn frame(dot: (u32, u32), band: (u32, u32)) -> Vec<u8> {
+        rgba(6, 5, |x, y| {
+            if (x, y) == dot || (x, y) == band {
+                [200, 0, 0, 255]
+            } else {
+                [9, 9, 9, 255]
+            }
+        })
+    }
+
+    /// Two sides grabbing every 16 ms change 16 ms apart, stand still to
+    /// 9 s and change again: the film is laid on the scene's 16 ms clock,
+    /// which keeps the two apart, the still is cut to the hold, and the film
+    /// ends the hold after the last change.
+    #[test]
+    fn a_film_is_laid_on_its_scene_s_clock_with_its_stills_cut() {
+        let yard = Yard::new("film-bake");
+        let dir = yard.join("target").join("film").join("pace");
+        let scene = "repo made\nview 0 0 6 4\ntick 16\ncap a\nw:9000\n";
+        for (side, change) in [("main", 1004), ("now", 1020)] {
+            let shots = dir.join(side);
+            std::fs::create_dir_all(&shots).expect("makes the side");
+            std::fs::write(shots.join(SCENE_COPY), scene).expect("writes the scene");
+            for (name, picture) in [
+                ("f0001.png", frame((0, 0), (5, 4))),
+                ("f0002.png", frame((1, 1), (5, 4))),
+                ("f0003.png", frame((2, 2), (5, 4))),
+                ("f0004.png", frame((2, 2), (4, 4))),
+            ] {
+                std::fs::write(shots.join(name), picture).expect("writes a frame");
+            }
+            let list = format!(
+                "f0001.png\t0\t-1\t-1\t0\t0\nf0002.png\t{change}\t-1\t-1\t0\t0\n\
+                 f0003.png\t9000\t-1\t-1\t0\t0\nf0004.png\t9040\t-1\t-1\t0\t0\n"
+            );
+            std::fs::write(shots.join("frames.tsv"), list).expect("writes frames.tsv");
+        }
+        std::fs::write(dir.join(CAPTIONS), "a\n").expect("writes the captions");
+        run(&yard, &["scenes/pace.film".to_string()]).expect("bakes");
+        let stands = |side: &str| -> Vec<u32> {
+            let film = std::fs::read(dir.join(format!("{side}.png"))).expect("reads the film");
+            split(&film)
+                .expect("splits")
+                .into_iter()
+                .map(|(_, ms)| ms)
+                .collect()
+        };
+        assert_eq!(stands("main"), [1008, 1612, 1600]);
+        assert_eq!(stands("now"), [1024, 1596, 1600]);
+    }
+
+    /// A row steps on another picture above the band or another caption,
+    /// not on the band alone; the first row does.
+    #[test]
+    fn a_row_steps_on_another_picture_or_caption() {
+        let image = |r: &Row| {
+            let picture = match r.file.to_str().unwrap_or_default() {
+                "moved" => frame((1, 1), (5, 4)),
+                "renumbered" => frame((0, 0), (4, 4)),
+                _ => frame((0, 0), (5, 4)),
+            };
+            decode(&picture).map_err(|e| e.to_string())
+        };
+        let rows = [
+            row(0, 1, "still"),
+            row(40, 1, "renumbered"),
+            row(80, 1, "moved"),
+            row(120, 2, "moved"),
+        ];
+        assert_eq!(
+            steps(&rows, 4, image).expect("reads"),
+            [true, false, true, true]
+        );
     }
 
     /// The first change under the caption is the moment, whatever changed
@@ -449,6 +570,17 @@ mod tests {
         assert!(!same_frame((&plain, 1), (&renumbered, 2), 4));
         assert!(!same_frame((&plain, 1), (&moved, 1), 4));
         assert!(!same_frame((&plain, 1), (&wider, 1), 4));
+    }
+
+    /// A frame stands as the one kept before it while no row up to it
+    /// steps, however many rows the clock passed over.
+    #[test]
+    fn a_frame_is_kept_until_a_row_up_to_it_steps() {
+        let steps = [true, false, false, true, false];
+        assert!(!moved(&steps, 0, 2));
+        assert!(moved(&steps, 0, 3));
+        assert!(moved(&steps, 2, 4));
+        assert!(!moved(&steps, 3, 4));
     }
 
     #[test]

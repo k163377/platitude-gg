@@ -47,6 +47,9 @@ pub(super) struct Scene {
     /// A heavy repository's wait, on the demo's: what a change to how long
     /// the reader waits is filmed with, on both sides alike.
     pub(super) slow_git: String,
+    /// The film keeps the shot's clock whole (`cut`): for sides that differ
+    /// in how long something takes, which a still cut short would hide.
+    pub(super) realtime: bool,
     /// How many tabs the window opens: the scene's repository in front,
     /// after as many empty ones as it takes (`shoot::tab_repos`) — a strip
     /// that overflows, for what the strip does.
@@ -127,6 +130,7 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
         scale: 1,
         tick: 80,
         slow_git: String::new(),
+        realtime: false,
         tabs: 1,
         captions: Vec::new(),
         syncs: Vec::new(),
@@ -171,6 +175,7 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
             "scale" => scene.scale = positive(rest).map_err(at)?,
             "tick" => scene.tick = positive(rest).map_err(at)?,
             "tabs" => scene.tabs = positive(rest).map_err(at)?,
+            "realtime" if rest.is_empty() => scene.realtime = true,
             "slowgit" => {
                 crate::verify::git_shim::Slow::parse(rest).map_err(at)?;
                 scene.slow_git = rest.to_string();
@@ -194,7 +199,7 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
                 };
                 scene.syncs.push(caption.map_err(|e| at(e.to_string()))?);
             }
-            "sync" => return Err(at("`sync` takes nothing".to_string())),
+            "sync" | "realtime" => return Err(at(format!("`{word}` takes nothing"))),
             "prep" | "cap" => return Err(at(format!("`{word}` takes the rest of its line"))),
             _ => return Err(at(format!("`{word}` is neither a setting nor a step"))),
         }
@@ -373,6 +378,14 @@ git:commit --allow-empty -q -m more1
         );
         assert_eq!(scene.views, [[260, 88, 760, 340]]);
         assert_eq!(scene.tick, 40);
+        assert!(
+            !scene.realtime,
+            "a film's stills are cut unless it says otherwise"
+        );
+        let whole = parse(&SCENE.replace("tick 40\n", "tick 40\nrealtime\n")).expect("parses");
+        assert!(whole.realtime);
+        let said = parse(&SCENE.replace("tick 40\n", "tick 40\nrealtime on\n"));
+        assert!(said.is_err_and(|e| e.contains("`realtime` takes nothing")));
         assert_eq!(scene.captions.len(), 2);
         assert_eq!(scene.steps[0], Step::Caption(0));
         assert_eq!(scene.steps[3], Step::Caption(1));
