@@ -25,7 +25,7 @@
 
 - **QML の「描かないホスト」は `anchors.fill: parent` を書く** — メニュー・ポップアップ・ダイアログは宣言された親アイテム越しに窓を測る(`AppMenu.ownerItem.Window.window` / `AppDialog` の `anchors.centerIn: parent` / `Popup.x` は親座標)。page 直下から寸法ゼロの Item の下へ移すと、行幅の上限もダイアログの中央も 0 になる。行カード・チップ一覧のようにシーン座標を受け取って置くものも同じ(`row.mapToItem(host, …)` が page 相当になるのは埋めた時だけ)
 - **`page.` を名乗る名前を子へ移したら、外から呼ぶ口だけは page に残す** — 窓の帯は `curPage.<名前>` で能動タブを読む(`TopBar`)ので、alias 再輸出か 1 行の転送を残さないとボタンが黙って死ぬ。自動化(`AutoActDriver`)側は逆に新しい持ち主を property で渡して呼ぶ
-- **操作 1 つぶんを寄せる形は「要求・保留・完了を 1 人の持ち主へ、`OperationId` で」** — `crates/platitude-app/src/ops/`。寄せ方の 3 点・土台(`Press`)・QML 側に残る物は `ops/mod.rs` のコメント。残りの候補は P3-確認事項 の write group の項
+- **操作 1 つぶんを寄せる形は「要求・保留・完了を 1 人の持ち主へ、`OperationId` で」** — `crates/platitude-app/src/ops/`。寄せ方の 3 点・土台(`Answers`)・QML 側に残る物は `ops/mod.rs` のコメント。残りの候補は P3-確認事項 の write group の項
 - **page の状態を書く子は「書く先を `required property Item page` で受けて、自分だけが書く状態だけを書く」形なら出せる** — 跨ぐのは同じ状態を複数の子が書く時で、そこから先が再設計の領分(実例 `PageLayout`)
 - **dispatcher が id で start する切片は独立ファイルにできない** — QML の id はファイルを跨がないので、出した先は全メンバを `readonly property alias` で再公開し、親はそれをまた別名で読み戻すことになる。その切れ目は閾値まで 1 ファイルで持つ
 - **自動化の切片は「動詞の dispatch」か「計測の因果」かで宿主が決まる** — 前者は `AutoActDriver` / `WindowAutoActDriver`(`_PGG_AUTO_ACT` gate)、後者は `PagePerfDriver` / `WindowPerfDriver`(`_PGG_AUTO_PERF` gate)。**動かすのはこの境界の内側**。移す前に、その Loader の `active` が動かす側の起動条件を全部含むかを確かめる(フラグは動詞無しでも立つ — 実例 `PageAutoStart`)
