@@ -26,6 +26,7 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "slowmerge" => slowmerge(repo),
         "unreachable" => unreachable(repo),
         "github" => github(repo),
+        "upstream-shapes" => upstream_shapes(repo),
         _ => return None,
     };
     Some(made)
@@ -528,4 +529,98 @@ pub(super) fn protected(repo: &mut DemoRepo) -> Result<(), String> {
          done\n\
          exit 1\n",
     )
+}
+
+/// Every shape a remote branch and the branches naming it as their
+/// upstream fold and wear the cloud on the graph by
+/// (`RemoteBranches::folded_counterpart` / `level_counterpart`), each case
+/// on rows of its own whose subjects name it — numbered as
+/// `refs::tests::upstream_cases`, case 1 the top row. One branch naming
+/// it: under its name (1) or another (2), level with it, or apart (3).
+/// Two: both level, one under its name (4); the one under its name apart,
+/// the other level — `main` behind, `investigate` out in a worktree, as
+/// `worktree add -b` from `origin/main` leaves it (5); both level, neither
+/// under its name (6); the one under its name level, the other apart (7);
+/// both apart (8). And a branch measured against a branch here on its own
+/// row (9): what the chip card's line says of an upstream that is a row of
+/// the card (`RowHoverHost.mateOf`). `main` is checked out at the bottom
+/// row.
+pub(super) fn upstream_shapes(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.commit("README.md", "# demo\n", "start")?;
+    repo.add_origin()?;
+    repo.git(&["push", "--set-upstream", "origin", "main"])?;
+    repo.git(&["switch", "--create", "chain"])?;
+    // Oldest first, so case 1 is the top row.
+    let mut step = 0;
+    let mut commit = |repo: &mut DemoRepo, subject: &str| {
+        step += 1;
+        repo.commit(&format!("steps/{step}.txt"), "step\n", subject)
+    };
+    let publish = |repo: &mut DemoRepo, name: &str| {
+        repo.git(&["push", "origin", &format!("HEAD:refs/heads/{name}")])
+    };
+    let track = |repo: &mut DemoRepo, name: &str, upstream: &str| {
+        repo.git(&["branch", "--no-track", name])?;
+        repo.git(&[
+            "branch",
+            &format!("--set-upstream-to=origin/{upstream}"),
+            name,
+        ])
+    };
+
+    commit(repo, "case 9: stack on base-here, a branch here")?;
+    repo.git(&["branch", "base-here"])?;
+    repo.git(&["branch", "--track", "stack", "base-here"])?;
+
+    commit(repo, "case 8: origin/far")?;
+    publish(repo, "far")?;
+    commit(repo, "case 8: far-a, one past origin/far")?;
+    track(repo, "far-a", "far")?;
+    commit(repo, "case 8: far-b, two past origin/far")?;
+    track(repo, "far-b", "far")?;
+
+    commit(repo, "case 7: next on origin/next")?;
+    publish(repo, "next")?;
+    track(repo, "next", "next")?;
+    commit(repo, "case 7: next-work, one past origin/next")?;
+    track(repo, "next-work", "next")?;
+
+    commit(repo, "case 6: topic-a and topic-b on origin/base")?;
+    publish(repo, "base")?;
+    track(repo, "topic-a", "base")?;
+    track(repo, "topic-b", "base")?;
+
+    commit(repo, "case 5: investigate on origin/main, main behind")?;
+    publish(repo, "main")?;
+    repo.git(&[
+        "worktree",
+        "add",
+        "--track",
+        "-b",
+        "investigate",
+        "../investigate",
+        "origin/main",
+    ])?;
+
+    commit(repo, "case 4: pair and pair-copy on origin/pair")?;
+    publish(repo, "pair")?;
+    track(repo, "pair", "pair")?;
+    track(repo, "pair-copy", "pair")?;
+
+    commit(repo, "case 3: origin/drift")?;
+    publish(repo, "drift")?;
+    commit(repo, "case 3: drift, one past origin/drift")?;
+    track(repo, "drift", "drift")?;
+
+    commit(repo, "case 2: mine on origin/theirs")?;
+    publish(repo, "theirs")?;
+    track(repo, "mine", "theirs")?;
+
+    commit(repo, "case 1: solo on origin/solo")?;
+    publish(repo, "solo")?;
+    track(repo, "solo", "solo")?;
+
+    repo.git(&["switch", "main"])?;
+    repo.git(&["branch", "--delete", "--force", "chain"])?;
+    Ok(())
 }

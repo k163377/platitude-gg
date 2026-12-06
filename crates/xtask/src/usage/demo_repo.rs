@@ -120,6 +120,15 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         localbase-beside  the same, HEAD on beside, which tracks origin's
                   own base, origin marked: git status calls that upstream
                   remotes/origin/base, the toolbar origin/base (push-target)
+        upstream-shapes  every shape a remote branch folds into the chip of
+                  a branch naming it as its upstream by, each case on rows
+                  of its own whose subjects name it (1 the top row): one branch
+                  under its name or another, level or apart; two, level or
+                  apart, one or neither under its name — case 5 is main
+                  behind origin/main and a worktree's branch started from
+                  it, level with it — and, case 9, a branch on the row of
+                  the branch here it is measured against (ref-list <row>,
+                  nav-open remote:<row>)
         protected an origin that keeps what it holds: every push to it is
                   turned away the way a forge turns one away from a
                   protected branch, and it holds a tag as well
