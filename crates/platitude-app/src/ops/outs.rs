@@ -32,10 +32,12 @@
 //! answer reaching the page. The Commit button waits only until the answer
 //! is the page's (`hub::Gate::Commit`, [`Outs::unanswered`]).
 //!
-//! **A write whose session went stays out until git answers it**
-//! ([`Outs::close_all`]): an asked write runs to its end after the close
-//! (`session::write`), and what it changes is changing still — a page back
-//! on the tab holds for it as the one that left did. Its settle never comes
+//! **A write whose session went stays out until git answers it, and —
+//! where a session stands on the tab — until that session has read the
+//! repository again for it** ([`Outs::close_all`]): an asked write runs to
+//! its end after the close (`session::write`), and what it changes is
+//! changing still — a page back on the tab holds for it as the one that
+//! left did. Its settle never comes
 //! (the sink is retired); git's answer does, noted by the sink whatever
 //! became of the page ([`Finished`]). That answer is not on screen: the
 //! session that went reads nothing behind it, and a push or a fetch tells no
@@ -43,12 +45,15 @@
 //! while that session reads the repository again for it
 //! (`RepoSession::read_for`), and leaves the list at that read's word
 //! ([`Outs::settled`]); with none, it leaves at the answer — the next
-//! session's opening reads it ([`Outs::prune_closed`]). A page that stays,
+//! session's opening reads it, and the page built on that session draws
+//! nothing from before ([`Outs::prune_closed`]). A page that stays,
 //! standing in another worktree of the repository, holds for it as that
 //! worktree sees it ([`Outs::close_all_elsewhere`]): the old worktree's files
 //! and HEAD are not its own, the branches, the tags, the remotes and the
-//! stash are. Back in the worktree it was asked in, the page holds for it
-//! whole again ([`AskedIn`]).
+//! stash are — and holds for one git had answered already too, whose reads
+//! went with the session while its lists stay on the page. Back in the
+//! worktree it was asked in, the page holds for it whole again
+//! ([`AskedIn`]).
 //!
 //! **One list for every waiter of the tab**: the doors and the menus by
 //! footprint, the Commit button and the diff's marks on the writes whose
@@ -66,13 +71,17 @@ use platitude_core::footprint::{Footprint, HeadThere, Reliance};
 enum Stage {
     /// Asked by the session standing: its settle comes from that session.
     Here,
-    /// Its session went: no settle of its own comes, only git's answer
-    /// ([`Finished`]).
+    /// Its session went: no settle of its own comes. Once git has answered
+    /// it ([`Finished`]) — before the session went, or since — the session
+    /// standing reads for it ([`Stage::Reading`]); with none standing, it
+    /// is taken off ([`Outs::prune_closed`]).
     Closed,
     /// Its session went and git has answered it: the session standing
     /// reads again for it, and it settles at that read's word
     /// (`RepoSession::read_for`). A session that goes in turn takes that
-    /// read with it, as it takes the reads behind an answer.
+    /// read with it, as it takes the reads behind an answer — for a page
+    /// that stays, the next one makes it again
+    /// ([`Outs::close_all_elsewhere`]).
     Reading,
 }
 
@@ -185,31 +194,15 @@ impl Outs {
         Arc::clone(&self.finished)
     }
 
-    /// The session standing went (`Hub::let_go_of_session`): none of its
-    /// writes settles now. One git answered already goes — its reads stop
-    /// with the close, and so does a read it asked for a write of a session
-    /// before it ([`Stage::Reading`]) — and each other stays until git
-    /// answers it ([`Self::prune_closed`]).
+    /// The session standing went and its page with it
+    /// (`Hub::let_go_of_session`): none of its writes settles now. One git
+    /// answered already goes — its reads stop with the close, and so does a
+    /// read it asked for a write of a session before it ([`Stage::Reading`]);
+    /// the page that comes back is built over the next session's own reads —
+    /// and each other stays until git answers it ([`Self::prune_closed`]).
     pub fn close_all(&mut self) {
-        let answered = self.answered_now();
-        self.close_answered(&answered);
-    }
-
-    /// The writes out git has answered, read once: what a close weighs
-    /// more than one thing by reads the same answers for each — `Finished`
-    /// is noted from the session's thread as it goes.
-    fn answered_now(&self) -> Vec<u64> {
-        self.out
-            .iter()
-            .filter(|out| out.git_answered(&self.finished))
-            .map(|out| out.id)
-            .collect()
-    }
-
-    /// [`Self::close_all`] off the answers `answered` read.
-    fn close_answered(&mut self, answered: &[u64]) {
         let before = self.out.len();
-        self.out.retain(|out| !answered.contains(&out.id));
+        self.out.retain(|out| !out.git_answered(&self.finished));
         let mut moved = self.out.len() != before;
         for out in &mut self.out {
             moved |= out.stage != Stage::Closed;
@@ -222,24 +215,34 @@ impl Outs {
 
     /// [`Self::close_all`] for a tab standing in another worktree of the
     /// repository, `to`, as it leaves `from` (`Hub::restand_tab`): each
-    /// write left out is read as `to` sees it — whole where it was asked
+    /// write out is read as `to` sees it — whole where it was asked
     /// there, else as another worktree sees it (`Footprint::elsewhere`),
     /// HEAD where the worktree it was asked in drew it as the tab first left
-    /// it (`there`) — not known from the first write that may move it,
-    /// answered and not drawn yet or still out ahead ([`AskedIn`]).
+    /// it (`there`) ([`AskedIn`]). HEAD is not known there for a write asked
+    /// after one still out that may move it, nor for any write once one
+    /// that may move it is answered and not drawn yet — itself and those
+    /// asked before it too: writes on the local and remote lanes may answer
+    /// out of the order they were asked in.
+    ///
+    /// **One git answered stays out too**: the reads behind its answer went
+    /// with the session, and a page that stays goes on showing the lists as
+    /// they were before it. The session standing next reads for it as for
+    /// one answered since ([`Self::prune_closed`]) — the rule a write of the
+    /// session standing leaves by, at the read behind its answer —, and
+    /// makes again the read the one that went was making for an older write
+    /// ([`Stage::Reading`]).
     pub fn close_all_elsewhere(&mut self, there: HeadThere<'_>, from: &Path, to: &Path) {
-        let answered = self.answered_now();
         let mut there = if self
             .out
             .iter()
-            .any(|out| answered.contains(&out.id) && out.footprint.may_move_head())
+            .any(|out| out.git_answered(&self.finished) && out.footprint.may_move_head())
         {
             HeadThere::Unknown
         } else {
             there
         };
-        self.close_answered(&answered);
         for out in &mut self.out {
+            out.stage = Stage::Closed;
             let moves_head = out.footprint.may_move_head();
             let asked_in = out.asked_in.get_or_insert_with(|| AskedIn {
                 tree: from.to_path_buf(),
@@ -260,9 +263,11 @@ impl Outs {
         }
     }
 
-    /// The writes of a session that went which git has answered since
-    /// ([`Finished`]): taken off where no session stands to read what they
-    /// left (`read_here` false), else kept out while it reads for them —
+    /// The writes of a session that went which git has answered
+    /// ([`Finished`]) — since, or before it went from under a page that
+    /// stayed ([`Self::close_all_elsewhere`]): taken off where no session
+    /// stands to read what they left (`read_here` false), else kept out
+    /// while it reads for them —
     /// answered, each once, for the caller to ask that read
     /// (`RepoSession::read_for`).
     pub fn prune_closed(&mut self, read_here: bool) -> Vec<u64> {

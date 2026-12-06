@@ -147,18 +147,23 @@ impl Tab {
         // worktree, as that worktree sees it ([`Self::writes_elsewhere`]).
         match page {
             PageAfter::TakenDown => {
-                self.outs.borrow_mut().close_all();
+                let mut outs = self.outs.borrow_mut();
+                outs.close_all();
+                // No session stands to read for them: the next one's
+                // opening reads what they left.
+                outs.prune_closed(false);
                 // A stand is the page's, and goes with it: the next page is
                 // built on a session of its own, in no stand. So do the
                 // writes it stood away from (`LeftWrites`).
                 self.stand = None;
                 self.left_writes = LeftWrites::default();
             }
+            // Nothing is taken off here: the page goes on showing the lists
+            // it holds, and the session opened for it reads for each write
+            // git has answered, already or since (`hub::prune_closed`, as the
+            // page hears its writes out moved — `Feeds::clear_queued_reads`).
             PageAfter::Standing(to) => self.writes_elsewhere(to),
         }
-        // No session stands to read for them: the next one's opening reads
-        // what they left.
-        self.outs.borrow_mut().prune_closed(false);
     }
 
     /// The writes out, read as the worktree at `to` — the one the tab
@@ -341,9 +346,12 @@ impl Hub {
         // A tab off the front holds no session; the writes out of the one
         // it held run on, closed as it left the front, and read as the
         // worktree it left sees them. Pointed elsewhere, it reads them as
-        // a page standing does.
+        // a page standing does — but for one git has answered, which goes:
+        // no session stands to read for it, and the page built for the tab
+        // draws the next one's own reads (`ops::Outs::prune_closed`).
         if !standing {
             tab.writes_elsewhere(&path);
+            tab.outs.borrow_mut().prune_closed(false);
         }
         tab.path = path;
         if standing {

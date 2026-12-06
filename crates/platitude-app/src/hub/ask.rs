@@ -419,6 +419,71 @@ mod tests {
         assert!(!holds(tab, Gate::Door(an_entry())));
     }
 
+    /// One git had answered as the tab stands elsewhere stays out all the
+    /// same: its reads went with the session, and the page shows the lists
+    /// from before it. The session standing there reads for it — asked as
+    /// the page hears its writes out moved — and the door waits for that
+    /// read's word.
+    #[test]
+    fn a_write_answered_before_the_tab_stands_elsewhere_waits_for_the_read_made_there() {
+        use platitude_core::session::StashWrite;
+        let tab = crate::hub::testkit::installed_tab();
+        crate::hub::testkit::open_installed_tab(tab);
+        let push = StashWrite::Push {
+            message: String::new(),
+            options: platitude_core::stash::PushOptions::default(),
+            paths: Vec::new(),
+        };
+        crate::hub::tree_drawn(tab, on("main"), platitude_core::remote::HeadPush::default());
+        let asked = ask(tab, Gate::Open, push).expect("accepted").id.as_u64();
+        let outs = outs_of(tab).expect("the tab");
+        let finished = outs.borrow().finished();
+        finished.note(asked);
+        crate::hub::tree_forgotten(
+            tab,
+            TreeStanding::default(),
+            platitude_core::remote::HeadPush::default(),
+        );
+        Hub::with(|hub| hub.restand_tab(tab, std::path::PathBuf::from("elsewhere")));
+        crate::hub::tree_drawn(tab, on("side"), platitude_core::remote::HeadPush::default());
+        assert_eq!(outs.borrow().ids(), [asked]);
+        assert!(
+            holds(tab, Gate::Door(an_entry())),
+            "what it left is not on the page"
+        );
+        prune_closed(tab);
+        assert!(
+            outs.borrow_mut().prune_closed(true).is_empty(),
+            "the session standing was asked the read, once"
+        );
+        assert!(holds(tab, Gate::Door(an_entry())), "until its word");
+        outs.borrow_mut().settled(asked);
+        assert!(!holds(tab, Gate::Door(an_entry())));
+    }
+
+    /// Off the front — no page, no session — the same write goes as the tab
+    /// is pointed elsewhere: the page built for the tab draws the next
+    /// session's own reads.
+    #[test]
+    fn a_write_answered_off_the_front_goes_as_the_tab_is_pointed_elsewhere() {
+        use platitude_core::session::StashWrite;
+        let tab = crate::hub::testkit::installed_tab();
+        crate::hub::testkit::open_installed_tab(tab);
+        let push = StashWrite::Push {
+            message: String::new(),
+            options: platitude_core::stash::PushOptions::default(),
+            paths: Vec::new(),
+        };
+        let asked = ask(tab, Gate::Open, push).expect("accepted").id.as_u64();
+        Hub::with(|hub| hub.release_tab(tab));
+        let outs = outs_of(tab).expect("the tab stays");
+        assert_eq!(outs.borrow().ids(), [asked]);
+        let finished = outs.borrow().finished();
+        finished.note(asked);
+        Hub::with(|hub| hub.restand_tab(tab, std::path::PathBuf::from("elsewhere")));
+        assert!(outs.borrow().ids().is_empty());
+    }
+
     /// The toolbar's push sends where what the worktree drew of HEAD's
     /// branch decides — by that branch's name, to where it tracks, landing
     /// on the upstream under the name the status gave it (a renaming fetch

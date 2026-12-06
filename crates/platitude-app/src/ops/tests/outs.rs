@@ -199,7 +199,8 @@ fn there() -> &'static Path {
 }
 
 /// A write git has answered that may have moved HEAD, its reading not
-/// drawn yet, leaves where HEAD stood unknown from the first write left.
+/// drawn yet, leaves where HEAD stood unknown from the first write out —
+/// itself among them.
 #[test]
 fn an_answered_move_leaves_head_unknown_elsewhere() {
     let mut outs = Outs::default();
@@ -207,8 +208,36 @@ fn an_answered_move_leaves_head_unknown_elsewhere() {
     outs.out(2, Some(Footprint::of([Scope::Tree, Scope::Head])));
     outs.finished().note(1);
     outs.close_all_elsewhere(HeadThere::On("main"), here(), there());
-    assert_eq!(outs.ids(), [2]);
-    assert!(outs.meets(2, &Reliance::nothing().branch("side", None)));
+    assert_eq!(outs.ids(), [1, 2]);
+    let on_side = Reliance::nothing().branch("side", None);
+    assert!(outs.meets(1, &on_side));
+    assert!(outs.meets(2, &on_side));
+}
+
+/// Standing elsewhere, a write git had answered stays out as one answered
+/// since does — its reads went with the session, and the page that stays
+/// shows the lists from before it: the session standing next reads for it,
+/// and it leaves at that read's word. That session going in turn under the
+/// page, the next makes the read again.
+#[test]
+fn standing_elsewhere_keeps_an_answered_write_for_the_read_made_for_it() {
+    let mut outs = Outs::default();
+    let tag = || Reliance::nothing().on(Scope::Tag("v1".into()));
+    outs.out(1, Some(Footprint::of([Scope::Tag("v1".into())])));
+    outs.finished().note(1);
+    outs.close_all_elsewhere(HeadThere::On("main"), here(), there());
+    assert_eq!(outs.ids(), [1], "answered, and not on the page");
+    assert!(outs.open_ids().is_empty(), "nor the page's to settle");
+    assert!(outs.all().meets(&tag()));
+    assert_eq!(outs.unanswered_ids(), [1]);
+    assert_eq!(outs.prune_closed(true), [1], "read for by the next session");
+    assert!(outs.prune_closed(true).is_empty(), "asked for once");
+
+    outs.close_all_elsewhere(HeadThere::On("side"), there(), here());
+    assert_eq!(outs.ids(), [1], "the read went with its session");
+    assert_eq!(outs.prune_closed(true), [1], "and is made again");
+    outs.settled(1);
+    assert!(!outs.all().meets(&tag()));
 }
 
 /// The record keeps the last answers only, and as many as a tab can have

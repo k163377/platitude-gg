@@ -333,6 +333,11 @@ fn the_commit_button_waits_on_writes_out_beyond_the_stage_presses() {
         tab.outs.borrow().unanswered_ids().is_empty(),
         "answered, no longer waited on"
     );
+    // Their reads land (`settle_heard`'s posted call, made by hand): one
+    // still unread as the tab stands elsewhere would wait for the read made
+    // there (`ops::Outs::close_all_elsewhere`).
+    tab.settle_drained(FETCH);
+    tab.settle_drained(NEXT + 10);
 
     // Accepted and queued behind another write: not running, still out. A
     // commit let in now would carry its work. Put on as the door puts it
