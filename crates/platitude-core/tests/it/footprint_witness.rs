@@ -6,6 +6,13 @@
 //! as the reliance a reader of it holds. The footprint the session named at
 //! the ask has to meet each one.
 //!
+//! The other side is held on the same shot, for a write of each kind of
+//! thing (`leaves`): the readers of what it cannot move — another branch's
+//! tip, another remote-tracking ref, a tag, the stash, the tree — which its
+//! footprint has to leave be ([`left_alone`]). A footprint widened to be on
+//! the safe side still meets everything it moved, and holds back presses the
+//! write has nothing to do with: only this side goes red for it.
+//!
 //! A reader's reliance is built the way the menu's rows build theirs: a
 //! branch's config is read with the upstream the branch had at the ask, so
 //! its reliance names that upstream's anchor (`Tracking`) as well — the
@@ -356,8 +363,12 @@ fn changed_keys<V: PartialEq>(
 }
 
 /// Shoots the write `ask` builds on the scene `prepare` left, and holds
-/// every moved thing to the footprint the session accepted it under.
-async fn witness(prepare: impl FnOnce(&mut Scene), ask: impl FnOnce(&mut Scene) -> Write) {
+/// every moved thing to the footprint the session accepted it under, which
+/// it answers with.
+async fn witness(
+    prepare: impl FnOnce(&mut Scene),
+    ask: impl FnOnce(&mut Scene) -> Write,
+) -> Footprint {
     let mut scene = scene();
     prepare(&mut scene);
     let (sink, session) = opened(&scene.work).await;
@@ -379,6 +390,43 @@ async fn witness(prepare: impl FnOnce(&mut Scene), ask: impl FnOnce(&mut Scene) 
         "a write whose footprint is everything witnesses nothing here"
     );
     held_to(&accepted.footprint, &moved(&before, &after));
+    accepted.footprint
+}
+
+/// A reader of one thing in the scene, by what a failure names it — HEAD on
+/// `main`, as the scene leaves it.
+fn reader(what: &str) -> Reliance {
+    let on = |scope| Reliance::nothing().on(scope);
+    match what {
+        "main's tip" => Reliance::nothing().branch("main", Some("main")),
+        "side's tip" => Reliance::nothing().branch("side", Some("main")),
+        "topic's upstream" => Reliance::nothing().branch_config("topic", Some("main")),
+        "where HEAD stands" => Reliance::nothing().head("main"),
+        "origin/main" => on(tracking("refs/remotes/origin/main")),
+        "origin/topic" => on(tracking("refs/remotes/origin/topic")),
+        "a published warning" => on(Scope::Published),
+        "tag v1" => on(Scope::Tag("v1".into())),
+        "tag v2" => on(Scope::Tag("v2".into())),
+        "v1 on origin" => on(Scope::far_tag("origin", "v1")),
+        "v2 on origin" => on(Scope::far_tag("origin", "v2")),
+        "the stash" => on(Scope::Stash),
+        "the tree" => on(Scope::Tree),
+        other => panic!("the scene has no reader of {other}"),
+    }
+}
+
+/// Holds `footprint` off every reader of `apart` ([`reader`]): the write
+/// cannot move what they read, so their presses stay pressable under it.
+fn left_alone(footprint: &Footprint, apart: &[&str]) {
+    let held: Vec<&&str> = apart
+        .iter()
+        .filter(|what| footprint.meets(&reader(what)))
+        .collect();
+    assert!(
+        held.is_empty(),
+        "the footprint {:?} holds back what the write cannot move: {held:?}",
+        footprint.words()
+    );
 }
 
 fn held_to(footprint: &Footprint, moved: &[(String, Reliance)]) {
@@ -445,11 +493,14 @@ fn conflicted(scene: &mut Scene) {
 /// exhaustive match over [`Write`]: a new write — or a new form of one, as
 /// its patterns name them — does not compile until it is shot here or says
 /// why not, and each shot holds the write it builds to its own pattern.
+/// A shot may name, behind `leaves`, the readers its footprint has to leave
+/// be ([`left_alone`]).
 macro_rules! witnessed {
     (
         shot {$(
             $(#[$doc:meta])*
-            $test:ident: $pat:pat $(if $guard:expr)? => $prepare:expr, $ask:expr;
+            $test:ident: $pat:pat $(if $guard:expr)? => $prepare:expr, $ask:expr
+                $(, leaves [$($apart:literal),* $(,)?])?;
         )*}
         unshot {$(
             $unshot:pat => $why:literal;
@@ -460,7 +511,7 @@ macro_rules! witnessed {
             #[tokio::test(flavor = "multi_thread")]
             async fn $test() {
                 let ask = asking($ask);
-                witness($prepare, move |scene| {
+                let footprint = witness($prepare, move |scene| {
                     let write = ask(scene);
                     assert_eq!(
                         classified(&write),
@@ -470,6 +521,7 @@ macro_rules! witnessed {
                     write
                 })
                 .await;
+                left_alone(&footprint, &[$($($apart),*)?]);
             }
         )*
 
@@ -492,7 +544,9 @@ witnessed! {
     shot {
         stage: Write::Tree(TreeWrite::StagePaths { .. }) => dirty, |_| TreeWrite::StagePaths {
             paths: vec!["a.txt".into()],
-        };
+        }, leaves [
+            "where HEAD stands", "side's tip", "origin/main", "tag v2", "the stash",
+        ];
         unstage: Write::Tree(TreeWrite::UnstagePaths { .. }) => staged, |_| TreeWrite::UnstagePaths {
             paths: vec!["a.txt".into()],
         };
@@ -528,7 +582,10 @@ witnessed! {
         commit: Write::Tree(TreeWrite::Commit { .. }) => staged, |_| TreeWrite::Commit {
             message: "more".into(),
             options: CommitOptions::default(),
-        };
+        }, leaves [
+            "side's tip", "topic's upstream", "origin/main", "a published warning", "tag v2",
+            "the stash",
+        ];
         reset: Write::Tree(TreeWrite::Reset { .. }) => |scene| {
             scene.work.commit_file("b.txt", "two\n", "two");
         }, |scene| TreeWrite::Reset {
@@ -554,14 +611,16 @@ witnessed! {
         };
         stash_drop: Write::Stash(StashWrite::Drop { .. }) => nothing, |scene| StashWrite::Drop {
             oid: scene.tip("stash@{0}"),
-        };
+        }, leaves ["the tree", "where HEAD stands", "side's tip", "origin/main", "tag v2"];
         stash_rename: Write::Stash(StashWrite::Rename { .. }) => nothing, |scene| StashWrite::Rename {
             oid: scene.tip("stash@{0}"),
             message: "renamed".into(),
         };
         fetch: Write::Remote(RemoteWrite::Fetch { .. }) => |scene| {
             moved_over_there(&scene.bare, "topic", "b.txt", "theirs");
-        }, |_| RemoteWrite::Fetch { remote: None };
+        }, |_| RemoteWrite::Fetch { remote: None }, leaves [
+            "the tree", "where HEAD stands", "side's tip", "topic's upstream", "the stash",
+        ];
         add_remote: Write::Remote(RemoteWrite::AddRemote { .. }) => nothing, |scene| {
             RemoteWrite::AddRemote {
                 name: "other".into(),
@@ -600,7 +659,9 @@ witnessed! {
                 name: "side".into(),
                 force: false,
             }
-        };
+        }, leaves [
+            "main's tip", "topic's upstream", "origin/main", "tag v2", "the stash", "the tree",
+        ];
         delete_tracking_branch: Write::Name(NameWrite::DeleteBranch { force: true, .. }) => nothing, |_| {
             NameWrite::DeleteBranch {
                 name: "copy".into(),
@@ -635,7 +696,9 @@ witnessed! {
         };
         delete_tag: Write::Name(NameWrite::DeleteTag { .. }) => nothing, |_| NameWrite::DeleteTag {
             name: "v2".into(),
-        };
+        }, leaves [
+            "tag v1", "v2 on origin", "main's tip", "origin/main", "the stash", "the tree",
+        ];
         fast_forward: Write::Remote(RemoteWrite::FastForward { .. }) => |scene| {
             moved_over_there(&scene.bare, "topic", "b.txt", "theirs");
         }, |_| RemoteWrite::FastForward {
@@ -666,7 +729,10 @@ witnessed! {
                 set_upstream: false,
                 force: PushForce::None,
             },
-        };
+        }, leaves [
+            "origin/main", "main's tip", "side's tip", "tag v2", "v1 on origin", "the stash",
+            "the tree",
+        ];
         publish: Write::Remote(RemoteWrite::Publish { .. }) => nothing, |_| RemoteWrite::Publish {
             branch: "side".into(),
             target: far("origin", "side"),
@@ -683,7 +749,10 @@ witnessed! {
                 target: row("origin", "topic"),
                 expect: scene.tip("origin/topic"),
             }
-        };
+        }, leaves [
+            "origin/main", "a published warning", "main's tip", "side's tip", "tag v2",
+            "v1 on origin", "the stash", "the tree",
+        ];
         delete_branch_everywhere: Write::Remote(RemoteWrite::DeleteBranchEverywhere { .. })
             => nothing, |scene| RemoteWrite::DeleteBranchEverywhere {
                 branch: "topic".into(),
@@ -701,13 +770,18 @@ witnessed! {
         push_tag: Write::FarTag(FarTagWrite::Push { .. }) => nothing, |_| FarTagWrite::Push {
             target: far_tag("origin", "v2"),
             expect: None,
-        };
+        }, leaves [
+            "tag v2", "v1 on origin", "origin/main", "main's tip", "the stash", "the tree",
+        ];
         delete_remote_tag: Write::FarTag(FarTagWrite::Delete { .. }) => nothing, |scene| {
             FarTagWrite::Delete {
                 target: far_tag("origin", "v1"),
                 expect: scene.tip("v1"),
             }
-        };
+        }, leaves [
+            "tag v1", "v2 on origin", "origin/main", "origin/topic", "main's tip", "the stash",
+            "the tree",
+        ];
         /// The new name is a tag here already — the rename's second half.
         replace_remote_tag: Write::FarTag(FarTagWrite::Replace { .. }) => |scene| {
             scene.work.git(&["tag", "v1b", "v1"]);
