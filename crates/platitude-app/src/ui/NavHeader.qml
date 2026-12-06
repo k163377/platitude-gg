@@ -39,9 +39,12 @@ Rectangle {
     signal tagsToggled(bool shown)
     signal addRemoteRequested()
 
+    /// What the section holds beside the count, which may count less: REMOTES counts branches, and a remote with
+    /// none still stands as a row (`NavSectionModel.holds`). The count where nothing else is said.
+    property int holds: header.count
     /// No rows, nothing to open: the band keeps its place and goes unavailable, as the folded rail's cells do
-    /// (規約 §無効). By `count`, not the rows on show (`shownRows`): a band a filter emptied stays live.
-    readonly property bool empty: header.count === 0
+    /// (規約 §無効). By what it holds, not the rows on show (`shownRows`): a band a filter emptied stays live.
+    readonly property bool empty: header.holds === 0
     /// Whether the rows are on show. The list reads this rather than `expanded`, so the fold a reader left survives a
     /// repository with none of that section.
     readonly property bool showsRows: header.expanded && !header.empty

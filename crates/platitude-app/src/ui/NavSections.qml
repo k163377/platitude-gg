@@ -224,6 +224,7 @@ ColumnLayout {
         iconKind: "remote"
         iconTint: Theme.textSecondary
         count: sections.remotesModel.total
+        holds: sections.remotesModel.holds
         expanded: sections.expRemotes || refFilter.text !== ""
         onToggled: sections.sectionToggled("remote")
         // The only band with a way to make its own rows, and whose control outlives the section going unavailable

@@ -76,12 +76,19 @@ Rectangle {
         const section = rail.modelOf(kind)
         return section ? section.total : 0
     }
+    /// What a section holds, which says whether its cell has anything to open: the count, and in REMOTES the remotes
+    /// with no branch, which stand as rows the count of branches leaves out (`NavSectionModel.holds`). 0 without a
+    /// model, as `countOf`.
+    function holdsOf(kind) {
+        const section = rail.modelOf(kind)
+        return section ? section.holds : 0
+    }
 
     /// A cell's whole answer to arrival, leaving and a click. The handlers call only these, so the smoke hooks
     /// (_PGG_AUTO_ACT=nav-peek / nav-peek-away / nav-peek-shut) reach the real answer; they get `top` from `topOf`.
     function enterAt(kind, top) {
         // Empty: open nothing, and shut the last cell's section rather than leave it beside the wrong cell.
-        if (rail.countOf(kind) === 0)
+        if (rail.holdsOf(kind) === 0)
             rail.peekLeft(kind)
         else
             rail.peekRequested(kind, top)
@@ -93,7 +100,7 @@ Rectangle {
         // Of the empty cells, only REMOTES answers a click, unless the doors are held.
         if (rail.addableAt(kind) && !rail.addHeld)
             rail.addRemoteRequested()
-        else if (rail.countOf(kind) > 0)
+        else if (rail.holdsOf(kind) > 0)
             rail.peekToggled(kind, rail.topOf(kind))
     }
     /// Whether a cell's click adds a remote: REMOTES while empty, the one section where "no rows, nothing to do" does
@@ -103,7 +110,7 @@ Rectangle {
     /// (`enterAt`). Only the empty cell wears the `+`: with rows, the hover opens the band, which carries its own.
     /// Headless: `nav-add-remote folded`.
     function addableAt(kind) {
-        return kind === "remote" && rail.countOf(kind) === 0
+        return kind === "remote" && rail.holdsOf(kind) === 0
     }
 
     /// One cell's height: an `iconXl` mark over a `fontSm` line (デザイン規約 §寸法) — the ☰ cell's (`toolbarHeight`),
@@ -198,7 +205,7 @@ Rectangle {
                 readonly property bool offGraph: cell.taggable && !rail.tagsShown
                 /// Nothing to open: the cell keeps its place (a zero is worth counting) and goes unavailable
                 /// (規約 §無効).
-                readonly property bool empty: cell.sectionCount === 0
+                readonly property bool empty: rail.holdsOf(cell.modelData.kind) === 0
                 /// …except an empty REMOTES cell, which adds a remote and wears the `+` (`rail.addableAt`).
                 readonly property bool addable: rail.addableAt(cell.modelData.kind)
                 /// …and whether it can now; while the doors are held the `+` stays, greyed (規約 §無効).

@@ -17,7 +17,8 @@ impl NavSectionModel {
         };
         self.arranged = if needle.is_empty() {
             match self.section.as_str() {
-                "branches" | "remotes" => Some(self.build_tree()),
+                "branches" => Some(self.build_tree()),
+                "remotes" => Some(self.with_branchless_remotes(self.build_tree(), &needle)),
                 // Every bucket run is held; this list shows its own `run`,
                 // or all of them where none is named (tests). Trees are
                 // built per run (`file_tree_into`).
@@ -59,7 +60,7 @@ impl NavSectionModel {
                 ),
             }
         } else if self.section == "remotes" {
-            Some(self.build_remote_groups(&needle))
+            Some(self.with_branchless_remotes(self.build_remote_groups(&needle), &needle))
         } else {
             // Filtering shows flat full names (folders would hide context).
             Some(
@@ -84,6 +85,7 @@ impl NavSectionModel {
         // The band's count: hidden rows come off it, filtered rows do not
         // (デザイン規約 §消す操作は先に画面から消す).
         self.total = (self.all.len() - self.all.named_count(&self.hidden)) as i32;
+        self.holds = self.total + self.branchless_remotes().len() as i32;
         // The bucket heading's number, cut to the run here as the list is,
         // so the two cannot read `Bucket::run` two ways. 0 without a run:
         // the property is only the heading's.

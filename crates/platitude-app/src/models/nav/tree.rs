@@ -150,6 +150,63 @@ impl NavSectionModel {
         out
     }
 
+    /// The configured remotes the listing holds no branch of — added and
+    /// not fetched yet, or a URL nothing answers at. A remote whose rows are
+    /// hidden — stood in for a delete or its own removal — still has its
+    /// branches in the listing and is not one: it goes with them. None
+    /// outside REMOTES.
+    pub(super) fn branchless_remotes(&self) -> Vec<&str> {
+        let Source::Remotes(snapshot) = &self.all else {
+            return Vec::new();
+        };
+        let remotes: Vec<&str> = snapshot.remote_names.iter().map(String::as_str).collect();
+        remotes
+            .iter()
+            .copied()
+            .filter(|name| !self.all.has_rows_on(name, &remotes))
+            .collect()
+    }
+
+    /// [`Self::branchless_remotes`] as a row each in REMOTES, placed by
+    /// name among the remote rows: the remote's row is where its menu opens
+    /// (where it is, the mark, `remote remove`), and a row made of branches
+    /// alone leaves such a remote none. Under a filter, only where the name
+    /// matches. Not where the tree already makes a row of the name — the
+    /// first folder of another remote's (`my` of `my/fork/main`), which
+    /// answers as the remote's row already (`NavItemDelegate.isRemoteRow`).
+    pub(super) fn with_branchless_remotes(
+        &self,
+        mut out: Vec<Arranged>,
+        needle: &str,
+    ) -> Vec<Arranged> {
+        for name in self.branchless_remotes() {
+            let named = out.iter().any(
+                |row| matches!(row, Arranged::Made(item) if item.depth == 0 && item.full == name),
+            );
+            if named || !name.to_lowercase().contains(needle) {
+                continue;
+            }
+            let at = out
+                .iter()
+                .position(|row| {
+                    matches!(row, Arranged::Made(item) if item.depth == 0 && item.name.as_str() > name)
+                })
+                .unwrap_or(out.len());
+            out.insert(
+                at,
+                Arranged::Made(Box::new(NavItem {
+                    name: name.to_string(),
+                    full: name.to_string(),
+                    depth: 0,
+                    folder: true,
+                    change: fold_state(self.folder_expanded(name, 0)),
+                    ..Default::default()
+                })),
+            );
+        }
+        out
+    }
+
     /// Turns the flat sorted name list into an indented tree with a
     /// collapsible folder row per `/` level. Leaves point at source rows;
     /// the segment shown starts at the `from` each leaf is given (`shown_name`).

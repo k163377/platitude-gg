@@ -118,6 +118,12 @@ impl Source {
             .collect()
     }
 
+    /// Whether the listing has any branch of `remote`, cut the same way —
+    /// the first one answers (`NavSectionModel::branchless_remotes`).
+    pub(super) fn has_rows_on(&self, remote: &str, remotes: &[&str]) -> bool {
+        self.remote_rows(remote, remotes).next().is_some()
+    }
+
     /// `remote`'s branches with the name half of each, cut against the
     /// configured `remotes` — a remote named `a` is not `a/b`'s.
     fn remote_rows<'a>(

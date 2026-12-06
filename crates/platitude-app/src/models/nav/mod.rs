@@ -315,6 +315,12 @@ pub struct NavSectionModel {
     /// none; when it comes back is `ops::StandIn`'s, as for `hidden`.
     released: Vec<String>,
     total: i32,
+    /// What the section holds, whatever the filter: `total`, and in
+    /// REMOTES the remotes with no branch listed, which stand as rows of
+    /// their own (`with_branchless_remotes`) while the count, of branches,
+    /// leaves them out. What says whether the band and the folded rail's
+    /// cell have anything to open (`NavHeader.empty`, `NavRail.holdsOf`).
+    holds: i32,
     /// Rows on screen — what filtering, folding and the run leave shown.
     /// A property because the pane's share of room is bound to it.
     shown_total: i32,

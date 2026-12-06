@@ -612,3 +612,70 @@ fn told_run_by_run_the_rows_qt_holds_end_as_the_new_arrangement() {
         assert_eq!(held, arranged, "{before:?} → {after:?}");
     }
 }
+
+/// A remote the listing holds no branch of still has its row, by name
+/// among the others, so its menu has somewhere to open
+/// (`with_branchless_remotes`); under a filter only where its name
+/// matches. One whose rows are only hidden — its removal pressed — has
+/// branches and gets none: the row goes with them.
+#[test]
+fn a_remote_with_no_branch_listed_keeps_a_row_of_its_own() {
+    let mut model = section(
+        "remotes",
+        Source::Remotes(named(
+            vec![remote("origin/main"), remote("upstream/main")],
+            &["fork", "origin", "pending", "upstream"],
+        )),
+    );
+    let names = |model: &NavSectionModel| -> Vec<String> {
+        (0..model.shown_rows())
+            .map(|row| says(model, row, Role::Name))
+            .collect()
+    };
+    model.arrange();
+    assert_eq!(names(&model), ["fork", "origin", "pending", "upstream"]);
+    assert!(flags(&model, 0, Role::Folder));
+    assert_eq!(says(&model, 0, Role::Full), "fork");
+    assert_eq!(model.total, 2, "the count is of the branches");
+    assert_eq!(model.holds, 4, "what the band holds counts their rows too");
+
+    model.filter = "pend".to_string();
+    model.arrange();
+    assert_eq!(names(&model), ["pending"]);
+
+    model.filter = String::new();
+    model.hidden = vec!["upstream/main".to_string()];
+    model.arrange();
+    assert_eq!(names(&model), ["fork", "origin", "pending"]);
+    assert_eq!(model.holds, 3);
+}
+
+/// A branchless remote whose name the tree already makes a row of — the
+/// first folder of another remote's (`my` of `my/fork/main`) — gets no
+/// second row: that folder row is its row, menu and all.
+#[test]
+fn a_branchless_remote_the_tree_already_names_gets_no_second_row() {
+    let mut model = section(
+        "remotes",
+        Source::Remotes(named(vec![remote("my/fork/main")], &["my", "my/fork"])),
+    );
+    model.arrange();
+    let names: Vec<String> = (0..model.shown_rows())
+        .map(|row| says(&model, row, Role::Full))
+        .collect();
+    assert_eq!(names, ["my"]);
+}
+
+/// With branchless remotes alone the band still holds something: their
+/// rows, under a count of no branch (`holds`).
+#[test]
+fn a_band_of_branchless_remotes_alone_still_holds_their_rows() {
+    let mut model = section("remotes", Source::Remotes(named(Vec::new(), &["fork"])));
+    model.arrange();
+    assert_eq!((model.total, model.holds), (0, 1));
+    assert_eq!(model.shown_rows(), 1);
+
+    let mut none = section("remotes", Source::Remotes(named(Vec::new(), &[])));
+    none.arrange();
+    assert_eq!((none.total, none.holds), (0, 0));
+}

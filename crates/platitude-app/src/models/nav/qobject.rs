@@ -4,6 +4,7 @@ use menu::RowLead;
 #[qobject(Base = QAbstractItemModel, ConvertToCamelCase, NoQmlElement)]
 impl NavSectionModel {
     qproperty!("total", Member = total, Notify = changed);
+    qproperty!("holds", Member = holds, Notify = changed);
     qproperty!("shownRows", Member = shown_total, Notify = changed);
     qproperty!("runFiles", Member = run_files, Notify = changed);
     qproperty!("headName", Member = head_name, Notify = changed);

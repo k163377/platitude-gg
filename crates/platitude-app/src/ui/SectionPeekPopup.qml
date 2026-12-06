@@ -173,9 +173,9 @@ AppCard {
     onPinnedChanged: peekKeeper.hold("pinned", peek.pinned)
     Component.onCompleted: peekKeeper.hold("pinned", peek.pinned)
     /// The section open has rows to show; emptied under the open popup (its last branch deleted), the popup goes as
-    /// the owner's close — a cell holding a zero opens nothing (`NavRail`), and keeps nothing.
+    /// the owner's close — a cell holding nothing opens nothing (`NavRail.holdsOf`), and keeps nothing.
     readonly property bool sectionStands: peek.kind === ""
-                                          || (peek.sectionModel !== null && peek.sectionModel.total > 0)
+                                          || (peek.sectionModel !== null && peek.sectionModel.holds > 0)
     onSectionStandsChanged: {
         if (!peek.sectionStands)
             peekKeeper.forget(target => target.kind === peek.kind, "gone")
@@ -240,6 +240,7 @@ AppCard {
             iconKind: peek.rail.sectionOf(peek.kind).icon
             iconTint: peek.rail.sectionOf(peek.kind).tint
             count: peek.sectionModel ? peek.sectionModel.total : 0
+            holds: peek.sectionModel ? peek.sectionModel.holds : 0
             foldable: false
             showTagToggle: peek.kind === "tag"
             tagsShown: peek.repoTab.tagsShown
