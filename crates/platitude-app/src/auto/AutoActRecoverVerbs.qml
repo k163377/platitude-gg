@@ -35,6 +35,8 @@ Item {
     /// folds and the left panel as the run says where it reads them, and `restore` / `part:<n>` press the band's
     /// `Restore` for the whole entry / its part n once it is on the graph — a refused press frames the band still
     /// standing.
+    /// `close` presses the band's `✕` once the list is read, with `none` and nothing picked, rested on or pressed: with
+    /// `fold`, the list the log unfolded goes back to the rail (`RepoPage.recoverOwesFold`) — `folded=` says so.
     /// `short` stands the window at its floor, where a fold's rows overflow its list — with every fold open
     /// (`unfold`), the older fold's (the preset's entries 7 to 18) —, and `scroll:<rows>` then scrolls the picked
     /// entry's fold that far down: what the picked entry's stand-in rides an edge over
@@ -101,8 +103,10 @@ Item {
                + " stayed=" + (view.currentIndex === recoverTimer.witnessed("rowBefore"))
                + " moved=" + (recoverTimer.kept("moved") ? recoverTimer.witnessed("moved") : "-")
     }
-    /// The fold this run asked for, so the sampler knows which width it waits for.
+    /// The fold by hand this run puts on first: the log up unfolds the list to stand in it, and its `✕`
+    /// (`closeWanted`) gives the fold back.
     readonly property bool foldWanted: acts.looks.indexOf("fold") >= 0
+    readonly property bool closeWanted: acts.opens && acts.looks.indexOf("close") >= 0
     /// The entry this run picks, -1 for none.
     readonly property int pickWanted: {
         if (!acts.opens || acts.looks.indexOf("none") >= 0 || acts.openWanted)
@@ -167,7 +171,7 @@ Item {
             page.Window.window.height = Math.ceil(page.Window.window.floorHeight)
         // The pick, the hand's rest, the band's press and the scroll are each the stage the frame waits behind.
         recoverTimer.order = (acts.pickWanted >= 0 ? ["picked"] : [])
-            .concat(acts.openWanted ? ["rested"] : acts.restoreWanted ? ["pressed"]
+            .concat(acts.closeWanted ? ["closed"] : acts.openWanted ? ["rested"] : acts.restoreWanted ? ["pressed"]
                     : acts.floorWanted ? ["floored"] : acts.scrollRows >= 0 ? ["scrolled"] : [])
             .concat(acts.gesture === "again" ? ["first_click", "second_click"]
                     : acts.gesture !== "" ? [acts.gesture] : [])
@@ -182,6 +186,8 @@ Item {
         // A log never opened was never built (`SidebarPane.recoverLog`): it lists nothing and has nothing out.
         const log = sidebarPane.autoRecover
         return "recover open=" + page.recoverOpen
+               // The left panel on its rail, whatever folded it.
+               + " folded=" + page.listFolded
                + " entries=" + page.recoverEntries.length
                // What the filter left, and whether an entry's row is open.
                + " listed=" + (log !== null ? log.matched : 0)
@@ -256,6 +262,11 @@ Item {
             const past = graph.provisionalWalked && graph.provisionalTipRow < 0
             return { "shown": graph.provisionalOn, "drawn_or_past": drawn || past, "walked": graph.provisionalWalked }
         }
+        /// The left panel laid out as the page folds it: on its rail where the list is folded, open where it is not —
+        /// the fold itself is the line's (`folded=`), so one the run did not want is said, not waited out.
+        function laidOut() {
+            return page.listFolded === (Math.round(sidebarPane.width) === Theme.railWidth)
+        }
         /// The folds laid out at the floor the run asked for (`shortWanted`, a look of the open log): a fold's rows
         /// overflow its list.
         function listShort() {
@@ -270,7 +281,7 @@ Item {
             // The window at its floor before the pick: the graph lands on the entry's tip in the height it stands at.
             if (!Awaited.all("recover_ready", Object.assign({
                     "sized": !(sidebarPane.width <= 0 || sidebarPane.height <= 0),
-                    "fold": acts.foldWanted === (Math.round(sidebarPane.width) === Theme.railWidth) }, op.listShort())))
+                    "fold": op.laidOut() }, op.listShort())))
                 return
             // A blink is told by its count once it is over: the seat out, the animation stopped.
             if (acts.blinkWanted && !Awaited.all("recover_blink", { "over": !page.recoverBlinking }))
@@ -278,6 +289,15 @@ Item {
             // The list's read is the reflogs' answer, not the press: an open list frames once it has one.
             if (!Awaited.all("recover_answered", { "answered": !(page.recoverOpen && !page.recoverAnswered) }))
                 return
+            // The band's `✕` as its press calls it (`RecoverPane.closeMark`), then the fold it gives back.
+            if (acts.closeWanted) {
+                if (!op.at("closed") && !op.input("closed", () => page.toggleRecover()))
+                    return
+                op.complete({ "name": "recover_closed",
+                              "when": () => ({ "shut": !page.recoverOpen, "fold": op.laidOut() }),
+                              "report": () => acts.frameLine() })
+                return
+            }
             // Asked again each beat until the list holds the pick: the press answers whether it does.
             if (acts.pickWanted >= 0 && op.at("start")) {
                 if (!Awaited.all("recover_entry", { "listed": acts.pickWanted < page.recoverEntries.length }))

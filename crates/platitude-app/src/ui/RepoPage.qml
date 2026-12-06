@@ -66,8 +66,8 @@ FocusScope {
     readonly property string selectedOid: page.readKey !== undefined && page.readKey.kind === "commit"
                                           ? page.readKey.oid : ""
 
-    /// The reader's fold, which is remembered (and the diff's and the plan's, given back below). What stands on screen is
-    /// `listFolded`.
+    /// The reader's fold (and the diff's and the plan's, given back below; the reader's own unfolded by the discard
+    /// log, `recoverOwesFold`). Remembered as `keptCollapsed`; what stands on screen is `listFolded`.
     property bool sidebarCollapsed: false
     /// The list on its rail: folded by the reader, or for the room — open by the reader in a window with no room for
     /// it (`PageLayout.listCrowded`), unless the reader asked it open there (`listHeldOpen`).
@@ -268,7 +268,14 @@ FocusScope {
     Keys.onEscapePressed: event => {
         event.accepted = page.escapePressed()
     }
+    /// The reader's own fold or unfold: what the hand chose stands when the discard log goes (`recoverOwesFold`).
     function foldByHand(collapse) {
+        page.recoverOwesFold = false
+        page.setFold(collapse)
+    }
+    /// The list folded or unfolded as a hand does it — by the hand, and by the discard log for itself
+    /// (`unfoldForRecover` / `shutRecover`).
+    function setFold(collapse) {
         page.sidebarCollapsed = collapse
         // Asked open in a window with no room for it, the list stays open until the window has room again.
         page.listHeldOpen = !collapse && pageLayout.listCrowded
@@ -942,9 +949,9 @@ FocusScope {
     onPlanShownChanged: {
         if (page.planShown) {
             page.closeDiff()
-            // The plan takes the graph, and the menu it folds is frozen under it: the discard log goes, with its entry.
-            if (page.recoverOpen)
-                page.toggleRecover()
+            // The plan takes the graph, and the menu it folds is frozen under it: the discard log goes, with its entry,
+            // folded or not, and the reader's fold comes back before the plan folds over it.
+            page.shutRecover()
         }
         page.foldForPlan(page.planShown)
     }
@@ -2865,6 +2872,15 @@ FocusScope {
             ? page.recoverEntries[page.recoverPick] : null
     /// Whether the discard log is up over the left menu.
     property bool recoverOpen: false
+    /// The log unfolded the reader's own fold to stand in the list (`unfoldForRecover`) and owes it back as it goes
+    /// (`shutRecover`): **the log never changes the reader's fold** (user decision — ask before changing). Dropped by
+    /// a fold or unfold by hand (`foldByHand`), which stands. Not the window's fold for the room: a press on the log's
+    /// seat there is the reader bringing the list back, held open until the window has room (`listHeldOpen`,
+    /// デザイン規約 §窓の床).
+    property bool recoverOwesFold: false
+    /// The fold as it stands, with the reader's the log owes given back: what the layout remembers and hands the next
+    /// tab (`PageLayout.reportLayout`) — the log goes with the page.
+    readonly property bool keptCollapsed: page.sidebarCollapsed || page.recoverOwesFold
     /// The moment the log last opened, which its folds are read against (`RecoverEntries.bucketOf`): an entry stays in
     /// its fold until the log is closed and opened again.
     property real recoverSince: page.recoverNow
@@ -2949,27 +2965,44 @@ FocusScope {
             page.toggleRecover()
     }
     function toggleRecover() {
-        // Folded (a diff took the screen, or the window has no room for the list), an open list is not on it: the rail's
-        // press brings it back, as a section's way back does, rather than closing what cannot be seen.
-        if (page.recoverOpen && page.listFolded) {
-            page.foldByHand(false)
+        if (page.recoverOpen && !page.listFolded) {
+            page.shutRecover()
             return
         }
-        page.recoverOpen = !page.recoverOpen
-        if (page.recoverOpen) {
+        if (!page.recoverOpen) {
+            page.recoverOpen = true
             recoverBlink.stop()
             page.recoverLit = false
             page.recoverNow = Math.floor(Date.now() / 1000)
             page.recoverSince = page.recoverNow
             page.readDiscards()
-            // The list takes the menu's place, which the rail has no room for.
-            if (page.listFolded)
-                page.foldByHand(false)
-        } else if (page.recoverPick >= 0) {
+        }
+        // The list takes the menu's place, which the rail has no room for. Folded under a log already open (a diff
+        // took the screen, or the window has no room for the list), the list is not on screen: the rail's press brings
+        // it back, as a section's way back does, rather than closing what cannot be seen.
+        if (page.listFolded)
+            page.unfoldForRecover()
+    }
+    /// The list unfolded for the log, as a hand unfolds it — a diff open goes — owing the reader's fold back where it
+    /// was theirs. Once owed it stays owed: a fold a diff put on since is not the reader's.
+    function unfoldForRecover() {
+        page.recoverOwesFold = page.recoverOwesFold || page.foldedByHand
+        page.setFold(false)
+    }
+    /// The log down, whether or not the list is on screen, and the reader's fold it owes given back as a hand folds it.
+    function shutRecover() {
+        if (!page.recoverOpen)
+            return
+        const owed = page.recoverOwesFold
+        page.recoverOwesFold = false
+        page.recoverOpen = false
+        if (page.recoverPick >= 0) {
             // The graph goes back to what the repository holds with the list.
             page.recoverPick = -1
             page.showRecoverPick()
         }
+        if (owed)
+            page.setFold(true)
     }
     /// A press on an entry picks it, or puts a picked one down. Picking ends a search as its `✕` does, and takes down a
     /// name box a half-typed name kept standing: the graph turns to what the entry would bring back, and renames

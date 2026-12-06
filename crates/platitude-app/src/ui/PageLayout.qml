@@ -289,7 +289,8 @@ QtObject {
         // A blank page's models stand at their defaults; reporting them would overwrite what the last real page chose.
         if (layout.page.blank)
             return
-        AppBackend.saveLayoutFlags(layout.page.sidebarCollapsed,
+        // With the reader's fold the discard log owes given back (`RepoPage.keptCollapsed`).
+        AppBackend.saveLayoutFlags(layout.page.keptCollapsed,
                                    layout.page.commandsOpen,
                                    layout.repoTab.tagsShown,
                                    layout.unstagedModel.treeView,

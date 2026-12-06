@@ -102,6 +102,9 @@ pub(super) const TABLE: &[Verb] = &[
             // A remote removed: nothing of the remote's kept, so nothing on
             // the graph — the band and its press alone.
             (Arg::Is("19"), "pick=19 shown=false byPart=false"),
+            // The list folded by hand, the log opened over it and closed by its
+            // `✕`: the fold the log unfolded the list from comes back.
+            (Arg::Is("none,fold,close"), "recover open=false folded=true"),
             // Nothing picked, whatever else the run looks at.
             (Arg::Starts("none"), "pick=-1 shown=false"),
         ],

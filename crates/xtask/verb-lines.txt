@@ -791,6 +791,7 @@ recover-open 9,floor,askform,long --preset discards-ceilings	AppCombo CappedLine
 recover-open 9,floor,notice,long --preset discards-ceilings	CappedLines ChangeIcon CommandsPane CommandsTextSelect FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open none --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open none,filter:zzz --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
+recover-open none,fold,close --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open open --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavRowFacts OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-reread --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavRowFacts OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 ref-list	AppCardFace ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefListPopup RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
