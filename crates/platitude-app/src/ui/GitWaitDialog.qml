@@ -13,12 +13,14 @@ import platitude.ui.face
 //
 // **A loading mode with two ways out** (user decision — ask before changing), and modal — a press that queued another
 // write would move the moment this waits for. The `✕` (and Escape, as every dialog's) walks away from the close or
-// the road: the owner stays where it is, and git carries on with the writes. The other goes at once and discards what
-// git has not answered yet — the writes still queued, a push under way —, pressed through at the heaviest weight the
-// app has, the `merge --abort` button's: red words, frame and mark, three presses (デザイン規約 §回数押しの色; user
-// decision — ask before changing: a push thrown away unseen is worse than any discard the record keeps). The dim is
-// only the dimmer Qt brings with the modal: laying a second one would invent a new colour. The face is a ring, a
-// heading and one line, however long the wait runs
+// the road: the owner stays where it is, and git carries on with the writes. The other goes at once and gives up on
+// what git has not answered yet — a write still queued never runs, a push under way is cancelled; a local write git
+// is running runs to its end, since stopped part way it would leave the repository half-written
+// (`RepoSession::abandon_asked_writes`) —, pressed through at the heaviest weight the app has, the `merge --abort`
+// button's: red words, frame and mark, three presses (デザイン規約 §回数押しの色; user decision — ask before changing:
+// a push thrown away unseen is worse than any discard the record keeps, and the dialog does not say what went).
+// The dim is only the dimmer Qt brings with the modal: laying a second one would invent a new colour. The face is a
+// ring, a heading and one line, however long the wait runs
 // (デザイン規約 §進行中・回数押しの定数「ボタンでない席でも言葉は残る」; user decision — ask before changing), with
 // the `✕` in the top-right corner and the discard under it at the foot, as the question bar stands its `✕` and its
 // pill (`AskBar`'s `askColumns`; user decision — ask before changing).
