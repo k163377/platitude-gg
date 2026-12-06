@@ -19,9 +19,6 @@ pub(super) struct RefJoins<'a> {
     /// Where each local branch points, by refname — for the one upstream
     /// the remote index cannot answer, a branch here (`remote = .`).
     local_commit: HashMap<&'a str, Oid>,
-    /// The other direction of the upstream setting: the local branch
-    /// configured against each ref, by that ref's refname.
-    tracked_by: HashMap<&'a str, &'a RefEntry>,
     held: &'a WorktreeHolders,
 }
 
@@ -71,20 +68,11 @@ impl<'a> RefJoins<'a> {
             .filter(|r| r.kind == RefNamespace::LocalBranch)
             .map(|r| (r.name.as_str(), r.commit_oid()))
             .collect();
-        // First one wins: two branches can name one reading and a row
-        // carries one name. Refname order keeps the pick stable.
-        let mut tracked_by: HashMap<&'a str, &'a RefEntry> = HashMap::new();
-        for local in refs.iter().filter(|r| r.kind == RefNamespace::LocalBranch) {
-            if let Some(up) = local.upstream.as_deref() {
-                tracked_by.entry(up).or_insert(local);
-            }
-        }
         Self {
             remotes,
             folded,
             tag_commit,
             local_commit,
-            tracked_by,
             held,
         }
     }
@@ -129,13 +117,6 @@ impl<'a> RefJoins<'a> {
             return crate::Name::default();
         }
         crate::Name::from(up.trim_prefix("refs/heads/"))
-    }
-
-    /// The local branch configured against this remote-tracking ref (the
-    /// far side of [`refs::RemoteBranches::spoken_for`]), whose counts the
-    /// reading is measured by.
-    fn tracked_by(&self, r: &RefEntry) -> Option<&'a RefEntry> {
-        self.tracked_by.get(r.name.as_str()).copied()
     }
 
     fn held_elsewhere(&self, r: &RefEntry) -> bool {
@@ -398,10 +379,12 @@ fn remote_item(r: &RefEntry, joins: &RefJoins<'_>) -> BranchItem {
         // would create is held is `RefRowMenu`'s question.
         held_elsewhere: false,
         tracked_by: joins
+            .remotes
             .tracked_by(r)
             .map(|local| local.short.clone())
             .unwrap_or_default(),
         counts: joins
+            .remotes
             .tracked_by(r)
             .map(|local| local.counts)
             .unwrap_or_default(),

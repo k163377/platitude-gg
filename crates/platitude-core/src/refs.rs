@@ -220,12 +220,16 @@ pub(crate) fn parse_track(field: &[u8]) -> crate::AheadBehind {
     counts
 }
 
-/// The remote branches, by the refname an upstream names.
+/// The remote branches, by the refname an upstream names, and the local
+/// branches naming each upstream.
 ///
 /// Built once per listing: the question is asked once per local branch,
 /// and scanning the listing instead makes the join a product of the two.
 pub struct RemoteBranches<'a> {
     by_refname: HashMap<&'a str, &'a RefEntry>,
+    /// The other direction of the upstream setting: the local branch
+    /// configured against each ref, by that ref's refname.
+    trackers: HashMap<&'a str, &'a RefEntry>,
 }
 
 impl<'a> RemoteBranches<'a> {
@@ -235,7 +239,25 @@ impl<'a> RemoteBranches<'a> {
             .filter(|r| r.kind == RefNamespace::RemoteBranch)
             .map(|r| (r.name.as_str(), r))
             .collect();
-        Self { by_refname }
+        // First one wins: two branches can name one reading and a row
+        // carries one name. Refname order keeps the pick stable.
+        let mut trackers: HashMap<&'a str, &'a RefEntry> = HashMap::new();
+        for local in refs.iter().filter(|r| r.kind == RefNamespace::LocalBranch) {
+            if let Some(up) = local.upstream.as_deref() {
+                trackers.entry(up).or_insert(local);
+            }
+        }
+        Self {
+            by_refname,
+            trackers,
+        }
+    }
+
+    /// The local branch configured against this remote-tracking ref (the
+    /// far side of [`Self::spoken_for`]), whose counts the reading is
+    /// measured by.
+    pub fn tracked_by(&self, reading: &RefEntry) -> Option<&'a RefEntry> {
+        self.trackers.get(reading.name.as_str()).copied()
     }
 
     /// The remote branch a local one speaks for, wherever the two stand:
