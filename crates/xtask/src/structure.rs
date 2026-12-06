@@ -112,7 +112,8 @@ const SPELLINGS_STRAYED: &str = "line(s) spelling a relation's text outside the 
     builds it (`structure::confined`)";
 const WORDS_OUT_OF_STEP: &str = "menu word(s) out of step — the QML's with core's, a row's with \
     what the row keeps, the drawer's warning with `verify::gaps`: a reason with no sentence greys \
-    its row with nothing said, a row's own `enabled` leaves it a stop for the keys off show \
+    its row with nothing said, a warning compared with a word core never gives lets its press go \
+    unwarned, a row's own `enabled` leaves it a stop for the keys off show \
     (`structure::menu_words`)";
 
 const BASELINE_HEADER: &str = "\

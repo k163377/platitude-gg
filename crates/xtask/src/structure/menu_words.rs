@@ -13,6 +13,14 @@
 //! every sentence its reason, and every word the QML asks or compares by is
 //! core's.
 //!
+//! What a row's press takes beyond its words travels the same way
+//! (`menu::Warn::word`, `AppMenuItem.warn`), and a row turns on it by
+//! comparing — the drop's count of presses stands on `warn ===
+//! "only-holder"`. A word renamed on one side would compare false in
+//! silence, and the press go as an unwarned one: every warning the QML
+//! compares with is core's, and every warning core gives is compared with
+//! somewhere.
+//!
 //! A menu is drawn off core's answer (`MenuLines`): each row of the type is
 //! declared once, as an `AppMenuItem` naming its kind (`word: "<row>"`),
 //! each card as an `AppMenu` naming its card (`Card::word`). So a kind is
@@ -63,6 +71,7 @@ pub(super) fn check(root: &Path) -> Result<(Vec<String>, usize), String> {
     let rows = core_words(root, ROWS, "Row")?;
     let cards = core_words(root, ROWS, "Card")?;
     let whys = core_words(root, WHYS, "Why")?;
+    let warns = core_words(root, WHYS, "Warn")?;
     let product = root.join(PRODUCT);
     let mut paths = Vec::new();
     super::collect(&product, &mut paths)?;
@@ -104,7 +113,34 @@ pub(super) fn check(root: &Path) -> Result<(Vec<String>, usize), String> {
             }
         }
     }
+    failures.extend(warnings_out_of_step(&files, &warns));
     Ok((failures, files.len()))
+}
+
+/// Every warning the product's rows turn on (`item.warn === "…"`) against
+/// the ones core gives, both ways.
+fn warnings_out_of_step(files: &[(String, Code)], warns: &[String]) -> Vec<String> {
+    let mut failures = Vec::new();
+    let mut read = Vec::new();
+    for (shown, code) in files {
+        for (line, word) in code.warnings_compared() {
+            if !warns.contains(&word) {
+                failures.push(format!(
+                    "{PRODUCT}/{shown}:{line}: compares a row's warning with `{word}`, which core \
+                     never gives ({WHYS} `Warn::word`) — the press it holds back would go as an \
+                     unwarned one"
+                ));
+            }
+            read.push(word);
+        }
+    }
+    for warn in warns.iter().filter(|warn| !read.contains(warn)) {
+        failures.push(format!(
+            "{WHYS}: core's warning `{warn}` is compared with by no row in {PRODUCT} — the press \
+             it is given for would go as an unwarned one (`Warn::word`)"
+        ));
+    }
+    failures
 }
 
 /// Every reason core greys rows for against the sentences `Words.menuWhy`
@@ -472,12 +508,25 @@ impl Code {
     /// "held"`, `why !== "tag-unnamed"`), with its line; the empty one, a
     /// live row, is no reason.
     fn reasons_compared(&self) -> Vec<(usize, String)> {
+        self.compared("why")
+    }
+
+    /// Every literal a row's warning is compared with (`dropItem.warn ===
+    /// "only-holder"`), with its line; the empty one, a row with none, is no
+    /// warning.
+    fn warnings_compared(&self) -> Vec<(usize, String)> {
+        self.compared("warn")
+    }
+
+    /// Every literal compared with what `name` reads ([`Self::read_before`]),
+    /// with its line, the empty one left out.
+    fn compared(&self, name: &str) -> Vec<(usize, String)> {
         let mut compared = Vec::new();
         for op in ["===", "!=="] {
             let mut at = 0;
             while let Some(found) = self.find_from(op, at) {
                 at = found + 3;
-                if !self.reason_before(found) {
+                if !self.read_before(found, name) {
                     continue;
                 }
                 if let Some((quote, word)) = self.literal_after(at)
@@ -490,9 +539,10 @@ impl Code {
         compared
     }
 
-    /// Whether what stands left of `at` is a row's reason: a call of `why`
-    /// (`….why(row)`), or a name that is `why` itself.
-    fn reason_before(&self, at: usize) -> bool {
+    /// Whether what stands left of `at` reads `name`: a call of it
+    /// (`….why(row)`), or a name that is `name` itself — a member's too
+    /// (`item.warn`).
+    fn read_before(&self, at: usize, name: &str) -> bool {
         let Some(end) = (0..at).rev().find(|&i| !self.bare[i].is_whitespace()) else {
             return false;
         };
@@ -508,9 +558,9 @@ impl Code {
             }) else {
                 return false;
             };
-            return self.identifier_before(open).as_deref() == Some("why");
+            return self.identifier_before(open).as_deref() == Some(name);
         }
-        self.identifier_before(end + 1).as_deref() == Some("why")
+        self.identifier_before(end + 1).as_deref() == Some(name)
     }
 
     /// The type an object's open brace at `open` declares (`AppMenuItem {`);
@@ -686,6 +736,7 @@ impl Code {
 mod tests {
     use super::{
         Code, WORDS, core_words, drawn_out_of_step, rows_writing_their_own, sentences_out_of_step,
+        warnings_out_of_step,
     };
 
     /// Read off the first `impl` of the type at the file's own level that
@@ -871,6 +922,45 @@ mod tests {
         assert_eq!(
             compared,
             [(2, "held".to_string()), (3, "tag-unnamed".to_string())]
+        );
+    }
+
+    /// A row's warning is a member read (`item.warn`); a name that only ends
+    /// in it, the empty literal and a comparison in a comment are none.
+    #[test]
+    fn a_rows_warning_is_read_off_what_its_warn_is_compared_with() {
+        let text = "Item {\n    a: dropItem.warn === \"only-holder\" ? 3 : 0\n    \
+                    b: resetItem.warn !== \"uncommitted\"\n    c: prewarn === \"not-a-warning\"\n    \
+                    d: dropItem.warn === \"\"\n    // e: dropItem.warn === \"commented\"\n}\n";
+        assert_eq!(
+            Code::of(text).warnings_compared(),
+            [
+                (2, "only-holder".to_string()),
+                (3, "uncommitted".to_string())
+            ]
+        );
+    }
+
+    /// The warnings are held both ways: a row turning on a word core never
+    /// gives, and a warning of core's no row turns on, each leave a press to
+    /// go as an unwarned one.
+    #[test]
+    fn every_warning_is_held_to_a_row_that_turns_on_it() {
+        let menu = "AppMenu {\n    AppMenuItem {\n        word: \"drop\"\n        \
+                    holdPresses: dropItem.warn === \"only-holdr\" ? 3 : 0\n    }\n    AppMenuItem {\n        \
+                    word: \"reset\"\n        warning: resetItem.warn === \"uncommitted\" ? \"too\" : \"\"\n    }\n}\n";
+        let files = [("Menu.qml".to_string(), Code::of(menu))];
+        let warns = ["only-holder".to_string(), "uncommitted".to_string()];
+        assert_eq!(
+            warnings_out_of_step(&files, &warns),
+            [
+                "crates/platitude-app/src/ui/Menu.qml:4: compares a row's warning with `only-holdr`, which core \
+                 never gives (crates/platitude-core/src/menu/line.rs `Warn::word`) — the press it holds back \
+                 would go as an unwarned one",
+                "crates/platitude-core/src/menu/line.rs: core's warning `only-holder` is compared with by no row \
+                 in crates/platitude-app/src/ui — the press it is given for would go as an unwarned one \
+                 (`Warn::word`)",
+            ]
         );
     }
 }
