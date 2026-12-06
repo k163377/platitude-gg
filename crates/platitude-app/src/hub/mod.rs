@@ -124,6 +124,9 @@ struct Tab {
     /// not answered for where it is ([`tabs::Stand`]); none while it is in
     /// none.
     stand: Option<tabs::Stand>,
+    /// The asked writes of the sessions the page stood away from
+    /// ([`tabs::LeftWrites`]).
+    left_writes: tabs::LeftWrites,
     /// The push of the branch HEAD is on, as the worktree drew it beside
     /// `drawn_tree`: what the toolbar's push sends by (`head_push_spec`).
     drawn_head_push: platitude_core::remote::HeadPush,

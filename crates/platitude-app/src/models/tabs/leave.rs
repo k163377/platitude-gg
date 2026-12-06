@@ -6,7 +6,9 @@
 //! the page that asked stays in front to say why; given up on, the writes
 //! are discarded and the road is taken at once. The window shows the wait
 //! (`WindowLeaveGate`). Moving the front tab to another worktree is no
-//! road off it: the page stays, and says what the writes left there answer.
+//! road off it: the page stays, and says what the writes left there answer
+//! — and a road off the tab asked after the move waits on those writes with
+//! the rest (`Hub::tab_writes`).
 
 use super::*;
 

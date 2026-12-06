@@ -134,6 +134,7 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           fetch-recover, fetch-recover-held, fetch-resume,
                           push-retry, push-left, remote-refused,
                           git-wait <road>:wait|refused|cancel,
+                          close:refused:moved and quit:refused:moved,
                           tag-refused,
                           push-outdated, worktree-remove-refused,
                           commit-refused, notice-over-diff, stale-part —

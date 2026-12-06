@@ -211,10 +211,28 @@ pub(super) const TABLE: &[Verb] = &[
     // report's bar. `discard`: the discard pressed through — the push given
     // up and the road taken at once (the other tab in front; the tab gone).
     // `cancel`: the `✕` — the road dropped, the tab that pushed still in
-    // front (the window still up) and its push still out.
+    // front (the window still up) and its push still out. `:moved`: the tab
+    // stood in another worktree between the push and the road, which waits
+    // on that push all the same — the refusal dropping the road and told by
+    // the page arrived at, the discard reaching the session left (a push
+    // not given up is refused as the run ends, and sinks it).
     Verb {
         name: "git-wait",
         when: &[
+            (
+                Arg::Is("close:refused:moved"),
+                "git_wait road=close dialog=false front=true tabs=2 window=true notice=true \
+                 said=main was not sent to origin",
+            ),
+            (
+                Arg::Is("quit:refused:moved"),
+                "git_wait road=quit dialog=false front=true tabs=2 window=true notice=true \
+                 said=main was not sent to origin",
+            ),
+            (
+                Arg::Is("switch:discard:moved"),
+                "git_wait road=switch dialog=false front=false tabs=2 window=true",
+            ),
             (
                 Arg::Is("switch:wait"),
                 "git_wait road=switch dialog=true purpose=leave front=true pushing=true",
@@ -259,7 +277,8 @@ pub(super) const TABLE: &[Verb] = &[
                 "git_wait road=quit dialog=false front=true tabs=2 window=true pushing=true",
             ),
         ],
-        plain: "git_wait road=<switch|close|quit> with :wait, :refused, :discard or :cancel",
+        plain: "git_wait road=<switch|close|quit> with :wait, :refused, :discard or :cancel \
+                (and :moved behind close:refused, quit:refused or switch:discard)",
     },
     Verb {
         name: "worktree-draft",

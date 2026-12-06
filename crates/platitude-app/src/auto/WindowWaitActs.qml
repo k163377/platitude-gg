@@ -24,19 +24,51 @@ Item {
     // only through Qt's own `closePolicy`). `quit:wait` is no run — `quit-waits` photographs the same dialog —, nor
     // `quit:discard`: the window would go before its picture.
     //
+    // A third word behind `refused` or `discard`, `<road>:<end>:moved`, stands the tab in the preset's linked worktree
+    // between the push and the road: the page stays through the move, and the road waits on the push the tab asked
+    // before it (`Hub::tab_writes`) — its refusal told by the page arrived at, its discard reaching the session left.
+    //
     // `front=` says whether the tab that pushed is still the one in front; `tabs=` counts the strip.
     WindowStage {
         id: gitWaitTimer
         name: "git_wait"
         readonly property string road: Harness.autoActArg.split(":")[0]
         readonly property string end: Harness.autoActArg.split(":")[1] || ""
+        readonly property bool moved: Harness.autoActArg.split(":")[2] === "moved"
         readonly property var dialog: gitWaitTimer.road === "quit" ? acts.quitWaitDialog : acts.leaveWaitDialog
-        order: gitWaitTimer.end === "wait" ? ["pushed", "asked"] : ["pushed", "asked", "answered"]
+        order: gitWaitTimer.moved ? ["pushed", "moved", "asked", "answered"]
+             : gitWaitTimer.end === "wait" ? ["pushed", "asked"]
+             : ["pushed", "asked", "answered"]
         running: Harness.autoAct === "git-wait"
 
         /// Whether the tab that pushed is still the one in front.
         function frontKept(op) {
             return acts.window.curPage !== null && acts.window.curPage.tab_id === op.witnessed("front")
+        }
+        /// The WORKTREES row of a worktree `page` does not stand in, or -1 before the list holds one.
+        function rowAway(page) {
+            const trees = page.pageSidebar.worktreesModel
+            for (let row = 0; row < trees.shown(); row++) {
+                if (!GitFacts.samePath(trees.fullAt(row), page.pageTab.repoPath))
+                    return row
+            }
+            return -1
+        }
+        /// Whether `page` has answered for the worktree at `away` (`RepoTab.standing`).
+        function stoodIn(page, away) {
+            return page !== null && page.pageTab.state === "open" && !page.pageTab.standing
+                   && page.pageWorktree.loaded && GitFacts.samePath(away, page.pageTab.repoPath)
+        }
+        /// Asks the road, once: it may be taken on the spot, and asked again it would be a second road.
+        function askRoad(op) {
+            op.input("asked", () => {
+                if (op.road === "switch")
+                    acts.tabsModel.setCurrentIndex(1 - acts.tabsModel.currentIndex)
+                else if (op.road === "close")
+                    acts.tabsModel.closeTab(op.witnessed("front"))
+                else
+                    acts.window.close()
+            })
         }
 
         onTriggered: {
@@ -47,10 +79,13 @@ Item {
                     "tabs": acts.tabsModel.openRepos.length === 2,
                     "open": page !== null && page.pageTab.state === "open" && !page.pageTab.standing,
                     "loaded": page !== null && page.pageWorktree.loaded,
-                    "walked": page !== null && page.pageGraph.finishCount > 0 }))
+                    "walked": page !== null && page.pageGraph.finishCount > 0,
+                    "away": !op.moved || (page !== null && op.rowAway(page) >= 0) }))
                     return
                 op.input("pushed", () => {
                     op.witness("front", page.tab_id)
+                    if (op.moved)
+                        op.witness("away", page.pageSidebar.worktreesModel.fullAt(op.rowAway(page)))
                     page.pushNow()
                 })
                 return
@@ -58,15 +93,23 @@ Item {
             if (op.at("pushed")) {
                 if (!Awaited.all("git_wait_out", { "pushing": page !== null && page.pageTab.pushing }))
                     return
-                // Asked once: the road may be taken on the spot, and asked again it would be a second road.
-                op.input("asked", () => {
-                    if (op.road === "switch")
-                        acts.tabsModel.setCurrentIndex(1 - acts.tabsModel.currentIndex)
-                    else if (op.road === "close")
-                        acts.tabsModel.closeTab(op.witnessed("front"))
-                    else
-                        acts.window.close()
+                if (!op.moved) {
+                    op.askRoad(op)
+                    return
+                }
+                // The WORKTREES row activated the way a double-click does.
+                op.input("moved", () => {
+                    const trees = page.pageSidebar.worktreesModel
+                    const row = op.rowAway(page)
+                    page.pageSidebar.activateRow("worktree", trees.nameAt(row), trees.fullAt(row),
+                                                 trees.headOfWorktree(trees.fullAt(row)))
                 })
+                return
+            }
+            if (op.at("moved")) {
+                if (!Awaited.all("git_wait_moved", { "stood": op.stoodIn(page, op.witnessed("away")) }))
+                    return
+                op.askRoad(op)
                 return
             }
             if (op.end === "wait") {

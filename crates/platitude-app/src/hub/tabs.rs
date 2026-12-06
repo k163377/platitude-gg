@@ -12,9 +12,10 @@ use std::path::Path;
 use super::sink::BridgeSink;
 use super::*;
 
-/// The asked writes of a tab's session ([`Hub::tab_writes`]): how many git
-/// is still at, and how many it has answered with a failure since the
-/// session opened — compared across a wait, never read alone.
+/// The asked writes of a tab — its standing session's and those of the
+/// sessions its page stood away from ([`Hub::tab_writes`]): how many git is
+/// still at, and how many it has answered with a failure since each session
+/// opened — compared across a wait, never read alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TabWrites {
     pub pending: usize,
@@ -66,6 +67,51 @@ pub enum LetGo {
     ReadFailed,
 }
 
+/// The asked writes of the sessions a tab's page stood away from — a
+/// worktree moved to mid-write, where the page stays and no road is held
+/// (`Hub::restand_tab`). The person asked for them on this tab, so a road
+/// off it waits on them beside the standing session's, and a quit stays for
+/// one of them failing ([`Hub::tab_writes`], [`Hub::writes_failed`]): the
+/// page that stayed is the one that says why (`TabMsg::LeftAnswered`).
+///
+/// The page's alone: a tab that leaves the front has had its roads held for
+/// them, and lets go of them here (`Hub::release_tab`) — what still runs is
+/// the quit's to wait for (`Hub::park_writes_of`).
+#[derive(Default)]
+pub(super) struct LeftWrites {
+    /// Those git is still at a write of, or has answered one of with a
+    /// failure: a closed session takes no write more, so one with neither
+    /// says nothing again.
+    sessions: Vec<Arc<RepoSession>>,
+}
+
+impl LeftWrites {
+    /// Takes `session`, closed as the page stood away from it, letting go
+    /// of each that has nothing more to say.
+    fn take(&mut self, session: &Arc<RepoSession>) {
+        self.sessions.push(Arc::clone(session));
+        self.sessions.retain(|session| {
+            session.asked_writes_pending() > 0 || session.asked_writes_failed() > 0
+        });
+    }
+
+    /// How many of their writes git is still at.
+    fn pending(&self) -> usize {
+        self.sessions
+            .iter()
+            .map(|session| session.asked_writes_pending())
+            .sum()
+    }
+
+    /// How many of their writes git has answered with a failure.
+    fn failed(&self) -> u64 {
+        self.sessions
+            .iter()
+            .map(|session| session.asked_writes_failed())
+            .sum()
+    }
+}
+
 impl Tab {
     /// Moves the stand along by `f`, and ends it where the worktree stood in
     /// is open and drawn ([`Stand`]). Nothing with no stand on.
@@ -103,8 +149,10 @@ impl Tab {
             PageAfter::TakenDown => {
                 self.outs.borrow_mut().close_all();
                 // A stand is the page's, and goes with it: the next page is
-                // built on a session of its own, in no stand.
+                // built on a session of its own, in no stand. So do the
+                // writes it stood away from (`LeftWrites`).
                 self.stand = None;
+                self.left_writes = LeftWrites::default();
             }
             PageAfter::Standing(to) => self.writes_elsewhere(to),
         }
@@ -244,6 +292,7 @@ impl Hub {
                 drawn_tree: crate::encode::TreeReading::default(),
                 left_tree: None,
                 stand: None,
+                left_writes: LeftWrites::default(),
                 drawn_head_push: platitude_core::remote::HeadPush::default(),
                 drawn_branches: Arc::default(),
             },
@@ -463,6 +512,10 @@ impl Hub {
             PageAfter::Standing(_) => tab.feeds.clear_queued_reads_but_the_graph(),
         }
         tab.session_gone(page);
+        // After the close: nothing more is asked of it (`LeftWrites::take`).
+        if matches!(page, PageAfter::Standing(_)) {
+            tab.left_writes.take(&session);
+        }
         self.park_writes_of(&session);
         true
     }
@@ -557,43 +610,46 @@ impl Hub {
             })
     }
 
-    /// The asked writes of the session standing on the tab holding `id`
+    /// The asked writes of the tab holding `id` — the session standing on
+    /// it, and those its page stood away from ([`LeftWrites`])
     /// (`RepoSession::asked_writes_pending` / `asked_writes_failed`): what
     /// the leave gate waits on and compares across its wait
-    /// (`TabsModel::holds`). `None` where no session stands there.
-    ///
-    /// Not the writes a session the tab let go of left running (a worktree
-    /// moved to mid-write, `parked_writes`): their answer is told on the
-    /// tab's page wherever it stands, and when it is next in front if it is
-    /// not (`BridgeSink::tell_left_answer`).
+    /// (`TabsModel::holds`). `None` where no session stands there: a tab off
+    /// the front, whose roads were held as it left.
     pub fn tab_writes(&self, id: i32) -> Option<TabWrites> {
-        let session = self.tabs.get(&id)?.session.as_ref()?;
+        let tab = self.tabs.get(&id)?;
+        let session = tab.session.as_ref()?;
         Some(TabWrites {
-            pending: session.asked_writes_pending(),
-            failed: session.asked_writes_failed(),
+            pending: session.asked_writes_pending() + tab.left_writes.pending(),
+            failed: session.asked_writes_failed() + tab.left_writes.failed(),
         })
     }
 
-    /// Gives up on the asked writes of the session standing on the tab
-    /// holding `id` (`RepoSession::abandon_asked_writes`): the leave gate's
-    /// way out, where the person chose to go without waiting.
+    /// Gives up on the asked writes [`Self::tab_writes`] counts
+    /// (`RepoSession::abandon_asked_writes`): the leave gate's way out,
+    /// where the person chose to go without waiting.
     pub fn abandon_tab_writes(&self, id: i32) {
-        if let Some(session) = self.tabs.get(&id).and_then(|tab| tab.session.as_ref()) {
+        let Some(tab) = self.tabs.get(&id) else {
+            return;
+        };
+        for session in tab.session.iter().chain(&tab.left_writes.sessions) {
             session.abandon_asked_writes();
         }
     }
 
-    /// How many asked writes git has answered with a failure on the open
-    /// tabs' sessions, summed: what the quit gate compares across its wait,
-    /// whose page in front says why. Not those of a session let go of
-    /// mid-write (`parked_writes`): a quit is not held for one of them
-    /// failing — a worktree moved to with a write out, a quit, then git
-    /// turning it down — though the page in front tells it.
+    /// How many asked writes git has answered with a failure on the tabs a
+    /// page stands on — each as [`Self::tab_writes`] counts it —, summed:
+    /// what the quit gate compares across its wait, whose page in front says
+    /// why. Not those of a tab off the front (`parked_writes`): no page
+    /// stands to say why, and the tab says it when it is next in front
+    /// (`BridgeSink::tell_left_answer`). Nor those of a closed tab, which
+    /// says nothing: its close waited on them and stayed for a failure, or
+    /// the person chose to go without them (`TabsModel::holds`).
     pub fn writes_failed(&self) -> u64 {
         self.tabs
-            .values()
-            .filter_map(|tab| tab.session.as_ref())
-            .map(|session| session.asked_writes_failed())
+            .keys()
+            .filter_map(|id| self.tab_writes(*id))
+            .map(|writes| writes.failed)
             .sum()
     }
 
@@ -1047,18 +1103,10 @@ mod tests {
         PictureBlob::new(oid, 3, "logo.png")
     }
 
-    /// The quit gate waits on a write an open tab asked for until git has
-    /// answered it (`Hub::writes_settled`) — a push too, which a close lets
-    /// run out; with none out, on nothing.
-    #[test]
-    fn the_quit_waits_on_a_push_an_open_tab_has_out() {
+    /// A push of `main` to `origin`, as a press asks it.
+    fn push() -> platitude_core::session::RemoteWrite {
         use platitude_core::remote::{PushForce, PushSpec, RemoteBranch};
-        use platitude_core::session::RemoteWrite;
-        let tab = super::super::testkit::installed_tab();
-        super::super::testkit::open_installed_tab(tab);
-        let settled = || Hub::with(Hub::writes_settled).expect("a hub");
-        assert!(settled(), "nothing asked");
-        let push = RemoteWrite::Push {
+        platitude_core::session::RemoteWrite::Push {
             spec: PushSpec {
                 target: RemoteBranch {
                     remote: "origin".into(),
@@ -1069,11 +1117,55 @@ mod tests {
                 force: PushForce::None,
                 lands: platitude_core::remote::TrackingRef::listed("origin/main"),
             },
-        };
-        from_session(tab, |s| s.submit(push).map(|asked| asked.id))
+        }
+    }
+
+    /// The quit gate waits on a write an open tab asked for until git has
+    /// answered it (`Hub::writes_settled`) — a push too, which a close lets
+    /// run out; with none out, on nothing.
+    #[test]
+    fn the_quit_waits_on_a_push_an_open_tab_has_out() {
+        let tab = super::super::testkit::installed_tab();
+        super::super::testkit::open_installed_tab(tab);
+        let settled = || Hub::with(Hub::writes_settled).expect("a hub");
+        assert!(settled(), "nothing asked");
+        from_session(tab, |s| s.submit(push()).map(|asked| asked.id))
             .flatten()
             .expect("accepted");
         assert!(!settled(), "the push holds it");
+    }
+
+    /// A road off a tab waits on the push the tab asked before it stood in
+    /// another worktree too (`Hub::tab_writes`, `LeftWrites`): the page
+    /// stayed through the move, and the person asked for it there. A tab
+    /// that left the front has had its roads held, and is asked no more.
+    #[test]
+    fn a_road_off_a_tab_waits_on_what_it_asked_before_it_stood_elsewhere() {
+        let tab = super::super::testkit::installed_tab();
+        super::super::testkit::open_installed_tab(tab);
+        let pending = || {
+            Hub::with(|hub| hub.tab_writes(tab))
+                .flatten()
+                .map(|writes| writes.pending)
+        };
+        assert_eq!(pending(), Some(0), "nothing asked");
+        from_session(tab, |s| s.submit(push()).map(|asked| asked.id))
+            .flatten()
+            .expect("accepted");
+        assert_eq!(pending(), Some(1));
+        assert_eq!(
+            Hub::with(|hub| hub.restand_tab(tab, PathBuf::from("elsewhere"))),
+            Some(true)
+        );
+        assert_eq!(
+            pending(),
+            Some(1),
+            "asked on this tab, wherever it stands now"
+        );
+        Hub::with(|hub| hub.release_tab(tab));
+        assert_eq!(pending(), None, "off the front: its roads were held");
+        super::super::testkit::open_installed_tab(tab);
+        assert_eq!(pending(), Some(0), "back in front, on what it asks now");
     }
 
     /// A session opening on a tab drops what was queued for the page from
