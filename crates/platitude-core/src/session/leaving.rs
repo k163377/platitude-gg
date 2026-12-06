@@ -191,11 +191,12 @@ impl Holders {
             // Said by `detached`, which knows the worktree by where it is: the
             // chip has its folder's name alone.
             LabelKind::Worktree => false,
-            // A remote branch on the same commit rides on the local chip
-            // (`RemoteBranches::folded_into_local`), and holds it too.
+            // An upstream on the same commit may ride on the local chip
+            // (`RemoteBranches::folded_into_local`), and holds it too. One
+            // that is not folded holds the row by its own chip as well.
             LabelKind::LocalBranch => {
                 stays(format!("refs/heads/{}", label.text))
-                    || self.folded_remote(&label.text).is_some_and(stays)
+                    || self.level_remote(&label.text).is_some_and(stays)
             }
             LabelKind::RemoteBranch => stays(TrackingRef::listed(&label.text).into_string()),
             // A tag only a remote has is no starting point of the walk.
@@ -203,10 +204,10 @@ impl Holders {
         }
     }
 
-    /// The remote branch folded into this local branch's chip, by full
-    /// name — its upstream standing on the same commit. `None` with no
-    /// snapshot to ask: the chip's own name decides then.
-    fn folded_remote(&self, local: &str) -> Option<String> {
+    /// This local branch's upstream standing on the same commit, by full
+    /// name. `None` with no snapshot to ask: the chip's own name decides
+    /// then.
+    fn level_remote(&self, local: &str) -> Option<String> {
         let snapshot = self.snapshot.as_ref()?;
         let item = snapshot.local_named(local)?;
         (item.tracks() == crate::offers::Tracks::Together)

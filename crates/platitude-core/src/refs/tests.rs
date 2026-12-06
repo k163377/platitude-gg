@@ -169,7 +169,13 @@ fn a_branch_reads_how_far_it_stands_from_its_upstream() {
     assert_eq!(counts, vec![(2, 0), (0, 1), (1, 1), (0, 0), (0, 0)]);
 }
 
+/// The keys git names an upstream off (`%(upstream:remotename)`,
+/// `%(upstream:remoteref)`), as a listing reads them with the upstream:
+/// `refs/remotes/origin/main` is `origin`'s `refs/heads/main`.
 fn entry(kind: RefNamespace, name: &str, short: &str, upstream: Option<&str>) -> RefEntry {
+    let keys = upstream
+        .and_then(|up| up.strip_prefix("refs/remotes/"))
+        .and_then(|up| up.split_once('/'));
     RefEntry {
         name: crate::Name::from(name),
         short: crate::Name::from(short),
@@ -180,8 +186,8 @@ fn entry(kind: RefNamespace, name: &str, short: &str, upstream: Option<&str>) ->
         is_head: false,
         created_unix: 0,
         counts: crate::AheadBehind::default(),
-        tracks: None,
-        merge: None,
+        tracks: keys.map(|(remote, _)| crate::Name::from(remote)),
+        merge: keys.map(|(_, branch)| crate::Name::from(format!("refs/heads/{branch}"))),
     }
 }
 
@@ -247,51 +253,174 @@ fn at(mut e: RefEntry, sha: &str) -> RefEntry {
     e
 }
 
-#[test]
-fn folds_the_upstream_sharing_the_commit() {
-    let refs = vec![
-        entry(
-            RefNamespace::LocalBranch,
-            "refs/heads/main",
-            "main",
-            Some("refs/remotes/origin/main"),
-        ),
-        entry(
-            RefNamespace::RemoteBranch,
-            "refs/remotes/origin/main",
-            "origin/main",
-            None,
-        ),
-    ];
-    let folded = RemoteBranches::index(&refs).folded_into_local(&refs);
-    assert!(folded.contains("refs/remotes/origin/main"));
+/// One shape of a remote branch and the branches naming it as their
+/// upstream: where it folds, which chips wear the cloud, and which branch
+/// its row carries.
+struct UpstreamCase {
+    name: &'static str,
+    refs: Vec<RefEntry>,
+    folded_into: Option<&'static str>,
+    clouded: &'static [&'static str],
+    tracked_by: &'static str,
 }
 
-#[test]
-fn keeps_an_upstream_left_behind_on_another_commit() {
-    let refs = vec![
+/// A local branch with `origin/<tracks>` as its upstream.
+fn tracking(name: &str, tracks: &str, sha: &str) -> RefEntry {
+    at(
         entry(
             RefNamespace::LocalBranch,
-            "refs/heads/topic",
-            "topic",
-            Some("refs/remotes/origin/topic"),
+            &format!("refs/heads/{name}"),
+            name,
+            Some(&format!("refs/remotes/origin/{tracks}")),
         ),
-        at(
-            entry(
-                RefNamespace::RemoteBranch,
-                "refs/remotes/origin/topic",
-                "origin/topic",
-                None,
-            ),
-            SHA_B,
+        sha,
+    )
+}
+
+/// `origin/<name>`, at `SHA_A`.
+fn reading(name: &str) -> RefEntry {
+    entry(
+        RefNamespace::RemoteBranch,
+        &format!("refs/remotes/origin/{name}"),
+        &format!("origin/{name}"),
+        None,
+    )
+}
+
+/// By how many branches name the reading, under which names, and where
+/// they stand — the cases `demo-repo upstream-shapes` draws on rows of
+/// their own, numbered alike. Listed in refname order, as git lists them;
+/// `SHA_B` is apart from the reading.
+fn upstream_cases() -> Vec<UpstreamCase> {
+    let case = |name, refs, folded_into, clouded, tracked_by| UpstreamCase {
+        name,
+        refs,
+        folded_into,
+        clouded,
+        tracked_by,
+    };
+    vec![
+        case(
+            "1 one branch, under its name, level",
+            vec![tracking("solo", "solo", SHA_A), reading("solo")],
+            Some("solo"),
+            &["solo"],
+            "solo",
         ),
-    ];
-    assert!(
-        RemoteBranches::index(&refs)
-            .folded_into_local(&refs)
-            .is_empty(),
-        "a drifted upstream is another row's chip"
-    );
+        case(
+            "2 one branch, under another name, level",
+            vec![tracking("mine", "theirs", SHA_A), reading("theirs")],
+            Some("mine"),
+            &["mine"],
+            "mine",
+        ),
+        case(
+            "3 one branch, apart",
+            vec![tracking("drift", "drift", SHA_B), reading("drift")],
+            None,
+            &[],
+            "drift",
+        ),
+        case(
+            "4 two branches level, one under its name",
+            vec![
+                tracking("pair", "pair", SHA_A),
+                tracking("pair-copy", "pair", SHA_A),
+                reading("pair"),
+            ],
+            Some("pair"),
+            &["pair", "pair-copy"],
+            "pair",
+        ),
+        case(
+            "5 two branches, the one under its name apart",
+            vec![
+                tracking("investigate", "main", SHA_A),
+                tracking("main", "main", SHA_B),
+                reading("main"),
+            ],
+            None,
+            &["investigate"],
+            "main",
+        ),
+        case(
+            "6 two branches level, none under its name",
+            vec![
+                tracking("topic-a", "base", SHA_A),
+                tracking("topic-b", "base", SHA_A),
+                reading("base"),
+            ],
+            None,
+            &["topic-a", "topic-b"],
+            "topic-a",
+        ),
+        case(
+            "7 two branches, the one under its name level",
+            vec![
+                tracking("next", "next", SHA_A),
+                tracking("next-work", "next", SHA_B),
+                reading("next"),
+            ],
+            Some("next"),
+            &["next"],
+            "next",
+        ),
+        case(
+            "8 two branches, both apart",
+            vec![
+                tracking("far-a", "far", SHA_B),
+                tracking("far-b", "far", SHA_B),
+                reading("far"),
+            ],
+            None,
+            &[],
+            "far-a",
+        ),
+    ]
+}
+
+/// Where a remote branch folds, which chips wear the cloud, and which
+/// branch its row carries ([`upstream_cases`]).
+#[test]
+fn an_upstream_folds_by_who_names_it_and_where_they_stand() {
+    for case in upstream_cases() {
+        let name = case.name;
+        let remotes = RemoteBranches::index(&case.refs);
+        let locals = || {
+            case.refs
+                .iter()
+                .filter(|r| r.kind == RefNamespace::LocalBranch)
+        };
+        let folding: Vec<&str> = locals()
+            .filter(|r| remotes.folded_counterpart(r).is_some())
+            .map(|r| r.short.as_str())
+            .collect();
+        assert_eq!(
+            folding,
+            case.folded_into.into_iter().collect::<Vec<_>>(),
+            "case {name}: folded into"
+        );
+        let wearing: Vec<&str> = locals()
+            .filter(|r| remotes.level_counterpart(r).is_some())
+            .map(|r| r.short.as_str())
+            .collect();
+        assert_eq!(wearing, case.clouded, "case {name}: wearing the cloud");
+        assert_eq!(
+            remotes.folded_into_local(&case.refs).is_empty(),
+            case.folded_into.is_none(),
+            "case {name}: the set of folded readings"
+        );
+        let reading = case
+            .refs
+            .iter()
+            .find(|r| r.kind == RefNamespace::RemoteBranch)
+            .expect("every case has its reading");
+        assert_eq!(
+            remotes.tracked_by(reading).map(|r| r.short.as_str()),
+            Some(case.tracked_by),
+            "case {name}: tracked by"
+        );
+    }
 }
 
 #[test]

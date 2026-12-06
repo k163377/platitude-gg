@@ -296,11 +296,11 @@ fn a_branch_keeps_the_name_of_an_upstream_that_is_not_here() {
     assert_eq!(snapshot.locals[0].upstream_local, "");
 }
 
-/// The cloud is on a chip exactly while its remote is folded into it
-/// (デザイン規約 §ref の種別); drifted, neither row wears one, while the
-/// sidebar still says the branch has a remote.
+/// The cloud is on a chip exactly while its upstream stands on its row,
+/// folded into it or beside it (デザイン規約 §グラフ行のダブルクリック); drifted, neither
+/// row wears one, while the sidebar still says the branch has a remote.
 #[test]
-fn the_graph_cloud_on_a_branch_follows_the_fold() {
+fn the_graph_cloud_on_a_branch_says_its_upstream_is_on_the_row() {
     let tracking = |remote: &str, commit: Oid| RefEntry {
         name: crate::Name::from(format!("refs/remotes/{remote}/main")),
         short: crate::Name::from(format!("{remote}/main")),
@@ -314,8 +314,13 @@ fn the_graph_cloud_on_a_branch_follows_the_fold() {
         tracks: None,
         merge: None,
     };
-    let mut main = branch("main", oid(1));
-    main.upstream = Some(crate::Name::from("refs/remotes/origin/main"));
+    let tracks_main = |name: &str, commit: Oid| RefEntry {
+        upstream: Some(crate::Name::from("refs/remotes/origin/main")),
+        tracks: Some(crate::Name::from("origin")),
+        merge: Some(crate::Name::from("refs/heads/main")),
+        ..branch(name, commit)
+    };
+    let main = tracks_main("main", oid(1));
     let remote_tags = index_of("origin", Vec::new());
     let held = held_by_nobody();
 
@@ -357,6 +362,46 @@ fn the_graph_cloud_on_a_branch_follows_the_fold() {
     assert!(
         !snapshot.locals[0].has_remote,
         "and the sidebar says the same — git reports no tracking branch either"
+    );
+
+    // A branch started from `origin/main` tracks it under another name, and
+    // lists ahead of `main`: the remote keeps its own chip, the branch level
+    // with it wears the cloud, and the reading is still `main`'s.
+    let started = vec![
+        tracks_main("investigate", oid(1)),
+        tracks_main("main", oid(2)),
+        tracking("origin", oid(1)),
+    ];
+    let joins = RefJoins::new(&started, &held);
+    let map = build_label_map(&started, &head_at(oid(2)), &remote_tags, &joins);
+    let chips = map.labels_of(&oid(1), true);
+    assert_eq!(
+        chips.len(),
+        2,
+        "investigate and origin/main, each its own: {chips:?}"
+    );
+    let clouded = |text: &str| {
+        chips
+            .iter()
+            .find(|c| c.text == text)
+            .unwrap_or_else(|| panic!("{text} is on the row: {chips:?}"))
+            .has_remote
+    };
+    assert!(clouded("investigate"), "its upstream is on the row");
+    assert!(!clouded("origin/main"));
+    let snapshot = build_snapshot(&started, &head_at(oid(2)), &remote_tags, &joins);
+    let investigate = snapshot
+        .locals
+        .iter()
+        .find(|b| b.short == "investigate")
+        .expect("investigate is listed");
+    assert!(
+        investigate.has_remote && !investigate.upstream_drifted,
+        "the sidebar still reads investigate's upstream, level with it"
+    );
+    assert_eq!(
+        snapshot.remotes[0].tracked_by, "main",
+        "the reading is measured against the branch carrying its name"
     );
 }
 

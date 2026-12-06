@@ -638,7 +638,7 @@ pub struct BranchItem {
     /// (`publish::reaches`).
     pub upstream_oid: Option<Oid>,
     /// That reading stands on another commit, so the pair is two rows on
-    /// the graph ([`crate::refs::RemoteBranches::folded_into_local`]).
+    /// the graph ([`crate::refs::RemoteBranches::level_counterpart`]).
     /// False where there is no reading.
     pub upstream_drifted: bool,
     /// Another worktree has this branch checked out, so git refuses
@@ -654,8 +654,8 @@ pub struct BranchItem {
     ///
     /// git's config decides ([`crate::refs::RemoteBranches::spoken_for`]):
     /// a local branch merely carrying the same name is a different branch.
-    /// Where two branches name one reading, the first in listing order is
-    /// carried.
+    /// Where several branches name one reading, the one
+    /// [`crate::refs::RemoteBranches::tracked_by`] picks.
     pub tracked_by: crate::Name,
     /// How far this branch stands from its upstream as of the last fetch
     /// ([`crate::refs::RefEntry::counts`]); both zero draws nothing, level

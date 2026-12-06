@@ -145,8 +145,10 @@ impl<'a> RefJoins<'a> {
 /// Builds the per-commit label chips from a refs listing and what the
 /// remotes carry under `refs/tags/`.
 ///
-/// A branch and its remote get one chip, the cloud badge saying the remote
-/// is here ([`refs::RemoteBranches::folded_into_local`]). Tags fold only
+/// A branch and its remote get one chip where the remote folds into it
+/// ([`refs::RemoteBranches::folded_counterpart`]). The cloud badge says the
+/// remote is on the row, on every branch level with its upstream, folded
+/// or not ([`refs::RemoteBranches::level_counterpart`]). Tags fold only
 /// when both sides point at the same commit: a drifted tag stands on both
 /// rows with no cloud on either, while the sidebar keeps the wider reading
 /// (`build_snapshot`; デザイン規約「雲が答えている問いは、グラフとサイドバーで違う」).
@@ -173,7 +175,7 @@ pub(super) fn build_label_map(
             RefNamespace::Tag => LabelKind::Tag,
         };
         let has_remote = match r.kind {
-            RefNamespace::LocalBranch => joins.remotes.folded_counterpart(r).is_some(),
+            RefNamespace::LocalBranch => joins.remotes.level_counterpart(r).is_some(),
             RefNamespace::Tag => remote_tags.agrees_at(&r.short, r.commit_oid()),
             RefNamespace::RemoteBranch => false,
         };
@@ -435,8 +437,8 @@ pub(super) fn build_snapshot(
     for r in refs {
         match r.kind {
             RefNamespace::LocalBranch => {
-                // `upstream_drifted` is the same co-location the chips
-                // fold on.
+                // `upstream_drifted` is the same co-location the graph's
+                // cloud reads (`RemoteBranches::level_counterpart`).
                 let spoken = joins.remotes.spoken_for(r);
                 snapshot.locals.push(BranchItem {
                     short: r.short.clone(),

@@ -182,10 +182,10 @@ fn held(holders: &Holders, chips: Vec<RefLabel>, leaving: &[&str]) -> bool {
     holders.hold(&oid(5), false, &labels, &going)
 }
 
-/// A remote branch on the same commit rides on the local chip, and holds
-/// the commit when only the local branch goes.
+/// An upstream on the same commit holds the commit when only the local
+/// branch goes, ridden on its chip or not.
 #[test]
-fn a_remote_branch_folded_into_the_chip_holds_until_it_goes_too() {
+fn an_upstream_on_the_same_commit_holds_until_it_goes_too() {
     let chip = || {
         vec![RefLabel {
             has_remote: true,

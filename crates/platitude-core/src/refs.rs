@@ -102,6 +102,16 @@ impl RefEntry {
     pub fn tracks_here(&self) -> bool {
         self.tracks.as_deref() == Some(crate::remote::THIS_REPOSITORY)
     }
+
+    /// The upstream is a branch under this one's own name there
+    /// (`branch.<n>.merge` = `refs/heads/<n>`): of the branches naming one
+    /// upstream, the one it belongs to ([`RemoteBranches`]).
+    pub fn tracks_own_name(&self) -> bool {
+        self.merge
+            .as_deref()
+            .and_then(|merge| merge.strip_prefix("refs/heads/"))
+            == Some(self.short.as_str())
+    }
 }
 
 /// Non-fatal: a malformed entry is skipped with a warning, the rest kept.
@@ -227,9 +237,18 @@ pub(crate) fn parse_track(field: &[u8]) -> crate::AheadBehind {
 /// and scanning the listing instead makes the join a product of the two.
 pub struct RemoteBranches<'a> {
     by_refname: HashMap<&'a str, &'a RefEntry>,
-    /// The other direction of the upstream setting: the local branch
-    /// configured against each ref, by that ref's refname.
-    trackers: HashMap<&'a str, &'a RefEntry>,
+    /// The other direction of the upstream setting, by the upstream's
+    /// refname.
+    trackers: HashMap<&'a str, Trackers<'a>>,
+}
+
+/// The local branches tracking one upstream. `switch -c topic origin/main`
+/// and `worktree add -b` make `origin/main` the upstream of every branch
+/// started from it, so one upstream can have many.
+struct Trackers<'a> {
+    count: usize,
+    /// The one the upstream's row carries ([`RemoteBranches::tracked_by`]).
+    carried: &'a RefEntry,
 }
 
 impl<'a> RemoteBranches<'a> {
@@ -239,25 +258,24 @@ impl<'a> RemoteBranches<'a> {
             .filter(|r| r.kind == RefNamespace::RemoteBranch)
             .map(|r| (r.name.as_str(), r))
             .collect();
-        // First one wins: two branches can name one reading and a row
-        // carries one name. Refname order keeps the pick stable.
-        let mut trackers: HashMap<&'a str, &'a RefEntry> = HashMap::new();
+        let mut trackers: HashMap<&'a str, Trackers<'a>> = HashMap::new();
         for local in refs.iter().filter(|r| r.kind == RefNamespace::LocalBranch) {
-            if let Some(up) = local.upstream.as_deref() {
-                trackers.entry(up).or_insert(local);
+            let Some(up) = local.upstream.as_deref() else {
+                continue;
+            };
+            let entry = trackers.entry(up).or_insert(Trackers {
+                count: 0,
+                carried: local,
+            });
+            entry.count += 1;
+            if local.tracks_own_name() && !entry.carried.tracks_own_name() {
+                entry.carried = local;
             }
         }
         Self {
             by_refname,
             trackers,
         }
-    }
-
-    /// The local branch configured against this remote-tracking ref (the
-    /// far side of [`Self::spoken_for`]), whose counts the reading is
-    /// measured by.
-    pub fn tracked_by(&self, reading: &RefEntry) -> Option<&'a RefEntry> {
-        self.trackers.get(reading.name.as_str()).copied()
     }
 
     /// The remote branch a local one speaks for, wherever the two stand:
@@ -279,17 +297,45 @@ impl<'a> RemoteBranches<'a> {
     }
 
     /// The remote this branch speaks for when both stand on the same
-    /// commit (デザイン規約 §グラフ行のダブルクリック). Folded because
-    /// `origin/main` beside `main` says again what the cloud said; never
-    /// when the two stand apart, so no split hides. One answer for the
-    /// chip's fold and the graph's cloud, so the two cannot disagree. The
+    /// commit: what the graph's cloud on the branch's chip says, "its
+    /// remote is on this row" (デザイン規約 §グラフ行のダブルクリック). The
     /// graph wears the cloud only where the two agree (user decision — ask
-    /// before changing); the sidebar asks `spoken_for`, whether
-    /// there is a counterpart at all. Which remote's reading it is, only the
-    /// hover card says.
-    pub fn folded_counterpart(&self, local: &RefEntry) -> Option<&'a RefEntry> {
+    /// before changing); the sidebar asks `spoken_for`, whether there is a
+    /// counterpart at all. Which remote's reading it is, only the hover card
+    /// says.
+    pub fn level_counterpart(&self, local: &RefEntry) -> Option<&'a RefEntry> {
         self.spoken_for(local)
             .filter(|remote| remote.commit_oid() == local.commit_oid())
+    }
+
+    /// The [`Self::level_counterpart`] folded into the branch's chip
+    /// (デザイン規約 §グラフ行のダブルクリック): `origin/main` beside `main`
+    /// says again what the cloud said; never when the two stand apart, so
+    /// no split hides. Every fold wears the cloud, so no remote is folded
+    /// away by a chip that then says nothing about it.
+    ///
+    /// An upstream several branches name folds only into the one carrying
+    /// its name; named by one branch alone, it folds whatever the name
+    /// (user decision — ask before changing). Folded into a branch started
+    /// from it, the remote's name would leave the graph while the branch
+    /// carrying it stands elsewhere. Unfolded, it is a chip of its own on
+    /// the row, and every branch level with it still wears the cloud.
+    pub fn folded_counterpart(&self, local: &RefEntry) -> Option<&'a RefEntry> {
+        let up = local.upstream.as_deref()?;
+        let alone = self.trackers.get(up).is_some_and(|t| t.count == 1);
+        if !alone && !local.tracks_own_name() {
+            return None;
+        }
+        self.level_counterpart(local)
+    }
+
+    /// The local branch measured against this remote-tracking ref, the far
+    /// side of [`Self::spoken_for`], whose counts the ref's row carries. A
+    /// row carries one name, and several branches can track one ref: the
+    /// one carrying its name ([`RefEntry::tracks_own_name`]), else the first
+    /// in refname order, which keeps the pick stable.
+    pub fn tracked_by(&self, reading: &RefEntry) -> Option<&'a RefEntry> {
+        self.trackers.get(reading.name.as_str()).map(|t| t.carried)
     }
 
     /// Remote branches folded into a local branch's chip
