@@ -99,8 +99,9 @@ QtObject {
                 "diff-find", "diff-find-step", "diff-find-lines", "diff-find-options", "diff-find-split",
                 "diff-find-drop", "diff-find-keep", "diff-find-close", "diff-find-seed", "diff-find-long",
                 "preview", "preview-unstaged", "preview-staged", "preview-close",
-                // The write barrier is behind these: the stops land on the worktree's own row, which the graph
-                // pass after the write puts there, and `merge-commit` has to read the commit it just made.
+                // The write barrier is behind these: the stops land on the worktree's own row once a status after
+                // the write is in and a graph pass has put the row there, and `merge-commit` has to read the commit
+                // it just made.
                 "merge-stops", "cherry-pick-stops", "revert-stops", "rebase-stops", "drop-stops",
                 "wip-landing-stopped",
                 "merge-commit",

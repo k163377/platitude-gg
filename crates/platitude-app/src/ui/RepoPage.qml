@@ -2366,6 +2366,7 @@ FocusScope {
             // (デザイン規約 §進行中の操作から出る). Armed, since the status carrying those rows has not arrived yet.
             if (repoTab.writeAnswerStopped(i)) {
                 page.pendingWipSelect = true
+                page.pendingWipFromSeq = repoTab.writeAnswerHeadSeq(i)
                 page.pendingHeadSelect = false
                 page.pendingHeadAsked = false
             }
@@ -2384,8 +2385,9 @@ FocusScope {
                 page.pendingHeadAsked = true
             }
         }
-        // The report that answers the landing may already be in hand (above).
+        // The report that answers either landing may already be in hand (above).
         page.tryPendingHeadSelect()
+        page.tryPendingWipSelect()
         // An open diff is stale (`readDiffForAnswer`).
         if (repoTab.writeStaleDiff)
             page.readDiffForAnswer()
@@ -3259,6 +3261,7 @@ FocusScope {
         page.pendingHeadAsked = false
         page.pendingHeadFromSeq = 0
         page.pendingWipSelect = false
+        page.pendingWipFromSeq = 0
         page.rewordRow = -1
         // A standing question was asked of the tree left — the leave question would read the arriving one's tree and
         // say what never happened in it — and the tab walks away from it, and from those still waiting their turn,
@@ -3762,12 +3765,18 @@ FocusScope {
     // which core says as `WriteStopped` and the answer carries as its own (`writeAnswerStopped`; its `error` is empty,
     // so no band and no log). The tip stays where it was. Work carried over a dirty tree stays in the stash through a
     // stop (`session::build::carry_across`): the STASHES count and the graph's stash row are what say where it went.
-    // Paid in the graph's finish pass: the status lands before the walk, so `unstagedModel.total` would come too early
-    // and land on the old tip.
-    // Headless: `merge-stops` / `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`.
+    // Paid once both halves are in: a status after the write (`pendingWipFromSeq`) and the graph holding the worktree's
+    // row. **Asked from every side** — the answer, the status, the graph's finish pass: a poll goes on under a merge or
+    // a replay (`RepoSession::begin_poll`) and can draw the stopped tree before git's answer drains, and the write's own
+    // walk then finds that picture on screen and sends no pass (`RepoSession::install_off_screen`).
+    // Headless: `merge-stops` / `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`; the poll's pass
+    // first, `menu-wait replay-stop-ref` with `--slow-git "rev-list -1:30000:head=step 7"`.
     property bool pendingWipSelect: false
+    /// The first report of HEAD after the stop (`RepoTab.writeAnswerHeadSeq`), as `pendingHeadFromSeq`: a tree dirty
+    /// before the write already has its row, and the status in hand is still the one from before.
+    property int pendingWipFromSeq: 0
     function tryPendingWipSelect() {
-        if (!page.pendingWipSelect)
+        if (!page.pendingWipSelect || worktree.headSeq < page.pendingWipFromSeq)
             return
         // Until the walk has prepended our row there is none to land on: ours is asked for by its key, not as "a row of
         // uncommitted work on top" — a neighbour worktree's row is one too.
@@ -4054,6 +4063,7 @@ FocusScope {
             // HEAD's report rides this model (`WorktreeModel.headSeq`), so an owed landing is paid here — even for a
             // write that recorded nothing: the first read after a write always sends one.
             page.tryPendingHeadSelect()
+            page.tryPendingWipSelect()
             page.trySelectDefault()
         }
     }

@@ -450,8 +450,8 @@ Item {
         id: stoppedLandingTimer
         name: "wip_stop_landing"
         // Witnessed by the presses: `held` / `heldThrough`, whether the hold was up, as each harness call answered;
-        // `owedAt`, `finishCount` when the pass was asked for — the landing is only offered passes that finish after
-        // it was armed (`RepoPage.onStatsChanged` → `tryPendingWipSelect`), so an earlier reading answers nothing;
+        // `owedAt`, `finishCount` when the pass was asked for — only a pass that finishes after it is the one asked
+        // for, and the landing is offered every pass (`RepoPage.onStatsChanged` → `tryPendingWipSelect`);
         // `owed` / `early` / `earlyWorktree`, the page as that pass left it.
         onTriggered: {
             const op = stoppedLandingTimer
