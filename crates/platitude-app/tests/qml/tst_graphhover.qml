@@ -33,6 +33,8 @@ Item {
     property string menuKey: ""
     /// The local branch the remotes' stand-in says reads a remote-tracking chip; empty for none.
     property string trackedLocal: ""
+    /// What the branches' stand-in says a branch is measured against (`readingOf`); none where undefined.
+    property var branchReading: undefined
 
     /// A commit row as the model hands one over, every role the delegate requires. Rows 3 and 5 carry a chip, and
     /// row 6 a chip whose names stack (two branches and a tag: the front card and a fan of two).
@@ -300,10 +302,10 @@ Item {
     RowHoverHost {
         id: host
         graphPane: pane
-        // The stacked rows' second lines: none, every branch standing alone — but where a case names the local
-        // branch reading a remote-tracking one (`trackedLocal`).
+        // The stacked rows' second lines: none, every branch standing alone — but where a case names what a branch
+        // reads (`branchReading`) or the local branch reading a remote-tracking one (`trackedLocal`).
         branchesModel: QtObject {
-            function readingOf(name) { return undefined }
+            function readingOf(name) { return root.branchReading }
             function countsOf(name) { return { "ahead": 2, "behind": 1, "level": false } }
             function oidOfName(name) { return "b2" }
         }
@@ -474,6 +476,23 @@ Item {
             compare(line.counts.ahead, 2)
             compare(line.counts.behind, 1)
             compare(line.to.oid, "b2")
+        }
+
+        /// A branch's line names its upstream though that reading is a row of the card too, as an upstream several
+        /// branches name is: the row says its own name, not whose upstream it is. The reading's own line leaves out
+        /// a branch that is a row of the card, whose line already says it.
+        function test_a_branchs_line_names_its_upstream_standing_on_the_card_beside_it() {
+            root.branchReading = { "upstream": "origin/base", "gone": false, "upstreamHere": false,
+                                   "upstreamOid": "a1" }
+            root.trackedLocal = "topic-a"
+            const here = { "topic-a": 1, "topic-b": 1, "origin/base": 1 }
+            const branchLine = host.mateOf({ "kind": "branch", "name": "topic-a" }, here, "a1")
+            const readingLine = host.mateOf({ "kind": "remote", "name": "origin/base" }, here, "a1")
+            root.branchReading = undefined
+            root.trackedLocal = ""
+            verify(branchLine !== null, "the branch names its upstream")
+            compare(branchLine.text, "origin/base")
+            compare(readingLine, null, "the reading leaves the branch to its own line")
         }
 
         /// A row of uncommitted work names no commit, and its empty id is the list's word for none too: with no box

@@ -434,9 +434,8 @@ Item {
             out.push(host.mateOf(records[j], here, oidHex))
         return out
     }
-    /// The line one record opens under itself — the left panel's line, from the same `NavFacts`. None for a
-    /// counterpart already a row of this card (same commit = level), and none for the worktree holding the
-    /// branch: the chip's frame already says it (デザイン規約 §ref の種別).
+    /// The line one record opens under itself — the left panel's line, from the same `NavFacts`. None for the
+    /// worktree holding the branch: the chip's frame already says it (デザイン規約 §ref の種別).
     function mateOf(chip, here, oidHex) {
         const name = chip.name
         // A tag's reading — the copy here, or a remote's on this commit — standing apart from the right one, and only
@@ -450,9 +449,12 @@ Item {
                  ? NavFacts.apartLine(NavFacts.apartNote(host.tagsModel.tagWeighedAgainst(name, host.tagAgainst)))
                  : null
         if (chip.kind === "branch") {
-            // Wherever it stands, as the left panel's row reads it (`NavFacts.readingOf`).
+            // Wherever it stands, as the left panel's row reads it (`NavFacts.readingOf`) — a row of this card too
+            // (user decision — ask before changing): that row says its own name, not whose upstream it is. An
+            // upstream several branches name can stand beside them as a chip of its own
+            // (`RemoteBranches::folded_counterpart`), and each branch's line is what says it is theirs.
             const reads = NavFacts.readingOf(host.branchesModel, name)
-            if (reads.upstream === "" || (!reads.gone && here[reads.upstream] === 1))
+            if (reads.upstream === "")
                 return null
             const line = NavFacts.readingLine(reads)
             // The counts are the branch's, so the chip draws them on the name (`RefChip.trackOnName`).
@@ -460,6 +462,7 @@ Item {
             return line
         }
         if (chip.kind === "remote") {
+            // None for a branch that is a row of this card: its own line names this reading.
             const local = host.remotesModel.trackedBy(name)
             if (local === "" || here[local] === 1)
                 return null
