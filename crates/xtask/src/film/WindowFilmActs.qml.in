@@ -22,7 +22,7 @@ import platitude.ui.input
 //   fw:path|text write a file in the repository (\n \r escaped) · cp:from|to copy a file over another in it
 //   git:a b c run git in the repository · rt:fn|arg a write of the tab's (`@head` HEAD's commit, `@dir/<name>` a
 //   path beside the repository)
-//   pg:fn|arg a page function
+//   pg:fn|arg a page function (`@dir/<name>` as in a write of the tab's)
 Item {
     id: acts
 
@@ -285,13 +285,14 @@ Item {
             acts.window.height = n[1]
             acts.shootSoon()
         } else if (verb === "pg") {
-            // A page function, as the page would call it on a read of its own (`readDiscards`).
+            // A page function, as the page would call it on a read of its own (`readDiscards`) — `@dir/<name>` a path
+            // beside the scene's repository, as a tab's write takes it (`rt`).
             const page = acts.window.curPage
             const parts = arg.split("|")
             const fn = parts[0]
             Harness.report("film page " + arg + " " + (page !== null && typeof page[fn] === "function"))
             if (page !== null && typeof page[fn] === "function")
-                page[fn](...parts.slice(1))
+                page[fn](...parts.slice(1).map(a => a.startsWith("@dir/") ? acts.dir + a.substring(4) : a))
             acts.shootSoon()
         } else {
             Harness.report("film unknown step " + step)
