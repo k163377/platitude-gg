@@ -55,6 +55,8 @@ Item {
             compare(shown.titleOf(row("deleted-remote-tag", "v1", one, "origin")), "v1 deleted on origin")
             compare(shown.titleOf(row("force-pushed-tag", "v1", one, "origin")), "v1 force-pushed to origin")
             compare(shown.titleOf(row("removed-worktree", "side", one)), "side removed")
+            // A remote's name says what it is: the cloud is its branches' mark too.
+            compare(shown.titleOf(row("removed-remote", "fork", one)), "Remote fork removed")
             compare(shown.titleOf(row("dropped-stash", "On main: x", one)), "Stash dropped")
             compare(shown.titleOf(row("popped-stash", "On main: x", one)), "Stash popped")
         }
@@ -76,6 +78,8 @@ Item {
             compare(shown.listLeadOf(row("reset", "main", one)), "main".length)
             compare(shown.listLeadOf(row("popped-stash", "On main: x", one)), "On main: x".length)
             compare(shown.listLeadOf(row("force-pushed", "main", one, "origin")), "origin/main".length)
+            compare(shown.listLeadOf(row("removed-remote", "fork", one)), "Remote fork".length,
+                    "a remote's word and name are one name")
             compare(shown.listLeadOf(row("reset", "", one)), 0, "Detached HEAD is no name")
             compare(shown.listLeadOf(row("left-detached", "c", one)), 0)
             compare(shown.listLeadOf(row("discarded", "", [part("changes", { files: 2 })])), 0)
@@ -173,6 +177,10 @@ Item {
             compare(kindsOf(row("reset", "main", one)), ["branch"])
             compare(kindsOf(row("deleted-tag", "v1.0", one)), ["tag"])
             compare(kindsOf(row("removed-worktree", "side", one)), ["tree"])
+            const removed = row("removed-remote", "fork", one)
+            compare(kindsOf(removed), ["remote"])
+            compare(shown.titleOf(removed).substr(shown.titleMarksOf(removed)[0][0], 4), "fork",
+                    "the cloud on the remote's own name, the word before it")
             compare(kindsOf(row("rebase", "topic", one)), ["branch"], "a rebase of one branch")
             for (const [name, each] of [["base, topic", ["base", "topic"]], ["a, b, c", ["a", "b", "c"]]]) {
                 const moved = row("rebase", name, one)
@@ -215,6 +223,13 @@ Item {
             compare(shown.restoredAs(stash), "back to the stashes")
             const worktree = part("worktree", { name: "C:/work/side", with: "side-work" })
             compare(shown.restoredAs(worktree), "as a worktree there, on side-work")
+            // A remote keeps no commit of the remote's: what it took is where it fetched from.
+            const fork = part("remote", { name: "fork", with: "https://example.invalid/fork.git", look: "absent" })
+            const remote = shown.entryOf(row("removed-remote", "fork", [fork])).parts[0]
+            compare(remote.text, "https://example.invalid/fork.git")
+            compare(remote.restore, "as fork")
+            compare(remote.mark, "remote")
+            compare(remote.restoreMarks.map(mark => mark[1]), ["remote"])
         }
 
         // Where it was taken, in the mark (`RecoverMark`): a remote's tag alone wears the cloud on the
@@ -231,7 +246,8 @@ Item {
                 [row("deleted", "x", [branch], "origin"), "branch", false, true, Theme.accent],
                 [row("deleted", "x", [branch]), "branch", false, false, Theme.accent],
                 [row("deleted-remote-branch", "x", [branch], "origin"), "remote", false, false, Theme.textSecondary],
-                [row("force-pushed", "x", [branch], "origin"), "remote", false, false, Theme.textSecondary]
+                [row("force-pushed", "x", [branch], "origin"), "remote", false, false, Theme.textSecondary],
+                [row("removed-remote", "fork", [branch]), "remote", false, false, Theme.textSecondary]
             ]
             for (const [given, mark, badged, paired, tint] of cases) {
                 const entry = shown.entryOf(given)

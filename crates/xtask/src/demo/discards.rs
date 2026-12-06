@@ -12,7 +12,9 @@ use super::repo::{DemoRepo, output_of};
 const RECORD_REF: &str = "refs/pgg/discards";
 
 /// Every kind of entry, oldest first, so the newest is thrown-away work: a
-/// tag deleted here and on a remote at once, then the moves git keeps (a
+/// remote removed whose repository has gone since, a remote removed, a tag
+/// deleted here and on a remote at once, then the
+/// moves git keeps (a
 /// rebase, a reset that threw work away too, an
 /// amend, a branch set back by hand, a detached HEAD left behind, two
 /// branches one rebase moved together), then the record's notes — a branch
@@ -31,7 +33,8 @@ const RECORD_REF: &str = "refs/pgg/discards";
 /// deleted here and on origin (two parts), 12 the `--update-refs` rebase
 /// (two parts), 13 the detached HEAD left behind, 14 the branch set back
 /// by hand, 15 the amend, 16 the reset that took a copy (two parts), 17
-/// the rebase, 18 the tag deleted here and on origin.
+/// the rebase, 18 the tag deleted here and on origin, 19 the remote
+/// removed, 20 the remote removed whose repository has gone.
 ///
 /// Each entry is dated where the list writes its time a different way
 /// (`RecoverEntries.ago`): minutes, hours, yesterday, days, the date.
@@ -44,6 +47,7 @@ pub(super) fn discards(repo: &mut DemoRepo) -> Result<(), String> {
     repo.add_origin()?;
     repo.git(&["push", "--quiet", "origin", "main"])?;
 
+    remotes_removed(repo, &clock)?;
     tag_deleted_both(repo, &clock)?;
     moves(repo, &clock)?;
     remote_notes(repo, &clock)?;
@@ -109,6 +113,8 @@ const LONG_BRANCH: &str = "feature/platform-migration/oauth-callback-and-session
 const LONG_PUSHED: &str = "feature/platform-migration/retry-the-token-refresh-on-a-flaky-network";
 const LONG_SIDE: &str = "side/platform-migration/notes-for-the-session-store-rework";
 const LONG_REMOTE: &str = "upstream-enterprise-mirror-of-the-platform-team";
+/// The remote removed.
+const LONG_REMOVED_REMOTE: &str = "contractor-mirror-of-the-platform-team-for-the-migration";
 const LONG_TAG: &str = "release/2026.11.06-platform-migration-candidate-with-long-notes";
 /// The folder of the worktree a discard was made in, and of the one removed.
 const LONG_FOLDER: &str = "checkout-of-the-platform-migration-session-store-rework";
@@ -119,7 +125,8 @@ const LONG_FOLDER: &str = "checkout-of-the-platform-migration-session-store-rewo
 /// a long tag deleted both ways; 4 a long stash message; 5 a worktree removed
 /// from a long path, on a long branch; 6 many files thrown away, some
 /// uncopied; 7 files thrown away in another worktree, so the band says which;
-/// 8 eight branches one rebase moved, under long names; 9 thirty of them.
+/// 8 eight branches one rebase moved, under long names; 9 thirty of them; 10
+/// a remote removed under a long name.
 pub(super) fn discards_ceilings(repo: &mut DemoRepo) -> Result<(), String> {
     let clock = Clock::now()?;
     repo.pin_clock(Some(clock.ago(DAY * 30)));
@@ -129,6 +136,9 @@ pub(super) fn discards_ceilings(repo: &mut DemoRepo) -> Result<(), String> {
     repo.git(&["push", "--quiet", "origin", "main"])?;
     let origin = repo.git(&["remote", "get-url", "origin"])?;
     repo.git(&["remote", "add", LONG_REMOTE, &origin])?;
+
+    repo.pin_clock(Some(clock.ago(DAY * 7)));
+    remote_on_record(repo, LONG_REMOVED_REMOTE, ORIGIN_BESIDE)?;
 
     repo.pin_clock(Some(clock.ago(DAY * 6)));
     rebased_stack(repo, "stack", 30)?;
@@ -340,9 +350,52 @@ fn rebased_stack(repo: &mut DemoRepo, prefix: &str, count: u32) -> Result<(), St
     note(repo, first, &format!("rebase {count} branches"), &trailers)
 }
 
-/// The oldest entry, last in the list: a tag deleted here and on origin at
-/// once, the same object on both sides — one part, its title `both locally
-/// and on`.
+/// Origin's repository as a removed remote's URL names it, from the
+/// worktree: relative, since the record keeps it in a commit's words, which
+/// a template moved from where it was built cannot rewrite
+/// (`template::rebind` reads text files, and an object is compressed).
+const ORIGIN_BESIDE: &str = "../origin.git";
+
+/// The oldest entries, last in the list: a remote `mirror` removed, its
+/// repository gone since, so the fetch a restore asks for reaches nothing;
+/// and a remote `fork` removed, at origin's URL, which a fetch reaches.
+fn remotes_removed(repo: &mut DemoRepo, clock: &Clock) -> Result<(), String> {
+    repo.pin_clock(Some(clock.ago(DAY * 428)));
+    // Beside origin's repository, where none was ever made.
+    remote_on_record(repo, "mirror", "../mirror.git")?;
+    repo.pin_clock(Some(clock.ago(DAY * 425)));
+    remote_on_record(repo, "fork", ORIGIN_BESIDE)
+}
+
+/// A remote `name` at `url` removed, noted as `discards::removed_remote`
+/// notes it: its settings, on nothing (the empty tree, no parent).
+fn remote_on_record(repo: &mut DemoRepo, name: &str, url: &str) -> Result<(), String> {
+    repo.git(&["remote", "add", name, url])?;
+    repo.git(&["remote", "remove", name])?;
+    let summary = format!("remove remote {name}");
+    let message = message(
+        &summary,
+        &[
+            ("Operation", "remove remote"),
+            ("Removed-remote", name),
+            ("Setting", &format!("url {url}")),
+            (
+                "Setting",
+                &format!("fetch +refs/heads/*:refs/remotes/{name}/*"),
+            ),
+        ],
+    );
+    // `mktree` on a closed stdin writes and names the empty tree.
+    let work = repo.work.clone();
+    let mut mktree = repo.command(&work, &["mktree"]);
+    mktree.stdin(std::process::Stdio::null());
+    let tree = ran(&mut mktree)?;
+    let value = recorder(repo, &["commit-tree", &tree, "-m", &message])?;
+    append(repo, &value, &summary)
+}
+
+/// A tag deleted here and on origin at once, the same object on both sides
+/// — one part, its title `both locally and on`.
 fn tag_deleted_both(repo: &mut DemoRepo, clock: &Clock) -> Result<(), String> {
     repo.pin_clock(Some(clock.ago(DAY * 420)));
     repo.git(&["tag", "v0.1"])?;

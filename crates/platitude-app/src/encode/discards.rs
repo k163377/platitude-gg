@@ -38,14 +38,14 @@ pub struct DiscardRow {
 /// One part of an entry: what one restore brings back, and as what.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscardPart {
-    /// `branch` | `tag` | `worktree` | `stash` | `changes`.
+    /// `branch` | `tag` | `worktree` | `stash` | `changes` | `remote`.
     pub restore: String,
-    /// The name it comes back under — the branch, the tag; a worktree's
-    /// path; a stash's message; for thrown-away work the folder of
-    /// the worktree it goes back into.
+    /// The name it comes back under — the branch, the tag, the remote; a
+    /// worktree's path; a stash's message; for thrown-away work the folder
+    /// of the worktree it goes back into.
     pub name: String,
     /// What it comes back with: a branch's upstream (`origin/main`), the
-    /// branch a worktree had out; empty otherwise.
+    /// branch a worktree had out, a remote's URL; empty otherwise.
     pub with: String,
     /// How its tip draws on the graph: `commit` | `uncommitted` | `stash` | `absent`.
     pub look: String,
@@ -115,6 +115,12 @@ fn part_row(part: &Part) -> DiscardPart {
         ),
         Restore::Stash { message, .. } => ("stash", message.clone(), String::new(), String::new()),
         Restore::Changes { path, .. } => ("changes", folder_of(path), String::new(), path.clone()),
+        Restore::Remote(remote) => (
+            "remote",
+            remote.name.clone(),
+            remote.url().to_string(),
+            String::new(),
+        ),
     };
     DiscardPart {
         restore: restore.to_string(),
@@ -148,6 +154,7 @@ pub fn kind_word(kind: DiscardKind) -> &'static str {
         DiscardKind::DeletedRemoteTag => "deleted-remote-tag",
         DiscardKind::ForcePushed => "force-pushed",
         DiscardKind::ForcePushedTag => "force-pushed-tag",
+        DiscardKind::RemovedRemote => "removed-remote",
     }
 }
 

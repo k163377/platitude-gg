@@ -84,11 +84,12 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `commit`: `--amend`, `--allow-empty`, `--reset-author`, `--no-edit`,
 ///   `--cleanup=whitespace`, `--file` (`--file=-` reads standard input;
 ///   the `pre-commit` hook runs before it is read, and hooks get no stdin —
-///   v2.43.0 `builtin/commit.c` / `hook.c`); `commit-tree`: `-p`, `-m`.
+///   v2.43.0 `builtin/commit.c` / `hook.c`); `commit-tree`: `-p`, `-m`,
+///   `-F -` (the message on stdin).
 /// - `config`: `--get`, `--get-regexp`, `-z`, `--global`, `--local`,
 ///   `--show-scope` (2.26), `--unset`, `--unset-all`, `--fixed-value` (2.30)
 ///   with `--unset`, `--type=bool` (2.18), and
-///   `<key> <value>` writes. `checkout.defaultRemote` (2.19),
+///   `<key> <value>` writes, `--add` among them. `checkout.defaultRemote` (2.19),
 ///   `remote.pushDefault`, and `filter.lfs.required` are supported keys.
 ///   `lfs_integration` checks typed bool reads; absent `--unset` exits 5.
 /// - `diff`: `--cached`, `--no-ext-diff`, `--no-textconv`, `--find-renames`,
@@ -106,7 +107,7 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `--ff-only` wins over `pull.rebase` since 2.33, and `--no-rebase`
 ///   keeps the rebase path's clean-tree check out of a fast-forward).
 /// - `for-each-ref`: `--points-at=` (2.7), `--count`,
-///   `--sort=refname:short`, `--format=` with `refname[:short]`,
+///   `--sort=refname:short`, `--format=` with `refname[:short|:lstrip=2]`,
 ///   `objecttype`, `objectname`, `*objectname`, `upstream[:track]`,
 ///   `upstream:remotename`, `upstream:remoteref` (both 2.16), `HEAD`,
 ///   `creatordate:unix`, `push`, `push:remotename`, `push:remoteref`,

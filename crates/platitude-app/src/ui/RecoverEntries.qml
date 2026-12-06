@@ -15,7 +15,8 @@ import platitude.ui.words
 //
 // No word says what kind a thing is — the mark in front of its name does (user decision — ask before changing;
 // デザイン規約 §ref の種別「ref の名前の印」): `as %1, tracking %2`, `%1 deleted both locally and on %2`, `%1 removed`,
-// `%1 force-pushed to %2`, never `as branch …`, which says it twice.
+// `%1 force-pushed to %2`, never `as branch …`, which says it twice. But for a remote removed, named `Remote <name>`
+// (`remoteNamed`): the cloud is its branches' mark too, and the word is what tells them apart.
 //
 // **A title opens on the name and says what was done to it after** (user decision — ask before changing): the log is
 // for tracing back what was just thrown away and restoring it, so the name outranks telling the operations apart. A
@@ -94,6 +95,7 @@ QtObject {
             return "tree"
         case "deleted-remote-branch":
         case "force-pushed":
+        case "removed-remote":
             return "remote"
         default:
             return "branch"
@@ -176,6 +178,12 @@ QtObject {
     function namesAnd(head, last) {
         return qsTr("%1 and %2").arg(head).arg(last)
     }
+    /// What a removed remote is called: its name with the word for what it is, the two one name (user decision — ask
+    /// before changing). The cloud is a remote's mark and its branches' alike, and `fork` behind it reads as either;
+    /// the word tells them apart where the mark cannot.
+    function remoteNamed(name) {
+        return qsTr("Remote %1").arg(name)
+    }
     /// The same in a row of the left menu, which opens on the kind's mark: every thing by its own name — a stash by
     /// its message, where a sentence says what it was.
     function listTitleOf(row) {
@@ -198,6 +206,7 @@ QtObject {
         const lead = row.kind === "dropped-stash" || row.kind === "popped-stash" ? row.name
                    : ["discarded", "deleted-untracked", "left-detached"].indexOf(row.kind) >= 0 ? ""
                    : ["deleted-remote-branch", "force-pushed"].indexOf(row.kind) >= 0 ? row.remote + "/" + row.name
+                   : row.kind === "removed-remote" ? shown.remoteNamed(row.name)
                    : row.name === "" ? "" : shown.spokenOf(row)
         return lead !== "" && shown.listTitleOf(row).indexOf(lead) === 0 ? lead.length : 0
     }
@@ -215,7 +224,8 @@ QtObject {
         const named = row.name === "" ? ""
             : ["reset", "amend", "rebase", "deleted", "moved"].indexOf(row.kind) >= 0 ? "branch"
             : ["deleted-tag", "deleted-remote-tag", "force-pushed-tag"].indexOf(row.kind) >= 0 ? "tag"
-            : row.kind === "removed-worktree" ? "tree" : ""
+            : row.kind === "removed-worktree" ? "tree"
+            : row.kind === "removed-remote" ? "remote" : ""
         const marks = Words.marksOf((name, remote) => shown.titleWith(row, name, remote),
                                     [[shown.spokenOf(row), named], [row.remote, row.remote === "" ? "" : "remote"]])
         // A remote's branch is one name, `remote/name`, behind the one cloud: the cloud's name runs on over the `/`.
@@ -264,6 +274,8 @@ QtObject {
             return qsTr("Stash popped")
         case "removed-worktree":
             return qsTr("%1 removed").arg(name)
+        case "removed-remote":
+            return qsTr("%1 removed").arg(shown.remoteNamed(name))
         case "deleted-remote-branch":
             return qsTr("%1/%2 deleted").arg(remote).arg(name)
         case "deleted-remote-tag":
@@ -296,6 +308,10 @@ QtObject {
             return part.name
         case "worktree":
             return part.name
+        // Where it fetched from: no commit of the remote's is kept, its remote as it stands now being its own
+        // (`discards::removed_remote`, user decision).
+        case "remote":
+            return part.with
         case "tag":
             return qsTr("At %1").arg(part.tip)
         default:
@@ -304,7 +320,7 @@ QtObject {
     }
     /// What the restore makes of it — a branch at the old tip under its own name where that is
     /// free and with the suffix where it is not, the tag on its own object, the worktree where it was, the stash
-    /// back in the list, the work back in the worktree it was thrown out of.
+    /// back in the list, the work back in the worktree it was thrown out of, the remote under its own name.
     function restoredAs(part) {
         return shown.restoredWith(part, part.name, part.with)
     }
@@ -313,6 +329,8 @@ QtObject {
         switch (part.restore) {
         case "changes":
             return qsTr("back into %1").arg(name)
+        case "remote":
+            return qsTr("as %1").arg(name)
         case "stash":
             return qsTr("back to the stashes")
         case "worktree":
@@ -326,10 +344,11 @@ QtObject {
         }
     }
     /// The names that half says, behind their marks: the worktree the work goes back into (`intoMark`), the branch a
-    /// worktree comes back on, the tag, the branch and what it tracks.
+    /// worktree comes back on, the tag, the remote, the branch and what it tracks.
     function restoreMarksOf(part, intoMark) {
         const named = part.restore === "changes" ? intoMark
                     : part.restore === "tag" ? "tag"
+                    : part.restore === "remote" ? "remote"
                     : part.restore === "stash" || part.restore === "worktree" ? "" : "branch"
         const withMark = part.restore === "worktree" ? "branch" : part.restore === "branch" || named === "branch"
                          ? "remote" : ""
@@ -351,7 +370,7 @@ QtObject {
                    : part.restore === "stash" ? "stash"
                    : part.restore === "worktree" ? "tree"
                    : part.restore === "tag" ? "tag"
-                   : part.remote !== "" ? "remote"
+                   : part.restore === "remote" || part.remote !== "" ? "remote"
                    : "branch"
         // A part is one thing: the remote's tag wears its cloud; the remote's branch is the cloud already.
         const theirs = mark === "tag" && part.remote !== ""

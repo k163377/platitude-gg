@@ -15,7 +15,8 @@
 //! this repository lacks is git's refusal); a stash entry, back in the list
 //! with its message (`stash store`); a removed worktree, at its place on its
 //! branch, detached at its HEAD where it had none or the branch is gone; a
-//! detached HEAD's commits, as a branch at the tip left.
+//! detached HEAD's commits, as a branch at the tip left; a removed remote,
+//! under its own name, its refs a fetch's to read (`removed_remote`).
 
 use std::path::Path;
 
@@ -102,6 +103,10 @@ pub async fn restore(
                 });
             }
             changes(executor, Path::new(path), copy, cancel).await
+        }
+        Restore::Remote(remote) => {
+            super::removed_remote::restore(executor, workdir, remote, cancel).await?;
+            Ok(Restored::Whole)
         }
     }
 }

@@ -18,8 +18,9 @@
 //! The `Operation:` words are a copy's `discard`, `hunk`, `lines`,
 //! `untracked`, `reset --hard`, and a note's `delete branch`,
 //! `delete remote branch`, `force push`, `delete tag`, `delete remote tag`,
-//! `force push tag`, `remove worktree`, `stash drop`, `stash pop`,
-//! `rebase`, `restored`; each `record_*` below names its trailers.
+//! `force push tag`, `remove worktree`, `remove remote`, `stash drop`,
+//! `stash pop`, `rebase`, `restored`; each `record_*` names its trailers
+//! (`remove remote` in `removed_remote`).
 //!
 //! A ref written to the value it already holds writes no reflog line, so
 //! every line's value is a new commit — one of its own, by its `Nonce:`
@@ -496,7 +497,7 @@ pub(super) fn moved_value(reference: &str, old: &Oid, new: &Oid) -> String {
 /// A note: a commit on `parent` with the parent's own tree (the empty one
 /// with no parent), carrying `summary` and `trailers`, appended to the
 /// record.
-async fn note(
+pub(super) async fn note(
     executor: &GitExecutor,
     workdir: &Path,
     git_dir: &Path,
@@ -563,6 +564,9 @@ pub(super) async fn append(
 /// A commit of `tree` on `parents`, by the recorder. Never signed:
 /// `commit-tree` signs only with `-S` and does not read `commit.gpgSign`
 /// (`builtin/commit-tree.c`, at the minimum version's tag and on master).
+/// The message goes on stdin (`-F -`), which takes it as it comes: a note's
+/// trailers can run past what a command line holds. Its line is ended here,
+/// as `-m` ends it.
 pub(super) async fn commit(
     executor: &GitExecutor,
     workdir: &Path,
@@ -577,9 +581,8 @@ pub(super) async fn commit(
     for parent in parents {
         cmd = cmd.args(["-p", &parent.to_hex()]);
     }
-    let out = executor
-        .run(as_recorder(cmd.args(["-m", message])), cancel)
-        .await?;
+    let cmd = cmd.args(["-F", "-"]).input(format!("{message}\n"));
+    let out = executor.run(as_recorder(cmd), cancel).await?;
     oid_out(&out.stdout_utf8(), "git commit-tree")
 }
 

@@ -2995,6 +2995,7 @@ FocusScope {
     function showRecoverPick() {
         const tips = page.recoverPick < 0 ? [] : discardModel.tipsAt(page.recoverPick)
         page.recoverTipPending = tips.length > 0 ? tips[0] : ""
+        page.recoverDraws = tips.length > 0
         page.readRecoverReach()
         if (tips.length === 0) {
             graphModel.hideDiscard()
@@ -3007,6 +3008,9 @@ FocusScope {
     /// The picked entry's first tip, until a pass has drawn its row — then it is selected and shown, as a jump to a ref
     /// is (`jumpToRef`), so the right pane reads what the entry would bring back.
     property string recoverTipPending: ""
+    /// Whether the picked entry puts anything on the graph — not a removed remote, which keeps no commit of the
+    /// remote's (`discards::Part::drawn_tip`): the graph stays as it is, and the band's press is all it offers.
+    property bool recoverDraws: false
     function landRecoverTip() {
         const row = graphModel.provisionalTipRow
         if (page.recoverTipPending === "" || row < 0 || graphModel.oidAt(row) !== page.recoverTipPending)
@@ -3025,10 +3029,15 @@ FocusScope {
     /// not out of reach — and while a stream brings the rows back from nothing (`GraphModel.loading`, a Reload's): a
     /// row not back yet is no further away than it was. Read again on each `statsChanged` as the graph's rows move — a
     /// press on `Load more` walks toward it; not a binding, since `graphModel.rowOf` is a slot and no binding follows a
-    /// slot. Headless: `recover-escape`'s `notLoaded=`.
+    /// slot. Headless: `recover-escape`'s `notLoaded=`. An entry with nothing to draw (`recoverDraws`) waits for no walk:
+    /// every part of it is in reach at the pick.
     property var recoverReach: []
     function readRecoverReach() {
         const picked = page.recoverPicked
+        if (picked !== null && !page.recoverDraws) {
+            page.recoverReach = picked.parts.map(() => true)
+            return
+        }
         if (picked === null || !graphModel.provisionalWalked || graphModel.loading) {
             page.recoverReach = []
             return
@@ -3064,15 +3073,27 @@ FocusScope {
         const tips = discardModel.partTipsAt(page.recoverPick)
         const looks = page.recoverPicked.parts.map(p => p.look)
         const first = part >= 0 ? part : looks.findIndex(look => look !== "uncommitted")
-        const landing = first >= 0 && looks[first] !== "uncommitted" ? tips[first] : ""
+        // Nothing drawn, nothing to land on.
+        const landing = page.recoverDraws && first >= 0 && looks[first] !== "uncommitted" ? tips[first] : ""
         // Out from its ask for every door and menu of the tab (`hub::ask`): one raised while it waits its turn waits
         // for it. One its door turned away marks nothing.
         const asked = discardModel.restoreAt(page.recoverPick, part) !== 0
-        if (asked)
+        if (asked) {
             page.recoverLanding = landing
+            page.recoverFetches = discardModel.fetchedAfterAt(page.recoverPick)
+        }
         return asked
     }
     property string recoverLanding: ""
+    /// The remotes the restore out puts back with nothing they carried (`DiscardModel.fetchedAfterAt`). Once it is
+    /// answered each is fetched as the fetch button fetches: what it carries now comes in, and one that has gone since
+    /// says so as any fetch that cannot reach its remote does (デザイン規約 §git が言ったことを読む場所).
+    property var recoverFetches: []
+    function fetchRestoredRemotes() {
+        const remotes = page.recoverFetches
+        page.recoverFetches = []
+        remotes.forEach(remote => repoTab.fetch(remote))
+    }
     /// A restore taken and not answered yet: the band's buttons wait for its own answer, not for the write to start —
     /// one waiting its turn in another worktree's order has not started, and a second press would bring the same part
     /// back twice (`RepoTab.pressesOut`).
@@ -3085,6 +3106,10 @@ FocusScope {
         if (page.recoverLanding !== "")
             page.jumpToRef(page.recoverLanding)
         page.recoverLanding = ""
+        // A turn later: this arrives mid-drain, and a fetch asked here would call the tab back inside it
+        // (rules/app-ui.md §Qt Bridges・QML の不変条件 — 二重借用).
+        if (page.recoverFetches.length > 0)
+            Qt.callLater(page.fetchRestoredRemotes)
         // `warning` (デザイン規約 §状態「何に当てるか」): the write went, nothing stands stopped, and the work is all
         // here — in a stash, or unstaged.
         if (repoTab.restoreHow === "stash")

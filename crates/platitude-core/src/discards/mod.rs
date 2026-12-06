@@ -18,16 +18,17 @@
 //! dropped, or popped where its entry went; a tag deleted here or on a
 //! remote, or force-pushed there; uncommitted work discarded (files, hunks,
 //! lines), untracked files deleted, the work `reset --hard` threw away; the
-//! commits a detached HEAD left behind when it switched to a branch.
+//! commits a detached HEAD left behind when it switched to a branch; a
+//! remote removed — its settings, and the upstreams, push remotes and
+//! origin marks naming it; not its remote-tracking refs, the remote as the
+//! last fetch saw it, which a fetch reads again (`removed_remote`).
 //!
 //! **Not listed**: what no explicit discard took — fetch's changes (a
 //! remote-tracking ref pruned, someone else's force push taken in, a tag
 //! `fetch.pruneTags` removed); an operation's own work on its way (a merge,
 //! rebase, cherry-pick or revert stopped part-way, the side of a conflict
-//! not taken); settings — a remote's URL or origin mark, an upstream
-//! changed (the upstream a branch delete took comes back with the branch),
-//! a remote removed (its settings, and its remote-tracking refs as a prune
-//! takes them — what was over there is fetched again);
+//! not taken); settings changed — a remote's URL or origin mark, an
+//! upstream (the upstream a branch delete took comes back with the branch);
 //! a staged version unstaged over a different working-tree one; what
 //! Platitude GG never runs (`branch -M` over a branch, `stash clear`,
 //! `tag -f`, `worktree remove --force` …). Other tools' operations are not
@@ -47,8 +48,8 @@
 //!   other worktrees' detached HEADs do not reach (`lost`).
 //! - **The record** ([`RECORD_REF`]): what git keeps no line for — copies
 //!   of uncommitted work thrown away, stashes dropped, names deleted,
-//!   worktrees removed, remote tips overwritten (`record` writes it,
-//!   `records` reads it).
+//!   worktrees and remotes removed, remote tips overwritten (`record` writes
+//!   it, `records` reads it).
 //!
 //! A handful of git processes whatever the repository holds — the listing,
 //! the names taken, the stash list, one walk of every reflog, the walk of
@@ -62,6 +63,7 @@ mod moves;
 mod read;
 mod record;
 mod records;
+mod removed_remote;
 mod restore;
 
 pub use copy::{
@@ -75,6 +77,7 @@ pub use record::{
     record_stash, record_tag_delete, record_tag_force_push, record_worktree_remove, stash_before,
     tag_before,
 };
+pub use removed_remote::{RemovedRemote, record_remote_remove, remote_before};
 pub use restore::{Restored, restore};
 pub(crate) use restore::{lies_free, worktree_at};
 
@@ -124,6 +127,8 @@ pub enum DiscardKind {
     ForcePushed,
     /// A remote's tag pushed over.
     ForcePushedTag,
+    /// A remote removed: its settings, and what named it here.
+    RemovedRemote,
 }
 
 /// The ref whose reflog holds Platitude GG's own records: outside
@@ -176,6 +181,10 @@ pub enum Restore {
         path: String,
         git_dir: String,
     },
+    /// The remote put back under its own name — refused where one of that
+    /// name stands — with what named it where nothing has taken the place
+    /// since; its refs are a fetch's to read (`removed_remote`).
+    Remote(RemovedRemote),
 }
 
 /// How a part's tip draws on the graph.
@@ -188,8 +197,8 @@ pub enum Look {
     /// A dropped stash, as the stash it was.
     Stash,
     /// Nothing: no commit this repository has (a remote's tag never
-    /// fetched, a commit gc took). No walk draws it, and its restore is
-    /// git's to refuse.
+    /// fetched, a commit gc took) — its restore git's to refuse — or none
+    /// kept at all (a removed remote, `removed_remote`). No walk draws it.
     Absent,
 }
 
@@ -240,6 +249,28 @@ pub struct Part {
     pub record: Option<(Oid, usize)>,
     /// For a copy whose base is a commit made for it: where its row draws.
     pub stands: Option<Stands>,
+}
+
+impl Part {
+    /// Where the graph walks from to draw it: its tip — none for a removed
+    /// remote, which keeps no commit of the remote's (`removed_remote`), so
+    /// the log draws nothing for it and its restore waits for no walk.
+    pub fn drawn_tip(&self) -> Option<Oid> {
+        match &self.restore {
+            Restore::Remote(_) => None,
+            _ => Some(self.tip),
+        }
+    }
+
+    /// The remote a restore of this part puts back as settings alone: what
+    /// it carries now is a fetch's to read, and whether it is still there
+    /// at all.
+    pub fn fetched_after(&self) -> Option<&str> {
+        match &self.restore {
+            Restore::Remote(remote) => Some(&remote.name),
+            _ => None,
+        }
+    }
 }
 
 /// One operation that took something away.

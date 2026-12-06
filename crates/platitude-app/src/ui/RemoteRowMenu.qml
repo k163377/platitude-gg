@@ -97,8 +97,9 @@ Item {
             onTriggered: remoteRowMenu.repoTab.markOrigin(remoteRowMenu.remote)
         }
         // A plain delete, as `worktree remove`: two presses in the plain ink (デザイン規約 §回数押しの色) — it takes
-        // this repository's settings and its copies of the remote's branches, nothing over there, and `Add remote…`
-        // with a fetch brings them back. Its own group, last (core's `menu::Group::Remove`). The remote's rows leave
+        // this repository's settings and its copies of the remote's branches, nothing over there; the discard log
+        // brings the settings back with what named the remote, and the fetch after them the branches
+        // (`discards::removed_remote`). Its own group, last (core's `menu::Group::Remove`). The remote's rows leave
         // the sidebar and the graph at the press (`RemoteWrite::RemoveRemote`), the menu with them (`lines`).
         AppMenuItem {
             id: removeItem

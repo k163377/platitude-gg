@@ -1,6 +1,8 @@
 //! A remote removed (`remote::remove`, `RemoteWrite::RemoveRemote`): what
 //! git takes with it, the origin mark's half it leaves and this repository
-//! takes off, and what stays behind naming a remote that is gone.
+//! takes off, and what stays behind naming a remote that is gone — and the
+//! discard record of it (`discards::removed_remote`): what it keeps, and
+//! what a restore puts back.
 
 // Test scaffolding may panic; `allow-*-in-tests` only covers `#[test]` fns.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
@@ -9,8 +11,9 @@ use crate::support::TestRepo;
 use crate::support::exec::{env, isolated_global};
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{opened, write_answer, write_settled};
+use platitude_core::discards::{self, Discard, DiscardKind, RemovedRemote, Restore};
 use platitude_core::remote;
-use platitude_core::session::{RemoteWrite, Removed};
+use platitude_core::session::{ElsewhereWrite, RemoteWrite, Removed};
 use tokio_util::sync::CancellationToken;
 
 /// `origin` and `fork`, both pushed to: `main` tracks `origin/main` and
@@ -213,4 +216,237 @@ async fn the_rows_go_at_the_press_and_the_listing_behind_agrees() {
         left,
         ["refs/remotes/forked/main", "refs/remotes/origin/main"]
     );
+}
+
+async fn listed(work: &TestRepo) -> Vec<Discard> {
+    let (exec, cancel) = env();
+    discards::read_repo(&exec, &work.path, None, &cancel)
+        .await
+        .expect("read the discard log")
+}
+
+fn removed_entry(found: &[Discard]) -> &Discard {
+    let mut removed = found
+        .iter()
+        .filter(|entry| entry.kind == DiscardKind::RemovedRemote);
+    let entry = removed.next().expect("the remove is listed");
+    assert!(removed.next().is_none(), "listed once");
+    entry
+}
+
+fn removed_remote(entry: &Discard) -> &RemovedRemote {
+    match &entry.parts[..] {
+        [part] => match &part.restore {
+            Restore::Remote(remote) => remote,
+            other => panic!("not a remote: {other:?}"),
+        },
+        parts => panic!("one part, not {}", parts.len()),
+    }
+}
+
+/// Removes `name` as the write does, and notes what went.
+async fn remove_and_record(work: &TestRepo, name: &str) {
+    let (exec, cancel) = env();
+    let before = discards::remote_before(&exec, &work.path, name, &cancel)
+        .await
+        .expect("read the remote");
+    remote::remove(&exec, &work.path, name, &cancel)
+        .await
+        .expect("removed");
+    discards::record_remote_remove(&exec, &work.path, &work.path.join(".git"), &before, &cancel)
+        .await
+        .expect("note the remove");
+}
+
+async fn restore(work: &TestRepo, entry: &Discard) -> Result<(), platitude_core::GitError> {
+    let (exec, cancel) = env();
+    discards::restore(&exec, &work.path, &entry.parts[0].restore, &cancel)
+        .await
+        .map(drop)
+}
+
+/// What the remove touches in this repository's own file: the remote's
+/// keys in their order, then the rest of what named it, sorted — a
+/// restore writes those back into sections of their own.
+fn touched_keys(work: &mut TestRepo) -> (Vec<String>, Vec<String>) {
+    let listed = work.git(&["config", "--local", "--list"]);
+    let (own, mut rest): (Vec<String>, Vec<String>) = listed
+        .lines()
+        .filter(|line| {
+            line.starts_with("remote.fork.")
+                || line.starts_with("branch.")
+                || line.starts_with("remote.pushdefault=")
+                || line.starts_with("checkout.defaultremote=")
+        })
+        .map(str::to_string)
+        .partition(|line| line.starts_with("remote.fork."));
+    rest.sort();
+    (own, rest)
+}
+
+fn fork_refs(work: &mut TestRepo) -> String {
+    work.git(&[
+        "for-each-ref",
+        "--format=%(refname) %(objectname) %(symref)",
+        "refs/remotes/fork/",
+    ])
+}
+
+/// The remove goes on the record, through the session: one entry under the
+/// remote's name and its URL, holding no commit of the remote's — nothing
+/// to draw — and the restore puts back the remote with every key in its
+/// order, its upstreams, its push remote and both marks; not its refs, which
+/// a fetch reads again. The entry is then gone from the log.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_record_brings_the_remote_back_with_what_named_it_and_a_fetch_its_refs() {
+    let (_origin, fork, mut work, only_there) = two_remotes();
+    let keys = touched_keys(&mut work);
+    let (sink, session) = opened(&work).await;
+    sink.opening_settled(&session).await;
+
+    let asked = session
+        .submit(RemoteWrite::RemoveRemote {
+            name: "fork".into(),
+        })
+        .expect("accepted");
+    assert_eq!(write_answer(&sink, asked.id).await, None);
+    assert_eq!(
+        work.git(&["log", "-1", "--format=%P", discards::RECORD_REF]),
+        "",
+        "the note stands on nothing"
+    );
+
+    let found = listed(&work).await;
+    let entry = removed_entry(&found);
+    assert_eq!((entry.name.as_str(), entry.remote.as_str()), ("fork", ""));
+    assert_eq!(removed_remote(entry).url(), fork.file_url());
+    assert!(entry.lost().is_empty(), "{:?}", entry.lost());
+    assert_eq!(entry.parts[0].drawn_tip(), None, "nothing to draw");
+    assert_eq!(entry.parts[0].fetched_after(), Some("fork"));
+    let id = session
+        .submit(ElsewhereWrite::RestoreDiscard {
+            parts: entry.parts.clone(),
+        })
+        .map(|asked| asked.id)
+        .expect("the restore is accepted");
+    assert_eq!(write_answer(&sink, id).await, None);
+    session.close_and_wait().await;
+
+    assert_eq!(touched_keys(&mut work), keys);
+    assert_eq!(fork_refs(&mut work), "", "the refs are a fetch's to read");
+    assert!(
+        listed(&work)
+            .await
+            .iter()
+            .all(|entry| entry.kind != DiscardKind::RemovedRemote),
+        "the restore is noted"
+    );
+    work.git(&["fetch", "--quiet", "fork"]);
+    assert_eq!(
+        work.git(&["rev-parse", "--abbrev-ref", "feat@{upstream}"]),
+        "fork/feat"
+    );
+    assert_eq!(work.git(&["rev-parse", "fork/side"]), only_there);
+}
+
+/// A remote of the name added since turns the restore down, and nothing of
+/// the old one is written beside it.
+#[tokio::test]
+async fn a_remote_of_the_name_added_since_turns_the_restore_down() {
+    let (_origin, _fork, mut work, _) = two_remotes();
+    remove_and_record(&work, "fork").await;
+    work.git(&["remote", "add", "fork", "file:///elsewhere"]);
+    let found = listed(&work).await;
+
+    let refused = restore(&work, removed_entry(&found))
+        .await
+        .expect_err("the name is taken");
+
+    assert!(
+        refused
+            .to_string()
+            .contains("already has a remote called fork"),
+        "{refused}"
+    );
+    assert_eq!(
+        work.git(&["config", "--local", "--get-all", "remote.fork.url"]),
+        "file:///elsewhere"
+    );
+    assert!(!work.git_ok(&["config", "branch.feat.remote"]));
+}
+
+/// Any key of the name in this repository's own file turns the restore
+/// down, a URL or not — `git remote add` refuses the name over it too —
+/// and nothing is written into that section.
+#[tokio::test]
+async fn a_key_of_the_name_left_here_turns_the_restore_down_as_git_remote_add() {
+    let (_origin, _fork, mut work, _) = two_remotes();
+    remove_and_record(&work, "fork").await;
+    work.git(&["config", "remote.fork.prune", "true"]);
+    assert!(!work.git_ok(&["remote", "add", "fork", "file:///elsewhere"]));
+    let found = listed(&work).await;
+
+    restore(&work, removed_entry(&found))
+        .await
+        .expect_err("the name is taken");
+
+    assert_eq!(
+        work.git(&["config", "--local", "--get-regexp", r"^remote\.fork\."]),
+        "remote.fork.prune true"
+    );
+}
+
+/// A remote whose name holds a dot is read, noted and put back by its own
+/// keys alone — not those of a remote whose name it starts with, nor of
+/// one whose name starts with it.
+#[tokio::test]
+async fn a_name_with_a_dot_takes_and_brings_back_its_own_keys_alone() {
+    let (_origin, fork, mut work, _) = two_remotes();
+    for name in ["fork.old", "fork.old.mirror"] {
+        work.git(&["remote", "add", name, &fork.file_url()]);
+    }
+    let keys = |work: &mut TestRepo, pattern: &str| {
+        work.git(&["config", "--local", "--get-regexp", pattern])
+    };
+    let around = r"^remote\.fork(\.old\.mirror)?\.[^.]*$";
+    let own = r"^remote\.fork\.old\.[^.]*$";
+    let kept = keys(&mut work, around);
+    let before = keys(&mut work, own);
+    remove_and_record(&work, "fork.old").await;
+    assert!(!work.git_ok(&["config", "--local", "--get-regexp", own]));
+    assert_eq!(keys(&mut work, around), kept);
+    let found = listed(&work).await;
+
+    restore(&work, removed_entry(&found))
+        .await
+        .expect("restored");
+
+    assert_eq!(keys(&mut work, own), before);
+    assert_eq!(keys(&mut work, around), kept);
+}
+
+/// What took the place of what named the remote since stays: an upstream
+/// set again, a push remote and a mark naming another — and what nothing
+/// took comes back beside it.
+#[tokio::test]
+async fn what_took_the_place_since_stays() {
+    let (_origin, _fork, mut work, _) = two_remotes();
+    remove_and_record(&work, "fork").await;
+    work.git(&["branch", "--set-upstream-to=origin/main", "feat"]);
+    work.git(&["config", "branch.main.pushRemote", "origin"]);
+    work.git(&["config", "remote.pushDefault", "origin"]);
+    let found = listed(&work).await;
+
+    restore(&work, removed_entry(&found))
+        .await
+        .expect("restored");
+
+    assert_eq!(
+        work.git(&["rev-parse", "--abbrev-ref", "feat@{upstream}"]),
+        "origin/main"
+    );
+    assert_eq!(work.git(&["config", "branch.main.pushRemote"]), "origin");
+    assert_eq!(work.git(&["config", "remote.pushDefault"]), "origin");
+    assert_eq!(work.git(&["config", "checkout.defaultRemote"]), "fork");
+    assert_eq!(work.git(&["config", "remote.fork.tagOpt"]), "--no-tags");
 }

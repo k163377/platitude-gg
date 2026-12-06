@@ -52,11 +52,23 @@ pub(super) const TABLE: &[Verb] = &[
             // Brought back whole: the entry put down and gone from the
             // list — the band's press, answered.
             (Arg::Is("11,restore"), "restores=1 how=whole refused=false"),
+            // A remote removed, back under its name — pressed with nothing on
+            // the graph to wait for — and fetched: what it carries comes in.
+            (
+                Arg::Is("19,restore"),
+                "restores=1 how=whole refused=false fetchFails=0",
+            ),
+            // One whose repository has gone since: back all the same, and its
+            // fetch says it reached nothing — the tab's last write refused.
+            (
+                Arg::Is("20,restore"),
+                "restores=1 how=whole refused=true fetchFails=1",
+            ),
             // Work that would have conflicted, waiting as a stash.
             (Arg::Is("16,part:1"), "restores=1 how=stash refused=false"),
             // A filter that leaves nothing: `No results found` stands
             // where the rows would.
-            (Arg::Has("filter:zzz"), "entries=19 listed=0"),
+            (Arg::Has("filter:zzz"), "entries=21 listed=0"),
             // The picked entry stays in the list however it stands: its stand-in takes
             // a seat of its own under a filter that leaves its row out, and rides the
             // edge its row went out of (`RecoverPane.FoldSection.pinPlace`).
@@ -87,6 +99,9 @@ pub(super) const TABLE: &[Verb] = &[
             (Arg::Is("11"), "pick=11 shown=true byPart=true"),
             // The branches one rebase moved: they come back together.
             (Arg::Is("12"), "pick=12 shown=true byPart=false"),
+            // A remote removed: nothing of the remote's kept, so nothing on
+            // the graph — the band and its press alone.
+            (Arg::Is("19"), "pick=19 shown=false byPart=false"),
             // Nothing picked, whatever else the run looks at.
             (Arg::Starts("none"), "pick=-1 shown=false"),
         ],

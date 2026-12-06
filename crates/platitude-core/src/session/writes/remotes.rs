@@ -83,10 +83,10 @@ pub enum RemoteWrite {
     /// in REMOTES is made of those, so it goes with them — but for a remote
     /// with none listed, whose row stands alone (the sidebar's
     /// `with_branchless_remotes`) and goes with the listing behind the
-    /// write: nothing is taken at the press. Nothing goes on
-    /// the discard record: what was over there is fetched again by the
-    /// remote added back, as a pruned remote branch is (`discards` —
-    /// "Not listed").
+    /// write: nothing is taken at the press. What it took of this
+    /// repository's own goes on the discard record — the remote's settings
+    /// and what named it read first, the note written once git removed it
+    /// (`discards::removed_remote`).
     RemoveRemote { name: String },
     /// `git push <remote> --delete <branch>`, leased to `expect`, the commit
     /// the screen showed it on ([`remote::delete_remote_branch`]). A remote
@@ -356,8 +356,22 @@ fn remove_remote(s: Arc<RepoSession>, name: String) -> Planned {
         AfterWrite::Config,
         remote_footprint(&name).with(Scope::AllTracking),
         task(move |exec, repo, cancel| async move {
+            let before = discards::remote_before(&exec, &repo.workdir, &name, &cancel).await?;
+            // Noted once the remove has answered whole: where git took the
+            // remote but turned down taking off its checkout mark (the
+            // remove's second step), the write stops there, and the remote
+            // goes unnoted — after a failure, only reads.
             remote::remove(&exec, &repo.workdir, &name, &cancel).await?;
             s.forget_remote_tags(&name);
+            let written = discards::record_remote_remove(
+                &exec,
+                &repo.workdir,
+                &repo.git_dir,
+                &before,
+                &cancel,
+            )
+            .await;
+            s.recorded(written);
             Ok(())
         }),
     )

@@ -101,6 +101,7 @@ fn from_line(line: &Line, moves: &mut [Option<Settled>], here: &Here<'_>) -> Opt
         "delete remote branch" | "force push" => read.remote_branch(&mut entry, &mut names)?,
         "delete tag" | "delete remote tag" | "force push tag" => read.tags(&mut entry, &mut names),
         "remove worktree" => read.worktree(&mut entry)?,
+        "remove remote" => read.remote(&mut entry)?,
         "stash drop" | "stash pop" => read.stash(&mut entry)?,
         _ => return None,
     }
@@ -315,6 +316,30 @@ impl Reading<'_> {
             tip: head,
             look: Look::Commit,
             lost: self.here.walked.only_from(&head),
+            files: 0,
+            not_copied: Vec::new(),
+            remote: String::new(),
+            record: Some((line.value, 0)),
+            stands: None,
+        });
+        Some(())
+    }
+
+    /// A remote removed: back under its name. Its settings were this
+    /// repository's, so the entry names no remote it reached (no `Remote:`,
+    /// `Discard::remote` empty), and it keeps no commit of the remote's:
+    /// it stands nowhere on the graph (`Part::drawn_tip`), its tip the note
+    /// itself, which nothing draws.
+    fn remote(&self, entry: &mut Discard) -> Option<()> {
+        let line = self.line;
+        let remote = super::removed_remote::read_back(line)?;
+        entry.kind = DiscardKind::RemovedRemote;
+        entry.name.clone_from(&remote.name);
+        entry.parts.push(Part {
+            restore: Restore::Remote(remote),
+            tip: line.value,
+            look: Look::Absent,
+            lost: Vec::new(),
             files: 0,
             not_copied: Vec::new(),
             remote: String::new(),

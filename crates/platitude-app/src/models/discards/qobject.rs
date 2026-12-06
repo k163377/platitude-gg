@@ -64,6 +64,14 @@ impl DiscardModel {
             .unwrap_or_default()
     }
 
+    /// The remotes a restore of the entry puts back with nothing they
+    /// carried: a fetch of each reads what it carries now, and says so
+    /// where it has gone (`RepoPage.recoverFetches`).
+    #[qslot]
+    fn fetched_after_at(&self, index: i32) -> Vec<String> {
+        self.fetched_after(index)
+    }
+
     /// Where each of the entry's copies on a base made for it draws:
     /// `<tip> <base> <commit>`, full hex (`GraphModel.showDiscard`).
     #[qslot]

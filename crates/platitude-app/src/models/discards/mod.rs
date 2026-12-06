@@ -173,7 +173,8 @@ impl DiscardModel {
     }
 
     /// The entry's tips on the graph, each once, full hex — the parts'
-    /// where they stand.
+    /// where they stand, none for a part that draws nothing
+    /// (`Part::drawn_tip`).
     fn tips_of(&self, index: i32) -> Vec<(Oid, &'static str)> {
         let mut seen = std::collections::HashSet::new();
         self.entry(index)
@@ -181,8 +182,25 @@ impl DiscardModel {
                 entry
                     .parts
                     .iter()
-                    .filter(|part| seen.insert(part.tip))
-                    .map(|part| (part.tip, crate::encode::look_word(part.look)))
+                    .filter_map(|part| {
+                        let tip = part.drawn_tip()?;
+                        seen.insert(tip)
+                            .then(|| (tip, crate::encode::look_word(part.look)))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The remotes a restore of the entry puts back as settings alone
+    /// (`Part::fetched_after`).
+    fn fetched_after(&self, index: i32) -> Vec<String> {
+        self.entry(index)
+            .map(|entry| {
+                entry
+                    .parts
+                    .iter()
+                    .filter_map(|part| part.fetched_after().map(str::to_string))
                     .collect()
             })
             .unwrap_or_default()
