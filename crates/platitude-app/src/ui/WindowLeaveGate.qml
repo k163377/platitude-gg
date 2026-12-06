@@ -47,7 +47,7 @@ Item {
         active: gate.keepBuilt
         sourceComponent: GitWaitDialog {
             check: gate.waited
-            onDiscarded: gate.tabsModel.forceLeave()
+            onAbandoned: gate.tabsModel.forceLeave()
             onCancelled: gate.tabsModel.dropLeave()
         }
     }

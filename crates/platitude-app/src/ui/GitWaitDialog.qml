@@ -37,8 +37,8 @@ AppDialog {
     signal settled()
     /// One of them failed: the dialog is down, and the owner stays.
     signal failed()
-    /// The discard was pressed through: the dialog is down, and the owner discards the writes and goes.
-    signal discarded()
+    /// The discard was pressed through: the dialog is down, and the owner gives up the writes and goes.
+    signal abandoned()
     /// Walked away from (the `✕`, Escape): the dialog is down, the owner stays, and the writes run on.
     signal cancelled()
 
@@ -62,7 +62,7 @@ AppDialog {
     /// would take the window down.
     property bool selfCloses: true
 
-    /// How the dialog is being taken down — `settled`, `failed` or `discarded`; empty for a walk-away, which comes by
+    /// How the dialog is being taken down — `settled`, `failed` or `abandoned`; empty for a walk-away, which comes by
     /// Escape too, where nothing here is asked first. Said once it is down (`onClosed`).
     property string ending: ""
     function endWith(how) {
@@ -80,8 +80,8 @@ AppDialog {
             gitWaitDialog.settled()
         else if (how === "failed")
             gitWaitDialog.failed()
-        else if (how === "discarded")
-            gitWaitDialog.discarded()
+        else if (how === "abandoned")
+            gitWaitDialog.abandoned()
         else
             gitWaitDialog.cancelled()
     }
@@ -169,7 +169,7 @@ AppDialog {
             tone: Theme.danger
             frameColor: Theme.danger
             holdPresses: Metrics.holdPressesWarned
-            onHeld: gitWaitDialog.endWith("discarded")
+            onHeld: gitWaitDialog.endWith("abandoned")
         }
     }
 

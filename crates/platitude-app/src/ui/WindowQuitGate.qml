@@ -88,7 +88,7 @@ Item {
             purpose: "quit"
             check: gate.waited
             onSettled: gate.window.close()
-            onDiscarded: {
+            onAbandoned: {
                 AppBackend.abandonWrites()
                 gate.discarding = true
                 gate.window.close()
