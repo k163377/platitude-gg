@@ -53,6 +53,8 @@ AppDialog {
 
     /// The discard, for a caller that presses it through without a hand (`ActionButton.completeHold`).
     readonly property alias wayOut: discardButton
+    /// The `✕`, for a caller that presses it without a hand (`AbstractButton.click`).
+    readonly property alias stayMark: closeMark
 
     /// Go on at the answer. Cleared from outside where the wait itself is being looked at — a write landing mid-look
     /// would take the window down.

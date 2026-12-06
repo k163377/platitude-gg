@@ -20,9 +20,9 @@ Item {
     // push out the road is asked — `switch` presses the other tab, `close` the front tab's ✕, `quit` the window's
     // close — and the wait stands up: `wait` photographs it. Then git answers with its refusal (`refused`: the road is
     // dropped and the page in front says why), or the discard is pressed through (`discard`: the push is given up and
-    // the road taken), or the `✕` walks away (`cancel`: the road dropped, the push still out — the `✕`'s body, which
-    // Escape shares only through Qt's own `closePolicy`). `quit:wait` is no run — `quit-waits` photographs the same
-    // dialog —, nor `quit:discard`: the window would go before its picture.
+    // the road taken), or the `✕` is pressed (`cancel`: the road dropped, the push still out — Escape shares its body
+    // only through Qt's own `closePolicy`). `quit:wait` is no run — `quit-waits` photographs the same dialog —, nor
+    // `quit:discard`: the window would go before its picture.
     //
     // `front=` says whether the tab that pushed is still the one in front; `tabs=` counts the strip.
     WindowStage {
@@ -89,7 +89,8 @@ Item {
                         return Harness.letHookGo() === ""
                     })
                 } else if (op.end === "cancel") {
-                    op.input("answered", () => op.dialog.walkAway())
+                    // Through the `✕` itself: its wiring is the run's to hold.
+                    op.input("answered", () => op.dialog.stayMark.click())
                 } else {
                     op.input("answered", () => op.dialog.wayOut.completeHold())
                 }
