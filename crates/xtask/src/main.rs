@@ -35,6 +35,7 @@ mod replay;
 mod seats;
 mod shipped;
 mod shots;
+mod side;
 mod still;
 mod structure;
 mod subprocess;

@@ -210,6 +210,33 @@ fn announce(opts: &super::options::Options, arg: &str, repos: &[std::path::PathB
     );
 }
 
+/// The build that plays the run, and the PATH it runs with: a film plays
+/// its side's kept build (`film shoot` keeps it), a run of base plays base's
+/// (`crate::side`), each loading the Qt it links; anything else is this
+/// tree's own build, with `path`.
+fn build_for(
+    opts: &super::options::Options,
+    root: &std::path::Path,
+    path: std::ffi::OsString,
+) -> Result<(std::path::PathBuf, std::ffi::OsString), String> {
+    use crate::side::{Side, base_build, kept};
+    let kept = if opts.verb == "film" {
+        kept(root, opts.side).map(|(_, kept)| kept).ok_or_else(|| {
+            format!(
+                "no build of {} is kept for the film to play: `film shoot` makes it",
+                opts.side.shown()
+            )
+        })?
+    } else if opts.side == Side::Base {
+        base_build(root, opts.build)?
+    } else {
+        let exe = app_exe(root, &path, BuildEnv::default(), opts.build, &[])?;
+        return Ok((exe, path));
+    };
+    let path = crate::qt::of_version(&kept.qt)?.path()?;
+    Ok((kept.exe, path))
+}
+
 /// Git reads "who is sitting here" from a config file and from the
 /// directory it runs in, so every run gets both of its own: a gitconfig
 /// (`shim::global_seed`, which the identity verbs write to) and a working
@@ -274,7 +301,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // only, so the build never sees it.
     // waits(measured): what the build took, said on the `spent` line and judged by nothing
     let at = std::time::Instant::now();
-    let exe = app_exe(&root, &path, BuildEnv::default(), opts.build, &[])?;
+    let (exe, path) = build_for(&opts, &root, path)?;
     let build = at.elapsed();
 
     // Inside a container this claim guards nothing: it lands in the
@@ -290,6 +317,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         None => fresh_shot_dir(&opts.verb)?,
     };
+    // The board names the pictures' column by it (`crate::side`).
+    crate::side::write(&shot_dir, opts.side)?;
 
     // The run's own unless one is named; naming one lets a run read what
     // the last one wrote.

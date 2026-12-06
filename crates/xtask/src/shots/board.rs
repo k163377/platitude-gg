@@ -81,55 +81,105 @@ fn not_a_seat(seat: &str) -> Option<String> {
 /// Puts one run on the board and rebuilds the page, answering where the
 /// page is. An empty label and a picture that moves unsaid (`stills`) are
 /// refused here, so the rules hold for `verify-ui`'s own calls too.
+///
+/// Each picture goes up under the side it was taken from, as its directory
+/// says (`crate::side`) — never a word typed at it. Pictures of two sides
+/// or more are a comparison, read abreast: each side right of what it is
+/// read against, which has to be in the run too.
 pub(crate) fn record(
     label: &str,
     verb: &str,
     pngs: &[PathBuf],
     beside: &Beside,
 ) -> Result<PathBuf, String> {
-    record_with(label, verb, pngs, &[], false, beside)
+    let parts: Vec<(String, PathBuf)> = pngs
+        .iter()
+        .map(|png| (String::new(), png.clone()))
+        .collect();
+    record_parts(label, verb, &parts, beside)
 }
 
-/// Before on the left, after on the right, read abreast under one name
-/// (`Run::side_by_side`).
-pub(crate) fn record_pair(
-    label: &str,
-    verb: &str,
-    before: &Path,
-    after: &Path,
-    beside: &Beside,
-) -> Result<PathBuf, String> {
-    record_with(
-        label,
-        verb,
-        &[before.to_path_buf(), after.to_path_buf()],
-        &["before".to_string(), "after".to_string()],
-        true,
-        beside,
-    )
-}
-
-/// [`record_pair`] for more than two: a part's states in a row, each
-/// under its caption.
-pub(crate) fn record_abreast(
+/// [`record`], each picture with a word of its own after its side — a
+/// part's states, read abreast in a row. A word says which state; it never
+/// says a side, and a row of one side is no comparison.
+pub(crate) fn record_parts(
     label: &str,
     verb: &str,
     parts: &[(String, PathBuf)],
     beside: &Beside,
 ) -> Result<PathBuf, String> {
-    let pngs: Vec<PathBuf> = parts.iter().map(|(_, png)| png.clone()).collect();
-    let captions: Vec<String> = parts.iter().map(|(cap, _)| cap.clone()).collect();
-    record_with(label, verb, &pngs, &captions, true, beside)
+    let laid = laid_out(parts)?;
+    record_with(label, verb, &laid, beside)
 }
 
-fn record_with(
-    label: &str,
-    verb: &str,
-    pngs: &[PathBuf],
-    captions: &[String],
-    side_by_side: bool,
-    beside: &Beside,
-) -> Result<PathBuf, String> {
+/// A run's pictures as a row reads them.
+#[derive(Debug)]
+struct Laid {
+    pngs: Vec<PathBuf>,
+    /// Over each picture: its side, then its word.
+    captions: Vec<String>,
+    abreast: bool,
+    compares: bool,
+}
+
+/// The pictures in the order a row reads them, the side and word over
+/// each: a comparison when they hold two sides or more, each side to the
+/// right of what it is read against; in the order given otherwise, abreast
+/// when a word names each one's state.
+fn laid_out(parts: &[(String, PathBuf)]) -> Result<Laid, String> {
+    let mut sided: Vec<(Option<crate::side::Side>, &str, &PathBuf)> = parts
+        .iter()
+        .map(|(word, png)| (crate::side::of_picture(png), word.as_str(), png))
+        .collect();
+    let mut sides: Vec<crate::side::Side> = sided.iter().filter_map(|(side, _, _)| *side).collect();
+    sides.sort_by_key(|side| side.rank());
+    sides.dedup();
+    let compares = sides.len() > 1;
+    if compares {
+        if let Some(alone) = sides.iter().skip(1).find(|side| {
+            side.against()
+                .is_none_or(|against| !sides.contains(&against))
+        }) {
+            return Err(format!(
+                "{} is read against {}, which no picture here was taken from: put its picture in \
+                 the run too (pictures name their side in side.txt beside them — `verify-ui \
+                 --side`, `film shoot`)",
+                alone.shown(),
+                alone
+                    .against()
+                    .map_or_else(|| "nothing".to_string(), |side| side.shown())
+            ));
+        }
+        // Stable: a side's own pictures keep their order; one of no side
+        // goes last.
+        sided.sort_by_key(|(side, _, _)| side.map_or(u32::MAX, |side| side.rank()));
+    }
+    let captions = sided
+        .iter()
+        .map(|(side, word, _)| {
+            let side = side.map(|side| side.shown()).unwrap_or_default();
+            match (side.is_empty(), word.is_empty()) {
+                (_, true) => side,
+                (true, false) => (*word).to_string(),
+                (false, false) => format!("{side} · {word}"),
+            }
+        })
+        .collect();
+    Ok(Laid {
+        pngs: sided.iter().map(|(_, _, png)| (*png).clone()).collect(),
+        captions,
+        abreast: compares || parts.iter().any(|(word, _)| !word.is_empty()),
+        compares,
+    })
+}
+
+fn record_with(label: &str, verb: &str, laid: &Laid, beside: &Beside) -> Result<PathBuf, String> {
+    let Laid {
+        pngs,
+        captions,
+        abreast: side_by_side,
+        compares,
+    } = laid;
     let label = one_line(label);
     if label.is_empty() {
         return Err(NEEDS_A_NAME.to_string());
@@ -160,7 +210,8 @@ fn record_with(
         verb: verb.to_string(),
         seat,
         at,
-        side_by_side,
+        side_by_side: *side_by_side,
+        compares: *compares,
         shots: Vec::new(),
     };
     for (n, png) in pngs.iter().enumerate() {
@@ -277,13 +328,12 @@ pub(crate) fn put_up_since(dir: &str, seat: &str, since: u128) -> Vec<String> {
         .collect()
 }
 
-/// [`put_up_since`], of the runs read abreast alone — two pictures or more
-/// side by side, which is how a problem and its fix are put in front of
-/// the user (`hook::proposal`).
+/// [`put_up_since`], of the comparisons alone ([`Run::compares`]) — how a
+/// problem and its fix are put in front of the user (`hook::proposal`).
 pub(crate) fn compared_since(dir: &str, seat: &str, since: u128) -> Vec<String> {
     runs_since(dir, seat, since)
         .into_iter()
-        .filter(Run::compares)
+        .filter(|run| run.compares)
         .map(|run| run.label)
         .collect()
 }
@@ -313,6 +363,9 @@ fn write_run(runs: &Path, stem: &str, run: &Run) -> Result<(), String> {
     text.push_str(&format!("at{SEP}{}\n", run.at));
     if run.side_by_side {
         text.push_str(&format!("abreast{SEP}1\n"));
+    }
+    if run.compares {
+        text.push_str(&format!("compares{SEP}1\n"));
     }
     // The caption goes last, so a run file without one still parses.
     for shot in &run.shots {
@@ -349,6 +402,7 @@ pub(super) fn parse_run(text: &str) -> Option<Run> {
         seat: String::new(),
         at: 0,
         side_by_side: false,
+        compares: false,
         shots: Vec::new(),
     };
     for line in text.lines() {
@@ -359,6 +413,7 @@ pub(super) fn parse_run(text: &str) -> Option<Run> {
             Some("seat") => run.seat = parts.next().unwrap_or_default().to_string(),
             Some("at") => run.at = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             Some("abreast") => run.side_by_side = parts.next() == Some("1"),
+            Some("compares") => run.compares = parts.next() == Some("1"),
             Some("shot") => {
                 let file = parts.next()?.to_string();
                 let from = parts.next()?.to_string();

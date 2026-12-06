@@ -2,16 +2,21 @@
 //! setup cut, each side's time counted from its first frame after it, a
 //! `sync` caption's first change laid at one moment on every side, the
 //! stills no side changes in cut short (`cut`), and every side as long as
-//! the longest — so a before and an after set side by side on the board
-//! play in step.
+//! the longest — so sides set side by side on the board play in step. A
+//! side's film is `film.png` in its own directory, beside the side.txt the
+//! board names its column by (`crate::side`).
 
 use std::path::{Path, PathBuf};
 
 use super::changes::{changed, same_size};
 use super::cut::Clock;
+use super::scene;
 use super::shoot::{CAPTIONS, SCENE_COPY};
-use super::{SIDES, scene};
 use crate::png::Image;
+use crate::side::Side;
+
+/// A side's film, in the side's directory.
+const FILM: &str = "film.png";
 
 /// The coarsest clock the sides are put on, in milliseconds. A scene that
 /// grabs more often (`tick`) is laid on a clock that fine: on this one, two
@@ -27,40 +32,44 @@ pub(super) struct Row {
 }
 
 pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
-    let mut scene_file = None;
-    let mut named: Vec<&'static str> = Vec::new();
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--sides" => {
-                for name in it.next().ok_or("--sides needs a list")?.split(',') {
-                    named.push(super::side(name)?);
-                }
-            }
-            other if other.starts_with("--") => return Err(format!("unknown option {other}")),
-            other if scene_file.is_none() => scene_file = Some(PathBuf::from(other)),
-            other => return Err(format!("unexpected argument {other}")),
-        }
-    }
-    let scene_file = scene_file.ok_or("film bake needs the scene file")?;
-    let dir = super::scene_dir(tree, &scene_file)?;
-    let captions = captions(&dir)?;
-    let sides: Vec<&str> = if named.is_empty() {
-        SIDES
-            .iter()
-            .copied()
-            .filter(|side| dir.join(side).join("frames.tsv").is_file())
-            .collect()
-    } else {
-        named
+    let [named] = args else {
+        return Err("film bake takes the scene, and nothing else".to_string());
     };
+    let scene_file = super::scene_file(tree, Path::new(named));
+    let text = std::fs::read_to_string(&scene_file)
+        .map_err(|e| format!("reading {}: {e}", scene_file.display()))?;
+    bake(&super::scene_dir(tree, &scene_file)?, &text)
+}
+
+/// Every side of the scene in `dir` shot from `text`, the scene as it
+/// stands, baked; a side shot from another version is named and left out.
+pub(super) fn bake(dir: &Path, text: &str) -> Result<(), String> {
+    let captions = captions(dir)?;
+    let mut sides = shot_sides(dir)?;
+    sides.retain(|side| {
+        let current = std::fs::read_to_string(dir.join(side.word()).join(SCENE_COPY))
+            .is_ok_and(|shot_from| shot_from == text);
+        if !current {
+            // Its film too: one of another scene, standing beside the new
+            // ones, would go up with them.
+            let _ = std::fs::remove_file(dir.join(side.word()).join(FILM));
+            println!(
+                "film: {} was shot from another version of the scene — left out; shoot it again",
+                side.shown()
+            );
+        }
+        current
+    });
     if sides.is_empty() {
-        return Err(format!("no side of {} is shot yet", dir.display()));
+        return Err(format!(
+            "no side of {} is shot from the scene as it stands",
+            dir.display()
+        ));
     }
-    // The scene the sides were shot from, which `same_scene` holds to one: its
-    // syncs, how often it grabbed, and whether it keeps the shot's clock.
-    let shot_from = scene::parse(&same_scene(&dir, &sides)?)?;
-    let mut all: Vec<Vec<Row>> = sides
+    let words: Vec<String> = sides.iter().map(|side| side.word()).collect();
+    // Its syncs, how often it grabbed, and whether it keeps the shot's clock.
+    let shot_from = scene::parse(text)?;
+    let mut all: Vec<Vec<Row>> = words
         .iter()
         .map(|side| rows(&dir.join(side), &captions))
         .collect::<Result<_, String>>()?;
@@ -69,12 +78,13 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
             .iter()
             .zip(&all)
             .map(|(side, rows)| {
-                let picture_height = picture_height(&dir.join(side))?;
+                let picture_height = picture_height(&dir.join(side.word()))?;
                 first_change(rows, caption, picture_height, image)?.ok_or_else(|| {
                     format!(
-                        "side {}: nothing on screen changed under `{}`, the caption its `sync` lays \
+                        "{}: nothing on screen changed under `{}`, the caption its `sync` lays \
                          the sides on",
-                        side, captions[caption]
+                        side.shown(),
+                        captions[caption]
                     )
                 })
             })
@@ -83,7 +93,7 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         let said: Vec<String> = sides
             .iter()
             .zip(delays)
-            .map(|(side, by)| format!("{} {by} ms later", side))
+            .map(|(side, by)| format!("{} {by} ms later", side.shown()))
             .collect();
         println!(
             "film: `{}` laid on its first change — {}",
@@ -91,18 +101,22 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
             said.join(", ")
         );
     }
-    let runs: Vec<(&str, Vec<Row>)> = sides.into_iter().zip(all).collect();
+    let runs: Vec<(Side, Vec<Row>)> = sides.into_iter().zip(all).collect();
     let steps = runs
         .iter()
-        .map(|(side, rows)| steps(rows, picture_height(&dir.join(side))?, image))
+        .map(|(side, rows)| steps(rows, picture_height(&dir.join(side.word()))?, image))
         .collect::<Result<Vec<_>, String>>()?;
     let clock = clock(&runs, &steps, &captions, shot_from.realtime);
     let step = STEP_MS.min(u64::from(shot_from.tick));
     for ((side, rows), steps) in runs.iter().zip(&steps) {
-        let out = dir.join(format!("{}.png", side));
+        let out = dir.join(side.word()).join(FILM);
         let times: Vec<u64> = rows.iter().map(|row| clock.at(row.ms)).collect();
-        let (frames, ms) = bake(rows, &times, steps, &clock, step, &out)?;
-        println!("film: {} — {frames} frames, {ms} ms", out.display());
+        let (frames, ms) = animate(rows, &times, steps, &clock, step, &out)?;
+        println!(
+            "film: {} — {}, {frames} frames, {ms} ms",
+            side.shown(),
+            out.display()
+        );
     }
     println!("the last frame under each caption:");
     for (number, caption) in captions.iter().enumerate() {
@@ -112,16 +126,36 @@ pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
         println!("  {caption}");
         for (side, rows) in &runs {
             if let Some(row) = rows.iter().rev().find(|row| row.caption == number) {
-                println!("    {}: {} ({} ms)", side, row.file.display(), row.ms);
+                println!(
+                    "    {}: {} ({} ms)",
+                    side.shown(),
+                    row.file.display(),
+                    row.ms
+                );
             }
         }
     }
     Ok(())
 }
 
+/// The sides shot into `dir`, as their side.txt names them, in the order a
+/// row reads them (`Side::rank`).
+fn shot_sides(dir: &Path) -> Result<Vec<Side>, String> {
+    let entries = std::fs::read_dir(dir)
+        .map_err(|e| format!("reading {}: {e} — shoot first", dir.display()))?;
+    let mut sides: Vec<Side> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.join("frames.tsv").is_file())
+        .filter_map(|path| crate::side::of_picture(&path.join("frames.tsv")))
+        .collect();
+    sides.sort_by_key(|side| side.rank());
+    Ok(sides)
+}
+
 /// The film's clock over the sides' rows; says what it cut.
 fn clock(
-    runs: &[(&str, Vec<Row>)],
+    runs: &[(Side, Vec<Row>)],
     steps: &[Vec<bool>],
     captions: &[String],
     realtime: bool,
@@ -153,31 +187,6 @@ pub(super) fn captions(dir: &Path) -> Result<Vec<String>, String> {
         )
     })?;
     Ok(text.lines().map(String::from).collect())
-}
-
-/// Two sides of one film were shot from one scene: a scene changed between
-/// them shows that change as the difference.
-/// The scene every side was shot from — one text for all, or which side
-/// was shot from another.
-fn same_scene(dir: &Path, sides: &[&str]) -> Result<String, String> {
-    let texts: Vec<(&str, String)> = sides
-        .iter()
-        .copied()
-        .map(|side| {
-            let path = dir.join(side).join(SCENE_COPY);
-            std::fs::read_to_string(&path)
-                .map(|text| (side, text))
-                .map_err(|e| format!("reading {}: {e}", path.display()))
-        })
-        .collect::<Result<_, String>>()?;
-    match texts.iter().find(|(_, text)| *text != texts[0].1) {
-        Some((name, _)) => Err(format!(
-            "side {name} was shot from another version of the scene than side {}: shoot them \
-             again from the scene as it stands",
-            texts[0].0
-        )),
-        None => Ok(texts[0].1.clone()),
-    }
 }
 
 /// A side's frames past the setup.
@@ -320,7 +329,7 @@ pub(super) fn picture_height(side: &Path) -> Result<u32, String> {
 
 /// The side as an APNG at `out`, its rows at `times` on the film's clock,
 /// stepped every `step` ms; says how many frames and milliseconds.
-fn bake(
+fn animate(
     rows: &[Row],
     times: &[u64],
     steps: &[bool],
@@ -403,6 +412,7 @@ mod tests {
         CAPTIONS, Row, SCENE_COPY, first_change, line_up, moved, run, same_frame, steps, timeline,
     };
     use crate::png::{decode, rgba, split};
+    use crate::side::Side;
     use crate::yard::Yard;
 
     fn row(ms: u64, caption: usize, file: &str) -> Row {
@@ -434,9 +444,13 @@ mod tests {
         let yard = Yard::new("film-bake");
         let dir = yard.join("target").join("film").join("pace");
         let scene = "repo made\nview 0 0 6 4\ntick 16\ncap a\nw:9000\n";
-        for (side, change) in [("main", 1004), ("now", 1020)] {
-            let shots = dir.join(side);
+        let scene_file = yard.join("scenes").join("pace.film");
+        std::fs::create_dir_all(yard.join("scenes")).expect("makes the scenes");
+        std::fs::write(&scene_file, scene).expect("writes the scene file");
+        for (side, change) in [(Side::Base, 1004), (Side::Seat, 1020)] {
+            let shots = dir.join(side.word());
             std::fs::create_dir_all(&shots).expect("makes the side");
+            crate::side::write(&shots, side).expect("names the side");
             std::fs::write(shots.join(SCENE_COPY), scene).expect("writes the scene");
             for (name, picture) in [
                 ("f0001.png", frame((0, 0), (5, 4))),
@@ -453,17 +467,44 @@ mod tests {
             std::fs::write(shots.join("frames.tsv"), list).expect("writes frames.tsv");
         }
         std::fs::write(dir.join(CAPTIONS), "a\n").expect("writes the captions");
-        run(&yard, &["scenes/pace.film".to_string()]).expect("bakes");
+        run(&yard, &[scene_file.to_string_lossy().into_owned()]).expect("bakes");
         let stands = |side: &str| -> Vec<u32> {
-            let film = std::fs::read(dir.join(format!("{side}.png"))).expect("reads the film");
+            let film = std::fs::read(dir.join(side).join(super::FILM)).expect("reads the film");
             split(&film)
                 .expect("splits")
                 .into_iter()
                 .map(|(_, ms)| ms)
                 .collect()
         };
-        assert_eq!(stands("main"), [1008, 1612, 1600]);
-        assert_eq!(stands("now"), [1024, 1596, 1600]);
+        assert_eq!(stands("base"), [1008, 1612, 1600]);
+        assert_eq!(stands("seat"), [1024, 1596, 1600]);
+    }
+
+    /// A side shot from another version of the scene is left out of the
+    /// bake, and the sides of the scene as it stands are baked.
+    #[test]
+    fn a_side_of_another_version_of_the_scene_is_left_out() {
+        let yard = Yard::new("film-bake-stale");
+        let dir = yard.join("target").join("film").join("stale");
+        let scene = "repo made\nview 0 0 6 4\ncap a\nw:100\n";
+        for (side, shot_from) in [
+            (Side::Seat, scene),
+            (Side::Base, "repo made\nview 0 0 6 4\ncap b\n"),
+        ] {
+            let shots = dir.join(side.word());
+            std::fs::create_dir_all(&shots).expect("makes the side");
+            crate::side::write(&shots, side).expect("names the side");
+            std::fs::write(shots.join(SCENE_COPY), shot_from).expect("writes the scene");
+            std::fs::write(shots.join("f0001.png"), frame((0, 0), (5, 4))).expect("a frame");
+            std::fs::write(shots.join("frames.tsv"), "f0001.png\t0\t-1\t-1\t0\t0\n")
+                .expect("writes frames.tsv");
+            // Each baked once already, from the scene it was shot from.
+            std::fs::write(shots.join(super::FILM), "an older film").expect("a film");
+        }
+        std::fs::write(dir.join(CAPTIONS), "a\n").expect("writes the captions");
+        super::bake(&dir, scene).expect("bakes the side of the scene as it stands");
+        assert!(dir.join("seat").join(super::FILM).is_file());
+        assert!(!dir.join("base").join(super::FILM).exists());
     }
 
     /// A row steps on another picture above the band or another caption,

@@ -10,7 +10,7 @@ use crate::subprocess::git_query;
 
 /// PreToolUse(Bash|PowerShell): the git held until the user asks for it
 /// (CLAUDE.md Git 運用), any commit from the primary checkout, and a commit
-/// in a seat the film verb stands in. Answers whether it refused, so the
+/// in a seat a film has borrowed. Answers whether it refused, so the
 /// guard after it stays quiet when it did.
 pub(super) fn pre_git(input: &str) -> Result<bool, String> {
     let Some(command) = string_field(input, "command") else {

@@ -118,6 +118,17 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           where nothing waited, at the completion. What
                           `records-check` drives: the completion has to
                           wait for its write's records in the log
+        --side base|seat  whose build takes the picture (default: seat):
+                          base plays the build kept for where this seat's
+                          branch left main (`film base` makes it when it
+                          is not kept), and its verbs are base's own. The
+                          side goes beside the pictures as side.txt, which
+                          names the board's columns
+        --candidate <a-f> --over base|seat
+                          the seat's tree shaped as a candidate, named by
+                          its letter and by what it stands against. A side
+                          that is not the seat writes nothing to the verb
+                          registry
         --shot-dir <dir>  screenshot directory (default: the primary
                           checkout's target/tmp, kept)
         --config-dir <d>  settings.toml / state.toml directory. Fresh per

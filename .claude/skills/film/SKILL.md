@@ -1,6 +1,6 @@
 ---
 name: film
-description: platitude-gg の動き(hover・カード・メニュー・ドラッグ・外からの変更への追従)をアニメーション(APNG)で撮る・before/after を動きで見せる時に必ず読む。`cargo xtask film` の台本の書き方・側ごとの撮り方・焼き方・board への出し方・罠は全部ここ。
+description: platitude-gg の動き(hover・カード・メニュー・ドラッグ・外からの変更への追従)をアニメーション(APNG)で撮る・base と席の違いを動きで見せる時に必ず読む。`cargo xtask film` の台本の書き方・撮り方・board への出し方・罠は全部ここ。
 ---
 
 # 動きを APNG で撮る(`cargo xtask film`)
@@ -8,7 +8,7 @@ description: platitude-gg の動き(hover・カード・メニュー・ドラッ
 **クラウドセッション(`CLAUDE_CODE_REMOTE=true`)ではここの何も撃たない**(internal-docs/クラウドセッション.md)。
 
 1 枚の絵では言えない挙動 —— 手を置いて待つと出るカード、メニューの後に戻るツールチップ、外の commit で行が動いた時のカー
-ド、ドラッグ —— は、**台本を書いてヘッドレスの窓に演じさせ、コマを APNG に焼いて board に before / after で出す**。入力
+ド、ドラッグ —— は、**台本を書いてヘッドレスの窓に演じさせ、コマを APNG に焼いて board に base と席を並べて出す**。入力
 は QtTest の `TestEvent` が窓へ送る本物のマウス・キーのイベントなので、hover は Qt 自身のもの(動詞の仮当てではない)。
 
 - **画面は点けない** —— 撮影はヘッドレス(offscreen)だけ。実窓・本物のマウスでの撮影は、ユーザーがその場で明示した時だ
@@ -20,35 +20,53 @@ description: platitude-gg の動き(hover・カード・メニュー・ドラッ
 
 席で撃つ(`cargo xtask seat`)。台本・repo・コマは全部その席の `target/film/` に置かれる(gitignore 済み)。
 
+**側の名前は 3 つだけ**(時とともに指す物が変わる語 — 今・前・後 — は使わない。正本は `crates/xtask/src/side.rs`):
+
+| 側 | 何か |
+|---|---|
+| `base` | 席の枝が main から分かれた所 |
+| 席(`seat`) | 席の木そのまま。commit していない変更も含む |
+| 案 `a`〜`f` | 席で作った別の形。何に対する案かを名乗る(`--over base` / `--over seat`) |
+
 1. **台本を書く** —— `target/film/scenes/<名前>.film`(§台本)。座標を拾うには、`view 0 0 1440 900` と `tick 1000` の下見
    の台本を 1 本撮って、コマから読む
-2. **側ごとに撮る** —— 側は `before` / `main` / `after` / `now` / `a`〜`f`(案の側 `a`〜`f` は board の `--part A …` の
-   A〜F に当てる。コマはどの側かを言わない — board が各側の上に出す)。1 側ごとに:
-   1. 木をその側に合わせる —— `main` は `git switch --detach main`、`before` は直す前の commit へ
-      `git switch --detach <commit>`、`now` / `after` は席の枝のまま
-   2. <!--cmd:film.in-->`cargo xtask film in` —— film 動詞をその木へ入れる(QML 部品 1 つと 8 ファイルの置換。commit しない)
-   3. `cargo xtask film shoot <台本>... --side <側>` —— 最初の台本が release を組む(2 本目以降は組まない。`--no-build`
-      で 1 本目も)
-   4. <!--cmd:film.out-->`cargo xtask film out` —— 同じ置換を逆に当てて外す。**`git status --short` に自分の変更しか無いのを見てから**木を戻す(`git switch <席の枝>`)
-3. **焼く** —— `cargo xtask film bake <台本>` が撮った側を全部、1 本の時計で `target/film/<名前>/<側>.png` にし、**字幕
-   ごとの最後のコマ**の path を名指す。**その PNG を Read で見て、ラベルで言う変化が写っているかを確かめる**(コマには
-   手・字幕の帯が描いてある)。いつ何が変わったかは `cargo xtask film changes <台本> --side <側>`(変わったコマ・時刻・変
-   わった箱。帯は比べず、字幕の変わり目は字幕の番号で言う)
-   - **帯は左上に「<ms> ms コマ n」、字幕はその右か下**(どちらに置くかは部品の `measure`)
+2. **撮る** —— <!--cmd:film.shoot-->`cargo xtask film shoot <scene>` が base と席を撮り、1 本の時計で焼く(台本は名前でも
+   パスでもよい。複数並べてよい)。出る物は `target/film/<名前>/<側>/film.png` と、**字幕ごとの最後のコマ**の path。**そ
+   の PNG を Read で見て、ラベルで言う変化が写っているかを確かめる**
+   - **側ごとの build を取っておく**(`target/sides/<側>/`)—— 元が動かなければ組み直さない。base の build は base 1 つに
+     つき 1 回、席の木を一時的に base へ切り替えて組む。席の build は木の状態 1 つにつき 1 回(台本だけ直した撮り直しは組
+     まない)。**席に commit していない変更があると base へ切り替えずに止まる** —— commit してから撃つ。film 動詞は組む間
+     だけ木に入る
+   - **1 つの木で film は 1 本ずつ** —— 2 本目は 1 本目が木を返すまで待つ。途中で切れた film の残り(base に立った
+     木・入ったままの film 動詞)は次の `shoot` が先に戻す(手で戻すな
+     ら <!--cmd:film.restore-->`cargo xtask film restore`)
+   - **撮影は判定しない** —— 拒否を見せる場面・製品が窓を閉じる場面も、コマが撮れれば撮れた物が film
+   - 片側だけ撮り直す: `--side base` / `--side seat`。案: 席の木を案の形にして `--candidate a --over seat`(撮った側が全
+     部まとめて焼き直される。台本を直した後に撮っていない側は名指して外され、その film.png も消える)
+   - **base で演じられるのは base に在る物と film の台本** —— film 動詞は撮る側の版が base の build にも入るので台本は両
+     側で同じに演じるが、席で足した動詞(`verify-ui` の静止画)は base に無い。席で足した場面の base 側は film の台本で撮
+     る
+   - いつ何が変わったかは `cargo xtask film changes <台本> --side <側>`(案は `--candidate <a-f> --over …`。変わったコ
+     マ・時刻・変わった箱。帯は比べず、字幕の変わり目は字幕の番号で言う)
+   - **帯は左上に「<側> <ms> ms コマ n」、字幕はその右か下**(どちらに置くかは部品の `measure`)。コマ 1 枚でもどの側かが
+     読める
    - **帯の「<ms> ms」は段取りの後の最初のコマからの経過**(撮った時の時計。止まった間を詰めた所で飛ぶ — §尺)—— 側どうし
      で「いつ変わったか」を比べる目盛り
    - **帯の「コマ n」は、そのコマのファイル `target/film/<名前>/<側>/fNNNN.png` の番号**(4 桁に詰める。コマ 27 は
      `f0027.png`)—— 段取りの後の最初のコマが 1(段取りのコマは `s0000.png` から、番号なし)。ループの中の今の位置と、ユー
      ザーとの間でコマを名指す語になる。絵が止まっている間のコマは帯を除いた絵と字幕で比べて最初のコマに畳むので、焼いた
-     APNG の番号は飛ぶ。番号は側ごとの物で、before と after の同じ番号は同じ時刻ではない
-4. **board へ出す** —— 1 場面 1 run で
-   `cargo xtask shots add --label "<何が変わるか>" --before target/film/<名前>/main.png --after target/film/<名前>/now.png`(順・ラ
-   ベルの規則は verify-ui スキル)。**動く絵の run は `--stills "<止め絵の run のラベル>"` か `--motion-only` のどちらか
-   を言う**(言わない run は `shots add` が拒む。規則と理由は `crates/xtask/src/shots/stills.rs`):
-   - **新しい見た目(部品・表現・画面)が絡む** —— **先に決め手の瞬間の止め絵**(3. で名指された字幕ごとの最後のコマ、要れ
-     ば `shots crop`)を `shots add --label "<件> 止め絵" --before <main 側>/fNNNN.png --after <now 側>/fNNNN.png` で載
-     せ、続けて動きの run を別のラベルで `--stills "<件> 止め絵"` を付けて載せる。件が複数なら件ごとに止め絵 → 動きの
-     順。止め絵を撮り直したら動きの run も載せ直す(撮り直しは board の下へ載る)
+     APNG の番号は飛ぶ。番号は側ごとの物で、側どうしの同じ番号は同じ時刻ではない
+3. **board へ出す** —— 1 場面 1 run で
+   `cargo xtask shots add --label "<何が変わるか>" target/film/<名前>/base/film.png target/film/<名前>/seat/film.png`。
+   **列の名前と順は絵の隣の side.txt が決める**(比べる相手が左: `base | 席`、席に対する案なら `席 | 案 A`。相手の絵が無
+   い案は `shots add` が拒む)。同じ側の状態を並べる時は `--part <語> <絵>`(見出しは「席 · 待ち」。比べる run には数えな
+   い)。ラベルの規則は verify-ui スキル。**動く絵の run は `--stills "<止め絵の run のラベル>"` か `--motion-only` のど
+   ちらかを言う**(言わない run は `shots add` が拒む。規則と理由は `crates/xtask/src/shots/stills.rs`):
+   - **新しい見た目(部品・表現・画面)が絡む** —— **先に決め手の瞬間の止め絵**(2. で名指された字幕ごとの最後のコマ、要れ
+     ば `shots crop` — 切り出しも元の側を名乗る)を
+     `shots add --label "<件> 止め絵" <base 側>/fNNNN.png <席側>/fNNNN.png` で載せ、続けて動きの run を別のラベルで
+     `--stills "<件> 止め絵"` を付けて載せる。件が複数なら件ごとに止め絵 → 動きの順。止め絵を撮り直したら動きの run も載
+     せ直す(撮り直しは board の下へ載る)
    - **動き(時機・速さ・順)だけの差** —— `--motion-only`
 
 ## 台本
@@ -74,8 +92,9 @@ w:9000
 
 | 語 | 意味 |
 |---|---|
-| `repo <preset>` | 台本の repo。**最初に撮った側の木が 1 度だけ建て、全部の側がその写しから始める**(preset は木によって中身が違うことがあり、別々に建てるとその差が before / after の差に写る)。preset を替えると建て直す。`--fresh-base` で強制 |
-| `repo made` | 手で作った repo を写す: `cargo xtask demo-repo <preset> --at target/film/<名前>/pgg-film-base` で建てて手を入れておく |
+| `repo <preset>` | 台本の repo。**1 度だけ建て、全部の側がその写しから始める**(preset は木によって中身が違うことがあり、別々に建てるとその差が側の差に写る)。preset を替えると建て直す。`--fresh-repo` で強制。**書き込みを断らせる場面は断る雛形で作る**(`prepush-held` など、動詞が同じ断りを確かめている物)—— 届かない URL は git 自身の失敗で、報せではなく GIT COMMANDS に出る別の道 |
+| `repo made` | 手で作った repo を写す: `cargo xtask demo-repo <preset> --at target/film/<名前>/pgg-film-repo` で建てて手を入れておく |
+| `letgo` | 雛形が止めている hook(`prepush-held` の pre-push など)を放す —— git がいつ答えるかを台本が決める(`slowgit` の時間合わせが要らない) |
 | `prep <git の引数>` | 窓が開く前に写しの repo で撃つ git(例 `prep branch zz-two`・`prep tag v1`) |
 | `layout <key> <value>` | state.toml の `[layout]` の上書き(既定は窓 1440x900・左パネル 260・詳細 400 など、`film/shoot.rs` の `state`) |
 | `view <x> <y> <幅> <高さ>` | コマに写す範囲(窓の座標)。複数書くと横に並ぶ |
@@ -128,14 +147,14 @@ w:9000
 - **窓が自分で起こす変化は、撮るたびに着く拍が違う** —— 外の変更の読み直し・fetch の答えは 0.5 秒ほど前後し、1 本の時計
   では、側どうしの同じ変化がずれて写る。その手前で字幕を切り(字幕は `git:` などの直前)、`sync` を置く。字幕の頭からその
   変化までに画面が変わる物(手の移動・塗りの動き)を入れない —— 最初の変化に揃うので
-- **台本を直したら全部の側を撮り直す** —— `bake` は別の版の台本で撮った側を混ぜると止まる
-- **注入中は commit できない**(hook が止める)。**側を替える前に必ず <!--cmd:film.out-->`cargo xtask film out`** —— 入れ
-  たまま `git switch` すると置換が向こうの木へ運ばれる
-- **<!--cmd:film.in-->`cargo xtask film in` が「〜 times」と止まったら** —— 置換の元の字が製品側で動い
-  た。`crates/xtask/src/film/inject.rs` の表を今のファイルへ合わせる(`every_edit_finds_its_text_once_in_this_tree` が
-  gate で同じことを言う)
-- **部品を直す時は `crates/xtask/src/film/WindowFilmActs.qml.in`** —— `shoot` が木の中の部品を自分の版へ書き直
-  し、`--no-build` でもビルドする。QML のメソッド名に `unescape` は使えない(JS の既定関数と重なり、ハーネスごと載らない)
+- **台本を直したら全部の側を撮り直す** —— 焼く時は、今の台本で撮った側だけを使う(他は名指して外す)
+- **`shoot` の最中は commit できない**(注入が木に入っている。hook が止める)
+- **`film shoot` が「〜 times」と止まったら** —— 置換の元の字が製品側で動いた。`crates/xtask/src/film/inject.rs` の表を
+  今のファイルへ合わせる(`every_edit_finds_its_text_once_in_this_tree` が gate で同じことを言う)。base の木でも同じ置換
+  が当たる必要がある
+- **部品を直す時は `crates/xtask/src/film/WindowFilmActs.qml.in`** —— `shoot` が毎回自分の版を入れる。部品か注入表を変え
+  ると、次の `shoot` は base を組み直す。QML のメソッド名に `unescape` は使えない(JS の既定関数と重なり、ハーネスごと載
+  らない)
 - **オフスクリーンのカーソルは合成のイベントで動かない** —— 引数なしの `popup()` のメニューは `KeyMenu.filmHand`(注入が
   足す)で手の位置に開く。手の届かない所で開くメニューはこの経路の外
 - **詳細ペインの名前の上を通るドラッグは author カードを開く** —— 押している間も待ち(600ms)が進み、名前の上で離すと即座

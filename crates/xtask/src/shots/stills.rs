@@ -113,8 +113,8 @@ fn moves(png: &Path) -> Result<bool, String> {
 const UNSAID: &str = "a picture in this run moves (an APNG), and an animation shows a look only \
      while its loop passes it. Where the change brings a look of its own — a new part, \
      expression or screen — put the decisive frames up first as stills (the last frame under \
-     each caption, which `film bake` names: `shots add --before <main>/fNNNN.png --after \
-     <now>/fNNNN.png`), then this run with --stills \"<that run's label>\". Where the \
+     each caption, which `film shoot` names: `shots add <scene>/base/fNNNN.png \
+     <scene>/seat/fNNNN.png`), then this run with --stills \"<that run's label>\". Where the \
      difference is the motion alone — when, how fast, in what order — say so with \
      --motion-only.";
 
@@ -130,6 +130,7 @@ mod tests {
             seat: seat.to_string(),
             at: 1,
             side_by_side: files.len() > 1,
+            compares: files.len() > 1,
             shots: files
                 .iter()
                 .map(|file| Shot {

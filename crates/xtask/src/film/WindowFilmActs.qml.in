@@ -8,12 +8,14 @@ import platitude
 import platitude.ui
 import platitude.ui.input
 
-// _PGG_AUTO_ACT=film, put into the tree by `cargo xtask film in` and never committed. Plays a scene with synthetic
-// input — QtTest's TestEvent, real mouse and key events through the window, so hover is Qt's own — and grabs the
-// scene's views of the window (the content with the overlay over it), the hand and the caption band under them, every
-// tick into Harness.shotDir as fNNNN.png (sNNNN.png under the setup, see `number`), with frames.tsv beside them.
-// The arg (film/scene.rs writes it): "<views>;<scale>;<tick ms>;<step>;<step>…", the views as x,y,w,h in window
-// coordinates joined by "/", the captions percent-encoded. A frame does not name its side: the board does, above it.
+// _PGG_AUTO_ACT=film, put into the tree for a film's build of a side (`film/build.rs`) and never committed. Plays a
+// scene with synthetic input — QtTest's TestEvent, real mouse and key events through the window, so hover is Qt's own —
+// and grabs the scene's views of the window (the content with the overlay over it), the hand and the caption band under
+// them, every tick into Harness.shotDir as fNNNN.png (sNNNN.png under the setup, see `number`), with frames.tsv beside
+// them, written as each frame is saved: a window the product closes ends the film on its last frame.
+// The arg (film/scene.rs writes it): "<views>;<scale>;<tick ms>;<side>;<step>;<step>…", the views as x,y,w,h in window
+// coordinates joined by "/", the side's name (`side::Side::shown`) and the captions percent-encoded. The band names the
+// side, so a frame says which tree played it wherever it is read.
 // Steps:
 //   c:n|text caption · w:ms wait · m:x,y move · g:x0,y0,x1,y1,ms glide · l:x,y left click · r:x,y right click
 //   d:x,y left press · u:x,y left release (moves and glides between them carry the button)
@@ -23,6 +25,7 @@ import platitude.ui.input
 //   git:a b c run git in the repository · rt:fn|arg a write of the tab's (`@head` HEAD's commit, `@dir/<name>` a
 //   path beside the repository)
 //   pg:fn|arg a page function (`@dir/<name>` as in a write of the tab's)
+//   letgo the git hook the scene's preset holds lets go (`Harness.letHookGo`)
 Item {
     id: acts
 
@@ -38,6 +41,8 @@ Item {
     property real waitUntil: 0
     property real nextFrame: 0
     property int tick: 80
+    /// The side the film plays, as the band names it.
+    property string side: ""
     property var views: []
     property int scale: 1
     property real band: 0
@@ -146,8 +151,10 @@ Item {
         acts.views = parts[0].split("/").map(v => v.split(",").map(Number))
         acts.scale = Number(parts[1])
         acts.tick = Number(parts[2])
-        acts.steps = parts.slice(3)
-        Harness.report("film begin steps=" + acts.steps.length + " views=" + parts[0] + " scale=" + acts.scale)
+        acts.side = decodeURIComponent(parts[3])
+        acts.steps = parts.slice(4)
+        Harness.report("film begin steps=" + acts.steps.length + " views=" + parts[0] + " scale=" + acts.scale
+                       + " side=" + acts.side)
     }
     /// The band's layout and height, one for every frame of the film. The number comes first, at the band's top left in
     /// a room as wide as the widest number a film reaches, so neither a long caption nor a growing number moves it or
@@ -294,6 +301,9 @@ Item {
             if (page !== null && typeof page[fn] === "function")
                 page[fn](...parts.slice(1).map(a => a.startsWith("@dir/") ? acts.dir + a.substring(4) : a))
             acts.shootSoon()
+        } else if (verb === "letgo") {
+            Harness.report("film letgo " + Harness.letHookGo())
+            acts.shootSoon()
         } else {
             Harness.report("film unknown step " + step)
         }
@@ -332,6 +342,7 @@ Item {
             + Math.round(acts.hand.y) + "\t" + acts.caption + "\t" + (acts.held ? 1 : 0) + "\n"
         const ok = lens.grabToImage(function (res) {
             res.saveToFile(Harness.shotDir + "/" + name)
+            Harness.writeFile(Harness.shotDir + "/frames.tsv", acts.lines)
             acts.shooting = false
         })
         if (!ok) {
@@ -512,7 +523,7 @@ Item {
                 y: Theme.spaceSm
                 width: Math.min(implicitWidth, strip.inner)
                 wrapMode: Text.Wrap
-                text: acts.number > 0 ? acts.bandMs + " ms  コマ " + acts.number : ""
+                text: acts.number > 0 ? acts.side + "  " + acts.bandMs + " ms  コマ " + acts.number : acts.side
                 color: Theme.textSecondary
                 font.family: Theme.uiFamily
                 font.pixelSize: Theme.fontXl
@@ -538,12 +549,13 @@ Item {
             font.family: Theme.uiFamily
             font.pixelSize: Theme.fontXl
         }
-        // The number's room: the widest number a film reaches, so a growing number never runs into the caption.
+        // The number's room: the side and the widest number a film reaches, so a growing number never runs into the
+        // caption.
         Text {
             id: numberRoom
 
             visible: false
-            text: "00000 ms  コマ 0000"
+            text: acts.side + "  00000 ms  コマ 0000"
             font.family: Theme.uiFamily
             font.pixelSize: Theme.fontXl
         }

@@ -119,6 +119,7 @@ fn no_value_written_can_write_a_line_of_its_own() {
         seat: "a".to_string(),
         at: 1,
         side_by_side: true,
+        compares: true,
         shots: vec![Shot {
             file: "img/x.png".to_string(),
             from: from.to_string(),
@@ -168,6 +169,7 @@ fn the_frames_of_a_picture_that_moves_survive_the_round_trip() {
         seat: "a".to_string(),
         at: 1,
         side_by_side: true,
+        compares: true,
         shots: vec![
             shot("img/still.png", &[]),
             shot(
@@ -260,12 +262,13 @@ fn a_comparison_is_a_seats_pictures_abreast_since_the_moment() {
     assert!(crate::subprocess::git_query(&repo, &["init", "-q"]).is_some());
     let runs = yard.join(".shots/runs");
     std::fs::create_dir_all(&runs).expect("the board's runs");
-    let run = |label: &str, seat: &str, at, pictures: usize, abreast| Run {
+    let run = |label: &str, seat: &str, at, pictures: usize, compares| Run {
         label: label.to_string(),
         verb: String::new(),
         seat: seat.to_string(),
         at,
-        side_by_side: abreast,
+        side_by_side: pictures > 1,
+        compares,
         shots: (0..pictures)
             .map(|n| Shot {
                 file: format!("img/{n}.png"),
@@ -281,7 +284,7 @@ fn a_comparison_is_a_seats_pictures_abreast_since_the_moment() {
         ("2-d-old", run("1. old pair", "d", 2, 2, true)),
         ("5-d-pair", run("2. pair", "d", 5, 2, true)),
         ("6-d-lone", run("3. lone", "d", 6, 1, false)),
-        ("7-d-part", run("4. one part", "d", 7, 1, true)),
+        ("7-d-part", run("4. one side's states", "d", 7, 2, false)),
         ("8-e-pair", run("5. other seat", "e", 8, 2, true)),
     ] {
         write_run(&runs, stem, &put).expect("the run is written");
@@ -289,7 +292,7 @@ fn a_comparison_is_a_seats_pictures_abreast_since_the_moment() {
     assert_eq!(super::compared_since(&repo, "d", 3), ["2. pair"]);
     assert_eq!(
         super::put_up_since(&repo, "d", 3),
-        ["2. pair", "3. lone", "4. one part"]
+        ["2. pair", "3. lone", "4. one side's states"]
     );
 }
 
@@ -303,6 +306,7 @@ fn runs_come_back_in_the_order_they_went_up() {
         seat: "a".to_string(),
         at,
         side_by_side: false,
+        compares: false,
         shots: vec![Shot {
             file: "img/x.png".to_string(),
             from: "app.png".to_string(),
@@ -320,4 +324,70 @@ fn runs_come_back_in_the_order_they_went_up() {
         load_runs(&runs).iter().map(|r| r.at).collect::<Vec<_>>(),
         vec![1, 2, 3]
     );
+}
+
+/// Each picture goes up under the side its directory names, the sides in
+/// the order a row reads them (what each is read against on its left),
+/// and a run whose side has nothing to be read against is refused.
+#[test]
+fn pictures_go_up_under_their_sides_each_right_of_what_it_is_read_against() {
+    use crate::side::{Over, Side};
+    let yard = crate::yard::Yard::new("board-sides");
+    let taken = |side: Side, name: &str| {
+        let dir = yard.join(side.word());
+        std::fs::create_dir_all(&dir).expect("a side's directory");
+        crate::side::write(&dir, side).expect("names the side");
+        dir.join(name)
+    };
+    let a_seat = Side::Candidate {
+        letter: 'a',
+        over: Over::Seat,
+    };
+    let seat = taken(Side::Seat, "app.png");
+    let base = taken(Side::Base, "app.png");
+    let a = taken(a_seat, "app.png");
+    let diff = yard
+        .join("seat")
+        .join(format!("app{}", crate::side::DIFF_SUFFIX));
+
+    let plain = |pngs: &[&std::path::PathBuf]| -> Vec<(String, std::path::PathBuf)> {
+        pngs.iter()
+            .map(|png| (String::new(), (*png).clone()))
+            .collect()
+    };
+
+    let laid = super::laid_out(&plain(&[&seat, &base, &diff])).expect("lays out");
+    assert_eq!(laid.pngs, [base.clone(), seat.clone(), diff]);
+    assert_eq!(laid.captions, ["base", "席", ""]);
+    assert!(laid.compares && laid.abreast);
+
+    let laid = super::laid_out(&plain(&[&a, &seat])).expect("lays out");
+    assert_eq!(laid.captions, ["席", "案 A(席に対して)"]);
+    assert!(
+        laid.compares,
+        "a candidate on the seat is read against the seat alone"
+    );
+
+    let refused = super::laid_out(&plain(&[&base, &a])).expect_err("refused");
+    assert!(refused.contains("席"), "{refused}");
+
+    let laid = super::laid_out(&plain(&[&seat, &seat])).expect("lays out");
+    assert_eq!(laid.captions, ["席", "席"]);
+    assert!(!laid.compares && !laid.abreast, "one side is no comparison");
+
+    // A part's states: abreast under their words, still no comparison.
+    let parts = [
+        ("待ち".to_string(), seat.clone()),
+        ("断られた後".to_string(), seat.clone()),
+    ];
+    let laid = super::laid_out(&parts).expect("lays out");
+    assert_eq!(laid.captions, ["席 · 待ち", "席 · 断られた後"]);
+    assert!(laid.abreast && !laid.compares);
+
+    let laid = super::laid_out(&[("最短".to_string(), yard.join("loose.png"))]).expect("lays out");
+    assert_eq!(laid.captions, ["最短"]);
+
+    let laid = super::laid_out(&plain(&[&yard.join("loose.png")])).expect("lays out");
+    assert_eq!(laid.captions, [""]);
+    assert!(!laid.compares && !laid.abreast);
 }

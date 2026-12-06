@@ -252,13 +252,14 @@ fn named(place: &[u32; 4]) -> String {
 }
 
 /// Beside the after: the difference belongs to the picture it is drawn
-/// over, and a second diff of the same pair replaces the first.
+/// over, and a second diff of the same pair replaces the first. Named so
+/// the board reads it as of no side (`crate::side::DIFF_SUFFIX`).
 fn beside(after: &Path) -> PathBuf {
     let stem = after.file_stem().map_or_else(
         || "shot".to_string(),
         |stem| stem.to_string_lossy().into_owned(),
     );
-    after.with_file_name(format!("{stem}-diff.png"))
+    after.with_file_name(format!("{stem}{}", crate::side::DIFF_SUFFIX))
 }
 
 #[cfg(test)]

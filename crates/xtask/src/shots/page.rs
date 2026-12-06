@@ -25,9 +25,9 @@
 //! of the files `record` split it into, under a bar that stops it, moves
 //! it and sets its speed: an APNG in an `<img>` plays at its own speed and
 //! from wherever it is, and a page opened from a file cannot read a file's
-//! bytes to take one apart itself. One clock runs the whole view, so a
-//! before and an after baked on one clock (`film bake`) stay in step; a
-//! part that runs out holds its last frame until the clock comes round.
+//! bytes to take one apart itself. One clock runs the whole view, so the
+//! sides baked on one clock (`film bake`) stay in step; a picture that
+//! runs out holds its last frame until the clock comes round.
 
 use super::Run;
 
@@ -92,8 +92,8 @@ const SCRIPT: &str = r#"
 const INK={a:'#7aa2ff',b:'#5ecf9a',c:'#e0a35c',d:'#d47ba8',e:'#8f7ae0',f:'#4fc3d1',main:'#8b97bd'};
 const ink=s=>INK[s]||'#8b97bd';
 // One entry per *view*: a run read abreast is a single view holding
-// all of its pictures in a row, so one zoom and one pan move both
-// halves of a before/after together.
+// all of its pictures in a row, so one zoom and one pan move every
+// side of a comparison together.
 const FLAT=[];
 RUNS.forEach(function(r,ri){
  const view=(parts,si)=>({parts:parts,label:r.label,verb:r.verb,seat:r.seat,ri:ri,si:si});
@@ -398,6 +398,7 @@ mod tests {
             seat: seat.to_string(),
             at: 1_700_000_000_000,
             side_by_side: false,
+            compares: false,
             shots: vec![Shot {
                 file: "img/x.png".to_string(),
                 from: "app.png".to_string(),

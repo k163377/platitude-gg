@@ -29,7 +29,7 @@ popup・Loader の中身)は gate が名指しで止まる** — それを立て
 白・崩れに見えた絵は、直す前に保存ファイルの画素(crop / SHA-256)で確かめる。**前後の画素の差は
 `cargo xtask shots diff <前.png> <後.png>`**(同じ大きさに切ってから。後を灰に落とし、明るくなった画素を緑・暗くなった画
 素を赤・変わった所を黄の枠で描いて、後の隣に `-diff.png` で置く)—— 1〜2px の動きは横並びでは見えないので、board には
-前・後・差分の 3 枚を `add --part` で 1 run に載せる。
+base・席・差分の 3 枚を `shots add` で 1 run に載せる(差分は側を持たず右端に並ぶ)。
 
 **ユーザーに見せる絵は board へ出す**(チャットのペインは画像を縮めるうえ拡大できない)。**明示的に撃った** `verify-ui` は
 撮った PNG を自動で board に載せる。**`gate` が回す verify の run は載らない**。**Linux の run も載らない** — 載せるのは
@@ -42,11 +42,15 @@ popup・Loader の中身)は gate が名指しで止まる** — それを立て
 `cargo xtask shots add --label "<この絵で何を見るか>" [--verb <動詞>] <png>...`(**`--label` は必須**)。**ラベルは日本語
 で書く**(日本語の字を 1 つも含まないラベルは拒まれる)。識別子・動詞・ファイル名はその綴りのまま名前の中へ入れてよ
 い(`"AskBar.settled を待った絵"`)。**`--label` は `verify-ui` 側にもある** — 見せるために撮る run には付ける(規則も拒み
-方も `shots add` と同じ)。**before / after は必ず 1 つの run に横並びで載せ、両側を出す** —
-`cargo xtask shots add --label "<何が変わったか>" [--verb <動詞>] --before <png> --after <png>`(ユーザー決定)。flaky 掃
-引のように同じ絵が何十枚も出る run は `verify-ui --no-board` で撃つ。**動く絵(film の APNG)は、新しい見た目が絡むなら決
-め手の止め絵を先に載せてから** — 動きの run は `--stills "<止め絵のラベル>"` か `--motion-only` を言う(film スキル §流れ
-4)。
+方も `shots add` と同じ)。**比べる絵は必ず 1 つの run に横並びで載せ、両側を出す**(ユーザー決定)— **側の名前は base(席の
+枝が main から分かれた所)・席・案だけ**で、絵の側は撮った時に絵の隣の side.txt へ書かれる: 席の絵は `verify-ui` のま
+ま、base の絵は `verify-ui <動詞> --side base`(base の build は base 1 つにつき 1 回だけ席の中で組んで取っておく — film
+スキル §流れ 2。**席で足した動詞は base に無い** — その場面の base 側は film の台本で撮る)、案は席の木を案の形にして
+`--candidate <a-f> --over base|seat`。`cargo xtask shots add --label "<何が変わったか>" <base の png> <席の png>` が
+side.txt から列の名前と順を決める(比べる相手が左。手で列名は打たない)。同じ側の状態(単数と複数・最短と長い名前)を並べる
+時は `--part <語> <png>` を繰り返す(見出しは「席 · 単数」— 語は状態を言い、側は言わない)。flaky 掃引のように同じ絵が何十
+枚も出る run は `verify-ui --no-board` で撃つ。**動く絵(film の APNG)は、新しい見た目が絡むなら決め手の止め絵を先に載せ
+てから** — 動きの run は `--stills "<止め絵のラベル>"` か `--motion-only` を言う(film スキル §流れ 3)。
 
 **絵を撮るには席が要る** — board に載せられるのは**この会話が claim を持つ**席 a〜f からだけで、**本体 checkout(と
 roster 外の worktree)・claim の無い席・他人の席からは拒否される**(`shots add` はエラー、`verify-ui` は

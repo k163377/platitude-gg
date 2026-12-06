@@ -11,9 +11,9 @@ deny.policy
 docs.check
 docs.sync
 film.bake
+film.base
 film.changes
-film.in
-film.out
+film.restore
 film.shoot
 footprint.watch
 gate.daily

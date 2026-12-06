@@ -1,5 +1,5 @@
-//! `film in` / `film out`: the film verb put into the tree checked out
-//! here, and taken out again, never committed.
+//! The film verb put into the tree checked out here for a side's build,
+//! and taken out again right after it, never committed (`build`).
 //!
 //! The verb is not the harness's own because of what it needs: a menu
 //! opened from the film has to stand at the film's hand — the offscreen
@@ -96,6 +96,15 @@ const EDITS: &[Edit] = &[
         old: "        Hand.away = Harness.automated\n",
         new: "        Hand.away = Harness.automated && Harness.autoAct !== \"film\"\n",
     },
+    // A film plays the product's close as it is: its frames.tsv is written
+    // frame by frame, so the window going down ends the film on its last
+    // frame rather than taking the pictures with it.
+    Edit {
+        path: "crates/platitude-app/src/auto/WindowHarness.qml",
+        old: "        value: Harness.autoAct === \"\" || Harness.autoAct === \"git-wait\"\n",
+        new: "        value: Harness.autoAct === \"\" || Harness.autoAct === \"git-wait\" \
+              || Harness.autoAct === \"film\"\n",
+    },
     Edit {
         path: "crates/platitude-app/src/auto/WindowHarness.qml",
         old: "        value: Harness.autoAct !== \"\" ? 0.25 : -1\n",
@@ -144,12 +153,6 @@ pub(super) fn put_in(tree: &Path) -> Result<(), String> {
         put_back(tree, &replaced);
         return Err(format!("writing {PAYLOAD}: {e}"));
     }
-    println!(
-        "film: in — {} files edited and {PAYLOAD} added; nothing of it is committed, and `{}` \
-         takes it out again",
-        files.len(),
-        super::OUT.line()
-    );
     Ok(())
 }
 
@@ -165,35 +168,21 @@ pub(super) fn take_out(tree: &Path) -> Result<(), String> {
         put_back(tree, &replaced);
         return Err(format!("removing {PAYLOAD}: {e}"));
     }
-    println!(
-        "film: out — {} files restored and {PAYLOAD} removed; `git status --short` shows what \
-         was there before `film in`",
-        files.len()
-    );
     Ok(())
 }
 
-/// Holds the film standing in `tree` to this runner's before a shoot: the
-/// edits have to be the ones this runner takes out, and its component is
-/// put over the standing one when the two differ — a component changed
-/// after `film in` would otherwise film with the old one. Says whether it
-/// wrote: the release embeds the QML, so a rewrite owes a build.
-pub(super) fn refreshed(tree: &Path) -> Result<bool, String> {
-    substituted(Way::Out, |path| read(tree, path)).map_err(|e| {
-        format!(
-            "the edits standing in this tree are not the ones this runner puts in, so it could \
-             not take them out either — put those files back as git has them, remove {PAYLOAD}, \
-             and put the film in again: {e}"
-        )
-    })?;
-    let standing = std::fs::read_to_string(tree.join(PAYLOAD))
-        .map_err(|e| format!("reading {PAYLOAD}: {e}"))?;
-    if standing == COMPONENT {
-        return Ok(false);
+/// The film verb's version — its component, slots and every edit — so a
+/// build kept with another version is built again (`build`). Stable within
+/// one toolchain, which is all a kept build has to hold across.
+pub(super) fn version() -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    COMPONENT.hash(&mut hasher);
+    SLOTS.hash(&mut hasher);
+    for edit in EDITS {
+        (edit.path, edit.old, edit.new).hash(&mut hasher);
     }
-    std::fs::write(tree.join(PAYLOAD), COMPONENT).map_err(|e| format!("writing {PAYLOAD}: {e}"))?;
-    println!("film: {PAYLOAD} was another version of the component; this runner's is in now");
-    Ok(true)
+    hasher.finish()
 }
 
 fn read(tree: &Path, path: &str) -> Result<String, String> {
@@ -204,7 +193,7 @@ fn read(tree: &Path, path: &str) -> Result<String, String> {
 type Replaced = Vec<(&'static str, String)>;
 
 /// Writes every file or none: a write that fails puts back what the ones
-/// before it replaced, so a half-done `in` or `out` cannot leave a tree
+/// before it replaced, so a half-done put-in or take-out cannot leave a tree
 /// neither of them reads.
 fn write_all(tree: &Path, files: &BTreeMap<&'static str, String>) -> Result<Replaced, String> {
     let mut replaced = Replaced::new();

@@ -43,9 +43,10 @@ pub(super) fn primary_commit_denied(command: &str, cwd: &str) -> bool {
     true
 }
 
-/// Denies a commit in a seat the film verb stands in (`film::injected`):
-/// its edits are put in to be taken out, and a commit of them ships a
-/// slot that runs any program.
+/// Denies a commit in a seat a film has borrowed (`film::borrowed`): the
+/// film verb's edits are put in to be taken out, and a commit of them ships
+/// a slot that runs any program; a tree standing at base for a build would
+/// take the commit off the seat's branch.
 pub(super) fn film_commit_denied(command: &str, cwd: &str) -> bool {
     let Some(tree) = filmed_seat(command, cwd) else {
         return false;
@@ -53,22 +54,21 @@ pub(super) fn film_commit_denied(command: &str, cwd: &str) -> bool {
     println!(
         "{{\"hookSpecificOutput\":{{\"hookEventName\":\"PreToolUse\",\
          \"permissionDecision\":\"deny\",\"permissionDecisionReason\":\
-         \"The film verb stands in {tree} (`{}`), and its edits are put in to be taken out: a \
-         commit now would carry them. Take it out with `{}`, see `git status --short` show only \
-         your own changes, and commit then.\"}}}}",
-        crate::film::IN.line(),
-        crate::film::OUT.line()
+         \"A film has {tree}: it is building there (the film verb in, or the tree at base), or a \
+         build was cut off, and a commit now would carry the film's edits or land off the seat's \
+         branch. Once no film is running, `{}` gives the tree back; commit then.\"}}}}",
+        crate::film::RESTORE.line()
     );
     true
 }
 
-/// The seat the first `git commit` in `command` would commit to, when the
-/// film verb stands in it. A repository of its own under the seat — a
-/// scene's, under target/ — is not the seat's.
+/// The seat the first `git commit` in `command` would commit to, when a
+/// film has it. A repository of its own under the seat — a scene's, under
+/// target/ — is not the seat's.
 fn filmed_seat(command: &str, cwd: &str) -> Option<String> {
     let dir = resolve(cwd, commit_dir(command, cwd)?);
     let tree = worktree_root(&dir)?;
-    if !crate::film::injected(std::path::Path::new(&tree)) {
+    if !crate::film::borrowed(std::path::Path::new(&tree)) {
         return None;
     }
     (common_git_dir(&dir)? == common_git_dir(&tree)?).then_some(tree)
@@ -133,11 +133,11 @@ mod tests {
         assert!(done.success());
     }
 
-    /// The seat's own commits stop while the film stands in it; a
-    /// scene's repository under it, a commit-free line and a seat without
-    /// the film do not.
+    /// The seat's own commits stop while a film has it — its verb in, or
+    /// the tree at base for a build; a scene's repository under it, a
+    /// commit-free line and a seat without the film do not.
     #[test]
-    fn a_seat_the_film_stands_in_commits_nothing_of_its_own() {
+    fn a_seat_a_film_has_commits_nothing_of_its_own() {
         let dir = crate::yard::Yard::new("hook-film-guard");
         let seat = dir.join(".claude").join("worktrees").join("z");
         init(&seat);
@@ -151,6 +151,15 @@ mod tests {
         assert!(filmed_seat("git commit -m x", &seat_cwd).is_some());
         assert_eq!(filmed_seat("git commit -m x", &scene_cwd), None);
         assert_eq!(filmed_seat("git status", &seat_cwd), None);
+        std::fs::remove_file(&payload).expect("the component goes");
+        assert_eq!(filmed_seat("git commit -m x", &seat_cwd), None);
+        let mark = crate::side::moved_mark(&seat);
+        std::fs::create_dir_all(mark.parent().expect("a parent")).expect("a directory");
+        std::fs::write(&mark, "branch worktree-z").expect("the mark");
+        assert!(
+            filmed_seat("git commit -m x", &seat_cwd).is_some(),
+            "a tree at base for a build"
+        );
     }
 
     #[test]

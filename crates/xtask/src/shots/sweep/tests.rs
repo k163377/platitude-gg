@@ -13,6 +13,7 @@ fn run(seat: &str, label: &str, at: u128) -> Run {
         seat: seat.to_string(),
         at,
         side_by_side: false,
+        compares: false,
         shots: Vec::new(),
     }
 }

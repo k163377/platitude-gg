@@ -7,20 +7,23 @@ use crate::png::Image;
 
 pub(super) fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     let mut scene_file = None;
-    let mut side = super::side("now")?;
+    let mut sides = crate::side::Flags::default();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--side" => side = super::side(it.next().ok_or("--side needs a side")?)?,
+            flag if sides.take(flag, &mut it)? => {}
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other if scene_file.is_none() => scene_file = Some(PathBuf::from(other)),
             other => return Err(format!("unexpected argument {other}")),
         }
     }
-    let scene_file = scene_file.ok_or("film changes needs the scene file")?;
+    let scene_file = super::scene_file(tree, &scene_file.ok_or("film changes needs the scene")?);
+    let side = sides
+        .side()?
+        .ok_or("film changes reads one side: --side base|seat, or --candidate <a-f> --over …")?;
     let dir = super::scene_dir(tree, &scene_file)?;
     let captions = super::bake::captions(&dir)?;
-    let shots = dir.join(side);
+    let shots = dir.join(side.word());
     // The band's number changes every frame: only the picture above it is
     // compared, and a caption is told by its number.
     let picture_height = super::bake::picture_height(&shots)?;

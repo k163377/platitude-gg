@@ -26,10 +26,13 @@ pub(super) const ENTRIES: &str = "  shots <add|crop|diff|prune|open|list|path>
       red, each place framed in yellow — for the move of a pixel or two
       that two pictures side by side do not show.
 
-      A before/after goes on with `add --before <png> --after <png>`,
-      which puts the two on one view side by side under one magnifier, as
-      one run: read one after the other, the difference is whatever the
-      reader remembered.
+      Pictures of more than one side (side.txt beside them: base, the
+      seat, a candidate — `verify-ui --side`, `film`) go on side by side
+      under one magnifier, as one run, each under its side's name and right
+      of what it is read against: read one after the other, the difference
+      is whatever the reader remembered. States of one side (one item and
+      many, waiting and answered) go up abreast with `add --part <word>`,
+      each under its side and its word — a row that compares nothing.
 
       The board keeps itself to what is being looked at now
       (shots/sweep.rs): a picture retaken replaces the one before it, and
@@ -38,23 +41,24 @@ pub(super) const ENTRIES: &str = "  shots <add|crop|diff|prune|open|list|path>
       `prune` reaches the rest — an approach abandoned under a name nobody
       retakes (--label), or a seat whose session is long gone.
 
-  film <in|out|shoot|bake|changes>
+  film <shoot|bake|changes|base|restore>
       Behaviour as an animation, for the board (film skill). A scene file
       says what the frames show and what the hand does; `shoot` plays it
       into the headless window with real input events — hover is Qt's own
       — and grabs the views, the hand and a caption band every tick into
-      target/film/<scene>/<side>/. Each side of a comparison is shot from
-      its own tree (main, or the commit before a fix, against the branch)
-      from one repository the scene builds once and copies, since a preset
-      can differ between two trees. The verb that plays it is not the
-      harness's own: `in` puts it into this tree and `out` takes it out by
-      the same substitutions backwards, and a commit is refused while it
-      stands. `shoot` takes --side (now unless told), --no-build and
-      --fresh-base. `bake` (--sides to choose) puts the sides on one clock
-      — the setup cut, each side counted from its first frame after it,
-      each as long as the longest — as one APNG each, made of the frames
-      themselves, never compressed again, and names the last frame under
-      each caption to read. `changes` (--side) says when a side's picture
-      changed and where.
+      target/film/<scene>/<side>/, on base (where the seat's branch left
+      main) and on the seat, from one repository the scene builds once and
+      copies. Each side plays a build kept under target/sides/<side>/ with
+      what it was built from, made again only when that moved: base's in
+      this same tree, set at base for the build and put back (`base` makes
+      it alone), the seat's from its tree as it stands. The verb that plays
+      it is not the harness's own: a build puts it into the tree and takes
+      it out after. One film holds a tree at a time, and the next puts back
+      a tree one was cut off in (`restore` does only that). `shoot` then
+      bakes: the sides on one clock — the setup cut, each side counted
+      from its first frame after it, each as long as the longest — as one
+      APNG each, made of the frames themselves, never compressed again,
+      and the last frame under each caption named to read. `changes`
+      (--side) says when a side's picture changed and where.
 
 ";

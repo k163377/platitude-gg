@@ -22,28 +22,25 @@ cargo xtask shots <command>
       which change — and the name is written in Japanese, the language
       the board is read in: it is the first thing the reader reads off
       a run. Identifiers inside the name keep their own spelling.
-
-  add --label \"<what changed, in Japanese>\" --before <png> --after <png>
-      The same, for two pictures of one thing: they go on the board as a
-      single view holding both side by side under one magnifier, each
-      with its word over it. Read one after the other they are not a
-      comparison — the reader carries the first picture in their head
-      while looking at the second — so a before/after goes on the
-      board as one run.
+      Each picture goes up under the side it was taken from — base, 席,
+      or a candidate and what it stands against — as side.txt beside it
+      says (`verify-ui --side`, `film shoot`), never a word typed here.
+      Pictures of two sides or more are a comparison: one view holding
+      them side by side under one magnifier, each side right of what it
+      is read against, which the run has to hold too. Read one after the
+      other they are not a comparison — the reader carries the first
+      picture in their head while looking at the second.
 
   add --label \"<what these show, in Japanese>\" --part <word> <png> [--part <word> <png>]...
-      The same again, for a set of pictures of one part in its several
-      states: they go on the board as a single view holding all of them
-      in a row under one magnifier, each with its word over it. What a
-      set is read for is the step from one state to the next, and read
-      one at a time there is no step to see — the reader is comparing
-      the picture in front of them with the one they remember. The word
-      comes before the picture it belongs to, so nothing is matched up
-      by counting.
+      The same, each picture with a word after its side: a part's states
+      in a row under one magnifier (single and plural, short and long,
+      waiting and answered). The word says the state, never the side; a
+      row of one side is no comparison. The word comes before its picture,
+      so nothing is matched up by counting.
 
   add ... --stills \"<label>\" | --motion-only
-      Any of the three, when a picture in it moves (an APNG of more than
-      one frame, out of `film bake`), says which of the two it is; a run
+      When a picture in the run moves (an APNG of more than one frame,
+      out of `film shoot`), says which of the two it is; a run
       that moves and says neither is refused. An animation shows a look
       only while its loop passes it, so where the change brings a look of
       its own — a new part, expression or screen — the decisive frames go
@@ -72,10 +69,10 @@ cargo xtask shots <command>
       move of a pixel or two does not show between two pictures side by
       side — the reader compares the one in front of them with the one
       they remember — so it goes on the board as a third picture beside
-      them (`add --part`). Both pictures are one size: cut both from the
-      same region first. The difference lands beside the after, named
-      for it, unless --out says where; the line printed counts the
-      changed pixels and names the places.
+      them (`add`, where it is of no side and stands last). Both pictures
+      are one size: cut both from the same region first. The difference
+      lands beside the after, named for it, unless --out says where; the
+      line printed counts the changed pixels and names the places.
 
   prune [--seat <letter>]... [--label \"<label>\"]
       Take runs off the board — their pictures and all — and rebuild the
@@ -167,10 +164,7 @@ fn open(args: &[String]) -> Result<(), String> {
 fn add(args: &[String]) -> Result<(), String> {
     let mut label = String::new();
     let mut verb = String::new();
-    let mut before: Option<PathBuf> = None;
-    let mut after: Option<PathBuf> = None;
     let mut parts: Vec<(String, PathBuf)> = Vec::new();
-    let mut pngs: Vec<PathBuf> = Vec::new();
     let mut beside = Beside::Unsaid;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -196,8 +190,6 @@ fn add(args: &[String]) -> Result<(), String> {
                 }
             },
             "--motion-only" => beside = Beside::MotionOnly,
-            "--before" => before = rest.next().map(PathBuf::from),
-            "--after" => after = rest.next().map(PathBuf::from),
             // Word and picture in one step: two lists matched up by
             // counting go wrong exactly when a picture is missing.
             "--part" => match (rest.next(), rest.next()) {
@@ -214,29 +206,11 @@ fn add(args: &[String]) -> Result<(), String> {
             other if other.starts_with("--") => {
                 return Err(format!("shots add: unknown flag {other}"));
             }
-            other => pngs.push(PathBuf::from(other)),
+            other => parts.push((String::new(), PathBuf::from(other))),
         }
     }
-    let (page, count) = match (before, after) {
-        (Some(before), Some(after)) if pngs.is_empty() && parts.is_empty() => (
-            board::record_pair(&label, &verb, &before, &after, &beside)?,
-            2,
-        ),
-        (None, None) if !parts.is_empty() && pngs.is_empty() => (
-            board::record_abreast(&label, &verb, &parts, &beside)?,
-            parts.len(),
-        ),
-        (None, None) if parts.is_empty() => {
-            (board::record(&label, &verb, &pngs, &beside)?, pngs.len())
-        }
-        _ => {
-            return Err(
-                "shots add: a run is one of three — plain pictures, --before with --after, \
-                 or --part words with their pictures — so pick one"
-                    .to_string(),
-            );
-        }
-    };
+    let count = parts.len();
+    let page = board::record_parts(&label, &verb, &parts, &beside)?;
     println!(
         "board: {} (+{count} shot(s) in seat {} under \"{}\")",
         board::shown(&page),

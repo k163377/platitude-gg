@@ -123,6 +123,10 @@ pub(super) struct Options {
     /// to the floor, so no other road reaches it. `None`: the platform's
     /// own 800x800.
     pub(super) screen: Option<Screen>,
+    /// Which tree's build plays the run, written beside its pictures
+    /// (`crate::side`): the seat's unless `--side base` or a candidate is
+    /// named.
+    pub(super) side: crate::side::Side,
 }
 
 /// A screen's size as `--screen` spells it.
@@ -168,6 +172,9 @@ impl Options {
             // Read back one word per argument (`suite_words`): an argument
             // with a space comes back as several and the replay is refused.
             || self.arg.contains(char::is_whitespace)
+            // Another tree's build: what this tree's lines promise is not
+            // its to keep.
+            || self.side != crate::side::Side::Seat
         {
             return None;
         }
@@ -270,6 +277,7 @@ impl Default for Options {
             label: String::new(),
             no_board: false,
             screen: None,
+            side: crate::side::Side::Seat,
         }
     }
 }
@@ -286,9 +294,11 @@ pub(crate) fn canonical_line(line: &str) -> Result<Option<String>, String> {
 pub(super) fn parse(args: &[String]) -> Result<Options, String> {
     let mut opts = Options::default();
     let mut positional: Vec<&str> = Vec::new();
+    let mut sides = crate::side::Flags::default();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            flag if sides.take(flag, &mut it)? => {}
             "--repo" => opts
                 .repo
                 .push(typed_path(it.next().ok_or("--repo needs a path")?)),
@@ -380,6 +390,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
             other => positional.push(other),
         }
     }
+    opts.side = sides.side()?.unwrap_or(crate::side::Side::Seat);
     name_the_verb(&mut opts, &positional)?;
     Ok(opts)
 }
@@ -720,6 +731,31 @@ mod tests {
                 "{wrong}"
             );
         }
+    }
+
+    /// The seat's build plays unless a side is named, and a run of another
+    /// side keeps none of this tree's registered lines.
+    #[test]
+    fn a_side_is_the_seat_unless_named_and_another_is_off_the_registry() {
+        let words =
+            |line: &str| -> Vec<String> { line.split_whitespace().map(String::from).collect() };
+        let seat = parse(&words("band")).expect("verb only");
+        assert_eq!(seat.side, crate::side::Side::Seat);
+        assert_eq!(seat.typable_line().as_deref(), Some("band"));
+        let base = parse(&words("band --side base")).expect("a side");
+        assert_eq!(base.side, crate::side::Side::Base);
+        assert_eq!(base.verb, "band");
+        assert_eq!(base.typable_line(), None);
+        let candidate = parse(&words("band --candidate a --over seat")).expect("a candidate");
+        assert_eq!(
+            candidate.side,
+            crate::side::Side::Candidate {
+                letter: 'a',
+                over: crate::side::Over::Seat
+            }
+        );
+        assert_eq!(candidate.typable_line(), None);
+        assert!(parse(&words("band --candidate a")).is_err());
     }
 
     #[test]

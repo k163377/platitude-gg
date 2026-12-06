@@ -1,73 +1,90 @@
-//! `film shoot`: one side of a scene, headless — the release this tree
-//! builds with the film verb in, a copy of the scene's repository, a
-//! settings dir of its own, and `verify-ui film` playing the scene into
-//! the side's directory.
+//! `film shoot`: each scene on base and on the seat (`crate::side`),
+//! headless — each side's kept build (`build`), a copy of the scene's
+//! repository, a settings dir of its own, and `verify-ui film` playing the
+//! scene into the side's directory — then baked (`bake`). Called with the
+//! tree held and given back (`build::hold`, `build::restore`).
+//!
+//! **A film is a recording, not a test**: a write the scene shows turned
+//! down, a window the product closes, a run verify-ui would call red — the
+//! frames grabbed are the film, and only a side with no frames stops it.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::scene::{self, Repo, Scene};
+use crate::side::Side;
 
 /// The scene's repository as built once: every side copies it. Named so no
 /// file a preset tracks carries it (`demo::copy_root` rebinds the name).
-pub(super) const BASE: &str = "pgg-film-base";
+pub(super) const REPO: &str = "pgg-film-repo";
 
-/// Which preset the base was built from, beside it.
-const BASE_PRESET: &str = "base-preset.txt";
+/// Which preset the repository was built from, beside it.
+const REPO_PRESET: &str = "repo-preset.txt";
 
-/// The scene's text as each side was shot from it, so `bake` can refuse
-/// two sides of different scenes.
+/// The scene's text as each side was shot from it, so `bake` takes only
+/// the sides of the scene as it stands.
 pub(super) const SCENE_COPY: &str = "scene.txt";
 
 pub(super) const CAPTIONS: &str = "captions.txt";
 
 pub(super) struct Options {
     pub(super) scenes: Vec<PathBuf>,
-    pub(super) side: &'static str,
-    pub(super) build: bool,
-    pub(super) fresh_base: bool,
+    /// The one side named; base and the seat when none is.
+    pub(super) side: Option<Side>,
+    pub(super) fresh_repo: bool,
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Options, String> {
-    let mut opts = Options {
-        scenes: Vec::new(),
-        side: super::side("now")?,
-        build: true,
-        fresh_base: false,
-    };
+    let mut scenes = Vec::new();
+    let mut sides = crate::side::Flags::default();
+    let mut fresh_repo = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--side" => opts.side = super::side(it.next().ok_or("--side needs a side")?)?,
-            "--no-build" => opts.build = false,
-            "--fresh-base" => opts.fresh_base = true,
+            flag if sides.take(flag, &mut it)? => {}
+            "--fresh-repo" => fresh_repo = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
-            scene => opts.scenes.push(PathBuf::from(scene)),
+            scene => scenes.push(PathBuf::from(scene)),
         }
     }
-    if opts.scenes.is_empty() {
-        return Err("film shoot needs a scene file".into());
+    if scenes.is_empty() {
+        return Err("film shoot needs a scene".into());
     }
-    Ok(opts)
+    Ok(Options {
+        scenes,
+        side: sides.side()?,
+        fresh_repo,
+    })
 }
 
 pub(super) fn run(tree: &Path, opts: &Options) -> Result<(), String> {
-    if !super::inject::injected(tree) {
-        return Err(format!(
-            "the film verb is not in this tree: `{}` first",
-            super::IN.line()
-        ));
-    }
-    let refreshed = super::inject::refreshed(tree)?;
-    for (index, path) in opts.scenes.iter().enumerate() {
-        let text = std::fs::read_to_string(path)
+    // Every scene read before anything builds: a typo stops here.
+    let mut scenes = Vec::new();
+    for named in &opts.scenes {
+        let path = super::scene_file(tree, named);
+        let text = std::fs::read_to_string(&path)
             .map_err(|e| format!("reading {}: {e}", path.display()))?;
         let scene = scene::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        let dir = super::scene_dir(tree, path)?;
-        // One build for the lot: the scenes after the first run on it. A
-        // component just rewritten is built whatever --no-build says.
-        let build = (opts.build || refreshed) && index == 0;
-        shoot(&dir, &scene, &text, opts.side, build, opts.fresh_base)?;
+        scenes.push((super::scene_dir(tree, &path)?, text, scene));
+    }
+    let sides = match opts.side {
+        Some(side) => vec![side],
+        None => vec![Side::Base, Side::Seat],
+    };
+    // base first: its build moves the tree, which the seat's is made from.
+    for &side in &sides {
+        match side {
+            Side::Base => super::build::base(tree)?,
+            here => super::build::here(tree, here)?,
+        }
+    }
+    for (dir, text, scene) in &scenes {
+        // One repository for every side of the scene: built again at most
+        // once, for the first.
+        for (n, &side) in sides.iter().enumerate() {
+            shoot(dir, scene, text, side, opts.fresh_repo && n == 0)?;
+        }
+        super::bake::bake(dir, text)?;
     }
     Ok(())
 }
@@ -76,29 +93,32 @@ fn shoot(
     dir: &Path,
     scene: &Scene,
     text: &str,
-    side: &str,
-    build: bool,
-    fresh_base: bool,
+    side: Side,
+    fresh_repo: bool,
 ) -> Result<(), String> {
-    let work = repository(dir, scene, side, fresh_base)?;
+    let word = side.word();
+    let work = repository(dir, scene, &word, fresh_repo)?;
     let root = work
         .parent()
         .ok_or("a copied repository stands in a root")?;
     prep(root, &work, &scene.prep)?;
 
-    let config = fresh(&dir.join(format!("cfg-{}", side)))?;
+    let config = fresh(&dir.join(format!("cfg-{word}")))?;
     std::fs::write(config.join("state.toml"), state(scene))
         .map_err(|e| format!("writing the state: {e}"))?;
-    let shots = fresh(&dir.join(side))?;
+    let shots = fresh(&dir.join(&word))?;
     std::fs::write(shots.join(SCENE_COPY), text).map_err(|e| e.to_string())?;
     std::fs::write(dir.join(CAPTIONS), scene.captions.join("\n") + "\n")
         .map_err(|e| e.to_string())?;
 
     let exe = std::env::current_exe().map_err(|e| format!("where this runner is: {e}"))?;
     let mut command = Command::new(exe);
-    command.arg("verify-ui").arg("film").arg(scene::arg(scene));
+    command
+        .arg("verify-ui")
+        .arg("film")
+        .arg(scene::arg(scene, &side.shown()));
     // The tab opened last is the one in front: the scene's own.
-    for tab in tab_repos(dir, side, scene.tabs)? {
+    for tab in tab_repos(dir, &word, scene.tabs)? {
         command.arg("--repo").arg(tab);
     }
     command
@@ -108,13 +128,17 @@ fn shoot(
         .arg(&config)
         .arg("--shot-dir")
         .arg(&shots)
-        .args(["--no-board", "--watchdog-ms"])
-        .arg(ceiling_ms(scene).to_string());
+        // A refusal the scene shows is the film, not a broken run.
+        .args([
+            "--no-board",
+            "--no-build",
+            "--allow-write-failure",
+            "--watchdog-ms",
+        ])
+        .arg(ceiling_ms(scene).to_string())
+        .args(side_flags(side));
     if !scene.slow_git.is_empty() {
         command.arg("--slow-git").arg(&scene.slow_git);
-    }
-    if !build {
-        command.arg("--no-build");
     }
     let status = command
         .status()
@@ -126,23 +150,38 @@ fn shoot(
         )
     })?;
     println!(
-        "film: {} — {} frames of side {} in {}",
+        "film: {} — {} frames of {} in {}{}",
         dir.file_name().unwrap_or_default().to_string_lossy(),
         frames
             .lines()
             .filter(|line| !line.trim().is_empty())
             .count(),
-        side,
-        shots.display()
+        side.shown(),
+        shots.display(),
+        if status.success() {
+            String::new()
+        } else {
+            format!(" (verify-ui: {status} — not a film's verdict)")
+        }
     );
-    // The frames stay for `changes` to read; what the run judged is not
-    // passed over.
-    if !status.success() {
-        return Err(format!(
-            "verify-ui did not pass ({status}): the run's own lines above say why"
-        ));
-    }
     Ok(())
+}
+
+/// The flags that tell verify-ui which side it plays and writes beside the
+/// frames (`crate::side`).
+fn side_flags(side: Side) -> Vec<String> {
+    match side {
+        Side::Base | Side::Seat => vec!["--side".to_string(), side.word()],
+        Side::Candidate { over, .. } => vec![
+            "--candidate".to_string(),
+            side.word(),
+            "--over".to_string(),
+            match over {
+                crate::side::Over::Base => "base".to_string(),
+                crate::side::Over::Seat => "seat".to_string(),
+            },
+        ],
+    }
 }
 
 /// What the run is given: its start, then the scene's own waits twice
@@ -151,37 +190,37 @@ fn ceiling_ms(scene: &Scene) -> u64 {
     (60_000 + 2 * scene::length_ms(scene)).max(120_000)
 }
 
-/// The side's own copy of the scene's base, built first if it is not
+/// The side's own copy of the scene's repository, built first if it is not
 /// standing (or another preset's, or `fresh` asks for it).
 fn repository(dir: &Path, scene: &Scene, side: &str, fresh: bool) -> Result<PathBuf, String> {
-    let base = dir.join(BASE);
+    let built = dir.join(REPO);
     match &scene.repo {
         Repo::Preset(preset) => {
-            let note = dir.join(BASE_PRESET);
-            let standing = std::fs::read_to_string(&note).is_ok_and(|built| built.trim() == preset);
-            if fresh || !standing || !base.join("repo").is_dir() {
-                if base.exists() {
-                    std::fs::remove_dir_all(&base)
-                        .map_err(|e| format!("clearing {}: {e}", base.display()))?;
+            let note = dir.join(REPO_PRESET);
+            let standing = std::fs::read_to_string(&note).is_ok_and(|was| was.trim() == preset);
+            if fresh || !standing || !built.join("repo").is_dir() {
+                if built.exists() {
+                    std::fs::remove_dir_all(&built)
+                        .map_err(|e| format!("clearing {}: {e}", built.display()))?;
                 }
-                crate::demo::create(preset, Some(base.clone()))?;
+                crate::demo::create(preset, Some(built.clone()))?;
                 std::fs::write(&note, format!("{preset}\n")).map_err(|e| e.to_string())?;
-                println!("film: built {preset} at {} for every side", base.display());
+                println!("film: built {preset} at {} for every side", built.display());
             }
         }
-        Repo::Made if !base.join("repo").is_dir() => {
+        Repo::Made if !built.join("repo").is_dir() => {
             return Err(format!(
                 "`repo made` copies {}, and no repository stands there: build it with `{} --at \
                  {}` and change it",
-                base.join("repo").display(),
+                built.join("repo").display(),
                 crate::demo::DEMO_REPO.line(),
-                base.display()
+                built.display()
             ));
         }
         Repo::Made => {}
     }
-    let root = dir.join(format!("pgg-film-{}", side));
-    crate::demo::copy_root(&base, &root)?;
+    let root = dir.join(format!("pgg-film-{side}"));
+    crate::demo::copy_root(&built, &root)?;
     let work = root.join("repo");
     own_repository(&work)?;
     Ok(work)

@@ -16,19 +16,15 @@ pub(crate) struct Run {
     /// Milliseconds since the epoch; the page formats it (it has a
     /// calendar, xtask is std only).
     pub(crate) at: u128,
-    /// Read abreast in one view under one zoom — what a before/after
-    /// needs: one after the other, the difference is whatever the reader
-    /// remembers.
+    /// Read abreast in one view under one zoom — what a comparison and a
+    /// part's states in a row need (`board::record`): one after the other,
+    /// the difference is whatever the reader remembers.
     pub(crate) side_by_side: bool,
+    /// Pictures of two sides or more, each beside what it is read against
+    /// (`board::laid_out`): what puts a problem and its fix in front of the
+    /// user (`hook::proposal`). Read off the sides alone, never a word.
+    pub(crate) compares: bool,
     pub(crate) shots: Vec<Shot>,
-}
-
-impl Run {
-    /// Whether the run sets pictures against each other: read abreast,
-    /// with a second picture to read the first against.
-    pub(crate) fn compares(&self) -> bool {
-        self.side_by_side && self.shots.len() >= 2
-    }
 }
 
 /// One picture on the board.
@@ -38,9 +34,9 @@ pub(crate) struct Shot {
     pub(crate) file: String,
     /// The file's name where it was taken (app.png, overlay.png).
     pub(crate) from: String,
-    /// The word a run read abreast puts over this picture (`before` /
-    /// `after`, or a `--part` word). Empty otherwise: a caption over every
-    /// shot would only repeat the label.
+    /// The side the picture was taken from, as the board names it (base,
+    /// 席, 案 A(席に対して) — `crate::side`), and the word a `--part` put
+    /// over it after that. Empty for a picture of no side and no word.
     pub(crate) caption: String,
     pub(crate) width: u32,
     pub(crate) height: u32,

@@ -116,6 +116,10 @@ const ACTS: &[(&str, Option<usize>)] = &[
     ("ws", Some(2)),
 ];
 
+/// The step that lets the preset's held hook go: a word of its own, with no
+/// argument.
+const LET_GO: &str = "letgo";
+
 /// Whether a caption is the setup's: frames under it are cut, and each
 /// side's clock starts at the first frame after it. The component reads the
 /// same mark to leave a frame unnumbered (`WindowFilmActs.qml.in`, `number`).
@@ -201,7 +205,18 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
                 };
                 scene.syncs.push(caption.map_err(|e| at(e.to_string()))?);
             }
-            "sync" | "realtime" => return Err(at(format!("`{word}` takes nothing"))),
+            // The hook the scene's preset holds lets go (`verify::held`):
+            // git answers the held write when the scene says, not when a
+            // timer runs out.
+            "letgo" if rest.is_empty() => {
+                if scene.captions.is_empty() {
+                    return Err(at(
+                        "the first step comes after a caption (`cap -` for the setup)".to_string(),
+                    ));
+                }
+                scene.steps.push(Step::Act(LET_GO.to_string()));
+            }
+            "sync" | "realtime" | "letgo" => return Err(at(format!("`{word}` takes nothing"))),
             "prep" | "cap" => return Err(at(format!("`{word}` takes the rest of its line"))),
             _ => return Err(at(format!("`{word}` is neither a setting nor a step"))),
         }
@@ -292,10 +307,10 @@ fn positive(text: &str) -> Result<u32, String> {
     }
 }
 
-/// The arg the component plays: the views, the scale, the tick, then the
-/// steps. Text a person wrote goes percent-encoded, so no separator inside
-/// it splits it.
-pub(super) fn arg(scene: &Scene) -> String {
+/// The arg the component plays: the views, the scale, the tick, the side's
+/// name for the band (`Side::shown`), then the steps. Text a person wrote
+/// goes percent-encoded, so no separator inside it splits it.
+pub(super) fn arg(scene: &Scene, side: &str) -> String {
     let views: Vec<String> = scene
         .views
         .iter()
@@ -305,6 +320,7 @@ pub(super) fn arg(scene: &Scene) -> String {
         views.join("/"),
         scene.scale.to_string(),
         scene.tick.to_string(),
+        encoded(side),
     ];
     for step in &scene.steps {
         parts.push(match step {
@@ -395,12 +411,12 @@ git:commit --allow-empty -q -m more1
     #[test]
     fn the_arg_carries_the_header_and_encodes_what_a_person_wrote() {
         let scene = parse(SCENE).expect("parses");
-        let played = arg(&scene);
+        let played = arg(&scene, "席");
         let parts: Vec<&str> = played.split(';').collect();
-        assert_eq!(parts[..3], ["260,88,760,340", "1", "40"]);
-        assert_eq!(parts[3], "c:0|-");
-        assert!(parts[6].starts_with("c:1|%E5%85%88"));
-        assert_eq!(parts[9], "git:commit --allow-empty -q -m more1");
+        assert_eq!(parts[..4], ["260,88,760,340", "1", "40", "%E5%B8%AD"]);
+        assert_eq!(parts[4], "c:0|-");
+        assert!(parts[7].starts_with("c:1|%E5%85%88"));
+        assert_eq!(parts[10], "git:commit --allow-empty -q -m more1");
         assert_eq!(encoded("a b;c|d"), "a%20b%3Bc%7Cd");
         let header = parts
             .iter()
@@ -450,6 +466,12 @@ git:commit --allow-empty -q -m more1
             assert!(with(wrong).is_err(), "{wrong}");
         }
         assert!(parse("repo deep\nview 0 0 10 10\nm:1,2\ncap x\n").is_err());
+        assert_eq!(
+            with("letgo").expect("parses").steps.last(),
+            Some(&Step::Act("letgo".to_string()))
+        );
+        assert!(with("letgo now").is_err());
+        assert!(parse("repo deep\nview 0 0 10 10\nletgo\ncap x\n").is_err());
         assert!(parse("repo deep\ncap -\ncap x\n").is_err());
         assert!(parse("view 0 0 10 10\ncap -\ncap x\n").is_err());
         assert!(parse("repo deep\nview 0 0 10 10\ncap -\n").is_err());
@@ -520,5 +542,6 @@ git:commit --allow-empty -q -m more1
             );
         }
         assert!(component.contains("verb === \"c\""));
+        assert!(component.contains(&format!("verb === \"{}\"", super::LET_GO)));
     }
 }

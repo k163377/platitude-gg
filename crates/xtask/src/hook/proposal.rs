@@ -1,5 +1,5 @@
 //! A fix that changes what the user sees or does is proposed with its
-//! pictures: the problem and the fix, read abreast on the board
+//! pictures: the problem and the fix, sides compared on the board
 //! (.claude/rules/proposals.md). Whether a text proposes such a fix is
 //! read off its words — a sentence that names something on the screen and
 //! offers, recommends or asks — so a proposal worded otherwise passes: the
@@ -8,8 +8,8 @@
 //! reminder is said once and the session judges it.
 //!
 //! Judged where a proposal reaches the user: the closing message (Stop),
-//! the wrap-up box's question and AskUserQuestion (PreToolUse). A run read
-//! abreast that the session's seat put up after the user's latest message
+//! the wrap-up box's question and AskUserQuestion (PreToolUse). A comparison
+//! of sides that the session's seat put up after the user's latest message
 //! answers it. A seat's pictures from an earlier message do not — the words
 //! cannot tell the proposal they show from a new one — so the reminder says
 //! that pointing at them is enough when they are this proposal's. Said once
@@ -162,7 +162,7 @@ enum Place {
 
 /// Why nothing on the board answers the proposal.
 enum Unshown {
-    /// The session's seat put no run up abreast — since the user's latest
+    /// The session's seat put no comparison up — since the user's latest
     /// message, or ever when no message of the user's is on record (a side
     /// session before its user has spoken).
     Seat {
@@ -354,7 +354,7 @@ fn sentences(text: &str) -> Vec<String> {
 }
 
 /// Whether the reminder is owed, marking it said in the ledger of `kind`
-/// when it is: `None` when a run abreast from the session's seat answers
+/// when it is: `None` when a comparison from the session's seat answers
 /// the user's latest message, or the reminder was said for that message
 /// already.
 fn say_once(input: &str, kind: &str) -> Option<Owed> {
@@ -427,14 +427,14 @@ fn reminder(place: Place, sentence: &str, owed: &Owed) -> String {
             since_a_message: true,
         } => {
             format!(
-                "席 {seat} はユーザーの最新の発言の後に、横並びの run を board へ載せていない(前の発言の時に\
+                "席 {seat} はユーザーの最新の発言の後に、比べる run を board へ載せていない(前の発言の時に\
                  載せた絵がこの提案の物なら、そのラベルで指せば足りる)"
             )
         }
         Unshown::Seat {
             seat,
             since_a_message: false,
-        } => format!("席 {seat} は横並びの run を board へ載せていない"),
+        } => format!("席 {seat} は比べる run を board へ載せていない"),
         Unshown::Unclaimed(seat) => format!(
             "席 {seat} の claim はこのセッションの物でない(land で外れた後・他のセッションの席)ので、この席からは \
              board に載らない — 新しい提案として `{take}` で席を取り、そこで載せる"
@@ -444,11 +444,11 @@ fn reminder(place: Place, sentence: &str, owed: &Owed) -> String {
         ),
     };
     format!(
-        "{said}は UX を変える修正の提案に読める(「{}」)が、{missing}。{landing}UX を変える提案は、問題点(今の画面)を \
-         before、修正案(席に実装した有るべき形。作れない場面は代用の絵で、代用とラベルに書く)を after にした 1 run\
-         (`shots add --before … --after …`。after の案が複数なら `--part 今 … --part A … --part B …`)で board に\
-         載せ、本文は件をラベルの綴りで、案を A, B で指して出す(.claude/rules/proposals.md)。{then} — この発言の間、\
-         {unasked}ではもう訊かない。",
+        "{said}は UX を変える修正の提案に読める(「{}」)が、{missing}。{landing}UX を変える提案は、問題点の絵と修正案(席に\
+         実装した有るべき形。作れない場面は代用の絵で、代用とラベルに書く)の絵を、比べる相手を左にした 1 run で board に\
+         載せる — base | 席、または席に対する案なら 席 | 案 A | 案 B(`verify-ui --side base` / `film shoot` が絵の側を\
+         side.txt に書き、`shots add` が列をそれで組む)。本文は件をラベルの綴りで、案を A, B で指して出す\
+         (.claude/rules/proposals.md)。{then} — この発言の間、{unasked}ではもう訊かない。",
         excerpt(sentence)
     )
 }
@@ -592,11 +592,12 @@ mod tests {
             format!("{}/.claude/worktrees/{letter}", self.repo)
         }
 
-        /// A run of seat `d`'s, as the board writes one.
-        fn put_up(&self, at: u64, pictures: &[&str], abreast: bool) {
+        /// A run of seat `d`'s, as the board writes one: a comparison of
+        /// sides when `compares`.
+        fn put_up(&self, at: u64, pictures: &[&str], compares: bool) {
             let mut run = format!("label\t1. 帯のボタン\nseat\td\nat\t{at}\n");
-            if abreast {
-                run.push_str("abreast\t1\n");
+            if compares {
+                run.push_str("abreast\t1\ncompares\t1\n");
             }
             for (n, caption) in pictures.iter().enumerate() {
                 run.push_str(&format!("shot\timg/{n}.png\tapp.png\t1\t1\t{caption}\n"));
@@ -683,14 +684,14 @@ mod tests {
         assert!(pre_tool(&put), "AskUserQuestion is the other way to ask");
     }
 
-    /// What answers the proposal: the seat's pictures abreast since the
+    /// What answers the proposal: the seat's comparison of sides since the
     /// user's latest message — not a lone picture, not a pair from before
     /// it.
     #[test]
     fn the_seats_pair_since_the_message_answers_it() {
         let board = Board::new("proposal-pair", Some("s1"));
         let seat = board.seat("d");
-        board.put_up(4_000_000, &["before", "after"], true);
+        board.put_up(4_000_000, &["base", "席"], true);
         board.asked("s1", "帯を直して", 5_000_000);
         let earlier = stop(&closing("s1", &seat, false)).expect("a pair from before the message");
         assert!(earlier.contains("前の発言の時に"), "{earlier}");
@@ -702,7 +703,7 @@ mod tests {
             "a lone picture"
         );
 
-        board.put_up(7_000_000, &["before", "after"], true);
+        board.put_up(7_000_000, &["base", "席"], true);
         board.asked("s1", "さらに", 6_500_000);
         assert_eq!(stop(&closing("s1", &seat, false)), None);
     }
@@ -712,10 +713,10 @@ mod tests {
     #[test]
     fn with_no_message_on_record_the_seats_pairs_ever_answer() {
         let board = Board::new("proposal-unasked", Some("s1"));
-        board.put_up(7_000_000, &["before", "after"], true);
+        board.put_up(7_000_000, &["base", "席"], true);
         assert_eq!(stop(&closing("s1", &board.seat("d"), false)), None);
         let empty = stop(&closing("s1", &board.seat("e"), false)).expect("seat e has none");
-        assert!(empty.contains("席 e は横並びの run"), "{empty}");
+        assert!(empty.contains("席 e は比べる run"), "{empty}");
         assert!(!empty.contains("最新の発言"), "{empty}");
     }
 
@@ -733,7 +734,7 @@ mod tests {
         assert!(stops.contains(&crate::land::LEAVE.line()), "{stops}");
 
         let landed = Board::new("proposal-landed", None);
-        landed.put_up(2_000_000, &["before", "after"], true);
+        landed.put_up(2_000_000, &["base", "席"], true);
         landed.asked("s1", "/land", 1_000_000);
         let anew = stop(&closing("s1", &landed.seat("d"), false)).expect("a seat handed back");
         assert!(anew.contains("claim はこのセッションの物でない"), "{anew}");
