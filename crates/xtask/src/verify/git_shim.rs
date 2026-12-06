@@ -45,8 +45,17 @@ pub(super) const SHIM_SLOW: &str = "_PGG_SHIM_SLOW";
 /// `walk` names the graph's walk alone — `log` with the `--date-order` the
 /// session's walk asks for (`platitude_core::session::walk`), and no other
 /// `log` the app runs (a commit's details, the amend check).
+///
+/// `<subcommand>` may go on with the words that follow it, space-separated
+/// (`rev-list -1`): only a call whose subcommand is followed by those words
+/// first answers late — one form of a subcommand the app runs in several,
+/// a write's own read held while the polls' reads of the same subcommand
+/// land at their own pace. `walk` takes none.
 pub(crate) struct Slow {
     pub(super) subcommand: String,
+    /// The words the call goes on with right after the subcommand; empty
+    /// for every call of it.
+    pub(super) leading: Vec<String>,
     pub(super) ms: u64,
     pub(super) quiet: bool,
     pub(super) head: Option<String>,
@@ -62,16 +71,22 @@ impl Slow {
             )
         };
         let mut parts = asked.split(':');
-        let subcommand = parts
-            .next()
-            .filter(|sub| !sub.is_empty())
-            .ok_or_else(form)?;
+        let mut call = parts.next().unwrap_or_default().split_whitespace();
+        let subcommand = call.next().ok_or_else(form)?;
+        let leading: Vec<String> = call.map(str::to_string).collect();
+        if subcommand == "walk" && !leading.is_empty() {
+            return Err(format!(
+                "--slow-git: `walk` is the graph's walk whole, with no words after it; got \
+                 {asked:?}"
+            ));
+        }
         let ms = parts
             .next()
             .and_then(|ms| ms.parse::<u64>().ok())
             .ok_or_else(form)?;
         let mut slow = Slow {
             subcommand: subcommand.to_string(),
+            leading,
             ms,
             quiet: false,
             head: None,
@@ -145,15 +160,23 @@ impl Slow {
             .is_none_or(|word| head_subject(real, &repo).contains(word))
     }
 
-    /// Whether `args` is a call of the subcommand this answers late.
+    /// Whether `args` is a call of the subcommand this answers late, going
+    /// on with the [`Self::leading`] words.
     fn names(&self, args: &[OsString]) -> bool {
-        let Some(sub) = subcommand(args) else {
+        let Some(at) = subcommand_at(args) else {
             return false;
         };
+        let sub = &args[at];
         if self.subcommand == "walk" {
             return sub == "log" && args.iter().any(|arg| arg == "--date-order");
         }
+        let after = &args[at + 1..];
         *sub == *self.subcommand
+            && after.len() >= self.leading.len()
+            && after
+                .iter()
+                .zip(&self.leading)
+                .all(|(arg, word)| *arg == **word)
     }
 }
 
@@ -248,12 +271,17 @@ pub fn git_shim() -> Option<ExitCode> {
 /// options, two of which take the next word as their value (the app
 /// leads every command with `-c <key>=<value>` pairs).
 fn subcommand(args: &[OsString]) -> Option<&OsString> {
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
+    subcommand_at(args).map(|at| &args[at])
+}
+
+/// Where [`subcommand`] stands in `args`.
+fn subcommand_at(args: &[OsString]) -> Option<usize> {
+    let mut it = args.iter().enumerate();
+    while let Some((at, arg)) = it.next() {
         if arg == "-c" || arg == "-C" {
             it.next();
         } else if !arg.to_string_lossy().starts_with('-') {
-            return Some(arg);
+            return Some(at);
         }
     }
     None
@@ -296,5 +324,42 @@ mod tests {
             "each part once"
         );
         assert!(Slow::parse("add:10:later").is_err(), "a part it knows");
+    }
+
+    #[test]
+    fn a_subcommand_named_with_the_words_after_it_holds_that_form_alone() {
+        let call = |words: &[&str]| {
+            words
+                .iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>()
+        };
+        let form = Slow::parse("rev-list -1:10").expect("parses");
+        assert!(form.names(&call(&[
+            "-c", "a=b", "-C", "repo", "rev-list", "-1", "abc", "--not", "HEAD"
+        ])));
+        assert!(
+            !form.names(&call(&["-c", "a=b", "rev-list", "--max-count=1", "abc"])),
+            "another form of the subcommand"
+        );
+        assert!(!form.names(&call(&["rev-list"])), "the words are there");
+        assert!(
+            !form.names(&call(&["rev-list", "abc", "-1"])),
+            "right after the subcommand"
+        );
+        assert!(
+            !form.names(&call(&["log", "-1"])),
+            "and after that subcommand"
+        );
+        let bare = Slow::parse("rev-list:10").expect("parses");
+        assert!(
+            bare.names(&call(&["rev-list", "--count", "a..b"])),
+            "the subcommand alone holds every form"
+        );
+        assert!(Slow::parse(" :10").is_err(), "a subcommand is named");
+        assert!(
+            Slow::parse("walk --all:10").is_err(),
+            "the walk takes no words"
+        );
     }
 }

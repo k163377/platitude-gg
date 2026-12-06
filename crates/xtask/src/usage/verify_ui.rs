@@ -197,6 +197,8 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           until=<station> lets go once the app's trail
                           names <station> or the run's driver has left its
                           let-go mark, <ms> being the ceiling).
+                          <sub> may go on with the words that follow it
+                          (`rev-list -1:30000` holds that form alone).
                           <sub> `walk` is the graph's walk alone
                           (walk:3600000:head=silent — the opening's walks
                           land, the ones behind a commit whose subject says
