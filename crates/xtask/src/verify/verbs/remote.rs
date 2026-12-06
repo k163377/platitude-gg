@@ -380,9 +380,18 @@ pub(super) const TABLE: &[Verb] = &[
         name: "remote-menu",
         when: &[(
             Arg::Ends(":marked"),
-            "remote_menu open=true rows=2 greyed=1",
+            "remote_menu open=true rows=3 greyed=1",
         )],
-        plain: "remote_menu open=true rows=2 greyed=0",
+        plain: "remote_menu open=true rows=3 greyed=0",
+    },
+    // A remote taken away from its own menu: `gone=` the name left the
+    // configured remotes, `rows=0` none of its rows is listed behind the
+    // write, and the row pressed was the plain delete (`presses=2`) — what
+    // a picture of a sidebar cannot tell from a remote folded away.
+    Verb {
+        name: "remove-remote",
+        when: &[],
+        plain: "remove_remote gone=true rows=0 presses=2",
     },
     // The form, and whether its box came up in the state the
     // repository is actually in.

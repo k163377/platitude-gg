@@ -553,7 +553,8 @@ impl RepoSession {
         // Head reach is asked here because a stash push, pop or drop moves
         // no ref (so the refs read will not ask), yet changes whether
         // anything else holds the tip. An index-only write, a fetch and a
-        // config write change none of it.
+        // config write change none of it — but a remote removed, whose refs
+        // going moves the refs read, which asks.
         if owed.reach && !refs_moved {
             self.settle_head_reach();
         }

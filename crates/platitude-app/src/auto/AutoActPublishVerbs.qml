@@ -141,6 +141,8 @@ Item {
                 publishMarkedTimer.start()
             else
                 remoteUrlTimer.start()
+        } else if (act === "remove-remote") {
+            removeRemoteTimer.start()
         } else if (act === "push") {
             page.pushNow()
         } else if (act === "push-outdated") {
@@ -459,6 +461,51 @@ Item {
             })))
                 return
             op.stop()
+            writeBarrier.start()
+        }
+    }
+    /// _PGG_AUTO_ACT=remove-remote: the remote `<remote>` taken away from its own row's menu (`RemoteRowMenu`'s
+    /// `remote remove`, held to its end), pictured behind the write barrier. `gone=` is whether the name left the
+    /// configured remotes and `rows=` how many REMOTES rows still carry it — a picture of the sidebar tells a remote
+    /// removed from one folded away only by its row; `presses=` and `offered=` are the row as the menu offered it,
+    /// read in the press's turn. Registered twice: `fork --preset forkdiverged`, where the fork's own commit leaves the
+    /// graph, origin keeps its rows and `main` pushes to origin again; `fork --preset unpublished`, a remote with no
+    /// branch, whose row stands alone (`NavSectionModel.with_branchless_remotes`). The menu goes up once nothing is out
+    /// that would raise it greyed (`menusLive`), and the barrier is armed by the press, past the dispatch.
+    PageStage {
+        id: removeRemoteTimer
+        name: "remove_remote"
+        order: ["raised", "pressed"]
+        // The judged fields lead, and together: `must_say` reads one run of the line.
+        function line() {
+            const remote = acts.remoteTarget
+            // Cut with the name itself among the remotes, gone from the configured ones or not.
+            const rows = driver.remotesModel.branchesOn(remote, repoTab.remoteNames.concat([remote])).length
+            return "remove_remote gone=" + (repoTab.remoteNames.indexOf(remote) < 0)
+                   + " rows=" + rows
+                   + " presses=" + removeRemoteTimer.witnessed("presses")
+                   + " remote=" + remote
+                   + " remotes=" + repoTab.remoteNames.join(",")
+                   + " origin=" + repoTab.markedOrigin
+                   + " offered=" + removeRemoteTimer.witnessed("offered")
+        }
+        onTriggered: {
+            const op = removeRemoteTimer
+            if (op.at("start")) {
+                if (!Awaited.all("remove_remote_ready", { "live": driver.menusLive() }))
+                    return
+                op.input("raised", () => page.openRemoteMenu(acts.remoteTarget) && driver.remoteMenu.opened)
+                return
+            }
+            const row = driver.remoteRowMenu.removeRemoteItem
+            if (!op.input("pressed", () => {
+                op.witness("offered", row.code + ":" + row.codeName)
+                op.witness("presses", row.holdPresses)
+                return driver.holdToEnd(row)
+            }))
+                return
+            op.stop()
+            driver.reportAtCompletion(() => op.line())
             writeBarrier.start()
         }
     }

@@ -312,7 +312,9 @@ pub enum AfterWrite {
     Worktrees,
     /// Configuration a ref listing and a status carry (an upstream, a
     /// remote, the origin marks): those two read again, the history walked
-    /// only where one of them moved — no ref did — and no listing read.
+    /// only where one of them moved, and no listing read. A remote removed
+    /// takes its remote-tracking refs with it, which the refs read finds
+    /// moved; the other config writes move no ref.
     Config,
     /// A name taken away — a branch or a tag, here or on a remote: the refs
     /// and the graph. Nothing else such a write reaches is read again: not

@@ -86,7 +86,8 @@ use crate::process::{GitCommand, GitExecutor};
 ///   the `pre-commit` hook runs before it is read, and hooks get no stdin —
 ///   v2.43.0 `builtin/commit.c` / `hook.c`); `commit-tree`: `-p`, `-m`.
 /// - `config`: `--get`, `--get-regexp`, `-z`, `--global`, `--local`,
-///   `--show-scope` (2.26), `--unset`, `--unset-all`, `--type=bool` (2.18), and
+///   `--show-scope` (2.26), `--unset`, `--unset-all`, `--fixed-value` (2.30)
+///   with `--unset`, `--type=bool` (2.18), and
 ///   `<key> <value>` writes. `checkout.defaultRemote` (2.19),
 ///   `remote.pushDefault`, and `filter.lfs.required` are supported keys.
 ///   `lfs_integration` checks typed bool reads; absent `--unset` exits 5.
@@ -152,7 +153,11 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `rebase`: `--interactive`, `--no-rebase-merges`, `--onto`, `--root`,
 ///   `--continue`, `--abort`, `--skip`, `--quit`,
 ///   `--no-autostash` (`OPT_AUTOSTASH` in v2.43.0 `builtin/rebase.c`).
-/// - `remote`: `add`, `set-url`, `--end-of-options`, `get-url --push --`.
+/// - `remote`: `add`, `set-url`, `remove`, `--end-of-options`,
+///   `get-url --push --`. `remove` takes the local `remote.pushDefault` and
+///   `branch.*.pushRemote` naming the remote with it and leaves
+///   `checkout.defaultRemote`; a remote only the global file defines is
+///   refused (`remote_remove_integration`, on the minimum binary).
 /// - `reset`: `--quiet`, `--soft`, `--mixed`, `--hard`; see the
 ///   unsupported forms at the end of this file for option termination.
 /// - `restore`: `--ours`, `--theirs`, `--staged`, `--worktree` (combined).
@@ -369,7 +374,7 @@ mod tests {
 // Unsupported forms at MINIMUM_GIT (newer development git can hide these):
 // - `reset --end-of-options` is rejected despite gitcli's general rule.
 //   Resolve names with `rev-parse --end-of-options`, then pass object ids.
-//   `branch`, `switch`, `tag`, `remote add/set-url`, `ls-remote`,
+//   `branch`, `switch`, `tag`, `remote add/set-url/remove`, `ls-remote`,
 //   `rev-parse --verify --quiet`, `log -1 --format=`, and `stash list`
 //   accept the terminator on the minimum binary.
 // - `cherry-pick --empty=...` requires 2.45; skip an empty stop instead.

@@ -344,9 +344,9 @@ impl GitFacts {
     }
 
     /// The menu on a remote's own row of REMOTES (`RemoteRowMenu`): where it
-    /// is, and the origin mark, greyed where both keys already name it
-    /// (`menu::lines`). `marked_origin` is `RepoTab.markedOrigin`, empty
-    /// where the keys name no one remote.
+    /// is, the origin mark, greyed where both keys already name it
+    /// (`menu::lines`), and the remote taken away. `marked_origin` is
+    /// `RepoTab.markedOrigin`, empty where the keys name no one remote.
     #[qslot]
     fn remote_menu(
         &self,

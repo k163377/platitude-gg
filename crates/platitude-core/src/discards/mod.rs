@@ -25,7 +25,9 @@
 //! `fetch.pruneTags` removed); an operation's own work on its way (a merge,
 //! rebase, cherry-pick or revert stopped part-way, the side of a conflict
 //! not taken); settings — a remote's URL or origin mark, an upstream
-//! changed (the upstream a branch delete took comes back with the branch);
+//! changed (the upstream a branch delete took comes back with the branch),
+//! a remote removed (its settings, and its remote-tracking refs as a prune
+//! takes them — what was over there is fetched again);
 //! a staged version unstaged over a different working-tree one; what
 //! Platitude GG never runs (`branch -M` over a branch, `stash clear`,
 //! `tag -f`, `worktree remove --force` …). Other tools' operations are not

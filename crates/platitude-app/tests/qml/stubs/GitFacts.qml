@@ -54,18 +54,22 @@ QtObject {
         return cut < 0 ? undefined
                        : { "bucket": key.substring(0, cut), "path": key.substring(cut + 1) }
     }
-    /// `menu::lines` through `remoteMenu`: where the remote is, and the origin mark, greyed on the remote the keys
-    /// already name; every row greyed while the tab opens.
-    /// `under`: the writes the menu stands under, as footprint words (`RepoTab.menuUnder`). Both rows rely on the
-    /// remotes (`menu::decide`), so a footprint naming them — or everything — has them wait, after the mark's own
-    /// reason (`menu::lines`).
+    /// `menu::lines` through `remoteMenu`: where the remote is, the origin mark, greyed on the remote the keys already
+    /// name, and the remote taken away; every row greyed while the tab opens.
+    /// `under`: the writes the menu stands under, as footprint words (`RepoTab.menuUnder`). Every row relies on the
+    /// remotes and the removal on the remote branches too (`menu::decide`), so a footprint naming what a row relies on
+    /// — or everything — has it wait, after the mark's own reason (`menu::lines`).
     function remoteMenu(open, remote, markedOrigin, under) {
+        const rows = ["remote-url", "mark-origin", "remove-remote"]
         if (!open)
-            return seated({ "rows": ["remote-url", "mark-origin"], "whys": ["opening", "opening"] })
+            return seated({ "rows": rows, "whys": rows.map(() => "opening") })
         const marked = remote !== "" && remote === markedOrigin
-        const waits = (under || []).some(word => word === "remotes" || word === "everything")
-        const running = waits ? "running" : ""
-        return seated({ "rows": ["remote-url", "mark-origin"], "whys": [running, marked ? "already-origin" : running] })
+        const words = under || []
+        const settings = words.some(word => word === "remotes" || word === "everything")
+        const listed = settings
+            || words.some(word => word === "tracking" || word === "published" || word.startsWith("tracking:"))
+        const running = settings ? "running" : ""
+        return seated({ "rows": rows, "whys": [running, marked ? "already-origin" : running, listed ? "running" : ""] })
     }
     /// Each row's seat, as `encode::MenuAnswer` carries it (`menu::Row::place`): its first-level group, its card and
     /// the card's group, and whether it acts on the worktree itself (`menu::Row::on_worktree`) — in core's drawing
@@ -115,7 +119,8 @@ QtObject {
         "step-fixup": ["fold", "", "", false],
         "step-drop": ["leave", "", "", false],
         "remote-url": ["configure", "", "", false],
-        "mark-origin": ["configure", "", "", false]
+        "mark-origin": ["configure", "", "", false],
+        "remove-remote": ["remove", "", "", false]
     })
     /// A hand-built answer (`rows` / `whys`, in any order, `warns` by row, and any other field) as core's comes: its
     /// `lines` in drawing order, each with its seat and what its press takes beyond its words

@@ -31,7 +31,7 @@ pub use self::branch::{
 };
 pub use self::clone::{clone, folder_name_for};
 pub use self::fetch::fetch;
-pub use self::list::{Remote, Remotes, add, list, read, set_url};
+pub use self::list::{Remote, Remotes, add, list, read, remove, set_url};
 /// The session tests' mock of [`push_marks`] (mry builds it into debug
 /// builds only).
 #[cfg(debug_assertions)]

@@ -73,6 +73,21 @@ pub enum RemoteWrite {
     MarkOrigin { name: String },
     /// `git remote set-url <name> <url>` — correcting a URL typed wrong.
     SetUrl { name: String, url: String },
+    /// `git remote remove <name>` and the origin mark git leaves naming it
+    /// ([`remote::remove`]): nothing over there is touched.
+    ///
+    /// The remote's rows leave the sidebar at the press, and the commits
+    /// only they held the graph, as a remote branch's delete does
+    /// (デザイン規約 §消す操作は先に画面から消す): the rows are the ones
+    /// the screen's last listing had under the remote's name. Its own row
+    /// in REMOTES is made of those, so it goes with them — but for a remote
+    /// with none listed, whose row stands alone (the sidebar's
+    /// `with_branchless_remotes`) and goes with the listing behind the
+    /// write: nothing is taken at the press. Nothing goes on
+    /// the discard record: what was over there is fetched again by the
+    /// remote added back, as a pruned remote branch is (`discards` —
+    /// "Not listed").
+    RemoveRemote { name: String },
     /// `git push <remote> --delete <branch>`, leased to `expect`, the commit
     /// the screen showed it on ([`remote::delete_remote_branch`]). A remote
     /// that moved since is caught up with, as a push is
@@ -236,6 +251,7 @@ impl RemoteWrite {
                     Ok(())
                 }),
             ),
+            Self::RemoveRemote { name } => remove_remote(s, name),
             Self::DeleteRemoteBranch { target, expect } => {
                 delete_remote_branch(s, timeout, target, expect)
             }
@@ -320,6 +336,32 @@ fn publish(
         }),
     )
     .writing_here()
+}
+
+// What it may change: the remote's settings and the push marks naming it,
+// its tags as heard, and its remote-tracking refs — every one, not the
+// rows the screen listed, since a fetch made outside may have brought more.
+// Those refs are the anchor of every branch tracking one, which git
+// untracks as it removes the remote.
+fn remove_remote(s: Arc<RepoSession>, name: String) -> Planned {
+    let rows = s.remote_rows_of(&name);
+    let names: Vec<LeavingRef<'_>> = rows.iter().map(LeavingRef::Remote).collect();
+    let leaving = s.resolve_leaving(&names);
+    let removes = rows
+        .iter()
+        .map(|row| Removed::RemoteBranch(row.short().to_string()))
+        .collect();
+    Planned::new(
+        OperationKind::Remote,
+        AfterWrite::Config,
+        remote_footprint(&name).with(Scope::AllTracking),
+        task(move |exec, repo, cancel| async move {
+            remote::remove(&exec, &repo.workdir, &name, &cancel).await?;
+            s.forget_remote_tags(&name);
+            Ok(())
+        }),
+    )
+    .taking(removes, leaving)
 }
 
 fn delete_remote_branch(

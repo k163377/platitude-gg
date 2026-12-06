@@ -148,6 +148,11 @@ rows! {
     /// `Mark as origin`: `remote.pushDefault` and `checkout.defaultRemote`
     /// set to the remote together.
     MarkOrigin,
+    /// `remote remove <remote>`: the remote's settings, its remote-tracking
+    /// branches and the upstreams naming it taken away here, nothing over
+    /// there touched (`remote::remove`) — a plain delete, held twice
+    /// (デザイン規約 §回数押しの色).
+    RemoveRemote,
 }
 
 /// The kinds of element a subject is made of. Every row belongs to the one
@@ -272,6 +277,10 @@ pub enum Group {
     /// Where a remote is and whether it is the origin, one group (user
     /// decision — ask before changing).
     Configure,
+    /// What takes the remote itself away: last, apart from
+    /// [`Self::Configure`], as the delete rows stand last of the rows used
+    /// often on a ref's menu.
+    Remove,
 }
 
 /// The cards the rows used rarely hang behind.
@@ -366,6 +375,7 @@ impl Group {
             Self::Fold => "fold",
             Self::Leave => "leave",
             Self::Configure => "configure",
+            Self::Remove => "remove",
         }
     }
 }
@@ -446,6 +456,7 @@ impl Row {
             Self::StepDrop => "step-drop",
             Self::RemoteUrl => "remote-url",
             Self::MarkOrigin => "mark-origin",
+            Self::RemoveRemote => "remove-remote",
         }
     }
 
@@ -485,7 +496,7 @@ impl Row {
             Self::Discard => Part::Restorable,
             Self::StepPick | Self::StepReword | Self::StepEdit | Self::StepDrop => Part::Step,
             Self::StepSquash | Self::StepFixup => Part::Fold,
-            Self::RemoteUrl | Self::MarkOrigin => Part::RemoteConfig,
+            Self::RemoteUrl | Self::MarkOrigin | Self::RemoveRemote => Part::RemoteConfig,
         }
     }
 
@@ -521,6 +532,7 @@ impl Row {
             Self::StepSquash | Self::StepFixup => Place::Top(Group::Fold),
             Self::StepDrop => Place::Top(Group::Leave),
             Self::RemoteUrl | Self::MarkOrigin => Place::Top(Group::Configure),
+            Self::RemoveRemote => Place::Top(Group::Remove),
         }
     }
 }

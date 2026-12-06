@@ -1,5 +1,5 @@
-//! The configured remotes themselves: reading them, adding one,
-//! correcting a URL, and the config reads a push plan plans from. The
+//! The configured remotes themselves: reading them, adding one, removing
+//! one, correcting a URL, and the config reads a push plan plans from. The
 //! push marks are [`super::marks`].
 
 use std::path::Path;
@@ -138,6 +138,35 @@ pub async fn set_url(
     Ok(())
 }
 
+/// `git remote remove <name>`, and the origin mark git leaves naming it.
+///
+/// git takes the remote's section, its remote-tracking refs with their
+/// reflogs, every `branch.<b>.remote` / `.merge` / `.pushRemote` naming
+/// it, and a `remote.pushDefault` naming it in this repository's own file
+/// (measured — `remote_remove_integration`). It leaves
+/// `checkout.defaultRemote`, the other half of the origin mark
+/// ([`super::OriginMarks`]), which is taken off here so the two go
+/// together — in this repository's file only, as every clear of the app's
+/// ([`super::clear_origin`]); a mark in the global file stays, naming a
+/// remote that is not there. Commits only those refs held leave the
+/// history here; what is over there is not touched.
+///
+/// git refuses a name this repository's own file does not define (exit 2,
+/// `No such remote`) — a remote of the global file included — and the
+/// mark stays as it was.
+pub async fn remove(
+    executor: &GitExecutor,
+    workdir: &Path,
+    name: &str,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args(["remote", "remove", "--end-of-options", name]);
+    executor.run(cmd, cancel).await?;
+    super::marks::unmark_checkout_default(executor, workdir, name, cancel).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,7 +205,7 @@ mod tests {
     /// A name and a URL are handed over after `--end-of-options`, so a name
     /// the reader typed with a leading `-` is judged by git as a name.
     #[tokio::test]
-    async fn adding_and_correcting_a_remote_name_it_and_its_url_as_values() {
+    async fn adding_correcting_and_removing_a_remote_name_it_and_its_url_as_values() {
         let (exec, asked) = crate::refusing::git();
         let cancel = CancellationToken::new();
         let workdir = crate::refusing::nowhere();
@@ -186,11 +215,15 @@ mod tests {
         set_url(&exec, &workdir, "-o", "file:///near", &cancel)
             .await
             .expect_err("there is no git here to correct with");
+        remove(&exec, &workdir, "-o", &cancel)
+            .await
+            .expect_err("there is no git here to remove with");
         assert_eq!(
             asked.displays(),
             [
                 "git remote add --end-of-options -o file:///far",
                 "git remote set-url --end-of-options -o file:///near",
+                "git remote remove --end-of-options -o",
             ]
         );
     }

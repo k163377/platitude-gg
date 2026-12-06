@@ -146,6 +146,9 @@ fn untied(row: Row) -> Reliance {
         | Row::StepFixup
         | Row::StepDrop => none,
         Row::RemoteUrl | Row::MarkOrigin => none.on(Scope::Remotes),
+        // The press takes the rows of the remote's branches
+        // (`RemoteWrite::RemoveRemote`), which a fetch or a push may add to.
+        Row::RemoveRemote => none.on(Scope::Remotes).on(Scope::AllTracking),
         // A ref's rows on no ref's facts: every row a ref's class has is
         // read by `ref_row`; this side is only reached for a class that has
         // none of them, which says nothing of what it reads.
@@ -277,7 +280,8 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
         | Row::StepFixup
         | Row::StepDrop
         | Row::RemoteUrl
-        | Row::MarkOrigin => {
+        | Row::MarkOrigin
+        | Row::RemoveRemote => {
             r.beside(untied(row));
             Can::Yes
         }

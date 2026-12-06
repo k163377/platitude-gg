@@ -8,6 +8,26 @@ use super::discard_record::{record_pushed_over, record_token, remote_tip};
 use super::*;
 
 impl RepoSession {
+    /// The rows the screen's last listing has under the remote `name` —
+    /// what a removal of it takes off at the press (`RemoteWrite::
+    /// RemoveRemote`). Cut at the configured remote that owns each name, so
+    /// `my`'s rows are not `my/fork`'s ([`remote::TrackedBranch::listed`]).
+    /// None before the first listing.
+    pub(super) fn remote_rows_of(&self, name: &str) -> Vec<remote::TrackedBranch> {
+        let Some(snapshot) = self.published_snapshot() else {
+            return Vec::new();
+        };
+        let remotes: Vec<&str> = snapshot.remote_names.iter().map(String::as_str).collect();
+        snapshot
+            .remotes
+            .iter()
+            .filter_map(|item| {
+                remote::TrackedBranch::listed(item.short.as_str(), remotes.iter().copied())
+            })
+            .filter(|row| row.far().remote == name)
+            .collect()
+    }
+
     /// Sends `spec`, caught up with where the remote has moved
     /// ([`Self::catch_up_after`]). A forced push that replaced the remote's
     /// tip, rather than adding to it, puts the tip it replaced on the

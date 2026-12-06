@@ -433,7 +433,7 @@ Item {
             remoteTab.markedOrigin = "fork"
             tryVerify(() => mark.greyed, undefined, "the mark it no longer needs greys where it is")
             compare(mark.blockedReason, Words.menuWhy("already-origin"), "saying the mark is there")
-            compare(remoteMenu.menu.offeredRows, 2, "and the menu keeps its rows")
+            compare(remoteMenu.menu.offeredRows, 3, "and the menu keeps its rows")
             remoteTab.remoteNames = ["origin"]
             tryVerify(() => !remoteMenu.menu.visible, undefined, "a remote gone leaves the menu nothing to act on")
         }
@@ -457,13 +457,13 @@ Item {
         function test_a_remote_menu_stands_again_keeping_its_shape() {
             let id = remoteTab.ask(["remotes"])
             verify(remoteMenu.offerOn("fork"))
-            compare(remoteMenu.menu.offeredRows, 2)
+            compare(remoteMenu.menu.offeredRows, 3)
             const mark = markRow()
             remoteTab.markedOrigin = "fork"
             verify(mark.present, "held still while it waits")
             remoteTab.settle(id)
             tryVerify(() => mark.why === "already-origin", undefined, "the mark it no longer needs greys where it is")
-            compare(remoteMenu.menu.offeredRows, 2, "stood again with its rows")
+            compare(remoteMenu.menu.offeredRows, 3, "stood again with its rows")
             compare(mark.blockedReason, Words.menuWhy("already-origin"))
 
             remoteMenu.menu.dismiss()

@@ -9,7 +9,8 @@ import platitude.ui
 // The origin mark (デザイン規約 §リモートを書き留める) has two doors with one sentence and one slot: this menu's row
 // and `RemoteDialog`'s box, both `RepoTab.markOrigin` (`remote.pushDefault` and `checkout.defaultRemote` together; an
 // empty name clears both). The row's badge reads `pushDefault`, its hover the same `markedOrigin` as the row here and
-// the box (`NavItemDelegate.pushesHere` / `holdsOrigin`). Headless: `push-default` / `remote-menu` / `remote-url`.
+// the box (`NavItemDelegate.pushesHere` / `holdsOrigin`). Headless: `push-default` / `remote-menu` / `remote-url` /
+// `remove-remote`.
 Item {
     id: remoteRowMenu
 
@@ -42,6 +43,8 @@ Item {
 
     readonly property alias menu: menu
     readonly property alias githubCard: githubMenu
+    /// The `remote remove` row, for automation's presses (`remove-remote`).
+    readonly property alias removeRemoteItem: removeItem
     readonly property alias opened: menu.opened
     /// Whether the menu is up, for the pane that holds still under it.
     readonly property bool showing: menu.opened
@@ -92,6 +95,27 @@ Item {
             words: qsTr("Mark as origin (default remote)")
             word: "mark-origin"
             onTriggered: remoteRowMenu.repoTab.markOrigin(remoteRowMenu.remote)
+        }
+        // A plain delete, as `worktree remove`: two presses in the plain ink (デザイン規約 §回数押しの色) — it takes
+        // this repository's settings and its copies of the remote's branches, nothing over there, and `Add remote…`
+        // with a fetch brings them back. Its own group, last (core's `menu::Group::Remove`). The remote's rows leave
+        // the sidebar and the graph at the press (`RemoteWrite::RemoveRemote`), the menu with them (`lines`).
+        AppMenuItem {
+            id: removeItem
+            code: "remote remove"
+            // The name, readable where the row is (デザイン規約 §メニュー「例外は削除行だけ」), behind the mark every
+            // remote's name wears.
+            nameMark: "remote"
+            codeName: remoteRowMenu.remote
+            growsForText: false
+            word: "remove-remote"
+            holdPresses: Metrics.holdPressesPlain
+            holdTone: Theme.textPrimary
+            premise: remoteRowMenu.remote
+            onHeld: {
+                removeItem.closeMenu()
+                remoteRowMenu.repoTab.removeRemote(remoteRowMenu.remote)
+            }
         }
         AppMenuSeparator {}
         // The remote's repository on GitHub, last: it leaves the window (デザイン規約 §GitHub のページへのリンク).

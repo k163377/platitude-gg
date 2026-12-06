@@ -641,6 +641,14 @@ witnessed! {
                 name: "origin".into(),
             }
         };
+        /// The scene's one remote, marked origin first: its section, its
+        /// refs, every upstream here and both marks go.
+        remove_remote: Write::Remote(RemoteWrite::RemoveRemote { .. }) => |scene| {
+            scene.work.git(&["config", "remote.pushDefault", "origin"]);
+            scene.work.git(&["config", "checkout.defaultRemote", "origin"]);
+        }, |_| RemoteWrite::RemoveRemote {
+            name: "origin".into(),
+        };
         create_branch: Write::Name(NameWrite::CreateBranch { switch_to: false, .. }) => nothing, |_| {
             NameWrite::CreateBranch {
                 name: "fresh".into(),

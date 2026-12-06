@@ -480,6 +480,37 @@ pub async fn clear_origin(
     Ok(())
 }
 
+/// `git config --local --fixed-value --unset checkout.defaultRemote
+/// <name>`: the half of the origin mark a removed remote leaves behind
+/// ([`super::remove`]). Only where the value is `name` itself — taken as
+/// it is, not as a pattern, a dot in a remote's name included. Exit 5
+/// (nothing here names it) is the state asked for.
+pub(super) async fn unmark_checkout_default(
+    executor: &GitExecutor,
+    workdir: &Path,
+    name: &str,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    let key = "checkout.defaultRemote";
+    let cmd = GitCommand::new().cwd(workdir).answers_by_code(5).args([
+        "config",
+        "--local",
+        "--fixed-value",
+        "--unset",
+        key,
+        name,
+    ]);
+    let out = executor.run_unchecked(cmd, cancel).await?;
+    match out.code {
+        0 | 5 => Ok(()),
+        code => Err(GitError::Failed {
+            command: format!("git config --local --fixed-value --unset {key} {name}"),
+            code,
+            stderr: out.failure_message(),
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

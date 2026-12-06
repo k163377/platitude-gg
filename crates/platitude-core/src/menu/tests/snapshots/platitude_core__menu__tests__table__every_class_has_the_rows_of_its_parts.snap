@@ -166,4 +166,4 @@ chosen files: not conflicted: StashFiles Discard
 chosen files: conflicted and not: KeepOurs TakeTheirs MergeTool | StashFiles Discard
 a plan's step, the oldest: StepPick StepReword StepEdit | StepDrop
 a plan's step: StepPick StepReword StepEdit | StepSquash StepFixup | StepDrop
-a remote's own row: RemoteUrl MarkOrigin
+a remote's own row: RemoteUrl MarkOrigin | RemoveRemote

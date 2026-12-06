@@ -27,7 +27,7 @@ QtObject {
                 "delete-branch",
                 "delete-branch-go", "delete-tag-go", "delete-stash-go",
                 "delete-remote-go", "remote-refused", "delete-force", "delete-branch-refused",
-                "delete-upstream-go", "delete-both-go",
+                "delete-upstream-go", "delete-both-go", "remove-remote",
                 "delete-branch-chip", "delete-stood-down",
                 "set-upstream-go", "set-upstream-enter", "publish-upstream",
                 "delete-stash-row", "stash-apply-row", "stash-pop-row", "carried-apply", "carried-apply-refused",
@@ -113,6 +113,9 @@ QtObject {
                 // The menu goes up once the answer that dresses its drop row is in (`AutoActHistoryVerbs.dropTimer`):
                 // the bare one ends on it, the pressing one behind the write barrier it starts after the press.
                 "drop-commit", "drop-commit-go",
+                // Pressed past the dispatch once the menu is live, the barrier armed by the press
+                // (`AutoActPublishVerbs.removeRemoteTimer`).
+                "remove-remote",
                 "code-send", "code-grow", "code-shrink", "code-swap",
                 "line-back", "diff-follow", "line-run", "hunk-run",
                 "stage-all", "unstage-all", "resolve-all",

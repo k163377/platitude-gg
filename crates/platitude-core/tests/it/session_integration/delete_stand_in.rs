@@ -259,6 +259,36 @@ async fn a_remote_branch_delete_takes_what_only_the_remote_held() {
     session.close_and_wait().await;
 }
 
+/// A remote removed takes what only its remote-tracking refs held, at the
+/// press: git is held inside a commit queued ahead of the removal, so the
+/// graph laid out again is seen while git provably has not reached it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removed_remote_takes_what_only_its_branches_held_at_the_press() {
+    let (bare, mut work) = origin_and_clone();
+    let theirs = their_branch(&bare, &mut work, "theirs");
+    let release = hold_a_commit(&mut work);
+    let (sink, session) = opened(&work).await;
+    sink.opening_settled(&session).await;
+    crate::support::wait::bounded("the opening's graph", session.wait_for_graph_passes()).await;
+
+    let commit = commit_held(&sink, &session).await;
+    let from = mark(&sink);
+    let id = session
+        .submit(RemoteWrite::RemoveRemote {
+            name: "origin".into(),
+        })
+        .map(|asked| asked.id)
+        .expect("accepted");
+    let rows = relaid(&sink, from, 0).await;
+    let early = answered(&sink, id);
+
+    let_the_commit_go(&sink, &release, commit).await;
+    assert!(!early, "git had not reached the removal");
+    assert!(!rows.contains(&theirs), "{rows:#?}");
+    assert_eq!(write_settled(&sink, id).await, []);
+    session.close_and_wait().await;
+}
+
 /// A tag is a starting point of the walk too: deleting the one tag on a
 /// commit nothing else holds takes that commit off.
 #[tokio::test(flavor = "multi_thread")]

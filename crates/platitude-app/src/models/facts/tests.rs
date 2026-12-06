@@ -472,7 +472,7 @@ fn a_files_menu_reads_the_sections_chosen_and_the_trees_stash() {
 }
 
 /// The mark greys on the remote the keys already name, and on no other;
-/// a tab still opening greys both rows.
+/// a tab still opening greys every row.
 #[test]
 fn a_remote_menu_greys_the_mark_on_the_marked_remote() {
     let menu = |open: bool, remote: &str, marked: &str| {
@@ -480,7 +480,7 @@ fn a_remote_menu_greys_the_mark_on_the_marked_remote() {
     };
     assert_eq!(
         menu(true, "origin", "").words(),
-        ["remote-url", "mark-origin"]
+        ["remote-url", "mark-origin", "remove-remote"]
     );
     assert_eq!(
         greyed(&menu(true, "origin", "origin")),

@@ -605,3 +605,21 @@ fn a_files_stash_waits_on_the_tree_and_not_on_the_stash_list() {
         "a write to the tree"
     );
 }
+
+/// A remote's removal takes the rows of its branches at the press
+/// (`RemoteWrite::RemoveRemote`), which a fetch or a push may add to: it
+/// waits under either, and the rows that read the configuration alone go on.
+#[test]
+fn a_remotes_removal_waits_for_what_lists_its_branches_and_its_settings_do_not() {
+    let on = On::Remote { marked: false };
+    let fetch = Footprint::of([Scope::AllTracking]);
+    let push = Footprint::of([Scope::Tracking(crate::remote::TrackingRef::listed(
+        "origin/new",
+    ))]);
+    let removal = reliance(Row::RemoveRemote, &on);
+    assert!(fetch.meets(&removal), "a fetch");
+    assert!(push.meets(&removal), "a push");
+    for row_ in [Row::RemoteUrl, Row::MarkOrigin] {
+        assert!(!fetch.meets(&reliance(row_, &on)), "{row_:?}");
+    }
+}

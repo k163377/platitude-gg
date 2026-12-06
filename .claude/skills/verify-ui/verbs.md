@@ -100,6 +100,7 @@
 - `push-hover`(引数なし、preset ごとに形が変わる(登録表の行)。操作パネルの push に手を置いた時のツールチップ = 送る数・上書きで落とす数を言う唯一の場所 — 詳細は `AutoActPublishVerbs.qml` の `pushHoverTimer`)
 - `remote-menu`(引数 `<remote>` / `<remote>:marked`。リモート自身の行の右クリック(overlay.png)— 詳細は `AutoActPublishVerbs.qml` の `remoteMenuTimer`)
 - `remote-url`(引数 `<remote>` / `<remote>:marked`。URL の訂正の形 = 印へのもう 1 つの入口(overlay.png)— 詳細は `AutoActPublishVerbs.qml` の `remoteUrlTimer`)
+- `remove-remote`(引数 `<remote>`、登録表の行は `fork --preset forkdiverged`(リモートブランチを持つ側)と `fork --preset unpublished`(1 本も持たない側)。リモート自身の行のメニューから `remote remove` を回数押しで押し切り、書き込みの後の一覧で撮る(`gone=` / `rows=` / `presses=`)— 詳細は `AutoActPublishVerbs.qml` の `removeRemoteTimer`)
 - `publish-remotes-marked`(引数なし、`--preset unpublished`。はじめての push の行き先の一覧に印が乗っている側(素の `publish-remotes` と対)— 詳細は `AutoActPublishVerbs.qml` の `publishMarkedTimer`)
 - `nav-peek-rename`(畳んだレールの覗きの行から改名の箱を開く = メニュー側の入口。一覧は戻らない(規約 §左メニューを畳む・`SectionPeekPopup.pinned`)— 詳細は `AutoActNavVerbs.qml`)
 - `nav-unfold`(`--preset manytags`。左メニューを畳む / 畳んだレールの 1 セクションを開く / 畳んで戻す(報告行 `nav_rail`)— 詳細は `AutoActNavVerbs.qml` の `navRailTimer`)

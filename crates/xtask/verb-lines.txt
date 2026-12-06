@@ -815,6 +815,8 @@ remote-menu origin:marked	AppCardFace AppMenu AppMenuItem AppMenuSeparator Chang
 remote-refused origin/main --preset protected --allow-write-failure	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 remote-url origin	AppCardFace ChangeIcon DialogActions FormField GraphRowChips GraphRowDelegate LabeledField NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteDialog RemoteRowMenu TabItemDelegate WipTallyRow
 remote-url origin:marked	AppCardFace ChangeIcon DialogActions FormField GraphRowChips GraphRowDelegate LabeledField NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteDialog RemoteRowMenu TabItemDelegate WipTallyRow
+remove-remote fork --preset forkdiverged	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+remove-remote fork --preset unpublished	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 rename-box-out escape --preset tags	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 rename-box-out typed-away --preset tags	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 rename-branch-box Feature/Topic-A	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavNameBox NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

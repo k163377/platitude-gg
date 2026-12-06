@@ -1446,6 +1446,15 @@ impl RepoTab {
         self.ask_session(Gate::Open, RemoteWrite::SetUrl { name, url });
     }
 
+    /// `git remote remove <name>`, and the origin mark naming it in this
+    /// repository's config (`remote::remove`). Its rows leave the sidebar
+    /// and the graph at the press, through the rows the session says it
+    /// takes (`ops_delete`); a remote row's menu (`RemoteRowMenu`).
+    #[qslot]
+    fn remove_remote(&mut self, name: String) {
+        self.ask_session(Gate::Open, RemoteWrite::RemoveRemote { name });
+    }
+
     /// Asks what a push of `branch` as `remote_branch` would meet on
     /// `remote` — the halves in `set_upstream` / `publish_branch`'s order.
     /// Reaches the network, so it is asked while the question stands. The

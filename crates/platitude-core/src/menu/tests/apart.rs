@@ -120,13 +120,18 @@ fn a_fold_greys_with_every_step_below_dropped() {
 fn the_origin_mark_greys_on_the_remote_both_keys_name() {
     assert_eq!(
         said(&On::Remote { marked: false }),
-        [(Row::RemoteUrl, Can::Yes), (Row::MarkOrigin, Can::Yes)]
+        [
+            (Row::RemoteUrl, Can::Yes),
+            (Row::MarkOrigin, Can::Yes),
+            (Row::RemoveRemote, Can::Yes)
+        ]
     );
     assert_eq!(
         said(&On::Remote { marked: true }),
         [
             (Row::RemoteUrl, Can::Yes),
-            (Row::MarkOrigin, Can::No(Why::AlreadyOrigin))
+            (Row::MarkOrigin, Can::No(Why::AlreadyOrigin)),
+            (Row::RemoveRemote, Can::Yes)
         ]
     );
 }
