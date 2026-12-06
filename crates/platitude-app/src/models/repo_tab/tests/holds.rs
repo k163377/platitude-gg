@@ -417,7 +417,10 @@ fn a_settle_under_the_held_doors_keeps_the_tree_held() {
 }
 
 /// A refused write leaves the list where a landed one does: at its settle,
-/// not at git's answer — what it left (nothing) has still to be read.
+/// not at git's answer — what it left (nothing) has still to be read —, nor
+/// at the settle as the feed says it: at the call the tab posts itself on
+/// hearing that, made by hand here as in `drain_boundaries` (no test has
+/// the QObject it is posted through).
 #[test]
 fn a_refused_write_leaves_the_list_at_its_settle() {
     let mut tab = RepoTab::default();
@@ -428,6 +431,12 @@ fn a_refused_write_leaves_the_list_at_its_settle() {
         answered(5, K::Push, "! [rejected] x (stale info)"),
     ]);
     assert_eq!(tab.out_ids(), [5], "answered, not yet read again");
+    tab.hear(vec![TabMsg::WriteSettled { id: 5 }]);
+    assert_eq!(
+        tab.out_ids(),
+        [5],
+        "read again, the models still to drain it"
+    );
     tab.settle_drained(5);
     assert!(tab.out_ids().is_empty());
 }
