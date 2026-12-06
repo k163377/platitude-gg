@@ -120,7 +120,8 @@ pub enum TabMsg {
     OutsMoved,
     /// The worktree the tab stands in drew where HEAD is, the first time
     /// since the page forgot the one it left (`hub::tree_drawn`): the stand
-    /// is over once its session has answered too (`RepoTab::stood_drawn`).
+    /// is over once its session has answered too, and the tab reads it
+    /// again (`RepoTab::read_stand`).
     TreeDrawn,
     /// A press of another model's went out under `id` at its ask
     /// (`hub::ask_pressed`) — a plan's run, a restore —, for the tab to wait

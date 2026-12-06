@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use super::super::ops_stage::Spot;
 use super::super::*;
-use super::drain_inputs::started;
+use super::drain_inputs::{standing_on, started};
 use crate::ops::{Reach, Reader, Side};
 use platitude_core::OperationKind as K;
 use platitude_core::footprint::{Footprint, Scope};
@@ -69,15 +69,34 @@ fn every_reader_drew(tab: &mut RepoTab, looked: u64) {
     tab.hear(told);
 }
 
-/// The tab stands in another worktree: the hub's own restand lets go of the
-/// old session — opened here, on the runtime nobody drives — and with it its
-/// presses (`Hub::restand_tab`), and the tab of what it waited on
-/// (`RepoTab::restand`).
+/// The tab stands in another worktree, in the product's order
+/// (`RepoPage.leaveWorktree`, `TabsModel::stand_at`): the page forgets what
+/// it waited on (`RepoTab::restand`) and the hub's stand begins
+/// (`hub::tree_forgotten`), then the hub's own restand lets go of the old
+/// session — opened here, on the runtime nobody drives — and with it its
+/// presses (`Hub::restand_tab`).
 fn stand_elsewhere(tab: &mut RepoTab) {
+    use platitude_core::remote::HeadPush;
     let id = tab.tab_id;
     crate::hub::testkit::open_installed_tab(id);
-    crate::hub::Hub::with(|hub| hub.restand_tab(id, std::path::PathBuf::from("elsewhere")));
     tab.forget_the_worktree();
+    crate::hub::tree_forgotten(id, standing_on(""), HeadPush::default());
+    crate::hub::Hub::with(|hub| hub.restand_tab(id, std::path::PathBuf::from("elsewhere")));
+}
+
+/// The stand of [`stand_elsewhere`] ends as it does in the product: the
+/// session stood in opens (`TabMsg::Opened`), and its worktree draws where
+/// HEAD is, which the hub tells the tab (`TabMsg::TreeDrawn`).
+fn stand_ends(tab: &mut RepoTab) {
+    use platitude_core::remote::HeadPush;
+    tab.hear(vec![TabMsg::Opened {
+        title: "repo".into(),
+        path: "elsewhere".into(),
+    }]);
+    crate::hub::tree_drawn(tab.tab_id, standing_on("side"), HeadPush::default());
+    let told = crate::hub::testkit::tab_feed_drained(tab.tab_id);
+    tab.hear(told);
+    assert!(!tab.standing, "open and drawn");
 }
 
 /// A stage press landed, its fence at `reads_from`.
@@ -329,8 +348,7 @@ fn the_commit_button_waits_on_writes_out_beyond_the_stage_presses() {
     // (`ops::Outs::close_all_elsewhere`).
     stand_elsewhere(&mut tab);
     assert!(tab.commit_waits, "standing in another worktree");
-    tab.stood();
-    tab.stood_drawn();
+    stand_ends(&mut tab);
     assert!(
         !tab.commit_waits,
         "the old worktree's tree is not this one's"
@@ -451,8 +469,7 @@ fn standing_elsewhere_lets_a_press_go() {
         !crate::hub::stage_ahead(tab.tab_id, |ahead| ahead.unseen()),
         "the hub let go of the old session's press"
     );
-    tab.stood();
-    tab.stood_drawn();
+    stand_ends(&mut tab);
     assert!(!tab.staging_unseen);
     assert!(!tab.commit_waits);
 }

@@ -95,11 +95,11 @@ impl RepoTab {
         self.ahead_unseen = false;
         self.diff_writes_out = false;
         // Last, the one thing this leaves standing: one command in flight
-        // until the new session says where it is (`RepoTab::standing`).
+        // until the new session says where it is (`RepoTab::standing`). The
+        // hub's record of the stand begins as the worktree's model forgets
+        // in turn (`hub::tree_forgotten`), in this same call of the page's.
         self.commit_waits = true;
         self.standing = true;
-        self.stand_opened = false;
-        self.stand_drawn = false;
         self.read_unshown();
     }
 

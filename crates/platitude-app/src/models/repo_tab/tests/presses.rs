@@ -388,9 +388,9 @@ fn a_press_another_model_made_is_waited_on_through_the_feed_until_its_answer() {
     assert!(!tab.doors_held(), "its own answer lets it go");
 }
 
-/// …and turned away while the tab stands in another worktree that has not
-/// drawn where HEAD is (`hub::tree_forgotten`), as the tab's own presses
-/// are: it would reach a session not open yet.
+/// …and turned away while the tab is in a stand (`hub::Stand`), as the
+/// tab's own presses are — from the page forgetting the worktree it leaves
+/// until the one stood in has drawn where HEAD is and its session opened.
 #[test]
 fn a_press_another_model_made_waits_out_the_stand() {
     let tab = tab_under(&Scope::ToolConfig);
@@ -415,7 +415,62 @@ fn a_press_another_model_made_waits_out_the_stand() {
     let mut on_main = standing_on("main");
     on_main.head_oid = OID.into();
     crate::hub::tree_drawn(tab.tab_id, on_main, HeadPush::NoBranch);
-    assert!(press().is_some(), "taken once HEAD is drawn");
+    assert!(press().is_none(), "HEAD drawn, its session not open yet");
+    crate::hub::stand_opened(tab.tab_id);
+    assert!(press().is_some(), "taken once it is open and drawn");
+}
+
+/// Stood in another worktree whose session opened and whose read then
+/// failed (`TabMsg::OpError`): the page lets its doors go — HEAD may never
+/// be drawn —, and the press they show goes through, the tab's own and
+/// another model's. What the page shows waiting and what the hub turns away
+/// are one answer (`hub::stands_down`).
+#[test]
+fn a_stand_let_go_of_on_a_failed_read_takes_the_press_its_doors_show() {
+    let push = || platitude_core::session::StashWrite::Push {
+        message: String::new(),
+        options: platitude_core::stash::PushOptions::default(),
+        paths: Vec::new(),
+    };
+    let mut tab = tab_under(&Scope::ToolConfig);
+    // The product's order: the page forgets the worktree it leaves, then
+    // the hub lets its session go (`RepoPage.leaveWorktree`,
+    // `TabsModel::stand_at`).
+    tab.forget_the_worktree();
+    crate::hub::tree_forgotten(
+        tab.tab_id,
+        platitude_core::offers::TreeStanding::default(),
+        HeadPush::NoBranch,
+    );
+    assert_eq!(
+        Hub::with(|hub| hub.restand_tab(tab.tab_id, std::path::PathBuf::from("elsewhere"))),
+        Some(true)
+    );
+    tab.hear(vec![TabMsg::Opened {
+        title: "repo".into(),
+        path: "elsewhere".into(),
+    }]);
+    assert!(tab.standing, "open, its HEAD not drawn yet");
+    assert!(tab.door_waits_for("stash", ""));
+    assert!(
+        tab.ask_session(Gate::Door(Door::Stash), push()).is_none(),
+        "turned away in the stand"
+    );
+    tab.hear(vec![TabMsg::OpError {
+        message: "fatal: bad object HEAD".into(),
+        why: String::new(),
+    }]);
+    assert!(!tab.standing, "the stand is let go of");
+    assert!(!tab.door_waits_for("stash", ""), "the door shows no wait");
+    assert!(
+        tab.ask_session(Gate::Door(Door::Stash), push()).is_some(),
+        "the tab's own press goes through the door it shows"
+    );
+    assert!(
+        crate::hub::ask_pressed(tab.tab_id, Gate::Open, push(), crate::ops::Asked::PlanRun)
+            .is_some(),
+        "and another model's"
+    );
 }
 
 /// The `-D` a refused plain delete turned its row into goes through its

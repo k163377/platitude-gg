@@ -131,18 +131,17 @@ pub(crate) fn gate_held(
 }
 
 /// Asks tab `tab_id`'s session for `write` through `gate`, and puts it on
-/// the tab's writes out. `None` where the gate holds it ([`holds`]) — the
-/// session never hears of it — with no session, or a closed one: nothing
-/// is out then.
+/// the tab's writes out. `None` in a stand ([`super::stands_down`]) or where
+/// the gate holds it ([`holds`]) — the session never hears of it — with no
+/// session, or a closed one: nothing is out then.
 pub fn ask(tab_id: i32, gate: Gate<'_>, write: impl Into<Write>) -> Option<Accepted> {
     prune_closed(tab_id);
-    // Standing in another worktree that has not drawn where HEAD is, every
-    // press waits, whichever model's (the tab's own: `RepoTab::ask_showing`):
-    // it would reach a session not open yet.
-    if Hub::with(|hub| hub.tabs.get(&tab_id).is_some_and(|tab| tab.draw_owed)) == Some(true) {
+    // In a stand every press waits, whichever model's — the one place a
+    // stand turns a press away (`hub::Stand`).
+    if super::stands_down(tab_id) {
         tracing::debug!(
             ?gate,
-            "turned away: the tab stands in a worktree not drawn yet"
+            "turned away: the tab stands in a worktree that has not answered"
         );
         return None;
     }

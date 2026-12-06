@@ -439,21 +439,33 @@ fn a_refused_write_leaves_the_list_at_its_settle() {
 /// door waits until the new session says where it stands.
 #[test]
 fn standing_elsewhere_keeps_the_old_writes_as_seen_from_here() {
+    use platitude_core::remote::HeadPush;
+    let tab_id = crate::hub::testkit::installed_tab();
     let mut tab = out(&[
         (1, Footprint::of([Scope::Tree])),
         (2, Footprint::of([tracking("origin/x")])),
     ]);
+    tab.tab_id = tab_id;
+    // The product's order: the page forgets the worktree it leaves and the
+    // hub's stand begins, then the old session is let go of
+    // (`TabsModel::stand_at`).
+    tab.forget_the_worktree();
+    crate::hub::tree_forgotten(tab_id, standing_on(""), HeadPush::default());
     tab.outs.borrow_mut().close_all_elsewhere(
         HeadThere::On("main"),
         std::path::Path::new("here"),
         std::path::Path::new("there"),
     );
-    tab.forget_the_worktree();
     assert_eq!(tab.out_ids(), [1, 2]);
-    tab.standing = true;
     assert!(waits_at(&tab, "stash", "", ""), "standing down");
-    tab.stood();
-    tab.stood_drawn();
+    tab.hear(vec![TabMsg::Opened {
+        title: "repo".into(),
+        path: "/side".into(),
+    }]);
+    crate::hub::tree_drawn(tab_id, standing_on("side"), HeadPush::default());
+    let told = crate::hub::testkit::tab_feed_drained(tab_id);
+    tab.hear(told);
+    assert!(!tab.standing, "open and drawn");
     assert!(
         !waits_at(&tab, "tree", "", "side"),
         "the old worktree's stage"

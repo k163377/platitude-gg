@@ -33,7 +33,51 @@ enum PageAfter<'a> {
     Standing(&'a Path),
 }
 
+/// A page stood in another worktree of its repository that has not answered
+/// for where it is (`RepoTab::restand`): from the page forgetting the
+/// worktree it leaves ([`tree_forgotten`]) until the session of the one
+/// stood in has opened ([`stand_opened`]) and its worktree drawn where HEAD
+/// is ([`tree_drawn`]), in either order — or the stand is let go of without
+/// the drawing ([`stand_let_go`]).
+///
+/// **The one record of a stand.** While it lasts a press of any model is
+/// turned away ([`ask`]): asked in the gap, a write would reach a session
+/// with no repository open, or act on a HEAD nothing has drawn. The page
+/// shows every door waiting off this record too — its `standing` is a copy,
+/// raised as it forgets the worktree and read again here at each word that
+/// can end the stand (`RepoTab::read_stand`) — so no door shows a press this
+/// turns away.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Stand {
+    opened: bool,
+    drawn: bool,
+}
+
+/// What lets a stand go without the drawing it waits for ([`stand_let_go`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetGo {
+    /// The worktree stood in would not open, with nowhere to fall back to:
+    /// an answer all the same, with nothing to draw.
+    Refused,
+    /// A read of the worktree stood in failed. Once its session has opened,
+    /// its HEAD may never be drawn, and the stand is let go of rather than
+    /// held on a drawing that is not coming; before that, the opening has
+    /// its own word still to say.
+    ReadFailed,
+}
+
 impl Tab {
+    /// Moves the stand along by `f`, and ends it where the worktree stood in
+    /// is open and drawn ([`Stand`]). Nothing with no stand on.
+    fn move_stand(&mut self, f: impl FnOnce(&mut Stand)) {
+        if let Some(stand) = &mut self.stand {
+            f(stand);
+            if stand.opened && stand.drawn {
+                self.stand = None;
+            }
+        }
+    }
+
     /// What the tab keeps of its session's writes, past the page — the
     /// rows a delete took off, the file rows a stage moved, the writes out —
     /// lets go of the session that went ([`Hub::let_go_of_session`]). The
@@ -56,7 +100,12 @@ impl Tab {
         // (`ops::Outs::close_all`) — for a page standing in another
         // worktree, as that worktree sees it ([`Self::writes_elsewhere`]).
         match page {
-            PageAfter::TakenDown => self.outs.borrow_mut().close_all(),
+            PageAfter::TakenDown => {
+                self.outs.borrow_mut().close_all();
+                // A stand is the page's, and goes with it: the next page is
+                // built on a session of its own, in no stand.
+                self.stand = None;
+            }
             PageAfter::Standing(to) => self.writes_elsewhere(to),
         }
         // No session stands to read for them: the next one's opening reads
@@ -194,7 +243,7 @@ impl Hub {
                 outs: std::rc::Rc::default(),
                 drawn_tree: crate::encode::TreeReading::default(),
                 left_tree: None,
-                draw_owed: false,
+                stand: None,
                 drawn_head_push: platitude_core::remote::HeadPush::default(),
                 drawn_branches: Arc::default(),
             },
@@ -227,10 +276,11 @@ impl Hub {
     ///
     /// The command log stays: it records what this window ran, and the
     /// window is the same; a command running at the move ends on its own
-    /// row. Until the new session answers, the tab counts as busy
-    /// (`RepoTab::stood` gives the count back), so the band and the menus
-    /// stand as for a running command: a write sent to a repository not yet
-    /// open is refused before git.
+    /// row. A page that stays is in a stand until the new session has opened
+    /// and its worktree drawn where HEAD is ([`Stand`]): every press is
+    /// turned away, every door waits, and the band counts one command in
+    /// flight (`RepoTab::read_unshown`) — given back as the stand ends
+    /// (`RepoTab::end_stand`).
     pub fn restand_tab(&mut self, id: i32, path: PathBuf) -> bool {
         if !self.tabs.contains_key(&id) {
             return false;
@@ -733,10 +783,44 @@ pub fn tree_drawn(
             tab.drawn_tree = tree;
             tab.drawn_head_push = head_push;
             tab.left_tree = None;
-            if tab.draw_owed && head_read {
-                tab.draw_owed = false;
+            // The first such drawing of a stand is told to the tab, which
+            // reads the stand again on it (`TabMsg::TreeDrawn`).
+            if head_read && tab.stand.is_some_and(|stand| !stand.drawn) {
+                tab.move_stand(|stand| stand.drawn = true);
                 tab.feeds.tab.push(TabMsg::TreeDrawn);
             }
+        }
+    });
+}
+
+/// Whether tab `tab_id`'s page is in a stand ([`Stand`]): every press waits,
+/// and every door shows it. None for a tab this hub does not have.
+pub fn stands_down(tab_id: i32) -> bool {
+    Hub::with(|hub| hub.tabs.get(&tab_id).is_some_and(|tab| tab.stand.is_some())) == Some(true)
+}
+
+/// The session of the worktree tab `tab_id` stands in has opened
+/// (`TabMsg::Opened`): its stand is over once that worktree has drawn where
+/// HEAD is too ([`tree_drawn`]). Every opening says it, and one nobody stood
+/// for moves nothing.
+pub fn stand_opened(tab_id: i32) {
+    Hub::with(|hub| {
+        if let Some(tab) = hub.tabs.get_mut(&tab_id) {
+            tab.move_stand(|stand| stand.opened = true);
+        }
+    });
+}
+
+/// Lets tab `tab_id`'s stand go without the drawing it waits for, by `why`
+/// ([`LetGo`]).
+pub fn stand_let_go(tab_id: i32, why: LetGo) {
+    Hub::with(|hub| {
+        if let Some(tab) = hub.tabs.get_mut(&tab_id)
+            && tab
+                .stand
+                .is_some_and(|stand| why == LetGo::Refused || stand.opened)
+        {
+            tab.stand = None;
         }
     });
 }
@@ -744,7 +828,10 @@ pub fn tree_drawn(
 /// Tab `tab_id`'s page forgot the worktree it is leaving and draws `tree`
 /// and `head_push`, the nothing it knows now ([`tree_drawn`]) — keeping
 /// where HEAD was drawn there for the session about to be let go
-/// (`Hub::restand_tab`), which comes after.
+/// (`Hub::restand_tab`), which comes after. Its stand begins here
+/// ([`Stand`]), anew where one was on (a worktree that would not open,
+/// stood back home): no drawing of the worktree left counts for the one
+/// stood in.
 pub fn tree_forgotten(
     tab_id: i32,
     tree: impl Into<crate::encode::TreeReading>,
@@ -756,7 +843,7 @@ pub fn tree_forgotten(
             let left = std::mem::replace(&mut tab.drawn_tree, tree).standing;
             tab.drawn_head_push = head_push;
             tab.left_tree = Some(left);
-            tab.draw_owed = true;
+            tab.stand = Some(Stand::default());
         }
     });
 }

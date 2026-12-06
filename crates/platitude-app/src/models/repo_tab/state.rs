@@ -34,8 +34,6 @@ impl Default for RepoTab {
             tree_at_ask_revision: 0,
             tree_settled_seen: 0,
             standing: false,
-            stand_opened: false,
-            stand_drawn: false,
             replaying: false,
             merge_tools: Vec::new(),
             merge_tools_loading: false,
@@ -183,15 +181,10 @@ impl RepoTab {
         write: impl Into<Write>,
         shown: Shown<'_>,
     ) -> Option<u64> {
-        // Standing in another worktree until its session says where it is,
-        // every door waits (`door_waits_on`), and so does the press itself:
-        // a QML `enabled` a turn behind, or a press in the turn of the
-        // stand, would reach a session not open yet.
-        let accepted = if self.standing {
-            None
-        } else {
-            crate::hub::ask(self.tab_id, gate, write)
-        };
+        // In a stand the door turns the press away itself (`hub::Stand`): a
+        // QML `enabled` a turn behind, or a press in the turn of the stand,
+        // would reach a session not open yet.
+        let accepted = crate::hub::ask(self.tab_id, gate, write);
         self.write_watch
             .asked(accepted.as_ref().map(|asked| asked.id.as_u64()));
         let accepted = accepted?;
@@ -308,41 +301,38 @@ impl RepoTab {
         staged
     }
 
-    /// The session of the worktree this tab was stood in has opened: the
-    /// stand is over once the worktree has drawn where HEAD is too
-    /// ([`Self::stood_drawn`]). Guarded: every opening calls it, and one
-    /// nobody stood for holds no count.
-    pub(super) fn stood(&mut self) {
-        if !self.standing {
-            return;
-        }
-        self.stand_opened = true;
-        if self.stand_drawn {
+    /// The session of the worktree this tab was stood in has opened: said to
+    /// the hub, whose stand is over once the worktree has drawn where HEAD
+    /// is too (`hub::stand_opened`). Every opening calls it, and one nobody
+    /// stood for moves nothing.
+    pub(super) fn stand_opened(&mut self) {
+        crate::hub::stand_opened(self.tab_id);
+        self.read_stand();
+    }
+
+    /// The stand is let go of without the drawing it waits for, by `why`
+    /// (`hub::stand_let_go`).
+    pub(super) fn let_stand_go(&mut self, why: crate::hub::LetGo) {
+        crate::hub::stand_let_go(self.tab_id, why);
+        self.read_stand();
+    }
+
+    /// Reads the stand again off the hub's record (`hub::Stand`), at a word
+    /// that can end it — the session's opening, the worktree's drawing of
+    /// HEAD (`TabMsg::TreeDrawn`), a refusal or a failed read: over there,
+    /// it is over here ([`Self::end_stand`]).
+    pub(super) fn read_stand(&mut self) {
+        if self.standing && !crate::hub::stands_down(self.tab_id) {
             self.end_stand();
         }
     }
 
-    /// The worktree this tab was stood in has drawn where HEAD is: the stand
-    /// is over once its session has opened too ([`Self::stood`]).
-    pub(super) fn stood_drawn(&mut self) {
-        if !self.standing {
-            return;
-        }
-        self.stand_drawn = true;
-        if self.stand_opened {
-            self.end_stand();
-        }
-    }
-
-    /// The stand is over — the worktree stood in is open and drawn, or its
-    /// session said no —, so the count `RepoTab::restand` took goes back.
-    /// The menus stood on what was drawn while the tab stood: a write still
-    /// out has them stand on the worktree's own reading now (`hold_tree`
-    /// takes it again).
-    pub(super) fn end_stand(&mut self) {
-        if !self.standing {
-            return;
-        }
+    /// The stand is over — the worktree stood in is open and drawn, or the
+    /// stand was let go of —, so the wait `RepoTab::restand` raised on
+    /// every door comes down. The menus stood on what was drawn while the
+    /// tab stood: a write still out has them stand on the worktree's own
+    /// reading now (`hold_tree` takes it again).
+    fn end_stand(&mut self) {
         self.standing = false;
         if self.tree_at_ask.take().is_some() {
             self.tree_at_ask_revision = self.tree_at_ask_revision.wrapping_add(1);

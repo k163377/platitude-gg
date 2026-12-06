@@ -54,7 +54,7 @@ impl RepoTab {
                         .unwrap_or_else(|| path.clone());
                     self.picker_folder_url = picker_folder_url(std::path::Path::new(&beside));
                     self.repo_path = path;
-                    self.stood();
+                    self.stand_opened();
                     // A session of its own, which has not heard the page's
                     // word: an amend in view across a stand stays in view.
                     if self.amend_watched {
@@ -70,9 +70,9 @@ impl RepoTab {
                     // the repository's own one, silently
                     // (`TabsModel::stand_home`); only a refusal
                     // with nowhere left to fall reaches the screen. The
-                    // doors stay held (`RepoTab::stood`): let go of here,
-                    // they would open for a turn on no worktree before the
-                    // next stand.
+                    // doors stay held (`hub::Stand`): let go of here, they
+                    // would open for a turn on no worktree before the next
+                    // stand.
                     if Hub::with(|hub| hub.home_worktree(self.tab_id))
                         .flatten()
                         .is_some()
@@ -85,16 +85,13 @@ impl RepoTab {
                         self.error = message;
                         // Still an answer: the doors are let go of, with
                         // nothing to draw.
-                        self.end_stand();
+                        self.let_stand_go(crate::hub::LetGo::Refused);
                     }
                 }
                 TabMsg::OpError { message, why } => {
-                    // The worktree stood in opened and a read of it failed:
-                    // its HEAD may never be drawn, and the doors are let go
-                    // of rather than held on a drawing that is not coming.
-                    if self.stand_opened {
-                        self.end_stand();
-                    }
+                    // A read failed: a stand whose session has opened is
+                    // let go of (`hub::LetGo::ReadFailed`).
+                    self.let_stand_go(crate::hub::LetGo::ReadFailed);
                     self.last_error = message;
                     self.last_error_why = why;
                     self.last_error_from_fetch = false;
@@ -297,7 +294,7 @@ impl RepoTab {
                 TabMsg::WriteSettled { id } => self.settle_heard(id),
                 TabMsg::WriteFootprint { id, footprint } => self.put_out(id, Some(footprint)),
                 TabMsg::OutsMoved => self.outs_heard(),
-                TabMsg::TreeDrawn => self.stood_drawn(),
+                TabMsg::TreeDrawn => self.read_stand(),
                 TabMsg::Pressed { .. } => {}
                 TabMsg::ReadFor { id } => self.read_for_heard(id),
                 TabMsg::LeftAnswered {

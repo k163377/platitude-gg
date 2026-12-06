@@ -111,22 +111,20 @@ pub struct RepoTab {
     /// `tree_writes_settled` as `hold_tree` last read it.
     tree_settled_seen: i32,
     /// The tab moved to another worktree, and the new session has not said
-    /// where it is yet or the worktree has not drawn where HEAD is
-    /// (`Hub::restand_tab`, `stood` / `stood_drawn`).
+    /// where it is yet or the worktree has not drawn where HEAD is: the
+    /// page's copy of the hub's stand (`hub::Stand`, the one record), raised
+    /// as the page forgets the worktree it leaves (`forget_the_worktree`)
+    /// and read again off the hub at each word that can end it
+    /// (`read_stand`).
     ///
-    /// While it lasts every door waits (`door_waits_on`) and a press of any
-    /// model is turned away (`ask_showing`, `hub::ask`): a write asked in
-    /// the gap would reach a session with no repository open and be
-    /// refused (`RepoSession::run_write`), and a menu raised in it
-    /// would stand on the worktree left or on nothing read (user decision
-    /// — ask before changing: a worktree move may take a moment, the
-    /// screen may not be wrong).
+    /// While it lasts every door waits (`door_waits_on`), as a press of any
+    /// model is turned away (`hub::ask`): a write asked in the gap would
+    /// reach a session with no repository open and be refused
+    /// (`RepoSession::run_write`), and a menu raised in it would stand on
+    /// the worktree left or on nothing read (user decision — ask before
+    /// changing: a worktree move may take a moment, the screen may not be
+    /// wrong).
     standing: bool,
-    /// Of a stand: the new session has answered (`TabMsg::Opened`).
-    stand_opened: bool,
-    /// Of a stand: the worktree stood in has drawn where HEAD is
-    /// (`TabMsg::TreeDrawn`).
-    stand_drawn: bool,
     /// Whether the write in flight replays history a commit at a time
     /// (`OperationKind::replays_history`); the page holds its write doors
     /// down off this alone.

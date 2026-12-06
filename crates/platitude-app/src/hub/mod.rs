@@ -47,9 +47,10 @@ pub use msg::{
 };
 pub use prefs::AvatarUrls;
 pub use tabs::{
-    branch_push_spec, diff_asked, diff_drawn, diff_parts, drawn_branches, drawn_reading,
+    LetGo, branch_push_spec, diff_asked, diff_drawn, diff_parts, drawn_branches, drawn_reading,
     drawn_tree, from_session, head_push_spec, listing_applied, refs_drawn, stage_ahead, stand_in,
-    status_drawn, status_picture, tree_drawn, tree_forgotten, with_session,
+    stand_let_go, stand_opened, stands_down, status_drawn, status_picture, tree_drawn,
+    tree_forgotten, with_session,
 };
 
 /// The commit message typed into a tab and not committed yet — kept past
@@ -119,11 +120,10 @@ struct Tab {
     /// forgets before the hub lets the session go, and draws nothing then,
     /// so the hub keeps it until either; none once a reading is drawn again.
     left_tree: Option<platitude_core::offers::TreeStanding>,
-    /// The page forgot the worktree it is leaving (`tree_forgotten`), and the
-    /// one it stands in now has not drawn where HEAD is yet: its first such
-    /// drawing is told to the tab (`TabMsg::TreeDrawn`), whose stand lasts
-    /// until it (`RepoTab::stood_drawn`).
-    draw_owed: bool,
+    /// The stand the tab's page is in — stood in another worktree that has
+    /// not answered for where it is ([`tabs::Stand`]); none while it is in
+    /// none.
+    stand: Option<tabs::Stand>,
     /// The push of the branch HEAD is on, as the worktree drew it beside
     /// `drawn_tree`: what the toolbar's push sends by (`head_push_spec`).
     drawn_head_push: platitude_core::remote::HeadPush,
