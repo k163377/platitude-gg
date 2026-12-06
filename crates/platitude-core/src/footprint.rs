@@ -20,6 +20,14 @@
 //! **Unknown is everything** ([`Footprint::everything`]): a write nobody
 //! described holds every press back — the safe side.
 //!
+//! **A footprint names what git's own command changes, not what a hook it
+//! runs may**: a hook can touch anything — a commit's, a checkout's, a
+//! push's —, and counted in, every write that runs one would be
+//! everything, holding back the presses a footprint is there to let
+//! through. What a hook changed besides stands as a change made outside
+//! does, a terminal's: the read behind the write shows it
+//! (`session::write`).
+//!
 //! **A footprint is the worktree's it was asked in**: [`Scope::Tree`],
 //! [`Scope::Head`] and [`Scope::Operation`] are that worktree's. Another
 //! worktree of the repository reads it through [`Footprint::elsewhere`].
@@ -186,9 +194,10 @@ impl Scope {
             (FarTags { remote: a, tag: x }, FarTags { remote: b, tag: y }) => {
                 agree(a.as_ref(), b.as_ref()) && agree(x.as_ref(), y.as_ref())
             }
-            // The rest meets only itself. Every scope is named, so a new one
-            // stops the build here until its relations to the others are
-            // decided.
+            // The rest meets only itself. Every scope is named, not left to a
+            // wildcard, so a new one stops the build here — where its
+            // relations to the others are weighed. Added to this arm, it
+            // says it meets only itself.
             (
                 Tree
                 | Head
@@ -382,7 +391,8 @@ impl Footprint {
     /// not known, every branch's tip — the safe side.
     ///
     /// A footprint of everything stays everything: a write that may change
-    /// anything (a replay's hooks, `--update-refs`) holds every write of the
+    /// anything (a replay, which may move other branches with it —
+    /// `--update-refs`) holds every write of the
     /// worktree stood in until git answers it (user decision — ask before
     /// changing: after a worktree move, the writes that could go inconsistent
     /// with one still running in the worktree left wait for it).
