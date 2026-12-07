@@ -9,7 +9,7 @@ import platitude.ui
 // own text, the left menu's ref and remote rows, and a commit's changed files. Each link leads with one remote — the
 // window's own where it has the thing, else the first by name (`GitFacts.linkLead`) — and the other remotes that have
 // it wait behind OTHER REMOTES (rows by thing, then by remote name), a row per remote with the remote named at the
-// sentence's end. The cards keep the carrying menu's hold seat, as every card does (`AppMenu.outerIndent`).
+// sentence's end.
 //
 // **A row only on a remote that has the thing** (user decision — ask before changing): a row GitHub answers with 404
 // leads nowhere, so which remotes have the thing is the card's class (デザイン規約 §メニュー「右クリックのメニューの

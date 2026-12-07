@@ -71,9 +71,6 @@ Menu {
         }
         return widest
     }
-    /// The hold seat of the menu this card hangs off (`leadSeat`), handed down by that menu's row for this card
-    /// (`delegate`); zero on a menu that hangs off none.
-    property real outerIndent: 0
     /// The narrowest width: a hold fills its row from the left and needs the travel to read as progress
     /// (デザイン規約 §進行中・回数押しの定数). A card with no held row may drop it to fit its rows.
     property real widthFloor: Metrics.menuMinW
@@ -263,16 +260,11 @@ Menu {
         appMenu.codeColW = widest
     }
 
-    // The hold mark's seat, left by every row once any row on offer carries the mark, so words start on one x
-    // (デザイン規約 §回数押し); 0 otherwise. Extra left padding, not a layout seat, which would also pay the layout's gap.
-    // The seat (`iconMd`) the hold mark and the `!` stand in: it stands at the row's edge, and the row's own padding is
-    // the step from it to the words. As wide as a heading's mark box, so a heading's mark — the tag drawn 1.12x
-    // included — stands inside it (user decision — ask before changing). The mark keeps to the card's edge and the
-    // words pay one seat of indent. **A card under a menu keeping the seat keeps it too** (`outerIndent`; user decision
-    // — ask before changing) — the levels of one menu start their words alike, a heading's mark in the seat.
+    // This card's row-head seat (デザイン規約 §メニュー「行頭の席」; `tst_menuseat`), 0 while no row opens it. `iconMd`:
+    // as wide as a heading's mark box, so a heading's mark — the tag drawn 1.12x included — stands inside it (user
+    // decision — ask before changing). Extra left padding, not a layout seat, which would also pay the layout's gap:
+    // the row's own padding is the step from the seat to the words.
     readonly property real leadSeat: {
-        if (appMenu.outerIndent > 0)
-            return Theme.iconMd
         for (let i = 0; i < appMenu.count; i++) {
             const row = appMenu.itemAt(i)
             if (!row || !row.present)
@@ -323,13 +315,6 @@ Menu {
         markTint: subMenu && subMenu.titleTint !== undefined ? subMenu.titleTint : Theme.textSecondary
         // A submenu with nothing to offer, by `applies` or by coming out empty, takes its title row with it.
         offered: !subMenu || subMenu.onOffer === true
-        // The card keeps this menu's hold seat (`outerIndent`, デザイン規約 §回数押し). Bound once Qt hands the row its
-        // card, which it does after the row is built. One way, a level to the level below it, so the binding never
-        // loops.
-        onSubMenuChanged: {
-            if (subMenu !== null && subMenu.outerIndent !== undefined)
-                subMenu.outerIndent = Qt.binding(() => appMenu.leadSeat)
-        }
     }
 
     background: AppCardFace {
