@@ -20,7 +20,7 @@ use super::class::{Tie, UpstreamRead};
 use super::line::{Facts, History, Placing, Warn, pull_runs};
 use crate::footprint::{Reliance, Scope};
 use crate::offers::{MovedBranch, PullRuns, RefKind, TagDeleteHeld};
-use crate::remote::{PushStanding, TrackingRef};
+use crate::remote::{Owning, PushStanding, TrackingRef};
 
 /// The facts of one ref's or graph row's menu, read for one row: every read
 /// adds what it is read off to the row's reliance, and what the press takes
@@ -291,6 +291,15 @@ impl<'f, 'a> Reading<'f, 'a> {
             .shape
             .worktree
             .is_some_and(|worktree| worktree.here)
+    }
+
+    /// Whose the reading the row reaches over there is — a remote row's
+    /// own, a local branch's upstream: read off the remotes' fetch refspecs
+    /// (`remote::Owners::owning`), which a write to the remotes'
+    /// configuration may change.
+    pub(super) fn owning(&mut self) -> Owning {
+        self.remotes();
+        self.facts.state.owning
     }
 
     /// The remote branch the row's branch reads stands on another commit.

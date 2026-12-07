@@ -436,6 +436,23 @@ fn every_read_holds_its_row_for_what_it_is_off() {
     held_each(&cases);
 }
 
+/// No row's move reads the remotes' configuration, so a write to it holds
+/// none: a remote row's press carries the commit and the landing the row
+/// showed, and only whether the branch it makes tracks the reading is the
+/// remotes' to decide, after the move (`branch::CheckoutTarget::Create`) —
+/// and so for its `worktree add`.
+#[test]
+fn no_rows_move_waits_for_a_write_to_the_remotes() {
+    let tree = on_main();
+    let remotes = Footprint::of([Scope::Remotes]);
+    for kind in [BRANCH, REMOTE] {
+        let subject = row(kind, "origin/feat", &tree);
+        let waits = waiting(&subject, &remotes);
+        assert!(!waits.contains(&Row::Reach), "{kind:?}: {waits:?}");
+        assert!(!waits.contains(&Row::WorktreeAdd), "{kind:?}: {waits:?}");
+    }
+}
+
 /// Each case's row is live with nothing out and waits under its write.
 fn held_each(cases: &[(&str, &Subject<'_>, Row, Footprint)]) {
     for (what, subject, row_, under) in cases {

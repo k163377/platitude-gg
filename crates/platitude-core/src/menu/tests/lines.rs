@@ -13,7 +13,7 @@ use crate::menu::{
 use crate::offers::{
     BranchFar, FarSide, Leads, TagDeleteHeld, TagSides, Tracks, TreeStanding, WorktreeCheckout,
 };
-use crate::remote::PushStanding;
+use crate::remote::{Owning, PushStanding};
 use crate::worktrees::Keeper;
 
 #[test]
@@ -692,6 +692,124 @@ fn a_remote_branch_makes_its_local_one_only_where_there_is_none() {
             at(&said(&there), Row::WorktreeAdd),
             greyed(Why::LocalBranchThere)
         );
+    }
+}
+
+/// A reading no one remote owns (`gone/main`, its remote out of the
+/// configuration) keeps a remote branch's rows and greys the one git
+/// refuses on it, for that reason: the delete over there. The move and
+/// `worktree add` stand — they make the branch at the commit the row shows,
+/// and git's refusal to track the reading after lands as a notice —, and so
+/// does what reads the reading alone. A branch with no upstream reaches
+/// no reading, and whose one is greys none of its rows.
+#[test]
+fn a_reading_no_remote_owns_greys_only_the_delete_over_there() {
+    let tree = on_main();
+    let owned = said(&row(REMOTE, "origin/feat", &tree));
+    let gone = Subject {
+        owning: Owning::Nobody,
+        ..row(REMOTE, "gone/main", &tree)
+    };
+    let menu = said(&gone);
+    assert_eq!(
+        menu.keys().collect::<Vec<_>>(),
+        owned.keys().collect::<Vec<_>>(),
+        "the same rows: whose it is only greys them"
+    );
+    assert_eq!(at(&menu, Row::DeleteRemoteBranch), greyed(Why::Unowned));
+    for stands in [
+        Row::Reach,
+        Row::WorktreeAdd,
+        Row::BranchHere,
+        Row::Merge,
+        Row::Rebase,
+        Row::WorktreeHere,
+    ] {
+        assert_eq!(at(&menu, stands), LIVE, "{stands:?}");
+    }
+    assert_eq!(gone.worktree_checkout(), Some(WorktreeCheckout::Track));
+    let branch = Subject {
+        owning: Owning::Nobody,
+        ..row(BRANCH, "feat", &tree)
+    };
+    assert_eq!(said(&branch), said(&row(BRANCH, "feat", &tree)));
+}
+
+/// A reading two remotes fetch into greys the same one, saying so: no one
+/// remote is the one the delete would go to, and "no remote fetches it"
+/// would be untrue there. The move and `worktree add` stand, as on a
+/// reading no one owns.
+#[test]
+fn a_reading_two_remotes_fetch_into_greys_the_delete_for_its_own_reason() {
+    let tree = on_main();
+    let shared = Subject {
+        owning: Owning::Shared,
+        ..row(REMOTE, "origin/feat", &tree)
+    };
+    let menu = said(&shared);
+    assert_eq!(at(&menu, Row::DeleteRemoteBranch), greyed(Why::Shared));
+    for stands in [
+        Row::Reach,
+        Row::WorktreeAdd,
+        Row::BranchHere,
+        Row::Merge,
+        Row::Rebase,
+        Row::WorktreeHere,
+    ] {
+        assert_eq!(at(&menu, stands), LIVE, "{stands:?}");
+    }
+    assert_eq!(shared.worktree_checkout(), Some(WorktreeCheckout::Track));
+}
+
+/// A reading its one remote fetches from a ref that is no branch
+/// (`prs/12`, off `refs/pull/12/head`) is that remote's: git tracks it, so
+/// the move and `worktree add` stand; only the delete over there greys,
+/// there being no branch there to delete.
+#[test]
+fn a_reading_fetched_from_no_branch_greys_only_the_delete_over_there() {
+    let tree = on_main();
+    let owned = said(&row(REMOTE, "origin/feat", &tree));
+    let pull = Subject {
+        owning: Owning::Ref,
+        ..row(REMOTE, "prs/12", &tree)
+    };
+    let menu = said(&pull);
+    assert_eq!(
+        menu.keys().collect::<Vec<_>>(),
+        owned.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(at(&menu, Row::DeleteRemoteBranch), greyed(Why::Branchless));
+    for stands in [Row::Reach, Row::WorktreeAdd, Row::BranchHere, Row::Merge] {
+        assert_eq!(at(&menu, stands), LIVE, "{stands:?}");
+    }
+    assert_eq!(pull.worktree_checkout(), Some(WorktreeCheckout::Track));
+}
+
+/// A local branch reaches over there through its upstream, so whose that
+/// reading is greys its row's deletes over there for the remote row's
+/// reasons: `12`, made off `prs/12`, tracks `origin`'s `refs/pull/12/head`,
+/// and no branch over there is there for the delete over there or the
+/// delete of both to take. The local delete stands.
+#[test]
+fn a_branch_whose_upstream_is_no_ones_branch_greys_its_deletes_over_there() {
+    let tree = on_main();
+    for (owning, why) in [
+        (Owning::Nobody, Why::Unowned),
+        (Owning::Shared, Why::Shared),
+        (Owning::Ref, Why::Branchless),
+    ] {
+        let menu = said(&Subject {
+            far: tracking(Tracks::Together, 0),
+            owning,
+            ..row(BRANCH, "12", &tree)
+        });
+        assert_eq!(
+            at(&menu, Row::DeleteRemoteBranch),
+            greyed(why),
+            "{owning:?}"
+        );
+        assert_eq!(at(&menu, Row::DeleteBoth), greyed(why), "{owning:?}");
+        assert_eq!(at(&menu, Row::DeleteBranch), LIVE, "{owning:?}");
     }
 }
 

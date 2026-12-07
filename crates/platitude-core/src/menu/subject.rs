@@ -7,7 +7,7 @@ use crate::Oid;
 use crate::offers::{
     FarSide, Leads, MovedBranch, RefKind, TagDeleteHeld, Tracks, TreeStanding, WorktreeCheckout,
 };
-use crate::remote::PushStanding;
+use crate::remote::{Owning, PushStanding};
 
 /// What a menu is handed about the row it opens on: which row it is, the
 /// tree, where the row leads, what its card reads over there, where a new
@@ -33,6 +33,10 @@ pub struct Subject<'a> {
     pub far: FarSide,
     /// A remote row's local namesake is there.
     pub local_listed: bool,
+    /// Whose the reading the row reaches over there is
+    /// (`remote::Owners::owning`): a remote row's own, a local branch's
+    /// upstream; read on those two kinds alone.
+    pub owning: Owning,
     pub worktree: Option<RowWorktree>,
     pub placing: Placing,
     pub push: PushStanding,
@@ -63,9 +67,10 @@ impl Subject<'_> {
     }
 
     /// How `worktree add` takes the row's branch out: a local branch as it
-    /// is, a remote one by a local one of its name made to follow it, as
-    /// `switch` makes one. `None` on a remote row whose local branch is there
-    /// or out — that branch's own row takes it out, and the row greys for it
+    /// is, a remote one by a local one of its name made at the row's commit
+    /// and set to track the reading after, as `switch` makes one. `None` on
+    /// a remote row whose local branch is there or out — that branch's own
+    /// row takes it out, and the row greys for it
     /// ([`State::namesake_there`]) —, on a row with no branch, and in a tab
     /// not open yet.
     pub fn worktree_checkout(&self) -> Option<WorktreeCheckout> {
@@ -189,6 +194,10 @@ impl<'a> Facts<'a> {
                 tree,
                 held: row.leads == Leads::Holder,
                 local_listed: row.local_listed,
+                owning: match row.kind {
+                    Some(RefKind::Remote | RefKind::Branch) => row.owning,
+                    _ => Owning::Branch,
+                },
                 drifted: branch.is_some_and(|branch| branch.tracks == Tracks::Drifted),
                 ahead: branch.map_or(0, |branch| branch.ahead),
                 has_remote: branch.is_some_and(|branch| branch.has_remote),

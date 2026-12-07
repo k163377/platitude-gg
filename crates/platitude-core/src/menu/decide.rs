@@ -201,7 +201,10 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
         ]),
         // What stands in the move's way presses through to a question:
         // whether it asks first is the operation's and the unmerged paths'
-        // (`Subject::switch_asks`), where it leads the worktrees'.
+        // (`Subject::switch_asks`), where it leads the worktrees'. A remote
+        // row's moves whoever owns its reading: the press makes the branch at
+        // the commit the row shows, and the remotes decide only whether it
+        // tracks the reading after (`branch::CheckoutTarget::Create`).
         Row::Reach => {
             r.own();
             r.local();
@@ -445,14 +448,19 @@ fn delete_branch(row: Row, r: &mut Reading<'_, '_>) -> Can {
     match row {
         // The reading goes on its own: what holds the local branch back
         // holds nothing over there, and a remote row's own delete reaches it
-        // whatever stands here. The remote's URL is where the leased delete
-        // goes.
+        // whatever stands here — where one remote owns it, from a branch.
+        // The remote's URL is where the leased delete goes.
         Row::DeleteRemoteBranch => {
             r.remotes();
             let local = r.kind() == Some(RefKind::Branch);
-            first([(local && r.drifted(), Why::ReadingDrifted)])
+            let drifted = local && r.drifted();
+            first_given([
+                drifted.then_some(Why::ReadingDrifted),
+                Why::branch_there(r.owning()),
+            ])
         }
-        // The local half's reasons first, since `DeleteBoth` runs it first.
+        // The local half's reasons first, since `DeleteBoth` runs it first;
+        // the remote half's are the delete over there's.
         _ => {
             let both = row == Row::DeleteBoth;
             if both {
@@ -461,18 +469,21 @@ fn delete_branch(row: Row, r: &mut Reading<'_, '_>) -> Can {
             let tie = r.tie();
             let held = r.held();
             let drifted = both && r.drifted();
-            kept(tie).unwrap_or(first([
-                (tie == Tie::Head, Why::OnThisBranch),
-                (held, Why::CheckedOutElsewhere),
-                (drifted, Why::ReadingDrifted),
+            let owning = both.then(|| r.owning());
+            kept(tie).unwrap_or(first_given([
+                (tie == Tie::Head).then_some(Why::OnThisBranch),
+                held.then_some(Why::CheckedOutElsewhere),
+                drifted.then_some(Why::ReadingDrifted),
+                owning.and_then(Why::branch_there),
             ]))
         }
     }
 }
 
 /// `worktree add`: the row's branch taken out where a new worktree goes — a
-/// remote row's through a local branch of its name, which its own row takes
-/// out where it is there.
+/// remote row's through a local branch of its name, made at the commit the
+/// row shows whoever owns the reading, which its own row takes out where it
+/// is there.
 fn worktree_add(r: &mut Reading<'_, '_>) -> Can {
     r.own();
     r.local();

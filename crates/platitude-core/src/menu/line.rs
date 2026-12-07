@@ -8,7 +8,7 @@ use super::row::Row;
 use crate::Oid;
 use crate::footprint::Footprint;
 use crate::offers::{PullRuns, RefKind, TagDeleteHeld, TreeStanding};
-use crate::remote::PushStanding;
+use crate::remote::{Owning, PushStanding};
 use crate::stash::StashStanding;
 use crate::worktrees::Keeper;
 
@@ -30,6 +30,11 @@ pub struct State<'a> {
     pub held: bool,
     /// A remote row's local namesake is there.
     pub local_listed: bool,
+    /// Whose the reading the row reaches over there is
+    /// (`remote::Owners::owning`, [`Why::branch_there`]): a remote row's
+    /// own, a local branch's upstream. Every other kind's reads as
+    /// [`Owning::Branch`], whose rows reach nothing of a remote's by it.
+    pub owning: Owning,
     /// The remote branch a local one reads stands on another commit.
     pub drifted: bool,
     /// How many commits a local branch has that its upstream lacks, as of
@@ -337,6 +342,30 @@ pub enum Why {
     /// it out — making the worktree off the remote would mean moving the
     /// local one.
     LocalBranchThere,
+    /// A remote row's reading no remote fetches into — its remote gone from
+    /// the configuration (`remote::Owning::Nobody`): the delete over there
+    /// has no remote to go to (`'gone' does not appear to be a git
+    /// repository`), nor the rename by the gesture. The move and `worktree
+    /// add` stand: they make the branch at the commit the row shows, and git,
+    /// setting up no tracking on such a reading, leaves it with no upstream,
+    /// which the page says (`branch::Tracking::Refused`) — the reason in
+    /// these words.
+    Unowned,
+    /// A remote row's reading two or more remotes fetch into
+    /// (`remote::Owning::Shared`): the delete over there greys as for
+    /// [`Self::Unowned`] — no one remote is the one it would go to —, and git
+    /// sets up no tracking on it either (ambiguous). Said apart from it:
+    /// "none fetches it" is untrue here. The delete greys though git takes
+    /// `git push <remote> --delete` to either remote named: a reading two
+    /// remotes fetch into is no shape kept in working order, and the row need
+    /// not reach it (user decision — ask before changing).
+    Shared,
+    /// A remote row's reading its one remote fetches from a ref that is no
+    /// branch (`+refs/pull/*/head:refs/remotes/prs/*`, `remote::Owning::Ref`):
+    /// there is no branch over there to delete. git tracks it, so `switch`
+    /// and `worktree add` stand, on the branch git names for it
+    /// (`remote::Owners::local_of`).
+    Branchless,
     /// The worktree listing has not arrived yet: where a new worktree goes
     /// is not known ([`Placing::Unread`]).
     WorktreesUnread,
@@ -405,6 +434,21 @@ pub enum Why {
 }
 
 impl Why {
+    /// Why a reading has no branch over there — to delete from its remote
+    /// row or from the local branch that reads it, or to rename by the
+    /// gesture (`NavSectionModel.branch_there_why`) —, by whose it is; none
+    /// where its one remote fetches it from a branch. The
+    /// notice a branch made off it and left with no upstream raises says the
+    /// same word for the same owner (`RepoPage.absorbNotTracking`).
+    pub fn branch_there(owning: Owning) -> Option<Self> {
+        match owning {
+            Owning::Nobody => Some(Self::Unowned),
+            Owning::Shared => Some(Self::Shared),
+            Owning::Ref => Some(Self::Branchless),
+            Owning::Branch => None,
+        }
+    }
+
     /// The word the menu's record carries it in. The QML says each in one
     /// sentence (`Words.menuWhy`): a word with none would grey its row
     /// saying nothing of why, so `cargo xtask structure` holds the two
@@ -424,6 +468,9 @@ impl Why {
             Self::KeptBy(Keeper::Rebase) => "rebasing",
             Self::KeptBy(Keeper::Bisect) => "bisecting",
             Self::LocalBranchThere => "local",
+            Self::Unowned => "unowned",
+            Self::Shared => "shared",
+            Self::Branchless => "branchless",
             Self::WorktreesUnread => "worktrees-unread",
             Self::Nowhere(Nowhere::Bare) => "bare",
             Self::Nowhere(Nowhere::DriveRoot) => "drive-root",

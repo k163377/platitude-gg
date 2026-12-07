@@ -9,7 +9,7 @@ use crate::menu::{Can, Facts, On, Placing, Row, Seen, Subject, Why, lines};
 use crate::offers::{
     BranchFar, FarSide, Leads, RefKind, TagDeleteHeld, TagFar, TagSides, Tracks, TreeStanding,
 };
-use crate::remote::PushStanding;
+use crate::remote::{Owning, PushStanding};
 
 pub(super) const HEAD: &str = "2222222222222222222222222222222222222222";
 pub(super) const OTHER: &str = "1111111111111111111111111111111111111111";
@@ -68,8 +68,8 @@ pub(super) fn tag_far(sides: TagSides, remote: &str, held_back: TagDeleteHeld) -
 
 /// The row `name` of `kind` on `tree` in the left pane, as an open tab
 /// hands it: on another commit than HEAD's, nothing over there read,
-/// nothing holding it, a place for a new worktree known, a push ready to
-/// go.
+/// nothing holding it, a remote row's reading owned by its remote, a place
+/// for a new worktree known, a push ready to go.
 pub(super) fn row<'a>(kind: Option<RefKind>, name: &'a str, tree: &'a TreeStanding) -> Subject<'a> {
     Subject {
         seen: Seen::Listed,
@@ -82,6 +82,7 @@ pub(super) fn row<'a>(kind: Option<RefKind>, name: &'a str, tree: &'a TreeStandi
         leads: Leads::Nowhere,
         far: FarSide::Unread,
         local_listed: false,
+        owning: Owning::Branch,
         worktree: None,
         placing: Placing::Beside { taken: false },
         push: PushStanding::Ready,
