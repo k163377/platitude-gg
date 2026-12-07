@@ -54,10 +54,15 @@ impl WriteAnswer {
         self.press.as_ref().map(|press| &press.asked)
     }
 
-    /// A refusal of a write a session the tab has left ran that no press
-    /// here says itself (`RepoPage.absorbLeftRefusals`).
-    pub(super) fn left_refusal(&self) -> bool {
-        self.left && !self.landed && !self.here()
+    /// A refusal the page tells (`refusals()`), whichever press it answers
+    /// or none: every write git turned down, but a plain delete's that only
+    /// git said no to — the menu turns its row into the held `-D`, and **the
+    /// row is the answer** (git measures against the upstream, so a refusal
+    /// need not mean commits would be lost). Its far side keeping the
+    /// branch, which the row cannot answer, comes with a report and is told.
+    pub(super) fn told_refusal(&self) -> bool {
+        !self.landed
+            && (self.report.is_some() || !matches!(self.asked(), Some(Asked::BranchDelete { .. })))
     }
 
     /// One the page acts on for what it is (`leftoverAnswers()`): of this
@@ -133,20 +138,9 @@ impl Answer {
         Self::where_asked(answer, |asked| matches!(asked, Asked::Stash))
     }
 
-    /// A ref row's push (`refPushAnswers()`).
-    pub(super) fn ref_push(answer: &WriteAnswer) -> Option<Self> {
-        Self::where_asked(answer, |asked| matches!(asked, Asked::RefPush))
-    }
-
-    /// A plain delete a menu stayed up for (`branchDeleteAnswers()`).
-    pub(super) fn branch_delete(answer: &WriteAnswer) -> Option<Self> {
-        Self::where_asked(answer, |asked| matches!(asked, Asked::BranchDelete { .. }))
-    }
-
-    /// A refusal of a write a session the tab has left ran that no press
-    /// here says itself (`leftRefusals()`).
-    pub(super) fn left_refusal(answer: &WriteAnswer) -> Option<Self> {
-        answer.left_refusal().then(|| Self::of(answer))
+    /// A refusal the page tells, whoever's it is (`refusals()`).
+    pub(super) fn refusal(answer: &WriteAnswer) -> Option<Self> {
+        answer.told_refusal().then(|| Self::of(answer))
     }
 
     fn where_asked(answer: &WriteAnswer, role: impl Fn(&Asked) -> bool) -> Option<Self> {

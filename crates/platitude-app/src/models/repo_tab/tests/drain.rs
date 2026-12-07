@@ -148,7 +148,7 @@ fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words()
 }
 
 // The report rides on the answer, where the page reads it into the bar
-// (`RepoPage.absorbPushAnswer`); left over too, it would be said twice.
+// (`RepoPage.tellRefusals`); left over too, it would be acted on twice.
 #[test]
 fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
     let mut tab = push_pressed();
@@ -363,8 +363,9 @@ fn an_answer_carries_its_own_id_and_report_of_head() {
 }
 
 /// A branch's push and a ref row's push answer as the same op (`push`), so
-/// only the press each id was handed to tells them apart: each role takes
-/// its own answer and nothing of the other's, in one notify.
+/// only the press each id was handed to tells them apart: the branch's role
+/// takes its own answer and nothing of the ref row's, whose refusal is told
+/// once, in one notify.
 #[test]
 fn a_branchs_push_and_a_ref_rows_push_each_take_their_own_answer() {
     let mut tab = push_pressed();
@@ -375,11 +376,11 @@ fn a_branchs_push_and_a_ref_rows_push_each_take_their_own_answer() {
         answered(OURS, K::Push, ""),
     ]);
     assert_eq!(pushes(&tab), [("topic".to_string(), true)]);
-    let refs = tab.ref_push_answers();
-    let [ref_push] = &*refs else {
-        panic!("one ref row push: {refs:?}");
+    let refusals = tab.refusals();
+    let [refusal] = &*refusals else {
+        panic!("the ref row's refusal alone: {refusals:?}");
     };
-    assert!(!ref_push.landed, "the ref row's own refusal");
+    assert_eq!(refusal.error, "! [remote rejected]");
     assert!(tab.leftover_answers().is_empty(), "both had a press here");
 }
 
@@ -471,11 +472,6 @@ fn a_plain_delete_git_took_names_the_branch_over_the_fetch_behind_it() {
     assert_eq!(tab.branch_delete_landed, "feature");
     assert_eq!(tab.branch_delete_refused, "");
     assert_eq!(
-        tab.branch_delete_answers().len(),
-        1,
-        "and this notify carried it"
-    );
-    assert_eq!(
         leftovers(&tab),
         [told(K::Fetch, true)],
         "while the fetch is left over, being nobody's by name"
@@ -492,8 +488,10 @@ fn a_plain_delete_git_refused_names_the_branch_for_the_row_to_turn_on() {
     )]);
     assert_eq!(tab.branch_delete_refused, "feature");
     assert_eq!(tab.branch_delete_landed, "");
-    // The row is the answer, so nothing is left over for the command log.
+    // The row is the answer, so nothing is left over for the command log,
+    // and nothing raised over it.
     assert!(tab.leftover_answers().is_empty());
+    assert!(tab.refusals().is_empty());
 }
 
 // `-D`, a create, a rename and `Delete both` leave no menu standing.
@@ -511,22 +509,17 @@ fn a_branch_answer_nobody_stayed_up_for_names_nothing() {
 
 // The name stands: the card reads it as an edge and may not be drawn yet.
 #[test]
-fn the_delete_answer_stands_but_says_which_notify_carried_it() {
+fn the_delete_answer_stands_past_the_notify_that_carried_it() {
     let mut tab = menu_standing();
     tab.hear(vec![answered(OURS, K::Branch, "")]);
-    assert_eq!(tab.branch_delete_answers().len(), 1);
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
     assert_eq!(tab.branch_delete_landed, "feature", "the answer stands");
-    assert!(
-        tab.branch_delete_answers().is_empty(),
-        "and says this notify carried none of it"
-    );
     tab.arm_branch_delete("other", Some(SOMEBODY_ELSE));
     assert_eq!(tab.branch_delete_landed, "");
 }
 
-// A reported refusal is the notice bar's to say; the plain delete's own
-// answer still points the page at the words.
+// A reported refusal is the notice bar's to say, among the notify's
+// refusals (`refusals()`): the row does not turn.
 #[test]
 fn a_refusal_with_a_report_turns_no_row() {
     let mut tab = menu_standing();
@@ -542,10 +535,12 @@ fn a_refusal_with_a_report_turns_no_row() {
     )]);
     assert_eq!(tab.branch_delete_refused, "");
     assert_eq!(tab.branch_delete_landed, "");
-    let answers = tab.branch_delete_answers();
-    let answer = answers.first().expect("the plain delete's own answer");
+    let refusals = tab.refusals();
+    let [refusal] = &*refusals else {
+        panic!("the far side's refusal, told: {refusals:?}");
+    };
     assert_eq!(
-        answer.report.as_ref().expect("a report").kind,
+        refusal.report.as_ref().expect("a report").kind,
         "delete-refused"
     );
 }
@@ -571,11 +566,10 @@ fn two_plain_deletes_out_each_answer_their_own_press() {
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Branch, "")]);
     assert_eq!(tab.branch_delete_landed, "other");
     assert_eq!(tab.branch_delete_refused, "");
-    assert_eq!(tab.branch_delete_answers().len(), 1);
 }
 
-/// …and the two answering in one notify: each is its press's, in the order
-/// they came, the later one's name standing.
+/// …and the two answering in one notify: each is its press's, the later
+/// one's name standing, and the refused one's row its answer.
 #[test]
 fn two_plain_deletes_answering_in_one_notify_are_each_their_own() {
     let mut tab = menu_standing();
@@ -588,15 +582,9 @@ fn two_plain_deletes_answering_in_one_notify_are_each_their_own() {
         ),
         answered(SOMEBODY_ELSE, K::Branch, ""),
     ]);
-    assert_eq!(
-        tab.branch_delete_answers()
-            .iter()
-            .map(|answer| answer.landed)
-            .collect::<Vec<_>>(),
-        [false, true]
-    );
     assert_eq!(tab.branch_delete_landed, "other");
     assert!(tab.leftover_answers().is_empty());
+    assert!(tab.refusals().is_empty());
 }
 
 // ---- the name boxes' renames -----------------------------------------
@@ -722,13 +710,73 @@ fn a_worktree_renamed_from_under_the_tab_says_where_it_stands_next() {
 }
 
 /// A refusal of this worktree's own write nobody here named is left over
-/// for what it is — not told again as one of a worktree the tab left.
+/// for what it is, and told once.
 #[test]
-fn a_refusal_here_is_no_left_worktrees_refusal() {
+fn a_refusal_here_is_told_once() {
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
-    assert!(tab.left_refusals().is_empty());
+    assert_eq!(tab.refusals().len(), 1);
     assert_eq!(leftovers(&tab), [told(K::Push, false)]);
+}
+
+// ---- the refusals, told in the order they came -----------------------
+
+/// Refusals of different roles in one notify — a stage nobody here named,
+/// a branch's push, the editor's commit — are told in the order git gave
+/// them, whichever role each is, so the bar keeps the one that came last;
+/// a landing between them is none.
+#[test]
+fn refusals_of_different_roles_are_told_in_the_order_they_came() {
+    // The editor's commit, and a fetch nobody waits on.
+    const SOMEONE: u64 = 9;
+    const NOBODY: u64 = 10;
+    let stage = || answered(SOMEBODY_ELSE, K::Stage, "fatal: index.lock exists");
+    let push = || answered(OURS, K::Push, "! [rejected] topic -> topic (fetch first)");
+    let commit = || answered(SOMEONE, K::Commit, "hook: no");
+    let landed = || answered(NOBODY, K::Fetch, "");
+    for (order, kinds) in [
+        (
+            vec![stage(), push(), landed(), commit()],
+            [K::Stage, K::Push, K::Commit],
+        ),
+        (
+            vec![commit(), landed(), push(), stage()],
+            [K::Commit, K::Push, K::Stage],
+        ),
+    ] {
+        let mut tab = push_pressed();
+        tab.answers.asked(Some(SOMEONE), crate::ops::Asked::Commit);
+        tab.hear(order);
+        assert_eq!(
+            tab.refusals()
+                .iter()
+                .map(|refusal| refusal.op.clone())
+                .collect::<Vec<_>>(),
+            kinds.map(|kind| kind.label().to_string()),
+        );
+    }
+}
+
+/// A worktree's the tab left is told in its turn among this worktree's.
+#[test]
+fn a_left_worktrees_refusal_is_told_in_its_turn() {
+    let mut tab = RepoTab::default();
+    tab.hear(vec![
+        answered(SOMEBODY_ELSE, K::Stage, "fatal: index.lock exists"),
+        TabMsg::LeftAnswered {
+            id: 31,
+            kind: K::Push,
+            error: "lint: 1 problem found, nothing pushed".into(),
+            report: None,
+        },
+    ]);
+    assert_eq!(
+        tab.refusals()
+            .iter()
+            .map(|refusal| refusal.op.clone())
+            .collect::<Vec<_>>(),
+        [K::Stage.label(), K::Push.label()]
+    );
 }
 
 // ---- the pop, found by the id its press was given --------------------
@@ -1129,11 +1177,10 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
             vec![refusal, fetch]
         });
 
-        let answers = tab.ref_push_answers();
-        let answer = answers.first().unwrap_or_else(|| {
-            panic!("the press's own answer, by id (fetch first: {fetch_first})")
-        });
-        assert!(!answer.landed, "and it is the refusal, not the fetch");
+        let refusals = tab.refusals();
+        let [answer] = &*refusals else {
+            panic!("the press's refusal alone (fetch first: {fetch_first}): {refusals:?}")
+        };
         assert_eq!(
             answer.report.as_ref().expect("a report").kind,
             "delete-rule"
@@ -1143,34 +1190,43 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
     }
 }
 
-/// An answer left standing would be read again under the next press, which
-/// this drain brought no answer for.
+/// A ref row's press takes one answer: the same id answering again, its
+/// press over, is nobody's — left over for what it is, and told once.
 #[test]
-fn a_ref_rows_push_does_not_hand_the_next_press_the_last_answer() {
+fn a_ref_rows_push_answered_again_is_nobodys() {
     let mut tab = ref_push_pressed();
     tab.hear(vec![answered(OURS, K::Push, "refused")]);
-    assert_eq!(tab.ref_push_answers().len(), 1);
+    assert!(tab.leftover_answers().is_empty(), "the press's own");
 
     tab.ref_push_asked(Some(SOMEBODY_ELSE));
     tab.hear(vec![answered(OURS, K::Push, "refused")]);
-    assert!(
-        tab.ref_push_answers().is_empty(),
-        "the answer standing is the first press's, and that press is over"
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Push, false)],
+        "the press that answered is over"
     );
+    assert_eq!(tab.refusals().len(), 1);
 }
 
 /// Two remote deletes out at once, both answered in one notify: each is
-/// the page's to tell, the refusal of one beside the landing of the other.
+/// its press's, the refusal of one told beside the landing of the other.
 #[test]
-fn every_ref_rows_answer_in_a_notify_is_handed_over() {
+fn every_ref_rows_answer_in_a_notify_is_its_press() {
     let mut tab = ref_push_pressed();
     tab.ref_push_asked(Some(SOMEBODY_ELSE));
     tab.hear(vec![
         answered(SOMEBODY_ELSE, K::Push, ""),
         answered(OURS, K::Push, "refused"),
     ]);
-    let answers = tab.ref_push_answers();
-    assert_eq!(answers.len(), 2, "both presses' own answers");
-    let landed: Vec<bool> = answers.iter().map(|answer| answer.landed).collect();
-    assert_eq!(landed, [true, false], "in the order they came");
+    assert!(
+        tab.leftover_answers().is_empty(),
+        "both presses' own answers"
+    );
+    assert_eq!(
+        tab.refusals()
+            .iter()
+            .map(|refusal| refusal.error.as_str())
+            .collect::<Vec<_>>(),
+        ["refused"]
+    );
 }

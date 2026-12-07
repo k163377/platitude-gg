@@ -567,7 +567,7 @@ FocusScope {
     }
     /// The answer to that commit — **its own answer** among those this notify carried (`RepoTab.commitAnswer`,
     /// undefined for none): one drain can bring a fetch's too, and read off a shared property a landed commit would
-    /// keep its message and a hook's refusal would go untold. Everything the page does with a commit is here;
+    /// keep its message. Everything the page does with a commit past telling a refusal (`tellRefusals`) is here;
     /// `absorbLeftoverAnswers` never reaches it.
     function absorbCommitAnswer() {
         const answer = repoTab.commitAnswer()
@@ -579,10 +579,9 @@ FocusScope {
             wipPane.setAmendChecked(false)
             page.amending = false
             page.readDiffForAnswer(answer)
-        } else {
-            // A rejected commit keeps its text (it cannot be read back off disk).
-            page.tellRefusal(answer)
         }
+        // A rejected commit keeps its text (it cannot be read back off disk); its refusal is told in its turn
+        // (`tellRefusals`).
         page.commitAnswered(landed)
     }
     /// The answer to the stash press that emptied the tree — its own answer (`RepoTab.stashAnswer`, undefined for
@@ -591,10 +590,9 @@ FocusScope {
         const answer = repoTab.stashAnswer()
         if (!answer)
             return
-        if (!answer.landed) {
-            page.tellRefusal(answer)
+        // Refused: told in its turn (`tellRefusals`), and nothing else here.
+        if (!answer.landed)
             return
-        }
         page.readDiffForAnswer(answer)
     }
     /// The answer to a worktree a menu asked for — its own answer, with the folder it was for
@@ -610,50 +608,19 @@ FocusScope {
         const answer = repoTab.worktreeAnswer()
         if (!answer)
             return
-        if (!answer.landed) {
-            const made = !!answer.report && answer.report.kind === "worktree-hook"
-            page.tellRefusal(answer)
-            if (!made)
-                return
-        }
+        // Refused, its report is already down (`tellRefusals`) — and goes with the tab where git kept the worktree.
+        if (!answer.landed && !(answer.report && answer.report.kind === "worktree-hook"))
+            return
         page.openRepositoryPathRequested(answer.path)
     }
-    /// The answers to the branches' pushes, the toolbar's or a branch row's — their own answers, several out at once
-    /// (`RepoTab.pushAnswers`). Only a refusal is the page's; the button's mark is `PublishFlow.noteWriteAnswer`'s.
-    /// **An answer with an owner is never left over** (`RepoTab.leftoverAnswers`), so without this step neither
-    /// `push-outdated`'s report nor `push --preset unreachable`'s log comes out. Headless: `push` / `push-retry`.
-    function absorbPushAnswer() {
-        for (const answer of repoTab.pushAnswers()) {
-            if (!answer.landed)
-                page.tellRefusal(answer)
-        }
-    }
-    /// git's refusals of writes the worktree the tab left ran, none of them a press's here (`RepoTab.leftRefusals`):
-    /// each told as any refusal nobody pressed for, on a list of their own — apart from this worktree's leftover
-    /// answers in the same notify (`absorbLeftoverAnswers`).
-    function absorbLeftRefusals() {
-        for (const answer of repoTab.leftRefusals())
+    /// **Every refusal this notify carried, told in the order it came** (`RepoTab.refusals`), whichever press it
+    /// answers or none — a branch's push, a ref row's, the editor's commit, a worktree's the tab left, a stage nobody
+    /// here named …: the bar keeps the one that came last. Told before the roles' own steps, which do only what their
+    /// press needs past the telling (the editor keeps its words, a name box stays open, the tab goes where git kept a
+    /// worktree). A plain delete's bare no is not among them: its row is the answer.
+    function tellRefusals() {
+        for (const answer of repoTab.refusals())
             page.tellRefusal(answer)
-    }
-    /// The answers to the pushes **ref rows** sent — the `push --delete`s, the replace, the pairs that do something
-    /// here as well as over there (`RepoTab.refPushAnswers`), several out at once. **Their own answers**: read by word,
-    /// a fetch in the same drain would swallow a refusal. The rows a delete took come back through the delete's own
-    /// owner; this carries only why.
-    function absorbRefPushAnswer() {
-        for (const answer of repoTab.refPushAnswers()) {
-            if (!answer.landed)
-                page.tellRefusal(answer)
-        }
-    }
-    /// A refusal somebody outside made (a hook, a remote newer than our picture) comes down as a report
-    /// (デザイン規約 §答えの要らない報せ). Returns whether there was one; otherwise each caller does its own thing.
-    /// Read off the answer — any role's (`repo_tab::answer`): one drain can carry several reports.
-    function reportRefusal(answer) {
-        const report = answer.report
-        if (!report)
-            return false
-        page.tellReport(report, answer.id)
-        return true
     }
     /// A report comes down (`showReport`) for the write `id`, which tells its failure: the `>_` mark stays quiet for
     /// that write's failed rows, and where one is in the log the seat blinks to say git's words are there
@@ -665,12 +632,13 @@ FocusScope {
             page.blinkCommands()
         page.writeReported(report)
     }
-    /// A press's refusal: a report where somebody outside wrote the words, otherwise the report that names only the
-    /// write (`tellFailure`). The delete card calls `reportRefusal` alone: its row is the answer.
+    /// One of those: a report where somebody outside wrote the words (a hook, a remote newer than our picture —
+    /// デザイン規約 §答えの要らない報せ), otherwise the report that names only the write (`tellFailure`).
     function tellRefusal(answer) {
-        if (page.reportRefusal(answer))
-            return
-        page.tellFailure(answer.op)
+        if (answer.report)
+            page.tellReport(answer.report, answer.id)
+        else
+            page.tellFailure(answer.op)
     }
     /// A pressed write that failed in a way no report names — `op` which write, in an answer's `op` word
     /// (デザイン規約 §答えの要らない報せ): a report naming the write and sending the reader to the log, and the log comes
@@ -1477,10 +1445,10 @@ FocusScope {
     /// refused — on a session of its own, the graph staying (デザイン規約 §タブの所作「立ち位置を変えても、画面は建て直さない」).
     function absorbWorktreeMove() {
         for (const answer of repoTab.worktreeMoveAnswers()) {
+            // Refused, the bar says why in its turn (`tellRefusals`).
             if (!answer.landed) {
                 if (answer.told)
                     page.noteRenameRefused(answer.graph)
-                page.tellRefusal(answer)
             } else if (answer.told) {
                 page.noteRenameLanded(answer.graph)
             }
@@ -1617,20 +1585,6 @@ FocusScope {
     }
     /// Automation: the question above was raised, and the two names it is between.
     signal replaceRemoteAsked(string from, string to)
-    /// The answers to the plain deletes a menu stayed up for — each its own press's (`RepoTab.branchDeleteAnswers`),
-    /// which no count of answers could tell from the delete before it.
-    function absorbBranchDelete() {
-        // Each plain delete's own answer, several in one notify where two were out.
-        for (const answer of repoTab.branchDeleteAnswers()) {
-            // Landed: the menu goes by itself (`BranchDeleteRow`). Refused by git itself: the card turns the row into
-            // the held `-D` and **the row is the answer** — nothing is raised over it (git measures against the
-            // upstream, so a refusal need not mean commits would be lost).
-            if (answer.landed)
-                continue
-            // Left: the far side keeping the branch, which the row cannot answer — the bar carries it.
-            page.reportRefusal(answer)
-        }
-    }
 
     // ---- what the window is already showing as gone ------------------
     //
@@ -2393,12 +2347,9 @@ FocusScope {
         if (repoTab.moveRefused())
             page.moveLanding = ""
         publishFlow.noteWriteAnswer()
-        page.absorbPushAnswer()
-        page.absorbLeftRefusals()
-        page.absorbRefPushAnswer()
+        page.tellRefusals()
         page.absorbPopLabel()
         page.absorbCommitAnswer()
-        page.absorbBranchDelete()
         page.absorbStashAnswer()
         page.absorbWorktreeAnswer()
         page.absorbWorktreeMove()
@@ -2411,9 +2362,8 @@ FocusScope {
     }
     /// This notify's answers no press here says itself (`RepoTab.leftoverAnswers`): a write pressed in another
     /// window, one whose press went with an earlier page, one whose owner only waits on it. Each is acted on for what
-    /// it is, in the order they came: one drain carries every answer it read, and none stands for the rest — a refusal
-    /// is told whatever lands after it. The named presses and the worktree left's refusals are answered before,
-    /// apart.
+    /// it is, in the order they came: one drain carries every answer it read, and none stands for the rest. Their
+    /// refusals are told before, with every other (`tellRefusals`); the named presses are answered before, apart.
     function absorbLeftoverAnswers() {
         for (const answer of repoTab.leftoverAnswers())
             page.absorbLeftoverAnswer(answer)
@@ -2431,9 +2381,7 @@ FocusScope {
             // press is refused forever.
             if (answer.staleDiff)
                 page.readDiffForAnswer(answer)
-            // Refused from outside: a report, as any press's; otherwise the report that names only the write
-            // (`tellRefusal`). A refused rename's box is its own answer's (`absorbRenameAnswers`).
-            page.tellRefusal(answer)
+            // Told in its turn (`tellRefusals`). A refused rename's box is its own answer's (`absorbRenameAnswers`).
             return
         }
         // git stopped part-way: the answer is the worktree — the conflicted rows and the way out

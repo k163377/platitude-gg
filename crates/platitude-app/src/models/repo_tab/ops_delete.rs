@@ -74,7 +74,7 @@ impl RepoTab {
 
     /// Copies the card's picture out of its owner, as [`Self::stand_in`]
     /// does for `gone`. Says whether any of it moved. Where the answer
-    /// stands is the owner's own (`branchDeleteAnswers()`).
+    /// stands is the owner's own (`ops::Answers`).
     pub(super) fn read_branch_delete_out(&mut self) -> bool {
         let landed = self.answers.delete_landed().to_string();
         let refused = self.answers.delete_refused().to_string();

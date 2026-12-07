@@ -109,8 +109,9 @@ impl RepoTab {
         Notify = changed
     );
     // git's answer to the plain delete a menu stayed up for, by name
-    // (`RefBranchMenu`); the answers themselves, every one this notify
-    // carried, are `branchDeleteAnswers()` (`ops::Answers`).
+    // (`RefBranchMenu`), standing past the notify that carried it
+    // (`ops::Answers`); a refusal with a report is also told
+    // (`refusals()`).
     qproperty!(
         "branchDeleteLanded",
         Member = branch_delete_landed,
@@ -427,13 +428,15 @@ impl RepoTab {
         crate::encode::Listed::new(self.answers_as(PushAnswer::of))
     }
 
-    /// This notify's refusals of writes a session the tab has left ran,
-    /// none of them a press's here, in the order they came
-    /// (`drain::left_answered`): each told as a refusal nobody pressed for
-    /// (`RepoPage.absorbLeftRefusals`).
+    /// Every refusal this notify carried that the page tells, whichever
+    /// role's — a press's here, a worktree's the tab left, nobody's — in
+    /// the order they came (`WriteAnswer::told_refusal`): told in one place
+    /// and that order, so the bar keeps the one that came last
+    /// (`RepoPage.tellRefusals`). The roles' own slots carry what only they
+    /// do about a refusal.
     #[qslot]
-    pub(super) fn left_refusals(&self) -> crate::encode::Listed<Answer> {
-        crate::encode::Listed::new(self.answers_as(Answer::left_refusal))
+    pub(super) fn refusals(&self) -> crate::encode::Listed<Answer> {
+        crate::encode::Listed::new(self.answers_as(Answer::refusal))
     }
 
     /// Whether this notify carried a refused move, whatever else came beside
@@ -448,13 +451,6 @@ impl RepoTab {
     #[qslot]
     fn not_tracked(&self) -> Optional<crate::encode::NotTracked> {
         Optional::new(self.not_tracked.clone())
-    }
-
-    /// …the pushes ref rows sent, every one this notify carried, in the
-    /// order they came.
-    #[qslot]
-    pub(super) fn ref_push_answers(&self) -> crate::encode::Listed<Answer> {
-        crate::encode::Listed::new(self.answers_as(Answer::ref_push))
     }
 
     /// …the worktree a menu asked for, with the folder it was to be made
@@ -488,15 +484,6 @@ impl RepoTab {
             .find_map(WriteAnswer::popped)
             .unwrap_or_default()
             .to_string()
-    }
-
-    /// …the plain deletes a menu stayed up for (`branchDeleteLanded` /
-    /// `branchDeleteRefused` the last one's), every one this notify carried,
-    /// in the order they came — how the page tells the answers in hand from
-    /// the one standing over (`RepoPage.absorbBranchDelete`).
-    #[qslot]
-    pub(super) fn branch_delete_answers(&self) -> crate::encode::Listed<Answer> {
-        crate::encode::Listed::new(self.answers_as(Answer::branch_delete))
     }
 
     /// The next write asked here — at this tab's door or another model's —

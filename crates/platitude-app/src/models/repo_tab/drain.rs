@@ -578,9 +578,9 @@ impl RepoTab {
     /// (`TabMsg::LeftAnswered`, `error` empty for a landing): handed to the
     /// press here that still waits on it — a branch's push, whose mark the
     /// page sets or puts down (`ops::Answers::stand_elsewhere`) —; else a
-    /// refusal is told as one nobody here pressed for, asked for apart
-    /// (`leftRefusals()`) — never among this worktree's leftover answers in
-    /// the same notify. Counted in
+    /// refusal is told as one nobody here pressed for, in its turn among
+    /// the notify's refusals (`refusals()`) — never among this worktree's
+    /// leftover answers. Counted in
     /// `write_seq` and nothing else of the write's: its count, its rows and
     /// its place among the writes out went with that session
     /// (`Hub::let_go_of_session`, `ops::Outs::prune_closed`). A landing no

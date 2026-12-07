@@ -494,7 +494,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
             reads_from: 0,
         },
     ]);
-    let refusals = tab.left_refusals();
+    let refusals = tab.refusals();
     let [refusal] = &*refusals else {
         panic!("one refusal nobody here pressed for: {refusals:?}");
     };
@@ -522,7 +522,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     assert_eq!(tab.busy_count, busy, "no write of this session's ended");
     assert_eq!(tab.outs.borrow().open_ids(), [4], "nor did one settle");
     assert_eq!(
-        tab.left_refusals()[0].error,
+        tab.refusals()[0].error,
         "lint: 1 problem found, nothing pushed"
     );
     tab.hear(vec![TabMsg::LeftAnswered {
@@ -544,7 +544,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
             .into(),
         report: None,
     }]);
-    assert!(tab.left_refusals()[0].report.is_none());
+    assert!(tab.refusals()[0].report.is_none());
     assert!(
         tab.last_error.ends_with("terminal prompts disabled"),
         "{}",
@@ -559,8 +559,8 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
 /// A branch's push pressed here and answered after the tab stood elsewhere
 /// (`TabMsg::LeftAnswered`) is its press's answer still: the branch's mark
 /// is set by the refusal and put down by a later landing
-/// (`PublishFlow.pushFails`, `pushAnswers`), and neither is told as
-/// nobody's.
+/// (`PublishFlow.pushFails`, `pushAnswers`), and the refusal is told once,
+/// as its press's — not left over as nobody's.
 #[test]
 fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
     let mut tab = RepoTab::default();
@@ -586,7 +586,8 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
             .collect()
     };
     assert_eq!(pushed(&tab), [("topic".to_string(), false)]);
-    assert!(tab.left_refusals().is_empty(), "not nobody's");
+    assert_eq!(tab.refusals().len(), 1, "told once");
+    assert!(tab.leftover_answers().is_empty(), "not nobody's");
     tab.hear(vec![TabMsg::LeftAnswered {
         id: 42,
         kind: K::Push,
