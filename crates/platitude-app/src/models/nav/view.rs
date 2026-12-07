@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 
 use super::*;
 use crate::models::notify::Edit;
+use platitude_core::remote::{Owning, RemoteBranch, TrackedBranch};
 
 impl NavSectionModel {
     /// Shapes the arrived rows into the ones on screen — indented, folded,
@@ -308,27 +309,142 @@ impl NavSectionModel {
     /// The local branch a row lands on, read off the snapshot that shows the
     /// row — a separate feed would race the first double-click. The
     /// contract on the `lands_on` slot.
+    ///
+    /// A remote row lands on the local branch git names for it
+    /// (`remote::Owners::local_of`): the name past the remote that fetches
+    /// into it — the one `git switch <branch>` guesses it for —, or, under
+    /// another name and on a reading no one remote owns, past the first
+    /// segment. Empty where nothing is left past it.
     pub(super) fn landing_of(&self, kind: &str, full: &str) -> String {
         match kind {
-            "remote" => self.local_name_of(full),
+            "remote" => {
+                let Source::Remotes(snapshot) = &self.all else {
+                    return String::new();
+                };
+                snapshot.owners.local_of(full).unwrap_or_default()
+            }
             "branch" => full.to_string(),
             _ => String::new(),
         }
     }
 
-    /// The branch half of `remote_ref`, cut at the configured remote that
-    /// owns it (`refs::split_remote_ref`); the whole name where none does —
-    /// not the first slash the writes fall back on.
-    pub(super) fn local_name_of(&self, remote_ref: &str) -> String {
-        let Source::Remotes(snapshot) = &self.all else {
-            return remote_ref.to_string();
+    /// Whose the reading the row `full` of `kind` reaches over there is,
+    /// as this section's snapshot reads it (`remote::Owners::owning`): a
+    /// remote row's own, asked of the remotes section; a local branch's
+    /// upstream, asked of the branches section — [`Owning::Branch`], which
+    /// greys nothing, where that upstream is a branch here or there is
+    /// none. No one's on any other kind and section.
+    pub(super) fn owning_of(&self, kind: &str, full: &str) -> Owning {
+        if let Some((owners, reading)) = self.over_there(kind, full) {
+            return owners.owning(reading);
+        }
+        match (&self.all, kind) {
+            (Source::Locals(_), "branch") => Owning::Branch,
+            _ => Owning::Nobody,
+        }
+    }
+
+    /// The remotes whose refspecs fetch into the reading the row `full` of
+    /// `kind` reaches over there, read as [`Self::owning_of`] reads whose
+    /// it is; none on any other kind and section.
+    pub(super) fn fetchers_of(&self, kind: &str, full: &str) -> Vec<&str> {
+        self.over_there(kind, full)
+            .map(|(owners, reading)| owners.fetchers(reading))
+            .unwrap_or_default()
+    }
+
+    /// The ref over there the reading the row `full` of `kind` reaches is
+    /// fetched from, on its one remote (`remote::Owner::from`), read as
+    /// [`Self::owning_of`] reads whose it is; none where no one remote
+    /// fetches into it.
+    pub(super) fn fetched_from_of(&self, kind: &str, full: &str) -> Option<String> {
+        let (owners, reading) = self.over_there(kind, full)?;
+        owners.of(reading).map(|owner| owner.from)
+    }
+
+    /// The reading the row `full` of `kind` reaches over there, with the
+    /// owners this section reads it against: a remote row's own on the
+    /// remotes section, a local branch's upstream on the branches section.
+    fn over_there<'s: 'r, 'f: 'r, 'r>(
+        &'s self,
+        kind: &str,
+        full: &'f str,
+    ) -> Option<(&'s platitude_core::remote::Owners, &'r str)> {
+        match (&self.all, kind) {
+            (Source::Remotes(snapshot), "remote") => Some((&snapshot.owners, full)),
+            (Source::Locals(snapshot), "branch") => {
+                Some((&snapshot.owners, self.upstream_reading(full)?))
+            }
+            _ => None,
+        }
+    }
+
+    /// The remote reading the local branch `name` is measured against
+    /// (`BranchItem::upstream_named`); none where it is measured against a
+    /// branch here or against nothing.
+    fn upstream_reading(&self, name: &str) -> Option<&str> {
+        self.all
+            .branch_named(name)
+            .filter(|branch| !branch.upstream_here)
+            .map(platitude_core::session::BranchItem::upstream_named)
+            .filter(|upstream| !upstream.is_empty())
+    }
+
+    /// The row `full` (`origin/main`) as the writes read it
+    /// (`TrackedBranch::listed`), by the owners this section's snapshot
+    /// holds; `None` where no one remote owns it.
+    fn tracked(&self, full: &str) -> Option<TrackedBranch> {
+        TrackedBranch::listed(full, self.all.owners()?)
+    }
+
+    /// The branch over there the row `full` mirrors — contract on the
+    /// `remote_branch_of` slot. A row no one remote owns, and a name no
+    /// slash divides, are all branch, on no remote (`remote` empty): the
+    /// shape a rename box is typed in.
+    pub(super) fn far_side_of(&self, full: String) -> RemoteBranch {
+        match self.tracked(&full) {
+            Some(row) => row.far().clone(),
+            None => RemoteBranch {
+                remote: String::new(),
+                branch: full,
+            },
+        }
+    }
+
+    /// The name a branch called `name` is listed under on the remote the
+    /// row `full` is on (`TrackedBranch::beside`) — contract on the
+    /// `remote_ref_beside` slot; empty where no one remote owns `full`.
+    pub(super) fn listed_beside(&self, full: &str, name: &str) -> String {
+        self.tracked(full)
+            .map(|row| row.beside(name).to_string())
+            .unwrap_or_default()
+    }
+
+    /// The name branch `name` goes by on `remote`, for its page there
+    /// (`web_link::branch_name_on`) — contract on the `github_branch_name`
+    /// slot: the measured remote branch — the row itself (`kind` `remote`),
+    /// or a local branch's upstream — read as the writes read it.
+    pub(super) fn branch_name_on(
+        &self,
+        kind: &str,
+        name: &str,
+        upstream: &str,
+        remote: &str,
+    ) -> String {
+        let measured = if kind == "remote" { name } else { upstream };
+        let far = self
+            .all
+            .owners()
+            .and_then(|owners| owners.branch_of(measured));
+        let cut = far
+            .as_ref()
+            .map(|far| (far.remote.as_str(), far.branch.as_str()));
+        let own = if kind == "remote" {
+            cut.map_or("", |(_, branch)| branch)
+        } else {
+            name
         };
-        platitude_core::refs::split_remote_ref(
-            remote_ref,
-            snapshot.remote_names.iter().map(String::as_str),
-        )
-        .map_or(remote_ref, |(_, branch)| branch)
-        .to_string()
+        platitude_core::web_link::branch_name_on(own, cut, remote).to_string()
     }
 
     /// What the row identified by one field answers for another, over the

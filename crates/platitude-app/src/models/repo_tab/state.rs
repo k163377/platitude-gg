@@ -38,6 +38,7 @@ impl Default for RepoTab {
             merge_tools: Vec::new(),
             merge_tools_loading: false,
             remote_names: Vec::new(),
+            owners: platitude_core::remote::Owners::default(),
             remote_branch_asked: Optional::none(),
             remote_branch_revision: 0,
             remote_branch_state: String::new(),
@@ -115,6 +116,7 @@ impl Default for RepoTab {
             write_answers: Vec::new(),
             left_refusals: Vec::new(),
             move_refused: false,
+            not_tracked: None,
             answers: crate::ops::Answers::default(),
             menu_stands: crate::ops::MenuStands::default(),
             diff_reread: crate::ops::DiffReread::default(),
@@ -560,11 +562,17 @@ impl RepoTab {
         self.ask_pinned(gate, what, pin, write)
     }
 
-    /// A remote row as a press on it is carried ([`TrackedBranch::listed`]),
-    /// read against the remotes this tab lists. None for a name no slash
-    /// divides — no remote to address, and nothing is asked.
+    /// A remote branch as a press on it — or on the local branch that reads
+    /// it — is carried ([`TrackedBranch::listed`]), read against the
+    /// remotes this tab lists. None where no one remote owns it from a
+    /// branch — no branch over there to address, and nothing is asked: the
+    /// menu greys what goes there (`menu::Why::branch_there`).
     pub(super) fn tracked(&self, remote_ref: &str) -> Option<TrackedBranch> {
-        TrackedBranch::listed(remote_ref, self.remote_names.iter().map(String::as_str))
+        let tracked = TrackedBranch::listed(remote_ref, &self.owners);
+        if tracked.is_none() {
+            tracing::info!(remote_ref, "turned away: no one remote owns the row");
+        }
+        tracked
     }
 
     /// Moves HEAD, taking uncommitted work along (`TreeWrite::Checkout`):
@@ -583,12 +591,12 @@ impl RepoTab {
         };
         let lands = match &target {
             CheckoutTarget::Branch { .. } => None,
-            CheckoutTarget::Track { remote_ref, .. } => super::holds::lands_of(remote_ref),
+            CheckoutTarget::Create { reading, .. } => Some(reading.clone()),
             CheckoutTarget::ForceCreate { start, .. } => super::holds::lands_of(start),
         };
         let door = match &target {
             CheckoutTarget::Branch { name } => Door::Switch { name },
-            CheckoutTarget::Track { local, .. } | CheckoutTarget::ForceCreate { local, .. } => {
+            CheckoutTarget::Create { local, .. } | CheckoutTarget::ForceCreate { local, .. } => {
                 Door::SwitchRemote {
                     lands: lands.as_ref(),
                     local,
@@ -734,14 +742,15 @@ impl RepoTab {
     /// the graph; a row's or a form's press ([`crate::hub::Gate::Open`]):
     /// the mode word turned into what core stands the new worktree on, and
     /// the press written down with its folder so the answer can say where to
-    /// go. An unknown word is a
-    /// caller's bug and makes nothing.
+    /// go. An unknown word, and a tracking one with no commit to start at,
+    /// is a caller's bug and makes nothing.
     pub(super) fn worktree_add(
         &mut self,
         path: String,
         mode: &str,
         branch: String,
         start: String,
+        follows: &str,
         name: String,
     ) {
         use platitude_core::worktrees::WorktreeOn;
@@ -751,10 +760,17 @@ impl RepoTab {
                 start,
             },
             "branch" => WorktreeOn::Branch(branch),
-            "track" => WorktreeOn::Tracking {
-                local: branch,
-                remote_ref: start,
-            },
+            "track" => {
+                let Some(at) = crate::encode::oid_arg(&start) else {
+                    tracing::warn!(start, "a tracking worktree with no commit to start at");
+                    return;
+                };
+                WorktreeOn::Tracking {
+                    local: branch,
+                    at,
+                    reading: platitude_core::remote::TrackingRef::listed(follows),
+                }
+            }
             other => {
                 tracing::warn!(mode = other, "unknown worktree add mode");
                 return;
@@ -868,6 +884,33 @@ mod tests {
     use platitude_core::remote::PushForce;
 
     const SHA1: &str = "a9771664a8219f845abfd8ce6f5d7af521247539";
+
+    /// A tab whose remotes are `names`, each fetching under its own name.
+    fn tab_with_remotes(names: &[&str]) -> RepoTab {
+        RepoTab {
+            owners: crate::models::nav::testkit::owners(names),
+            ..RepoTab::default()
+        }
+    }
+
+    /// A write reads a remote row by the remote that owns it: a row no
+    /// remote owns — `gone/feature/x`, no branch on `gone`, to which git
+    /// refuses every write — names nothing a write could go to.
+    #[test]
+    fn a_write_reads_a_remote_row_on_the_remote_that_owns_it() {
+        let tab = tab_with_remotes(&["origin", "my/fork"]);
+        let far = tab
+            .tracked("my/fork/feature/x")
+            .map(|row| row.far().clone());
+        assert_eq!(
+            far.map(|far| (far.remote, far.branch)),
+            Some(("my/fork".to_string(), "feature/x".to_string()))
+        );
+        assert!(
+            tab.tracked("gone/feature/x").is_none(),
+            "no owner: no write goes there"
+        );
+    }
 
     /// A write turned away over its lease says so to the watch: an armed
     /// run is not left waiting for an answer nothing will bring.

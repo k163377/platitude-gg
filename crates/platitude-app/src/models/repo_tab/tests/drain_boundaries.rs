@@ -400,8 +400,9 @@ fn the_push_ring_turns_only_for_a_push_the_push_waits_for() {
             },
         })
     };
+    let owners = crate::models::nav::testkit::owners(&["origin"]);
     let delete = footprint(Write::Remote(RemoteWrite::DeleteRemoteBranch {
-        target: TrackedBranch::listed("origin/feature", ["origin"]).expect("a remote branch"),
+        target: TrackedBranch::listed("origin/feature", &owners).expect("a remote branch"),
         expect: commit,
     }));
     let tag = footprint(Write::FarTag(FarTagWrite::Push {

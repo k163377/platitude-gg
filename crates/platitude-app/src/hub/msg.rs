@@ -188,6 +188,9 @@ pub enum TabMsg {
         local: String,
         count: i32,
     },
+    /// A branch a press made off a remote branch that git set to track
+    /// nothing (`SessionEvent::NotTracking`).
+    NotTracking(crate::encode::NotTracked),
     /// What the discard log lists changed under a write
     /// (`SessionEvent::DiscardsChanged`): `restored` is how each part a
     /// restore brought back came back, empty for a write's record.
@@ -254,6 +257,8 @@ pub enum TabMsg {
         names: Vec<String>,
         /// Their fetch URLs, in the same order.
         urls: Vec<String>,
+        /// Whose each remote row is (`remote::Owners`), off the same read.
+        owners: platitude_core::remote::Owners,
         push_default: String,
         push_default_local: bool,
         /// `checkout.defaultRemote`, the other key marking a remote as

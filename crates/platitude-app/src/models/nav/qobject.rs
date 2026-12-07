@@ -1,5 +1,6 @@
 use super::*;
 use menu::RowLead;
+use platitude_core::remote::{Owning, RemoteBranch};
 
 #[qobject(Base = QAbstractItemModel, ConvertToCamelCase, NoQmlElement)]
 impl NavSectionModel {
@@ -321,13 +322,11 @@ impl NavSectionModel {
     /// The branches `remote` carries here, by the name half alone — what
     /// the upstream question offers (`Source::branches_on`). Empty for
     /// every section but the remotes; the whole section, whatever the
-    /// sidebar filters to. `remote_names` is the configured names, for the
-    /// cut `GitFacts.remoteBranchOf` makes.
+    /// sidebar filters to.
     #[qslot]
-    pub(super) fn branches_on(&self, remote: String, remote_names: Vec<String>) -> Vec<String> {
-        let names: Vec<&str> = remote_names.iter().map(String::as_str).collect();
+    pub(super) fn branches_on(&self, remote: String) -> Vec<String> {
         self.all
-            .branches_on(&remote, &names)
+            .branches_on(&remote)
             .into_iter()
             .map(str::to_string)
             .collect()
@@ -335,13 +334,11 @@ impl NavSectionModel {
 
     /// The commits `remote`'s branches stand on here, as hex — what a menu
     /// asks which remotes have a commit with (`GraphModel.remotesHolding`).
-    /// Empty for every section but the remotes; `remote_names` as
-    /// `branches_on` takes them.
+    /// Empty for every section but the remotes.
     #[qslot]
-    pub(super) fn tips_on(&self, remote: String, remote_names: Vec<String>) -> Vec<String> {
-        let names: Vec<&str> = remote_names.iter().map(String::as_str).collect();
+    pub(super) fn tips_on(&self, remote: String) -> Vec<String> {
         self.all
-            .tips_on(&remote, &names)
+            .tips_on(&remote)
             .iter()
             .map(platitude_core::Oid::to_hex)
             .collect()
@@ -450,13 +447,14 @@ impl NavSectionModel {
     /// branch here or against nothing, and for every section but the
     /// branches.
     ///
-    /// A gone one is asked about only where one of `remote_names` owns the
-    /// name: an upstream fetched outside the remote branches is out of the
-    /// list as well (`BranchItem::upstream_gone` is "no row answers", not
-    /// git's `[gone]`) and is there all the same — the answer would write a
-    /// setting over one that works.
+    /// A gone one is asked about only where a configured remote owns the
+    /// name (`remote::Owners::branch_of`, the reading the answer's write
+    /// takes): an upstream fetched outside the remote branches is out of
+    /// the list as well (`BranchItem::upstream_gone` is "no row answers",
+    /// not git's `[gone]`) and is there all the same — the answer would
+    /// write a setting over one that works.
     #[qslot]
-    pub(super) fn upstream_to_carry(&self, name: String, remote_names: Vec<String>) -> String {
+    pub(super) fn upstream_to_carry(&self, name: String) -> String {
         let Some(branch) = self
             .all
             .branch_named(&name)
@@ -469,8 +467,11 @@ impl NavSectionModel {
             return listed.to_string();
         }
         let gone = branch.upstream_gone.as_str();
-        let remotes = remote_names.iter().map(String::as_str);
-        if platitude_core::refs::split_remote_ref(gone, remotes).is_some() {
+        if self
+            .all
+            .owners()
+            .is_some_and(|owners| owners.branch_of(gone).is_some())
+        {
             gone.to_string()
         } else {
             String::new()
@@ -684,21 +685,71 @@ impl NavSectionModel {
     /// the worktree its WORKTREE card stands on, and whether new worktrees
     /// have a place.
     /// `local` is the local branch the row lands on (the remotes section's
-    /// `landsOn`); `opened` the worktree the menu was opened on (a WORKTREES
-    /// row's path), which its WORKTREE card stands on, empty for none. Read
-    /// as a menu opens and as it stands again, or as a press on a ref is
-    /// weighed, and handed on whole
-    /// to `GitFacts.menuOn` / `switchMove`. Asked of the worktrees
-    /// section.
+    /// `landsOn`), `owning` whose a remote row's reading is (its `owning`),
+    /// `at` the commit a remote row stands on there (its `oidOfName`);
+    /// `opened` the worktree the menu was opened on (a WORKTREES row's
+    /// path), which its WORKTREE card stands on, empty for none. Read as a
+    /// menu opens and as it stands again, or as a press on a ref is
+    /// weighed, and handed on whole to `GitFacts.menuOn` / `switchMove`.
+    /// Asked of the worktrees section.
     #[qslot]
     pub(super) fn lead_of(
         &self,
         kind: String,
         full: String,
         local: String,
+        owning: String,
+        at: String,
         opened: String,
     ) -> One<RowLead> {
-        One::new(self.row_lead(&kind, &full, &local, &opened))
+        let owning = Owning::from_word(&owning);
+        One::new(self.row_lead(&kind, &full, &local, owning, &at, &opened))
+    }
+
+    /// Whose the reading the row `full` of `kind` reaches over there is
+    /// (`remote::Owners::owning`, read off this section's snapshot), by its
+    /// word: what a branch tracking it and the deletes over there need.
+    /// Asked of the remotes section for a remote row and of the branches
+    /// section for a local branch (its upstream); `nobody` for any other.
+    #[qslot]
+    pub(super) fn owning(&self, kind: String, full: String) -> String {
+        self.owning_of(&kind, &full).word().to_string()
+    }
+
+    /// The remotes that fetch into the reading the row `full` of `kind`
+    /// reaches over there, by name — who the words for a reading two
+    /// remotes fetch into name (`Words.menuWhy`'s `shared`). Asked as
+    /// [`Self::owning`] is; none on any other kind.
+    #[qslot]
+    pub(super) fn fetched_by(&self, kind: String, full: String) -> Vec<String> {
+        self.fetchers_of(&kind, &full)
+            .into_iter()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The ref over there the reading the row `full` of `kind` reaches is
+    /// fetched from (`refs/pull/12/head`), on its one remote — what the
+    /// words for a reading fetched from no branch name (`Words.menuWhy`'s
+    /// `branchless`). Asked as [`Self::owning`] is; empty where no one
+    /// remote fetches into it.
+    #[qslot]
+    pub(super) fn fetched_from(&self, kind: String, full: String) -> String {
+        self.fetched_from_of(&kind, &full).unwrap_or_default()
+    }
+
+    /// Why the row `full` of `kind` has no branch over there to rename by
+    /// the gesture (`menu::Why::branch_there`), by the menu's word; empty
+    /// where it has one, and on any other kind. Asked of the remotes
+    /// section (`NavItemDelegate.renameNames`, `RepoPage.startRename`).
+    #[qslot]
+    pub(super) fn branch_there_why(&self, kind: String, full: String) -> String {
+        if kind != "remote" {
+            return String::new();
+        }
+        platitude_core::menu::Why::branch_there(self.owning_of(&kind, &full))
+            .map(|why| why.word().to_string())
+            .unwrap_or_default()
     }
 
     /// The worktree a stopped rebase or bisect holds this branch in —
@@ -774,14 +825,46 @@ impl NavSectionModel {
     }
 
     /// The local branch a press on the row `full` of `kind` lands on: a
-    /// remote branch's of its name — the ref minus the longest configured
-    /// remote (a remote may be `my/fork`), the ref whole where none owns
-    /// it —, a branch's own, none for any other row. The one entrance: the
-    /// remotes snapshot owns the configured prefixes. Asked of the remotes
-    /// section.
+    /// remote branch's as git names it (`landing_of`), a branch's own, none
+    /// for any other row. The one entrance: the remotes snapshot holds the
+    /// owners the name is read past. Asked of the remotes section.
     #[qslot]
     fn lands_on(&self, kind: String, full: String) -> String {
         self.landing_of(&kind, &full)
+    }
+
+    /// A remote-tracking name (`origin/main`) as the remote and the branch
+    /// over there (`far_side_of`). Asked of the remotes section, which holds
+    /// the owners the writes read the row by.
+    #[qslot]
+    fn remote_branch_of(&self, full: String) -> One<RemoteBranch> {
+        One::new(self.far_side_of(full))
+    }
+
+    /// The name a branch called `name` is listed under on the remote the
+    /// row `full` is on (`origin/main`, `renamed` → `origin/renamed`) — the
+    /// new side a replace, or a rename carried over, shows and checks
+    /// before the write that sends it there reads the row the same way
+    /// (`listed_beside`). `""` where no one remote owns `full`.
+    #[qslot]
+    fn remote_ref_beside(&self, full: String, name: String) -> String {
+        self.listed_beside(&full, &name)
+    }
+
+    /// The name branch `name` goes by on `remote`, for its page there
+    /// (`branch_name_on`): a local branch (`kind` `branch`) by the name of
+    /// the remote branch it is measured against (`upstream`) on that one's
+    /// remote, else by its own; a remote branch (`kind` `remote`, `name`
+    /// whole, as `upstream/main`) by its name on its own remote.
+    #[qslot]
+    fn github_branch_name(
+        &self,
+        kind: String,
+        name: String,
+        upstream: String,
+        remote: String,
+    ) -> String {
+        self.branch_name_on(&kind, &name, &upstream, &remote)
     }
 
     /// The two stage letters git reports for a worktree path (`UU`,

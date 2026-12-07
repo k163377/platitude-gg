@@ -1,5 +1,5 @@
 //! A branch on a remote as QML reads it: the two halves of a
-//! remote-tracking name, cut once by core (`GitFacts.remoteBranchOf`).
+//! remote-tracking name, read once by core (`NavSectionModel.remoteBranchOf`).
 
 use platitude_core::remote::RemoteBranch;
 use qtbridge::qtbridge_type_lib::QVariantMap;

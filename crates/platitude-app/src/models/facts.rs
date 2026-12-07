@@ -124,45 +124,12 @@ impl GitFacts {
         .to_string()
     }
 
-    /// A remote-tracking name (`origin/main`) as the remote and the branch
-    /// over there, cut as the writes read the row (`TrackedBranch::listed`):
-    /// the longest of `remote_names` wins (a remote's name may contain `/`);
-    /// where none owns the ref the first slash answers, so the gesture still
-    /// acts and git refuses loudly — the list may still be loading, or the
-    /// remote gone while its refs remain. A name no slash divides is all
-    /// branch, on no remote (`remote` empty): the shape a rename box is
-    /// typed in, and the row the remotes' tree lists flat.
-    #[qslot]
-    fn remote_branch_of(&self, full: String, remote_names: Vec<String>) -> One<RemoteBranch> {
-        One::new(
-            match platitude_core::remote::TrackedBranch::listed(&full, names(&remote_names)) {
-                Some(row) => row.far().clone(),
-                None => RemoteBranch {
-                    remote: String::new(),
-                    branch: full,
-                },
-            },
-        )
-    }
-
     /// The name the branch `branch` on `remote` is listed under here
     /// (`origin/main`), spelled from the halves as they were picked
     /// (`RemoteBranch`'s `Display`) — never joined in QML.
     #[qslot]
     fn remote_branch_name(&self, remote: String, branch: String) -> String {
         RemoteBranch { remote, branch }.to_string()
-    }
-
-    /// The name a branch called `name` is listed under on the remote the
-    /// row `full` is on (`origin/main`, `renamed` → `origin/renamed`) — the
-    /// new side a replace, or a rename carried over, shows and checks
-    /// before the write that sends it there reads the row the same way
-    /// (`TrackedBranch::beside`). `""` where `full` names no remote.
-    #[qslot]
-    fn remote_ref_beside(&self, full: String, name: String, remote_names: Vec<String>) -> String {
-        platitude_core::remote::TrackedBranch::listed(&full, names(&remote_names))
-            .map(|row| row.beside(&name).to_string())
-            .unwrap_or_default()
     }
 
     /// What the right-click menu on a row of the left pane or the graph
@@ -390,9 +357,10 @@ impl GitFacts {
     /// branch's or a remote branch's (the chip's own `kind`, which the
     /// sidebar's `refSwitchRequested` hands on too) and for no local branch
     /// to land on (`offers::SwitchTarget`) — and the checkout a `switch` or
-    /// a `materialize` sends (`SwitchAction::checkout`). `lead` is the row
-    /// as `refMenu` takes it, `local_listed` whether its local branch is
-    /// there.
+    /// a `materialize` sends (`SwitchAction::checkout`): a remote row's
+    /// local branch made at the commit the row showed (`lead.at`). `lead`
+    /// is the row as `refMenu` takes it, `local_listed` whether its local
+    /// branch is there.
     #[qslot]
     fn switch_move(
         &self,
@@ -408,7 +376,7 @@ impl GitFacts {
         );
         One::new(crate::encode::SwitchMove {
             action: action.as_str().to_string(),
-            checkout: action.checkout(&lead.full, &lead.local),
+            checkout: action.checkout(&lead.full, &lead.local, crate::encode::oid_arg(&lead.at)),
         })
     }
 
@@ -557,34 +525,6 @@ impl GitFacts {
                     at: side.at.to_hex(),
                 }),
         )
-    }
-
-    /// The name branch `name` goes by on `remote`, for its page there
-    /// (`web_link::branch_name_on`): a local branch (`kind` `branch`) by the
-    /// name of the remote branch it is measured against (`upstream`) on
-    /// that one's remote, else by its own; a remote branch (`kind` `remote`,
-    /// `name` whole, as `upstream/main`) by its name on its own remote.
-    #[qslot]
-    fn github_branch_name(
-        &self,
-        kind: String,
-        name: String,
-        upstream: String,
-        remote: String,
-        remote_names: Vec<String>,
-    ) -> String {
-        let measured = if kind == "remote" { &name } else { &upstream };
-        let cut = if measured.is_empty() {
-            None
-        } else {
-            platitude_core::refs::split_remote_ref_or_first_slash(measured, names(&remote_names))
-        };
-        let own = if kind == "remote" {
-            cut.map_or("", |(_, branch)| branch)
-        } else {
-            name.as_str()
-        };
-        platitude_core::web_link::branch_name_on(own, cut, &remote).to_string()
     }
 
     /// The folder a path sits in, as a `file:` URL for a chooser to start
@@ -755,6 +695,7 @@ fn subject<'a>(
         leads: lead.leads,
         far,
         local_listed,
+        owning: lead.owning,
         worktree: lead.card.as_ref().map(|card| menu::RowWorktree {
             main: card.change == crate::models::nav::MAIN,
             here: lead.card_here,
@@ -770,10 +711,6 @@ fn subject<'a>(
         tip_held_elsewhere: reading.head_reached_elsewhere,
         uncommitted: reading.hard_reset_takes > 0,
     }
-}
-
-fn names(remote_names: &[String]) -> impl Iterator<Item = &str> {
-    remote_names.iter().map(String::as_str)
 }
 
 /// The lines of a file QML names by its first and last line numbers,

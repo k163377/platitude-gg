@@ -5,6 +5,7 @@ use super::super::testkit::*;
 use super::super::*;
 use platitude_core::menu::Placing;
 use platitude_core::offers::Leads;
+use platitude_core::remote::Owning;
 use platitude_core::worktrees::{Keeper, KeptBranch, WorktreeEntry};
 
 fn entry(path: &str, branch: Option<&str>, kept: Option<(&str, Keeper)>) -> WorktreeEntry {
@@ -53,13 +54,15 @@ fn worktrees() -> NavSectionModel {
 #[test]
 fn a_branch_row_leads_to_the_worktree_holding_its_local_branch() {
     let model = worktrees();
-    let topic = model.row_lead("branch", "topic", "topic", "");
+    let topic = model.row_lead("branch", "topic", "topic", Owning::Nobody, "", "");
     assert_eq!(
         topic,
         RowLead {
             kind: "branch".into(),
             full: "topic".into(),
             local: "topic".into(),
+            owning: Owning::Nobody,
+            at: String::new(),
             leads: Leads::Holder,
             path: "C:/work/other".into(),
             called: model.name_of_worktree("C:/work/other"),
@@ -71,14 +74,16 @@ fn a_branch_row_leads_to_the_worktree_holding_its_local_branch() {
         }
     );
     assert!(topic.card.is_some() && topic.place.is_some());
-    let remote = model.row_lead("remote", "origin/topic", "topic", "");
+    let remote = model.row_lead("remote", "origin/topic", "topic", Owning::Nobody, "", "");
     assert_eq!(
         (remote.leads, remote.path.as_str(), remote.full.as_str()),
         (Leads::Holder, "C:/work/other", "origin/topic")
     );
     assert_eq!(remote.card, None, "no WORKTREE card off a remote row");
     assert_eq!(
-        model.row_lead("branch", "free", "free", "").leads,
+        model
+            .row_lead("branch", "free", "free", Owning::Nobody, "", "")
+            .leads,
         Leads::Nowhere
     );
     assert_eq!(RowLead::from_map(&topic.to_map()), Some(topic));
@@ -90,10 +95,12 @@ fn a_branch_row_leads_to_the_worktree_holding_its_local_branch() {
 #[test]
 fn a_branch_a_rebase_here_holds_leads_nowhere() {
     let model = worktrees();
-    let main = model.row_lead("branch", "main", "main", "");
+    let main = model.row_lead("branch", "main", "main", Owning::Nobody, "", "");
     assert_eq!((main.leads, main.path.as_str()), (Leads::Nowhere, ""));
     assert_eq!(
-        model.row_lead("remote", "origin/main", "main", "").leads,
+        model
+            .row_lead("remote", "origin/main", "main", Owning::Nobody, "", "")
+            .leads,
         Leads::Nowhere
     );
 }
@@ -105,7 +112,7 @@ fn a_branch_a_rebase_here_holds_leads_nowhere() {
 #[test]
 fn a_branch_out_here_stands_its_card_on_this_worktree() {
     let model = worktrees();
-    let main = model.row_lead("branch", "main", "main", "");
+    let main = model.row_lead("branch", "main", "main", Owning::Nobody, "", "");
     assert_eq!(
         (
             main.leads,
@@ -115,7 +122,12 @@ fn a_branch_out_here_stands_its_card_on_this_worktree() {
         ),
         (Leads::Nowhere, "", Some("C:/work/repo".to_string()), true)
     );
-    assert_eq!(model.row_lead("branch", "free", "free", "").card, None);
+    assert_eq!(
+        model
+            .row_lead("branch", "free", "free", Owning::Nobody, "", "")
+            .card,
+        None
+    );
 }
 
 /// A worktree on no branch leads to itself, unless the window stands in it
@@ -124,7 +136,7 @@ fn a_branch_out_here_stands_its_card_on_this_worktree() {
 #[test]
 fn a_worktree_row_leads_to_itself_unless_the_tab_is_in_it() {
     let model = worktrees();
-    let loose = model.row_lead("worktree", "C:/work/loose", "", "");
+    let loose = model.row_lead("worktree", "C:/work/loose", "", Owning::Nobody, "", "");
     assert_eq!(
         (
             loose.leads,
@@ -142,10 +154,12 @@ fn a_worktree_row_leads_to_itself_unless_the_tab_is_in_it() {
         )
     );
     assert_eq!(
-        model.row_lead("worktree", "C:\\work\\repo", "", "").leads,
+        model
+            .row_lead("worktree", "C:\\work\\repo", "", Owning::Nobody, "", "")
+            .leads,
         Leads::Nowhere
     );
-    let own = model.row_lead("worktree", "C:/work/repo", "", "");
+    let own = model.row_lead("worktree", "C:/work/repo", "", Owning::Nobody, "", "");
     assert_eq!(
         (own.card.map(|card| card.full), own.card_here),
         (Some("C:/work/repo".to_string()), true)
@@ -157,7 +171,14 @@ fn a_worktree_row_leads_to_itself_unless_the_tab_is_in_it() {
 #[test]
 fn the_worktree_a_menu_was_opened_on_is_its_cards() {
     let model = worktrees();
-    let lead = model.row_lead("branch", "topic", "topic", "C:/work/loose");
+    let lead = model.row_lead(
+        "branch",
+        "topic",
+        "topic",
+        Owning::Nobody,
+        "",
+        "C:/work/loose",
+    );
     assert_eq!(
         (lead.path.as_str(), lead.card.map(|card| card.full)),
         ("C:/work/other", Some("C:/work/loose".to_string())),
@@ -170,17 +191,19 @@ fn the_worktree_a_menu_was_opened_on_is_its_cards() {
 #[test]
 fn only_a_branchy_row_lands_on_a_local_branch() {
     let model = worktrees();
-    let tag = model.row_lead("tag", "v1", "v1", "");
+    let tag = model.row_lead("tag", "v1", "v1", Owning::Nobody, "", "");
     assert_eq!((tag.leads, tag.local.as_str()), (Leads::Nowhere, ""));
     let branches = section("branches", Source::Locals(locals(Vec::new())));
-    let lead = branches.row_lead("branch", "topic", "topic", "");
+    let lead = branches.row_lead("branch", "topic", "topic", Owning::Nobody, "", "");
     assert_eq!(
         (lead.leads, lead.local.as_str(), lead.placing),
         (Leads::Nowhere, "topic", Placing::Unread),
         "no worktree listing read: nothing known of where it goes"
     );
     assert_ne!(
-        model.row_lead("branch", "topic", "topic", "").placing,
+        model
+            .row_lead("branch", "topic", "topic", Owning::Nobody, "", "")
+            .placing,
         Placing::Unread
     );
 }
@@ -212,7 +235,9 @@ fn a_rows_lead_says_why_a_new_worktree_has_nowhere_to_go() {
             },
         );
         model.arrange();
-        model.row_lead("branch", "topic", "topic", "").placing
+        model
+            .row_lead("branch", "topic", "topic", Owning::Nobody, "", "")
+            .placing
     };
     let linked = entry("C:/work/wt", Some("main"), None);
     assert_eq!(
@@ -233,5 +258,102 @@ fn a_rows_lead_says_why_a_new_worktree_has_nowhere_to_go() {
             "c:/work/repo"
         ),
         Placing::Beside { taken: false }
+    );
+}
+
+/// A remote row's press lands on the local branch git names for it and
+/// makes it at the commit the row shows (`lead.at`), whoever owns the
+/// reading — read off the same snapshot, as the menu and the press read it
+/// (`RefMenuFacts.leadOf`). A reading no one remote owns
+/// (`refs/remotes/gone/main`, its remote out of the config) lands on the
+/// name past its first segment, as git names it; a row its remote owns on
+/// the local branch of its name; one it fetches from no branch under
+/// another name (`prs/12`, off `refs/pull/12/head`) on the branch git names
+/// for it. Whether git sets it to track the reading is the owners' to
+/// decide after the move (`branch::track`).
+#[test]
+fn a_remote_rows_press_makes_its_local_branch_at_the_commit_it_shows() {
+    use platitude_core::branch::CheckoutTarget;
+    use platitude_core::offers::{SwitchAction, SwitchTarget, TreeStanding, switch_action};
+    let origin = platitude_core::remote::Remote {
+        name: "origin".into(),
+        fetch: vec![
+            "+refs/heads/*:refs/remotes/origin/*".into(),
+            "+refs/pull/*/head:refs/remotes/prs/*".into(),
+        ],
+        ..Default::default()
+    };
+    let at = |short: &str, digit: &str| platitude_core::session::BranchItem {
+        oid: oid(digit),
+        ..remote(short)
+    };
+    let remotes = section(
+        "remotes",
+        Source::Remotes(Arc::new(platitude_core::session::RefsSnapshot {
+            remotes: vec![
+                at("gone/main", "c"),
+                at("origin/feat", "d"),
+                at("prs/12", "e"),
+            ],
+            remote_names: vec!["origin".into()],
+            owners: platitude_core::remote::Owners::of_remotes(&[origin]),
+            ..Default::default()
+        })),
+    );
+    let worktrees = worktrees();
+    let tree = TreeStanding {
+        branch: "main".into(),
+        ..TreeStanding::default()
+    };
+    let lead = |full: &str| {
+        let local = remotes.landing_of("remote", full);
+        let owning = remotes.owning("remote".to_string(), full.to_string());
+        let at = remotes.oid_of_name(full.to_string());
+        (*worktrees.lead_of(
+            "remote".to_string(),
+            full.to_string(),
+            local,
+            owning,
+            at,
+            String::new(),
+        ))
+        .clone()
+    };
+    let pressed = |lead: &RowLead| {
+        let action = switch_action(
+            SwitchTarget::from_words(&lead.kind, &lead.local),
+            &tree,
+            lead.leads == Leads::Holder,
+            false,
+        );
+        let at = platitude_core::Oid::from_hex_str(&lead.at).ok();
+        (action, action.checkout(&lead.full, &lead.local, at))
+    };
+    let made = |full: &str, local: &str, at: &str| {
+        (
+            SwitchAction::Materialize,
+            Some(CheckoutTarget::Create {
+                local: local.into(),
+                at: oid(at),
+                reading: platitude_core::remote::TrackingRef::listed(full),
+            }),
+        )
+    };
+
+    let gone = lead("gone/main");
+    assert_eq!((gone.local.as_str(), gone.owning), ("main", Owning::Nobody));
+    assert_eq!(pressed(&gone), made("gone/main", "main", "c"));
+
+    let feat = lead("origin/feat");
+    assert_eq!((feat.local.as_str(), feat.owning), ("feat", Owning::Branch));
+    assert_eq!(pressed(&feat), made("origin/feat", "feat", "d"));
+
+    let pull = lead("prs/12");
+    assert_eq!((pull.local.as_str(), pull.owning), ("12", Owning::Ref));
+    assert_eq!(pressed(&pull), made("prs/12", "12", "e"));
+    assert_eq!(
+        remotes.branch_there_why("remote".to_string(), "prs/12".to_string()),
+        "branchless",
+        "no branch over there to rename"
     );
 }

@@ -75,14 +75,14 @@ impl Source {
         }
     }
 
-    /// The configured remotes the refs read found, which a remote row's
-    /// name is cut by; none for the sections no refs read fills.
-    pub(super) fn remote_names(&self) -> &[String] {
+    /// Whose each remote row is, as the refs read found the remotes
+    /// (`remote::Owners`); none for the sections no refs read fills.
+    pub(super) fn owners(&self) -> Option<&platitude_core::remote::Owners> {
         match self {
             Self::Locals(snapshot) | Self::Remotes(snapshot) | Self::Tags(snapshot) => {
-                &snapshot.remote_names
+                Some(&snapshot.owners)
             }
-            _ => &[],
+            _ => None,
         }
     }
 
@@ -100,54 +100,65 @@ impl Source {
     /// (`main`, `feature/x`), in name order — what the upstream question
     /// offers (`UpstreamForm.qml`).
     ///
-    /// The cut is by configured name, not by the first slash: the `my/`
-    /// prefix run also holds remote `my/fork`'s `my/fork/main`
-    /// ([`platitude_core::refs::split_remote_ref`]).
-    pub(super) fn branches_on<'a>(&'a self, remote: &str, remotes: &[&'a str]) -> Vec<&'a str> {
-        self.remote_rows(remote, remotes)
-            .map(|(_, name)| name)
-            .collect()
+    /// The rows under `remote`'s name that it owns, not every row the name
+    /// opens: the `my/` run also holds remote `my/fork`'s `my/fork/main`
+    /// ([`platitude_core::remote::Owners::of`]). A row it fetches into
+    /// another name is not looked for — that would walk every row.
+    pub(super) fn branches_on(&self, remote: &str) -> Vec<&str> {
+        self.remote_rows(remote).map(|(_, name)| name).collect()
     }
 
-    /// The commits `remote`'s branches stand on, cut the same way — what a
+    /// The commits `remote`'s branches stand on, read the same way — what a
     /// menu asks which remotes have a commit with
     /// (`GraphModel.remotesHolding`).
-    pub(super) fn tips_on(&self, remote: &str, remotes: &[&str]) -> Vec<platitude_core::Oid> {
-        self.remote_rows(remote, remotes)
+    pub(super) fn tips_on(&self, remote: &str) -> Vec<platitude_core::Oid> {
+        self.remote_rows(remote)
             .map(|(branch, _)| branch.oid)
             .collect()
     }
 
-    /// Whether the listing has any branch of `remote`, cut the same way —
-    /// the first one answers (`NavSectionModel::branchless_remotes`).
-    pub(super) fn has_rows_on(&self, remote: &str, remotes: &[&str]) -> bool {
-        self.remote_rows(remote, remotes).next().is_some()
+    /// Whether the listing has any reading under `remote`'s name that it
+    /// fetches into, owned or beside another remote (`my`'s default writes
+    /// `my/fork/main` as `my/fork`'s does) — the first one answers
+    /// (`NavSectionModel::branchless_remotes`): the tree's folder of that
+    /// name is then the remote's row.
+    pub(super) fn has_rows_on(&self, remote: &str) -> bool {
+        let Self::Remotes(snapshot) = self else {
+            return false;
+        };
+        let prefix = format!("{remote}/");
+        let from = snapshot
+            .remotes
+            .partition_point(|branch| branch.short.as_str() < prefix.as_str());
+        snapshot.remotes[from..]
+            .iter()
+            .take_while(|branch| branch.short.starts_with(prefix.as_str()))
+            .any(|branch| snapshot.owners.fetches_into(remote, &branch.short))
     }
 
-    /// `remote`'s branches with the name half of each, cut against the
-    /// configured `remotes` — a remote named `a` is not `a/b`'s.
+    /// `remote`'s branches under its name with the name half of each — a
+    /// remote named `a` owns none of `a/b`'s.
     fn remote_rows<'a>(
         &'a self,
         remote: &str,
-        remotes: &[&'a str],
     ) -> impl Iterator<Item = (&'a platitude_core::session::BranchItem, &'a str)> {
-        let rows: &'a [platitude_core::session::BranchItem] = match self {
-            Self::Remotes(snapshot) => &snapshot.remotes,
-            _ => &[],
+        let (rows, owners): (&'a [platitude_core::session::BranchItem], _) = match self {
+            Self::Remotes(snapshot) => (&snapshot.remotes, Some(&snapshot.owners)),
+            _ => (&[], None),
         };
         let prefix = format!("{remote}/");
         let from = rows.partition_point(|branch| branch.short.as_str() < prefix.as_str());
         let remote = remote.to_string();
         rows[from..]
             .iter()
-            .take_while(move |branch| branch.short.as_str().starts_with(&prefix))
-            .filter_map(move |branch| {
-                platitude_core::refs::split_remote_ref(
-                    branch.short.as_str(),
-                    remotes.iter().copied(),
-                )
-                .filter(|(on, _)| *on == remote)
-                .map(|(_, name)| (branch, name))
+            .map_while(move |branch| {
+                let name = branch.short.as_str().strip_prefix(prefix.as_str())?;
+                Some((branch, name))
+            })
+            .filter(move |(branch, _)| {
+                owners
+                    .and_then(|owners| owners.of(&branch.short))
+                    .is_some_and(|owner| owner.remote == remote)
             })
     }
 
@@ -519,13 +530,15 @@ impl<'a> Entry<'a> {
 fn leaf_of(path: &str) -> &str {
     crate::urlpath::path_leaf(path)
 }
-/// A remote branch is looked up without its remote prefix, so
-/// `origin/main` matches a PR on `main` — cut as the writes cut the row
-/// (`refs::split_remote_ref_or_first_slash`): `my/fork/main` is `main` on
-/// remote `my/fork`.
-pub(super) fn pr_key<'a>(short: &'a str, remotes: &'a [String]) -> &'a str {
-    platitude_core::refs::split_remote_ref_or_first_slash(short, remotes.iter().map(String::as_str))
-        .map_or(short, |(_, branch)| branch)
+/// A remote branch is looked up by its name over there, so `origin/main`
+/// matches a PR on `main` — read as the writes read the row
+/// (`remote::Owners::branch_of`): `my/fork/main` is `main` on remote
+/// `my/fork`. A row no one remote owns is on no remote to hold a PR.
+pub(super) fn pr_key(
+    short: &str,
+    owners: Option<&platitude_core::remote::Owners>,
+) -> Option<String> {
+    owners?.branch_of(short).map(|far| far.branch)
 }
 
 /// The letters git reports for one file row. A mode-only change keeps

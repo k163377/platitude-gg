@@ -27,6 +27,7 @@ impl RepoTab {
         self.write_answers.clear();
         self.left_refusals.clear();
         self.move_refused = false;
+        self.not_tracked = None;
         self.paced_worktrees.clear();
         self.answers.new_notify();
         self.read_branch_delete_out();
@@ -139,6 +140,7 @@ impl RepoTab {
                 TabMsg::Remotes {
                     names,
                     urls,
+                    owners,
                     push_default,
                     push_default_local,
                     checkout_default,
@@ -169,6 +171,7 @@ impl RepoTab {
                     self.remote_count = names.len() as i32;
                     self.remote_names = names;
                     self.remote_urls = urls;
+                    self.owners = owners;
                 }
                 TabMsg::RemoteBranch {
                     target,
@@ -231,6 +234,7 @@ impl RepoTab {
                     self.move_ask_follow = follow;
                     self.move_ask_seq += 1;
                 }
+                TabMsg::NotTracking(told) => self.not_tracked = Some(told),
                 TabMsg::MoveRanOver { local, count } => {
                     self.move_over_local = local;
                     self.move_over_count = count;

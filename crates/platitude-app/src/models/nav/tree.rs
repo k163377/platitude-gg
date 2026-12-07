@@ -95,14 +95,22 @@ impl NavSectionModel {
         let Source::Remotes(snapshot) = &self.all else {
             return Vec::new();
         };
-        let remotes: Vec<&str> = snapshot
-            .remote_names
-            .iter()
-            .map(|name| name.as_str())
-            .collect();
+        // Under the remote that owns the row where the row is under its
+        // name (`remote::Owners::of`); else at the first slash, the folder
+        // the tree draws — a reading no remote owns among them.
+        let group_of = |name: &'_ str| -> Option<(String, usize)> {
+            let owned = snapshot.owners.of(name).and_then(|owner| {
+                let branch = name.strip_prefix(owner.remote)?.strip_prefix('/')?;
+                Some((owner.remote.to_string(), branch.len()))
+            });
+            owned.or_else(|| {
+                name.split_once('/')
+                    .map(|(remote, branch)| (remote.to_string(), branch.len()))
+            })
+        };
         // Groups in first-met order, looked up rather than closed when the
         // name moves on: `my`'s branches sort on both sides of `my/fork`'s.
-        let mut groups: Vec<(&str, Vec<Arranged>)> = Vec::new();
+        let mut groups: Vec<(String, Vec<Arranged>)> = Vec::new();
         let mut out = Vec::new();
         for at in 0..self.all.len() {
             let Some(leaf) = self.all.entry(at).filter(|_| !self.hidden_at(at)) else {
@@ -112,10 +120,7 @@ impl NavSectionModel {
             if !name.to_lowercase().contains(needle) {
                 continue;
             }
-            let Some((remote, branch)) = platitude_core::refs::split_remote_ref_or_first_slash(
-                name,
-                remotes.iter().copied(),
-            ) else {
+            let Some((remote, branch_len)) = group_of(name) else {
                 out.push(Arranged::At {
                     at: at as u32,
                     depth: 0,
@@ -126,7 +131,7 @@ impl NavSectionModel {
             let row = Arranged::At {
                 at: at as u32,
                 depth: 1,
-                from: (name.len() - branch.len()) as u32,
+                from: (name.len() - branch_len) as u32,
             };
             match groups.iter_mut().find(|(of, _)| *of == remote) {
                 Some((_, rows)) => rows.push(row),
@@ -134,10 +139,10 @@ impl NavSectionModel {
             }
         }
         for (remote, rows) in groups {
-            let expanded = self.folder_expanded(remote, 0);
+            let expanded = self.folder_expanded(&remote, 0);
             out.push(Arranged::Made(Box::new(NavItem {
-                name: remote.to_string(),
-                full: remote.to_string(),
+                name: remote.clone(),
+                full: remote,
                 depth: 0,
                 folder: true,
                 change: fold_state(expanded),
@@ -159,11 +164,11 @@ impl NavSectionModel {
         let Source::Remotes(snapshot) = &self.all else {
             return Vec::new();
         };
-        let remotes: Vec<&str> = snapshot.remote_names.iter().map(String::as_str).collect();
-        remotes
+        snapshot
+            .remote_names
             .iter()
-            .copied()
-            .filter(|name| !self.all.has_rows_on(name, &remotes))
+            .map(String::as_str)
+            .filter(|name| !self.all.has_rows_on(name))
             .collect()
     }
 
@@ -172,8 +177,9 @@ impl NavSectionModel {
     /// (where it is, the mark, `remote remove`), and a row made of branches
     /// alone leaves such a remote none. Under a filter, only where the name
     /// matches. Not where the tree already makes a row of the name — the
-    /// first folder of another remote's (`my` of `my/fork/main`), which
-    /// answers as the remote's row already (`NavItemDelegate.isRemoteRow`).
+    /// first segment of a reading no remote owns (`gone` of `gone/main`,
+    /// the remote `gone` fetching elsewhere), which answers as the remote's
+    /// row already (`NavItemDelegate.isRemoteRow`).
     pub(super) fn with_branchless_remotes(
         &self,
         mut out: Vec<Arranged>,

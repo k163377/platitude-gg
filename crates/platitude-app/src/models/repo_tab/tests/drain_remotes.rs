@@ -8,6 +8,7 @@ fn remotes(names: &[&str], push_default: &str, checkout_default: &str) -> TabMsg
     TabMsg::Remotes {
         names: names.iter().map(|name| name.to_string()).collect(),
         urls: names.iter().map(|_| String::new()).collect(),
+        owners: platitude_core::remote::Owners::default(),
         push_default: push_default.into(),
         push_default_local: true,
         checkout_default: checkout_default.into(),

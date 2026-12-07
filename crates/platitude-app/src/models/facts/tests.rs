@@ -4,6 +4,7 @@ use crate::encode::{MenuAnswer, One, Optional, PushRecord};
 use crate::models::nav::{BranchUpstream, CardRecord, NewWorktree, RowLead, TagMenu, WorktreeRow};
 use platitude_core::menu::{Nowhere, Placing};
 use platitude_core::offers::{BranchFar, Leads, TagFar, Tracks, TreeStanding};
+use platitude_core::remote::Owning;
 use platitude_core::worktrees::{Keeper, KeptBranch};
 
 /// On `main` at a commit of its own, tracking `origin/main`.
@@ -26,12 +27,14 @@ fn reading(standing: One<TreeStanding>) -> crate::encode::Reading {
 }
 
 /// The row `topic`, out in the worktree `other` under a lock, with a
-/// place for one of its own.
+/// place for one of its own; its upstream `origin/topic` is `origin`'s
+/// from a branch.
 fn held_topic() -> RowLead {
     RowLead {
         kind: "branch".into(),
         full: "topic".into(),
         local: "topic".into(),
+        owning: Owning::Branch,
         leads: Leads::Holder,
         path: "C:/work/other".into(),
         called: "other".into(),
@@ -287,6 +290,7 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             kind: "branch".into(),
             full: "main".into(),
             local: "main".into(),
+            owning: Owning::Branch,
             placing: Placing::Beside { taken: false },
             ..RowLead::default()
         };
@@ -531,6 +535,7 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
         kind: "branch".into(),
         full: "topic".into(),
         local: "topic".into(),
+        owning: Owning::Branch,
         placing: Placing::Beside { taken: false },
         place: held_topic().place,
         ..RowLead::default()
@@ -627,25 +632,106 @@ fn a_row_with_nowhere_to_go_greys_what_needs_a_place() {
     }
 }
 
-/// A remote branch's name is cut by the remote that owns it, the
-/// longest winning; with none owning it, at the first slash; and a name
-/// no slash divides is all branch, on no remote.
+/// A remote row's lead says whose its reading is
+/// (`NavSectionModel.owning`), and the menu reads it whole: on `gone/main`,
+/// its remote out of the configuration, only the delete over there greys
+/// for it — the same one, in its own word, on a reading two remotes fetch
+/// into; on `prs/12`, fetched from no branch, only the delete over there
+/// greys too; the row its remote owns from a branch has it live. A press
+/// on any of them makes the local branch at the commit the row showed
+/// (`lead.at`) — the owners decide only whether git then sets it to track
+/// the reading, which the page says when it does not.
 #[test]
-fn a_remote_branchs_name_is_cut_by_its_owner_then_the_first_slash() {
-    let remotes = || vec!["origin".to_string(), "my/fork".to_string()];
-    let cut = |full: &str| {
-        let far = GitFacts.remote_branch_of(full.to_string(), remotes());
-        (far.remote.clone(), far.branch.clone())
+fn whose_a_reading_is_greys_only_its_delete_over_there_and_every_press_makes_its_branch() {
+    use platitude_core::branch::CheckoutTarget;
+    let shown = "b".repeat(40);
+    let remote = |full: &str, local: &str, owning: Owning| RowLead {
+        kind: "remote".into(),
+        full: full.into(),
+        local: local.into(),
+        owning,
+        at: shown.clone(),
+        placing: Placing::Beside { taken: false },
+        ..RowLead::default()
     };
-    let pair = |remote: &str, branch: &str| (remote.to_string(), branch.to_string());
-    assert_eq!(cut("my/fork/feature/x"), pair("my/fork", "feature/x"));
-    assert_eq!(cut("origin/main"), pair("origin", "main"));
-    assert_eq!(
-        cut("gone/feature/x"),
-        pair("gone", "feature/x"),
-        "no owner: the first slash"
+    let pressed = |lead: RowLead| {
+        let press = GitFacts.switch_move(One::new(lead), tree(), false);
+        (press.action.clone(), press.checkout.clone())
+    };
+    let made = |full: &str, local: &str| {
+        (
+            "materialize".to_string(),
+            Some(CheckoutTarget::Create {
+                local: local.into(),
+                at: platitude_core::Oid::from_hex_str(&shown).expect("an object name"),
+                reading: platitude_core::remote::TrackingRef::listed(full),
+            }),
+        )
+    };
+    let gone = menu_of(
+        remote("gone/main", "main", Owning::Nobody),
+        Optional::none(),
+        Optional::none(),
     );
-    assert_eq!(cut("main"), pair("", "main"), "no slash: no remote");
+    // `worktree add` greys for the local `main` this menu is told is there.
+    assert_eq!(
+        greyed(&gone),
+        vec![
+            ("delete-remote-branch", "unowned"),
+            ("worktree-add", "local")
+        ]
+    );
+    assert_eq!(
+        pressed(remote("gone/main", "main", Owning::Nobody)),
+        made("gone/main", "main"),
+        "the press makes `main` at the commit the row showed"
+    );
+    // Two remotes fetching into it greys the same row, for its own reason.
+    let shared = menu_of(
+        remote("origin/main", "main", Owning::Shared),
+        Optional::none(),
+        Optional::none(),
+    );
+    assert_eq!(
+        greyed(&shared),
+        vec![
+            ("delete-remote-branch", "shared"),
+            ("worktree-add", "local")
+        ]
+    );
+    assert_eq!(
+        pressed(remote("origin/main", "main", Owning::Shared)),
+        made("origin/main", "main")
+    );
+    let pull = menu_of(
+        remote("prs/12", "12", Owning::Ref),
+        Optional::none(),
+        Optional::none(),
+    );
+    // `worktree add` greys for the local `12` this menu is told is there.
+    assert_eq!(
+        greyed(&pull),
+        vec![
+            ("delete-remote-branch", "branchless"),
+            ("worktree-add", "local")
+        ]
+    );
+    assert_eq!(
+        pressed(remote("prs/12", "12", Owning::Ref)),
+        made("prs/12", "12")
+    );
+    let owned = menu_of(
+        remote("origin/feat", "feat", Owning::Branch),
+        Optional::none(),
+        Optional::none(),
+    );
+    assert_eq!(
+        (
+            why_of(&owned, "reach"),
+            why_of(&owned, "delete-remote-branch")
+        ),
+        (Some(""), Some(""))
+    );
 }
 
 #[test]

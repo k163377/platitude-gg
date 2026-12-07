@@ -47,19 +47,20 @@ fn a_filtered_remote_keeps_its_row_and_lays_its_branches_flat_under_it() {
     assert_eq!(says(&model, 1, Role::Full), "origin/feature/one");
 }
 
-/// `gone` is no configured remote, so the first slash cuts it and it
-/// still heads its row.
+/// A row goes under the remote that owns it, whose name may hold a
+/// slash; `gone` owns nothing, so its row goes under the folder the tree
+/// draws for it, at the first slash.
 #[test]
-fn the_filtered_remotes_are_cut_by_configured_name_and_then_by_the_first_slash() {
+fn the_filtered_remotes_are_grouped_by_owner_and_then_by_the_first_slash() {
     let mut model = section(
         "remotes",
         Source::Remotes(named(
             vec![
                 remote("gone/topic"),
-                remote("my/fork/topic"),
+                remote("team/fork/topic"),
                 remote("my/topic"),
             ],
-            &["my", "my/fork"],
+            &["my", "team/fork"],
         )),
     );
     model.filter = "topic".to_string();
@@ -68,9 +69,9 @@ fn the_filtered_remotes_are_cut_by_configured_name_and_then_by_the_first_slash()
     assert_eq!(model.shown_rows(), 6);
     assert_eq!(says(&model, 0, Role::Name), "gone");
     assert_eq!(says(&model, 1, Role::Full), "gone/topic");
-    assert_eq!(says(&model, 2, Role::Name), "my/fork");
+    assert_eq!(says(&model, 2, Role::Name), "team/fork");
     assert_eq!(says(&model, 3, Role::Name), "topic");
-    assert_eq!(says(&model, 3, Role::Full), "my/fork/topic");
+    assert_eq!(says(&model, 3, Role::Full), "team/fork/topic");
     assert_eq!(says(&model, 4, Role::Name), "my");
     assert_eq!(says(&model, 5, Role::Full), "my/topic");
 }
@@ -258,23 +259,30 @@ fn a_row_is_found_by_the_name_it_is_keyed_by() {
     assert_eq!(tags.row_of("v1.0"), 0);
 }
 
+/// The landing is read off the section's own snapshot, by the remote that
+/// owns the row; a row no remote owns lands on the name past its first
+/// segment, as git names it, and is the one owned by no one (`owning`).
 #[test]
 fn a_remote_row_derives_its_local_name_from_its_own_snapshot() {
     let model = section(
         "remotes",
         Source::Remotes(Arc::new(platitude_core::session::RefsSnapshot {
-            remote_names: vec!["my".into(), "my/fork".into()],
-            remote_urls: Vec::new(),
+            remote_names: vec!["origin".into(), "my/fork".into()],
+            owners: owners(&["origin", "my/fork"]),
             ..Default::default()
         })),
     );
 
-    assert_eq!(model.local_name_of("my/fork/feature/one"), "feature/one");
-    assert_eq!(model.local_name_of("unknown/feature"), "unknown/feature");
     assert_eq!(
         model.landing_of("remote", "my/fork/feature/one"),
         "feature/one"
     );
+    let owning = |kind: &str, full: &str| model.owning(kind.to_string(), full.to_string());
+    assert_eq!(owning("remote", "my/fork/feature/one"), "branch");
+    assert_eq!(model.landing_of("remote", "unknown/feature"), "feature");
+    assert_eq!(model.landing_of("remote", "unknown"), "", "no name past it");
+    assert_eq!(owning("remote", "unknown/feature"), "nobody");
+    assert_eq!(owning("branch", "my/fork/feature/one"), "nobody");
     assert_eq!(
         model.landing_of("branch", "my/fork/feature/one"),
         "my/fork/feature/one",
@@ -282,6 +290,40 @@ fn a_remote_row_derives_its_local_name_from_its_own_snapshot() {
     );
     assert_eq!(model.landing_of("tag", "v1.0"), "", "no other row lands");
 }
+/// A remote row's name is read by the remote that owns it, as the writes
+/// read it; a row no remote owns, and a name no slash divides, are all
+/// branch, on no remote — the shape a rename box is typed in — and are
+/// listed beside nothing.
+#[test]
+fn a_remote_rows_far_side_is_on_the_remote_that_owns_it() {
+    let model = section(
+        "remotes",
+        Source::Remotes(Arc::new(platitude_core::session::RefsSnapshot {
+            remote_names: vec!["origin".into(), "my/fork".into()],
+            owners: owners(&["origin", "my/fork"]),
+            ..Default::default()
+        })),
+    );
+    let cut = |full: &str| {
+        let far = model.far_side_of(full.to_string());
+        (far.remote, far.branch)
+    };
+    let pair = |remote: &str, branch: &str| (remote.to_string(), branch.to_string());
+    assert_eq!(cut("my/fork/feature/x"), pair("my/fork", "feature/x"));
+    assert_eq!(cut("origin/main"), pair("origin", "main"));
+    assert_eq!(
+        cut("gone/feature/x"),
+        pair("", "gone/feature/x"),
+        "no owner: no remote"
+    );
+    assert_eq!(cut("main"), pair("", "main"), "no slash: no remote");
+    assert_eq!(
+        model.listed_beside("my/fork/feature/x", "renamed"),
+        "my/fork/renamed"
+    );
+    assert_eq!(model.listed_beside("gone/feature/x", "renamed"), "");
+}
+
 /// Same tags, no model reset.
 #[test]
 fn a_republished_snapshot_moves_nothing() {
@@ -650,20 +692,49 @@ fn a_remote_with_no_branch_listed_keeps_a_row_of_its_own() {
     assert_eq!(model.holds, 3);
 }
 
-/// A branchless remote whose name the tree already makes a row of — the
-/// first folder of another remote's (`my` of `my/fork/main`) — gets no
-/// second row: that folder row is its row, menu and all.
+/// A remote whose refspec writes a reading another remote writes too
+/// (`my`'s default writes `my/fork/main` as `my/fork`'s does) holds it:
+/// neither gets a row of its own — the tree's folders `my` and `my/fork`
+/// are theirs, menu and all.
 #[test]
-fn a_branchless_remote_the_tree_already_names_gets_no_second_row() {
+fn remotes_sharing_a_reading_each_hold_it_and_get_no_second_row() {
     let mut model = section(
         "remotes",
         Source::Remotes(named(vec![remote("my/fork/main")], &["my", "my/fork"])),
     );
+    assert!(model.branchless_remotes().is_empty());
     model.arrange();
     let names: Vec<String> = (0..model.shown_rows())
         .map(|row| says(&model, row, Role::Full))
         .collect();
     assert_eq!(names, ["my"]);
+}
+
+/// A branchless remote whose name the tree already makes a row of — the
+/// first segment of a reading no remote owns (`gone` of `gone/main`, the
+/// remote `gone` fetching elsewhere) — gets no second row: that row is
+/// its row, menu and all.
+#[test]
+fn a_branchless_remote_the_tree_already_names_gets_no_second_row() {
+    let gone = platitude_core::remote::Remote {
+        name: "gone".into(),
+        fetch: vec!["+refs/heads/*:refs/remotes/elsewhere/*".into()],
+        ..Default::default()
+    };
+    let mut model = section(
+        "remotes",
+        Source::Remotes(Arc::new(platitude_core::session::RefsSnapshot {
+            remotes: vec![remote("gone/main")],
+            remote_names: vec!["gone".into()],
+            owners: platitude_core::remote::Owners::of_remotes(&[gone]),
+            ..Default::default()
+        })),
+    );
+    model.arrange();
+    let names: Vec<String> = (0..model.shown_rows())
+        .map(|row| says(&model, row, Role::Full))
+        .collect();
+    assert_eq!(names, ["gone"]);
 }
 
 /// With branchless remotes alone the band still holds something: their

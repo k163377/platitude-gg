@@ -33,18 +33,52 @@ impl Record for SwitchMove {
     }
 }
 
-/// `kind` — `branch` lands on a local branch, `remote` makes `local`
-/// tracking the remote-tracking ref, `force` moves `local` to `start`
-/// first — and `local`, the branch every move lands on,
-/// beside the variant's own parts (`remoteRef`, `start`).
+/// A branch a press made off a remote branch and git set to track nothing
+/// (`SessionEvent::NotTracking`), as the page says it: the branch, the
+/// remote branch as its row lists it, the menu's word for why
+/// (`menu::Why::branch_there` of whose the reading is), empty for none, and
+/// the remotes that fetch into it, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NotTracked {
+    pub local: String,
+    pub reading: String,
+    pub why: String,
+    pub fetchers: Vec<String>,
+}
+
+impl Record for NotTracked {
+    fn to_map(&self) -> QVariantMap {
+        Fields::new()
+            .put("local", &self.local)
+            .put("reading", &self.reading)
+            .put("why", &self.why)
+            .put("fetchers", &self.fetchers)
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            local: field(map, "local")?,
+            reading: field(map, "reading")?,
+            why: field(map, "why")?,
+            fetchers: field(map, "fetchers")?,
+        })
+    }
+}
+
+/// `kind` — `branch` lands on a local branch, `remote` makes `local` at
+/// the commit `at` and sets it to track `reading` (the remote-tracking ref
+/// as the listing names it), `force` moves `local` to `start` first — and
+/// `local`, the branch every move lands on, beside the variant's own parts.
 impl Record for CheckoutTarget {
     fn to_map(&self) -> QVariantMap {
         match self {
             Self::Branch { name } => Fields::new().put("kind", "branch").put("local", name),
-            Self::Track { remote_ref, local } => Fields::new()
+            Self::Create { local, at, reading } => Fields::new()
                 .put("kind", "remote")
-                .put("remoteRef", remote_ref)
-                .put("local", local),
+                .put("local", local)
+                .put("at", &at.to_hex())
+                .put("reading", reading.short()),
             Self::ForceCreate { local, start } => Fields::new()
                 .put("kind", "force")
                 .put("local", local)
@@ -58,10 +92,15 @@ impl Record for CheckoutTarget {
         let local: String = field(map, "local")?;
         Some(match kind.as_str() {
             "branch" => Self::Branch { name: local },
-            "remote" => Self::Track {
-                remote_ref: field(map, "remoteRef")?,
-                local,
-            },
+            "remote" => {
+                let at: String = field(map, "at")?;
+                let reading: String = field(map, "reading")?;
+                Self::Create {
+                    local,
+                    at: super::wire::oid_arg(&at)?,
+                    reading: platitude_core::remote::TrackingRef::listed(&reading),
+                }
+            }
             "force" => Self::ForceCreate {
                 local,
                 start: field(map, "start")?,
@@ -77,16 +116,21 @@ mod tests {
     use crate::encode::Optional;
     use qtbridge::QVariantConvertible;
 
+    fn made() -> CheckoutTarget {
+        CheckoutTarget::Create {
+            local: "feat".into(),
+            at: platitude_core::Oid::from_hex_str(&"b".repeat(40)).expect("an object name"),
+            reading: platitude_core::remote::TrackingRef::listed("origin/feat"),
+        }
+    }
+
     #[test]
     fn every_move_round_trips() {
         let moves = [
             CheckoutTarget::Branch {
                 name: "main".into(),
             },
-            CheckoutTarget::Track {
-                remote_ref: "origin/feat".into(),
-                local: "feat".into(),
-            },
+            made(),
             CheckoutTarget::ForceCreate {
                 local: "feat".into(),
                 start: "origin/feat".into(),
@@ -101,6 +145,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_branch_left_tracking_nothing_round_trips() {
+        let told = NotTracked {
+            local: "main".into(),
+            reading: "gone/main".into(),
+            why: "shared".into(),
+            fetchers: vec!["mirror".into(), "origin".into()],
+        };
+        assert_eq!(NotTracked::from_map(&told.to_map()), Some(told));
+    }
+
     /// The checkout rides the action where there is one, and a move that
     /// sends none reads back with none.
     #[test]
@@ -108,10 +163,7 @@ mod tests {
         for asked in [
             SwitchMove {
                 action: "materialize".into(),
-                checkout: Some(CheckoutTarget::Track {
-                    remote_ref: "origin/feat".into(),
-                    local: "feat".into(),
-                }),
+                checkout: Some(made()),
             },
             SwitchMove {
                 action: "holder".into(),

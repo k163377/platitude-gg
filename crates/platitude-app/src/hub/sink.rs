@@ -294,6 +294,7 @@ impl SessionSink for BridgeSink {
                     self.feeds.tab.push(TabMsg::Remotes {
                         names: snapshot.remote_names.clone(),
                         urls: snapshot.remote_urls.clone(),
+                        owners: snapshot.owners.clone(),
                         push_default: origin
                             .push_default
                             .as_ref()
@@ -539,6 +540,21 @@ impl SessionSink for BridgeSink {
                     count: crate::encode::shown_count(count),
                 })
             }
+            SessionEvent::NotTracking {
+                local,
+                reading,
+                owning,
+                fetchers,
+            } => self
+                .feeds
+                .tab
+                .push(TabMsg::NotTracking(crate::encode::NotTracked {
+                    local,
+                    reading: reading.short().to_string(),
+                    why: platitude_core::menu::Why::branch_there(owning)
+                        .map_or_else(String::new, |why| why.word().to_string()),
+                    fetchers,
+                })),
             SessionEvent::DiscardsChanged { restored } => {
                 self.feeds.tab.push(TabMsg::DiscardsChanged { restored })
             }

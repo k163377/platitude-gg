@@ -77,8 +77,8 @@ pub(super) fn snapshot(
     drifted(remotes, tags, Vec::new())
 }
 
-/// A remotes snapshot with configured remote names (what
-/// `build_remote_groups` cuts by).
+/// A remotes snapshot with configured remotes called `names`, each
+/// fetching under its own name (what a remote row is read by).
 pub(super) fn named(
     remotes: Vec<platitude_core::session::BranchItem>,
     names: &[&str],
@@ -86,8 +86,22 @@ pub(super) fn named(
     Arc::new(platitude_core::session::RefsSnapshot {
         remotes,
         remote_names: names.iter().map(|name| (*name).into()).collect(),
+        owners: owners(names),
         ..Default::default()
     })
+}
+
+/// Remotes called `names` under the refspec `git remote add` writes.
+pub(crate) fn owners(names: &[&str]) -> platitude_core::remote::Owners {
+    let remotes: Vec<_> = names
+        .iter()
+        .map(|name| platitude_core::remote::Remote {
+            name: (*name).to_string(),
+            fetch: vec![format!("+refs/heads/*:refs/remotes/{name}/*")],
+            ..Default::default()
+        })
+        .collect();
+    platitude_core::remote::Owners::of_remotes(&remotes)
 }
 
 /// The same, with the run the tag menu's push row reads (`remote_tag_drift`).
@@ -123,6 +137,7 @@ pub(super) fn carried(
         head: None,
         remote_names: Vec::new(),
         remote_urls: Vec::new(),
+        owners: platitude_core::remote::Owners::default(),
         marks: platitude_core::remote::KeptMarks::default(),
         push_tracks: Vec::new(),
         upstream_keys: Vec::new(),

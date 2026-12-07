@@ -171,9 +171,11 @@ fn branch_pairs() -> Vec<Pair> {
             waits: |tab| tab.switch_remote_waits_for("origin/side", "side"),
             press: |tab| {
                 tab.move_head(
-                    Some(CheckoutTarget::Track {
+                    Some(CheckoutTarget::Create {
                         local: "side".into(),
-                        remote_ref: "origin/side".into(),
+                        at: platitude_core::Oid::from_hex_str(&"b".repeat(40))
+                            .expect("an object name"),
+                        reading: platitude_core::remote::TrackingRef::listed("origin/side"),
                     }),
                     false,
                 );
@@ -208,8 +210,9 @@ fn remote_pairs() -> Vec<Pair> {
             what: "delete-branch: here and over there",
             waits: |tab| tab.door_waits_for("delete-branch", "side"),
             press: |tab| {
+                let owners = crate::models::nav::testkit::owners(&["origin"]);
                 let target =
-                    TrackedBranch::listed("origin/side", ["origin"]).expect("a remote branch");
+                    TrackedBranch::listed("origin/side", &owners).expect("a remote branch");
                 tab.branch_delete_everywhere("side".into(), target, false, OID.into());
             },
         },

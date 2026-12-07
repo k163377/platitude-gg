@@ -474,6 +474,13 @@ impl RepoTab {
         self.move_refused
     }
 
+    /// The branch a press made off a remote branch that this notify says
+    /// git set to track nothing, or `undefined` (`RepoPage.absorbNotTracking`).
+    #[qslot]
+    fn not_tracked(&self) -> Optional<crate::encode::NotTracked> {
+        Optional::new(self.not_tracked.clone())
+    }
+
     /// The branch the push answered at `at` in this notify was sent for —
     /// refusals are remembered per branch, and an answer does not name it;
     /// empty for an answer that is no branch push's.
@@ -1279,10 +1286,10 @@ impl RepoTab {
 
     /// `git worktree add`: a new worktree at `path`. `mode` says what
     /// it stands on — `new` (a branch `branch` made at `start`), `branch`
-    /// (the local branch `branch`) or `track` (a local `branch` made off
-    /// the remote branch `start`, following it); `name` is its folder, for
-    /// a refusal's heading. The answer is the page's to wait for
-    /// (`worktreeAnswer`).
+    /// (the local branch `branch`) or `track` (a local `branch` made at the
+    /// commit `start`, then following the remote branch `follows`); `name`
+    /// is its folder, for a refusal's heading. The answer is the page's to
+    /// wait for (`worktreeAnswer`).
     #[qslot]
     fn add_worktree(
         &mut self,
@@ -1290,9 +1297,10 @@ impl RepoTab {
         mode: String,
         branch: String,
         start: String,
+        follows: String,
         name: String,
     ) {
-        self.worktree_add(path, &mode, branch, start, name);
+        self.worktree_add(path, &mode, branch, start, &follows, name);
     }
 
     /// `git worktree move`: the worktree at `from` takes the folder `to`,

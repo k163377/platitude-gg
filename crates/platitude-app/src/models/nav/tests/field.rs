@@ -639,6 +639,7 @@ fn a_branch_another_worktree_holds_wears_the_state_in_the_shared_slot() {
         head: None,
         remote_names: Vec::new(),
         remote_urls: Vec::new(),
+        owners: platitude_core::remote::Owners::default(),
         marks: platitude_core::remote::KeptMarks::default(),
         push_tracks: Vec::new(),
         upstream_keys: Vec::new(),
@@ -696,6 +697,7 @@ fn a_branch_carries_the_upstream_that_is_not_here_in_the_shared_slot() {
         head: None,
         remote_names: Vec::new(),
         remote_urls: Vec::new(),
+        owners: platitude_core::remote::Owners::default(),
         marks: platitude_core::remote::KeptMarks::default(),
         push_tracks: Vec::new(),
         upstream_keys: Vec::new(),
@@ -1090,9 +1092,14 @@ fn a_rename_asks_about_a_remote_upstream_listed_or_gone() {
         local("plain", false),
     ];
     list.sort_by(|a, b| a.short.cmp(&b.short));
-    let mut model = section("branches", Source::Locals(locals(list)));
+    let snapshot = platitude_core::session::RefsSnapshot {
+        locals: list,
+        owners: crate::models::nav::testkit::owners(&["origin"]),
+        ..Default::default()
+    };
+    let mut model = section("branches", Source::Locals(Arc::new(snapshot)));
     model.arrange();
-    let asked = |name: &str| model.upstream_to_carry(name.to_string(), vec!["origin".to_string()]);
+    let asked = |name: &str| model.upstream_to_carry(name.to_string());
     assert_eq!(asked("reads"), "origin/reads");
     assert_eq!(
         asked("lost"),

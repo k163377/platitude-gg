@@ -136,10 +136,13 @@ pub struct RepoTab {
     /// seconds, so the field says so while it runs.
     merge_tools_loading: bool,
     /// Configured remote names as one property, for the publish question
-    /// to bind to, the `GitFacts` rules that split a ref by them, and the
-    /// tab's own reading of a remote row a write starts from
-    /// (`RepoTab::tracked`).
+    /// and the remotes' rows to bind to.
     remote_names: Vec<String>,
+    /// Whose each remote row is, off the same read: what a write pressed on
+    /// a remote branch reads its remote and branch by (`RepoTab::tracked`).
+    /// The boxes and links read the section snapshot's own
+    /// (`NavSectionModel`'s `far_side_of`).
+    owners: platitude_core::remote::Owners,
     /// The name the last answer to `checkRemoteBranch` was about; none
     /// while a read is out. Readers check it — the box may have moved on.
     remote_branch_asked: Optional<RemoteBranchAsked>,
@@ -442,6 +445,9 @@ pub struct RepoTab {
     /// nothing it sent is on its way to the screen (`RepoPage.moveLanding`).
     /// Put down with it.
     move_refused: bool,
+    /// The branch a press made off a remote branch that this notify says
+    /// git set to track nothing (`TabMsg::NotTracking`). Put down with it.
+    not_tracked: Option<crate::encode::NotTracked>,
     /// The open diff read again where a write answered, waiting for the
     /// status that write publishes behind it (`ops::DiffReread`). A slot,
     /// not a property: it has an answer only while a status is being

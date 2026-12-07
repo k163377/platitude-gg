@@ -6,6 +6,7 @@
 
 use platitude_core::menu::Placing;
 use platitude_core::offers::{FarSide, Leads};
+use platitude_core::remote::Owning;
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
 use super::{BranchUpstream, NavSectionModel, NewWorktree, Source, TagMenu, WorktreeRow};
@@ -25,6 +26,14 @@ pub struct RowLead {
     /// The local branch the row lands on: a remote row's of its name, a
     /// branch row's own; empty on any other row.
     pub local: String,
+    /// Whose the reading the row reaches over there is: a remote row's own
+    /// as the remotes' section read it, a local branch's upstream as the
+    /// branches' did (`NavSectionModel.owning`; `menu::Subject::owning`).
+    pub owning: Owning,
+    /// The commit a remote row stands on as the remotes' section shows it,
+    /// as hex — what a press on the row makes its local branch at
+    /// (`SwitchAction::checkout`); empty on any other row.
+    pub at: String,
     pub leads: Leads,
     /// The worktree the row leads to, as git lists it; empty where it
     /// leads nowhere.
@@ -60,6 +69,8 @@ impl Record for RowLead {
             .put("kind", &self.kind)
             .put("full", &self.full)
             .put("local", &self.local)
+            .put("owning", self.owning.word())
+            .put("at", &self.at)
             .put("leads", self.leads.word())
             .put("path", &self.path)
             .put("called", &self.called)
@@ -76,6 +87,8 @@ impl Record for RowLead {
             kind: field(map, "kind")?,
             full: field(map, "full")?,
             local: field(map, "local")?,
+            owning: Owning::from_word(&field::<String>(map, "owning")?),
+            at: field(map, "at")?,
             leads: Leads::from_word(&field::<String>(map, "leads")?)?,
             path: field(map, "path")?,
             called: field(map, "called")?,
@@ -177,12 +190,21 @@ impl NavSectionModel {
     /// a branch's or a remote branch's holder, by `local` — the local
     /// branch the row lands on —, and a worktree on no branch itself while
     /// the tab does not stand in it — a branch an operation stopped here
-    /// keeps is HEAD's reading's to say (`TreeStanding::kept`). `opened` is
-    /// the worktree the menu was
-    /// opened on (a WORKTREES row's path), which the WORKTREE card stands on
-    /// over the row's own; empty for none. Asked of any other section, the
-    /// row leads nowhere.
-    pub(super) fn row_lead(&self, kind: &str, full: &str, local: &str, opened: &str) -> RowLead {
+    /// keeps is HEAD's reading's to say (`TreeStanding::kept`). `owning` is
+    /// whose a remote row's reading is (the remotes section's `owning`),
+    /// `at` the commit it stands on there (its `oidOfName`).
+    /// `opened` is the worktree the menu was opened on (a WORKTREES row's
+    /// path), which the WORKTREE card stands on over the row's own; empty
+    /// for none. Asked of any other section, the row leads nowhere.
+    pub(super) fn row_lead(
+        &self,
+        kind: &str,
+        full: &str,
+        local: &str,
+        owning: Owning,
+        at: &str,
+        opened: &str,
+    ) -> RowLead {
         let local = if matches!(kind, "branch" | "remote") {
             local
         } else {
@@ -192,6 +214,8 @@ impl NavSectionModel {
             kind: kind.to_string(),
             full: full.to_string(),
             local: local.to_string(),
+            owning,
+            at: if kind == "remote" { at } else { "" }.to_string(),
             ..RowLead::default()
         };
         let Source::Worktrees { current, .. } = &self.all else {

@@ -30,7 +30,7 @@ mod words;
 mod tests;
 
 pub use answers::RenameAnswer;
-pub use checkout::SwitchMove;
+pub use checkout::{NotTracked, SwitchMove};
 pub use columns::{Candidates, widest_lines};
 pub use counts::shown_count;
 pub use discards::{DiscardRows, discard_key, discard_rows, look_word, shown_matches};
