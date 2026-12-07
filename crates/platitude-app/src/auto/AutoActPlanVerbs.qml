@@ -280,7 +280,7 @@ Item {
         property string answeredOp: ""
         property bool answeredStopped: false
         property bool answeredError: false
-        /// The report of HEAD that can carry the status behind the answer (`RepoTab.writeAnswerHeadSeq`), 0 until
+        /// The report of HEAD that can carry the status behind the answer (its `headSeq`), 0 until
         /// the answer names one.
         property int statusFrom: 0
         function begin(oid) {
@@ -320,13 +320,13 @@ Item {
         target: driver.repoTab
         function onWriteSeqChanged() {
             const tab = driver.repoTab
-            const at = tab.watchedAnswer()
-            if (at === undefined || !planRanTimer.running || planRanTimer.answeredOp !== "")
+            const answer = tab.watchedAnswer()
+            if (!answer || !planRanTimer.running || planRanTimer.answeredOp !== "")
                 return
-            planRanTimer.answeredOp = tab.writeAnswerOp(at)
-            planRanTimer.answeredStopped = tab.writeAnswerStopped(at)
-            planRanTimer.answeredError = tab.writeAnswerFailed(at)
-            planRanTimer.statusFrom = tab.writeAnswerHeadSeq(at)
+            planRanTimer.answeredOp = answer.op
+            planRanTimer.answeredStopped = answer.stopped
+            planRanTimer.answeredError = !answer.landed
+            planRanTimer.statusFrom = answer.headSeq
         }
     }
     // The asked-for stop, on a clean tree: the report carries what the picture cannot — git's edit marker, the skip's

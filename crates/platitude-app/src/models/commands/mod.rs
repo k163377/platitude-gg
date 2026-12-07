@@ -247,7 +247,7 @@ impl CommandsModel {
     }
 
     /// A report on screen told the failure of the write `operation`
-    /// (`RepoTab.writeAnswerId`; デザイン規約 §git が言ったことを読む場所「報
+    /// (an answer's `id`; デザイン規約 §git が言ったことを読む場所「報
     /// せの種類に当たる断りでは開かない」): its failed rows raise no mark —
     /// one already here goes quiet, one still to come arrives quiet, as the
     /// report and the rows come down separate feeds in no fixed order. Only

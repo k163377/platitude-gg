@@ -571,9 +571,9 @@ FocusScope {
     /// `absorbLeftoverAnswer` never reaches it.
     function absorbCommitAnswer() {
         const answer = repoTab.commitAnswer()
-        if (answer === undefined)
+        if (!answer)
             return
-        const landed = !repoTab.writeAnswerFailed(answer)
+        const landed = answer.landed
         if (landed) {
             page.clearCommitEditor()
             wipPane.setAmendChecked(false)
@@ -589,15 +589,16 @@ FocusScope {
     /// none). The emptied tree is a second wait (`leaveWipWhenDone`); this half is over as soon as git speaks.
     function absorbStashAnswer() {
         const answer = repoTab.stashAnswer()
-        if (answer === undefined)
+        if (!answer)
             return
-        if (repoTab.writeAnswerFailed(answer)) {
+        if (!answer.landed) {
             page.tellRefusal(answer)
             return
         }
         page.readDiffForAnswer()
     }
-    /// The answer to a worktree a menu asked for — its own answer (`RepoTab.worktreeAnswer`, undefined for none).
+    /// The answer to a worktree a menu asked for — its own answer, with the folder it was for
+    /// (`RepoTab.worktreeAnswer`, undefined for none).
     /// Made, the tab goes and stands in it, as the box and the row said it would: the worktree is where the reader went
     /// to work (デザイン規約 §worktree を作る). Refused, the yellow report comes down over the graph, the log left shut (user
     /// decision — ask before changing; its lines: `Words.writeReported` `worktree-*`). A failed
@@ -607,16 +608,15 @@ FocusScope {
     /// heading says the tab went there — "opened" says "made" (`Words.writeReported` `worktree-hook`).
     function absorbWorktreeAnswer() {
         const answer = repoTab.worktreeAnswer()
-        if (answer === undefined)
+        if (!answer)
             return
-        if (repoTab.writeAnswerFailed(answer)) {
-            const report = repoTab.writeAnswerReport(answer)
-            const made = report !== undefined && report.kind === "worktree-hook"
+        if (!answer.landed) {
+            const made = answer.report !== undefined && answer.report.kind === "worktree-hook"
             page.tellRefusal(answer)
             if (!made)
                 return
         }
-        page.openRepositoryPathRequested(repoTab.worktreeAnswerPath())
+        page.openRepositoryPathRequested(answer.path)
     }
     /// The answers to the branches' pushes, the toolbar's or a branch row's — their own answers, several out at once
     /// (`RepoTab.pushAnswers`). Only a refusal is the page's; the button's mark is `PublishFlow.noteWriteAnswer`'s.
@@ -624,7 +624,7 @@ FocusScope {
     /// `push-outdated`'s report nor `push --preset unreachable`'s log comes out. Headless: `push` / `push-retry`.
     function absorbPushAnswer() {
         for (const answer of repoTab.pushAnswers()) {
-            if (repoTab.writeAnswerFailed(answer))
+            if (!answer.landed)
                 page.tellRefusal(answer)
         }
     }
@@ -641,18 +641,18 @@ FocusScope {
     /// owner; this carries only why.
     function absorbRefPushAnswer() {
         for (const answer of repoTab.refPushAnswers()) {
-            if (repoTab.writeAnswerFailed(answer))
+            if (!answer.landed)
                 page.tellRefusal(answer)
         }
     }
     /// A refusal somebody outside made (a hook, a remote newer than our picture) comes down as a report
     /// (デザイン規約 §答えの要らない報せ). Returns whether there was one; otherwise each caller does its own thing.
-    /// Read off the answer: one drain can carry several reports (`RepoTab.writeAnswerReport`).
+    /// Read off the answer — any role's (`repo_tab::answer`): one drain can carry several reports.
     function reportRefusal(answer) {
-        const report = repoTab.writeAnswerReport(answer)
+        const report = answer.report
         if (report === undefined)
             return false
-        page.tellReport(report, repoTab.writeAnswerId(answer))
+        page.tellReport(report, answer.id)
         return true
     }
     /// A report comes down (`showReport`) for the write `id`, which tells its failure: the `>_` mark stays quiet for
@@ -670,9 +670,9 @@ FocusScope {
     function tellRefusal(answer) {
         if (page.reportRefusal(answer))
             return
-        page.tellFailure(repoTab.writeAnswerOp(answer))
+        page.tellFailure(answer.op)
     }
-    /// A pressed write that failed in a way no report names — `op` which write, in `RepoTab.writeAnswerOp`'s word
+    /// A pressed write that failed in a way no report names — `op` which write, in an answer's `op` word
     /// (デザイン規約 §答えの要らない報せ): a report naming the write and sending the reader to the log, and the log comes
     /// up with it (user decision 2026-12-07 — ask before changing), so its seat has nothing to blink for. The `>_` mark
     /// stays red: the report says nothing of what failed. The panel raised as news, so a fetch that recovers does not
@@ -1468,7 +1468,7 @@ FocusScope {
         if (!repoTab.moveWorktree(path, place.path, facts.name, graph))
             page.noteRenameRefused(graph)
     }
-    /// The answer to a worktree's rename (`RepoTab.renameAnswers`, `worktree`): its box comes down on it, or —
+    /// The answer to a worktree's rename (`RepoTab.worktreeMoveAnswers`): its box comes down on it, or —
     /// refused — stays open holding the name with no refusal on it, so Enter tries again; the bar says why and
     /// points at the log for git's words (デザイン規約 §答えの要らない報せ). Nothing goes into the box: the name's own faults were
     /// turned down before the press, and what is left is git's alone — a worktree holding submodules is the usual one,
@@ -1476,13 +1476,11 @@ FocusScope {
     /// session stood down for the move (`TreeWrite::MoveWorktree`), so it takes up the new folder — or the old one,
     /// refused — on a session of its own, the graph staying (デザイン規約 §タブの所作「立ち位置を変えても、画面は建て直さない」).
     function absorbWorktreeMove() {
-        for (const answer of repoTab.renameAnswers()) {
-            if (!answer.worktree)
-                continue
-            if (repoTab.writeAnswerFailed(answer.at)) {
+        for (const answer of repoTab.worktreeMoveAnswers()) {
+            if (!answer.landed) {
                 if (answer.told)
                     page.noteRenameRefused(answer.graph)
-                page.tellRefusal(answer.at)
+                page.tellRefusal(answer)
             } else if (answer.told) {
                 page.noteRenameLanded(answer.graph)
             }
@@ -1527,13 +1525,10 @@ FocusScope {
     /// §手元の改名の後のリモート) is asked only then: the remote is still under the old name.
     function absorbRenameAnswers() {
         for (const answer of repoTab.renameAnswers()) {
-            if (answer.worktree)
-                continue
-            const report = repoTab.writeAnswerReport(answer.at)
+            const report = answer.report
             // A box typed into again since waits on that press instead; this one's carry is still asked.
             if (answer.told) {
-                if (repoTab.writeAnswerFailed(answer.at) && report !== undefined
-                        && Words.renameStillOpen(report.kind))
+                if (!answer.landed && report !== undefined && Words.renameStillOpen(report.kind))
                     page.noteRenameRefused(answer.graph)
                 else
                     page.noteRenameLanded(answer.graph)
@@ -1630,7 +1625,7 @@ FocusScope {
             // Landed: the menu goes by itself (`BranchDeleteRow`). Refused by git itself: the card turns the row into
             // the held `-D` and **the row is the answer** — nothing is raised over it (git measures against the
             // upstream, so a refusal need not mean commits would be lost).
-            if (!repoTab.writeAnswerFailed(answer))
+            if (answer.landed)
                 continue
             // Left: the far side keeping the branch, which the row cannot answer — the bar carries it.
             page.reportRefusal(answer)
@@ -2278,7 +2273,7 @@ FocusScope {
     // `drop-commit-go` / `rename-stash` / `worktree-add` — each says the bar as `write_notice … place= says=`.
 
     /// The one door, so a headless run handing it a report enters the same body the answer does. Both lines are ours
-    /// (`Words.writeReported`, `Words.writeReportedWhy`), off core's record whole (`RepoTab.writeAnswerReport`:
+    /// (`Words.writeReported`, `Words.writeReportedWhy`), off core's record whole (an answer's `report`:
     /// `kind`, `remote`, `name`, and `fact`, the one thing core hands the second line besides the names).
     function showReport(report) {
         const kind = report.kind
@@ -2437,12 +2432,12 @@ FocusScope {
         // Where the answer sends the reader, read per answer this notify carried (`RepoTab::write_answers`): a write
         // starting in the same drain (the fetch after a run) would already have lowered a single stop flag. The two
         // landings are exclusive, and the later answer wins.
-        for (let i = 0; i < repoTab.writeAnswerCount(); i++) {
+        for (const answer of repoTab.writeAnswers()) {
             // git stopped part-way: the answer is the worktree — the conflicted rows and the way out
             // (デザイン規約 §進行中の操作から出る). Armed, since the status carrying those rows has not arrived yet.
-            if (repoTab.writeAnswerStopped(i)) {
+            if (answer.stopped) {
                 page.pendingWipSelect = true
-                page.pendingWipFromSeq = repoTab.writeAnswerHeadSeq(i)
+                page.pendingWipFromSeq = answer.headSeq
                 page.pendingHeadSelect = false
                 page.pendingHeadAsked = false
             }
@@ -2453,11 +2448,11 @@ FocusScope {
             // here. A merge already taken in (`Already up to date`) lands on the tip too: "the tip is here" says that
             // nothing happened. An empty cherry-pick is checked on `demo-repo diverged`'s tree with the same change
             // committed on both branches.
-            else if (repoTab.writeAnswerAtTip(i)) {
+            else if (answer.atTip) {
                 page.pendingWipSelect = false
                 page.pendingHeadSelect = true
                 // The first report that may answer it: the report in hand may be from before the write.
-                page.pendingHeadFromSeq = repoTab.writeAnswerHeadSeq(i)
+                page.pendingHeadFromSeq = answer.headSeq
                 page.pendingHeadAsked = true
             }
         }
@@ -3780,7 +3775,7 @@ FocusScope {
     // picks the commit that was just replaced. Resolved once the graph holds where HEAD points.
     property bool pendingHeadSelect: false
     /// The first report of HEAD that may answer the landing (`WorktreeModel.headSeq`). A write's answer names it
-    /// (`RepoTab.writeAnswerHeadSeq`): the report in hand at that arming may predate the write, with a stale HEAD that
+    /// (its `headSeq`): the report in hand at that arming may predate the write, with a stale HEAD that
     /// has a row. Never `headSeq + 1`: the status feed and the tab's are separate queued invokes, and on a clogged GUI
     /// the report after the write drains before the answer, so that number never comes. An arming read out of a report
     /// already in hand — a tree somebody else emptied, the selected commit vanishing — takes that very report; a tree
@@ -3868,7 +3863,7 @@ FocusScope {
     // out are. Held like `pendingHeadSelect`: the status carrying those rows arrives after git's answer. Always asked
     // for — a stop only ever follows a press — so the viewport goes along. One wiring for every stop (merge,
     // cherry-pick, revert, rebase onto, and the replays of squash / drop / reword): the page looks only at "stopped",
-    // which core says as `WriteStopped` and the answer carries as its own (`writeAnswerStopped`; its `error` is empty,
+    // which core says as `WriteStopped` and the answer carries as its own (its `stopped`; its `error` is empty,
     // so no band and no log). The tip stays where it was. Work carried over a dirty tree stays in the stash through a
     // stop (`session::build::carry_across`): the STASHES count and the graph's stash row are what say where it went.
     // Paid once both halves are in: a status after the write (`pendingWipFromSeq`) and the graph holding the worktree's
@@ -3878,7 +3873,7 @@ FocusScope {
     // Headless: `merge-stops` / `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`; the poll's pass
     // first, `menu-wait replay-stop-ref` with `--slow-git "rev-list -1:30000:head=step 7"`.
     property bool pendingWipSelect: false
-    /// The first report of HEAD after the stop (`RepoTab.writeAnswerHeadSeq`), as `pendingHeadFromSeq`: a tree dirty
+    /// The first report of HEAD after the stop (the answer's `headSeq`), as `pendingHeadFromSeq`: a tree dirty
     /// before the write already has its row, and the status in hand is still the one from before.
     property int pendingWipFromSeq: 0
     function tryPendingWipSelect() {

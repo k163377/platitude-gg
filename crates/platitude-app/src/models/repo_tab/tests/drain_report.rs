@@ -357,11 +357,9 @@ fn the_worktree_a_menu_asked_for_is_answered_by_name_with_its_report() {
         "git worktree add exited with code 255",
         Some(refused),
     )]);
-    let answer = tab
-        .worktree_answer()
-        .and_then(|at| tab.write_answer_at(at))
-        .expect("its own answer");
-    assert!(answer.failed);
+    let added = (*tab.worktree_answer()).clone().expect("its own answer");
+    let answer = &added.answer;
+    assert!(!answer.landed);
     assert_eq!(
         answer.report.as_ref().expect("a report").kind,
         "worktree-not-added"
@@ -371,8 +369,7 @@ fn the_worktree_a_menu_asked_for_is_answered_by_name_with_its_report() {
         "hotfix-patch"
     );
     assert_eq!(
-        tab.answers.worktree_path(),
-        "C:/work/repo.worktrees/hotfix-patch",
+        added.path, "C:/work/repo.worktrees/hotfix-patch",
         "the folder the press was for"
     );
     assert_eq!(tab.write_report, None, "nobody else reads it off the group");
@@ -403,25 +400,19 @@ fn a_renamed_worktree_is_answered_by_name() {
         "git worktree move exited with code 128",
         Some(refused),
     )]);
-    let renamed: Vec<_> = tab.answers.renamed().collect();
-    let [moved] = renamed.as_slice() else {
-        panic!("one answer to a name box: {renamed:?}");
+    assert!(tab.rename_answers().is_empty(), "no ref's rename");
+    let moves = tab.worktree_move_answers();
+    let [moved] = &*moves else {
+        panic!("one answer to a name box: {moves:?}");
     };
-    assert!(moved.worktree && moved.failed);
+    assert!(moved.graph && moved.told, "told to its own box");
     assert_eq!(
-        moved.from,
-        crate::ops::NameBox::Graph,
-        "told to its own box"
-    );
-    assert_eq!(
-        moved.follow,
+        moved.follow.as_deref(),
         Some("c:/work/loose"),
         "refused, the tab stands in the folder it stood in"
     );
-    let answer = tab
-        .write_answer_at(i32::try_from(moved.at).expect("an index"))
-        .expect("its own answer");
-    assert!(answer.failed);
+    let answer = &moved.answer;
+    assert!(!answer.landed);
     assert_eq!(
         answer.report.as_ref().expect("a report").kind,
         "worktree-not-renamed"
@@ -500,11 +491,11 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
             reads_from: 0,
         },
     ]);
-    assert_eq!(tab.left_refusals(), [0]);
-    let report = tab.write_answers[0]
-        .report
-        .as_ref()
-        .expect("the bar's report");
+    let refusals = tab.left_refusals();
+    let [refusal] = &*refusals else {
+        panic!("one refusal nobody here pressed for: {refusals:?}");
+    };
+    let report = refusal.report.as_ref().expect("the bar's report");
     assert_eq!(
         (report.kind.as_str(), report.name.as_str()),
         ("pre-push", "main")
@@ -582,9 +573,13 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
         error: "unreachable".into(),
         report: None,
     }]);
-    assert_eq!(tab.push_answers(), [0]);
-    assert!(tab.write_answers[0].failed);
-    assert_eq!(tab.answers.push_branch_at(0), Some("topic"));
+    let pushed = |tab: &RepoTab| -> Vec<(String, bool)> {
+        tab.push_answers()
+            .iter()
+            .map(|push| (push.branch.clone(), push.answer.landed))
+            .collect()
+    };
+    assert_eq!(pushed(&tab), [("topic".to_string(), false)]);
     assert!(tab.left_refusals().is_empty(), "not nobody's");
     tab.hear(vec![TabMsg::LeftAnswered {
         id: 42,
@@ -592,8 +587,11 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
         error: String::new(),
         report: None,
     }]);
-    assert_eq!(tab.push_answers(), [0]);
-    assert!(!tab.write_answers[0].failed, "landed: the mark goes");
+    assert_eq!(
+        pushed(&tab),
+        [("topic".to_string(), true)],
+        "landed: the mark goes"
+    );
 }
 
 /// A refused move puts `RepoPage.moveLanding` down whatever else the

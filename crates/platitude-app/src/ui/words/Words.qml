@@ -626,7 +626,7 @@ QtObject {
 
     /// The heading of the report a pressed write gives where it failed in a way no report names
     /// (`RepoPage.tellFailure`): which write failed (user decision 2026-12-07 — ask before changing), from `op`, the
-    /// word core answers it under (`RepoTab.writeAnswerOp`). In `opStarted`'s form — what was being done, then what
+    /// word core answers it under (an answer's `op`). In `opStarted`'s form — what was being done, then what
     /// came of it — and claiming nothing done or undone: a git that stopped part-way may have done some of it. A kind
     /// core answers several writes under (a stash's save, apply, pop, drop and rename alike) names what was worked on,
     /// not which of them. A word none of these knows says only that something failed.

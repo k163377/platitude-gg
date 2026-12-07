@@ -1,24 +1,26 @@
 //! The presses of one tab that wait for their own answer, by the id the
-//! queue took each under: one table, so every kind is armed, answered, put
-//! down with the notify and let go of with the worktree by the same four
-//! steps ([`Answers::asked`], [`Answers::answered`], [`Answers::new_notify`],
-//! [`Answers::stand_elsewhere`]) — but a branch's push, whose answer is the
-//! branch's mark wherever the page stands.
+//! queue took each under: one table, so every kind is armed, answered and
+//! let go of with the worktree by the same three steps ([`Answers::asked`],
+//! [`Answers::answered`], [`Answers::stand_elsewhere`]) — but a branch's
+//! push, whose answer is the branch's mark wherever the page stands.
 //!
 //! By id alone: one drain empties the whole queue and notifies once
 //! (`RepoTab::write_answers`), so the fetch running behind a press can
 //! answer in the same notify, and a remote branch's replace and delete
 //! answer under the same label. A property every answer rewrites describes
 //! whichever finished last, and the misses — an editor never emptied, a
-//! card never closed, a refusal never reported — are all silent.
+//! card never closed, a refusal never reported — are all silent. The
+//! answer a press is handed ([`Answered`]) rides with the write's answer on
+//! the tab, the one list of the notify's answers; nothing here keeps it.
 //!
 //! **What each kind keeps and leaves is one arm of an exhaustive match**
 //! ([`Asked`]): whether a second press of the kind takes the first's place,
 //! what its answer leaves standing past the notify that carried it (a tree
 //! press's landing — [`Answers::taken`]; a plain delete's last word), and
-//! what the page reads off it, and whether the page says the answer itself
-//! or only waits on it while the group says it ([`Kind::answered_here`]). A
-//! kind added here does not compile until it says each.
+//! what the page reads off it ([`Asked::carry`], [`Asked::follow`],
+//! [`Asked::popped`]), and whether the page says the answer itself or only
+//! waits on it while the group says it ([`Kind::answered_here`]). A kind
+//! added here does not compile until it says each.
 //!
 //! What the page's doors and buttons wait on among the presses out is read
 //! off the table too ([`Waits`]), each wait until its press's own answer.
@@ -139,24 +141,22 @@ pub struct TagPair {
     pub oid: String,
 }
 
-/// This notify's answer to one name box's press.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Renamed<'a> {
-    /// Where the answer stands in this notify's answers.
-    pub at: usize,
-    /// The box it was asked from.
-    pub from: NameBox,
-    /// That box still waits on it: no later press was typed into it.
+/// The answer to one press here, as [`Answers::answered`] hands it back:
+/// what was asked, and whether the name box it came from still waited on
+/// it — no later press was typed into it ([`BoxClaims`]); false for a press
+/// no box sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answered {
+    pub asked: Asked,
     pub told: bool,
-    /// Whether git refused it.
-    pub failed: bool,
-    /// What it asks about over there, landed; [`Carry::Nothing`] refused.
-    pub carry: &'a Carry,
-    /// A worktree's folder renamed, not a ref.
-    pub worktree: bool,
-    /// Where this tab stands after a worktree's rename — the new folder, or
-    /// the old one refused — where it stood in that worktree.
-    pub follow: Option<&'a str>,
+}
+
+impl Answered {
+    /// Whether the page says this answer itself ([`Kind::answered_here`]).
+    #[must_use]
+    pub fn here(&self) -> bool {
+        self.asked.kind().answered_here()
+    }
 }
 
 /// What the page's doors and buttons wait on among the presses out, each
@@ -220,8 +220,47 @@ impl Asked {
         }
     }
 
+    /// What a rename's answer asks about over there: the carry it was
+    /// asked with where it `landed`, nothing for a refusal or another kind.
+    #[must_use]
+    pub fn carry(&self, landed: bool) -> &Carry {
+        static NOTHING: Carry = Carry::Nothing;
+        match self {
+            Self::Rename { carry, .. } if landed => carry,
+            _ => &NOTHING,
+        }
+    }
+
+    /// Where the tab stands after a worktree's rename where it stood in
+    /// that worktree — the new folder where it `landed`, the old one
+    /// refused —; `None` for a worktree it did not stand in, or another
+    /// kind.
+    #[must_use]
+    pub fn follow(&self, landed: bool) -> Option<&str> {
+        match self {
+            Self::WorktreeMove {
+                from,
+                to,
+                standing: true,
+                ..
+            } => Some(if landed { to } else { from }),
+            _ => None,
+        }
+    }
+
+    /// The name a pop that `landed` brings back for the commit box;
+    /// `None` refused — the entry keeps it — or another kind.
+    #[must_use]
+    pub fn popped(&self, landed: bool) -> Option<&str> {
+        match self {
+            Self::Pop { label } if landed => Some(label),
+            _ => None,
+        }
+    }
+
     /// The name box the press came from, for the kinds typed into one.
-    fn name_box(&self) -> Option<NameBox> {
+    #[must_use]
+    pub fn name_box(&self) -> Option<NameBox> {
         match self {
             Self::WorktreeMove { at, .. } | Self::Rename { at, .. } => Some(*at),
             Self::Commit
@@ -279,16 +318,6 @@ impl Kind {
     }
 }
 
-/// One of this notify's answers to a press here.
-#[derive(Debug)]
-struct Answer {
-    at: usize,
-    asked: Asked,
-    failed: bool,
-    /// The name box it came from still waited on it ([`BoxClaims`]).
-    told: bool,
-}
-
 /// How git answered one write, as the drain reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outcome {
@@ -309,13 +338,11 @@ struct Landing {
     after: u64,
 }
 
-/// The presses waiting, this notify's answers to them, and what earlier
-/// answers left standing ([module docs](self)).
+/// The presses waiting, and what their answers left standing ([module
+/// docs](self)).
 #[derive(Debug, Default)]
 pub struct Answers {
     out: Vec<(u64, Asked)>,
-    /// This notify's answers to presses, in the order they came.
-    answered: Vec<Answer>,
     /// The tree presses that landed, until a status settles each.
     landings: Vec<Landing>,
     /// git's last word on a plain delete: the branch it took, or the one
@@ -370,19 +397,10 @@ impl Answers {
         self.out.push((id, asked));
     }
 
-    /// Puts down where the last notify's answers stood; what they left
-    /// standing stays.
-    pub fn new_notify(&mut self) {
-        self.answered.clear();
-    }
-
-    /// git answered the write `id`, standing at `at` in this notify's
-    /// answers. Says whether it was a press's here that the page says
-    /// itself ([`Kind::answered_here`]) — the group does not carry it.
-    pub fn answered(&mut self, id: u64, at: usize, outcome: Outcome) -> bool {
-        let Some(found) = self.out.iter().position(|(out, _)| *out == id) else {
-            return false;
-        };
+    /// git answered the write `id`: the press here it answers, handed back
+    /// once — `None` where none waits on it.
+    pub fn answered(&mut self, id: u64, outcome: Outcome) -> Option<Answered> {
+        let found = self.out.iter().position(|(out, _)| *out == id)?;
         let (_, asked) = self.out.remove(found);
         match &asked {
             // Only a landed answer claims the tree: a refusal took nothing.
@@ -417,7 +435,6 @@ impl Answers {
             | Asked::Recover
             | Asked::Diff => {}
         }
-        let here = asked.kind().answered_here();
         let told = asked.name_box().is_some_and(|at| {
             let claim = self.boxes.of(at);
             let told = *claim == Some(id);
@@ -426,13 +443,7 @@ impl Answers {
             }
             told
         });
-        self.answered.push(Answer {
-            at,
-            asked,
-            failed: outcome.failed,
-            told,
-        });
-        here
+        Some(Answered { asked, told })
     }
 
     /// What the page's doors and buttons wait on now ([`Waits`]).
@@ -469,93 +480,6 @@ impl Answers {
     #[must_use]
     pub fn waits_on(&self, id: u64) -> bool {
         self.out.iter().any(|(out, _)| *out == id)
-    }
-
-    /// Where this notify's answers to the presses of `kind` stood, in the
-    /// order they came.
-    pub fn answers(&self, kind: Kind) -> impl Iterator<Item = usize> + '_ {
-        self.answered
-            .iter()
-            .filter(move |answer| answer.asked.kind() == kind)
-            .map(|answer| answer.at)
-    }
-
-    /// Where this notify's answer to the press of `kind` stood — the first,
-    /// for a kind one press at a time waits as; `None` where this notify
-    /// carried none.
-    #[must_use]
-    pub fn answer(&self, kind: Kind) -> Option<usize> {
-        self.answers(kind).next()
-    }
-
-    /// The branch the push answered at `at` sent; `None` where that answer
-    /// is no push's here.
-    #[must_use]
-    pub fn push_branch_at(&self, at: usize) -> Option<&str> {
-        self.answered.iter().find_map(|answer| match &answer.asked {
-            Asked::Push { branch } if answer.at == at => Some(branch.as_str()),
-            _ => None,
-        })
-    }
-
-    /// Where the worktree this notify's answer added stands; empty where
-    /// this notify answered none.
-    #[must_use]
-    pub fn worktree_path(&self) -> &str {
-        self.answered
-            .iter()
-            .find_map(|answer| match &answer.asked {
-                Asked::WorktreeAdd { path } => Some(path.as_str()),
-                _ => None,
-            })
-            .unwrap_or_default()
-    }
-
-    /// This notify's answers to the name boxes' presses — the renames and
-    /// the worktree's — in the order they came.
-    pub fn renamed(&self) -> impl Iterator<Item = Renamed<'_>> + '_ {
-        static NOTHING: Carry = Carry::Nothing;
-        self.answered.iter().filter_map(|answer| {
-            let (from, carry, follow) = match &answer.asked {
-                Asked::Rename { at, carry } => (*at, Some(carry), None),
-                Asked::WorktreeMove {
-                    from,
-                    to,
-                    standing,
-                    at,
-                } => {
-                    let follow = match (standing, answer.failed) {
-                        (false, _) => None,
-                        (true, false) => Some(to.as_str()),
-                        (true, true) => Some(from.as_str()),
-                    };
-                    (*at, None, follow)
-                }
-                _ => return None,
-            };
-            Some(Renamed {
-                at: answer.at,
-                from,
-                told: answer.told,
-                failed: answer.failed,
-                carry: carry.filter(|_| !answer.failed).unwrap_or(&NOTHING),
-                worktree: carry.is_none(),
-                follow,
-            })
-        })
-    }
-
-    /// The name the pop this notify answered brings back, where it landed;
-    /// empty where it was refused, or this notify answered none.
-    #[must_use]
-    pub fn popped(&self) -> &str {
-        self.answered
-            .iter()
-            .find_map(|answer| match &answer.asked {
-                Asked::Pop { label } if !answer.failed => Some(label.as_str()),
-                _ => None,
-            })
-            .unwrap_or_default()
     }
 
     /// The branch git took on the last plain delete, for the menu to go on.

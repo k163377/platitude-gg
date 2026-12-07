@@ -377,7 +377,7 @@ impl<T: platitude_core::mem::Footprint> platitude_core::mem::Footprint for One<T
 /// Or one number or nothing (`Optional<i32>`): where something stands
 /// that may stand nowhere and is no Qt index — those keep Qt's -1
 /// (rules-refs app-ui). Its reader asks `=== undefined`, since 0 is a
-/// number and falsy (`RepoTab.commitAnswer()`).
+/// number and falsy (`Commands.letRecordsThrough()`).
 ///
 /// **A role, or a slot's argument or answer — never a property**: a
 /// property read converts to its declared metatype

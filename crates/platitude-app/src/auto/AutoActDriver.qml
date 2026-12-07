@@ -291,17 +291,17 @@ Item {
     /// Whether this run's picture is of the page the status behind its write leaves
     /// (`AutoActCompletion.owesStatus`).
     property bool statusOwed: false
-    /// Which report of HEAD can carry that status (`RepoTab.writeAnswerHeadSeq`), 0 until this run's own answer
+    /// Which report of HEAD can carry that status (the answer's `headSeq`), 0 until this run's own answer
     /// names one. A report number, not a count: a status counted before the write cannot reach it, and the poll's
     /// own tick moves a count too.
     property int statusOwedFrom: 0
-    /// Arms on the answer at `index` of the notify being drained — the run's own, where it knows which that is
+    /// Arms on `answer`, of the notify being drained — the run's own, where it knows which that is
     /// (`RepoTab.commitAnswer`). Undefined leaves the arming to the connection below. Not the first answer: `commit`
     /// presses a stage and a commit, and the stage's answer comes first, its gate met by a status without the commit
     /// in it.
-    function owedStatusAt(index) {
+    function owedStatusAt(answer) {
         driver.statusOwed = true
-        driver.statusOwedFrom = index === undefined ? 0 : repoTab.writeAnswerHeadSeq(index)
+        driver.statusOwedFrom = answer ? answer.headSeq : 0
     }
     /// Whether everything a [`statusOwed`] run waits for is in: the status its write asked for, the graph holding
     /// where it put HEAD, and the page that pair leaves behind.
@@ -619,9 +619,9 @@ Item {
         target: driver.repoTab
         enabled: driver.statusOwed && driver.statusOwedFrom === 0
         function onWriteSeqChanged() {
-            const at = driver.repoTab.watchedAnswer()
-            if (at !== undefined)
-                driver.statusOwedFrom = driver.repoTab.writeAnswerHeadSeq(at)
+            const answer = driver.repoTab.watchedAnswer()
+            if (answer)
+                driver.statusOwedFrom = answer.headSeq
         }
     }
     /// What the write barrier says of the write: `mine=false` passed without a write of its own; `settled=` the last

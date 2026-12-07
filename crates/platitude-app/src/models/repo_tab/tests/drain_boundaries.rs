@@ -83,7 +83,12 @@ fn the_runs_answer_is_found_by_the_watchs_id() {
         answered(SOMEBODY_ELSE, K::Fetch, ""),
         answered(OURS, K::Reset, ""),
     ]);
-    assert_eq!(*tab.watched_answer(), Some(1));
+    assert_eq!(
+        tab.watched_answer()
+            .as_ref()
+            .map(|answer| answer.op.as_str()),
+        Some(K::Reset.label())
+    );
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
     assert_eq!(
         *tab.watched_answer(),
@@ -108,7 +113,12 @@ fn an_armed_watch_keeps_a_press_another_model_made() {
     tab.watch_next_write("plan".into());
     tab.hear(vec![answered(OURS, K::Rebase, ""), pressed()]);
     assert_eq!(tab.write_watch_stage(), "answered");
-    assert_eq!(*tab.watched_answer(), Some(0));
+    assert_eq!(
+        tab.watched_answer()
+            .as_ref()
+            .map(|answer| answer.op.as_str()),
+        Some(K::Rebase.label())
+    );
 
     let mut tab = RepoTab::default();
     tab.hear(vec![pressed()]);
@@ -592,9 +602,8 @@ fn standing_elsewhere_lets_every_presss_wait_go() {
         answered(OURS, K::Branch, ""),
         answered(SOMEBODY_ELSE, K::Rebase, ""),
     ]);
-    assert_eq!(
-        tab.answers.renamed().count(),
-        0,
+    assert!(
+        tab.rename_answers().is_empty(),
         "no box and nothing over there"
     );
 }
@@ -614,7 +623,12 @@ fn a_press_told_behind_its_answer_is_still_answered() {
         },
     ]);
     assert!(!tab.answers.waits().plan_run, "answered, not waiting on");
-    assert_eq!(tab.answers.answer(crate::ops::Kind::PlanRun), Some(0));
+    assert_eq!(
+        tab.answers_to(crate::ops::Kind::PlanRun)
+            .map(|answer| answer.id)
+            .collect::<Vec<_>>(),
+        [OURS]
+    );
 }
 
 /// A tab standing down settles for nothing: the writes out it asked are

@@ -90,6 +90,15 @@ fn push_pressed() -> RepoTab {
     tab
 }
 
+/// The branches' pushes this notify answered as the page reads them: each
+/// one's branch, and whether it landed.
+fn pushes(tab: &RepoTab) -> Vec<(String, bool)> {
+    tab.push_answers()
+        .iter()
+        .map(|push| (push.branch.clone(), push.answer.landed))
+        .collect()
+}
+
 // A refused push and the fetch that landed behind it, in one drain: the
 // fetch is what is left over for the group.
 #[test]
@@ -99,11 +108,14 @@ fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words()
         answered(OURS, K::Push, "! [rejected] topic -> topic (fetch first)"),
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
-    assert_eq!(tab.push_answers(), [0], "the press's own answer, by id");
-    assert_eq!(tab.push_branch_at(0), "topic");
-    assert!(tab.write_answers[0].failed);
     assert_eq!(
-        tab.write_answers[0].error, "! [rejected] topic -> topic (fetch first)",
+        pushes(&tab),
+        [("topic".to_string(), false)],
+        "the press's own answer, by id"
+    );
+    assert_eq!(
+        tab.push_answers()[0].answer.error,
+        "! [rejected] topic -> topic (fetch first)",
         "the words are the answer's own"
     );
     assert!(!tab.write_refused, "the group is the fetch's, which landed");
@@ -125,9 +137,10 @@ fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
             "topic",
         )),
     )]);
-    assert_eq!(tab.push_answers(), [0]);
-    let answer = &tab.write_answers[0];
-    assert!(answer.failed);
+    let pushes = tab.push_answers();
+    assert_eq!(pushes.len(), 1);
+    let answer = &pushes[0].answer;
+    assert!(!answer.landed);
     assert_eq!(answer.report.as_ref().expect("a report").kind, "outdated");
     assert_eq!(answer.report.as_ref().expect("a report").remote, "origin");
     assert_eq!(answer.report.as_ref().expect("a report").name, "topic");
@@ -154,11 +167,11 @@ fn two_pushes_out_at_once_are_each_answered_with_their_own_branch() {
         answered(OURS, K::Push, ""),
         answered(SOMEBODY_ELSE, K::Push, "! [rejected]"),
     ]);
-    assert_eq!(tab.push_answers(), [0, 1], "both presses' own answers");
-    assert_eq!(tab.push_branch_at(0), "topic");
-    assert_eq!(tab.push_branch_at(1), "other");
-    assert!(!tab.write_answers[0].failed);
-    assert!(tab.write_answers[1].failed);
+    assert_eq!(
+        pushes(&tab),
+        [("topic".to_string(), true), ("other".to_string(), false)],
+        "both presses' own answers"
+    );
     assert!(!tab.write_refused, "neither falls to the group");
 }
 
@@ -179,10 +192,9 @@ fn a_push_nobody_here_pressed_for_falls_to_the_group() {
 fn the_push_answer_is_this_notifys_own() {
     let mut tab = push_pressed();
     tab.hear(vec![answered(OURS, K::Push, "! [rejected]")]);
-    assert_eq!(tab.push_answers(), [0]);
+    assert_eq!(tab.push_answers().len(), 1);
     tab.hear(vec![no_answer()]);
     assert!(tab.push_answers().is_empty());
-    assert_eq!(tab.push_branch_at(0), "", "no push answered there now");
 }
 
 // ---- the group: a fetch, a move of HEAD, a reword --------------------
@@ -274,7 +286,7 @@ fn the_runs_answer_keeps_the_stop_that_was_its_own() {
     tab.hear(a_run_and_the_fetch_behind_it());
     let run = &tab.write_answers[0];
     assert!(run.stopped, "git stopped part-way through this one");
-    assert!(!run.failed);
+    assert!(run.landed);
     assert!(!run.at_tip, "a stop leaves no commit at the tip to go to");
     assert!(
         !tab.write_answers[1].stopped,
@@ -453,10 +465,8 @@ fn a_refusal_with_a_report_turns_no_row() {
     )]);
     assert_eq!(tab.branch_delete_refused, "");
     assert_eq!(tab.branch_delete_landed, "");
-    let at = tab.branch_delete_answers()[0];
-    let answer = tab
-        .write_answer_at(at)
-        .expect("the plain delete's own answer");
+    let answers = tab.branch_delete_answers();
+    let answer = answers.first().expect("the plain delete's own answer");
     assert_eq!(
         answer.report.as_ref().expect("a report").kind,
         "delete-refused"
@@ -515,7 +525,7 @@ fn a_pop_is_answered_by_its_own_id_whatever_came_in_between() {
         ),
     ]);
     assert_eq!(
-        tab.answers.popped(),
+        tab.popped_label(),
         "",
         "the pop's own answer says it was refused, the apply's landing not"
     );
@@ -525,21 +535,17 @@ fn a_pop_is_answered_by_its_own_id_whatever_came_in_between() {
     );
     let mut tab = pop_pressed(8);
     tab.hear(vec![stash_answered(8, ""), stash_answered(7, "refused")]);
-    assert_eq!(
-        tab.answers.popped(),
-        "half-done parser",
-        "wherever it stands"
-    );
+    assert_eq!(tab.popped_label(), "half-done parser", "wherever it stands");
 }
 
 #[test]
 fn a_pop_answered_in_an_earlier_notify_is_not_told_again() {
     let mut tab = pop_pressed(7);
     tab.hear(vec![stash_answered(7, "")]);
-    assert_eq!(tab.answers.popped(), "half-done parser");
+    assert_eq!(tab.popped_label(), "half-done parser");
     tab.hear(vec![no_answer()]);
     assert_eq!(
-        tab.answers.popped(),
+        tab.popped_label(),
         "",
         "the answer this notify did not carry is not told in it"
     );
@@ -556,8 +562,8 @@ fn editor_pressed() -> RepoTab {
 }
 
 /// What this notify carried for that editor, if anything.
-fn for_the_editor(tab: &RepoTab) -> Option<&WriteAnswer> {
-    tab.commit_answer().and_then(|at| tab.write_answer_at(at))
+fn for_the_editor(tab: &RepoTab) -> Option<Answer> {
+    (*tab.commit_answer()).clone()
 }
 
 // Read off the group, the fetch's answer would be the one the page saw,
@@ -570,8 +576,8 @@ fn the_editors_commit_answers_over_the_fetch_behind_it() {
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
     let answer = for_the_editor(&tab).expect("the editor's own answer");
-    assert_eq!(answer.kind, K::Commit);
-    assert!(!answer.failed, "git wrote the commit");
+    assert_eq!(answer.op, K::Commit.label());
+    assert!(answer.landed, "git wrote the commit");
     assert!(
         group_is_fetch(&tab),
         "and the fetch is still the group's — it is nobody's by name"
@@ -586,8 +592,8 @@ fn the_order_the_two_came_back_in_is_not_read_into() {
         answered(OURS, K::Commit, ""),
     ]);
     let answer = for_the_editor(&tab).expect("the editor's own answer");
-    assert_eq!(answer.kind, K::Commit);
-    assert!(!answer.failed);
+    assert_eq!(answer.op, K::Commit.label());
+    assert!(answer.landed);
     assert!(group_is_fetch(&tab));
 }
 
@@ -618,7 +624,7 @@ fn a_refused_commit_keeps_its_words_past_the_landing_beside_it() {
         answered(SOMEBODY_ELSE, K::Stash, ""),
     ]);
     let answer = for_the_editor(&tab).expect("the editor's own answer");
-    assert!(answer.failed, "a rejected commit keeps the editor's text");
+    assert!(!answer.landed, "a rejected commit keeps the editor's text");
     assert_eq!(
         answer.report.as_ref().expect("a report").kind,
         "commit-hook"
@@ -688,13 +694,12 @@ fn the_stash_that_emptied_the_tree_is_ours_over_the_fetch_behind_it() {
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
     assert!(tab.answers.landing(crate::ops::Kind::Stash));
-    let answer = tab
-        .stash_answer()
-        .and_then(|at| tab.write_answer_at(at))
+    let answer = (*tab.stash_answer())
+        .clone()
         .expect("the press's own answer");
-    assert_eq!(answer.kind, K::Stash);
+    assert_eq!(answer.op, K::Stash.label());
     assert!(
-        !answer.failed,
+        answer.landed,
         "and the file it left stale is read off that answer, \
          not off a group the fetch behind it rewrites"
     );
@@ -740,9 +745,7 @@ fn a_refused_stash_claims_no_tree_and_keeps_its_words() {
     tab.tree_was_read(FENCE, EMPTIED);
     assert!(tab.stash_landing_taken().is_none());
     assert!(
-        tab.stash_answer()
-            .and_then(|at| tab.write_answer_at(at))
-            .is_some_and(|a| a.failed),
+        tab.stash_answer().as_ref().is_some_and(|a| !a.landed),
         "the press's own answer says git would not do it"
     );
     assert!(
@@ -848,11 +851,7 @@ fn a_commit_that_left_files_or_was_refused_claims_no_tree() {
     tab.hear(vec![fenced(OURS, K::Commit, "nothing to commit")]);
     tab.tree_was_read(FENCE, EMPTIED);
     assert!(tab.commit_landing_taken().is_none());
-    assert!(
-        tab.commit_answer()
-            .and_then(|at| tab.write_answer_at(at))
-            .is_some_and(|a| a.failed)
-    );
+    assert!(tab.commit_answer().as_ref().is_some_and(|a| !a.landed));
 }
 
 // ---- the pushes a ref row sends --------------------------------------
@@ -888,11 +887,11 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
             vec![refusal, fetch]
         });
 
-        let at = *tab.ref_push_answers().first().unwrap_or_else(|| {
+        let answers = tab.ref_push_answers();
+        let answer = answers.first().unwrap_or_else(|| {
             panic!("the press's own answer, by id (fetch first: {fetch_first})")
         });
-        let answer = tab.write_answer_at(at).expect("the answer it points at");
-        assert!(answer.failed, "and it is the refusal, not the fetch");
+        assert!(!answer.landed, "and it is the refusal, not the fetch");
         assert_eq!(
             answer.report.as_ref().expect("a report").kind,
             "delete-rule"
@@ -904,7 +903,7 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
 }
 
 /// An answer left standing would be read again under the next press, which
-/// this drain brought no answer for (`Answers::new_notify`).
+/// this drain brought no answer for.
 #[test]
 fn a_ref_rows_push_does_not_hand_the_next_press_the_last_answer() {
     let mut tab = ref_push_pressed();
@@ -931,9 +930,6 @@ fn every_ref_rows_answer_in_a_notify_is_handed_over() {
     ]);
     let answers = tab.ref_push_answers();
     assert_eq!(answers.len(), 2, "both presses' own answers");
-    let failed: Vec<bool> = answers
-        .iter()
-        .map(|at| tab.write_answer_at(*at).expect("an answer").failed)
-        .collect();
-    assert_eq!(failed, [false, true], "in the order they came");
+    let landed: Vec<bool> = answers.iter().map(|answer| answer.landed).collect();
+    assert_eq!(landed, [true, false], "in the order they came");
 }

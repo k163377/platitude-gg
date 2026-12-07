@@ -36,7 +36,9 @@ mod state;
 mod tests;
 mod write_watch;
 
-use answer::{RenameAnswer, WriteAnswer};
+use answer::{
+    Answer, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer, WriteAnswer,
+};
 pub use records::{RemoteBranchAsked, Reported};
 use write_watch::WriteWatch;
 
@@ -356,7 +358,7 @@ pub struct RepoTab {
     /// and a counter QML compares to spot a new one — the bridge carries
     /// only parameterless signals. Raw; what an answer means is the group
     /// below. Only a harness verb reads it: the push flow takes git's words
-    /// off its own answer (`writeAnswerError`); everything else QML reads is
+    /// off its own answer (`pushAnswers()`'s `error`); everything else QML reads is
     /// classified, and the page's `absorbWriteResult` keeps only the UI's
     /// sequencing.
     last_write_error: String,
@@ -419,33 +421,26 @@ pub struct RepoTab {
     write_moved_head: bool,
     /// A reword landed: the saved message is on its commit.
     write_reworded: bool,
-    /// The answer the group describes, in `write_answers`; none at rest.
-    /// Which write it was and its id are read off it (`writeOp` /
-    /// `writeId`) — a failed fetch has said so already (count, header
-    /// line, panel), so the page tells it from other news
+    /// The answer the group describes, by the id it was taken under, in
+    /// `write_answers`; none at rest. Which write it was and its id are read
+    /// off it (`writeOp` / `writeId`) — a failed fetch has said so already
+    /// (count, header line, panel), so the page tells it from other news
     /// (`RepoPage.tellFailure`).
-    write_at: Option<usize>,
-    /// The write answers this notify carried, oldest first; the group
-    /// above says only what the last was.
+    group_id: Option<u64>,
+    /// The write answers this notify carried, oldest first, each with the
+    /// press here it answers; the group above says only what the last was.
     ///
     /// One drain empties the whole queue and notifies once
     /// (`drain::absorb`), so a run's answer and the fetch behind it reach
     /// QML as one `changed`: read off the group, the run's answer and its
-    /// stop are lost to the fetch. What waits for one answer looks here.
-    /// The report is the answer's own (`writeAnswerReport`): two refusals
-    /// in one drain would leave the group only the later.
-    /// A press's own answer is found by its id on the tab (`ops::Answers`),
-    /// and a run's by the id its watch holds (`watchedAnswer`) — never by
-    /// QML. The bridge gets one slot per field, added with its `TabMsg`
-    /// once something reads it.
+    /// stop are lost to the fetch. What waits for one answer looks here,
+    /// asking by role for the answer itself (`answer`): the press's own,
+    /// found by id when it came (`ops::Answers`), and a run's by the id its
+    /// watch holds (`watchedAnswer`).
     ///
     /// Emptied at the top of every drain, or a notify raised elsewhere
     /// would have the list read a second time.
     write_answers: Vec<WriteAnswer>,
-    /// Where in `write_answers` this notify's refusals of a session the tab
-    /// has left stand, none of them a press's here
-    /// (`drain::left_answered`). Emptied with it.
-    left_refusals: Vec<usize>,
     /// This notify carried a refused move (`OperationKind::Checkout`):
     /// nothing it sent is on its way to the screen (`RepoPage.moveLanding`).
     /// Put down with it.

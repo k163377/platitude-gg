@@ -655,19 +655,19 @@ Item {
     /// write's answer, found by the id the watch holds (`RepoTab.watchedAnswer`): one drain notifies once for the
     /// whole queue (`RepoTab::write_answers`), and a later answer (a fetch, most often) rewrites the group
     /// (rules-refs/app-ui.md「一瞬だけ立つ状態は signal で観測して latch する」). Not a rise of `busyCount`: a write
-    /// that begins and ends between two looks shows none. `writeAnswerAtTip` is the bridge's "landed at the tip, did
+    /// that begins and ends between two looks shows none. `atTip` is the bridge's "landed at the tip, did
     /// not stop" (`RepoTab::settle_write`).
     Connections {
         target: driver.repoTab
         function onWriteSeqChanged() {
             const tab = driver.repoTab
-            const at = tab.watchedAnswer()
-            if (at === undefined)
+            const answer = tab.watchedAnswer()
+            if (!answer)
                 return
-            if (resetLandedTimer.running && resetLandedTimer.armed === 0 && tab.writeAnswerOp(at) === "reset")
-                resetLandedTimer.armed = tab.writeAnswerHeadSeq(at)
-            if (tipLandedTimer.running && tipLandedTimer.answeredOp === "" && tab.writeAnswerAtTip(at))
-                tipLandedTimer.answeredOp = tab.writeAnswerOp(at)
+            if (resetLandedTimer.running && resetLandedTimer.armed === 0 && answer.op === "reset")
+                resetLandedTimer.armed = answer.headSeq
+            if (tipLandedTimer.running && tipLandedTimer.answeredOp === "" && answer.atTip)
+                tipLandedTimer.answeredOp = answer.op
         }
     }
     // Where a reset leaves the reader. No commit is written, so the claim is the name arriving on the commit asked
@@ -680,7 +680,7 @@ Item {
         /// What this verb asked for, not read back from git — that git did it is what is being checked.
         property string target: ""
         property string mode: ""
-        /// The number the reset's answer named for the first report of HEAD after it (`writeAnswerHeadSeq`),
+        /// The number the reset's answer named for the first report of HEAD after it (its `headSeq`),
         /// latched on the notify; 0 until the answer lands.
         property int armed: 0
         function begin(oidHex, flag) {

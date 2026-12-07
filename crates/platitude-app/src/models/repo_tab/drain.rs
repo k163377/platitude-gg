@@ -25,11 +25,9 @@ impl RepoTab {
         // alike: a classification read a second time sequences the screen
         // twice off one answer.
         self.write_answers.clear();
-        self.left_refusals.clear();
         self.move_refused = false;
         self.not_tracked = None;
         self.paced_worktrees.clear();
-        self.answers.new_notify();
         self.read_branch_delete_out();
         self.clear_write_group();
         // Every press another model made is waited on before any answer in
@@ -442,40 +440,31 @@ impl RepoTab {
             .any(|(_, kind)| *kind == OperationKind::Push);
     }
 
-    /// Where an answer stands in this notify's list, as the bridge numbers
-    /// it, or nothing where this notify carried none — a press's own
-    /// (`commitAnswer()` and its neighbours) or a run's (`watchedAnswer()`).
-    pub(super) fn answer_place(at: Option<usize>) -> Optional<i32> {
-        Optional::new(at.and_then(|at| i32::try_from(at).ok()))
-    }
-
-    /// Where the answer to the write the watch holds stands in this
-    /// notify's list; `None` where it holds none, or this notify did not
-    /// carry its answer.
-    pub(super) fn watched_answer_at(&self) -> Option<usize> {
-        let id = self.write_watch.id();
-        self.write_answers.iter().position(|answer| answer.id == id)
-    }
-
-    /// One of the answers this notify carried, or nothing where the
-    /// index is past their end — a reader that asks after the list has
-    /// been emptied gets the resting values, which are the failing ones.
-    pub(super) fn write_answer_at(&self, index: i32) -> Option<&WriteAnswer> {
-        usize::try_from(index)
-            .ok()
-            .and_then(|i| self.write_answers.get(i))
-    }
-
-    /// One text field of that answer, empty past the end.
-    pub(super) fn write_answer_text(
+    /// This notify's answers to the presses here of `kind`, in the order
+    /// they came.
+    pub(super) fn answers_to(
         &self,
-        index: i32,
-        field: impl FnOnce(&WriteAnswer) -> &str,
-    ) -> String {
-        self.write_answer_at(index)
-            .map(field)
-            .unwrap_or_default()
-            .to_string()
+        kind: crate::ops::Kind,
+    ) -> impl Iterator<Item = &WriteAnswer> + '_ {
+        self.write_answers
+            .iter()
+            .filter(move |answer| answer.asked().is_some_and(|asked| asked.kind() == kind))
+    }
+
+    /// This notify's answer to the press here of `kind` — the first, for a
+    /// kind one press at a time waits as —, as QML reads it.
+    pub(super) fn answer_to(&self, kind: crate::ops::Kind) -> Optional<Answer> {
+        Optional::new(self.answers_to(kind).next().map(Answer::of))
+    }
+
+    /// This notify's answers to the presses here of `kind`, as QML reads
+    /// each — as a plain answer, or as `role` says the kind's.
+    pub(super) fn answers_as<T: crate::encode::Record>(
+        &self,
+        kind: crate::ops::Kind,
+        role: impl Fn(&WriteAnswer) -> Option<T>,
+    ) -> crate::encode::Listed<T> {
+        crate::encode::Listed::new(self.answers_to(kind).filter_map(role).collect())
     }
 
     /// What git makes of one commit's signature, for the pane — dropped
@@ -566,21 +555,6 @@ impl RepoTab {
         // The middle of the write's three boundaries. Matched by
         // equality: the ids are not a sequence (`write_watch`).
         self.write_watch.answered(id);
-        // Kept whole: what an owner is handed (`write_answers`).
-        self.write_answers.push(WriteAnswer {
-            id,
-            kind,
-            stopped: self.last_write_stopped,
-            failed: !landed,
-            error: error.clone(),
-            at_tip,
-            head_seq,
-            report,
-        });
-        let at = self.write_answers.len() - 1;
-        // Handed to whoever named this write at the press, and stops
-        // there: a copy in the group would have the page act on the one
-        // answer twice.
         let outcome = crate::ops::Outcome {
             failed: !landed,
             reported,
@@ -591,11 +565,28 @@ impl RepoTab {
         if !landed && !reported && self.answers.asks_branch_delete(id) {
             self.outs.borrow_mut().turned_down_untouched(id);
         }
-        if self.answers.answered(id, at, outcome) {
+        // Handed to whoever named this write at the press, and stops
+        // there: a copy in the group would have the page act on the one
+        // answer twice.
+        let press = self.answers.answered(id, outcome);
+        if press.as_ref().is_some_and(crate::ops::Answered::here) {
             self.read_branch_delete_out();
         } else {
-            self.fold_into_group(kind, landed, at);
+            self.fold_into_group(id, kind, landed, report.clone());
         }
+        // Kept whole, with the press it answers (`write_answers`).
+        self.write_answers.push(WriteAnswer {
+            id,
+            kind,
+            landed,
+            stopped: self.last_write_stopped,
+            at_tip,
+            error: error.clone(),
+            head_seq,
+            report,
+            press,
+            left: false,
+        });
         // A move refused: nothing it sent is on its way to the screen,
         // whatever else this notify carried (`RepoPage.moveLanding`).
         self.move_refused |= !landed && kind == OperationKind::Checkout;
@@ -606,9 +597,9 @@ impl RepoTab {
     /// (`TabMsg::LeftAnswered`, `error` empty for a landing): handed to the
     /// press here that still waits on it — a branch's push, whose mark the
     /// page sets or puts down (`ops::Answers::stand_elsewhere`) —; else a
-    /// refusal is told as one nobody here pressed for, on a list of its own
-    /// ([`Self::left_refusals`]) — never the group, where it would take the
-    /// place of this worktree's own answer in the same notify. Counted in
+    /// refusal is told as one nobody here pressed for, asked for apart
+    /// (`leftRefusals()`) — never the group, where it would take the place
+    /// of this worktree's own answer in the same notify. Counted in
     /// `write_seq` and nothing else of the write's: its count, its rows and
     /// its place among the writes out went with that session
     /// (`Hub::let_go_of_session`, `ops::Outs::prune_closed`). A landing no
@@ -626,25 +617,24 @@ impl RepoTab {
         }
         self.write_seq += 1;
         let reported = report.is_some();
-        self.write_answers.push(WriteAnswer {
-            id,
-            kind,
-            stopped: false,
-            failed,
-            error: error.clone(),
-            at_tip: false,
-            head_seq: 0,
-            report: report.map(Reported::of),
-        });
-        let at = self.write_answers.len() - 1;
         let outcome = crate::ops::Outcome {
             failed,
             reported,
             head_seq: 0,
         };
-        if !self.answers.answered(id, at, outcome) && failed {
-            self.left_refusals.push(at);
-        }
+        let press = self.answers.answered(id, outcome);
+        self.write_answers.push(WriteAnswer {
+            id,
+            kind,
+            landed: !failed,
+            stopped: false,
+            at_tip: false,
+            error: error.clone(),
+            head_seq: 0,
+            report: report.map(Reported::of),
+            press,
+            left: true,
+        });
         if !failed {
             return;
         }
@@ -664,7 +654,13 @@ impl RepoTab {
     /// group, and the drain clears it at its top
     /// ([`Self::clear_write_group`]), so nothing stays set for a later
     /// write to trip over.
-    fn fold_into_group(&mut self, kind: OperationKind, landed: bool, at: usize) {
+    fn fold_into_group(
+        &mut self,
+        id: u64,
+        kind: OperationKind,
+        landed: bool,
+        report: Option<Reported>,
+    ) {
         // A landed write moved what the two sides hold; a refused stage,
         // unstage or discard may have been refused *because* the rows on
         // screen drifted (the fingerprint's refusal), and the shown diff
@@ -679,11 +675,8 @@ impl RepoTab {
         self.write_moved_head =
             landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset);
         self.write_reworded = landed && kind == OperationKind::Reword;
-        let Some(answer) = self.write_answers.get(at) else {
-            return;
-        };
-        self.write_at = Some(at);
-        self.write_report = answer.report.clone();
+        self.group_id = Some(id);
+        self.write_report = report;
     }
 
     /// The group at rest — values that ask the page to do nothing.
@@ -692,13 +685,14 @@ impl RepoTab {
         self.write_stale_diff = false;
         self.write_moved_head = false;
         self.write_reworded = false;
-        self.write_at = None;
+        self.group_id = None;
         self.write_report = None;
     }
 
     /// The answer the group describes; none at rest.
     pub(super) fn group_answer(&self) -> Option<&WriteAnswer> {
-        self.write_at.and_then(|at| self.write_answers.get(at))
+        self.group_id
+            .and_then(|id| self.write_answers.iter().find(|answer| answer.id == id))
     }
 }
 

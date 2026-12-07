@@ -37,11 +37,11 @@ Item {
             acts.latchBusy(acts.topBar.curPage.pageTab.busyOp)
         }
         // A write begun and ended within one drain shows no edge above — a drain notifies once for its whole queue
-        // (`RepoTab::write_answers`) — so its answer, under the same word (`writeAnswerOp`), latches too.
+        // (`RepoTab::write_answers`) — so its answer, under the same word (its `op`), latches too.
         function onWriteSeqChanged() {
             const tab = acts.topBar.curPage.pageTab
-            for (let i = 0; i < tab.writeAnswerCount(); i++)
-                acts.latchBusy(tab.writeAnswerOp(i))
+            for (const answer of tab.writeAnswers())
+                acts.latchBusy(answer.op)
         }
     }
 

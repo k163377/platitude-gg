@@ -1,4 +1,6 @@
-//! What the page's presses wait on (`ops::Answers`), as QML reads it.
+//! What the page's presses wait on, and the pair over there a tag's rename
+//! carries (`ops::Answers`), as QML reads them. The answers themselves are
+//! the tab's (`repo_tab::answer`).
 
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
@@ -71,5 +73,16 @@ mod tests {
             doors_held: true,
         };
         assert_eq!(PressesOut::from_map(&out.to_map()), Some(out));
+    }
+
+    #[test]
+    fn a_tags_pair_round_trips() {
+        let pair = TagPair {
+            remote: "origin".into(),
+            from: "v1".into(),
+            to: "v2".into(),
+            oid: "abc".into(),
+        };
+        assert_eq!(TagPair::from_map(&pair.to_map()), Some(pair));
     }
 }

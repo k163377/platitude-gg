@@ -97,8 +97,7 @@ Item {
         publishFlow.pushFailed ? publishFlow.pushFails.get(publishFlow.worktree.branch) : ""
     /// The tab decides the branch, where it goes and whether it records an upstream off what the screen drew — the
     /// keys this button's facts are read from (`hub::head_push_spec`) — and keeps the branch beside the push's id,
-    /// handing it back with the answer (`RepoTab.pushAnswers` / `pushBranchAt`): nothing here holds it across the
-    /// round trip.
+    /// handing it back on the answer (`RepoTab.pushAnswers`' `branch`): nothing here holds it across the round trip.
     function pushNow() {
         if (publishFlow.pushFacts.asks) {
             // A gone branch here names no remote, whatever its name reads like (`startPublishAsk`).
@@ -118,20 +117,18 @@ Item {
     }
     /// The branches' pushes that came back in this notify — the toolbar's or a branch row's —, each found by its id
     /// (`RepoTab.pushAnswers`, empty when this notify carries none; the page calls this once per notify). Reads each
-    /// answer's own words (`writeAnswerFailed(at)` / `writeAnswerError(at)`; why by id: `ops::Answers`), in the order
-    /// they came, so a branch's later answer is the one it keeps.
+    /// answer's own words and branch, in the order they came, so a branch's later answer is the one it keeps.
     function noteWriteAnswer() {
         const answers = publishFlow.repoTab.pushAnswers()
         if (answers.length === 0)
             return
         const fails = new Map(publishFlow.pushFails)
-        for (const at of answers) {
-            const sent = publishFlow.repoTab.pushBranchAt(at)
-            if (publishFlow.repoTab.writeAnswerFailed(at))
-                fails.set(sent, publishFlow.repoTab.writeAnswerError(at))
-            else
+        for (const answer of answers) {
+            if (answer.landed)
                 // Landed: that branch's last refusal goes.
-                fails.delete(sent)
+                fails.delete(answer.branch)
+            else
+                fails.set(answer.branch, answer.error)
         }
         publishFlow.pushFails = fails
     }

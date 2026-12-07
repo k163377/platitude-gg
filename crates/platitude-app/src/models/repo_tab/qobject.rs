@@ -5,9 +5,9 @@
 //! is left is the face — `qproperty!`, slot and signal signatures, and
 //! their doc — over bodies that shape their arguments and forward once,
 //! some raising the notify for what they moved. Every body that could be
-//! delegated has been: the feed's answers and the reads of one answer to
-//! `drain`, staging and discard to `ops_stage`, merges, rebases, pulls and
-//! their conflicts to `ops_conflict`, stash pushes, the remote and
+//! delegated has been: the feed's answers to `drain`, the records an answer
+//! is read as to `answer`, staging and discard to `ops_stage`, merges,
+//! rebases, pulls and their conflicts to `ops_conflict`, stash pushes, the remote and
 //! signature questions and every push that writes its id down to
 //! `ops_remote`, attaching the feed, config (a branch's upstream too) and
 //! the remote-name lookups to `ops_config`, deletes to `ops_delete`,
@@ -18,14 +18,12 @@
 //! whose rule reads nothing but its arguments belongs in `GitFacts`, not
 //! here.
 //!
-//! The one step left is a redesign, in either of two directions: the
-//! write answers reach QML one field per slot (the eight
-//! `writeAnswer*`), which could become one record per answer; and the tab
-//! answers for several subjects — the write queue and its answers, the
-//! remotes and their questions, the identity and signatures, the commit
-//! editor — any of which could be a QObject of its own. Both change the
-//! slots the QML callers name (`RepoPage`, `PublishFlow` and the harness
-//! verbs among them), so ask before starting either.
+//! The one step left is a redesign: the tab answers for several subjects —
+//! the write queue and its answers, the remotes and their questions, the
+//! identity and signatures, the commit editor — any of which could be a
+//! QObject of its own. It changes the slots the QML callers name
+//! (`RepoPage`, `PublishFlow` and the harness verbs among them), so ask
+//! before starting it.
 
 use super::ops_stage::Spot;
 use super::*;
@@ -413,47 +411,50 @@ impl RepoTab {
         }
     }
 
-    /// How many write answers this notify carried (`RepoTab::write_answers`),
-    /// read one field at a time by the slots below.
+    /// Every write answer this notify carried, in the order they came
+    /// (`RepoTab::write_answers`): for what reads any answer by its word or
+    /// its landing.
     #[qslot]
-    fn write_answer_count(&self) -> i32 {
-        i32::try_from(self.write_answers.len()).unwrap_or(i32::MAX)
+    fn write_answers(&self) -> crate::encode::Listed<Answer> {
+        crate::encode::Listed::new(self.write_answers.iter().map(Answer::of).collect())
     }
 
-    /// Where the answer to the write a run waits on stands in this notify,
-    /// or nothing — matched by the id the watch holds (`write_watch`),
-    /// whatever answered beside it.
+    /// The answer to the write a run waits on, or `undefined` — matched by
+    /// the id the watch holds (`write_watch`), whatever answered beside it.
     #[qslot]
-    pub(crate) fn watched_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.watched_answer_at())
+    pub(crate) fn watched_answer(&self) -> Optional<Answer> {
+        let id = self.write_watch.id();
+        Optional::new(
+            self.write_answers
+                .iter()
+                .find(|answer| answer.id == id)
+                .map(Answer::of),
+        )
     }
 
-    /// Where the editor's own commit answered in this notify, or nothing —
+    /// The editor's own commit's answer in this notify, or `undefined` —
     /// matched by the press's id, whatever order the answers came in
     /// (`ops::Answers`). Its other wait — the tree itself — is asked for
     /// (`takeCommitLanding`). The slots below whose words begin `…` say the
     /// same for a press of their own.
     #[qslot]
-    pub(super) fn commit_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.answers.answer(crate::ops::Kind::Commit))
+    pub(super) fn commit_answer(&self) -> Optional<Answer> {
+        self.answer_to(crate::ops::Kind::Commit)
     }
 
     /// …the stash press that took the worktree away, its tree asked for the
     /// same way (`takeStashLanding`).
     #[qslot]
-    pub(super) fn stash_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.answers.answer(crate::ops::Kind::Stash))
+    pub(super) fn stash_answer(&self) -> Optional<Answer> {
+        self.answer_to(crate::ops::Kind::Stash)
     }
 
     /// …the branches' pushes — the toolbar's, a branch row's, the
-    /// question's —, every one this notify carried, in the order they came;
-    /// the branch each was sent for is `pushBranchAt` (`ops::Answers`).
+    /// question's —, every one this notify carried, in the order they came,
+    /// each with the branch it was sent for.
     #[qslot]
-    pub(super) fn push_answers(&self) -> Vec<i32> {
-        self.answers
-            .answers(crate::ops::Kind::Push)
-            .filter_map(|at| i32::try_from(at).ok())
-            .collect()
+    pub(super) fn push_answers(&self) -> crate::encode::Listed<PushAnswer> {
+        self.answers_as(crate::ops::Kind::Push, PushAnswer::of)
     }
 
     /// This notify's refusals of writes a session the tab has left ran,
@@ -461,11 +462,14 @@ impl RepoTab {
     /// (`drain::left_answered`): each told as a refusal nobody pressed for
     /// (`RepoPage.absorbLeftRefusals`).
     #[qslot]
-    pub(super) fn left_refusals(&self) -> Vec<i32> {
-        self.left_refusals
-            .iter()
-            .filter_map(|at| i32::try_from(*at).ok())
-            .collect()
+    pub(super) fn left_refusals(&self) -> crate::encode::Listed<Answer> {
+        crate::encode::Listed::new(
+            self.write_answers
+                .iter()
+                .filter(|answer| answer.left_refusal())
+                .map(Answer::of)
+                .collect(),
+        )
     }
 
     /// Whether this notify carried a refused move (`RepoPage.moveLanding`).
@@ -481,58 +485,46 @@ impl RepoTab {
         Optional::new(self.not_tracked.clone())
     }
 
-    /// The branch the push answered at `at` in this notify was sent for —
-    /// refusals are remembered per branch, and an answer does not name it;
-    /// empty for an answer that is no branch push's.
-    #[qslot]
-    pub(super) fn push_branch_at(&self, at: i32) -> String {
-        usize::try_from(at)
-            .ok()
-            .and_then(|at| self.answers.push_branch_at(at))
-            .unwrap_or_default()
-            .to_string()
-    }
-
     /// …the pushes ref rows sent, every one this notify carried, in the
-    /// order they came (`ops::Answers`).
+    /// order they came.
     #[qslot]
-    pub(super) fn ref_push_answers(&self) -> Vec<i32> {
-        self.answers
-            .answers(crate::ops::Kind::RefPush)
-            .filter_map(|at| i32::try_from(at).ok())
-            .collect()
+    pub(super) fn ref_push_answers(&self) -> crate::encode::Listed<Answer> {
+        self.answers_as(crate::ops::Kind::RefPush, |answer| Some(Answer::of(answer)))
     }
 
-    /// …the worktree a menu asked for (`worktreeAnswerPath`).
+    /// …the worktree a menu asked for, with the folder it was to be made
+    /// in.
     #[qslot]
-    pub(super) fn worktree_answer(&self) -> Optional<i32> {
-        Self::answer_place(self.answers.answer(crate::ops::Kind::WorktreeAdd))
-    }
-
-    /// The folder that worktree was to be made in.
-    #[qslot]
-    fn worktree_answer_path(&self) -> String {
-        self.answers.worktree_path().to_string()
-    }
-
-    /// …the name boxes' renames — a ref's, a stash entry's, a worktree's
-    /// folder —, every one this notify carried, in the order they came, each
-    /// with its box and what it carries (`answer::RenameAnswer`).
-    #[qslot]
-    fn rename_answers(&self) -> crate::encode::Listed<RenameAnswer> {
-        crate::encode::Listed::new(
-            self.answers
-                .renamed()
-                .map(|r| RenameAnswer::of(&r))
-                .collect(),
+    pub(super) fn worktree_answer(&self) -> Optional<WorktreeAddAnswer> {
+        Optional::new(
+            self.answers_to(crate::ops::Kind::WorktreeAdd)
+                .find_map(WorktreeAddAnswer::of),
         )
+    }
+
+    /// …the name boxes' renames of a ref or a stash entry, every one this
+    /// notify carried, in the order they came, each with its box and what
+    /// it carries over there.
+    #[qslot]
+    pub(super) fn rename_answers(&self) -> crate::encode::Listed<RenameAnswer> {
+        self.answers_as(crate::ops::Kind::Rename, RenameAnswer::of)
+    }
+
+    /// …the name boxes' renames of a worktree's folder, each with its box
+    /// and where this tab stands next.
+    #[qslot]
+    pub(super) fn worktree_move_answers(&self) -> crate::encode::Listed<WorktreeMoveAnswer> {
+        self.answers_as(crate::ops::Kind::WorktreeMove, WorktreeMoveAnswer::of)
     }
 
     /// The name the pop this notify answered brings back, where it landed;
     /// empty otherwise (`RepoPage.absorbPopLabel`).
     #[qslot]
-    fn popped_label(&self) -> String {
-        self.answers.popped().to_string()
+    pub(super) fn popped_label(&self) -> String {
+        self.answers_to(crate::ops::Kind::Pop)
+            .find_map(|answer| answer.asked()?.popped(answer.landed))
+            .unwrap_or_default()
+            .to_string()
     }
 
     /// …the plain deletes a menu stayed up for (`branchDeleteLanded` /
@@ -540,34 +532,10 @@ impl RepoTab {
     /// in the order they came — how the page tells the answers in hand from
     /// the one standing over (`RepoPage.absorbBranchDelete`).
     #[qslot]
-    pub(super) fn branch_delete_answers(&self) -> Vec<i32> {
-        self.answers
-            .answers(crate::ops::Kind::BranchDelete)
-            .filter_map(|at| i32::try_from(at).ok())
-            .collect()
-    }
-
-    /// The number of the first HEAD report after that write
-    /// (`WriteAnswer::head_seq`): `WorktreeModel.headSeq` at or above it
-    /// looked after the write, whichever of the two arrives first.
-    #[qslot]
-    fn write_answer_head_seq(&self, index: i32) -> i32 {
-        self.write_answer_at(index)
-            .map_or(0, |a| bridge_id(a.head_seq))
-    }
-
-    /// Which write answered, as raw data; what it means is
-    /// `writeAnswerStopped` / `writeAnswerFailed` / `writeAnswerAtTip`.
-    #[qslot]
-    fn write_answer_op(&self, index: i32) -> String {
-        self.write_answer_text(index, |a| a.kind.label())
-    }
-
-    /// That write's id, as the command log's rows of it carry it
-    /// (`CommandsModel.noteReported`); 0 past the end, which no write has.
-    #[qslot]
-    fn write_answer_id(&self, index: i32) -> i32 {
-        self.write_answer_at(index).map_or(0, |a| bridge_id(a.id))
+    pub(super) fn branch_delete_answers(&self) -> crate::encode::Listed<Answer> {
+        self.answers_as(crate::ops::Kind::BranchDelete, |answer| {
+            Some(Answer::of(answer))
+        })
     }
 
     /// The next write asked here — at this tab's door or another model's —
@@ -644,49 +612,8 @@ impl RepoTab {
         self.settled.iter().map(|id| bridge_id(*id)).collect()
     }
 
-    /// git stopped part-way through that one and left the operation standing.
-    #[qslot]
-    fn write_answer_stopped(&self, index: i32) -> bool {
-        self.write_answer_at(index).is_some_and(|a| a.stopped)
-    }
-
-    /// It did not happen: git would not do it, or could not reach the far
-    /// side to.
-    #[qslot]
-    fn write_answer_failed(&self, index: i32) -> bool {
-        self.write_answer_at(index).is_some_and(|a| a.failed)
-    }
-
-    /// git's own words for that refusal, empty where it landed. Read off
-    /// the answer itself — `lastWriteError` is whichever answer came
-    /// last in the drain.
-    #[qslot]
-    fn write_answer_error(&self, index: i32) -> String {
-        self.write_answer_text(index, |a| &a.error)
-    }
-
-    /// It left a commit at the tip to go to.
-    #[qslot]
-    fn write_answer_at_tip(&self, index: i32) -> bool {
-        self.write_answer_at(index).is_some_and(|a| a.at_tip)
-    }
-
-    /// The report that refusal made ([`Reported`] — `kind` is
-    /// `drain::report_word`'s `delete-rule` / `outdated` / `commit-hook` /
-    /// `stale-stage` …); `undefined` where git's plain refusal is the command
-    /// log's news (デザイン規約 §答えの要らない報せ).
-    ///
-    /// Read off the answer, or a drain with two refusals gives the earlier
-    /// press the later one's words.
-    #[qslot]
-    fn write_answer_report(&self, index: i32) -> Optional<Reported> {
-        self.write_answer_at(index)
-            .map(|answer| Optional::new(answer.report.clone()))
-            .unwrap_or_default()
-    }
-
-    /// The group's: which write that answer was, in `writeAnswerOp`'s
-    /// word; `""` at rest.
+    /// The group's: which write that answer was, in an answer's `op` word;
+    /// `""` at rest.
     #[qslot]
     fn write_op(&self) -> String {
         self.group_answer()
@@ -694,7 +621,7 @@ impl RepoTab {
             .unwrap_or_default()
     }
 
-    /// The group's: that write's id, as `writeAnswerId`; 0 at rest.
+    /// The group's: that write's id, as an answer's `id`; 0 at rest.
     #[qslot]
     fn write_id(&self) -> i32 {
         self.group_answer().map_or(0, |a| bridge_id(a.id))
@@ -1353,7 +1280,7 @@ impl RepoTab {
     /// (`ops::Answers`). Asked from both halves of the pair (a status
     /// landing, a write answering) — the first gets nothing — and asking
     /// spends it, so there is nothing for a binding to follow. The answer
-    /// is the write's fence, as `writeAnswerHeadSeq` gives it, or 0 for no.
+    /// is the write's fence, as an answer's `headSeq` gives it, or 0 for no.
     #[qslot]
     fn take_stash_landing(&mut self) -> i32 {
         self.stash_landing_taken().map_or(0, bridge_id)
