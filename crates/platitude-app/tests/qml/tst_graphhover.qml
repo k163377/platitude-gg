@@ -35,6 +35,8 @@ Item {
     property string trackedLocal: ""
     /// What the branches' stand-in says a branch is measured against (`readingOf`); none where undefined.
     property var branchReading: undefined
+    /// The chip column the stand-in view lays the rows out with: any the chips fit in.
+    readonly property real chipColumnW: 152
 
     /// A commit row as the model hands one over, every role the delegate requires. Rows 3 and 5 carry a chip, and
     /// row 6 a chip whose names stack (two branches and a tag: the front card and a fan of two).
@@ -120,7 +122,7 @@ Item {
         RefChipStack {
             id: pinStack
             z: 1
-            x: Metrics.labelColW - width - Theme.spaceXs
+            x: root.chipColumnW - width - Theme.spaceXs
             y: Theme.spaceXs
             visible: pane.headPin.visible
             records: [Chips.chip("branch", "main"), Chips.chip("tag", "v0")]
@@ -180,7 +182,7 @@ Item {
             function rowOnScreen(row) { return false }
             property string listKey: host.listKey
             property string cardKey: host.cardKey
-            property real labelWidth: Metrics.labelColW
+            property real labelWidth: root.chipColumnW
             property real graphColWidth: 60
             property real graphFullWidth: 60
             property real graphXOffset: 0

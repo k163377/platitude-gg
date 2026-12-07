@@ -38,6 +38,18 @@ Item {
         id: stack
         maxWidth: 200
     }
+    // A stack in the window's face, handed down as `Main` hands it: a name's width is the face's, and the runner's own
+    // default is another family. In the chip column at its own width.
+    Control {
+        y: 100
+        font.family: Theme.uiFamily
+        font.pixelSize: Theme.fontMd
+
+        RefChipStack {
+            id: facedStack
+            maxWidth: columns.labelColW - Theme.spaceSm
+        }
+    }
     /// A card as the chip's list draws it: wrapped, with a room handed in from outside (`RefChipRoom`).
     RefChip {
         id: roomChip
@@ -342,12 +354,47 @@ Item {
                          chip.width - name.width - chip.countW, 0.01)
         }
 
-        // The column opens at `Metrics.labelColW` (`GraphColumnMetrics.labelW` clamps only a dragged width), so a floor
-        // past it would open every window with the chip crushed. Every furniture term spends this margin.
+        // The column opens at `labelColW` (`GraphColumnMetrics.labelW` clamps only a dragged width), so a floor past it
+        // would open every window with the chip crushed. Every furniture term spends this margin.
         function test_the_column_opens_no_narrower_than_its_own_floor() {
-            verify(columns.labelColWMin <= Metrics.labelColW,
+            verify(columns.labelColWMin <= columns.labelColW,
                    "the floor " + columns.labelColWMin + " is past the width the column opens at "
-                   + Metrics.labelColW)
+                   + columns.labelColW)
+        }
+
+        /// The faced stack's front card holding `record`, laid out and drawn: whether its name is cut.
+        function cutAtTheColumn(record) {
+            facedStack.records = [record]
+            facedStack.Window.window.update()
+            verify(waitForRendering(facedStack), "the stack was laid out and drawn")
+            const chip = facedStack.chipItem
+            const name = Painted.labelSaying(chip, chip.recName)
+            compare(name.font.family, Theme.uiFamily, "the name is not in the window's face")
+            return name.cut
+        }
+
+        // The column opens keeping `Metrics.labelColChars` of a pushed branch's name whole (user decision): its cloud
+        // after the name, the commonest dress, counted in the strong weight the current branch wears. One character
+        // more is cut there — the width is that many, not a margin past.
+        function test_the_column_opens_holding_a_pushed_chip_s_characters() {
+            const pushed = (chars, head) => Chips.chip("branch", "n".repeat(chars), { "hasRemote": true, "isHead": head })
+            verify(!cutAtTheColumn(pushed(Metrics.labelColChars, true)), "the current branch's name was cut")
+            verify(facedStack.chipItem.hasBadge && !facedStack.chipItem.hasMark && !facedStack.chipItem.hasCount,
+                   "the card is not a pushed branch's alone")
+            verify(cutAtTheColumn(pushed(Metrics.labelColChars + 1, true)), "a character past them was not cut")
+            verify(!cutAtTheColumn(pushed(Metrics.labelColChars, false)), "another branch's name was cut")
+        }
+
+        // What the characters were chosen for, in the desks' faces: a family told apart at its end, a type and two
+        // words, and their remote's (`Metrics.labelColChars`).
+        function test_the_column_opens_holding_the_names_it_was_sized_for() {
+            const pushedTag = name => Chips.chip("tag", name, { "hasRemote": true })
+            verify(!cutAtTheColumn(pushedTag("deps/2026-11-30/before")), "the family's longer member was cut")
+            verify(!cutAtTheColumn(pushedTag("deps/2026-11-30/after")), "the family's shorter member was cut")
+            verify(!cutAtTheColumn(Chips.chip("branch", "feature/search-bar", { "hasRemote": true })),
+                   "a type and two words were cut")
+            verify(!cutAtTheColumn(Chips.chip("remote", "origin/feature/search-bar", { "here": false })),
+                   "their remote's was cut")
         }
     }
 
@@ -365,18 +412,18 @@ Item {
         // The frame's contents are a positioner, which sums itself in the polish after its children moved: until asked
         // to lay out (`layOutNow`) the chip answers with its old width, and the card cuts the name inside its frame.
         function test_a_chip_given_more_room_answers_in_that_turn() {
-            roomChip.maxWidth = Metrics.labelColW
+            roomChip.maxWidth = columns.labelColW
             roomChip.records = [refChipRoom.cutInTheColumn]
             verify(waitForRendering(roomChip), "the chip was laid out and drawn")
-            compare(roomChip.width, Metrics.labelColW, "the name did not fill the column it was cut to")
+            compare(roomChip.width, columns.labelColW, "the name did not fill the column it was cut to")
 
             // The room the card hands over as it opens, and the reading it takes in that same turn.
-            roomChip.maxWidth = 4 * Metrics.labelColW
+            roomChip.maxWidth = 4 * columns.labelColW
             roomChip.layOutNow()
             const asRead = roomChip.width
             verify(waitForRendering(roomChip), "the chip was drawn at its new room")
             compare(asRead, roomChip.width, "the chip answered with a width from the pass before")
-            verify(asRead > Metrics.labelColW,
+            verify(asRead > columns.labelColW,
                    "the chip kept the column's width in a room four times as wide")
         }
     }

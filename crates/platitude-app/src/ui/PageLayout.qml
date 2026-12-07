@@ -232,8 +232,8 @@ QtObject {
                 layout.rightDraggedWidth = 0
         }
     }
-    /// The middle's least: the chip column at its own width (`Metrics.labelColW`) and the lanes at their least, the
-    /// message column given up.
+    /// The middle's least: the chip column at its own width (`GraphColumnMetrics.labelColW`) and the lanes at their
+    /// least, the message column given up.
     readonly property real centreLeastWidth: layout.graphPane.contentMinW - Metrics.messageMinW
     /// How far the split stands over (+) or short of (−) what the list's face, the middle and the right pane need.
     readonly property real overNeed: layout.pageSplit.width

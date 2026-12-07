@@ -126,8 +126,13 @@ QtObject {
     // the arrow's pause, until the thumb reaches the hand. Chromium's Fluent bar, measured (787 of a 900 view, 437 of
     // 500).
     readonly property real trackPageShare: 0.875
-    // The chip column's default width; its floor is a character count measured from the font in use.
-    readonly property int labelColW: 152
+    // The chip column's default, in characters (user decision): what a pushed branch's or tag's chip — its cloud after
+    // the name, the commonest dress — keeps of its name whole, `n`s of the chip's own face in the strong weight the
+    // current branch wears, read at run time (`GraphColumnMetrics.labelColW`). In Windows' and Linux's faces a family
+    // told apart at its end (`deps/2026-11-30/before` / `after`), a type and two words (`feature/search-bar`) and their
+    // remote's read whole (`tst_refstack.qml`); its floor is a character count too. A name beside a menu's words bids
+    // as many of its own face's (`AppMenuItem`).
+    readonly property int labelColChars: 20
     readonly property int graphDefaultLanes: 12
     readonly property int messageMinW: 160
     readonly property int askFieldMinW: 160

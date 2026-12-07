@@ -26,6 +26,13 @@ Control {
         font.pixelSize: Theme.fontMd
         text: "n".repeat(Theme.nameMaxChars)
     }
+    // What a name beside words bids in that face: as many characters as the graph's chip keeps.
+    TextMetrics {
+        id: bidRuler
+        font.family: Theme.monoFamily
+        font.pixelSize: Theme.fontMd
+        text: "n".repeat(Metrics.labelColChars)
+    }
     // …and the row's face, for words that are one name (`textNames`).
     TextMetrics {
         id: wordsCapRuler
@@ -94,6 +101,33 @@ Control {
         codeName: root.farName
         textNames: true
         sideName: "side/branch"
+    }
+
+    // A code name beside words, as `Open` and a worktree's folder: one name exactly the characters such a name bids,
+    // one a character short of them, one far past them.
+    AppMenuItem {
+        id: bidAt
+        y: 210
+        width: 2200
+        words: "Open"
+        nameMark: "tree"
+        codeName: "n".repeat(Metrics.labelColChars)
+    }
+    AppMenuItem {
+        id: bidShort
+        y: 240
+        width: 2200
+        words: "Open"
+        nameMark: "tree"
+        codeName: "n".repeat(Metrics.labelColChars - 1)
+    }
+    AppMenuItem {
+        id: bidPast
+        y: 270
+        width: 2200
+        words: "Open"
+        nameMark: "tree"
+        codeName: root.farName
     }
 
     // A row that says no name, as most of a card's are (a branch card builds one per branch).
@@ -189,7 +223,7 @@ Control {
             tryVerify(() => nameRow.sideCut, undefined, "the far column's name cut")
         }
 
-        /// A row that is one code name bids the ceiling in the code face — not the `labelColW` a name beside words
+        /// A row that is one code name bids the ceiling in the code face — not the characters a name beside words
         /// bids — draws no mark, cuts in the middle, and its hover gives it back as bare code.
         function test_a_bare_code_name_row_bids_the_ceiling() {
             const chip = root.find(bareRow, item => item.word === root.farName && item.markRoom !== undefined)
@@ -197,7 +231,7 @@ Control {
             compare(chip.markRoom, 0, "no mark")
             const bid = bareRow.implicitWidth - bareRow.leftPadding - bareRow.rightPadding - bareRow.sideWidth
                         - Theme.spaceLg
-            verify(bid > Metrics.labelColW, "past the column a name beside words bids: " + bid)
+            verify(bid > Math.ceil(bidRuler.advanceWidth), "past what a name beside words bids: " + bid)
             verify(bid <= Math.ceil(capRuler.advanceWidth) + 1, "held at the ceiling: " + bid)
             tryVerify(() => bareRow.nameCut, undefined, "cut")
             compare(chip.cutAt, "middle")
@@ -213,6 +247,15 @@ Control {
             compare(marks.length, 2)
             compare(marks[0][1], "", "bare")
             compare(bareRow.tip.words.substr(marks[0][0], marks[0][3]), root.farName)
+        }
+
+        /// A code name beside words bids as many characters as the graph's chip keeps (`Metrics.labelColChars`), in the
+        /// code face: a name that long bids what a far longer one does, one a character shorter a character less.
+        function test_a_code_name_beside_words_bids_the_chip_s_characters() {
+            compare(bidAt.implicitWidth, bidPast.implicitWidth, "a longer name bids no more")
+            const letter = bidRuler.advanceWidth / Metrics.labelColChars
+            fuzzyCompare(bidAt.implicitWidth - bidShort.implicitWidth, letter, 1.5,
+                         "a character short bids a character less")
         }
 
         /// A row that says no name builds nothing that draws one: no name's mark, ground or chip — and, saying no

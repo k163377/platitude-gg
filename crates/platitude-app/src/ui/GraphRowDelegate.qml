@@ -250,7 +250,7 @@ Item {
     /// view only stops drawing it — so it reads no hand, moves no rows, and what it asked for is not alive.
     property bool pooled: false
 
-    readonly property real labelsW: ListView.view ? ListView.view.labelWidth : Metrics.labelColW
+    readonly property real labelsW: ListView.view ? ListView.view.labelWidth : 0
     /// What a worktree's uncommitted row may spend on its words and name (only that row reads it). **Measured off the
     /// row and the view's column widths, not off the message column**: a layout handed more than its cell holds grows
     /// past the pane, so a ceiling read off that column moves out of the way of what it caps. **Every term of the

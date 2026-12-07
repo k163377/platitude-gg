@@ -10,7 +10,8 @@ import platitude.ui.nav
 Rectangle {
     id: chip
     property var records: []
-    property real maxWidth: Metrics.labelColW
+    /// The room its owner gives it (a column, a card's row); none given, no cap.
+    property real maxWidth: Infinity
     /// Whether a name too long for `maxWidth` runs on to more lines of the same frame. On only in the list a chip
     /// unstacks into, the one place the name is shown in order to be read (規約 §hover のツールチップ).
     property bool wrapped: false

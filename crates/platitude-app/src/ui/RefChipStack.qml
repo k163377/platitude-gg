@@ -26,8 +26,8 @@ Item {
     /// The row's records, in the order core sorted them: the current branch (or the detached HEAD marker) first, then
     /// locals, remotes, worktree markers and tags (`LabelIndex::from_pairs`). The front card is the first of them.
     property var records: []
-    /// How wide the column leaves this: the front card is cut to what is left of it after the fan.
-    property real maxWidth: Metrics.labelColW
+    /// How wide the column leaves this — none given, no cap: the front card is cut to what is left of it after the fan.
+    property real maxWidth: Infinity
     /// The front card has taken a second click and is waiting out the double-click window (`RefChip.waiting`).
     property bool waiting: false
     /// The unfolded card stands over this, so the sheets are not drawn: they would peek out from under it.

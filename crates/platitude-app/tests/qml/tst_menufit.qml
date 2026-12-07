@@ -10,7 +10,7 @@ import platitude.ui.words
 // that take the rest are cut (`AppMenuItem.besideWords`). So the row bids at least what its layout spends — read off
 // the layout's own width, which a single fraction absorbed by the card's rounding still shows. Each card holds the one
 // row, so the row decides the width, and drops the floor that would hand it slack. The names stay under the ceiling a
-// name bids (`labelColW`): past it a row bids less than its layout on purpose.
+// name bids (`Metrics.labelColChars`): past it a row bids less than its layout on purpose.
 //
 // A control, to hand the cards the window's font as `Main` does: what the row draws without a face of its own (the
 // note) is priced in it. Only a face whose advances come out fractional shows it — Noto Sans CJK JP's, Ubuntu's.
@@ -63,6 +63,18 @@ Control {
             remoteBadge: true
         }
     }
+    // `Unset upstream` once the upstream went with the menu up (`RefBranchMenu`): the sentence goes with its name, and
+    // the words that stay bid as a name's row does — no name left to bid for.
+    AppMenu {
+        id: namelessMenu
+        widthFloor: 0
+        AppMenuItem {
+            refSentence: "Unset upstream %1"
+            refName: ""
+            words: "Unset upstream"
+            growsForText: false
+        }
+    }
     // A worktree's row: the branch it has out in the far column.
     AppMenu {
         id: sideMenu
@@ -105,7 +117,8 @@ Control {
                 { tag: "words and a code name", menu: codeNameMenu },
                 { tag: "words, a track and a badge", menu: trackMenu },
                 { tag: "words and the far column's branch", menu: sideMenu },
-                { tag: "words and a worktree after them", menu: trailMenu }
+                { tag: "words and a worktree after them", menu: trailMenu },
+                { tag: "words a name left", menu: namelessMenu }
             ]
         }
         function test_the_widest_row_cuts_nothing(data) {

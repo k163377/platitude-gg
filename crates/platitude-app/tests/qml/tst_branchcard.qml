@@ -296,8 +296,8 @@ Item {
         }
 
         /// The card holds the upstream rows alone, so nothing else widens it: the words round the name bid whole and
-        /// the name at most `labelColW` (`AppMenuItem.growsForText`) — a short one stands whole, a long one gives way
-        /// into the hover.
+        /// the name at most `Metrics.labelColChars` (`AppMenuItem.growsForText`) — a short one stands whole, a long one
+        /// gives way into the hover.
         function test_a_card_of_upstream_rows_alone_cuts_only_a_long_name_data() {
             return [
                 { tag: "a short upstream", upstream: "origin/topic", cut: false },

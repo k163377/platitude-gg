@@ -23,8 +23,8 @@ AppMenuItem {
     // reachable from nowhere — git measures against the upstream where there is one, so a branch merged into HEAD but
     // not pushed is refused, and one unmerged into HEAD but pushed goes through. Hence `not merged` and `-D`, no more.
     code: deleteRow.shownRefused ? "branch -D" : "branch --delete"
-    // Data: untranslated, and it does not widen the menu past `labelColW` (`codeName`) — behind its kind's mark
-    // (デザイン規約 §ref の種別「名前の印」).
+    // Data: untranslated, and it does not widen the menu past the graph chip's characters (`codeName`) — behind its
+    // kind's mark (デザイン規約 §ref の種別「名前の印」).
     nameMark: "branch"
     codeName: deleteRow.facts.refId
     note: deleteRow.shownRefused ? qsTr("not merged") : ""

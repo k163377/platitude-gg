@@ -77,10 +77,24 @@ QtObject {
         + chipCountInk.implicitWidth + Theme.spaceXs / 2
         + 2 * chipMarkSeat
         + 2 * Theme.spaceXs - MarkSeat.airAt(Theme.fontChip)
+    /// A character of the current branch's name, set strong (`RefChip`): the widest a pushed branch's name is drawn.
+    readonly property TextMetrics chipStrongLetterInk: TextMetrics {
+        font.family: Theme.uiFamily
+        font.pixelSize: Theme.fontChip
+        font.weight: Theme.fontWeightStrong
+        text: "n"
+    }
+    /// The chip column's own width, a first launch's: a pushed branch's or tag's chip — the cloud's seat after the name,
+    /// as `RefChip` seats it — keeping `Metrics.labelColChars` of its name whole, `n`s of the chip's face in the strong
+    /// weight the current branch wears (a face whose strong `n` is wider, Linux's, leaves the other chips a character
+    /// more), plus the frame's padding and the `spaceSm` `GraphRowChips` keeps in front of the chip. Whole pixels up,
+    /// so the last character is never a fraction short.
+    readonly property real labelColW: Math.ceil(Metrics.labelColChars * chipStrongLetterInk.advanceWidth)
+                                      + chipMarkSeat + 2 * Theme.spaceXs + Theme.spaceSm
     // The chip column's floor — name, furniture, and the `spaceSm` `GraphRowChips` keeps in front of the chip; move
     // any of those and this moves too — and its ceiling, where the next two columns can still say something. The
-    // floor stays under `Metrics.labelColW` (`tst_refstack.qml` pins it): the automatic `labelW` is not clamped to it,
-    // so a floor past it would open every window with crushed chips. Headless: `divider-refuse label-min`.
+    // floor stays under `labelColW` (`tst_refstack.qml` pins it): the automatic `labelW` is not clamped to it, so a
+    // floor past it would open every window with crushed chips. Headless: `divider-refuse label-min`.
     readonly property real labelColWMin: chipNameMinW + chipFurnitureW + Theme.spaceSm
     readonly property real labelColWMax: Math.max(labelColWMin, paneW - graphColWMin - Metrics.messageMinW)
     // The automatic width does not follow the pane: the lanes give instead (`graphColWMax`), and the window's floor
@@ -91,9 +105,9 @@ QtObject {
     // these raw, so on a fractional width tick and line miss each other.
     readonly property real labelW: Math.round(labelWManual >= 0
         ? Math.max(labelColWMin, Math.min(labelWManual, labelColWMax))
-        : Metrics.labelColW)
+        : labelColW)
     // The narrowest the pane lays out with all three columns saying something; the page's floor is built on it.
-    readonly property real contentMinW: Metrics.labelColW + graphColWMin + Metrics.messageMinW
+    readonly property real contentMinW: labelColW + graphColWMin + Metrics.messageMinW
     readonly property real graphFullW: Metrics.laneInset + Math.max(1, maxLanes) * Metrics.laneW + Theme.spaceSm
     // The floor: the message tick against lane 0's co-author badge, the widest ink on that lane. Mirrors
     // GraphLaneCell's badge geometry — move one, move both. The tick stands `spaceSm` past the column's edge, where the

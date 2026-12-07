@@ -61,8 +61,9 @@ AppCard {
 
     /// What a row divides between the chip and the reading's remote, measured by the owner from where this opens
     /// (規約 §hover のツールチップ「hover で開いたものの幅は、自分で測る」): `Popup` moves an oversized card into the
-    /// window but never narrows it. Both names can be ref-length, so a row divides this rather than adding them.
-    property real chipRoom: Metrics.labelColW
+    /// window but never narrows it. Both names can be ref-length, so a row divides this rather than adding them. None
+    /// handed in, no cap.
+    property real chipRoom: Infinity
 
     /// The card's ceiling, handed over by the owner: the page's height, which the list scrolls inside. Past the page,
     /// the lower rows would be out of reach.

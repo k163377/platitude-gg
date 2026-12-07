@@ -183,8 +183,8 @@ MenuItem {
 
     /// A name ending the row's words, as code behind its kind's mark — a worktree's folder (`RefRowMenu`'s `Open`), the
     /// branch a delete row deletes — or bare where the card's title wears the mark (`TopBar`'s `WORKTREE` card). Data,
-    /// not words: it bids at most `labelColW`, or the name ceiling where it is the row's one name (`textNames`), and
-    /// gives way past it — in the middle, or a remote's at its end
+    /// not words: it bids at most as many characters as the graph's chip keeps (`codeBidRuler`), or the name ceiling
+    /// where it is the row's one name (`textNames`), and gives way past it — in the middle, or a remote's at its end
     /// (デザイン規約 §寸法「upstream 名(remote-tracking 名)だけは末尾で切る」).
     property string nameMark: ""
     property string codeName: ""
@@ -215,14 +215,15 @@ MenuItem {
     readonly property real codeColSeat: menuItem.code !== "" ? codeLabel.implicitWidth : 0
 
     /// Whether the row's words bid their whole width. Off for a row whose words carry data (`Unset upstream` and the
-    /// upstream it names): the names bid at most `labelColW`, on top of the words round them — capped whole, the
-    /// sentence would leave a card of such rows alone too narrow for any name —, and give way past that into the hover
+    /// upstream it names): the names bid at most as many characters as the graph's chip keeps (`codeBidRuler`), on top
+    /// of the words round them — capped whole, the sentence would leave a card of such rows alone too narrow for any
+    /// name —, and give way past that into the hover
     /// (デザイン規約 §メニュー). Not zero: a sparse menu at `menuMinW` with a wide frozen chip column would leave the
     /// name no width. A name behind its mark (`codeName`) bids the same of its own accord.
     property bool growsForText: true
     /// The row is one name (a repository, a worktree) — its words, or its code name (`codeName`): it bids at most the
     /// name ceiling (`Theme.nameMaxChars`) in the face it is drawn in and gives way in the middle, as a name in a
-    /// sentence does (`refCuts`). Not `labelColW`: a card of names alone would shrink to 152px.
+    /// sentence does (`refCuts`). Not the chip's characters: a card of names alone would shrink to them.
     property bool textNames: false
 
     /// Why this row cannot be chosen right now. Greyed like a disabled row (§無効) but still hoverable, since the line
@@ -449,7 +450,7 @@ MenuItem {
                                // The sentence, not `refSeats`: those carry the names as cut, off this width.
                                (menuItem.sentence.indexOf("%1") >= 0 || menuItem.sentence.indexOf("%2") >= 0
                                 ? Math.ceil(menuItem.refFixedWidth) : 0)
-                               + Metrics.labelColW)
+                               + Math.ceil(codeBidRuler.advanceWidth))
                     : menuItem.textNames
                     ? Math.min(menuItem.wordsWant, Math.ceil(nameCapRuler.advanceWidth) + itemLabel.rightPadding)
                     : menuItem.wordsWant)
@@ -463,14 +464,14 @@ MenuItem {
     /// once comes up the fractions short, taken from what fills the rest: the words or the code name elide (a Linux
     /// font's `rebase --interactive` + `from here up` + its note, `worktree remove` + folder; `tst_menufit`).
     readonly property real besideWords: (menuItem.code !== "" ? Math.ceil(codeChip.implicitWidth) + Theme.spaceSm : 0)
-                   // The code name is data: it bids at most `labelColW` and elides past it (デザイン規約 §メニュー) —
-                   // the name ceiling where it is the row's one name.
+                   // The code name is data: it bids at most the graph chip's characters and elides past it
+                   // (デザイン規約 §メニュー) — the name ceiling where it is the row's one name.
                    + (codeNameSeat.item !== null
                       ? menuItem.markWordGap
                         + Math.ceil(codeNameSeat.item.markRoom
                                     + Math.min(codeNameSeat.item.wantWidth - codeNameSeat.item.markRoom,
                                                menuItem.textNames ? Math.ceil(codeCapRuler.advanceWidth)
-                                                                  : Metrics.labelColW)) : 0)
+                                                                  : Math.ceil(codeBidRuler.advanceWidth))) : 0)
                    + (menuItem.tag !== "" ? Math.ceil(noteLabel.implicitWidth) + Theme.spaceSm : 0)
                    // Everything drawn after the words bids too, or the row that sets the menu's width cuts its own
                    // name. Asked of what the row holds, not `visible`: a closed card's rows answer false, and the
@@ -893,6 +894,14 @@ MenuItem {
                 font.pixelSize: itemLabel.font.pixelSize
                 text: menuItem.sentence !== "" || menuItem.codesName ? "n".repeat(Theme.nameMaxChars) : ""
             }
+            // A name's bid beside words: as many characters as the graph's chip keeps (`Metrics.labelColChars`), in
+            // the code face the names are set in.
+            TextMetrics {
+                id: codeBidRuler
+                font.family: Theme.monoFamily
+                font.pixelSize: itemLabel.font.pixelSize
+                text: !menuItem.growsForText || menuItem.codesName ? "n".repeat(Metrics.labelColChars) : ""
+            }
             // The names' rulers, marks and code grounds, built on a row whose words hold a name (`sentence`). Under
             // the words: a ground lies beneath the name it holds, and a mark stands in a room the words leave it.
             Loader {
@@ -1095,8 +1104,8 @@ MenuItem {
             visible: menuItem.codesName
             Layout.fillWidth: menuItem.codesName
             Layout.leftMargin: menuItem.codesName ? menuItem.markWordGap : 0
-            // Bid at `labelColW` — the name ceiling where it is the row's one name (`besideWords`) — drawn as far as
-            // the card lets it, up to the name ceiling, and cut to what it is given.
+            // Bid at the graph chip's characters — the name ceiling where it is the row's one name (`besideWords`) —
+            // drawn as far as the card lets it, up to the name ceiling, and cut to what it is given.
             Layout.maximumWidth: codeNameSeat.item !== null
                                  ? codeNameSeat.item.markRoom + Math.ceil(codeCapRuler.advanceWidth) : 0
             Layout.preferredHeight: codeNameSeat.implicitHeight
