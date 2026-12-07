@@ -311,7 +311,6 @@ impl RepoTab {
         Notify = changed
     );
     qproperty!("writeReworded", Member = write_reworded, Notify = changed);
-    qproperty!("writeFetched", Member = write_fetched, Notify = changed);
     qproperty!("moveAskLocal", Member = move_ask_local, Notify = changed);
     qproperty!("moveAskStart", Member = move_ask_start, Notify = changed);
     qproperty!("moveAskLost", Member = move_ask_lost, Notify = changed);
@@ -573,6 +572,13 @@ impl RepoTab {
         self.write_answer_text(index, |a| a.kind.label())
     }
 
+    /// That write's id, as the command log's rows of it carry it
+    /// (`CommandsModel.noteReported`); 0 past the end, which no write has.
+    #[qslot]
+    fn write_answer_id(&self, index: i32) -> i32 {
+        self.write_answer_at(index).map_or(0, |a| bridge_id(a.id))
+    }
+
     /// Whether anybody pressed for that one, or it is a fetch the page
     /// made on its own — the interval's, an opening's
     /// (`OperationKind::asked_for`, the set the write ids move by).
@@ -694,6 +700,21 @@ impl RepoTab {
         self.write_answer_at(index)
             .map(|answer| Optional::new(answer.report.clone()))
             .unwrap_or_default()
+    }
+
+    /// The group's: which write that answer was, in `writeAnswerOp`'s
+    /// word; `""` at rest.
+    #[qslot]
+    fn write_op(&self) -> String {
+        self.group_answer()
+            .map(|a| a.kind.label().to_string())
+            .unwrap_or_default()
+    }
+
+    /// The group's: that write's id, as `writeAnswerId`; 0 at rest.
+    #[qslot]
+    fn write_id(&self) -> i32 {
+        self.group_answer().map_or(0, |a| bridge_id(a.id))
     }
 
     /// The group's: the last answer's report, for the leftover answer

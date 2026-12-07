@@ -558,6 +558,7 @@ impl RepoTab {
         // Kept whole: what an owner is handed (`write_answers`).
         self.write_answers.push(WriteAnswer {
             seq: self.write_seq,
+            id,
             kind,
             stopped: self.last_write_stopped,
             failed: !landed,
@@ -618,6 +619,7 @@ impl RepoTab {
         let reported = report.is_some();
         self.write_answers.push(WriteAnswer {
             seq: self.write_seq,
+            id,
             kind,
             stopped: false,
             failed,
@@ -639,8 +641,8 @@ impl RepoTab {
         if !failed {
             return;
         }
-        // No report for the bar: git's first line heads the log, as an
-        // `OpError` would.
+        // No report of who said no: git's first line heads the log, as an
+        // `OpError` would (the bar names only the write).
         if !reported {
             let message = format!("{}: {error}", kind.label());
             self.last_error_why = TabMsg::unreached_word(&message);
@@ -670,10 +672,10 @@ impl RepoTab {
         self.write_moved_head =
             landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset);
         self.write_reworded = landed && kind == OperationKind::Reword;
-        self.write_fetched = kind == OperationKind::Fetch;
         let Some(answer) = self.write_answers.get(at) else {
             return;
         };
+        self.write_at = Some(at);
         self.write_report = answer.report.clone();
     }
 
@@ -683,8 +685,13 @@ impl RepoTab {
         self.write_stale_diff = false;
         self.write_moved_head = false;
         self.write_reworded = false;
-        self.write_fetched = false;
+        self.write_at = None;
         self.write_report = None;
+    }
+
+    /// The answer the group describes; none at rest.
+    pub(super) fn group_answer(&self) -> Option<&WriteAnswer> {
+        self.write_at.and_then(|at| self.write_answers.get(at))
     }
 }
 

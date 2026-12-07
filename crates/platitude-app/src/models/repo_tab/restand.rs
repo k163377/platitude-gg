@@ -124,7 +124,7 @@ mod tests {
             write_stale_diff: true,
             write_moved_head: true,
             write_reworded: true,
-            write_fetched: true,
+            write_at: Some(0),
             write_report: Some(Reported {
                 kind: "update-rule".into(),
                 remote: "origin".into(),
@@ -140,10 +140,10 @@ mod tests {
                 tab.write_stale_diff,
                 tab.write_moved_head,
                 tab.write_reworded,
-                tab.write_fetched,
             ],
-            [false; 5]
+            [false; 4]
         );
+        assert_eq!(tab.write_at, None);
         assert_eq!(tab.write_report, None);
     }
 }

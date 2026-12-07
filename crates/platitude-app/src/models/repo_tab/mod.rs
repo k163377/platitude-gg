@@ -416,10 +416,12 @@ pub struct RepoTab {
     write_moved_head: bool,
     /// A reword landed: the saved message is on its commit.
     write_reworded: bool,
-    /// The answer was a fetch, landed or not. A failed fetch has said so
-    /// already (count, header line, panel), so the page tells that news
-    /// from another report in the same panel (`CommandsOwner`).
-    write_fetched: bool,
+    /// The answer the group describes, in `write_answers`; none at rest.
+    /// Which write it was and its id are read off it (`writeOp` /
+    /// `writeId`) — a failed fetch has said so already (count, header
+    /// line, panel), so the page tells it from other news
+    /// (`RepoPage.tellFailure`).
+    write_at: Option<usize>,
     /// The write answers this notify carried, oldest first; the group
     /// above says only what the last was.
     ///
@@ -553,6 +555,9 @@ pub struct RepoTab {
 /// `reads_from` is the same fence for the listings.
 struct WriteAnswer {
     seq: i32,
+    /// The write's id — what the command log's rows of it carry
+    /// (`CommandsModel.noteReported`).
+    id: u64,
     /// Which write — the type itself; the word QML reads is made at the
     /// slot (`writeAnswerOp`).
     kind: OperationKind,

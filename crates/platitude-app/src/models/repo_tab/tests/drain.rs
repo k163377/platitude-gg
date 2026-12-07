@@ -15,6 +15,11 @@ fn settled(kind: K, error: &str) -> RepoTab {
     tab
 }
 
+/// Whether the group describes a fetch's answer (`RepoTab::group_answer`).
+fn group_is_fetch(tab: &RepoTab) -> bool {
+    tab.group_answer().is_some_and(|a| a.kind == K::Fetch)
+}
+
 /// Whether the answer this tab took last left a commit at the tip — kept
 /// per answer, not in the group (`WriteAnswer::at_tip`).
 fn at_tip(tab: &RepoTab) -> bool {
@@ -102,7 +107,7 @@ fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words()
         "the words are the answer's own"
     );
     assert!(!tab.write_refused, "the group is the fetch's, which landed");
-    assert!(tab.write_fetched);
+    assert!(group_is_fetch(&tab));
 }
 
 // The report rides on the answer, where the page reads it into the bar
@@ -187,7 +192,7 @@ fn the_push_answer_is_this_notifys_own() {
 /// (`CommandsOwner`); a refused push is other news in the same panel.
 #[test]
 fn a_fetch_answer_says_so_whichever_way_it_went() {
-    assert!(settled(K::Fetch, "").write_fetched);
+    assert!(group_is_fetch(&settled(K::Fetch, "")));
     // Panel already raised, so no `fetch_first_failed` is emitted — a
     // signal needs the proxy no unit test has.
     let mut tab = RepoTab {
@@ -200,8 +205,8 @@ fn a_fetch_answer_says_so_whichever_way_it_went() {
         "fatal: Could not read from remote",
         None,
     );
-    assert!(tab.write_fetched);
-    assert!(!settled(K::Push, "! [rejected]").write_fetched);
+    assert!(group_is_fetch(&tab));
+    assert!(!group_is_fetch(&settled(K::Push, "! [rejected]")));
 }
 
 #[test]
@@ -396,7 +401,7 @@ fn a_plain_delete_git_took_names_the_branch_over_the_fetch_behind_it() {
         "and this notify carried it"
     );
     assert!(
-        tab.write_fetched,
+        group_is_fetch(&tab),
         "while the group is the fetch's, being the last answer nobody named"
     );
 }
@@ -580,7 +585,7 @@ fn the_editors_commit_answers_over_the_fetch_behind_it() {
     assert_eq!(answer.kind, K::Commit);
     assert!(!answer.failed, "git wrote the commit");
     assert!(
-        tab.write_fetched,
+        group_is_fetch(&tab),
         "and the fetch is still the group's — it is nobody's by name"
     );
 }
@@ -595,7 +600,7 @@ fn the_order_the_two_came_back_in_is_not_read_into() {
     let answer = for_the_editor(&tab).expect("the editor's own answer");
     assert_eq!(answer.kind, K::Commit);
     assert!(!answer.failed);
-    assert!(tab.write_fetched);
+    assert!(group_is_fetch(&tab));
 }
 
 // A second telling would empty boxes somebody has since typed into.
@@ -706,7 +711,7 @@ fn the_stash_that_emptied_the_tree_is_ours_over_the_fetch_behind_it() {
          not off a group the fetch behind it rewrites"
     );
     assert!(
-        tab.write_fetched,
+        group_is_fetch(&tab),
         "while the group is the fetch's, being the last answer nobody named"
     );
 }
@@ -905,7 +910,7 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
             "delete-rule"
         );
         // The group is the fetch's, which landed.
-        assert!(tab.write_fetched && !tab.write_refused);
+        assert!(group_is_fetch(&tab) && !tab.write_refused);
         assert_eq!(tab.write_report, None);
     }
 }

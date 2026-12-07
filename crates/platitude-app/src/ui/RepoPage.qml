@@ -652,21 +652,40 @@ FocusScope {
         const report = repoTab.writeAnswerReport(answer)
         if (report === undefined)
             return false
-        page.showReport(report)
-        // The `>_` mark goes quiet with the report (`answeredFailures`).
-        if (!commandsModel.failed)
-            page.answeredFailures++
-        commandsModel.noteAnswered()
-        page.writeReported(report)
+        page.tellReport(report, repoTab.writeAnswerId(answer))
         return true
     }
-    /// A press's refusal: a report where somebody outside wrote the words, otherwise the log comes up
-    /// (デザイン規約 §git が言ったことを読む場所). The delete card calls `reportRefusal` alone: its row is the answer.
+    /// A report comes down (`showReport`) for the write `id`, which tells its failure: the `>_` mark stays quiet for
+    /// that write's failed rows, and where one is in the log the seat blinks to say git's words are there
+    /// (`blinkCommands`) — now, or as the row comes in (`CommandsModel.reportedFailed`: the report and the rows come
+    /// down separate feeds in no fixed order). A write turned down before git ran has no row, and blinks nothing.
+    function tellReport(report, id) {
+        page.showReport(report)
+        if (commandsModel.noteReported(id))
+            page.blinkCommands()
+        page.writeReported(report)
+    }
+    /// A press's refusal: a report where somebody outside wrote the words, otherwise the report that names only the
+    /// write (`tellFailure`). The delete card calls `reportRefusal` alone: its row is the answer.
     function tellRefusal(answer) {
         if (page.reportRefusal(answer))
             return
+        page.tellFailure(repoTab.writeAnswerOp(answer))
+    }
+    /// A pressed write that failed in a way no report names — `op` which write, in `RepoTab.writeAnswerOp`'s word
+    /// (デザイン規約 §答えの要らない報せ): a report naming the write and sending the reader to the log, and the log comes
+    /// up with it (user decision 2026-12-07 — ask before changing), so its seat has nothing to blink for. The `>_` mark
+    /// stays red: the report says nothing of what failed. The panel raised as news, so a fetch that recovers does not
+    /// take it down (`CommandsOwner`). A fetch's failure is the log's alone: the tab has raised the panel for it
+    /// already, and taking the panel over would pin a failure that later heals.
+    function tellFailure(op) {
+        if (op === "fetch") {
+            page.commandsOpen = true
+            return
+        }
         commandsOwner.newsTakes()
         page.commandsOpen = true
+        page.showNotice(Words.writeFailed(op), Words.writeFailedWhy, "danger", [], Words.commandsTitle)
     }
     /// Automation: the editor's commit was answered and the boxes dealt with — no picture can tell.
     signal commitAnswered(bool landed)
@@ -1603,11 +1622,6 @@ FocusScope {
     }
     /// Automation: the question above was raised, and the two names it is between.
     signal replaceRemoteAsked(string from, string to)
-
-    /// The failures a report has already answered — armed by the report when the row it is about has not reached the
-    /// log yet (`absorbWriteResult`), spent by that row's own arrival. Counted, because the refusal and the write
-    /// result arrive on separate paths, in no fixed order.
-    property int answeredFailures: 0
     /// The answers to the plain deletes a menu stayed up for — each its own press's (`RepoTab.branchDeleteAnswers`),
     /// which no count of answers could tell from the delete before it.
     function absorbBranchDelete() {
@@ -2397,8 +2411,8 @@ FocusScope {
         page.leaveWipWhenDone(false)
         page.absorbLeftoverAnswer()
     }
-    /// This notify's answers nobody here waited for by name (`RepoTab::fold_into_group`): the timer's fetch, a write
-    /// whose press went with an earlier page. Its early returns end only this; the named presses and the worktree
+    /// This notify's answers nobody here waited for by name (`RepoTab::fold_into_group`): a fetch, a write whose press
+    /// went with an earlier page. Its early returns end only this; the named presses and the worktree
     /// left's refusals are answered before it, where a refusal in this group cannot reach them.
     function absorbLeftoverAnswer() {
         if (repoTab.writeRefused) {
@@ -2413,18 +2427,11 @@ FocusScope {
             // Refused from outside: a report, as `reportRefusal`. A refused rename's box is its own answer's
             // (`absorbRenameAnswers`); the bar says why (デザイン規約 §答えの要らない報せ).
             if (report !== undefined) {
-                page.showReport(report)
-                if (!commandsModel.failed)
-                    page.answeredFailures++
-                commandsModel.noteAnswered()
-                page.writeReported(report)
+                page.tellReport(report, repoTab.writeId())
                 return
             }
-            // Otherwise the log comes up, as `tellRefusal`. A fetch here is not other news: the tab already raised the
-            // panel for it, and taking the panel over would pin a failure that later heals (`CommandsOwner`).
-            if (!repoTab.writeFetched)
-                commandsOwner.newsTakes()
-            page.commandsOpen = true
+            // Otherwise the report that names only the write, as `tellRefusal`.
+            page.tellFailure(repoTab.writeOp())
             return
         }
         // Where the answer sends the reader, read per answer this notify carried (`RepoTab::write_answers`): a write
@@ -2862,7 +2869,34 @@ FocusScope {
     property bool commandsOpen: false
     // The mark is the panel's (`commandsAttention`) and goes down with it, whichever way the panel went — here, not in
     // `notePress` alone: Escape, the panel's fourth way out, comes with no press.
-    onCommandsOpenChanged: if (!page.commandsOpen) page.commandsAttention = false
+    onCommandsOpenChanged: {
+        if (!page.commandsOpen) {
+            page.commandsAttention = false
+            return
+        }
+        // Opening the log puts its seat's light out, as the discard log's does (`toggleRecover`).
+        commandsBlink.stop()
+        page.commandsLit = false
+    }
+    /// The `>_` seat lit: a report told a write's failure whose row git's words are under, and this says where they
+    /// went (user decision 2026-12-07 — ask before changing). Blinks as the discard log's seat does (`blinkRecover`),
+    /// and only where the log is not on screen.
+    property bool commandsLit: false
+    function blinkCommands() {
+        if (!page.commandsOpen)
+            commandsBlink.restart()
+    }
+    // The discard log's blink, step for step (`recoverBlink`).
+    SequentialAnimation {
+        id: commandsBlink
+        PropertyAction { target: page; property: "commandsLit"; value: true }
+        PauseAnimation { duration: Metrics.blinkMs }
+        PropertyAction { target: page; property: "commandsLit"; value: false }
+        PauseAnimation { duration: Metrics.blinkMs }
+        PropertyAction { target: page; property: "commandsLit"; value: true }
+        PauseAnimation { duration: Metrics.blinkMs }
+        PropertyAction { target: page; property: "commandsLit"; value: false }
+    }
     readonly property CommandsOwner commandsOwner: CommandsOwner {
         id: commandsOwner
     }
@@ -4652,20 +4686,13 @@ FocusScope {
         }
     }
 
-    // A command the user asked for failed. **The panel is not raised here, nor its owner decided** (デザイン規約
-    // §git が言ったことを読む場所「コマンド 1 本の終了コードでは下さない」): the write's answer does both —
-    // `tellRefusal`, `absorbLeftoverAnswer`, `onFetchFirstFailed`. **Raising it here as well races that answer**: the
-    // two travel separate queues (`hub::Feeds`) in no fixed order, and either order leaves the fetch's panel with the
-    // wrong owner, so a recovered fetch never takes it down.
-    //
-    // Only the mark is this row's own: one a report already answered goes quiet (`answeredFailures`).
+    // A failed row of a write a report already told came in (`tellReport`): the seat says its words are here now. A
+    // failed row raises nothing else here — the panel and its owner are the write's answer's (`tellRefusal`,
+    // `absorbLeftoverAnswer`, `onFetchFirstFailed`; `CommandsModel.failure`).
     Connections {
         target: commandsModel
-        function onFailure() {
-            if (page.answeredFailures > 0) {
-                page.answeredFailures--
-                commandsModel.noteAnswered()
-            }
+        function onReportedFailed() {
+            page.blinkCommands()
         }
     }
 

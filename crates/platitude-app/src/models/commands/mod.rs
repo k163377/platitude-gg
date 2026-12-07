@@ -7,7 +7,9 @@ use platitude_core::session::Recording;
 
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
-use crate::encode::{Fields, Optional, Record, Runs, field, plain_byte, plain_char, plain_ranges};
+use crate::encode::{
+    Fields, Optional, Record, Runs, bridge_id, field, plain_byte, plain_char, plain_ranges,
+};
 use crate::hub::{CommandMsg, Feed};
 
 use super::text_position::{LayoutPosition, Selection, SourcePosition};
@@ -114,8 +116,16 @@ pub struct CommandsModel {
     /// One per row, beside the rows because QML has no use for them.
     ids: Vec<Invocation>,
     running: bool,
-    /// Whether the last command the reader asked for failed.
+    /// Whether the last command the reader asked for failed, and nobody
+    /// else on screen has told it (`note_reported`).
     failed: bool,
+    /// The write whose row set `failed`.
+    failed_operation: u64,
+    /// The writes a report has told the failure of, in the id the screen
+    /// reads (`bridge_id`), newest last (`note_reported`). Bounded as the
+    /// receipts are: a report reaches back only as far as the answers in
+    /// hand.
+    reported: VecDeque<i32>,
     background_reads: bool,
     /// Minutes to add to local time to reach UTC
     /// (`Date.getTimezoneOffset()`); stamps the rows that arrive from here on.
@@ -206,10 +216,15 @@ impl CommandsModel {
     /// Do not raise the panel on this: whether the operation failed is its
     /// own answer's to say, on the tab's feed, which drains in no fixed
     /// order with this one (`RepoPage`). Read for bringing the newest row
-    /// into view (`CommandsPane`) and re-quieting an answered mark
-    /// (`note_answered`).
+    /// into view (`CommandsPane`).
     #[qsignal]
     fn failure(&mut self);
+
+    /// A failed row came in of a write a report has already told
+    /// (`note_reported`): the place the report's seat points at is here now
+    /// (`RepoPage.blinkCommands`).
+    #[qsignal]
+    fn reported_failed(&mut self);
 
     #[qslot]
     fn attach(&mut self, tab_id: i32) {
@@ -231,16 +246,31 @@ impl CommandsModel {
         self.changed();
     }
 
-    /// The last failure was answered elsewhere on screen, by a report of a
-    /// refused write (デザイン規約 §可否・警告の出し場所). Only the mark goes
-    /// quiet; the row keeps git's words and its red edge as the record.
+    /// A report on screen told the failure of the write `operation`
+    /// (`RepoTab.writeAnswerId`; デザイン規約 §git が言ったことを読む場所「報
+    /// せの種類に当たる断りでは開かない」): its failed rows raise no mark —
+    /// one already here goes quiet, one still to come arrives quiet, as the
+    /// report and the rows come down separate feeds in no fixed order. Only
+    /// the mark: the row keeps git's words and its red edge as the record.
+    /// Matched by the write, never counted, so a write with no row — turned
+    /// down before git ran, or its rows gone with a session the tab left —
+    /// quiets nobody else's failure. Answers whether a failed row of it is
+    /// in the log now.
     #[qslot]
-    fn note_answered(&mut self) {
-        if !self.failed {
-            return;
+    fn note_reported(&mut self, operation: i32) -> bool {
+        self.reported.push_back(operation);
+        if self.reported.len() > KEEP_RECEIPTS {
+            self.reported.pop_front();
         }
-        self.failed = false;
-        self.changed();
+        if self.failed && bridge_id(self.failed_operation) == operation {
+            self.failed = false;
+            self.changed();
+        }
+        self.rows.iter().zip(&self.ids).any(|(row, invocation)| {
+            invocation.asked
+                && bridge_id(invocation.operation) == operation
+                && row.status == "failed"
+        })
     }
 
     /// How many rows the log holds, for the automation
@@ -392,6 +422,30 @@ impl CommandsModel {
         }
     }
 
+    /// The mark after the row at `index` ended, `ok` or not. An unasked
+    /// command leaves its row only; its run's first failure is the tab's to
+    /// raise (`fetch_settled`). A failed row of a write a report has told
+    /// raises no mark, and says it came (`note_reported`).
+    fn mark_outcome(&mut self, index: usize, ok: bool) {
+        let Some(invocation) = self.ids.get(index) else {
+            return;
+        };
+        if !invocation.asked {
+            return;
+        }
+        let operation = invocation.operation;
+        let told = self.reported.contains(&bridge_id(operation));
+        self.failed = !ok && !told;
+        if ok {
+            return;
+        }
+        self.failed_operation = operation;
+        self.failure();
+        if told {
+            self.reported_failed();
+        }
+    }
+
     /// Applies what the feed brought, in its order; answers whether a row
     /// or the log's state moved.
     fn take_in(&mut self, messages: Vec<CommandMsg>) -> bool {
@@ -482,15 +536,7 @@ impl CommandsModel {
                     // can outlive the write that started it.
                     self.running = self.rows.iter().any(|r| r.status == "running");
                     touched = true;
-                    // An unasked command leaves its row only; its run's
-                    // first failure is the tab's to raise (`fetch_settled`).
-                    if !self.ids[index].asked {
-                        continue;
-                    }
-                    self.failed = !ok;
-                    if !ok {
-                        self.failure();
-                    }
+                    self.mark_outcome(index, ok);
                 }
                 CommandMsg::Settled { operation } => {
                     self.receipts.push_back(operation);

@@ -46,6 +46,10 @@ Rectangle {
     /// this mark moves between seats.
     readonly property bool wrong: toggle.curPage !== null && toggle.curPage.commandsWrong
     readonly property bool open: toggle.curPage !== null && toggle.curPage.commandsOpen
+    /// Lit to say where git's words went (`RepoPage.blinkCommands`): the discard log's seat's light (`RecoverToggle.lit`)
+    /// — the wash the seat wears under the hand — with the mark and the name in the red a failed command wears, as a
+    /// refusal is what lit it (user decision 2026-12-07 — ask before changing).
+    readonly property bool lit: toggle.curPage !== null && toggle.curPage.commandsLit
     /// Automation: the colour the mark actually painted — proof the page's state reached it
     /// (`_PGG_AUTO_ACT=commands-clear`).
     readonly property alias markColor: commandsMark.tint
@@ -64,11 +68,12 @@ Rectangle {
     implicitHeight: toggle.captioned ? Theme.rowHeight : Theme.headerHeight
     // The ground of all three seats, so none of them needs a case.
     color: Theme.bgElevated
-    // `bgHover` is translucent, so it is layered over that ground rather than replacing it.
+    // `bgHover` is translucent, so it is layered over that ground rather than replacing it. Lit and under the hand
+    // read the same, as on the discard log's seat.
     Rectangle {
         anchors.fill: parent
         color: Theme.bgHover
-        visible: commandsMouse.containsMouse
+        visible: toggle.lit || commandsMouse.containsMouse
     }
     Rectangle {
         visible: toggle.ruled
@@ -91,7 +96,7 @@ Rectangle {
         x: toggle.captioned ? toggle.markX + (Theme.iconMd - toggle.markSize) / 2
                             : (Theme.railWidth - toggle.markSize) / 2
         anchors.verticalCenter: parent.verticalCenter
-        tint: toggle.wrong ? Theme.danger
+        tint: toggle.wrong || toggle.lit ? Theme.danger
               : toggle.log !== null && toggle.log.running ? Theme.accent
               : toggle.open ? Theme.textPrimary
               : Theme.textMuted
@@ -108,7 +113,7 @@ Rectangle {
         text: Words.commandsTitle
         font.pixelSize: Theme.fontMd
         font.weight: Theme.fontWeightStrong
-        color: toggle.wrong ? Theme.danger : Theme.textSecondary
+        color: toggle.wrong || toggle.lit ? Theme.danger : Theme.textSecondary
     }
     // The sections' step, so the count sits as `(2)` does after `BRANCHES`.
     PlainTextLabel {

@@ -624,6 +624,49 @@ QtObject {
     /// The row menu's heading for every rewrite refusal, and `planRefused`'s fallback.
     readonly property string historyNotRewritten: qsTr("The history was not rewritten")
 
+    /// The heading of the report a pressed write gives where it failed in a way no report names
+    /// (`RepoPage.tellFailure`): which write failed (user decision 2026-12-07 — ask before changing), from `op`, the
+    /// word core answers it under (`RepoTab.writeAnswerOp`). In `opStarted`'s form — what was being done, then what
+    /// came of it — and claiming nothing done or undone: a git that stopped part-way may have done some of it. A kind
+    /// core answers several writes under (a stash's save, apply, pop, drop and rename alike) names what was worked on,
+    /// not which of them. A word none of these knows says only that something failed.
+    function writeFailed(op) {
+        switch (op) {
+        case "stage": return qsTr("Staging failed")
+        case "unstage": return qsTr("Unstaging failed")
+        case "discard": return qsTr("Discarding failed")
+        case "commit": return qsTr("Committing failed")
+        case "checkout": return qsTr("Switching failed")
+        case "reset": return qsTr("Resetting failed")
+        case "push": return qsTr("Pushing failed")
+        case "pull": return qsTr("Pulling failed")
+        case "merge": return qsTr("Merging failed")
+        case "rebase": return qsTr("Rebasing failed")
+        case "cherry-pick": return qsTr("Cherry-picking failed")
+        case "revert": return qsTr("Reverting failed")
+        // A squash, a drop and a reword alike: the row menu's word for them (`historyNotRewritten`).
+        case "squash":
+        case "drop":
+        case "reword": return qsTr("Rewriting the history failed")
+        case "resolve": return qsTr("Resolving the conflict failed")
+        case "mergetool": return qsTr("The merge tool failed")
+        case "config": return qsTr("Saving the setting failed")
+        // Brought back from the discard log (`DISCARDS`).
+        case "restore": return qsTr("Bringing it back failed")
+        case "stash": return qsTr("A stash operation failed")
+        case "branch": return qsTr("A branch operation failed")
+        case "tag": return qsTr("A tag operation failed")
+        case "remote": return qsTr("A remote operation failed")
+        case "worktree": return qsTr("A worktree operation failed")
+        default: return qsTr("Something went wrong")
+        }
+    }
+    /// The line under `writeFailed`: the log has git's words, in `worktree-hook`'s form (`See %1 for …`). Not
+    /// `git turned it down`: a failure no report names may be no refusal — a remote not reached, a git that ran out
+    /// of time.
+    //: %1 is the command log's own title.
+    readonly property string writeFailedWhy: qsTr("See %1 for details.").arg(Words.commandsTitle)
+
     /// The heading at the plan's door, where a preview turns the range down before it opens
     /// (`RepoPage.onRefusedPlan`, which says why its colour differs from the row menu's). Unlike the row menu's one
     /// heading, each shape is written out: no pressed row is on screen to name it.

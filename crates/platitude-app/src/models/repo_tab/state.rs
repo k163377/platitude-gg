@@ -112,7 +112,7 @@ impl Default for RepoTab {
             write_stale_diff: false,
             write_moved_head: false,
             write_reworded: false,
-            write_fetched: false,
+            write_at: None,
             write_answers: Vec::new(),
             left_refusals: Vec::new(),
             move_refused: false,
