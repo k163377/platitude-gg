@@ -204,7 +204,8 @@ Item {
     }
     // git's answer, judged on the branch's own row: a push that landed leaves it level with where it went — what the
     // card reads (`NavSectionModel.branchPushFacts`), off the listing the write's own refresh publishes. `head=` is the
-    // worktree's branch, which nothing here moves.
+    // worktree's branch, which nothing here moves. A refused one brings its bar down on the answer, and the bar grows
+    // into place (`NoticeBar.settled`): shot on the answer, it is half open.
     PageStage {
         id: landedTimer
         name: "push_branch_landed"
@@ -213,7 +214,8 @@ Item {
             "when": () => ({
                 "ready": driver.answeredIdle(),
                 "level": acts.landed().state === "clean"
-                         || driver.wroteRefused() }),
+                         || driver.wroteRefused(),
+                "notice": !driver.wroteRefused() || page.noticeCard.settled }),
             "report": () => {
                 const landed = acts.landed()
                 return "push_branch_landed refused=" + driver.wroteRefused()

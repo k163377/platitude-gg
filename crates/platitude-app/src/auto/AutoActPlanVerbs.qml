@@ -169,14 +169,18 @@ Item {
                 } })
             } else if (op.act === "rebase-plan-run") {
                 // The barrier is the old head's row going and the new one standing, not the dropped row — origin
-                // still reaches it, so its old column stays on the graph (規約 §履歴を合流させる).
-                op.input("ran", () => {
+                // still reaches it, so its old column stays on the graph (規約 §履歴を合流させる). The landing waits
+                // only once the run went in: one turned away is pressed again on the next beat.
+                const ran = op.input("ran", () => {
                     plan.setAction(plan.stepCount - 1, "drop")
-                    planRanTimer.begin(worktree.headOid)
+                    op.witness("headBefore", worktree.headOid)
                     // The plan's door tells the tab the write's id a drain later (`TabMsg::Pressed`), where the watch
                     // takes it as the run's.
                     return driver.pressWrite(op.act, () => acts.runPlan())
                 })
+                if (!ran)
+                    return
+                planRanTimer.begin(op.witnessed("headBefore"))
                 op.stop()
             } else if (op.act === "plan-standing") {
                 // An operation started outside while the plan stands, as a terminal starts one: a merge that stops on
@@ -258,12 +262,15 @@ Item {
                 op.stop()
                 planRewordTimer.start()
             } else {
-                // `-out`'s own press arms over this one once the stop is through (`planEditStopTimer.stood`).
-                op.input("ran", () => {
+                // `-out`'s own press arms over this one once the stop is through (`planEditStopTimer.stood`). The stop
+                // is waited for only once the run went in.
+                const ran = op.input("ran", () => {
                     plan.setAction(plan.stepCount - 1, "edit")
-                    planEditStopTimer.start()
                     return driver.pressWrite(op.act, () => acts.runPlan())
                 })
+                if (!ran)
+                    return
+                planEditStopTimer.start()
                 op.stop()
             }
         }
@@ -295,7 +302,7 @@ Item {
                 "moved": worktree.headOid !== planRanTimer.headBefore && worktree.headOid !== "",
                 "drawn": graphModel.rowOf(worktree.headOid) >= 0,
                 "gone": graphModel.rowOf(planRanTimer.headBefore) < 0,
-                "status": answer !== undefined && answer.headSeq !== 0 && worktree.statusSeq >= answer.headSeq,
+                "status": !!answer && answer.headSeq !== 0 && worktree.statusSeq >= answer.headSeq,
                 "settled": PageSettled.settled(page)
             }
         }

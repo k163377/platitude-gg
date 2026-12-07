@@ -24,13 +24,15 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // Two presses, and the claim is that the second was turned away: a
     // build that sent both lands the same and adds only a refused
-    // `switch --create` in a panel nobody opened. The line stops at
-    // `held=`: the branch is the argument's local name, and `writes=`
-    // counts every answer the queue gave, which an opening fetch can join.
+    // `switch --create` in a panel nobody opened. `writes=` says it from
+    // the write side, one press and one answer: the tab's write answers
+    // are its presses' alone, an opening's fetch answering apart
+    // (`autoFetchSeq`). The line stops there: the branch is the argument's
+    // local name.
     Verb {
         name: "switch-remote-twice",
         when: &[],
-        plain: "switch_twice held=true",
+        plain: "switch_twice held=true writes=1",
     },
     // A press on a remote branch with no local one of its name: the branch
     // made at the row's commit and landed on (`landed=true`), set to track

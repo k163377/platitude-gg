@@ -172,6 +172,9 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         prepush   a commit to push and a pre-push hook here that says no
         prepush-held  the same hook holding the push until the run lets it
                   go, a linked worktree beside (push-left, git-wait)
+        prepush-others  others-behind under the same hook: the push of a
+                  branch the tree is not on turned down (push-branch-go
+                  feature/mine)
         nonff     diverged, onto an origin that takes no rewrite
                   (receive.denyNonFastForwards — force-push)
         toolarge  a commit to push and an origin that unpacks no more than

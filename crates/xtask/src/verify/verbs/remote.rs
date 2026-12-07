@@ -123,10 +123,15 @@ pub(super) const TABLE: &[Verb] = &[
     // Pressed through — held where the far side has commits the branch
     // lacks, the question answered where it was never sent — and judged on
     // the branch's own row: level with where it went, the worktree's
-    // branch where it was.
+    // branch where it was. Under a hook that turns the push down
+    // (`--preset prepush-others`) the run's own answer is the refusal, and
+    // the row stays as it was: the one line whose `refused=` is true.
     Verb {
         name: "push-branch-go",
-        when: &[],
+        when: &[(
+            Arg::IsOn("feature/mine", "prepush-others"),
+            "push_branch_landed refused=true state=ready head=main",
+        )],
         plain: "push_branch_landed refused=false state=clean head=main",
     },
     // The two that run a delete, judged on the sidebar afterwards: the

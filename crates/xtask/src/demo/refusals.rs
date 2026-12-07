@@ -4,7 +4,7 @@
 //! §答えの要らない報せ).
 
 use super::basic::{basic, dirty, plan, stashes};
-use super::remote::{diverged, hooked, install_hook, unpublished};
+use super::remote::{diverged, hooked, install_hook, others_behind, unpublished};
 use super::repo::{DemoRepo, file_url};
 use super::signing::config_path;
 use super::worktrees::carried;
@@ -17,6 +17,7 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "unsigned" => unsigned(repo),
         "prepush" => prepush(repo),
         "prepush-held" => prepush_held(repo),
+        "prepush-others" => prepush_others(repo),
         "nonff" => nonff(repo),
         "toolarge" => toolarge(repo),
         "checkedout" => checkedout(repo),
@@ -192,6 +193,20 @@ fn ahead_of_origin(repo: &mut DemoRepo) -> Result<(), String> {
 /// noise on stderr, as husky and lefthook wrap one.
 fn prepush(repo: &mut DemoRepo) -> Result<(), String> {
     ahead_of_origin(repo)?;
+    refuse_pushes(repo)
+}
+
+/// [`others_behind`] under [`prepush`]'s hook: the push of a branch the
+/// worktree is not on, turned down — a run's own write refused, where a
+/// verb that waits for a landing reads the refusal instead
+/// (`push-branch-go`'s `refused=`).
+fn prepush_others(repo: &mut DemoRepo) -> Result<(), String> {
+    others_behind(repo)?;
+    refuse_pushes(repo)
+}
+
+/// [`prepush`]'s hook.
+fn refuse_pushes(repo: &DemoRepo) -> Result<(), String> {
     install_hook(
         &repo.work.join(".git").join("hooks"),
         "pre-push",

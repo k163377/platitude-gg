@@ -86,6 +86,7 @@ Item {
                     op.witness("front", page.tab_id)
                     if (op.moved)
                         op.witness("away", page.pageSidebar.worktreesModel.fullAt(op.rowAway(page)))
+                    // Bare, not `pressWrite` (`WindowStage`): no dispatch to join here.
                     page.pushNow()
                 })
                 return

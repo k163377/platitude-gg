@@ -68,7 +68,7 @@ QtObject {
     ///
     /// **Only where the status is owed**: a fetch that brought nothing down stops without one (`AfterWrite::Refs`),
     /// so a verb named here whose write ends that way waits out the watchdog. The wait is
-    /// `AutoActDriver.statusOwedFrom`.
+    /// `AutoActDriver.owedStatusLanded`.
     function owesStatus(act) {
         return ["commit", "amend", "op-exit-go"].indexOf(act) >= 0
     }

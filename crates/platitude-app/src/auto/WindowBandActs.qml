@@ -37,10 +37,11 @@ Item {
             acts.latchBusy(acts.topBar.curPage.pageTab.busyOp)
         }
         // A write begun and ended within one drain shows no edge above — a drain notifies once for its whole queue
-        // (`RepoTab::write_answers`) — so its answer, under the same word (its `op`), latches too.
+        // — so its answer, under the same word (its `op`), latches too: the run's own, which the watch holds, as the
+        // fetch is the page's dispatch, pressed under the watch's arm (`AutoActDriver.prepareCompletion`).
         function onWriteSeqChanged() {
-            const tab = acts.topBar.curPage.pageTab
-            for (const answer of tab.writeAnswers())
+            const answer = acts.topBar.curPage.pageTab.watchedAnswer()
+            if (answer)
                 acts.latchBusy(answer.op)
         }
     }
@@ -53,11 +54,14 @@ Item {
         id: pushHoldTimer
         name: "force_push_hold"
         order: ["pressed"]
+        /// The push is the run's write, pressed once the page's dispatch has armed the watch for it.
+        after: ["page/act/dispatched"]
         running: Harness.autoAct === "force-push-hold"
         onTriggered: {
             const op = pushHoldTimer
             if (op.at("start")) {
                 if (!Awaited.all("force_push_hold_ready", {
+                        "joined": op.joined(),
                         "diverged": topBar.curPage !== null && topBar.pushMode === "diverged",
                         "idle": !topBar.pushHolding }))
                     return
@@ -66,7 +70,8 @@ Item {
                 // for it (`HoldDriver.runOut`) — so it is never pressed again, though the push can start beats
                 // later: one queued behind the tab's opening fetch starts once that one has settled
                 // (`RepoTab::ask_session`).
-                op.input("pressed", () => topBar.completePushHold())
+                op.input("pressed", () => op.pressWrite(window, topBar.curPage.pageTab, "push",
+                                                        () => topBar.completePushHold()))
                 return
             }
             // Waited out from the beat after the press: the push out, and the page, whose row the opening selected is
@@ -413,8 +418,9 @@ Item {
     WindowStage {
         id: fetchStopTimer
         name: "fetch_stop"
-        /// The fetch asked for as the run's write (`pressWrite`).
+        /// The fetch asked for as the run's write (`pressWrite`), once the page's dispatch has armed the watch for it.
         order: ["asked"]
+        after: ["page/act/dispatched"]
         running: (Harness.autoAct === "fetch-tip-link" || Harness.autoAct === "band-actions-stopped")
                  && !acts.fetchStopped
         onTriggered: {
@@ -425,11 +431,15 @@ Item {
                 // suspends the fetches too, and the panel the verb then opens holds no row. Nor before the opening
                 // fetch has answered (`PageSettled.openingFetchIn`), which the next one would be answered with.
                 if (!Awaited.all("fetch_stop_idle", {
+                        "joined": op.joined(),
                         "open": page !== null && page.pageTab.state === "open",
                         "page": page !== null && PageSettled.windowSettled(window),
                         "idle": page !== null && PageSettled.openingFetchIn(page.pageTab) }))
                     return
-                op.input("asked", () => op.pressWrite(page.pageTab, "fetch", () => page.pageTab.fetch("")))
+                op.input("asked", () => op.pressWrite(acts.window, page.pageTab, "fetch", () => {
+                    page.pageTab.fetch("")
+                    return true
+                }))
                 return
             }
             // Through, not only answered: the next generation arms over it.
@@ -518,6 +528,9 @@ Item {
         /// The `!` pushed for (`-alert`), then the window brought to the shape's width, then the panel's shape kept
         /// once it has stood across a polish pass at that width.
         order: Harness.autoAct === "band-actions-alert" ? ["pushed", "sized", "shaped"] : ["sized", "shaped"]
+        /// The `!`'s push is the run's write, pressed once the page's dispatch has armed the watch for it; the other
+        /// shapes press nothing.
+        after: Harness.autoAct === "band-actions-alert" ? ["page/act/dispatched"] : []
         running: Harness.autoAct === "band-actions"
                  || Harness.autoAct === "band-actions-none"
                  || Harness.autoAct === "band-actions-fold"
@@ -536,6 +549,7 @@ Item {
             // loaded — and off push's wording, which the worktree decides (`publish` until the first status,
             // `push -f` after on a diverged branch).
             const terms = {
+                "joined": actionsActTimer.joined(),
                 "band": topBar.bandTabsWidth > 0 && topBar.actionNaturalW > Theme.railWidth,
                 "page": PageSettled.settledUnder(window),
                 // The opening fetch answered: push's wording and the alert are the worktree's after it.
@@ -573,8 +587,12 @@ Item {
                     return
                 // Over again (below), the refusal the first generation drew is on its way or standing.
                 op.input("pushed", () => {
-                    if (op.generation() === 1)
+                    if (op.generation() !== 1)
+                        return true
+                    return op.pressWrite(window, page.pageTab, "push", () => {
                         page.pushNow()
+                        return true
+                    })
                 })
                 return
             }

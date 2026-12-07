@@ -133,10 +133,10 @@ Item {
     function claimPageAct() {
         return shotDriver.claimPageAct()
     }
-    /// The page's write barrier, for the ceiling's line: the ceiling lives on the shot driver, out of the page's reach
-    /// (`AutoActDriver.noteWrite`).
-    function noteWriteState(state) {
-        shotDriver.writeState = state
+    /// The tab the run's write is on, for the ceiling's line: the ceiling lives on the shot driver, out of the page's
+    /// reach (`WriteContract.note`).
+    function noteWriteTab(tab) {
+        shotDriver.writeTab = tab
     }
 
     /// Every completion's route (`Awaited.route`), over the page's reads: once it has read the report it completes

@@ -241,12 +241,12 @@ ApplicationWindow {
         if (acts !== null)
             acts.finish()
     }
-    // What the page's run has its write barrier holding, for the line a stalled run leaves: the ceiling lives in the
-    // window's harness seat, out of the page's reach.
-    function noteAutoActWrite(state) {
+    // The tab the run's write is on, for the line a stalled run leaves: the ceiling lives in the window's harness
+    // seat, out of the page's reach (`WriteContract.note`).
+    function noteAutoActWrite(tab) {
         const acts = harness.ask()
         if (acts !== null)
-            acts.noteWriteState(state)
+            acts.noteWriteTab(tab)
     }
 
     TabsModel {

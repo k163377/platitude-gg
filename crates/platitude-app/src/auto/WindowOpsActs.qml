@@ -24,6 +24,9 @@ Item {
         name: "ops_pick"
         running: Harness.autoAct === "ops-branch-pick" || Harness.autoAct === "ops-worktree-pick"
                  || Harness.autoAct === "ops-repo-pick"
+        /// The branch card's row is the run's write (a switch), pressed once the page's dispatch has armed the watch
+        /// for it; the other doors stand in a worktree or a tab, which git writes nothing for.
+        after: Harness.autoAct === "ops-branch-pick" ? ["page/act/dispatched"] : []
         /// The card the verb presses a row of.
         readonly property string door: Harness.autoAct === "ops-branch-pick" ? "branch"
                                      : Harness.autoAct === "ops-worktree-pick" ? "worktree" : "repo"
@@ -60,7 +63,8 @@ Item {
             if (op.at("start")) {
                 // Read here alone: the move the later stages wait for unsettles the page, and a guard read every beat
                 // across them would hold them up for the move's own reads.
-                if (!Awaited.all("ops_pick_ready", { "shown": acts.window.visible,
+                if (!Awaited.all("ops_pick_ready", { "joined": op.joined(),
+                                                 "shown": acts.window.visible,
                                                  "ready": page !== null && acts.ready(page),
                                                  "page": PageSettled.windowSettled(window) }))
                     return
@@ -106,7 +110,8 @@ Item {
                     op.witness("errorBefore", page.pageTab.lastError)
                     let pressed = false
                     if (door === "branch") {
-                        pressed = acts.topBar.pickBranchRow(Harness.autoActArg)
+                        pressed = op.pressWrite(acts.window, page.pageTab, "switch",
+                                                () => acts.topBar.pickBranchRow(Harness.autoActArg))
                     } else if (door === "worktree") {
                         pressed = acts.topBar.pickWorktreeRow(Harness.autoActArg)
                     } else {

@@ -17,7 +17,7 @@ pub(super) struct Outcome {
     pub(super) write_failures: usize,
     pub(super) allow_write_failure: bool,
     /// Whether the run said its write barrier's contract broke
-    /// (`AutoActDriver.sayBroken`): a red `--allow-write-failure` does not
+    /// (`WriteContract.broke`): a red `--allow-write-failure` does not
     /// reach. That flag excuses git turning a write down; this is the run's
     /// own contract broken (what it waits on is no longer the write it
     /// pressed for), final in the app too (`repo_tab::write_watch`).

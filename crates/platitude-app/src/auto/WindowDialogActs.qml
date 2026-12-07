@@ -133,7 +133,7 @@ Item {
     /// Whether the write a run pressed on `tab` landed (`RepoTab.watchedAnswer`): false until it answered.
     function landed(tab) {
         const answer = tab.watchedAnswer()
-        return answer !== undefined && answer.landed
+        return !!answer && answer.landed
     }
     /// The judged fields lead, together: `must_say` matches a run of the line (verbs.md). The bare dialog asks for
     /// no clone, so nothing grew.
@@ -406,25 +406,28 @@ Item {
         id: silentQuitTimer
         name: "silent_quit"
         order: ["committed", "closed"]
+        after: ["page/act/dispatched"]
         running: Harness.autoAct === "walk-silent-quit"
         onTriggered: {
             const op = silentQuitTimer
             const page = window.curPage
             const tab = page !== null ? page.pageTab : null
             if (op.at("start")) {
-                if (!Awaited.all("silent_quit_ready", { "ready": !(page === null),
+                if (!Awaited.all("silent_quit_ready", { "joined": op.joined(),
+                                                        "ready": !(page === null),
                                                         "open": tab !== null && tab.state === "open",
                                                         "page": page !== null && PageSettled.settled(page) }))
                     return
-                op.input("committed", () => op.pressWrite(tab, "commit", () => {
+                op.input("committed", () => op.pressWrite(window, tab, "commit", () => {
                     tab.commit("chore: commit under a silent walk", "", false, false)
+                    return true
                 }))
                 return
             }
             if (op.at("committed")) {
                 if (!Awaited.all("silent_quit_answered", {
                     "ready": !(page === null),
-                    "answered": tab !== null && tab.watchedAnswer() !== undefined && tab.busyCount === 0,
+                    "answered": tab !== null && !!tab.watchedAnswer() && tab.busyCount === 0,
                     "reading": tab !== null && tab.settling }))
                     return
                 // The gate asked first, as the close asks it (`WindowQuitGate`): where it would let the window go, the
@@ -456,19 +459,22 @@ Item {
         id: silentCardTimer
         name: "silent_card"
         order: ["committed", "silent", "pointed"]
+        after: ["page/act/dispatched"]
         running: Harness.autoAct === "walk-silent-card"
         onTriggered: {
             const op = silentCardTimer
             const page = window.curPage
             const tab = page !== null ? page.pageTab : null
             if (op.at("start")) {
-                if (!Awaited.all("silent_card_ready", { "ready": !(page === null),
+                if (!Awaited.all("silent_card_ready", { "joined": op.joined(),
+                                                        "ready": !(page === null),
                                                         "open": tab !== null && tab.state === "open",
                                                         "page": page !== null && PageSettled.settled(page) }))
                     return
-                op.input("committed", () => {
+                op.input("committed", () => op.pressWrite(window, tab, "commit", () => {
                     tab.commit("chore: commit under a silent walk", "", false, false)
-                })
+                    return true
+                }))
                 return
             }
             if (op.at("committed")) {
@@ -510,24 +516,28 @@ Item {
     // modal itself. Under automation the dialog's own close (settled → the window closes itself) is not fired; its
     // wiring is `WindowQuitGate.qml`'s `onSettled` (→ `gate.window.close()`), which no verb covers.
     //
-    // Not the settled page before the landing: the commit moves it, and the landing reads it settled by name.
+    // The page is settled before the commit through the dispatch the press joins (`AutoActDriver`'s `page_ready`), and
+    // not read again here: the commit moves it, and the landing reads it settled by name.
     WindowStage {
         id: quitTimer
         name: "quit"
         order: Harness.autoAct === "quit-locked" ? ["committed", "closed", "retried", "released"]
                                                  : ["committed", "closed"]
+        after: ["page/act/dispatched"]
         running: Harness.autoAct === "quit-waits" || Harness.autoAct === "quit-locked"
         onTriggered: {
             const op = quitTimer
             const page = window.curPage
             const tab = page !== null ? page.pageTab : null
             if (op.at("start")) {
-                if (!Awaited.all("quit_ready", { "ready": !(page === null),
+                if (!Awaited.all("quit_ready", { "joined": op.joined(),
+                                                 "ready": !(page === null),
                                                  "open": tab !== null && tab.state === "open" }))
                     return
                 // The commit pressed as the run's write: the held write's answer is the one its watch holds.
-                op.input("committed", () => op.pressWrite(tab, "commit", () => {
+                op.input("committed", () => op.pressWrite(window, tab, "commit", () => {
                     tab.commit("chore: asked before the close", "", false, false)
+                    return true
                 }))
                 return
             }
@@ -582,7 +592,7 @@ Item {
                     return { "ready": !(page === null),
                              "dialog": quitWaitDialog.opened,
                              "idle": tab !== null && tab.busyCount === 0,
-                             "answered": tab !== null && tab.watchedAnswer() !== undefined,
+                             "answered": tab !== null && !!tab.watchedAnswer(),
                              "row": page !== null && !page.pageWorktree.wipRowStands,
                              "page": PageSettled.settled(page) }
                 },

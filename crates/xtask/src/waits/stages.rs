@@ -37,11 +37,12 @@ const SAMPLER_KEEPERS: [&str; 5] = [
 ];
 
 /// The files that say lines: the machinery of stages and completion, the
-/// pictures' and the census's lines, the page's driver (what it dispatched,
-/// a broken write), the product's edges as they come (`PageReports`), and
-/// the measurement drivers.
-const REPORTERS: [&str; 8] = [
+/// write contract (a broken write), the pictures' and the census's lines,
+/// the page's driver (what it dispatched), the product's edges as they come
+/// (`PageReports`), and the measurement drivers.
+const REPORTERS: [&str; 9] = [
     "Awaited.qml",
+    "WriteContract.qml",
     "CompletionRoute.qml",
     "AutoShotDriver.qml",
     "WindowCensus.qml",
@@ -51,14 +52,14 @@ const REPORTERS: [&str; 8] = [
     "WindowPerfDriver.qml",
 ];
 
-/// The files that end a run: the completion's route, and the page's
-/// driver, which ends a run its write contract broke.
-const COMPLETERS: [&str; 2] = ["WindowHarness.qml", "AutoActDriver.qml"];
+/// The files that end a run: the completion's route. A breach ends one
+/// through it too (`Awaited.endBroken`).
+const COMPLETERS: [&str; 1] = ["WindowHarness.qml"];
 
 /// The files of the machinery itself, which read all of `Awaited`. The
 /// window's operation is one for its write's press (`pressWrite`), the
 /// window side's counterpart of the page driver's.
-pub(super) const MACHINERY: [&str; 8] = [
+pub(super) const MACHINERY: [&str; 9] = [
     "Awaited.qml",
     "StageTimer.qml",
     "CompletionRoute.qml",
@@ -67,6 +68,7 @@ pub(super) const MACHINERY: [&str; 8] = [
     "WindowCensus.qml",
     "AutoActDriver.qml",
     "WindowStage.qml",
+    "WriteContract.qml",
 ];
 
 /// What a verb reads off `Awaited`: an observation, a diagnostic line, a
@@ -186,6 +188,10 @@ mod tests {
                 (8, "completion")
             ]
         );
-        assert!(rules("src/auto/AutoActDriver.qml", text).is_empty());
+        assert_eq!(
+            rules("src/auto/WriteContract.qml", text),
+            [(4, "completion"), (8, "completion")],
+            "the contract says its breach, and the route ends the run"
+        );
     }
 }

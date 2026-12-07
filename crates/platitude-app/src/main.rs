@@ -600,6 +600,7 @@ fn embed_harness_qml() {
     qrc::embed!("auto/AutoActEolVerbs.qml");
     qrc::embed!("auto/AutoShotDriver.qml");
     qrc::embed!("auto/Awaited.qml");
+    qrc::embed!("auto/WriteContract.qml");
     qrc::embed!("auto/CompletionRoute.qml");
     qrc::embed!("auto/DiffArgRefused.qml");
     qrc::embed!("auto/NavProbe.qml");

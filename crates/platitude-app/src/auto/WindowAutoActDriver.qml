@@ -136,7 +136,11 @@ Item {
                     fetchRecoverActTimer.witness("was", driver.commandsWrongSeen)
                     fetchRecoverActTimer.witness("hadLine", driver.errorLineSeen)
                     fetchRecoverActTimer.witness("wasOpen", window.curPage.commandsShown)
-                    window.curPage.pageTab.fetch("")
+                    const tab = window.curPage.pageTab
+                    return fetchRecoverActTimer.pressWrite(window, tab, "fetch", () => {
+                        tab.fetch("")
+                        return true
+                    })
                 })
                 return
             }

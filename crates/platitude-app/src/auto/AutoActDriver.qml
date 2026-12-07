@@ -282,28 +282,14 @@ Item {
     // this item says nothing about the repository.
     property bool completionDeferred: false
     property bool writeExpected: false
-    /// Whether the breach has been said. Not `RepoTab.writeContractBroken`: that is already true when the words are
-    /// said, so a sampler still ticking needs something that was false before.
-    property bool saidBroken: false
     /// Whether this run's picture is of the page the status behind its write leaves
     /// (`AutoActCompletion.owesStatus`).
     property bool statusOwed: false
-    /// Which report of HEAD can carry that status as `owedStatusAt` named it, 0 where the run's own answer names it
-    /// (`owedStatusFrom`). A report number, not a count: a status counted before the write cannot reach it, and the
-    /// poll's own tick moves a count too.
-    property int statusOwedFrom: 0
-    /// Arms on `answer`, of the notify being drained — a write of the run's other than the one its watch holds
-    /// (`RepoTab.commitAnswer`: `commit` presses a stage and a commit, the watch holds the stage, and the stage's
-    /// status predates the commit). Undefined leaves it to the watched answer.
-    function owedStatusAt(answer) {
-        driver.statusOwed = true
-        driver.statusOwedFrom = answer ? answer.headSeq : 0
-    }
-    /// The report of HEAD the owed status is read from: the one `owedStatusAt` named, else the run's own answer's
-    /// (`RepoTab.watchedAnswer`), 0 until there is one.
+    /// The report of HEAD the owed status is read from: the run's own answer's (`RepoTab.watchedAnswer`), 0 until
+    /// there is one — `commit`'s is the commit's, the watch armed again for it once the staging is through
+    /// (`AutoActWipVerbs`' `commitAfterStage`). A report number, not a count: a status counted before the write cannot
+    /// reach it, and the poll's own tick moves a count too.
     function owedStatusFrom() {
-        if (driver.statusOwedFrom !== 0)
-            return driver.statusOwedFrom
         const answer = repoTab.watchedAnswer()
         return answer ? answer.headSeq : 0
     }
@@ -398,7 +384,6 @@ Item {
         driver.completionDeferred = completion.defersCompletion(act)
         driver.writeExpected = completion.isWriteAct(act)
         driver.statusOwed = completion.owesStatus(act)
-        driver.statusOwedFrom = 0
         // Armed before the dispatch, which is itself the press for a verb that writes inside `run()`. A verb that
         // presses later from a sampler re-arms there (`pressWrite`) — allowed over a watch that caught nothing.
         driver.beginWrite(act)
@@ -472,17 +457,13 @@ Item {
         op.complete({ "when": () => ({}), "report": () => driver.verbReport() })
     }
 
-    /// **The one way a verb makes a write.** `what` names the press for the lines a failure and a watchdog leave;
-    /// `press` is the product's own input path and answers whether the input went in. Answers the same.
-    /// Arm and press are one call so no verb arms after its own press
-    /// (rules-refs/app-ui.md「書き込みを頼む口は動詞側に 1 つだけ」): armed after it, the watch waits for the next
-    /// ask, the verb's own is already gone, and the run goes silent to the watchdog. A write another model sends (a
-    /// plan's run, a restore) goes through here too: its id reaches the watch a drain later (`TabMsg::Pressed`).
+    /// **The one way a page verb makes a write**, on this page's tab, as the contract says it (`WriteContract.press`):
+    /// `what` names the press for the lines a failure and a watchdog leave; `press` is the product's own input path,
+    /// answering `true` where it took the input. Answers the same. A write another model sends (a plan's run, a
+    /// restore) goes through here too: its id reaches the watch a drain later (`TabMsg::Pressed`).
     // reach(press; 1=press)
     function pressWrite(what, press) {
-        if (!driver.beginWrite(what))
-            return false
-        return driver.inputWent(press())
+        return WriteContract.press(page.Window.window, repoTab, what, press)
     }
     /// The editor's commit pressed through the page (`RepoPage.commitNow`) as the write `what` names (`commit`, or
     /// `amend` with the box ticked). Answers as `pressWrite` does.
@@ -502,26 +483,19 @@ Item {
     }
 
     /// **A write whose input takes time** — a hold to run out, a dialog to answer, a row to appear. Arms; the ask the
-    /// input produces is caught whenever it comes. Answers whether the arm took: arming over a pressed write not yet
-    /// waited out is a breach (`repo_tab::write_watch`).
+    /// input produces is caught whenever it comes (`WriteContract.arm`). Answers whether the arm took; a breach ends
+    /// the run.
     // reach(press)
     function beginWrite(what) {
-        const breach = repoTab.watchNextWrite(what)
-        if (breach !== "")
-            return driver.sayBroken(breach)
-        driver.noteWrite()
-        return true
+        return WriteContract.arm(page.Window.window, repoTab, what)
     }
 
-    /// The input this run put in has gone (a press returned, a hold ran out, a dialog was answered). `went` is false
-    /// where the input path did not take it — a row not there yet — and the verb tries again.
+    /// The input this run put in has gone (a press returned, a hold ran out, a dialog was answered): `went` is `true`
+    /// where the input path took it and `false` where the verb tries again; anything else is a breach
+    /// (`WriteContract.went`).
     // reach(press)
     function inputWent(went) {
-        if (!went)
-            return false
-        repoTab.writeInputWent()
-        driver.noteWrite()
-        return true
+        return WriteContract.went(page.Window.window, repoTab, went)
     }
 
     /// This run moves on from its pressed write without waiting it out — said out loud, since forgetting to wait
@@ -529,43 +503,24 @@ Item {
     // reach(beat, press)
     function letWriteGo() {
         repoTab.letWriteGo()
-        driver.noteWrite()
-    }
-
-    /// Hands the window this run's write state for the ceiling's line (`AutoShotDriver`) — on every change, as the
-    /// window cannot reach a page's driver.
-    // reach(beat, press)
-    function noteWrite() {
-        page.Window.window.noteAutoActWrite("verb=" + Harness.autoAct + " press=" + repoTab.writeWanted()
-                                            + " run=" + repoTab.writeRunStage()
-                                            + " watch=" + repoTab.writeWatchStage()
-                                            + " id=" + repoTab.watchedWriteId())
-    }
-
-    /// **The contract broke: the run ends here**, said once with the verb's name on it. Final: past it nothing arms
-    /// or completes (`WriteWatch::arm` / `through`), and the parent fails on that line whatever else the run says
-    /// (`verify::outcome`'s `contract_broken`, which `--allow-write-failure` does not excuse).
-    // reach(beat, press)
-    function sayBroken(breach) {
-        if (driver.saidBroken)
-            return false
-        driver.saidBroken = true
-        Harness.report("write_contract verb=" + Harness.autoAct + " broke=" + breach)
-        driver.noteWrite()
-        // Whichever barrier the run was on waits for something that will not come.
-        writeBarrier.stop()
-        treeBarrier.stop()
-        graphBarrier.stop()
-        page.Window.window.finishAutoAct()
-        return false
     }
 
     /// A breach the run saw and the contract could not — an input that went in with nothing accepted for it, say.
-    /// Ends the run the same way.
+    /// Ends the run as any breach does (`WriteContract.breakSeen`).
     // reach(beat, press)
     function breakWrite(breach) {
-        repoTab.breakWriteContract(breach)
-        return driver.sayBroken(breach)
+        return WriteContract.breakSeen(page.Window.window, repoTab, breach)
+    }
+    /// **The contract broke: the run ends there** (`WriteContract.broke` — said once, the line the parent fails on),
+    /// and past it nothing arms or completes (`WriteWatch::arm` / `through`): whichever barrier the run was on waits for
+    /// something that will not come.
+    Connections {
+        target: WriteContract
+        function onBroken() {
+            writeBarrier.stop()
+            treeBarrier.stop()
+            graphBarrier.stop()
+        }
     }
 
     /// Whether this run's own write has been through its boundaries (`RepoTab.wroteThrough`, matched by id) and
@@ -573,16 +528,16 @@ Item {
     function wroteAndSettled() {
         return repoTab.wroteThrough() && repoTab.busyCount === 0
     }
-    /// Whether git answered this run's own write (`RepoTab.watchedAnswer`) and nothing this window asked for is out —
-    /// the reads behind the answer may still be (`wroteAndSettled` waits those too).
+    /// Whether git answered this run's own write (`RepoTab.watchedAnswer`) and the tab has no write running
+    /// (`busyCount`) — the reads behind the answer may still be out (`wroteAndSettled` waits those too).
     function answeredIdle() {
-        return repoTab.watchedAnswer() !== undefined && repoTab.busyCount === 0
+        return !!repoTab.watchedAnswer() && repoTab.busyCount === 0
     }
     /// Whether git turned this run's own write down (`RepoTab.watchedAnswer`): false until it answered, and read off
     /// that answer whenever asked — not off a notify's answers, which the next notify empties.
     function wroteRefused() {
         const answer = repoTab.watchedAnswer()
-        return answer !== undefined && !answer.landed
+        return !!answer && !answer.landed
     }
     /// Whether a menu raised now opens with no row waiting: nothing this window asked git for is out, its reading
     /// included (`RepoTab.writesOutIds`), and the doors are not held. One raised before then has the rows that rely on
@@ -652,14 +607,12 @@ Item {
                 "page": PageSettled.settled(page) }
         }
         onTriggered: {
-            // Ended by `sayBroken`; `wroteAndSettled` stays false for good, so this would tick to the ceiling.
+            // Started past a breach (`WriteContract.broken`); `wroteAndSettled` stays false for good, so this would tick
+            // to the ceiling.
             if (repoTab.writeContractBroken()) {
                 writeBarrier.stop()
                 return
             }
-            // This sampler can be what is still ticking at the ceiling, so it keeps that line current.
-            if (!driver.wroteAndSettled())
-                driver.noteWrite()
             if (driver.treeGoneRow === "" && driver.graphGoneKey === undefined) {
                 writeBarrier.complete({ "name": "write_settled", "when": () => writeBarrier.settled(),
                                         "report": () => driver.writeLines().concat(driver.verbReport()) })

@@ -490,10 +490,18 @@ QtObject {
     function breach(op, why) {
         if (awaited.broken)
             return
-        awaited.broken = true
         const record = awaited.recordOf(op)
         Harness.report("stage_breach run=" + awaited.runId + " " + awaited.placeOf(record) + " stage=" + record.stage
                        + " why=" + why)
+        awaited.endBroken()
+    }
+    /// The run ends on a breach, said by `breach` or by the write contract (`WriteContract.broke`): nothing moves
+    /// after it, and a stage said after it is no second failure.
+    // reach(beat, press)
+    function endBroken() {
+        if (awaited.broken)
+            return
+        awaited.broken = true
         if (awaited.route !== null && !awaited.done)
             awaited.route.finishFrom(null)
     }

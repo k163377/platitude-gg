@@ -543,7 +543,7 @@ Item {
             const tab = driver.repoTab
             const brought = tab.restoreSeq !== recoverTimer.witnessed("restoresBefore")
             return {
-                "ready": tab.watchedAnswer() !== undefined && !(brought && page.recoverFetches.length > 0)
+                "ready": !!tab.watchedAnswer() && !(brought && page.recoverFetches.length > 0)
                          && tab.writesOutIds().length === 0 && !tab.fetching,
                 "put_down": !(brought && (page.recoverPick >= 0 || !page.recoverAnswered)) }
         }

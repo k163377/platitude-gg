@@ -46,6 +46,7 @@ DiffArgRefused 1.0 DiffArgRefused.qml
 singleton Awaited 1.0 Awaited.qml
 NavProbe 1.0 NavProbe.qml
 singleton PageSettled 1.0 PageSettled.qml
+singleton WriteContract 1.0 WriteContract.qml
 PageAutoStart 1.0 PageAutoStart.qml
 PageHarness 1.0 PageHarness.qml
 PagePerfDriver 1.0 PagePerfDriver.qml

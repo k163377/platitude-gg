@@ -621,7 +621,7 @@ Item {
         /// has done anything.
         function answeredOp() {
             const answer = repoTab.watchedAnswer()
-            return answer !== undefined && answer.atTip ? answer.op : ""
+            return answer && answer.atTip ? answer.op : ""
         }
         /// `pendingHeadSelect`: right after the answer the refs are still old, so `selected === headOid` holds
         /// vacuously until it resolves. `cardSettled`: until its round trip returns, the right pane still shows the
@@ -669,7 +669,7 @@ Item {
         /// run's own answer — `RepoTab.watchedAnswer`); 0 until the answer lands.
         function armed() {
             const answer = repoTab.watchedAnswer()
-            return answer !== undefined ? answer.headSeq : 0
+            return answer ? answer.headSeq : 0
         }
         function begin(oidHex, flag) {
             resetLandedTimer.target = oidHex

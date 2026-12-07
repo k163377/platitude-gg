@@ -575,21 +575,23 @@ Item {
 
     // A push still out as the tab stands in another worktree, turned down by git after it (`--preset prepush-held`,
     // whose `pre-push` hook holds the push until the run lets it go, then says no): the page arrived at says so with
-    // the report's bar, as for a refusal nobody pressed for there (`BridgeSink::tell_left_refusal`, user decision —
-    // ask before changing). Ended on that bar: the tab's watch cannot hold the push — standing in another worktree
-    // starts it over (`RepoTab::restand`) — so the bar is shut as git is let go and its opening is the answer told;
-    // `said=` / `says=` are its two lines.
+    // the report's bar, as for a refusal nobody pressed for there (`TabMsg::LeftAnswered`, told among the refusals;
+    // user decision — ask before changing). Ended on that bar: the tab's watch cannot hold the push — standing in
+    // another worktree starts it over (`RepoTab::restand`) — so the bar is shut as git is let go and its opening is the
+    // answer told; `said=` / `says=` are its two lines.
     WindowStage {
         id: pushLeftTimer
         name: "push_left"
         /// Push, stand in the other worktree with the push held, then let git answer it.
         order: ["pushed", "left", "refused"]
+        after: ["page/act/dispatched"]
         running: Harness.autoAct === "push-left"
         onTriggered: {
             const op = pushLeftTimer
             const page = window.curPage
             if (op.at("start")) {
                 if (!Awaited.all("push_left_ready", {
+                    "joined": op.joined(),
                     "open": page !== null && page.pageTab.state === "open" && !page.pageTab.standing,
                     "loaded": page !== null && page.pageWorktree.loaded,
                     "walked": page !== null && page.pageGraph.finishCount > 0 }))
@@ -606,7 +608,10 @@ Item {
                     return
                 op.input("pushed", () => {
                     op.witness("away", away)
-                    page.pushNow()
+                    return op.pressWrite(window, page.pageTab, "push", () => {
+                        page.pushNow()
+                        return true
+                    })
                 })
                 return
             }
@@ -652,6 +657,9 @@ Item {
         name: "worktree_follow"
         /// Stand in the folder, then write the words and send the rename, then read where the tab stands.
         order: ["stood_in", "renamed"]
+        /// The rename is the run's write, pressed once the page's dispatch has armed the watch for it; no stage moves
+        /// before that dispatch.
+        after: ["page/act/dispatched"]
         running: Harness.autoAct === "worktree-rename-stand"
         readonly property string typed: "chore: words written before the rename"
         readonly property string folder: Harness.autoActArg.split("=")[0]
@@ -664,6 +672,7 @@ Item {
             const trees = page.pageSidebar.worktreesModel
             if (op.at("start")) {
                 if (!Awaited.all("worktree_follow_ready", {
+                    "joined": op.joined(),
                     "ready": !(page.pageTab.state !== "open" || page.pageTab.standing
                         || !page.pageWorktree.loaded || page.pageGraph.finishCount === 0) }))
                     return
@@ -700,8 +709,11 @@ Item {
                     op.witness("beforeCount", pageRepeater.count)
                     page.pageWip.setMessage(op.typed, "")
                     op.witness("stand", acts.standOf(page))
-                    page.pageSidebar.beginRename("worktreeFolder", from, op.folder)
-                    page.pageSidebar.submitEdit(op.renamed)
+                    return op.pressWrite(window, page.pageTab, "worktree-move", () => {
+                        page.pageSidebar.beginRename("worktreeFolder", from, op.folder)
+                        page.pageSidebar.submitEdit(op.renamed)
+                        return true
+                    })
                 })
                 return
             }

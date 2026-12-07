@@ -326,9 +326,9 @@ Item {
         enabled: commitAnswer.armed
         function onCommitAnswered(landed) {
             commitAnswer.answered = true
-            // Completed behind the status the commit's own answer asks for (`RepoTab.commitAnswer`) — the staging
-            // answers first, with a status that predates the commit.
-            driver.owedStatusAt(repoTab.commitAnswer())
+            // Completed behind the status the commit's own answer asks for, the one the watch holds
+            // (`AutoActDriver.owedStatusFrom`) — not the staging's, which answers first with a status that predates
+            // the commit.
             const barrier = driver.barrierWrite
             barrier.start()
             barrier.witness("landed", landed)

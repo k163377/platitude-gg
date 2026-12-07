@@ -165,7 +165,8 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           git's run turns them down on (push, force-push,
                           drop-commit-go, squash, rename-stash,
                           worktree-add, stage-line, commit-refused,
-                          push-tag over prepush, nonff, toolarge,
+                          push-tag over prepush, push-branch-go over
+                          prepush-others, nonff, toolarge,
                           checkedout, prerebase, plan-unsigned,
                           plan-untracked, stash-lock, stash-droplock,
                           postcheckout, unsigned, hooked-auto,
