@@ -14,8 +14,8 @@ Rectangle {
     required property var repoTab
     required property var worktree
 
-    // The mark's seat on every row, held or not, as `AppMenu.leadSeat`
-    // (デザイン規約 §回数押し「メニューでは印の席を全行が空ける」).
+    // The row-head seat on every row, as a menu card keeps it (`AppMenu.leadSeat`): every stop with rows has the held
+    // `--abort`, so it always stands open.
     readonly property real leadSeat: Theme.iconMd
     /// Whether leaving the stopped commit out costs nothing — core's rule (`offers::skip_is_free`).
     readonly property bool skipIsFree: opExitCard.worktree.opSkipFree

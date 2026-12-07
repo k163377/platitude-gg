@@ -4,7 +4,7 @@ import QtTest
 import platitude.ui
 
 // A menu row's side: the hold fill reaches past it out to the card's frame (`HoldFill.bleed`), drawn there because the
-// card's list clips only while it scrolls (`AppMenu`); a heading's mark centred on the hold seat — the cloud, the
+// card's list clips only while it scrolls (`AppMenu`); a heading's mark centred on the row-head seat — the cloud, the
 // widest — stays inside the row, under the row's wash (`AppMenuItem.markX`).
 Item {
     id: root

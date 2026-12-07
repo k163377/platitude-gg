@@ -812,7 +812,7 @@ Item {
         id: switchMarkTimer
         name: "switch_mark"
         property string want: ""
-        // `indent=`: without the menu's hold column the `!` draws over the menu's edge (`AppMenu.leadSeat`).
+        // `indent=`: without the menu's row-head seat the `!` draws over the menu's edge (`AppMenu.leadSeat`).
         onTriggered: switchMarkTimer.complete({
             "name": "switch_mark_ready",
             "when": () => ({ "ready": refMenu.opened }),

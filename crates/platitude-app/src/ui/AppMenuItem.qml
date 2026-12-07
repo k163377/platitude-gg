@@ -330,7 +330,7 @@ MenuItem {
     /// far count for nothing (rules-refs/app-ui.md「回数押しか否かは最初の押下で確定する」). Empty for a row nothing
     /// re-points.
     property string premise: ""
-    /// Pressing this row raises a question: a `!` in the hold mark's seat (デザイン規約 §進行中の操作から出る). A row
+    /// Pressing this row raises a question: a `!` in the row-head seat (デザイン規約 §進行中の操作から出る). A row
     /// asks or holds, never both — a row that asks is confirmed on the bar it raises.
     property bool asks: false
     /// The row's press count, built with its mark on a row that has presses, a gesture still under way or dropped
@@ -407,7 +407,7 @@ MenuItem {
         x: menuItem.holdDrive !== null ? menuItem.holdDrive.spoilShift : 0
     }
 
-    /// The hold mark's seat, the same on every row of the menu (`AppMenu.leadSeat`).
+    /// The row-head seat of this row's card (`AppMenu.leadSeat`).
     readonly property real leadSeat:
         menuItem.menu !== null && menuItem.menu.leadSeat !== undefined ? menuItem.menu.leadSeat : 0
 
@@ -415,13 +415,13 @@ MenuItem {
     // §メニュー). The card's own `spaceXs` outside it only keeps a highlight off the rounded corners.
     padding: Theme.spaceXs
 
-    /// Where a heading's mark box stands: its ink then starts where the other rows start their words (the row's
-    /// padding), so the card's left edge reads as one column (デザイン規約 §メニュー) — or, where the menu has a hold /
-    /// `!` seat, the box is centred on that seat as the `!` is (both stand at a row's head, so one column; the words
-    /// then start on the other rows' x): the seat is the box's width (`AppMenu.leadSeat`), so
-    /// the widest heading mark, the cloud, stands inside the row's wash (`tst_menuedge.qml`, which counts ink outside
-    /// the row by pixel and waits for a Canvas mark's `inked` before taking it). A seat narrower than the box puts the
-    /// cloud outside the row.
+    /// Where a heading's mark box stands. On a card with the row-head seat (`leadSeat`) the box is centred on the seat
+    /// as the `!` is — both stand at a row's head, so one column — and the words start on the other rows' x: the seat
+    /// is the box's width, so the widest heading mark, the cloud, stands inside the row's wash (`tst_menuedge.qml`,
+    /// which counts ink outside the row by pixel and waits for a Canvas mark's `inked` before taking it); a seat
+    /// narrower than the box puts the cloud outside the row. On a card without it the ink starts where the other rows
+    /// start their words (the row's padding), so the card's left edge reads as one column, and the words start past
+    /// the heading mark's seat (`headSeat`).
     readonly property real markX: menuItem.leadSeat > 0 || headMarkSeat.item === null
                                   ? (menuItem.leadSeat - Theme.iconMd) / 2
                                   : menuItem.padding - Math.round((Theme.iconMd - headMarkSeat.item.inkAcross) / 2)
@@ -663,13 +663,13 @@ MenuItem {
     // 消す」): a card builds a row per branch, and a row is a heading, a held row, a row that asks or none of them. Each
     // seat stands at the row's origin unsized, so its mark keeps the row's x and y.
     //
-    // The press mark, in the seat `leadSeat` leaves on every row (デザイン規約 §回数押し): the head of the row's words,
-    // as tall as their capitals and on their middle (デザイン規約 §アイコンの席 の文頭記号). It carries the row's press
-    // count (`holdDrive`), so the seat stays while a gesture is under way and until the closing asked under the floor
-    // has run — a count gone to zero under a hand still has its release, its fill's slide back and the menu's going to
-    // answer (`HoldDriver.gesturing` ends at `settle()`, before `landed`): once the seat has gone, the handlers on what
-    // it loaded no longer run (`tst_lastpress`'s count gone on the floor). It stays too while dropped presses are told
-    // (`spoiled`): the count is what says it.
+    // The press mark, in the row-head seat (`leadSeat`): the head of the row's words, as tall as their capitals and on
+    // their middle (デザイン規約 §アイコンの席 の文頭記号). It carries the row's press count (`holdDrive`), so its Loader
+    // stays while a gesture is under way and until the closing asked under the floor has run — a count gone to zero
+    // under a hand still has its release, its fill's slide back and the menu's going to answer (`HoldDriver.gesturing`
+    // ends at `settle()`, before `landed`): once the Loader has let it go, the handlers on what it loaded no longer run
+    // (`tst_lastpress`'s count gone on the floor). It stays too while dropped presses are told (`spoiled`): the count
+    // is what says it.
     Loader {
         id: holdSeat
         active: menuItem.holdPresses > 0 || menuItem.gesturing || menuItem.closesAfterFloor || menuItem.spoiled
@@ -708,9 +708,9 @@ MenuItem {
             visible: menuItem.armedPresses > 0
         }
     }
-    // The `!` of a row that asks, sharing the hold mark's seat — a row is one or the other (`asks`). Ahead of the words
-    // it heads them (デザイン規約 §アイコンの席 の文頭記号): drawn to their letters and centred on their capitals'
-    // middle, its box their line (`wordsTop`).
+    // The `!` of a row that asks, sharing the row-head seat with the hold mark — a row is one or the other (`asks`).
+    // Ahead of the words it heads them (デザイン規約 §アイコンの席 の文頭記号): drawn to their letters and centred on
+    // their capitals' middle, its box their line (`wordsTop`).
     Loader {
         active: menuItem.asks
         sourceComponent: NavIcon {
