@@ -299,6 +299,12 @@ fn said() -> Answer {
 mod watched_write_tests {
     use super::{Answer, WatchedWrite, said};
 
+    /// The answer of a write the watch does not hold: never made — a
+    /// drain builds one only for the run's own (`WatchedWrite::answered`).
+    fn not_this_ones() -> Answer {
+        unreachable!("an answer made for a write the watch does not hold")
+    }
+
     /// The run's own id is the lower one, so a barrier reading `>=` would
     /// open on the other.
     const MINE: u64 = 7;
@@ -332,7 +338,7 @@ mod watched_write_tests {
         watch.arm();
         watch.asked(Some(MINE));
 
-        watch.answered(THEIRS, said);
+        watch.answered(THEIRS, not_this_ones);
         watch.settled(THEIRS);
         assert_eq!(watch.stage(), "held", "neither boundary is this write's");
         assert!(!watch.through());
@@ -354,7 +360,7 @@ mod watched_write_tests {
         watch.arm();
         watch.asked(Some(THEIRS));
 
-        watch.answered(MINE, said);
+        watch.answered(MINE, not_this_ones);
         watch.settled(MINE);
         assert!(!watch.through());
         assert_eq!(watch.answer(), None, "nor its answer");
@@ -373,7 +379,7 @@ mod watched_write_tests {
         assert_eq!(watch.stage(), "armed");
         // A write nobody here pressed answers during the hold; nothing is
         // held, so nothing moves.
-        watch.answered(THEIRS, said);
+        watch.answered(THEIRS, not_this_ones);
         watch.settled(THEIRS);
         assert_eq!(watch.stage(), "armed");
 
@@ -433,7 +439,7 @@ mod watched_write_tests {
         let mut watch = WatchedWrite::default();
         watch.arm();
         watch.asked(Some(MINE));
-        watch.answered(THEIRS, said);
+        watch.answered(THEIRS, not_this_ones);
         assert_eq!(
             watch.answer(),
             None,
@@ -441,7 +447,7 @@ mod watched_write_tests {
         );
 
         watch.answered(MINE, || refused.clone());
-        watch.answered(THEIRS, said);
+        watch.answered(THEIRS, not_this_ones);
         watch.settled(MINE);
         assert_eq!(watch.answer(), Some(&refused));
 

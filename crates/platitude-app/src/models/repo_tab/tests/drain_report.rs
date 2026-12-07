@@ -7,20 +7,21 @@ use super::drain_inputs::{no_answer, reported, settle};
 use platitude_core::OperationKind as K;
 use platitude_core::RemoteWhy;
 
-/// The report the last answer nobody here says itself brought
-/// (`leftoverAnswers()`), as the page reads it into the bar.
+/// The report the last refusal brought (`refusals()`), as the page reads
+/// it into the bar.
 fn report(tab: &RepoTab) -> Reported {
-    tab.leftover_answers()
+    tab.refusals()
         .last()
-        .and_then(|left| left.answer.report.clone())
+        .and_then(|refusal| refusal.report.clone())
         .expect("a report")
 }
 
-/// Whether git turned that answer's write down.
+/// Whether git turned down the last of this worktree's writes the notify
+/// answered (`answerMeanings()`).
 fn turned_down(tab: &RepoTab) -> bool {
-    tab.leftover_answers()
+    tab.answer_meanings()
         .last()
-        .is_some_and(|left| !left.answer.landed)
+        .is_some_and(|meaning| !meaning.answer.landed)
 }
 
 /// The page words both lines itself (`Words.writeReported`,
@@ -47,7 +48,7 @@ fn a_refusal_the_far_side_made_arrives_as_something_to_report() {
     // And it goes with its answer: a report left standing would come
     // back up under the next write.
     tab.hear(vec![no_answer()]);
-    assert!(tab.leftover_answers().is_empty());
+    assert!(tab.refusals().is_empty());
 }
 
 /// What was asked and what for, as two words: the heading turns on the
@@ -369,10 +370,7 @@ fn the_worktree_a_menu_asked_for_is_answered_by_name_with_its_report() {
         added.path, "C:/work/repo.worktrees/hotfix-patch",
         "the folder the press was for"
     );
-    assert!(
-        tab.leftover_answers().is_empty(),
-        "nobody else reads it as left over"
-    );
+    assert_eq!(tab.refusals().len(), 1, "told once");
 
     tab.hear(vec![no_answer()]);
     assert_eq!(*tab.worktree_answer(), None, "told once");
@@ -423,10 +421,7 @@ fn a_renamed_worktree_is_answered_by_name() {
         None,
         "not the made worktree's answer"
     );
-    assert!(
-        tab.leftover_answers().is_empty(),
-        "nobody else reads it as left over"
-    );
+    assert_eq!(tab.refusals().len(), 1, "told once");
 }
 
 /// The press writes down whether this tab stands in the worktree it renames
@@ -468,9 +463,9 @@ fn an_identity_that_could_not_be_read_is_an_answer() {
 
 /// A write the tab left running in the worktree it stood in, turned down
 /// after the tab stood elsewhere (`TabMsg::LeftAnswered`), no press here
-/// waiting on it: the page reads it as a refusal nobody pressed for, on its
-/// own list — never among this worktree's leftover answers, which it would
-/// be told twice beside — and nothing of the writes out here moves for it.
+/// waiting on it: the page reads it as a refusal nobody pressed for, in its
+/// turn among the refusals — never acted on for its kind here — and nothing
+/// of the writes out here moves for it.
 #[test]
 fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     let mut tab = RepoTab::default();
@@ -504,8 +499,8 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
         ("pre-push", "main")
     );
     assert!(
-        !turned_down(&tab) && tab.leftover_answers().len() == 1,
-        "left over is this worktree's landing alone"
+        !turned_down(&tab) && tab.answer_meanings().len() == 1,
+        "acted on for its kind: this worktree's landing alone"
     );
     assert_eq!(tab.write_seq, 2, "two answers the page reads");
     assert!(tab.push_answers().is_empty(), "no press here is answered");
@@ -521,10 +516,11 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     }]);
     assert_eq!(tab.busy_count, busy, "no write of this session's ended");
     assert_eq!(tab.outs.borrow().open_ids(), [4], "nor did one settle");
-    assert_eq!(
-        tab.refusals()[0].error,
-        "lint: 1 problem found, nothing pushed"
-    );
+    let refusals = tab.refusals();
+    let [refusal] = &*refusals else {
+        panic!("one refusal: {refusals:?}");
+    };
+    assert_eq!(refusal.error, "lint: 1 problem found, nothing pushed");
     tab.hear(vec![TabMsg::LeftAnswered {
         id: 33,
         kind: K::Fetch,
@@ -544,7 +540,11 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
             .into(),
         report: None,
     }]);
-    assert!(tab.refusals()[0].report.is_none());
+    let refusals = tab.refusals();
+    let [refusal] = &*refusals else {
+        panic!("one refusal: {refusals:?}");
+    };
+    assert!(refusal.report.is_none());
     assert!(
         tab.last_error.ends_with("terminal prompts disabled"),
         "{}",
@@ -560,7 +560,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
 /// (`TabMsg::LeftAnswered`) is its press's answer still: the branch's mark
 /// is set by the refusal and put down by a later landing
 /// (`PublishFlow.pushFails`, `pushAnswers`), and the refusal is told once,
-/// as its press's — not left over as nobody's.
+/// once among the refusals, as its press's.
 #[test]
 fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
     let mut tab = RepoTab::default();
@@ -587,7 +587,10 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
     };
     assert_eq!(pushed(&tab), [("topic".to_string(), false)]);
     assert_eq!(tab.refusals().len(), 1, "told once");
-    assert!(tab.leftover_answers().is_empty(), "not nobody's");
+    assert!(
+        tab.answer_meanings().is_empty(),
+        "a left worktree's answer means nothing for this screen"
+    );
     tab.hear(vec![TabMsg::LeftAnswered {
         id: 42,
         kind: K::Push,
@@ -601,12 +604,19 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
     );
 }
 
-/// A refused move puts `RepoPage.moveLanding` down whatever else the
-/// notify carried — an unowned landing after it is told too
-/// (`RepoTab::move_refused`).
+/// Which of this notify's answers put `RepoPage.moveLanding` down
+/// (`AnswerMeaning::move_refused`), in the order they came.
+fn moves_refused(tab: &RepoTab) -> Vec<bool> {
+    tab.answer_meanings()
+        .iter()
+        .map(|meaning| meaning.move_refused)
+        .collect()
+}
+
+/// A refused move puts the landing down whatever else the notify carried,
+/// and wherever it came among them.
 #[test]
-fn a_refused_move_is_said_whatever_lands_after_it() {
-    let mut tab = RepoTab::default();
+fn a_refused_move_is_said_whatever_lands_beside_it() {
     let answer = |id, kind, error: &str| TabMsg::WriteState {
         id,
         kind,
@@ -616,19 +626,46 @@ fn a_refused_move_is_said_whatever_lands_after_it() {
         head_seq: 1,
         reads_from: 0,
     };
-    tab.hear(vec![
-        answer(51, K::Checkout, "fatal: a branch named 'x' already exists"),
-        answer(52, K::Fetch, ""),
-    ]);
-    assert_eq!(
-        tab.leftover_answers()
-            .iter()
-            .map(|left| (left.answer.op.as_str(), left.answer.landed))
-            .collect::<Vec<_>>(),
-        [(K::Checkout.label(), false), (K::Fetch.label(), true)],
-        "each told, the refusal not lost to the fetch"
-    );
-    assert!(tab.move_refused());
-    tab.hear(vec![answer(53, K::Fetch, "")]);
-    assert!(!tab.move_refused(), "put down with the notify");
+    let refused = || answer(51, K::Checkout, "fatal: a branch named 'x' already exists");
+    let fetched = || answer(52, K::Fetch, "");
+    for (order, said) in [
+        (vec![refused(), fetched()], [true, false]),
+        (vec![fetched(), refused()], [false, true]),
+    ] {
+        let mut tab = RepoTab::default();
+        tab.hear(order);
+        assert_eq!(moves_refused(&tab), said);
+        tab.hear(vec![answer(53, K::Fetch, "")]);
+        assert_eq!(moves_refused(&tab), [false], "put down with the notify");
+    }
+}
+
+/// Only a move here that git turned down: a landed one, another write's
+/// refusal and a left worktree's refused move send nothing away.
+#[test]
+fn only_a_refused_move_here_puts_the_landing_down() {
+    let answer = |kind, error: &str| TabMsg::WriteState {
+        id: 61,
+        kind,
+        running: false,
+        error: error.into(),
+        report: None,
+        head_seq: 1,
+        reads_from: 0,
+    };
+    let left = || TabMsg::LeftAnswered {
+        id: 62,
+        kind: K::Checkout,
+        error: "fatal: invalid reference".into(),
+        report: None,
+    };
+    for (what, msg) in [
+        ("landed", answer(K::Checkout, "")),
+        ("another write's", answer(K::Push, "! [rejected]")),
+        ("a left worktree's", left()),
+    ] {
+        let mut tab = RepoTab::default();
+        tab.hear(vec![msg]);
+        assert!(!moves_refused(&tab).contains(&true), "{what}");
+    }
 }

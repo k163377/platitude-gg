@@ -37,7 +37,7 @@ mod tests;
 mod write_watch;
 
 use answer::{
-    Answer, LeftoverAnswer, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer,
+    Answer, AnswerMeaning, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer,
     WriteAnswer,
 };
 pub use records::{RemoteBranchAsked, Reported};
@@ -398,12 +398,12 @@ pub struct RepoTab {
     ///
     /// One drain empties the whole queue and notifies once
     /// (`drain::absorb`), so a run's answer and the fetch behind it reach
-    /// QML as one `changed`: nothing here stands for the rest. QML asks by
-    /// role for the answers themselves (`answer`): the press's own, found
-    /// by id when it came (`ops::Answers`), a run's by the id its watch
-    /// holds (`watchedAnswer`), and the ones no press says itself each with
-    /// what it means (`leftoverAnswers`) — an answer that went to an owner
-    /// is left out of those, or the page would act on it twice.
+    /// QML as one `changed`: nothing here stands for the rest. QML asks for
+    /// the answers themselves, three ways (`answer`): every refusal it tells
+    /// (`refusals`), every answer of this worktree's writes with what its
+    /// kind means (`answerMeanings`), and a press's own, found by id when it
+    /// came (`ops::Answers`) — a run's by the id its watch holds
+    /// (`watchedAnswer`).
     ///
     /// Emptied at the top of every drain, or a notify raised elsewhere
     /// would have the list read a second time.
@@ -431,13 +431,11 @@ pub struct RepoTab {
     /// waiting for the answer and then the reading that finds the tree
     /// empty (`takeCommitLanding`, `takeStashLanding` — asking spends it,
     /// so a binding would read an answer already gone); the branches'
-    /// pushes and the ref rows', the plain deletes, the worktree a menu
-    /// asked to make and the folder a name box renamed — owned: the page
-    /// answers each with what only its press knew, its branch, its row,
-    /// its folder —; and the presses that only wait on their answer while
-    /// the page tells it as a leftover one (`leftoverAnswers`): the name
-    /// boxes' renames, a plan's run, a pop, a restore, the diff's parts
-    /// (`pressesOut`, `renameAnswers`, `poppedLabel`).
+    /// pushes, the plain deletes, the worktree a menu asked to make, the
+    /// folder and the name a name box renamed, a pop — each answered with
+    /// what only its press knew, its branch, its row, its folder, its box,
+    /// its name —; and a plan's run, a restore and the diff's parts, which
+    /// the doors wait on until their answer (`pressesOut`).
     answers: crate::ops::Answers,
     /// What each open menu stands under (`standMenu`, `ops::MenuStands`).
     menu_stands: crate::ops::MenuStands,

@@ -172,8 +172,7 @@ impl RepoTab {
     }
 
     /// Points `branch` at a branch of its own name on the remote the row
-    /// `old_upstream` is on, and sends it there; the answer is this press's
-    /// own (`ref_push_asked`).
+    /// `old_upstream` is on, and sends it there.
     pub(super) fn point_and_push(&mut self, branch: String, old_upstream: &str) {
         let Some(old) = self.tracked(old_upstream) else {
             return;
@@ -182,27 +181,24 @@ impl RepoTab {
         if branch.is_empty() || target.remote.is_empty() || target.branch.is_empty() {
             return;
         }
-        let asked = self.ask_session(
+        self.ask_session(
             Gate::Open,
             RemoteWrite::PointUpstreamAndPush { branch, target },
         );
-        self.ref_push_asked(asked);
     }
 
     /// A tag replaced on a remote under a new name.
     pub(super) fn remote_tag_replace(&mut self, old: RemoteTag, to: String, expect: String) {
-        let asked = self.ask_on_object(Gate::Open, "replace tag", &expect, |expect| {
+        self.ask_on_object(Gate::Open, "replace tag", &expect, |expect| {
             FarTagWrite::Replace { old, to, expect }
         });
-        self.ref_push_asked(asked);
     }
 
     /// The same for a branch.
     pub(super) fn remote_branch_replace(&mut self, old: TrackedBranch, to: String, expect: String) {
-        let asked = self.ask_on_object(Gate::Open, "replace branch", &expect, |expect| {
+        self.ask_on_object(Gate::Open, "replace branch", &expect, |expect| {
             RemoteWrite::ReplaceRemoteBranch { old, to, expect }
         });
-        self.ref_push_asked(asked);
     }
 
     /// The commit asked about is written down first, so an answer for a

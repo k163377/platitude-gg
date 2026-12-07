@@ -413,13 +413,6 @@ impl RepoTab {
         Optional::new(self.answer_as(Answer::commit))
     }
 
-    /// …the stash press that took the worktree away, its tree asked for the
-    /// same way (`takeStashLanding`).
-    #[qslot]
-    pub(super) fn stash_answer(&self) -> Optional<Answer> {
-        Optional::new(self.answer_as(Answer::stash))
-    }
-
     /// …the branches' pushes — the toolbar's, a branch row's, the
     /// question's —, every one this notify carried, in the order they came,
     /// each with the branch it was sent for.
@@ -429,21 +422,14 @@ impl RepoTab {
     }
 
     /// Every refusal this notify carried that the page tells, whichever
-    /// role's — a press's here, a worktree's the tab left, nobody's — in
-    /// the order they came (`WriteAnswer::told_refusal`): told in one place
-    /// and that order, so the bar keeps the one that came last
-    /// (`RepoPage.tellRefusals`). The roles' own slots carry what only they
-    /// do about a refusal.
+    /// press's — one here, a worktree's the tab left, nobody's — in the
+    /// order they came (`WriteAnswer::told_refusal`): told in one place and
+    /// that order, so the bar keeps the last that raised it — a fetch's
+    /// failure is the log's alone (`RepoPage.tellRefusals`). The presses'
+    /// own slots carry what only they do about a refusal.
     #[qslot]
     pub(super) fn refusals(&self) -> crate::encode::Listed<Answer> {
         crate::encode::Listed::new(self.answers_as(Answer::refusal))
-    }
-
-    /// Whether this notify carried a refused move, whatever else came beside
-    /// it (`WriteAnswer::refused_move`, `RepoPage.moveLanding`).
-    #[qslot]
-    pub(super) fn move_refused(&self) -> bool {
-        self.write_answers.iter().any(WriteAnswer::refused_move)
     }
 
     /// The branch a press made off a remote branch that this notify says
@@ -511,8 +497,9 @@ impl RepoTab {
         self.write_watch.broke(&breach);
     }
 
-    /// Whether the contract is broken — final: nothing arms or completes
-    /// past it.
+    /// Whether the contract is broken: nothing arms or completes past it,
+    /// and the run ends there (`WriteContract.broke`) — until standing
+    /// elsewhere starts the watch over (`write_watch`).
     #[qslot]
     pub(crate) fn write_contract_broken(&self) -> bool {
         self.write_watch.broken()
@@ -562,12 +549,13 @@ impl RepoTab {
         self.settled.iter().map(|id| bridge_id(*id)).collect()
     }
 
-    /// This notify's answers no press here says itself, each with what it
-    /// means for the screen, in the order they came — the page acts on
-    /// every one (`RepoPage.absorbLeftoverAnswers`).
+    /// This notify's answers of this worktree's writes, whoever pressed
+    /// them, each with what its kind of write means for the screen, in the
+    /// order they came — the page acts on every one
+    /// (`RepoPage.absorbAnswerMeanings`).
     #[qslot]
-    pub(super) fn leftover_answers(&self) -> crate::encode::Listed<LeftoverAnswer> {
-        crate::encode::Listed::new(self.answers_as(LeftoverAnswer::of))
+    pub(super) fn answer_meanings(&self) -> crate::encode::Listed<AnswerMeaning> {
+        crate::encode::Listed::new(self.answers_as(AnswerMeaning::of))
     }
 
     #[qslot]
@@ -1174,7 +1162,7 @@ impl RepoTab {
     /// beside it — a name box's rename of a worktree on no branch. `name` is
     /// its folder now, for a refusal's heading; `graph`, the graph's chip
     /// sent it. Says whether the write was taken; only then is there an
-    /// answer for the page to wait for (`renameAnswers`).
+    /// answer for the page to wait for (`worktreeMoveAnswers`).
     #[qslot]
     fn move_worktree(&mut self, from: String, to: String, name: String, graph: bool) -> bool {
         self.worktree_move(from, to, name, crate::ops::NameBox::of(graph))
@@ -1184,9 +1172,9 @@ impl RepoTab {
     /// (`ops_delete::worktree_remove`). `name` is the row's own word for it,
     /// for a refusal's heading and the chip of one on no branch; `branch` the
     /// branch it has out, empty for none. No page waits for it by name: a
-    /// refusal (`worktree-kept` / `worktree-half`) lands in the report branch
-    /// of `RepoPage.absorbLeftoverAnswer`, so the bar says it and the log does
-    /// not come up.
+    /// refusal (`worktree-kept` / `worktree-half`) comes with a report, told
+    /// among the notify's refusals (`refusals()`), so the bar says it and the
+    /// log does not come up.
     #[qslot]
     fn remove_worktree(&mut self, path: String, name: String, branch: String) {
         self.worktree_remove(path, name, branch);

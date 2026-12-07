@@ -75,8 +75,9 @@ pub enum TabMsg {
         /// (`platitude_core::OperationId`) — what a reader waiting on its
         /// own write matches.
         id: u64,
-        /// The queue's kind as it is; what an answer means, and the word
-        /// QML shows, are made from it in `drain::settle_write`.
+        /// The queue's kind as it is; the word QML shows is made from it at
+        /// the record (`repo_tab::answer::Answer::of`), and so is what an
+        /// answer means to the page.
         kind: platitude_core::OperationKind,
         running: bool,
         error: String,

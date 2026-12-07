@@ -1,13 +1,13 @@
 //! What a write's answer out of the feed leaves the properties QML reads
-//! saying (`drain::settle_write`): the answers no press says itself, each
-//! with what it means, the notify's list of answers, and the answer handed
-//! back to the press that sent it.
+//! saying (`drain::settle_write`): every answer acted on for its kind, the
+//! refusals told in the order they came, and the answer handed back to the
+//! press that sent it (a name box's: `drain_renames`).
 
 use super::super::*;
 use super::drain_inputs::{OURS, SOMEBODY_ELSE, answered, no_answer, reported, settle, started};
 use platitude_core::OperationKind as K;
 
-// ---- the answers nobody named, and what each says --------------------
+// ---- each answer, with what its kind means --------------------------
 
 fn settled(kind: K, error: &str) -> RepoTab {
     let mut tab = RepoTab::default();
@@ -15,65 +15,69 @@ fn settled(kind: K, error: &str) -> RepoTab {
     tab
 }
 
-/// The answers this notify carried that no press here says itself, as the
-/// page reads them (`leftoverAnswers()`), oldest first: which write each
+/// This notify's answers of this worktree's writes, as the page acts on
+/// them for their kind (`answerMeanings()`), oldest first: which write each
 /// answers and whether it landed.
-fn leftovers(tab: &RepoTab) -> Vec<(String, bool)> {
-    tab.leftover_answers()
+fn meanings(tab: &RepoTab) -> Vec<(String, bool)> {
+    tab.answer_meanings()
         .iter()
-        .map(|left| (left.answer.op.clone(), left.answer.landed))
+        .map(|meaning| (meaning.answer.op.clone(), meaning.answer.landed))
         .collect()
 }
 
-/// One of those, as `leftovers` lists it.
-fn told(kind: K, landed: bool) -> (String, bool) {
+/// One of those, as `meanings` lists it.
+fn answered_as(kind: K, landed: bool) -> (String, bool) {
     (kind.label().to_string(), landed)
 }
 
-/// Whether one of them answers a fetch — told apart from other news by its
-/// word (`RepoPage.tellFailure`).
-fn is_fetch(left: &LeftoverAnswer) -> bool {
-    left.answer.op == K::Fetch.label()
-}
-
 /// The last of them, whole.
-fn leftover(tab: &RepoTab) -> LeftoverAnswer {
-    tab.leftover_answers()
+fn last_meaning(tab: &RepoTab) -> AnswerMeaning {
+    tab.answer_meanings()
         .last()
         .cloned()
-        .expect("an answer nobody here says itself")
+        .expect("an answer of this worktree's")
 }
 
 /// Whether the answer this tab took last left a commit at the tip, as the
 /// page reads it (`atTip`).
 fn at_tip(tab: &RepoTab) -> bool {
-    leftover(tab).answer.at_tip
+    last_meaning(tab).answer.at_tip
 }
 
 #[test]
 fn a_landed_stage_leaves_the_shown_diff_stale() {
-    let answer = leftover(&settled(K::Stage, ""));
-    assert!(answer.answer.landed);
-    assert!(answer.stale_diff);
+    for kind in [K::Stage, K::Unstage, K::Discard] {
+        let answer = last_meaning(&settled(kind, ""));
+        assert!(answer.answer.landed);
+        assert!(answer.stale_diff, "{kind:?}");
+    }
 }
 
 #[test]
 fn a_refused_stage_is_the_drifted_rows_own_answer() {
-    let answer = leftover(&settled(K::Stage, "error: patch does not apply"));
-    assert!(!answer.answer.landed);
-    assert!(answer.stale_diff, "the refusal's answer is the fresh file");
+    for kind in [K::Stage, K::Unstage, K::Discard] {
+        let answer = last_meaning(&settled(kind, "error: patch does not apply"));
+        assert!(!answer.answer.landed);
+        assert!(
+            answer.stale_diff,
+            "{kind:?}: the refusal's answer is the fresh file"
+        );
+    }
 }
 
 // No editor waits: the page that sent it is gone, or the queue took nothing.
 #[test]
-fn a_commit_nobody_waits_for_is_left_over() {
+fn a_commit_nobody_waits_for_still_means_what_a_commit_means() {
     let tab = settled(K::Commit, "nothing to commit, working tree clean");
-    assert!(!leftover(&tab).answer.landed);
-    assert!(!leftover(&tab).stale_diff, "a refusal asks for no re-read");
+    assert!(!last_meaning(&tab).answer.landed);
+    assert!(
+        !last_meaning(&tab).stale_diff,
+        "a refusal asks for no re-read"
+    );
     assert_eq!(*tab.commit_answer(), None);
 
     let tab = settled(K::Commit, "");
-    assert!(leftover(&tab).stale_diff);
+    assert!(last_meaning(&tab).stale_diff);
     assert!(!at_tip(&tab), "the landing is the editor's, not a tip jump");
 }
 
@@ -121,7 +125,7 @@ fn pushes(tab: &RepoTab) -> Vec<(String, bool)> {
 }
 
 // A refused push and the fetch that landed behind it, in one drain: the
-// fetch is what is left over.
+// press takes the push's, and each is acted on for its kind.
 #[test]
 fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words() {
     let mut tab = push_pressed();
@@ -140,15 +144,14 @@ fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words()
         "the words are the answer's own"
     );
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Fetch, true)],
-        "left over is the fetch, which landed"
+        meanings(&tab),
+        [answered_as(K::Push, false), answered_as(K::Fetch, true)],
+        "each acted on for its kind, as they came"
     );
-    assert!(is_fetch(&leftover(&tab)));
 }
 
 // The report rides on the answer, where the page reads it into the bar
-// (`RepoPage.tellRefusals`); left over too, it would be acted on twice.
+// (`RepoPage.tellRefusals`) — once, though the press is handed it too.
 #[test]
 fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
     let mut tab = push_pressed();
@@ -170,10 +173,7 @@ fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
     assert_eq!(answer.report.as_ref().expect("a report").remote, "origin");
     assert_eq!(answer.report.as_ref().expect("a report").name, "topic");
     assert_eq!(answer.report.as_ref().expect("a report").fact, "");
-    assert!(
-        tab.leftover_answers().is_empty(),
-        "the report is the press's answer's, not left over"
-    );
+    assert_eq!(tab.refusals().len(), 1, "the report is told once");
 }
 
 // Another branch pushed before the first came back: both are out at
@@ -196,18 +196,18 @@ fn two_pushes_out_at_once_are_each_answered_with_their_own_branch() {
         [("topic".to_string(), true), ("other".to_string(), false)],
         "both presses' own answers"
     );
-    assert!(tab.leftover_answers().is_empty(), "neither is left over");
+    assert_eq!(tab.refusals().len(), 1, "the refused one is told once");
 }
 
-// Sent by a page that has since gone. Both owners (toolbar and ref row)
-// are empty, which is what makes this the leftover case.
+// Sent by a page that has since gone: no press here is handed it, and it
+// is acted on for its kind all the same.
 #[test]
-fn a_push_nobody_here_pressed_for_is_left_over() {
+fn a_push_nobody_here_pressed_for_is_still_its_kinds() {
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
     assert!(tab.push_answers().is_empty());
-    assert_eq!(leftovers(&tab), [told(K::Push, false)]);
-    assert_eq!(leftover(&tab).answer.error, "! [rejected]");
+    assert_eq!(meanings(&tab), [answered_as(K::Push, false)]);
+    assert_eq!(last_meaning(&tab).answer.error, "! [rejected]");
 }
 
 // The next drain hands nothing over, so the page cannot act on the same
@@ -221,14 +221,14 @@ fn the_push_answer_is_this_notifys_own() {
     assert!(tab.push_answers().is_empty());
 }
 
-// ---- what a leftover answer says: a fetch, a move of HEAD, a reword --
+// ---- what an answer's kind says: a fetch, a move of HEAD, a reword ----
 
-/// The refused half is the one the page reads: a failed fetch has already
-/// raised its panel, which stays the fetch's to take down
-/// (`CommandsOwner`); a refused push is other news in the same panel.
+/// A refused fetch is told among the refusals under its own word — the one
+/// the page tells it apart from other news by (`RepoPage.tellFailure`): its
+/// panel is already up and stays the fetch's to take down
+/// (`CommandsOwner`), where a refused push is other news.
 #[test]
-fn a_fetch_answer_says_so_whichever_way_it_went() {
-    assert!(is_fetch(&leftover(&settled(K::Fetch, ""))));
+fn a_refused_fetch_is_told_under_its_own_word() {
     // Panel already raised, so no `fetch_first_failed` is emitted — a
     // signal needs the proxy no unit test has.
     let mut tab = RepoTab {
@@ -241,46 +241,107 @@ fn a_fetch_answer_says_so_whichever_way_it_went() {
         "fatal: Could not read from remote",
         None,
     );
-    assert!(is_fetch(&leftover(&tab)));
-    assert!(!is_fetch(&leftover(&settled(K::Push, "! [rejected]"))));
+    let told = |tab: &RepoTab| -> Vec<String> {
+        tab.refusals()
+            .iter()
+            .map(|refusal| refusal.op.clone())
+            .collect()
+    };
+    // The literal the page compares, not the label: the seam between the two is what is held.
+    assert_eq!(told(&tab), ["fetch"]);
+    assert_eq!(told(&settled(K::Push, "! [rejected]")), [K::Push.label()]);
 }
 
 #[test]
 fn a_landed_checkout_or_reset_moved_head() {
-    assert!(leftover(&settled(K::Checkout, "")).moved_head);
-    assert!(leftover(&settled(K::Reset, "")).moved_head);
-    assert!(!leftover(&settled(K::Checkout, "fatal: invalid reference")).moved_head);
+    assert!(last_meaning(&settled(K::Checkout, "")).moved_head);
+    assert!(last_meaning(&settled(K::Reset, "")).moved_head);
+    assert!(!last_meaning(&settled(K::Checkout, "fatal: invalid reference")).moved_head);
 }
 
 #[test]
 fn a_landed_reword_carries_the_saved_message() {
-    assert!(leftover(&settled(K::Reword, "")).reworded);
-    assert!(!leftover(&settled(K::Reword, "fatal: bad revision")).reworded);
+    assert!(last_meaning(&settled(K::Reword, "")).reworded);
+    assert!(!last_meaning(&settled(K::Reword, "fatal: bad revision")).reworded);
 }
 
-/// Two answers nobody named in one notify are each the page's to act on:
-/// a refusal ahead of a landing is not lost to it, nor what the landing
-/// means to the refusal.
+/// The answers of one notify are each the page's to act on for its kind: a
+/// refusal ahead of a landing is not lost to it, nor what one means given to
+/// another — the open diff stale, HEAD moved, a message saved, whole.
 #[test]
-fn every_answer_nobody_named_in_one_notify_is_told() {
+fn every_answer_in_one_notify_is_acted_on_for_its_own_kind() {
+    const STAGED: u64 = 9;
     let mut tab = RepoTab::default();
     // A checkout, not a fetch: a failed fetch emits `fetch_first_failed`.
     tab.hear(vec![
         answered(SOMEBODY_ELSE, K::Checkout, "fatal: invalid reference"),
         answered(OURS, K::Reword, ""),
+        answered(STAGED, K::Stage, ""),
     ]);
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Checkout, false), told(K::Reword, true)],
-        "both, in the order they came"
+        tab.answer_meanings()
+            .iter()
+            .map(|it| (
+                it.answer.op.clone(),
+                it.stale_diff,
+                it.moved_head,
+                it.reworded,
+                it.move_refused
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (K::Checkout.label().to_string(), false, false, false, true),
+            (K::Reword.label().to_string(), false, false, true, false),
+            (K::Stage.label().to_string(), true, false, false, false),
+        ],
+        "each, in the order they came"
     );
-    let answers = tab.leftover_answers();
-    assert!(!answers[0].moved_head, "the refused checkout moved nothing");
-    assert!(answers[1].reworded);
-    assert_eq!(tab.write_seq, 2);
+    assert_eq!(tab.write_seq, 3);
 }
 
-// ---- the notify's list of answers ------------------------------------
+/// The open file read again after a report of HEAD (`noteDiffRead`, the
+/// answer's `headSeq`) is fenced there: a status from before is still news,
+/// the one at it is not — and nothing is armed where the tab has read that
+/// status already.
+#[test]
+fn the_file_read_again_is_fenced_at_the_report_it_is_read_after() {
+    let mut tab = RepoTab::default();
+    tab.tree_was_read(3, false);
+    tab.read_diff_after(5);
+    tab.tree_was_read(4, false);
+    assert!(!tab.diff_reread_taken(), "a status from before it is news");
+    tab.tree_was_read(5, false);
+    assert!(tab.diff_reread_taken(), "the one at its report is not");
+
+    tab.tree_was_read(6, false);
+    tab.read_diff_after(6);
+    tab.tree_was_read(7, false);
+    assert!(!tab.diff_reread_taken(), "read already: nothing was armed");
+}
+
+/// An automatic fetch answers on its own count, never among the write
+/// answers (`write_seq`) — refused too: its failure is the timer's.
+#[test]
+fn an_automatic_fetch_is_no_write_answer() {
+    for error in ["", "fatal: Could not read from remote"] {
+        let mut tab = RepoTab {
+            fetch_log_raised: true,
+            ..RepoTab::default()
+        };
+        tab.hear(vec![TabMsg::AutoFetch {
+            id: 3,
+            kind: K::Fetch,
+            running: false,
+            error: error.into(),
+        }]);
+        assert_eq!(tab.write_seq, 0, "{error}");
+        assert_eq!(tab.auto_fetch_seq, 1);
+        assert!(tab.answer_meanings().is_empty());
+        assert!(tab.refusals().is_empty());
+    }
+}
+
+// ---- every answer of a notify, each its own ---------------------------
 
 /// A run's answer and the fetch the freeze left running, in one drain
 /// (`drain` takes the queue whole and notifies once).
@@ -304,8 +365,8 @@ fn every_answer_in_one_drain_is_published_not_just_the_last() {
         "the fetch starting took the stop back down"
     );
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Rebase, true), told(K::Fetch, true)],
+        meanings(&tab),
+        [answered_as(K::Rebase, true), answered_as(K::Fetch, true)],
         "both answers, in the order they came"
     );
 }
@@ -314,7 +375,7 @@ fn every_answer_in_one_drain_is_published_not_just_the_last() {
 fn the_runs_answer_keeps_the_stop_that_was_its_own() {
     let mut tab = RepoTab::default();
     tab.hear(a_run_and_the_fetch_behind_it());
-    let answers = tab.leftover_answers();
+    let answers = tab.answer_meanings();
     let run = &answers[0].answer;
     assert!(run.stopped, "git stopped part-way through this one");
     assert!(run.landed);
@@ -328,10 +389,10 @@ fn a_landing_at_the_tip_is_found_in_the_list_a_fetch_answered_over() {
     tab.hear(vec![answered(1, K::Merge, ""), answered(1, K::Fetch, "")]);
     assert!(!at_tip(&tab), "the answer that came last is the fetch's");
     let landed: Vec<String> = tab
-        .leftover_answers()
+        .answer_meanings()
         .iter()
-        .filter(|left| left.answer.at_tip)
-        .map(|left| left.answer.op.clone())
+        .filter(|meaning| meaning.answer.at_tip)
+        .map(|meaning| meaning.answer.op.clone())
         .collect();
     assert_eq!(landed, [K::Merge.label()]);
 }
@@ -352,25 +413,27 @@ fn an_answer_carries_its_own_id_and_report_of_head() {
     };
     let mut tab = RepoTab::default();
     tab.hear(vec![answer(7, K::Merge, 41), answer(9, K::Fetch, 43)]);
-    let answers = tab.leftover_answers();
+    let answers = tab.answer_meanings();
     assert_eq!(
         answers
             .iter()
-            .map(|left| (left.answer.id, left.answer.head_seq, left.answer.at_tip))
+            .map(|meaning| (
+                meaning.answer.id,
+                meaning.answer.head_seq,
+                meaning.answer.at_tip
+            ))
             .collect::<Vec<_>>(),
         [(7, 41, true), (9, 43, false)]
     );
 }
 
 /// A branch's push and a ref row's push answer as the same op (`push`), so
-/// only the press each id was handed to tells them apart: the branch's role
+/// only the press the id was handed to tells them apart: the branch's push
 /// takes its own answer and nothing of the ref row's, whose refusal is told
 /// once, in one notify.
 #[test]
-fn a_branchs_push_and_a_ref_rows_push_each_take_their_own_answer() {
+fn a_branchs_push_takes_its_own_answer_not_a_ref_rows_beside_it() {
     let mut tab = push_pressed();
-    tab.answers
-        .asked(Some(SOMEBODY_ELSE), crate::ops::Asked::RefPush);
     tab.hear(vec![
         answered(SOMEBODY_ELSE, K::Push, "! [remote rejected]"),
         answered(OURS, K::Push, ""),
@@ -381,7 +444,11 @@ fn a_branchs_push_and_a_ref_rows_push_each_take_their_own_answer() {
         panic!("the ref row's refusal alone: {refusals:?}");
     };
     assert_eq!(refusal.error, "! [remote rejected]");
-    assert!(tab.leftover_answers().is_empty(), "both had a press here");
+    assert_eq!(
+        meanings(&tab),
+        [answered_as(K::Push, false), answered_as(K::Push, true)],
+        "and both are acted on for their kind"
+    );
 }
 
 #[test]
@@ -472,9 +539,9 @@ fn a_plain_delete_git_took_names_the_branch_over_the_fetch_behind_it() {
     assert_eq!(tab.branch_delete_landed, "feature");
     assert_eq!(tab.branch_delete_refused, "");
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Fetch, true)],
-        "while the fetch is left over, being nobody's by name"
+        meanings(&tab),
+        [answered_as(K::Branch, true), answered_as(K::Fetch, true)],
+        "each acted on for its kind, as they came"
     );
 }
 
@@ -488,22 +555,28 @@ fn a_plain_delete_git_refused_names_the_branch_for_the_row_to_turn_on() {
     )]);
     assert_eq!(tab.branch_delete_refused, "feature");
     assert_eq!(tab.branch_delete_landed, "");
-    // The row is the answer, so nothing is left over for the command log,
-    // and nothing raised over it.
-    assert!(tab.leftover_answers().is_empty());
+    // The row is the answer: nothing is raised over it.
     assert!(tab.refusals().is_empty());
 }
 
-// `-D`, a create, a rename and `Delete both` leave no menu standing.
+// `-D`, a create, a rename and `Delete both` leave no menu standing — and,
+// with no row to answer for them, their refusal is told.
 #[test]
 fn a_branch_answer_nobody_stayed_up_for_names_nothing() {
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(OURS, K::Branch, "error: not fully merged")]);
     assert_eq!(tab.branch_delete_refused, "");
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Branch, false)],
-        "and it is left over like any other nobody named"
+        tab.refusals()
+            .iter()
+            .map(|refusal| refusal.op.clone())
+            .collect::<Vec<_>>(),
+        [K::Branch.label()]
+    );
+    assert_eq!(
+        meanings(&tab),
+        [answered_as(K::Branch, false)],
+        "and acted on for its kind like any other"
     );
 }
 
@@ -547,8 +620,8 @@ fn a_refusal_with_a_report_turns_no_row() {
 
 /// Two plain deletes out — one of `feature`, then one of `other` while the
 /// first waits its turn — each answer is its own press's: the first one's
-/// refusal names `feature` for its row, and is not left over for the
-/// command log.
+/// refusal names `feature` for its row, which is its answer, and is not
+/// told among the refusals.
 #[test]
 fn two_plain_deletes_out_each_answer_their_own_press() {
     let mut tab = menu_standing();
@@ -560,18 +633,20 @@ fn two_plain_deletes_out_each_answer_their_own_press() {
     )]);
     assert_eq!(tab.branch_delete_refused, "feature");
     assert!(
-        tab.leftover_answers().is_empty(),
-        "the first press's own answer"
+        tab.refusals().is_empty(),
+        "the first press's row is its answer"
     );
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Branch, "")]);
     assert_eq!(tab.branch_delete_landed, "other");
     assert_eq!(tab.branch_delete_refused, "");
 }
 
-/// …and the two answering in one notify: each is its press's, the later
-/// one's name standing, and the refused one's row its answer.
+/// …and the two answering in one notify: each is its press's, and the
+/// later one's word is the one that stands — its landing takes the refused
+/// one's name off, so that refusal is neither on a row nor told. Two plain
+/// deletes out at once is rare, and this is what it does.
 #[test]
-fn two_plain_deletes_answering_in_one_notify_are_each_their_own() {
+fn two_plain_deletes_in_one_notify_leave_the_later_ones_word() {
     let mut tab = menu_standing();
     tab.arm_branch_delete("other", Some(SOMEBODY_ELSE));
     tab.hear(vec![
@@ -583,28 +658,28 @@ fn two_plain_deletes_answering_in_one_notify_are_each_their_own() {
         answered(SOMEBODY_ELSE, K::Branch, ""),
     ]);
     assert_eq!(tab.branch_delete_landed, "other");
-    assert!(tab.leftover_answers().is_empty());
+    assert_eq!(tab.branch_delete_refused, "");
     assert!(tab.refusals().is_empty());
 }
 
-/// A refusal of this worktree's own write nobody here named is left over
-/// for what it is, and told once.
+// ---- the refusals, told in the order they came -----------------------
+
+/// A refusal of this worktree's own write nobody here named is told once,
+/// and acted on for its kind.
 #[test]
 fn a_refusal_here_is_told_once() {
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
     assert_eq!(tab.refusals().len(), 1);
-    assert_eq!(leftovers(&tab), [told(K::Push, false)]);
+    assert_eq!(meanings(&tab), [answered_as(K::Push, false)]);
 }
 
-// ---- the refusals, told in the order they came -----------------------
-
-/// Refusals of different roles in one notify — a stage nobody here named,
-/// a branch's push, the editor's commit — are told in the order git gave
-/// them, whichever role each is, so the bar keeps the one that came last;
-/// a landing between them is none.
+/// Refusals of different presses in one notify — a stage nobody here
+/// named, a branch's push, the editor's commit — are told in the order git
+/// gave them, whichever press each answers, so the bar keeps the one that
+/// came last; a landing between them is none.
 #[test]
-fn refusals_of_different_roles_are_told_in_the_order_they_came() {
+fn refusals_of_different_presses_are_told_in_the_order_they_came() {
     // The editor's commit, and a fetch nobody waits on.
     const SOMEONE: u64 = 9;
     const NOBODY: u64 = 10;
@@ -638,23 +713,65 @@ fn refusals_of_different_roles_are_told_in_the_order_they_came() {
 /// A worktree's the tab left is told in its turn among this worktree's.
 #[test]
 fn a_left_worktrees_refusal_is_told_in_its_turn() {
-    let mut tab = RepoTab::default();
-    tab.hear(vec![
-        answered(SOMEBODY_ELSE, K::Stage, "fatal: index.lock exists"),
-        TabMsg::LeftAnswered {
-            id: 31,
-            kind: K::Push,
-            error: "lint: 1 problem found, nothing pushed".into(),
-            report: None,
+    let stage = || answered(SOMEBODY_ELSE, K::Stage, "fatal: index.lock exists");
+    let left = || TabMsg::LeftAnswered {
+        id: 31,
+        kind: K::Push,
+        error: "lint: 1 problem found, nothing pushed".into(),
+        report: None,
+    };
+    for (order, kinds) in [
+        (vec![stage(), left()], [K::Stage, K::Push]),
+        (vec![left(), stage()], [K::Push, K::Stage]),
+    ] {
+        let mut tab = RepoTab::default();
+        tab.hear(order);
+        assert_eq!(
+            tab.refusals()
+                .iter()
+                .map(|refusal| refusal.op.clone())
+                .collect::<Vec<_>>(),
+            kinds.map(|kind| kind.label().to_string())
+        );
+    }
+}
+
+// ---- each press its own answer, and no other's ------------------------
+
+/// The editor's commit, a menu's new worktree and a branch's push
+/// answering in one notify: each is handed its own, whatever came beside it.
+#[test]
+fn each_press_takes_its_own_answer_and_no_others() {
+    const MADE: u64 = 9;
+    let mut tab = push_pressed();
+    tab.answers
+        .asked(Some(SOMEBODY_ELSE), crate::ops::Asked::Commit);
+    tab.answers.asked(
+        Some(MADE),
+        crate::ops::Asked::WorktreeAdd {
+            path: "C:/work/topic".into(),
         },
-    ]);
-    assert_eq!(
-        tab.refusals()
-            .iter()
-            .map(|refusal| refusal.op.clone())
-            .collect::<Vec<_>>(),
-        [K::Stage.label(), K::Push.label()]
     );
+    tab.hear(vec![
+        answered(MADE, K::Worktree, ""),
+        answered(SOMEBODY_ELSE, K::Commit, "hook: no"),
+        answered(OURS, K::Push, ""),
+    ]);
+    let read = |answer: Option<Answer>| answer.map(|answer| (answer.op, answer.landed));
+    assert_eq!(
+        read(for_the_editor(&tab)),
+        Some((K::Commit.label().to_string(), false))
+    );
+    let made = (*tab.worktree_answer()).clone().expect("the menu's own");
+    assert_eq!(
+        (
+            made.answer.op.as_str(),
+            made.answer.landed,
+            made.path.as_str()
+        ),
+        (K::Worktree.label(), true, "C:/work/topic")
+    );
+    assert_eq!(pushes(&tab), [("topic".to_string(), true)]);
 }
 
 // ---- the pop, found by the id its press was given --------------------
@@ -693,8 +810,8 @@ fn a_pop_is_answered_by_its_own_id_whatever_came_in_between() {
         "the pop's own answer says it was refused, the apply's landing not"
     );
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Stash, true), told(K::Stash, false)],
+        meanings(&tab),
+        [answered_as(K::Stash, true), answered_as(K::Stash, false)],
         "both are the page's to act on, the refusal included"
     );
     let mut tab = pop_pressed(8);
@@ -744,9 +861,9 @@ fn the_editors_commit_answers_over_the_fetch_behind_it() {
     assert_eq!(answer.op, K::Commit.label());
     assert!(answer.landed, "git wrote the commit");
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Fetch, true)],
-        "and the fetch is left over — it is nobody's by name"
+        meanings(&tab),
+        [answered_as(K::Commit, true), answered_as(K::Fetch, true)],
+        "each acted on for its kind, as they came"
     );
 }
 
@@ -760,7 +877,10 @@ fn the_order_the_two_came_back_in_is_not_read_into() {
     let answer = for_the_editor(&tab).expect("the editor's own answer");
     assert_eq!(answer.op, K::Commit.label());
     assert!(answer.landed);
-    assert_eq!(leftovers(&tab), [told(K::Fetch, true)]);
+    assert_eq!(
+        meanings(&tab),
+        [answered_as(K::Fetch, true), answered_as(K::Commit, true)]
+    );
 }
 
 // A second telling would empty boxes somebody has since typed into.
@@ -796,27 +916,33 @@ fn a_refused_commit_keeps_its_words_past_the_landing_beside_it() {
         answer.report.as_ref().expect("a report").kind,
         "commit-hook"
     );
-    // Reported once: left over is the stash alone.
-    assert_eq!(leftovers(&tab), [told(K::Stash, true)]);
+    // Reported once, and each acted on for its kind.
+    assert_eq!(tab.refusals().len(), 1);
+    assert_eq!(
+        meanings(&tab),
+        [answered_as(K::Commit, false), answered_as(K::Stash, true)]
+    );
     assert!(
-        leftover(&tab).stale_diff,
+        last_meaning(&tab).stale_diff,
         "the landing beside it is still told for what it is"
     );
-    assert!(leftover(&tab).answer.report.is_none());
+    assert!(last_meaning(&tab).answer.report.is_none());
 }
 
-// The leftover answers are this notify's, or a refusal already reported
-// would be reported again on the next drain's answer.
+// A notify's answers are its own, or a refusal already told would be told
+// again on the next drain's answer.
 #[test]
-fn a_drain_whose_answer_had_an_owner_leaves_nothing_over() {
+fn a_drain_carries_only_its_own_answers() {
     let mut tab = editor_pressed();
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
-    assert_eq!(leftovers(&tab), [told(K::Push, false)]);
+    assert_eq!(meanings(&tab), [answered_as(K::Push, false)]);
     tab.hear(vec![answered(OURS, K::Commit, "")]);
-    assert!(
-        tab.leftover_answers().is_empty(),
+    assert_eq!(
+        meanings(&tab),
+        [answered_as(K::Commit, true)],
         "the push's refusal was the last drain's news"
     );
+    assert!(tab.refusals().is_empty());
     assert!(for_the_editor(&tab).is_some());
 }
 
@@ -861,19 +987,10 @@ fn the_stash_that_emptied_the_tree_is_ours_over_the_fetch_behind_it() {
         answered(SOMEBODY_ELSE, K::Fetch, ""),
     ]);
     assert!(tab.answers.landing(crate::ops::Kind::Stash));
-    let answer = (*tab.stash_answer())
-        .clone()
-        .expect("the press's own answer");
-    assert_eq!(answer.op, K::Stash.label());
-    assert!(
-        answer.landed,
-        "and the file it left stale is read off that answer, \
-         not off whatever the fetch behind it says"
-    );
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Fetch, true)],
-        "while the fetch is left over, being nobody's by name"
+        meanings(&tab),
+        [answered_as(K::Stash, true), answered_as(K::Fetch, true)],
+        "each acted on for its kind, as they came"
     );
 }
 
@@ -889,9 +1006,8 @@ fn the_landing_stands_until_the_tree_is_read() {
         tab.answers.landing(crate::ops::Kind::Stash),
         "nothing in between answered for it"
     );
-    assert_eq!(
-        *tab.stash_answer(),
-        None,
+    assert!(
+        tab.answer_meanings().is_empty(),
         "while where it answered went with its own notify"
     );
     tab.tree_was_read(FENCE, EMPTIED);
@@ -913,12 +1029,16 @@ fn a_refused_stash_claims_no_tree_and_keeps_its_words() {
     tab.tree_was_read(FENCE, EMPTIED);
     assert!(tab.stash_landing_taken().is_none());
     assert!(
-        tab.stash_answer().as_ref().is_some_and(|a| !a.landed),
-        "the press's own answer says git would not do it"
+        !last_meaning(&tab).stale_diff,
+        "and leaves the open diff as it was"
     );
-    assert!(
-        tab.leftover_answers().is_empty(),
-        "so nothing is left over to say it twice"
+    let refusals = tab.refusals();
+    let [refusal] = &*refusals else {
+        panic!("told once: {refusals:?}");
+    };
+    assert_eq!(
+        refusal.error, "error: Your local changes would be overwritten",
+        "in git's own words"
     );
 }
 
@@ -930,10 +1050,9 @@ fn somebody_elses_stash_answer_claims_no_tree() {
     tab.hear(vec![fenced(SOMEBODY_ELSE, K::Stash, "")]);
     tab.tree_was_read(FENCE, EMPTIED);
     assert!(tab.stash_landing_taken().is_none());
-    assert_eq!(*tab.stash_answer(), None);
     assert!(
-        leftover(&tab).stale_diff,
-        "and it is left over like any other nobody named"
+        last_meaning(&tab).stale_diff,
+        "and acted on for its kind like any other"
     );
 }
 
@@ -967,9 +1086,9 @@ fn a_landing_owed_in_the_drain_that_refuses_somebody_elses_write() {
         answered(SOMEBODY_ELSE, K::Push, "! [rejected]"),
     ]);
     assert_eq!(
-        leftovers(&tab),
-        [told(K::Push, false)],
-        "the push's refusal is left over for the page to tell"
+        meanings(&tab),
+        [answered_as(K::Stash, true), answered_as(K::Push, false)],
+        "each acted on for its kind, as they came"
     );
     assert!(
         tab.stash_landing_taken().is_some(),
@@ -1025,19 +1144,14 @@ fn a_commit_that_left_files_or_was_refused_claims_no_tree() {
 
 // ---- the pushes a ref row sends --------------------------------------
 
-fn ref_push_pressed() -> RepoTab {
-    let mut tab = RepoTab::default();
-    tab.ref_push_asked(Some(OURS));
-    tab
-}
-
-/// Every ref row push answers as `Push`; read by op name, a fetch landing
-/// beside the refusal could pass for its answer. Both orders, because
-/// either could be the one a reader by place gets wrong.
+/// A ref row's push — a remote delete, a replace — answers as `push`, with
+/// no press of its own: read by op name, a fetch landing beside the refusal
+/// could pass for its answer. Both orders, because either could be the one
+/// a reader by place gets wrong.
 #[test]
-fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
+fn a_ref_rows_refusal_is_told_whatever_answers_beside_it() {
     for fetch_first in [false, true] {
-        let mut tab = ref_push_pressed();
+        let mut tab = RepoTab::default();
         let refusal = reported(
             OURS,
             K::Push,
@@ -1057,54 +1171,22 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
 
         let refusals = tab.refusals();
         let [answer] = &*refusals else {
-            panic!("the press's refusal alone (fetch first: {fetch_first}): {refusals:?}")
+            panic!("the refusal alone (fetch first: {fetch_first}): {refusals:?}")
         };
         assert_eq!(
             answer.report.as_ref().expect("a report").kind,
             "delete-rule"
         );
-        // Left over is the fetch, which landed.
-        assert_eq!(leftovers(&tab), [told(K::Fetch, true)]);
+        let both = [answered_as(K::Push, false), answered_as(K::Fetch, true)];
+        let (first, second) = if fetch_first {
+            (both[1].clone(), both[0].clone())
+        } else {
+            (both[0].clone(), both[1].clone())
+        };
+        assert_eq!(
+            meanings(&tab),
+            [first, second],
+            "each for its kind, as they came"
+        );
     }
-}
-
-/// A ref row's press takes one answer: the same id answering again, its
-/// press over, is nobody's — left over for what it is, and told once.
-#[test]
-fn a_ref_rows_push_answered_again_is_nobodys() {
-    let mut tab = ref_push_pressed();
-    tab.hear(vec![answered(OURS, K::Push, "refused")]);
-    assert!(tab.leftover_answers().is_empty(), "the press's own");
-
-    tab.ref_push_asked(Some(SOMEBODY_ELSE));
-    tab.hear(vec![answered(OURS, K::Push, "refused")]);
-    assert_eq!(
-        leftovers(&tab),
-        [told(K::Push, false)],
-        "the press that answered is over"
-    );
-    assert_eq!(tab.refusals().len(), 1);
-}
-
-/// Two remote deletes out at once, both answered in one notify: each is
-/// its press's, the refusal of one told beside the landing of the other.
-#[test]
-fn every_ref_rows_answer_in_a_notify_is_its_press() {
-    let mut tab = ref_push_pressed();
-    tab.ref_push_asked(Some(SOMEBODY_ELSE));
-    tab.hear(vec![
-        answered(SOMEBODY_ELSE, K::Push, ""),
-        answered(OURS, K::Push, "refused"),
-    ]);
-    assert!(
-        tab.leftover_answers().is_empty(),
-        "both presses' own answers"
-    );
-    assert_eq!(
-        tab.refusals()
-            .iter()
-            .map(|refusal| refusal.error.as_str())
-            .collect::<Vec<_>>(),
-        ["refused"]
-    );
 }

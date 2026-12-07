@@ -13,16 +13,17 @@
 //! answer a press is handed ([`Answered`]) rides with the write's answer on
 //! the tab, the one list of the notify's answers; nothing here keeps it.
 //!
-//! **What each kind is to the page is one arm of an exhaustive match** on
-//! its [`Kind`]: whether a second press of the kind takes the first's place
-//! (one out at a time or each its own), and whether the page says the
-//! answer itself or only waits on it while it is told as a leftover one
-//! ([`Kind::answered_here`]). A kind added here does not compile until it
-//! says each. What one kind's answer carries beyond that is read off that
-//! kind alone, nothing for the rest ([`Asked::carry`], [`Asked::follow`],
-//! [`Asked::popped`]); what an answer leaves standing past the notify that
-//! carried it is a tree press's landing ([`Answers::taken`]) and a plain
-//! delete's last word.
+//! **What a press is handed is what only it knows**: the page tells every
+//! refusal and acts on every answer for what the write means, whoever
+//! pressed it (`repo_tab::answer`), and a press adds what it asked — its
+//! branch, its folder, its name box. Whether a second press of a [`Kind`]
+//! takes the first's place (one out at a time or each its own) is one arm
+//! of an exhaustive match on it ([`Kind::single`]): a kind added here does
+//! not compile until it says it. What one kind's
+//! answer carries beyond that is read off that kind alone, nothing for the
+//! rest ([`Asked::carry`], [`Asked::follow`], [`Asked::popped`]); what an
+//! answer leaves standing past the notify that carried it is a tree
+//! press's landing ([`Answers::taken`]) and a plain delete's last word.
 //!
 //! What the page's doors and buttons wait on among the presses out is read
 //! off the table too ([`Waits`]), each wait until its press's own answer.
@@ -43,9 +44,6 @@ pub enum Asked {
     /// overwrite, the first push the question took — and the branch it
     /// sends: a refusal is remembered per branch (デザイン規約 §リモートへ送る).
     Push { branch: String },
-    /// A ref row's push: a `push --delete`, a replace, a pair that does
-    /// something here as well as over there.
-    RefPush,
     /// A plain `git branch --delete` of `name`, whose menu stays up for the
     /// answer (`BranchDeleteRow`).
     BranchDelete { name: String },
@@ -154,14 +152,6 @@ pub struct Answered {
     pub told: bool,
 }
 
-impl Answered {
-    /// Whether the page says this answer itself ([`Kind::answered_here`]).
-    #[must_use]
-    pub fn here(&self) -> bool {
-        self.asked.kind().answered_here()
-    }
-}
-
 /// What the page's doors and buttons wait on among the presses out, each
 /// until its own answer (`RepoTab.pressesOut`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -187,13 +177,13 @@ pub struct PressesOut {
     pub doors_held: bool,
 }
 
-/// The kind of an [`Asked`], what the page asks for the answers by.
+/// The kind of an [`Asked`]: what the table keys a press's place on
+/// ([`Kind::single`]), a tree press's landing on ([`Answers::taken`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Commit,
     Stash,
     Push,
-    RefPush,
     BranchDelete,
     WorktreeAdd,
     WorktreeMove,
@@ -211,7 +201,6 @@ impl Asked {
             Self::Commit => Kind::Commit,
             Self::Stash => Kind::Stash,
             Self::Push { .. } => Kind::Push,
-            Self::RefPush => Kind::RefPush,
             Self::BranchDelete { .. } => Kind::BranchDelete,
             Self::WorktreeAdd { .. } => Kind::WorktreeAdd,
             Self::WorktreeMove { .. } => Kind::WorktreeMove,
@@ -269,7 +258,6 @@ impl Asked {
             Self::Commit
             | Self::Stash
             | Self::Push { .. }
-            | Self::RefPush
             | Self::BranchDelete { .. }
             | Self::WorktreeAdd { .. }
             | Self::PlanRun
@@ -298,25 +286,7 @@ impl Kind {
             | Self::PlanRun
             | Self::Pop
             | Self::Recover => true,
-            Self::Push | Self::RefPush | Self::BranchDelete | Self::Rename | Self::Diff => false,
-        }
-    }
-
-    /// Whether the page says this kind's answer itself — its refusal
-    /// included —, so it is not among the leftover answers the page tells
-    /// for what they are. The rest only wait on their answer: told as a
-    /// leftover one, as for any write.
-    #[must_use]
-    pub fn answered_here(self) -> bool {
-        match self {
-            Self::Commit
-            | Self::Stash
-            | Self::Push
-            | Self::RefPush
-            | Self::BranchDelete
-            | Self::WorktreeAdd
-            | Self::WorktreeMove => true,
-            Self::Rename | Self::PlanRun | Self::Pop | Self::Recover | Self::Diff => false,
+            Self::Push | Self::BranchDelete | Self::Rename | Self::Diff => false,
         }
     }
 }
@@ -385,7 +355,6 @@ impl Answers {
                 self.delete_refused = String::new();
             }
             Kind::Push
-            | Kind::RefPush
             | Kind::WorktreeAdd
             | Kind::WorktreeMove
             | Kind::Rename
@@ -429,7 +398,6 @@ impl Answers {
                 self.delete_refused = turned_down;
             }
             Asked::Push { .. }
-            | Asked::RefPush
             | Asked::WorktreeAdd { .. }
             | Asked::WorktreeMove { .. }
             | Asked::Rename { .. }

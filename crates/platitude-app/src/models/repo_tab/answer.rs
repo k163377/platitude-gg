@@ -1,15 +1,18 @@
 //! One write's answer: what the tab keeps of it for the notify that carried
 //! it (`RepoTab::write_answers`), and the records QML reads it as.
 //!
-//! **QML is handed the answer itself, asked for by role** — the editor's
-//! commit (`commitAnswer()`), the branches' pushes (`pushAnswers()`), a
-//! run's own write (`watchedAnswer()`) …: which answer is whose is decided
-//! here, one function a role (`&WriteAnswer -> Option<record>`) reading the
-//! press the answer was handed by id (`ops::Answers`), and nothing crosses
-//! as a place in a list. A slot only collects what its role takes.
-//! Every role's record carries the same answer fields, written once
-//! ([`Answer::fields`]), with what only that role knows beside them, flat —
-//! so whatever tells a refusal takes any role's answer.
+//! **A notify's answers go to the page three ways, each on its own**: every
+//! refusal it tells, in the order they came (`refusals()`); every answer
+//! of this worktree's writes, for what its kind of write means
+//! (`answerMeanings()`); and a press's own answer with what only that press
+//! knew — the editor's commit (`commitAnswer()`), the branches' pushes
+//! (`pushAnswers()`), a run's own write (`watchedAnswer()`) … Which answer
+//! goes where is decided here, one function a way
+//! (`&WriteAnswer -> Option<record>`), a press's reading the press the
+//! answer was handed by id (`ops::Answers`); nothing crosses as a place in
+//! a list, and a slot only collects what its function takes. Every record
+//! carries the same answer fields, written once ([`Answer::fields`]), with
+//! what only its way knows beside them, flat.
 
 use platitude_core::OperationKind;
 use qtbridge::qtbridge_type_lib::QVariantMap;
@@ -65,28 +68,9 @@ impl WriteAnswer {
             && (self.report.is_some() || !matches!(self.asked(), Some(Asked::BranchDelete { .. })))
     }
 
-    /// One the page acts on for what it is (`leftoverAnswers()`): of this
-    /// worktree's session, and no press here says it itself — a write
-    /// pressed in another window, a press that went with an earlier page, a
-    /// write whose owner only waits on it. The timer's and an opening's
-    /// fetches are none: they answer apart (`auto_fetch_seq`).
-    pub(super) fn leftover(&self) -> bool {
-        !self.left && !self.here()
-    }
-
-    /// A move here git turned down (`OperationKind::Checkout`): nothing it
-    /// sent is on its way to the screen (`moveRefused()`).
-    pub(super) fn refused_move(&self) -> bool {
-        !self.left && !self.landed && self.kind == OperationKind::Checkout
-    }
-
     /// The name a pop brings back, where it landed (`poppedLabel()`).
     pub(super) fn popped(&self) -> Option<&str> {
         self.asked()?.popped(self.landed)
-    }
-
-    fn here(&self) -> bool {
-        self.press.as_ref().is_some_and(Answered::here)
     }
 }
 
@@ -130,12 +114,7 @@ impl Answer {
 
     /// The editor's commit's (`commitAnswer()`).
     pub(super) fn commit(answer: &WriteAnswer) -> Option<Self> {
-        Self::where_asked(answer, |asked| matches!(asked, Asked::Commit))
-    }
-
-    /// The stash press's that took the worktree away (`stashAnswer()`).
-    pub(super) fn stash(answer: &WriteAnswer) -> Option<Self> {
-        Self::where_asked(answer, |asked| matches!(asked, Asked::Stash))
+        matches!(answer.asked(), Some(Asked::Commit)).then(|| Self::of(answer))
     }
 
     /// A refusal the page tells, whoever's it is (`refusals()`).
@@ -143,11 +122,8 @@ impl Answer {
         answer.told_refusal().then(|| Self::of(answer))
     }
 
-    fn where_asked(answer: &WriteAnswer, role: impl Fn(&Asked) -> bool) -> Option<Self> {
-        answer.asked().is_some_and(role).then(|| Self::of(answer))
-    }
-
-    /// The answer's fields, for a role's record to add its own beside.
+    /// The answer's fields, for a record of one way — a press's, the
+    /// meaning — to add its own beside.
     fn fields(&self) -> Fields {
         Fields::new()
             .put("op", self.op.as_str())
@@ -184,32 +160,36 @@ impl Record for Answer {
     }
 }
 
-/// An answer the page acts on for what it is (`RepoTab.leftoverAnswers`):
-/// the answer and what it means for the screen, named here where the kinds
-/// are known — `staleDiff` (the shown diff is to be read again: a landed
-/// stage / unstage / discard / commit / stash moved it, and a refused stage
-/// / unstage / discard may have been refused because the rows on screen
-/// drifted; removing untracked files alone answers as `discard` too, so it
-/// reads the open diff once more and settles the same — a widening on
-/// purpose), `movedHead` (a checkout or a reset landed: the worktree under
-/// an open diff was rewritten), `reworded` (a reword landed: the saved
-/// message is on its commit). A fetch is told apart by its `op`
-/// (`RepoPage.tellFailure`).
+/// An answer of this worktree's writes, whoever pressed it, with what its
+/// kind of write means for the screen (`RepoTab.answerMeanings`), named
+/// here where the kinds are known — `staleDiff` (the shown diff is to be
+/// read again: a landed stage / unstage / discard / commit / stash moved
+/// it, and a refused stage / unstage / discard may have been refused
+/// because the rows on screen drifted; removing untracked files alone
+/// answers as `discard` too, so it reads the open diff once more and
+/// settles the same — a widening on purpose), `movedHead` (a checkout or a
+/// reset landed: the worktree under an open diff was rewritten),
+/// `reworded` (a reword landed: the saved message is on its commit),
+/// `moveRefused` (git turned a move down: nothing it sent is on its way to
+/// the screen, `RepoPage.moveLanding`). The timer's and an opening's
+/// fetches are none: they answer apart (`auto_fetch_seq`); a worktree the
+/// tab left means nothing for this screen.
 ///
 /// Each its own record: one notify carries every answer the drain read,
 /// and the page acts on each in turn — none is the one that stands for
 /// the rest.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LeftoverAnswer {
+pub struct AnswerMeaning {
     pub(super) answer: Answer,
     pub(super) stale_diff: bool,
     pub(super) moved_head: bool,
     pub(super) reworded: bool,
+    pub(super) move_refused: bool,
 }
 
-impl LeftoverAnswer {
+impl AnswerMeaning {
     pub(super) fn of(answer: &WriteAnswer) -> Option<Self> {
-        if !answer.leftover() {
+        if answer.left {
             return None;
         }
         let (kind, landed) = (answer.kind, answer.landed);
@@ -222,17 +202,19 @@ impl LeftoverAnswer {
                 && matches!(kind, OperationKind::Commit | OperationKind::Stash)),
             moved_head: landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset),
             reworded: landed && kind == OperationKind::Reword,
+            move_refused: !landed && kind == OperationKind::Checkout,
         })
     }
 }
 
-impl Record for LeftoverAnswer {
+impl Record for AnswerMeaning {
     fn to_map(&self) -> QVariantMap {
         self.answer
             .fields()
             .put("staleDiff", &self.stale_diff)
             .put("movedHead", &self.moved_head)
             .put("reworded", &self.reworded)
+            .put("moveRefused", &self.move_refused)
             .done()
     }
 
@@ -242,6 +224,7 @@ impl Record for LeftoverAnswer {
             stale_diff: field(map, "staleDiff")?,
             moved_head: field(map, "movedHead")?,
             reworded: field(map, "reworded")?,
+            move_refused: field(map, "moveRefused")?,
         })
     }
 }
@@ -469,16 +452,34 @@ impl Record for WorktreeMoveAnswer {
 mod tests {
     use super::*;
 
-    fn refused() -> Answer {
+    /// How many samples each record is tried with.
+    const SAMPLES: u32 = 4;
+
+    /// Field `field` of sample `sample`, for a record's true-or-false
+    /// fields: bit `sample` of `field + 1`. No two fields read the same in
+    /// every sample, and none reads the same in all of them, so a field
+    /// read off another's name — or off none — fails one of them.
+    fn flag(sample: u32, field: u32) -> bool {
+        (field + 1) >> sample & 1 == 1
+    }
+
+    /// An answer whose own flags are fields 0–2 of `sample`, a refusal with
+    /// a report where it did not land.
+    fn answer(sample: u32) -> Answer {
+        let landed = flag(sample, 0);
         Answer {
             op: "push".into(),
             id: 12,
-            landed: false,
-            stopped: true,
-            at_tip: false,
-            error: "! [rejected]".into(),
+            landed,
+            stopped: flag(sample, 1),
+            at_tip: flag(sample, 2),
+            error: if landed {
+                String::new()
+            } else {
+                "! [rejected]".into()
+            },
             head_seq: 3,
-            report: Some(Reported {
+            report: (!landed).then(|| Reported {
                 kind: "outdated".into(),
                 remote: "origin".into(),
                 name: "main".into(),
@@ -487,98 +488,95 @@ mod tests {
         }
     }
 
-    fn landed() -> Answer {
-        Answer {
-            op: "rename".into(),
-            landed: true,
-            stopped: false,
-            at_tip: true,
-            error: String::new(),
-            report: None,
-            ..refused()
-        }
+    fn round_trips<T: Record + PartialEq + std::fmt::Debug>(record: &T) {
+        assert_eq!(T::from_map(&record.to_map()).as_ref(), Some(record));
+    }
+
+    /// The first sample that landed, or that did not.
+    fn landed(landed: bool) -> Answer {
+        (0..SAMPLES)
+            .map(answer)
+            .find(|answer| answer.landed == landed)
+            .expect("a sample each way")
     }
 
     #[test]
     fn an_answer_round_trips_and_leaves_out_a_report_it_has_not() {
-        for answer in [refused(), landed()] {
-            assert_eq!(Answer::from_map(&answer.to_map()), Some(answer.clone()));
+        for sample in 0..SAMPLES {
+            round_trips(&answer(sample));
         }
+        assert!(has_field(&landed(false).to_map(), "report"));
         assert!(
-            !has_field(&landed().to_map(), "report"),
+            !has_field(&landed(true).to_map(), "report"),
             "left out, not empty"
         );
     }
 
     #[test]
-    fn each_roles_answer_round_trips_with_what_only_it_knows() {
-        let leftover = LeftoverAnswer {
-            answer: refused(),
-            stale_diff: true,
-            moved_head: false,
-            reworded: false,
-        };
-        assert_eq!(LeftoverAnswer::from_map(&leftover.to_map()), Some(leftover));
+    fn each_record_round_trips_with_what_only_its_way_knows() {
+        for sample in 0..SAMPLES {
+            round_trips(&AnswerMeaning {
+                answer: answer(sample),
+                stale_diff: flag(sample, 3),
+                moved_head: flag(sample, 4),
+                reworded: flag(sample, 5),
+                move_refused: flag(sample, 6),
+            });
+            round_trips(&PushAnswer {
+                answer: answer(sample),
+                branch: "topic".into(),
+            });
+            round_trips(&WorktreeAddAnswer {
+                answer: answer(sample),
+                path: "C:/work/topic".into(),
+            });
+            for carry in [
+                Carry::Nothing,
+                Carry::Branch {
+                    remote: "origin".into(),
+                    to: "trunk".into(),
+                },
+                Carry::Tag(TagPair {
+                    remote: "origin".into(),
+                    from: "v1".into(),
+                    to: "v2".into(),
+                    oid: "abc".into(),
+                }),
+            ] {
+                round_trips(&RenameAnswer {
+                    answer: answer(sample),
+                    graph: flag(sample, 3),
+                    told: flag(sample, 4),
+                    carry,
+                });
+            }
+            for follow in [None, Some("C:/work/renamed".to_string())] {
+                round_trips(&WorktreeMoveAnswer {
+                    answer: answer(sample),
+                    graph: flag(sample, 3),
+                    told: flag(sample, 4),
+                    follow,
+                });
+            }
+        }
         let push = PushAnswer {
-            answer: refused(),
+            answer: answer(0),
             branch: "topic".into(),
         };
-        assert_eq!(PushAnswer::from_map(&push.to_map()), Some(push.clone()));
-        let added = WorktreeAddAnswer {
-            answer: landed(),
-            path: "C:/work/topic".into(),
-        };
-        assert_eq!(WorktreeAddAnswer::from_map(&added.to_map()), Some(added));
-        for carry in [
-            Carry::Nothing,
-            Carry::Branch {
-                remote: "origin".into(),
-                to: "trunk".into(),
-            },
-            Carry::Tag(TagPair {
-                remote: "origin".into(),
-                from: "v1".into(),
-                to: "v2".into(),
-                oid: "abc".into(),
-            }),
-        ] {
-            let renamed = RenameAnswer {
-                answer: landed(),
-                graph: true,
-                told: false,
-                carry,
-            };
-            assert_eq!(
-                RenameAnswer::from_map(&renamed.to_map()),
-                Some(renamed.clone())
-            );
-        }
-        for follow in [None, Some("C:/work/renamed".to_string())] {
-            let moved = WorktreeMoveAnswer {
-                answer: refused(),
-                graph: false,
-                told: true,
-                follow,
-            };
-            assert_eq!(
-                WorktreeMoveAnswer::from_map(&moved.to_map()),
-                Some(moved.clone())
-            );
-        }
         assert!(
             !has_field(&push.to_map(), "follow"),
-            "a role's fields are its own"
+            "a record's own fields are its own"
         );
     }
 
-    /// A role's record reads as the plain answer too: whatever tells a
+    /// A press's record reads as the plain answer too: whatever tells a
     /// refusal takes it.
     #[test]
-    fn a_roles_answer_is_an_answer() {
+    fn a_press_records_answer_is_an_answer() {
         let push = PushAnswer {
-            answer: refused(),
+            answer: landed(false),
             branch: "topic".into(),
         };
-        assert_eq!(Answer::from_map(&push.to_map()), Some(refused()));
+        assert_eq!(Answer::from_map(&push.to_map()), Some(landed(false)));
     }
 }

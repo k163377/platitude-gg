@@ -57,8 +57,8 @@ Item {
         function onReplaceRemoteAsked(from, to) {
             Harness.report("replace_remote_asked from=" + from + " to=" + to)
         }
-        // What the write was about rides the signal: one drain can bring several answers
-        // (each answer's `report`, `RepoTab.writeAnswers`).
+        // What the write was about rides the signal: one drain can bring several refusals
+        // (each one's `report`, `RepoTab.refusals`).
         function onWriteReported(report) {
             Harness.report("write_reported kind=" + report.kind + " ref=" + report.remote + "/" + report.name)
         }

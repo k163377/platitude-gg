@@ -90,18 +90,9 @@ impl RepoTab {
     /// keyed by its own name. `expect` is the commit the row showed, which
     /// the delete is leased to (`remote::delete_remote_branch`).
     pub(super) fn remote_branch_delete(&mut self, target: TrackedBranch, expect: String) {
-        let asked = self.ask_on_object(Gate::Open, "delete remote branch", &expect, |expect| {
+        self.ask_on_object(Gate::Open, "delete remote branch", &expect, |expect| {
             RemoteWrite::DeleteRemoteBranch { target, expect }
         });
-        self.ref_push_asked(asked);
-    }
-
-    /// Writes down the id a ref row's push was accepted under, so the page
-    /// reports git's answer to that press (`ops::Answers`). The rows
-    /// come back through the delete's own owner; this carries the refusal's
-    /// reason.
-    pub(super) fn ref_push_asked(&mut self, accepted: Option<u64>) {
-        self.answers.asked(accepted, crate::ops::Asked::RefPush);
     }
 
     /// Both halves as one queued write, so it is one thing to put back.
@@ -117,7 +108,7 @@ impl RepoTab {
         let name = branch.clone();
         let branches = crate::hub::drawn_branches(self.tab_id);
         let gate = Gate::Door(delete_door(&branches, &name));
-        let asked = self.ask_on_object(gate, "delete branch everywhere", &expect, |expect| {
+        self.ask_on_object(gate, "delete branch everywhere", &expect, |expect| {
             RemoteWrite::DeleteBranchEverywhere {
                 branch,
                 target,
@@ -125,7 +116,6 @@ impl RepoTab {
                 expect,
             }
         });
-        self.ref_push_asked(asked);
     }
 
     /// `git tag --delete`: only the name goes.
@@ -143,27 +133,27 @@ impl RepoTab {
     /// as does `expect`, the commit it showed the tag on — the lease.
     pub(super) fn remote_tag_delete(&mut self, target: RemoteTag, row_goes: bool, expect: String) {
         const WHAT: &str = "delete remote tag";
-        let asked = match crate::encode::oid_arg(&expect) {
+        match crate::encode::oid_arg(&expect) {
             Some(expect) => {
                 let shown = Shown {
                     far_tag_row: row_goes,
                     ..Shown::default()
                 };
-                self.ask_showing(Gate::Open, FarTagWrite::Delete { target, expect }, shown)
+                self.ask_showing(Gate::Open, FarTagWrite::Delete { target, expect }, shown);
             }
-            None => self.pin_turned_away(WHAT),
-        };
-        self.ref_push_asked(asked);
+            None => {
+                self.pin_turned_away(WHAT);
+            }
+        }
     }
 
     /// The remote's copy and then `git tag --delete`, as one queued
     /// write: a lease the remote refuses stops it with nothing touched
     /// (`FarTagWrite::DeleteEverywhere`).
     pub(super) fn tag_delete_everywhere(&mut self, target: RemoteTag, expect: String) {
-        let asked = self.ask_on_object(Gate::Open, "delete tag everywhere", &expect, |expect| {
+        self.ask_on_object(Gate::Open, "delete tag everywhere", &expect, |expect| {
             FarTagWrite::DeleteEverywhere { target, expect }
         });
-        self.ref_push_asked(asked);
     }
 
     /// `git stash drop` (destructive). No chip goes: a stash is a row of

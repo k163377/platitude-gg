@@ -65,8 +65,8 @@ fn a_write_that_named_no_report_claims_no_status() {
     assert!(!read.taken(AFTERWARDS));
 }
 
-// Two answers in one notify are read for once, and the fence is the later
-// write's.
+// A read made after another — a later notify's answer — fences where it
+// was made: the one before it stands no more.
 #[test]
 fn the_read_made_last_is_the_one_standing() {
     let mut read = read_for_a_write();

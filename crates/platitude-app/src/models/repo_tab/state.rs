@@ -782,7 +782,7 @@ impl RepoTab {
     /// `git worktree move`: the folder at `from` renamed to `to`, beside it,
     /// from the name box `at`. Whether this tab stands in it is written
     /// down at the press — the answer decides where the tab stands next
-    /// (`renameAnswers`), and every door holds until it (`pressesOut`).
+    /// (`worktreeMoveAnswers`), and every door holds until it (`pressesOut`).
     /// Says whether the queue took it: only then does an answer come.
     pub(super) fn worktree_move(
         &mut self,

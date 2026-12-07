@@ -72,8 +72,7 @@ fn asked_by(answered: Option<Answered>) -> Option<Asked> {
 fn the_answer_to_the_press_is_the_presss_own() {
     let mut out = pressed(worktree());
     let answered = out.answered(OURS, landed());
-    assert_eq!(asked_by(answered.clone()), Some(worktree()));
-    assert!(answered.is_some_and(|answered| answered.here()));
+    assert_eq!(asked_by(answered), Some(worktree()));
 }
 
 // The fetch running behind the press answers in the middle of it.
@@ -135,10 +134,10 @@ fn moved(standing: bool) -> Asked {
 #[test]
 fn each_press_is_handed_its_own_kinds_answer() {
     let mut out = pressed(moved(true));
-    out.asked(Some(SOMEBODY_ELSE), Asked::RefPush);
+    out.asked(Some(SOMEBODY_ELSE), delete("feature"));
     assert_eq!(
         asked_by(out.answered(SOMEBODY_ELSE, refused())),
-        Some(Asked::RefPush)
+        Some(delete("feature"))
     );
     assert_eq!(asked_by(out.answered(OURS, landed())), Some(moved(true)));
 }
@@ -152,12 +151,12 @@ fn standing_elsewhere_lets_every_press_but_a_branchs_push_go() {
     out.asked(Some(SOMEBODY_ELSE), delete("feature"));
     assert!(out.answered(OURS, landed()).is_some());
     out.asked(Some(9), push("topic"));
-    out.asked(Some(10), Asked::RefPush);
+    out.asked(Some(10), Asked::PlanRun);
     assert!(out.answered(SOMEBODY_ELSE, refused()).is_some());
     out.stand_elsewhere();
     assert!(!out.landing(Kind::Stash));
     assert_eq!(out.delete_refused(), "");
-    assert!(!out.waits_on(10), "a ref row's push went");
+    assert!(!out.waits_on(10), "a plan's run went");
     assert!(out.waits_on(9));
     assert_eq!(
         asked_by(out.answered(9, refused())),
@@ -374,7 +373,7 @@ fn somebody_elses_answer_leaves_the_menu_where_it_is() {
 fn the_delete_answer_stands_past_its_answer() {
     let mut out = pressed(delete("feature"));
     assert!(out.answered(OURS, refused()).is_some());
-    out.asked(Some(SOMEBODY_ELSE), Asked::RefPush);
+    out.asked(Some(SOMEBODY_ELSE), push("topic"));
     assert_eq!(
         out.delete_refused(),
         "feature",
@@ -446,10 +445,6 @@ fn each_name_box_is_told_its_own_answer() {
         renamed_from(NameBox::Graph, Carry::Nothing),
     );
     let graph = out.answered(SOMEBODY_ELSE, landed());
-    assert!(
-        !graph.as_ref().is_some_and(Answered::here),
-        "the page tells what a rename did as a leftover answer"
-    );
     assert_eq!(
         graph
             .as_ref()
@@ -520,18 +515,12 @@ fn a_worktree_renamed_from_under_the_tab_is_followed_either_way_and_from_elsewhe
             "standing={standing}"
         );
     }
-    assert!(
-        pressed(moved(true))
-            .answered(OURS, landed())
-            .is_some_and(|answered| answered.here()),
-        "the page says it itself"
-    );
 }
 
 // ---- the waits --------------------------------------------------------------
 
 /// A plan's run holds the doors until its own answer — the fetch answering
-/// in between lets nothing go — and the answer is told as a leftover one.
+/// in between lets nothing go.
 #[test]
 fn a_plan_run_waits_for_its_own_answer() {
     let mut out = pressed(Asked::PlanRun);
@@ -539,11 +528,7 @@ fn a_plan_run_waits_for_its_own_answer() {
     assert_eq!(out.answered(SOMEBODY_ELSE, landed()), None);
     assert!(out.waits().plan_run, "somebody else's answer");
     let ours = out.answered(OURS, refused());
-    assert_eq!(asked_by(ours.clone()), Some(Asked::PlanRun));
-    assert!(
-        !ours.is_some_and(|answered| answered.here()),
-        "the refusal is told as a leftover answer, as for any replay"
-    );
+    assert_eq!(asked_by(ours), Some(Asked::PlanRun));
     assert!(!out.waits().plan_run, "refused, the doors open");
 }
 

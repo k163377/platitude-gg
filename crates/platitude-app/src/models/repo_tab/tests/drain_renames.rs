@@ -83,6 +83,7 @@ fn a_refused_rename_carries_nothing_and_a_box_hears_only_its_latest() {
         "fatal: not a valid branch name",
     )]);
     assert_eq!(renames(&tab), [(false, true, false, Carry::Nothing)]);
+    assert_eq!(tab.refusals().len(), 1, "and told, as any refusal");
 
     tab.answers.asked(Some(OURS), sidebar());
     tab.answers.asked(Some(SOMEBODY_ELSE), sidebar());
@@ -124,4 +125,41 @@ fn a_worktree_renamed_from_under_the_tab_says_where_it_stands_next() {
         [None],
         "a worktree the tab does not stand in"
     );
+}
+
+/// A worktree's folder renamed and a name renamed, in one notify: each box
+/// is told its own kind's answer — and one typed into again since is not
+/// told the earlier, nor is a box that is not the graph's said to be it.
+#[test]
+fn a_worktrees_rename_and_a_names_each_take_their_own_answer() {
+    use crate::ops::{Asked, Carry, NameBox};
+    let mut tab = RepoTab::default();
+    tab.answers.asked(
+        Some(OURS),
+        Asked::WorktreeMove {
+            from: "C:/work/old".into(),
+            to: "C:/work/new".into(),
+            standing: false,
+            at: NameBox::Sidebar,
+        },
+    );
+    tab.answers.asked(
+        Some(SOMEBODY_ELSE),
+        Asked::Rename {
+            at: NameBox::Sidebar,
+            carry: Carry::Nothing,
+        },
+    );
+    tab.hear(vec![
+        answered(OURS, K::Worktree, ""),
+        answered(SOMEBODY_ELSE, K::Branch, ""),
+    ]);
+    let moves = tab.worktree_move_answers();
+    let [moved] = &*moves else {
+        panic!("the folder's rename alone: {moves:?}");
+    };
+    assert_eq!(moved.answer.op, K::Worktree.label());
+    assert!(!moved.graph, "the left menu's box");
+    assert!(!moved.told, "that box holds the later press now");
+    assert_eq!(renames(&tab), [(false, true, true, Carry::Nothing)]);
 }

@@ -139,9 +139,39 @@ mod tests {
             }],
             ..RepoTab::default()
         };
-        assert_eq!(tab.leftover_answers().len(), 1);
+        assert_eq!(tab.answer_meanings().len(), 1);
+        assert_eq!(tab.refusals().len(), 1);
         tab.forget_the_worktree();
-        assert_eq!(tab.leftover_answers().len(), 0);
+        assert_eq!(tab.answer_meanings().len(), 0);
+        assert_eq!(tab.refusals().len(), 0, "nor a refusal to tell");
+    }
+
+    /// The card's last plain delete goes with the worktree: whichever name
+    /// it left its row read by, landed or refused, is empty in the one
+    /// stood in.
+    #[test]
+    fn standing_elsewhere_names_no_plain_delete() {
+        for error in ["", "error: the branch 'feature' is not fully merged"] {
+            let mut tab = RepoTab::default();
+            tab.arm_branch_delete("feature", Some(7));
+            tab.settle_write(
+                7,
+                platitude_core::OperationKind::Branch,
+                error.into(),
+                None,
+                1,
+                0,
+            );
+            let named = |tab: &RepoTab| {
+                [
+                    tab.branch_delete_landed.clone(),
+                    tab.branch_delete_refused.clone(),
+                ]
+            };
+            assert!(named(&tab).contains(&"feature".to_string()), "{error}");
+            tab.forget_the_worktree();
+            assert_eq!(named(&tab), ["", ""], "{error}");
+        }
     }
 
     /// A run's watch is the worktree's too: standing elsewhere puts it to
@@ -154,5 +184,22 @@ mod tests {
         tab.forget_the_worktree();
         assert_eq!(tab.write_watch.stage(), "asleep");
         assert_eq!(tab.write_watch.id(), 0);
+    }
+
+    /// A breach is about the write that session held, so it goes with it
+    /// (`write_watch`): the run arms again in the worktree stood in.
+    #[test]
+    fn standing_elsewhere_takes_a_breach_with_it() {
+        let mut tab = RepoTab::default();
+        assert!(tab.write_watch.arm("press").is_none());
+        tab.write_watch.asked(Some(7));
+        tab.write_watch.input_went();
+        assert!(tab.write_watch.arm("second").is_some(), "the breach");
+        assert!(tab.write_watch.broken());
+
+        tab.forget_the_worktree();
+        assert!(!tab.write_watch.broken());
+        assert_eq!(tab.write_watch.wanted(), "");
+        assert!(tab.write_watch.arm("press").is_none(), "armed again");
     }
 }

@@ -21,13 +21,11 @@ impl RepoTab {
     /// their own are told on it as well ([`Self::telling_own_notifies`]).
     #[expect(clippy::too_many_lines)]
     pub(super) fn absorb(&mut self, batch: Vec<TabMsg>) {
-        // The last notify's answers are over, the owners' and the leftover
-        // ones alike: an answer read a second time sequences the screen
-        // twice off one answer.
+        // The last notify's answers are over: an answer read a second time
+        // sequences the screen twice off one answer.
         self.write_answers.clear();
         self.not_tracked = None;
         self.paced_worktrees.clear();
-        self.read_branch_delete_out();
         // Every press another model made is waited on before any answer in
         // the batch is read: `hub::ask_pressed` puts its word on after the
         // session took the write, so a write answered at once can be ahead
@@ -438,15 +436,16 @@ impl RepoTab {
             .any(|(_, kind)| *kind == OperationKind::Push);
     }
 
-    /// This notify's answers `role` takes, in the order they came, as QML
-    /// reads each: which answer is whose is the role's to say (`answer`).
-    pub(super) fn answers_as<T>(&self, role: impl Fn(&WriteAnswer) -> Option<T>) -> Vec<T> {
-        self.write_answers.iter().filter_map(role).collect()
+    /// This notify's answers `way` takes, in the order they came, as QML
+    /// reads each: which answer goes which way is the function's to say
+    /// (`answer`).
+    pub(super) fn answers_as<T>(&self, way: impl Fn(&WriteAnswer) -> Option<T>) -> Vec<T> {
+        self.write_answers.iter().filter_map(way).collect()
     }
 
-    /// The first of them — for a role one press at a time waits as.
-    pub(super) fn answer_as<T>(&self, role: impl Fn(&WriteAnswer) -> Option<T>) -> Option<T> {
-        self.write_answers.iter().find_map(role)
+    /// The first of them — for a press one at a time waits as.
+    pub(super) fn answer_as<T>(&self, way: impl Fn(&WriteAnswer) -> Option<T>) -> Option<T> {
+        self.write_answers.iter().find_map(way)
     }
 
     /// What git makes of one commit's signature, for the pane — dropped
@@ -476,12 +475,12 @@ impl RepoTab {
     /// (app-ui.md: no business logic in QML) and handed to whoever pressed
     /// for it.
     ///
-    /// A press that wrote its id down with an owner (`ops::Answers`) is
-    /// handed its answer; the answers no owner says itself are the page's
-    /// to act on, each for what it is (`LeftoverAnswer`) — a delete's rows
-    /// (`ops::StandIn`) are handed every answer beside it. One drain
-    /// notifies once, so every answer stays on the list: none stands for
-    /// the rest.
+    /// A press that wrote its id down (`ops::Answers`) is handed its
+    /// answer, which goes to the page with it (`answer`) — as does every
+    /// answer, the refusals told and each acted on for what its kind means;
+    /// a delete's rows (`ops::StandIn`) are handed every answer beside it.
+    /// One drain notifies once, so every answer stays on the list: none
+    /// stands for the rest.
     pub(super) fn settle_write(
         &mut self,
         id: u64,
@@ -516,10 +515,9 @@ impl RepoTab {
         // are measured against (`ops_delete::delete_answered`).
         self.delete_answered(id, !landed, reads_from);
         // The same for the file rows a stage moved, and the Commit button
-        // waiting on them (`ops_stage::write_answered`). Not an owner's
-        // answer: what it says is still the page's to tell, as a leftover
-        // answer (`LeftoverAnswer` — the refusal's words, the open diff
-        // read again).
+        // waiting on them (`ops_stage::write_answered`). What the answer
+        // says is still the page's: the refusal's words (`refusals()`), the
+        // open diff read again (`AnswerMeaning`).
         self.write_answered(id, !landed, reads_from);
         // Stopped part-way answers with the worktree: there is no
         // commit at the tip to go to (`last_write_stopped`, raised by
@@ -546,11 +544,13 @@ impl RepoTab {
         if !landed && !reported && self.answers.asks_branch_delete(id) {
             self.outs.borrow_mut().turned_down_untouched(id);
         }
-        // Handed to whoever named this write at the press, and stops
-        // there: the leftover answers leave it out, or the page would act
-        // on the one answer twice.
+        // Handed to whoever named this write at the press. A plain delete's
+        // answer is the card's, which reads it by name.
         let press = self.answers.answered(id, outcome);
-        if press.as_ref().is_some_and(crate::ops::Answered::here) {
+        if press
+            .as_ref()
+            .is_some_and(|press| matches!(press.asked, crate::ops::Asked::BranchDelete { .. }))
+        {
             self.read_branch_delete_out();
         }
         // Kept whole, with the press it answers (`write_answers`).
@@ -579,8 +579,8 @@ impl RepoTab {
     /// press here that still waits on it — a branch's push, whose mark the
     /// page sets or puts down (`ops::Answers::stand_elsewhere`) —; else a
     /// refusal is told as one nobody here pressed for, in its turn among
-    /// the notify's refusals (`refusals()`) — never among this worktree's
-    /// leftover answers. Counted in
+    /// the notify's refusals (`refusals()`) — never acted on for what its
+    /// kind means here (`answerMeanings()`). Counted in
     /// `write_seq` and nothing else of the write's: its count, its rows and
     /// its place among the writes out went with that session
     /// (`Hub::let_go_of_session`, `ops::Outs::prune_closed`). A landing no

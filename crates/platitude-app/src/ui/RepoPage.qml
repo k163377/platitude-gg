@@ -26,10 +26,12 @@ import platitude.ui.words
 // state machine: following the selection, opening and closing the diff, settling write results and owning the models,
 // meshed through `selectedOid` / `repoTab`, which moves only with the redesign in which only the page writes page
 // state (a child writes the page only as `PageLayout` does). The redesign goes one operation at a time (the shape is in
-// `ops/mod.rs`). Answered by their own id already: the commit, the stash that empties the tree, the pop, a worktree's
-// add and move, the pushes, the branch's plain delete (the page's `absorb*` for each), with what a delete or a stage
-// shows ahead of git held in core (`ops::StandIn` / `StageAhead`). Left: following the selection and the diff's open
-// and close, which have no owner of their own, and the writes nobody waits for by name (`absorbLeftoverAnswers`).
+// `ops/mod.rs`). Answered by their own id already: the commit, the pop, a worktree's add and move, the renames (the
+// page's `absorb*` for each), the tree a commit or a stash empties (`leaveWipWhenDone`), the pushes' marks
+// (`PublishFlow`) and the plain delete's row (`RefBranchMenu`), with what a delete or a stage shows ahead of git held
+// in core (`ops::StandIn` / `StageAhead`); every refusal is told in one place (`tellRefusals`) and every answer acted
+// on for what its kind means (`absorbAnswerMeanings`). Left: following the selection and the diff's open and close,
+// which have no owner of their own.
 // When it is done, take this file off the ledger and pin it in
 // `crates/xtask/structure-baseline.txt`.
 FocusScope {
@@ -567,8 +569,8 @@ FocusScope {
     }
     /// The answer to that commit — **its own answer** among those this notify carried (`RepoTab.commitAnswer`,
     /// undefined for none): one drain can bring a fetch's too, and read off a shared property a landed commit would
-    /// keep its message. Everything the page does with a commit past telling a refusal (`tellRefusals`) is here;
-    /// `absorbLeftoverAnswers` never reaches it.
+    /// keep its message. Everything the page does for the editor past telling a refusal (`tellRefusals`) is here; what
+    /// a commit means for the open diff is its kind's (`absorbAnswerMeaning`), whoever pressed it.
     function absorbCommitAnswer() {
         const answer = repoTab.commitAnswer()
         if (!answer)
@@ -578,22 +580,10 @@ FocusScope {
             page.clearCommitEditor()
             wipPane.setAmendChecked(false)
             page.amending = false
-            page.readDiffForAnswer(answer)
         }
         // A rejected commit keeps its text (it cannot be read back off disk); its refusal is told in its turn
         // (`tellRefusals`).
         page.commitAnswered(landed)
-    }
-    /// The answer to the stash press that emptied the tree — its own answer (`RepoTab.stashAnswer`, undefined for
-    /// none). The emptied tree is a second wait (`leaveWipWhenDone`); this half is over as soon as git speaks.
-    function absorbStashAnswer() {
-        const answer = repoTab.stashAnswer()
-        if (!answer)
-            return
-        // Refused: told in its turn (`tellRefusals`), and nothing else here.
-        if (!answer.landed)
-            return
-        page.readDiffForAnswer(answer)
     }
     /// The answer to a worktree a menu asked for — its own answer, with the folder it was for
     /// (`RepoTab.worktreeAnswer`, undefined for none).
@@ -615,9 +605,10 @@ FocusScope {
     }
     /// **Every refusal this notify carried, told in the order it came** (`RepoTab.refusals`), whichever press it
     /// answers or none — a branch's push, a ref row's, the editor's commit, a worktree's the tab left, a stage nobody
-    /// here named …: the bar keeps the one that came last. Told before the roles' own steps, which do only what their
-    /// press needs past the telling (the editor keeps its words, a name box stays open, the tab goes where git kept a
-    /// worktree). A plain delete's bare no is not among them: its row is the answer.
+    /// here named …: the bar keeps the last one that raised it (a fetch's failure is the log's alone, `tellFailure`).
+    /// Told before the presses' own steps, which do only what their press needs past the telling (the editor keeps
+    /// its words, a name box stays open, the tab goes where git kept a worktree). A plain delete's bare no is not
+    /// among them: its row is the answer.
     function tellRefusals() {
         for (const answer of repoTab.refusals())
             page.tellRefusal(answer)
@@ -632,8 +623,8 @@ FocusScope {
             page.blinkCommands()
         page.writeReported(report)
     }
-    /// One of those: a report where somebody outside wrote the words (a hook, a remote newer than our picture —
-    /// デザイン規約 §答えの要らない報せ), otherwise the report that names only the write (`tellFailure`).
+    /// One refusal `tellRefusals` tells: a report where somebody outside wrote the words (a hook, a remote newer than
+    /// our picture — デザイン規約 §答えの要らない報せ), otherwise the report that names only the write (`tellFailure`).
     function tellRefusal(answer) {
         if (answer.report)
             page.tellReport(answer.report, answer.id)
@@ -668,8 +659,8 @@ FocusScope {
     /// nothing: the screen takes a move in long after the write answered (refs are published after the answer,
     /// `session::write`), so a second press on a remote branch would send the same `switch --create` and be refused.
     /// **Ends at the move's own landing** — HEAD on the branch and the branch listed (`offers::move_landed`; not a
-    /// seq, which moves for reads nobody asked for) — or at the move's refusal (`RepoTab.moveRefused`, whatever else
-    /// the notify carried) or its question (`absorbMoveAsk`).
+    /// seq, which moves for reads nobody asked for) — or at the move's refusal (`moveRefused`, `absorbAnswerMeaning`,
+    /// whatever else the notify carried) or its question (`absorbMoveAsk`).
     property string moveLanding: ""
     function absorbMoveLanding() {
         if (page.moveLanding !== ""
@@ -2326,7 +2317,7 @@ FocusScope {
     /// (`ops::DiffReread`). The one door, so the count lives here. **At the answer, not at the status**: the answer
     /// (`WriteFinished`) lands before the status is published, and git has moved the index by then, so the file's diff
     /// is already new. Only the file list waits for the status (`followEmptySide`). A refusal re-reads too
-    /// (`absorbLeftoverAnswer`). The notify's later answers are in the same read; the status behind one of them reads
+    /// (`absorbAnswerMeaning`). The notify's later answers are in the same read; the status behind one of them reads
     /// the file once more at most.
     function readDiffForAnswer(answer) {
         if (page.diffReadForAnswers)
@@ -2336,21 +2327,17 @@ FocusScope {
         page.reloadDiff()
     }
     // Whose an answer is and what it *means* are settled on the tab, where the presses and op names are known
-    // (`repo_tab::answer`); this function only sequences the screen off the answers each role takes — reads,
-    // landings, menus.
+    // (`repo_tab::answer`); this function only sequences the screen off the three ways it hands them — the refusals
+    // told, each press's own, each answer for its kind — into reads, landings, menus.
     function absorbWriteResult() {
         if (repoTab.writeSeq === page.seenWriteSeq)
             return
         page.seenWriteSeq = repoTab.writeSeq
         page.diffReadForAnswers = false
-        // A move refused sent nothing on its way to the screen, whatever else this notify carried.
-        if (repoTab.moveRefused())
-            page.moveLanding = ""
         publishFlow.noteWriteAnswer()
         page.tellRefusals()
         page.absorbPopLabel()
         page.absorbCommitAnswer()
-        page.absorbStashAnswer()
         page.absorbWorktreeAnswer()
         page.absorbWorktreeMove()
         page.absorbRenameAnswers()
@@ -2358,32 +2345,33 @@ FocusScope {
         // with nothing left to ask. Whose doing an empty tree is, the press says (`takeStashLanding` /
         // `takeCommitLanding`, asked inside); a poll with no edge of its own moves nobody.
         page.leaveWipWhenDone(false)
-        page.absorbLeftoverAnswers()
+        // After the presses' and the empty tree's: a stop or a commit at the tip armed here is the later answer, and
+        // wins over theirs.
+        page.absorbAnswerMeanings()
     }
-    /// This notify's answers no press here says itself (`RepoTab.leftoverAnswers`): a write pressed in another
-    /// window, one whose press went with an earlier page, one whose owner only waits on it. Each is acted on for what
-    /// it is, in the order they came: one drain carries every answer it read, and none stands for the rest. Their
-    /// refusals are told before, with every other (`tellRefusals`); the named presses are answered before, apart.
-    function absorbLeftoverAnswers() {
-        for (const answer of repoTab.leftoverAnswers())
-            page.absorbLeftoverAnswer(answer)
+    /// This notify's answers of this worktree's writes, whoever pressed them (`RepoTab.answerMeanings`), each acted on
+    /// for what its kind of write means, in the order they came: one drain carries every answer it read, and none
+    /// stands for the rest. Their refusals are told before (`tellRefusals`), and each press's own steps are its own.
+    function absorbAnswerMeanings() {
+        for (const answer of repoTab.answerMeanings())
+            page.absorbAnswerMeaning(answer)
         // The report that answers either landing may already be in hand.
         page.tryPendingHeadSelect()
         page.tryPendingWipSelect()
     }
-    /// One of those; its early returns end only this answer.
-    function absorbLeftoverAnswer(answer) {
-        if (!answer.landed) {
-            // Rows taken away for this write are already back: the delete's owner restored them on the answer itself
-            // (`ops_delete::delete_answered`).
-            //
-            // A stale-diff refusal: the tally watch misses a drift that moves no bucket count, and left alone the same
-            // press is refused forever.
-            if (answer.staleDiff)
-                page.readDiffForAnswer(answer)
-            // Told in its turn (`tellRefusals`). A refused rename's box is its own answer's (`absorbRenameAnswers`).
+    /// One of those; its early return ends only this answer.
+    function absorbAnswerMeaning(answer) {
+        // An open diff is stale (`readDiffForAnswer`) — refused as well: the tally watch misses a drift that moves no
+        // bucket count, and left alone the same press is refused forever.
+        if (answer.staleDiff)
+            page.readDiffForAnswer(answer)
+        // A move refused sent nothing on its way to the screen, whatever else this notify carried.
+        if (answer.moveRefused)
+            page.moveLanding = ""
+        // Refused: told in its turn (`tellRefusals`); rows taken away for it are already back, the delete's owner
+        // restored them on the answer itself (`ops_delete::delete_answered`).
+        if (!answer.landed)
             return
-        }
         // git stopped part-way: the answer is the worktree — the conflicted rows and the way out
         // (デザイン規約 §進行中の操作から出る). Armed, since the status carrying those rows has not arrived yet. The two
         // landings are exclusive, and the later answer wins.
@@ -2407,9 +2395,6 @@ FocusScope {
             page.pendingHeadFromSeq = answer.headSeq
             page.pendingHeadAsked = true
         }
-        // An open diff is stale (`readDiffForAnswer`).
-        if (answer.staleDiff)
-            page.readDiffForAnswer(answer)
         // The editor stops offering to save, and keeps the words until the selection reaches the rewritten commit.
         if (answer.reworded)
             detailsPane.noteMessageSaved()
@@ -4551,7 +4536,7 @@ FocusScope {
                             if (page.planReword) {
                                 planModel.setMessage(planModel.selectedRow, subject, body)
                                 // Taken synchronously — the typed text is the resting text now
-                                // (the write path hears it from a leftover answer's `reworded`).
+                                // (the write path hears it from a kind answer's `reworded`).
                                 detailsPane.noteMessageSaved()
                             } else if (!page.planActive) {
                                 page.saveMessage(oidHex, subject, body)
@@ -4631,7 +4616,7 @@ FocusScope {
 
     // A failed row of a write a report already told came in (`tellReport`): the seat says its words are here now. A
     // failed row raises nothing else here — the panel and its owner are the write's answer's (`tellRefusal`,
-    // `absorbLeftoverAnswer`, `onFetchFirstFailed`; `CommandsModel.failure`).
+    // `onFetchFirstFailed`; `CommandsModel.failure`).
     Connections {
         target: commandsModel
         function onReportedFailed() {
