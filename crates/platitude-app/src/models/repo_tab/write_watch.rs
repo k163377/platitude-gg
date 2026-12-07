@@ -3,13 +3,18 @@
 //!
 //! No event says which write is *yours*; only the id `RepoSession::submit`
 //! hands back does, so the ask keeps it here inside that call
-//! (`RepoTab::ask_session`) and every question afterwards is equality
-//! against it. Ids are not a sequence (`OperationId`): `>=` would let
-//! another write's answer stand in for this one.
+//! (`RepoTab::ask_session`) — or, for a press another model made
+//! (`hub::ask_pressed`: a plan's run, a restore), at the drain that first
+//! hears it (`TabMsg::Pressed`), ahead of every answer in that batch — and
+//! every question afterwards is equality against it. Ids are not a
+//! sequence (`OperationId`): `>=` would let another write's answer stand in
+//! for this one.
 //!
 //! The tab keeps it because the harness presses through the product's
 //! input path, which answers nothing; the tab lives on one thread, so the
-//! arm, the ask and the read are one uninterrupted stretch.
+//! arm, the ask and the read are one uninterrupted stretch. Another model's
+//! press reaches the watch a drain later, so an ask of the tab's own in
+//! between would be kept instead: a run presses one write per arm.
 //!
 //! [`WatchedWrite`] is the id and how far along it is; [`WriteWatch`] adds
 //! what the run said about it, and waiting is read from that stage,
@@ -24,10 +29,12 @@ pub(super) enum WatchedWrite {
     /// first arm.
     #[default]
     Asleep,
-    /// The next write this tab is asked to make is the one to keep.
-    /// `turned_down`: the queue took nothing — the session is closed, or
-    /// the tab turned the write away before it — unlike a press not yet
-    /// in, which the watch cannot see.
+    /// The next write asked here — at the tab's door, or at another model's
+    /// (`TabMsg::Pressed`) — is the one to keep. `turned_down`: the tab's
+    /// door took nothing — the session is closed, or the tab turned the
+    /// write away before it — unlike a press not yet in, which the watch
+    /// cannot see. Another model's door that takes nothing tells the tab
+    /// nothing: the watch stays armed.
     Armed { turned_down: bool },
     /// That ask was taken under this id, and these are the two boundaries
     /// behind it (`session::write` の三境界).
@@ -46,7 +53,8 @@ impl WatchedWrite {
         *self = Self::Armed { turned_down: false };
     }
 
-    /// The tab asked the queue for a write and this is what came back.
+    /// A write was asked: at the tab's door, with what the queue gave back
+    /// (`None` for nothing), or at another model's, heard on the feed.
     pub(super) fn asked(&mut self, id: Option<u64>) {
         *self = match (*self, id) {
             (Self::Armed { .. }, Some(id)) => Self::Held {
@@ -96,8 +104,8 @@ impl WatchedWrite {
         )
     }
 
-    /// The id being watched, 0 while there is none (for a stalled run's
-    /// diagnosis).
+    /// The id being watched, 0 while there is none — no write is ever
+    /// taken under 0 (`OperationId`).
     pub(super) fn id(&self) -> u64 {
         match self {
             Self::Held { id, .. } => *id,
@@ -156,7 +164,7 @@ pub(super) struct WriteWatch {
 }
 
 impl WriteWatch {
-    /// The next ask this tab makes is the one to wait for. Answers with
+    /// The next write asked here is the one to wait for. Answers with
     /// the breach where arming is one (the run is then broken); `None`
     /// when the run may go on. The breach is arming over a write the run
     /// is waiting out — over nothing, a write through, or one never

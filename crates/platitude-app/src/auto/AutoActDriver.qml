@@ -282,8 +282,8 @@ Item {
     // this item says nothing about the repository.
     property bool completionDeferred: false
     property bool writeExpected: false
-    /// The tab's answer count when the run armed — only a floor: an answer numbered above it came back after the arm
-    /// (`RepoTab.writeAnswerSeq`). Whether the run's write is done is the watch's to say, by id.
+    /// The tab's answer count (`RepoTab.writeSeq`) when the run armed — only a floor: a count above it says some answer
+    /// came back after the arm, not whose. The run's own answer is the watch's to say, by id (`RepoTab.watchedAnswer`).
     property int writeSeqBefore: 0
     /// Whether the breach has been said. Not `RepoTab.writeContractBroken`: that is already true when the words are
     /// said, so a sampler still ticking needs something that was false before.
@@ -471,9 +471,8 @@ Item {
     /// `press` is the product's own input path and answers whether the input went in. Answers the same.
     /// Arm and press are one call so no verb arms after its own press
     /// (rules-refs/app-ui.md「書き込みを頼む口は動詞側に 1 つだけ」): armed after it, the watch waits for the next
-    /// ask, the verb's own is already gone, and the run goes silent to the watchdog. Only for a write that leaves by
-    /// the tab's door (`RepoTab::ask_session`): the plan's run leaves by its own with no id to hold, and pressed
-    /// through here would leave the watch pressed for good (`AutoActPlanVerbs`).
+    /// ask, the verb's own is already gone, and the run goes silent to the watchdog. A write another model sends (a
+    /// plan's run, a restore) goes through here too: its id reaches the watch a drain later (`TabMsg::Pressed`).
     // reach(press; 1=press)
     function pressWrite(what, press) {
         if (!driver.beginWrite(what))
@@ -613,20 +612,16 @@ Item {
     /// the row" need not measure it.
     readonly property int pastLineEnd: 9999
 
-    // Arms `statusOwedFrom` for a run with no index of its own (`owedStatusAt`) on the first answer after the arm
-    // that was asked for (`RepoTab.writeAnswerAsked`): the opening and interval fetches answer on the same notify,
-    // and arming on one waits for a report a status read before the press already carries.
+    // Arms `statusOwedFrom` for a run with no index of its own (`owedStatusAt`) on its own write's answer, found by the
+    // id the watch holds (`RepoTab.watchedAnswer`): the opening and interval fetches answer on the same notify, and
+    // arming on one waits for a report a status read before the press already carries.
     Connections {
         target: driver.repoTab
         enabled: driver.statusOwed && driver.statusOwedFrom === 0
         function onWriteSeqChanged() {
-            const tab = driver.repoTab
-            for (let i = 0; i < tab.writeAnswerCount(); i++) {
-                if (tab.writeAnswerSeq(i) > driver.writeSeqBefore && tab.writeAnswerAsked(i)) {
-                    driver.statusOwedFrom = tab.writeAnswerHeadSeq(i)
-                    return
-                }
-            }
+            const at = driver.repoTab.watchedAnswer()
+            if (at !== undefined)
+                driver.statusOwedFrom = driver.repoTab.writeAnswerHeadSeq(at)
         }
     }
     /// What the write barrier says of the write: `mine=false` passed without a write of its own; `settled=` the last

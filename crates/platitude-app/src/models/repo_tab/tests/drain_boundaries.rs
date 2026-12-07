@@ -34,16 +34,16 @@ fn watching(id: u64) -> RepoTab {
 }
 
 /// The feed's own messages reach the watch — the wiring `write_watch`'s
-/// own tests cannot see — and the timer's and an opening's fetches on the
-/// same feed do not open it. Waiting on `writeSeq` instead is fooled by
-/// them.
+/// own tests cannot see — and another write's boundaries on the same feed
+/// do not open it: a fetch pressed elsewhere is counted as an answer
+/// (`write_seq`), so waiting on the count is fooled by it.
 #[test]
 fn the_boundaries_reach_the_watch_and_nothing_else_opens_it() {
     let mut tab = watching(OURS);
     tab.hear(vec![
-        started(SOMEBODY_ELSE, K::AutoFetch),
-        answered(SOMEBODY_ELSE, K::AutoFetch, ""),
-        settle_msg(SOMEBODY_ELSE, K::AutoFetch),
+        started(SOMEBODY_ELSE, K::Fetch),
+        answered(SOMEBODY_ELSE, K::Fetch, ""),
+        settle_msg(SOMEBODY_ELSE, K::Fetch),
     ]);
     tab.settle_drained(SOMEBODY_ELSE);
     assert_eq!(tab.write_seq, 1, "the answer is counted as an answer");
@@ -71,6 +71,48 @@ fn the_boundaries_reach_the_watch_and_nothing_else_opens_it() {
     tab.settle_drained(OURS);
     assert_eq!(tab.write_watch_stage(), "settled");
     assert!(tab.wrote_through());
+}
+
+/// A run finds its own answer by the id its watch holds, wherever it stands
+/// among the notify's answers — a fetch answering ahead of it in the same
+/// drain is not it — and a notify that carried no answer of its holds none.
+#[test]
+fn the_runs_answer_is_found_by_the_watchs_id() {
+    let mut tab = watching(OURS);
+    tab.hear(vec![
+        answered(SOMEBODY_ELSE, K::Fetch, ""),
+        answered(OURS, K::Reset, ""),
+    ]);
+    assert_eq!(*tab.watched_answer(), Some(1));
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
+    assert_eq!(
+        *tab.watched_answer(),
+        None,
+        "this notify carried none of its"
+    );
+    let mut tab = RepoTab::default();
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
+    assert_eq!(*tab.watched_answer(), None, "nothing watched");
+}
+
+/// A press of another model's (`hub::ask_pressed`) reaches the tab as its
+/// word on the feed: an armed watch keeps it there, ahead of its answer in
+/// the same batch; one nobody armed keeps nothing.
+#[test]
+fn an_armed_watch_keeps_a_press_another_model_made() {
+    let pressed = || TabMsg::Pressed {
+        id: OURS,
+        asked: crate::ops::Asked::PlanRun,
+    };
+    let mut tab = RepoTab::default();
+    tab.watch_next_write("plan".into());
+    tab.hear(vec![answered(OURS, K::Rebase, ""), pressed()]);
+    assert_eq!(tab.write_watch_stage(), "answered");
+    assert_eq!(*tab.watched_answer(), Some(0));
+
+    let mut tab = RepoTab::default();
+    tab.hear(vec![pressed()]);
+    assert_eq!(tab.write_watch_stage(), "asleep");
 }
 
 /// The run's write carries the lower id and finishes last. Ids come off one

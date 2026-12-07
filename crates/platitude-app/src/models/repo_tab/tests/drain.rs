@@ -282,18 +282,6 @@ fn the_runs_answer_keeps_the_stop_that_was_its_own() {
     );
 }
 
-/// A run tells its answer by the counter it read before pressing, so one
-/// already counted cannot arm it.
-#[test]
-fn each_answer_carries_the_seq_it_was_counted_at() {
-    let mut tab = RepoTab::default();
-    settle(&mut tab, K::Push, "", None);
-    let before = tab.write_seq;
-    tab.hear(a_run_and_the_fetch_behind_it());
-    let seqs: Vec<i32> = tab.write_answers.iter().map(|a| a.seq).collect();
-    assert_eq!(seqs, [before + 1, before + 2]);
-}
-
 #[test]
 fn a_landing_at_the_tip_is_found_in_the_list_a_fetch_answered_over() {
     let mut tab = RepoTab::default();

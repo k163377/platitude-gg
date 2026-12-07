@@ -36,10 +36,13 @@ impl RepoTab {
         // the batch is read: `hub::ask_pressed` puts its word on after the
         // session took the write, so a write answered at once can be ahead
         // of it on the feed — never in an earlier batch, as the press and
-        // the drain are both this thread's.
+        // the drain are both this thread's. A watch armed for a run's press
+        // keeps it here (`write_watch`): this is where its id first reaches
+        // the tab.
         for msg in &batch {
             if let TabMsg::Pressed { id, asked } = msg {
                 self.answers.asked(Some(*id), asked.clone());
+                self.write_watch.asked(Some(*id));
             }
         }
         for msg in batch {
@@ -441,9 +444,17 @@ impl RepoTab {
 
     /// Where an answer stands in this notify's list, as the bridge numbers
     /// it, or nothing where this notify carried none — a press's own
-    /// (`commitAnswer()` and its neighbours).
+    /// (`commitAnswer()` and its neighbours) or a run's (`watchedAnswer()`).
     pub(super) fn answer_place(at: Option<usize>) -> Optional<i32> {
         Optional::new(at.and_then(|at| i32::try_from(at).ok()))
+    }
+
+    /// Where the answer to the write the watch holds stands in this
+    /// notify's list; `None` where it holds none, or this notify did not
+    /// carry its answer.
+    pub(super) fn watched_answer_at(&self) -> Option<usize> {
+        let id = self.write_watch.id();
+        self.write_answers.iter().position(|answer| answer.id == id)
     }
 
     /// One of the answers this notify carried, or nothing where the
@@ -557,7 +568,6 @@ impl RepoTab {
         self.write_watch.answered(id);
         // Kept whole: what an owner is handed (`write_answers`).
         self.write_answers.push(WriteAnswer {
-            seq: self.write_seq,
             id,
             kind,
             stopped: self.last_write_stopped,
@@ -565,7 +575,6 @@ impl RepoTab {
             error: error.clone(),
             at_tip,
             head_seq,
-            reads_from,
             report,
         });
         let at = self.write_answers.len() - 1;
@@ -618,7 +627,6 @@ impl RepoTab {
         self.write_seq += 1;
         let reported = report.is_some();
         self.write_answers.push(WriteAnswer {
-            seq: self.write_seq,
             id,
             kind,
             stopped: false,
@@ -626,7 +634,6 @@ impl RepoTab {
             error: error.clone(),
             at_tip: false,
             head_seq: 0,
-            reads_from: 0,
             report: report.map(Reported::of),
         });
         let at = self.write_answers.len() - 1;

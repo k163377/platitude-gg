@@ -651,31 +651,23 @@ Item {
                        + " row=" + landed
             } })
     }
-    /// Latches the answers `tipLandedTimer` and `resetLandedTimer` wait on, on the notify and out of every answer it
-    /// carried: one drain notifies once for the whole queue (`RepoTab::write_answers`), and a later answer (a fetch,
-    /// most often) rewrites the group (rules-refs/app-ui.md「一瞬だけ立つ状態は signal で観測して latch する」). The
-    /// floor is `writeSeqBefore`, not a rise of `busyCount`: a write that begins and ends between two looks shows
-    /// none. `writeAnswerAtTip` is the bridge's "landed at the tip, did not stop" (`RepoTab::settle_write`).
+    /// Latches the answers `tipLandedTimer` and `resetLandedTimer` wait on, on the notify that carried the run's own
+    /// write's answer, found by the id the watch holds (`RepoTab.watchedAnswer`): one drain notifies once for the
+    /// whole queue (`RepoTab::write_answers`), and a later answer (a fetch, most often) rewrites the group
+    /// (rules-refs/app-ui.md「一瞬だけ立つ状態は signal で観測して latch する」). Not a rise of `busyCount`: a write
+    /// that begins and ends between two looks shows none. `writeAnswerAtTip` is the bridge's "landed at the tip, did
+    /// not stop" (`RepoTab::settle_write`).
     Connections {
         target: driver.repoTab
         function onWriteSeqChanged() {
             const tab = driver.repoTab
-            if (resetLandedTimer.running && resetLandedTimer.armed === 0) {
-                for (let i = 0; i < tab.writeAnswerCount(); i++) {
-                    if (tab.writeAnswerSeq(i) > driver.writeSeqBefore && tab.writeAnswerOp(i) === "reset") {
-                        resetLandedTimer.armed = tab.writeAnswerHeadSeq(i)
-                        break
-                    }
-                }
-            }
-            if (!tipLandedTimer.running || tipLandedTimer.answeredOp !== "")
+            const at = tab.watchedAnswer()
+            if (at === undefined)
                 return
-            for (let i = 0; i < tab.writeAnswerCount(); i++) {
-                if (tab.writeAnswerSeq(i) <= driver.writeSeqBefore || !tab.writeAnswerAtTip(i))
-                    continue
-                tipLandedTimer.answeredOp = tab.writeAnswerOp(i)
-                return
-            }
+            if (resetLandedTimer.running && resetLandedTimer.armed === 0 && tab.writeAnswerOp(at) === "reset")
+                resetLandedTimer.armed = tab.writeAnswerHeadSeq(at)
+            if (tipLandedTimer.running && tipLandedTimer.answeredOp === "" && tab.writeAnswerAtTip(at))
+                tipLandedTimer.answeredOp = tab.writeAnswerOp(at)
         }
     }
     // Where a reset leaves the reader. No commit is written, so the claim is the name arriving on the commit asked

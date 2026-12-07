@@ -125,9 +125,10 @@ pub enum TabMsg {
     TreeDrawn,
     /// A press of another model's went out under `id` at its ask
     /// (`hub::ask_pressed`) — a plan's run, a restore —, for the tab to wait
-    /// on its own answer as for its own presses (`ops::Answers`). Read
-    /// ahead of every answer in the batch it came in (`RepoTab::absorb`):
-    /// put on after the session took the write, it can trail the answer.
+    /// on its own answer as for its own presses (`ops::Answers`), and for a
+    /// run's armed watch to keep as its write (`write_watch`). Read ahead
+    /// of every answer in the batch it came in (`RepoTab::absorb`): put on
+    /// after the session took the write, it can trail the answer.
     Pressed {
         id: u64,
         asked: crate::ops::Asked,

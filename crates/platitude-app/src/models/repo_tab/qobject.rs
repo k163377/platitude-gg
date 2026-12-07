@@ -19,7 +19,7 @@
 //! here.
 //!
 //! The one step left is a redesign, in either of two directions: the
-//! write answers reach QML one field per slot (the twelve
+//! write answers reach QML one field per slot (the eight
 //! `writeAnswer*`), which could become one record per answer; and the tab
 //! answers for several subjects — the write queue and its answers, the
 //! remotes and their questions, the identity and signatures, the commit
@@ -420,11 +420,12 @@ impl RepoTab {
         i32::try_from(self.write_answers.len()).unwrap_or(i32::MAX)
     }
 
-    /// What `write_seq` counted that answer at — how a reader that holds
-    /// no id tells the answer to its own press from one counted before it.
+    /// Where the answer to the write a run waits on stands in this notify,
+    /// or nothing — matched by the id the watch holds (`write_watch`),
+    /// whatever answered beside it.
     #[qslot]
-    fn write_answer_seq(&self, index: i32) -> i32 {
-        self.write_answer_at(index).map_or(0, |a| a.seq)
+    pub(crate) fn watched_answer(&self) -> Optional<i32> {
+        Self::answer_place(self.watched_answer_at())
     }
 
     /// Where the editor's own commit answered in this notify, or nothing —
@@ -555,16 +556,6 @@ impl RepoTab {
             .map_or(0, |a| bridge_id(a.head_seq))
     }
 
-    /// The smallest stamp a listing read after that write can carry
-    /// (`WriteAnswer::reads_from`): a section whose `listingLooked` is at
-    /// or above it shows what the write left. Past the end, a stamp no
-    /// listing reaches — the resting value is the failing one.
-    #[qslot]
-    fn write_answer_reads_from(&self, index: i32) -> i32 {
-        self.write_answer_at(index)
-            .map_or(i32::MAX, |a| bridge_id(a.reads_from))
-    }
-
     /// Which write answered, as raw data; what it means is
     /// `writeAnswerStopped` / `writeAnswerFailed` / `writeAnswerAtTip`.
     #[qslot]
@@ -579,17 +570,9 @@ impl RepoTab {
         self.write_answer_at(index).map_or(0, |a| bridge_id(a.id))
     }
 
-    /// Whether anybody pressed for that one, or it is a fetch the page
-    /// made on its own — the interval's, an opening's
-    /// (`OperationKind::asked_for`, the set the write ids move by).
-    #[qslot]
-    fn write_answer_asked(&self, index: i32) -> bool {
-        self.write_answer_at(index)
-            .is_some_and(|a| a.kind.asked_for())
-    }
-
-    /// The next write this tab is asked to make is the one to wait for
-    /// (`write_watch`); answers the breach, empty where arming is fine.
+    /// The next write asked here — at this tab's door or another model's —
+    /// is the one to wait for (`write_watch`); answers the breach, empty
+    /// where arming is fine.
     /// Called just before the input goes in, so the ask it produces is
     /// the one kept.
     #[qslot]

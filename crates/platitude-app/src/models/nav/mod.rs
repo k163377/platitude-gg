@@ -371,14 +371,13 @@ pub struct NavSectionModel {
     /// True once a refs snapshot arrived (distinguishes "no head yet"
     /// from "detached / no local branches" for the default selection).
     refs_loaded: bool,
-    /// When the last listing this section applied looked at the
-    /// repository (`session::Standing::stamp`) — measured against a
-    /// write's `reads_from`, which tells a listing that saw the write from
-    /// one in flight as it ended. A file list's is its status's. A session's
-    /// own count: the tab stood in another worktree counts from the start
-    /// again, and this holds the old session's number until the new one's
-    /// first listing lands.
-    looked: u64,
+    /// A file list's: when the status its rows are drawn from looked at the
+    /// tree (`session::Standing::stamp`), which the stage presses out are
+    /// drawn over against (`hub::status_picture`). A session's own count:
+    /// the tab stood in another worktree counts from the start again, and
+    /// this holds the old session's number until the new one's first status
+    /// lands.
+    status_looked: u64,
     /// File sections of this window's tree: the status as git last reported
     /// it, while the rows on screen are drawn with stage presses still out
     /// over it (`ops::StageAhead`) — kept to draw again when those move.

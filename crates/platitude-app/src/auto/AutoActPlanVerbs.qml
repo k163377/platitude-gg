@@ -164,8 +164,12 @@ Item {
                 op.input("ran", () => {
                     plan.setAction(plan.stepCount - 1, "drop")
                     planRanTimer.begin(worktree.headOid)
-                    // Not through `pressWrite`, as for the edit stop below: the plan's door hands the tab no id.
-                    plan.runPlan()
+                    // The plan's door tells the tab the write's id a drain later (`TabMsg::Pressed`), where the watch
+                    // takes it as the run's.
+                    return driver.pressWrite(op.act, () => {
+                        plan.runPlan()
+                        return true
+                    })
                 })
                 op.stop()
             } else if (op.act === "plan-standing") {
@@ -248,18 +252,20 @@ Item {
                 op.stop()
                 planRewordTimer.start()
             } else {
-                // Not through `pressWrite`: the plan's door hands the tab no id to hold, so the watch would stand
-                // pressed for good and `-out`'s own press would arm over it. The stop is waited out by name instead.
+                // `-out`'s own press arms over this one once the stop is through (`planEditStopTimer.stood`).
                 op.input("ran", () => {
                     plan.setAction(plan.stepCount - 1, "edit")
                     planEditStopTimer.start()
-                    plan.runPlan()
+                    return driver.pressWrite(op.act, () => {
+                        plan.runPlan()
+                        return true
+                    })
                 })
                 op.stop()
             }
         }
     }
-    // The run's landing: the plan away, the write answered by name, the old head's row gone and the new one drawn,
+    // The run's landing: the plan away, the write answered, the old head's row gone and the new one drawn,
     // and the status the write asked for in (`statusFrom`, the report number its answer named — a status read while
     // the rebase was out stands the worktree row up for the operation, and a picture taken on the answer alone is of
     // that row, which the status after the write takes away). `wip=` is the row at the picture, so the claim is
@@ -270,7 +276,7 @@ Item {
         id: planRanTimer
         name: "rebase_plan_ran"
         property string headBefore: ""
-        /// The rebase's own answer, set once by name (the `Connections` below) with its stop and failure alongside.
+        /// The rebase's own answer, set once (the `Connections` below) with its stop and failure alongside.
         property string answeredOp: ""
         property bool answeredStopped: false
         property bool answeredError: false
@@ -307,27 +313,20 @@ Item {
                                 + " wip=" + graphModel.wipRow })
         }
     }
-    /// Read out of the answers the notify carried (as `tipLandedTimer.answeredOp` is): one drain empties the queue and
-    /// notifies once (`RepoTab::write_answers`), and the fetch the freeze leaves running can leave the answer group
-    /// describing itself. By name, not by id: the plan's write leaves by the plan's own door, which hands the tab no id
-    /// (`RebasePlanModel::run_plan`), so `wroteAndSettled` never opens on it.
+    /// Read off the run's own answer, found by the id the watch holds (`RepoTab.watchedAnswer`, as
+    /// `tipLandedTimer.answeredOp` is): one drain empties the queue and notifies once (`RepoTab::write_answers`), and
+    /// the fetch the freeze leaves running can leave the answer group describing itself.
     Connections {
         target: driver.repoTab
         function onWriteSeqChanged() {
             const tab = driver.repoTab
-            for (let i = 0; i < tab.writeAnswerCount(); i++) {
-                if (tab.writeAnswerSeq(i) <= driver.writeSeqBefore || tab.writeAnswerOp(i) !== "rebase")
-                    continue
-                if (planRanTimer.running && planRanTimer.answeredOp === "") {
-                    planRanTimer.answeredOp = tab.writeAnswerOp(i)
-                    planRanTimer.answeredStopped = tab.writeAnswerStopped(i)
-                    planRanTimer.answeredError = tab.writeAnswerFailed(i)
-                    planRanTimer.statusFrom = tab.writeAnswerHeadSeq(i)
-                }
-                if (planEditStopTimer.running && planEditStopTimer.listingFrom < 0)
-                    planEditStopTimer.listingFrom = tab.writeAnswerReadsFrom(i)
+            const at = tab.watchedAnswer()
+            if (at === undefined || !planRanTimer.running || planRanTimer.answeredOp !== "")
                 return
-            }
+            planRanTimer.answeredOp = tab.writeAnswerOp(at)
+            planRanTimer.answeredStopped = tab.writeAnswerStopped(at)
+            planRanTimer.answeredError = tab.writeAnswerFailed(at)
+            planRanTimer.statusFrom = tab.writeAnswerHeadSeq(at)
         }
     }
     // The asked-for stop, on a clean tree: the report carries what the picture cannot — git's edit marker, the skip's
@@ -336,27 +335,22 @@ Item {
     // wrapped whole) and `--skip` back to a count of presses. `-out` continues it: a clean stop moves no file row, so
     // nothing on that side announces the way out (`RepoPage.leaveWipWhenDone`).
     //
-    // Also waited out: the WORKTREES listing read after the write, and the walk behind it. The listing is a read of
-    // its own, landing apart from the status that raises the edit marker (`session::write::settle_after`), so a shot
-    // on the status alone can name the main worktree by the branch the stop left; the walk comes after both, and draws
-    // the worktree row the standing operation holds open (`PageSettled`).
+    // Also waited out: the write through all its boundaries, and the walk behind it. The WORKTREES listing is a read
+    // of its own, landing apart from the status that raises the edit marker (`session::write::settle_after`), so a
+    // shot on the status alone can name the main worktree by the branch the stop left; the write is through once that
+    // listing too is in the models (`RepoTab::settle_heard`). The walk comes after both, and draws the worktree row the
+    // standing operation holds open (`PageSettled`).
     PageStage {
         id: planEditStopTimer
         name: "edit_stop"
         order: Harness.autoAct === "rebase-edit-stop-out" ? ["stopped", "continued"] : []
-        /// The rebase's `reads_from` (`RepoTab.writeAnswerReadsFrom`), -1 until its answer is in: a listing that
-        /// looked at or above it saw the stop.
-        property int listingFrom: -1
-        /// The stop standing: the answer in, nothing running, the edit marker up on the WIP face, the listing behind
-        /// the write in, and the page settled.
+        /// The stop standing: the write through and nothing running, the edit marker up on the WIP face, and the page
+        /// settled.
         function stood() {
-            const answered = planEditStopTimer.listingFrom >= 0
             return {
-                "answer": answered,
-                "idle": repoTab.busyCount === 0,
+                "written": driver.wroteAndSettled(),
                 "wip": page.wipShown,
                 "editing": worktree.opEditing,
-                "worktrees": answered && driver.worktreesModel.listingLooked() >= planEditStopTimer.listingFrom,
                 "page": PageSettled.settled(page)
             }
         }

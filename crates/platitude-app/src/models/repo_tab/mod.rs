@@ -362,12 +362,13 @@ pub struct RepoTab {
     /// message before that write's answer, which takes it as its own
     /// (`WriteAnswer::stopped`).
     last_write_stopped: bool,
-    /// Every write answer this tab heard — the timer's and an opening's
-    /// fetches as well as its own — so no run waits on it: one landing
-    /// between a press and git taking the write, with `busy_count` at 0,
-    /// passes for it and the picture is of the page before the write
-    /// (`write_watch` matches by id). Kept to number the answers
-    /// (`WriteAnswer::seq`) for a reader holding no id.
+    /// How many write answers this tab has put on the list
+    /// (`write_answers`), its own and a left worktree's alike — the timer's
+    /// and an opening's fetches answer on their own count
+    /// (`auto_fetch_seq`). Moves once per answer, so the page acts on a
+    /// notify's answers once (`RepoPage.absorbWriteResult`); it says that
+    /// some write answered, never whose, so no run waits on it (a run's own
+    /// is its watch's — `write_watch`).
     write_seq: i32,
     /// Every change to what the discard log lists (`TabMsg::DiscardsChanged`):
     /// a write that left something only the log reaches, a line on Platitude
@@ -432,12 +433,12 @@ pub struct RepoTab {
     /// The report is the answer's own (`writeAnswerReport`): two refusals
     /// in one drain would leave the group only the later.
     /// A press's own answer is found by its id on the tab (`ops::Answers`),
-    /// never by QML. The bridge gets one slot per field, added with its
-    /// `TabMsg` once something reads it.
+    /// and a run's by the id its watch holds (`watchedAnswer`) — never by
+    /// QML. The bridge gets one slot per field, added with its `TabMsg`
+    /// once something reads it.
     ///
     /// Emptied at the top of every drain, or a notify raised elsewhere
-    /// would have the list read a second time (the `seq` turns away an
-    /// answer already counted).
+    /// would have the list read a second time.
     write_answers: Vec<WriteAnswer>,
     /// Where in `write_answers` this notify's refusals of a session the tab
     /// has left stand, none of them a press's here
@@ -548,14 +549,13 @@ pub struct RepoTab {
 /// One write's answer as it arrived, for the readers that wait on a
 /// particular one (`RepoTab::write_answers`), its meanings named on this
 /// side of the bridge as `settle_write` names them for the group — a
-/// press's own found by its id on the tab (`ops::Answers`). `seq` is where
-/// `write_seq` counted it, so a run holding no id tells its answer from one counted
-/// before it pressed; `head_seq` is the first report of HEAD after the
-/// write (`TabMsg::WriteState::head_seq`), which a tip landing arms on;
-/// `reads_from` is the same fence for the listings.
+/// press's own found by its id on the tab (`ops::Answers`), a run's by the
+/// id its watch holds (`write_watch`). `head_seq` is the first report of
+/// HEAD after the write (`TabMsg::WriteState::head_seq`), which a tip
+/// landing arms on.
 struct WriteAnswer {
-    seq: i32,
-    /// The write's id — what the command log's rows of it carry
+    /// The id the queue took the write under — what a run's watch holds,
+    /// and what the command log's rows of it carry
     /// (`CommandsModel.noteReported`).
     id: u64,
     /// Which write — the type itself; the word QML reads is made at the
@@ -568,7 +568,6 @@ struct WriteAnswer {
     error: String,
     at_tip: bool,
     head_seq: u64,
-    reads_from: u64,
     /// Who refused it — the far side, a hook, this end — per answer, since
     /// a drain can bring several. None where git's plain refusal is the
     /// command log's news (デザイン規約 §答えの要らない報せ).
