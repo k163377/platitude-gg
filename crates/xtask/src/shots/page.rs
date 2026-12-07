@@ -28,6 +28,14 @@
 //! bytes to take one apart itself. One clock runs the whole view, so the
 //! sides baked on one clock (`film bake`) stay in step; a picture that
 //! runs out holds its last frame until the clock comes round.
+//!
+//! The browser offers no translation of the board: Chrome takes an
+//! undeclared page's language from its own guess, which need not be
+//! Japanese, and offers a translation on every open. What stops the
+//! offer is the `google` / `notranslate` meta, read only as a direct child
+//! of `<head>` (Blink's `HasNoTranslate`). `lang="ja"` names the language
+//! the labels are written in, so their kanji take Japanese forms from the
+//! fallback font past `Segoe UI`.
 
 use super::Run;
 
@@ -312,7 +320,8 @@ const BODY: &str = r#"<div id="wrap"><div id="side"><div id="head">
 
 pub(super) fn render(runs: &[Run]) -> String {
     let mut out = String::from(
-        "<!doctype html><html><head><meta charset=\"utf-8\">\
+        "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\">\
+         <meta name=\"google\" content=\"notranslate\">\
          <title>platitude shots</title><style>",
     );
     out.push_str(STYLE);
@@ -424,6 +433,15 @@ mod tests {
         let page = render(&[run("a", "</script><img src=x onerror=alert(1)>")]);
         assert!(!page.contains("</script><img"));
         assert!(page.contains("\\u003c/script"));
+    }
+
+    /// Chrome reads the meta only as a direct child of `<head>`.
+    #[test]
+    fn the_page_is_japanese_and_closed_to_translation() {
+        assert!(render(&[]).contains(
+            "<html lang=\"ja\"><head><meta charset=\"utf-8\">\
+             <meta name=\"google\" content=\"notranslate\">"
+        ));
     }
 
     #[test]
