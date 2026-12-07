@@ -4,7 +4,9 @@
 //! **QML is handed the answer itself, asked for by role** — the editor's
 //! commit (`commitAnswer()`), the branches' pushes (`pushAnswers()`), a
 //! run's own write (`watchedAnswer()`) …: which answer is whose is decided
-//! here, by id (`ops::Answers`), and nothing crosses as a place in a list.
+//! here, one function a role (`&WriteAnswer -> Option<record>`) reading the
+//! press the answer was handed by id (`ops::Answers`), and nothing crosses
+//! as a place in a list. A slot only collects what its role takes.
 //! Every role's record carries the same answer fields, written once
 //! ([`Answer::fields`]), with what only that role knows beside them, flat —
 //! so whatever tells a refusal takes any role's answer.
@@ -66,6 +68,11 @@ impl WriteAnswer {
         !self.left && !self.here()
     }
 
+    /// The name a pop brings back, where it landed (`poppedLabel()`).
+    pub(super) fn popped(&self) -> Option<&str> {
+        self.asked()?.popped(self.landed)
+    }
+
     fn here(&self) -> bool {
         self.press.as_ref().is_some_and(Answered::here)
     }
@@ -107,6 +114,36 @@ impl Answer {
             head_seq: bridge_id(answer.head_seq),
             report: answer.report.clone(),
         }
+    }
+
+    /// The editor's commit's (`commitAnswer()`).
+    pub(super) fn commit(answer: &WriteAnswer) -> Option<Self> {
+        Self::where_asked(answer, |asked| matches!(asked, Asked::Commit))
+    }
+
+    /// The stash press's that took the worktree away (`stashAnswer()`).
+    pub(super) fn stash(answer: &WriteAnswer) -> Option<Self> {
+        Self::where_asked(answer, |asked| matches!(asked, Asked::Stash))
+    }
+
+    /// A ref row's push (`refPushAnswers()`).
+    pub(super) fn ref_push(answer: &WriteAnswer) -> Option<Self> {
+        Self::where_asked(answer, |asked| matches!(asked, Asked::RefPush))
+    }
+
+    /// A plain delete a menu stayed up for (`branchDeleteAnswers()`).
+    pub(super) fn branch_delete(answer: &WriteAnswer) -> Option<Self> {
+        Self::where_asked(answer, |asked| matches!(asked, Asked::BranchDelete { .. }))
+    }
+
+    /// A refusal of a write a session the tab has left ran that no press
+    /// here says itself (`leftRefusals()`).
+    pub(super) fn left_refusal(answer: &WriteAnswer) -> Option<Self> {
+        answer.left_refusal().then(|| Self::of(answer))
+    }
+
+    fn where_asked(answer: &WriteAnswer, role: impl Fn(&Asked) -> bool) -> Option<Self> {
+        answer.asked().is_some_and(role).then(|| Self::of(answer))
     }
 
     /// The answer's fields, for a role's record to add its own beside.
@@ -435,7 +472,7 @@ mod tests {
             op: "push".into(),
             id: 12,
             landed: false,
-            stopped: false,
+            stopped: true,
             at_tip: false,
             error: "! [rejected]".into(),
             head_seq: 3,
@@ -452,6 +489,8 @@ mod tests {
         Answer {
             op: "rename".into(),
             landed: true,
+            stopped: false,
+            at_tip: true,
             error: String::new(),
             report: None,
             ..refused()

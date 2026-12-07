@@ -143,4 +143,16 @@ mod tests {
         tab.forget_the_worktree();
         assert_eq!(tab.leftover_answers().len(), 0);
     }
+
+    /// A run's watch is the worktree's too: standing elsewhere puts it to
+    /// sleep, holding nothing — the write it held went with that session.
+    #[test]
+    fn standing_elsewhere_puts_the_watch_to_sleep() {
+        let mut tab = RepoTab::default();
+        assert!(tab.write_watch.arm("probe").is_none());
+        tab.write_watch.asked(Some(7));
+        tab.forget_the_worktree();
+        assert_eq!(tab.write_watch.stage(), "asleep");
+        assert_eq!(tab.write_watch.id(), 0);
+    }
 }

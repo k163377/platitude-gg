@@ -629,9 +629,9 @@ fn a_press_told_behind_its_answer_is_still_answered() {
     ]);
     assert!(!tab.answers.waits().plan_run, "answered, not waiting on");
     assert_eq!(
-        tab.answers_to(crate::ops::Kind::PlanRun)
-            .map(|answer| answer.kind)
-            .collect::<Vec<_>>(),
+        tab.answers_as(|answer| {
+            matches!(answer.asked(), Some(crate::ops::Asked::PlanRun)).then_some(answer.kind)
+        }),
         [K::Rebase]
     );
 }

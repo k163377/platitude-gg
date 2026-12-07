@@ -44,10 +44,10 @@ fn leftover(tab: &RepoTab) -> LeftoverAnswer {
         .expect("an answer nobody here says itself")
 }
 
-/// Whether the answer this tab took last left a commit at the tip
-/// (`WriteAnswer::at_tip`).
+/// Whether the answer this tab took last left a commit at the tip, as the
+/// page reads it (`atTip`).
 fn at_tip(tab: &RepoTab) -> bool {
-    tab.write_answers.last().is_some_and(|a| a.at_tip)
+    leftover(tab).answer.at_tip
 }
 
 #[test]
@@ -293,8 +293,8 @@ fn a_run_and_the_fetch_behind_it() -> Vec<TabMsg> {
     ]
 }
 
-// The group describes only the last answer: the run's own is lost there,
-// and its stop is taken down by the fetch *starting*. The list keeps both.
+// The run's stop is taken down by the fetch *starting*; each answer keeps
+// its own.
 #[test]
 fn every_answer_in_one_drain_is_published_not_just_the_last() {
     let mut tab = RepoTab::default();
@@ -303,10 +303,9 @@ fn every_answer_in_one_drain_is_published_not_just_the_last() {
         !tab.last_write_stopped,
         "the fetch starting took the stop back down"
     );
-    let ops: Vec<K> = tab.write_answers.iter().map(|a| a.kind).collect();
     assert_eq!(
-        ops,
-        [K::Rebase, K::Fetch],
+        leftovers(&tab),
+        [told(K::Rebase, true), told(K::Fetch, true)],
         "both answers, in the order they came"
     );
 }
@@ -315,14 +314,12 @@ fn every_answer_in_one_drain_is_published_not_just_the_last() {
 fn the_runs_answer_keeps_the_stop_that_was_its_own() {
     let mut tab = RepoTab::default();
     tab.hear(a_run_and_the_fetch_behind_it());
-    let run = &tab.write_answers[0];
+    let answers = tab.leftover_answers();
+    let run = &answers[0].answer;
     assert!(run.stopped, "git stopped part-way through this one");
     assert!(run.landed);
     assert!(!run.at_tip, "a stop leaves no commit at the tip to go to");
-    assert!(
-        !tab.write_answers[1].stopped,
-        "the stop was not the fetch's"
-    );
+    assert!(!answers[1].answer.stopped, "the stop was not the fetch's");
 }
 
 #[test]
@@ -330,13 +327,60 @@ fn a_landing_at_the_tip_is_found_in_the_list_a_fetch_answered_over() {
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(1, K::Merge, ""), answered(1, K::Fetch, "")]);
     assert!(!at_tip(&tab), "the answer that came last is the fetch's");
-    let landed: Vec<K> = tab
-        .write_answers
+    let landed: Vec<String> = tab
+        .leftover_answers()
         .iter()
-        .filter(|a| a.at_tip)
-        .map(|a| a.kind)
+        .filter(|left| left.answer.at_tip)
+        .map(|left| left.answer.op.clone())
         .collect();
-    assert_eq!(landed, [K::Merge]);
+    assert_eq!(landed, [K::Merge.label()]);
+}
+
+/// What the page reads off an answer is the answer's own: the id the log's
+/// rows of it carry and the first report of HEAD after it, each from its
+/// own write, whatever answered beside it.
+#[test]
+fn an_answer_carries_its_own_id_and_report_of_head() {
+    let answer = |id, kind, head_seq| TabMsg::WriteState {
+        id,
+        kind,
+        running: false,
+        error: String::new(),
+        report: None,
+        head_seq,
+        reads_from: 0,
+    };
+    let mut tab = RepoTab::default();
+    tab.hear(vec![answer(7, K::Merge, 41), answer(9, K::Fetch, 43)]);
+    let answers = tab.leftover_answers();
+    assert_eq!(
+        answers
+            .iter()
+            .map(|left| (left.answer.id, left.answer.head_seq, left.answer.at_tip))
+            .collect::<Vec<_>>(),
+        [(7, 41, true), (9, 43, false)]
+    );
+}
+
+/// A branch's push and a ref row's push answer as the same op (`push`), so
+/// only the press each id was handed to tells them apart: each role takes
+/// its own answer and nothing of the other's, in one notify.
+#[test]
+fn a_branchs_push_and_a_ref_rows_push_each_take_their_own_answer() {
+    let mut tab = push_pressed();
+    tab.answers
+        .asked(Some(SOMEBODY_ELSE), crate::ops::Asked::RefPush);
+    tab.hear(vec![
+        answered(SOMEBODY_ELSE, K::Push, "! [remote rejected]"),
+        answered(OURS, K::Push, ""),
+    ]);
+    assert_eq!(pushes(&tab), [("topic".to_string(), true)]);
+    let refs = tab.ref_push_answers();
+    let [ref_push] = &*refs else {
+        panic!("one ref row push: {refs:?}");
+    };
+    assert!(!ref_push.landed, "the ref row's own refusal");
+    assert!(tab.leftover_answers().is_empty(), "both had a press here");
 }
 
 #[test]
@@ -528,6 +572,163 @@ fn two_plain_deletes_out_each_answer_their_own_press() {
     assert_eq!(tab.branch_delete_landed, "other");
     assert_eq!(tab.branch_delete_refused, "");
     assert_eq!(tab.branch_delete_answers().len(), 1);
+}
+
+/// …and the two answering in one notify: each is its press's, in the order
+/// they came, the later one's name standing.
+#[test]
+fn two_plain_deletes_answering_in_one_notify_are_each_their_own() {
+    let mut tab = menu_standing();
+    tab.arm_branch_delete("other", Some(SOMEBODY_ELSE));
+    tab.hear(vec![
+        answered(
+            OURS,
+            K::Branch,
+            "error: the branch 'feature' is not fully merged",
+        ),
+        answered(SOMEBODY_ELSE, K::Branch, ""),
+    ]);
+    assert_eq!(
+        tab.branch_delete_answers()
+            .iter()
+            .map(|answer| answer.landed)
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
+    assert_eq!(tab.branch_delete_landed, "other");
+    assert!(tab.leftover_answers().is_empty());
+}
+
+// ---- the name boxes' renames -----------------------------------------
+
+/// The rename a box sent, as the page reads it: which box, whether it is
+/// told, whether it landed, and what it carries over there.
+fn renames(tab: &RepoTab) -> Vec<(bool, bool, bool, crate::ops::Carry)> {
+    tab.rename_answers()
+        .iter()
+        .map(|renamed| {
+            (
+                renamed.graph,
+                renamed.told,
+                renamed.answer.landed,
+                renamed.carry.clone(),
+            )
+        })
+        .collect()
+}
+
+fn carried_over_there() -> crate::ops::Carry {
+    crate::ops::Carry::Branch {
+        remote: "origin".into(),
+        to: "trunk".into(),
+    }
+}
+
+/// Each box is told its own answer, whatever answered beside it, and a
+/// landing carries what it was asked with over there.
+#[test]
+fn each_name_box_is_told_its_own_rename() {
+    use crate::ops::{Asked, Carry, NameBox};
+    let mut tab = RepoTab::default();
+    tab.answers.asked(
+        Some(OURS),
+        Asked::Rename {
+            at: NameBox::Sidebar,
+            carry: carried_over_there(),
+        },
+    );
+    tab.answers.asked(
+        Some(SOMEBODY_ELSE),
+        Asked::Rename {
+            at: NameBox::Graph,
+            carry: Carry::Nothing,
+        },
+    );
+    tab.hear(vec![
+        answered(
+            SOMEBODY_ELSE,
+            K::Branch,
+            "fatal: a branch named 'x' already exists",
+        ),
+        answered(OURS, K::Branch, ""),
+    ]);
+    assert_eq!(
+        renames(&tab),
+        [
+            (true, true, false, Carry::Nothing),
+            (false, true, true, carried_over_there()),
+        ]
+    );
+}
+
+/// A refusal renamed nothing, so it asks nothing over there; and a box that
+/// sent another rename since is not told the earlier one's answer.
+#[test]
+fn a_refused_rename_carries_nothing_and_a_box_hears_only_its_latest() {
+    use crate::ops::{Asked, Carry, NameBox};
+    let mut tab = RepoTab::default();
+    let sidebar = || Asked::Rename {
+        at: NameBox::Sidebar,
+        carry: carried_over_there(),
+    };
+    tab.answers.asked(Some(OURS), sidebar());
+    tab.hear(vec![answered(
+        OURS,
+        K::Branch,
+        "fatal: not a valid branch name",
+    )]);
+    assert_eq!(renames(&tab), [(false, true, false, Carry::Nothing)]);
+
+    tab.answers.asked(Some(OURS), sidebar());
+    tab.answers.asked(Some(SOMEBODY_ELSE), sidebar());
+    tab.hear(vec![answered(OURS, K::Branch, "")]);
+    assert_eq!(
+        renames(&tab),
+        [(false, false, true, carried_over_there())],
+        "the box holds the later press now"
+    );
+}
+
+/// A worktree's folder renamed where the tab stands in it: the tab follows
+/// the new folder where it landed, and stays in the old one refused.
+#[test]
+fn a_worktree_renamed_from_under_the_tab_says_where_it_stands_next() {
+    use crate::ops::{Asked, NameBox};
+    let moved = |standing| Asked::WorktreeMove {
+        from: "C:/work/old".into(),
+        to: "C:/work/new".into(),
+        standing,
+        at: NameBox::Sidebar,
+    };
+    let follows = |error: &str, standing| {
+        let mut tab = RepoTab::default();
+        tab.answers.asked(Some(OURS), moved(standing));
+        tab.hear(vec![answered(OURS, K::Worktree, error)]);
+        tab.worktree_move_answers()
+            .iter()
+            .map(|answer| answer.follow.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(follows("", true), [Some("C:/work/new".to_string())]);
+    assert_eq!(
+        follows("fatal: 'C:/work/new' already exists", true),
+        [Some("C:/work/old".to_string())]
+    );
+    assert_eq!(
+        follows("", false),
+        [None],
+        "a worktree the tab does not stand in"
+    );
+}
+
+/// A refusal of this worktree's own write nobody here named is left over
+/// for what it is — not told again as one of a worktree the tab left.
+#[test]
+fn a_refusal_here_is_no_left_worktrees_refusal() {
+    let mut tab = RepoTab::default();
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
+    assert!(tab.left_refusals().is_empty());
+    assert_eq!(leftovers(&tab), [told(K::Push, false)]);
 }
 
 // ---- the pop, found by the id its press was given --------------------

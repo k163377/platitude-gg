@@ -352,6 +352,7 @@ mod watched_write_tests {
         watch.answered(MINE, said());
         watch.settled(MINE);
         assert!(!watch.through());
+        assert_eq!(watch.answer(), None, "nor its answer");
 
         watch.answered(THEIRS, said());
         watch.settled(THEIRS);

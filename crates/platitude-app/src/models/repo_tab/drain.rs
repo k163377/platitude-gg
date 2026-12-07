@@ -439,31 +439,15 @@ impl RepoTab {
             .any(|(_, kind)| *kind == OperationKind::Push);
     }
 
-    /// This notify's answers to the presses here of `kind`, in the order
-    /// they came.
-    pub(super) fn answers_to(
-        &self,
-        kind: crate::ops::Kind,
-    ) -> impl Iterator<Item = &WriteAnswer> + '_ {
-        self.write_answers
-            .iter()
-            .filter(move |answer| answer.asked().is_some_and(|asked| asked.kind() == kind))
+    /// This notify's answers `role` takes, in the order they came, as QML
+    /// reads each: which answer is whose is the role's to say (`answer`).
+    pub(super) fn answers_as<T>(&self, role: impl Fn(&WriteAnswer) -> Option<T>) -> Vec<T> {
+        self.write_answers.iter().filter_map(role).collect()
     }
 
-    /// This notify's answer to the press here of `kind` — the first, for a
-    /// kind one press at a time waits as —, as QML reads it.
-    pub(super) fn answer_to(&self, kind: crate::ops::Kind) -> Optional<Answer> {
-        Optional::new(self.answers_to(kind).next().map(Answer::of))
-    }
-
-    /// This notify's answers to the presses here of `kind`, as QML reads
-    /// each — as a plain answer, or as `role` says the kind's.
-    pub(super) fn answers_as<T: crate::encode::Record>(
-        &self,
-        kind: crate::ops::Kind,
-        role: impl Fn(&WriteAnswer) -> Option<T>,
-    ) -> crate::encode::Listed<T> {
-        crate::encode::Listed::new(self.answers_to(kind).filter_map(role).collect())
+    /// The first of them — for a role one press at a time waits as.
+    pub(super) fn answer_as<T>(&self, role: impl Fn(&WriteAnswer) -> Option<T>) -> Option<T> {
+        self.write_answers.iter().find_map(role)
     }
 
     /// What git makes of one commit's signature, for the pane — dropped

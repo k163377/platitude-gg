@@ -416,14 +416,14 @@ impl RepoTab {
     /// same for a press of their own.
     #[qslot]
     pub(super) fn commit_answer(&self) -> Optional<Answer> {
-        self.answer_to(crate::ops::Kind::Commit)
+        Optional::new(self.answer_as(Answer::commit))
     }
 
     /// …the stash press that took the worktree away, its tree asked for the
     /// same way (`takeStashLanding`).
     #[qslot]
     pub(super) fn stash_answer(&self) -> Optional<Answer> {
-        self.answer_to(crate::ops::Kind::Stash)
+        Optional::new(self.answer_as(Answer::stash))
     }
 
     /// …the branches' pushes — the toolbar's, a branch row's, the
@@ -431,7 +431,7 @@ impl RepoTab {
     /// each with the branch it was sent for.
     #[qslot]
     pub(super) fn push_answers(&self) -> crate::encode::Listed<PushAnswer> {
-        self.answers_as(crate::ops::Kind::Push, PushAnswer::of)
+        crate::encode::Listed::new(self.answers_as(PushAnswer::of))
     }
 
     /// This notify's refusals of writes a session the tab has left ran,
@@ -440,13 +440,7 @@ impl RepoTab {
     /// (`RepoPage.absorbLeftRefusals`).
     #[qslot]
     pub(super) fn left_refusals(&self) -> crate::encode::Listed<Answer> {
-        crate::encode::Listed::new(
-            self.write_answers
-                .iter()
-                .filter(|answer| answer.left_refusal())
-                .map(Answer::of)
-                .collect(),
-        )
+        crate::encode::Listed::new(self.answers_as(Answer::left_refusal))
     }
 
     /// Whether this notify carried a refused move (`RepoPage.moveLanding`).
@@ -466,17 +460,14 @@ impl RepoTab {
     /// order they came.
     #[qslot]
     pub(super) fn ref_push_answers(&self) -> crate::encode::Listed<Answer> {
-        self.answers_as(crate::ops::Kind::RefPush, |answer| Some(Answer::of(answer)))
+        crate::encode::Listed::new(self.answers_as(Answer::ref_push))
     }
 
     /// …the worktree a menu asked for, with the folder it was to be made
     /// in.
     #[qslot]
     pub(super) fn worktree_answer(&self) -> Optional<WorktreeAddAnswer> {
-        Optional::new(
-            self.answers_to(crate::ops::Kind::WorktreeAdd)
-                .find_map(WorktreeAddAnswer::of),
-        )
+        Optional::new(self.answer_as(WorktreeAddAnswer::of))
     }
 
     /// …the name boxes' renames of a ref or a stash entry, every one this
@@ -484,22 +475,23 @@ impl RepoTab {
     /// it carries over there.
     #[qslot]
     pub(super) fn rename_answers(&self) -> crate::encode::Listed<RenameAnswer> {
-        self.answers_as(crate::ops::Kind::Rename, RenameAnswer::of)
+        crate::encode::Listed::new(self.answers_as(RenameAnswer::of))
     }
 
     /// …the name boxes' renames of a worktree's folder, each with its box
     /// and where this tab stands next.
     #[qslot]
     pub(super) fn worktree_move_answers(&self) -> crate::encode::Listed<WorktreeMoveAnswer> {
-        self.answers_as(crate::ops::Kind::WorktreeMove, WorktreeMoveAnswer::of)
+        crate::encode::Listed::new(self.answers_as(WorktreeMoveAnswer::of))
     }
 
     /// The name the pop this notify answered brings back, where it landed;
     /// empty otherwise (`RepoPage.absorbPopLabel`).
     #[qslot]
     pub(super) fn popped_label(&self) -> String {
-        self.answers_to(crate::ops::Kind::Pop)
-            .find_map(|answer| answer.asked()?.popped(answer.landed))
+        self.write_answers
+            .iter()
+            .find_map(WriteAnswer::popped)
             .unwrap_or_default()
             .to_string()
     }
@@ -510,9 +502,7 @@ impl RepoTab {
     /// the one standing over (`RepoPage.absorbBranchDelete`).
     #[qslot]
     pub(super) fn branch_delete_answers(&self) -> crate::encode::Listed<Answer> {
-        self.answers_as(crate::ops::Kind::BranchDelete, |answer| {
-            Some(Answer::of(answer))
-        })
+        crate::encode::Listed::new(self.answers_as(Answer::branch_delete))
     }
 
     /// The next write asked here — at this tab's door or another model's —
@@ -594,12 +584,7 @@ impl RepoTab {
     /// every one (`RepoPage.absorbLeftoverAnswers`).
     #[qslot]
     pub(super) fn leftover_answers(&self) -> crate::encode::Listed<LeftoverAnswer> {
-        crate::encode::Listed::new(
-            self.write_answers
-                .iter()
-                .filter_map(LeftoverAnswer::of)
-                .collect(),
-        )
+        crate::encode::Listed::new(self.answers_as(LeftoverAnswer::of))
     }
 
     #[qslot]
