@@ -19,7 +19,8 @@
 //! press's landing — [`Answers::taken`]; a plain delete's last word), and
 //! what the page reads off it ([`Asked::carry`], [`Asked::follow`],
 //! [`Asked::popped`]), and whether the page says the answer itself or only
-//! waits on it while the group says it ([`Kind::answered_here`]). A kind
+//! waits on it while it is told as a leftover one
+//! ([`Kind::answered_here`]). A kind
 //! added here does not compile until it says each.
 //!
 //! What the page's doors and buttons wait on among the presses out is read
@@ -300,9 +301,9 @@ impl Kind {
     }
 
     /// Whether the page says this kind's answer itself — its refusal
-    /// included —, so the group the page reads for any answer does not
-    /// carry it. The rest only wait on their answer: the group says what it
-    /// did, as for any write.
+    /// included —, so it is not among the leftover answers the page tells
+    /// for what they are. The rest only wait on their answer: told as a
+    /// leftover one, as for any write.
     #[must_use]
     pub fn answered_here(self) -> bool {
         match self {

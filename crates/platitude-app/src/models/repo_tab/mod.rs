@@ -37,7 +37,8 @@ mod tests;
 mod write_watch;
 
 use answer::{
-    Answer, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer, WriteAnswer,
+    Answer, LeftoverAnswer, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer,
+    WriteAnswer,
 };
 pub use records::{RemoteBranchAsked, Reported};
 use write_watch::WriteWatch;
@@ -354,14 +355,6 @@ pub struct RepoTab {
     /// Whether an amend is in view — the page's word, kept to say again to
     /// the session of a worktree the tab is stood in next.
     amend_watched: bool,
-    /// The most recently finished write: git's message (empty on success)
-    /// and a counter QML compares to spot a new one — the bridge carries
-    /// only parameterless signals. Raw; what an answer means is the group
-    /// below. Only a harness verb reads it: the push flow takes git's words
-    /// off its own answer (`pushAnswers()`'s `error`); everything else QML reads is
-    /// classified, and the page's `absorbWriteResult` keeps only the UI's
-    /// sequencing.
-    last_write_error: String,
     /// git stopped part-way through the write in flight. Raised by the
     /// message before that write's answer, which takes it as its own
     /// (`WriteAnswer::stopped`).
@@ -400,43 +393,17 @@ pub struct RepoTab {
     /// The one write a run is waiting for, by the id its ask was given,
     /// compared by equality alone (`write_watch`).
     write_watch: WriteWatch,
-    /// The last answer of this notify that no press named, classified
-    /// (`drain::fold_into_group`); each such answer rewrites the whole
-    /// group. An answer that went to an owner is left out (`ops::Answers`) —
-    /// a copy here would have the page act on it twice. Emptied at the top
-    /// of every drain.
-    ///
-    /// git would not do it, or could not reach the far side to;
-    /// `last_write_error` holds its words.
-    write_refused: bool,
-    /// The shown diff is to be read again: a landed stage / unstage /
-    /// discard / commit / stash moved it, and a refused stage / unstage /
-    /// discard may have been refused because the rows on screen drifted.
-    /// Removing untracked files alone answers as op `discard` too (there
-    /// is no `clean` op), so it reads the open diff once more and settles
-    /// the same: a widening on purpose.
-    write_stale_diff: bool,
-    /// HEAD moved (a checkout or a reset landed), so the worktree
-    /// under an open diff was rewritten.
-    write_moved_head: bool,
-    /// A reword landed: the saved message is on its commit.
-    write_reworded: bool,
-    /// The answer the group describes, by the id it was taken under, in
-    /// `write_answers`; none at rest. Which write it was and its id are read
-    /// off it (`writeOp` / `writeId`) — a failed fetch has said so already
-    /// (count, header line, panel), so the page tells it from other news
-    /// (`RepoPage.tellFailure`).
-    group_id: Option<u64>,
     /// The write answers this notify carried, oldest first, each with the
-    /// press here it answers; the group above says only what the last was.
+    /// press here it answers.
     ///
     /// One drain empties the whole queue and notifies once
     /// (`drain::absorb`), so a run's answer and the fetch behind it reach
-    /// QML as one `changed`: read off the group, the run's answer and its
-    /// stop are lost to the fetch. What waits for one answer looks here,
-    /// asking by role for the answer itself (`answer`): the press's own,
-    /// found by id when it came (`ops::Answers`), and a run's by the id its
-    /// watch holds (`watchedAnswer`).
+    /// QML as one `changed`: nothing here stands for the rest. QML asks by
+    /// role for the answers themselves (`answer`): the press's own, found
+    /// by id when it came (`ops::Answers`), a run's by the id its watch
+    /// holds (`watchedAnswer`), and the ones no press says itself each with
+    /// what it means (`leftoverAnswers`) — an answer that went to an owner
+    /// is left out of those, or the page would act on it twice.
     ///
     /// Emptied at the top of every drain, or a notify raised elsewhere
     /// would have the list read a second time.
@@ -469,21 +436,15 @@ pub struct RepoTab {
     /// empty (`takeCommitLanding`, `takeStashLanding` — asking spends it,
     /// so a binding would read an answer already gone); the branches'
     /// pushes and the ref rows', the plain deletes, the worktree a menu
-    /// asked to make and the folder a name box renamed — owned: in the
-    /// group, a fetch in the same drain would take a refusal over
-    /// (`drain::fold_into_group`) —; and the presses that only wait on
-    /// their answer while the group says it: the name boxes' renames, a
-    /// plan's run, a pop, a restore, the diff's parts (`pressesOut`,
-    /// `renameAnswers`, `poppedLabel`).
+    /// asked to make and the folder a name box renamed — owned: the page
+    /// answers each with what only its press knew, its branch, its row,
+    /// its folder —; and the presses that only wait on their answer while
+    /// the page tells it as a leftover one (`leftoverAnswers`): the name
+    /// boxes' renames, a plan's run, a pop, a restore, the diff's parts
+    /// (`pressesOut`, `renameAnswers`, `poppedLabel`).
     answers: crate::ops::Answers,
     /// What each open menu stands under (`standMenu`, `ops::MenuStands`).
     menu_stands: crate::ops::MenuStands,
-    /// That write did not happen, and something outside this application
-    /// said so — a protected branch, a rule, a hook, a stale picture of
-    /// the remote (デザイン規約 §答えの要らない報せ).
-    ///
-    /// The last answer's ([`Reported`]); none where it brought none.
-    write_report: Option<Reported>,
     /// A branch move waiting to be asked about — one that would take
     /// commits off the branch, or one landed whose start moved on —, how
     /// many it would take, and the tip and the commit it moves onto that

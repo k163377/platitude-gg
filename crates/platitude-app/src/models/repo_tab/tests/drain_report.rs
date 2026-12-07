@@ -7,6 +7,22 @@ use super::drain_inputs::{no_answer, reported, settle};
 use platitude_core::OperationKind as K;
 use platitude_core::RemoteWhy;
 
+/// The report the last answer nobody here says itself brought
+/// (`leftoverAnswers()`), as the page reads it into the bar.
+fn report(tab: &RepoTab) -> Reported {
+    tab.leftover_answers()
+        .last()
+        .and_then(|left| left.answer.report.clone())
+        .expect("a report")
+}
+
+/// Whether git turned that answer's write down.
+fn turned_down(tab: &RepoTab) -> bool {
+    tab.leftover_answers()
+        .last()
+        .is_some_and(|left| !left.answer.landed)
+}
+
 /// The page words both lines itself (`Words.writeReported`,
 /// `Words.writeReportedWhy`); the far side's words are the log's.
 #[test]
@@ -22,22 +38,16 @@ fn a_refusal_the_far_side_made_arrives_as_something_to_report() {
             "main",
         )),
     );
-    assert!(tab.write_refused, "nothing happened over there");
-    assert_eq!(
-        tab.write_report.as_ref().expect("a report").kind,
-        "delete-rule"
-    );
-    assert_eq!(
-        tab.write_report.as_ref().expect("a report").remote,
-        "origin"
-    );
-    assert_eq!(tab.write_report.as_ref().expect("a report").name, "main");
-    assert_eq!(tab.write_report.as_ref().expect("a report").fact, "");
+    assert!(turned_down(&tab), "nothing happened over there");
+    assert_eq!(report(&tab).kind, "delete-rule");
+    assert_eq!(report(&tab).remote, "origin");
+    assert_eq!(report(&tab).name, "main");
+    assert_eq!(report(&tab).fact, "");
 
     // And it goes with its answer: a report left standing would come
     // back up under the next write.
-    settle(&mut tab, K::Push, "", None);
-    assert_eq!(tab.write_report, None);
+    tab.hear(vec![no_answer()]);
+    assert!(tab.leftover_answers().is_empty());
 }
 
 /// What was asked and what for, as two words: the heading turns on the
@@ -80,10 +90,7 @@ fn a_far_side_refusal_is_named_by_what_was_asked_and_what_for() {
                     kind, "origin", "main",
                 )),
             );
-            assert_eq!(
-                tab.write_report.as_ref().expect("a report").kind,
-                format!("{asked}-{}", why_word(why))
-            );
+            assert_eq!(report(&tab).kind, format!("{asked}-{}", why_word(why)));
         }
     }
 }
@@ -101,15 +108,9 @@ fn a_stale_push_and_a_refused_commit_name_themselves_too() {
             "main",
         )),
     );
-    assert_eq!(
-        tab.write_report.as_ref().expect("a report").kind,
-        "outdated"
-    );
-    assert_eq!(
-        tab.write_report.as_ref().expect("a report").remote,
-        "origin"
-    );
-    assert_eq!(tab.write_report.as_ref().expect("a report").name, "main");
+    assert_eq!(report(&tab).kind, "outdated");
+    assert_eq!(report(&tab).remote, "origin");
+    assert_eq!(report(&tab).name, "main");
 
     for (kind, named) in [
         (ReportKind::Commit, "commit"),
@@ -123,12 +124,12 @@ fn a_stale_push_and_a_refused_commit_name_themselves_too() {
             "`git commit` exited with code 1",
             Some(platitude_core::WriteReport::local(kind)),
         );
-        assert_eq!(tab.write_report.as_ref().expect("a report").kind, named);
+        assert_eq!(report(&tab).kind, named);
         assert_eq!(
             (
-                tab.write_report.as_ref().expect("a report").remote.as_str(),
-                tab.write_report.as_ref().expect("a report").name.as_str(),
-                tab.write_report.as_ref().expect("a report").fact.as_str(),
+                report(&tab).remote.as_str(),
+                report(&tab).name.as_str(),
+                report(&tab).fact.as_str(),
             ),
             ("", "", ""),
             "{named}: nothing over a network, no ref, no words"
@@ -159,12 +160,8 @@ fn reach_the_page(reports: Vec<(platitude_core::GitError, &str, &str)>) {
             refused.to_string(),
             refused.report().cloned(),
         );
-        assert_eq!(tab.write_report.as_ref().expect("a report").kind, named);
-        assert_eq!(
-            tab.write_report.as_ref().expect("a report").fact,
-            fact,
-            "{named}"
-        );
+        assert_eq!(report(&tab).kind, named);
+        assert_eq!(report(&tab).fact, fact, "{named}");
     }
 }
 
@@ -288,13 +285,13 @@ fn every_withheld_rewrite_reaches_the_page_under_its_own_name() {
             withheld.to_string(),
             withheld.report().cloned(),
         );
-        assert!(tab.write_refused, "{named}: nothing was rewritten");
-        assert_eq!(tab.write_report.as_ref().expect("a report").kind, named);
+        assert!(turned_down(&tab), "{named}: nothing was rewritten");
+        assert_eq!(report(&tab).kind, named);
         assert_eq!(
             (
-                tab.write_report.as_ref().expect("a report").remote.as_str(),
-                tab.write_report.as_ref().expect("a report").name.as_str(),
-                tab.write_report.as_ref().expect("a report").fact.as_str(),
+                report(&tab).remote.as_str(),
+                report(&tab).name.as_str(),
+                report(&tab).fact.as_str(),
             ),
             ("", "", ""),
             "{named}: nothing over a network, no ref, and nobody else's words to quote"
@@ -331,7 +328,7 @@ fn the_plan_door_names_the_same_refused_history_the_same_way() {
         );
         assert_eq!(
             crate::models::rebase_plan::refusal_kind(refusal),
-            tab.write_report.as_ref().expect("a report").kind,
+            report(&tab).kind,
             "the two doors have to hand the page one name for one history"
         );
     }
@@ -372,7 +369,10 @@ fn the_worktree_a_menu_asked_for_is_answered_by_name_with_its_report() {
         added.path, "C:/work/repo.worktrees/hotfix-patch",
         "the folder the press was for"
     );
-    assert_eq!(tab.write_report, None, "nobody else reads it off the group");
+    assert!(
+        tab.leftover_answers().is_empty(),
+        "nobody else reads it as left over"
+    );
 
     tab.hear(vec![no_answer()]);
     assert_eq!(*tab.worktree_answer(), None, "told once");
@@ -423,7 +423,10 @@ fn a_renamed_worktree_is_answered_by_name() {
         None,
         "not the made worktree's answer"
     );
-    assert_eq!(tab.write_report, None, "nobody else reads it off the group");
+    assert!(
+        tab.leftover_answers().is_empty(),
+        "nobody else reads it as left over"
+    );
 }
 
 /// The press writes down whether this tab stands in the worktree it renames
@@ -466,8 +469,8 @@ fn an_identity_that_could_not_be_read_is_an_answer() {
 /// A write the tab left running in the worktree it stood in, turned down
 /// after the tab stood elsewhere (`TabMsg::LeftAnswered`), no press here
 /// waiting on it: the page reads it as a refusal nobody pressed for, on its
-/// own list — never the group, which this worktree's own answer in the
-/// same notify keeps — and nothing of the writes out here moves for it.
+/// own list — never among this worktree's leftover answers, which it would
+/// be told twice beside — and nothing of the writes out here moves for it.
 #[test]
 fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     let mut tab = RepoTab::default();
@@ -500,7 +503,10 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
         (report.kind.as_str(), report.name.as_str()),
         ("pre-push", "main")
     );
-    assert!(!tab.write_refused, "the group is this worktree's landing");
+    assert!(
+        !turned_down(&tab) && tab.leftover_answers().len() == 1,
+        "left over is this worktree's landing alone"
+    );
     assert_eq!(tab.write_seq, 2, "two answers the page reads");
     assert!(tab.push_answers().is_empty(), "no press here is answered");
     assert_eq!(tab.last_error, "", "the bar says it");
@@ -516,7 +522,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     assert_eq!(tab.busy_count, busy, "no write of this session's ended");
     assert_eq!(tab.outs.borrow().open_ids(), [4], "nor did one settle");
     assert_eq!(
-        tab.last_write_error,
+        tab.left_refusals()[0].error,
         "lint: 1 problem found, nothing pushed"
     );
     tab.hear(vec![TabMsg::LeftAnswered {
@@ -538,7 +544,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
             .into(),
         report: None,
     }]);
-    assert!(tab.write_report.is_none());
+    assert!(tab.left_refusals()[0].report.is_none());
     assert!(
         tab.last_error.ends_with("terminal prompts disabled"),
         "{}",
@@ -595,8 +601,8 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
 }
 
 /// A refused move puts `RepoPage.moveLanding` down whatever else the
-/// notify carried — an unowned landing folded after it leaves the group
-/// landed (`RepoTab::move_refused`).
+/// notify carried — an unowned landing after it is told too
+/// (`RepoTab::move_refused`).
 #[test]
 fn a_refused_move_is_said_whatever_lands_after_it() {
     let mut tab = RepoTab::default();
@@ -613,7 +619,14 @@ fn a_refused_move_is_said_whatever_lands_after_it() {
         answer(51, K::Checkout, "fatal: a branch named 'x' already exists"),
         answer(52, K::Fetch, ""),
     ]);
-    assert!(!tab.write_refused, "the group is the fetch's");
+    assert_eq!(
+        tab.leftover_answers()
+            .iter()
+            .map(|left| (left.answer.op.as_str(), left.answer.landed))
+            .collect::<Vec<_>>(),
+        [(K::Checkout.label(), false), (K::Fetch.label(), true)],
+        "each told, the refusal not lost to the fetch"
+    );
     assert!(tab.move_refused());
     tab.hear(vec![answer(53, K::Fetch, "")]);
     assert!(!tab.move_refused(), "put down with the notify");

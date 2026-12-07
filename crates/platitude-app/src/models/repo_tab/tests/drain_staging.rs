@@ -273,7 +273,12 @@ fn a_refused_press_lets_commit_go_at_its_answer() {
     ]);
     assert!(!tab.staging_unseen);
     assert!(!tab.commit_waits);
-    assert!(tab.write_refused, "the refusal is the group's to tell");
+    assert!(
+        tab.leftover_answers()
+            .last()
+            .is_some_and(|left| !left.answer.landed),
+        "the refusal is the page's to tell"
+    );
 }
 
 /// Two presses: Commit waits until the screen has caught up with both.

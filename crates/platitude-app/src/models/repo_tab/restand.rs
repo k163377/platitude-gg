@@ -57,10 +57,8 @@ impl RepoTab {
         self.forget_head_author();
         self.head_message_seq = 0;
         self.amend_empties = false;
-        self.last_write_error = String::new();
         self.last_write_stopped = false;
         self.write_watch = WriteWatch::default();
-        self.clear_write_group();
         self.write_answers = Vec::new();
         self.answers.stand_elsewhere();
         self.diff_reread = crate::ops::DiffReread::default();
@@ -117,33 +115,32 @@ impl RepoTab {
 mod tests {
     use super::*;
 
+    /// The worktree left takes its answers with it: the page arriving
+    /// acts on none of them.
     #[test]
-    fn standing_elsewhere_puts_the_whole_write_group_at_rest() {
+    fn standing_elsewhere_leaves_no_answer_to_act_on() {
         let mut tab = RepoTab {
-            write_refused: true,
-            write_stale_diff: true,
-            write_moved_head: true,
-            write_reworded: true,
-            group_id: Some(1),
-            write_report: Some(Reported {
-                kind: "update-rule".into(),
-                remote: "origin".into(),
-                name: "main".into(),
-                fact: "main".into(),
-            }),
+            write_answers: vec![WriteAnswer {
+                id: 1,
+                kind: platitude_core::OperationKind::Push,
+                landed: false,
+                stopped: false,
+                at_tip: false,
+                error: "! [rejected]".into(),
+                head_seq: 0,
+                report: Some(Reported {
+                    kind: "update-rule".into(),
+                    remote: "origin".into(),
+                    name: "main".into(),
+                    fact: "main".into(),
+                }),
+                press: None,
+                left: false,
+            }],
             ..RepoTab::default()
         };
+        assert_eq!(tab.leftover_answers().len(), 1);
         tab.forget_the_worktree();
-        assert_eq!(
-            [
-                tab.write_refused,
-                tab.write_stale_diff,
-                tab.write_moved_head,
-                tab.write_reworded,
-            ],
-            [false; 4]
-        );
-        assert_eq!(tab.group_id, None);
-        assert_eq!(tab.write_report, None);
+        assert_eq!(tab.leftover_answers().len(), 0);
     }
 }

@@ -268,11 +268,6 @@ impl RepoTab {
         Member = amend_empties,
         Notify = amend_empties_changed
     );
-    qproperty!(
-        "lastWriteError",
-        Member = last_write_error,
-        Notify = changed
-    );
     qproperty!("writeSeq", Member = write_seq, Notify = changed);
     // Every change to what the discard log lists (`TabMsg::DiscardsChanged`),
     // and the same less the restores.
@@ -294,21 +289,6 @@ impl RepoTab {
     fn presses_out(&self) -> crate::encode::One<crate::ops::PressesOut> {
         crate::encode::One::new(self.presses_now())
     }
-    // Meanings, classified in `drain::settle_write`, of the last answer in
-    // this notify nobody was waiting for by name; a reader waiting for one
-    // answer reads the `writeAnswer*` slots.
-    qproperty!("writeRefused", Member = write_refused, Notify = changed);
-    qproperty!(
-        "writeStaleDiff",
-        Member = write_stale_diff,
-        Notify = changed
-    );
-    qproperty!(
-        "writeMovedHead",
-        Member = write_moved_head,
-        Notify = changed
-    );
-    qproperty!("writeReworded", Member = write_reworded, Notify = changed);
     qproperty!("moveAskLocal", Member = move_ask_local, Notify = changed);
     qproperty!("moveAskStart", Member = move_ask_start, Notify = changed);
     qproperty!("moveAskLost", Member = move_ask_lost, Notify = changed);
@@ -609,26 +589,17 @@ impl RepoTab {
         self.settled.iter().map(|id| bridge_id(*id)).collect()
     }
 
-    /// The group's: which write that answer was, in an answer's `op` word;
-    /// `""` at rest.
+    /// This notify's answers no press here says itself, each with what it
+    /// means for the screen, in the order they came — the page acts on
+    /// every one (`RepoPage.absorbLeftoverAnswers`).
     #[qslot]
-    fn write_op(&self) -> String {
-        self.group_answer()
-            .map(|a| a.kind.label().to_string())
-            .unwrap_or_default()
-    }
-
-    /// The group's: that write's id, as an answer's `id`; 0 at rest.
-    #[qslot]
-    fn write_id(&self) -> i32 {
-        self.group_answer().map_or(0, |a| bridge_id(a.id))
-    }
-
-    /// The group's: the last answer's report, for the leftover answer
-    /// nobody owned (`RepoPage.absorbLeftoverAnswer`).
-    #[qslot]
-    fn write_report(&self) -> Optional<Reported> {
-        Optional::new(self.write_report.clone())
+    pub(super) fn leftover_answers(&self) -> crate::encode::Listed<LeftoverAnswer> {
+        crate::encode::Listed::new(
+            self.write_answers
+                .iter()
+                .filter_map(LeftoverAnswer::of)
+                .collect(),
+        )
     }
 
     #[qslot]

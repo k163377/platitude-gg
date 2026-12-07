@@ -448,7 +448,7 @@ fn each_name_box_is_told_its_own_answer() {
     let graph = out.answered(SOMEBODY_ELSE, landed());
     assert!(
         !graph.as_ref().is_some_and(Answered::here),
-        "the group says what a rename did"
+        "the page tells what a rename did as a leftover answer"
     );
     assert_eq!(
         graph
@@ -531,7 +531,7 @@ fn a_worktree_renamed_from_under_the_tab_is_followed_either_way_and_from_elsewhe
 // ---- the waits --------------------------------------------------------------
 
 /// A plan's run holds the doors until its own answer — the fetch answering
-/// in between lets nothing go — and the answer goes to the group.
+/// in between lets nothing go — and the answer is told as a leftover one.
 #[test]
 fn a_plan_run_waits_for_its_own_answer() {
     let mut out = pressed(Asked::PlanRun);
@@ -542,7 +542,7 @@ fn a_plan_run_waits_for_its_own_answer() {
     assert_eq!(asked_by(ours.clone()), Some(Asked::PlanRun));
     assert!(
         !ours.is_some_and(|answered| answered.here()),
-        "the group says the refusal, as for any replay"
+        "the refusal is told as a leftover answer, as for any replay"
     );
     assert!(!out.waits().plan_run, "refused, the doors open");
 }

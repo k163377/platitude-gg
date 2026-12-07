@@ -1,13 +1,13 @@
 //! What a write's answer out of the feed leaves the properties QML reads
-//! saying (`drain::settle_write`): the group of the last answer nobody
-//! waits for by name, the notify's list of answers, and the answer handed
+//! saying (`drain::settle_write`): the answers no press says itself, each
+//! with what it means, the notify's list of answers, and the answer handed
 //! back to the press that sent it.
 
 use super::super::*;
 use super::drain_inputs::{OURS, SOMEBODY_ELSE, answered, no_answer, reported, settle, started};
 use platitude_core::OperationKind as K;
 
-// ---- the group: what the last answer nobody named says ---------------
+// ---- the answers nobody named, and what each says --------------------
 
 fn settled(kind: K, error: &str) -> RepoTab {
     let mut tab = RepoTab::default();
@@ -15,44 +15,65 @@ fn settled(kind: K, error: &str) -> RepoTab {
     tab
 }
 
-/// Whether the group describes a fetch's answer (`RepoTab::group_answer`).
-fn group_is_fetch(tab: &RepoTab) -> bool {
-    tab.group_answer().is_some_and(|a| a.kind == K::Fetch)
+/// The answers this notify carried that no press here says itself, as the
+/// page reads them (`leftoverAnswers()`), oldest first: which write each
+/// answers and whether it landed.
+fn leftovers(tab: &RepoTab) -> Vec<(String, bool)> {
+    tab.leftover_answers()
+        .iter()
+        .map(|left| (left.answer.op.clone(), left.answer.landed))
+        .collect()
 }
 
-/// Whether the answer this tab took last left a commit at the tip — kept
-/// per answer, not in the group (`WriteAnswer::at_tip`).
+/// One of those, as `leftovers` lists it.
+fn told(kind: K, landed: bool) -> (String, bool) {
+    (kind.label().to_string(), landed)
+}
+
+/// Whether one of them answers a fetch — told apart from other news by its
+/// word (`RepoPage.tellFailure`).
+fn is_fetch(left: &LeftoverAnswer) -> bool {
+    left.answer.op == K::Fetch.label()
+}
+
+/// The last of them, whole.
+fn leftover(tab: &RepoTab) -> LeftoverAnswer {
+    tab.leftover_answers()
+        .last()
+        .cloned()
+        .expect("an answer nobody here says itself")
+}
+
+/// Whether the answer this tab took last left a commit at the tip
+/// (`WriteAnswer::at_tip`).
 fn at_tip(tab: &RepoTab) -> bool {
     tab.write_answers.last().is_some_and(|a| a.at_tip)
 }
 
 #[test]
 fn a_landed_stage_leaves_the_shown_diff_stale() {
-    let tab = settled(K::Stage, "");
-    assert!(!tab.write_refused);
-    assert!(tab.write_stale_diff);
+    let answer = leftover(&settled(K::Stage, ""));
+    assert!(answer.answer.landed);
+    assert!(answer.stale_diff);
 }
 
 #[test]
 fn a_refused_stage_is_the_drifted_rows_own_answer() {
-    let tab = settled(K::Stage, "error: patch does not apply");
-    assert!(tab.write_refused);
-    assert!(
-        tab.write_stale_diff,
-        "the refusal's answer is the fresh file"
-    );
+    let answer = leftover(&settled(K::Stage, "error: patch does not apply"));
+    assert!(!answer.answer.landed);
+    assert!(answer.stale_diff, "the refusal's answer is the fresh file");
 }
 
 // No editor waits: the page that sent it is gone, or the queue took nothing.
 #[test]
-fn a_commit_nobody_waits_for_falls_to_the_group() {
+fn a_commit_nobody_waits_for_is_left_over() {
     let tab = settled(K::Commit, "nothing to commit, working tree clean");
-    assert!(tab.write_refused);
-    assert!(!tab.write_stale_diff, "a refusal asks for no re-read");
+    assert!(!leftover(&tab).answer.landed);
+    assert!(!leftover(&tab).stale_diff, "a refusal asks for no re-read");
     assert_eq!(*tab.commit_answer(), None);
 
     let tab = settled(K::Commit, "");
-    assert!(tab.write_stale_diff);
+    assert!(leftover(&tab).stale_diff);
     assert!(!at_tip(&tab), "the landing is the editor's, not a tip jump");
 }
 
@@ -100,7 +121,7 @@ fn pushes(tab: &RepoTab) -> Vec<(String, bool)> {
 }
 
 // A refused push and the fetch that landed behind it, in one drain: the
-// fetch is what is left over for the group.
+// fetch is what is left over.
 #[test]
 fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words() {
     let mut tab = push_pressed();
@@ -118,12 +139,16 @@ fn a_push_answer_is_handed_to_the_press_that_sent_it_with_its_branch_and_words()
         "! [rejected] topic -> topic (fetch first)",
         "the words are the answer's own"
     );
-    assert!(!tab.write_refused, "the group is the fetch's, which landed");
-    assert!(group_is_fetch(&tab));
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Fetch, true)],
+        "left over is the fetch, which landed"
+    );
+    assert!(is_fetch(&leftover(&tab)));
 }
 
 // The report rides on the answer, where the page reads it into the bar
-// (`RepoPage.absorbPushAnswer`); a copy in the group would say it twice.
+// (`RepoPage.absorbPushAnswer`); left over too, it would be said twice.
 #[test]
 fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
     let mut tab = push_pressed();
@@ -146,10 +171,9 @@ fn a_push_refused_with_a_report_hands_the_report_to_the_press() {
     assert_eq!(answer.report.as_ref().expect("a report").name, "topic");
     assert_eq!(answer.report.as_ref().expect("a report").fact, "");
     assert!(
-        !tab.write_refused,
-        "the report is the answer's, not the group's"
+        tab.leftover_answers().is_empty(),
+        "the report is the press's answer's, not left over"
     );
-    assert_eq!(tab.write_report, None);
 }
 
 // Another branch pushed before the first came back: both are out at
@@ -172,18 +196,18 @@ fn two_pushes_out_at_once_are_each_answered_with_their_own_branch() {
         [("topic".to_string(), true), ("other".to_string(), false)],
         "both presses' own answers"
     );
-    assert!(!tab.write_refused, "neither falls to the group");
+    assert!(tab.leftover_answers().is_empty(), "neither is left over");
 }
 
 // Sent by a page that has since gone. Both owners (toolbar and ref row)
 // are empty, which is what makes this the leftover case.
 #[test]
-fn a_push_nobody_here_pressed_for_falls_to_the_group() {
+fn a_push_nobody_here_pressed_for_is_left_over() {
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
     assert!(tab.push_answers().is_empty());
-    assert!(tab.write_refused);
-    assert_eq!(tab.last_write_error, "! [rejected]");
+    assert_eq!(leftovers(&tab), [told(K::Push, false)]);
+    assert_eq!(leftover(&tab).answer.error, "! [rejected]");
 }
 
 // The next drain hands nothing over, so the page cannot act on the same
@@ -197,14 +221,14 @@ fn the_push_answer_is_this_notifys_own() {
     assert!(tab.push_answers().is_empty());
 }
 
-// ---- the group: a fetch, a move of HEAD, a reword --------------------
+// ---- what a leftover answer says: a fetch, a move of HEAD, a reword --
 
 /// The refused half is the one the page reads: a failed fetch has already
 /// raised its panel, which stays the fetch's to take down
 /// (`CommandsOwner`); a refused push is other news in the same panel.
 #[test]
 fn a_fetch_answer_says_so_whichever_way_it_went() {
-    assert!(group_is_fetch(&settled(K::Fetch, "")));
+    assert!(is_fetch(&leftover(&settled(K::Fetch, ""))));
     // Panel already raised, so no `fetch_first_failed` is emitted — a
     // signal needs the proxy no unit test has.
     let mut tab = RepoTab {
@@ -217,35 +241,42 @@ fn a_fetch_answer_says_so_whichever_way_it_went() {
         "fatal: Could not read from remote",
         None,
     );
-    assert!(group_is_fetch(&tab));
-    assert!(!group_is_fetch(&settled(K::Push, "! [rejected]")));
+    assert!(is_fetch(&leftover(&tab)));
+    assert!(!is_fetch(&leftover(&settled(K::Push, "! [rejected]"))));
 }
 
 #[test]
 fn a_landed_checkout_or_reset_moved_head() {
-    assert!(settled(K::Checkout, "").write_moved_head);
-    assert!(settled(K::Reset, "").write_moved_head);
-    assert!(!settled(K::Checkout, "fatal: invalid reference").write_moved_head);
+    assert!(leftover(&settled(K::Checkout, "")).moved_head);
+    assert!(leftover(&settled(K::Reset, "")).moved_head);
+    assert!(!leftover(&settled(K::Checkout, "fatal: invalid reference")).moved_head);
 }
 
 #[test]
 fn a_landed_reword_carries_the_saved_message() {
-    assert!(settled(K::Reword, "").write_reworded);
-    assert!(!settled(K::Reword, "fatal: bad revision").write_reworded);
+    assert!(leftover(&settled(K::Reword, "")).reworded);
+    assert!(!leftover(&settled(K::Reword, "fatal: bad revision")).reworded);
 }
 
+/// Two answers nobody named in one notify are each the page's to act on:
+/// a refusal ahead of a landing is not lost to it, nor what the landing
+/// means to the refusal.
 #[test]
-fn every_answer_rewrites_the_whole_group() {
+fn every_answer_nobody_named_in_one_notify_is_told() {
     let mut tab = RepoTab::default();
-    settle(&mut tab, K::Reword, "", None);
-    assert!(tab.write_reworded);
     // A checkout, not a fetch: a failed fetch emits `fetch_first_failed`.
-    settle(&mut tab, K::Checkout, "fatal: invalid reference", None);
-    assert!(
-        !tab.write_reworded,
-        "nothing armed survives the next answer"
+    tab.hear(vec![
+        answered(SOMEBODY_ELSE, K::Checkout, "fatal: invalid reference"),
+        answered(OURS, K::Reword, ""),
+    ]);
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Checkout, false), told(K::Reword, true)],
+        "both, in the order they came"
     );
-    assert!(tab.write_refused);
+    let answers = tab.leftover_answers();
+    assert!(!answers[0].moved_head, "the refused checkout moved nothing");
+    assert!(answers[1].reworded);
     assert_eq!(tab.write_seq, 2);
 }
 
@@ -400,9 +431,10 @@ fn a_plain_delete_git_took_names_the_branch_over_the_fetch_behind_it() {
         1,
         "and this notify carried it"
     );
-    assert!(
-        group_is_fetch(&tab),
-        "while the group is the fetch's, being the last answer nobody named"
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Fetch, true)],
+        "while the fetch is left over, being nobody's by name"
     );
 }
 
@@ -417,7 +449,7 @@ fn a_plain_delete_git_refused_names_the_branch_for_the_row_to_turn_on() {
     assert_eq!(tab.branch_delete_refused, "feature");
     assert_eq!(tab.branch_delete_landed, "");
     // The row is the answer, so nothing is left over for the command log.
-    assert!(!tab.write_refused);
+    assert!(tab.leftover_answers().is_empty());
 }
 
 // `-D`, a create, a rename and `Delete both` leave no menu standing.
@@ -426,9 +458,10 @@ fn a_branch_answer_nobody_stayed_up_for_names_nothing() {
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(OURS, K::Branch, "error: not fully merged")]);
     assert_eq!(tab.branch_delete_refused, "");
-    assert!(
-        tab.write_refused,
-        "and it falls to the group like any other nobody named"
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Branch, false)],
+        "and it is left over like any other nobody named"
     );
 }
 
@@ -475,8 +508,8 @@ fn a_refusal_with_a_report_turns_no_row() {
 
 /// Two plain deletes out — one of `feature`, then one of `other` while the
 /// first waits its turn — each answer is its own press's: the first one's
-/// refusal names `feature` for its row, and does not fall to the group for
-/// the command log.
+/// refusal names `feature` for its row, and is not left over for the
+/// command log.
 #[test]
 fn two_plain_deletes_out_each_answer_their_own_press() {
     let mut tab = menu_standing();
@@ -487,7 +520,10 @@ fn two_plain_deletes_out_each_answer_their_own_press() {
         "error: the branch 'feature' is not fully merged",
     )]);
     assert_eq!(tab.branch_delete_refused, "feature");
-    assert!(!tab.write_refused, "the first press's own answer");
+    assert!(
+        tab.leftover_answers().is_empty(),
+        "the first press's own answer"
+    );
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Branch, "")]);
     assert_eq!(tab.branch_delete_landed, "other");
     assert_eq!(tab.branch_delete_refused, "");
@@ -512,8 +548,8 @@ fn pop_pressed(id: u64) -> RepoTab {
     tab
 }
 
-// An apply that landed and a pop git refused look alike to the group and
-// to the op name; only the id tells them apart.
+// An apply that landed and a pop git refused look alike by the op name;
+// only the id tells them apart.
 #[test]
 fn a_pop_is_answered_by_its_own_id_whatever_came_in_between() {
     let mut tab = pop_pressed(8);
@@ -529,9 +565,10 @@ fn a_pop_is_answered_by_its_own_id_whatever_came_in_between() {
         "",
         "the pop's own answer says it was refused, the apply's landing not"
     );
-    assert!(
-        tab.write_refused,
-        "the group describes the last answer, which was the refusal"
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Stash, true), told(K::Stash, false)],
+        "both are the page's to act on, the refusal included"
     );
     let mut tab = pop_pressed(8);
     tab.hear(vec![stash_answered(8, ""), stash_answered(7, "refused")]);
@@ -566,8 +603,9 @@ fn for_the_editor(tab: &RepoTab) -> Option<Answer> {
     (*tab.commit_answer()).clone()
 }
 
-// Read off the group, the fetch's answer would be the one the page saw,
-// and the editor would sit full of a message that is already a commit.
+// Read off whatever answered last, the fetch's answer would be the one the
+// page saw, and the editor would sit full of a message that is already a
+// commit.
 #[test]
 fn the_editors_commit_answers_over_the_fetch_behind_it() {
     let mut tab = editor_pressed();
@@ -578,9 +616,10 @@ fn the_editors_commit_answers_over_the_fetch_behind_it() {
     let answer = for_the_editor(&tab).expect("the editor's own answer");
     assert_eq!(answer.op, K::Commit.label());
     assert!(answer.landed, "git wrote the commit");
-    assert!(
-        group_is_fetch(&tab),
-        "and the fetch is still the group's — it is nobody's by name"
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Fetch, true)],
+        "and the fetch is left over — it is nobody's by name"
     );
 }
 
@@ -594,7 +633,7 @@ fn the_order_the_two_came_back_in_is_not_read_into() {
     let answer = for_the_editor(&tab).expect("the editor's own answer");
     assert_eq!(answer.op, K::Commit.label());
     assert!(answer.landed);
-    assert!(group_is_fetch(&tab));
+    assert_eq!(leftovers(&tab), [told(K::Fetch, true)]);
 }
 
 // A second telling would empty boxes somebody has since typed into.
@@ -629,25 +668,25 @@ fn a_refused_commit_keeps_its_words_past_the_landing_beside_it() {
         answer.report.as_ref().expect("a report").kind,
         "commit-hook"
     );
-    // Reported once: the group is the stash's.
-    assert!(!tab.write_refused);
+    // Reported once: left over is the stash alone.
+    assert_eq!(leftovers(&tab), [told(K::Stash, true)]);
     assert!(
-        tab.write_stale_diff,
-        "the landing beside it is still the group's own"
+        leftover(&tab).stale_diff,
+        "the landing beside it is still told for what it is"
     );
-    assert_eq!(tab.write_report, None);
+    assert!(leftover(&tab).answer.report.is_none());
 }
 
-// The group is emptied per notify, or a refusal already reported would be
-// reported again on the next drain's answer.
+// The leftover answers are this notify's, or a refusal already reported
+// would be reported again on the next drain's answer.
 #[test]
-fn a_drain_whose_answer_had_an_owner_leaves_the_group_saying_nothing() {
+fn a_drain_whose_answer_had_an_owner_leaves_nothing_over() {
     let mut tab = editor_pressed();
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Push, "! [rejected]")]);
-    assert!(tab.write_refused);
+    assert_eq!(leftovers(&tab), [told(K::Push, false)]);
     tab.hear(vec![answered(OURS, K::Commit, "")]);
     assert!(
-        !tab.write_refused,
+        tab.leftover_answers().is_empty(),
         "the push's refusal was the last drain's news"
     );
     assert!(for_the_editor(&tab).is_some());
@@ -684,8 +723,8 @@ fn tree_stashed() -> RepoTab {
     tab
 }
 
-// Read off the group (the fetch's), the tree emptying is nobody's doing
-// and the viewport never follows the entry just made.
+// Read off the fetch's answer, the tree emptying is nobody's doing and the
+// viewport never follows the entry just made.
 #[test]
 fn the_stash_that_emptied_the_tree_is_ours_over_the_fetch_behind_it() {
     let mut tab = tree_stashed();
@@ -701,11 +740,12 @@ fn the_stash_that_emptied_the_tree_is_ours_over_the_fetch_behind_it() {
     assert!(
         answer.landed,
         "and the file it left stale is read off that answer, \
-         not off a group the fetch behind it rewrites"
+         not off whatever the fetch behind it says"
     );
-    assert!(
-        group_is_fetch(&tab),
-        "while the group is the fetch's, being the last answer nobody named"
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Fetch, true)],
+        "while the fetch is left over, being nobody's by name"
     );
 }
 
@@ -749,7 +789,7 @@ fn a_refused_stash_claims_no_tree_and_keeps_its_words() {
         "the press's own answer says git would not do it"
     );
     assert!(
-        !tab.write_refused,
+        tab.leftover_answers().is_empty(),
         "so nothing is left over to say it twice"
     );
 }
@@ -764,8 +804,8 @@ fn somebody_elses_stash_answer_claims_no_tree() {
     assert!(tab.stash_landing_taken().is_none());
     assert_eq!(*tab.stash_answer(), None);
     assert!(
-        tab.write_stale_diff,
-        "and it falls to the group like any other nobody named"
+        leftover(&tab).stale_diff,
+        "and it is left over like any other nobody named"
     );
 }
 
@@ -787,8 +827,8 @@ fn a_tree_read_empty_before_the_answer_still_lands_the_press() {
 }
 
 // …with somebody else's refusal in the same drain. The tree was read
-// before it, so this notify is the last chance to pay the exit; sequenced
-// off the group, the refusal's branch returns before the exit is reached.
+// before it, so this notify is the last chance to pay the exit, whatever
+// the page does with the refusal beside it.
 #[test]
 fn a_landing_owed_in_the_drain_that_refuses_somebody_elses_write() {
     let mut tab = tree_stashed();
@@ -798,9 +838,10 @@ fn a_landing_owed_in_the_drain_that_refuses_somebody_elses_write() {
         fenced(OURS, K::Stash, ""),
         answered(SOMEBODY_ELSE, K::Push, "! [rejected]"),
     ]);
-    assert!(
-        tab.write_refused,
-        "the group is the push's, and its branch returns early"
+    assert_eq!(
+        leftovers(&tab),
+        [told(K::Push, false)],
+        "the push's refusal is left over for the page to tell"
     );
     assert!(
         tab.stash_landing_taken().is_some(),
@@ -862,10 +903,9 @@ fn ref_push_pressed() -> RepoTab {
     tab
 }
 
-/// Every ref row push answers as `Push`, and the group describes whichever
-/// ownerless answer finished last — a fetch landing after the refusal
-/// would take the report with it. Both orders, because only one of them
-/// fails against the group.
+/// Every ref row push answers as `Push`; read by op name, a fetch landing
+/// beside the refusal could pass for its answer. Both orders, because
+/// either could be the one a reader by place gets wrong.
 #[test]
 fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
     for fetch_first in [false, true] {
@@ -896,9 +936,8 @@ fn a_ref_rows_push_keeps_its_refusal_when_a_fetch_answers_beside_it() {
             answer.report.as_ref().expect("a report").kind,
             "delete-rule"
         );
-        // The group is the fetch's, which landed.
-        assert!(group_is_fetch(&tab) && !tab.write_refused);
-        assert_eq!(tab.write_report, None);
+        // Left over is the fetch, which landed.
+        assert_eq!(leftovers(&tab), [told(K::Fetch, true)]);
     }
 }
 

@@ -29,8 +29,8 @@ import platitude.ui.words
 // `ops/mod.rs`). Answered by their own id already: the commit, the stash that empties the tree, the pop, a worktree's
 // add and move, the pushes, the branch's plain delete (the page's `absorb*` for each), with what a delete or a stage
 // shows ahead of git held in core (`ops::StandIn` / `StageAhead`). Left: following the selection and the diff's open
-// and close, which have no owner of their own, and the writes nobody waits for by name (`absorbLeftoverAnswer`;
-// P3-確認事項, the write group). When it is done, take this file off the ledger and pin it in
+// and close, which have no owner of their own, and the writes nobody waits for by name (`absorbLeftoverAnswers`).
+// When it is done, take this file off the ledger and pin it in
 // `crates/xtask/structure-baseline.txt`.
 FocusScope {
     id: page
@@ -568,7 +568,7 @@ FocusScope {
     /// The answer to that commit — **its own answer** among those this notify carried (`RepoTab.commitAnswer`,
     /// undefined for none): one drain can bring a fetch's too, and read off a shared property a landed commit would
     /// keep its message and a hook's refusal would go untold. Everything the page does with a commit is here;
-    /// `absorbLeftoverAnswer` never reaches it.
+    /// `absorbLeftoverAnswers` never reaches it.
     function absorbCommitAnswer() {
         const answer = repoTab.commitAnswer()
         if (!answer)
@@ -620,7 +620,7 @@ FocusScope {
     }
     /// The answers to the branches' pushes, the toolbar's or a branch row's — their own answers, several out at once
     /// (`RepoTab.pushAnswers`). Only a refusal is the page's; the button's mark is `PublishFlow.noteWriteAnswer`'s.
-    /// **An answer with an owner never falls to the group's `lastWriteError`**, so without this step neither
+    /// **An answer with an owner is never left over** (`RepoTab.leftoverAnswers`), so without this step neither
     /// `push-outdated`'s report nor `push --preset unreachable`'s log comes out. Headless: `push` / `push-retry`.
     function absorbPushAnswer() {
         for (const answer of repoTab.pushAnswers()) {
@@ -629,8 +629,8 @@ FocusScope {
         }
     }
     /// git's refusals of writes the worktree the tab left ran, none of them a press's here (`RepoTab.leftRefusals`):
-    /// each told as any refusal nobody pressed for, on a list of their own — in the group they would take the place of
-    /// this worktree's own answer in the same notify (`absorbLeftoverAnswer`).
+    /// each told as any refusal nobody pressed for, on a list of their own — apart from this worktree's leftover
+    /// answers in the same notify (`absorbLeftoverAnswers`).
     function absorbLeftRefusals() {
         for (const answer of repoTab.leftRefusals())
             page.tellRefusal(answer)
@@ -2404,69 +2404,64 @@ FocusScope {
         // with nothing left to ask. Whose doing an empty tree is, the press says (`takeStashLanding` /
         // `takeCommitLanding`, asked inside); a poll with no edge of its own moves nobody.
         page.leaveWipWhenDone(false)
-        page.absorbLeftoverAnswer()
+        page.absorbLeftoverAnswers()
     }
-    /// This notify's answers nobody here waited for by name (`RepoTab::fold_into_group`): a fetch, a write whose press
-    /// went with an earlier page. Its early returns end only this; the named presses and the worktree
-    /// left's refusals are answered before it, where a refusal in this group cannot reach them.
-    function absorbLeftoverAnswer() {
-        if (repoTab.writeRefused) {
+    /// This notify's answers no press here says itself (`RepoTab.leftoverAnswers`): the timer's fetch, a write whose
+    /// press went with an earlier page, one whose owner only waits on it. Each is acted on for what it is, in the
+    /// order they came: one drain carries every answer it read, and none stands for the rest — a refusal is told
+    /// whatever lands after it. The named presses and the worktree left's refusals are answered before, apart.
+    function absorbLeftoverAnswers() {
+        for (const answer of repoTab.leftoverAnswers())
+            page.absorbLeftoverAnswer(answer)
+        // The report that answers either landing may already be in hand.
+        page.tryPendingHeadSelect()
+        page.tryPendingWipSelect()
+    }
+    /// One of those; its early returns end only this answer.
+    function absorbLeftoverAnswer(answer) {
+        if (!answer.landed) {
             // Rows taken away for this write are already back: the delete's owner restored them on the answer itself
             // (`ops_delete::delete_answered`).
             //
             // A stale-diff refusal: the tally watch misses a drift that moves no bucket count, and left alone the same
             // press is refused forever.
-            if (repoTab.writeStaleDiff)
+            if (answer.staleDiff)
                 page.readDiffForAnswer()
-            const report = repoTab.writeReport()
-            // Refused from outside: a report, as `reportRefusal`. A refused rename's box is its own answer's
-            // (`absorbRenameAnswers`); the bar says why (デザイン規約 §答えの要らない報せ).
-            if (report !== undefined) {
-                page.tellReport(report, repoTab.writeId())
-                return
-            }
-            // Otherwise the report that names only the write, as `tellRefusal`.
-            page.tellFailure(repoTab.writeOp())
+            // Refused from outside: a report, as any press's; otherwise the report that names only the write
+            // (`tellRefusal`). A refused rename's box is its own answer's (`absorbRenameAnswers`).
+            page.tellRefusal(answer)
             return
         }
-        // Where the answer sends the reader, read per answer this notify carried (`RepoTab::write_answers`): a write
-        // starting in the same drain (the fetch after a run) would already have lowered a single stop flag. The two
+        // git stopped part-way: the answer is the worktree — the conflicted rows and the way out
+        // (デザイン規約 §進行中の操作から出る). Armed, since the status carrying those rows has not arrived yet. The two
         // landings are exclusive, and the later answer wins.
-        for (const answer of repoTab.writeAnswers()) {
-            // git stopped part-way: the answer is the worktree — the conflicted rows and the way out
-            // (デザイン規約 §進行中の操作から出る). Armed, since the status carrying those rows has not arrived yet.
-            if (answer.stopped) {
-                page.pendingWipSelect = true
-                page.pendingWipFromSeq = answer.headSeq
-                page.pendingHeadSelect = false
-                page.pendingHeadAsked = false
-            }
-            // A commit at the tip (merge / cherry-pick / revert, 規約 §履歴を合流させる): the selection goes there and
-            // the view follows — the answer to the asked work is there. The view moves only where that row is off
-            // screen (moving the selection alone would take the focus out of sight), and only for a write this window
-            // asked for: a commit from a terminal, or the selected commit rewritten under a poll, is nobody's request
-            // here. A merge already taken in (`Already up to date`) lands on the tip too: "the tip is here" says that
-            // nothing happened. An empty cherry-pick is checked on `demo-repo diverged`'s tree with the same change
-            // committed on both branches.
-            else if (answer.atTip) {
-                page.pendingWipSelect = false
-                page.pendingHeadSelect = true
-                // The first report that may answer it: the report in hand may be from before the write.
-                page.pendingHeadFromSeq = answer.headSeq
-                page.pendingHeadAsked = true
-            }
+        if (answer.stopped) {
+            page.pendingWipSelect = true
+            page.pendingWipFromSeq = answer.headSeq
+            page.pendingHeadSelect = false
+            page.pendingHeadAsked = false
         }
-        // The report that answers either landing may already be in hand (above).
-        page.tryPendingHeadSelect()
-        page.tryPendingWipSelect()
+        // A commit at the tip (merge / cherry-pick / revert, 規約 §履歴を合流させる): the selection goes there and the
+        // view follows — the answer to the asked work is there. The view moves only where that row is off screen (moving
+        // the selection alone would take the focus out of sight), and only for a write this window asked for: a commit
+        // from a terminal, or the selected commit rewritten under a poll, is nobody's request here. A merge already
+        // taken in (`Already up to date`) lands on the tip too: "the tip is here" says that nothing happened. An empty
+        // cherry-pick is checked on `demo-repo diverged`'s tree with the same change committed on both branches.
+        else if (answer.atTip) {
+            page.pendingWipSelect = false
+            page.pendingHeadSelect = true
+            // The first report that may answer it: the report in hand may be from before the write.
+            page.pendingHeadFromSeq = answer.headSeq
+            page.pendingHeadAsked = true
+        }
         // An open diff is stale (`readDiffForAnswer`).
-        if (repoTab.writeStaleDiff)
+        if (answer.staleDiff)
             page.readDiffForAnswer()
         // The editor stops offering to save, and keeps the words until the selection reaches the rewritten commit.
-        if (repoTab.writeReworded)
+        if (answer.reworded)
             detailsPane.noteMessageSaved()
         // Moving HEAD rewrites the tree and index under the diff, so the centre goes back to the graph.
-        if (repoTab.writeMovedHead)
+        if (answer.movedHead)
             page.closeDiff()
     }
 
@@ -4603,7 +4598,7 @@ FocusScope {
                             if (page.planReword) {
                                 planModel.setMessage(planModel.selectedRow, subject, body)
                                 // Taken synchronously — the typed text is the resting text now
-                                // (the write path hears it from `writeReworded`).
+                                // (the write path hears it from a leftover answer's `reworded`).
                                 detailsPane.noteMessageSaved()
                             } else if (!page.planActive) {
                                 page.saveMessage(oidHex, subject, body)

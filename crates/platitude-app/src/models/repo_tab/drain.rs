@@ -21,15 +21,14 @@ impl RepoTab {
     /// their own are told on it as well ([`Self::telling_own_notifies`]).
     #[expect(clippy::too_many_lines)]
     pub(super) fn absorb(&mut self, batch: Vec<TabMsg>) {
-        // The last notify's answers are over, the owners' and the group's
-        // alike: a classification read a second time sequences the screen
+        // The last notify's answers are over, the owners' and the leftover
+        // ones alike: an answer read a second time sequences the screen
         // twice off one answer.
         self.write_answers.clear();
         self.move_refused = false;
         self.not_tracked = None;
         self.paced_worktrees.clear();
         self.read_branch_delete_out();
-        self.clear_write_group();
         // Every press another model made is waited on before any answer in
         // the batch is read: `hub::ask_pressed` puts its word on after the
         // session took the write, so a write answered at once can be ahead
@@ -495,10 +494,11 @@ impl RepoTab {
     /// for it.
     ///
     /// A press that wrote its id down with an owner (`ops::Answers`) is
-    /// handed its answer; only the answers no owner named fold into the
-    /// group — a delete's rows (`ops::StandIn`) are handed every answer
-    /// beside it. One drain notifies once, so the group can describe only
-    /// one answer — written for all, it would hide the earlier ones.
+    /// handed its answer; the answers no owner says itself are the page's
+    /// to act on, each for what it is (`LeftoverAnswer`) — a delete's rows
+    /// (`ops::StandIn`) are handed every answer beside it. One drain
+    /// notifies once, so every answer stays on the list: none stands for
+    /// the rest.
     pub(super) fn settle_write(
         &mut self,
         id: u64,
@@ -533,9 +533,10 @@ impl RepoTab {
         // are measured against (`ops_delete::delete_answered`).
         self.delete_answered(id, !landed, reads_from);
         // The same for the file rows a stage moved, and the Commit button
-        // waiting on them (`ops_stage::write_answered`). Not an owner's answer: what the
-        // answer says is still the group's to tell (`fold_into_group` — the
-        // refusal's words, the open diff read again).
+        // waiting on them (`ops_stage::write_answered`). Not an owner's
+        // answer: what it says is still the page's to tell, as a leftover
+        // answer (`LeftoverAnswer` — the refusal's words, the open diff
+        // read again).
         self.write_answered(id, !landed, reads_from);
         // Stopped part-way answers with the worktree: there is no
         // commit at the tip to go to (`last_write_stopped`, raised by
@@ -563,13 +564,11 @@ impl RepoTab {
             self.outs.borrow_mut().turned_down_untouched(id);
         }
         // Handed to whoever named this write at the press, and stops
-        // there: a copy in the group would have the page act on the one
-        // answer twice.
+        // there: the leftover answers leave it out, or the page would act
+        // on the one answer twice.
         let press = self.answers.answered(id, outcome);
         if press.as_ref().is_some_and(crate::ops::Answered::here) {
             self.read_branch_delete_out();
-        } else {
-            self.fold_into_group(id, kind, landed, report.clone());
         }
         // Kept whole, with the press it answers (`write_answers`).
         let answer = WriteAnswer {
@@ -578,7 +577,7 @@ impl RepoTab {
             landed,
             stopped: self.last_write_stopped,
             at_tip,
-            error: error.clone(),
+            error,
             head_seq,
             report,
             press,
@@ -592,7 +591,6 @@ impl RepoTab {
         // A move refused: nothing it sent is on its way to the screen,
         // whatever else this notify carried (`RepoPage.moveLanding`).
         self.move_refused |= !landed && kind == OperationKind::Checkout;
-        self.last_write_error = error;
     }
 
     /// git answered the write `id` of a session this tab has left
@@ -600,8 +598,8 @@ impl RepoTab {
     /// press here that still waits on it — a branch's push, whose mark the
     /// page sets or puts down (`ops::Answers::stand_elsewhere`) —; else a
     /// refusal is told as one nobody here pressed for, asked for apart
-    /// (`leftRefusals()`) — never the group, where it would take the place
-    /// of this worktree's own answer in the same notify. Counted in
+    /// (`leftRefusals()`) — never among this worktree's leftover answers in
+    /// the same notify. Counted in
     /// `write_seq` and nothing else of the write's: its count, its rows and
     /// its place among the writes out went with that session
     /// (`Hub::let_go_of_session`, `ops::Outs::prune_closed`). A landing no
@@ -648,53 +646,6 @@ impl RepoTab {
             self.last_error = message;
             self.last_error_from_fetch = false;
         }
-        self.last_write_error = error;
-    }
-
-    /// One answer nobody was waiting for by name, folded into the group
-    /// the page reads when any answer will do. Each rewrites the whole
-    /// group, and the drain clears it at its top
-    /// ([`Self::clear_write_group`]), so nothing stays set for a later
-    /// write to trip over.
-    fn fold_into_group(
-        &mut self,
-        id: u64,
-        kind: OperationKind,
-        landed: bool,
-        report: Option<Reported>,
-    ) {
-        // A landed write moved what the two sides hold; a refused stage,
-        // unstage or discard may have been refused *because* the rows on
-        // screen drifted (the fingerprint's refusal), and the shown diff
-        // then no longer describes the file. Refused for anything else —
-        // another git's lock — the read finds the file as it was.
-        self.write_stale_diff = matches!(
-            kind,
-            OperationKind::Stage | OperationKind::Unstage | OperationKind::Discard
-        ) || (landed
-            && matches!(kind, OperationKind::Commit | OperationKind::Stash));
-        self.write_refused = !landed;
-        self.write_moved_head =
-            landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset);
-        self.write_reworded = landed && kind == OperationKind::Reword;
-        self.group_id = Some(id);
-        self.write_report = report;
-    }
-
-    /// The group at rest — values that ask the page to do nothing.
-    pub(super) fn clear_write_group(&mut self) {
-        self.write_refused = false;
-        self.write_stale_diff = false;
-        self.write_moved_head = false;
-        self.write_reworded = false;
-        self.group_id = None;
-        self.write_report = None;
-    }
-
-    /// The answer the group describes; none at rest.
-    pub(super) fn group_answer(&self) -> Option<&WriteAnswer> {
-        self.group_id
-            .and_then(|id| self.write_answers.iter().find(|answer| answer.id == id))
     }
 }
 

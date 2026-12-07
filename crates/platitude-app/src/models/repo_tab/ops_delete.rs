@@ -99,7 +99,7 @@ impl RepoTab {
     /// Writes down the id a ref row's push was accepted under, so the page
     /// reports git's answer to that press (`ops::Answers`). The rows
     /// come back through the delete's own owner; this carries the refusal's
-    /// reason, which a fetch in the same drain would take over in the group.
+    /// reason.
     pub(super) fn ref_push_asked(&mut self, accepted: Option<u64>) {
         self.answers.asked(accepted, crate::ops::Asked::RefPush);
     }

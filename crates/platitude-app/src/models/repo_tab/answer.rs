@@ -17,9 +17,8 @@ use crate::ops::{Answered, Asked, Carry, NameBox, TagPair};
 
 use super::Reported;
 
-/// One write's answer as it arrived, its meanings named on this side of the
-/// bridge as `settle_write` names them for the group, and the press here
-/// whose own answer it is.
+/// One write's answer as it arrived, named on this side of the bridge as
+/// `settle_write` names it, and the press here whose own answer it is.
 #[derive(Debug, Clone)]
 pub(super) struct WriteAnswer {
     /// The id the queue took the write under — what the command log's rows
@@ -56,7 +55,19 @@ impl WriteAnswer {
     /// A refusal of a write a session the tab has left ran that no press
     /// here says itself (`RepoPage.absorbLeftRefusals`).
     pub(super) fn left_refusal(&self) -> bool {
-        self.left && !self.landed && !self.press.as_ref().is_some_and(Answered::here)
+        self.left && !self.landed && !self.here()
+    }
+
+    /// One the page acts on for what it is (`leftoverAnswers()`): of this
+    /// worktree's session, and no press here says it itself — the timer's
+    /// fetch, a press that went with an earlier page, a write whose owner
+    /// only waits on it.
+    pub(super) fn leftover(&self) -> bool {
+        !self.left && !self.here()
+    }
+
+    fn here(&self) -> bool {
+        self.press.as_ref().is_some_and(Answered::here)
     }
 }
 
@@ -132,6 +143,68 @@ impl Record for Answer {
 
     fn from_map(map: &QVariantMap) -> Option<Self> {
         Self::read(map)
+    }
+}
+
+/// An answer the page acts on for what it is (`RepoTab.leftoverAnswers`):
+/// the answer and what it means for the screen, named here where the kinds
+/// are known — `staleDiff` (the shown diff is to be read again: a landed
+/// stage / unstage / discard / commit / stash moved it, and a refused stage
+/// / unstage / discard may have been refused because the rows on screen
+/// drifted; removing untracked files alone answers as `discard` too, so it
+/// reads the open diff once more and settles the same — a widening on
+/// purpose), `movedHead` (a checkout or a reset landed: the worktree under
+/// an open diff was rewritten), `reworded` (a reword landed: the saved
+/// message is on its commit). A fetch is told apart by its `op`
+/// (`RepoPage.tellFailure`).
+///
+/// Each its own record: one notify carries every answer the drain read,
+/// and the page acts on each in turn — none is the one that stands for
+/// the rest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftoverAnswer {
+    pub(super) answer: Answer,
+    pub(super) stale_diff: bool,
+    pub(super) moved_head: bool,
+    pub(super) reworded: bool,
+}
+
+impl LeftoverAnswer {
+    pub(super) fn of(answer: &WriteAnswer) -> Option<Self> {
+        if !answer.leftover() {
+            return None;
+        }
+        let (kind, landed) = (answer.kind, answer.landed);
+        Some(Self {
+            answer: Answer::of(answer),
+            stale_diff: matches!(
+                kind,
+                OperationKind::Stage | OperationKind::Unstage | OperationKind::Discard
+            ) || (landed
+                && matches!(kind, OperationKind::Commit | OperationKind::Stash)),
+            moved_head: landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset),
+            reworded: landed && kind == OperationKind::Reword,
+        })
+    }
+}
+
+impl Record for LeftoverAnswer {
+    fn to_map(&self) -> QVariantMap {
+        self.answer
+            .fields()
+            .put("staleDiff", &self.stale_diff)
+            .put("movedHead", &self.moved_head)
+            .put("reworded", &self.reworded)
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            answer: Answer::read(map)?,
+            stale_diff: field(map, "staleDiff")?,
+            moved_head: field(map, "movedHead")?,
+            reworded: field(map, "reworded")?,
+        })
     }
 }
 
@@ -398,6 +471,13 @@ mod tests {
 
     #[test]
     fn each_roles_answer_round_trips_with_what_only_it_knows() {
+        let leftover = LeftoverAnswer {
+            answer: refused(),
+            stale_diff: true,
+            moved_head: false,
+            reworded: false,
+        };
+        assert_eq!(LeftoverAnswer::from_map(&leftover.to_map()), Some(leftover));
         let push = PushAnswer {
             answer: refused(),
             branch: "topic".into(),

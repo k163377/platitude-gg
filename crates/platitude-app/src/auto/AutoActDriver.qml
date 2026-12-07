@@ -579,7 +579,7 @@ Item {
         return repoTab.watchedAnswer() !== undefined && repoTab.busyCount === 0
     }
     /// Whether git turned this run's own write down (`RepoTab.watchedAnswer`): false until it answered, and read off
-    /// that answer whenever asked — not the group's `writeRefused`, which the next notify clears.
+    /// that answer whenever asked — not off a notify's answers, which the next notify empties.
     function wroteRefused() {
         const answer = repoTab.watchedAnswer()
         return answer !== undefined && !answer.landed
