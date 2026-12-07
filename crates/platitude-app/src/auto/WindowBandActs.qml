@@ -70,7 +70,7 @@ Item {
                 // for it (`HoldDriver.runOut`) — so it is never pressed again, though the push can start beats
                 // later: one queued behind the tab's opening fetch starts once that one has settled
                 // (`RepoTab::ask_session`).
-                op.input("pressed", () => op.pressWrite(window, topBar.curPage.pageTab, "push",
+                op.input("pressed", () => op.pressWrite(topBar.curPage.pageTab, "push",
                                                         () => topBar.completePushHold()))
                 return
             }
@@ -436,7 +436,7 @@ Item {
                         "page": page !== null && PageSettled.windowSettled(window),
                         "idle": page !== null && PageSettled.openingFetchIn(page.pageTab) }))
                     return
-                op.input("asked", () => op.pressWrite(acts.window, page.pageTab, "fetch", () => {
+                op.input("asked", () => op.pressWrite(page.pageTab, "fetch", () => {
                     page.pageTab.fetch("")
                     return true
                 }))
@@ -589,7 +589,7 @@ Item {
                 op.input("pushed", () => {
                     if (op.generation() !== 1)
                         return true
-                    return op.pressWrite(window, page.pageTab, "push", () => {
+                    return op.pressWrite(page.pageTab, "push", () => {
                         page.pushNow()
                         return true
                     })

@@ -119,8 +119,9 @@ QtObject {
     signal waited(string name, var missing)
 
     /// Whether every term has come. `terms` maps a name to whether it is there; the missing names are said under
-    /// `name` when they change. An observation only: it moves no stage, however often it is read. `name` is a name —
-    /// a line of words under it would be a line the run says outside its report (`complete`).
+    /// `name` when they change — never past a breach: the run is over, and a sampler still ticking would say its waits
+    /// after the end. An observation only: it moves no stage, however often it is read. `name` is a name — a line of
+    /// words under it would be a line the run says outside its report (`complete`).
     // reach(beat)
     function all(name, terms) {
         if (/[\s=]/.test(name) && awaited.beating !== null) {
@@ -132,7 +133,8 @@ QtObject {
             if (!terms[term])
                 missing.push(term)
         }
-        awaited.note(name + " waiting=" + (missing.length === 0 ? "nothing" : missing.join(",")))
+        if (!awaited.broken)
+            awaited.note(name + " waiting=" + (missing.length === 0 ? "nothing" : missing.join(",")))
         const holds = missing.length === 0
         awaited.observed = holds
         if (!holds)
@@ -169,8 +171,9 @@ QtObject {
     /// that moves with them, for a binding to read them again on.
     property var reachedStages: ({})
     property int stageCount: 0
-    /// Whether the run has completed (`completed`), and whether a breach ended it (`breach`): either way nothing
-    /// moves after, and a stage said after the completion is a run still going (`verify::contract`).
+    /// Whether the run has completed (`completed`), and whether a breach ended it (`endBroken` — a stage's or the
+    /// write contract's): either way nothing moves after, and a stage said after the completion is a run still going
+    /// (`verify::contract`).
     property bool done: false
     property bool broken: false
 
@@ -370,9 +373,9 @@ QtObject {
         awaited.pressSaid = []
     }
     /// Ends `op`'s press: one that went in says the witnesses it kept; one that put nothing in drops them, so the
-    /// press tried again keeps its own.
+    /// press tried again keeps its own — as does one in a run a breach has ended, the press's own included.
     function pressed(op, wentIn) {
-        if (wentIn) {
+        if (wentIn && !awaited.broken) {
             for (const line of awaited.pressSaid)
                 Harness.report(line)
         } else {

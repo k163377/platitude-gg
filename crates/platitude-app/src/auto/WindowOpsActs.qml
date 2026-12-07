@@ -110,7 +110,7 @@ Item {
                     op.witness("errorBefore", page.pageTab.lastError)
                     let pressed = false
                     if (door === "branch") {
-                        pressed = op.pressWrite(acts.window, page.pageTab, "switch",
+                        pressed = op.pressWrite(page.pageTab, "switch",
                                                 () => acts.topBar.pickBranchRow(Harness.autoActArg))
                     } else if (door === "worktree") {
                         pressed = acts.topBar.pickWorktreeRow(Harness.autoActArg)

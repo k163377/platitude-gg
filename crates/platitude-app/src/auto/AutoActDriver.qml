@@ -463,7 +463,7 @@ Item {
     /// restore) goes through here too: its id reaches the watch a drain later (`TabMsg::Pressed`).
     // reach(press; 1=press)
     function pressWrite(what, press) {
-        return WriteContract.press(page.Window.window, repoTab, what, press)
+        return WriteContract.press(repoTab, what, press)
     }
     /// The editor's commit pressed through the page (`RepoPage.commitNow`) as the write `what` names (`commit`, or
     /// `amend` with the box ticked). Answers as `pressWrite` does.
@@ -487,7 +487,7 @@ Item {
     /// the run.
     // reach(press)
     function beginWrite(what) {
-        return WriteContract.arm(page.Window.window, repoTab, what)
+        return WriteContract.arm(repoTab, what)
     }
 
     /// The input this run put in has gone (a press returned, a hold ran out, a dialog was answered): `went` is `true`
@@ -495,7 +495,7 @@ Item {
     /// (`WriteContract.went`).
     // reach(press)
     function inputWent(went) {
-        return WriteContract.went(page.Window.window, repoTab, went)
+        return WriteContract.went(repoTab, went)
     }
 
     /// This run moves on from its pressed write without waiting it out — said out loud, since forgetting to wait
@@ -503,24 +503,6 @@ Item {
     // reach(beat, press)
     function letWriteGo() {
         repoTab.letWriteGo()
-    }
-
-    /// A breach the run saw and the contract could not — an input that went in with nothing accepted for it, say.
-    /// Ends the run as any breach does (`WriteContract.breakSeen`).
-    // reach(beat, press)
-    function breakWrite(breach) {
-        return WriteContract.breakSeen(page.Window.window, repoTab, breach)
-    }
-    /// **The contract broke: the run ends there** (`WriteContract.broke` — said once, the line the parent fails on),
-    /// and past it nothing arms or completes (`WriteWatch::arm` / `through`): whichever barrier the run was on waits for
-    /// something that will not come.
-    Connections {
-        target: WriteContract
-        function onBroken() {
-            writeBarrier.stop()
-            treeBarrier.stop()
-            graphBarrier.stop()
-        }
     }
 
     /// Whether this run's own write has been through its boundaries (`RepoTab.wroteThrough`, matched by id) and
@@ -607,12 +589,6 @@ Item {
                 "page": PageSettled.settled(page) }
         }
         onTriggered: {
-            // Started past a breach (`WriteContract.broken`); `wroteAndSettled` stays false for good, so this would tick
-            // to the ceiling.
-            if (repoTab.writeContractBroken()) {
-                writeBarrier.stop()
-                return
-            }
             if (driver.treeGoneRow === "" && driver.graphGoneKey === undefined) {
                 writeBarrier.complete({ "name": "write_settled", "when": () => writeBarrier.settled(),
                                         "report": () => driver.writeLines().concat(driver.verbReport()) })

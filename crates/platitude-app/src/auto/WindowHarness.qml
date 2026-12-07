@@ -133,11 +133,6 @@ Item {
     function claimPageAct() {
         return shotDriver.claimPageAct()
     }
-    /// The tab the run's write is on, for the ceiling's line: the ceiling lives on the shot driver, out of the page's
-    /// reach (`WriteContract.note`).
-    function noteWriteTab(tab) {
-        shotDriver.writeTab = tab
-    }
 
     /// Every completion's route (`Awaited.route`), over the page's reads: once it has read the report it completes
     /// through the window's door, so the quit gate yields to the run (`finish`).
@@ -153,16 +148,13 @@ Item {
     /// completing turn would draw — so that what the completion left moving is in the picture, and the picture's walk
     /// against the completion's names it (`WindowCensus.reportAt`). The walk is not taken again: a run that
     /// completed on a moving scene fails, naming what moved, instead of settling into a state it never claimed.
-    /// Reached only once the route read the report; the window's call without one is a breach's end.
+    /// Reached once the route read the report (`onReadied`) — a breach's end reaches it the same way
+    /// (`Awaited.endBroken`).
     function finish() {
         if (Harness.faultHoldAct)
             return
         if (Harness.autoAct === "") {
             shotDriver.finish()
-            return
-        }
-        if (!completionRoute.read) {
-            completionRoute.finishFrom(null)
             return
         }
         if (harness.settlingFrom >= 0 || census.atCompletion !== null)

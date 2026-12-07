@@ -608,7 +608,7 @@ Item {
                     return
                 op.input("pushed", () => {
                     op.witness("away", away)
-                    return op.pressWrite(window, page.pageTab, "push", () => {
+                    return op.pressWrite(page.pageTab, "push", () => {
                         page.pushNow()
                         return true
                     })
@@ -709,7 +709,7 @@ Item {
                     op.witness("beforeCount", pageRepeater.count)
                     page.pageWip.setMessage(op.typed, "")
                     op.witness("stand", acts.standOf(page))
-                    return op.pressWrite(window, page.pageTab, "worktree-move", () => {
+                    return op.pressWrite(page.pageTab, "worktree-move", () => {
                         page.pageSidebar.beginRename("worktreeFolder", from, op.folder)
                         page.pageSidebar.submitEdit(op.renamed)
                         return true

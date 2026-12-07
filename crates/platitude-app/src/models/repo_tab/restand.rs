@@ -187,7 +187,9 @@ mod tests {
     }
 
     /// A breach is about the write that session held, so it goes with it
-    /// (`write_watch`): the run arms again in the worktree stood in.
+    /// (`write_watch`): the watch is the worktree's, and the one stood in
+    /// arms from nothing — the run itself ended on the breach
+    /// (`WriteContract.broke`).
     #[test]
     fn standing_elsewhere_takes_a_breach_with_it() {
         let mut tab = RepoTab::default();
@@ -195,10 +197,10 @@ mod tests {
         tab.write_watch.asked(Some(7));
         tab.write_watch.input_went();
         assert!(tab.write_watch.arm("second").is_some(), "the breach");
-        assert!(tab.write_watch.broken());
+        assert_eq!(tab.write_watch.run_stage(), "broken");
 
         tab.forget_the_worktree();
-        assert!(!tab.write_watch.broken());
+        assert_ne!(tab.write_watch.run_stage(), "broken");
         assert_eq!(tab.write_watch.wanted(), "");
         assert!(tab.write_watch.arm("press").is_none(), "armed again");
     }

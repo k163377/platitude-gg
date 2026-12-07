@@ -39,10 +39,6 @@ Item {
     /// frame later is the stretch a read could land in.
     signal pictured(string artifact, var owed)
 
-    /// The tab whose watch the run's own write is on, for the watchdog's line — handed up by the arm
-    /// (`WriteContract.note` → `Main.noteAutoActWrite`), so a run that armed nothing keeps the dash. A tab, not its
-    /// words: the line says the watch as it stands when the ceiling comes.
-    property QtObject writeTab: null
     /// When the last frame swapped (-1 for none), for the watchdog's line: with the frames counted (`Awaited.frames`)
     /// it separates a term stuck over a scene still drawing from one over a scene that stopped.
     property real lastFrameAt: -1
@@ -298,10 +294,9 @@ Item {
                          + " overlay=" + driver.overlay.stage + "/" + driver.overlay.number
                          + " scene=" + driver.scene.stage + "/" + driver.scene.number
                          + " parts=" + driver.shotParts + " ink=" + Ink.owed)
-            // What the write barrier was holding, if the run wanted a write, read off its tab now
-            // (`WriteContract.state`). A broken contract never gets here — it ends the run on the spot
-            // (`WriteContract.broke`).
-            console.warn("write state " + (driver.writeTab === null ? "-" : WriteContract.state(driver.writeTab)))
+            // What the write barrier was holding, read off the tab now (`WriteContract.line`): `run=broken` for a run a
+            // breach ended (`WriteContract.broke`) that then stalled on its pictures.
+            console.warn("write state " + WriteContract.line())
             // What the verb was still waiting on and for how long (`Awaited`); `unsaid` for a verb that says none.
             const now = PerfProbe.clockMs()
             console.warn("awaited " + (Awaited.said === "" ? "unsaid"

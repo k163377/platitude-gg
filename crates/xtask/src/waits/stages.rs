@@ -56,9 +56,10 @@ const REPORTERS: [&str; 9] = [
 /// through it too (`Awaited.endBroken`).
 const COMPLETERS: [&str; 1] = ["WindowHarness.qml"];
 
-/// The files of the machinery itself, which read all of `Awaited`. The
-/// window's operation is one for its write's press (`pressWrite`), the
-/// window side's counterpart of the page driver's.
+/// The files of the machinery itself, which read all of `Awaited`: the
+/// window's operation among them for its write's press (`pressWrite`, the
+/// window side's counterpart of the page driver's), and the write contract
+/// both keep, whose breach ends the run (`Awaited.endBroken`).
 pub(super) const MACHINERY: [&str; 9] = [
     "Awaited.qml",
     "StageTimer.qml",

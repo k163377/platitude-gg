@@ -223,7 +223,8 @@ impl WriteWatch {
     }
 
     /// The contract broke somewhere the run could see and this one could
-    /// not — the verb says so and the run ends.
+    /// not — an input path that answered neither true nor false
+    /// (`WriteContract.went`) — and the run ends.
     pub(super) fn broke(&mut self, breach: &str) {
         if self.stage != Stage::Broken {
             self.stage = Stage::Broken;
@@ -231,12 +232,8 @@ impl WriteWatch {
         }
     }
 
-    /// Whether the contract is broken.
-    pub(super) fn broken(&self) -> bool {
-        self.stage == Stage::Broken
-    }
-
-    /// Where the run stands, for the line a ceiling leaves.
+    /// Where the run stands, for the line a ceiling leaves — `broken` past a
+    /// breach.
     pub(super) fn run_stage(&self) -> &'static str {
         match self.stage {
             Stage::Dispatched => "dispatched",
@@ -497,7 +494,7 @@ mod contract_tests {
         assert!(breach.contains("press"), "it names the press: {breach}");
         assert!(breach.contains("id 7"), "and the write: {breach}");
         assert!(breach.contains("second"), "and what was armed: {breach}");
-        assert!(watch.broken());
+        assert_eq!(watch.run_stage(), "broken");
     }
 
     #[test]
@@ -505,7 +502,7 @@ mod contract_tests {
         let mut watch = waiting();
         watch.answered(MINE, said);
         assert!(watch.arm("second").is_some());
-        assert!(watch.broken());
+        assert_eq!(watch.run_stage(), "broken");
     }
 
     /// How `line-back` stages three writes.
@@ -516,7 +513,6 @@ mod contract_tests {
         watch.settled(MINE);
         assert!(watch.through());
         assert_eq!(watch.arm("second"), None);
-        assert!(!watch.broken());
         assert_eq!(watch.run_stage(), "input");
     }
 
@@ -528,7 +524,7 @@ mod contract_tests {
         assert_eq!(watch.run_stage(), "input", "nothing was announced");
 
         assert_eq!(watch.arm("press"), None);
-        assert!(!watch.broken());
+        assert_ne!(watch.run_stage(), "broken");
     }
 
     #[test]
@@ -543,7 +539,7 @@ mod contract_tests {
         );
 
         assert_eq!(watch.arm("second"), None);
-        assert!(!watch.broken());
+        assert_ne!(watch.run_stage(), "broken");
     }
 
     #[test]
@@ -553,7 +549,6 @@ mod contract_tests {
 
         let again = watch.arm("third").expect("still refused");
         assert_eq!(again, first, "and the words are the first ones, not new");
-        assert!(watch.broken());
         assert_eq!(watch.run_stage(), "broken", "and it did not go back");
     }
 
@@ -567,7 +562,6 @@ mod contract_tests {
         watch.input_went();
         watch.answered(id, said);
         watch.settled(id);
-        assert!(watch.broken());
         assert_eq!(watch.run_stage(), "broken");
         assert!(
             !watch.through(),
@@ -575,14 +569,14 @@ mod contract_tests {
         );
     }
 
-    /// A breach only the run saw: an input path that answered with
-    /// nothing accepted for it.
+    /// A breach only the run saw: an input path that answered neither true
+    /// nor false.
     #[test]
     fn a_breach_the_run_saw_ends_it_too() {
         let mut watch = waiting();
-        watch.broke("the input went in and the queue took nothing");
-        assert!(watch.broken());
-        assert!(watch.wanted().contains("took nothing"));
+        watch.broke("the input path answered undefined");
+        assert_eq!(watch.run_stage(), "broken");
+        assert!(watch.wanted().contains("answered undefined"));
         assert!(watch.arm("second").is_some(), "and nothing arms past it");
     }
 }

@@ -492,17 +492,13 @@ impl RepoTab {
         self.write_watch.let_go();
     }
 
+    /// A breach the run saw and the watch could not (`WriteContract.went`):
+    /// past it nothing arms or completes, until standing elsewhere starts
+    /// the watch over (`write_watch`). The run itself ends on it
+    /// (`WriteContract.broke`).
     #[qslot]
     pub(crate) fn break_write_contract(&mut self, breach: String) {
         self.write_watch.broke(&breach);
-    }
-
-    /// Whether the contract is broken: nothing arms or completes past it,
-    /// and the run ends there (`WriteContract.broke`) — until standing
-    /// elsewhere starts the watch over (`write_watch`).
-    #[qslot]
-    pub(crate) fn write_contract_broken(&self) -> bool {
-        self.write_watch.broken()
     }
 
     /// Where the run stands with its own write, and what it called the

@@ -241,13 +241,6 @@ ApplicationWindow {
         if (acts !== null)
             acts.finish()
     }
-    // The tab the run's write is on, for the line a stalled run leaves: the ceiling lives in the window's harness
-    // seat, out of the page's reach (`WriteContract.note`).
-    function noteAutoActWrite(tab) {
-        const acts = harness.ask()
-        if (acts !== null)
-            acts.noteWriteTab(tab)
-    }
 
     TabsModel {
         id: tabsModel

@@ -418,7 +418,7 @@ Item {
                                                         "open": tab !== null && tab.state === "open",
                                                         "page": page !== null && PageSettled.settled(page) }))
                     return
-                op.input("committed", () => op.pressWrite(window, tab, "commit", () => {
+                op.input("committed", () => op.pressWrite(tab, "commit", () => {
                     tab.commit("chore: commit under a silent walk", "", false, false)
                     return true
                 }))
@@ -471,7 +471,7 @@ Item {
                                                         "open": tab !== null && tab.state === "open",
                                                         "page": page !== null && PageSettled.settled(page) }))
                     return
-                op.input("committed", () => op.pressWrite(window, tab, "commit", () => {
+                op.input("committed", () => op.pressWrite(tab, "commit", () => {
                     tab.commit("chore: commit under a silent walk", "", false, false)
                     return true
                 }))
@@ -535,7 +535,7 @@ Item {
                                                  "open": tab !== null && tab.state === "open" }))
                     return
                 // The commit pressed as the run's write: the held write's answer is the one its watch holds.
-                op.input("committed", () => op.pressWrite(window, tab, "commit", () => {
+                op.input("committed", () => op.pressWrite(tab, "commit", () => {
                     tab.commit("chore: asked before the close", "", false, false)
                     return true
                 }))
