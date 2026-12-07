@@ -14,9 +14,9 @@ Rectangle {
     required property var repoTab
     required property var worktree
 
-    // The mark's seat on every row, held or not, as `AppMenu.holdIndent`
+    // The mark's seat on every row, held or not, as `AppMenu.leadSeat`
     // (デザイン規約 §回数押し「メニューでは印の席を全行が空ける」).
-    readonly property real holdIndent: Theme.iconMd
+    readonly property real leadSeat: Theme.iconMd
     /// Whether leaving the stopped commit out costs nothing — core's rule (`offers::skip_is_free`).
     readonly property bool skipIsFree: opExitCard.worktree.opSkipFree
     /// `--continue` waits on a stage or unstage press holding it back (`RepoTab.stagingUnseen`): the step's commit is
@@ -184,7 +184,7 @@ Rectangle {
             Layout.fillWidth: true
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
-            holdIndent: opExitCard.holdIndent
+            leadSeat: opExitCard.leadSeat
             fillBleed: Theme.spaceXs - Theme.borderWidth
             waiting: opExitCard.commandOut
             code: "--continue"
@@ -203,7 +203,7 @@ Rectangle {
             Layout.fillWidth: true
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
-            holdIndent: opExitCard.holdIndent
+            leadSeat: opExitCard.leadSeat
             fillBleed: Theme.spaceXs - Theme.borderWidth
             waiting: opExitCard.commandOut
             code: "--skip"
@@ -229,7 +229,7 @@ Rectangle {
             Layout.fillWidth: true
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
-            holdIndent: opExitCard.holdIndent
+            leadSeat: opExitCard.leadSeat
             fillBleed: Theme.spaceXs - Theme.borderWidth
             waiting: opExitCard.commandOut
             code: "--quit"
@@ -245,7 +245,7 @@ Rectangle {
             Layout.fillWidth: true
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
-            holdIndent: opExitCard.holdIndent
+            leadSeat: opExitCard.leadSeat
             fillBleed: Theme.spaceXs - Theme.borderWidth
             waiting: opExitCard.commandOut
             code: "--abort"

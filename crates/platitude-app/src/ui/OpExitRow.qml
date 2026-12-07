@@ -42,12 +42,12 @@ Item {
     /// Beside the chip, the sentence would break inside a word: its widest word is wider than the room the chip, the
     /// note and the gaps leave it. Read off the row's own width, so it does not move with `stacked`. The chip and the
     /// note in whole pixels, as the layout hands them out (`AppMenuItem.besideWords`).
-    readonly property bool breaksBeside: opRow.width - 2 * Theme.spaceXs - opRow.holdIndent
+    readonly property bool breaksBeside: opRow.width - 2 * Theme.spaceXs - opRow.leadSeat
         - Math.ceil(Math.max(opRow.codeColW, codeLabel.implicitWidth)) - Theme.spaceSm
         - (opRow.note !== "" ? Math.ceil(noteLabel.implicitWidth) + Theme.spaceSm : 0)
         < Math.ceil(widestWord.contentWidth)
     /// How far the words are pushed in to leave room for the mark — the same on every row, confirmed or not.
-    property real holdIndent: 0
+    property real leadSeat: 0
     /// How far the fill reaches past the row into the card's side padding (`HoldFill.bleed`).
     property real fillBleed: 0
     /// The row's work is out — git running it, or what it left still being read again (`OpExitCard.commandOut`): the
@@ -144,7 +144,7 @@ Item {
     // first line's (デザイン規約 §アイコンの席 の文頭記号) — the chip's, once the sentence stands under it.
     HoldIcon {
         id: holdMark
-        x: Math.round((opRow.holdIndent - holdMark.width) / 2)
+        x: Math.round((opRow.leadSeat - holdMark.width) / 2)
         y: Math.round(opWords.y + (opRow.stacked ? codeSeat.y + codeLabel.y + codeLabel.baselineOffset
                                                  : rowLabel.y + rowLabel.baselineOffset)
                       - WordFace.drawnCapitalMiddle(holdMark.size) - holdMark.height / 2)
@@ -185,7 +185,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: Theme.spaceXs + opRow.holdIndent
+        anchors.leftMargin: Theme.spaceXs + opRow.leadSeat
         anchors.rightMargin: Theme.spaceXs
         anchors.topMargin: (Theme.rowHeight - opRow.firstBand) / 2 + opRow.capsLift
         columns: 3

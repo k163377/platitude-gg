@@ -67,7 +67,7 @@ pub struct WorktreeModel {
     /// The one input that makes the drop row a count of presses or a
     /// click; a derived value of the record (`StateMsg::HeadReach`) the
     /// session pushes ahead. Asked as the menu opens, the answer would move
-    /// the row's `holdPresses` and `AppMenu.holdIndent` would indent every
+    /// the row's `holdPresses` and `AppMenu.leadSeat` would indent every
     /// row again. Headless: `drop-commit` / `drop-commit-go`.
     head_reached_elsewhere: bool,
     /// An answer to `head_reached_elsewhere` has landed. Before this edge

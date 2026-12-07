@@ -812,14 +812,14 @@ Item {
         id: switchMarkTimer
         name: "switch_mark"
         property string want: ""
-        // `indent=`: without the menu's hold column the `!` draws over the menu's edge (`AppMenu.holdIndent`).
+        // `indent=`: without the menu's hold column the `!` draws over the menu's edge (`AppMenu.leadSeat`).
         onTriggered: switchMarkTimer.complete({
             "name": "switch_mark_ready",
             "when": () => ({ "ready": refMenu.opened }),
             "report": () => "switch_mark offered=" + refSwitchItem.offered
                             + " asks=" + refSwitchItem.asks
                             + " want=" + switchMarkTimer.want
-                            + " indent=" + (refMenu.holdIndent > 0) })
+                            + " indent=" + (refMenu.leadSeat > 0) })
     }
     /// `set-upstream…` (`UpstreamFlow`): the form loads as the bar opens, so nothing is answered before
     /// `AskBar.settled`.

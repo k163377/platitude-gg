@@ -158,7 +158,7 @@ MenuItem {
     readonly property bool seated:
         menuItem.menu !== null && menuItem.menu.seatWorn !== undefined && menuItem.menu.seatWorn === true
     readonly property bool wearsSeat: menuItem.heads && !menuItem.headed
-    readonly property real seatX: menuItem.padding + menuItem.holdIndent
+    readonly property real seatX: menuItem.padding + menuItem.leadSeat
     /// The room a heading's mark takes, zero on any other row: read by `AppMenu.headingSeat` to line a card's headings
     /// up.
     readonly property real headingRoom: menuItem.titled ? menuItem.headSeat : 0
@@ -407,9 +407,9 @@ MenuItem {
         x: menuItem.holdDrive !== null ? menuItem.holdDrive.spoilShift : 0
     }
 
-    /// The hold mark's seat, the same on every row of the menu (`AppMenu.holdIndent`).
-    readonly property real holdIndent:
-        menuItem.menu !== null && menuItem.menu.holdIndent !== undefined ? menuItem.menu.holdIndent : 0
+    /// The hold mark's seat, the same on every row of the menu (`AppMenu.leadSeat`).
+    readonly property real leadSeat:
+        menuItem.menu !== null && menuItem.menu.leadSeat !== undefined ? menuItem.menu.leadSeat : 0
 
     // The row's air either side of its words: the step the left menu keeps between a mark and its name (デザイン規約
     // §メニュー). The card's own `spaceXs` outside it only keeps a highlight off the rounded corners.
@@ -418,21 +418,21 @@ MenuItem {
     /// Where a heading's mark box stands: its ink then starts where the other rows start their words (the row's
     /// padding), so the card's left edge reads as one column (デザイン規約 §メニュー) — or, where the menu has a hold /
     /// `!` seat, the box is centred on that seat as the `!` is (both stand at a row's head, so one column; the words
-    /// then start on the other rows' x): the seat is the box's width (`AppMenu.holdIndent`), so
+    /// then start on the other rows' x): the seat is the box's width (`AppMenu.leadSeat`), so
     /// the widest heading mark, the cloud, stands inside the row's wash (`tst_menuedge.qml`, which counts ink outside
     /// the row by pixel and waits for a Canvas mark's `inked` before taking it). A seat narrower than the box puts the
     /// cloud outside the row.
-    readonly property real markX: menuItem.holdIndent > 0 || headMarkSeat.item === null
-                                  ? (menuItem.holdIndent - Theme.iconMd) / 2
+    readonly property real markX: menuItem.leadSeat > 0 || headMarkSeat.item === null
+                                  ? (menuItem.leadSeat - Theme.iconMd) / 2
                                   : menuItem.padding - Math.round((Theme.iconMd - headMarkSeat.item.inkAcross) / 2)
 
     // On a card that keeps the heading seat, every row's words start past it, marked or not (`NameCell`'s spacing).
     leftPadding: menuItem.headingSeat > 0 ? menuItem.padding + menuItem.headingSeat
                : menuItem.seated && !menuItem.titled ? menuItem.seatX + Theme.iconXs + Theme.spaceXs
                : menuItem.heads
-                 ? (menuItem.holdIndent > 0 ? menuItem.padding + menuItem.holdIndent
+                 ? (menuItem.leadSeat > 0 ? menuItem.padding + menuItem.leadSeat
                     : menuItem.padding + menuItem.headSeat + Theme.spaceXs)
-               : menuItem.padding + menuItem.holdIndent
+               : menuItem.padding + menuItem.leadSeat
     /// How far the words move up to stand their capitals' middle on the row's middle, not their line box's
     /// (`WordFace.capitalDrop`, as a band's caption does — `NavHeader.capsLift`; デザイン規約 §メニュー): the UI faces
     /// keep room over the letters for accents and kanji, so a line box centred in the row stands the words low and the
@@ -663,7 +663,7 @@ MenuItem {
     // 消す」): a card builds a row per branch, and a row is a heading, a held row, a row that asks or none of them. Each
     // seat stands at the row's origin unsized, so its mark keeps the row's x and y.
     //
-    // The press mark, in the seat `holdIndent` leaves on every row (デザイン規約 §回数押し): the head of the row's words,
+    // The press mark, in the seat `leadSeat` leaves on every row (デザイン規約 §回数押し): the head of the row's words,
     // as tall as their capitals and on their middle (デザイン規約 §アイコンの席 の文頭記号). It carries the row's press
     // count (`holdDrive`), so the seat stays while a gesture is under way and until the closing asked under the floor
     // has run — a count gone to zero under a hand still has its release, its fill's slide back and the menu's going to
@@ -697,7 +697,7 @@ MenuItem {
                 }
             }
             // Centred on the seat, where the `!` and a heading's mark stand.
-            x: Math.round((menuItem.holdIndent - rowHold.width) / 2)
+            x: Math.round((menuItem.leadSeat - rowHold.width) / 2)
             y: Math.round(menuItem.wordsTop + itemLabel.baselineOffset - WordFace.drawnCapitalMiddle(rowHold.size)
                           - rowHold.height / 2)
             size: itemLabel.font.pixelSize
@@ -723,7 +723,7 @@ MenuItem {
             tint: Theme.warning
             // The seat's width, so the `!` stands in its middle as the hold mark does — never sizeless while the menu
             // has no seat yet: a canvas born without a size is never asked to paint once one arrives (`GoneBadge`).
-            width: Math.max(Theme.iconSm, menuItem.holdIndent)
+            width: Math.max(Theme.iconSm, menuItem.leadSeat)
             height: itemLabel.height
             // Only on a row that can be pressed; a blocked row says `blockedWhy` instead.
             visible: menuItem.armedPresses <= 0 && !menuItem.blocked

@@ -64,7 +64,7 @@ Item {
             tryVerify(() => menu.opened)
             const heading = menu.itemAt(1)
             verify(heading.titled)
-            verify(menu.holdIndent > 0, "the held row opens the seat")
+            verify(menu.leadSeat > 0, "the held row opens the seat")
             const mark = markOf(heading)
             verify(mark !== null)
             tryVerify(() => mark.inked)

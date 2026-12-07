@@ -71,7 +71,7 @@ Menu {
         }
         return widest
     }
-    /// The hold seat of the menu this card hangs off (`holdIndent`), handed down by that menu's row for this card
+    /// The hold seat of the menu this card hangs off (`leadSeat`), handed down by that menu's row for this card
     /// (`delegate`); zero on a menu that hangs off none.
     property real outerIndent: 0
     /// The narrowest width: a hold fills its row from the left and needs the travel to read as progress
@@ -119,7 +119,7 @@ Menu {
     /// starts applying waits for the menu to be raised again. Holding a held shape again changes nothing. What is kept
     /// is which rows stand, down the card: what they say is the newer reading's, and the card settles as wide as a menu
     /// raised on it with those rows (`widestRow`; デザイン規約 §メニュー「凍らせるのは行の出入りとチップ列の幅だけ」). The words' x moves
-    /// too as a hold mark or a `!` comes or goes (`holdIndent`) — the right press count wins.
+    /// too as a hold mark or a `!` comes or goes (`leadSeat`) — the right press count wins.
     function holdShape() {
         appMenu.shapeHeld = true
         for (let i = 0; i < appMenu.count; i++) {
@@ -270,7 +270,7 @@ Menu {
     // included — stands inside it (user decision — ask before changing). The mark keeps to the card's edge and the
     // words pay one seat of indent. **A card under a menu keeping the seat keeps it too** (`outerIndent`; user decision
     // — ask before changing) — the levels of one menu start their words alike, a heading's mark in the seat.
-    readonly property real holdIndent: {
+    readonly property real leadSeat: {
         if (appMenu.outerIndent > 0)
             return Theme.iconMd
         for (let i = 0; i < appMenu.count; i++) {
@@ -328,7 +328,7 @@ Menu {
         // loops.
         onSubMenuChanged: {
             if (subMenu !== null && subMenu.outerIndent !== undefined)
-                subMenu.outerIndent = Qt.binding(() => appMenu.holdIndent)
+                subMenu.outerIndent = Qt.binding(() => appMenu.leadSeat)
         }
     }
 
