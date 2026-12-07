@@ -251,7 +251,7 @@ fn moving_to(local: &str) -> Footprint {
 fn checking_out(target: &CheckoutTarget) -> Footprint {
     let landed = match target {
         CheckoutTarget::Branch { name } => name,
-        CheckoutTarget::Track { local, .. } | CheckoutTarget::ForceCreate { local, .. } => local,
+        CheckoutTarget::Create { local, .. } | CheckoutTarget::ForceCreate { local, .. } => local,
     };
     moving_to(landed)
 }
@@ -352,7 +352,7 @@ impl TreeWrite {
                 agreed,
             } => checkout_moving_branch(s, local, start, leaving, agreed),
             Self::Reset { at, mode, head } => reset(s, at, mode, head),
-            Self::AddWorktree { path, on, name } => add_worktree(path, on, name),
+            Self::AddWorktree { path, on, name } => add_worktree(s, path, on, name),
             Self::RemoveWorktree { path, name } => remove_worktree(s, path, name),
             Self::MoveWorktree { from, to, name } => move_worktree(s, from, to, name),
         }
@@ -433,9 +433,49 @@ fn checkout(s: Arc<RepoSession>, target: CheckoutTarget, leaving: bool) -> Plann
             let before = s.moving_off(&exec, &repo, &moved.revs, &cancel).await?;
             move_carrying(&exec, &repo, &target, &cancel).await?;
             s.tell_if_left(&exec, &repo, &before, &cancel).await;
+            if let CheckoutTarget::Create { local, reading, .. } = &target {
+                s.track_landed(&exec, &repo, local, reading, &cancel)
+                    .await?;
+            }
             Ok(())
         }),
     )
+}
+
+impl RepoSession {
+    /// Sets a branch made and landed on off a reading to track it, after the
+    /// move ([`CheckoutTarget::Create`]): the one step the remotes'
+    /// configuration decides, taken once nothing is left for it to undo.
+    /// Turned down — no one remote fetches the reading —, the branch stays
+    /// as it landed, with no upstream, and the page is told whose the
+    /// reading is as the remotes read now.
+    pub(in crate::session) async fn track_landed(
+        &self,
+        exec: &GitExecutor,
+        repo: &RepoInfo,
+        local: &str,
+        reading: &crate::remote::TrackingRef,
+        cancel: &CancellationToken,
+    ) -> Result<(), GitError> {
+        if branch::track(exec, &repo.workdir, local, reading, cancel).await?
+            == branch::Tracking::Set
+        {
+            return Ok(());
+        }
+        let remotes = self.remotes(&repo.workdir, cancel).await?;
+        let owners = crate::remote::Owners::of_remotes(&remotes.list);
+        self.sink.event(SessionEvent::NotTracking {
+            local: local.to_string(),
+            reading: reading.clone(),
+            owning: owners.owning(reading.short()),
+            fetchers: owners
+                .fetchers(reading.short())
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+        });
+        Ok(())
+    }
 }
 
 fn checkout_moving_branch(
@@ -626,7 +666,7 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
     )
 }
 
-fn add_worktree(path: String, on: WorktreeOn, name: String) -> Planned {
+fn add_worktree(s: Arc<RepoSession>, path: String, on: WorktreeOn, name: String) -> Planned {
     // The worktree list, and the branch it takes out — made for it, or an
     // existing one held from here on.
     let branch = match &on {
@@ -643,7 +683,12 @@ fn add_worktree(path: String, on: WorktreeOn, name: String) -> Planned {
             Scope::BranchConfig(branch),
         ]),
         task(move |exec, repo, cancel| async move {
-            crate::worktrees::add(&exec, &repo.workdir, &path, &on, &name, &cancel).await
+            crate::worktrees::add(&exec, &repo.workdir, &path, &on, &name, &cancel).await?;
+            if let WorktreeOn::Tracking { local, reading, .. } = &on {
+                s.track_landed(&exec, &repo, local, reading, &cancel)
+                    .await?;
+            }
+            Ok(())
         }),
     )
 }

@@ -490,6 +490,18 @@ pub enum SessionEvent {
         local: String,
         count: u32,
     },
+    /// A remote branch's local one was made — landed on
+    /// ([`crate::branch::CheckoutTarget::Create`]), or out in a new worktree
+    /// ([`crate::worktrees::WorktreeOn::Tracking`]) —, and git set it to
+    /// track nothing: `owning` is whose the reading is as the remotes read
+    /// then — no one's, or two remotes' ([`crate::branch::Tracking::Refused`])
+    /// —, and `fetchers` the remotes that fetch into it, by name.
+    NotTracking {
+        local: String,
+        reading: crate::remote::TrackingRef,
+        owning: crate::remote::Owning,
+        fetchers: Vec<String>,
+    },
     /// The walk that put the discard log's entry on the graph, or took it
     /// off (`tip` `None`), has landed ([`RepoSession::show_discard`]): a
     /// tip whose row is still not drawn lies past the window. `tip` is the

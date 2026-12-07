@@ -242,11 +242,14 @@ pub enum WorktreeOn {
     NewBranch { name: String, start: String },
     /// A local branch no worktree has out.
     Branch(String),
-    /// A local branch made off a remote one and set to follow it (`--track
-    /// -b`), as `switch` does for a remote branch with no local one.
-    /// `remote_ref` is the remote branch as the screen names it
-    /// (`origin/feature`).
-    Tracking { local: String, remote_ref: String },
+    /// A remote branch's local one, made at the commit its row showed
+    /// (`at`, `-b`) and set to track `reading` once the worktree stands, as
+    /// a `switch` makes one ([`crate::branch::CheckoutTarget::Create`]).
+    Tracking {
+        local: String,
+        at: crate::Oid,
+        reading: crate::remote::TrackingRef,
+    },
 }
 
 /// `git worktree add`: a new folder at `path` with `on` checked out in it.
@@ -271,9 +274,6 @@ pub enum WorktreeOn {
 /// with nothing to end the options before it, and it runs as one (`-m`
 /// renames the branch out here:
 /// `git_hands_a_dash_led_name_to_its_branch_as_an_option`).
-///
-/// The remote branch is spelled in full: `origin/feature` is ambiguous, and
-/// refused, where a local branch has that name.
 ///
 /// `--quiet` reaches the checkout's own `reset`, whose progress git
 /// writes to the pipe too once it runs past two seconds — ahead of any
@@ -312,14 +312,9 @@ pub async fn add(
     let cmd = match on {
         WorktreeOn::NewBranch { name, start } => cmd.args(["-b", name.as_str(), "--", path, start]),
         WorktreeOn::Branch(branch) => cmd.args(["--", path, branch.as_str()]),
-        WorktreeOn::Tracking { local, remote_ref } => cmd.args([
-            "--track",
-            "-b",
-            local.as_str(),
-            "--",
-            path,
-            crate::remote::TrackingRef::listed(remote_ref).as_str(),
-        ]),
+        WorktreeOn::Tracking { local, at, .. } => cmd
+            .args(["--no-track", "-b", local.as_str(), "--", path])
+            .arg(at.to_hex()),
     };
     let command = cmd.describe();
     let out = executor.run_unchecked(cmd, cancel).await?;

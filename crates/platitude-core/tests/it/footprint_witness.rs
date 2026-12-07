@@ -831,11 +831,12 @@ witnessed! {
             },
         };
         checkout_tracking: Write::Tree(TreeWrite::Checkout {
-            target: CheckoutTarget::Track { .. },
-        }) => nothing, |_| TreeWrite::Checkout {
-            target: CheckoutTarget::Track {
-                remote_ref: "origin/topic".into(),
+            target: CheckoutTarget::Create { .. },
+        }) => nothing, |scene| TreeWrite::Checkout {
+            target: CheckoutTarget::Create {
                 local: "mine".into(),
+                at: scene.tip("origin/topic"),
+                reading: platitude_core::remote::TrackingRef::listed("origin/topic"),
             },
         };
         add_worktree: Write::Tree(TreeWrite::AddWorktree {
@@ -867,7 +868,8 @@ witnessed! {
             path: beside(scene, "wt"),
             on: WorktreeOn::Tracking {
                 local: "wt".into(),
-                remote_ref: "origin/topic".into(),
+                at: scene.tip("origin/topic"),
+                reading: platitude_core::remote::TrackingRef::listed("origin/topic"),
             },
             name: "wt".into(),
         };

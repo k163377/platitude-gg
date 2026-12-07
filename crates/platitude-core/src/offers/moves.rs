@@ -24,7 +24,8 @@ pub enum SwitchAction {
     /// An ordinary `switch` onto an existing local branch.
     Switch,
     /// The remote branch has no local one yet: the move materialises it
-    /// (`switch` creating the local branch off the remote ref).
+    /// (`switch` creating the local branch at the commit the row showed,
+    /// set to track the reading after — [`crate::branch::CheckoutTarget::Create`]).
     Materialize,
     /// The remote branch's local one already exists, so the move puts the
     /// existing branch on the remote ref — the one move that can leave
@@ -47,18 +48,27 @@ impl SwitchAction {
 
     /// The checkout the move sends for the row `full`, landing on
     /// `local`: a `switch` onto the branch, or the remote branch's local
-    /// one made off it. None for the others, which send no checkout —
-    /// [`Self::OpenHolder`] opens a worktree, [`Self::MoveBranch`] asks git
-    /// what it costs first, [`Self::None`] moves nothing.
-    pub fn checkout(self, full: &str, local: &str) -> Option<crate::branch::CheckoutTarget> {
+    /// one made at the commit the row shows (`at`) — the values the screen
+    /// showed, which no write to the configuration since moves. None for
+    /// the others, which send no checkout — [`Self::OpenHolder`] opens a
+    /// worktree, [`Self::MoveBranch`] asks git what it costs first,
+    /// [`Self::None`] moves nothing —, and for a remote row with no commit
+    /// read.
+    pub fn checkout(
+        self,
+        full: &str,
+        local: &str,
+        at: Option<crate::Oid>,
+    ) -> Option<crate::branch::CheckoutTarget> {
         use crate::branch::CheckoutTarget;
         match self {
             Self::Switch => Some(CheckoutTarget::Branch {
                 name: full.to_string(),
             }),
-            Self::Materialize => Some(CheckoutTarget::Track {
-                remote_ref: full.to_string(),
+            Self::Materialize => Some(CheckoutTarget::Create {
                 local: local.to_string(),
+                at: at?,
+                reading: crate::remote::TrackingRef::listed(full),
             }),
             Self::None | Self::OpenHolder | Self::MoveBranch => None,
         }

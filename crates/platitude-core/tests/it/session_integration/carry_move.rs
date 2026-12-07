@@ -525,6 +525,139 @@ fn last_asked(sink: &CaptureSink) -> (u32, platitude_core::session::MoveSeen, bo
         .expect("asked")
 }
 
+/// A remote branch's local one made off a reading no remote owns lands at
+/// the commit its row showed, the work carried across, and the session
+/// says it tracks nothing — and whose the reading is, as the remotes read
+/// then (`SessionEvent::NotTracking`). The write itself answers as landed:
+/// git's refusal to track touched nothing the move did.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_made_off_a_reading_no_remote_owns_lands_and_says_it_tracks_nothing() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    repo.commit_file("a.txt", "two\n", "second");
+    repo.git(&["update-ref", "refs/remotes/gone/main", "HEAD~1"]);
+    repo.write_file("mine.txt", "mine\n");
+    let at = oid(&repo.git(&["rev-parse", "refs/remotes/gone/main"]));
+
+    let (sink, session) = opened(&repo).await;
+    let asked = session
+        .submit(TreeWrite::Checkout {
+            target: platitude_core::branch::CheckoutTarget::Create {
+                local: "made".into(),
+                at,
+                reading: platitude_core::remote::TrackingRef::listed("gone/main"),
+            },
+        })
+        .expect("accepted")
+        .id;
+    assert_eq!(write_answer(&sink, asked).await, None, "the move lands");
+
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "made");
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("a.txt")).unwrap(),
+        "one\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("mine.txt")).unwrap(),
+        "mine\n",
+        "the work came along"
+    );
+    let told = sink.events.lock().unwrap().iter().find_map(|e| match e {
+        SessionEvent::NotTracking {
+            local,
+            reading,
+            owning,
+            ..
+        } => Some((local.clone(), reading.short().to_string(), *owning)),
+        _ => None,
+    });
+    assert_eq!(
+        told,
+        Some((
+            "made".to_string(),
+            "gone/main".to_string(),
+            platitude_core::remote::Owning::Nobody
+        ))
+    );
+    session.close_and_wait().await;
+}
+
+/// A new worktree's branch made off a reading two remotes fetch into
+/// stands in the worktree at the commit its row showed, and the session
+/// says it tracks nothing, naming the remotes — in the listing's order —
+/// whose fetch settings collide (`SessionEvent::NotTracking`), as a move
+/// made off one does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_made_off_a_reading_two_remotes_fetch_into_says_it_tracks_nothing() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    repo.commit_file("a.txt", "two\n", "second");
+    for remote in ["origin", "mirror"] {
+        repo.git(&["config", &format!("remote.{remote}.url"), "../nowhere"]);
+        repo.git(&[
+            "config",
+            &format!("remote.{remote}.fetch"),
+            "+refs/heads/*:refs/remotes/origin/*",
+        ]);
+    }
+    repo.git(&["update-ref", "refs/remotes/origin/x", "HEAD~1"]);
+    let at = oid(&repo.git(&["rev-parse", "refs/remotes/origin/x"]));
+    let path = repo.path.with_file_name("x-tree");
+
+    let (sink, session) = opened(&repo).await;
+    let asked = session
+        .submit(TreeWrite::AddWorktree {
+            path: path.to_string_lossy().into_owned(),
+            on: platitude_core::worktrees::WorktreeOn::Tracking {
+                local: "x".into(),
+                at,
+                reading: platitude_core::remote::TrackingRef::listed("origin/x"),
+            },
+            name: "x-tree".into(),
+        })
+        .expect("accepted")
+        .id;
+    assert_eq!(
+        write_answer(&sink, asked).await,
+        None,
+        "the worktree stands"
+    );
+
+    assert_eq!(
+        oid(&repo.git(&["rev-parse", "refs/heads/x"])),
+        at,
+        "the branch is made at the commit the row showed"
+    );
+    assert!(
+        !repo.git_ok(&["config", "branch.x.remote"]),
+        "git set no upstream"
+    );
+    let told = sink.events.lock().unwrap().iter().find_map(|e| match e {
+        SessionEvent::NotTracking {
+            local,
+            reading,
+            owning,
+            fetchers,
+        } => Some((
+            local.clone(),
+            reading.short().to_string(),
+            *owning,
+            fetchers.clone(),
+        )),
+        _ => None,
+    });
+    assert_eq!(
+        told,
+        Some((
+            "x".to_string(),
+            "origin/x".to_string(),
+            platitude_core::remote::Owning::Shared,
+            vec!["mirror".to_string(), "origin".to_string()]
+        ))
+    );
+    session.close_and_wait().await;
+}
+
 /// What the session said a landed move wrote over: the branch and how many
 /// commits (`SessionEvent::MoveRanOver`).
 fn ran_over(sink: &CaptureSink) -> Option<(String, u32)> {

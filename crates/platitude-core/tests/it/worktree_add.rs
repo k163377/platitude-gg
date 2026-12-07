@@ -100,10 +100,11 @@ async fn an_existing_branch_is_checked_out_in_the_new_worktree() {
     );
 }
 
-/// A remote branch with no local one: a local one is made off it and set
-/// to follow it, as `switch` does.
+/// A remote branch with no local one: a local one is made at the commit
+/// its row showed, with no upstream until the write sets it
+/// (`branch::track`, right after) — as `switch` makes one.
 #[tokio::test]
-async fn a_remote_branch_gets_a_local_one_that_follows_it() {
+async fn a_remote_branch_gets_a_local_one_at_its_commit() {
     let (_origin, mut clone) = origin_and_clone();
     clone.git(&["push", "origin", "main:topic"]);
     clone.git(&["fetch", "origin"]);
@@ -111,13 +112,17 @@ async fn a_remote_branch_gets_a_local_one_that_follows_it() {
     // ambiguous to git; the full name is not.
     clone.git(&["branch", "origin/topic"]);
     let worktree = beside(&clone, "topic");
+    let reading = platitude_core::remote::TrackingRef::listed("origin/topic");
+    let at = platitude_core::Oid::from_hex_str(&clone.git(&["rev-parse", reading.as_str()]))
+        .expect("an object name");
 
     add(
         &clone,
         &worktree,
         &WorktreeOn::Tracking {
             local: "topic".to_string(),
-            remote_ref: "origin/topic".to_string(),
+            at,
+            reading: reading.clone(),
         },
     )
     .await
@@ -127,6 +132,15 @@ async fn a_remote_branch_gets_a_local_one_that_follows_it() {
         clone.git_in(&worktree, &["symbolic-ref", "--short", "HEAD"]),
         "topic"
     );
+    assert_eq!(clone.git_in(&worktree, &["rev-parse", "HEAD"]), at.to_hex());
+    assert!(
+        !clone.git_ok(&["config", "branch.topic.merge"]),
+        "no upstream yet"
+    );
+    let (exec, cancel) = env();
+    platitude_core::branch::track(&exec, &clone.path, "topic", &reading, &cancel)
+        .await
+        .expect("track");
     assert_eq!(
         clone.git(&["rev-parse", "--symbolic-full-name", "topic@{upstream}"]),
         "refs/remotes/origin/topic"
@@ -450,7 +464,8 @@ async fn a_dash_led_name_is_turned_down_before_git() {
         },
         WorktreeOn::Tracking {
             local: "-m".to_string(),
-            remote_ref: "origin/main".to_string(),
+            at: platitude_core::Oid::from_hex_str(&tip).expect("an object name"),
+            reading: platitude_core::remote::TrackingRef::listed("origin/main"),
         },
     ] {
         let err = add(&repo, &worktree, &on)

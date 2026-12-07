@@ -18,8 +18,18 @@ use crate::process::{GitCommand, GitExecutor};
 pub enum CheckoutTarget {
     /// An existing local branch.
     Branch { name: String },
-    /// A remote-tracking branch: creates `local` tracking it and switches.
-    Track { remote_ref: String, local: String },
+    /// A remote branch's local one, made at the commit its row showed
+    /// (`at`) and switched to, with no upstream yet: the caller sets it to
+    /// track `reading` once it has landed ([`track`]). What the screen
+    /// showed, not what the configuration says at the press: `--track`
+    /// would ask the remotes' refspecs whose the reading is, and git,
+    /// finding no one remote's, refuses only after it has put the tree on
+    /// the commit (`branch_integration::periodic`).
+    Create {
+        local: String,
+        at: Oid,
+        reading: crate::remote::TrackingRef,
+    },
     /// An existing local branch, moved to `start` before landing on it.
     /// Commits only that branch had are left unreferenced (the UI asks
     /// first). One command, so git does both or neither — and holds to no
@@ -103,9 +113,11 @@ pub async fn checkout(
         .arg("switch");
     let cmd = match target {
         CheckoutTarget::Branch { name } => cmd.args(["--", name.as_str()]),
-        CheckoutTarget::Track { remote_ref, local } => {
-            cmd.args(["--create", local, "--track", remote_ref])
-        }
+        // An object name starts no tracking; `--no-track` says so whatever
+        // `branch.autoSetupMerge` holds.
+        CheckoutTarget::Create { local, at, .. } => cmd
+            .args(["--no-track", "--create", local.as_str()])
+            .arg(at.to_hex()),
         // `--no-track` is load-bearing: without it a remote-tracking start
         // silently overwrites the existing branch's upstream
         // (`CheckoutTarget::ForceCreate`).
@@ -433,6 +445,54 @@ pub async fn set_upstream(
         executor.run(cmd, cancel).await?;
     }
     Ok(())
+}
+
+/// Whether a branch took the upstream it was set to ([`track`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tracking {
+    /// `branch.<local>.remote` / `.merge` name the reading's owner now.
+    Set,
+    /// git set up no tracking, writing nothing — any 128 but a lock: no
+    /// one remote's refspecs fetch into the reading (measured on 2.55,
+    /// `cannot set up tracking information; starting point … is not a
+    /// branch` where none does, `not tracking: ambiguous information for
+    /// ref` where two do), or the reading went between the move and this
+    /// (`the requested upstream branch … does not exist`).
+    Refused,
+}
+
+/// Sets the local branch `local` to track the reading `reading`, git
+/// deciding whose it is (`branch --set-upstream-to`, which reads the
+/// remotes' refspecs as `--track` does). The full refname: the short name
+/// is ambiguous, and refused, beside a local branch of that name. A lock
+/// another git holds is a failure, not git's answer.
+pub async fn track(
+    executor: &GitExecutor,
+    workdir: &Path,
+    local: &str,
+    reading: &crate::remote::TrackingRef,
+    cancel: &CancellationToken,
+) -> Result<Tracking, GitError> {
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .answers_by_code(128)
+        .except_when_it_says(crate::relied_messages::LOCK_TAKEN)
+        .args(["branch", &format!("--set-upstream-to={reading}")])
+        .args(["--end-of-options", local]);
+    let command = cmd.describe();
+    let out = executor.run_unchecked(cmd, cancel).await?;
+    if out.code == 0 {
+        return Ok(Tracking::Set);
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    if out.code != 128 || crate::relied_messages::LOCK_TAKEN.found_in(&stderr) {
+        return Err(GitError::Failed {
+            command,
+            code: out.code,
+            stderr,
+        });
+    }
+    Ok(Tracking::Refused)
 }
 
 /// Takes `branch.<name>.merge` and `.remote` out of this repository's own

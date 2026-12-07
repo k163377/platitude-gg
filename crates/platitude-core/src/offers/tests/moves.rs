@@ -45,28 +45,35 @@ fn switch_lands_where_the_kind_and_the_local_branch_say() {
 }
 
 /// The checkout each move sends: a `switch` onto the row's own branch, or
-/// the remote branch's local one made off the remote row — the row's name
-/// as the ref, the landing as the branch made.
+/// the remote branch's local one made at the commit the row showed — the
+/// landing as the branch made, the row's name as the reading it tracks
+/// after. A remote row with no commit read sends none.
 #[test]
 fn a_move_sends_the_checkout_its_kind_says() {
     use crate::branch::CheckoutTarget;
     use SwitchAction::*;
+    let shown = crate::Oid::from_hex_str(&"b".repeat(40)).expect("an object name");
     assert_eq!(
-        Switch.checkout("feat", "feat"),
+        Switch.checkout("feat", "feat", Some(shown)),
         Some(CheckoutTarget::Branch {
             name: "feat".into()
         })
     );
     assert_eq!(
-        Materialize.checkout("origin/feat", "feat"),
-        Some(CheckoutTarget::Track {
-            remote_ref: "origin/feat".into(),
+        Materialize.checkout("origin/feat", "feat", Some(shown)),
+        Some(CheckoutTarget::Create {
             local: "feat".into(),
+            at: shown,
+            reading: crate::remote::TrackingRef::listed("origin/feat"),
         })
+    );
+    assert_eq!(
+        Materialize.checkout("origin/feat", "feat", Option::None),
+        Option::None
     );
     for sends_none in [None, OpenHolder, MoveBranch] {
         assert_eq!(
-            sends_none.checkout("origin/feat", "feat"),
+            sends_none.checkout("origin/feat", "feat", Some(shown)),
             Option::None,
             "{sends_none:?}"
         );

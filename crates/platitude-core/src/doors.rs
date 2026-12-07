@@ -93,7 +93,9 @@ pub enum Door<'a> {
     /// The same to a remote branch (`None` for none named), landing on the
     /// local branch `local` of its name — where that one stands too; empty
     /// where the press names none. The page asks it as the press does, by
-    /// both names (`RepoTab.switchRemoteWaits`).
+    /// both names (`RepoTab.switchRemoteWaits`). The press carries the
+    /// commit and the landing the row showed (`branch::CheckoutTarget::Create`):
+    /// a write to the remotes' configuration changes neither.
     SwitchRemote {
         lands: Option<&'a TrackingRef>,
         local: &'a str,
@@ -311,7 +313,9 @@ mod tests {
 
     /// A switch to a remote branch lands on the local branch of its name:
     /// a write moving that one holds it as one moving the remote branch's
-    /// ref does, and one moving another branch does not.
+    /// ref does, and one moving another branch does not. A write to the
+    /// remotes' configuration does not: the press carries the commit and
+    /// the landing the row showed.
     #[test]
     fn a_switch_to_a_remote_branch_relies_on_the_local_one_it_lands_on() {
         let lands = TrackingRef::listed("origin/topic");
@@ -324,6 +328,7 @@ mod tests {
         assert!(Footprint::of([Scope::BranchTip("topic".into())]).meets(&switch));
         assert!(Footprint::of([Scope::Tracking(lands.clone())]).meets(&switch));
         assert!(!Footprint::of([Scope::BranchTip("other".into())]).meets(&switch));
+        assert!(!Footprint::of([Scope::Remotes]).meets(&switch));
     }
 
     /// The restore brings back any kind of thing: a write out of any kind
