@@ -75,29 +75,34 @@ fn the_boundaries_reach_the_watch_and_nothing_else_opens_it() {
 
 /// A run finds its own answer by the id its watch holds, wherever it stands
 /// among the notify's answers — a fetch answering ahead of it in the same
-/// drain is not it — and a notify that carried no answer of its holds none.
+/// drain is not it — and reads it on any later look, whatever answered
+/// since, until it arms again.
 #[test]
 fn the_runs_answer_is_found_by_the_watchs_id() {
+    let op = |tab: &RepoTab| {
+        tab.watched_answer()
+            .as_ref()
+            .map(|answer| answer.op.clone())
+    };
     let mut tab = watching(OURS);
+    tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
+    assert_eq!(op(&tab), None, "another write's answer is not the run's");
     tab.hear(vec![
         answered(SOMEBODY_ELSE, K::Fetch, ""),
         answered(OURS, K::Reset, ""),
     ]);
-    assert_eq!(
-        tab.watched_answer()
-            .as_ref()
-            .map(|answer| answer.op.as_str()),
-        Some(K::Reset.label())
-    );
+    assert_eq!(op(&tab).as_deref(), Some(K::Reset.label()));
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
     assert_eq!(
-        *tab.watched_answer(),
-        None,
-        "this notify carried none of its"
+        op(&tab).as_deref(),
+        Some(K::Reset.label()),
+        "a later notify's answers do not take its place"
     );
+    assert_eq!(tab.watch_next_write("again".to_string()), "");
+    assert_eq!(op(&tab), None, "a new arm waits for a new answer");
     let mut tab = RepoTab::default();
     tab.hear(vec![answered(SOMEBODY_ELSE, K::Fetch, "")]);
-    assert_eq!(*tab.watched_answer(), None, "nothing watched");
+    assert_eq!(op(&tab), None, "nothing watched");
 }
 
 /// A press of another model's (`hub::ask_pressed`) reaches the tab as its
@@ -625,9 +630,9 @@ fn a_press_told_behind_its_answer_is_still_answered() {
     assert!(!tab.answers.waits().plan_run, "answered, not waiting on");
     assert_eq!(
         tab.answers_to(crate::ops::Kind::PlanRun)
-            .map(|answer| answer.id)
+            .map(|answer| answer.kind)
             .collect::<Vec<_>>(),
-        [OURS]
+        [K::Rebase]
     );
 }
 

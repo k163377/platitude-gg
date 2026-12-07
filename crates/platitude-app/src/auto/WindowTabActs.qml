@@ -576,7 +576,9 @@ Item {
     // A push still out as the tab stands in another worktree, turned down by git after it (`--preset prepush-held`,
     // whose `pre-push` hook holds the push until the run lets it go, then says no): the page arrived at says so with
     // the report's bar, as for a refusal nobody pressed for there (`BridgeSink::tell_left_refusal`, user decision —
-    // ask before changing). Ended on the tab's own word of it (`writeSeq`); `said=` / `says=` are the bar's two lines.
+    // ask before changing). Ended on that bar: the tab's watch cannot hold the push — standing in another worktree
+    // starts it over (`RepoTab::restand`) — so the bar is shut as git is let go and its opening is the answer told;
+    // `said=` / `says=` are its two lines.
     WindowStage {
         id: pushLeftTimer
         name: "push_left"
@@ -615,10 +617,10 @@ Item {
                 return
             }
             if (op.at("left")) {
-                if (!Awaited.all("push_left_away", { "stood": worktreeDraftTimer.settled(page, op.witnessed("away")) }))
+                if (!Awaited.all("push_left_away", { "stood": worktreeDraftTimer.settled(page, op.witnessed("away")),
+                                                     "shut": page !== null && !page.noticeCard.open }))
                     return
                 op.input("refused", () => {
-                    op.witness("seq", page.pageTab.writeSeq)
                     Harness.letHookGo()
                 })
                 return
@@ -628,7 +630,7 @@ Item {
                 "when": () => {
                     const page = window.curPage
                     return { "stood": worktreeDraftTimer.settled(page, op.witnessed("away")),
-                             "told": page !== null && page.pageTab.writeSeq > op.witnessed("seq"),
+                             "told": page !== null && page.noticeCard.open,
                              "page": page !== null && PageSettled.settled(page) }
                 },
                 "report": () => {

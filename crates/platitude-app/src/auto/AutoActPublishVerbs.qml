@@ -518,19 +518,19 @@ Item {
                                        : Harness.autoAct === "fetch-hover" ? Math.max(0, Number(Harness.autoActArg))
                                        : Harness.autoAct === "fetch-resume" ? 3 : 0
     /// What every beat of the run waits on: git not out and no fetch still to be read back, so the button's ring is
-    /// down (the opening's fetch shows in `fetching` alone, a pressed one in `busyCount` too), and no ask still
-    /// waiting for its answer. `askSeq` is the `writeSeq` the run's last fetch was asked at, -1 for none: a fetch is
-    /// admitted a drain after it is asked, so between one finishing and the next being admitted `busyCount` is 0 and
-    /// `writeSeq` has moved — which reads like a run at rest, and `writeBarrier` completes there. So the wait is for
-    /// the answer to the ask.
-    function fetchQuiet(askSeq) {
+    /// down (the opening's fetch shows in `fetching` alone, a pressed one in `busyCount` too), and, where the run
+    /// `asked` a fetch, that fetch through its boundaries — by the id its watch holds (`wroteAndSettled`): a fetch is
+    /// admitted a drain after it is asked, so between one finishing and the next being admitted `busyCount` is 0 —
+    /// which reads like a run at rest, and `writeBarrier` completes there.
+    function fetchQuiet(asked) {
         return { "ready": !(repoTab.busyCount !== 0 || repoTab.fetching),
-                 "answered": !(askSeq >= 0 && repoTab.writeSeq <= askSeq) }
+                 "answered": !asked || driver.wroteAndSettled() }
     }
     /// A run of failed fetches. Asking for the next fetch and judging the run long enough are one owner, so the two
     /// cannot disagree; what is done at its end is `fetchEndTimer`'s, so a resume that clears the tab's count cannot
-    /// start a second run over the resumed button. Each generation's ask keeps the `writeSeq` it was asked at and the
-    /// failures standing then (`askSeq`, `askFails`), read by the same generation once its answer is in.
+    /// start a second run over the resumed button. Each generation presses its fetch as the run's write
+    /// (`pressFetch`) and keeps the failures standing then (`askFails`), read by the same generation once its answer
+    /// is in.
     PageStage {
         id: fetchFailTimer
         name: "fetch_fail_run"
@@ -538,7 +538,7 @@ Item {
         onTriggered: {
             const op = fetchFailTimer
             const asked = op.at("fetched")
-            if (!Awaited.all("fetch_fail_ready", acts.fetchQuiet(asked ? op.witnessed("askSeq") : -1)))
+            if (!Awaited.all("fetch_fail_ready", acts.fetchQuiet(asked)))
                 return
             if (repoTab.fetchFailures >= acts.fetchFailRuns) {
                 op.stop()
@@ -559,16 +559,15 @@ Item {
                 op.again()
             op.input("fetched", () => {
                 op.witness("askFails", repoTab.fetchFailures)
-                op.witness("askSeq", repoTab.writeSeq)
-                repoTab.fetch("")
+                return driver.pressFetch()
             })
         }
     }
     /// The run's end: the band's resume pressed (`fetch-resume`), a hand put on the button (`fetch-hover`) or
-    /// nothing (`fetch-fail`), then the button read. Its witnesses: the stopped button and the `writeSeq` the resume's
-    /// fetch was asked at, read as the press goes in (`stopped`, `askSeq`) — resuming takes the first down, so it is
-    /// kept there or lost; whether the word was at full before the hand went on (`restFull`) — what a picture with a
-    /// hand on the button cannot hold.
+    /// nothing (`fetch-fail`), then the button read. Its witnesses: the stopped button, read as the press goes in
+    /// (`stopped`) — resuming takes it down, so it is kept there or lost; whether the word was at full before the
+    /// hand went on (`restFull`) — what a picture with a hand on the button cannot hold. The resume's fetch is the
+    /// run's write, waited for by the id its watch holds.
     PageStage {
         id: fetchEndTimer
         name: "fetch_fail_end"
@@ -594,7 +593,7 @@ Item {
         /// The run at rest past the resume's fetch where one was asked, and a hand's tip up where one was put on — a
         /// button with nothing to say never gets its tip (`fetch-tip`'s side).
         function quiet(resumed, pointed) {
-            const terms = acts.fetchQuiet(resumed ? fetchEndTimer.witnessed("askSeq") : -1)
+            const terms = acts.fetchQuiet(resumed)
             if (pointed)
                 terms["tip"] = page.pageBand.fetchTipStanding
             return terms
@@ -607,13 +606,11 @@ Item {
                 // The band's own button: calling `resumeAutoFetch` directly would pass a build where the press stopped
                 // reaching it. It clears the run and fetches again, so later beats wait for that fetch too.
                 op.input("resumed", () => {
-                    // Read before the press, because the press is what takes them down.
+                    // Read before the press, because the press is what takes it down.
                     const wasStopped = repoTab.autoFetchSuspended
-                    const askedAt = repoTab.writeSeq
-                    if (!page.pageBand.fetchNow())
+                    if (!driver.pressWrite("fetch-resume", () => page.pageBand.fetchNow()))
                         return false
                     op.witness("stopped", wasStopped)
-                    op.witness("askSeq", askedAt)
                     return true
                 })
                 return

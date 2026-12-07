@@ -1010,8 +1010,8 @@ Item {
                 "when": () => ({
                     "ready": driver.wroteAndSettled(),
                     "page": PageSettled.settled(page),
-                    "unnamed": unsetUpstreamTimer.upstream() === "" || repoTab.writeRefused }),
-                "report": () => "unset_upstream_landed refused=" + repoTab.writeRefused
+                    "unnamed": unsetUpstreamTimer.upstream() === "" || driver.wroteRefused() }),
+                "report": () => "unset_upstream_landed refused=" + driver.wroteRefused()
                                 + " upstream=" + unsetUpstreamTimer.upstream() })
         }
     }

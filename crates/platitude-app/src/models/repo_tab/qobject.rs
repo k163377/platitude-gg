@@ -419,17 +419,14 @@ impl RepoTab {
         crate::encode::Listed::new(self.write_answers.iter().map(Answer::of).collect())
     }
 
-    /// The answer to the write a run waits on, or `undefined` — matched by
-    /// the id the watch holds (`write_watch`), whatever answered beside it.
+    /// The answer to the write a run waits on, or `undefined` until git
+    /// gave it — matched by the id the watch holds, whatever answered
+    /// beside it, and kept until the run arms again (`write_watch`), so a
+    /// sampler reads it whenever it looks. Answered and not yet through is
+    /// this present and `wroteThrough()` false.
     #[qslot]
     pub(crate) fn watched_answer(&self) -> Optional<Answer> {
-        let id = self.write_watch.id();
-        Optional::new(
-            self.write_answers
-                .iter()
-                .find(|answer| answer.id == id)
-                .map(Answer::of),
-        )
+        Optional::new(self.write_watch.answer().cloned())
     }
 
     /// The editor's own commit's answer in this notify, or `undefined` —

@@ -282,26 +282,30 @@ Item {
     // this item says nothing about the repository.
     property bool completionDeferred: false
     property bool writeExpected: false
-    /// The tab's answer count (`RepoTab.writeSeq`) when the run armed — only a floor: a count above it says some answer
-    /// came back after the arm, not whose. The run's own answer is the watch's to say, by id (`RepoTab.watchedAnswer`).
-    property int writeSeqBefore: 0
     /// Whether the breach has been said. Not `RepoTab.writeContractBroken`: that is already true when the words are
     /// said, so a sampler still ticking needs something that was false before.
     property bool saidBroken: false
     /// Whether this run's picture is of the page the status behind its write leaves
     /// (`AutoActCompletion.owesStatus`).
     property bool statusOwed: false
-    /// Which report of HEAD can carry that status (the answer's `headSeq`), 0 until this run's own answer
-    /// names one. A report number, not a count: a status counted before the write cannot reach it, and the poll's
-    /// own tick moves a count too.
+    /// Which report of HEAD can carry that status as `owedStatusAt` named it, 0 where the run's own answer names it
+    /// (`owedStatusFrom`). A report number, not a count: a status counted before the write cannot reach it, and the
+    /// poll's own tick moves a count too.
     property int statusOwedFrom: 0
-    /// Arms on `answer`, of the notify being drained — the run's own, where it knows which that is
-    /// (`RepoTab.commitAnswer`). Undefined leaves the arming to the connection below. Not the first answer: `commit`
-    /// presses a stage and a commit, and the stage's answer comes first, its gate met by a status without the commit
-    /// in it.
+    /// Arms on `answer`, of the notify being drained — a write of the run's other than the one its watch holds
+    /// (`RepoTab.commitAnswer`: `commit` presses a stage and a commit, the watch holds the stage, and the stage's
+    /// status predates the commit). Undefined leaves it to the watched answer.
     function owedStatusAt(answer) {
         driver.statusOwed = true
         driver.statusOwedFrom = answer ? answer.headSeq : 0
+    }
+    /// The report of HEAD the owed status is read from: the one `owedStatusAt` named, else the run's own answer's
+    /// (`RepoTab.watchedAnswer`), 0 until there is one.
+    function owedStatusFrom() {
+        if (driver.statusOwedFrom !== 0)
+            return driver.statusOwedFrom
+        const answer = repoTab.watchedAnswer()
+        return answer ? answer.headSeq : 0
     }
     /// Whether everything a [`statusOwed`] run waits for is in: the status its write asked for, the graph holding
     /// where it put HEAD, and the page that pair leaves behind.
@@ -310,8 +314,9 @@ Item {
     /// is skipped where nothing moved. `PageSettled` asks for that row only where the reader lands on what the write
     /// made.
     function owedStatusLanded() {
-        return driver.statusOwedFrom !== 0
-            && worktree.statusSeq >= driver.statusOwedFrom
+        const from = driver.owedStatusFrom()
+        return from !== 0
+            && worktree.statusSeq >= from
             && graphModel.rowOf(worktree.headOid) >= 0
             && PageSettled.settled(page)
     }
@@ -504,7 +509,6 @@ Item {
         const breach = repoTab.watchNextWrite(what)
         if (breach !== "")
             return driver.sayBroken(breach)
-        driver.writeSeqBefore = repoTab.writeSeq
         driver.noteWrite()
         return true
     }
@@ -569,6 +573,17 @@ Item {
     function wroteAndSettled() {
         return repoTab.wroteThrough() && repoTab.busyCount === 0
     }
+    /// Whether git answered this run's own write (`RepoTab.watchedAnswer`) and nothing this window asked for is out —
+    /// the reads behind the answer may still be (`wroteAndSettled` waits those too).
+    function answeredIdle() {
+        return repoTab.watchedAnswer() !== undefined && repoTab.busyCount === 0
+    }
+    /// Whether git turned this run's own write down (`RepoTab.watchedAnswer`): false until it answered, and read off
+    /// that answer whenever asked — not the group's `writeRefused`, which the next notify clears.
+    function wroteRefused() {
+        const answer = repoTab.watchedAnswer()
+        return answer !== undefined && !answer.landed
+    }
     /// Whether a menu raised now opens with no row waiting: nothing this window asked git for is out, its reading
     /// included (`RepoTab.writesOutIds`), and the doors are not held. One raised before then has the rows that rely on
     /// what the writes out may change waiting (`MenuLines`, core's `menu::Why::Running`) — the precondition of every
@@ -612,18 +627,6 @@ Item {
     /// the row" need not measure it.
     readonly property int pastLineEnd: 9999
 
-    // Arms `statusOwedFrom` for a run with no index of its own (`owedStatusAt`) on its own write's answer, found by the
-    // id the watch holds (`RepoTab.watchedAnswer`): the opening and interval fetches answer on the same notify, and
-    // arming on one waits for a report a status read before the press already carries.
-    Connections {
-        target: driver.repoTab
-        enabled: driver.statusOwed && driver.statusOwedFrom === 0
-        function onWriteSeqChanged() {
-            const answer = driver.repoTab.watchedAnswer()
-            if (answer)
-                driver.statusOwedFrom = answer.headSeq
-        }
-    }
     /// What the write barrier says of the write: `mine=false` passed without a write of its own; `settled=` the last
     /// boundary that write reached. A write a verb pressed that came back as a report says so the way the notice verbs
     /// do, for a run of that verb over a preset that refuses it (`verify/verbs`'s `WithPreset` rows).

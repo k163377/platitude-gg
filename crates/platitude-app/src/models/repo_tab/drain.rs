@@ -552,9 +552,6 @@ impl RepoTab {
                     | OperationKind::Pull
             );
         self.write_seq += 1;
-        // The middle of the write's three boundaries. Matched by
-        // equality: the ids are not a sequence (`write_watch`).
-        self.write_watch.answered(id);
         let outcome = crate::ops::Outcome {
             failed: !landed,
             reported,
@@ -575,7 +572,7 @@ impl RepoTab {
             self.fold_into_group(id, kind, landed, report.clone());
         }
         // Kept whole, with the press it answers (`write_answers`).
-        self.write_answers.push(WriteAnswer {
+        let answer = WriteAnswer {
             id,
             kind,
             landed,
@@ -586,7 +583,12 @@ impl RepoTab {
             report,
             press,
             left: false,
-        });
+        };
+        // The middle of the write's three boundaries, and the answer a run
+        // reads until it arms again. Matched by equality: the ids are not a
+        // sequence (`write_watch`).
+        self.write_watch.answered(id, Answer::of(&answer));
+        self.write_answers.push(answer);
         // A move refused: nothing it sent is on its way to the screen,
         // whatever else this notify carried (`RepoPage.moveLanding`).
         self.move_refused |= !landed && kind == OperationKind::Checkout;

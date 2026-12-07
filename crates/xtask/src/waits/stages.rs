@@ -55,8 +55,10 @@ const REPORTERS: [&str; 8] = [
 /// driver, which ends a run its write contract broke.
 const COMPLETERS: [&str; 2] = ["WindowHarness.qml", "AutoActDriver.qml"];
 
-/// The files of the machinery itself, which read all of `Awaited`.
-pub(super) const MACHINERY: [&str; 7] = [
+/// The files of the machinery itself, which read all of `Awaited`. The
+/// window's operation is one for its write's press (`pressWrite`), the
+/// window side's counterpart of the page driver's.
+pub(super) const MACHINERY: [&str; 8] = [
     "Awaited.qml",
     "StageTimer.qml",
     "CompletionRoute.qml",
@@ -64,6 +66,7 @@ pub(super) const MACHINERY: [&str; 7] = [
     "AutoShotDriver.qml",
     "WindowCensus.qml",
     "AutoActDriver.qml",
+    "WindowStage.qml",
 ];
 
 /// What a verb reads off `Awaited`: an observation, a diagnostic line, a

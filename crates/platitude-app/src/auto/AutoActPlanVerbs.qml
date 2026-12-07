@@ -23,6 +23,15 @@ Item {
     readonly property var detailsModel: driver.detailsModel
     readonly property var commitMenu: driver.commitMenu
 
+    /// The plan's run, pressed: whether it went in. `run_plan` turns a run away without a word (a locked or clean
+    /// plan, no tip to pin, the gate), and a run it takes closes the plan.
+    function runPlan() {
+        const plan = page.rebasePlan
+        const open = plan.active
+        plan.runPlan()
+        return open && !plan.active
+    }
+
     /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (act === "rebase-plan" || act === "rebase-plan-run" || act === "rebase-edit-stop"
@@ -166,10 +175,7 @@ Item {
                     planRanTimer.begin(worktree.headOid)
                     // The plan's door tells the tab the write's id a drain later (`TabMsg::Pressed`), where the watch
                     // takes it as the run's.
-                    return driver.pressWrite(op.act, () => {
-                        plan.runPlan()
-                        return true
-                    })
+                    return driver.pressWrite(op.act, () => acts.runPlan())
                 })
                 op.stop()
             } else if (op.act === "plan-standing") {
@@ -256,10 +262,7 @@ Item {
                 op.input("ran", () => {
                     plan.setAction(plan.stepCount - 1, "edit")
                     planEditStopTimer.start()
-                    return driver.pressWrite(op.act, () => {
-                        plan.runPlan()
-                        return true
-                    })
+                    return driver.pressWrite(op.act, () => acts.runPlan())
                 })
                 op.stop()
             }
@@ -276,26 +279,23 @@ Item {
         id: planRanTimer
         name: "rebase_plan_ran"
         property string headBefore: ""
-        /// The rebase's own answer, set once (the `Connections` below) with its stop and failure alongside.
-        property string answeredOp: ""
-        property bool answeredStopped: false
-        property bool answeredError: false
-        /// The report of HEAD that can carry the status behind the answer (its `headSeq`), 0 until
-        /// the answer names one.
-        property int statusFrom: 0
         function begin(oid) {
             planRanTimer.headBefore = oid
             planRanTimer.start()
         }
+        /// The rebase's own answer (`RepoTab.watchedAnswer`), `undefined` until git gave it.
+        function answer() {
+            return repoTab.watchedAnswer()
+        }
         function landed() {
+            const answer = planRanTimer.answer()
             return {
-                "answered": planRanTimer.answeredOp !== "",
-                "idle": repoTab.busyCount === 0,
+                "written": driver.wroteAndSettled(),
                 "closed": !page.rebasePlan.active,
                 "moved": worktree.headOid !== planRanTimer.headBefore && worktree.headOid !== "",
                 "drawn": graphModel.rowOf(worktree.headOid) >= 0,
                 "gone": graphModel.rowOf(planRanTimer.headBefore) < 0,
-                "status": planRanTimer.statusFrom !== 0 && worktree.statusSeq >= planRanTimer.statusFrom,
+                "status": answer !== undefined && answer.headSeq !== 0 && worktree.statusSeq >= answer.headSeq,
                 "settled": PageSettled.settled(page)
             }
         }
@@ -304,29 +304,13 @@ Item {
             planRanTimer.complete({
                 "name": "rebase_plan_ran",
                 "when": () => planRanTimer.landed(),
-                "report": () => "rebase_plan_ran op=" + planRanTimer.answeredOp
+                "report": () => "rebase_plan_ran op=" + planRanTimer.answer().op
                                 + " moved=" + (worktree.headOid !== planRanTimer.headBefore)
                                 + " gone=" + (graphModel.rowOf(planRanTimer.headBefore) < 0)
-                                + " stopped=" + planRanTimer.answeredStopped
+                                + " stopped=" + planRanTimer.answer().stopped
                                 + " plan=" + page.rebasePlan.active
-                                + " error=" + planRanTimer.answeredError
+                                + " error=" + !planRanTimer.answer().landed
                                 + " wip=" + graphModel.wipRow })
-        }
-    }
-    /// Read off the run's own answer, found by the id the watch holds (`RepoTab.watchedAnswer`, as
-    /// `tipLandedTimer.answeredOp` is): one drain empties the queue and notifies once (`RepoTab::write_answers`), and
-    /// the fetch the freeze leaves running can leave the answer group describing itself.
-    Connections {
-        target: driver.repoTab
-        function onWriteSeqChanged() {
-            const tab = driver.repoTab
-            const answer = tab.watchedAnswer()
-            if (!answer || !planRanTimer.running || planRanTimer.answeredOp !== "")
-                return
-            planRanTimer.answeredOp = answer.op
-            planRanTimer.answeredStopped = answer.stopped
-            planRanTimer.answeredError = !answer.landed
-            planRanTimer.statusFrom = answer.headSeq
         }
     }
     // The asked-for stop, on a clean tree: the report carries what the picture cannot — git's edit marker, the skip's

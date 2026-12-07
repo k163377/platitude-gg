@@ -572,9 +572,9 @@ Item {
         }
         onTriggered: pullBranchTimer.complete({
             "name": "pull_branch_ready",
-            "when": () => ({ "ready": !(repoTab.busyCount !== 0 || repoTab.writeSeq === driver.writeSeqBefore),
-                             "level": pullBranchTimer.level() || repoTab.writeRefused }),
-            "report": () => "pull_branch refused=" + repoTab.writeRefused
+            "when": () => ({ "ready": driver.answeredIdle(),
+                             "level": pullBranchTimer.level() || driver.wroteRefused() }),
+            "report": () => "pull_branch refused=" + driver.wroteRefused()
                             + " level=" + pullBranchTimer.level()
                             + " behind=" + branchesModel.countsOf(pullPressTimer.branch).behind
                             + " head=" + (worktree.headOid !== pullPressTimer.witnessed("headBefore")) })
@@ -585,9 +585,9 @@ Item {
         id: pullAheadTimer
         name: "pull_ahead"
         order: ["logged"]
-        /// The write answered and nothing out.
+        /// The run's own write answered and nothing out.
         function ready() {
-            return !(repoTab.busyCount !== 0 || repoTab.writeSeq === driver.writeSeqBefore)
+            return driver.answeredIdle()
         }
         onTriggered: {
             const op = pullAheadTimer
@@ -604,7 +604,7 @@ Item {
                 "name": "pull_ahead_logged",
                 "when": () => ({ "ready": op.ready(), "page": PageSettled.settled(page), "log": page.commandsShown,
                                  "idle": !page.pageCommands.running }),
-                "report": () => "pull_ahead refused=" + repoTab.writeRefused
+                "report": () => "pull_ahead refused=" + driver.wroteRefused()
                                 + " log=" + page.commandsShown
                                 + " moved=" + (worktree.headOid !== pullPressTimer.witnessed("headBefore")) })
         }
@@ -615,10 +615,14 @@ Item {
     PageStage {
         id: tipLandedTimer
         name: "tip_landed"
-        /// The op name this run's own write answered by, latched by the `Connections` below: a fetch's answer moves
-        /// the counter too. Empty until then, and that is the arm: with the selection already at the tip (a merge from
-        /// a ref row, a revert of HEAD) every other reading below holds before git has done anything.
-        property string answeredOp: ""
+        /// The op name this run's own write answered by (`RepoTab.watchedAnswer`), where it landed at the tip and did
+        /// not stop (`atTip`, `RepoTab::settle_write`). Empty until then, and that is the arm: with the selection
+        /// already at the tip (a merge from a ref row, a revert of HEAD) every other reading below holds before git
+        /// has done anything.
+        function answeredOp() {
+            const answer = repoTab.watchedAnswer()
+            return answer !== undefined && answer.atTip ? answer.op : ""
+        }
         /// `pendingHeadSelect`: right after the answer the refs are still old, so `selected === headOid` holds
         /// vacuously until it resolves. `cardSettled`: until its round trip returns, the right pane still shows the
         /// commit selected before the press — for a merge from a ref row, the old tip. `settling`: the refs publish
@@ -629,7 +633,7 @@ Item {
         function ready() {
             const row = graphModel.rowOf(page.selectedOid)
             return {
-                "answered": tipLandedTimer.answeredOp !== "",
+                "answered": tipLandedTimer.answeredOp() !== "",
                 "landed": !page.pendingHeadSelect,
                 "idle": repoTab.busyCount === 0 && !repoTab.settling,
                 "row": row >= 0 && graphPane.rowOnScreen(row),
@@ -645,30 +649,11 @@ Item {
                        + (page.selectedOid !== "" && page.selectedOid === worktree.headOid)
                        + " onscreen=" + (landed >= 0 && graphPane.rowOnScreen(landed))
                        // Right after the pair above: `must_say` reads the three as one string.
-                       + " op=" + tipLandedTimer.answeredOp
+                       + " op=" + tipLandedTimer.answeredOp()
                        + " head=" + worktree.headOid.substring(0, 8)
                        + " selected=" + page.selectedOid.substring(0, 8)
                        + " row=" + landed
             } })
-    }
-    /// Latches the answers `tipLandedTimer` and `resetLandedTimer` wait on, on the notify that carried the run's own
-    /// write's answer, found by the id the watch holds (`RepoTab.watchedAnswer`): one drain notifies once for the
-    /// whole queue (`RepoTab::write_answers`), and a later answer (a fetch, most often) rewrites the group
-    /// (rules-refs/app-ui.md「一瞬だけ立つ状態は signal で観測して latch する」). Not a rise of `busyCount`: a write
-    /// that begins and ends between two looks shows none. `atTip` is the bridge's "landed at the tip, did
-    /// not stop" (`RepoTab::settle_write`).
-    Connections {
-        target: driver.repoTab
-        function onWriteSeqChanged() {
-            const tab = driver.repoTab
-            const answer = tab.watchedAnswer()
-            if (!answer)
-                return
-            if (resetLandedTimer.running && resetLandedTimer.armed === 0 && answer.op === "reset")
-                resetLandedTimer.armed = answer.headSeq
-            if (tipLandedTimer.running && tipLandedTimer.answeredOp === "" && answer.atTip)
-                tipLandedTimer.answeredOp = answer.op
-        }
     }
     // Where a reset leaves the reader. No commit is written, so the claim is the name arriving on the commit asked
     // for, waited for by identity: the write answers before its refs are published (`session::write::run_write`), so
@@ -680,9 +665,12 @@ Item {
         /// What this verb asked for, not read back from git — that git did it is what is being checked.
         property string target: ""
         property string mode: ""
-        /// The number the reset's answer named for the first report of HEAD after it (its `headSeq`),
-        /// latched on the notify; 0 until the answer lands.
-        property int armed: 0
+        /// The number the reset's answer named for the first report of HEAD after it (its `headSeq`, off the
+        /// run's own answer — `RepoTab.watchedAnswer`); 0 until the answer lands.
+        function armed() {
+            const answer = repoTab.watchedAnswer()
+            return answer !== undefined ? answer.headSeq : 0
+        }
         function begin(oidHex, flag) {
             resetLandedTimer.target = oidHex
             resetLandedTimer.mode = flag
@@ -695,8 +683,8 @@ Item {
         onTriggered: resetLandedTimer.complete({
             "name": "reset_landed_ready",
             "when": () => ({
-                "ready": !(repoTab.busyCount !== 0 || resetLandedTimer.armed === 0
-                    || worktree.headOid !== resetLandedTimer.target || worktree.statusSeq < resetLandedTimer.armed),
+                "ready": !(repoTab.busyCount !== 0 || resetLandedTimer.armed() === 0
+                    || worktree.headOid !== resetLandedTimer.target || worktree.statusSeq < resetLandedTimer.armed()),
                 "page": PageSettled.settled(page),
                 "row": graphModel.rowOf(resetLandedTimer.target) >= 0,
                 "card": driver.cardSettled }),

@@ -124,13 +124,13 @@ Item {
                 return
             }
             if (op.at("asked")) {
-                if (!Awaited.all("git_wait_up", { "dialog": op.dialog.opened }))
+                // The refusal is told by the page in front's bar (`told`), so it is shut as git is let go. Not the
+                // tab's watch: a `moved` run's push is the session it left (`RepoTab::restand`).
+                const shut = op.end !== "refused" || (page !== null && !page.noticeCard.open)
+                if (!Awaited.all("git_wait_up", { "dialog": op.dialog.opened, "shut": shut }))
                     return
                 if (op.end === "refused") {
-                    op.input("answered", () => {
-                        op.witness("seq", page.pageTab.writeSeq)
-                        return Harness.letHookGo() === ""
-                    })
+                    op.input("answered", () => Harness.letHookGo() === "")
                 } else if (op.end === "cancel") {
                     // Through the `✕` itself: its wiring is the run's to hold.
                     op.input("answered", () => op.dialog.stayMark.click())
@@ -143,8 +143,7 @@ Item {
                 "name": "git_wait_answered",
                 "when": () => {
                     const page = acts.window.curPage
-                    const told = op.end !== "refused"
-                        || (page !== null && page.pageTab.writeSeq > op.witnessed("seq"))
+                    const told = op.end !== "refused" || (page !== null && page.noticeCard.open)
                     return { "shut": !op.dialog.opened,
                              "told": told,
                              "page": page !== null && PageSettled.settled(page) }

@@ -212,7 +212,8 @@ Item {
                // `stash`).
                + " restores=" + driver.repoTab.restoreSeq
                + " how=" + driver.repoTab.restoreHow
-               + " refused=" + (driver.repoTab.lastWriteError !== "")
+               // Whether git turned down the restore this run pressed — its own answer, not a fetch's after it.
+               + " refused=" + driver.wroteRefused()
                // The fetches in a row that could not reach their remote — a remote put back that has gone since.
                + " fetchFails=" + driver.repoTab.fetchFailures
                + " lit=" + page.recoverLit
@@ -320,15 +321,11 @@ Item {
             if (acts.restoreWanted) {
                 if (acts.pickWanted >= 0 && !Awaited.all("recover_pick", op.pickShown()))
                     return
-                // The tab's counts of restores and of answered writes as the press goes out: a restore that brought
-                // something back moves the first, one git refused moves the second alone (`restoreTimer`). And the
-                // fetches the restore asks for once it is answered (`RepoPage.recoverFetches`), each an answer more.
+                // The tab's count of restores as the press goes out: a restore that brought something back moves it,
+                // one git refused does not (`restoreTimer`).
                 const pressed = op.input("pressed", () => {
                     op.witness("restoresBefore", driver.repoTab.restoreSeq)
-                    op.witness("writesBefore", driver.repoTab.writeSeq)
-                    const asked = driver.pressWrite("restore", () => page.restoreRecover(acts.restorePart))
-                    op.witness("fetchesAfter", page.recoverFetches.length)
-                    return asked
+                    return driver.pressWrite("restore", () => page.restoreRecover(acts.restorePart))
                 })
                 if (!pressed)
                     return
@@ -532,22 +529,22 @@ Item {
             "when": () => ({ "ready": sidebarPane.autoRecover.rowOpen }),
             "report": () => acts.frameLine() })
     }
-    // The restore answered — the write's own count moved — and the list read again after it, the entry put down; the
-    // write's reads behind it are the completion's to wait out before the picture (`CompletionRoute`). The
-    // counts as the press went out are the press's own witnesses (`recoverTimer`).
+    // The restore answered — by the id its watch holds — and the list read again after it, the entry put down; the
+    // write's reads behind it are the completion's to wait out before the picture (`CompletionRoute`). The count of
+    // restores as the press went out is the press's own witness (`recoverTimer`).
     PageStage {
         id: restoreTimer
         name: "recover_restore"
         /// Brought back: the list reads again with the entry put down, and a remote put back has its fetch answered
-        /// — a `busyCount` of 0 between the restore's answer and the fetch git takes is the moment before it, so the
-        /// count of answers says it. Refused: the band stands as it was, with the write's error on the page.
+        /// — the page asks those a turn after the answer (`RepoPage.recoverFetches`, emptied as they are asked), and
+        /// each is out from its ask to its settle (`RepoTab.writesOutIds`), so a `busyCount` of 0 between the two is
+        /// not the end. Refused: the band stands as it was, with the write's error on the page.
         function restored() {
             const tab = driver.repoTab
             const brought = tab.restoreSeq !== recoverTimer.witnessed("restoresBefore")
-            const answers = 1 + (brought ? recoverTimer.witnessed("fetchesAfter") : 0)
             return {
-                "ready": !(tab.writeSeq - recoverTimer.witnessed("writesBefore") < answers
-                           || tab.busyCount > 0 || tab.fetching),
+                "ready": tab.watchedAnswer() !== undefined && !(brought && page.recoverFetches.length > 0)
+                         && tab.writesOutIds().length === 0 && !tab.fetching,
                 "put_down": !(brought && (page.recoverPick >= 0 || !page.recoverAnswered)) }
         }
         onTriggered: restoreTimer.complete({

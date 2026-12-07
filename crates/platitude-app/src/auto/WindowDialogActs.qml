@@ -130,6 +130,11 @@ Item {
                 "report": () => acts.cloneLine() })
         }
     }
+    /// Whether the write a run pressed on `tab` landed (`RepoTab.watchedAnswer`): false until it answered.
+    function landed(tab) {
+        const answer = tab.watchedAnswer()
+        return answer !== undefined && answer.landed
+    }
     /// The judged fields lead, together: `must_say` matches a run of the line (verbs.md). The bare dialog asks for
     /// no clone, so nothing grew.
     function cloneLine() {
@@ -411,16 +416,15 @@ Item {
                                                         "open": tab !== null && tab.state === "open",
                                                         "page": page !== null && PageSettled.settled(page) }))
                     return
-                op.input("committed", () => {
-                    op.witness("seqBefore", tab.writeSeq)
+                op.input("committed", () => op.pressWrite(tab, "commit", () => {
                     tab.commit("chore: commit under a silent walk", "", false, false)
-                })
+                }))
                 return
             }
             if (op.at("committed")) {
                 if (!Awaited.all("silent_quit_answered", {
                     "ready": !(page === null),
-                    "answered": tab !== null && tab.writeSeq > op.witnessed("seqBefore") && tab.busyCount === 0,
+                    "answered": tab !== null && tab.watchedAnswer() !== undefined && tab.busyCount === 0,
                     "reading": tab !== null && tab.settling }))
                     return
                 // The gate asked first, as the close asks it (`WindowQuitGate`): where it would let the window go, the
@@ -521,11 +525,10 @@ Item {
                 if (!Awaited.all("quit_ready", { "ready": !(page === null),
                                                  "open": tab !== null && tab.state === "open" }))
                     return
-                // The write count as the commit went in, kept: one past it is the held write's answer.
-                op.input("committed", () => {
-                    op.witness("seqBefore", tab.writeSeq)
+                // The commit pressed as the run's write: the held write's answer is the one its watch holds.
+                op.input("committed", () => op.pressWrite(tab, "commit", () => {
                     tab.commit("chore: asked before the close", "", false, false)
-                })
+                }))
                 return
             }
             if (op.at("committed")) {
@@ -568,10 +571,9 @@ Item {
                          why => why === "" ? "" : "quit_lock let go " + why)
                 return
             }
-            // The held write landed under the lock: `writeSeq` past `seqBefore` is its answer, busy at zero the queue
-            // done with it. And reached the screen: the answer comes before the status is read again
-            // (`session::write::run_write`), and this commit takes the worktree row off: ending on the answer flips
-            // `WipTallyRow` in the census.
+            // The held write answered under the lock (`RepoTab.watchedAnswer`), busy at zero the queue done with it.
+            // And reached the screen: the answer comes before the status is read again (`session::write::run_write`),
+            // and this commit takes the worktree row off: ending on the answer flips `WipTallyRow` in the census.
             op.complete({
                 "name": "quit_lock_landed",
                 "when": () => {
@@ -580,7 +582,7 @@ Item {
                     return { "ready": !(page === null),
                              "dialog": quitWaitDialog.opened,
                              "idle": tab !== null && tab.busyCount === 0,
-                             "landed": tab !== null && tab.writeSeq > op.witnessed("seqBefore"),
+                             "answered": tab !== null && tab.watchedAnswer() !== undefined,
                              "row": page !== null && !page.pageWorktree.wipRowStands,
                              "page": PageSettled.settled(page) }
                 },
@@ -588,7 +590,7 @@ Item {
                     + " window=" + window.visible
                     + " escape=" + quitWaitDialog.escapes
                     + " vetoes=" + quitWaitDialog.vetoes
-                    + " landed=" + (window.curPage.pageTab.writeSeq > op.witnessed("seqBefore")) })
+                    + " landed=" + acts.landed(window.curPage.pageTab) })
         }
     }
 

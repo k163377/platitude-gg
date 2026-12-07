@@ -413,7 +413,7 @@ Item {
     WindowStage {
         id: fetchStopTimer
         name: "fetch_stop"
-        /// The fetch asked for, at the write the tab had answered before it.
+        /// The fetch asked for as the run's write (`pressWrite`).
         order: ["asked"]
         running: (Harness.autoAct === "fetch-tip-link" || Harness.autoAct === "band-actions-stopped")
                  && !acts.fetchStopped
@@ -429,14 +429,11 @@ Item {
                         "page": page !== null && PageSettled.windowSettled(window),
                         "idle": page !== null && PageSettled.openingFetchIn(page.pageTab) }))
                     return
-                op.input("asked", () => {
-                    op.witness("seq", page.pageTab.writeSeq)
-                    page.pageTab.fetch("")
-                })
+                op.input("asked", () => op.pressWrite(page.pageTab, "fetch", () => page.pageTab.fetch("")))
                 return
             }
-            if (Awaited.all("fetch_stop_answered", {
-                    "answered": page !== null && page.pageTab.writeSeq > op.witnessed("seq") }))
+            // Through, not only answered: the next generation arms over it.
+            if (Awaited.all("fetch_stop_answered", { "answered": page !== null && page.pageTab.wroteThrough() }))
                 op.again()
         }
     }

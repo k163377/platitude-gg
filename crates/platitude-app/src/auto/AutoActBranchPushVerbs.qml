@@ -211,12 +211,12 @@ Item {
         onTriggered: landedTimer.complete({
             "name": "push_branch_landed_ready",
             "when": () => ({
-                "ready": !(repoTab.busyCount !== 0 || repoTab.writeSeq === driver.writeSeqBefore),
+                "ready": driver.answeredIdle(),
                 "level": acts.landed().state === "clean"
-                         || repoTab.writeRefused }),
+                         || driver.wroteRefused() }),
             "report": () => {
                 const landed = acts.landed()
-                return "push_branch_landed refused=" + repoTab.writeRefused
+                return "push_branch_landed refused=" + driver.wroteRefused()
                        + " state=" + landed.state
                        + " head=" + worktree.branch
                        + " target=" + landed.target

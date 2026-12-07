@@ -22,7 +22,8 @@ use super::Reported;
 /// whose own answer it is.
 #[derive(Debug, Clone)]
 pub(super) struct WriteAnswer {
-    /// The id the queue took the write under.
+    /// The id the queue took the write under — what the command log's rows
+    /// of it carry (`CommandsModel.noteReported`).
     pub(super) id: u64,
     /// Which write — the type itself; the word QML reads is made at the
     /// record (`op`).

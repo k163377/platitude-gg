@@ -58,11 +58,12 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Is("19,restore"),
                 "restores=1 how=whole refused=false fetchFails=0",
             ),
-            // One whose repository has gone since: back all the same, and its
-            // fetch says it reached nothing — the tab's last write refused.
+            // One whose repository has gone since: back all the same — the
+            // restore itself not refused — and its fetch says it reached
+            // nothing.
             (
                 Arg::Is("20,restore"),
-                "restores=1 how=whole refused=true fetchFails=1",
+                "restores=1 how=whole refused=false fetchFails=1",
             ),
             // Work that would have conflicted, waiting as a stash.
             (Arg::Is("16,part:1"), "restores=1 how=stash refused=false"),

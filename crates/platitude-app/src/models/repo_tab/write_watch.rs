@@ -16,14 +16,18 @@
 //! press reaches the watch a drain later, so an ask of the tab's own in
 //! between would be kept instead: a run presses one write per arm.
 //!
-//! [`WatchedWrite`] is the id and how far along it is; [`WriteWatch`] adds
-//! what the run said about it, and waiting is read from that stage,
-//! whatever sampler does the waiting. A breach is final — a run that
-//! could start over would photograph a page its broken write never
-//! reached.
+//! [`WatchedWrite`] is the id, how far along it is and, once git answered,
+//! the answer itself — kept until the next arm, so a run reads its own
+//! answer whenever its sampler looks, not only on the notify that carried
+//! it. [`WriteWatch`] adds what the run said about it, and waiting is read
+//! from that stage, whatever sampler does the waiting. A breach is final —
+//! a run that could start over would photograph a page its broken write
+//! never reached.
+
+use super::Answer;
 
 /// What the watch is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) enum WatchedWrite {
     /// Nobody is watching: the ordinary application, and a run before its
     /// first arm.
@@ -37,10 +41,11 @@ pub(super) enum WatchedWrite {
     /// nothing: the watch stays armed.
     Armed { turned_down: bool },
     /// That ask was taken under this id, and these are the two boundaries
-    /// behind it (`session::write` の三境界).
+    /// behind it (`session::write` の三境界): git's answer, once it came, and
+    /// whether everything it invalidated has been read again.
     Held {
         id: u64,
-        answered: bool,
+        answer: Option<Answer>,
         settled: bool,
     },
 }
@@ -56,27 +61,29 @@ impl WatchedWrite {
     /// A write was asked: at the tab's door, with what the queue gave back
     /// (`None` for nothing), or at another model's, heard on the feed.
     pub(super) fn asked(&mut self, id: Option<u64>) {
-        *self = match (*self, id) {
-            (Self::Armed { .. }, Some(id)) => Self::Held {
+        // Nothing armed: keep what is held — the serial queue serves a
+        // second ask after it.
+        if !matches!(self, Self::Armed { .. }) {
+            return;
+        }
+        *self = match id {
+            Some(id) => Self::Held {
                 id,
-                answered: false,
+                answer: None,
                 settled: false,
             },
-            (Self::Armed { .. }, None) => Self::Armed { turned_down: true },
-            // Nothing armed: keep what is held — the serial queue serves a
-            // second ask after it.
-            (held, _) => held,
+            None => Self::Armed { turned_down: true },
         };
     }
 
-    /// git answered the write under `id`.
-    pub(super) fn answered(&mut self, id: u64) {
+    /// git answered the write under `id` with `said`.
+    pub(super) fn answered(&mut self, id: u64, said: Answer) {
         if let Self::Held {
-            id: mine, answered, ..
+            id: mine, answer, ..
         } = self
             && *mine == id
         {
-            *answered = true;
+            *answer = Some(said);
         }
     }
 
@@ -97,11 +104,19 @@ impl WatchedWrite {
         matches!(
             self,
             Self::Held {
-                answered: true,
+                answer: Some(_),
                 settled: true,
                 ..
             }
         )
+    }
+
+    /// git's answer to the write being watched, once it came.
+    pub(super) fn answer(&self) -> Option<&Answer> {
+        match self {
+            Self::Held { answer, .. } => answer.as_ref(),
+            _ => None,
+        }
     }
 
     /// The id being watched, 0 while there is none — no write is ever
@@ -120,14 +135,8 @@ impl WatchedWrite {
             Self::Asleep => "asleep",
             Self::Armed { turned_down: false } => "armed",
             Self::Armed { turned_down: true } => "turned-down",
-            Self::Held {
-                answered: false, ..
-            } => "held",
-            Self::Held {
-                answered: true,
-                settled: false,
-                ..
-            } => "answered",
+            Self::Held { answer: None, .. } => "held",
+            Self::Held { settled: false, .. } => "answered",
             Self::Held { .. } => "settled",
         }
     }
@@ -243,8 +252,11 @@ impl WriteWatch {
     pub(super) fn asked(&mut self, id: Option<u64>) {
         self.held.asked(id);
     }
-    pub(super) fn answered(&mut self, id: u64) {
-        self.held.answered(id);
+    pub(super) fn answered(&mut self, id: u64, said: Answer) {
+        self.held.answered(id, said);
+    }
+    pub(super) fn answer(&self) -> Option<&Answer> {
+        self.held.answer()
     }
     pub(super) fn settled(&mut self, id: u64) {
         self.held.settled(id);
@@ -262,9 +274,25 @@ impl WriteWatch {
     }
 }
 
+/// An answer for a test to hand the watch; what it says is the next
+/// tests' business.
+#[cfg(test)]
+fn said() -> Answer {
+    Answer {
+        op: "commit".to_string(),
+        id: 1,
+        landed: true,
+        stopped: false,
+        at_tip: false,
+        error: String::new(),
+        head_seq: 1,
+        report: None,
+    }
+}
+
 #[cfg(test)]
 mod watched_write_tests {
-    use super::WatchedWrite;
+    use super::{Answer, WatchedWrite, said};
 
     /// The run's own id is the lower one, so a barrier reading `>=` would
     /// open on the other.
@@ -299,12 +327,12 @@ mod watched_write_tests {
         watch.arm();
         watch.asked(Some(MINE));
 
-        watch.answered(THEIRS);
+        watch.answered(THEIRS, said());
         watch.settled(THEIRS);
         assert_eq!(watch.stage(), "held", "neither boundary is this write's");
         assert!(!watch.through());
 
-        watch.answered(MINE);
+        watch.answered(MINE, said());
         assert_eq!(watch.stage(), "answered");
         assert!(!watch.through(), "the reads behind it are still out");
 
@@ -321,11 +349,11 @@ mod watched_write_tests {
         watch.arm();
         watch.asked(Some(THEIRS));
 
-        watch.answered(MINE);
+        watch.answered(MINE, said());
         watch.settled(MINE);
         assert!(!watch.through());
 
-        watch.answered(THEIRS);
+        watch.answered(THEIRS, said());
         watch.settled(THEIRS);
         assert!(watch.through());
     }
@@ -339,12 +367,12 @@ mod watched_write_tests {
         assert_eq!(watch.stage(), "armed");
         // A write nobody here pressed answers during the hold; nothing is
         // held, so nothing moves.
-        watch.answered(THEIRS);
+        watch.answered(THEIRS, said());
         watch.settled(THEIRS);
         assert_eq!(watch.stage(), "armed");
 
         watch.asked(Some(MINE));
-        watch.answered(MINE);
+        watch.answered(MINE, said());
         watch.settled(MINE);
         assert!(watch.through());
     }
@@ -380,10 +408,39 @@ mod watched_write_tests {
         assert_eq!(watch.id(), 0, "and it is holding nothing again");
 
         watch.asked(Some(MINE));
-        watch.answered(MINE);
+        watch.answered(MINE, said());
         watch.settled(MINE);
         watch.arm();
         assert_eq!(watch.stage(), "armed");
+    }
+
+    /// The answer is the run's to read whenever it looks: another write's
+    /// answer neither takes its place nor stands in before it, and it
+    /// stays past the settle until the run arms again.
+    #[test]
+    fn the_answer_kept_is_this_writes_until_the_next_arm() {
+        let refused = Answer {
+            landed: false,
+            error: "rejected".to_string(),
+            ..said()
+        };
+        let mut watch = WatchedWrite::default();
+        watch.arm();
+        watch.asked(Some(MINE));
+        watch.answered(THEIRS, said());
+        assert_eq!(
+            watch.answer(),
+            None,
+            "another write's answer is not this one"
+        );
+
+        watch.answered(MINE, refused.clone());
+        watch.answered(THEIRS, said());
+        watch.settled(MINE);
+        assert_eq!(watch.answer(), Some(&refused));
+
+        watch.arm();
+        assert_eq!(watch.answer(), None, "a new arm waits for a new answer");
     }
 
     #[test]
@@ -394,7 +451,7 @@ mod watched_write_tests {
         watch.asked(Some(THEIRS));
         assert_eq!(watch.id(), MINE, "the watch keeps its own");
 
-        watch.answered(MINE);
+        watch.answered(MINE, said());
         watch.settled(MINE);
         watch.asked(Some(THEIRS));
         assert_eq!(watch.id(), MINE, "and goes on holding it once through");
@@ -434,7 +491,7 @@ mod contract_tests {
     #[test]
     fn a_write_answered_but_not_settled_is_still_out() {
         let mut watch = waiting();
-        watch.answered(MINE);
+        watch.answered(MINE, said());
         assert!(watch.arm("second").is_some());
         assert!(watch.broken());
     }
@@ -443,7 +500,7 @@ mod contract_tests {
     #[test]
     fn arming_after_the_write_is_through_is_ordinary() {
         let mut watch = waiting();
-        watch.answered(MINE);
+        watch.answered(MINE, said());
         watch.settled(MINE);
         assert!(watch.through());
         assert_eq!(watch.arm("second"), None);
@@ -496,7 +553,7 @@ mod contract_tests {
 
         watch.let_go();
         watch.input_went();
-        watch.answered(id);
+        watch.answered(id, said());
         watch.settled(id);
         assert!(watch.broken());
         assert_eq!(watch.run_stage(), "broken");

@@ -120,7 +120,7 @@ Item {
             if (op.at("committed")) {
                 // git has answered the commit and the reading behind it is still out: the walk the shim holds. Or,
                 // `after`, the walk told silent and the reading answered without it.
-                const answered = repoTab.writeSeq > driver.writeSeqBefore && repoTab.busyCount === 0
+                const answered = driver.answeredIdle()
                 if (!Awaited.all("walk_silent_answered", silentTimer.waitsOut
                                  ? { "answered": answered, "silent": graphModel.silent, "read": !repoTab.settling }
                                  : { "answered": answered, "reading": repoTab.settling }))
