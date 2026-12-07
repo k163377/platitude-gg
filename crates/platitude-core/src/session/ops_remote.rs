@@ -8,23 +8,28 @@ use super::discard_record::{record_pushed_over, record_token, remote_tip};
 use super::*;
 
 impl RepoSession {
-    /// The rows the screen's last listing has under the remote `name` —
-    /// what a removal of it takes off at the press (`RemoteWrite::
-    /// RemoveRemote`). Cut at the configured remote that owns each name, so
-    /// `my`'s rows are not `my/fork`'s ([`remote::TrackedBranch::listed`]).
+    /// The rows the screen's last listing has of the remote `name`, by their
+    /// listed names — what a removal of it takes off at the press
+    /// (`RemoteWrite::RemoveRemote`). Read as git reads what `remote remove`
+    /// deletes: every row the remote's fetch refspecs write and no other
+    /// remote's do ([`remote::Owners::of`]) — `my`'s rows are not
+    /// `my/fork`'s, a row a second remote fetches into stays, and one
+    /// fetched from a ref that is no branch (`prs/12`) goes with its remote.
     /// None before the first listing.
-    pub(super) fn remote_rows_of(&self, name: &str) -> Vec<remote::TrackedBranch> {
+    pub(super) fn remote_rows_of(&self, name: &str) -> Vec<String> {
         let Some(snapshot) = self.published_snapshot() else {
             return Vec::new();
         };
-        let remotes: Vec<&str> = snapshot.remote_names.iter().map(String::as_str).collect();
         snapshot
             .remotes
             .iter()
-            .filter_map(|item| {
-                remote::TrackedBranch::listed(item.short.as_str(), remotes.iter().copied())
+            .filter(|item| {
+                snapshot
+                    .owners
+                    .of(&item.short)
+                    .is_some_and(|owner| owner.remote == name)
             })
-            .filter(|row| row.far().remote == name)
+            .map(|item| item.short.to_string())
             .collect()
     }
 

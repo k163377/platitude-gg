@@ -350,14 +350,15 @@ pub(super) fn join_key(
     remote_tags_gen.hash(&mut hasher);
     // A worktree taken or given back moves no ref.
     worktrees_gen.hash(&mut hasher);
-    // The remotes' names, URLs and every mark ride in the snapshot and
-    // move no ref. Left out, a refresh where only a mark moved reads as
-    // the same input, the held snapshot goes out again, and the sidebar
-    // keeps the mark on its old row.
+    // The remotes' names, URLs, refspecs and every mark ride in the
+    // snapshot and move no ref. Left out, a refresh where only a mark moved
+    // reads as the same input, the held snapshot goes out again, and the
+    // sidebar keeps the mark on its old row — or a row its old owner.
     remotes.marks.hash(&mut hasher);
     for r in &remotes.list {
         r.name.hash(&mut hasher);
         r.fetch_url.hash(&mut hasher);
+        r.fetch.hash(&mut hasher);
     }
     hasher.finish()
 }

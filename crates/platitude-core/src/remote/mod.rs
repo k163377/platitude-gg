@@ -14,6 +14,7 @@ mod clone;
 mod fetch;
 mod list;
 mod marks;
+mod owner;
 mod pull;
 mod push;
 mod refspec;
@@ -40,6 +41,7 @@ pub use self::marks::{
     BranchPushRemote, KeptMarks, OriginMarks, PushDefault, PushMarks, clear_origin, kept_marks,
     mark_origin, push_marks,
 };
+pub use self::owner::{Owner, Owners, Owning};
 pub use self::pull::{fast_forward, pull};
 /// The session tests' mock of [`push_tracks`] (mry builds it into debug
 /// builds only).

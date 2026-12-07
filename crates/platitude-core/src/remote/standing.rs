@@ -213,19 +213,15 @@ impl StatusPush {
     /// The push's route under the two marks this read found, measured
     /// against `upstream` — as the status names it, empty where none; a
     /// branch here where configuration says so ([`Self::upstream_here`]) —
-    /// and cut against the configured `remotes`. The one route of the
+    /// and on the remote that owns it among `owners`. The one route of the
     /// branch HEAD is on: the tick weighs by it whether to read the
     /// destination's counts (`RepoSession::read_status_push`), and the
     /// toolbar's answer is read along it ([`HeadBranch::route`]).
-    pub fn route<'a>(
-        &'a self,
-        upstream: &'a str,
-        remotes: impl IntoIterator<Item = &'a str>,
-    ) -> PushRoute<'a> {
+    pub fn route<'a>(&'a self, upstream: &'a str, owners: &super::Owners) -> PushRoute<'a> {
         PushRoute::new(
             Upstream::of(upstream, self.upstream_here()),
             Marked::of(self.push_remote.as_deref(), self.push_default.as_deref()),
-            remotes,
+            owners,
         )
     }
 }
@@ -326,15 +322,15 @@ impl HeadPush {
     }
 
     /// The toolbar's whole answer ([`PushFacts::read`], along
-    /// [`HeadBranch::route`]): `remotes` are the configured ones,
+    /// [`HeadBranch::route`]): `owners` are the configured remotes,
     /// `fallback_remote` is where a branch that tracks nothing, marked
     /// nowhere, goes, and `listed` the commit the remote branches list
     /// under a name. Nothing to say where no branch is read: the route
     /// would be the last branch's keys read against this branch's name, or
     /// a guess at the fallback.
-    pub fn facts<'a>(
-        &'a self,
-        remotes: impl IntoIterator<Item = &'a str>,
+    pub fn facts(
+        &self,
+        owners: &super::Owners,
         fallback_remote: &str,
         listed: impl FnOnce(&str) -> Option<Oid>,
     ) -> PushFacts {
@@ -342,7 +338,7 @@ impl HeadPush {
             return PushFacts::default();
         };
         let facts = PushFacts::read(
-            branch.route(remotes),
+            branch.route(owners),
             &branch.name,
             fallback_remote,
             branch.upstream_counts,
@@ -381,11 +377,10 @@ pub struct HeadBranch {
 
 impl HeadBranch {
     /// Its route under the two marks the status read
-    /// ([`StatusPush::route`]), the upstream cut against the configured
-    /// `remotes`.
-    pub fn route<'a>(&'a self, remotes: impl IntoIterator<Item = &'a str>) -> PushRoute<'a> {
+    /// ([`StatusPush::route`]), the upstream on its owner among `owners`.
+    pub fn route(&self, owners: &super::Owners) -> PushRoute<'_> {
         self.status
-            .route(self.upstream.as_deref().unwrap_or_default(), remotes)
+            .route(self.upstream.as_deref().unwrap_or_default(), owners)
     }
 }
 
@@ -589,7 +584,9 @@ mod tests {
         assert_eq!(PushStanding::from_word(""), None);
     }
 
-    const REMOTES: [&str; 3] = ["origin", "my", "my/fork"];
+    fn owners() -> crate::remote::Owners {
+        crate::remote::Owners::defaults(["origin", "my", "team/fork"])
+    }
 
     /// HEAD's push is read off a status about HEAD's branch alone, with its
     /// keys read: the last branch's status leaves it moving, a status that
@@ -642,7 +639,7 @@ mod tests {
         PushRoute::new(
             upstream,
             Marked::of(set(push_remote), set(push_default)),
-            REMOTES,
+            &owners(),
         )
     }
 
@@ -787,17 +784,17 @@ mod tests {
             PushStanding::Ready,
             "the mark and the upstream agree, so the counts still speak"
         );
-        // `my/fork/main` lives on `my/fork`: a mark on `my` is another
-        // remote even though the name is a prefix of the upstream.
+        // `team/fork/main` lives on `team/fork`: a mark on `team` is
+        // another remote even though the name is a prefix of the upstream.
         assert_eq!(
-            standing_of("my/fork/main", true, 1, 0, "my"),
+            standing_of("team/fork/main", true, 1, 0, "team"),
             PushStanding::Elsewhere
         );
         assert_eq!(
-            standing_of("my/fork/main", true, 1, 0, "my/fork"),
+            standing_of("team/fork/main", true, 1, 0, "team/fork"),
             PushStanding::Ready
         );
-        // An upstream on a remote the list does not know: exact prefix.
+        // An upstream no remote owns: exact prefix.
         assert_eq!(
             standing_of("gone/main", true, 1, 0, "gone"),
             PushStanding::Ready
@@ -1130,7 +1127,7 @@ mod tests {
     }
 
     fn facts(head: &HeadPush) -> PushFacts {
-        head.facts(REMOTES, "origin", tip)
+        head.facts(&owners(), "origin", tip)
     }
 
     /// HEAD alone can be on no branch or on one with no commits, and the

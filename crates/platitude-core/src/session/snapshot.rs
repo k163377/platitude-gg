@@ -48,6 +48,10 @@ pub struct RefsSnapshot {
     pub remote_names: Vec<String>,
     /// Their fetch URLs, in the same order.
     pub remote_urls: Vec<String>,
+    /// Whose each of [`Self::remotes`] is, read off the same remotes read
+    /// ([`crate::remote::Owners`]) — what every cut of a remote row's name
+    /// into a remote and a branch goes by.
+    pub owners: crate::remote::Owners,
     /// The marks the remotes read kept ([`crate::remote::KeptMarks`]): which
     /// remote this repository calls origin, by both its keys — the push's
     /// says where a push goes when no branch says otherwise, `None` where
@@ -273,11 +277,9 @@ impl RefsSnapshot {
         fallback: &str,
         open: bool,
     ) -> PushFacts {
-        head.facts(
-            self.remote_names.iter().map(String::as_str),
-            fallback,
-            |measured| self.remote_named(measured).map(|remote| remote.oid),
-        )
+        head.facts(&self.owners, fallback, |measured| {
+            self.remote_named(measured).map(|remote| remote.oid)
+        })
         .closed_unless(open)
     }
 
@@ -382,11 +384,7 @@ impl RefsSnapshot {
             !branch.upstream.is_empty()
         };
         let upstream_counts = counted.then_some(branch.counts);
-        let route = PushRoute::new(
-            upstream,
-            self.marks.marked(short),
-            self.remote_names.iter().map(String::as_str),
-        );
+        let route = PushRoute::new(upstream, self.marks.marked(short), &self.owners);
         let track = self
             .push_tracks
             .binary_search_by(|(name, _)| name.as_str().cmp(short))

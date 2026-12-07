@@ -249,6 +249,7 @@ impl RepoSession {
         push_tracks: Option<Vec<(String, remote::PushTrack)>>,
         renamed: Vec<(crate::Name, crate::Name)>,
     ) {
+        snapshot.owners = remote::Owners::of_remotes(&remotes.list);
         (snapshot.remote_names, snapshot.remote_urls) = remotes
             .list
             .into_iter()
@@ -296,6 +297,7 @@ impl RepoSession {
         // taken to be: a gone one costs this read a branch it did not
         // need, and is weighed as gone where the row is read
         // (`RefsSnapshot::branch_push`).
+        let owners = remote::Owners::of_remotes(&remotes.list);
         let elsewhere: std::collections::HashSet<&str> = refs
             .iter()
             .filter(|entry| entry.kind == RefNamespace::LocalBranch && !entry.is_head)
@@ -309,7 +311,7 @@ impl RepoSession {
                         "",
                     ),
                     remotes.marks.marked(local.short.as_str()),
-                    remotes.list.iter().map(|r| r.name.as_str()),
+                    &owners,
                 )
                 .counts_elsewhere(listed.is_some() || here)
             })

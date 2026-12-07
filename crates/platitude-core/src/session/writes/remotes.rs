@@ -345,12 +345,9 @@ fn publish(
 // untracks as it removes the remote.
 fn remove_remote(s: Arc<RepoSession>, name: String) -> Planned {
     let rows = s.remote_rows_of(&name);
-    let names: Vec<LeavingRef<'_>> = rows.iter().map(LeavingRef::Remote).collect();
+    let names: Vec<LeavingRef<'_>> = rows.iter().map(|row| LeavingRef::Remote(row)).collect();
     let leaving = s.resolve_leaving(&names);
-    let removes = rows
-        .iter()
-        .map(|row| Removed::RemoteBranch(row.short().to_string()))
-        .collect();
+    let removes = rows.into_iter().map(Removed::RemoteBranch).collect();
     Planned::new(
         OperationKind::Remote,
         AfterWrite::Config,
@@ -384,7 +381,7 @@ fn delete_remote_branch(
     target: remote::TrackedBranch,
     expect: Oid,
 ) -> Planned {
-    let leaving = s.resolve_leaving(&[LeavingRef::Remote(&target)]);
+    let leaving = s.resolve_leaving(&[LeavingRef::Remote(target.short())]);
     // The remote-tracking ref, which is also the anchor of every branch
     // tracking it: the delete untracks them as it runs.
     let footprint = Footprint::of([Scope::Tracking(target.tracking_ref())]);
@@ -432,7 +429,10 @@ fn delete_branch_everywhere(
     force: bool,
     expect: Oid,
 ) -> Planned {
-    let leaving = s.resolve_leaving(&[LeavingRef::Branch(&branch), LeavingRef::Remote(&target)]);
+    let leaving = s.resolve_leaving(&[
+        LeavingRef::Branch(&branch),
+        LeavingRef::Remote(target.short()),
+    ]);
     let footprint = Footprint::of([
         Scope::BranchTip(branch.clone()),
         Scope::BranchConfig(branch.clone()),

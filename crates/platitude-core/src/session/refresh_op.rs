@@ -248,19 +248,17 @@ impl RepoSession {
     /// [`remote::PushRoute::counts_elsewhere`] for this status, along the
     /// route the toolbar's answer reads ([`remote::StatusPush::route`]).
     /// Whether the upstream is a branch here is the configuration's to say,
-    /// not the status's short name for it. The remote names are the kept
-    /// ones, not read for this; before the first listing the cut falls back
-    /// to the mark's exact prefix.
+    /// not the status's short name for it. The remotes are the kept ones,
+    /// not read for this; before the first listing no remote owns the
+    /// upstream, and the route falls back to the mark's exact prefix.
     fn push_counts_elsewhere(&self, status: &WorktreeStatus, push: &remote::StatusPush) -> bool {
         let upstream = status.upstream.as_deref().unwrap_or_default();
         let counted = status.upstream_counts.is_some();
-        let elsewhere = |names: &[remote::Remote]| {
-            push.route(upstream, names.iter().map(|remote| remote.name.as_str()))
-                .counts_elsewhere(counted)
-        };
-        self.remotes
-            .peek(|remotes| elsewhere(&remotes.list))
-            .unwrap_or_else(|| elsewhere(&[]))
+        let owners = self
+            .remotes
+            .peek(|remotes| remote::Owners::of_remotes(&remotes.list))
+            .unwrap_or_default();
+        push.route(upstream, &owners).counts_elsewhere(counted)
     }
 
     /// Loads status + op state and publishes them. Answers whether the WIP

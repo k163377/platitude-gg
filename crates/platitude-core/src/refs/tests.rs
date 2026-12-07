@@ -496,55 +496,6 @@ fn folds_nothing_without_an_upstream() {
     );
 }
 
-#[test]
-fn a_remote_ref_splits_at_the_remote_name_not_the_first_slash() {
-    let names = ["origin", "my", "my/fork"];
-    assert_eq!(
-        split_remote_ref("origin/main", names),
-        Some(("origin", "main"))
-    );
-    assert_eq!(
-        split_remote_ref("origin/feature/x", names),
-        Some(("origin", "feature/x"))
-    );
-    // The longest configured name wins; `my/fork` carries a slash.
-    assert_eq!(
-        split_remote_ref("my/fork/main", names),
-        Some(("my/fork", "main"))
-    );
-    assert_eq!(split_remote_ref("my/other", names), Some(("my", "other")));
-}
-
-#[test]
-fn a_name_no_remote_owns_does_not_split() {
-    let names = ["origin"];
-    assert_eq!(split_remote_ref("fork/main", names), None);
-    // The bare remote name is not a remote branch.
-    assert_eq!(split_remote_ref("origin", names), None);
-    assert_eq!(split_remote_ref("", names), None);
-    assert_eq!(split_remote_ref("origin/main", []), None);
-}
-
-#[test]
-fn the_first_slash_answers_where_no_configured_remote_does() {
-    // The configured list wins where it speaks…
-    assert_eq!(
-        split_remote_ref_or_first_slash("my/fork/main", ["my", "my/fork"]),
-        Some(("my/fork", "main"))
-    );
-    // …and the first slash where it does not.
-    assert_eq!(
-        split_remote_ref_or_first_slash("fork/main", ["origin"]),
-        Some(("fork", "main"))
-    );
-    assert_eq!(
-        split_remote_ref_or_first_slash("fork/feature/x", []),
-        Some(("fork", "feature/x"))
-    );
-    // No slash at all is still not a remote branch.
-    assert_eq!(split_remote_ref_or_first_slash("main", []), None);
-}
-
 /// What a branch tracks rides the listing as git writes it — `.` for this
 /// repository and a merge outside `refs/heads/` among it (git 2.55's
 /// `%(upstream:remotename)` / `%(upstream:remoteref)`) — and nothing where

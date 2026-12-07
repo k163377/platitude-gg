@@ -138,8 +138,9 @@ async fn an_upstream_fetched_outside_the_remote_branches_is_counted_unlisted_and
     );
 }
 
-/// A local branch created from a remote-tracking ref must track it, so the
-/// sidebar badge and push defaults are right from the first checkout.
+/// A local branch made at a remote-tracking ref's commit must track it once
+/// set to, so the sidebar badge and push defaults are right from the first
+/// checkout (`TreeWrite::Checkout` sets it right after the move).
 #[tokio::test]
 async fn checkout_of_a_remote_branch_creates_a_tracking_branch() {
     let mut origin = TestRepo::init();
@@ -153,18 +154,28 @@ async fn checkout_of_a_remote_branch_creates_a_tracking_branch() {
     clone.git(&["remote", "add", "origin", &url]);
     clone.git(&["fetch", "origin"]);
     let (exec, cancel) = env();
+    let reading = remote::TrackingRef::listed("origin/published");
+    let at = platitude_core::Oid::from_hex_str(&clone.git(&["rev-parse", reading.as_str()]))
+        .expect("an object name");
 
     branch::checkout(
         &exec,
         &clone.path,
-        &CheckoutTarget::Track {
-            remote_ref: "origin/published".into(),
+        &CheckoutTarget::Create {
             local: "published".into(),
+            at,
+            reading: reading.clone(),
         },
         &cancel,
     )
     .await
-    .expect("track");
+    .expect("made at the commit");
+    assert_eq!(
+        branch::track(&exec, &clone.path, "published", &reading, &cancel)
+            .await
+            .expect("track"),
+        branch::Tracking::Set
+    );
 
     assert_eq!(
         clone.git(&["rev-parse", "--abbrev-ref", "HEAD"]),

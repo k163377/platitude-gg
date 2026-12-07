@@ -19,6 +19,9 @@ pub struct Remote {
     pub fetch_url: String,
     /// `remote.<name>.pushurl` when set, otherwise the fetch URL.
     pub push_url: String,
+    /// `remote.<name>.fetch`, every refspec in the order git reads them:
+    /// what decides whose a tracking ref is ([`super::Owners`]).
+    pub fetch: Vec<String>,
 }
 
 /// The configured remotes and the marks ([`KeptMarks`]), read together
@@ -43,7 +46,7 @@ pub async fn read(
 }
 
 /// Lists configured remotes from config keys, not `git remote -v`'s
-/// human-facing output.
+/// human-facing output, with their fetch refspecs in the same read.
 pub async fn list(
     executor: &GitExecutor,
     workdir: &Path,
@@ -52,7 +55,7 @@ pub async fn list(
     let out = config::get_regexp(
         executor,
         workdir,
-        r"^remote\..*\.(url|pushurl)$",
+        r"^remote\..*\.(url|pushurl|fetch)$",
         "git config --get-regexp remote",
         cancel,
     )
@@ -62,6 +65,8 @@ pub async fn list(
 
 fn parse_remote_config(bytes: &[u8]) -> Vec<Remote> {
     let mut remotes: Vec<Remote> = Vec::new();
+    // Held apart until the URLs are in: a refspec makes no remote.
+    let mut fetch: Vec<(String, String)> = Vec::new();
     for record in config::parse_z_records(bytes) {
         // A remote is its URL; a key written without one names nothing.
         let Some(value) = record.value() else {
@@ -74,6 +79,12 @@ fn parse_remote_config(bytes: &[u8]) -> Vec<Remote> {
         let Some((name, field)) = rest.rsplit_once('.') else {
             continue;
         };
+        if field == "fetch" {
+            if !value.is_empty() {
+                fetch.push((name.to_string(), value.to_string()));
+            }
+            continue;
+        }
         let entry = match remotes.iter_mut().find(|r| r.name == name) {
             Some(existing) => existing,
             None => {
@@ -97,6 +108,11 @@ fn parse_remote_config(bytes: &[u8]) -> Vec<Remote> {
             }
             "pushurl" => entry.push_url = value.to_string(),
             _ => {}
+        }
+    }
+    for (name, refspec) in fetch {
+        if let Some(remote) = remotes.iter_mut().find(|remote| remote.name == name) {
+            remote.fetch.push(refspec);
         }
     }
     remotes.sort_by(|a, b| a.name.cmp(&b.name));
@@ -187,6 +203,27 @@ mod tests {
         assert_eq!(
             remotes[1].push_url, remotes[1].fetch_url,
             "push falls back to the fetch URL"
+        );
+    }
+
+    /// Every refspec, in order, on the remote it is under; one under a
+    /// name with no URL makes no remote.
+    #[test]
+    fn fetch_refspecs_ride_their_remote_in_order() {
+        let bytes = z(&[
+            "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*",
+            "remote.origin.url\nhttps://example.invalid/a.git",
+            "remote.origin.fetch\n+refs/pull/*/head:refs/remotes/origin/pr/*",
+            "remote.stray.fetch\n+refs/heads/*:refs/remotes/stray/*",
+        ]);
+        let remotes = parse_remote_config(&bytes);
+        assert_eq!(remotes.len(), 1);
+        assert_eq!(
+            remotes[0].fetch,
+            [
+                "+refs/heads/*:refs/remotes/origin/*",
+                "+refs/pull/*/head:refs/remotes/origin/pr/*"
+            ]
         );
     }
 

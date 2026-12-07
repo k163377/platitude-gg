@@ -59,8 +59,9 @@ pub(super) struct Leaving {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum LeavingRef<'a> {
     Branch(&'a str),
-    /// The remote-tracking branch of a branch on a remote.
-    Remote(&'a remote::TrackedBranch),
+    /// A remote-tracking ref, by the name it is listed under
+    /// (`origin/main`).
+    Remote(&'a str),
     Tag(&'a str),
     /// A worktree, by its path as git lists it. Only one on no branch
     /// stands on anything here: a branch it has out stays.
@@ -239,10 +240,10 @@ impl RepoSession {
                     let tip = snapshot.and_then(|s| s.local_named(branch));
                     pending.take_ref(format!("refs/heads/{branch}"), tip.map(|item| item.oid));
                 }
-                LeavingRef::Remote(target) => {
-                    let tip = snapshot.and_then(|s| s.remote_named(target.short()));
+                LeavingRef::Remote(short) => {
+                    let tip = snapshot.and_then(|s| s.remote_named(short));
                     pending.take_ref(
-                        target.tracking_ref().into_string(),
+                        remote::TrackingRef::listed(short).into_string(),
                         tip.map(|item| item.oid),
                     );
                 }

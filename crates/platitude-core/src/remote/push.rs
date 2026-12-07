@@ -735,7 +735,9 @@ mod tests {
                 "origin",
                 PushForce::None,
             );
-            let label = carried.route(&upstream, REMOTES).target("main", "origin");
+            let label = carried
+                .route(&upstream, &crate::remote::Owners::defaults(REMOTES))
+                .target("main", "origin");
             let what = format!(
                 "pushRemote={push_remote:?} pushDefault={push_default:?} tracks={tracks:?}"
             );
@@ -796,7 +798,7 @@ mod tests {
             );
             assert_eq!(
                 carried
-                    .route(&upstream, REMOTES)
+                    .route(&upstream, &crate::remote::Owners::defaults(REMOTES))
                     .target("main", "origin")
                     .as_deref(),
                 Some(listed),

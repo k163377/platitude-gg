@@ -503,37 +503,5 @@ pub async fn head_state(
     Ok(HeadState::of(branch, oid?))
 }
 
-/// Splits a remote-tracking display name (`origin/main`) into the remote
-/// and the branch on it, against the configured remote names. A remote's
-/// own name may contain `/`, so the cut is the longest configured name
-/// the ref starts with.
-pub fn split_remote_ref<'a>(
-    full: &'a str,
-    remotes: impl IntoIterator<Item = &'a str>,
-) -> Option<(&'a str, &'a str)> {
-    let mut best: Option<&'a str> = None;
-    for name in remotes {
-        if name.is_empty() || name.len() <= best.map_or(0, str::len) {
-            continue;
-        }
-        let cut = full.strip_prefix(name);
-        if cut.is_some_and(|rest| rest.starts_with('/')) {
-            best = Some(name);
-        }
-    }
-    best.map(|name| (name, &full[name.len() + 1..]))
-}
-
-/// [`split_remote_ref`], falling back to the first slash when no
-/// configured remote owns the ref (list still loading, or refs left
-/// without a remote). Acting on the fallback lets git answer loudly;
-/// refusing to split would make the press a silent no-op.
-pub fn split_remote_ref_or_first_slash<'a>(
-    full: &'a str,
-    remotes: impl IntoIterator<Item = &'a str>,
-) -> Option<(&'a str, &'a str)> {
-    split_remote_ref(full, remotes).or_else(|| full.split_once('/'))
-}
-
 #[cfg(test)]
 mod tests;

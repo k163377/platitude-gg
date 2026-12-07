@@ -283,6 +283,7 @@ impl Footprint for crate::session::RefsSnapshot {
             + self.head.heap_bytes()
             + self.remote_names.heap_bytes()
             + self.remote_urls.heap_bytes()
+            + self.owners.heap_bytes()
             + self.marks.heap_bytes()
             + self.push_tracks.heap_bytes()
             + self.upstream_keys.heap_bytes()

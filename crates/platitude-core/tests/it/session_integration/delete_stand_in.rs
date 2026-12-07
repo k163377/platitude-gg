@@ -262,10 +262,21 @@ async fn a_remote_branch_delete_takes_what_only_the_remote_held() {
 /// A remote removed takes what only its remote-tracking refs held, at the
 /// press: git is held inside a commit queued ahead of the removal, so the
 /// graph laid out again is seen while git provably has not reached it.
+/// The refs are every one its refspecs write, as git deletes them — a pull
+/// request's head fetched into `prs/12` among them.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removed_remote_takes_what_only_its_branches_held_at_the_press() {
     let (bare, mut work) = origin_and_clone();
     let theirs = their_branch(&bare, &mut work, "theirs");
+    let pulled = their_branch(&bare, &mut work, "pulled");
+    work.git(&[
+        "config",
+        "--add",
+        "remote.origin.fetch",
+        "+refs/pull/*/head:refs/remotes/prs/*",
+    ]);
+    work.git(&["update-ref", "refs/remotes/prs/12", &pulled]);
+    work.git(&["update-ref", "-d", "refs/remotes/origin/pulled"]);
     let release = hold_a_commit(&mut work);
     let (sink, session) = opened(&work).await;
     sink.opening_settled(&session).await;
@@ -285,6 +296,7 @@ async fn a_removed_remote_takes_what_only_its_branches_held_at_the_press() {
     let_the_commit_go(&sink, &release, commit).await;
     assert!(!early, "git had not reached the removal");
     assert!(!rows.contains(&theirs), "{rows:#?}");
+    assert!(!rows.contains(&pulled), "{rows:#?}");
     assert_eq!(write_settled(&sink, id).await, []);
     session.close_and_wait().await;
 }
@@ -374,7 +386,7 @@ fn their_branch(bare: &TestRepo, work: &mut TestRepo, name: &str) -> String {
     other.git(&["remote", "add", "origin", &bare.file_url()]);
     other.git(&["fetch", "origin"]);
     other.git(&["switch", "-c", name, "origin/main"]);
-    let tip = other.commit_file_id("theirs.txt", "theirs\n", "their work");
+    let tip = other.commit_file_id(&format!("{name}.txt"), &format!("{name}\n"), "their work");
     other.git(&["push", "origin", name]);
     work.git(&["fetch", "origin"]);
     tip

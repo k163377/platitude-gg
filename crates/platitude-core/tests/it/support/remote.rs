@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use platitude_core::remote::{RemoteBranch, RemoteTag, TrackedBranch};
+use platitude_core::remote::{Owners, Remote, RemoteBranch, RemoteTag, TrackedBranch};
 
 use crate::support::TestRepo;
 
@@ -16,9 +16,16 @@ pub fn far(remote: &str, branch: &str) -> RemoteBranch {
 }
 
 /// The row `<remote>/<branch>` — the remote-tracking branch as a clone of
-/// that remote lists it — read as a press on it is (`TrackedBranch::listed`).
+/// that remote lists it, under the refspec `git remote add` writes — read
+/// as a press on it is (`TrackedBranch::listed`).
 pub fn row(remote: &str, branch: &str) -> TrackedBranch {
-    TrackedBranch::listed(&format!("{remote}/{branch}"), [remote]).expect("a remote's row")
+    let owner = Remote {
+        name: remote.to_string(),
+        fetch: vec![format!("+refs/heads/*:refs/remotes/{remote}/*")],
+        ..Remote::default()
+    };
+    TrackedBranch::listed(&format!("{remote}/{branch}"), &Owners::of_remotes(&[owner]))
+        .expect("a remote's row")
 }
 
 /// A tag on a remote, by its two names.

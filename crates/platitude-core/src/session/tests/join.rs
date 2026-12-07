@@ -530,20 +530,27 @@ fn the_repositorys_own_worktree_standing_on_no_branch_says_it_is_home() {
 }
 
 /// `set-url` moves no ref, so the join key must move for it or the held
-/// snapshot is resent with the old URL.
+/// snapshot is resent with the old URL — and a refspec added, or the rows
+/// keep their old owners.
 #[test]
-fn a_changed_remote_url_moves_the_join_key() {
-    let remotes = |url: &str| crate::remote::Remotes {
+fn a_changed_remote_url_or_refspec_moves_the_join_key() {
+    let remotes = |url: &str, fetch: &[&str]| crate::remote::Remotes {
         list: vec![crate::remote::Remote {
             name: "origin".to_string(),
             fetch_url: url.to_string(),
             push_url: url.to_string(),
+            fetch: fetch.iter().map(|spec| (*spec).to_string()).collect(),
         }],
         marks: crate::remote::KeptMarks::default(),
     };
+    let default = ["+refs/heads/*:refs/remotes/origin/*"];
     assert_ne!(
-        joins::join_key(1, 0, 0, &remotes("https://old.example/repo")),
-        joins::join_key(1, 0, 0, &remotes("https://new.example/repo")),
+        joins::join_key(1, 0, 0, &remotes("https://old.example/repo", &default)),
+        joins::join_key(1, 0, 0, &remotes("https://new.example/repo", &default)),
+    );
+    assert_ne!(
+        joins::join_key(1, 0, 0, &remotes("https://old.example/repo", &default)),
+        joins::join_key(1, 0, 0, &remotes("https://old.example/repo", &[])),
     );
 }
 

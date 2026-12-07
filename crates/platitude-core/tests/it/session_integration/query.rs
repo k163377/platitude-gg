@@ -377,7 +377,7 @@ async fn the_remotes_are_read_once_until_something_could_have_changed_them() {
     let reads = |sink: &CaptureSink| {
         sink.commands_since(0)
             .iter()
-            .filter(|c| c.contains("remote\\..*\\.(url|pushurl)"))
+            .filter(|c| c.contains("remote\\..*\\.(url|pushurl|fetch)"))
             .count()
     };
     // Counted in snapshots delivered, not time: a slow read still counts.
@@ -445,7 +445,7 @@ async fn a_global_mark_moved_in_a_terminal_reaches_the_snapshot() {
     let listed = |sink: &CaptureSink| {
         sink.commands_since(0)
             .iter()
-            .filter(|c| c.contains("remote\\..*\\.(url|pushurl)"))
+            .filter(|c| c.contains("remote\\..*\\.(url|pushurl|fetch)"))
             .count()
     };
 

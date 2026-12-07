@@ -20,7 +20,7 @@
 //!
 //! `--get-regexp` hands the keys back lower-cased (`remote.pushdefault`),
 //! which is what the parsers here match; the remotes listing's
-//! `^remote\..*\.(url|pushurl)$` never takes the mark for a remote.
+//! `^remote\..*\.(url|pushurl|fetch)$` never takes the mark for a remote.
 
 use std::path::Path;
 

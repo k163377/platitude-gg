@@ -179,7 +179,10 @@ async fn a_metacharacter_branch_reads_its_own_upstream() {
 async fn a_global_mark_is_read_and_sent_alike() {
     let (_origin, _fork, mut repo) = origin_fork_and_clone();
     let (exec, _log, cancel) = logged_global(repo.global_config());
-    let remotes = ["fork", "origin"];
+    let remotes = remote::list(&exec, &repo.path, &cancel)
+        .await
+        .expect("the remotes");
+    let owners = remote::Owners::of_remotes(&remotes);
 
     repo.git(&["config", "--global", "remote.pushDefault", "fork"]);
 
@@ -206,7 +209,7 @@ async fn a_global_mark_is_read_and_sent_alike() {
     let label = remote::PushRoute::new(
         remote::Upstream::Remote("origin/main"),
         marks.marked(),
-        remotes,
+        &owners,
     )
     .target("main", "origin");
     assert_eq!(

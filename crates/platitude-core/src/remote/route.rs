@@ -108,23 +108,18 @@ pub struct PushRoute<'a> {
 }
 
 impl<'a> PushRoute<'a> {
-    /// The upstream is cut against the configured `remotes`
-    /// ([`crate::refs::split_remote_ref`]); one on a remote the list does
-    /// not know falls back to the mark's exact prefix.
-    pub fn new(
-        upstream: Upstream<'a>,
-        marked: Marked<'a>,
-        remotes: impl IntoIterator<Item = &'a str>,
-    ) -> Self {
+    /// The upstream is on the remote that owns it among `owners`
+    /// ([`super::Owners::of`]); one no remote owns — the remotes not read
+    /// yet, or fetched outside the remote branches — falls back to the
+    /// mark's exact prefix.
+    pub fn new(upstream: Upstream<'a>, marked: Marked<'a>, owners: &super::Owners) -> Self {
         let upstream_on_marked = match (upstream, marked) {
-            (Upstream::Remote(upstream), Marked::Remote(remote)) => {
-                match crate::refs::split_remote_ref(upstream, remotes) {
-                    Some((on, _)) => on == remote,
-                    None => upstream
-                        .strip_prefix(remote)
-                        .is_some_and(|rest| rest.starts_with('/')),
-                }
-            }
+            (Upstream::Remote(upstream), Marked::Remote(remote)) => match owners.of(upstream) {
+                Some(owner) => owner.remote == remote,
+                None => upstream
+                    .strip_prefix(remote)
+                    .is_some_and(|rest| rest.starts_with('/')),
+            },
             _ => false,
         };
         Self {
@@ -201,10 +196,12 @@ impl<'a> PushRoute<'a> {
 mod tests {
     use super::*;
 
-    const REMOTES: [&str; 3] = ["origin", "my", "my/fork"];
-
     fn route(upstream: Upstream<'static>, marked: Marked<'static>) -> PushRoute<'static> {
-        PushRoute::new(upstream, marked, REMOTES)
+        PushRoute::new(
+            upstream,
+            marked,
+            &super::super::Owners::defaults(["origin", "upstream", "my/fork"]),
+        )
     }
 
     #[test]
@@ -225,18 +222,19 @@ mod tests {
         assert_eq!(Marked::of(None, Some(".")), Marked::Here);
     }
 
-    /// `my/fork/main` lives on `my/fork`: a mark on `my` is another remote
-    /// even though the name is a prefix of the upstream.
+    /// `my/fork/main` lives on `my/fork`, whose refspec fetches into it: a
+    /// mark on `my` is another remote even though the name is a prefix of
+    /// the upstream.
     #[test]
-    fn the_upstream_is_cut_against_the_configured_remotes() {
+    fn the_upstream_is_on_the_remote_that_owns_it() {
         let on = |upstream, remote| {
             !route(Upstream::Remote(upstream), Marked::Remote(remote)).goes_elsewhere()
         };
         assert!(on("origin/main", "origin"));
-        assert!(!on("origin/main", "my"));
+        assert!(!on("origin/main", "upstream"));
         assert!(!on("my/fork/main", "my"));
         assert!(on("my/fork/main", "my/fork"));
-        assert!(on("gone/main", "gone"), "unknown to the list: exact prefix");
+        assert!(on("gone/main", "gone"), "owned by none: exact prefix");
         assert!(!on("gone/main", "origin"));
         assert!(!on("gonemain", "gone"), "a prefix must end at a slash");
     }
