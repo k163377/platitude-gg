@@ -282,6 +282,7 @@
 
 - `graph-divider`(引数なし / `pin`(`--preset deep`)/ `pin-lit`(**`--preset deep-detached` 必須**)。グラフ列の仕切りにポインタを置き、選択と hover の地の上に線が描き直されるかを読む(`pin` は HEAD の張り付き行の上)。上限に当たったドラッグの輪は `divider-refuse graph-max` — 詳細は `AutoActPaneVerbs.qml` の `graphDividerTimer`)
 - `divider-refuse`(引数は場所と向き: `graph-max` / `graph-min` / `label-min` / `label-max` / `sidebar-min` / `details-min` / `log-min`(`--preset basic`)/ `desc-max` / `desc-min`(`--preset long`)。窓の中の掴める境界 9 通りの「これ以上無い」 — 詳細は `AutoActDetailsVerbs.qml`)
+- `divider-double`(引数は境界: `sidebar` / `details` / `log`(`--preset basic`)/ `label`(`--preset longnames`)/ `graph`(`--preset stashes`)。`:rail` で左メニューを畳んでから、`:wide` で右ペインを広げてから撃つ(`sidebar` には付けない)。境界のダブルクリック —— 最大化した窓の初期値を、最大化に対する今の広さの割合で縮めて床で止める。`--screen 1920x1080` で割合が 1 を切る(既定の画面は 800 幅なので 1)。窓の大きさ・最大化は `--config-dir` の state.toml で — 詳細は `AutoActPaneVerbs.qml` の `dividerDoubleTimer`)
 - `graph-min --preset co-authors`(グラフ列を床まで縮め、止まった幅を読む — 詳細は `AutoActPaneVerbs.qml`、判定の数はトークン算術 = `verify/verbs/graph.rs` の行)
 - `graph-step`(引数は符号付きの歩数、`--preset basic`。上下矢印で履歴を辿り、視界の落ち方と右の追いつきを読む(規約 §矢印で履歴を辿る)— 詳細は `AutoActStepVerbs.qml` の `graphStepTimer`)
 - `graph-step-edge --preset spread` / `graph-step-far 10 --preset spread`(視界が動く 2 つ = 端へ寄せる / 真ん中へ — 詳細は同上)

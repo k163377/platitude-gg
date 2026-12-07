@@ -217,13 +217,83 @@ QtObject {
             layout.rightBarInHand = null
             return
         }
-        if (!bar.sideways || Math.abs(bar.mapToItem(layout.rightPane, bar.width, 0).x) >= 1)
+        if (!layout.movesRightPane(bar))
             return
         layout.readerWidthAtPress = layout.rightPane.SplitView.preferredWidth
         layout.rightWidthAtPress = layout.rightPane.width
         if (layout.foldedForOther)
             layout.rightPane.SplitView.preferredWidth = layout.rightPane.width
         layout.rightBarInHand = bar
+    }
+    /// Whether `bar` is the one on the right pane's left edge.
+    function movesRightPane(bar) {
+        return bar.sideways && Math.abs(bar.mapToItem(layout.rightPane, bar.width, 0).x) < 1
+    }
+
+    // ---- a double-click on a boundary --------------------------------------
+    // A first launch's sizes (デザイン規約 §レイアウト初期値) are how the page reads in a maximised window (user
+    // decision — ask before changing). A double-click on a boundary lays its side out as that window would, scaled by
+    // how much of that window's page this one has, and held to its floor: the left menu and the right pane by the
+    // width, the log by the height, the graph's two columns by the graph's own width (`maximisedGraphWidth`).
+    /// The room a maximised window takes: the screen's work area where the desktop is that one screen
+    /// (`Screen.desktopAvailableWidth` is every screen's together), else the whole screen — Qt 6.12's `Screen` gives
+    /// no one screen's work area. Widths and heights alike are the screen's own logical pixels, so the share is the
+    /// same on every resolution and scale. A window short of
+    /// maximised reads a little short of full where the room is more than it can take: beside another screen under a
+    /// taskbar, and under the title bar the platform draws outside the window (macOS, Linux, `--system-title-bar`).
+    function maximisedRoom() {
+        const screen = layout.page.Screen
+        return Qt.application.screens.length === 1
+            ? Qt.size(screen.desktopAvailableWidth, screen.desktopAvailableHeight)
+            : Qt.size(screen.width, screen.height)
+    }
+    /// The page a maximised window holds, across and down: this page itself in a window maximised or full screen,
+    /// whatever the room reads (above); otherwise the room less the same chrome as this window's.
+    function maximisedPageWidth() {
+        return layout.standsMaximised() ? layout.pageSplit.width
+            : layout.maximisedRoom().width - (layout.page.Window.width - layout.pageSplit.width)
+    }
+    function maximisedPageHeight() {
+        return layout.standsMaximised() ? layout.pageSplit.height
+            : layout.maximisedRoom().height - (layout.page.Window.height - layout.pageSplit.height)
+    }
+    function standsMaximised() {
+        const shown = layout.page.Window.visibility
+        return shown === Window.Maximized || shown === Window.FullScreen
+    }
+    /// How much of that page this one has, across and down — never over 1: a window past its screen keeps a maximised
+    /// window's sizes.
+    function acrossShare() {
+        const full = layout.maximisedPageWidth()
+        return full > 0 ? Math.min(1, layout.pageSplit.width / full) : 1
+    }
+    function downShare() {
+        const full = layout.maximisedPageHeight()
+        return full > 0 ? Math.min(1, layout.pageSplit.height / full) : 1
+    }
+    /// The graph pane's width in a maximised window with the side panes at a first launch's widths, the list on the
+    /// fold that stands whatever the room (`sidebarCollapsed` — a maximised window has room for it): what the graph
+    /// scales its columns against (`GraphColumnMetrics.resetLabels` / `resetLanes`).
+    readonly property real maximisedGraphWidth: layout.maximisedPageWidth()
+        - (layout.page.sidebarCollapsed ? Theme.railWidth : AppBackend.defaultSidebarWidth())
+        - AppBackend.defaultDetailsWidth() - 2 * Theme.splitterWidth
+    /// A double-click on one of the page's split bars (`SplitHandleBar.doubled`): the pane that bar moves at a first
+    /// launch's size scaled to this window (`acrossShare` / `downShare`), down to its floor — written where a drag
+    /// writes, so a window narrowed after still squeezes it as it would a dragged width. Under a fold the reader did not
+    /// make, the width a hand left the right pane at goes too (`rightDraggedWidth`): the fold then holds the pane at
+    /// that size beside the open list. The list's bar beside the rail moves nothing, as its drag does nothing.
+    function resetSplitBar(bar) {
+        if (!bar.sideways) {
+            layout.commandsSeat.SplitView.preferredHeight = Math.max(layout.commandsMinHeight,
+                Math.round(AppBackend.defaultCommandsHeight() * layout.downShare()))
+        } else if (layout.movesRightPane(bar)) {
+            layout.rightPane.SplitView.preferredWidth = Math.max(layout.rightFloorWidth,
+                Math.round(AppBackend.defaultDetailsWidth() * layout.acrossShare()))
+            layout.rightDraggedWidth = 0
+        } else if (!layout.sidebarPane.collapsed) {
+            layout.sidebarPane.SplitView.preferredWidth = Math.max(layout.sidebarPane.minOpenWidth,
+                Math.round(AppBackend.defaultSidebarWidth() * layout.acrossShare()))
+        }
     }
     readonly property Connections foldEnds: Connections {
         target: layout
@@ -262,6 +332,10 @@ QtObject {
     /// calls this.
     function setSidebarWidth(w) {
         layout.sidebarPane.SplitView.preferredWidth = w
+    }
+    /// The same for the log's height. Only the headless check calls this.
+    function setCommandsHeight(h) {
+        layout.commandsSeat.SplitView.preferredHeight = h
     }
 
     /// What dragging the graph's two dividers would leave. Only the headless check calls this.

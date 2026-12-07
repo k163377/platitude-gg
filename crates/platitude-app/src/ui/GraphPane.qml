@@ -656,7 +656,19 @@ Rectangle {
         z: 2
         columns: metrics
         blank: graphArea.blank
+        onLabelDoubled: metrics.resetLabels(graphArea.maximisedShare())
+        onGraphDoubled: metrics.resetLanes(graphArea.maximisedShare())
     }
+    /// This pane's width in a maximised window with the side panes at a first launch's widths
+    /// (`PageLayout.maximisedGraphWidth`); 0 for none, which reads as that window.
+    property real maximisedWidth: 0
+    /// How much of that window's pane this one has, never over 1 (`GraphColumnMetrics.resetLabels`).
+    function maximisedShare() {
+        return graphArea.maximisedWidth > 0 ? Math.min(1, graphArea.width / graphArea.maximisedWidth) : 1
+    }
+    /// The dividers themselves — automation-only exposure, like `view`: a run raises their double-click
+    /// (_PGG_AUTO_ACT=divider-double), which no injected press can.
+    readonly property alias columnDividers: columnDividers
     /// Whether either divider is refusing, and where the hand is while it does (**scene coordinates**) — the page draws
     /// the badge, since a drag carries the hand out past this pane.
     readonly property alias refused: columnDividers.refused

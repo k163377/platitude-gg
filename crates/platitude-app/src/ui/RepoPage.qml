@@ -3464,6 +3464,9 @@ FocusScope {
     function setSidebarWidth(w) {
         pageLayout.setSidebarWidth(w)
     }
+    function setCommandsHeight(h) {
+        pageLayout.setCommandsHeight(h)
+    }
 
     Component.onCompleted: {
         page.earlyBars.forEach(b => splitWatch.holdSplitBar(b, false))
@@ -4168,6 +4171,7 @@ FocusScope {
                 }
                 transform: footBarMove
                 onHandChanged: (which, held) => page.holdSplitBar(which, held)
+                onDoubled: which => page.splitBarDoubled(which)
             }
 
             // ---- open failed ------------------------------------------
@@ -4198,6 +4202,7 @@ FocusScope {
                 orientation: Qt.Horizontal
                 handle: SplitHandleBar {
                     onHandChanged: (which, held) => page.holdSplitBar(which, held)
+                    onDoubled: which => page.splitBarDoubled(which)
                 }
 
                 SidebarPane {
@@ -4319,6 +4324,7 @@ FocusScope {
                             // Until the report is gone (`centreColumn`).
                             askHeld: !noticeBar.shut
                             askGivesWay: page.recoverBandWanted || page.noticeWaits
+                            maximisedWidth: pageLayout.maximisedGraphWidth
                             graphModel: graphModel
                             worktree: worktree
                             blank: page.blank
@@ -4681,11 +4687,24 @@ FocusScope {
         splitWatch.holdSplitBar(bar, held)
         pageLayout.holdSplitBar(bar, held)
     }
+    /// A double-click on a split bar (`SplitHandleBar.doubled`).
+    function splitBarDoubled(bar) {
+        pageLayout.resetSplitBar(bar)
+    }
 
     /// Automation: the drag past whichever boundary `which` names, and whether that boundary is still drawn
     /// (`_PGG_AUTO_ACT=divider-refuse`; AutoActDriver calls through the page).
     function dragDividerPast(which) {
         splitWatch.dragPast(which)
+    }
+    /// Automation: the split bar `place` names — `sidebar` / `details` / `log` (`SplitBarWatch.barFor`) — whose
+    /// double-click a run raises, and the right pane's or the log's floor, which the run's own working of where it lands
+    /// is held to (`_PGG_AUTO_ACT=divider-double`).
+    function splitBarFor(place) {
+        return splitWatch.barFor(place)
+    }
+    function boundaryFloor(down) {
+        return down ? pageLayout.commandsMinHeight : pageLayout.rightFloorWidth
     }
     function refusalLineShown(which) {
         return splitWatch.lineShown(which)

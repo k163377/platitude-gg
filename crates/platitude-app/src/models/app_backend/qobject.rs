@@ -11,9 +11,9 @@
 //! The one step left is a redesign: `AppBackend` answers for two subjects
 //! — what git and the identity are doing, and what shape the window
 //! opened at — and the second could be a QObject of its own. That renames
-//! twenty-one slots in every QML file that calls them (the seventeen
-//! `start*` reads and the four `save*` writes that go with them), so ask
-//! before starting it.
+//! every slot of the window's shape in every QML file that calls them (the
+//! `start*` and `default*` reads and the `save*` writes that go with
+//! them), so ask before starting it.
 
 use super::*;
 
@@ -481,6 +481,24 @@ impl AppBackend {
     #[qslot]
     fn start_commands_height(&self) -> i32 {
         with_layout(|l| l.commands_height)
+    }
+
+    /// Where a first launch puts the left list, the right pane and the
+    /// log (デザイン規約 §レイアウト初期値): a double-click on the bar that
+    /// moves one lays it out from these (`PageLayout.resetSplitBar`).
+    #[qslot]
+    fn default_sidebar_width(&self) -> i32 {
+        layout_default(|l| l.sidebar_width)
+    }
+
+    #[qslot]
+    fn default_details_width(&self) -> i32 {
+        layout_default(|l| l.details_width)
+    }
+
+    #[qslot]
+    fn default_commands_height(&self) -> i32 {
+        layout_default(|l| l.commands_height)
     }
 
     #[qslot]

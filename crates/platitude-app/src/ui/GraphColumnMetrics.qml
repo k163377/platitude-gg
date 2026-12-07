@@ -108,7 +108,11 @@ QtObject {
         : labelColW)
     // The narrowest the pane lays out with all three columns saying something; the page's floor is built on it.
     readonly property real contentMinW: labelColW + graphColWMin + Metrics.messageMinW
-    readonly property real graphFullW: Metrics.laneInset + Math.max(1, maxLanes) * Metrics.laneW + Theme.spaceSm
+    readonly property real graphFullW: metrics.lanesWidth(maxLanes)
+    /// The lane column that holds `lanes` lanes whole: the inset, the lanes, and the gap before the message tick.
+    function lanesWidth(lanes) {
+        return Metrics.laneInset + Math.max(1, lanes) * Metrics.laneW + Theme.spaceSm
+    }
     // The floor: the message tick against lane 0's co-author badge, the widest ink on that lane. Mirrors
     // GraphLaneCell's badge geometry — move one, move both. The tick stands `spaceSm` past the column's edge, where the
     // ink's clipper also reaches (the dissolve's far end), so that much comes off.
@@ -127,8 +131,22 @@ QtObject {
     readonly property bool graphColWFixed: graphColWMax <= graphColWMin + Theme.spaceSm
     // Rounded for the same one-grid reason as `labelW`.
     readonly property real graphColW: Math.round(Math.min(graphColWMax,
-        graphColWManual >= 0 ? Math.max(graphColWManual, graphColWMin)
-                             : Metrics.laneInset + Metrics.graphDefaultLanes * Metrics.laneW + Theme.spaceSm))
+        graphColWManual >= 0 ? Math.max(graphColWManual, graphColWMin) : metrics.lanesWidth(Metrics.graphDefaultLanes)))
+    /// A double-click on either divider (`GraphColumnDividers.labelDoubled` / `graphDoubled`): the column left of it at
+    /// a first launch's width (`labelColW`, `graphDefaultLanes`), as a maximised window shows it, scaled by `share` —
+    /// how much of that window's pane this one has (`PageLayout.maximisedGraphWidth`). The chips read none of the
+    /// rows: where the view stands would move the column. The lanes are no wider than the graph's (`graphColWMax` stops
+    /// at `graphFullW`). Held between floor and ceiling as a drag is, and kept as a dragged width
+    /// (`PageLayout.reportLayout`).
+    function resetLabels(share) {
+        metrics.labelWManual = Math.max(metrics.labelColWMin, Math.min(metrics.labelColW * share, metrics.labelColWMax))
+    }
+    function resetLanes(share) {
+        if (metrics.graphColWFixed)
+            return
+        metrics.graphColWManual = Math.max(metrics.graphColWMin,
+            Math.min(metrics.lanesWidth(Metrics.graphDefaultLanes) * share, metrics.graphColWMax))
+    }
     /// How far the lanes are sent sideways, when they overflow their column (widening the column is the divider's
     /// business). Three hands write it, each over its own reach: a left drag on the lanes, over the lane column only —
     /// it moves what it grabs, so where it can grab is its reach (`GraphLanePan`); the wheel's sideways component

@@ -54,6 +54,11 @@ Item {
     /// The divider as drawn — standing on a fixed column too, whose hover answers with the badge, not a line.
     readonly property alias graphDividerShown: graphDivider.visible
 
+    /// A double-click on either divider: the pane lays the column left of it out again
+    /// (`GraphColumnMetrics.resetLabels` / `resetLanes`) — only the pane knows its share of a maximised window's.
+    signal labelDoubled()
+    signal graphDoubled()
+
     /// A drag on the graph divider to `px`; the handler and the hook both come through here.
     function dragDividerTo(px) {
         if (dividers.columns.graphColWFixed)
@@ -110,6 +115,7 @@ Item {
         onPointedInto: inside => dividers.labelPointed = inside
         onPointedAt: at => dividers.labelPoint = at
         onDragged: x => dividers.dragLabelTo(x)
+        onDoubled: dividers.labelDoubled()
     }
     ColumnDivider {
         id: graphDivider
@@ -121,5 +127,6 @@ Item {
         onPointedInto: inside => dividers.dividerPointed = inside
         onPointedAt: at => dividers.dividerPoint = at
         onDragged: x => dividers.dragDividerTo(x)
+        onDoubled: dividers.graphDoubled()
     }
 }

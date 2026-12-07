@@ -129,6 +129,12 @@ Item {
             graphDividerTimer.order = arg === "pin-lit" ? ["stood_aside", "pinned", "rested"]
                                     : arg === "pin" ? ["pinned", "rested"] : ["rested"]
             graphDividerTimer.start()
+        } else if (act === "divider-double") {
+            // The log's bar has no geometry while the log is shut.
+            if (arg.split(":")[0] === "log")
+                page.commandsOpen = true
+            dividerDoubleTimer.order = arg.indexOf(":") >= 0 ? ["set", "moved", "doubled"] : ["moved", "doubled"]
+            dividerDoubleTimer.start()
         } else {
             return false
         }
@@ -356,6 +362,191 @@ Item {
             op.complete({
                 "name": "graph_head_page",
                 "when": () => ({ "edge": op.edge(), "page": PageSettled.settled(page) }),
+                "report": () => op.line() })
+        }
+    }
+    // A double-click on a boundary. A hand cannot press a SplitView's bar here, nor put two presses on a divider, so
+    // the run raises what the gesture raises — the bar's `doubled`, the dividers' `labelDoubled` / `graphDoubled` —
+    // and the page's own handlers take it from there; the gesture itself is `tst_dividerdouble.qml`'s. The argument is
+    // the boundary, and after a `:` what the page is set to first: `rail` folds the left menu by hand, `wide` widens
+    // the right pane a step — what the reader may have done to the room before double-clicking (not on `sidebar`, whose
+    // bar the fold takes away). The window's own size and whether it is maximised come from `--screen` and a
+    // `--config-dir` whose state.toml says so. A boundary standing where the double-click would put it is then moved
+    // off, through the setters the headless checks use: a side pane a step past its default, the log a step short of
+    // it, the chip column at its widest, the lanes at their floor. One standing elsewhere already — the room has it
+    // there, as a narrow window holds a side pane under its default — stays, since a window may have no room for the
+    // step. Either way it is read there (`was=`). A window at its floor holds the side panes where its room has them,
+    // past what the rule asks, so its double-click changes nothing there: no line runs one.
+    //
+    // `fits=` is the boundary moved and laid out where this run works the rule out for itself, the share included: a
+    // first launch's size scaled by how much of a maximised window this one has (`share=`, read off the screen and the
+    // window here — `PageLayout`'s shares are not asked), down to the floor; the lanes no wider than the graph's. The
+    // default window is under no screen of its own (the platform's is 800 wide), so `share=1`; `--screen 1920x1080`
+    // stands it at three quarters of one. `sidebar` / `details` / `log` on `--preset basic`, `label` on `--preset
+    // longnames` (names past a first launch's width), `graph` on `--preset stashes` (three lanes: the graph's own stop).
+    PageStage {
+        id: dividerDoubleTimer
+        name: "divider_double"
+        /// The boundary the argument names, and what the page is set to first.
+        readonly property string place: Harness.autoActArg.split(":")[0]
+        readonly property string setUp: Harness.autoActArg.indexOf(":") >= 0 ? Harness.autoActArg.split(":")[1] : ""
+        readonly property bool split: place === "sidebar" || place === "details" || place === "log"
+        /// How far a split bar's pane is moved off its default: any step the default window has room for.
+        readonly property real off: 80
+        /// How much `wide` adds to the right pane: a step the default window has room for beside the graph's floor.
+        readonly property real widen: 240
+        /// The boundary's measure as laid out: the pane's width, the log's height, or the graph column's width.
+        function measure() {
+            const place = dividerDoubleTimer.place
+            return Math.round(place === "sidebar" ? driver.sidebarPane.width
+                              : place === "details" ? page.stateDetailsWidth
+                              : place === "log" ? (page.commandsPane !== null ? page.commandsPane.height : 0)
+                              : place === "label" ? graphPane.labelW : graphPane.graphColW)
+        }
+        /// A first launch's size for a split bar's pane.
+        function defaultOf() {
+            const place = dividerDoubleTimer.place
+            return place === "sidebar" ? AppBackend.defaultSidebarWidth()
+                   : place === "details" ? AppBackend.defaultDetailsWidth() : AppBackend.defaultCommandsHeight()
+        }
+        /// Whether the page stands as `setUp` asks.
+        function setStands() {
+            const op = dividerDoubleTimer
+            return op.setUp === "rail" ? page.listFolded
+                : op.setUp === "wide" ? page.stateDetailsWidth === AppBackend.defaultDetailsWidth() + op.widen
+                : true
+        }
+        function setPage() {
+            const op = dividerDoubleTimer
+            if (op.setUp === "rail")
+                page.foldByHand(true)
+            else if (op.setUp === "wide")
+                page.setDetailsWidth(AppBackend.defaultDetailsWidth() + op.widen)
+        }
+        /// Where the move leaves the boundary.
+        function movedTo() {
+            const op = dividerDoubleTimer
+            if (op.place === "log")
+                return op.defaultOf() - op.off
+            if (op.split)
+                return op.defaultOf() + op.off
+            return Math.round(op.place === "label" ? graphPane.metrics.labelColWMax : graphPane.graphColWMin)
+        }
+        /// Moves the boundary off where the double-click puts it, unless the room has it elsewhere already.
+        function moveOff() {
+            const op = dividerDoubleTimer
+            op.witness("stoodOff", op.measure() !== op.want())
+            if (op.witnessed("stoodOff"))
+                return
+            if (op.place === "sidebar")
+                page.setSidebarWidth(op.movedTo())
+            else if (op.place === "details")
+                page.setDetailsWidth(op.movedTo())
+            else if (op.place === "log")
+                page.setCommandsHeight(op.movedTo())
+            else if (op.place === "label")
+                page.setGraphColumns(graphPane.metrics.labelColWMax, graphPane.graphColWManual)
+            else
+                page.setGraphColumns(graphPane.labelWManual, 0)
+        }
+        function doubleClick() {
+            const op = dividerDoubleTimer
+            if (op.split) {
+                const bar = page.splitBarFor(op.place)
+                bar.doubled(bar)
+            } else if (op.place === "label") {
+                graphPane.columnDividers.labelDoubled()
+            } else {
+                graphPane.columnDividers.graphDoubled()
+            }
+        }
+        /// How much of a maximised window this one has, worked out here: the screen's work area where it is the one
+        /// screen, else the screen; the page itself in a window maximised; the graph's against the graph pane of a
+        /// maximised window with the side panes at a first launch's widths, the list on the fold it stands on.
+        function share() {
+            const op = dividerDoubleTimer
+            const shown = page.Window.visibility
+            const maximised = shown === Window.Maximized || shown === Window.FullScreen
+            const one = Qt.application.screens.length === 1
+            const roomW = one ? page.Screen.desktopAvailableWidth : page.Screen.width
+            const roomH = one ? page.Screen.desktopAvailableHeight : page.Screen.height
+            const fullW = maximised ? page.width : roomW - (page.Window.width - page.width)
+            const fullH = maximised ? page.height : roomH - (page.Window.height - page.height)
+            if (op.place === "log")
+                return fullH > 0 ? Math.min(1, page.height / fullH) : 1
+            if (op.split)
+                return fullW > 0 ? Math.min(1, page.width / fullW) : 1
+            const graphW = fullW - (page.sidebarCollapsed ? Theme.railWidth : AppBackend.defaultSidebarWidth())
+                           - AppBackend.defaultDetailsWidth() - 2 * Theme.splitterWidth
+            return graphW > 0 ? Math.min(1, graphPane.width / graphW) : 1
+        }
+        /// Where the rule puts the boundary: a first launch's size scaled by `share`, down to the floor; the chips no
+        /// wider than the pane leaves them, the lanes no wider than the graph's.
+        function want() {
+            const op = dividerDoubleTimer
+            const share = op.share()
+            const columns = graphPane.metrics
+            if (op.place === "label")
+                return Math.round(Math.max(columns.labelColWMin,
+                                           Math.min(columns.labelColW * share, columns.labelColWMax)))
+            if (op.place === "graph")
+                return Math.round(Math.max(columns.graphColWMin,
+                    Math.min((Metrics.laneInset + Metrics.graphDefaultLanes * Metrics.laneW + Theme.spaceSm) * share,
+                             columns.graphFullW, graphPane.width - graphPane.labelW - Metrics.messageMinW)))
+            const floor = op.place === "sidebar" ? driver.sidebarPane.minOpenWidth
+                                                 : page.boundaryFloor(op.place === "log")
+            return Math.max(floor, Math.round(op.defaultOf() * share))
+        }
+        /// The double-click, with what it starts from and where the rule says it lands, read in the same breath.
+        function doubleWitnessed() {
+            const op = dividerDoubleTimer
+            op.witness("was", op.measure())
+            op.witness("share", op.share())
+            op.witness("want", op.want())
+            op.doubleClick()
+        }
+        function line() {
+            const op = dividerDoubleTimer
+            const now = op.measure()
+            const was = op.witnessed("was")
+            const want = op.witnessed("want")
+            return "divider_double case=" + Harness.autoActArg + " was=" + was + " now=" + now
+                   + " share=" + op.witnessed("share").toFixed(2) + " want=" + want
+                   + " fits=" + (now === want && was !== want)
+        }
+        onTriggered: {
+            const op = dividerDoubleTimer
+            if (op.at("start")) {
+                if (!Awaited.all("divider_double_ready", {
+                        "rows": !(graphModel.loading || graphModel.rowTotal < 2),
+                        "laid": op.measure() > 0,
+                        "bar": !op.split || page.splitBarFor(op.place) !== null }))
+                    return
+                if (op.setUp !== "")
+                    op.input("set", () => op.setPage())
+                else
+                    op.input("moved", () => op.moveOff())
+                return
+            }
+            if (op.at("set")) {
+                if (!Awaited.all("divider_double_set", { "set": op.setStands(), "page": PageSettled.settled(page) }))
+                    return
+                op.input("moved", () => op.moveOff())
+                return
+            }
+            if (op.at("moved")) {
+                if (!Awaited.all("divider_double_moved", {
+                        "moved": op.witnessed("stoodOff") || op.measure() === op.movedTo(),
+                        "page": PageSettled.settled(page) }))
+                    return
+                op.input("doubled", () => op.doubleWitnessed())
+                return
+            }
+            // Laid out once it has moved, or at once where the rule leaves it where the move did — `fits=` says no.
+            op.complete({
+                "when": () => ({ "taken": op.measure() !== op.witnessed("was")
+                                          || op.witnessed("want") === op.witnessed("was"),
+                                 "page": PageSettled.settled(page) }),
                 "report": () => op.line() })
         }
     }

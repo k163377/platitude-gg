@@ -62,13 +62,9 @@ Item {
     /// Automation (`_PGG_AUTO_ACT=divider-refuse`, `sidebar-min` / `details-min` / `log-min`): puts the bar in hand as
     /// a press would and walks the pointer's road.
     function dragSplitPast(which) {
-        // Only drawn bars: SplitView also builds handles beside invisible items (the open-failed screen).
-        const wanted = watch.splitBars.filter(b => b.visible && (which === "log-min" ? !b.sideways : b.sideways))
-        if (wanted.length === 0)
+        const bar = watch.barFor(which.replace("-min", ""))
+        if (bar === null)
             return false
-        // Left to right: the sidebar's bar first, the details pane's last.
-        wanted.sort((a, b) => a.mapToItem(null, Qt.point(0, 0)).x - b.mapToItem(null, Qt.point(0, 0)).x)
-        const bar = which === "details-min" ? wanted[wanted.length - 1] : wanted[0]
         watch.heldSplit = bar
         const mid = bar.mapToItem(null, Qt.point(bar.width / 2, bar.height / 2))
         const over = 4 * Theme.splitterWidth
@@ -81,6 +77,18 @@ Item {
         else
             watch.settleSplitRefusal(Qt.point(mid.x, mid.y + over))
         return true
+    }
+
+    /// Automation: the drawn bar `place` names — `sidebar` / `details` / `log` — or null. Only drawn bars: SplitView
+    /// also builds handles beside invisible items (the open-failed screen).
+    function barFor(place) {
+        const wanted = watch.splitBars.filter(b => b.visible && (place === "log" ? !b.sideways : b.sideways))
+        // Left to right: the sidebar's bar first, the details pane's last. Picked, not sorted: a run's beat asks this
+        // too, and a beat reads without writing.
+        const xOf = b => b.mapToItem(null, Qt.point(0, 0)).x
+        const last = place === "details"
+        return wanted.reduce((best, b) => best === null || (last ? xOf(b) > xOf(best) : xOf(b) < xOf(best)) ? b : best,
+                             null)
     }
 
     /// Whether `which` names one of this page's split bars rather than a divider inside the graph.

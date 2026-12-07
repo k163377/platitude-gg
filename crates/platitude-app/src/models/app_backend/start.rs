@@ -55,6 +55,11 @@ pub(super) fn with_layout(pick: impl Fn(&platitude_core::settings::LayoutState) 
     Hub::with(|hub| pick(&hub.state().layout)).unwrap_or_else(|| pick(&fallback))
 }
 
+/// Where a first launch lays the panes out, whatever has been saved since.
+pub(super) fn layout_default(pick: impl Fn(&platitude_core::settings::LayoutState) -> i32) -> i32 {
+    pick(&platitude_core::settings::LayoutState::default())
+}
+
 pub(super) fn with_flag(pick: impl Fn(&platitude_core::settings::LayoutState) -> bool) -> bool {
     let fallback = platitude_core::settings::LayoutState::default();
     Hub::with(|hub| pick(&hub.state().layout)).unwrap_or_else(|| pick(&fallback))

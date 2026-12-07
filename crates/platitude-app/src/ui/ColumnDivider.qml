@@ -10,7 +10,12 @@ MouseArea {
 
     /// The pane whose columns this boundary sits between; drags are reported in its coordinates.
     required property Item frame
+    /// The press in hand is a double-click's second, and stays the double-click's until it lets go: a hand's tremor
+    /// before letting go would otherwise read as a drag and put the column straight back under the pointer.
+    property bool doubling: false
 
+    /// A double-click on the boundary: the pane lays its column out again (`GraphColumnDividers`).
+    signal doubled()
     /// The pointer arrived on the boundary, or left it.
     signal pointedInto(bool inside)
     /// Where the pointer is, in scene coordinates — the page draws the refusal badge a frame up from the pane.
@@ -35,7 +40,15 @@ MouseArea {
     }
     onPositionChanged: mouse => {
         divider.pointedAt(divider.mapToItem(null, Qt.point(mouse.x, mouse.y)))
-        if (divider.pressed)
+        if (divider.pressed && !divider.doubling)
             divider.dragged(divider.mapToItem(divider.frame, Qt.point(mouse.x, 0)).x)
+    }
+    onDoubleClicked: {
+        divider.doubling = true
+        divider.doubled()
+    }
+    onPressedChanged: {
+        if (!divider.pressed)
+            divider.doubling = false
     }
 }

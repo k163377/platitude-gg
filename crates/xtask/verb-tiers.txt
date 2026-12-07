@@ -51,6 +51,10 @@ fonts	details-parents-card 0:min --preset octopus-mates	-	under= ends= read the 
 fonts	details-parents-card 8:min --preset octopus	-	under= ends= read the card under a line the fonts narrow to one link
 fonts	details-parents-card 0 --preset octopus	-	seat= clear= read the card's measured place on the line
 fonts	diff-band-sweep unstaged:crates/platitude-core/src/session/integration/support/fixtures/refs_join_snapshot.rs --preset longpaths	-	cut= reads whether a long path fits the band
+fonts	divider-double label --preset longnames	-	fits= reads the chip column against a first launch's width, its characters measured off the fonts
+fonts	divider-double label --preset longnames --screen 1920x1080	-	fits= reads the chip column against a share of a first launch's width, its characters measured off the fonts
+fonts	divider-double label:rail --preset longnames --screen 1920x1080	-	fits= reads the chip column against the share the folded list leaves the graph, its characters measured off the fonts
+fonts	divider-double label:wide --preset longnames --screen 1920x1080	-	fits= reads the chip column against its floor, the right pane widened, measured off the fonts
 fonts	graph-min --preset co-authors	-	w= min= read the graph column's measured floor
 fonts	graph-rename-fit 0 --preset longnames	-	stands= reads whether the box keeps its head and grows past the column, a width the fonts decide
 fonts	graph-rename-fit 0 --preset tags	-	stands= reads whether the box ends where the chip ended, a width the fonts decide
@@ -136,6 +140,8 @@ whole	diff-follow untracked:untracked.txt --preset dirty	diff-walk apart --prese
 whole	discard-file-go b.txt --preset dirty	discard-many-go c.txt --preset dirty	git: Same app road as discard-many-go; the only difference is which side's git command core runs, covered per side by stage_integration/whole.rs.
 whole	discard-many c.txt --preset dirty	discard-many-go c.txt --preset dirty	picture: Picture of the plural discard row standing; the flow is driven to completion before a merge by discard-many-go.
 whole	discard-staged-go a.txt --preset dirty	discard-many-go c.txt --preset dirty	git: Same app road as discard-many-go; distinct only by the side git restores, which core covers.
+whole	divider-double log --screen 1920x1080	divider-double details --screen 1920x1080	other: The log's branch of the layout the right pane's walks before a merge (PageLayout.resetSplitBar), scaled by the height as that one by the width; the bar's double-click itself is QtTested (tst_dividerdouble).
+whole	divider-double sidebar --screen 1920x1080	divider-double details --screen 1920x1080	other: The list's branch of the layout the right pane's walks before a merge (PageLayout.resetSplitBar), scaled by the same width; the bar's double-click itself is QtTested (tst_dividerdouble).
 whole	drop-commit	drop-stops row:2 --preset drop-stops	picture: Picture of the row menu with the drop row (click vs hold shape); flow driven before a merge by drop-stops.
 whole	drop-commit-go	drop-stops row:2 --preset drop-stops ; rebase-plan-run --preset plan	git: Picture-only; distinct from drop-stops only by git replaying cleanly. Gate checks only that the write completes.
 whole	drop-commit-go row:1 --preset prerebase --allow-write-failure	drop-commit-go row:1 --preset plan-unsigned --allow-write-failure	git: The same drop row and report door as the plan-unsigned run; what differs is the pre-rebase hook saying no before anything moves, which core's integrate_integration::refused::a_pre_rebase_hook_that_says_no_is_a_report holds.

@@ -905,6 +905,15 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "divider_refuse refuses=true line=true",
     },
+    // A double-click on a boundary: the boundary laid out where the run
+    // works the rule out for itself — a first launch's size scaled to the
+    // window, held to the floor. Widths are no proof on their own: the
+    // floors and the chips are measured off the OS's fonts.
+    Verb {
+        name: "divider-double",
+        when: &[],
+        plain: "fits=true",
+    },
     // The pointer resting on the graph divider: every highlight ground on
     // screen (the selection's, and the pointer's wash on the row under the
     // hand) draws the line again over itself. `grounds=2` is the run
