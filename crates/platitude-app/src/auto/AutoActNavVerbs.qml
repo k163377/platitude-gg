@@ -132,6 +132,8 @@ Item {
             // The rename gesture (two clicks on one row) in the peeked section. "-away" lets the pointer leave in
             // between, and a list that went and came back reads the second as a first click (デザイン規約 §左メニューの所作).
             page.foldByHand(true)
+            if (acts.argFold !== "")
+                driver.openRemoteFold(acts.argFold)
             reclickTimer.away = act === "nav-reclick-away"
             reclickTimer.order = reclickTimer.away
                 ? ["peeked", "first_click", "walked_off", "gone", "peeked_again", "second_click"]
@@ -590,6 +592,8 @@ Item {
                + " frozen=" + page.sidebarFrozen
                // The graph's side.
                + " road=" + navHeldTimer.witnessed("road")
+               // …and the press told it did not switch (`RepoPage.pressHeld`).
+               + " noticed=" + (page.noticeCard.open ? page.noticeCard.label : "")
                + " rowmenu=" + navHeldTimer.witnessed("rowmenu")
                + " drop=" + navHeldTimer.witnessed("drop")
                // The pane's.
@@ -658,17 +662,18 @@ Item {
                                 + " tags=" + tagsModel.total })
         }
     }
-    /// The argument of `nav-jump` and the reclicks, `<section>[:<row>]`, the row 0 by default — a section folding names
-    /// into folders has no row to rename at its top (on `basic`, BRANCHES takes `branch:1` = `feature/topic-a`).
-    readonly property string argKind: {
-        const arg = Harness.autoActArg
-        const cut = arg.indexOf(":")
-        return cut < 0 ? arg : arg.substring(0, cut)
-    }
+    /// The argument of `nav-jump` and the reclicks, `<section>[:<row>[:<fold>]]`, the row 0 by default — a section
+    /// folding names into folders has no row to rename at its top (on `basic`, BRANCHES takes `branch:1` =
+    /// `feature/topic-a`). `<fold>` is a REMOTES root folder the reclicks open first, a remote's rows starting closed
+    /// (`AutoActDriver.openRemoteFold`): on `orphan`, `remote:1:gone` is `gone/main`.
+    readonly property string argKind: Harness.autoActArg.split(":")[0]
     readonly property int argRow: {
-        const arg = Harness.autoActArg
-        const cut = arg.indexOf(":")
-        return cut < 0 ? 0 : Number(arg.substring(cut + 1))
+        const parts = Harness.autoActArg.split(":")
+        return parts.length < 2 ? 0 : Number(parts[1])
+    }
+    readonly property string argFold: {
+        const parts = Harness.autoActArg.split(":")
+        return parts.length < 3 ? "" : parts[2]
     }
     // _PGG_AUTO_ACT=nav-jump: the claim is read off the graph's row for the commit, lit and laid out
     // (`GraphRowDelegate.selected`) — the page's selection is the click's own bookkeeping, true of the opening
@@ -794,16 +799,18 @@ Item {
                 })
                 return
             }
-            // Armed, the box opens in the peeked section once that wait runs out (SidebarRowGestures.startEdit).
+            // Armed, the box opens in the peeked section once that wait runs out (SidebarRowGestures.startEdit) — or,
+            // on a row that renames nothing (`NavItemDelegate.renameNames`), the notice bar (`noticed=`).
             // The click chose the row's commit too: its read is the page's.
             op.complete({
                 "name": "nav_reclick_landed",
                 "when": () => ({
-                    "box": !op.witnessed("armed") || sidebarPane.editKey !== "",
+                    "box": !op.witnessed("armed") || sidebarPane.editKey !== "" || page.noticeCard.open,
                     "page": PageSettled.settled(page) }),
                 "report": () => "nav_reclick section=" + acts.argKind
                                 + " row=" + acts.argRow
                                 + " marked=" + sidebarPane.activeKey
+                                + " noticed=" + (page.noticeCard.open ? page.noticeCard.label : "")
                                 + " away=" + op.away
                                 + " armed=" + op.witnessed("armed")
                                 + " collapsed=" + page.sidebarCollapsed

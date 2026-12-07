@@ -121,8 +121,8 @@ Item {
             }
         } else if (act === "delete-remote" || act === "delete-remote-go" || act === "remote-refused") {
             // Named outright (`origin/feature/x`); its fold is opened so the row is under the menu. A remote's name
-            // may hold `/`, so the cut is the configured one (`GitFacts.remoteBranchOf`).
-            remotesModel.toggleFolder(GitFacts.remoteBranchOf(arg, repoTab.remoteNames).remote)
+            // may hold `/`; the fold is the tree's root folder (`AutoActDriver.openRemoteFold`).
+            driver.openRemoteFold(arg)
             page.openRefMenu("remote", arg, arg, remotesModel.oidOfName(arg))
             // The row as the menu offered it, read here, ahead of the press below, and kept (`offered`): the
             // completion reads its report past the write. A remote branch's own delete is the table's remote row
@@ -167,7 +167,7 @@ Item {
             const onRemote = arg !== "" && branchesModel.oidOfName(arg) === ""
             const name = arg === "" ? worktree.branch : arg
             if (onRemote)
-                remotesModel.toggleFolder(GitFacts.remoteBranchOf(arg, repoTab.remoteNames).remote)
+                driver.openRemoteFold(arg)
             const oid = onRemote ? remotesModel.oidOfName(arg) : branchesModel.oidOfName(name)
             pullMenuTimer.onRemote = onRemote
             page.openRefMenu(onRemote ? "remote" : "branch", name, name, oid)
@@ -192,17 +192,23 @@ Item {
             // Any row of the type with its reason under the pointer — forced, as `pull-blocked`'s — named by core's
             // word (`menu::Row::word`), for the rows a stopped operation greys. `<door>:<word>[:<branch>]`: `ref` is
             // the left menu on the branch named, by default the one the tab moves; `graph` the graph row's menu on
-            // HEAD's commit, aimed at the chip of the branch HEAD is on where it is on one. A row inside a card is
-            // read with the card open, as a hand opens it.
+            // HEAD's commit, aimed at the chip of the branch HEAD is on where it is on one; `remote` the left menu on
+            // the remote row named, its fold opened first (`AutoActDriver.openRemoteFold`) — `remote:<word>:gone/main
+            // --preset orphan`, a reading no remote owns. A row inside a card is read with the card open, as a hand
+            // opens it.
             const parts = ("" + arg).split(":")
-            greyedTipTimer.onGraph = parts[0] === "graph"
+            greyedTipTimer.door = parts[0]
             greyedTipTimer.word = parts.length > 1 ? parts[1] : ""
             const named = parts.length > 2 ? parts.slice(2).join(":") : worktree.movedBranch
-            if (greyedTipTimer.onGraph)
+            if (greyedTipTimer.door === "graph") {
                 page.openRowMenu(worktree.headOid, worktree.detached || worktree.branch === "" ? undefined
                                                    : { "kind": "branch", "name": worktree.branch })
-            else
+            } else if (greyedTipTimer.door === "remote") {
+                driver.openRemoteFold(named)
+                page.openRefMenu("remote", named, named, remotesModel.oidOfName(named))
+            } else {
                 page.openRefMenu("branch", named, named, branchesModel.oidOfName(named))
+            }
             greyedTipTimer.start()
         } else if (act === "tag-chip-menu") {
             // `<tag>@<row>`: the graph row's menu aimed at that tag's chip on that row — a reading one remote alone
@@ -482,11 +488,12 @@ Item {
         id: greyedTipTimer
         name: "greyed_tip"
         order: ["carded", "tipped"]
-        property bool onGraph: false
+        /// The menu the run came in by: `ref`, `graph` or `remote`.
+        property string door: ""
         /// The row's kind, as core words it.
         property string word: ""
         function menu() {
-            return greyedTipTimer.onGraph ? commitMenu : refMenu
+            return greyedTipTimer.door === "graph" ? commitMenu : refMenu
         }
         /// Where the row of that kind stands: on the first level, or in the card of a title row there. A null `row`
         /// while the menu has none on offer.
@@ -533,7 +540,7 @@ Item {
                 "when": () => ({ "tip_beside": op.tipStands() }),
                 "report": () => {
                     const row = op.seat().row
-                    return "greyed_tip where=" + (op.onGraph ? "graph" : "ref") + " row=" + op.word
+                    return "greyed_tip where=" + op.door + " row=" + op.word
                            + " card=" + (op.seat().card !== null) + " blocked=" + row.blocked
                            + " why=" + row.why + " tip=" + row.tip.shown + " says=" + row.blockedReason
                 } })

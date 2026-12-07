@@ -466,7 +466,8 @@ Item {
     }
     /// _PGG_AUTO_ACT=remove-remote: the remote `<remote>` taken away from its own row's menu (`RemoteRowMenu`'s
     /// `remote remove`, held to its end), pictured behind the write barrier. `gone=` is whether the name left the
-    /// configured remotes and `rows=` how many REMOTES rows still carry it — a picture of the sidebar tells a remote
+    /// configured remotes and `rows=` how many of the branches it carried as it was pressed (`carried=`, read by the
+    /// name, since a removed remote owns none) are still listed — a picture of the sidebar tells a remote
     /// removed from one folded away only by its row; `presses=` and `offered=` are the row as the menu offered it,
     /// read in the press's turn. Registered twice: `fork --preset forkdiverged`, where the fork's own commit leaves the
     /// graph, origin keeps its rows and `main` pushes to origin again; `fork --preset unpublished`, a remote with no
@@ -479,11 +480,12 @@ Item {
         // The judged fields lead, and together: `must_say` reads one run of the line.
         function line() {
             const remote = acts.remoteTarget
-            // Cut with the name itself among the remotes, gone from the configured ones or not.
-            const rows = driver.remotesModel.branchesOn(remote, repoTab.remoteNames.concat([remote])).length
+            const carried = removeRemoteTimer.witnessed("carried")
+            const rows = carried.filter(name => driver.remotesModel.hasRemoteBranch(remote, name)).length
             return "remove_remote gone=" + (repoTab.remoteNames.indexOf(remote) < 0)
                    + " rows=" + rows
                    + " presses=" + removeRemoteTimer.witnessed("presses")
+                   + " carried=" + carried.length
                    + " remote=" + remote
                    + " remotes=" + repoTab.remoteNames.join(",")
                    + " origin=" + repoTab.markedOrigin
@@ -501,6 +503,7 @@ Item {
             if (!op.input("pressed", () => {
                 op.witness("offered", row.code + ":" + row.codeName)
                 op.witness("presses", row.holdPresses)
+                op.witness("carried", driver.remotesModel.branchesOn(acts.remoteTarget))
                 return driver.holdToEnd(row)
             }))
                 return

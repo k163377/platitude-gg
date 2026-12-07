@@ -205,6 +205,9 @@ QtObject {
                 // Photographs the box still standing after git's answer, with the bar that answer brings down.
                 "rename-taken",
                 "delete-blocked-tip", "switch-stopped", "switch-lands",
+                // The bar a branch made but tracking nothing brings down comes with the write's answer, and the landing
+                // after it.
+                "switch-remote",
                 // The second press is turned away before any write, so the subject is past the first one's answer.
                 "switch-remote-twice",
                 // Stops at its question, so the ask bar settling is the completion.
@@ -231,6 +234,9 @@ QtObject {
                 // The way cleared under the question by a write pressed from its own sampler, which reads the bar past
                 // that write and the landing it brings.
                 "switch-cleared",
+                // The reading turned under the question from outside, and the pill pressed on it: the move it sends is
+                // read past its write, on the sampler's own reading.
+                "switch-remote-turned",
                 // Ends on its own sampler: the row off the list, the write behind it settled, the rows held away.
                 "delete-gone",
                 // The list must be up before a row is pressed, and the menu before the report; one sampler owns it all.

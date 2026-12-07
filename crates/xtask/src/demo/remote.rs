@@ -13,6 +13,9 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "unpublished" => unpublished(repo),
         "gone" => gone(repo),
         "gone-out" => gone_out(repo),
+        "orphan" => orphan(repo),
+        "pull-refs" => pull_refs(repo),
+        "shared-reading" => shared_reading(repo),
         "forkmark" => forkmark(repo),
         "forkdiverged" => forkdiverged(repo),
         "localbase" => localbase(repo),
@@ -299,6 +302,60 @@ pub(super) fn gone(repo: &mut DemoRepo) -> Result<(), String> {
 pub(super) fn gone_out(repo: &mut DemoRepo) -> Result<(), String> {
     gone(repo)?;
     repo.git(&["switch", "release-1.2"])?;
+    Ok(())
+}
+
+/// `basic`, its changes and stash included, with a reading
+/// `refs/remotes/gone/main` that no configured remote fetches into — what
+/// a hand edit of the config leaves behind (`git remote remove` takes the
+/// readings with it). git owns it to no remote (`remote::Owners`): the
+/// delete over there has no remote to go to and greys
+/// (`menu::Why::Unowned`); a press on it lands on `main`, the name past its
+/// first segment as git names it — the branch out here, so it asks to move
+/// it —, and a branch made off it git sets to track nothing.
+pub(super) fn orphan(repo: &mut DemoRepo) -> Result<(), String> {
+    super::basic::basic(repo)?;
+    repo.git(&["update-ref", "refs/remotes/gone/main", "main~1"])?;
+    Ok(())
+}
+
+/// `basic`, its changes and stash included, with `origin` holding a pull
+/// request's head (`refs/pull/12/head`, on `main`) and a fetch refspec of
+/// the repository's own reading it into `refs/remotes/prs/12` — outside
+/// `origin`'s name, fetched from no branch. git owns it to `origin` and
+/// tracks it (`switch --track prs/12` makes `12`), so the row's move and
+/// `worktree add` stand and only the delete over there greys
+/// (`menu::Why::Branchless`). A local branch `review` tracks it, so its
+/// deletes over there grey for the same reason.
+pub(super) fn pull_refs(repo: &mut DemoRepo) -> Result<(), String> {
+    super::basic::basic(repo)?;
+    let pulls = "+refs/pull/*/head:refs/remotes/prs/*";
+    repo.git(&["push", "origin", "main:refs/pull/12/head"])?;
+    repo.git(&["config", "--add", "remote.origin.fetch", pulls])?;
+    repo.git(&["fetch", "origin", pulls])?;
+    repo.git(&["branch", "--no-track", "review", "refs/remotes/prs/12"])?;
+    repo.git(&["branch", "--set-upstream-to=refs/remotes/prs/12", "review"])?;
+    Ok(())
+}
+
+/// `basic`, its changes and stash included, with a second remote `mirror`
+/// on `origin`'s URL whose fetch refspec writes `origin`'s readings too
+/// (`+refs/heads/*:refs/remotes/origin/*`) — a hand edit of the config,
+/// which git calls a configuration error when it is asked to track one.
+/// Two remotes fetch into every `origin/*` reading, so git owns them to
+/// neither (`remote::Owning::Shared`): the delete over there greys
+/// (`menu::Why::Shared`), and a press makes the local branch at the row's
+/// commit, which git then sets to track nothing (`switch-remote`).
+pub(super) fn shared_reading(repo: &mut DemoRepo) -> Result<(), String> {
+    super::basic::basic(repo)?;
+    let url = repo.git(&["remote", "get-url", "origin"])?;
+    repo.git(&["remote", "add", "mirror", url.trim()])?;
+    repo.git(&[
+        "config",
+        "--replace-all",
+        "remote.mirror.fetch",
+        "+refs/heads/*:refs/remotes/origin/*",
+    ])?;
     Ok(())
 }
 

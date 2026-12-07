@@ -41,9 +41,10 @@ Item {
                    || act === "graph-reclick-still") {
             // The argument is `<行>[:<付ける名前>]` (row 0 by default); `graph-rename` carries the gesture to git.
             // Rows by kind: `--preset tags` row 0 is `main` (`kind=branch`); `--preset basic` row 4 is `origin/main`
-            // (`kind=remote`, the box holding `main` alone) and row 5 `feature/topic-a`. `-scrolled` runs on
-            // `--preset deep`, whose history has 200 rows to scroll away. `-mark`'s mark is one `bgHover` layer: read
-            // it cut out NEAREST at 3× or more, or on the board at a whole multiple — a full view loses it.
+            // (`kind=remote`, the box holding `main` alone) and row 5 `feature/topic-a`; `--preset orphan` row 4 is
+            // `gone/main`, which no one remote owns (no box; the notice bar says why: `noticed=`). `-scrolled`
+            // runs on `--preset deep`, whose history has 200 rows to scroll away. `-mark`'s mark is one `bgHover`
+            // layer: read it cut out NEAREST at 3× or more, or on the board at a whole multiple — a full view loses it.
             const renameCut = arg.indexOf(":")
             reclickGraphTimer.row = Number(renameCut < 0 ? (arg === "" ? "0" : arg) : arg.substring(0, renameCut))
             reclickGraphTimer.naming = renameCut < 0 ? "" : arg.substring(renameCut + 1)
@@ -137,12 +138,12 @@ Item {
         property bool fits: false
         property bool puts: false
         property string typed: ""
-        /// The box open where one was armed, and its row sent back into view, a beat after it opens
-        /// (`RepoPage.startRename`).
+        /// The box open where one was armed — or the notice bar, where it renames nothing — and its row sent back
+        /// into view, a beat after it opens (`RepoPage.startRename`).
         function boxStands() {
             return {
                 "row": !!graphPane.view.itemAtIndex(reclickGraphTimer.row),
-                "box": !reclickGraphTimer.witnessed("armed") || graphPane.namingOid !== "",
+                "box": !reclickGraphTimer.witnessed("armed") || graphPane.namingOid !== "" || page.noticeCard.open,
                 "shown": !reclickGraphTimer.scrolls || graphPane.rowOnScreen(reclickGraphTimer.row)
             }
         }
@@ -150,6 +151,8 @@ Item {
         /// in (`secondAt`), for `wait=` — a diagnosis, judged by nothing.
         function line() {
             return "graph_reclick row=" + reclickGraphTimer.row
+                // The notice bar's heading where the gesture renames nothing over there, empty for none.
+                + " noticed=" + (page.noticeCard.open ? page.noticeCard.label : "")
                 + " armed=" + reclickGraphTimer.witnessed("armed")
                 + " box=" + (graphPane.namingOid !== "")
                 // Nothing hover opened or closed under the wait (`GraphList.renameWaiting`).

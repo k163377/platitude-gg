@@ -120,8 +120,25 @@ Item {
             page.showWip()
             switchClearedTimer.pressed = page.switchToRef("branch", want[0]) === true
             switchClearedTimer.start()
+        } else if (act === "switch-remote-turned") {
+            // The question a press on a remote branch raises over a stopped operation, and that reading turned under it
+            // to one no remote fetches into — its remote's fetch refspecs taken away from outside. The pill then makes
+            // the move the press named: the local branch git names for the reading, whoever owns it
+            // (`remote::Owners::local_of`). `origin/release --preset others-merging`: `release` is there, behind its
+            // remote branch, and moves onto it once the merge is put down.
+            switchTurnedTimer.ref = arg
+            switchTurnedTimer.from = worktree.branch
+            switchTurnedTimer.pressed = page.switchToRef("remote", arg) === true
+            switchTurnedTimer.start()
         } else if (act === "switch-remote") {
-            page.switchToRef("remote", arg)
+            // A press on a remote branch with no local one of its name makes that branch at the commit the row shows
+            // and lands on it (`RepoPage.switchToRef`); where git then sets it to track nothing — a reading no remote,
+            // or two, fetch into —, the bar the page brings down says so (`absorbNotTracking`). The run completes on
+            // the landing, with that bar fully down where one came. The lines name rows whose local branch is not
+            // there: one that is raises `move-ask`'s question, and the run waits its watchdog out.
+            switchRemoteTimer.branch = remotesModel.landsOn("remote", arg)
+            driver.pressWrite("switch-remote", () => page.switchToRef("remote", arg) === true)
+            switchRemoteTimer.start()
         } else if (act === "switch-remote-twice") {
             // The same chip pressed twice: ungated, the second `switch --create` is refused (the branch exists).
             // Both presses go out in one turn — `busyCount` only rises once the queue starts the write, so a tick
@@ -165,7 +182,7 @@ Item {
             localUpstreamAskTimer.spokenFor = remote ? read.upstream : ""
             localUpstreamAskTimer.lost = read !== undefined && read.gone
             localUpstreamAskTimer.comes = !gone ? ""
-                : GitFacts.remoteRefBeside(localUpstreamAskTimer.spokenFor, want[0], repoTab.remoteNames)
+                : remotesModel.remoteRefBeside(localUpstreamAskTimer.spokenFor, want[0])
             sidebarPane.beginRename("branch", local, local)
             sidebarPane.submitEdit(want[0])
             localUpstreamAskTimer.start()
@@ -542,6 +559,23 @@ Item {
                             + " conflicts=" + worktree.conflictCount
                             + " log=" + page.commandsOpen })
     }
+    // `landed=` first, then the bar as it stands (`noticeLine`): `open=false` where git set the branch to track the
+    // reading, the bar's words where it did not.
+    PageStage {
+        id: switchRemoteTimer
+        name: "switch_remote"
+        /// The local branch the press lands on (`RepoTab.landsOn`).
+        property string branch: ""
+        onTriggered: switchRemoteTimer.complete({
+            "name": "switch_remote_ready",
+            "when": () => ({
+                "written": driver.wroteAndSettled(),
+                "branch": worktree.branch === switchRemoteTimer.branch,
+                "bar": !page.noticeCard.open || page.noticeCard.settled,
+                "page": PageSettled.settled(page) }),
+            "report": () => "switch_remote landed=" + (worktree.branch === switchRemoteTimer.branch)
+                            + " " + driver.noticeLine() })
+    }
     // The claim is `held=` (the second press turned away): gated and ungated builds frame alike. `writes=` counts the
     // same claim from the write side, read once the tree has settled.
     PageStage {
@@ -673,6 +707,79 @@ Item {
                     "bar": !graphPane.askCard.open || graphPane.askCard.settled,
                     "page": PageSettled.settled(page) }),
                 "report": () => op.line() })
+        }
+    }
+    // The reading turned under the standing question (`switch-remote-turned`): the bar as the press raised it, the
+    // refspecs taken away from outside and read back as no one's, and the pill pressed — the move it sends read past
+    // its write, wherever it landed.
+    PageStage {
+        id: switchTurnedTimer
+        name: "switch_turned"
+        order: ["asked", "unowned", "reread", "turned", "answered"]
+        /// The remote branch pressed, `<remote>/<branch>`.
+        property string ref: ""
+        /// The branch HEAD was on at the press: the move lands off it.
+        property string from: ""
+        /// The press's own answer (`switchToRef`): false is a press turned away, which raised no bar.
+        property bool pressed: false
+        readonly property string remote: switchTurnedTimer.ref.split("/")[0]
+        function line() {
+            return "switch_turned bar=" + graphPane.askCard.open
+                   + " owning=" + remotesModel.owning("remote", switchTurnedTimer.ref)
+                   + " op=" + worktree.opCommand
+                   + " branch=" + worktree.branch
+        }
+        onTriggered: {
+            const op = switchTurnedTimer
+            if (op.at("start")) {
+                if (!Awaited.all("switch_turned_asked", { "asked": op.pressed && graphPane.askCard.settled })
+                    || !op.advance("asked", () => op.line() + " code=" + graphPane.askCode))
+                    return
+            }
+            if (op.at("asked")) {
+                // As a terminal would, with nothing of the window's asked: the remote keeps its name and URL, and
+                // fetches nothing into its readings any more.
+                op.input("unowned", () => Harness.runGit(
+                    repoTab.repoPath,
+                    ["config", "--unset-all", "remote." + op.remote + ".fetch"].join("\n")).startsWith("0 "))
+                return
+            }
+            if (op.at("unowned")) {
+                // The read that notices it (the config file's stamp), asked for once: nothing of the window's wrote.
+                op.input("reread", () => {
+                    repoTab.refreshQuick()
+                    return true
+                })
+                return
+            }
+            if (op.at("reread")) {
+                if (!Awaited.all("switch_turned_unowned", {
+                        "turned": remotesModel.owning("remote", op.ref) === "nobody",
+                        "bar": graphPane.askCard.settled,
+                        "open": graphPane.askAnswerable })
+                    || !op.advance("turned", () => op.line()))
+                    return
+            }
+            // Held or clicked, as the bar asks (`switch-stopped-go`'s answer).
+            if (op.at("turned") && !op.input("answered", () => {
+                    if (graphPane.askHold)
+                        return driver.holdToEnd(graphPane)
+                    return driver.pressWrite("answer-ask", () => {
+                        page.answerRowAsk()
+                        return true
+                    })
+                }))
+                return
+            op.complete({
+                "name": "switch_turned_ready",
+                "when": () => ({
+                    "written": driver.wroteAndSettled(),
+                    "done": worktree.opCommand === "",
+                    "shut": graphPane.askCard.shut,
+                    "moved": worktree.branch !== op.from,
+                    "bar": !page.noticeCard.open || page.noticeCard.settled,
+                    "page": PageSettled.settled(page) }),
+                "report": () => op.line() + " " + driver.noticeLine() })
         }
     }
     // Where the answer put the reader: past the write's answer, and the stash count waited for (`switch-lands`).

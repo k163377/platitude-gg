@@ -679,12 +679,49 @@ pub(super) const TABLE: &[Verb] = &[
     // under the stopped merge (`--preset others-merging`) by its name, off
     // whichever menu the door opens. The run is the picture of the row's
     // own seat, a card's row with its card open.
+    //
+    // …and a remote row's own `push --delete`, on a reading no one remote
+    // owns (`unowned`) and on one its remote fetches from no branch
+    // (`branchless`): the row lead's `owning` reached the menu
+    // (`menu::Why::branch_there`). On a reading two remotes fetch into
+    // (`--preset shared-reading`) it greys in a word of its own.
     Verb {
         name: "greyed-tip",
-        when: &[(
-            Arg::WithPreset("others-merging"),
-            "blocked=true why=standing tip=true says=Finish merging first",
-        )],
+        when: &[
+            (
+                Arg::IsOn(
+                    "remote:delete-remote-branch:origin/feature/remote-only",
+                    "shared-reading",
+                ),
+                "greyed_tip where=remote row=delete-remote-branch card=false blocked=true \
+                 why=shared tip=true says=origin/feature/remote-only belongs to both mirror \
+                 and origin — fix the remote settings",
+            ),
+            (
+                Arg::IsOn("remote:delete-remote-branch:gone/main", "orphan"),
+                "greyed_tip where=remote row=delete-remote-branch card=false blocked=true \
+                 why=unowned tip=true \
+                 says=gone/main belongs to no remote in this repository",
+            ),
+            // A local branch's delete over there greys by whose its upstream
+            // is: `review` tracks `prs/12` (`RefMenuFacts.overThere`).
+            (
+                Arg::IsOn("ref:delete-remote-branch:review", "pull-refs"),
+                "greyed_tip where=ref row=delete-remote-branch card=false blocked=true \
+                 why=branchless tip=true \
+                 says=prs/12 comes from refs/pull/12/head on origin, not from a branch",
+            ),
+            (
+                Arg::IsOn("remote:delete-remote-branch:prs/12", "pull-refs"),
+                "greyed_tip where=remote row=delete-remote-branch card=false blocked=true \
+                 why=branchless tip=true \
+                 says=prs/12 comes from refs/pull/12/head on origin, not from a branch",
+            ),
+            (
+                Arg::WithPreset("others-merging"),
+                "blocked=true why=standing tip=true says=Finish merging first",
+            ),
+        ],
         plain: "blocked=true why=standing tip=true says=Finish ",
     },
 ];

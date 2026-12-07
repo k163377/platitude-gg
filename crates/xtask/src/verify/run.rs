@@ -41,7 +41,10 @@ const NO_LFS_VERBS: [&str; 4] = ["no-lfs", "no-lfs-card", "badges-all", "badges-
 /// commit under way, HEAD unmoved (`AutoActWipVerbs`), and the
 /// `push --delete` of `menu-wait push`, so the menu is photographed while a
 /// remote branch's delete is out (`AutoActMenuWaitVerbs`) — for
-/// `menu-wait push-twice` until the driver lets both go.
+/// `menu-wait push-twice` until the driver lets both go —, and the
+/// `git remote add` of `menu-wait remote`, so the menu is photographed
+/// while the remotes' configuration is being written (`git remote` runs
+/// for nothing else there).
 fn slow_git_for(verb: &str, arg: &str) -> &'static str {
     match (verb, arg) {
         ("walk-silent", "landed") => "walk:3600000:head=silent:until=writes-joining",
@@ -50,6 +53,7 @@ fn slow_git_for(verb: &str, arg: &str) -> &'static str {
         ("force-push-hold", _) => "push:3600000:until=writes-joining",
         ("wip-commit-half", "during") => "commit:3600000:until=writes-joining",
         ("menu-wait", "push" | "push-twice") => "push:3600000:until=writes-joining",
+        ("menu-wait", "remote") => "remote:3600000:until=writes-joining",
         _ => "",
     }
 }

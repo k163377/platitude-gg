@@ -103,6 +103,23 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         gone-out  the same, with that branch checked out: its rename asks
                   about an upstream that was gone before it
                   (rename-local-upstream release-1.3)
+        orphan    basic, with a reading refs/remotes/gone/main no remote
+                  fetches into: only its delete over there greys, and a
+                  press makes main's question or a branch at its commit
+                  (move-ask gone/main, graph-reclick 4)
+        pull-refs  basic, with origin's refs/pull/12/head fetched into
+                  refs/remotes/prs/12 by a refspec of its own: the row's
+                  move stands and only its delete over there greys, as
+                  the deletes over there of review, which tracks it, do
+                  (switch-remote prs/12,
+                  greyed-tip remote:delete-remote-branch:prs/12,
+                  greyed-tip ref:delete-remote-branch:review)
+        shared-reading  basic, with a remote mirror on origin's URL whose
+                  fetch refspec writes origin's readings too: two remotes
+                  fetch into each, so only its delete over there greys, and
+                  a press makes a branch at its commit with no upstream
+                  (switch-remote origin/feature/remote-only,
+                  greyed-tip remote:delete-remote-branch:origin/feature/remote-only)
         forkmark  a fork checkout: fetches from origin, and the branch's
                   own mark sends every push of it to the fork instead
         forkdiverged  the same, with the fork's main fetched and holding a

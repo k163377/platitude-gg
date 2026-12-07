@@ -40,8 +40,8 @@ Item {
         menuWaitTimer.mode = arg
         // The left menu's REMOTES row is in its remote's fold, which starts closed: opened once here, not in the
         // press that raises the menu, which is sent again until it takes.
-        if (arg === "fetch-ref")
-            remotesModel.toggleFolder(GitFacts.remoteBranchOf(menuWaitTimer.fetched, repoTab.remoteNames).remote)
+        if (arg === "fetch-ref" || arg === "remote")
+            driver.openRemoteFold(menuWaitTimer.fetched)
         // The stash forms put their one input in and wait for the menu to stand again. The others can meet the
         // write landed first, and end on saying so from whichever stage it caught.
         menuWaitTimer.order = arg === "stash" || arg === "stash-ref" ? ["popped"]
@@ -95,11 +95,16 @@ Item {
     // remote branch deleted from under it while the first is still out — queued behind it, one write at a time
     // (`queued=2`) —, then the run's git let go (`Harness.letHookGo`), and both land in turn: `first=` / `second=` say
     // each remote branch went, `open=false` the menu went with its branch, and the window settles with nothing out.
+    // `menu-wait remote`, over the default material: the left menu's `origin/main` row raised while `git remote add`
+    // is out and held by the run's git (`--slow-git remote:…:until=writes-joining`, which the form implies). Whose
+    // the reading is, and so where its delete over there and its pull go, is the remotes' configuration's: those rows
+    // wait (`menu::decide`). The move stands as with nothing running: it makes its branch at the commit the row shows,
+    // under the name it shows, and the configuration git reads after it decides only the tracking.
     PageStage {
         id: menuWaitTimer
         name: "menu_wait"
         /// `""`, `after`, `stash`, `stash-ref`, `replay`, `replay-stop`, `replay-stop-ref`, `conflict`, `merge`,
-        /// `fetch`, `fetch-ref`, `push` or `push-twice`, as above.
+        /// `fetch`, `fetch-ref`, `push`, `push-twice` or `remote`, as above.
         property string mode: ""
         /// The forms whose write is a fetch, and the remote branch it moves.
         readonly property bool fetches: menuWaitTimer.mode === "fetch" || menuWaitTimer.mode === "fetch-ref"
@@ -146,7 +151,7 @@ Item {
         /// file's row another.
         readonly property var level: menuWaitTimer.mode === "stash" ? acts.stashMenu
                                    : menuWaitTimer.mode === "stash-ref" || menuWaitTimer.mode === "replay-stop-ref"
-                                     || menuWaitTimer.mode === "fetch-ref"
+                                     || menuWaitTimer.mode === "fetch-ref" || menuWaitTimer.mode === "remote"
                                      ? refMenu : menuWaitTimer.mode === "conflict" ? fileMenu : commitMenu
         /// What draws that level and says when it stands again: a menu up over a reading that moved follows it a turn
         /// later (`MenuLines.followDue`). Null while the level's opener is not built.
@@ -183,7 +188,7 @@ Item {
         function raise(row) {
             if (menuWaitTimer.mode === "stash-ref")
                 return page.openRefMenu("stash", stashesModel.nameAt(1), stashesModel.fullAt(1), row, true)
-            if (menuWaitTimer.mode === "fetch-ref")
+            if (menuWaitTimer.mode === "fetch-ref" || menuWaitTimer.mode === "remote")
                 return page.openRefMenu("remote", menuWaitTimer.fetched, menuWaitTimer.fetched, row, true)
             if (menuWaitTimer.mode === "fetch" || menuWaitTimer.pushes) {
                 page.openRowMenu(row, { "kind": "remote",
@@ -350,6 +355,19 @@ Item {
                     return handed > 0
                 })
             }
+            if (menuWaitTimer.mode === "remote") {
+                const row = remotesModel.oidOfName(menuWaitTimer.fetched)
+                const url = repoTab.remoteUrl("origin")
+                if (row === "" || url === "" || !menuWaitTimer.raise(row))
+                    return false
+                menuWaitTimer.witness("row", row)
+                menuWaitTimer.witness("idleRows", menuWaitTimer.level.offeredRows)
+                menuWaitTimer.level.dismiss()
+                return driver.pressWrite("remote", () => {
+                    repoTab.addRemote("mirror", url)
+                    return true
+                })
+            }
             if (menuWaitTimer.pushes) {
                 const row = remotesModel.oidOfName(menuWaitTimer.pushRow)
                 const lease = remotesModel.oidOfName(menuWaitTimer.pushed)
@@ -484,7 +502,7 @@ Item {
                                               + " open=" + op.level.visible + " busy=" + repoTab.busyCount })
                 return
             }
-            if (op.mode === "" || op.mode === "conflict" || op.pushes) {
+            if (op.mode === "" || op.mode === "conflict" || op.pushes || op.mode === "remote") {
                 // The menu stands over the write still out; the reads the press invalidated (the selected commit's
                 // own, the lists' rows) land while the hook holds the commit, the tool holds the file or the run's
                 // git holds the push, and the picture is of them landed.

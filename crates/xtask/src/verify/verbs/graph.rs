@@ -192,10 +192,19 @@ pub(super) const TABLE: &[Verb] = &[
     // `push --delete` pressed on that menu behind the first (`push-twice`)
     // queues as the second write out, and both go, one after the other,
     // once git is let go: `queued=2`, each `gone`, the menu down with its
-    // press and nothing running.
+    // press and nothing running. Raised on `origin/main`'s left menu row
+    // while `git remote add` is out (`remote`), the rows that read whose
+    // the reading is wait — `pull` and `push --delete` —, and `switch`
+    // (made at the commit the row shows) and `Create branch here…` stand:
+    // `held=2/4`. A build whose `switch` waits for the remotes too reads
+    // `held=3/4`.
     Verb {
         name: "menu-wait",
         when: &[
+            (
+                Arg::Is("remote"),
+                "menu_wait stage=during same=true held=2/4 open=true",
+            ),
             (
                 Arg::Is("fetch"),
                 "menu_wait stage=after same=true held=1/8 open=true waited=true moved=true withdrawn=push--delete",
@@ -755,7 +764,15 @@ pub(super) const TABLE: &[Verb] = &[
     // card stood on the column the box opens in, and left up covers it.
     Verb {
         name: "graph-reclick",
-        when: &[],
+        when: &[
+            // The chip of a reading no one remote owns renames nothing over
+            // there: no box, and the notice bar says so
+            // (`RepoPage.refuseRemoteRename`).
+            (
+                Arg::IsOn("4", "orphan"),
+                "noticed=gone/main cannot be renamed armed=true box=false",
+            ),
+        ],
         plain: "armed=true box=true",
     },
     // Carried through to git. The name lands whichever way the box

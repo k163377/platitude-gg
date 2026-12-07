@@ -196,8 +196,7 @@ Item {
             // A remote's root folder starts closed (`models::nav::tree`), leaving its rows in no list
             // (as `AutoActNavBoxVerbs.navNameBoxTimer`).
             if (worktreeTimer.kind === "remote" && !worktreeTimer.onGraph)
-                acts.remotesModel.toggleFolder(
-                    GitFacts.remoteBranchOf(worktreeTimer.ref, acts.repoTab.remoteNames).remote)
+                acts.driver.openRemoteFold(worktreeTimer.ref)
             worktreeTimer.mode = mode
             worktreeTimer.order = mode === "menu" ? ["raised", "carded", "tipped"] : []
             worktreeTimer.start()
@@ -426,13 +425,14 @@ Item {
     /// or with `@graph` the chip on the row it stands on — through the row's own clicks (`NavList.clickRow` /
     /// `GraphRowDelegate.leftClick`), so the row decides what the click renames. The argument is
     /// `<folder>[=<name>][@graph]`: `-box` stops at the box (holding `<name>` where one is given — the left menu's
-    /// opened through its door holding it, since nothing types into it) or at the reason no box opened; `worktree-rename`
-    /// sends `<name>` and waits for the listing that names the new folder (デザイン規約 §グラフ行のダブルクリック).
-    /// `worktree-rename` has no `order`: a rename withheld from the box ends on the reason after the second click.
-    /// The left menu's named form skips the clicks, so the gesture itself is the bare form's to show. The fixtures are
-    /// `--preset worktrees`' `detached` (no branch: the folder's box), `topic` (renames its branch) and `vaulted`
-    /// (locked: no box, the reason names the folder, not the lock's own sentence). The worktree this tab stands in is
-    /// `worktree-rename-stand`'s (`WindowTabActs`).
+    /// opened through its door holding it, since nothing types into it) or at the notice bar where no box opened;
+    /// `worktree-rename` sends `<name>` and waits for the listing that names the new folder (デザイン規約 §グラフ行のダ
+    /// ブルクリック). `worktree-rename` has no `order`: a rename no box opens for ends on the notice after the second
+    /// click. The left menu's named form skips the clicks, so the gesture itself is the bare form's to show. The
+    /// fixtures are `--preset worktrees`' `detached` (no branch: the folder's box), `topic` (renames its branch) and
+    /// `vaulted` (locked: no box; the notice names the folder and says it is locked, not the lock's own sentence —
+    /// `RepoPage.refuseWorktreeRename`). The worktree this tab stands in is `worktree-rename-stand`'s
+    /// (`WindowTabActs`).
     /// The worktree as the run found it — its folder's whole path, and the commit it stands on — are witnesses (`full`,
     /// `oid`): the rename takes away the worktree's row under its old folder name.
     PageStage {
@@ -520,7 +520,8 @@ Item {
             }
             op.awaitBox()
         }
-        /// Where the box stands: open (on the graph's row, or the left menu's), or withheld with a reason.
+        /// Where the box stands: open (on the graph's row, or the left menu's), or none, the notice bar saying why
+        /// (`noticed`).
         function boxOpen() {
             const view = acts.graphPane.view
             const item = renameTimer.onGraph ? renameTimer.graphItem() : null
@@ -529,24 +530,23 @@ Item {
             return renameTimer.onGraph ? view.namingOid === renameTimer.witnessed("oid") && item !== null && item.naming
                                        : acts.sidebarPane.editKey !== "" && at >= 0 && list.rowBoxWidth(at) > 0
         }
-        function withheld() {
-            return renameTimer.onGraph ? acts.graphPane.renameWithheld : acts.sidebarPane.renameWithheld
+        function noticed() {
+            return acts.page.noticeCard.open
         }
         function boxRefused() {
             return renameTimer.boxOpen()
                    && (renameTimer.onGraph ? acts.graphPane.namingRefused : acts.sidebarPane.editRefused)
         }
+        /// Why: the box's refusal, or the notice bar's second line where no box opened.
         function boxWhy() {
-            return renameTimer.withheld()
-                   ? (renameTimer.onGraph ? acts.graphPane.view.withheldWhy : acts.sidebarPane.withheldWhy)
-                   : renameTimer.onGraph ? acts.page.graphNameVerdict.refusedWhy
-                                         : acts.sidebarPane.editRefusedWhy
+            return renameTimer.noticed() ? acts.page.noticeCard.detail
+                 : renameTimer.onGraph ? acts.page.graphNameVerdict.refusedWhy
+                                       : acts.sidebarPane.editRefusedWhy
         }
-        /// A reason comes up after the tip's delay, on the window's one tip.
+        /// A box's refusal comes up after the tip's delay, on the window's one tip.
         function tipStands() {
             const tip = Tips.box
-            return (tip.visible && tip.text === renameTimer.boxWhy())
-                   || !(renameTimer.boxRefused() || renameTimer.withheld())
+            return (tip.visible && tip.text === renameTimer.boxWhy()) || !renameTimer.boxRefused()
         }
         function boxLine() {
             const op = renameTimer
@@ -562,13 +562,14 @@ Item {
             const text = !shown ? "" : op.onGraph ? view.namingText : acts.sidebarPane.editText
             return "worktree_rename_box where=" + (op.onGraph ? "graph" : "nav")
                    + " open=" + shown
-                   + " withheld=" + op.withheld()
                    + " kind=" + kind
                    + " placeholder=" + placeholder
                    + " text=" + text
                    + " refused=" + op.boxRefused()
                    + " tip=" + (tip.visible && tip.text === why)
                    + " mark=" + worktreeTimer.tipMark(tip)
+                   // The notice bar's heading where no box opened, empty for none.
+                   + " noticed=" + (op.noticed() ? acts.page.noticeCard.label : "")
                    // Last, because it is a sentence.
                    + " why=" + why
         }
@@ -576,7 +577,7 @@ Item {
             const op = renameTimer
             const view = acts.graphPane.view
             const open = op.boxOpen()
-            if (!Awaited.all("worktree_rename_box", { "box_or_reason": open || op.withheld() }))
+            if (!Awaited.all("worktree_rename_box", { "box_or_notice": open || op.noticed() }))
                 return
             // The name typed into the graph's box in the way a recycled delegate puts it back
             // (`GraphRowDelegate.takeNamingFocus`), asked each beat until the box holds it; nothing to type where no

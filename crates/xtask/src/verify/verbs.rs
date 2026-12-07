@@ -319,8 +319,8 @@ mod tests {
         let said = must_say("worktree-rename-box", "detached=CON", &[]);
         let row = |os: &str| {
             format!(
-                "worktree_rename_box where=nav open=true withheld=false kind=worktreeFolder \
-                 placeholder=Worktree name text=CON refused={} tip={} mark= why={}",
+                "worktree_rename_box where=nav open=true kind=worktreeFolder \
+                 placeholder=Worktree name text=CON refused={} tip={} mark= noticed= why={}",
                 os == "windows",
                 os == "windows",
                 if os == "windows" {

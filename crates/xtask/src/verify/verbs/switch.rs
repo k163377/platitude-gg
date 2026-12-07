@@ -32,6 +32,23 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "switch_twice held=true",
     },
+    // A press on a remote branch with no local one of its name: the branch
+    // made at the row's commit and landed on (`landed=true`), set to track
+    // the reading with no bar (`prs/12`, fetched from no branch, makes `12`
+    // follow it). On a reading two remotes fetch into git sets it to track
+    // nothing, and the bar says so, the move done (`tone=warning`) — in the
+    // word the menu greys the delete over there with.
+    Verb {
+        name: "switch-remote",
+        when: &[(
+            Arg::IsOn("origin/feature/remote-only", "shared-reading"),
+            "switch_remote landed=true write_notice open=true clears=true why=true tone=warning \
+             log=false wrong=false said=The upstream of feature/remote-only was not set \
+             place= says=origin/feature/remote-only belongs to both mirror and origin \
+             — fix the remote settings",
+        )],
+        plain: "switch_remote landed=true write_notice open=false",
+    },
     // Judged on the held pill and the absent chip: a bar with no words in
     // it frames like one with words. `says=` is the count core read, on
     // its way through to the bar — `--preset diverged`'s main holds one
@@ -233,6 +250,19 @@ pub(super) const TABLE: &[Verb] = &[
         name: "switch-conflicted-go",
         when: &[],
         plain: "switch_stopped_landed branch=feature/clash op= conflicts=0 stashes=1 wanted=1 log=false",
+    },
+    // The question a press on a remote branch raised over a stopped merge,
+    // the reading turned under it — its remote's refspecs taken away from
+    // outside, read back as no one's (`owning=nobody`) —, and the pill
+    // pressed: the merge put down (`op=`) and the move the press named
+    // made, onto `release` (`branch=release`, the question down): the name
+    // git gives the reading holds whoever owns it. A build that named a
+    // reading no remote owns by its whole name lands on `origin/release`,
+    // made then.
+    Verb {
+        name: "switch-remote-turned",
+        when: &[],
+        plain: "switch_turned bar=false owning=nobody op= branch=release write_notice open=false",
     },
     // The way cleared under the standing question from this window: the
     // bar stands and asks the plain switch, its line naming what went.
