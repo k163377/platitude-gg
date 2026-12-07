@@ -17,6 +17,7 @@ use crate::urlpath::picker_folder_url;
 
 use super::qml_register;
 
+mod answer;
 mod drain;
 mod holds;
 mod ops_branch;
@@ -35,6 +36,7 @@ mod state;
 mod tests;
 mod write_watch;
 
+use answer::{RenameAnswer, WriteAnswer};
 pub use records::{RemoteBranchAsked, Reported};
 use write_watch::WriteWatch;
 
@@ -544,34 +546,6 @@ pub struct RepoTab {
     /// For the calls the tab posts itself (`drain::settle_heard`). Its
     /// own: the feed keeps the wake it was attached with.
     self_handle: Option<qtbridge::QThreadHandle<RepoTab>>,
-}
-
-/// One write's answer as it arrived, for the readers that wait on a
-/// particular one (`RepoTab::write_answers`), its meanings named on this
-/// side of the bridge as `settle_write` names them for the group — a
-/// press's own found by its id on the tab (`ops::Answers`), a run's by the
-/// id its watch holds (`write_watch`). `head_seq` is the first report of
-/// HEAD after the write (`TabMsg::WriteState::head_seq`), which a tip
-/// landing arms on.
-struct WriteAnswer {
-    /// The id the queue took the write under — what a run's watch holds,
-    /// and what the command log's rows of it carry
-    /// (`CommandsModel.noteReported`).
-    id: u64,
-    /// Which write — the type itself; the word QML reads is made at the
-    /// slot (`writeAnswerOp`).
-    kind: OperationKind,
-    stopped: bool,
-    failed: bool,
-    /// git's own words where it was refused, empty where it landed — per
-    /// answer, unlike `last_write_error`.
-    error: String,
-    at_tip: bool,
-    head_seq: u64,
-    /// Who refused it — the far side, a hook, this end — per answer, since
-    /// a drain can bring several. None where git's plain refusal is the
-    /// command log's news (デザイン規約 §答えの要らない報せ).
-    report: Option<Reported>,
 }
 
 /// How many settled writes' ids the tab keeps for the log's receipts to be

@@ -517,13 +517,13 @@ impl RepoTab {
 
     /// …the name boxes' renames — a ref's, a stash entry's, a worktree's
     /// folder —, every one this notify carried, in the order they came, each
-    /// with its box and what it carries (`encode::RenameAnswer`).
+    /// with its box and what it carries (`answer::RenameAnswer`).
     #[qslot]
-    fn rename_answers(&self) -> crate::encode::Listed<crate::encode::RenameAnswer> {
+    fn rename_answers(&self) -> crate::encode::Listed<RenameAnswer> {
         crate::encode::Listed::new(
             self.answers
                 .renamed()
-                .map(|r| crate::encode::RenameAnswer::of(&r))
+                .map(|r| RenameAnswer::of(&r))
                 .collect(),
         )
     }
