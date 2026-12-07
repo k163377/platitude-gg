@@ -61,11 +61,18 @@ impl WriteAnswer {
     }
 
     /// One the page acts on for what it is (`leftoverAnswers()`): of this
-    /// worktree's session, and no press here says it itself — the timer's
-    /// fetch, a press that went with an earlier page, a write whose owner
-    /// only waits on it.
+    /// worktree's session, and no press here says it itself — a write
+    /// pressed in another window, a press that went with an earlier page, a
+    /// write whose owner only waits on it. The timer's and an opening's
+    /// fetches are none: they answer apart (`auto_fetch_seq`).
     pub(super) fn leftover(&self) -> bool {
         !self.left && !self.here()
+    }
+
+    /// A move here git turned down (`OperationKind::Checkout`): nothing it
+    /// sent is on its way to the screen (`moveRefused()`).
+    pub(super) fn refused_move(&self) -> bool {
+        !self.left && !self.landed && self.kind == OperationKind::Checkout
     }
 
     /// The name a pop brings back, where it landed (`poppedLabel()`).
@@ -318,9 +325,10 @@ impl Record for WorktreeAddAnswer {
 /// A ref's or a stash entry's rename from a name box, answered
 /// (`RepoTab.renameAnswers`): the answer; `graph`, it was asked from the
 /// graph's chip (the left menu's row otherwise); `told`, that box still
-/// waits on it — no later press was typed into it; and `branch`
-/// (`{ remote, to }`) or `tag` (`{ remote, from, to, oid }`), what a landed
-/// rename asks about over there, left out where there is nothing.
+/// waits on it — no later press was typed into it; and `carryBranch`
+/// (`{ remote, to }`) or `carryTag` (`{ remote, from, to, oid }`), what a
+/// landed rename asks about over there ([`Carry`]), left out where there is
+/// nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameAnswer {
     pub(super) answer: Answer,
@@ -354,20 +362,20 @@ impl Record for RenameAnswer {
         match &self.carry {
             Carry::Nothing => fields,
             Carry::Branch { remote, to } => fields.put_record(
-                "branch",
+                "carryBranch",
                 Some(&BranchPair {
                     remote: remote.clone(),
                     to: to.clone(),
                 }),
             ),
-            Carry::Tag(pair) => fields.put_record("tag", Some(pair)),
+            Carry::Tag(pair) => fields.put_record("carryTag", Some(pair)),
         }
         .done()
     }
 
     fn from_map(map: &QVariantMap) -> Option<Self> {
-        let branch = optional_record::<BranchPair>(map, "branch")?;
-        let tag = optional_record::<TagPair>(map, "tag")?;
+        let branch = optional_record::<BranchPair>(map, "carryBranch")?;
+        let tag = optional_record::<TagPair>(map, "carryTag")?;
         let carry = match (branch, tag) {
             (None, None) => Carry::Nothing,
             (Some(BranchPair { remote, to }), None) => Carry::Branch { remote, to },

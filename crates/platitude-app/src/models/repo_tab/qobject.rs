@@ -109,8 +109,8 @@ impl RepoTab {
         Notify = changed
     );
     // git's answer to the plain delete a menu stayed up for, by name
-    // (`RefBranchMenu`); where it stands in this notify is
-    // `branchDeleteAnswers()` (`ops::Answers`).
+    // (`RefBranchMenu`); the answers themselves, every one this notify
+    // carried, are `branchDeleteAnswers()` (`ops::Answers`).
     qproperty!(
         "branchDeleteLanded",
         Member = branch_delete_landed,
@@ -391,19 +391,12 @@ impl RepoTab {
         }
     }
 
-    /// Every write answer this notify carried, in the order they came
-    /// (`RepoTab::write_answers`): for what reads any answer by its word or
-    /// its landing.
-    #[qslot]
-    fn write_answers(&self) -> crate::encode::Listed<Answer> {
-        crate::encode::Listed::new(self.write_answers.iter().map(Answer::of).collect())
-    }
-
     /// The answer to the write a run waits on, or `undefined` until git
     /// gave it — matched by the id the watch holds, whatever answered
-    /// beside it, and kept until the run arms again (`write_watch`), so a
-    /// sampler reads it whenever it looks. Answered and not yet through is
-    /// this present and `wroteThrough()` false.
+    /// beside it, and kept until the run arms again or the tab stands
+    /// elsewhere (`write_watch`), so a sampler reads it whenever it looks.
+    /// Answered and not yet through is this present and `wroteThrough()`
+    /// false.
     #[qslot]
     pub(crate) fn watched_answer(&self) -> Optional<Answer> {
         Optional::new(self.write_watch.answer().cloned())
@@ -443,10 +436,11 @@ impl RepoTab {
         crate::encode::Listed::new(self.answers_as(Answer::left_refusal))
     }
 
-    /// Whether this notify carried a refused move (`RepoPage.moveLanding`).
+    /// Whether this notify carried a refused move, whatever else came beside
+    /// it (`WriteAnswer::refused_move`, `RepoPage.moveLanding`).
     #[qslot]
     pub(super) fn move_refused(&self) -> bool {
-        self.move_refused
+        self.write_answers.iter().any(WriteAnswer::refused_move)
     }
 
     /// The branch a press made off a remote branch that this notify says
@@ -559,9 +553,11 @@ impl RepoTab {
         self.write_watch.through()
     }
 
-    /// Where the watch stands and the id it holds, for a stalled run's line
-    /// (`AutoShotDriver` の watchdog): `asleep` / `armed` / `turned-down` /
-    /// `held` / `answered` / `settled`, and id 0 for "no ask taken".
+    /// Where the watch stands and the id it holds: `asleep` / `armed` /
+    /// `turned-down` / `held` / `answered` / `settled`, and id 0 for "no
+    /// ask taken". For a stalled run's line (`AutoShotDriver` の watchdog),
+    /// and for a run that waits on the stage itself — its ask taken
+    /// (`held`), or caught at all (not `armed`).
     #[qslot]
     pub(crate) fn write_watch_stage(&self) -> String {
         self.write_watch.stage().to_string()
@@ -1248,11 +1244,12 @@ impl RepoTab {
 
     /// The open file was read again because a write answered, so the
     /// status that write publishes behind it is not news
-    /// (`ops::DiffReread`). Fenced at the last answer's first HEAD report
-    /// after it; a notify that carried no answer arms nothing.
+    /// (`ops::DiffReread`). Fenced at `head_seq`, the first report of HEAD
+    /// after that answer (`Answer.headSeq`); 0 — a write that named none —
+    /// arms nothing.
     #[qslot]
-    fn note_diff_read(&mut self) {
-        self.read_diff_for_answers();
+    fn note_diff_read(&mut self, head_seq: i32) {
+        self.read_diff_after(u64::try_from(head_seq).unwrap_or(0));
     }
 
     /// The page is reading the status it has just been given: whether the

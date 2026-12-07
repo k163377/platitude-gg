@@ -183,7 +183,7 @@ pub struct RepoTab {
     /// where it moves). The BRANCH card reads its own name here, and
     /// the delete row closes the menu or turns into `-D` on it
     /// (`RefBranchMenu` / `BranchDeleteRow`). Kept until the next plain
-    /// delete is asked, unlike the write group: the card reads it as an
+    /// delete is asked, unlike a notify's answers: the card reads it as an
     /// edge and may not have been drawn yet.
     branch_delete_landed: String,
     branch_delete_refused: String,
@@ -408,10 +408,6 @@ pub struct RepoTab {
     /// Emptied at the top of every drain, or a notify raised elsewhere
     /// would have the list read a second time.
     write_answers: Vec<WriteAnswer>,
-    /// This notify carried a refused move (`OperationKind::Checkout`):
-    /// nothing it sent is on its way to the screen (`RepoPage.moveLanding`).
-    /// Put down with it.
-    move_refused: bool,
     /// The branch a press made off a remote branch that this notify says
     /// git set to track nothing (`TabMsg::NotTracking`). Put down with it.
     not_tracked: Option<crate::encode::NotTracked>,
@@ -484,8 +480,9 @@ pub struct RepoTab {
     fetching: bool,
     pushing: bool,
     /// How many automatic fetches have answered since the tab stood
-    /// here, clean or not: the answer's edge, kept — the answer itself
-    /// rides one notify (`write_answers`), and `fetching` stays up past it.
+    /// here, clean or not: their answer's only edge — an automatic fetch
+    /// is no write answer (`write_answers`), and `fetching` stays up past
+    /// it.
     auto_fetch_seq: i32,
     /// Fetches that came back with something to say, in a row, whoever
     /// asked for them. Any fetch that comes back clean puts it to zero.

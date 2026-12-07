@@ -108,7 +108,6 @@ impl Default for RepoTab {
             paced_worktrees: Vec::new(),
             write_watch: crate::models::repo_tab::WriteWatch::default(),
             write_answers: Vec::new(),
-            move_refused: false,
             not_tracked: None,
             answers: crate::ops::Answers::default(),
             menu_stands: crate::ops::MenuStands::default(),
@@ -367,10 +366,10 @@ impl RepoTab {
         self.diff_reread.taken(self.tree_seen)
     }
 
-    /// Behind `noteDiffRead`: nothing is armed where the status the last
-    /// answer publishes has already been read.
-    pub(super) fn read_diff_for_answers(&mut self) {
-        let after = self.write_answers.last().map_or(0, |a| a.head_seq);
+    /// Behind `noteDiffRead`: the file read again for an answer whose first
+    /// report of HEAD is `after`; nothing is armed where that status has
+    /// already been read.
+    pub(super) fn read_diff_after(&mut self, after: u64) {
         self.diff_reread.read_after(after, self.tree_seen);
     }
 

@@ -20,9 +20,11 @@
 //! the answer itself — kept until the next arm, so a run reads its own
 //! answer whenever its sampler looks, not only on the notify that carried
 //! it. [`WriteWatch`] adds what the run said about it, and waiting is read
-//! from that stage, whatever sampler does the waiting. A breach is final —
-//! a run that could start over would photograph a page its broken write
-//! never reached.
+//! from that stage, whatever sampler does the waiting. A breach ends the
+//! run (`WriteContract.broke`) — one that could start over would
+//! photograph a page its broken write never reached. Standing elsewhere
+//! starts the whole watch over, the answer and a breach with it: what they
+//! were about went with that session (`RepoTab::restand`).
 
 use super::Answer;
 
@@ -76,14 +78,16 @@ impl WatchedWrite {
         };
     }
 
-    /// git answered the write under `id` with `said`.
-    pub(super) fn answered(&mut self, id: u64, said: Answer) {
+    /// git answered the write under `id`: what it said is made (`said`)
+    /// only where that is the write held, which an application nobody runs
+    /// never has.
+    pub(super) fn answered(&mut self, id: u64, said: impl FnOnce() -> Answer) {
         if let Self::Held {
             id: mine, answer, ..
         } = self
             && *mine == id
         {
-            *answer = Some(said);
+            *answer = Some(said());
         }
     }
 
@@ -128,8 +132,8 @@ impl WatchedWrite {
         }
     }
 
-    /// Where the watch stands, for that diagnosis; each word names a
-    /// different reason a barrier has not opened.
+    /// Where the watch stands (`RepoTab.writeWatchStage`); each word names
+    /// a different reason a barrier has not opened.
     pub(super) fn stage(&self) -> &'static str {
         match self {
             Self::Asleep => "asleep",
@@ -154,7 +158,8 @@ enum Stage {
     Input,
     /// The input went in: the run is waiting.
     Pressed,
-    /// The contract broke. Final: nothing arms, nothing completes.
+    /// The contract broke: nothing arms, nothing completes, until standing
+    /// elsewhere starts the watch over.
     Broken,
 }
 
@@ -252,7 +257,7 @@ impl WriteWatch {
     pub(super) fn asked(&mut self, id: Option<u64>) {
         self.held.asked(id);
     }
-    pub(super) fn answered(&mut self, id: u64, said: Answer) {
+    pub(super) fn answered(&mut self, id: u64, said: impl FnOnce() -> Answer) {
         self.held.answered(id, said);
     }
     pub(super) fn answer(&self) -> Option<&Answer> {
@@ -327,12 +332,12 @@ mod watched_write_tests {
         watch.arm();
         watch.asked(Some(MINE));
 
-        watch.answered(THEIRS, said());
+        watch.answered(THEIRS, said);
         watch.settled(THEIRS);
         assert_eq!(watch.stage(), "held", "neither boundary is this write's");
         assert!(!watch.through());
 
-        watch.answered(MINE, said());
+        watch.answered(MINE, said);
         assert_eq!(watch.stage(), "answered");
         assert!(!watch.through(), "the reads behind it are still out");
 
@@ -349,12 +354,12 @@ mod watched_write_tests {
         watch.arm();
         watch.asked(Some(THEIRS));
 
-        watch.answered(MINE, said());
+        watch.answered(MINE, said);
         watch.settled(MINE);
         assert!(!watch.through());
         assert_eq!(watch.answer(), None, "nor its answer");
 
-        watch.answered(THEIRS, said());
+        watch.answered(THEIRS, said);
         watch.settled(THEIRS);
         assert!(watch.through());
     }
@@ -368,12 +373,12 @@ mod watched_write_tests {
         assert_eq!(watch.stage(), "armed");
         // A write nobody here pressed answers during the hold; nothing is
         // held, so nothing moves.
-        watch.answered(THEIRS, said());
+        watch.answered(THEIRS, said);
         watch.settled(THEIRS);
         assert_eq!(watch.stage(), "armed");
 
         watch.asked(Some(MINE));
-        watch.answered(MINE, said());
+        watch.answered(MINE, said);
         watch.settled(MINE);
         assert!(watch.through());
     }
@@ -409,7 +414,7 @@ mod watched_write_tests {
         assert_eq!(watch.id(), 0, "and it is holding nothing again");
 
         watch.asked(Some(MINE));
-        watch.answered(MINE, said());
+        watch.answered(MINE, said);
         watch.settled(MINE);
         watch.arm();
         assert_eq!(watch.stage(), "armed");
@@ -428,15 +433,15 @@ mod watched_write_tests {
         let mut watch = WatchedWrite::default();
         watch.arm();
         watch.asked(Some(MINE));
-        watch.answered(THEIRS, said());
+        watch.answered(THEIRS, said);
         assert_eq!(
             watch.answer(),
             None,
             "another write's answer is not this one"
         );
 
-        watch.answered(MINE, refused.clone());
-        watch.answered(THEIRS, said());
+        watch.answered(MINE, || refused.clone());
+        watch.answered(THEIRS, said);
         watch.settled(MINE);
         assert_eq!(watch.answer(), Some(&refused));
 
@@ -452,7 +457,7 @@ mod watched_write_tests {
         watch.asked(Some(THEIRS));
         assert_eq!(watch.id(), MINE, "the watch keeps its own");
 
-        watch.answered(MINE, said());
+        watch.answered(MINE, said);
         watch.settled(MINE);
         watch.asked(Some(THEIRS));
         assert_eq!(watch.id(), MINE, "and goes on holding it once through");
@@ -492,7 +497,7 @@ mod contract_tests {
     #[test]
     fn a_write_answered_but_not_settled_is_still_out() {
         let mut watch = waiting();
-        watch.answered(MINE, said());
+        watch.answered(MINE, said);
         assert!(watch.arm("second").is_some());
         assert!(watch.broken());
     }
@@ -501,7 +506,7 @@ mod contract_tests {
     #[test]
     fn arming_after_the_write_is_through_is_ordinary() {
         let mut watch = waiting();
-        watch.answered(MINE, said());
+        watch.answered(MINE, said);
         watch.settled(MINE);
         assert!(watch.through());
         assert_eq!(watch.arm("second"), None);
@@ -554,7 +559,7 @@ mod contract_tests {
 
         watch.let_go();
         watch.input_went();
-        watch.answered(id, said());
+        watch.answered(id, said);
         watch.settled(id);
         assert!(watch.broken());
         assert_eq!(watch.run_stage(), "broken");

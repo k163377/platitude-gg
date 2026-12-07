@@ -13,15 +13,16 @@
 //! answer a press is handed ([`Answered`]) rides with the write's answer on
 //! the tab, the one list of the notify's answers; nothing here keeps it.
 //!
-//! **What each kind keeps and leaves is one arm of an exhaustive match**
-//! ([`Asked`]): whether a second press of the kind takes the first's place,
-//! what its answer leaves standing past the notify that carried it (a tree
-//! press's landing — [`Answers::taken`]; a plain delete's last word), and
-//! what the page reads off it ([`Asked::carry`], [`Asked::follow`],
-//! [`Asked::popped`]), and whether the page says the answer itself or only
-//! waits on it while it is told as a leftover one
-//! ([`Kind::answered_here`]). A kind
-//! added here does not compile until it says each.
+//! **What each kind is to the page is one arm of an exhaustive match** on
+//! its [`Kind`]: whether a second press of the kind takes the first's place
+//! (one out at a time or each its own), and whether the page says the
+//! answer itself or only waits on it while it is told as a leftover one
+//! ([`Kind::answered_here`]). A kind added here does not compile until it
+//! says each. What one kind's answer carries beyond that is read off that
+//! kind alone, nothing for the rest ([`Asked::carry`], [`Asked::follow`],
+//! [`Asked::popped`]); what an answer leaves standing past the notify that
+//! carried it is a tree press's landing ([`Answers::taken`]) and a plain
+//! delete's last word.
 //!
 //! What the page's doors and buttons wait on among the presses out is read
 //! off the table too ([`Waits`]), each wait until its press's own answer.
@@ -142,10 +143,11 @@ pub struct TagPair {
     pub oid: String,
 }
 
-/// The answer to one press here, as [`Answers::answered`] hands it back:
-/// what was asked, and whether the name box it came from still waited on
-/// it — no later press was typed into it ([`BoxClaims`]); false for a press
-/// no box sent.
+/// The press here a write's answer belongs to, as [`Answers::answered`]
+/// hands it back with that answer: what was asked, and whether the name box
+/// it came from still waited on it — no later press was typed into it
+/// ([`BoxClaims`]); false for a press no box sent. The answer itself is the
+/// write's, beside it (`repo_tab::WriteAnswer`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answered {
     pub asked: Asked,
@@ -261,7 +263,7 @@ impl Asked {
 
     /// The name box the press came from, for the kinds typed into one.
     #[must_use]
-    pub fn name_box(&self) -> Option<NameBox> {
+    pub(super) fn name_box(&self) -> Option<NameBox> {
         match self {
             Self::WorktreeMove { at, .. } | Self::Rename { at, .. } => Some(*at),
             Self::Commit

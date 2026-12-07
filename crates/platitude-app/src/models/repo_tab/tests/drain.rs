@@ -849,8 +849,9 @@ fn the_editor_is_told_once() {
     assert_eq!(*tab.commit_answer(), None);
 }
 
-// A hook refused the commit while a stash behind it landed: read off the
-// group, the page would find the landing and the words would never show.
+// A hook refused the commit while a stash behind it landed: read off
+// whichever answer came last, the page would find the landing and the words
+// would never show.
 #[test]
 fn a_refused_commit_keeps_its_words_past_the_landing_beside_it() {
     let mut tab = editor_pressed();

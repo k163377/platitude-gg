@@ -578,7 +578,7 @@ FocusScope {
             page.clearCommitEditor()
             wipPane.setAmendChecked(false)
             page.amending = false
-            page.readDiffForAnswer()
+            page.readDiffForAnswer(answer)
         } else {
             // A rejected commit keeps its text (it cannot be read back off disk).
             page.tellRefusal(answer)
@@ -595,7 +595,7 @@ FocusScope {
             page.tellRefusal(answer)
             return
         }
-        page.readDiffForAnswer()
+        page.readDiffForAnswer(answer)
     }
     /// The answer to a worktree a menu asked for — its own answer, with the folder it was for
     /// (`RepoTab.worktreeAnswer`, undefined for none).
@@ -611,7 +611,7 @@ FocusScope {
         if (!answer)
             return
         if (!answer.landed) {
-            const made = answer.report !== undefined && answer.report.kind === "worktree-hook"
+            const made = !!answer.report && answer.report.kind === "worktree-hook"
             page.tellRefusal(answer)
             if (!made)
                 return
@@ -650,7 +650,7 @@ FocusScope {
     /// Read off the answer — any role's (`repo_tab::answer`): one drain can carry several reports.
     function reportRefusal(answer) {
         const report = answer.report
-        if (report === undefined)
+        if (!report)
             return false
         page.tellReport(report, answer.id)
         return true
@@ -1484,7 +1484,7 @@ FocusScope {
             } else if (answer.told) {
                 page.noteRenameLanded(answer.graph)
             }
-            if (answer.follow !== undefined)
+            if (answer.follow)
                 page.worktreeFollowRequested(answer.follow)
         }
     }
@@ -1528,17 +1528,17 @@ FocusScope {
             const report = answer.report
             // A box typed into again since waits on that press instead; this one's carry is still asked.
             if (answer.told) {
-                if (!answer.landed && report !== undefined && Words.renameStillOpen(report.kind))
+                if (!answer.landed && report && Words.renameStillOpen(report.kind))
                     page.noteRenameRefused(answer.graph)
                 else
                     page.noteRenameLanded(answer.graph)
             }
             // In its turn (`askInTurn`): another rename's carry, or a box still being typed in, may stand.
-            const branch = answer.branch
-            if (branch !== undefined)
+            const branch = answer.carryBranch
+            if (branch)
                 page.askInTurn(function () { page.carryBranchRenameOver(branch.remote, branch.to) })
-            const tag = answer.tag
-            if (tag !== undefined)
+            const tag = answer.carryTag
+            if (tag)
                 page.askInTurn(function () { renameCarryFlow.startTagAsk(tag.remote, tag.from, tag.to, tag.oid) })
         }
     }
@@ -2367,20 +2367,23 @@ FocusScope {
     /// Whether the open file was already re-read for this notify's answers: a drain can bring several that moved it,
     /// and one read covers them all.
     property bool diffReadForAnswers: false
-    /// Re-reads the open file because a write answered, and tells the tab — which keeps the status published behind
-    /// that write from reading the same file as news (`ops::DiffReread`). The one door, so the count lives here.
-    /// **At the answer, not at the status**: the answer (`WriteFinished`) lands before the status is published, and git
-    /// has moved the index by then, so the file's diff is already new. Only the file list waits for the status
-    /// (`followEmptySide`). A refusal re-reads too (`absorbLeftoverAnswer`).
-    function readDiffForAnswer() {
+    /// Re-reads the open file because `answer` moved it, and tells the tab — which keeps the status published behind
+    /// that write, from the answer's first report of HEAD on (`headSeq`), from reading the same file as news
+    /// (`ops::DiffReread`). The one door, so the count lives here. **At the answer, not at the status**: the answer
+    /// (`WriteFinished`) lands before the status is published, and git has moved the index by then, so the file's diff
+    /// is already new. Only the file list waits for the status (`followEmptySide`). A refusal re-reads too
+    /// (`absorbLeftoverAnswer`). The notify's later answers are in the same read; the status behind one of them reads
+    /// the file once more at most.
+    function readDiffForAnswer(answer) {
         if (page.diffReadForAnswers)
             return
         page.diffReadForAnswers = true
-        repoTab.noteDiffRead()
+        repoTab.noteDiffRead(answer.headSeq)
         page.reloadDiff()
     }
-    // What an answer *means* is settled on the tab, where the op names are known (`drain::settle_write`); this
-    // function only sequences the screen off those classified properties — reads, landings, menus.
+    // Whose an answer is and what it *means* are settled on the tab, where the presses and op names are known
+    // (`repo_tab::answer`); this function only sequences the screen off the answers each role takes — reads,
+    // landings, menus.
     function absorbWriteResult() {
         if (repoTab.writeSeq === page.seenWriteSeq)
             return
@@ -2406,10 +2409,11 @@ FocusScope {
         page.leaveWipWhenDone(false)
         page.absorbLeftoverAnswers()
     }
-    /// This notify's answers no press here says itself (`RepoTab.leftoverAnswers`): the timer's fetch, a write whose
-    /// press went with an earlier page, one whose owner only waits on it. Each is acted on for what it is, in the
-    /// order they came: one drain carries every answer it read, and none stands for the rest — a refusal is told
-    /// whatever lands after it. The named presses and the worktree left's refusals are answered before, apart.
+    /// This notify's answers no press here says itself (`RepoTab.leftoverAnswers`): a write pressed in another
+    /// window, one whose press went with an earlier page, one whose owner only waits on it. Each is acted on for what
+    /// it is, in the order they came: one drain carries every answer it read, and none stands for the rest — a refusal
+    /// is told whatever lands after it. The named presses and the worktree left's refusals are answered before,
+    /// apart.
     function absorbLeftoverAnswers() {
         for (const answer of repoTab.leftoverAnswers())
             page.absorbLeftoverAnswer(answer)
@@ -2426,7 +2430,7 @@ FocusScope {
             // A stale-diff refusal: the tally watch misses a drift that moves no bucket count, and left alone the same
             // press is refused forever.
             if (answer.staleDiff)
-                page.readDiffForAnswer()
+                page.readDiffForAnswer(answer)
             // Refused from outside: a report, as any press's; otherwise the report that names only the write
             // (`tellRefusal`). A refused rename's box is its own answer's (`absorbRenameAnswers`).
             page.tellRefusal(answer)
@@ -2442,11 +2446,12 @@ FocusScope {
             page.pendingHeadAsked = false
         }
         // A commit at the tip (merge / cherry-pick / revert, 規約 §履歴を合流させる): the selection goes there and the
-        // view follows — the answer to the asked work is there. The view moves only where that row is off screen (moving
-        // the selection alone would take the focus out of sight), and only for a write this window asked for: a commit
-        // from a terminal, or the selected commit rewritten under a poll, is nobody's request here. A merge already
-        // taken in (`Already up to date`) lands on the tip too: "the tip is here" says that nothing happened. An empty
-        // cherry-pick is checked on `demo-repo diverged`'s tree with the same change committed on both branches.
+        // view follows — the answer to the asked work is there. The view moves only where that row is off screen
+        // (moving the selection alone would take the focus out of sight), and only for a write this window asked for:
+        // a commit from a terminal, or the selected commit rewritten under a poll, is nobody's request here. A merge
+        // already taken in (`Already up to date`) lands on the tip too: "the tip is here" says that nothing happened.
+        // An empty cherry-pick is checked on `demo-repo diverged`'s tree with the same change committed on both
+        // branches.
         else if (answer.atTip) {
             page.pendingWipSelect = false
             page.pendingHeadSelect = true
@@ -2456,7 +2461,7 @@ FocusScope {
         }
         // An open diff is stale (`readDiffForAnswer`).
         if (answer.staleDiff)
-            page.readDiffForAnswer()
+            page.readDiffForAnswer(answer)
         // The editor stops offering to save, and keeps the words until the selection reaches the rewritten commit.
         if (answer.reworded)
             detailsPane.noteMessageSaved()

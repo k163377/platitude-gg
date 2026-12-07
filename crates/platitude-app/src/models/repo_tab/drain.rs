@@ -25,7 +25,6 @@ impl RepoTab {
         // ones alike: an answer read a second time sequences the screen
         // twice off one answer.
         self.write_answers.clear();
-        self.move_refused = false;
         self.not_tracked = None;
         self.paced_worktrees.clear();
         self.read_branch_delete_out();
@@ -568,13 +567,11 @@ impl RepoTab {
             left: false,
         };
         // The middle of the write's three boundaries, and the answer a run
-        // reads until it arms again. Matched by equality: the ids are not a
-        // sequence (`write_watch`).
-        self.write_watch.answered(id, Answer::of(&answer));
+        // reads until it arms again — made only for the write the watch
+        // holds. Matched by equality: the ids are not a sequence
+        // (`write_watch`).
+        self.write_watch.answered(id, || Answer::of(&answer));
         self.write_answers.push(answer);
-        // A move refused: nothing it sent is on its way to the screen,
-        // whatever else this notify carried (`RepoPage.moveLanding`).
-        self.move_refused |= !landed && kind == OperationKind::Checkout;
     }
 
     /// git answered the write `id` of a session this tab has left
