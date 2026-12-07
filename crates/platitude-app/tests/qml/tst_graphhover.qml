@@ -190,9 +190,6 @@ Item {
             property string namingOpenedWith: ""
             property string namingMode: "branch"
             property string namingKind: ""
-            property string withheldOid: ""
-            property string withheldWhy: ""
-            property string withheldMark: ""
             property bool namingRefused: false
             property string namingRefusedWhy: ""
             property string namingRefusedMark: ""

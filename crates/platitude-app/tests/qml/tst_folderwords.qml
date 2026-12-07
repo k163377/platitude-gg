@@ -22,11 +22,13 @@ Item {
                     "Not a folder name on Windows — it cannot end in a dot")
         }
 
-        /// Where the second click opens no box: what cannot be done, then the folder (`Words.worktreeRenameWithheld`).
+        /// Where the second click opens no box, the notice bar says the folder cannot be renamed, then what the
+        /// worktree is (`Words.cannotRename`, `worktreeRenameWhy`).
         function test_a_worktree_the_click_cannot_rename_says_why() {
-            compare(Words.worktreeRenameWithheld("locked", "vaulted"), "Cannot rename — vaulted is locked")
-            compare(Words.worktreeRenameWithheld("gone", "gone"), "Cannot rename — gone is missing")
-            compare(Words.worktreeRenameWithheld("box", "detached"), "", "a box opens: nothing to say")
+            compare(Words.cannotRename("vaulted"), "vaulted cannot be renamed")
+            compare(Words.worktreeRenameWhy("locked"), "This worktree is locked")
+            compare(Words.worktreeRenameWhy("gone"), "This worktree's folder is missing")
+            compare(Words.worktreeRenameWhy("box"), "", "a box opens: nothing to say")
         }
 
         function test_the_tree_mark_stands_only_on_a_folder_in_the_way() {

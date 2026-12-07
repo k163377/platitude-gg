@@ -376,10 +376,10 @@ Item {
     /// Otherwise the field defaults to the branch's own name. Net: `publish-upstream`.
     function startPublishAsk(branch, upstream, oidHex) {
         // Open on the upstream where there is one, even with no tracking ref — but only on a remote still configured:
-        // `remoteBranchOf` cuts a lost name at the first slash, and the chooser cannot pick back a row it does not hold.
+        // a name no configured remote owns reads as on no remote (`remoteBranchOf`), and the chooser holds no such row.
         // A gone branch here (`remote = .`) names no remote either and falls back to the guess: a plain `git push`
         // refuses that shape too, so the row's `to…` says "not in one go; decide where it goes again".
-        const far = GitFacts.remoteBranchOf(upstream, publishFlow.repoTab.remoteNames)
+        const far = publishFlow.remotesModel.remoteBranchOf(upstream)
         const tracked = far.remote !== "" && publishFlow.publishRemotes.indexOf(far.remote) >= 0
         publishFlow.publishLocal = branch
         publishFlow.publishRemote = tracked ? far.remote : publishFlow.repoTab.defaultRemote

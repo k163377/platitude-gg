@@ -11,7 +11,7 @@ import platitude.ui.words
 // column, a sentence and a `NameRun`; a menu's names start on one x and its marks stand on one upright axis whatever
 // their kind and however they are put in the row — a name behind its mark at the row's end, a name opening a sentence —
 // and a name held at its ceiling in a row with room to spare stays there. A `NameRun` is code behind its kind's colour;
-// the conflict legend says the branch stood on in its own.
+// the conflict legend says the branch stood on in its own. A ref no kind's mark fits is code with nothing in front.
 Control {
     id: root
     width: 1800
@@ -379,6 +379,16 @@ Control {
             const lineMark = markOf(treeHeading)
             verify(lineMark.inkLeft >= Theme.spaceXs / 2 + 1, "a narrow mark, well inside its seat")
             fuzzyCompare(treeHeading.codeGrounds[0].x, lineMark.x, 0.5, "a line of words")
+        }
+
+        /// A ref over there that is no branch is git's spelling all the same: a reason that names it sets it as code,
+        /// with no kind's mark in front, between the remote branch and the remote behind their clouds.
+        function test_a_ref_that_is_no_branch_is_code_with_no_mark() {
+            const names = { "reading": "prs/12", "fetchers": ["origin"], "source": "refs/pull/12/head" }
+            compare(Words.menuWhy("branchless", names),
+                    "prs/12 comes from refs/pull/12/head on origin, not from a branch")
+            compare(Words.remoteWhyMarks("branchless", names),
+                    [[0, "remote", undefined, 6], [18, "", undefined, 17], [39, "remote", undefined, 6]])
         }
 
         function test_a_worktree_run_is_code_behind_its_kinds_colour() {

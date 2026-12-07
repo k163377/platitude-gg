@@ -14,10 +14,10 @@ import platitude.ui.words
 QtObject {
     id: verdict
 
-    /// The configured remote names a remote branch's name is cut by.
+    /// The writes out, which hold a name's box (`branchHeld`).
     required property RepoTab repoTab
     /// The names already there: a remote's branches, the worktrees (and where a new one would go), the branches and
-    /// the tags.
+    /// the tags — and which remote owns a remote row (`NavSectionModel.remoteBranchOf`).
     required property NavSectionModel remotesModel
     required property NavSectionModel worktreesModel
     required property NavSectionModel branchesModel
@@ -41,10 +41,14 @@ QtObject {
     /// rename, a remote branch's (a branch over there) — a stash's is free text, and a worktree's folder is a folder.
     readonly property bool namesTag: verdict.mode === "tag" || (verdict.renaming && verdict.kind === "tag")
 
-    /// The remote a remote row lives on (`origin`), empty for every other kind. Cut by the configured names, since a
-    /// remote's own name may contain `/`; an unconfigured one cuts at the first slash (`GitFacts.remoteBranchOf`).
-    readonly property string remote: verdict.kind !== "remote" ? ""
-        : GitFacts.remoteBranchOf(verdict.rowId, verdict.repoTab.remoteNames).remote
+    /// The remote a remote row lives on (`origin`), empty for every other kind and for a row no one remote owns
+    /// (`NavSectionModel.remoteBranchOf`) — a remote's own name may contain `/`. **`refsRevision` is read on
+    /// purpose**: a binding does not follow a slot call, and the owners land with the snapshot it counts, so each new
+    /// one asks again.
+    readonly property string remote: {
+        verdict.remotesModel.refsRevision
+        return verdict.kind !== "remote" ? "" : verdict.remotesModel.remoteBranchOf(verdict.rowId).remote
+    }
     /// A rename to a name the remote already carries. Refused here: a plain push to an existing name fast-forwards
     /// it and reports success, moving somebody else's branch. Rename only — the new-branch box on a remote row makes
     /// a local branch.

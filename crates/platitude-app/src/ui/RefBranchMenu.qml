@@ -115,6 +115,11 @@ AppMenu {
         property string refName: ""
         property string refOid: ""
         property string remoteCounterpart: ""
+        /// The remotes that fetch into the reading the row reaches over there, by name, and the ref over there its one
+        /// remote fetches it from — what the deletes over there's reasons name (`NavSectionModel.fetchedBy` /
+        /// `fetchedFrom`, `Words.menuWhy`).
+        property var fetchers: []
+        property string source: ""
         /// The upstream the branch is configured with, listed or gone — what taking it off names —, and where that
         /// name stands (`remote` / `local` / `current`), which is the colour it wears (デザイン規約 §ref の種別).
         property string upstream: ""
@@ -247,6 +252,8 @@ AppMenu {
         state.refOid = ownLease ? state.refOid : oidHex
         state.holderLeaf = facts.lead.called
         state.holderHome = facts.lead.home
+        state.fetchers = facts.fetchers === undefined ? [] : facts.fetchers
+        state.source = facts.source === undefined ? "" : facts.source
         state.upstream = card.upstream
         state.upstreamWhere = menu.upstreamWhere
         state.remoteMoved = remoteMoved
@@ -290,7 +297,8 @@ AppMenu {
 
     /// The sentence a row of the delete table greys with, for core's word on `row` (`MenuLines.why`): the table's
     /// three rows name the same holder and the same reading.
-    readonly property var deleteNames: ({ "holder": state.holderLeaf, "counterpart": state.remoteCounterpart })
+    readonly property var deleteNames: ({ "holder": state.holderLeaf, "counterpart": state.remoteCounterpart,
+                                           "fetchers": state.fetchers, "source": state.source })
 
     titleKind: "branch"
     titleTint: Theme.accent

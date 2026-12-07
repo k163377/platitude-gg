@@ -172,17 +172,15 @@ QtObject {
         return place !== undefined && why !== "" && (place.taken === "listed" || place.taken === "folder")
                && why === Words.worktreeRenameRefused(place.name, place) ? place.name : ""
     }
-    /// Why the spaced second click on a worktree opened no box (`GitFacts.worktreeRename`): what cannot be done —
-    /// nothing was sent, so not "not renamed", which is the word for a press git turned down — then what the worktree
-    /// `name` is — locked, or missing (git's word for a worktree whose folder is gone). The name
-    /// wears the tree mark (`TipAsk.markWord`); a lock's own reason is not quoted — it is whatever the person
-    /// who locked it typed, and says nothing of the rename.
-    function worktreeRenameWithheld(answer, name) {
+    /// Why the spaced second click on a worktree on no branch opens no box (`GitFacts.worktreeRename`'s `locked` /
+    /// `gone`), the line under `cannotRename` (`RepoPage.refuseWorktreeRename`): what the worktree is — locked, or its
+    /// folder missing (git's word for a worktree whose folder is gone). A lock's own reason is not quoted — it is
+    /// whatever the person who locked it typed, and says nothing of the rename. Empty where a box opens.
+    function worktreeRenameWhy(answer) {
         switch (answer) {
-        //: %1 is the worktree's folder.
-        case "locked": return qsTr("Cannot rename — %1 is locked").arg(name)
-        //: %1 is the worktree's folder, which is gone from the disk.
-        case "gone": return qsTr("Cannot rename — %1 is missing").arg(name)
+        case "locked": return Words.menuWhy("locked")
+        //: The spaced second click on a worktree whose folder is gone from the disk.
+        case "gone": return qsTr("This worktree's folder is missing")
         default: return ""
         }
     }
@@ -304,7 +302,9 @@ QtObject {
     /// branch tracks, `head` the branch the worktree is on, `counterpart` the reading a delete reaches, `reach` /
     /// `carriers` where a tag's deletes reach and who carries it, `target` where a push goes, `lockReason` what the lock
     /// was given, `worktree` the other worktree whose changes the row brings, `op` the operation stopped here (the
-    /// row's menu hands it — `AppMenu.opName`).
+    /// row's menu hands it — `AppMenu.opName`), `reading` the remote branch a reason about its remotes names,
+    /// `fetchers` the remotes that fetch into it (`sharedFetch`) and `source` the ref over there its one remote fetches
+    /// it from.
     function menuWhy(why, names) {
         const named = names === undefined ? {} : names
         switch (why) {
@@ -332,6 +332,21 @@ QtObject {
         case "bisecting": return Words.heldByOperation("bisect", true, "")
         //: %1 is the local branch of the remote branch's name, whose own row makes the worktree.
         case "local": return qsTr("Already a branch here — %1").arg(named.local)
+        // What is wrong first, then how to set it right after the dash where the reader can (user decision — ask
+        // before changing): each names the remote branch first and says whose it is — what a delete or a rename over
+        // there needs —, so the line reads the same under a heading that names the local branch made off it
+        // (`remoteWhyMarks`). Only two remotes writing one remote branch is a setting to set right; a remote branch
+        // no remote fetches into has none to fix here, and one fetched from no branch is no fault.
+        //: push --delete or a rename on a remote branch no remote of the repository fetches into — its remote taken
+        //: out of the configuration, or fetched once from a URL —, and the notice after a branch made off it, which
+        //: git sets to track nothing. %1 is the remote branch.
+        case "unowned": return qsTr("%1 belongs to no remote in this repository").arg(named.reading)
+        case "shared": return Words.sharedFetch(named.fetchers, named.reading)
+        //: push --delete or a rename on a remote branch its remote fetches from a ref that is not a branch (a pull
+        //: request's head): there is no branch over there to delete or rename. %1 is the remote, %2 the remote
+        //: branch, %3 the ref over there, e.g. refs/pull/12/head.
+        case "branchless": return qsTr("%2 comes from %3 on %1, not from a branch")
+                                  .arg(named.fetchers[0]).arg(named.reading).arg(named.source)
         case "worktrees-unread": return qsTr("Wait for the worktrees to be read")
         // The two with nowhere to put a new worktree say what cannot happen, then why (user decision — ask before
         // changing): the reason alone leaves unsaid that the row makes nothing.
@@ -1133,9 +1148,9 @@ QtObject {
     /// Where each name a sentence says stands in it, and the mark it wears (デザイン規約 §ref の種別「名前の印」):
     /// `[at, kind, , length]` each, in the sentence's order (`CardText.marks`). `sentence` is the function that writes
     /// it, called once per name with `stand` in that name's place; `names` is `[[name, kind], …]` in the order it takes
-    /// them — `[name, kind, own colour]` where the name says where the reader is. A name that is empty or wears no mark
-    /// is left out. Seated by the sentence, never searched for: a search would land on another word — a worktree named
-    /// `from` on the sentence's own `from`.
+    /// them — `[name, kind, own colour]` where the name says where the reader is. A name that is empty or whose kind is
+    /// empty is left out; one of kind `unmarked` is set as code with nothing in front. Seated by the sentence, never
+    /// searched for: a search would land on another word — a worktree named `from` on the sentence's own `from`.
     function marksOf(sentence, names) {
         const real = names.map(name => name[0])
         const marks = []
@@ -1144,11 +1159,16 @@ QtObject {
                 return
             const args = real.slice()
             args[i] = Words.stand
+            const kind = name[1] === Words.unmarked ? "" : name[1]
             Words.standSeats(sentence.apply(null, args), name[0])
-                 .forEach(at => marks.push([at, name[1], name[2], name[0].length]))
+                 .forEach(at => marks.push([at, kind, name[2], name[0].length]))
         })
         return marks.sort((a, b) => a[0] - b[0])
     }
+    /// The kind `marksOf` takes for a git spelling no kind's mark fits — a ref over there that is not a branch, such
+    /// as a pull request's head: still git's spelling, so set as code like every name (デザイン規約 §git 用語のコード表記
+    /// 「名前もチップを着る」), with no mark in front (`CardText.marks`' empty kind).
+    readonly property string unmarked: "unmarked"
     /// The names a report's heading says, each behind its mark (`NoticeBar.marks`): the remote's cloud, and `name`
     /// behind `nameMark` (empty for none). Seated by the heading's own sentence, so a translation moves the marks with
     /// the names (`marksOf`).
@@ -1160,6 +1180,62 @@ QtObject {
         return Words.marksOf((r, n, f) => Words.writeReportedWhy(kind, r, n, f),
                              [[remote, "remote"], [name, nameMark],
                               [fact, kind === "worktree-branch-left" ? "branch" : ""]])
+    }
+    /// Why a remote branch two remotes or more fetch into is no one remote's — git sets up tracking for none of them
+    /// (`menuWhy`'s `shared`): the remotes by name, so the reader knows whose fetch setting to set right. `fetchers` in
+    /// the order the remotes are listed — by name (`remote::Owners::fetchers`).
+    function sharedFetch(fetchers, reading) {
+        if (fetchers.length === 2)
+            //: Two remotes whose fetch settings both write the remote branch %3 (a hand-written configuration); %1
+            //: and %2 are the remotes.
+            return qsTr("%3 belongs to both %1 and %2 — fix the remote settings")
+                .arg(fetchers[0]).arg(fetchers[1]).arg(reading)
+        //: Three or more remotes whose fetch settings all write the remote branch %2; %1 lists them, comma-separated.
+        return qsTr("%2 belongs to all of %1 — fix the remote settings").arg(fetchers.join(", ")).arg(reading)
+    }
+    /// Whether `why` is a reason about whose a remote branch is (`menu::Why::branch_there`), whose sentence names the
+    /// remote branch, the remotes that fetch into it and the ref over there it is fetched from (`remoteWhyMarks`).
+    function aboutOwners(why) {
+        return why === "unowned" || why === "shared" || why === "branchless"
+    }
+    /// The names a remote branch's reason seats (`aboutOwners`) (`NoticeBar.detailMarks`, `AppMenuItem.reasonMarks`):
+    /// the remotes that fetch into it and the remote branch, each behind its cloud, and the ref over there it is
+    /// fetched from, as code with no mark (`unmarked`). `names` as `menuWhy` takes them. None for any other reason.
+    function remoteWhyMarks(why, names) {
+        if (!Words.aboutOwners(why))
+            return []
+        const fetchers = why === "unowned" ? [] : names.fetchers
+        const source = why === "branchless" ? [[names.source, Words.unmarked]] : []
+        const seats = fetchers.map(name => [name, "remote"]).concat([[names.reading, "remote"]], source)
+        return Words.marksOf((...seated) => Words.menuWhy(why, Object.assign({}, names, {
+                                 "fetchers": seated.slice(0, fetchers.length), "reading": seated[fetchers.length],
+                                 "source": seated[fetchers.length + 1]
+                             })), seats)
+    }
+    /// The heading of the bar a switch or move pressed while something under way holds it brings down
+    /// (`RepoPage.pressHeld`) — turned down here, before git is run (デザイン規約 §答えの要らない報せ「断ったのがこちら自身
+    /// なら」); `otherCommandRunning` says why under it.
+    function notSwitched(name) {
+        //: A press that moves to a branch or remote branch (a double-click, a switch row, a chip) turned down while
+        //: another command runs; %1 is what was pressed.
+        return qsTr("Did not switch to %1").arg(name)
+    }
+    /// The heading of the bar the rename gesture brings down where it opens no box — on a remote branch with no
+    /// branch over there (`RepoPage.refuseRemoteRename`), on a worktree git keeps where it is
+    /// (`RepoPage.refuseWorktreeRename`): no name was typed, so it says the rename cannot be done, not that one failed
+    /// (user decision — ask before changing). Why is said under it (`menuWhy`, `worktreeRenameWhy`).
+    function cannotRename(name) {
+        //: The rename gesture (a spaced second click) on a remote branch that has no branch over there to rename, or
+        //: on a worktree that is locked or whose folder is gone; %1 is the remote branch or the worktree's folder.
+        return qsTr("%1 cannot be renamed").arg(name)
+    }
+    /// The heading of the bar a branch made off a remote branch brings down where git set no upstream for it
+    /// (`RepoPage.absorbNotTracking`): what did not happen, as a refusal's heading says it (`writeReported`). The
+    /// remote branch and why are said under it (`menuWhy`).
+    function upstreamNotSet(local) {
+        //: A local branch made off a remote branch (by a double-click, switch or worktree add), whose upstream git
+        //: could not set to that remote branch; %1 is the local branch.
+        return qsTr("The upstream of %1 was not set").arg(local)
     }
     /// Whether a report's heading names a branch or a tag (`writeReported`): the far side's refusals, the pushes, the
     /// renames.

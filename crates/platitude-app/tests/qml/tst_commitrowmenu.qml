@@ -63,7 +63,7 @@ Item {
     /// A stand whose WORKTREE card makes what `fields` says (`RefWorktreeMenu.standOn`), and whose other cards hold
     /// nothing: `here` (a `Create worktree here…` row), `checkout` (a `worktree add` row, how it takes the branch out)
     /// and `out` (why that greys — with none, `taken` where something is in the way) as core answers them; `branch`
-    /// (the local branch the row lands on), `start` (the remote branch a tracking one is made off) and `holderLeaf`
+    /// (the local branch the row lands on), `start` (the remote branch a tracking one follows) and `holderLeaf`
     /// (the worktree holding it) as the row's lead says them, with `path` / `place` / `taken` as the place it would
     /// go — none without a `checkout`.
     function making(fields) {
@@ -115,8 +115,8 @@ Item {
         onWorktreeHereRequested: oidHex => root.asked = "worktree-here " + oidHex
         onCarriedOpenRequested: path => root.asked = "carried-open " + path
         onCarriedApplyRequested: path => root.asked = "carried-apply " + path
-        onWorktreeAddRequested: (mode, branch, start, path, name) =>
-            root.asked = "worktree-add " + mode + " " + branch + " " + start + " " + path + " " + name
+        onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
+            root.asked = "worktree-add " + mode + " " + branch + " " + start + " " + follows + " " + path + " " + name
     }
 
     /// How often the menu stood again, and as what (`MenuLines.standAgain`): the page answers it.
@@ -813,7 +813,7 @@ Item {
             compare(add.tipMarks, [["worktree add ".length, "tree", undefined, "feature-topic-a".length]])
             add.triggered()
             compare(root.asked,
-                    "worktree-add branch feature/topic-a  C:/work/repo.worktrees/feature-topic-a feature-topic-a")
+                    "worktree-add branch feature/topic-a   C:/work/repo.worktrees/feature-topic-a feature-topic-a")
 
             root.aimAt({ targetKind: "remote", targetName: "origin/feature/remote-only" })
             root.offer(root.making({
@@ -821,7 +821,8 @@ Item {
                 "start": "origin/feature/remote-only", "path": "C:/work/repo.worktrees/feature-remote-only",
                 "place": "feature-remote-only" }))
             card.worktreeAddItem.triggered()
-            compare(root.asked, "worktree-add track feature/remote-only origin/feature/remote-only "
+            // Made at the commit the menu stood on, then following the remote branch.
+            compare(root.asked, "worktree-add track feature/remote-only " + menu.oid + " origin/feature/remote-only "
                     + "C:/work/repo.worktrees/feature-remote-only feature-remote-only")
 
             root.offer(root.making({

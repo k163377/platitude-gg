@@ -149,7 +149,7 @@ Item {
     /// The WORKTREE card's two making rows (`RefWorktreeMenu`): a new branch on this row's commit in a worktree of
     /// its own — the same box again, opened where the menu was — and the row's own branch out in one.
     signal worktreeHereRequested(string oidHex)
-    signal worktreeAddRequested(string mode, string branch, string start, string path, string name)
+    signal worktreeAddRequested(string mode, string branch, string start, string follows, string path, string name)
     signal deleteRequested(string kind, string id, string name, string oidHex)
     /// A stash entry's `apply` / `pop` / `drop`, named by its commit (`refOid`), as the graph's stash row names it
     /// (`CommitRowMenu`).
@@ -476,8 +476,8 @@ Item {
             heldReason: refRowMenu.heldReason
             opName: refRowMenu.opName
             onWorktreeHereRequested: oidHex => refRowMenu.worktreeHereRequested(oidHex)
-            onWorktreeAddRequested: (mode, branch, start, path, name) =>
-                refRowMenu.worktreeAddRequested(mode, branch, start, path, name)
+            onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
+                refRowMenu.worktreeAddRequested(mode, branch, start, follows, path, name)
             onRemoveRequested: (path, name, holds) => refRowMenu.removeWorktreeRequested(path, name, holds)
         }
         // The same card the graph row's menu carries.

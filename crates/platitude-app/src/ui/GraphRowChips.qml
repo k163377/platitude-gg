@@ -29,11 +29,6 @@ Item {
     /// The farthest the box may reach to the right, in this column's frame: the cards' `spaceXxl` stop, measured from
     /// the pane's edge, where the list clips.
     required property real boxReach
-    /// Why the spaced second click on this row's chip opened no box (a worktree's lock or gone folder —
-    /// `GraphPane.withholdRename`), empty for none: said on the chip, as a refused name's reason is on the box.
-    required property string withheldWhy
-    /// The worktree's folder in that line, behind the tree mark (デザイン規約 §ref の種別「名前の印」).
-    required property string withheldMark
     /// Whether what is typed can be accepted, and why not (`NameVerdict.refusedWhy`, デザイン規約
     /// §可否・警告の出し場所).
     required property bool namingRefused
@@ -213,24 +208,6 @@ Item {
                 visible: false
                 text: chipColumn.namingMode === "rename" ? chipColumn.namingOpenedWith : ""
                 font: nameField.font
-            }
-        }
-    }
-    // Built only while it says so (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
-    Loader {
-        id: withheldSeat
-        active: chipColumn.withheldWhy !== ""
-        anchors.fill: rowStack
-        sourceComponent: Item {
-            id: withheldBox
-            // Answers the press that asked, not a hand (`TipAsk.typed`); the folder in it behind the tree mark. Asked
-            // only while there are words, as `NavItemDelegate.withheldSeat` says why.
-            readonly property TipAsk withheldTip: TipAsk {
-                target: withheldBox
-                asked: withheldBox.visible && chipColumn.withheldWhy !== ""
-                typed: true
-                words: chipColumn.withheldWhy
-                markWord: chipColumn.withheldMark
             }
         }
     }

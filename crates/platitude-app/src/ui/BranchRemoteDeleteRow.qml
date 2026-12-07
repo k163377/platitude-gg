@@ -31,9 +31,12 @@ AppMenuItem {
     // §ref の種別), the REMOTES row on the left. Leased to the commit the menu went up on: moved since, the row stops
     // applying and greys where it stands (`RefBranchMenu.state.remoteMoved`).
     word: "delete-remote-branch"
-    whyNames: remoteDeleteRow.card.deleteNames
+    // The remote branch it deletes, which the reasons for a reading no one remote owns name (`Words.menuWhy`).
+    whyNames: Object.assign({ "reading": remoteDeleteRow.target }, remoteDeleteRow.card.deleteNames)
     leaseMoved: remoteDeleteRow.facts.remoteMoved
-    reasonMarks: Words.listMarks(remoteDeleteRow.blockedReason, remoteDeleteRow.target, "remote")
+    reasonMarks: Words.aboutOwners(remoteDeleteRow.why)
+                 ? Words.remoteWhyMarks(remoteDeleteRow.why, remoteDeleteRow.whyNames)
+                 : Words.listMarks(remoteDeleteRow.blockedReason, remoteDeleteRow.target, "remote")
     holdPresses: Metrics.holdPressesWarned
     holdTone: Theme.warning
     premise: remoteDeleteRow.target + "\n" + remoteDeleteRow.targetOid

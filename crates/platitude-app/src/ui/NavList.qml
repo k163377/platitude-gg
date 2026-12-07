@@ -537,9 +537,6 @@ AppListView {
         editMode: navList.gestures ? navList.gestures.editMode : ""
         editKind: navList.gestures ? navList.gestures.editKind : navList.kindHint
         editText: navList.gestures ? navList.gestures.editText : ""
-        withheldKey: navList.gestures ? navList.gestures.withheldKey : ""
-        withheldWhy: navList.gestures ? navList.gestures.withheldWhy : ""
-        withheldMark: navList.gestures ? navList.gestures.withheldMark : ""
         editRefused: navList.gestures ? navList.gestures.editRefused : false
         editRefusedWhy: navList.gestures ? navList.gestures.editRefusedWhy : ""
         editRefusedMark: navList.gestures ? navList.gestures.editRefusedMark : ""

@@ -127,7 +127,7 @@ Item {
     /// The WORKTREE card's three, passed straight up (`RefWorktreeMenu`): the box for a new branch in a worktree of
     /// its own, the row's own branch out in one, and `worktree remove`.
     signal worktreeHereRequested(string oidHex)
-    signal worktreeAddRequested(string mode, string branch, string start, string path, string name)
+    signal worktreeAddRequested(string mode, string branch, string start, string follows, string path, string name)
     signal removeWorktreeRequested(string path, string name, string holds)
     /// The third menu's two: that worktree opened, by the road its row's double-click takes, and its work applied here.
     signal carriedOpenRequested(string path)
@@ -570,8 +570,8 @@ Item {
             heldReason: rowMenu.heldReason
             opName: rowMenu.opName
             onWorktreeHereRequested: oidHex => rowMenu.worktreeHereRequested(oidHex)
-            onWorktreeAddRequested: (mode, branch, start, path, name) =>
-                rowMenu.worktreeAddRequested(mode, branch, start, path, name)
+            onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
+                rowMenu.worktreeAddRequested(mode, branch, start, follows, path, name)
             onRemoveRequested: (path, name, holds) => rowMenu.removeWorktreeRequested(path, name, holds)
         }
         // The same TAG card as the sidebar's (デザイン規約 §メニュー).

@@ -30,12 +30,15 @@ AppMenuItem {
     // Its remote half is leased as the table's second row is, and stops applying with it (`remoteMoved`).
     word: "delete-both"
     leaseMoved: bothDeleteRow.facts.remoteMoved
-    // The local half's reasons first, since it runs first — core's order (`menu::line`).
-    whyNames: bothDeleteRow.card.deleteNames
+    // The local half's reasons first, since it runs first — core's order (`menu::line`); the remote half's name the
+    // reading as the table's second row does (`Words.menuWhy`).
+    whyNames: Object.assign({ "reading": bothDeleteRow.facts.remoteCounterpart }, bothDeleteRow.card.deleteNames)
     // As on the local row and the reading's.
     reasonMarkWord: bothDeleteRow.why === "held" ? bothDeleteRow.facts.holderLeaf : ""
     reasonMarkKind: bothDeleteRow.facts.holderHome ? "home" : "tree"
-    reasonMarks: bothDeleteRow.why === "drifted"
+    reasonMarks: Words.aboutOwners(bothDeleteRow.why)
+                 ? Words.remoteWhyMarks(bothDeleteRow.why, bothDeleteRow.whyNames)
+                 : bothDeleteRow.why === "drifted"
                  ? Words.listMarks(bothDeleteRow.blockedReason, bothDeleteRow.facts.remoteCounterpart, "remote") : []
     holdPresses: Metrics.holdPressesWarned
     // `warning` whether the local half runs as `-d` or `-D`: the commits only it reached come back from the discard

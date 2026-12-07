@@ -197,18 +197,9 @@ FocusScope {
     /// mark that sent the reader here (デザイン規約 §hover のツールチップ).
     function notePress() {
         detailsPane.dropAttention()
-        page.dropWithheld()
         // And the commands mark (`raiseCommands`). A link answers on the release, after this press, so the mark it
         // raises stands.
         page.commandsAttention = false
-    }
-    /// A rename the second click opened no box for: its reason stands until the next input — a press (`notePress`),
-    /// Escape, a key the history answers (arrows, the menu key: `GraphPane.keyReached`), the search (`startFind`), a
-    /// menu, a gesture that opens a box — as a refused name's reason goes (`offers::worktree_rename`). This is the one
-    /// put-down; the holders are `SidebarRowGestures.withholdRename` / `GraphPane.withholdRename`.
-    function dropWithheld() {
-        sidebarPane.dropWithheld()
-        graphPane.dropWithheld()
     }
     /// And Escape, which every standing thing in this window answers (デザイン規約 §hover のツールチップ).
     /// **A key handler, not a shortcut**: this is reached only when no bar, popup or box took the key first, and two
@@ -220,11 +211,6 @@ FocusScope {
         // First: a middle-click autoscroll holds the pointer and the view, on whichever surface (`MiddleHand`).
         if (MiddleHand.stop())
             return true
-        // A rename's reason standing where no box opened — the topmost thing a key can take down (`notePress`).
-        if (sidebarPane.renameWithheld || graphPane.renameWithheld) {
-            page.dropWithheld()
-            return true
-        }
         // The plan's own way out — **only while that door is a press**. With something composed to lose it is a
         // hold (規約 §回数押し — `RebasePlanPane.discards`), and one key down must not throw away what the hold guards.
         if (page.planShown) {
@@ -442,6 +428,7 @@ FocusScope {
             page.absorbHeadMessage()
             page.absorbMoveAsk()
             page.absorbMoveOver()
+            page.absorbNotTracking()
             page.absorbWriteResult()
             page.absorbFetchRecovery()
             page.absorbPacedReads()
@@ -759,6 +746,22 @@ FocusScope {
         restoreMode: Binding.RestoreNone
     }
 
+    /// A switch or move on the row `name` of `kind`, landing on `local`, that something under way holds — a move
+    /// landing, the held doors, a write out it relies on (`switchToRef`'s doors, or core's queue gate behind them):
+    /// nothing is sent, and the notice bar says it did not switch, in the words its menu row greys for — a press with
+    /// no answer reads as lost (user decision — ask before changing). Said only of a press that would have moved
+    /// (`action`): one on the branch already out moves nothing either way. Nor of a press landing where a move under
+    /// way already lands (a second double-click on the row just pressed): that landing is its answer. Answers false,
+    /// the press turned away. Headless: `doors-held base --preset replay`.
+    function pressHeld(action, kind, name, local) {
+        if (action !== "" && page.moveLanding !== local) {
+            const heading = shownName => Words.notSwitched(shownName)
+            page.showNotice(heading(name), Words.otherCommandRunning, "danger",
+                            Words.marksOf(heading, [[name, kind === "remote" ? "remote" : "branch"]]))
+        }
+        return false
+    }
+
     // ---- what a chip leads to --------------------------------------
     // `chip` is the chip as it is drawn (`encode::Chip`); null is a row that draws none.
     function activateChip(chip) {
@@ -766,10 +769,11 @@ FocusScope {
             page.switchToRef(chip.kind, chip.name)
     }
     /// Answers whether the press did anything — a move sent, or a question raised in front of one. `false` is a press
-    /// turned away by what holds it, which the headless double press reads (動詞 `switch-remote-twice`): from outside,
-    /// both presses look alike. `null` is one with nothing to move by this reading — the branch already out, a tag, a
-    /// worktree gone —, and a question standing in front of it goes with it (`answerRowAsk`).
-    function switchToRef(kind, name, leaving) {
+    /// turned away by what holds it (`pressHeld`), which the headless double press reads (動詞 `switch-remote-twice`).
+    /// `null` is one with nothing to move by this reading — the branch already out, a tag, a worktree gone —, and a
+    /// question standing in front of it goes with it (`answerRowAsk`). `shown` is the checkout the first press read,
+    /// handed back by the leave question raised in front of it (below).
+    function switchToRef(kind, name, leaving, shown) {
         // A worktree on no branch, named by its path (the menus' `Open`, `RefRowMenu.offerOn`): the tab goes and
         // stands in it, as its WORKTREES row's double-click does — ahead of the gate below, since it writes nothing.
         if (kind === "worktree") {
@@ -778,21 +782,21 @@ FocusScope {
             page.openRepositoryPathRequested(name)
             return true
         }
-        // A move landing (`moveLanding`) and the held doors (`doorsHeldWhy` — a replay, a plan's run, a worktree's
-        // rename) hold every switch; past them, the door waits only for a write out that meets what it relies on
-        // (below). Every graph door comes through here.
-        if (repoTab.state !== "open" || page.moveLanding !== "" || page.doorsHeldWhy !== "")
+        if (repoTab.state !== "open")
             return false
         // Which move the lookups add up to is core's rule (offers::switch_action); a remote row's holder is asked of
         // the local branch it lands on — the row read as its menu reads it, through the same part (`RefMenuFacts`).
         const lead = refFacts.leadOf(kind, name, "")
         const local = lead.local
-        // A remote branch's lands on the local one of its name, which a write out may be deleting or moving: the
-        // door waits for both, as the menu's row does (`menu::decide`'s `Reach`).
-        if (kind === "remote" ? page.switchRemoteWaits(name, local) : page.doorWaits("switch", name))
-            return false
         const press = GitFacts.switchMove(lead, worktree.standing, refFacts.landsListed(lead))
         const action = press.action
+        // A move landing (`moveLanding`) and the held doors (`doorsHeldWhy` — a replay, a plan's run, a worktree's
+        // rename) hold every switch; past them, the door waits only for a write out that meets what it relies on — a
+        // remote branch's lands on the local one of its name, which a write out may be deleting or moving, so the
+        // door waits for both, as the menu's row does (`menu::decide`'s `Reach`). Every graph door comes through here.
+        if (page.moveLanding !== "" || page.doorsHeldWhy !== ""
+                || (kind === "remote" ? page.switchRemoteWaits(name, local) : page.doorWaits("switch", name)))
+            return page.pressHeld(action, kind, name, local)
         // A branch another worktree holds is the one refusal no stash or put-down can clear (offers::SwitchAction), so
         // **the press goes to that worktree** (`openRepositoryPathRequested`). Unasked — it writes nothing; the worded
         // rows name the worktree first (`RefRowMenu`'s `Open`), and for the wordless doors (the graph's double-click, a
@@ -810,20 +814,28 @@ FocusScope {
         if (action === "")
             return null
         // Ahead of the branches below: the one that lands on an existing local branch asks git what the move would
-        // cost before it moves, and that read is worth nothing while an operation is standing.
+        // cost before it moves, and that read is worth nothing while an operation is standing. The question hands back
+        // the checkout this press read: agreed to, it makes the branch at the commit the screen showed at the press.
         if (page.standsInTheWay(leaving)) {
-            leaveFlow.startAsk(local, function (leave) { return page.switchToRef(kind, name, leave) })
+            const seen = press.checkout
+            leaveFlow.startAsk(local, function (leave) { return page.switchToRef(kind, name, leave, seen) })
             page.leaveAsk = { "kind": kind, "name": name, "local": local }
             return true
         }
-        // `switch` and `materialize` are a checkout core spells (`SwitchAction::checkout`).
-        if (press.checkout !== undefined)
-            return page.switchTo(press.checkout, leaving)
+        // `switch` and `materialize` are a checkout core spells (`SwitchAction::checkout`) — a remote branch's local
+        // one made at the commit its row showed (`lead.at`), the one the first press read where a leave question stood
+        // between, unless the move has turned into another kind since (the local branch made meanwhile). Where git
+        // then sets it to track nothing, the page says so (`absorbNotTracking`).
+        if (press.checkout !== undefined) {
+            const sent = page.switchTo(shown !== undefined && shown !== null && shown.kind === press.checkout.kind
+                                       ? shown : press.checkout, leaving)
+            return sent === false ? page.pressHeld(action, kind, name, local) : sent
+        }
         if (action === "move") {
             // Whether to ask is git's to answer — a branch that only fell behind loses nothing. The question comes back
             // as `moveAskSeq`, the operation still standing for its answer to undo (core asks before it aborts).
             if (!repoTab.checkoutMovingBranch(local, name, leaving === true, "", ""))
-                return false
+                return page.pressHeld(action, kind, name, local)
             page.moveLanding = local
         }
         return true
@@ -894,7 +906,6 @@ FocusScope {
     /// (`GraphPane.startFind`). While the diff stands where the graph was, it is the diff that is searched
     /// (デザイン規約 §diff の中を探す): what is not on screen cannot be asked.
     function startFind() {
-        page.dropWithheld()
         if (page.planShown)
             return
         if (page.diffShown)
@@ -1117,6 +1128,23 @@ FocusScope {
                         Words.discardsHref)
     }
 
+    // A remote branch's local one a press made — landed on, or out in a new worktree — that git set to track nothing:
+    // no remote, or more than one, fetches into the remote branch (`SessionEvent::NotTracking`). The move happened, so
+    // its hairline is `warning` by デザイン規約 §状態, as `absorbMoveOver`'s: nothing stands stopped, and the branch is
+    // there to work on; what it lacks is said under it in the words the menu greys the delete over there with
+    // (`menu::Why::branch_there`), naming the remote branch behind its cloud.
+    function absorbNotTracking() {
+        const told = repoTab.notTracked()
+        if (told === undefined)
+            return
+        const heading = local => Words.upstreamNotSet(local)
+        const names = { "reading": told.reading, "fetchers": told.fetchers }
+        const why = told.why === "" ? "" : Words.menuWhy(told.why, names)
+        page.showNotice(heading(told.local), why, "warning",
+                        Words.marksOf(heading, [[told.local, "branch", Theme.textLink]]),
+                        undefined, Words.remoteWhyMarks(told.why, names))
+    }
+
     // On its own counter: the same move can be asked about twice in a row, and only a fresh answer may raise the
     // question.
     property int seenMoveAskSeq: 0
@@ -1163,14 +1191,14 @@ FocusScope {
     /// A branch took a new name here and its upstream still names the remote branch under the old one. `remoteRef`
     /// is the old upstream's row, and stays whole: the answers send the row itself, and the tab reads which branch
     /// over there it is (`RepoTab.replaceRemoteBranch`). Only the new side's name is asked for, to show and to check
-    /// (`GitFacts.remoteRefBeside`).
+    /// (`NavSectionModel.remoteRefBeside`).
     function carryBranchRenameOver(remoteRef, name) {
-        const comes = GitFacts.remoteRefBeside(remoteRef, name, repoTab.remoteNames)
+        const comes = remotesModel.remoteRefBeside(remoteRef, name)
         // Not where the remote already carries the new name: both answers would push, which fast-forwards the branch
         // over there and reports success — somebody else's branch would move. The box refuses it too; this catches
         // the way in that has no box.
         if (comes === "" || comes === remoteRef
-                || remotesModel.hasRemoteBranch(GitFacts.remoteBranchOf(remoteRef, repoTab.remoteNames).remote, name))
+                || remotesModel.hasRemoteBranch(remotesModel.remoteBranchOf(remoteRef).remote, name))
             return
         // The commit the old name's row shows, empty where the row is out of the list — gone before the rename, or
         // pruned by a fetch while it ran: asked all the same — the upstream still names the old branch —, with the
@@ -1276,8 +1304,8 @@ FocusScope {
             onBranchHereRequested: oidHex => page.startBranchAt(oidHex)
             onTagHereRequested: oidHex => page.startTagAt(oidHex)
             onWorktreeHereRequested: oidHex => page.startWorktreeAt(oidHex)
-            onWorktreeAddRequested: (mode, branch, start, path, name) =>
-                                        page.addWorktreeAt(path, mode, branch, start, name)
+            onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
+                                        page.addWorktreeAt(path, mode, branch, start, follows, name)
             onDeleteRequested: (kind, id, name, oidHex) => page.deleteRow(kind, id, name, oidHex)
             onApplyStashRequested: oid => page.applyStash(oid)
             onPopStashRequested: oid => page.popStash(oid)
@@ -1367,14 +1395,14 @@ FocusScope {
     function worktreeFromBox(oidHex, name) {
         const place = worktreesModel.newWorktreeFor(name)
         if (place !== undefined)
-            page.addWorktreeAt(place.path, "new", name, oidHex, place.name)
+            page.addWorktreeAt(place.path, "new", name, oidHex, "", place.name)
     }
     /// The one door to `git worktree add` (both rows and both boxes). Its answer is waited for by name: landed, the
     /// tab goes and stands in the new worktree (`absorbWorktreeAnswer`).
-    function addWorktreeAt(path, mode, branch, start, name) {
+    function addWorktreeAt(path, mode, branch, start, follows, name) {
         if (path === "" || repoTab.state !== "open" || page.doorsHeldWhy !== "")
             return
-        repoTab.addWorktree(path, mode, branch, start, name)
+        repoTab.addWorktree(path, mode, branch, start, follows, name)
     }
 
     // ---- what the sidebar's rows ask for ---------------------------
@@ -1386,7 +1414,7 @@ FocusScope {
         if (kind === "branch") {
             // Which remote this branch speaks for has to be read before the rename: afterwards the row answers to the
             // new name. One already gone from the list is asked about too — the setting still names it.
-            const remote = branchesModel.upstreamToCarry(id, repoTab.remoteNames)
+            const remote = branchesModel.upstreamToCarry(id)
             page.renameAsked(repoTab.renameBranch(id, name, graph, remote), graph)
         } else if (kind === "tag") {
             // Which remote carries this name, read before the rename for the same reason (デザイン規約 §手元の改名の後のリモート).
@@ -1534,9 +1562,9 @@ FocusScope {
         // The new side's name, as `carryBranchRenameOver` asks for it, and the same stop at a name already over
         // there, which the box turns down: a plain push onto an existing name passes as a success wherever it
         // fast-forwards.
-        const comes = GitFacts.remoteRefBeside(remoteRef, name, repoTab.remoteNames)
+        const comes = remotesModel.remoteRefBeside(remoteRef, name)
         if (comes === "" || comes === remoteRef
-                || remotesModel.hasRemoteBranch(GitFacts.remoteBranchOf(remoteRef, repoTab.remoteNames).remote, name))
+                || remotesModel.hasRemoteBranch(remotesModel.remoteBranchOf(remoteRef).remote, name))
             return
         // The commit the bar marks, taken as it is raised: the old name's delete is leased to it
         // (`remote::replace_remote_branch`), so a remote that moved while the question stood is refused. A row gone
@@ -1900,8 +1928,8 @@ FocusScope {
             // Straight to the graph row: this menu is only ever raised on one.
             onBranchHereRequested: oidHex => graphPane.startNaming(oidHex)
             onWorktreeHereRequested: oidHex => graphPane.startWorktreeNaming(oidHex)
-            onWorktreeAddRequested: (mode, branch, start, path, name) =>
-                                        page.addWorktreeAt(path, mode, branch, start, name)
+            onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
+                                        page.addWorktreeAt(path, mode, branch, start, follows, name)
             onTagHereRequested: oidHex => graphPane.startTagging(oidHex)
             onSquashRequested: oidHex => page.squashCommit(oidHex)
             onDropRequested: oidHex => page.dropCommit(oidHex)
@@ -1952,8 +1980,9 @@ FocusScope {
     // ---- the second click, spaced, on a graph row -------------------
     /// The row chip's name goes into a box where the chip is (デザイン規約 §グラフ行のダブルクリック / §左メニューの所作),
     /// from the row or the card its chip unfolds into. The box holds the ref's own name — a remote branch without its
-    /// remote (`GitFacts.remoteBranchOf`), the shape `renameRow` takes, as from the left menu. Headless `graph-reclick`
-    /// (to the box) / `graph-rename` (through to git) / `graph-reclick-scrolled` (the row scrolled away first).
+    /// remote (`NavSectionModel.remoteBranchOf`), the shape `renameRow` takes, as from the left menu. Headless
+    /// `graph-reclick` (to the box) / `graph-rename` (through to git) / `graph-reclick-scrolled` (the row scrolled away
+    /// first).
     function startRename(oidHex, chip) {
         // An entry of the discard log picked under a second click's wait: the wait ends on a graph that renames nothing
         // (`GraphList.noteClick`).
@@ -1971,29 +2000,69 @@ FocusScope {
         const id = chip.name
         // The card the chip unfolds into is standing on the column the box opens in.
         rowHost.closeRefList()
-        graphPane.startRenaming(oidHex, kind, id,
-                                kind === "remote" ? GitFacts.remoteBranchOf(id, repoTab.remoteNames).branch : id)
+        // A remote branch with no branch over there to rename opens no box, as the left panel's row does.
+        const noBranchThere = remotesModel.branchThereWhy(kind, id)
+        if (noBranchThere !== "") {
+            graphPane.stopNaming()
+            page.refuseRemoteRename(id, noBranchThere)
+            return
+        }
+        graphPane.startRenaming(oidHex, kind, id, kind === "remote" ? remotesModel.remoteBranchOf(id).branch : id)
         // デザイン規約 §左メニューの所作「開く行は必ず見える所へ送る」 — the gesture's wait is long enough to scroll away in.
         const row = graphModel.rowOf(oidHex)
         if (row >= 0)
             graphPane.showRowSoon(row)
     }
+    /// A spaced second click on the remote branch `full` with no branch over there to rename — its reading no one
+    /// remote's, or fetched from no branch (`NavSectionModel.branchThereWhy`, `why` its word): no box opens, for it
+    /// would take a name and send nothing, and the notice bar says the branch cannot be renamed
+    /// (`Words.cannotRename`), under the words its menu greys the delete over there for — not on the chip or the row
+    /// (user decision — ask before changing). From the graph's chip (`startRename`) and the left panel's row
+    /// (`NavItemDelegate.renameNames`). Headless: `graph-reclick 4 --preset orphan`, `nav-reclick remote:1:gone
+    /// --preset orphan`.
+    function refuseRemoteRename(full, why) {
+        const heading = name => Words.cannotRename(name)
+        const names = { "reading": full, "fetchers": remotesModel.fetchedBy("remote", full),
+                        "source": remotesModel.fetchedFrom("remote", full) }
+        page.showNotice(heading(full), Words.menuWhy(why, names), "danger", Words.marksOf(heading, [[full, "remote"]]),
+                        undefined, Words.remoteWhyMarks(why, names))
+    }
+    /// A spaced second click on the worktree `folder` git keeps where it is — locked, or its folder gone
+    /// (`GitFacts.worktreeRename`'s `answer`): no box opens, and the notice bar says the folder cannot be renamed
+    /// (`Words.cannotRename`), then what the worktree is (`Words.worktreeRenameWhy`) — as a remote branch's
+    /// (`refuseRemoteRename`), in the worktrees' one yellow (デザイン規約 §状態「worktree の報せは黄の 1 色に揃える」;
+    /// user decision — ask before changing). From the graph's chip (`startFolderRename`) and the left panel's row
+    /// (`NavItemDelegate.renameNames`). Headless: `worktree-rename-box vaulted --preset worktrees`, and
+    /// `vaulted@graph`.
+    function refuseWorktreeRename(folder, answer) {
+        const heading = name => Words.cannotRename(name)
+        page.showNotice(heading(folder), Words.worktreeRenameWhy(answer), "warning",
+                        Words.marksOf(heading, [[folder, "tree"]]))
+    }
     /// The chip of a worktree on no branch, named by its folder: the box opens on the folder's name (`Worktree name`),
-    /// or — where git would keep the folder — says why on the chip instead, or does nothing on the repository's own
-    /// worktree (`GitFacts.worktreeRename`, デザイン規約 §グラフ行のダブルクリック). The chip carries the folder; which
-    /// worktree it is, is told by the commit it stands on (`NavSectionModel.worktreeAt`).
+    /// or — where git keeps the folder where it is — the notice bar says why (`refuseWorktreeRename`), or nothing
+    /// happens on the repository's own worktree (`GitFacts.worktreeRename`, デザイン規約 §グラフ行のダブルクリック).
+    /// The chip carries the folder; which worktree it is, is told by the commit it stands on
+    /// (`NavSectionModel.worktreeAt`).
     function startFolderRename(oidHex, chip) {
         const facts = worktreesModel.worktreeFacts(worktreesModel.worktreeAt(chip.name, oidHex))
-        if (facts === undefined || page.doorsHeldWhy !== "")
+        if (facts === undefined)
             return
         const answer = GitFacts.worktreeRename(facts.change)
-        rowHost.closeRefList()
-        if (answer === "box")
-            graphPane.startRenaming(oidHex, "worktreeFolder", facts.full, facts.name)
-        else if (answer !== "")
-            graphPane.withholdRename(oidHex, Words.worktreeRenameWithheld(answer, facts.name), facts.name)
-        else
+        if (answer === "")
             return
+        // The refusal opens no box and writes nothing, so held doors do not silence it — as a remote branch's
+        // (`startRename`).
+        if (answer !== "box") {
+            rowHost.closeRefList()
+            graphPane.stopNaming()
+            page.refuseWorktreeRename(facts.name, answer)
+            return
+        }
+        if (page.doorsHeldWhy !== "")
+            return
+        rowHost.closeRefList()
+        graphPane.startRenaming(oidHex, "worktreeFolder", facts.full, facts.name)
         const row = graphModel.rowOf(oidHex)
         if (row >= 0)
             graphPane.showRowSoon(row)
@@ -4174,6 +4243,9 @@ FocusScope {
                     }
                     onWorktreeAtRequested: (oidHex, name) => page.worktreeFromBox(oidHex, name)
                     onRenameSubmitted: (kind, id, name) => page.renameRow(kind, id, name, false)
+                    onRenameRefused: (kind, named, why) => kind === "worktree"
+                                                           ? page.refuseWorktreeRename(named, why)
+                                                           : page.refuseRemoteRename(named, why)
                     onAddRemoteRequested: publishFlow.startAddRemote()
                 }
 
@@ -4255,7 +4327,6 @@ FocusScope {
                             chosenOids: page.chosenOids
                             chosenCount: page.chosenCount
                             onRowActivated: (oidHex, atRow, modifiers) => page.pickRow(oidHex, atRow, modifiers)
-                            onKeyReached: page.dropWithheld()
                             // The bar moves between matches.
                             onFindLanded: oidHex => {
                                 // Only where the match moved to another row: a selection brings three spawns.

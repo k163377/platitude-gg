@@ -39,9 +39,10 @@ AppMenu {
     /// A new branch on the row's commit, out in a worktree of its own: the page opens the name box where the menu
     /// was raised (`RepoPage.startWorktreeAt`).
     signal worktreeHereRequested(string oidHex)
-    /// The row's own branch out in a new worktree at `path`: `mode` is `branch` / `track`, `start` the remote branch a
-    /// tracking one is made off, `name` the folder.
-    signal worktreeAddRequested(string mode, string branch, string start, string path, string name)
+    /// The row's own branch out in a new worktree at `path`: `mode` is `branch` / `track`, `start` the commit a
+    /// tracking one is made at — the row's, as the menu showed it —, `follows` the remote branch it then follows,
+    /// `name` the folder.
+    signal worktreeAddRequested(string mode, string branch, string start, string follows, string path, string name)
     signal removeRequested(string path, string name, string holds)
 
     readonly property QtObject state: QtObject {
@@ -52,12 +53,13 @@ AppMenu {
         /// What `git worktree lock --reason` was given, empty for none.
         property string lockReason: ""
         /// The making side (`standOn`): the commit a new worktree starts on, how the row's own branch goes out
-        /// (`branch` / `track`), the branch and where a tracking one starts, and where it goes — the path, the folder
-        /// and what is in the way there.
+        /// (`branch` / `track`), the branch, the commit a tracking one starts at and the remote branch it follows,
+        /// and where it goes — the path, the folder and what is in the way there.
         property string oid: ""
         property string checkout: ""
         property string branch: ""
         property string start: ""
+        property string follows: ""
         property string addPath: ""
         property string place: ""
         property string taken: ""
@@ -86,7 +88,8 @@ AppMenu {
         state.oid = facts.oid
         state.checkout = menu.worktreeAdd
         state.branch = menu.worktreeAdd === "" ? "" : lead.local
-        state.start = menu.worktreeAdd === "track" ? lead.full : ""
+        state.start = menu.worktreeAdd === "track" ? facts.oid : ""
+        state.follows = menu.worktreeAdd === "track" ? lead.full : ""
         state.addPath = place === undefined ? "" : place.path
         state.place = place === undefined ? "" : place.name
         state.taken = place === undefined ? "" : place.taken
@@ -128,8 +131,8 @@ AppMenu {
                       : refWorktreeAddItem.why === "taken" ? state.place : ""
         reasonMarkKind: refWorktreeAddItem.why === "held" && state.holderHome ? "home"
                       : refWorktreeAddItem.why === "local" ? "branch" : "tree"
-        onTriggered: worktreeMenu.worktreeAddRequested(state.checkout, state.branch, state.start, state.addPath,
-                                                       state.place)
+        onTriggered: worktreeMenu.worktreeAddRequested(state.checkout, state.branch, state.start, state.follows,
+                                                       state.addPath, state.place)
     }
     // A plain delete, as `branch --delete`: two presses in the plain ink (デザイン規約 §回数押し) — a local write, and git
     // keeps a worktree holding uncommitted work; that refusal comes down as a report over the graph (デザイン規約

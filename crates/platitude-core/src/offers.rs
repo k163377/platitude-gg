@@ -150,8 +150,9 @@ pub enum WorktreeRename {
     /// Nothing: git never moves the repository's own worktree, as it never
     /// removes it ([`crate::menu::Part::OtherWorktree`]).
     Never,
-    /// No box; the reason stands where the box would have, as a refused
-    /// name's does: a lock, which git keeps the folder for —
+    /// No box; the notice bar says the folder cannot be renamed, and why
+    /// (`RepoPage.refuseWorktreeRename`): a lock, which git keeps the folder
+    /// for —
     Locked,
     /// — or a folder that is gone, of which git has nothing to move.
     Gone,

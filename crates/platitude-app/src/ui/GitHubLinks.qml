@@ -40,7 +40,7 @@ QtObject {
             return []
         const tips = []
         for (let i = 0; i < hubs.length; i++) {
-            const on = links.remotesModel.tipsOn(hubs[i].remote, links.repoTab.remoteNames)
+            const on = links.remotesModel.tipsOn(hubs[i].remote)
             for (let j = 0; j < on.length; j++)
                 tips.push({ "oid": on[j], "owner": i })
         }
@@ -53,9 +53,9 @@ QtObject {
 
     /// What a commit and the ref named on it offer — a graph row and the chip it draws, or a left menu's ref row and
     /// the commit it points at: the commit's page on each GitHub remote that has it, and the ref's page on each that
-    /// has that name — a branch under the name it has there (`GitFacts.githubBranchName`: a local branch's upstream
-    /// may be called otherwise), a tag where that remote's reading agrees. `kind` is `branch` / `remote` / `tag`, or
-    /// anything else for no ref. Every link but a remote branch's leads with the window's own remote
+    /// has that name — a branch under the name it has there (`NavSectionModel.githubBranchName`: a local branch's
+    /// upstream may be called otherwise), a tag where that remote's reading agrees. `kind` is `branch` / `remote` /
+    /// `tag`, or anything else for no ref. Every link but a remote branch's leads with the window's own remote
     /// (`RepoTab.defaultRemote`); a remote branch's with its own remote. `card` is the record the menu's card stands on
     /// (`RefMenuFacts.stand`), whose `remoteCounterpart` is the branch's upstream as that menu read it.
     function ofRef(oidHex, kind, name, card) {
@@ -63,7 +63,6 @@ QtObject {
         if (hubs.length === 0)
             return []
         const own = links.repoTab.defaultRemote
-        const names = links.repoTab.remoteNames
         const found = [{
             "kind": "commit",
             "preferred": own,
@@ -77,13 +76,13 @@ QtObject {
             const upstream = kind === "branch" ? card.remoteCounterpart : ""
             const holders = []
             for (let i = 0; i < hubs.length; i++) {
-                const there = GitFacts.githubBranchName(kind, name, upstream, hubs[i].remote, names)
+                const there = links.remotesModel.githubBranchName(kind, name, upstream, hubs[i].remote)
                 if (there !== "" && links.remotesModel.hasRemoteBranch(hubs[i].remote, there))
                     holders.push({ "remote": hubs[i].remote, "url": GitFacts.githubBranchLink(hubs[i].repo, there),
                                    "name": there })
             }
             found.push({ "kind": "branch",
-                         "preferred": kind === "remote" ? GitFacts.remoteBranchOf(name, names).remote : own,
+                         "preferred": kind === "remote" ? links.remotesModel.remoteBranchOf(name).remote : own,
                          "holders": holders })
         } else if (kind === "tag") {
             const carriers = links.tagsModel.tagRemotes(name, own)

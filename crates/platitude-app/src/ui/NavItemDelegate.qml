@@ -259,35 +259,6 @@ Item {
     /// `gone`, or empty for nothing. A worktree with a branch out renames the branch.
     readonly property string worktreeRename: navRow.kindHint === "worktree" && navRow.bucket === ""
         ? GitFacts.worktreeRename(navRow.change) : ""
-    /// The spaced second click on this row opened no box, and why (`SidebarRowGestures.withholdRename`) — said where
-    /// the box would have stood, as a refused name's reason is (`NavNameBox`).
-    property string withheldKey: ""
-    property string withheldWhy: ""
-    property string withheldMark: ""
-    readonly property bool renameWithheld: navRow.withheldKey !== "" && navRow.withheldKey === navRow.rowKey
-    // Built only while it says so (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」), on the name — the box's
-    // own seat is drawn only while a box stands in it (`NavRowBody.boxSeat`).
-    Loader {
-        id: withheldSeat
-        active: navRow.renameWithheld
-        sourceComponent: Item {
-            id: withheldBox
-            parent: rowLayout.nameInk
-            anchors.fill: parent
-            // Answers the press that asked, not a hand (`TipAsk.typed`); the folder the line names behind the tree
-            // mark (デザイン規約 §ref の種別「名前の印」). **Asked only while there are words** (`asked` reads
-            // `withheldWhy` too): the box follows `words` while it is out, but the seat opens without looking at them,
-            // so an ask with no words stands an empty box. The target is the name's ink, not `NavRowBody.boxSeat`,
-            // which is visible only while a box stands in it.
-            readonly property TipAsk withheldTip: TipAsk {
-                target: withheldBox
-                asked: withheldBox.visible && navRow.withheldWhy !== ""
-                typed: true
-                words: navRow.withheldWhy
-                markWord: navRow.withheldMark
-            }
-        }
-    }
     /// The gesture the rows of this section share, or null for a list whose rows cannot be typed into (the working
     /// tree's files). Held by the sidebar, since it has to outlive this delegate (`SidebarRowGestures`).
     property ReclickGesture reclick: null
@@ -429,14 +400,21 @@ Item {
     }
     /// What the box a second click opens is named after: the row's kind, what it is known by, and the name it shows (a
     /// stash is typed by its message, not by its commit). A worktree row renames the branch it has out, else its
-    /// folder (known to git by its path) — or opens no box and says why (`withheld`): what the rename changes is
-    /// decided by what the row holds (user decision — ask before changing). The gesture is a worktree's only way to its
-    /// rename: no menu row (§左メニューの所作「右クリックは所作で届かないものだけ」).
+    /// folder (known to git by its path): what the rename changes is decided by what the row holds (user decision —
+    /// ask before changing). The gesture is a worktree's only way to its rename: no menu row (§左メニューの所作「右ク
+    /// リックは所作で届かないものだけ」). Where it renames nothing, no box opens, for a box would take a name and send
+    /// nothing: the page says why on the notice bar (`refused` — `SidebarPane.renameRefused`), naming `named` — a
+    /// worktree git keeps where it is, locked or its folder gone (`worktreeRename`), and a remote row with no branch
+    /// over there to rename, its reading no one remote's or fetched from no branch.
     function renameNames() {
         if (navRow.kindHint === "worktree" && navRow.bucket !== "")
             return { "kind": "branch", "id": navRow.bucket, "name": navRow.bucket }
         if (navRow.kindHint === "worktree" && navRow.worktreeRename !== "box")
-            return { "withheld": Words.worktreeRenameWithheld(navRow.worktreeRename, navRow.name), "mark": navRow.name }
+            return { "refused": navRow.worktreeRename, "kind": "worktree", "named": navRow.name }
+        const noBranchThere = navRow.sectionModel
+                              ? navRow.sectionModel.branchThereWhy(navRow.kindHint, navRow.full) : ""
+        if (noBranchThere !== "")
+            return { "refused": noBranchThere, "kind": "remote", "named": navRow.full }
         return {
             "kind": navRow.kindHint === "worktree" ? "worktreeFolder" : navRow.kindHint,
             "id": navRow.full !== "" ? navRow.full : navRow.name,

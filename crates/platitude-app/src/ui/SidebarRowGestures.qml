@@ -45,10 +45,13 @@ QtObject {
     /// `nav-reclick` / `nav-reclick-away`, `nav-rename-drop fold|away`.
     property ReclickGesture reclick: ReclickGesture {
         onRenameAsked: (key, p) => {
-            if (p.withheld !== undefined)
-                gestures.withholdRename(key, p.withheld, p.mark)
-            else
+            // The refusal opens no box and writes nothing, so held doors do not silence it — as on the graph's chip.
+            if (p.refused !== undefined) {
+                gestures.stopEdit()
+                gestures.host.renameRefused(p.kind, p.named, p.refused)
+            } else {
                 gestures.startEdit(p.kind, key, "rename", p.id, "", gestures.typedName(p.kind, p.id, p.name))
+            }
         }
     }
     property alias activeKey: gestures.reclick.activeKey
@@ -60,28 +63,6 @@ QtObject {
         return kind === "stash" || kind === "worktreeFolder" ? name
              : kind === "remote" ? gestures.remoteBranchHalf(id) : id
     }
-    /// A spaced second click a worktree's lock or gone folder turned down (`GitFacts.worktreeRename`): the row, and
-    /// why — said where the box would have stood, as a refused name's reason is, until the next press or key (user
-    /// decision — ask before changing; the words: `Words.worktreeRenameWithheld`, the put-down:
-    /// `RepoPage.dropWithheld`).
-    property string withheldKey: ""
-    property string withheldWhy: ""
-    /// The worktree's folder in that line, which the tip stands the tree mark in front of.
-    property string withheldMark: ""
-    function withholdRename(key, why, mark) {
-        if (gestures.held)
-            return
-        gestures.stopEdit()
-        // The words before the row: the row builds its tip as the key arrives (`NavItemDelegate.withheldSeat`).
-        gestures.withheldWhy = why
-        gestures.withheldMark = mark
-        gestures.withheldKey = key
-    }
-    function dropWithheld() {
-        gestures.withheldKey = ""
-        gestures.withheldWhy = ""
-        gestures.withheldMark = ""
-    }
     property string editKey: ""
     property string editKind: ""
     property string editMode: ""
@@ -89,7 +70,7 @@ QtObject {
     property string editOid: ""
     property string editText: ""
     function remoteBranchHalf(id) {
-        return GitFacts.remoteBranchOf(id, gestures.repoTab.remoteNames).branch
+        return gestures.remotesModel.remoteBranchOf(id).branch
     }
     /// What the box may accept, and why not — the verdict the graph's box is given too (`NameVerdict`).
     readonly property NameVerdict editVerdict: NameVerdict {
@@ -116,7 +97,6 @@ QtObject {
         // hold is asked here: a box opened while the doors are held would take a name nothing can be done with.
         if (gestures.held)
             return
-        gestures.dropWithheld()
         // The box opens where the row is; folded, that is the peek beside the rail, and the list stays folded
         // (`SectionPeekPopup`). The box holds the peek open the way a menu does (`pinned`).
         gestures.editKind = kind
@@ -239,11 +219,6 @@ QtObject {
     }
     function closeFacts(key, now) {
         openRowSeat.closeFacts(key, now)
-    }
-    // A menu is other input, raised by the keyboard too (the press's own door is `RepoPage.notePress`).
-    onMenuOpenChanged: {
-        if (gestures.menuOpen)
-            gestures.dropWithheld()
     }
 
     /// A click landed on `key`: a box open on any other row is dropped without asking, typing and all. Which row was

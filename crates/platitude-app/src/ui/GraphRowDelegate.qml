@@ -92,7 +92,7 @@ Item {
     readonly property real topBleed: index === 0 && ListView.view ? ListView.view.topMargin : 0
     // A row of uncommitted work — this window's or another worktree's — names no commit, so its id is empty (the
     // bridge's word for none). Whose it is the model keeps (`carriedAt` below, `GraphModel.keyAt`). **Empty is the
-    // list's word for none too** (`namingOid`, `askOid`, `withheldOid`): what is asked about a commit asks
+    // list's word for none too** (`namingOid`, `askOid`): what is asked about a commit asks
     // `isWip` first, or every such row is the one named while nothing is.
     readonly property bool isWip: oid_hex === ""
     // The discard log's entry is a copy of thrown-away work, and this is it: drawn as an uncommitted row is — the ring,
@@ -292,10 +292,6 @@ Item {
             namingRefusedWhy: rowItem.ListView.view ? rowItem.ListView.view.namingRefusedWhy : ""
             namingRefusedMark: rowItem.ListView.view ? rowItem.ListView.view.namingRefusedMark : ""
             namingRefusedMarks: rowItem.ListView.view ? rowItem.ListView.view.namingRefusedMarks : []
-            withheldWhy: rowItem.ListView.view && !rowItem.isWip
-                         && rowItem.ListView.view.withheldOid === rowItem.oid_hex
-                         ? rowItem.ListView.view.withheldWhy : ""
-            withheldMark: rowItem.ListView.view ? rowItem.ListView.view.withheldMark : ""
             onNamingSubmitted: name => rowItem.ListView.view.namingSubmitted(
                 rowItem.oid_hex, name, rowItem.ListView.view.namingMode)
             onNamingEdited: text => rowItem.ListView.view.namingText = text

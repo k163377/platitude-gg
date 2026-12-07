@@ -63,6 +63,11 @@ Rectangle {
     /// A row was renamed. `kind` is the section ("branch" / "tag" / "stash"), `id` what the row is known by — a
     /// stash's commit, the entry a stash rename means wherever a push or drop since has moved it.
     signal renameSubmitted(string kind, string id, string name)
+    /// A spaced second click on a row that renames nothing opened no box (`NavItemDelegate.renameNames`): the page
+    /// says why on the notice bar. `kind` is `worktree` — `named` its folder, `why` `GitFacts.worktreeRename`'s
+    /// answer (`RepoPage.refuseWorktreeRename`) — or `remote` — `named` the remote branch, `why` the menu's word
+    /// (`NavSectionModel.branchThereWhy`, `RepoPage.refuseRemoteRename`).
+    signal renameRefused(string kind, string named, string why)
     signal foldRequested(bool collapse)
     /// The REMOTES `+`, past the doors' hold (`askAddRemote`).
     signal addRemoteRequested()
@@ -139,10 +144,9 @@ Rectangle {
     /// Automation only: whether the box refuses what is typed, and its line — a frame colour and a tooltip.
     readonly property bool editRefused: rowGestures.editRefused
     readonly property string editRefusedWhy: rowGestures.editRefusedWhy
-    /// …what the box renames and what it holds, and the reason standing where none opened.
+    /// …what the box renames and what it holds.
     readonly property string editKind: rowGestures.editKind
     readonly property string editText: rowGestures.editText
-    readonly property string withheldWhy: rowGestures.withheldWhy
     /// The page's standing menu's door (`RepoPage.menuDoor`), null while none stands: raised on `sidebar` (the list's
     /// rows) or `peek` (the folded rail's open section's), or elsewhere. The page sets it, the menus being its.
     property var menuDoor: null
@@ -157,12 +161,6 @@ Rectangle {
     }
     function stopEdit() {
         rowGestures.stopEdit()
-    }
-    /// A rename's reason standing where the second click opened no box (`SidebarRowGestures.withholdRename`), and
-    /// the next input taking it down.
-    readonly property bool renameWithheld: rowGestures.withheldKey !== ""
-    function dropWithheld() {
-        rowGestures.dropWithheld()
     }
     function submitEdit(text) {
         rowGestures.submitEdit(text)

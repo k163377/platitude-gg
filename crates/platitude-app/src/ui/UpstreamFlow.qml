@@ -79,7 +79,7 @@ Item {
     readonly property var branches: {
         upstreamFlow.remotesModel.total
         return upstreamFlow.asking
-             ? upstreamFlow.remotesModel.branchesOn(upstreamFlow.remote, upstreamFlow.repoTab.remoteNames)
+             ? upstreamFlow.remotesModel.branchesOn(upstreamFlow.remote)
              : []
     }
     readonly property string target: GitFacts.remoteBranchName(upstreamFlow.remote, upstreamFlow.branchName)
@@ -94,9 +94,9 @@ Item {
     function startAsk(branch, oidHex, counterpart, unsettable) {
         upstreamFlow.branch = branch
         upstreamFlow.unsettable = unsettable
-        // The cut is the configured remote name where one owns the ref — a remote's own name may contain `/`
-        // (`GitFacts.remoteBranchOf`).
-        const from = GitFacts.remoteBranchOf(counterpart, upstreamFlow.repoTab.remoteNames)
+        // The remote that owns the ref, by its refspec — a remote's own name may contain `/`
+        // (`NavSectionModel.remoteBranchOf`).
+        const from = upstreamFlow.remotesModel.remoteBranchOf(counterpart)
         upstreamFlow.remote = from.remote !== "" ? from.remote : upstreamFlow.repoTab.defaultRemote
         upstreamFlow.branchName = from.remote !== "" ? from.branch : branch
         upstreamFlow.settleTarget()
