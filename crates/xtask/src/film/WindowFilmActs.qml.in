@@ -208,6 +208,11 @@ Item {
             ev.mouseClick(acts.window.contentItem, n[0], n[1], verb === "l" ? Qt.LeftButton : Qt.RightButton,
                           Qt.NoModifier, -1)
             acts.shootSoon()
+        } else if (verb === "dl") {
+            // A double-click as a hand makes one: press, release, press, the double-click, release.
+            acts.moveTo(n[0], n[1])
+            ev.mouseDoubleClickSequence(acts.window.contentItem, n[0], n[1], Qt.LeftButton, Qt.NoModifier, -1)
+            acts.shootSoon()
         } else if (verb === "d") {
             acts.moveTo(n[0], n[1])
             ev.mousePress(acts.window.contentItem, n[0], n[1], Qt.LeftButton, Qt.NoModifier, -1)

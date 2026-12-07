@@ -96,6 +96,7 @@ const ACTS: &[(&str, Option<usize>)] = &[
     ("m", Some(2)),
     ("g", Some(5)),
     ("l", Some(2)),
+    ("dl", Some(2)),
     ("r", Some(2)),
     ("d", Some(2)),
     ("u", Some(2)),
