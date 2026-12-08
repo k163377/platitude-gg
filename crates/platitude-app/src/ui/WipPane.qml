@@ -387,14 +387,15 @@ ColumnLayout {
     }
     /// Automation (hover cannot be injected): the row of `path` in the first bucket marking it, asked for as a hand
     /// on its mark asks, and asked again until the card is up — the marks arrive with the status read, and a re-ask
-    /// for the one already resting keeps the rest. `<bucket>:<path>` names the bucket.
+    /// for the one already resting keeps the rest. A row's key (`GitFacts.fileOfKey`) names the bucket; a key whose
+    /// head is no bucket here is a bare path, colons and all.
     function pointEol(arg) {
-        const parts = ("" + arg).split(":")
-        const named = parts.length > 1 && wipPane.modelOf(parts[0]) !== null
-        const bucket = named ? parts[0] : wipPane.bucketMarking(arg)
+        const keyed = GitFacts.fileOfKey("" + arg)
+        const named = keyed !== undefined && wipPane.modelOf(keyed.bucket) !== null
+        const bucket = named ? keyed.bucket : wipPane.bucketMarking(arg)
         if (bucket === "")
             return
-        wipPane.pointEolIn(bucket, named ? parts.slice(1).join(":") : arg)
+        wipPane.pointEolIn(bucket, named ? keyed.path : arg)
     }
     function modelOf(bucket) {
         return bucket === "conflicts" ? wipPane.conflictsModel
