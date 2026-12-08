@@ -110,6 +110,14 @@ impl GitFacts {
         crate::encode::named_kind_word(&kind).to_string()
     }
 
+    /// Whether a row or a chip of the kind `kind` names a branch, local or
+    /// remote (`RefKind::names_branch`); no other word does.
+    #[qslot]
+    fn names_branch(&self, kind: String) -> bool {
+        platitude_core::offers::RefKind::from_word(&kind)
+            .is_some_and(platitude_core::offers::RefKind::names_branch)
+    }
+
     /// What the spaced second click does on a worktree on no branch
     /// (`offers::worktree_rename`): `box`, `locked`, `gone`, or empty for
     /// nothing. `state` is the worktree's row word, as above.

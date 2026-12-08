@@ -59,6 +59,12 @@ impl RefKind {
             _ => None,
         }
     }
+
+    /// The row names a branch — a local one or a remote one — and a local
+    /// branch it lands on (`SwitchTarget::from_words`).
+    pub fn names_branch(self) -> bool {
+        matches!(self, Self::Branch | Self::Remote)
+    }
 }
 
 /// Where a row leads besides the tree the tab stands in: the other

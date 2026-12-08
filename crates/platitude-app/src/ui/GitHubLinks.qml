@@ -72,7 +72,7 @@ QtObject {
                 "name": links.shortId(oidHex)
             }))
         }]
-        if (kind === "branch" || kind === "remote") {
+        if (GitFacts.namesBranch(kind)) {
             const upstream = kind === "branch" ? card.remoteCounterpart : ""
             const holders = []
             for (let i = 0; i < hubs.length; i++) {

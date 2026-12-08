@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 
 use super::*;
 use crate::models::notify::Edit;
+use platitude_core::offers::RefKind;
 use platitude_core::remote::{Owning, RemoteBranch, TrackedBranch};
 
 impl NavSectionModel {
@@ -316,14 +317,14 @@ impl NavSectionModel {
     /// another name and on a reading no one remote owns, past the first
     /// segment. Empty where nothing is left past it.
     pub(super) fn landing_of(&self, kind: &str, full: &str) -> String {
-        match kind {
-            "remote" => {
+        match RefKind::from_word(kind) {
+            Some(RefKind::Remote) => {
                 let Source::Remotes(snapshot) = &self.all else {
                     return String::new();
                 };
                 snapshot.owners.local_of(full).unwrap_or_default()
             }
-            "branch" => full.to_string(),
+            Some(RefKind::Branch) => full.to_string(),
             _ => String::new(),
         }
     }
@@ -338,8 +339,8 @@ impl NavSectionModel {
         if let Some((owners, reading)) = self.over_there(kind, full) {
             return owners.owning(reading);
         }
-        match (&self.all, kind) {
-            (Source::Locals(_), "branch") => Owning::Branch,
+        match (&self.all, RefKind::from_word(kind)) {
+            (Source::Locals(_), Some(RefKind::Branch)) => Owning::Branch,
             _ => Owning::Nobody,
         }
     }
@@ -370,9 +371,9 @@ impl NavSectionModel {
         kind: &str,
         full: &'f str,
     ) -> Option<(&'s platitude_core::remote::Owners, &'r str)> {
-        match (&self.all, kind) {
-            (Source::Remotes(snapshot), "remote") => Some((&snapshot.owners, full)),
-            (Source::Locals(snapshot), "branch") => {
+        match (&self.all, RefKind::from_word(kind)?) {
+            (Source::Remotes(snapshot), RefKind::Remote) => Some((&snapshot.owners, full)),
+            (Source::Locals(snapshot), RefKind::Branch) => {
                 Some((&snapshot.owners, self.upstream_reading(full)?))
             }
             _ => None,
@@ -431,7 +432,8 @@ impl NavSectionModel {
         upstream: &str,
         remote: &str,
     ) -> String {
-        let measured = if kind == "remote" { name } else { upstream };
+        let remote_row = RefKind::from_word(kind) == Some(RefKind::Remote);
+        let measured = if remote_row { name } else { upstream };
         let far = self
             .all
             .owners()
@@ -439,7 +441,7 @@ impl NavSectionModel {
         let cut = far
             .as_ref()
             .map(|far| (far.remote.as_str(), far.branch.as_str()));
-        let own = if kind == "remote" {
+        let own = if remote_row {
             cut.map_or("", |(_, branch)| branch)
         } else {
             name

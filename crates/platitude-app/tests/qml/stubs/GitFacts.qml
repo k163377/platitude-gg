@@ -31,6 +31,10 @@ QtObject {
     function refKind(kind) {
         return kind === "branch" || kind === "remote" || kind === "tag" ? kind : ""
     }
+    /// `RefKind::names_branch`: a local or a remote branch's word.
+    function namesBranch(kind) {
+        return kind === "branch" || kind === "remote"
+    }
     /// `encode::named_kind_word`: `refKind`, and `worktree` for the chip of a worktree with no branch (named by its
     /// folder).
     function namedKind(kind) {

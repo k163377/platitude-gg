@@ -4,6 +4,23 @@
 use super::super::*;
 
 #[test]
+fn a_branch_is_named_by_a_local_or_a_remote_row_alone() {
+    for (word, branch) in [
+        ("branch", true),
+        ("remote", true),
+        ("tag", false),
+        ("stash", false),
+        ("worktree", false),
+    ] {
+        assert_eq!(
+            RefKind::from_word(word).map(RefKind::names_branch),
+            Some(branch),
+            "{word}"
+        );
+    }
+}
+
+#[test]
 fn a_kind_word_nothing_answers_to_is_no_kind() {
     assert_eq!(RefKind::from_word("HEAD"), None);
     assert_eq!(RefKind::from_word(""), None);

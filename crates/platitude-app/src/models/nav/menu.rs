@@ -5,7 +5,7 @@
 //! `switchMove`.
 
 use platitude_core::menu::Placing;
-use platitude_core::offers::{FarSide, Leads};
+use platitude_core::offers::{FarSide, Leads, RefKind};
 use platitude_core::remote::Owning;
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
@@ -205,7 +205,8 @@ impl NavSectionModel {
         at: &str,
         opened: &str,
     ) -> RowLead {
-        let local = if matches!(kind, "branch" | "remote") {
+        let read = RefKind::from_word(kind);
+        let local = if read.is_some_and(RefKind::names_branch) {
             local
         } else {
             ""
@@ -215,14 +216,19 @@ impl NavSectionModel {
             full: full.to_string(),
             local: local.to_string(),
             owning,
-            at: if kind == "remote" { at } else { "" }.to_string(),
+            at: if read == Some(RefKind::Remote) {
+                at
+            } else {
+                ""
+            }
+            .to_string(),
             ..RowLead::default()
         };
         let Source::Worktrees { current, .. } = &self.all else {
             return row;
         };
-        let (leads, path) = match kind {
-            "branch" | "remote" => {
+        let (leads, path) = match read {
+            Some(kind) if kind.names_branch() => {
                 let holder = self.worktree_with(local);
                 let leads = if holder.is_empty() {
                     Leads::Nowhere
@@ -231,14 +237,14 @@ impl NavSectionModel {
                 };
                 (leads, holder)
             }
-            "worktree" if platitude_core::session::same_path_key(full) != *current => {
+            Some(RefKind::Worktree) if platitude_core::session::same_path_key(full) != *current => {
                 (Leads::Itself, full.to_string())
             }
             _ => (Leads::Nowhere, String::new()),
         };
         // A branch out in this window's own worktree stands its card there,
         // as that worktree's row does: the same branch, the same rows.
-        let here = if kind == "branch" && path.is_empty() {
+        let here = if read == Some(RefKind::Branch) && path.is_empty() {
             self.worktree_here_with(local)
         } else {
             String::new()
@@ -246,10 +252,10 @@ impl NavSectionModel {
         let worktree = if !opened.is_empty() {
             opened
         } else {
-            match kind {
-                "worktree" => full,
-                "branch" if path.is_empty() => here.as_str(),
-                "branch" => path.as_str(),
+            match read {
+                Some(RefKind::Worktree) => full,
+                Some(RefKind::Branch) if path.is_empty() => here.as_str(),
+                Some(RefKind::Branch) => path.as_str(),
                 _ => "",
             }
         };

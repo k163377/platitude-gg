@@ -1,4 +1,5 @@
 import QtQuick
+import platitude
 import platitude.ui
 
 // The BRANCH card: the branch's upstream set and taken off (デザイン規約 §メニュー の入れ子). The rows a branch is used
@@ -198,7 +199,7 @@ AppMenu {
             branchCard.forceDeleteBranch = ""
         // The rows first, once: what the rest is worked out from. A row that is no branch's has none of this card's.
         lines.answer = facts.menu
-        if (kind !== "branch" && kind !== "remote") {
+        if (!GitFacts.namesBranch(kind)) {
             state.kind = kind
             state.refName = name
             state.refId = full

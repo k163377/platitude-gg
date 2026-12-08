@@ -250,7 +250,7 @@ QtObject {
         if (gestures.held && kind !== "worktree")
             return
         const id = full !== "" ? full : name
-        if (kind === "branch" || kind === "remote")
+        if (GitFacts.namesBranch(kind))
             gestures.host.refSwitchRequested(kind, id)
         else if (kind === "worktree")
             gestures.host.worktreeActivated(full)

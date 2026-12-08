@@ -143,7 +143,7 @@ Item {
     /// set are told again — a reread tells every row, changed or not — and a `string` notifies only when it differs.
     readonly property string chipSays: JSON.stringify(rowItem.labelRecords)
     // The chips a double-click can lead to (`primaryChip`).
-    readonly property var branchRecords: labelRecords.filter(chip => chip.kind === "branch" || chip.kind === "remote")
+    readonly property var branchRecords: labelRecords.filter(chip => GitFacts.namesBranch(chip.kind))
     // Whether this row is somewhere HEAD could stand: the worktree row is not a commit, and a stash sits on no
     // branch's history — a dropped one and a copy of thrown-away work the log shows neither.
     readonly property bool movable: !rowItem.asUncommitted && rowItem.stash_ref === "" && !rowItem.asStash

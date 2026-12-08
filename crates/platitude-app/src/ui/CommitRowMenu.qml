@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import platitude
 import platitude.ui
 import platitude.ui.words
 
@@ -220,7 +221,7 @@ Item {
     /// `again`: why the menu stands again — `follow` or `wait` (`CommitMenuState.standAgain`, `RefBranchMenu.standOn`).
     function standCards(facts, branchAt, again) {
         worktreeCommitMenu.standOn(facts)
-        const branchy = rowMenu.targetKind === "branch" || rowMenu.targetKind === "remote"
+        const branchy = GitFacts.namesBranch(rowMenu.targetKind)
         const branchKind = branchy ? rowMenu.targetKind : ""
         const branchName = branchy ? rowMenu.targetName : ""
         branchCommitMenu.standOn(branchKind, branchName, branchName, branchAt === undefined ? rowMenu.oid : branchAt,
