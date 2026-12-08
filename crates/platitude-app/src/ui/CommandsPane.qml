@@ -100,10 +100,10 @@ Rectangle {
         textPick.dragText(toRow, toAt)
         textPick.releaseText()
     }
-    /// Automation: the same hand started on the ground under the last row, in pixels
+    /// Automation: the same hand started on the ground under the last row, at `fraction` of it across and down
     /// (`_PGG_AUTO_ACT=commands-sweep`).
-    function sweepGround(fx, fy) {
-        return textPick.sweepFromGround(fx, fy)
+    function sweepGround(fraction) {
+        return textPick.sweepFromGround(fraction)
     }
     /// Automation: the hand itself, for runs that go in by pixel — a double-click names a character, which only a
     /// point can (`_PGG_AUTO_ACT=commands-word`).
@@ -295,7 +295,7 @@ Rectangle {
         commandsModel: pane.commandsModel
         barRoom: list.barRoom
         ruler: lineRuler
-        onScrollWanted: dy => list.contentY = list.clampY(list.contentY + dy)
+        onScrollWanted: by => list.contentY = list.clampY(list.contentY + by.y)
     }
 
     /// The hand over the log (`HandWatch`) — a passive handler on the pane, which takes no row's hover.

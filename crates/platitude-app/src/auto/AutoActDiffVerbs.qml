@@ -1222,7 +1222,7 @@ Item {
                     for (let j = 0; j < down.length; j++) {
                         tries++
                         diffPane.diffModel.clearSelect()
-                        if (hand.sweepFromGround(across[i], down[j]) && diffPane.diffModel.selHasNew)
+                        if (hand.sweepFromGround(Qt.point(across[i], down[j])) && diffPane.diffModel.selHasNew)
                             reach++
                     }
                 }

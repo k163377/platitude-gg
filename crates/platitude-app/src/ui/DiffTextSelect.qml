@@ -12,8 +12,9 @@ import platitude.ui
 // hunk heading (its press is its two words', `takesPress`) and the gutter (numbers and the `+`, outside the column).
 // A drag takes the new side, unchanged and added lines; a removed line is taken whole from the menu (`DiffRowMenu`) —
 // as one column; as two, the column pressed is the file. A drag near the frame's edge sends the diff after it (rows up
-// and down, text sideways) the way a browser sends a selection (the edge, below), along the one path each already has.
-// A re-read drops the selection (`DiffModel` lays out new rows on every partial stage).
+// and down, text sideways) the way a browser sends a selection (`TextPick`'s edge), along the one path each already
+// has. A re-read drops the selection (`DiffModel` lays out new rows on every partial stage). The hand and the edge are
+// `TextPick`'s.
 //
 // It covers the code: it starts after the first gutter, whose `+` keeps taking presses (`gutterW`), and stops short of
 // the list's bar, which is drawn over the rows (`barRoom`, rules-refs/app-ui.md「一覧の上に面を重ねたら」). Side by
@@ -21,10 +22,6 @@ import platitude.ui
 // removed), right the new (context and added) — its wash is on that column only, and a drag across the hairline stays
 // in it (pointing at its own line ends). `Copy removed lines` comes only off the right column (`removed_offered`):
 // the left's own `Copy` already takes them.
-//
-// **Laid over the list**, not in the rows: a `Flickable` takes the grab from its children past the drag threshold,
-// and `reuseItems` rebuilds a scrolled-away row. A plain `MouseArea` with hover left to the rows — a `HoverHandler`
-// here would take their `+` and lit hunk.
 //
 // Where a press landed in the file is the model's to say (`DiffModel::selection`); this knows pixels.
 //
@@ -48,12 +45,12 @@ TextPick {
     /// the hit and the wash cannot disagree.
     required property var ruler
 
-    /// A drag has reached an edge's belt and wants the rows (and the text) sent after it, by this many pixels (the
-    /// edge, below).
-    signal scrollWanted(real dy, real dx)
     /// A right-click landed on the text; the selection is already what it should act on.
     signal menuWanted()
 
+    sideways: true
+    // Across the first column's code.
+    sweepTo: pick.split ? pick.divider : pick.width
     x: pick.view.x + pick.gutterW
     y: pick.view.y
     width: Math.max(0, pick.view.width - pick.gutterW - pick.barRoom)
@@ -76,8 +73,8 @@ TextPick {
 
     // ---- what the hand does, named so a headless run enters where it enters -------------------------------------
     /// A press at a point of this item: true where the text took it, false where it goes down to what is under this —
-    /// a gutter's mark, the hunk's two words, or the list. **The `MouseArea` below and a run enter here**
-    /// (verify-ui §壊れない動詞の実装と反復).
+    /// a gutter's mark, the hunk's two words, or the list. **`TextPick`'s `MouseArea`, the right button's below and a
+    /// run enter here** (verify-ui §壊れない動詞の実装と反復).
     function takeAt(position, button) {
         const row = pick.rowAt(position.y)
         if (row < 0 || !pick.takesPress(row))
@@ -91,16 +88,6 @@ TextPick {
         if (button === Qt.LeftButton)
             pick.pressText(side, row, pick.byteAt(side, row, position.x - pick.codeStart(side)))
         return true
-    }
-    /// A drag that has left the rows keeps the one it can still see (`rowAt`), and one that has left its column
-    /// keeps that too.
-    function followAt(position) {
-        pick.handPosition = position
-        if (!pick.dragging)
-            return
-        const row = pick.rowAt(position.y)
-        if (row >= 0)
-            pick.dragText(row, pick.byteAt(pick.side, row, position.x - pick.codeStart(pick.side)))
     }
     /// A double-click at a point of this item: the word under it becomes the selection, and the drag behind it grows
     /// word by word (`DiffModel::take_word`). It lands after the second press, which `takeAt` has already taken, and
@@ -152,6 +139,10 @@ TextPick {
     }
 
     // ---- pixels to places ------------------------------------------------------------------------------------------
+    /// A point of this item in the drag's column: a drag that has left its column keeps that one.
+    function byteUnder(row, position) {
+        return pick.byteAt(pick.side, row, position.x - pick.codeStart(pick.side))
+    }
     /// Which byte of one side of that row's line an x of its column lands on: the row's layout names the place
     /// (`LineRuler`), the model the byte (`DiffModel.sourceByteAt`). Past the line's end the layout answers the end,
     /// and left of the column the head. A heading has no place to land on.
@@ -194,17 +185,6 @@ TextPick {
         return !!item && item.kind !== "hunk"
     }
 
-    // ---- the ground under the last row ---------------------------------------------------------------------------
-    /// Automation: a press on the ground under a short file's last row (`TextPick.groundPoint`) and a drag up into the
-    /// text, through the functions the `MouseArea` calls. Across the first column's code.
-    function sweepFromGround(fx, fy) {
-        const start = pick.groundPoint(fx, fy, pick.split ? pick.divider : pick.width)
-        if (!start || !pick.takeAt(start, Qt.LeftButton))
-            return false
-        pick.followAt(pick.firstRowPoint(start.x))
-        pick.releaseText()
-        return true
-    }
     /// Automation: the first row of the view that is a hunk's heading, or -1.
     function firstHunkRow() {
         for (let i = 0; i < pick.view.count; i++) {
@@ -251,20 +231,8 @@ TextPick {
         return took
     }
 
-    // ---- the hand ----------------------------------------------------------------------------------------------
-    MouseArea {
-        id: hand
-        anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
-        cursorShape: Qt.IBeamCursor
-        onPressed: mouse => { mouse.accepted = pick.takeAt(Qt.point(mouse.x, mouse.y), mouse.button) }
-        onPositionChanged: mouse => pick.followAt(Qt.point(mouse.x, mouse.y))
-        onReleased: pick.releaseText()
-        onCanceled: pick.releaseText()
-        onDoubleClicked: mouse => pick.wordAt(Qt.point(mouse.x, mouse.y))
-    }
     // The right button on an area of its own: an area with a double-click connected sends no `clicked` after the
-    // second press of any double, so a quick second right-click on the left's area would raise no menu
+    // second press of any double, so a quick second right-click on the left button's (`TextPick`'s) would raise no menu
     // (`tst_textdoubleclick`).
     MouseArea {
         anchors.fill: parent
@@ -285,28 +253,6 @@ TextPick {
         sourceComponent: MouseArea {
             acceptedButtons: Qt.NoButton
             cursorShape: Qt.ArrowCursor
-        }
-    }
-
-    // ---- the edge ----------------------------------------------------------------------------------------------
-    /// How far the hand is past a belt inside each edge of the frame, on each axis (`Metrics.selectPast`), which the
-    /// browser's selection autoscroll sends the rows and the text by — a frame against the screen's edge, which the
-    /// hand cannot get past, still sends. Zero between the belts, which stops the stepping below.
-    readonly property real pastY: Metrics.selectPast(pick.handPosition.y, pick.height)
-    readonly property real pastX: Metrics.selectPast(pick.handPosition.x, pick.width)
-    // A drag that has taken text carries the diff after it while the hand is in a belt, re-reading the row on every
-    // step: the rows move under a pointer standing still. A step each animation frame
-    // (rules-refs/app-ui.md「押さえた手の送りはフレームで進める」).
-    FrameAnimation {
-        id: edge
-        running: pick.dragging && pick.selecting && (pick.pastY !== 0 || pick.pastX !== 0)
-        onTriggered: {
-            const ms = edge.frameTime * 1000
-            pick.scrollWanted(Metrics.selectSent(pick.pastY, ms), Metrics.selectSent(pick.pastX, ms))
-            const at = pick.handPosition
-            const row = pick.rowAt(at.y)
-            if (row >= 0)
-                pick.dragText(row, pick.byteAt(pick.side, row, at.x - pick.codeStart(pick.side)))
         }
     }
 }

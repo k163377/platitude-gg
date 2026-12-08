@@ -175,8 +175,8 @@ Item {
             page.commandsPane.pickText(fromRow, fromAt, toRow, toAt)
     }
     /// ...and the same hand started on the ground under the last row (`_PGG_AUTO_ACT=commands-sweep`).
-    function sweepCommandGround(fx, fy) {
-        return page.commandsPane !== null && page.commandsPane.sweepGround(fx, fy)
+    function sweepCommandGround(fraction) {
+        return page.commandsPane !== null && page.commandsPane.sweepGround(fraction)
     }
     /// How much of the log is actually wearing the wash the drag left (`CommandsPane.washTally`) — the half of
     /// `commands-select` the picture cannot be judged on.
@@ -709,7 +709,7 @@ Item {
                     for (let j = 0; j < down.length; j++) {
                         tries++
                         page.pageCommands.clearSelect()
-                        if (acts.sweepCommandGround(across[i], down[j])
+                        if (acts.sweepCommandGround(Qt.point(across[i], down[j]))
                             && page.pageCommands.selectionText() !== "")
                             reach++
                     }

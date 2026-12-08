@@ -704,9 +704,9 @@ Rectangle {
         codeX: codeScroll.offset
         ruler: lineRuler
         // Through the one clamp and the one shift every hand that sends this pane uses.
-        onScrollWanted: (dy, dx) => {
-            diffList.contentY = diffList.clampY(diffList.contentY + dy)
-            codeScroll.shift(dx)
+        onScrollWanted: by => {
+            diffList.contentY = diffList.clampY(diffList.contentY + by.y)
+            codeScroll.shift(by.x)
         }
         onMenuWanted: diffPane.codeMenuRequested()
     }

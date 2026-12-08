@@ -7,14 +7,8 @@ import platitude.ui
 // it goes word by word (`wordAt`), a plain click puts the selection down — with Ctrl+C, the log's only way to copy
 // (`CommandsPane`).
 //
-// Laid over the list, not inside the rows: a `Flickable` takes the grab from its children once a drag passes the
-// threshold, and `reuseItems` rebuilds a scrolled-away row, so a drag held by a row loses its grip.
-//
-// A plain `MouseArea`, so the rows underneath keep their own hover (a `HoverHandler` here would take all of it —
-// rules-refs/app-ui.md「行に重ねる面の `HoverHandler` は祖先が持つ」).
-//
 // Every place in the frame is a start, the ground under a short log's last row included (`TextPick.rowAt`), except
-// the list's own scroll bar at the right edge (`barRoom`).
+// the list's own scroll bar at the right edge (`barRoom`). The hand and the edge are `TextPick`'s.
 TextPick {
     id: pick
 
@@ -25,9 +19,6 @@ TextPick {
     /// The column's layout, asked which place a press landed in — the same ruler that places the wash
     /// (`CommandRowDelegate`), so hit and wash cannot disagree.
     required property var ruler
-
-    /// A drag has reached the edge's belt and wants the rows sent after it, by this many pixels (the edge, below).
-    signal scrollWanted(real dy)
 
     x: pick.view.x
     y: pick.view.y
@@ -45,25 +36,17 @@ TextPick {
 
     // ---- what the hand does ------------------------------------------------------------------------------------
     /// A press at a point (own coordinates): true where the text took it, false where it goes down to the list —
-    /// only a log with no rows. The `MouseArea` below and a run both enter here, so an unwired hand reports nothing
-    /// (verify-ui §壊れない動詞の実装と反復).
-    function takeAt(position) {
+    /// only a log with no rows; any button. `TextPick`'s `MouseArea` and a run both enter here, so an unwired hand
+    /// reports nothing (verify-ui §壊れない動詞の実装と反復).
+    function takeAt(position, button) {
         const row = pick.rowAt(position.y)
         if (row < 0)
             return false
         // The press takes focus so Ctrl+C reaches the text just picked; the panel only takes it when it opens.
         pick.view.forceActiveFocus()
         pick.handPosition = position
-        pick.pressText(row, pick.byteAt(row, position))
+        pick.pressText(row, pick.byteUnder(row, position))
         return true
-    }
-    function followAt(position) {
-        pick.handPosition = position
-        if (!pick.dragging)
-            return
-        const row = pick.rowAt(position.y)
-        if (row >= 0)
-            pick.dragText(row, pick.byteAt(row, position))
     }
     function pressText(row, at) {
         pick.commandsModel.beginSelect(row, at)
@@ -98,7 +81,7 @@ TextPick {
 
     // ---- pixels to columns ---------------------------------------------------------------------------------------
     /// Which byte of a row's line a point lands on; a gap holds one tab, whose only two places are its ends.
-    function byteAt(row, position) {
+    function byteUnder(row, position) {
         const item = pick.view.itemAtIndex(row)
         if (!item)
             return 0
@@ -136,50 +119,5 @@ TextPick {
     }
     function sideOf(x, from, to) {
         return x < (from + to) / 2 ? 0 : 1
-    }
-
-    // ---- the ground under the last row ---------------------------------------------------------------------------
-    /// Automation: a press on the ground under a short log's last row (`TextPick.groundPoint`) and a drag up into the
-    /// text, through the functions the `MouseArea` calls.
-    function sweepFromGround(fx, fy) {
-        const start = pick.groundPoint(fx, fy, pick.width)
-        if (!start || !pick.takeAt(start))
-            return false
-        pick.followAt(pick.firstRowPoint(start.x))
-        pick.releaseText()
-        return true
-    }
-
-    // ---- the hand ----------------------------------------------------------------------------------------------
-    MouseArea {
-        id: hand
-        anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
-        // The rows below keep their own hover (see the note at the top).
-        cursorShape: Qt.IBeamCursor
-        onPressed: mouse => { mouse.accepted = pick.takeAt(Qt.point(mouse.x, mouse.y)) }
-        onPositionChanged: mouse => pick.followAt(Qt.point(mouse.x, mouse.y))
-        onReleased: pick.releaseText()
-        onCanceled: pick.releaseText()
-        onDoubleClicked: mouse => pick.wordAt(Qt.point(mouse.x, mouse.y))
-    }
-
-    // ---- the edge ----------------------------------------------------------------------------------------------
-    /// How far the hand is past a belt inside the frame's top or bottom (`Metrics.selectPast`), which the browser's
-    /// selection autoscroll sends the rows by — the log stands on the window's foot, and a window against the screen's
-    /// foot leaves the hand no room past it. Zero between the belts, which stops the stepping below.
-    readonly property real pastY: Metrics.selectPast(pick.handPosition.y, pick.height)
-    // A drag that has taken text scrolls the log while the hand is in a belt, and re-reads the row every step: the
-    // rows move under a still pointer without any mouse event. A step each animation frame
-    // (rules-refs/app-ui.md「押さえた手の送りはフレームで進める」).
-    FrameAnimation {
-        id: edge
-        running: pick.dragging && pick.selecting && pick.pastY !== 0
-        onTriggered: {
-            pick.scrollWanted(Metrics.selectSent(pick.pastY, edge.frameTime * 1000))
-            const row = pick.rowAt(pick.handPosition.y)
-            if (row >= 0)
-                pick.dragText(row, pick.byteAt(row, pick.handPosition))
-        }
     }
 }

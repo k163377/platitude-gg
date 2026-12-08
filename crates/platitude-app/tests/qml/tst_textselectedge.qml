@@ -183,7 +183,7 @@ Item {
             const asked = sent.signalArguments[sent.count - 1]
             const ms = tickerOf(pick).frameTime * 1000
             mouseRelease(pick, at.x, at.y, Qt.LeftButton)
-            return { "y": asked[0], "x": asked[1], "ms": ms }
+            return { "y": asked[0].y, "x": asked[0].x, "ms": ms }
         }
 
         /// How far past the belt's line the hand is held, signed toward the edge it is near: inside the belt, on the
