@@ -171,6 +171,18 @@ Item {
             click(at)
             compare(root.heard, ["held", "let go", "held", "let go"])
         }
+        /// The window is the time between the presses, not a turn that closes it: on a busy machine that turn comes
+        /// late, and a second press further apart than the window is still a press of its own.
+        function test_presses_further_apart_than_the_window_stay_apart_when_its_turn_comes_late() {
+            const at = middle()
+            click(at)
+            // The event loop held past the window, as a loaded machine holds it: nothing in the window's time runs.
+            const until = Date.now() + Qt.styleHints.mouseDoubleClickInterval + 50
+            while (Date.now() < until) {
+            }
+            click(at)
+            compare(root.heard, ["held", "let go", "held", "let go"])
+        }
 
         function test_a_double_click_on_a_graph_divider_asks_for_its_column() {
             mouseDoubleClickSequence(dividers, columns.labelW, 100)

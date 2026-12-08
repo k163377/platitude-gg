@@ -12,7 +12,14 @@ import platitude.ui.pixel
 // further from where the first press found it, on the second press and on letting go, than the platform lets a
 // double-click's presses part (`mouseDoubleClickDistance`) — the split moves the bar with any tremor of the hand, and
 // past that the press was a drag. Where the pointer went along the bar is not seen: the bar standing still is the only
-// distance there is to read.
+// distance there is to read. The window is the time between the two presses, read off the clock at the second: a timer
+// closing it runs in a turn a busy machine gives late, and would hold the window open past the platform's.
+//
+// The clock is read as each press is dealt, not when the hand made it (known limit): two presses a frozen window deals
+// together read as a double however far apart they were made, and a double whose second press is dealt late reads as
+// two presses. The press's own time does reach a front-most `PointHandler` (`grabChanged`'s `timestamp`), but QML's
+// `TestCase` stamps every press more than half a second after the event before it, whatever delay it is given — past
+// the offscreen platform's window — so no QML test could make a double on a bar at all.
 Rectangle {
     id: bar
 
@@ -22,6 +29,8 @@ Rectangle {
 
     /// Where the bar stood, in the window, at the press that opened the double-click window.
     property point firstAt: Qt.point(0, 0)
+    /// When that press came (`Date.now()`); 0 before any press and once a double has spent it.
+    property real firstWhen: 0
     /// The press in hand is the second of a double-click.
     property bool secondPress: false
 
@@ -41,12 +50,12 @@ Rectangle {
     }
     function noteHand() {
         if (bar.held) {
-            bar.secondPress = clickWindow.running && bar.stillAt(bar.firstAt)
-            clickWindow.stop()
-            if (!bar.secondPress) {
+            const now = Date.now()
+            const open = bar.firstWhen > 0 && now - bar.firstWhen <= Application.styleHints.mouseDoubleClickInterval
+            bar.secondPress = open && bar.stillAt(bar.firstAt)
+            bar.firstWhen = bar.secondPress ? 0 : now
+            if (!bar.secondPress)
                 bar.firstAt = bar.standsAt()
-                clickWindow.start()
-            }
             return
         }
         const doubled = bar.secondPress && bar.stillAt(bar.firstAt)
@@ -68,11 +77,6 @@ Rectangle {
     // drawing past its edge (the left menu's `NavNameBox`) is cut by this bar whatever its `z`. The hand still finds
     // the uncovered strip.
     z: -1
-
-    Timer {
-        id: clickWindow
-        interval: Application.styleHints.mouseDoubleClickInterval
-    }
 
     // A bar standing between panes runs to the window's foot, or to the bar over the command log, and either lays its
     // own foot out: drawn on down to its foot hung from the frame's (`WindowPixels.hungFoot`), as the window's foot
