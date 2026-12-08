@@ -290,6 +290,92 @@ fn a_remote_row_derives_its_local_name_from_its_own_snapshot() {
     );
     assert_eq!(model.landing_of("tag", "v1.0"), "", "no other row lands");
 }
+
+/// A filtered remote row is grouped under the remote that owns it, else
+/// the name before the first slash; a name no slash divides stands flat,
+/// in none.
+#[test]
+fn a_filtered_remote_rows_group_is_its_owner_or_its_first_segment() {
+    let model = section(
+        "remotes",
+        Source::Remotes(Arc::new(platitude_core::session::RefsSnapshot {
+            remote_names: vec!["origin".into(), "my/fork".into()],
+            owners: owners(&["origin", "my/fork"]),
+            ..Default::default()
+        })),
+    );
+    let folder = |name: &str| model.remote_group_of(name).map(|(folder, _)| folder);
+    assert_eq!(folder("my/fork/feature/one").as_deref(), Some("my/fork"));
+    assert_eq!(folder("origin/main").as_deref(), Some("origin"));
+    assert_eq!(
+        folder("unknown/feature").as_deref(),
+        Some("unknown"),
+        "no remote owns it"
+    );
+    assert_eq!(folder("flat"), None);
+    assert_eq!(
+        section("branches", Source::default()).remote_group_of("origin/main"),
+        None,
+        "another section has no remote groups"
+    );
+}
+
+/// The folders a remote row is hidden under are the list's as it is
+/// arranged now: in the tree, every `/` level over it, the remote's root
+/// folded from the start (`my`, then `my/fork`); under a filter, its
+/// remote's row (`my/fork`). Each flipped as `toggleFolder` flips it
+/// (`flip_folder`), the row is on show in either.
+#[test]
+fn opening_the_folds_over_a_remote_row_shows_it_with_or_without_a_filter() {
+    let mut model = section(
+        "remotes",
+        Source::Remotes(named(
+            vec![remote("my/fork/main"), remote("origin/main")],
+            &["origin", "my/fork"],
+        )),
+    );
+    let open = |model: &mut NavSectionModel| {
+        for folder in model.folded_over("my/fork/main") {
+            model.flip_folder(folder);
+        }
+        model.arrange();
+    };
+    model.arrange();
+    assert_eq!(model.row_of("my/fork/main"), -1, "under the folded root");
+    assert_eq!(
+        model.folded_over("my/fork/main"),
+        ["my"],
+        "`my/fork` starts open"
+    );
+    model.folder_overrides.insert("my/fork".to_string(), false);
+    assert_eq!(model.folded_over("my/fork/main"), ["my", "my/fork"]);
+    open(&mut model);
+    assert!(model.row_of("my/fork/main") >= 0, "on show in the tree");
+    assert!(model.folded_over("my/fork/main").is_empty());
+
+    model.folder_overrides.clear();
+    model.filter = "main".to_string();
+    model.folder_overrides.insert("my/fork".to_string(), false);
+    model.arrange();
+    assert_eq!(model.row_of("my/fork/main"), -1, "under its folded remote");
+    assert_eq!(model.folded_over("my/fork/main"), ["my/fork"]);
+    open(&mut model);
+    assert!(
+        model.row_of("my/fork/main") >= 0,
+        "on show under the filter"
+    );
+    assert!(
+        model.folded_over("flat").is_empty(),
+        "a name no slash divides stands flat"
+    );
+    assert!(
+        section("tags", Source::default())
+            .folded_over("v1/a")
+            .is_empty(),
+        "a flat section has no folds"
+    );
+}
+
 /// A remote row's name is read by the remote that owns it, as the writes
 /// read it; a row no remote owns, and a name no slash divides, are all
 /// branch, on no remote — the shape a rename box is typed in — and are

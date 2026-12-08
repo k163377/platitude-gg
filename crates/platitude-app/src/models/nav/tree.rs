@@ -74,6 +74,63 @@ impl NavSectionModel {
             .unwrap_or(!(self.section == "remotes" && depth == 0 && self.filter.is_empty()))
     }
 
+    /// Folds an open folder row, opens a folded one (key = its path, e.g.
+    /// `origin/feature`), from the default the list is built by
+    /// (`folder_expanded`, at the depth the key's `/` count makes it).
+    pub(super) fn flip_folder(&mut self, key: String) {
+        let depth = key.matches('/').count() as i32;
+        let open = self.folder_expanded(&key, depth);
+        self.folder_overrides.insert(key, !open);
+    }
+
+    /// The folded folder rows the ref row `name` is hidden under in
+    /// REMOTES or BRANCHES as it is arranged now, outermost first, by the
+    /// key `flip_folder` opens: in the tree every `/` level over it
+    /// (`build_tree`), under a filter in REMOTES its remote's row
+    /// (`build_remote_groups`); none in a filtered BRANCHES, which stands
+    /// flat. The files' folds (`file_tree_into`) are not read here: none
+    /// on any other section.
+    pub(super) fn folded_over(&self, name: &str) -> Vec<String> {
+        let over: Vec<(String, i32)> = match self.section.as_str() {
+            "remotes" | "branches" if self.filter.is_empty() => {
+                let segments: Vec<&str> = name.split('/').collect();
+                (1..segments.len())
+                    .map(|depth| (segments[..depth].join("/"), depth as i32 - 1))
+                    .collect()
+            }
+            "remotes" => self
+                .remote_group_of(name)
+                .map(|(folder, _)| vec![(folder, 0)])
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        over.into_iter()
+            .filter(|(key, depth)| !self.folder_expanded(key, *depth))
+            .map(|(key, _)| key)
+            .collect()
+    }
+
+    /// The remote row a filtered REMOTES groups the remote row `name` under
+    /// (`build_remote_groups`), and how long the branch part of its name
+    /// is: the remote that owns the row where the row is under its name
+    /// (`remote::Owners::of`); else at the first slash — a reading no
+    /// remote owns among them. `None` for a name no slash divides, which
+    /// stands flat, and on any other section. Not the tree's folders, which
+    /// fold at every `/` (`folded_over`).
+    pub(super) fn remote_group_of(&self, name: &str) -> Option<(String, usize)> {
+        let Source::Remotes(snapshot) = &self.all else {
+            return None;
+        };
+        let owned = snapshot.owners.of(name).and_then(|owner| {
+            let branch = name.strip_prefix(owner.remote)?.strip_prefix('/')?;
+            Some((owner.remote.to_string(), branch.len()))
+        });
+        owned.or_else(|| {
+            name.split_once('/')
+                .map(|(remote, branch)| (remote.to_string(), branch.len()))
+        })
+    }
+
     /// The REMOTES under a filter: a row per remote with a match, open by
     /// default under the tree's own fold key (`folder_expanded`), its
     /// branches flat under it by branch name (`feature/topic-a`) — user
@@ -92,21 +149,8 @@ impl NavSectionModel {
     /// names), and `shown()` counts the remote rows. Picture `nav-filter
     /// feat`, model `nav::tests::view`.
     pub(super) fn build_remote_groups(&self, needle: &str) -> Vec<Arranged> {
-        let Source::Remotes(snapshot) = &self.all else {
+        let Source::Remotes(_) = &self.all else {
             return Vec::new();
-        };
-        // Under the remote that owns the row where the row is under its
-        // name (`remote::Owners::of`); else at the first slash, the folder
-        // the tree draws — a reading no remote owns among them.
-        let group_of = |name: &'_ str| -> Option<(String, usize)> {
-            let owned = snapshot.owners.of(name).and_then(|owner| {
-                let branch = name.strip_prefix(owner.remote)?.strip_prefix('/')?;
-                Some((owner.remote.to_string(), branch.len()))
-            });
-            owned.or_else(|| {
-                name.split_once('/')
-                    .map(|(remote, branch)| (remote.to_string(), branch.len()))
-            })
         };
         // Groups in first-met order, looked up rather than closed when the
         // name moves on: `my`'s branches sort on both sides of `my/fork`'s.
@@ -120,7 +164,7 @@ impl NavSectionModel {
             if !name.to_lowercase().contains(needle) {
                 continue;
             }
-            let Some((remote, branch_len)) = group_of(name) else {
+            let Some((remote, branch_len)) = self.remote_group_of(name) else {
                 out.push(Arranged::At {
                     at: at as u32,
                     depth: 0,

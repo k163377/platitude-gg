@@ -196,7 +196,7 @@ Item {
             // A remote's root folder starts closed (`models::nav::tree`), leaving its rows in no list
             // (as `AutoActNavBoxVerbs.navNameBoxTimer`).
             if (worktreeTimer.kind === "remote" && !worktreeTimer.onGraph)
-                acts.driver.openRemoteFold(worktreeTimer.ref)
+                acts.driver.openFoldsOver(worktreeTimer.ref)
             worktreeTimer.mode = mode
             worktreeTimer.order = mode === "menu" ? ["raised", "carded", "tipped"] : []
             worktreeTimer.start()

@@ -133,7 +133,7 @@ Item {
             // between, and a list that went and came back reads the second as a first click (デザイン規約 §左メニューの所作).
             page.foldByHand(true)
             if (acts.argFold !== "")
-                driver.openRemoteFold(acts.argFold)
+                driver.remotesModel.toggleFolder(acts.argFold)
             reclickTimer.away = act === "nav-reclick-away"
             reclickTimer.order = reclickTimer.away
                 ? ["peeked", "first_click", "walked_off", "gone", "peeked_again", "second_click"]
@@ -665,7 +665,7 @@ Item {
     /// The argument of `nav-jump` and the reclicks, `<section>[:<row>[:<fold>]]`, the row 0 by default — a section
     /// folding names into folders has no row to rename at its top (on `basic`, BRANCHES takes `branch:1` =
     /// `feature/topic-a`). `<fold>` is a REMOTES root folder the reclicks open first, a remote's rows starting closed
-    /// (`AutoActDriver.openRemoteFold`): on `orphan`, `remote:1:gone` is `gone/main`.
+    /// (`NavSectionModel.toggleFolder`, keyed by the folder itself): on `orphan`, `remote:1:gone` is `gone/main`.
     readonly property string argKind: Harness.autoActArg.split(":")[0]
     readonly property int argRow: {
         const parts = Harness.autoActArg.split(":")

@@ -38,10 +38,10 @@ Item {
         if (act !== "menu-wait")
             return false
         menuWaitTimer.mode = arg
-        // The left menu's REMOTES row is in its remote's fold, which starts closed: opened once here, not in the
+        // The left menu's REMOTES row is under folds, a remote's root starting closed: opened once here, not in the
         // press that raises the menu, which is sent again until it takes.
         if (arg === "fetch-ref" || arg === "remote")
-            driver.openRemoteFold(menuWaitTimer.fetched)
+            driver.openFoldsOver(menuWaitTimer.fetched)
         // The stash forms put their one input in and wait for the menu to stand again. The others can meet the
         // write landed first, and end on saying so from whichever stage it caught.
         menuWaitTimer.order = arg === "stash" || arg === "stash-ref" ? ["popped"]

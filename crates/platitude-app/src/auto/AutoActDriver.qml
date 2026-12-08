@@ -104,12 +104,11 @@ Item {
     /// nothing is selected — a sampler copying it without the first half photographs a stale card.
     readonly property bool cardSettled: page.selectedOid !== "" && detailsModel.shaHex === page.selectedOid
 
-    /// Opens (or folds again) the REMOTES folder the remote row `name` sits under, which starts closed — the tree's
-    /// rule (`NavSectionModel::build_remote_groups`): the name of the remote that owns the row where the row is under
-    /// it (`my/fork/main` under `my/fork`), else the name before the first `/` — a reading no remote owns among them.
-    function openRemoteFold(name) {
-        const owner = driver.remotesModel.remoteBranchOf(name).remote
-        driver.remotesModel.toggleFolder(owner !== "" && name.startsWith(owner + "/") ? owner : name.split("/")[0])
+    /// Opens the folded folders the remote row `name` is hidden under in REMOTES as it is laid out now, outermost first
+    /// (`NavSectionModel.foldsOver`): a remote's root starts closed, and a filter groups the rows another way.
+    function openFoldsOver(name) {
+        for (const folder of driver.remotesModel.foldsOver(name))
+            driver.remotesModel.toggleFolder(folder)
     }
 
     /// The graph row another worktree's uncommitted work stands on, or -1 while the graph holds none of it.

@@ -41,10 +41,10 @@ Item {
         if (act !== "menu-follow")
             return false
         followTimer.form = arg === "" ? "rename" : arg
-        // The reading's own row is in its remote's fold, which starts closed: opened once here, not in the press that
-        // raises the menu, which is sent again until it takes.
+        // The reading's own row is under folds, a remote's root starting closed: opened once here, not in the press
+        // that raises the menu, which is sent again until it takes.
         if (followTimer.form === "remote-moved")
-            acts.driver.openRemoteFold(followTimer.reading)
+            acts.driver.openFoldsOver(followTimer.reading)
         followTimer.order = followTimer.withdraws ? ["raised", "changed", "tipped"] : ["raised", "changed"]
         followTimer.start()
         return true

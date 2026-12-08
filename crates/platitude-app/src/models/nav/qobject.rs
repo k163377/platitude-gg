@@ -242,12 +242,17 @@ impl NavSectionModel {
         }
     }
 
-    /// Opens/closes one folder row (key = its path, e.g. `origin/feature`).
+    /// The keys of the folded folders the row `name` is hidden under now,
+    /// outermost first (`folded_over`): each one `toggleFolder` opens.
+    #[qslot]
+    fn folds_over(&self, name: String) -> Vec<String> {
+        self.folded_over(&name)
+    }
+
+    /// Opens/closes one folder row (`flip_folder`).
     #[qslot]
     fn toggle_folder(&mut self, key: String) {
-        let depth = key.matches('/').count() as i32;
-        let current = self.folder_expanded(&key, depth);
-        self.folder_overrides.insert(key, !current);
+        self.flip_folder(key);
         self.reshape();
         self.changed();
     }

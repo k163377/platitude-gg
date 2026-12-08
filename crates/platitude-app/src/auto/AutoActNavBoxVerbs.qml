@@ -85,9 +85,9 @@ Item {
             const ref = parts[0]
             const was = remotesModel.remoteBranchOf(ref).branch
             // "-box" types the argument in, to photograph a name the remote already carries being refused, and opens
-            // the remote's fold (a remote root starts closed) so the row is there at all.
+            // the folds over the row (a remote root starts closed) so the row is there at all.
             if (act === "replace-remote-box")
-                driver.openRemoteFold(ref)
+                driver.openFoldsOver(ref)
             sidebarPane.beginRename("remote", ref, act === "replace-remote-box" ? parts[1] : was)
             // The dispatch completes "-box". A known verb answers true even on its early way out — falsy would send the
             // dispatch on asking every other family.
@@ -447,9 +447,10 @@ Item {
                                                   : Math.max(asked, sidebarPane.minOpenWidth)
             if (!isNaN(asked))
                 page.setSidebarWidth(asked)
-            // A remote's root folder starts closed (`models::nav::tree`), leaving its rows in no list.
+            // A remote's root folder starts closed (`models::nav::tree`), leaving its rows in no list: the folds over
+            // the row are opened.
             if (navNameBoxTimer.kind === "remote")
-                driver.openRemoteFold(navNameBoxTimer.ref)
+                driver.openFoldsOver(navNameBoxTimer.ref)
             navNameBoxTimer.order = navNameBoxTimer.away ? ["opened", "walked"] : ["opened"]
             navNameBoxTimer.start()
         }
