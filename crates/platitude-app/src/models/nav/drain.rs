@@ -140,7 +140,7 @@ impl NavSectionModel {
             return false;
         };
         self.status_looked = looked;
-        if let Some(reader) = crate::ops::Reader::of_run(&self.run) {
+        if let Some(reader) = crate::ops::Reader::of_run(self.run) {
             crate::hub::status_drawn(self.tab_id, reader, looked);
         }
         self.draw_status(status, eol_marks)
@@ -175,7 +175,7 @@ impl NavSectionModel {
     /// (`restage`). Answers whether the rows moved; nothing for a list
     /// holding no status of this window's tree.
     pub(super) fn restage_files(&mut self) -> bool {
-        if crate::ops::Reader::of_run(&self.run).is_none() {
+        if crate::ops::Reader::of_run(self.run).is_none() {
             return false;
         }
         if let Some(base) = self.staged_from.take() {

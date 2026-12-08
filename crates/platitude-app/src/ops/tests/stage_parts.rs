@@ -10,6 +10,7 @@ use platitude_core::stage::DiscardSide;
 use platitude_core::status::{StatusItem, WorktreeStatus};
 
 use super::super::*;
+use crate::encode::Routing;
 
 const OURS: u64 = 7;
 const NEXT: u64 = 8;
@@ -92,7 +93,7 @@ fn a_hunk_staged_out_of_several_shows_the_file_on_both_sides_at_once() {
         [tracked('M', 'M', "a.txt")]
     );
     assert!(
-        !ahead.reaches("unstaged", "a.txt"),
+        !ahead.reaches(Routing::Unstaged, "a.txt"),
         "a change is left on the unstaged side: the pane stays on it"
     );
     assert_eq!(
@@ -132,8 +133,11 @@ fn the_last_change_staged_moves_the_row_as_a_whole_file_would() {
         drawn(&mut ahead, IN_FLIGHT, &base),
         [tracked('M', '.', "a.txt"), tracked('A', 'M', "b.txt")]
     );
-    assert!(ahead.reaches("unstaged", "a.txt"), "the pane walks on");
-    assert!(!ahead.reaches("staged", "a.txt"));
+    assert!(
+        ahead.reaches(Routing::Unstaged, "a.txt"),
+        "the pane walks on"
+    );
+    assert!(!ahead.reaches(Routing::Staged, "a.txt"));
 }
 
 #[test]
@@ -143,7 +147,7 @@ fn a_row_whose_staged_half_is_a_comparison_of_contents_waits_for_the_status() {
     let base = status(vec![tracked('M', 'M', "a.txt")]);
     assert_eq!(drawn(&mut ahead, IN_FLIGHT, &base), base.items);
     assert!(
-        ahead.reaches("unstaged", "a.txt"),
+        ahead.reaches(Routing::Unstaged, "a.txt"),
         "its unstaged row leaves all the same: the pane walks on"
     );
 }
@@ -163,7 +167,7 @@ fn a_part_unstaged_from_a_staged_edit_shows_it_on_both_sides() {
         drawn(&mut whole, IN_FLIGHT, &base),
         [tracked('.', 'M', "a.txt")]
     );
-    assert!(whole.reaches("staged", "a.txt"));
+    assert!(whole.reaches(Routing::Staged, "a.txt"));
     assert_eq!(
         whole.diff_parts(KEY, PRESSED_ON)[0].part.moves,
         Moves::New,
@@ -189,7 +193,7 @@ fn a_hunk_discarded_whole_takes_the_row_and_leaves_the_index_alone() {
         drawn(&mut ahead, IN_FLIGHT, &base),
         [tracked('M', 'M', "b.txt")]
     );
-    assert!(ahead.reaches("unstaged", "a.txt"));
+    assert!(ahead.reaches(Routing::Unstaged, "a.txt"));
     assert!(
         !ahead.index_unseen(),
         "the disk alone: Commit and the stash do not wait"
@@ -242,10 +246,13 @@ fn discarded_rows_go_at_the_press_each_by_the_side_it_was_chosen_on() {
         ahead.index_unseen(),
         "a staged row goes back to HEAD: git writes the index"
     );
-    assert!(ahead.reaches("staged", "staged.txt") && ahead.reaches("unstaged", "staged.txt"));
-    assert!(ahead.reaches("untracked", "new.txt"));
     assert!(
-        !ahead.reaches("staged", "both.txt"),
+        ahead.reaches(Routing::Staged, "staged.txt")
+            && ahead.reaches(Routing::Unstaged, "staged.txt")
+    );
+    assert!(ahead.reaches(Routing::Untracked, "new.txt"));
+    assert!(
+        !ahead.reaches(Routing::Staged, "both.txt"),
         "its staged half stays"
     );
     let mut moving = ahead.moving_paths();
@@ -306,11 +313,11 @@ fn a_folder_and_an_intent_to_add_file_are_left_to_the_status() {
         .map_or_else(|| base.items.clone(), |p| p.status.items);
     assert_eq!(rows, base.items);
     assert!(
-        !ahead.reaches("unstaged", "lib"),
+        !ahead.reaches(Routing::Unstaged, "lib"),
         "a gitlink's checkout stays: the pane waits on it for the status"
     );
     assert!(
-        !ahead.reaches("untracked", "nest/"),
+        !ahead.reaches(Routing::Untracked, "nest/"),
         "`git clean` skips a repository"
     );
 }

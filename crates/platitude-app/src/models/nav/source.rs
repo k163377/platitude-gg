@@ -359,11 +359,11 @@ impl Source {
         let mut order = Vec::new();
         // The heading being filled and where its rows began: buckets
         // sharing a `Bucket::run` are sorted as one list once it is whole.
-        let (mut run, mut from) = ("", 0);
+        let (mut run, mut from) = (None, 0);
         for bucket in Bucket::SHOWN {
-            if bucket.run() != run {
+            if Some(bucket.run()) != run {
                 by_path(&mut order[from..], &status);
-                (run, from) = (bucket.run(), order.len());
+                (run, from) = (Some(bucket.run()), order.len());
             }
             for (at, item) in status.items.iter().enumerate() {
                 if bucket.holds(item) {
@@ -468,12 +468,13 @@ impl Bucket {
 
     /// The run the pane shows it in — where an untracked file counts as
     /// unstaged, while `routing` keeps the real answer.
-    pub(super) fn run(self) -> &'static str {
+    pub(super) fn run(self) -> crate::encode::Run {
+        use crate::encode::Run;
         match self {
-            Self::Conflicts => "conflicts",
-            Self::Unstaged | Self::Untracked => "unstaged",
-            Self::Staged => "staged",
-            Self::Whole => "whole",
+            Self::Conflicts => Run::Conflicts,
+            Self::Unstaged | Self::Untracked => Run::Unstaged,
+            Self::Staged => Run::Staged,
+            Self::Whole => Run::Whole,
         }
     }
 }
@@ -635,7 +636,7 @@ mod tests {
             (0..source.len())
                 .filter_map(|at| source.entry(at))
                 .filter_map(|of| match of {
-                    Entry::File { item, bucket } if bucket.run() == run => {
+                    Entry::File { item, bucket } if bucket.run().word() == run => {
                         Some(item.path().to_string())
                     }
                     _ => None,

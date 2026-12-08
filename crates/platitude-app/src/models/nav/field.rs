@@ -6,7 +6,7 @@ impl NavSectionModel {
     /// its own change (`RepoSession::read_eol_marks`). The staged list
     /// reads the index's, the other two the working tree's.
     pub(super) fn eol_marks_here(&self) -> impl Iterator<Item = &platitude_core::session::EolMark> {
-        let staged = self.run == "staged";
+        let staged = self.run == Some(crate::encode::Run::Staged);
         self.eol_marks
             .iter()
             .filter(move |mark| mark.staged == staged)
@@ -136,7 +136,7 @@ impl NavSectionModel {
                 _ => "",
             }),
             Role::Group => Value::Said(match of {
-                Entry::File { bucket, .. } => bucket.run(),
+                Entry::File { bucket, .. } => bucket.run().word(),
                 _ => "",
             }),
             Role::OrigPath => Value::Said(match of {

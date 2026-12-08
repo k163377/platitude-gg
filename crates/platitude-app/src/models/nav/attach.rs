@@ -28,22 +28,27 @@ impl NavSectionModel {
     /// one, `page.wipUnstaged`), while what asks about rows on screen
     /// (`rowOfFileIn` / `stepFile` / `edgeFile` / `shownRows`) answers for
     /// its own bucket only.
+    /// The run is read here once (`Run::of_word`); a word no heading has is
+    /// a caller's bug, and the list attaches to nothing.
     pub(super) fn attach_worktree_feed(&mut self, tab_id: i32, run: String) {
+        use crate::encode::Run;
         self.tab_id = tab_id;
         self.section = "files".to_string();
-        self.run = run;
+        let Some(run) = Run::of_word(&run) else {
+            tracing::warn!(run, "unknown worktree bucket run");
+            return;
+        };
+        self.run = Some(run);
         let Some(Some(feeds)) = Hub::with(|hub| hub.feeds(tab_id)) else {
             return;
         };
         let consumer = crate::hub::Wake::drain(self, Self::drain);
-        let feed = match self.run.as_str() {
-            "conflicts" => &feeds.status_nav_conflicts,
-            "staged" => &feeds.status_nav_staged,
-            "unstaged" => &feeds.status_nav_unstaged,
-            other => {
-                tracing::warn!(run = other, "unknown worktree bucket run");
-                return;
-            }
+        let feed = match run {
+            Run::Conflicts => &feeds.status_nav_conflicts,
+            Run::Staged => &feeds.status_nav_staged,
+            Run::Unstaged => &feeds.status_nav_unstaged,
+            // Not a word `of_word` reads: another worktree's door is its own.
+            Run::Whole => return,
         };
         self.status_feed = Some(attached(feed, consumer));
     }
@@ -58,7 +63,7 @@ impl NavSectionModel {
     pub(super) fn attach_carried_feed(&mut self, tab_id: i32) {
         self.tab_id = tab_id;
         self.section = "files".to_string();
-        self.run = "whole".to_string();
+        self.run = Some(crate::encode::Run::Whole);
         let Some(Some(feeds)) = Hub::with(|hub| hub.feeds(tab_id)) else {
             return;
         };

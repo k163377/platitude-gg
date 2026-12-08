@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use platitude_core::stage::DiscardSide;
 use platitude_core::status::StatusItem;
 
+use crate::encode::Routing;
+
 pub use platitude_core::parts::Moves;
 
 /// What a part of a diff is pressed for.
@@ -32,10 +34,10 @@ impl PartVerb {
     }
 
     /// The bucket the part's file row is pressed from.
-    fn bucket(self) -> &'static str {
+    fn bucket(self) -> Routing {
         match self {
-            Self::Stage | Self::Discard => "unstaged",
-            Self::Unstage => "staged",
+            Self::Stage | Self::Discard => Routing::Unstaged,
+            Self::Unstage => Routing::Staged,
         }
     }
 }
@@ -137,7 +139,7 @@ impl Part {
     /// Whether `path`'s row in `bucket` leaves its side with the status
     /// after the press: the whole of the side pressed from, emptied.
     #[must_use]
-    pub fn leaves(&self, bucket: &str, path: &str) -> bool {
+    pub fn leaves(&self, bucket: Routing, path: &str) -> bool {
         self.whole && path == self.path && bucket == self.verb.bucket()
     }
 }
@@ -240,17 +242,14 @@ impl Discard {
     /// after the press — a staged row's both sides, and the side chosen.
     /// Not a directory: [`Self::next`] leaves those where they are.
     #[must_use]
-    pub fn leaves(&self, bucket: &str, path: &str) -> bool {
-        use crate::encode::Routing;
-        match Routing::of_word(bucket) {
-            Some(Routing::Staged) => self.chose(path, DiscardSide::Staged),
-            Some(Routing::Unstaged) => {
+    pub fn leaves(&self, bucket: Routing, path: &str) -> bool {
+        match bucket {
+            Routing::Staged => self.chose(path, DiscardSide::Staged),
+            Routing::Unstaged => {
                 self.chose(path, DiscardSide::Unstaged) || self.chose(path, DiscardSide::Staged)
             }
-            Some(Routing::Untracked) => {
-                self.chose(path, DiscardSide::Untracked) && !path.ends_with('/')
-            }
-            Some(Routing::Conflicts) | None => false,
+            Routing::Untracked => self.chose(path, DiscardSide::Untracked) && !path.ends_with('/'),
+            Routing::Conflicts => false,
         }
     }
 }

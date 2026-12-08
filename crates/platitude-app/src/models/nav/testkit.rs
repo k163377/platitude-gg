@@ -161,7 +161,11 @@ pub(super) fn section(kind: &str, all: Source) -> NavSectionModel {
 /// run (`NavSectionModel::run`).
 pub(super) fn worktree(run: &str, all: Source) -> NavSectionModel {
     let mut model = section("files", all);
-    model.run = run.to_string();
+    use crate::encode::Run;
+    model.run = Some(match run {
+        "whole" => Run::Whole,
+        run => Run::of_word(run).expect("a heading's run"),
+    });
     model
 }
 

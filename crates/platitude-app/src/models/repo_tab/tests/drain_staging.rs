@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use super::super::ops_stage::Spot;
 use super::super::*;
 use super::drain_inputs::{standing_on, started};
+use crate::encode::Routing;
 use crate::ops::{Reach, Reader, Side};
 use platitude_core::OperationKind as K;
 use platitude_core::footprint::{Footprint, Scope};
@@ -137,7 +138,7 @@ fn a_press_through_the_door_is_written_down_under_its_id() {
     tab.press_told(|tab| tab.move_paths(Side::Stage, vec!["a.txt".to_string()]));
     assert_eq!(tab.out_ids().len(), 1, "put on at the door");
     assert!(crate::hub::stage_ahead(tab.tab_id, |ahead| {
-        ahead.reaches("unstaged", "a.txt")
+        ahead.reaches(Routing::Unstaged, "a.txt")
     }));
     assert!(tab.staging_unseen && tab.commit_waits);
     assert_ne!(tab.staging_seq, seq, "the page draws the press");
@@ -539,7 +540,7 @@ fn a_discard_through_the_door_moves_at_the_press_and_holds_commit_only_for_the_i
         "the disk alone: Commit, the stash, Save and `--continue` take no part of it"
     );
     assert!(crate::hub::stage_ahead(tab.tab_id, |ahead| {
-        ahead.reaches("unstaged", "a.txt")
+        ahead.reaches(Routing::Unstaged, "a.txt")
     }));
 
     tab.pending_paths = vec!["staged:b.txt".into()];

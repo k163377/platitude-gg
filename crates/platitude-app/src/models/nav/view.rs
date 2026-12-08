@@ -32,9 +32,10 @@ impl NavSectionModel {
                         while end < self.all.len() && self.run_of(end) == run {
                             end += 1;
                         }
-                        if self.run.is_empty() || run == self.run {
+                        if self.run.is_none() || run == self.run {
                             if self.tree_view {
-                                self.file_tree_into(at..end, run, &mut out);
+                                let group = run.map_or("", crate::encode::Run::word);
+                                self.file_tree_into(at..end, group, &mut out);
                             } else {
                                 out.extend((at..end).map(|at| Arranged::At {
                                     at: at as u32,
@@ -90,7 +91,7 @@ impl NavSectionModel {
         // The bucket heading's number, cut to the run here as the list is,
         // so the two cannot read `Bucket::run` two ways. 0 without a run:
         // the property is only the heading's.
-        self.run_files = if self.run.is_empty() {
+        self.run_files = if self.run.is_none() {
             0
         } else {
             (0..self.all.len())
@@ -172,16 +173,15 @@ impl NavSectionModel {
     /// Whether a source row belongs to the run this list shows (every row
     /// where no run was named).
     fn in_run(&self, at: usize) -> bool {
-        self.run.is_empty() || self.run_of(at) == self.run
+        self.run.is_none() || self.run_of(at) == self.run
     }
 
     /// The memory report's name for this list — one per worktree run, so
     /// three lists do not read as one that grew.
     fn named(&self) -> String {
-        if self.run.is_empty() {
-            self.section.clone()
-        } else {
-            format!("{}-{}", self.section, self.run)
+        match self.run {
+            None => self.section.clone(),
+            Some(run) => format!("{}-{}", self.section, run.word()),
         }
     }
 
@@ -574,12 +574,12 @@ impl NavSectionModel {
             .unwrap_or_default()
     }
 
-    /// The display run a source row sits in (`Bucket::run`); empty for
+    /// The display run a source row sits in (`Bucket::run`); none for
     /// non-file rows.
-    fn run_of(&self, at: usize) -> &'static str {
+    fn run_of(&self, at: usize) -> Option<crate::encode::Run> {
         match self.all.entry(at) {
-            Some(Entry::File { bucket, .. }) => bucket.run(),
-            _ => "",
+            Some(Entry::File { bucket, .. }) => Some(bucket.run()),
+            _ => None,
         }
     }
 

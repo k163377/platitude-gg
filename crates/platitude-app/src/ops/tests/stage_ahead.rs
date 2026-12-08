@@ -10,6 +10,7 @@ use platitude_core::session::EolMark;
 use platitude_core::status::{StatusItem, WorktreeStatus};
 
 use super::super::*;
+use crate::encode::Routing;
 
 /// A press's id and somebody else's; any two different numbers do.
 const OURS: u64 = 7;
@@ -100,9 +101,11 @@ fn a_press_moves_its_row_before_git_answers() {
     );
     assert!(moving(&ahead, "a.txt"), "the row waits for git's answer");
     assert!(!moving(&ahead, "b.txt"), "other rows do not");
-    assert!(ahead.reaches("unstaged", "a.txt") && !ahead.reaches("unstaged", "b.txt"));
     assert!(
-        !ahead.reaches("staged", "a.txt"),
+        ahead.reaches(Routing::Unstaged, "a.txt") && !ahead.reaches(Routing::Unstaged, "b.txt")
+    );
+    assert!(
+        !ahead.reaches(Routing::Staged, "a.txt"),
         "staging takes nothing off the staged side"
     );
 }
@@ -461,7 +464,7 @@ fn a_refused_press_under_a_later_one_leaves_the_later_one_standing() {
     assert_eq!(drawn(&mut ahead, IN_FLIGHT, &base), base.items);
     assert!(moving(&ahead, "a.txt"), "the unstage is still out");
     assert!(
-        ahead.reaches("staged", "a.txt"),
+        ahead.reaches(Routing::Staged, "a.txt"),
         "the unstage still reaches it"
     );
 }
@@ -480,9 +483,12 @@ fn a_later_press_survives_an_earlier_ones_status() {
         drawn(&mut ahead, AFTERWARDS, &after_a),
         [tracked('M', '.', "a.txt"), tracked('M', '.', "b.txt")]
     );
-    assert!(!ahead.reaches("unstaged", "a.txt"), "the first is let go");
     assert!(
-        ahead.reaches("unstaged", "b.txt"),
+        !ahead.reaches(Routing::Unstaged, "a.txt"),
+        "the first is let go"
+    );
+    assert!(
+        ahead.reaches(Routing::Unstaged, "b.txt"),
         "the second still stands"
     );
 }
@@ -594,8 +600,8 @@ fn a_gitlink_is_not_reached_once_the_disk_has_said_so() {
     let mut ahead = StageAhead::default();
     ahead.asked(Side::Stage, paths(&["vendor/nest", "b.txt"]), Some(OURS));
     ahead.picture(IN_FLIGHT, &base, &[], |path| path == "vendor/nest");
-    assert!(!ahead.reaches("unstaged", "vendor/nest"));
-    assert!(ahead.reaches("unstaged", "b.txt"));
+    assert!(!ahead.reaches(Routing::Unstaged, "vendor/nest"));
+    assert!(ahead.reaches(Routing::Unstaged, "b.txt"));
 }
 
 /// A whole bucket's press asks the disk nothing — a bucket can be thousands
@@ -713,16 +719,16 @@ fn a_whole_bucket_press_holds_every_row_and_the_bucket_buttons() {
     ahead.asked(Side::Unstage, Reach::All, Some(OURS));
     assert!(ahead.all_out());
     assert!(moving(&ahead, "anything"));
-    assert!(ahead.reaches("staged", "anything"));
+    assert!(ahead.reaches(Routing::Staged, "anything"));
     assert!(
-        !ahead.reaches("unstaged", "anything"),
+        !ahead.reaches(Routing::Unstaged, "anything"),
         "unstaging takes nothing off the unstaged side"
     );
     ahead.answered(OURS, false, FENCE);
     assert!(!ahead.all_out());
     assert!(!moving(&ahead, "anything"));
     assert!(
-        ahead.reaches("staged", "anything"),
+        ahead.reaches(Routing::Staged, "anything"),
         "landed, it reaches every row until its status is drawn"
     );
 }
@@ -856,16 +862,16 @@ fn a_refused_press_is_seen_at_once() {
 #[test]
 fn a_press_taking_a_row_off_its_side_is_out_until_its_answer() {
     let (mut ahead, _) = staged_a();
-    assert!(ahead.leaving_out("unstaged", "a.txt"));
+    assert!(ahead.leaving_out(Routing::Unstaged, "a.txt"));
     assert!(
-        !ahead.leaving_out("staged", "a.txt"),
+        !ahead.leaving_out(Routing::Staged, "a.txt"),
         "a stage takes nothing off the staged side"
     );
-    assert!(!ahead.leaving_out("unstaged", "b.txt"));
+    assert!(!ahead.leaving_out(Routing::Unstaged, "b.txt"));
     ahead.answered(OURS, false, FENCE);
-    assert!(!ahead.leaving_out("unstaged", "a.txt"));
+    assert!(!ahead.leaving_out(Routing::Unstaged, "a.txt"));
     assert!(
-        ahead.reaches("unstaged", "a.txt"),
+        ahead.reaches(Routing::Unstaged, "a.txt"),
         "its status not yet drawn"
     );
 }

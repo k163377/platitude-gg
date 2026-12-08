@@ -10,6 +10,7 @@ use platitude_core::stage::DiscardSide;
 use platitude_core::status::{StatusItem, WorktreeStatus};
 
 use super::stage_parts::{DiffSpot, Discard, Moves, Next, Part, PartVerb};
+use crate::encode::Routing;
 
 /// Which way a press moves rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,17 +23,13 @@ pub enum Side {
 }
 
 impl Side {
-    /// Whether a press this way takes rows from `bucket`, as the lists name
-    /// the buckets: staging from the unstaged heading's and the conflicts
-    /// (`git add` marks those resolved), unstaging from the staged one's.
-    fn takes_from(self, bucket: &str) -> bool {
-        use crate::encode::Routing;
-        let Some(routing) = Routing::of_word(bucket) else {
-            return false;
-        };
+    /// Whether a press this way takes rows from `bucket`: staging from the
+    /// unstaged heading's and the conflicts (`git add` marks those
+    /// resolved), unstaging from the staged one's.
+    fn takes_from(self, bucket: Routing) -> bool {
         match self {
-            Side::Stage => routing != Routing::Staged,
-            Side::Unstage => routing == Routing::Staged,
+            Side::Stage => bucket != Routing::Staged,
+            Side::Unstage => bucket == Routing::Staged,
         }
     }
 }
@@ -68,16 +65,18 @@ pub enum Reader {
 }
 
 impl Reader {
-    /// The list drawing the bucket run `run` (`NavSectionModel::run`);
-    /// `None` for a list that draws no status of this window's tree — another
-    /// worktree's rows go by a feed of their own and nothing here moves them.
+    /// The list drawing the run `run` (`NavSectionModel::run`); `None` for
+    /// a list that draws no status of this window's tree — another
+    /// worktree's rows go by a feed of their own and nothing here moves
+    /// them — and for a list attached to none.
     #[must_use]
-    pub fn of_run(run: &str) -> Option<Self> {
-        match run {
-            "conflicts" => Some(Self::Conflicts),
-            "unstaged" => Some(Self::Unstaged),
-            "staged" => Some(Self::Staged),
-            _ => None,
+    pub fn of_run(run: Option<crate::encode::Run>) -> Option<Self> {
+        use crate::encode::Run;
+        match run? {
+            Run::Conflicts => Some(Self::Conflicts),
+            Run::Unstaged => Some(Self::Unstaged),
+            Run::Staged => Some(Self::Staged),
+            Run::Whole => None,
         }
     }
 
@@ -149,7 +148,7 @@ impl Act {
 
     /// Whether `path`'s row in `bucket` leaves its side with the status
     /// after the press ([`StageAhead::reaches`]).
-    fn leaves(&self, bucket: &str, path: &str) -> bool {
+    fn leaves(&self, bucket: Routing, path: &str) -> bool {
         match self {
             Self::Whole { side, reach } => side.takes_from(bucket) && reach.reaches(path),
             Self::Part(part) => part.leaves(bucket, path),
@@ -776,7 +775,7 @@ impl StageAhead {
     /// nothing (`picture_of`), and a gitlink under it counts as reached like
     /// any row.
     #[must_use]
-    pub fn reaches(&self, bucket: &str, path: &str) -> bool {
+    pub fn reaches(&self, bucket: Routing, path: &str) -> bool {
         self.dirs.get(path) != Some(&true)
             && self.presses.iter().any(|p| p.act.leaves(bucket, path))
     }
@@ -786,7 +785,7 @@ impl StageAhead {
     /// reads there only after it (`RepoPage.diffHeld`): read before, that
     /// side shows itself as it was before the write.
     #[must_use]
-    pub fn leaving_out(&self, bucket: &str, path: &str) -> bool {
+    pub fn leaving_out(&self, bucket: Routing, path: &str) -> bool {
         self.presses
             .iter()
             .any(|p| !p.landed && p.act.leaves(bucket, path))

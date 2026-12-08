@@ -15,25 +15,27 @@ use platitude_core::details::DiffTarget;
 
 use platitude_core::stage::{DiscardSide, PressedOn};
 
+use crate::encode::Routing;
 use crate::ops::{DiffSpot, Part, PartVerb, Reach, Side};
 
 use super::*;
 
 /// One chosen row as `<bucket>:<path>` (`WipPane.chosenKeys`) — the
 /// bucket says which row, since a file changed on both sides has one in
-/// each. A conflicted row is skipped: git refuses to restore it until told
-/// how it was resolved. An unknown bucket is a caller's bug.
-fn chosen_row(key: &str) -> Option<(String, DiscardSide)> {
+/// each — with what a discard of it throws away. A conflicted row is
+/// skipped: git refuses to restore it until told how it was resolved. An
+/// unknown bucket is a caller's bug.
+fn chosen_row(key: &str) -> Option<(Routing, String, DiscardSide)> {
     let Some((bucket, path)) = crate::encode::file_of_key(key) else {
         tracing::warn!(key, "a chosen row without a bucket");
         return None;
     };
-    let Some(routing) = crate::encode::Routing::of_word(bucket) else {
+    let Some(routing) = Routing::of_word(bucket) else {
         tracing::warn!(bucket, "a chosen row from an unknown bucket");
         return None;
     };
     let side = routing.discard_side()?;
-    Some((path.to_string(), side))
+    Some((routing, path.to_string(), side))
 }
 
 impl RepoTab {
@@ -117,13 +119,9 @@ impl RepoTab {
         let keys = std::mem::take(&mut self.pending_paths);
         let mut count = 0;
         let mut only = "";
-        for (_, side) in keys.iter().filter_map(|key| chosen_row(key)) {
+        for (bucket, ..) in keys.iter().filter_map(|key| chosen_row(key)) {
             count += 1;
-            only = match side {
-                DiscardSide::Unstaged => "unstaged",
-                DiscardSide::Untracked => "untracked",
-                DiscardSide::Staged => "staged",
-            };
+            only = bucket.word();
         }
         self.discard_count = count;
         self.discard_only = if count == 1 {
@@ -139,8 +137,11 @@ impl RepoTab {
     /// moved, as [`Self::pressed_ahead`] does.
     pub(super) fn discard_chosen_rows(&mut self) -> bool {
         let keys = std::mem::take(&mut self.pending_paths);
-        let chosen: Vec<(String, DiscardSide)> =
-            keys.iter().filter_map(|key| chosen_row(key)).collect();
+        let chosen: Vec<(String, DiscardSide)> = keys
+            .iter()
+            .filter_map(|key| chosen_row(key))
+            .map(|(_, path, side)| (path, side))
+            .collect();
         // Conflicted rows only: nothing goes to git, said to a watch armed
         // for it as the door says a write it turns down (`ask_session`) — a
         // waiting reader must not expect an answer.
@@ -161,7 +162,7 @@ impl RepoTab {
     /// — and whether anything QML reads moved (the part, written down under
     /// the id the door gave it: `StageAhead::asked_part`).
     pub(super) fn stage_chosen(&mut self, spot: Spot) -> (bool, bool) {
-        let verb = if spot.kind == "staged" {
+        let verb = if Routing::of_word(&spot.kind) == Some(Routing::Staged) {
             PartVerb::Unstage
         } else {
             PartVerb::Stage
@@ -299,16 +300,24 @@ mod tests {
     fn a_chosen_row_splits_at_the_first_colon_only() {
         assert_eq!(
             chosen_row("unstaged:dir/a:b.txt"),
-            Some(("dir/a:b.txt".to_string(), DiscardSide::Unstaged)),
+            Some((
+                Routing::Unstaged,
+                "dir/a:b.txt".to_string(),
+                DiscardSide::Unstaged
+            )),
             "a path may hold a colon of its own"
         );
         assert_eq!(
             chosen_row("untracked:new.txt"),
-            Some(("new.txt".to_string(), DiscardSide::Untracked))
+            Some((
+                Routing::Untracked,
+                "new.txt".to_string(),
+                DiscardSide::Untracked
+            ))
         );
         assert_eq!(
             chosen_row("staged:a.txt"),
-            Some(("a.txt".to_string(), DiscardSide::Staged))
+            Some((Routing::Staged, "a.txt".to_string(), DiscardSide::Staged))
         );
     }
 

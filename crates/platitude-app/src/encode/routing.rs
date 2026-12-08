@@ -65,6 +65,42 @@ impl Routing {
     }
 }
 
+/// The rows one file list of the pane shows (`NavSectionModel`'s run): a
+/// heading's — where an untracked file counts as unstaged, while its
+/// [`Routing`] keeps the real answer — or every row of another worktree's,
+/// which no index of this window splits (`Whole`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Run {
+    Conflicts,
+    Unstaged,
+    Staged,
+    Whole,
+}
+
+impl Run {
+    /// The run a list of this window's tree attaches by
+    /// (`NavSectionModel.attachWorktree`); `None` for any other word —
+    /// another worktree's list is the whole of it by its own door.
+    pub fn of_word(word: &str) -> Option<Self> {
+        Some(match word {
+            "conflicts" => Self::Conflicts,
+            "unstaged" => Self::Unstaged,
+            "staged" => Self::Staged,
+            _ => return None,
+        })
+    }
+
+    /// The word, for a fold key and a memory report's name.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Conflicts => "conflicts",
+            Self::Unstaged => "unstaged",
+            Self::Staged => "staged",
+            Self::Whole => "whole",
+        }
+    }
+}
+
 /// `<bucket>:<path>` — the one spelling of the key a file row is chosen,
 /// walked and opened by in the pane (a commit's file goes under `commit`).
 pub fn file_key(bucket: &str, path: &str) -> String {
@@ -118,6 +154,16 @@ mod tests {
         assert_eq!(Routing::of_word("commit"), None);
         assert_eq!(Routing::of_word("whole"), None);
         assert_eq!(Routing::of_word(""), None);
+    }
+
+    #[test]
+    fn a_list_attaches_by_its_heading_alone() {
+        for run in [Run::Conflicts, Run::Unstaged, Run::Staged] {
+            assert_eq!(Run::of_word(run.word()), Some(run));
+        }
+        assert_eq!(Run::of_word("whole"), None, "another worktree's door");
+        assert_eq!(Run::of_word("untracked"), None, "a bucket, not a heading");
+        assert_eq!(Run::of_word(""), None);
     }
 
     #[test]

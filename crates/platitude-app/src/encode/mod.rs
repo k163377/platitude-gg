@@ -46,7 +46,7 @@ pub use markup::{
 pub use mates::{Mates, mates_of};
 pub use menu::MenuAnswer;
 pub use push::PushRecord;
-pub use routing::{KeyedFile, Routing, file_key, file_of_key};
+pub use routing::{KeyedFile, Routing, Run, file_key, file_of_key};
 pub use rows::{
     DiffRow, LineMarks, Marks, SplitRow, flatten_after, flatten_patches, is_combined, is_new_file,
     is_unmerged_only, mode_change, pair_rows, whole_only_why,

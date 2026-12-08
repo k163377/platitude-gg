@@ -50,11 +50,13 @@ impl NavSectionModel {
     /// only: another worktree's rows are none of the presses'. A tab the hub
     /// does not hold has no press standing over it.
     pub(super) fn beside_past_presses(&self, bucket: &str, path: &str) -> String {
-        if crate::ops::Reader::of_run(&self.run).is_some() {
+        if crate::ops::Reader::of_run(self.run).is_some() {
             let mut answer = None;
             crate::hub::stage_ahead(self.tab_id, |ahead| {
                 answer = Some(self.beside(bucket, path, |row_bucket, row| {
-                    ahead.reaches(row_bucket, row)
+                    // The row's own `Role::Bucket`, a `Routing` word.
+                    crate::encode::Routing::of_word(row_bucket)
+                        .is_some_and(|row_bucket| ahead.reaches(row_bucket, row))
                 }));
             });
             if let Some(answer) = answer {

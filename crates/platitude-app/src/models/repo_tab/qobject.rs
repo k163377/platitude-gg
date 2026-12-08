@@ -738,16 +738,21 @@ impl RepoTab {
     /// (`StageAhead::reaches`): that row leaves its side with the status
     /// after the press, and the open diff walks on past it
     /// (`RepoPage.stillHere`).
+    /// A word no bucket has reaches no row.
     #[qslot]
     fn press_reaches(&self, bucket: String, path: String) -> bool {
-        crate::hub::stage_ahead(self.tab_id, |ahead| ahead.reaches(&bucket, &path))
+        crate::encode::Routing::of_word(&bucket).is_some_and(|bucket| {
+            crate::hub::stage_ahead(self.tab_id, |ahead| ahead.reaches(bucket, &path))
+        })
     }
 
     /// Whether a press that takes that row off its side still waits for
     /// git's answer (`StageAhead::leaving_out`).
     #[qslot]
     fn press_out(&self, bucket: String, path: String) -> bool {
-        crate::hub::stage_ahead(self.tab_id, |ahead| ahead.leaving_out(&bucket, &path))
+        crate::encode::Routing::of_word(&bucket).is_some_and(|bucket| {
+            crate::hub::stage_ahead(self.tab_id, |ahead| ahead.leaving_out(bucket, &path))
+        })
     }
 
     /// `git add` over every conflicted path — the conflicted bucket's

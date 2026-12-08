@@ -274,11 +274,12 @@ pub(crate) use worktree_card::{NewWorktree, WorktreeName, WorktreeRow, WorktreeR
 pub struct NavSectionModel {
     section: String,
     /// File sections only: the one bucket run this list shows —
-    /// `conflicts` / `unstaged` / `staged`. It narrows what is **shown**
-    /// and nothing else: every run's list holds the whole status, so the
+    /// `conflicts` / `unstaged` / `staged`, or another worktree's whole;
+    /// `None` — a list no run has attached to — shows every run. It narrows what is **shown** and
+    /// nothing else: every run's list holds the whole status, so the
     /// answers a page asks about a file (`told` / `holds` / `beside`) are
     /// the whole tree's, whichever list is asked.
-    run: String,
+    run: Option<crate::encode::Run>,
     all: Source,
     /// The rows as shown — indented, folded, filtered — or `None` when
     /// they are the source's rows in its own order (a section with no
