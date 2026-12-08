@@ -554,10 +554,14 @@ impl AppBackend {
         section_open(&name)
     }
 
-    /// Where the window is now, reported on the layout's timer.
+    /// Where the window is now, reported on the layout's timer
+    /// (`persist::WindowPlace`); one that does not read (the wire says so)
+    /// is not written.
     #[qslot]
-    fn save_window(&self, x: i32, y: i32, width: i32, height: i32, maximized: bool) {
-        self.write_window(x, y, width, height, maximized)
+    fn save_window(&self, place: crate::encode::Optional<super::persist::WindowPlace>) {
+        if let Some(place) = &*place {
+            self.write_window(place);
+        }
     }
 
     /// The layout, reported on a timer — per change would write on every

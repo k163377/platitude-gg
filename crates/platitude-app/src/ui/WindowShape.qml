@@ -156,10 +156,10 @@ Item {
         // a size wider than the screen and clear the maximised flag. The timer runs on while it is down, and that
         // shape filed as windowed puts the next launch past the screen's edge. Headless: `state minimize`.
         if (shape.window.visibility !== Window.Minimized)
-            AppBackend.saveWindow(shape.window.x, shape.window.y,
-                                  shape.window.width - shape.widthSlop,
-                                  shape.window.height - shape.heightSlop,
-                                  shape.window.visibility === Window.Maximized)
+            AppBackend.saveWindow({ "x": shape.window.x, "y": shape.window.y,
+                                    "width": shape.window.width - shape.widthSlop,
+                                    "height": shape.window.height - shape.heightSlop,
+                                    "maximized": shape.window.visibility === Window.Maximized })
         if (shape.window.curPage !== null)
             shape.window.curPage.reportLayout()
         AppBackend.flushState()

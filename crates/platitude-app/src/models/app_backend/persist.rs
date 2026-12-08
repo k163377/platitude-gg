@@ -3,6 +3,41 @@
 
 use super::*;
 
+/// Where the window stands, as it reports itself (`WindowShape.reportState`):
+/// `x` / `y` / `width` / `height` — its windowed shape, less the frame's
+/// slop — and `maximized`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct WindowPlace {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    maximized: bool,
+}
+
+impl crate::encode::Record for WindowPlace {
+    fn to_map(&self) -> qtbridge::qtbridge_type_lib::QVariantMap {
+        crate::encode::Fields::new()
+            .put("x", &self.x)
+            .put("y", &self.y)
+            .put("width", &self.width)
+            .put("height", &self.height)
+            .put("maximized", &self.maximized)
+            .done()
+    }
+
+    fn from_map(map: &qtbridge::qtbridge_type_lib::QVariantMap) -> Option<Self> {
+        use crate::encode::field;
+        Some(Self {
+            x: field(map, "x")?,
+            y: field(map, "y")?,
+            width: field(map, "width")?,
+            height: field(map, "height")?,
+            maximized: field(map, "maximized")?,
+        })
+    }
+}
+
 impl AppBackend {
     /// Sets how often every open repository fetches, in minutes; zero (the
     /// blank input) is off. The ceiling is core's
@@ -172,7 +207,14 @@ impl AppBackend {
         self.git_path_changed();
     }
 
-    pub(super) fn write_window(&self, x: i32, y: i32, width: i32, height: i32, maximized: bool) {
+    pub(super) fn write_window(&self, place: &WindowPlace) {
+        let WindowPlace {
+            x,
+            y,
+            width,
+            height,
+            maximized,
+        } = *place;
         Hub::with(|hub| {
             let previous = hub.state().window;
             hub.set_window_state(platitude_core::settings::WindowState {
