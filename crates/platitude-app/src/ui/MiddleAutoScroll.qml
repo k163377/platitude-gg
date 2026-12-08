@@ -61,9 +61,9 @@ Item {
     /// the ticker ran.
     property int ticks: 0
 
-    /// How far the drift has travelled since the last tick. `dx` is 0 unless this gesture pans and there is room to pan
-    /// in.
-    signal drifted(real dy, real dx)
+    /// How far the drift has travelled since the last tick, on each axis. `by.x` is 0 unless this gesture pans and
+    /// there is room to pan in.
+    signal drifted(point by)
 
     /// A middle press at a point in this frame: starts the gesture, or steps aside for what claimed it (`claimedAt`).
     /// Answers whether the hand took it. The press and a run both come in here.
@@ -200,7 +200,7 @@ Item {
                 const at = autoScroll.currentPosition
                 const dy = Metrics.handSent(at.y - from.y, ms)
                 const dx = autoScroll.panning && autoScroll.canPan ? Metrics.handSent(at.x - from.x, ms) : 0
-                autoScroll.drifted(dy, dx)
+                autoScroll.drifted(Qt.point(dx, dy))
             }
         }
         Rectangle {

@@ -324,7 +324,7 @@ ColumnLayout {
             id: summaryHand
             anchors.fill: summaryView
             visible: summaryBar.visible
-            onDrifted: dy => editor.driftSummary(dy)
+            onDrifted: by => editor.driftSummary(by.y)
         }
     }
     // Always shown, even empty, and taking whatever the summary above it left of the block.

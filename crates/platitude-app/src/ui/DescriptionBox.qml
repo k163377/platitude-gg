@@ -396,6 +396,6 @@ Rectangle {
         id: hand
         anchors.fill: textView
         visible: textBar.visible
-        onDrifted: dy => box.driftText(dy)
+        onDrifted: by => box.driftText(by.y)
     }
 }

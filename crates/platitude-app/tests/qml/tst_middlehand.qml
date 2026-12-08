@@ -87,7 +87,7 @@ Item {
                 parent: block
                 anchors.fill: parent
                 visible: block.ScrollBar.vertical.visible
-                onDrifted: dy => block.contentY = Math.max(0, Math.min(block.contentY + dy,
+                onDrifted: by => block.contentY = Math.max(0, Math.min(block.contentY + by.y,
                                                                        block.contentHeight - block.height))
             }
         }

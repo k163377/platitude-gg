@@ -427,8 +427,8 @@ AppDialog {
                     parent: chapters
                     anchors.fill: parent
                     visible: chaptersBar.visible
-                    onDrifted: dy => chapters.contentY =
-                        Math.max(0, Math.min(chapters.contentY + dy, chapters.contentHeight - chapters.height))
+                    onDrifted: by => chapters.contentY =
+                        Math.max(0, Math.min(chapters.contentY + by.y, chapters.contentHeight - chapters.height))
                 }
 
                 // The chapters' sweep hand (規約 §右のペインの字は掴める). Under the column, so it gets only the

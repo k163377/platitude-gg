@@ -73,10 +73,10 @@ Item {
             panFrom: 0
             panTo: frame.width
             canPan: codeScroll.canPan
-            onDrifted: (dy, dx) => {
-                codeScroll.view.contentY = codeScroll.view.clampY(codeScroll.view.contentY + dy)
-                if (dx !== 0)
-                    codeScroll.shift(dx)
+            onDrifted: by => {
+                codeScroll.view.contentY = codeScroll.view.clampY(codeScroll.view.contentY + by.y)
+                if (by.x !== 0)
+                    codeScroll.shift(by.x)
             }
         }
         // `AlwaysOn`: Fusion shows an unattached bar's handle only under the pointer, and here the pane decides when it

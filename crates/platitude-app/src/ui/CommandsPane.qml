@@ -317,8 +317,8 @@ Rectangle {
         height: list.height
         // Standing while the log can scroll, as in `AppListView`.
         visible: list.ScrollBar.vertical.visible
-        onDrifted: dy => {
-            list.contentY = list.clampY(list.contentY + dy)
+        onDrifted: by => {
+            list.contentY = list.clampY(list.contentY + by.y)
             // Where the hand leaves the log sets `follow`, as a reader's own scroll does.
             list.follow = list.atYEnd
         }

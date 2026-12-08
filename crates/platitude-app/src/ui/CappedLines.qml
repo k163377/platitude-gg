@@ -65,7 +65,7 @@ Item {
             parent: view
             anchors.fill: parent
             visible: bar.visible
-            onDrifted: dy => view.contentY = Math.max(0, Math.min(view.contentY + dy,
+            onDrifted: by => view.contentY = Math.max(0, Math.min(view.contentY + by.y,
                                                                   view.contentHeight - view.height))
         }
         ColumnLayout {

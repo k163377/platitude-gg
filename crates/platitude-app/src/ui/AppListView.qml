@@ -81,6 +81,6 @@ ListView {
         parent: appList
         anchors.fill: parent
         visible: appList.ownsHand && appList.ScrollBar.vertical.visible
-        onDrifted: dy => appList.contentY = appList.clampY(appList.contentY + dy)
+        onDrifted: by => appList.contentY = appList.clampY(appList.contentY + by.y)
     }
 }

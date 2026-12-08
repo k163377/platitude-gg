@@ -407,8 +407,8 @@ ComboBox {
                     parent: rows
                     anchors.fill: parent
                     visible: rows.ScrollBar.vertical.visible
-                    onDrifted: dy => rows.contentY =
-                        Math.max(0, Math.min(rows.contentY + dy, rows.contentHeight - rows.height))
+                    onDrifted: by => rows.contentY =
+                        Math.max(0, Math.min(rows.contentY + by.y, rows.contentHeight - rows.height))
                 }
             }
         }

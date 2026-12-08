@@ -604,10 +604,10 @@ Rectangle {
         panFrom: graphArea.labelW
         panTo: graphArea.labelW + graphArea.graphColW
         canPan: graphArea.graphXMax > 0
-        onDrifted: (dy, dx) => {
-            graphList.contentY = graphList.clampY(graphList.contentY + dy)
-            if (dx !== 0)
-                metrics.panTo(metrics.graphX + dx)
+        onDrifted: by => {
+            graphList.contentY = graphList.clampY(graphList.contentY + by.y)
+            if (by.x !== 0)
+                metrics.panTo(metrics.graphX + by.x)
         }
     }
     GraphLanePan {

@@ -150,7 +150,7 @@ Flickable {
         anchors.fill: parent
         visible: block.ScrollBar.vertical.visible
         // `rollBlock` takes the wheel's sense.
-        onDrifted: dy => block.rollBlock(-dy)
+        onDrifted: by => block.rollBlock(-by.y)
     }
     ColumnLayout {
         id: blockCol
