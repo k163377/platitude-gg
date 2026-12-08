@@ -122,7 +122,7 @@ ColumnLayout {
     function submitIdentity() {
         if (!identityActions.acceptEnabled)
             return
-        AppBackend.saveIdentity(identityFields.nameText, identityFields.emailText)
+        AppBackend.saveIdentity(identityFields.given)
     }
     /// Automation: the Save's own `enabled`, read off the button rather than worked out from the boxes.
     readonly property alias autoSaveOffered: identityActions.acceptEnabled

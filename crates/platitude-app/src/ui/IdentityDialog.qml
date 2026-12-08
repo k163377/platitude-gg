@@ -25,7 +25,7 @@ AppDialog {
         if (!actions.acceptEnabled)
             return
         identityDialog.saving = true
-        AppBackend.saveIdentity(fields.nameText, fields.emailText)
+        AppBackend.saveIdentity(fields.given)
     }
 
     onOpened: {

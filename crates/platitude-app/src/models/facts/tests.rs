@@ -748,3 +748,12 @@ fn the_lines_named_start_at_line_one_and_run_forward() {
     assert_eq!(file_lines(-1, 3), None);
     assert_eq!(file_lines(3, -1), None);
 }
+
+/// The form's pair is what a write hands git: each half trimmed, the
+/// blanks inside kept, a half of blanks alone empty.
+#[test]
+fn the_identity_given_is_trimmed_as_git_is_handed_it() {
+    let given = GitFacts.identity_given("  Ada Lovelace\t".into(), " ".into());
+    assert_eq!(given.name, "Ada Lovelace");
+    assert_eq!(given.email, "");
+}

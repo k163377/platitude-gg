@@ -640,11 +640,14 @@ impl AppBackend {
     }
 
     /// Records `user.name` / `user.email` globally — the answer is about
-    /// the person. Core validates the values; git's own message comes back
-    /// as `identityError`.
+    /// the person. `identity` is the form's pair (`GitFacts.identityGiven`);
+    /// core validates the values; git's own message comes back as
+    /// `identityError`. A pair that does not read writes nothing.
     #[qslot]
-    fn save_identity(&mut self, name: String, email: String) {
-        self.write_identity(name, email)
+    fn save_identity(&mut self, identity: crate::encode::Optional<crate::encode::Identity>) {
+        if let Some(identity) = (*identity).clone() {
+            self.write_identity(identity.name, identity.email);
+        }
     }
 }
 qml_register!(AppBackend, "AppBackend", singleton = true);

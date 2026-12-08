@@ -49,10 +49,14 @@ impl RepoConfigModel {
         self.read_repo(path)
     }
 
-    /// Writes the pair into the repository on screen. An empty box takes
-    /// that key out, which is how an override is given back.
+    /// Writes the pair into the repository on screen (`GitFacts.identityGiven`).
+    /// An empty box takes that key out, which is how an override is given
+    /// back — so a pair that does not read writes nothing, rather than
+    /// taking both out.
     #[qslot]
-    fn save(&mut self, name: String, email: String) {
-        self.write_repo(name, email)
+    fn save(&mut self, identity: crate::encode::Optional<crate::encode::Identity>) {
+        if let Some(identity) = (*identity).clone() {
+            self.write_repo(identity.name, identity.email);
+        }
     }
 }

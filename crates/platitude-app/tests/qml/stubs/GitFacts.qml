@@ -54,6 +54,10 @@ QtObject {
         return cut < 0 ? undefined
                        : { "bucket": key.substring(0, cut), "path": key.substring(cut + 1) }
     }
+    /// `identity::IdentityValues` through `identityGiven`: the two boxes' pair as git is handed it, each half trimmed.
+    function identityGiven(name, email) {
+        return { "name": name.trim(), "email": email.trim() }
+    }
     /// `menu::lines` through `remoteMenu`: where the remote is, the origin mark, greyed on the remote the keys already
     /// name, and the remote taken away; every row greyed while the tab opens.
     /// `under`: the writes the menu stands under, as footprint words (`RepoTab.menuUnder`). Every row relies on the

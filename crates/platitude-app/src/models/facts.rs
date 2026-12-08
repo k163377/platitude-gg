@@ -579,6 +579,18 @@ impl GitFacts {
         platitude_core::tag::changes_case_only(&from, &to)
     }
 
+    /// The pair two boxes hold, as a write hands it to git and git reports
+    /// it back (`identity::IdentityValues`: each half trimmed) — what the
+    /// form compares with git's and saves (`IdentityFields.given`).
+    #[qslot]
+    fn identity_given(&self, name: String, email: String) -> One<crate::encode::Identity> {
+        let given = platitude_core::identity::IdentityValues::new(&name, &email);
+        One::new(crate::encode::Identity {
+            name: given.name().to_string(),
+            email: given.email().to_string(),
+        })
+    }
+
     /// The identity as a box shows it and `identityOf` reads it back
     /// (`trailers::spell_identity`: `Name <address>`).
     #[qslot]

@@ -60,7 +60,7 @@ ColumnLayout {
             return
         // The read that follows the save fills the boxes again.
         pane.touched = false
-        repoConfig.save(identityFields.nameText, identityFields.emailText)
+        repoConfig.save(identityFields.given)
     }
 
     // ---- automation ------------------------------------------------------

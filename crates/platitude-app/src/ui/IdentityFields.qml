@@ -12,12 +12,13 @@ ColumnLayout {
 
     property alias nameText: nameField.text
     property alias emailText: emailField.text
+    /// The pair the boxes hold as a write hands it to git and git reports it back (`GitFacts.identityGiven`) — what is
+    /// compared with git's and what a Save sends (`AppBackend.saveIdentity` / `RepoConfigModel.save`).
+    readonly property var given: GitFacts.identityGiven(nameField.text, emailField.text)
     /// Both boxes hold something. Not asked where empty is an answer (the repository chapter: "not set here").
-    readonly property bool filled: nameField.text.trim() !== "" && emailField.text.trim() !== ""
-    /// The boxes differ from what git holds, whoever put it there. Compared trimmed, as git is handed and reports it
-    /// (`identity::IdentityValues` / `identity::read`) — a trailing space is no difference git would keep.
-    readonly property bool differs: nameField.text.trim() !== fields.heldName
-                                    || emailField.text.trim() !== fields.heldEmail
+    readonly property bool filled: fields.given.name !== "" && fields.given.email !== ""
+    /// The boxes differ from what git holds, whoever put it there — a trailing space is no difference git would keep.
+    readonly property bool differs: fields.given.name !== fields.heldName || fields.given.email !== fields.heldEmail
     /// Somebody typed and it differs from git: the settings screen's one unsaved edit (`SettingsDialog.escapeOut`) and
     /// what both Saves are lit by (`GLOBAL`: `filled && dirty`; `REPOSITORY OVERRIDE`: `state === "ready" && dirty`).
     /// `touched` is asked first — git answers late, answers again, and empties the boxes on the way to another
