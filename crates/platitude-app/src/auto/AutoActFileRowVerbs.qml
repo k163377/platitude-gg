@@ -655,10 +655,11 @@ Item {
                                                   "mate": named.length < 2 || acts.rowNamed(named[1]) !== null,
                                                   "head": !many || wipPane.rowAt(0) !== null }))
                 return
-            fileRowsTimer.input("dispatched", () => {
+            // A press that broke the run (`Awaited.endBroken`) went in as no input: nothing is left to finish
+            // (`inputThen`).
+            fileRowsTimer.inputThen("dispatched", () => {
                 acts.runFileRowAct(act, Harness.autoActArg)
-            })
-            driver.dispatchFinished(fileRowsTimer)
+            }, () => driver.dispatchFinished(fileRowsTimer))
             // A verb that completed here stopped this already.
             fileRowsTimer.stop()
         }

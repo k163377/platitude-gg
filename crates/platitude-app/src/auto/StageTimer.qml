@@ -61,7 +61,8 @@ SampleTimer {
     /// witnessed stands, and the beat after tries again. Answering nothing is an input that went in. `report`, if
     /// given, is read once the input went in, with what `press` answered, as the stage's lines. A second input as the
     /// same stage is refused before it is pressed. A fact the completion's report needs from the press is a witness
-    /// (`witness`), not a value carried out of it.
+    /// (`witness`), not a value carried out of it. Answers whether the input went in and moved: false too where the
+    /// press broke the run (a breach, the write contract) — nothing it witnessed stands, and the run says no more.
     // reach(beat; 1=press, 2=read)
     function input(stage, press, report) {
         if (Awaited.refused(op, stage, true))
@@ -80,6 +81,16 @@ SampleTimer {
         if (answer === false)
             return false
         return Awaited.transition(op, stage, report === undefined ? undefined : () => report(answer), true)
+    }
+    /// Puts an input in (`input`) and goes on with `then` in this beat only where it went in: what follows an input —
+    /// reading what its press kept, finishing what it started — never follows one that did not, and a press that
+    /// broke the run went in as no input. Answers whether it went in.
+    // reach(beat; 1=press, 2=beat)
+    function inputThen(stage, press, then) {
+        const went = op.input(stage, press)
+        if (went)
+            then()
+        return went
     }
     /// Says what `report` reads now, as lines of the stage the generation stands at (`said`).
     // reach(beat; 0=read)

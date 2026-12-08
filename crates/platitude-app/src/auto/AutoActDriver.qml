@@ -788,15 +788,17 @@ Item {
                 return
             // The dispatch is the run's first input: the verb's family presses what it presses and starts the
             // operations that wait for it (`runAutoAct`). Whether a family took the verb is the press's own answer,
-            // kept as this generation's.
+            // kept as this generation's, and read only where the input went in (`inputThen`): a press that broke the
+            // run (`Awaited.endBroken`) kept nothing, and the dispatch ends there without a word more.
             if (Harness.autoAct !== "perf")
                 driver.prepareCompletion(Harness.autoAct)
-            autoActTimer.input("dispatched", () => {
+            autoActTimer.inputThen("dispatched", () => {
                 autoActTimer.witness("taken", driver.runAutoAct())
+            }, () => {
+                // The file-row verbs are still waiting on their rows; `fileRowsTimer` finishes their dispatch.
+                if (autoActTimer.witnessed("taken") && driver.fileRowActs.indexOf(Harness.autoAct) < 0)
+                    driver.dispatchFinished(autoActTimer)
             })
-            // The file-row verbs are still waiting on their rows; `fileRowsTimer` finishes their dispatch.
-            if (autoActTimer.witnessed("taken") && driver.fileRowActs.indexOf(Harness.autoAct) < 0)
-                driver.dispatchFinished(autoActTimer)
             // A verb that completed stopped this already.
             autoActTimer.stop()
         }
