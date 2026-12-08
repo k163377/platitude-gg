@@ -27,6 +27,7 @@ Control {
     readonly property QtObject worktree: QtObject {
         id: worktree
         property string opText: "MERGING"
+        readonly property bool opStanding: opText !== ""
         property string opAlso: ""
         property int opStep: 0
         property int opSteps: 0

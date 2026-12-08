@@ -3727,8 +3727,9 @@ FocusScope {
     /// counts start at zero, which reads as a finished job before any status (rules/app-ui.md §UI 自動化).
     readonly property bool treeClean: worktree.stagedCount === 0 && worktree.unstagedCount === 0
                                    && worktree.untrackedCount === 0 && worktree.conflictCount === 0
-    /// What operation the last status named, so that its going away can be read as an edge.
-    property string seenOpText: ""
+    /// Whether an operation stood at the last status (`worktree.opStanding`), so that its going away can be read as an
+    /// edge.
+    property bool seenOpStanding: false
     /// The WIP face has nothing left to hold the reader with — the worktree emptied, or the operation went away
     /// (which takes the exit card off the face) — so land on the commit that now holds the changes. When someone else
     /// committed them, a message being written keeps the reader here: it is the one thing that cannot be read back off
@@ -3763,7 +3764,7 @@ FocusScope {
         if (!page.treeClean)
             return
         // **A landing of our own is an edge in itself**: the press is what moved.
-        if ((!edge && ours === 0) || !page.wipShown || worktree.opText !== "")
+        if ((!edge && ours === 0) || !page.wipShown || worktree.opStanding)
             return
         if (ours === 0 && (wipPane.subjectText !== "" || wipPane.bodyText !== ""))
             return
@@ -4079,8 +4080,8 @@ FocusScope {
             page.seenTreeRev = worktree.treeRevision
             // The operation that was standing is not standing any more — the other edge the WIP face's exit turns on,
             // and the only one a clean stop ever moves (`leaveWipWhenDone`).
-            const opGone = page.seenOpText !== "" && worktree.opText === ""
-            page.seenOpText = worktree.opText
+            const opGone = page.seenOpStanding && !worktree.opStanding
+            page.seenOpStanding = worktree.opStanding
             // **Written down before anything asks what it means**, waited on or not: a write's answer and the status it
             // published are drained apart, and this may be the half that arrives first.
             if (worktree.loaded)

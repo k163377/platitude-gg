@@ -90,9 +90,10 @@ impl TreeStanding {
     }
 
     /// An operation stands: one at a time, so whatever would start or
-    /// rewrite history waits until it is finished or put down.
+    /// rewrite history waits until it is finished or put down
+    /// ([`op_stands`]).
     pub fn op_standing(&self) -> bool {
-        !self.op_text.is_empty()
+        op_stands(&self.op_text)
     }
 
     /// HEAD is on a branch with no commits yet: there is nothing on it to
@@ -129,6 +130,13 @@ impl TreeStanding {
     pub fn is_head(&self, oid_hex: &str) -> bool {
         !self.head_oid.is_empty() && oid_hex == self.head_oid
     }
+}
+
+/// Whether an operation stands, off its badge (`op_text`, empty exactly
+/// when nothing stands). The one rule for a reader that holds the badge
+/// alone (`WorktreeModel.opStanding`) and for [`TreeStanding::op_standing`].
+pub fn op_stands(op_text: &str) -> bool {
+    !op_text.is_empty()
 }
 
 /// Whether `name` is `head`, the branch HEAD is on — empty while HEAD is on
@@ -221,6 +229,8 @@ mod tests {
             TreeStanding::detached().standing("BISECTING").op_standing(),
             "bisect counts"
         );
+        assert!(!op_stands(""), "the badge alone, as the tree reads it");
+        assert!(op_stands("MERGING"));
     }
 
     #[test]

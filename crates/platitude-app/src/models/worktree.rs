@@ -113,8 +113,8 @@ pub struct WorktreeModel {
     op_name: String,
     /// The second name, when bisect runs alongside something else. A
     /// separate field so the separator is the view's to draw (規約 §余白)
-    /// and `op_text` stays empty exactly when nothing runs — what every
-    /// `opText === ""` test asks.
+    /// and `op_text` stays empty exactly when nothing runs — what
+    /// `opStanding` says.
     ///
     /// No preset holds the two at once: a check builds
     /// `--preset rebase-conflict` with `--at`, runs `git bisect start` in
@@ -306,6 +306,24 @@ impl WorktreeModel {
     qproperty!("upstream", Member = upstream, Notify = changed);
     qproperty!("pullBlocked", Member = pull_blocked, Notify = changed);
     qproperty!("opText", Member = op_text, Notify = changed);
+    // An operation stands (`offers::op_stands`, the rule
+    // `TreeStanding::op_standing` reads) — what the exit card, the band
+    // and the commit box stand on, and the edge the WIP face leaves on.
+    qproperty!("opStanding", Read = op_standing, Notify = changed);
+    fn op_standing(&self) -> bool {
+        platitude_core::offers::op_stands(&self.op_text)
+    }
+    // What HEAD is called where a press lands on it (the Commit button's
+    // chip, the exit card's `merge --abort`): its branch, or git's own
+    // `HEAD` while detached — naming nothing would read as "somewhere".
+    qproperty!("headCalled", Read = head_called, Notify = changed);
+    fn head_called(&self) -> String {
+        if self.detached {
+            "HEAD".to_string()
+        } else {
+            self.branch.clone()
+        }
+    }
     qproperty!("opCommand", Member = op_command, Notify = changed);
     qproperty!("opName", Read = op_name_now, Notify = changed);
     qproperty!("opAlso", Member = op_also, Notify = changed);

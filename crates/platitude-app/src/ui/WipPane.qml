@@ -71,8 +71,7 @@ ColumnLayout {
     /// What it puts on screen, for the headless report: the tooltip's own visible (the output side).
     readonly property bool signingTipShown: commitBlock.signingTipShown
     /// Where a press lands it. Detached, the chip says git's own `HEAD` — naming nothing would read as "somewhere".
-    readonly property string commitTarget:
-        wipPane.worktree.detached ? "HEAD" : wipPane.worktree.branch
+    readonly property string commitTarget: wipPane.worktree.headCalled
 
     signal amendToggled(bool on)
     signal commitClicked()

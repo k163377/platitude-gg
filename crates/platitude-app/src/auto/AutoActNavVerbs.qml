@@ -545,7 +545,7 @@ Item {
             const op = navHeldTimer
             if (op.at("start")) {
                 if (!Awaited.all("doors_held_replay", { "replay": repoTab.replaying,
-                                                        "step": worktree.opText !== "" }))
+                                                        "step": worktree.opStanding }))
                     return
                 op.input("row_asked", () => op.askHeldRead())
                 return

@@ -415,7 +415,7 @@ Flickable {
                 // No margin of its own: the column's step apart from the commit button, the block's margin under the
                 // list's edge when the button is hidden — the one gap every piece of the block keeps.
                 Layout.fillWidth: true
-                active: block.worktree.opText !== ""
+                active: block.worktree.opStanding
                 visible: opExitSeat.active
                 sourceComponent: OpExitCard {
                     repoTab: block.repoTab

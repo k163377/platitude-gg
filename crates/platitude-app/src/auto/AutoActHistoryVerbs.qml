@@ -458,7 +458,7 @@ Item {
             if (op.at("start")) {
                 // First the stop: answered, an operation standing with its status in, the landing armed.
                 if (!Awaited.all("wip_stop_landing_stopped", { "idle": repoTab.busyCount === 0,
-                                                               "op": worktree.opText !== "",
+                                                               "op": worktree.opStanding,
                                                                "row": worktree.wipRowStands,
                                                                "walked": !graphModel.loading,
                                                                "landing": page.pageLanding }))

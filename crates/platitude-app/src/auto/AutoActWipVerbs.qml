@@ -951,7 +951,7 @@ Item {
                 "name": "merge_commit_answered",
                 "when": () => ({ "answered": repoTab.headMessageSeq !== op.witnessed("seenHead") }),
                 "report": () => driver.verbReport().concat([
-                    "merge_committed merging=" + (worktree.opText !== "")
+                    "merge_committed merging=" + worktree.opStanding
                     + " kept=" + (op.wanted !== "" && repoTab.headSubject === op.wanted)
                     + " typed=" + op.typed
                     + " head=" + repoTab.headSubject]) })

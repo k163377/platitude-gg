@@ -464,7 +464,7 @@ Item {
                 if (!Awaited.all("menu_wait_out", {
                     "out": repoTab.busyCount !== 0,
                     "down": !op.level.visible,
-                    "rewriting": !(op.replays || op.merges) || worktree.opText !== "" }))
+                    "rewriting": !(op.replays || op.merges) || worktree.opStanding }))
                     return
                 op.input("raised", () => op.raise(op.witnessed("row")))
                 return

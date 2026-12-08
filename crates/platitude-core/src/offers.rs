@@ -28,7 +28,7 @@ pub use moves::{
     skip_is_free, switch_action,
 };
 pub use pull::PullRuns;
-pub use tree::{MovedBranch, TreeStanding, is_current_branch};
+pub use tree::{MovedBranch, TreeStanding, is_current_branch, op_stands};
 
 /// The kind of ref a menu row stands on, in the words the chip records
 /// carry (`branch` / `remote` / `tag` / `stash`), and `worktree` for a

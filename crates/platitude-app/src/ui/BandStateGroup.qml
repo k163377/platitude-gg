@@ -72,7 +72,7 @@ Item {
     /// two cannot disagree about whether there is anything to open.
     readonly property var stateWorktree: stateGroup.curPage !== null ? stateGroup.curPage.pageWorktree : null
     readonly property bool opBadgeShown: stateGroup.stateWorktree !== null
-                                         && stateGroup.stateWorktree.opText !== ""
+                                         && stateGroup.stateWorktree.opStanding
     readonly property bool conflictBadgeShown: stateGroup.stateWorktree !== null
                                                && stateGroup.stateWorktree.hasConflicts
     /// Also a save whose halves did not both land: the identity is then set, but not as asked — the gate closed over a

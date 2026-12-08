@@ -35,6 +35,7 @@ Item {
         id: tree
         property int readingRevision: 0
         property string opText: "REBASING"
+        readonly property bool opStanding: opText !== ""
         property string opAlso: ""
         property int opStep: 1
         property int opSteps: 2
@@ -44,6 +45,7 @@ Item {
         property bool opStepping: true
         property bool detached: false
         property string branch: "main"
+        readonly property string headCalled: detached ? "HEAD" : branch
         property bool opSkipFree: false
         property int conflictCount: 0
         property bool loaded: true

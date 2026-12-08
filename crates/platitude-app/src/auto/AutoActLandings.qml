@@ -88,7 +88,7 @@ Item {
             "name": "op_exit_land_ready",
             "when": () => ({
                 "written": driver.wroteAndSettled(),
-                "down": worktree.opText === "",
+                "down": !worktree.opStanding,
                 "side": page.wipShown || driver.cardSettled,
                 "rowGone": page.wipShown || unstagedModel.total !== 0 || driver.graphTopKind() !== "wip",
                 "page": PageSettled.settled(page) }),

@@ -85,7 +85,7 @@ Rectangle {
     /// the inner margins.
     readonly property bool bare: opExitCard.worktree.opMerging
 
-    visible: opExitCard.worktree.opText !== ""
+    visible: opExitCard.worktree.opStanding
     implicitHeight: opExitCol.implicitHeight + (opExitCard.bare ? 0 : 2 * Theme.spaceXs)
     color: opExitCard.bare ? "transparent" : Theme.bgBase
     radius: Theme.radiusMd
@@ -278,7 +278,7 @@ Rectangle {
             phraseHead: "merge --abort"
             //: Reads on from the `merge --abort` chip; then the branch it lands on, or HEAD when detached, as a chip.
             words: qsTr("and go back to")
-            phraseTail: opExitCard.worktree.detached ? "HEAD" : opExitCard.worktree.branch
+            phraseTail: opExitCard.worktree.headCalled
             // A name's ink (`Words.nameInk`): the branch stood on in its own, a detached `HEAD` plain — the words' over
             // the fill and while the button waits or cannot be pressed.
             phraseTailTint: Words.nameInk(abortButton.fg, opExitCard.worktree.detached ? undefined : Theme.textLink)
