@@ -10,6 +10,7 @@
 use platitude_core::parse::diff::{DiffLine, DiffLineKind, FilePatch};
 use platitude_core::parts::{After, after};
 
+use crate::encode::PartAt;
 use crate::ops::DiffPart;
 
 /// The read laid out with `parts` in it; `None` where none stands.
@@ -21,12 +22,12 @@ pub(super) fn laid(read: &[FilePatch], parts: &[DiffPart]) -> Option<After> {
     Some(after(read, &parts))
 }
 
-/// Whether a press of `hunk` (or of its `line`; negative for the whole hunk)
-/// takes every change `patches` shows, in a diff a part can empty: one
-/// file's text edit under one name — no file made or taken away (a part
-/// leaves the entry), no rename (the name stays where its content went), no
-/// mode change (no part moves it, `parse::diff::FilePatch::mode_change`).
-pub(super) fn takes_all(patches: &[FilePatch], hunk: i32, line: i32) -> bool {
+/// Whether a press of `at` takes every change `patches` shows, in a diff a
+/// part can empty: one file's text edit under one name — no file made or
+/// taken away (a part leaves the entry), no rename (the name stays where
+/// its content went), no mode change (no part moves it,
+/// `parse::diff::FilePatch::mode_change`).
+pub(super) fn takes_all(patches: &[FilePatch], at: PartAt) -> bool {
     let [patch] = patches else {
         return false;
     };
@@ -43,12 +44,10 @@ pub(super) fn takes_all(patches: &[FilePatch], hunk: i32, line: i32) -> bool {
     }
     let changed =
         |line: &&DiffLine| matches!(line.kind, DiffLineKind::Addition | DiffLineKind::Deletion);
-    let Ok(hunk) = usize::try_from(hunk) else {
-        return false;
-    };
-    match usize::try_from(line) {
-        Err(_) => hunk == 0 && patch.hunks.len() == 1,
-        Ok(line) => {
+    let PartAt { hunk, line } = at;
+    match line {
+        None => hunk == 0 && patch.hunks.len() == 1,
+        Some(line) => {
             let changes = patch
                 .hunks
                 .iter()

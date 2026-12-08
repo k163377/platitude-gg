@@ -413,7 +413,9 @@ Item {
                 return
             const pressed = stalePartTimer.input("pressed", () => {
                 driver.pressWrite("stage-selection", () => {
-                    repoTab.stageSelection(stalePartTimer.bucket, stalePartTimer.path, "", 0, -1, 1, false)
+                    // The page's own press on the diff it opened, but for bytes no read has.
+                    const stale = { "fingerprint": "1", "whole": false }
+                    repoTab.stageSelection(Object.assign(page.partPress(0, -1), stale))
                     return true
                 })
             })

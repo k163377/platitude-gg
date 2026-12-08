@@ -11,12 +11,10 @@
 //! `ops::tests::stage_ahead` / `ops::tests::stage_parts`); this file is the
 //! wiring.
 
-use platitude_core::details::DiffTarget;
-
 use platitude_core::stage::{DiscardSide, PressedOn};
 
 use crate::encode::Routing;
-use crate::ops::{DiffSpot, Part, PartVerb, Reach, Side};
+use crate::ops::{Part, PartVerb, Reach, Side, Spot};
 
 use super::*;
 
@@ -162,7 +160,7 @@ impl RepoTab {
     /// — and whether anything QML reads moved (the part, written down under
     /// the id the door gave it: `StageAhead::asked_part`).
     pub(super) fn stage_chosen(&mut self, spot: Spot) -> (bool, bool) {
-        let verb = if Routing::of_word(&spot.kind) == Some(Routing::Staged) {
+        let verb = if spot.bucket == Routing::Staged {
             PartVerb::Unstage
         } else {
             PartVerb::Stage
@@ -185,26 +183,12 @@ impl RepoTab {
     /// pressed while the one before it is still queued lands where it was
     /// drawn, and joins that one's burst (`session::write`).
     fn press_part(&mut self, verb: PartVerb, spot: Spot) -> (bool, bool) {
-        let Some(target) = crate::encode::worktree_target(&spot.kind, &spot.path, &spot.orig_path)
-        else {
-            tracing::warn!(kind = spot.kind, "a part asked of a non-worktree diff");
-            return (false, false);
-        };
-        let selects = crate::encode::hunk_selection(spot.hunk, spot.line);
-        let Some(hunk) = selects.first().map(|select| select.hunk) else {
-            return (false, false);
-        };
-        // The fingerprint of the diff the indices were made on (hex, from
-        // DiffModel). Without one the selection addresses nothing.
-        let Ok(seen) = u64::from_str_radix(&spot.fingerprint, 16) else {
-            tracing::warn!(
-                fingerprint = spot.fingerprint,
-                "a part asked without a diff fingerprint"
-            );
-            return (false, false);
-        };
+        let target = spot.target();
+        let selects = vec![spot.at.select()];
+        // The fingerprint of the diff the indices were made on.
+        let seen = spot.fingerprint;
         let key = crate::encode::diff_key(&target);
-        let untracked = matches!(target, DiffTarget::Untracked { .. });
+        let untracked = spot.bucket == Routing::Untracked;
         let on = (!untracked)
             .then(|| crate::hub::stage_ahead(self.tab_id, |ahead| ahead.pressed_on(&key, seen)))
             .flatten()
@@ -238,57 +222,9 @@ impl RepoTab {
         if untracked {
             return (asked.is_some(), self.read_writes_out(false) || waited);
         }
-        let part = Part {
-            verb,
-            path: spot.path,
-            whole: spot.whole,
-            spot: DiffSpot {
-                key,
-                fingerprint: seen,
-                hunk,
-                line: usize::try_from(spot.line).ok(),
-            },
-        };
+        let part = Part { verb, spot };
         let taken = crate::hub::stage_ahead(self.tab_id, |ahead| ahead.asked_part(part, asked));
         (asked.is_some(), self.read_writes_out(taken) || waited)
-    }
-}
-
-/// A part of the open diff as the pane addresses it: the diff-key prefix
-/// (`unstaged` / `staged` / `untracked`), the file, the hunk and its line
-/// (negative for the whole hunk), the fingerprint of the bytes on screen
-/// (hex), and whether the press takes every change shown
-/// (`DiffModel.takesAll`).
-pub(super) struct Spot {
-    pub kind: String,
-    pub path: String,
-    pub orig_path: String,
-    pub hunk: i32,
-    pub line: i32,
-    pub fingerprint: String,
-    pub whole: bool,
-}
-
-impl Spot {
-    /// In the order the slots take it (`stageSelection`, `discardSelection`).
-    pub(super) fn at(
-        kind: String,
-        path: String,
-        orig_path: String,
-        hunk: i32,
-        line: i32,
-        fingerprint: String,
-        whole: bool,
-    ) -> Self {
-        Self {
-            kind,
-            path,
-            orig_path,
-            hunk,
-            line,
-            fingerprint,
-            whole,
-        }
     }
 }
 

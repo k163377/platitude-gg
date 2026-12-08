@@ -10,6 +10,11 @@ use super::super::ahead::{laid, takes_all};
 use crate::encode::flatten_after;
 use crate::ops::DiffPart;
 
+/// The pane's pair, read as the pane's is (`PartAt::of`).
+fn at(hunk: i32, line: i32) -> crate::encode::PartAt {
+    crate::encode::PartAt::of(hunk, line).expect("a hunk")
+}
+
 const HEAD: &str =
     "diff --git a/a.txt b/a.txt\nindex 1111111..2222222 100644\n--- a/a.txt\n+++ b/a.txt\n";
 
@@ -56,23 +61,23 @@ fn the_rows_are_the_laid_out_diffs_and_a_line_turned_to_context_is_not_emphasise
 #[test]
 fn only_a_press_on_the_last_change_of_one_files_edit_takes_all() {
     let one = parse_patch(format!("{HEAD}@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n").as_bytes());
-    assert!(takes_all(&one, 0, -1), "the one hunk");
-    assert!(!takes_all(&one, 0, 1), "one of two changed lines");
+    assert!(takes_all(&one, at(0, -1)), "the one hunk");
+    assert!(!takes_all(&one, at(0, 1)), "one of two changed lines");
     let two = parse_patch(format!("{HEAD}{TWO_HUNKS}").as_bytes());
-    assert!(!takes_all(&two, 0, -1));
+    assert!(!takes_all(&two, at(0, -1)));
     let last = parse_patch(format!("{HEAD}@@ -1,2 +1,3 @@\n a\n+b\n c\n").as_bytes());
-    assert!(takes_all(&last, 0, 1), "the only changed line");
+    assert!(takes_all(&last, at(0, 1)), "the only changed line");
     let made = parse_patch(
         b"diff --git a/n.txt b/n.txt\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n\
           +++ b/n.txt\n@@ -0,0 +1 @@\n+n\n",
     );
     assert!(
-        !takes_all(&made, 0, -1),
+        !takes_all(&made, at(0, -1)),
         "a file made is the entry's to say"
     );
     let mode = parse_patch(
         b"diff --git a/a.txt b/a.txt\nold mode 100644\nnew mode 100755\nindex 1111111..2222222\n\
           --- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n",
     );
-    assert!(!takes_all(&mode, 0, -1), "no part moves the mode");
+    assert!(!takes_all(&mode, at(0, -1)), "no part moves the mode");
 }

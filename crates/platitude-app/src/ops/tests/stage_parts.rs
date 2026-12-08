@@ -10,7 +10,7 @@ use platitude_core::stage::DiscardSide;
 use platitude_core::status::{StatusItem, WorktreeStatus};
 
 use super::super::*;
-use crate::encode::Routing;
+use crate::encode::{PartAt, Routing};
 
 const OURS: u64 = 7;
 const NEXT: u64 = 8;
@@ -66,15 +66,25 @@ fn every_reader_drew(ahead: &mut StageAhead, looked: u64) {
 
 /// Hunk 1 of `a.txt`'s diff, pressed on the bytes on screen.
 fn part(verb: PartVerb, whole: bool) -> Part {
+    // An unstage is pressed on the staged side's diff, the rest on the
+    // unstaged side's (`KEY`).
+    let bucket = if verb == PartVerb::Unstage {
+        Routing::Staged
+    } else {
+        Routing::Unstaged
+    };
     Part {
         verb,
-        path: "a.txt".to_string(),
-        whole,
-        spot: DiffSpot {
-            key: KEY.to_string(),
+        spot: Spot {
+            bucket,
+            path: "a.txt".to_string(),
+            orig_path: String::new(),
+            at: PartAt {
+                hunk: 1,
+                line: None,
+            },
             fingerprint: PRESSED_ON,
-            hunk: 1,
-            line: None,
+            whole,
         },
     }
 }
@@ -169,7 +179,7 @@ fn a_part_unstaged_from_a_staged_edit_shows_it_on_both_sides() {
     );
     assert!(whole.reaches(Routing::Staged, "a.txt"));
     assert_eq!(
-        whole.diff_parts(KEY, PRESSED_ON)[0].part.moves,
+        whole.diff_parts("staged:a.txt", PRESSED_ON)[0].part.moves,
         Moves::New,
         "an unstage gives the new side back"
     );
@@ -202,7 +212,7 @@ fn a_hunk_discarded_whole_takes_the_row_and_leaves_the_index_alone() {
 
     let mut kept = StageAhead::default();
     let mut on_both = part(PartVerb::Discard, true);
-    on_both.path = "b.txt".to_string();
+    on_both.spot.path = "b.txt".to_string();
     assert!(kept.asked_part(on_both, Some(OURS)));
     assert_eq!(
         drawn(&mut kept, IN_FLIGHT, &base),
@@ -363,7 +373,7 @@ fn a_discard_refused_puts_its_rows_back_and_one_landed_waits_for_the_status() {
 fn a_part_behind_a_refused_one_leaves_the_drawing_with_it() {
     let (mut ahead, base) = hunk_staged();
     let mut behind = part(PartVerb::Stage, false);
-    behind.spot.hunk = 0;
+    behind.spot.at.hunk = 0;
     assert!(ahead.asked_part(behind, Some(NEXT)));
     assert_eq!(ahead.diff_parts(KEY, PRESSED_ON).len(), 2);
     assert!(ahead.answered(OURS, true, 0));
@@ -374,4 +384,34 @@ fn a_part_behind_a_refused_one_leaves_the_drawing_with_it() {
         [tracked('M', 'M', "a.txt")],
         "its row is drawn by its own press until it is answered"
     );
+}
+
+/// The pane's record of a press reads back as itself, and one that names
+/// no part of a worktree diff is no press: a conflicted file's, a
+/// committed diff's, a row outside any hunk, a diff with no fingerprint.
+#[test]
+fn a_press_record_reads_once_and_names_a_part_or_nothing() {
+    use crate::encode::Record;
+    use qtbridge::qtbridge_type_lib::{QString, QVariant};
+    let press = part(PartVerb::Stage, true).spot;
+    assert_eq!(Spot::from_map(&press.to_map()), Some(press.clone()));
+    let line = Spot {
+        at: PartAt {
+            hunk: 2,
+            line: Some(5),
+        },
+        ..press.clone()
+    };
+    assert_eq!(Spot::from_map(&line.to_map()), Some(line));
+    let with = |key: &'static str, value: &str| {
+        let mut map = press.to_map();
+        map.insert(QString::from(key), QVariant::from(&QString::from(value)));
+        Spot::from_map(&map)
+    };
+    assert_eq!(with("bucket", "conflicts"), None, "a conflicted file's");
+    assert_eq!(with("bucket", "commit"), None, "a committed diff's");
+    assert_eq!(with("fingerprint", ""), None, "no bytes read yet");
+    let mut outside = press.to_map();
+    outside.insert(QString::from("hunk"), QVariant::from(&-1_i32));
+    assert_eq!(Spot::from_map(&outside), None, "a row outside any hunk");
 }

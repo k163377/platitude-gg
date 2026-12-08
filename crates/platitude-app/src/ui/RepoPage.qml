@@ -2488,16 +2488,21 @@ FocusScope {
         }
         diffModel.requestCommitFile(detailsModel.shaHex, detailsModel.parentHex, path, origPath)
     }
+    /// A press on one hunk of the diff on screen, or (`line` not negative) on one line of it, as the two part presses
+    /// take it (`ops::Spot`, which reads it): the file, the indices, the fingerprint of the bytes on screen — the write
+    /// refuses to apply indices to drifted bytes — and whether it takes every change shown (`takesAll`), when the file
+    /// row leaves with it.
+    function partPress(hunk, line) {
+        return { "bucket": page.diffKind, "path": page.diffPath, "origPath": page.diffOrigPath, "hunk": hunk,
+                 "line": line, "fingerprint": diffModel.fingerprint, "whole": diffModel.takesAll(hunk, line) }
+    }
     // Stages (or unstages) one hunk, or one line of it, by indices into the diff on screen.
     function stageSelection(hunk, line) {
         // The seats these come from are not offered on another worktree's file (`DiffPane.partial`); this is the belt.
         if (!page.wipWritable)
             return
-        // The fingerprint rides along: the write refuses to apply indices to drifted bytes. The press waits for its
-        // own answer (`diffAwaits`). The part leaves the rows at the press (`restage`), and the file row with it where
-        // it took every change (`takesAll`).
-        repoTab.stageSelection(page.diffKind, page.diffPath, page.diffOrigPath, hunk, line, diffModel.fingerprint,
-                               diffModel.takesAll(hunk, line))
+        // The press waits for its own answer (`diffAwaits`). The part leaves the rows at the press (`restage`).
+        repoTab.stageSelection(page.partPress(hunk, line))
     }
     /// Discards one hunk, unasked: the hold on its own heading's button is the consent (`DiffRowDelegate`'s
     /// `Discard hunk`).
@@ -2505,8 +2510,7 @@ FocusScope {
         if (!page.wipWritable)
             return
         // Waited for as a stage is (`diffAwaits`); the hunk leaves at the press, as a staged one does.
-        repoTab.discardSelection(page.diffKind, page.diffPath, page.diffOrigPath, hunk, -1, diffModel.fingerprint,
-                                 diffModel.takesAll(hunk, -1))
+        repoTab.discardSelection(page.partPress(hunk, -1))
     }
 
     // ---- what the reader lands on when a side runs out ---------------

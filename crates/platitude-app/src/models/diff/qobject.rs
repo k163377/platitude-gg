@@ -368,13 +368,16 @@ impl DiffModel {
         self.changed();
     }
 
-    /// Whether a press of `hunk` (or of its `line`; negative for the whole
-    /// hunk) takes every change the rows on screen show, in a diff a part can
-    /// empty — the file row then leaves its side (`ops::Part::whole`).
+    /// Whether a press of `hunk` (or of its `line`, read as
+    /// `encode::PartAt` reads them) takes every change the rows on screen
+    /// show, in a diff a part can empty — the file row then leaves its side
+    /// (`ops::Spot::whole`).
     #[qslot]
     fn takes_all(&self, hunk: i32, line: i32) -> bool {
-        self.laid_patches()
-            .is_some_and(|patches| takes_all(patches, hunk, line))
+        crate::encode::PartAt::of(hunk, line).is_some_and(|at| {
+            self.laid_patches()
+                .is_some_and(|patches| takes_all(patches, at))
+        })
     }
 
     /// How many lines are marked `side` (`ours` / `theirs`), for

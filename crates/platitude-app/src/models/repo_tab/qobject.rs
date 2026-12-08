@@ -25,7 +25,6 @@
 //! (`RepoPage`, `PublishFlow` and the harness verbs among them), so ask
 //! before starting it.
 
-use super::ops_stage::Spot;
 use super::*;
 
 #[qobject(ConvertToCamelCase, NoQmlElement)]
@@ -763,57 +762,27 @@ impl RepoTab {
         self.ask_session(Gate::Open, TreeWrite::StageConflicted);
     }
 
-    /// Stages part of one file's diff — or unstages it, for a `staged`
-    /// `kind` — addressed by the clicked row. `kind` is the diff-key prefix
-    /// (`unstaged` / `staged` / `untracked`); a negative `line` takes the
-    /// whole hunk; `whole` says the press takes every change the diff shows
-    /// (`DiffModel.takesAll`). The part moves at the press, ahead of git
+    /// Stages part of one file's diff — or unstages it, from the staged
+    /// side — where the press stands (`ops::Spot`, `RepoPage.partPress`).
+    /// The part moves at the press, ahead of git
     /// (`ops::StageAhead::asked_part`). Answers whether a write went out
-    /// ([`Self::stage_chosen`]).
-    ///
-    /// Seven arguments: a QML caller left at another arity dies on a
-    /// TypeError part-way through its handler — change every caller with the
-    /// signature.
+    /// ([`Self::stage_chosen`]); a record that does not read sends none.
     #[qslot]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one slot, the row's address as QML holds it"
-    )]
-    fn stage_selection(
-        &mut self,
-        kind: String,
-        path: String,
-        orig_path: String,
-        hunk: i32,
-        line: i32,
-        fingerprint: String,
-        whole: bool,
-    ) -> bool {
-        let spot = Spot::at(kind, path, orig_path, hunk, line, fingerprint, whole);
-        self.part_told(spot, Self::stage_chosen)
+    fn stage_selection(&mut self, press: Optional<crate::ops::Spot>) -> bool {
+        (*press)
+            .clone()
+            .is_some_and(|spot| self.part_told(spot, Self::stage_chosen))
     }
 
-    /// Throws away part of one file's unstaged diff, addressed the same way
+    /// Throws away part of one file's unstaged diff, pressed the same way
     /// (destructive), answering the same way. Only the unstaged side has a
     /// piece to throw away: what is staged is unstaged first, by the
     /// affordance beside this one.
     #[qslot]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one slot, the row's address as QML holds it"
-    )]
-    fn discard_selection(
-        &mut self,
-        kind: String,
-        path: String,
-        orig_path: String,
-        hunk: i32,
-        line: i32,
-        fingerprint: String,
-        whole: bool,
-    ) -> bool {
-        let spot = Spot::at(kind, path, orig_path, hunk, line, fingerprint, whole);
-        self.part_told(spot, Self::discard_chosen)
+    fn discard_selection(&mut self, press: Optional<crate::ops::Spot>) -> bool {
+        (*press)
+            .clone()
+            .is_some_and(|spot| self.part_told(spot, Self::discard_chosen))
     }
 
     /// Commits the index from the editor's two fields. Both empty is only

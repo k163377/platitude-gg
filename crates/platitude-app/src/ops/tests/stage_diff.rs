@@ -42,13 +42,17 @@ const FIRST: Placed = Placed {
 fn hunk(print: u64) -> super::super::Part {
     super::super::Part {
         verb: PartVerb::Stage,
-        path: "a.txt".to_string(),
-        whole: false,
-        spot: DiffSpot {
-            key: KEY.to_string(),
+        // `KEY`'s file.
+        spot: Spot {
+            bucket: crate::encode::Routing::Unstaged,
+            path: "a.txt".to_string(),
+            orig_path: String::new(),
+            at: crate::encode::PartAt {
+                hunk: 0,
+                line: None,
+            },
             fingerprint: print,
-            hunk: 0,
-            line: None,
+            whole: false,
         },
     }
 }
@@ -105,7 +109,7 @@ fn a_read_asked_before_the_answer_keeps_the_part_drawn_over_it() {
 fn the_part_still_out_is_moved_onto_the_read_after_the_one_in_front() {
     let mut ahead = pressed(A);
     let mut second = hunk(100);
-    second.spot.hunk = 0;
+    second.spot.at.hunk = 0;
     assert!(ahead.asked_part(second, Some(B)));
     assert!(ahead.answered(A, false, 50));
     ahead.diff_asked(2);

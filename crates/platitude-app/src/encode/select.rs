@@ -1,29 +1,40 @@
-//! What the panes point at: the hunks and lines a selection covers, and
-//! the diff target a worktree row names.
+//! What the panes point at: where a part of a diff stands, and the key a
+//! diff is read under.
 
 use platitude_core::details::DiffTarget;
 use platitude_core::patch::HunkSelect;
 
-/// One hunk or one line of it, as the diff pane addresses them. A
-/// negative line means the whole hunk.
-pub fn hunk_selection(hunk: i32, line: i32) -> Vec<HunkSelect> {
-    let Ok(hunk) = usize::try_from(hunk) else {
-        return Vec::new();
-    };
-    match usize::try_from(line) {
-        Ok(line) => vec![HunkSelect::lines(hunk, [line])],
-        Err(_) => vec![HunkSelect::whole(hunk)],
-    }
+/// Where a part of a diff stands: one hunk, and one line of it or
+/// (`None`) the whole of it — the indices [`HunkSelect`] addresses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartAt {
+    pub hunk: usize,
+    pub line: Option<usize>,
 }
 
-/// Rebuilds the diff target a worktree selection that parts can be
-/// pressed on refers to ([`super::Routing::diff_target`]): `kind` is the
-/// bucket's word. A committed diff is not stageable, nor a conflicted
-/// file's, and yields `None`.
-pub fn worktree_target(kind: &str, path: &str, orig_path: &str) -> Option<DiffTarget> {
-    super::Routing::of_word(kind)
-        .filter(|routing| *routing != super::Routing::Conflicts)
-        .map(|routing| routing.diff_target(path, orig_path))
+impl PartAt {
+    /// The pane's signed pair, the one place it is read: a negative hunk is
+    /// a row outside any hunk (the binary-file note), which names nothing;
+    /// a negative line takes the whole hunk.
+    pub fn of(hunk: i32, line: i32) -> Option<Self> {
+        Some(Self {
+            hunk: usize::try_from(hunk).ok()?,
+            line: usize::try_from(line).ok(),
+        })
+    }
+
+    /// The pair back as the pane holds it.
+    pub fn signed(self) -> (i32, i32) {
+        let signed = |at: usize| i32::try_from(at).unwrap_or(i32::MAX);
+        (signed(self.hunk), self.line.map_or(-1, signed))
+    }
+
+    pub fn select(self) -> HunkSelect {
+        match self.line {
+            Some(line) => HunkSelect::lines(self.hunk, [line]),
+            None => HunkSelect::whole(self.hunk),
+        }
+    }
 }
 
 pub fn diff_key(target: &DiffTarget) -> String {
@@ -51,37 +62,18 @@ mod tests {
 
     #[test]
     fn a_negative_line_selects_the_whole_hunk() {
-        assert_eq!(hunk_selection(3, -1), vec![HunkSelect::whole(3)]);
-        assert_eq!(hunk_selection(3, 4), vec![HunkSelect::lines(3, [4])]);
+        let whole = PartAt::of(3, -1).unwrap();
+        assert_eq!(whole.select(), HunkSelect::whole(3));
+        assert_eq!(whole.signed(), (3, -1));
+        let line = PartAt::of(3, 4).unwrap();
+        assert_eq!(line.select(), HunkSelect::lines(3, [4]));
+        assert_eq!(line.signed(), (3, 4));
     }
 
     #[test]
     fn a_row_with_no_hunk_selects_nothing() {
         // Rows outside any hunk (the binary-file note) carry -1.
-        assert!(hunk_selection(-1, -1).is_empty());
-        assert!(hunk_selection(-1, 2).is_empty());
-    }
-
-    #[test]
-    fn worktree_targets_exclude_committed_diffs() {
-        assert_eq!(
-            worktree_target("unstaged", "f.txt", ""),
-            Some(DiffTarget::Unstaged {
-                path: "f.txt".into()
-            })
-        );
-        assert_eq!(
-            worktree_target("staged", "new.txt", "old.txt"),
-            Some(DiffTarget::Staged {
-                path: "new.txt".into(),
-                orig_path: Some("old.txt".into())
-            })
-        );
-        assert_eq!(worktree_target("commit", "f.txt", ""), None);
-        assert_eq!(
-            worktree_target("conflicts", "f.txt", ""),
-            None,
-            "a conflicted file's parts are not pressed"
-        );
+        assert_eq!(PartAt::of(-1, -1), None);
+        assert_eq!(PartAt::of(-1, 2), None);
     }
 }

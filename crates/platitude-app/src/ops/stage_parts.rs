@@ -9,7 +9,10 @@ use std::collections::HashMap;
 use platitude_core::stage::DiscardSide;
 use platitude_core::status::StatusItem;
 
-use crate::encode::Routing;
+use platitude_core::details::DiffTarget;
+use qtbridge::qtbridge_type_lib::QVariantMap;
+
+use crate::encode::{Fields, PartAt, Record, Routing, field};
 
 pub use platitude_core::parts::Moves;
 
@@ -42,31 +45,75 @@ impl PartVerb {
     }
 }
 
-/// Where a part stands in the diff it was pressed on: the diff named by
-/// `key` (`encode::diff_key`) as read with `fingerprint`, its hunk, and one
-/// line of that hunk or (`None`) the whole of it — the indices
-/// `platitude_core::patch::HunkSelect` addresses, in the drawing the press
-/// was made on: the read with the parts pressed on it before this one in it
-/// (`platitude_core::parts::after`).
+/// Where a press on part of a worktree file's diff stands — the one record
+/// of it, from the pane (`RepoPage.partPress`, read once here) to the
+/// drawing it moves: the bucket the diff is of, the file (`orig_path` a
+/// staged rename's source, empty for none), the hunk and its line (`at`,
+/// in the drawing the press was made on: the read with the parts pressed on
+/// it before this one in it — `platitude_core::parts::after`), and the
+/// fingerprint of the bytes read, which the write refuses drifted bytes by.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiffSpot {
-    pub key: String,
+pub struct Spot {
+    /// Never `Conflicts`: a conflicted file's parts are not pressed.
+    pub bucket: Routing,
+    pub path: String,
+    pub orig_path: String,
+    pub at: PartAt,
     pub fingerprint: u64,
-    pub hunk: usize,
-    pub line: Option<usize>,
+    /// The press takes every change the diff shows, and the diff is one
+    /// that a part can empty: a file's edit, no mode change, no file made or
+    /// taken away (`DiffModel::takes_all`). Only then does the file's row
+    /// leave the side it was pressed from.
+    pub whole: bool,
+}
+
+impl Spot {
+    /// The diff the press is on.
+    #[must_use]
+    pub fn target(&self) -> DiffTarget {
+        self.bucket.diff_target(&self.path, &self.orig_path)
+    }
+}
+
+/// `bucket` / `path` / `origPath` / `hunk` / `line` (the pane's signed
+/// pair, `PartAt::of`) / `fingerprint` (hex, as `DiffModel.fingerprint`
+/// holds it) / `whole`. A record that does not read is no press: a
+/// conflicted file's, a row outside any hunk, a diff with no fingerprint
+/// yet.
+impl Record for Spot {
+    fn to_map(&self) -> QVariantMap {
+        let (hunk, line) = self.at.signed();
+        Fields::new()
+            .put("bucket", self.bucket.word())
+            .put("path", &self.path)
+            .put("origPath", &self.orig_path)
+            .put("hunk", &hunk)
+            .put("line", &line)
+            .put("fingerprint", format!("{:x}", self.fingerprint).as_str())
+            .put("whole", &self.whole)
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        let bucket = Routing::of_word(&field::<String>(map, "bucket")?)
+            .filter(|bucket| *bucket != Routing::Conflicts)?;
+        let fingerprint = u64::from_str_radix(&field::<String>(map, "fingerprint")?, 16).ok()?;
+        Some(Self {
+            bucket,
+            path: field(map, "path")?,
+            orig_path: field(map, "origPath")?,
+            at: PartAt::of(field(map, "hunk")?, field(map, "line")?)?,
+            fingerprint,
+            whole: field(map, "whole")?,
+        })
+    }
 }
 
 /// One press on part of one file's diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Part {
     pub verb: PartVerb,
-    pub path: String,
-    /// The press takes every change the diff shows, and the diff is one
-    /// that a part can empty: a file's edit, no mode change, no file made or
-    /// taken away (`DiffModel::takes_all`). Only then does the file's row
-    /// leave the side it was pressed from.
-    pub whole: bool,
-    pub spot: DiffSpot,
+    pub spot: Spot,
 }
 
 /// What a press makes of one status row.
@@ -105,7 +152,7 @@ impl Part {
     /// - **a staged rename or copy** unstaged in part: whether it stays one
     ///   is git's similarity count
     /// - **a deletion, a file made or a mode change** (never `whole` —
-    ///   [`Part::whole`]): a part moves neither the mode nor the file's
+    ///   [`Spot::whole`]): a part moves neither the mode nor the file's
     ///   being there
     #[must_use]
     pub fn next(&self, item: &StatusItem) -> Option<Next> {
@@ -118,11 +165,11 @@ impl Part {
         else {
             return None;
         };
-        if *path != self.path {
+        if *path != self.spot.path {
             return None;
         }
         let orig = orig_path.as_ref();
-        match (self.verb, *staged, *unstaged, self.whole) {
+        match (self.verb, *staged, *unstaged, self.spot.whole) {
             (PartVerb::Stage, '.', 'M', true) => Some(tracked('M', '.', path, None)),
             (PartVerb::Stage, '.', 'M', false) => Some(tracked('M', 'M', path, None)),
             (PartVerb::Stage, 'A', 'M', true) => Some(tracked('A', '.', path, None)),
@@ -140,7 +187,7 @@ impl Part {
     /// after the press: the whole of the side pressed from, emptied.
     #[must_use]
     pub fn leaves(&self, bucket: Routing, path: &str) -> bool {
-        self.whole && path == self.path && bucket == self.verb.bucket()
+        self.spot.whole && path == self.spot.path && bucket == self.verb.bucket()
     }
 }
 

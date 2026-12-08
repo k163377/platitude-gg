@@ -9,7 +9,7 @@ use platitude_core::session::EolMark;
 use platitude_core::stage::DiscardSide;
 use platitude_core::status::{StatusItem, WorktreeStatus};
 
-use super::stage_parts::{DiffSpot, Discard, Moves, Next, Part, PartVerb};
+use super::stage_parts::{Discard, Moves, Next, Part, PartVerb};
 use crate::encode::Routing;
 
 /// Which way a press moves rows.
@@ -115,7 +115,7 @@ impl Act {
     fn reaches(&self, path: &str) -> bool {
         match self {
             Self::Whole { reach, .. } => reach.reaches(path),
-            Self::Part(part) => part.path == path,
+            Self::Part(part) => part.spot.path == path,
             Self::Discard(discard) => discard.reaches(path),
         }
     }
@@ -130,7 +130,7 @@ impl Act {
             Self::Whole {
                 reach: Reach::All, ..
             } => None,
-            Self::Part(part) => Some(vec![part.path.clone()]),
+            Self::Part(part) => Some(vec![part.spot.path.clone()]),
             Self::Discard(discard) => Some(discard.paths().cloned().collect()),
         }
     }
@@ -193,13 +193,16 @@ pub struct DiffPart {
 }
 
 /// A part's press as the pane draws it, from the press to the first read the
-/// pane asked for after git answered it. `spot` is where it stands in the
-/// read the pane draws now — moved onto each newer read it stays placeable
-/// in ([`StageAhead::diff_drawn`]).
+/// pane asked for after git answered it. `key` (`encode::diff_key`),
+/// `fingerprint` and `at` are where it stands in the read the pane draws now
+/// — moved onto each newer read it stays placeable in
+/// ([`StageAhead::diff_drawn`]).
 #[derive(Debug)]
 struct DiffPress {
     id: u64,
-    spot: DiffSpot,
+    key: String,
+    fingerprint: u64,
+    at: crate::encode::PartAt,
     moves: Moves,
     landed: bool,
     /// The pane's first ask after git answered it
@@ -408,14 +411,17 @@ impl StageAhead {
     /// and the diff decide it ([`Part::next`]), and the open diff draws the
     /// part taken out of it ([`Self::diff_parts`]).
     pub fn asked_part(&mut self, part: Part, accepted: Option<u64>) -> bool {
-        let spot = part.spot.clone();
+        let key = crate::encode::diff_key(&part.spot.target());
+        let (fingerprint, at) = (part.spot.fingerprint, part.spot.at);
         let moves = part.verb.moves();
         let Some(id) = self.push(Act::Part(part), accepted) else {
             return false;
         };
         self.diff_presses.push(DiffPress {
             id,
-            spot,
+            key,
+            fingerprint,
+            at,
             moves,
             landed: false,
             truth_from: None,
@@ -508,9 +514,7 @@ impl StageAhead {
         // while it ran: no read of the pane's will speak for it.
         let seen = self.diff_seen.as_ref();
         self.diff_presses.retain(|p| {
-            !p.landed
-                || seen
-                    .is_some_and(|(key, print)| p.spot.key == *key && p.spot.fingerprint == *print)
+            !p.landed || seen.is_some_and(|(key, print)| p.key == *key && p.fingerprint == *print)
         });
         self.let_go();
         true
@@ -588,14 +592,14 @@ impl StageAhead {
         now_print: u64,
         asked: u64,
     ) {
-        let on = |p: &DiffPress| p.spot.key == key && Some(p.spot.fingerprint) == print;
+        let on = |p: &DiffPress| p.key == key && Some(p.fingerprint) == print;
         let parts: Vec<platitude_core::parts::Part> = self
             .diff_presses
             .iter()
             .filter(|p| on(p))
             .map(|p| platitude_core::parts::Part {
-                hunk: p.spot.hunk,
-                line: p.spot.line,
+                hunk: p.at.hunk,
+                line: p.at.line,
                 moves: p.moves,
             })
             .collect();
@@ -622,7 +626,7 @@ impl StageAhead {
             index += 1;
             match done {
                 Some(done) if at >= done => {
-                    p.spot.fingerprint = now_print;
+                    p.fingerprint = now_print;
                     true
                 }
                 _ => false,
@@ -638,12 +642,12 @@ impl StageAhead {
     pub fn diff_parts(&self, key: &str, fingerprint: u64) -> Vec<DiffPart> {
         self.diff_presses
             .iter()
-            .filter(|p| p.spot.key == key && p.spot.fingerprint == fingerprint)
+            .filter(|p| p.key == key && p.fingerprint == fingerprint)
             .map(|p| DiffPart {
                 id: p.id,
                 part: platitude_core::parts::Part {
-                    hunk: p.spot.hunk,
-                    line: p.spot.line,
+                    hunk: p.at.hunk,
+                    line: p.at.line,
                     moves: p.moves,
                 },
                 landed: p.landed,
@@ -684,7 +688,7 @@ impl StageAhead {
         };
         self.diff_presses
             .iter()
-            .any(|p| p.id == id && p.spot.key == *key && p.spot.fingerprint == *print)
+            .any(|p| p.id == id && p.key == *key && p.fingerprint == *print)
     }
 
     /// `reader` has drawn a status that looked at `looked`.
@@ -860,9 +864,8 @@ impl StageAhead {
         let refused = self.diff_presses.remove(at);
         let mut index = 0;
         self.diff_presses.retain(|p| {
-            let behind = index >= at
-                && p.spot.key == refused.spot.key
-                && p.spot.fingerprint == refused.spot.fingerprint;
+            let behind =
+                index >= at && p.key == refused.key && p.fingerprint == refused.fingerprint;
             index += 1;
             !behind
         });

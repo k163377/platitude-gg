@@ -8,11 +8,10 @@
 
 use std::collections::HashSet;
 
-use super::super::ops_stage::Spot;
 use super::super::*;
 use super::drain_inputs::{standing_on, started};
 use crate::encode::Routing;
-use crate::ops::{Reach, Reader, Side};
+use crate::ops::{Reach, Reader, Side, Spot};
 use platitude_core::OperationKind as K;
 use platitude_core::footprint::{Footprint, Scope};
 use platitude_core::status::{StatusItem, WorktreeStatus};
@@ -480,15 +479,14 @@ fn standing_elsewhere_lets_a_press_go() {
     assert!(!tab.commit_waits);
 }
 
-/// A part of the open diff as the pane addresses it.
-fn spot(kind: &str, path: &str, hunk: i32) -> Spot {
+/// A hunk of the open diff as the pane presses it.
+fn spot(bucket: Routing, path: &str, hunk: usize) -> Spot {
     Spot {
-        kind: kind.into(),
+        bucket,
         path: path.into(),
         orig_path: String::new(),
-        hunk,
-        line: -1,
-        fingerprint: "aaaa".into(),
+        at: crate::encode::PartAt { hunk, line: None },
+        fingerprint: 0xaaaa,
         whole: false,
     }
 }
@@ -502,7 +500,7 @@ fn a_hunk_through_the_door_moves_at_the_press() {
     let mut tab = tab();
     crate::hub::testkit::open_installed_tab(tab.tab_id);
     let seq = tab.staging_seq;
-    let (went, moved) = tab.stage_chosen(spot("unstaged", "a.txt", 1));
+    let (went, moved) = tab.stage_chosen(spot(Routing::Unstaged, "a.txt", 1));
     assert!(went && moved);
     assert_ne!(tab.staging_seq, seq, "the page draws the part");
     assert_eq!(tab.staging_moving, ["a.txt"]);
@@ -518,7 +516,7 @@ fn a_hunk_through_the_door_moves_at_the_press() {
 fn a_part_of_an_untracked_file_is_left_to_git() {
     let mut tab = tab();
     crate::hub::testkit::open_installed_tab(tab.tab_id);
-    let (went, _) = tab.stage_chosen(spot("untracked", "new.txt", 0));
+    let (went, _) = tab.stage_chosen(spot(Routing::Untracked, "new.txt", 0));
     assert!(went);
     assert!(!tab.ahead_unseen && !tab.staging_unseen);
 }

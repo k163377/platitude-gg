@@ -51,7 +51,7 @@ pub use rows::{
     DiffRow, LineMarks, Marks, SplitRow, flatten_after, flatten_patches, is_combined, is_new_file,
     is_unmerged_only, mode_change, pair_rows, whole_only_why,
 };
-pub use select::{diff_key, hunk_selection, worktree_target};
+pub use select::{PartAt, diff_key};
 pub use text_end::{Ended, TextEnd};
 pub use tree::{Reading, Standing, TreeReading};
 pub(crate) use wire::{

@@ -51,5 +51,5 @@ pub use diff_reread::DiffReread;
 pub use menu_stand::{MenuStands, Moved, Over};
 pub use outs::{Finished, Outs};
 pub use stage_ahead::{DiffPart, DiffRead, Picture, Reach, Reader, Side, StageAhead};
-pub use stage_parts::{DiffSpot, Part, PartVerb};
+pub use stage_parts::{Part, PartVerb, Spot};
 pub use stand_in::{Row, Rows, Shown, StandIn, rows_taken};
