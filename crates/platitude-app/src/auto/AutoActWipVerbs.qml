@@ -83,11 +83,11 @@ Item {
             commitAfterStage.start()
         } else if (act === "stale-part") {
             // The diff marks' own press with a fingerprint the bytes cannot match, answered by a report
-            // (デザイン規約 §答えの要らない報せ). The argument is `<バケツ>:<パス>`. No git runs, yet the refused write is
+            // (デザイン規約 §答えの要らない報せ). The argument names the file (`FileArg`). No git runs, yet the refused write is
             // logged as a failed write, so the run needs `--allow-write-failure`.
-            const cut = arg.indexOf(":")
-            stalePartTimer.bucket = arg.substring(0, cut)
-            stalePartTimer.path = arg.substring(cut + 1)
+            const file = FileArg.read(arg)
+            stalePartTimer.bucket = file.bucket
+            stalePartTimer.path = file.path
             page.openDiff(stalePartTimer.bucket, stalePartTimer.path, "")
             stalePartTimer.start()
         } else if (act === "notice-link") {

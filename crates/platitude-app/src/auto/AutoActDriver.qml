@@ -211,15 +211,6 @@ Item {
         return Math.round(diffPane.codeMeasured) + "," + Math.round(diffPane.codeDrawn)
                 + "," + diffPane.codeWidestRow
     }
-    /// A file argument, `<path>` or `<bucket>:<path>`, as `{ bucket, path }` — `unstaged` where it names no bucket.
-    /// Only the bucket names count as a prefix (`staged` / `unstaged` / `untracked` / `conflicts`), so a path with a
-    /// colon still opens.
-    function diffArg(arg) {
-        const cut = arg.indexOf(":")
-        const head = cut > 0 ? arg.substring(0, cut) : ""
-        const named = head === "staged" || head === "unstaged" || head === "untracked" || head === "conflicts"
-        return { "bucket": named ? head : "unstaged", "path": named ? arg.substring(cut + 1) : arg }
-    }
     /// Reads the branch's tip — or, on no branch, the top row, by its row: an uncommitted row names no commit.
     function readBranchTip() {
         if (worktree.branchOid !== "")

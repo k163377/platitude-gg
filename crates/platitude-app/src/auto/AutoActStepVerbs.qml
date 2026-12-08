@@ -61,7 +61,7 @@ Item {
             // The argument is the file to start on — `<bucket>:<path>` for the worktree's list, where a file
             // changed on both sides has a row under each.
             if (act === "wip-step" || act === "wip-shut") {
-                const file = driver.diffArg(arg)
+                const file = FileArg.read(arg)
                 page.showWip()
                 fileStepTimer.pane = "wip"
                 fileStepTimer.bucket = file.bucket

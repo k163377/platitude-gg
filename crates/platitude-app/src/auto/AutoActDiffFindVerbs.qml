@@ -28,7 +28,7 @@ Item {
                 .indexOf(act) < 0)
             return false
         // `[<bucket>:]<path>`, opened as `diff-file` opens it (`AutoActDiffVerbs.run`).
-        const file = driver.diffArg(arg)
+        const file = FileArg.read(arg)
         if (file.path === "") {
             argRefused.start()
             return true

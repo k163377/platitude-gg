@@ -10,7 +10,7 @@ import platitude.ui.words
 ///
 /// **One file on purpose**: every operation but `argRefused` is started by id from `stageRowTimer`'s tail
 /// (rules-refs/structure.md「dispatcher が id で start する切片は独立ファイルにできない」). A split needs each family to
-/// own its entry first — the open (`AutoActDriver.diffArg`, `DiffArgRefused`) and the first-hunk wait — as
+/// own its entry first — the open (`FileArg`, `DiffArgRefused`) and the first-hunk wait — as
 /// `AutoActSplitVerbs` and `AutoActColourVerbs` do; the reader's place and reach they share are the driver's (`readY`,
 /// `diffReach`).
 // An `Item` only because `QtObject` has no default property to hold the timers.
@@ -41,9 +41,9 @@ Item {
              "hunk-tools", "keep-place", "diff-tick", "code-send", "line-back", "code-grow", "code-shrink", "code-swap",
              "diff-select", "diff-copy", "diff-menu", "diff-copy-removed", "diff-word", "diff-sweep", "diff-band-sweep",
              "diff-bar", "diff-blank", "diff-follow", "line-run", "diff-escape"].indexOf(act) >= 0) {
-            // `<path>` or `<bucket>:<path>` (`AutoActDriver.diffArg`): an untracked file has no unstaged diff, and a
+            // `<path>` or `<bucket>:<path>` (`FileArg`): an untracked file has no unstaged diff, and a
             // conflict is read from `conflicts`.
-            const file = driver.diffArg(arg)
+            const file = FileArg.read(arg)
             page.showWip()
             // A missing path is the run's own mistake and must read as one: git takes an empty pathspec as the whole
             // tree, so the pane would fill with a plausible diff and the verb would report rows of no file.

@@ -25,7 +25,7 @@ Item {
         if (act !== "diff-split" && act !== "split-tools" && act !== "split-copy")
             return false
         // `[<bucket>:]<path>`, opened as `diff-file` opens it (`AutoActDiffVerbs.run`).
-        const file = driver.diffArg(arg)
+        const file = FileArg.read(arg)
         if (file.path === "") {
             argRefused.start()
             return true
