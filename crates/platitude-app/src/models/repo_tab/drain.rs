@@ -498,6 +498,7 @@ impl RepoTab {
         // Who said no and what about. It rides the answer below: a drain
         // can bring several, each with its own report.
         let reported = report.is_some();
+        let kept = kept_anyway(report.as_ref());
         let report = report.map(Reported::of);
         // A fetch the user asked for counts as the timer's do.
         if kind == OperationKind::Fetch {
@@ -563,6 +564,7 @@ impl RepoTab {
             error,
             head_seq,
             report,
+            kept,
             press,
             left: false,
         };
@@ -612,6 +614,7 @@ impl RepoTab {
             at_tip: false,
             error: error.clone(),
             head_seq: 0,
+            kept: kept_anyway(report.as_ref()),
             report: report.map(Reported::of),
             press,
             left: true,
@@ -628,6 +631,11 @@ impl RepoTab {
             self.last_error_from_fetch = false;
         }
     }
+}
+
+/// Refused, git kept what the write made all the same (`WriteAnswer::kept`).
+fn kept_anyway(report: Option<&platitude_core::WriteReport>) -> bool {
+    report.is_some_and(|report| report.kind == ReportKind::WorktreeHookFailed)
 }
 
 impl Reported {

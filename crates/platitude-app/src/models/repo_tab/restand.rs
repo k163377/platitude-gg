@@ -128,6 +128,7 @@ mod tests {
                 at_tip: false,
                 error: "! [rejected]".into(),
                 head_seq: 0,
+                kept: false,
                 report: Some(Reported {
                     kind: "update-rule".into(),
                     remote: "origin".into(),

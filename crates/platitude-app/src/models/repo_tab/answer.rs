@@ -45,6 +45,9 @@ pub(super) struct WriteAnswer {
     /// Who refused it — the far side, a hook, this end. None where git's
     /// plain refusal is the command log's news (デザイン規約 §答えの要らない報せ).
     pub(super) report: Option<Reported>,
+    /// Refused, git kept what it made all the same: a worktree whose
+    /// `post-checkout` failed (`ReportKind::WorktreeHookFailed`).
+    pub(super) kept: bool,
     /// The press here it answers, with what it asked (`ops::Answers`).
     pub(super) press: Option<Answered>,
     /// Answered by a session the tab has left (`TabMsg::LeftAnswered`).
@@ -81,7 +84,9 @@ impl WriteAnswer {
 /// left the operation standing), `atTip` (it left a commit at the tip to go
 /// to), `error` (git's own words, empty where it landed), `headSeq` (the
 /// first report of HEAD after it, `WorktreeModel.headSeq`), `report` (who
-/// refused it — left out where git's plain refusal is the log's news).
+/// refused it — left out where git's plain refusal is the log's news),
+/// `logOnly` (a failure of it is the command log's news alone, the panel
+/// raised for it already: a fetch's).
 ///
 /// `landed`, not `failed`: a field misspelled reads `undefined`, which
 /// reads as a refusal in every landing a run makes — not as a landing in a
@@ -96,6 +101,7 @@ pub struct Answer {
     pub(super) error: String,
     pub(super) head_seq: i32,
     pub(super) report: Option<Reported>,
+    pub(super) log_only: bool,
 }
 
 impl Answer {
@@ -109,6 +115,7 @@ impl Answer {
             error: answer.error.clone(),
             head_seq: bridge_id(answer.head_seq),
             report: answer.report.clone(),
+            log_only: answer.kind == OperationKind::Fetch,
         }
     }
 
@@ -134,6 +141,7 @@ impl Answer {
             .put("error", self.error.as_str())
             .put("headSeq", &self.head_seq)
             .put_record("report", self.report.as_ref())
+            .put("logOnly", &self.log_only)
     }
 
     fn read(map: &QVariantMap) -> Option<Self> {
@@ -146,6 +154,7 @@ impl Answer {
             error: field(map, "error")?,
             head_seq: field(map, "headSeq")?,
             report: optional_record(map, "report")?,
+            log_only: field(map, "logOnly")?,
         })
     }
 }
@@ -267,11 +276,14 @@ impl Record for PushAnswer {
 }
 
 /// A worktree a menu asked for, answered (`RepoTab.worktreeAnswer`): the
-/// answer and `path`, the folder it was to be made in.
+/// answer, `path`, the folder it was to be made in, and `opens`, the tab
+/// goes and stands in it — made, or kept by git though refused
+/// (`WriteAnswer::kept`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeAddAnswer {
     pub(super) answer: Answer,
     pub(super) path: String,
+    pub(super) opens: bool,
 }
 
 impl WorktreeAddAnswer {
@@ -280,6 +292,7 @@ impl WorktreeAddAnswer {
             Asked::WorktreeAdd { path } => Some(Self {
                 answer: Answer::of(answer),
                 path: path.clone(),
+                opens: answer.landed || answer.kept,
             }),
             _ => None,
         }
@@ -288,13 +301,18 @@ impl WorktreeAddAnswer {
 
 impl Record for WorktreeAddAnswer {
     fn to_map(&self) -> QVariantMap {
-        self.answer.fields().put("path", self.path.as_str()).done()
+        self.answer
+            .fields()
+            .put("path", self.path.as_str())
+            .put("opens", &self.opens)
+            .done()
     }
 
     fn from_map(map: &QVariantMap) -> Option<Self> {
         Some(Self {
             answer: Answer::read(map)?,
             path: field(map, "path")?,
+            opens: field(map, "opens")?,
         })
     }
 }
@@ -463,8 +481,8 @@ mod tests {
         (field + 1) >> sample & 1 == 1
     }
 
-    /// An answer whose own flags are fields 0–2 of `sample`, a refusal with
-    /// a report where it did not land.
+    /// An answer whose own flags are fields 0–2 and 7 of `sample`, a refusal
+    /// with a report where it did not land.
     fn answer(sample: u32) -> Answer {
         let landed = flag(sample, 0);
         Answer {
@@ -479,6 +497,7 @@ mod tests {
                 "! [rejected]".into()
             },
             head_seq: 3,
+            log_only: flag(sample, 7),
             report: (!landed).then(|| Reported {
                 kind: "outdated".into(),
                 remote: "origin".into(),
@@ -529,6 +548,7 @@ mod tests {
             round_trips(&WorktreeAddAnswer {
                 answer: answer(sample),
                 path: "C:/work/topic".into(),
+                opens: flag(sample, 3),
             });
             for carry in [
                 Carry::Nothing,

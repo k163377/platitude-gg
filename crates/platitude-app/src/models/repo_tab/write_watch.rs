@@ -289,6 +289,7 @@ fn said() -> Answer {
         error: String::new(),
         head_seq: 1,
         report: None,
+        log_only: false,
     }
 }
 

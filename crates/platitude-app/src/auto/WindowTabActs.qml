@@ -412,6 +412,9 @@ Item {
         /// The kind of the report the press's answer raised, latched off the page's signal (`Connections` below): a
         /// worktree made over a failed `post-checkout` reports and moves too, so the bar alone does not end the run.
         property string reported: ""
+        /// Whether the tab goes on to the worktree all the same (`WorktreeAddAnswer.opens`), off the answer the report
+        /// came with.
+        property bool opens: false
         onTriggered: {
             const op = worktreeMadeTimer
             const page = window.curPage
@@ -431,7 +434,7 @@ Item {
             // is the run's subject once it is down.
             if (page === null || page.pageTab.state !== "open")
                 return
-            const refused = op.reported !== "" && op.reported !== "worktree-hook"
+            const refused = op.reported !== "" && !op.opens
             if (refused && acts.standsIn(page, op.witnessed("from"))) {
                 op.complete({
                     "name": "worktree_refused_ready",
@@ -479,6 +482,8 @@ Item {
         target: worktreeMadeTimer.running ? window.curPage : null
         function onWriteReported(report) {
             worktreeMadeTimer.reported = report.kind
+            const made = window.curPage.pageTab.worktreeAnswer()
+            worktreeMadeTimer.opens = made !== undefined && made.opens
         }
     }
 

@@ -598,14 +598,15 @@ FocusScope {
         const answer = repoTab.worktreeAnswer()
         if (!answer)
             return
-        // Refused, its report is already down (`tellRefusals`) — and goes with the tab where git kept the worktree.
-        if (!answer.landed && !(answer.report && answer.report.kind === "worktree-hook"))
+        // Refused, its report is already down (`tellRefusals`) — and goes with the tab where git kept the worktree
+        // (`opens`).
+        if (!answer.opens)
             return
         page.openRepositoryPathRequested(answer.path)
     }
     /// **Every refusal this notify carried, told in the order it came** (`RepoTab.refusals`), whichever press it
     /// answers or none — a branch's push, a ref row's, the editor's commit, a worktree's the tab left, a stage nobody
-    /// here named …: the bar keeps the last one that raised it (a fetch's failure is the log's alone, `tellFailure`).
+    /// here named …: the bar keeps the last one that raised it (a fetch's failure is the log's alone, `tellRefusal`).
     /// Told before the presses' own steps, which do only what their press needs past the telling (the editor keeps
     /// its words, a name box stays open, the tab goes where git kept a worktree). A plain delete's bare no is not
     /// among them: its row is the answer.
@@ -624,10 +625,15 @@ FocusScope {
         page.writeReported(report)
     }
     /// One refusal `tellRefusals` tells: a report where somebody outside wrote the words (a hook, a remote newer than
-    /// our picture — デザイン規約 §答えの要らない報せ), otherwise the report that names only the write (`tellFailure`).
+    /// our picture — デザイン規約 §答えの要らない報せ), the log alone where the answer says so (`logOnly`), otherwise
+    /// the report that names only the write (`tellFailure`).
     function tellRefusal(answer) {
         if (answer.report)
             page.tellReport(answer.report, answer.id)
+        // A fetch's failure is the log's alone (`logOnly`): the tab has raised the panel for it already, and taking
+        // the panel over would pin a failure that later heals.
+        else if (answer.logOnly)
+            page.commandsOpen = true
         else
             page.tellFailure(answer.op)
     }
@@ -635,13 +641,8 @@ FocusScope {
     /// (デザイン規約 §答えの要らない報せ): a report naming the write and sending the reader to the log, and the log comes
     /// up with it (user decision 2026-12-07 — ask before changing), so its seat has nothing to blink for. The `>_` mark
     /// stays red: the report says nothing of what failed. The panel raised as news, so a fetch that recovers does not
-    /// take it down (`CommandsOwner`). A fetch's failure is the log's alone: the tab has raised the panel for it
-    /// already, and taking the panel over would pin a failure that later heals.
+    /// take it down (`CommandsOwner`).
     function tellFailure(op) {
-        if (op === "fetch") {
-            page.commandsOpen = true
-            return
-        }
         commandsOwner.newsTakes()
         page.commandsOpen = true
         page.showNotice(Words.writeFailed(op), Words.writeFailedWhy, "danger", [], Words.commandsTitle)
