@@ -85,9 +85,8 @@ Rectangle {
 
     // ---- the reader's own selection -----------------------------------------------------------------------------
     readonly property bool tookLine: row.sel ? row.sel.whole : false
-    /// The three columns as `CommandsModel` numbers them (`AT_CLOCK` / `AT_CMD` / `AT_OUT` of
-    /// `models/commands/selection.rs`; the odd numbers are the gaps). `CommandsTextSelect` spells the same five, so a
-    /// renumbering has to find both.
+    /// The three columns as `CommandsModel` numbers them (`Column::of` in `models/commands/selection.rs`; the odd
+    /// numbers are the gaps). `CommandsTextSelect` spells the same five, so a renumbering has to find both.
     readonly property var washCols: [0, 2, 4]
 
     /// How far into each column the wash reaches, in that column's coordinates — `{ x, w }`, or null — taken from the

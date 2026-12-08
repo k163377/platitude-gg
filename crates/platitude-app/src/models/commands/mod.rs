@@ -295,7 +295,7 @@ impl CommandsModel {
     /// (`LineRuler`).
     #[qslot]
     fn column_text(&self, row: i32, column: i32) -> String {
-        self.column(row, column)
+        self.column(row, selection::Column::of(column))
     }
 
     // A negative row, byte or place names nothing (`text_position`): it
@@ -305,6 +305,7 @@ impl CommandsModel {
     /// the place in it the pane measured; pixels stop at the pane.
     #[qslot]
     fn hit_at(&self, row: i32, column: i32, place: i32) -> i32 {
+        let column = selection::Column::of(column);
         LayoutPosition::new(row, place).map_or(0, |position| self.hit(column, position))
     }
 
@@ -338,7 +339,7 @@ impl CommandsModel {
         let Some(position) = LayoutPosition::new(row, place) else {
             return;
         };
-        if self.take_word(column, position) {
+        if self.take_word(selection::Column::of(column), position) {
             self.changed();
         }
     }

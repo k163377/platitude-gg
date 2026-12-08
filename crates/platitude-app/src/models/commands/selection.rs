@@ -37,14 +37,33 @@ use super::*;
 /// this byte on every row.
 const CLOCK_LEN: usize = 8;
 
-/// The columns a press can land in, as the pane names them. The odd
-/// numbers are the two gaps: one tab each, so their only places are its
-/// two ends.
-pub(super) const AT_CLOCK: i32 = 0;
-pub(super) const AT_GAP_CMD: i32 = 1;
-pub(super) const AT_CMD: i32 = 2;
-pub(super) const AT_GAP_OUT: i32 = 3;
-pub(super) const AT_OUT: i32 = 4;
+/// The columns a press can land in: the three a row draws, the two gaps
+/// between them — one tab each, so their only places are its two ends —
+/// and below the line, where the words under a failure are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Column {
+    Clock,
+    GapCmd,
+    Cmd,
+    GapOut,
+    Out,
+    Below,
+}
+
+impl Column {
+    /// The column as the pane numbers it (`CommandsTextSelect.atClock` …);
+    /// any other number is below the line (the pane's `atBelow`).
+    pub(super) fn of(id: i32) -> Self {
+        match id {
+            0 => Self::Clock,
+            1 => Self::GapCmd,
+            2 => Self::Cmd,
+            3 => Self::GapOut,
+            4 => Self::Out,
+            _ => Self::Below,
+        }
+    }
+}
 
 /// One row's line, as the three columns it is drawn as.
 pub(super) struct Line {
@@ -126,37 +145,37 @@ impl CommandsModel {
     /// The text of one of the three columns a row draws, for the pane's
     /// ruler (`CommandsTextSelect` / `CommandRowDelegate`). A gap has
     /// nothing to lay out, so it answers empty.
-    pub(super) fn column(&self, row: i32, column: i32) -> String {
+    pub(super) fn column(&self, row: i32, column: Column) -> String {
         let Some(line) = usize::try_from(row).ok().and_then(|row| self.line_at(row)) else {
             return String::new();
         };
         match column {
-            AT_CLOCK => line.clock,
-            AT_CMD => line.cmd,
-            AT_OUT => line.out,
-            _ => String::new(),
+            Column::Clock => line.clock,
+            Column::Cmd => line.cmd,
+            Column::Out => line.out,
+            Column::GapCmd | Column::GapOut | Column::Below => String::new(),
         }
     }
 
     /// Which byte of a row's line a press landed on, given the column and
     /// the place in that column's string. A gap's two places are the two
     /// sides of its tab.
-    pub(super) fn hit(&self, column: i32, position: LayoutPosition) -> i32 {
+    pub(super) fn hit(&self, column: Column, position: LayoutPosition) -> i32 {
         let Some(line) = self.line_at(position.row) else {
             return 0;
         };
         let place = position.utf16;
         let byte = match column {
-            AT_CLOCK => plain_byte(&line.clock, place),
-            AT_GAP_CMD if place == 0 => CLOCK_LEN,
-            AT_GAP_CMD => line.at_cmd(),
-            AT_CMD => line.at_cmd() + plain_byte(&line.cmd, place),
-            AT_GAP_OUT if place == 0 => line.cmd_end(),
-            AT_GAP_OUT => line.at_out(),
-            AT_OUT => line.at_out() + plain_byte(&line.out, place),
-            // Below the line: the words under a failure are taken whole or
-            // not at all, so a press there is the line's end.
-            _ => line.len(),
+            Column::Clock => plain_byte(&line.clock, place),
+            Column::GapCmd if place == 0 => CLOCK_LEN,
+            Column::GapCmd => line.at_cmd(),
+            Column::Cmd => line.at_cmd() + plain_byte(&line.cmd, place),
+            Column::GapOut if place == 0 => line.cmd_end(),
+            Column::GapOut => line.at_out(),
+            Column::Out => line.at_out() + plain_byte(&line.out, place),
+            // The words under a failure are taken whole or not at all, so a
+            // press there is the line's end.
+            Column::Below => line.len(),
         };
         i32::try_from(byte).unwrap_or(0)
     }
@@ -185,13 +204,13 @@ impl CommandsModel {
     /// git's words come only with the line, or past the column's end. There
     /// the empty selection the second press laid stays (`start_select`), so
     /// a drag behind it goes place by place, as from a plain press.
-    pub(super) fn take_word(&mut self, column: i32, position: LayoutPosition) -> bool {
+    pub(super) fn take_word(&mut self, column: Column, position: LayoutPosition) -> bool {
         let run = self.line_at(position.row).and_then(|line| {
             let (base, text) = match column {
-                AT_CLOCK => (0, &line.clock),
-                AT_CMD => (line.at_cmd(), &line.cmd),
-                AT_OUT => (line.at_out(), &line.out),
-                _ => return None,
+                Column::Clock => (0, &line.clock),
+                Column::Cmd => (line.at_cmd(), &line.cmd),
+                Column::Out => (line.at_out(), &line.out),
+                Column::GapCmd | Column::GapOut | Column::Below => return None,
             };
             word::run_at(&line.text(), base + plain_char(text, position.utf16)?)
         });

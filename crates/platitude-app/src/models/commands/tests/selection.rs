@@ -1,6 +1,6 @@
 //! What a drag over the log takes, and where the wash it leaves is drawn.
 
-use super::super::selection::{AT_CLOCK, AT_CMD, AT_GAP_CMD, AT_GAP_OUT, AT_OUT, clock_of};
+use super::super::selection::{Column, clock_of};
 use super::super::*;
 
 /// The two positions the way the slots build them, from the signed values
@@ -100,6 +100,23 @@ fn a_day_that_wraps_backwards_is_still_a_time_of_day() {
     );
 }
 
+/// The pane's numbers (`CommandsTextSelect.atClock` … `atBelow`), each
+/// read as its own column: two read the other way round would put every
+/// press in the log one column off.
+#[test]
+fn the_pane_numbers_its_columns_as_the_log_reads_them() {
+    for (id, column) in [
+        (0, Column::Clock),
+        (1, Column::GapCmd),
+        (2, Column::Cmd),
+        (3, Column::GapOut),
+        (4, Column::Out),
+        (9, Column::Below),
+    ] {
+        assert_eq!(Column::of(id), column, "{id}");
+    }
+}
+
 #[test]
 fn a_row_is_its_columns_joined_by_tabs() {
     let model = log(vec![row("switch -- 3.2", "ok", "", "29 ms", "")]);
@@ -131,28 +148,28 @@ fn a_command_still_running_has_no_third_column_yet() {
 fn a_press_lands_on_the_byte_it_is_over() {
     let model = log(vec![row("switch -- 3.2", "ok", "", "29 ms", "")]);
     // The clock's own column: three places along is three bytes in.
-    assert_eq!(model.hit(AT_CLOCK, layout(0, 3)), 3);
+    assert_eq!(model.hit(Column::Clock, layout(0, 3)), 3);
     // The command column starts after the clock and its tab.
-    assert_eq!(model.hit(AT_CMD, layout(0, 0)), 9);
-    assert_eq!(model.hit(AT_CMD, layout(0, 4)), 13);
+    assert_eq!(model.hit(Column::Cmd, layout(0, 0)), 9);
+    assert_eq!(model.hit(Column::Cmd, layout(0, 4)), 13);
     // A gap's two places are the two sides of its tab.
-    assert_eq!(model.hit(AT_GAP_CMD, layout(0, 0)), 8);
-    assert_eq!(model.hit(AT_GAP_CMD, layout(0, 1)), 9);
-    assert_eq!(model.hit(AT_GAP_OUT, layout(0, 0)), 26);
-    assert_eq!(model.hit(AT_GAP_OUT, layout(0, 1)), 27);
+    assert_eq!(model.hit(Column::GapCmd, layout(0, 0)), 8);
+    assert_eq!(model.hit(Column::GapCmd, layout(0, 1)), 9);
+    assert_eq!(model.hit(Column::GapOut, layout(0, 0)), 26);
+    assert_eq!(model.hit(Column::GapOut, layout(0, 1)), 27);
     // Past the end of the outcome: the line's length.
-    assert_eq!(model.hit(AT_OUT, layout(0, 999)), 32);
+    assert_eq!(model.hit(Column::Out, layout(0, 999)), 32);
 }
 
 #[test]
 fn the_pane_is_handed_the_column_it_has_to_lay_out() {
     // A gap has nothing to lay out, so it is handed nothing.
     let model = log(vec![row("switch -- 3.2", "ok", "exit 1", "29 ms", "")]);
-    assert_eq!(model.column(0, AT_CLOCK), "12:03:17");
-    assert_eq!(model.column(0, AT_CMD), "git switch -- 3.2");
-    assert_eq!(model.column(0, AT_OUT), "exit 1 29 ms");
-    assert_eq!(model.column(0, AT_GAP_CMD), "");
-    assert_eq!(model.column(1, AT_CMD), "");
+    assert_eq!(model.column(0, Column::Clock), "12:03:17");
+    assert_eq!(model.column(0, Column::Cmd), "git switch -- 3.2");
+    assert_eq!(model.column(0, Column::Out), "exit 1 29 ms");
+    assert_eq!(model.column(0, Column::GapCmd), "");
+    assert_eq!(model.column(1, Column::Cmd), "");
 }
 
 #[test]
@@ -161,9 +178,9 @@ fn a_place_of_a_column_is_a_character_of_it() {
     // row's question: counting columns here would misplace the press.
     let model = log(vec![row("add -- 日本語.txt", "ok", "", "5 ms", "")]);
     let at_cmd = 9;
-    assert_eq!(model.hit(AT_CMD, layout(0, 11)), at_cmd + 11);
-    assert_eq!(model.hit(AT_CMD, layout(0, 12)), at_cmd + 14);
-    assert_eq!(model.hit(AT_CMD, layout(0, 14)), at_cmd + 20);
+    assert_eq!(model.hit(Column::Cmd, layout(0, 11)), at_cmd + 11);
+    assert_eq!(model.hit(Column::Cmd, layout(0, 12)), at_cmd + 14);
+    assert_eq!(model.hit(Column::Cmd, layout(0, 14)), at_cmd + 20);
 }
 
 /// `git add -- 日😀.txt` in the command column, which starts at byte 9:
@@ -179,19 +196,19 @@ fn kanji_astral() -> CommandsModel {
 #[test]
 fn a_place_of_a_column_counts_utf16_units() {
     let model = kanji_astral();
-    let cmd = |place| model.hit(AT_CMD, layout(0, place));
+    let cmd = |place| model.hit(Column::Cmd, layout(0, place));
     assert_eq!([cmd(11), cmd(12), cmd(14)], [20, 23, 27]);
     // Between the astral glyph's two units the nearer end wins, ties right.
     assert_eq!(cmd(13), 27);
     // A row past the rows is no line at all.
-    assert_eq!(model.hit(AT_CLOCK, layout(9, 3)), 0);
+    assert_eq!(model.hit(Column::Clock, layout(9, 3)), 0);
 }
 
 #[test]
 fn a_drag_between_two_places_copies_what_lies_between_them() {
     let mut down = kanji_astral();
-    let from = down.hit(AT_CMD, layout(0, 11));
-    let to = down.hit(AT_CMD, layout(0, 14));
+    let from = down.hit(Column::Cmd, layout(0, 11));
+    let to = down.hit(Column::Cmd, layout(0, 14));
     down.start_select(source(0, from));
     down.drag_select(source(0, to));
     assert_eq!(down.copied(), "日😀");
@@ -200,12 +217,12 @@ fn a_drag_between_two_places_copies_what_lies_between_them() {
     up.drag_select(source(0, from));
     assert_eq!(up.copied(), "日😀", "dragged the other way");
     // From the gap's near side, the tab comes along.
-    down.start_select(source(0, down.hit(AT_GAP_CMD, layout(0, 0))));
-    down.drag_select(source(0, down.hit(AT_CMD, layout(0, 3))));
+    down.start_select(source(0, down.hit(Column::GapCmd, layout(0, 0))));
+    down.drag_select(source(0, down.hit(Column::Cmd, layout(0, 3))));
     assert_eq!(down.copied(), "\tgit");
     // From the last column of one row into the first of the next.
-    down.start_select(source(0, down.hit(AT_OUT, layout(0, 0))));
-    down.drag_select(source(1, down.hit(AT_CLOCK, layout(1, 2))));
+    down.start_select(source(0, down.hit(Column::Out, layout(0, 0))));
+    down.drag_select(source(1, down.hit(Column::Clock, layout(1, 2))));
     assert_eq!(down.copied(), "5 ms\n12");
 }
 
@@ -254,7 +271,10 @@ fn a_press_below_the_line_is_the_end_of_it() {
         "fatal: no",
     )]);
     let end = model.line_at(0).unwrap().len();
-    assert_eq!(model.hit(9, layout(0, 0)), i32::try_from(end).unwrap());
+    assert_eq!(
+        model.hit(Column::Below, layout(0, 0)),
+        i32::try_from(end).unwrap()
+    );
 }
 
 #[test]
@@ -341,7 +361,7 @@ fn a_hand_that_ran_off_the_end_stops_at_it() {
     // is past its line, the tab before it not there.
     let mut model = log(vec![row("fetch origin", "running", "", "", "")]);
     let end = model.line_at(0).unwrap().len();
-    let off = model.hit(AT_OUT, layout(0, 0));
+    let off = model.hit(Column::Out, layout(0, 0));
     assert!(usize::try_from(off).unwrap() > end, "a place past the line");
     model.start_select(source(0, 0));
     model.drag_select(source(0, off));
@@ -450,7 +470,7 @@ fn two_commands() -> CommandsModel {
 }
 
 /// What a double-click on place `place` of column `at` of row `row` copies.
-fn word_at(model: &mut CommandsModel, row: i32, at: i32, place: i32) -> String {
+fn word_at(model: &mut CommandsModel, row: i32, at: Column, place: i32) -> String {
     model.take_word(at, layout(row, place));
     model.copied()
 }
@@ -458,21 +478,25 @@ fn word_at(model: &mut CommandsModel, row: i32, at: i32, place: i32) -> String {
 #[test]
 fn a_double_click_takes_the_word_under_the_pointer_in_its_column() {
     let mut model = two_commands();
-    assert_eq!(word_at(&mut model, 0, AT_CMD, 5), "switch");
+    assert_eq!(word_at(&mut model, 0, Column::Cmd, 5), "switch");
     assert_eq!(
         said(&model.rows[0].sel),
         wash("", "4:6", "", false),
         "washed over the word alone"
     );
-    assert_eq!(word_at(&mut model, 0, AT_CMD, 11), "-", "a dash alone");
+    assert_eq!(word_at(&mut model, 0, Column::Cmd, 11), "-", "a dash alone");
     assert_eq!(
-        word_at(&mut model, 0, AT_CLOCK, 1),
+        word_at(&mut model, 0, Column::Clock, 1),
         "12",
         "the clock's hour"
     );
-    assert_eq!(word_at(&mut model, 0, AT_OUT, 0), "29", "the time taken");
     assert_eq!(
-        word_at(&mut model, 1, AT_OUT, 2),
+        word_at(&mut model, 0, Column::Out, 0),
+        "29",
+        "the time taken"
+    );
+    assert_eq!(
+        word_at(&mut model, 1, Column::Out, 2),
         "exit",
         "a failure's line, without git's words"
     );
@@ -484,12 +508,12 @@ fn a_double_click_on_a_gap_below_the_line_or_past_its_end_takes_nothing() {
     let text = model.line_at(0).unwrap().text();
     // Each with the byte its second press lands on (`hit`).
     for (at, place, pressed, said) in [
-        (AT_GAP_CMD, 0, 8, "the gap before the command"),
-        (AT_GAP_OUT, 0, 26, "the gap after it"),
-        (9, 0, text.len(), "git's words below the line"),
-        (AT_OUT, 5, text.len(), "past the end of `29 ms`"),
+        (Column::GapCmd, 0, 8, "the gap before the command"),
+        (Column::GapOut, 0, 26, "the gap after it"),
+        (Column::Below, 0, text.len(), "git's words below the line"),
+        (Column::Out, 5, text.len(), "past the end of `29 ms`"),
     ] {
-        model.take_word(AT_CMD, layout(0, 5));
+        model.take_word(Column::Cmd, layout(0, 5));
         model.start_select(source(0, i32::try_from(pressed).unwrap()));
         assert!(
             !model.take_word(at, layout(0, place)),
@@ -510,7 +534,7 @@ fn a_double_click_on_a_gap_below_the_line_or_past_its_end_takes_nothing() {
 #[test]
 fn a_drag_behind_a_double_click_grows_word_by_word_across_rows() {
     let mut model = two_commands();
-    model.take_word(AT_CMD, layout(0, 5));
+    model.take_word(Column::Cmd, layout(0, 5));
     // Into `push` on the next row: byte 9 is where its command starts.
     model.drag_select(source(1, 9 + 5));
     assert_eq!(model.copied(), "switch -- 3.2\t29 ms\n12:03:17\tgit push");
@@ -526,15 +550,15 @@ fn a_drag_behind_a_double_click_grows_word_by_word_across_rows() {
 #[test]
 fn a_double_clicked_word_moves_with_its_row_or_goes_with_it() {
     let mut model = two_commands();
-    model.take_word(AT_CMD, layout(1, 5));
+    model.take_word(Column::Cmd, layout(1, 5));
     model.shift_selection(1);
     assert_eq!(model.selection, Some(Selection::word(0, 13..17)));
-    model.take_word(AT_CMD, layout(0, 5));
+    model.take_word(Column::Cmd, layout(0, 5));
     model.shift_selection(1);
     assert_eq!(model.selection, None, "its row fell off");
     // The word's row stays, but the drag behind it reached the row that
     // fell off: the selection goes, and the word with it.
-    model.take_word(AT_CMD, layout(1, 5));
+    model.take_word(Column::Cmd, layout(1, 5));
     model.drag_select(source(0, 9 + 5));
     model.shift_selection(1);
     assert_eq!(
