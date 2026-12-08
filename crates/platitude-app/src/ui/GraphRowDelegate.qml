@@ -569,8 +569,9 @@ Item {
             view.rowHoverRequested(rowItem, true)
     }
 
-    /// Whether this row is holding the wait the name box opens after, and whether a click landing now would still be
-    /// counted as the other half of a double-click — what a headless run reads to time its second click
+    /// Whether this row is holding the wait the name box opens after, and whether a click landing now may still be
+    /// counted as the other half of a double-click (on the safe side, `ReclickGesture.guarded`) — what a headless run
+    /// reads to time its second click
     /// (_PGG_AUTO_ACT=graph-reclick). Both are the list's answer: this delegate is pooled when its row scrolls off.
     readonly property bool renameArmed:
         rowItem.ListView.view ? rowItem.ListView.view.renameArmed(rowItem.nameChip) : false

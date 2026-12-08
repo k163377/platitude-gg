@@ -16,6 +16,8 @@ import platitude.ui.input
 // (arrows, find, a menu), another application. A box springing up from "the row clicked last" plus one more click
 // would meet a hand that went away and came back with no warning. The only clock is the system's double-click
 // interval, a floor: a second click inside it is half of a double-click, and the double-click spends both clicks.
+// That interval is the time between the two clicks, read off the clock at the second (`inWindow`): a timer closing it
+// runs in a turn a busy machine gives late, and would swallow a second click further apart than the platform's.
 // The second click still does what a click does (the row's jump, again); the box comes up over that, and one opened
 // unmeant goes with Escape or a click elsewhere. The surface marks the target last clicked (`bgSelected`,
 // `NavItemDelegate`'s `chosenBox`), which nothing in between moves: without it the second click has nothing to aim at.
@@ -25,8 +27,11 @@ import platitude.ui.input
 //
 // Decided per turn of the event loop, never by counting (how often and in what order `Hand.acted` rings differs per
 // way in): a UI frozen long enough for two presses to be dealt in one turn lets a target's `take` cover a press
-// elsewhere (known limit). The arrows' landing is read late (`GraphRowWalk.noteStep`), so it may come after the next
-// click — the gesture starts over from that click. Automation's `leftClick` rings no `Hand`, so the verbs fire the
+// elsewhere (known limit). The window is timed as clicks are dealt, not when the hand made them (known limit, as
+// `SplitHandleBar`'s, whose header says why not by the events' own time): two clicks it deals together read as a
+// double however far apart they were made, and a double's second press dealt late is a click of its own, the double
+// then dropping what it armed. The arrows' landing is read late (`GraphRowWalk.noteStep`), so it may come after the
+// next click — the gesture starts over from that click. Automation's `leftClick` rings no `Hand`, so the verbs fire the
 // window's watcher (`caretHand.pressedAt`) first; the window left cannot be shot headless (no activate). Pinned by
 // `tests/qml/tst_reclickaway.qml` (the real `AppCard` / `FocusRelease`) and the verbs `graph-reclick-elsewhere`
 // (presses, arrows) / `nav-reclick-elsewhere` (rows that answer at the release).
@@ -51,19 +56,28 @@ QtObject {
     /// Keeps a wait for a name running past its window while set, for a picture of the wait — the mark a picture has
     /// to be taken inside a double-click's window for. False unless written from outside.
     property bool holdWait: false
+    /// When the click that opened the double-click window came (`Date.now()`).
+    property real guardSince: 0
 
     /// The wait ran out with no second half to the double-click: this target is being named.
     signal renameAsked(string key, var names)
 
     /// Whether the double-click window a click opened is still running: what a headless run waits out before its
-    /// second click. It is the surface's window though `click` drops only a second click on the same target, so a
-    /// run waits a little longer than it has to (the safe side).
+    /// second click. It is the surface's window though `click` drops only a second click on the same target, and its
+    /// timer's turn may come after the window by the clock (`inWindow`), so a run waits a little longer than it has to
+    /// (the safe side).
     readonly property bool guarded: doubleGuard.running
     /// Whether any target is waiting. The surface opens and closes nothing while it runs: anything that changed under
     /// the wait would read as the answer to the click.
     readonly property bool armed: renameTimer.running
     function armedFor(key) {
         return renameTimer.running && gesture.armedKey === key
+    }
+    /// Whether the click in hand falls inside the double-click window the last click opened: no further from that
+    /// click by the clock than the platform's interval, and not closed by anything since (`doubleGuard` stopped).
+    function inWindow() {
+        const since = Date.now() - gesture.guardSince
+        return doubleGuard.running && since <= Application.styleHints.mouseDoubleClickInterval
     }
 
     /// A left click landed — at the press on most targets, at the release on the left menu's rows (which claimed the
@@ -81,12 +95,13 @@ QtObject {
         gesture.take()
         // The second click of a double-click, dropped only on the first one's target: a guard for the whole surface
         // would swallow a quick click on a different row.
-        if (doubleGuard.running && key === gesture.activeKey)
+        if (gesture.inWindow() && key === gesture.activeKey)
             return false
         const window = Application.styleHints.mouseDoubleClickInterval
         const again = key !== "" && key === gesture.activeKey && !gesture.broken
         gesture.activeKey = key
         gesture.broken = false
+        gesture.guardSince = Date.now()
         doubleGuard.interval = window
         doubleGuard.restart()
         renameTimer.stop()
@@ -138,6 +153,8 @@ QtObject {
     /// A click on something standing over this surface took it down (`RefListPopup.followed`): the second press of
     /// that double-click would fall on whatever is under the hand, and a double-click here moves the worktree.
     /// For one double-click window every press here is ignored (`hushed`, which the surface's double-click reads too).
+    /// Held by its timer, not the clock: a turn a busy machine gives late only holds the hush longer, the safe side of
+    /// a guard against a second press dealt late moving the worktree.
     function hush() {
         renameTimer.stop()
         hushTimer.interval = Application.styleHints.mouseDoubleClickInterval

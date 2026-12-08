@@ -363,9 +363,9 @@ Item {
     /// shrink from under the menu about it (デザイン規約 §左メニューの所作). Once the menu goes, the hand decides again.
     /// A headless run has no hand to lose, so only a real pointer sees this (`tst_openrowholdshand`).
     readonly property bool factsMenuOut: navRow.factsOpen && navRow.menuOnOpenRow
-    /// Whether this row holds the wait the name box opens after, and whether a click now would still count as a
-    /// double-click's second half — read by headless runs. Both are the sidebar's gesture's answer
-    /// (`SidebarRowGestures`).
+    /// Whether this row holds the wait the name box opens after, and whether a click now may still count as a
+    /// double-click's second half (on the safe side, `ReclickGesture.guarded`) — read by headless runs. Both are the
+    /// sidebar's gesture's answer (`SidebarRowGestures`).
     readonly property bool renameArmed: navRow.reclick ? navRow.reclick.armedFor(navRow.rowKey) : false
     readonly property bool clickGuarded: navRow.reclick ? navRow.reclick.guarded : false
     /// Whether the box on this row has the keyboard — the output side: a box drawn where nothing can be typed still

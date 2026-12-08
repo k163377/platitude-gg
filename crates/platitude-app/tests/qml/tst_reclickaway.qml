@@ -161,6 +161,26 @@ Item {
             mouseClick(row, 20, 15)
             verify(gesture.armedFor(root.key))
         }
+        /// The double-click window is the time between the clicks, not a turn that closes it: on a busy machine that
+        /// turn comes late, and a second click further apart than the window is still the second of two in a row.
+        function test_the_next_click_names_it_when_the_window_closes_late() {
+            mouseClick(row, 20, 15)
+            // The event loop held past the window, as a loaded machine holds it: nothing in the window's time runs.
+            const until = Date.now() + Qt.styleHints.mouseDoubleClickInterval + 50
+            while (Date.now() < until) {
+            }
+            verify(gesture.guarded, "the window's own turn has not come")
+            mouseClick(row, 20, 15)
+            verify(gesture.armedFor(root.key))
+        }
+        /// The second press of a double-click is the gesture's half, not a click: it selects nothing again and arms no
+        /// name box, before the double-click itself comes.
+        function test_the_second_press_of_a_double_click_arms_nothing() {
+            mouseClick(row, 20, 15)
+            mousePress(row, 20, 15)
+            verify(!gesture.armed, "a press inside the window the click opened is half of a double-click")
+            mouseRelease(row, 20, 15)
+        }
 
         function test_a_press_on_another_pane_between_makes_the_next_a_first_click() {
             pressAt(row, 20, 15)
