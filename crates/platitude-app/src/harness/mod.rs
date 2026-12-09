@@ -15,6 +15,8 @@ mod keys;
 mod knobs;
 pub(crate) mod memprobe;
 #[cfg(feature = "automation")]
+mod mouse;
+#[cfg(feature = "automation")]
 mod perf_probe;
 mod settlement;
 #[cfg(feature = "automation")]

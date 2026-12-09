@@ -238,6 +238,15 @@ impl Harness {
         super::keys::click(key, modifiers, &text)
     }
 
+    /// Puts a left double-click in at (x, y), window coordinates, as the
+    /// window system would, into the window holding the focus (`mouse`):
+    /// its presses inside the platform's double-click window, as a hand's.
+    /// False where no window holds the focus.
+    #[qslot]
+    fn double_click_left(&self, x: i32, y: i32) -> bool {
+        super::mouse::double_click(x, y)
+    }
+
     /// The key Qt reads in `text` where a control holds it, `Alt+D` in Qt's
     /// spelling; empty for none, and always where Qt reads no `&` (macOS).
     /// The window's census asks it of every control (`WindowCensus`).

@@ -365,18 +365,20 @@ Item {
                 "report": () => op.line() })
         }
     }
-    // A double-click on a boundary. A hand cannot press a SplitView's bar here, nor put two presses on a divider, so
-    // the run raises what the gesture raises — the bar's `doubled`, the dividers' `labelDoubled` / `graphDoubled` —
-    // and the page's own handlers take it from there; the gesture itself is `tst_dividerdouble.qml`'s. The argument is
-    // the boundary, and after a `:` what the page is set to first: `rail` folds the left menu by hand, `wide` widens
-    // the right pane a step — what the reader may have done to the room before double-clicking (not on `sidebar`, whose
-    // bar the fold takes away). The window's own size and whether it is maximised come from `--screen` and a
-    // `--config-dir` whose state.toml says so. A boundary standing where the double-click would put it is then moved
-    // off, through the setters the headless checks use: a side pane a step past its default, the log a step short of
-    // it, the chip column at its widest, the lanes at their floor. One standing elsewhere already — the room has it
-    // there, as a narrow window holds a side pane under its default — stays, since a window may have no room for the
-    // step. Either way it is read there (`was=`). A window at its floor holds the side panes where its room has them,
-    // past what the rule asks, so its double-click changes nothing there: no line runs one.
+    // A double-click on a boundary. A split bar is double-clicked as a hand does it (`Harness.doubleClickLeft`), its
+    // presses reaching the bar through the window's watcher and the page's wiring (`SplitBarWatch.pressOn`; when they
+    // make a double is the app's `split_presses` test's); a graph divider's double-click is raised as its gesture
+    // raises it (`labelDoubled` / `graphDoubled` — the presses are `tst_dividerdouble.qml`'s). The page's own handlers
+    // take it from there (the `clicked` witness says the presses went in). The argument is the boundary, and after a
+    // `:` what the page is set to first: `rail` folds the left menu by hand, `wide` widens the right pane a step — what
+    // the reader may have done to the room before double-clicking (not on `sidebar`, whose bar the fold takes away).
+    // The window's own size and whether it is maximised come from `--screen` and a `--config-dir` whose state.toml says
+    // so. A boundary standing where the double-click would put it is then moved off, through the setters the headless
+    // checks use: a side pane a step past its default, the log a step short of it, the chip column at its widest, the
+    // lanes at their floor. One standing elsewhere already — the room has it there, as a narrow window holds a side
+    // pane under its default — stays, since a window may have no room for the step. Either way it is read there
+    // (`was=`). A window at its floor holds the side panes where its room has them, past what the rule asks, so its
+    // double-click changes nothing there: no line runs one.
     //
     // `fits=` is the boundary moved and laid out where this run works the rule out for itself, the share included: a
     // first launch's size scaled by how much of a maximised window this one has (`share=`, read off the screen and the
@@ -453,7 +455,8 @@ Item {
             const op = dividerDoubleTimer
             if (op.split) {
                 const bar = page.splitBarFor(op.place)
-                bar.doubled(bar)
+                const at = bar.mapToItem(null, bar.width / 2, bar.height / 2)
+                op.witness("clicked", Harness.doubleClickLeft(Math.round(at.x), Math.round(at.y)))
             } else if (op.place === "label") {
                 graphPane.columnDividers.labelDoubled()
             } else {
