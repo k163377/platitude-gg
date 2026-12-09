@@ -27,8 +27,8 @@ import platitude.ui.input
 //
 // Decided per turn of the event loop, never by counting (how often and in what order `Hand.acted` rings differs per
 // way in): a UI frozen long enough for two presses to be dealt in one turn lets a target's `take` cover a press
-// elsewhere (known limit). The window is timed as clicks are dealt, not when the hand made them (known limit, as
-// `SplitHandleBar`'s, whose header says why not by the events' own time): two clicks it deals together read as a
+// elsewhere (known limit). The window is timed as clicks are dealt, not when the hand made them (known limit;
+// `SplitHandleBar` reads a press's own stamp, and says how that is tested): two clicks it deals together read as a
 // double however far apart they were made, and a double's second press dealt late is a click of its own, the double
 // then dropping what it armed. The arrows' landing is read late (`GraphRowWalk.noteStep`), so it may come after the
 // next click — the gesture starts over from that click. Automation's `leftClick` rings no `Hand`, so the verbs fire the

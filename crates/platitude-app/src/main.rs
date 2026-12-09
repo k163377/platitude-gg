@@ -18,6 +18,11 @@ mod qml_engine;
 mod qrc;
 #[cfg(test)]
 mod qt_child;
+// Two attributes, not `all(..)`: clippy reads a module as test code by a
+// `cfg(test)` of its own.
+#[cfg(test)]
+#[cfg(debug_assertions)]
+mod split_presses;
 #[cfg(test)]
 mod temp;
 mod urlpath;

@@ -36,6 +36,8 @@ fn main() {
 const METATYPE_H: &str = "src/encode/metatype.h";
 /// The header of the harness's keys, named for the same graph.
 const KEYS_H: &str = "src/harness/keys.h";
+/// The header of the split bar's presses test, named for the same graph.
+const SPLIT_PRESSES_H: &str = "src/split_presses.h";
 
 /// The preview's image provider (`src/preview_images.rs`) and the device it
 /// streams a picture through (`src/preview_decode.rs`): the C++ classes
@@ -43,9 +45,14 @@ const KEYS_H: &str = "src/harness/keys.h";
 /// (`src/encode/metatype.rs`, its header [`METATYPE_H`]). The harness's keys
 /// (`src/harness/keys.rs`, its header [`KEYS_H`]), with the `automation`
 /// feature alone: the module is the harness's, out of the shipped build.
+/// The split bar's presses (`src/split_presses.rs`, its header
+/// [`SPLIT_PRESSES_H`]), in the dev profile alone: the module is a test's
+/// (`cfg(test)` and `cfg(debug_assertions)`), and the release profile the
+/// shipped build comes from has neither.
 fn build_bridges() {
     println!("cargo:rerun-if-changed={METATYPE_H}");
     println!("cargo:rerun-if-changed={KEYS_H}");
+    println!("cargo:rerun-if-changed={SPLIT_PRESSES_H}");
     let mut bridges = cxx_qt_build::CxxQtBuilder::new()
         .qt_module("Quick")
         .file("src/preview_images.rs")
@@ -53,6 +60,9 @@ fn build_bridges() {
         .file("src/encode/metatype.rs");
     if std::env::var_os("CARGO_FEATURE_AUTOMATION").is_some() {
         bridges = bridges.file("src/harness/keys.rs");
+    }
+    if std::env::var("PROFILE").is_ok_and(|profile| profile == "debug") {
+        bridges = bridges.file("src/split_presses.rs");
     }
     bridges.build();
 }

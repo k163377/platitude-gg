@@ -4,7 +4,8 @@ import platitude.ui
 
 // A split bar that has run out of room. Unlike the graph's own dividers, a `SplitView` bar cannot know what the hand
 // asked for (rules-refs/app-ui.md「`SplitView` のドラッグは QML から一切覗けない」); what is knowable is where the
-// pointer went and where the bar stopped, and past a clamp those part company.
+// pointer went and where the bar stopped, and past a clamp those part company. The same overlay hears the press that
+// takes a bar, whose time the bar counts its double-click by (`pressOn`).
 Item {
     id: watch
 
@@ -31,13 +32,25 @@ Item {
     anchors.fill: parent
     z: 50
 
+    /// A bar said it took or gave up the hand (`SplitHandleBar.handChanged`, through the page). Taking it, the bar is
+    /// handed the time of the press that took it, which it reads next (`SplitHandleBar.pressWhen`).
     function holdSplitBar(bar, held) {
         if (watch.splitBars.indexOf(bar) < 0)
             watch.splitBars.push(bar)
-        if (held)
+        if (held) {
             watch.heldSplit = bar
-        else if (watch.heldSplit === bar)
+            bar.pressWhen = watch.pressOn(bar)
+        } else if (watch.heldSplit === bar) {
             watch.heldSplit = null
+        }
+    }
+
+    /// When the press that took `bar` was made, -1 where that is not known. The overlay follows one point at a time
+    /// (`SplitRefusalOverlay.pressWhen`): the press it holds took the bar only if it went down on the bar — while it
+    /// follows a finger resting elsewhere, the mouse press that takes the bar goes unheard.
+    function pressOn(bar) {
+        const on = bar.contains(bar.mapFromItem(null, overlay.pressAt))
+        return overlay.pressWhen >= 0 && on ? overlay.pressWhen : -1
     }
 
     /// Settles the refusal for the hand's scene point; the `PointHandler` and the automation hook both come through

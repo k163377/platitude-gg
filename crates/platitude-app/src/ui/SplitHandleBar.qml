@@ -8,18 +8,22 @@ import platitude.ui.pixel
 // (`SplitBarWatch`) can, and has to be told which boundary is moving.
 //
 // A double-click is read off that same hand (`SplitHandle.pressed`), the one thing of a press a bar can see: a second
-// press inside the platform's double-click window, counted press to press as the platform counts it, with the bar no
-// further from where the first press found it, on the second press and on letting go, than the platform lets a
-// double-click's presses part (`mouseDoubleClickDistance`) — the split moves the bar with any tremor of the hand, and
-// past that the press was a drag. Where the pointer went along the bar is not seen: the bar standing still is the only
-// distance there is to read. The window is the time between the two presses, read off the clock at the second: a timer
-// closing it runs in a turn a busy machine gives late, and would hold the window open past the platform's.
+// press no later than the platform's double-click interval after the first, counted press to press and the interval
+// itself included (user decision — Qt Gui's own double-click event leaves it out), with the bar no further from where
+// the first press found it, on the second press and on letting go, than the platform lets a double-click's presses
+// part (`mouseDoubleClickDistance`) — the split moves the bar with any tremor of the hand, and past that the press was
+// a drag. Where the pointer went along the bar is not seen: the bar standing still is the only distance there is to
+// read.
 //
-// The clock is read as each press is dealt, not when the hand made it (known limit): two presses a frozen window deals
-// together read as a double however far apart they were made, and a double whose second press is dealt late reads as
-// two presses. The press's own time does reach a front-most `PointHandler` (`grabChanged`'s `timestamp`), but QML's
-// `TestCase` stamps every press more than half a second after the event before it, whatever delay it is given — past
-// the offscreen platform's window — so no QML test could make a double on a bar at all.
+// The time is when the hand made each press, as the window system stamped it (`pressWhen`), not when the press is
+// dealt: a frozen window deals two presses made far apart together, and deals a double's second press late. Neither
+// the clock at dealing nor a timer closing the window, which runs in a turn a busy machine gives late, can tell those
+// from a double. A press no time was handed in for is half of no double. The stamps are 32 bits of milliseconds on
+// Windows (`MSG.time`) and X11, and come round to 0 every 49.7 days: the time between two presses is their difference
+// as an unsigned 32-bit count, which runs across that, and is the same on a platform whose clock is wider for any two
+// presses less than that apart. QML's `TestCase` stamps a press more than half a second after the release before it,
+// past the offscreen platform's window, so the gesture is tested where presses go in at times of the test's own (the
+// app's `split_presses`).
 Rectangle {
     id: bar
 
@@ -29,13 +33,19 @@ Rectangle {
 
     /// Where the bar stood, in the window, at the press that opened the double-click window.
     property point firstAt: Qt.point(0, 0)
-    /// When that press came (`Date.now()`); 0 before any press and once a double has spent it.
-    property real firstWhen: 0
+    /// When that press was made (`pressWhen`'s); -1 with no window open — before any press, after a press with no
+    /// time, and once a double has spent it.
+    property real firstWhen: -1
+    /// When the press that has the bar in hand was made, as the window system stamped it: handed in by the page as the
+    /// bar says it is held (`handChanged` → `SplitBarWatch.pressOn`) and spent by that press; -1 where none was handed
+    /// in.
+    property real pressWhen: -1
     /// The press in hand is the second of a double-click.
     property bool secondPress: false
 
     /// Raised when this bar takes the hand or gives it up, and once on creation so the page can collect its bars.
-    /// Carries itself: one `handle:` Component builds every bar of its SplitView.
+    /// Carries itself: one `handle:` Component builds every bar of its SplitView. Taking it, the page hands in the
+    /// press's time (`pressWhen`) before the bar reads it.
     signal handChanged(Item which, bool held)
     /// A double-click on this bar, raised as its second press lets go and after `handChanged`, so the page has let go
     /// of the bar first: the page lays the pane it moves out again (`PageLayout.resetSplitBar`).
@@ -50,10 +60,12 @@ Rectangle {
     }
     function noteHand() {
         if (bar.held) {
-            const now = Date.now()
-            const open = bar.firstWhen > 0 && now - bar.firstWhen <= Application.styleHints.mouseDoubleClickInterval
+            const when = bar.pressWhen
+            bar.pressWhen = -1
+            const since = (when - bar.firstWhen) >>> 0
+            const open = when >= 0 && bar.firstWhen >= 0 && since <= Application.styleHints.mouseDoubleClickInterval
             bar.secondPress = open && bar.stillAt(bar.firstAt)
-            bar.firstWhen = bar.secondPress ? 0 : now
+            bar.firstWhen = bar.secondPress ? -1 : when
             if (!bar.secondPress)
                 bar.firstAt = bar.standsAt()
             return

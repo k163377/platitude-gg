@@ -3,44 +3,15 @@ import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
 
-// A double-click on a boundary. A split bar reads one off the hand the split reports (`SplitHandleBar.doubled`): real
-// presses on a real `SplitView`, since the split is the only thing that can see them. The graph's dividers are plain
-// mouse areas, whose double-click the pane takes to lay a column out again (`GraphColumnDividers.labelDoubled` /
-// `graphDoubled`): a first launch's width scaled by the pane's share of a maximised window's, the lanes no wider than
-// the graph's, and held to its floor and ceiling as a drag is (`GraphColumnMetrics.resetLabels` / `resetLanes`).
+// A double-click on a graph divider. The dividers are plain mouse areas, whose double-click the pane takes to lay a
+// column out again (`GraphColumnDividers.labelDoubled` / `graphDoubled`): a first launch's width scaled by the pane's
+// share of a maximised window's, the lanes no wider than the graph's, and held to its floor and ceiling as a drag is
+// (`GraphColumnMetrics.resetLabels` / `resetLanes`). A split bar's double-click is counted by the presses' own times,
+// which this runner's presses cannot be given (`SplitHandleBar`): the app's `split_presses` tests it.
 Item {
     id: root
     width: 840
     height: 520
-
-    /// The split's bars, as they announce themselves, and what was heard from them, in order.
-    property var bars: []
-    property var heard: []
-
-    SplitView {
-        id: split
-        width: parent.width
-        height: 300
-        orientation: Qt.Horizontal
-        handle: SplitHandleBar {
-            onHandChanged: (which, held) => {
-                if (root.bars.indexOf(which) < 0)
-                    root.bars.push(which)
-                root.heard.push(held ? "held" : "let go")
-            }
-            onDoubled: which => root.heard.push("doubled")
-        }
-        Rectangle {
-            id: left
-            SplitView.preferredWidth: 200
-            SplitView.minimumWidth: 100
-            color: "grey"
-        }
-        Rectangle {
-            SplitView.fillWidth: true
-            color: "black"
-        }
-    }
 
     /// A pane with room for a first launch's columns: the chips at their own width and the lanes' twelve.
     GraphColumnMetrics {
@@ -88,100 +59,15 @@ Item {
         name: "DividerDouble"
         when: windowShown
 
-        function bar() {
-            return root.bars.find(b => b.visible)
-        }
-        function click(at) {
-            mousePress(split, at.x, at.y)
-            mouseRelease(split, at.x, at.y)
-        }
-        function middle() {
-            const b = bar()
-            return b.mapToItem(split, b.width / 2, b.height / 2)
-        }
-
         function init() {
             // Spaced from the test before: inside the window the first press would be half a double-click.
             // waits(timed): the platform's double-click window, a floor no load can break — a late turn only spaces
             // the presses further apart
             wait(Qt.styleHints.mouseDoubleClickInterval + 50)
-            left.SplitView.preferredWidth = 200
-            tryVerify(() => left.width === 200, undefined, "the bar back where each test starts it")
-            root.heard = []
             labelSpy.clear()
             graphSpy.clear()
             columns.labelWManual = -1
             columns.graphColWManual = -1
-        }
-
-        function test_two_presses_on_a_bar_are_a_double_once_it_is_let_go() {
-            const at = middle()
-            click(at)
-            mousePress(split, at.x, at.y)
-            compare(root.heard, ["held", "let go", "held"], "nothing said on the second press")
-            mouseRelease(split, at.x, at.y)
-            compare(root.heard, ["held", "let go", "held", "let go", "doubled"],
-                    "the double comes after the bar is let go, so the page has let go of it first")
-        }
-
-        function test_one_press_is_no_double() {
-            click(middle())
-            compare(root.heard, ["held", "let go"])
-        }
-
-        function test_a_drag_and_then_a_press_is_no_double() {
-            const at = middle()
-            mousePress(split, at.x, at.y)
-            mouseMove(split, at.x + 40, at.y, -1, Qt.LeftButton)
-            mouseRelease(split, at.x + 40, at.y)
-            verify(left.width > 200, "the first press carried the bar")
-            click(middle())
-            verify(root.heard.indexOf("doubled") < 0, "a press that carried the bar was a drag")
-        }
-
-        function test_a_press_then_a_drag_is_no_double() {
-            const at = middle()
-            click(at)
-            mousePress(split, at.x, at.y)
-            mouseMove(split, at.x + 40, at.y, -1, Qt.LeftButton)
-            mouseRelease(split, at.x + 40, at.y)
-            verify(left.width > 200, "the second press carried the bar")
-            verify(root.heard.indexOf("doubled") < 0, "a second press that carries the bar is a drag")
-        }
-
-        /// The split moves the bar with any tremor of the hand; one inside the platform's double-click distance is
-        /// still a double.
-        function test_a_tremor_on_the_second_press_is_still_a_double() {
-            const at = middle()
-            const tremor = Math.max(1, Math.floor(Qt.styleHints.mouseDoubleClickDistance / 2))
-            click(at)
-            mousePress(split, at.x, at.y)
-            mouseMove(split, at.x + tremor, at.y, -1, Qt.LeftButton)
-            mouseRelease(split, at.x + tremor, at.y)
-            verify(left.width > 200, "the tremor moved the bar")
-            verify(root.heard.indexOf("doubled") >= 0)
-        }
-
-        function test_two_presses_further_apart_than_the_window_are_no_double() {
-            const at = middle()
-            click(at)
-            // waits(timed): the platform's double-click window, a floor no load can break — a late turn only spaces
-            // the presses further apart
-            wait(Qt.styleHints.mouseDoubleClickInterval + 50)
-            click(at)
-            compare(root.heard, ["held", "let go", "held", "let go"])
-        }
-        /// The window is the time between the presses, not a turn that closes it: on a busy machine that turn comes
-        /// late, and a second press further apart than the window is still a press of its own.
-        function test_presses_further_apart_than_the_window_stay_apart_when_its_turn_comes_late() {
-            const at = middle()
-            click(at)
-            // The event loop held past the window, as a loaded machine holds it: nothing in the window's time runs.
-            const until = Date.now() + Qt.styleHints.mouseDoubleClickInterval + 50
-            while (Date.now() < until) {
-            }
-            click(at)
-            compare(root.heard, ["held", "let go", "held", "let go"])
         }
 
         function test_a_double_click_on_a_graph_divider_asks_for_its_column() {
