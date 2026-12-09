@@ -9,10 +9,11 @@ import platitude.ui
 import platitude.ui.input
 
 // _PGG_AUTO_ACT=film, put into the tree for a film's build of a side (`film/build.rs`) and never committed. Plays a
-// scene with synthetic input — QtTest's TestEvent, real mouse and key events through the window, so hover is Qt's own —
-// and grabs the scene's views of the window (the content with the overlay over it), the hand and the caption band under
-// them, every tick into Harness.shotDir as fNNNN.png (sNNNN.png under the setup, see `number`), with frames.tsv beside
-// them, written as each frame is saved: a window the product closes ends the film on its last frame.
+// scene with synthetic input — QtTest's TestEvent, real mouse and key events through the window, so hover is Qt's own,
+// and a double-click through the window system's road (`dl`) — and grabs the scene's views of the window (the content
+// with the overlay over it), the hand and the caption band under them, every tick into Harness.shotDir as fNNNN.png
+// (sNNNN.png under the setup, see `number`), with frames.tsv beside them, written as each frame is saved: a window the
+// product closes ends the film on its last frame.
 // The arg (film/scene.rs writes it): "<views>;<scale>;<tick ms>;<side>;<step>;<step>…", the views as x,y,w,h in window
 // coordinates joined by "/", the side's name (`side::Side::shown`) and the captions percent-encoded. The band names the
 // side, so a frame says which tree played it wherever it is read.
@@ -209,9 +210,18 @@ Item {
                           Qt.NoModifier, -1)
             acts.shootSoon()
         } else if (verb === "dl") {
-            // A double-click as a hand makes one: press, release, press, the double-click, release.
+            // A double-click as a hand makes one, its presses inside the platform's double-click window, put in as the
+            // window system puts it in (`Harness.doubleClickLeft`): `TestEvent` stamps a second press more than half a
+            // second after the first, and a split bar counts a double by the stamps (`SplitHandleBar`). A base built
+            // before that slot has only QtTest's sequence.
             acts.moveTo(n[0], n[1])
-            ev.mouseDoubleClickSequence(acts.window.contentItem, n[0], n[1], Qt.LeftButton, Qt.NoModifier, -1)
+            const at = acts.window.contentItem.mapToItem(null, n[0], n[1])
+            if (typeof Harness.doubleClickLeft === "function") {
+                if (!Harness.doubleClickLeft(Math.round(at.x), Math.round(at.y)))
+                    Harness.report("film dl " + arg + " put nothing in: no window holds the focus")
+            } else {
+                ev.mouseDoubleClickSequence(acts.window.contentItem, n[0], n[1], Qt.LeftButton, Qt.NoModifier, -1)
+            }
             acts.shootSoon()
         } else if (verb === "d") {
             acts.moveTo(n[0], n[1])
