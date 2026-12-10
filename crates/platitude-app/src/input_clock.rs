@@ -1,7 +1,8 @@
 //! The input event a window is being dealt, as the window system made it:
 //! numbered as the events come, its stamp, its kind, the press it is or
-//! belongs to and the hand's pointer press before that one, the press Qt
-//! pairs it with as a double-click, and whether it lifts a finger — and
+//! belongs to and the hand's pointer press before that one, the press it
+//! makes the hand's double-click with and the one it closes a double-click
+//! with on the parts that answer one, and whether it lifts a finger — and
 //! where each pointer's press went until it was let go. A `MouseArea`'s
 //! press, a key in `Keys`, a button's `pressed` carry no time of their own
 //! to QML, and when a press was made is not when it is dealt — a frozen
@@ -91,11 +92,30 @@ impl InputClock {
     }
 
     /// The number of the earlier press this press — or the press a
-    /// double-click event follows — makes a double-click with, as Qt reads
-    /// one; `-1` for none.
+    /// double-click event follows — makes the hand's double-click with: a
+    /// mouse's as Qt Gui pairs it, a finger's with the window's tap before
+    /// it on any target (`input_clock.h`); `-1` for none.
     #[qslot]
     fn partner(&self) -> f64 {
         ffi::dealt_partner()
+    }
+
+    /// The number of the earlier press this press — or the press a
+    /// double-click event follows — closes a double-click with on the parts
+    /// that answer one: a mouse's as Qt Gui pairs it, a finger's with the
+    /// tap a part took before it (`input_clock.h`); `-1` for none.
+    #[qslot]
+    fn closes(&self) -> f64 {
+        ffi::dealt_closes()
+    }
+
+    /// A part took the finger's press numbered `press`: it closes the tap
+    /// a part took before it where it is that tap's second, else it is kept
+    /// for the next tap to close — unless not `opening` (`input_clock.h`'s
+    /// `tapTaken`).
+    #[qslot]
+    fn tap_taken(&self, press: f64, opening: bool) {
+        ffi::tap_taken(press, opening);
     }
 
     /// Whether it lifts a finger off a touch screen, which ends the hover
@@ -126,6 +146,10 @@ mod ffi {
         fn dealtPrior() -> f64;
         #[rust_name = "dealt_partner"]
         fn dealtPartner() -> f64;
+        #[rust_name = "dealt_closes"]
+        fn dealtCloses() -> f64;
+        #[rust_name = "tap_taken"]
+        fn tapTaken(serial: f64, opening: bool);
         #[rust_name = "dealt_lifts"]
         fn dealtLifts() -> bool;
         fn strayed(press: f64, left: f64, top: f64, width: f64, height: f64) -> bool;

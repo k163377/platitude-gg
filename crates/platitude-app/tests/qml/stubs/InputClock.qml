@@ -26,6 +26,11 @@ QtObject {
     function partner() {
         return -1
     }
+    function closes() {
+        return -1
+    }
+    function tapTaken(press, opening) {
+    }
     function lifts() {
         return false
     }

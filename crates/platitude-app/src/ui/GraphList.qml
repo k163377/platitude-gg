@@ -106,10 +106,10 @@ AppListView {
     function clickKeyOf(oidHex, chip) {
         return GitFacts.rowClickKey(oidHex, chip !== null ? chip.key : "")
     }
-    /// Whether the press being dealt on a row is the second press of a double-click the hand made, there to answer as
-    /// one (`ReclickGesture.doubles`).
-    function doublesPress() {
-        return reclick.doubles()
+    /// The press being dealt is a row's (`ReclickGesture.pressTaken`): answers whether it closes a double-click there,
+    /// to answer as one (`ReclickGesture.doubles`).
+    function pressTaken() {
+        return reclick.pressTaken()
     }
     function dropRename() {
         reclick.drop()
@@ -124,7 +124,7 @@ AppListView {
         return reclick.hushes()
     }
     /// Whether the double-click event being dealt is one a row answers (`ReclickGesture.answersDouble`): a run's alone
-    /// — the hand's was answered at its second press (`doublesPress`).
+    /// — the hand's was answered at its second press (`pressTaken`).
     function answersDouble() {
         return reclick.answersDouble()
     }

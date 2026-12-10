@@ -46,10 +46,11 @@ public:
     std::optional<quint64> stampAs;
     int doubles = 0;
     int fingerDoubles = 0;
-    // The press the latest step that pressed was dealt as, and the earlier press the app's clock paired it with, -1
-    // for none (`input_clock.h`'s `press` / `partner`).
+    // The press the latest step that pressed was dealt as, the earlier press the app's clock paired it with and the
+    // one it closes a double-click with on the parts, -1 for none (`input_clock.h`'s `press` / `partner` / `closes`).
     double stepPress = -1;
     double stepPartner = -1;
+    double stepCloses = -1;
 
     bool eventFilter(QObject *to, QEvent *event) override
     {
@@ -93,7 +94,8 @@ inline int fingerDoublesSent()
     return witness().fingerDoubles;
 }
 
-// The press the latest step that pressed was dealt as, and the press the app's clock paired it with (-1 for none).
+// The press the latest step that pressed was dealt as, the press the app's clock paired it with and the one it closes
+// a double-click with on the parts (-1 for none).
 inline double stepPress()
 {
     return witness().stepPress;
@@ -104,6 +106,11 @@ inline double stepPartner()
     return witness().stepPartner;
 }
 
+inline double stepCloses()
+{
+    return witness().stepCloses;
+}
+
 // A step's delivery is over: a press it dealt — or the double-click event Qt Gui sent after one, which carries it — is
 // kept with the press the app's clock paired it with, read before the record ends (`dealtThrough`).
 inline void endStep()
@@ -112,6 +119,7 @@ inline void endStep()
     if (now.live && (now.kind == platitude::input::Press || now.kind == platitude::input::Double)) {
         witness().stepPress = now.press;
         witness().stepPartner = now.partner;
+        witness().stepCloses = now.closes;
     }
     platitude::input::dealtThrough();
 }

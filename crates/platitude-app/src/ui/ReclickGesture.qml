@@ -20,29 +20,33 @@ import platitude.ui.input
 // unmeant goes with Escape or a click elsewhere. The surface marks the target last clicked (`bgSelected`,
 // `NavItemDelegate`'s `chosenBox`), which nothing in between moves: without it the second click has nothing to aim at.
 //
-// **A double-click is the hand's, as Qt reads one** (`InputTimes.secondPress`), not one timed as the window deals the
-// presses: a frozen window deals two clicks made far apart together, and deals a double-click's second press late —
-// read at dealing, the first pair would be dropped as a double and the second would select again and arm a name box.
-// Qt Gui pairs a mouse press with the mouse press before it inside the interval, on the same button and window, with
-// the hand not carried past the platform's distance between — there and back included —, and sends its double-click
-// event after it; a finger on another pane between them pairs with neither and leaves the pair as it is. A finger's tap
-// pairs with the tap before it as Qt Quick measures one, on every move the window was dealt (`input_clock.h`).
+// **A double-click is the hand's** (`InputTimes`), not one timed as the window deals the presses: a frozen window deals
+// two clicks made far apart together, and deals a double-click's second press late — read at dealing, the first pair
+// would be dropped as a double and the second would select again and arm a name box. Qt Gui pairs a mouse press with
+// the mouse press before it inside the interval, on the same button and window, with the hand not carried past the
+// platform's distance between — there and back included —, and sends its double-click event after it; a finger on
+// another pane between them pairs with neither and leaves the pair as it is. A finger's tap is read on every move the
+// window was dealt (`input_clock.h`), and two ways: with the tap before it wherever that landed, for the rest of a
+// gesture — a click's second, a hush's (`InputTimes.secondPress`) —; and, for the double-tap a target here answers,
+// with the tap a target here took before it alone (`pressTaken`, `InputTimes.closesDouble`), as Qt Quick pairs only
+// the taps it deals a part as a mouse: a tap on the bare ground, or on a part that takes the finger itself (a card's
+// rows), opens no double-tap and spends none, and the tap after it on a row is a first one.
 //
 // **The double-click is answered at its second press** (`doubles`), by the target that press lands on, as Qt's
 // event after it would be — never at that event (`answersDouble`, which answers a run's alone). Qt Quick reads a
-// finger's taps on the moves it dealt, which it merges between frames, and only the taps it dealt as a mouse: a finger
-// carried past the tap distance and back inside one frame pairs there, and the event the next two taps make goes
-// unsent, as a frame falls. Answered at the press, one double-click moves once, on the pair the hand made, whatever Qt
-// sent: its event on a pair the hand did not make goes nowhere, and a pair it sent no event for still moves. What a
-// double-click's second press does besides is the click's to say (`click`): nothing on the target the first landed
-// on; a click of its own where anything came between, or on another target. A press is half of a double-click here when
-// the hand made it one, whatever surface it lands on — the chip's card counts its double-tap release to release
-// (`TapHandler`, `RefListPopup.tapLanded`), so where a hand holds one press longer than the other a second press
-// dropped here can make no double-tap there, and the click does nothing (the safe side). The graph's rows answer at the
-// press with the press's own reading; the left menu's take their double-click at the press and their click at the
-// release, with the press the row kept since it took it (`NavItemDelegate.pressMade`). A press no window was dealt — a
-// run's, made by calling a handler with nothing dealt — is timed by the window's timer (`doubleGuard`, which a headless
-// run waits out before a second click of its own), and a run's double-click goes in at the double-click's own handler.
+// finger's taps on the moves it dealt, which it merges between frames: a finger carried past the tap distance and back
+// inside one frame pairs there, and the event the next two taps make goes unsent, as a frame falls. Answered at the
+// press, one double-click moves once, on the pair the hand made, whatever Qt sent: its event on a pair the hand did
+// not make goes nowhere, and a pair it sent no event for still moves. What a double-click's second press does besides
+// is the click's to say (`click`): nothing on the target the first landed on; a click of its own where anything came
+// between, or on another target. A press is half of the hand's double-click for the click whatever surface it lands
+// on — the chip's card counts its double-tap release to release (`TapHandler`, `RefListPopup.tapLanded`), so where a
+// hand holds one press longer than the other a second press dropped here can make no double-tap there, and the click
+// does nothing (the safe side). The graph's rows answer at the press with the press's own reading; the left menu's
+// take their double-click at the press and their click at the release, with the press the row kept since it took it
+// (`NavItemDelegate.pressMade`). A press no window was dealt — a run's, made by calling a handler with nothing dealt —
+// is timed by the window's timer (`doubleGuard`, which a headless run waits out before a second click of its own), and
+// a run's double-click goes in at the double-click's own handler.
 //
 // **One of these per surface, never per row**: the graph pools its delegates, so a wait held by a row either dies
 // with it or comes back on a recycled row naming another commit.
@@ -98,14 +102,16 @@ QtObject {
         return renameTimer.running && gesture.armedKey === key
     }
     /// Whether `press` is the second press of a double-click begun by the click that opened the window: nothing came
-    /// between (`broken`), and Qt pairs it with that click's press (`InputTimes.secondPress`). Either of them a run's,
-    /// dealt by no window: while the window's timer runs (`guarded`) — a run's clicks in one turn are one double
-    /// however long the turn takes, and a timer a busy machine fires late only holds a run's window open longer.
+    /// between (`broken`), and it pairs with that click's press as the hand's (`InputTimes.secondPress`) or it closes a
+    /// double-click on the parts (`InputTimes.closesDouble`) — with nothing between, one whose first press is that
+    /// click's or the press after it this dropped as its second (a card's row, then the row beside it). Either of them
+    /// a run's, dealt by no window: while the window's timer runs (`guarded`) — a run's clicks in one turn are one
+    /// double however long the turn takes, and a timer a busy machine fires late only holds a run's window open longer.
     function inWindow(press) {
         if (gesture.broken)
             return false
         if (InputTimes.heard(gesture.openedBy) && InputTimes.heard(press))
-            return InputTimes.secondPress(gesture.openedBy, press)
+            return InputTimes.secondPress(gesture.openedBy, press) || InputTimes.closesDouble(press)
         return doubleGuard.running
     }
 
@@ -148,14 +154,26 @@ QtObject {
         }
         return true
     }
-    /// Whether `press` (the press being dealt when not given) is the second press of a double-click the hand made
-    /// (`InputTimes.paired`), and not the rest of a gesture a hush was made for (`hushes`): the target it lands on does
-    /// what a double-click does, there and then — once, whatever Qt sends after it (`answersDouble`). As Qt's own pair,
-    /// it is read on the window, whatever was pressed first and whatever came between. A run's press (nothing dealt) is
-    /// none: a run's double-click goes in at the double-click's own handler.
+    /// Whether `press` (the press being dealt when not given) is the second press of a double-click the hand made on
+    /// the parts that answer one (`InputTimes.closesDouble`), and not the rest of a gesture a hush was made for
+    /// (`hushes`): the target it lands on does what a double-click does, there and then — once, whatever Qt sends after
+    /// it (`answersDouble`). A mouse's is Qt Gui's pair, read on the window whatever was pressed first; a finger's
+    /// closes only a tap a part took (`pressTaken`). A run's press (nothing dealt) is none: a run's double-click goes
+    /// in at the double-click's own handler.
     function doubles(press) {
         const made = press === undefined ? InputTimes.pressed() : press
-        return InputTimes.heard(made) && InputTimes.paired(made) && !gesture.hushes(made)
+        return InputTimes.heard(made) && InputTimes.closesDouble(made) && !gesture.hushes(made)
+    }
+    /// A left press a target here took, at the press (`press`, the press being dealt when not given) — a graph row's
+    /// (the lane strip's with them), HEAD's stand-in's, a left menu row's and its open lines', whatever the press then
+    /// does: a finger's tap is the one the next tap may close a double-tap with, unless it closed one or is the rest of
+    /// a gesture a hush was made for (`InputTimes.tapTaken`). A tap on the bare ground, or on a part that takes the
+    /// finger itself — a card's rows —, is told to no gesture, so it opens no double-tap and spends none. Answers
+    /// `doubles`.
+    function pressTaken(press) {
+        const made = press === undefined ? InputTimes.pressed() : press
+        InputTimes.tapTaken(made, !gesture.hushes(made))
+        return gesture.doubles(made)
     }
     /// A press inside this target that was not its own click (a line the open row put out —
     /// `SidebarRowGestures.followLine`): it becomes the target last clicked and arms nothing, so the next click on
@@ -220,13 +238,13 @@ QtObject {
         hushTimer.restart()
     }
     /// Whether `input` (the one being dealt when not given) is the rest of the gesture a hush was made for: the press
-    /// Qt pairs with the hushing one as a double-click's second (`InputTimes.secondPress`), and the double-click event
-    /// Qt sends after it — however late either is dealt, the hush's timer long run out, another device's press made
-    /// between them or not, whatever is held. A press Qt pairs with nothing — the hand carried past the distance, there
-    /// and back, a press of its own device elsewhere first, the press after a double's second — is a gesture of its
-    /// own, however soon. Either of them a run's, dealt by no window: every press while the hush's timer runs — a turn
-    /// a busy machine gives late only holds it longer, the safe side of a guard against a second press moving the
-    /// worktree.
+    /// that is the second of the hand's double-click with the hushing one (`InputTimes.secondPress`), and the
+    /// double-click event Qt sends after it — however late either is dealt, the hush's timer long run out, another
+    /// device's press made between them or not, whatever is held. A press paired with nothing — the hand carried past
+    /// the distance, there and back, a press of its own device elsewhere first, the press after a double's second — is
+    /// a gesture of its own, however soon. Either of them a run's, dealt by no window: every press while the hush's
+    /// timer runs — a turn a busy machine gives late only holds it longer, the safe side of a guard against a second
+    /// press moving the worktree.
     function hushes(input) {
         const now = input === undefined ? InputTimes.dealt() : input
         if (InputTimes.heard(gesture.hushedBy) && InputTimes.heard(now))

@@ -1,10 +1,10 @@
 // When the input a window is being dealt was made, which press it belongs to, what the hand pressed before that, and
-// whether that press is the second of a double-click as Qt reads one — for a gesture timed by the hand rather than by
-// when the window gets round to it. A frozen window deals presses made far apart together, and deals one made inside a
-// gesture's window late; neither the clock at dealing nor a timer closing the window, which runs in a turn a busy
-// machine gives late, can tell those apart. The window system stamps each event as it is made, and the app hears every
-// input event a window is sent before the window hands it on (`InputClock`, Rust's `input_clock`, whose header says
-// what Qt reads and where).
+// whether that press is the second of a double-click — for a gesture timed by the hand rather than by when the window
+// gets round to it. A frozen window deals presses made far apart together, and deals one made inside a gesture's window
+// late; neither the clock at dealing nor a timer closing the window, which runs in a turn a busy machine gives late,
+// can tell those apart. The window system stamps each event as it is made, and the app hears every input event a window
+// is sent before the window hands it on (`InputClock`, Rust's `input_clock`, whose header says what Qt reads and
+// where).
 //
 // **Read inside the handler of the event it is about**, synchronously: a `MouseArea`'s press, a `TapHandler`'s
 // `pressed`, `Keys`, a button's `pressed` all run inside the window's delivery of that one event. Read anywhere else —
@@ -18,9 +18,13 @@
 // round to 0 every 49.7 days; the time between two is their difference as an unsigned 32-bit count (`stampsApart`),
 // which runs across that and is the same on a platform whose clock is wider for any two less than that apart.
 //
-// **A double-click is Qt's own reading** (`secondPress`): a mouse press Qt Gui sends as a double's second, with the
-// mouse press it sent before; a finger's tap, with the tap before it on the window as Qt Quick measures one. Qt Gui's
-// double-click event follows such a press, carrying it.
+// **A double-click is read two ways.** The hand's (`secondPress`): a mouse press Qt Gui sends as a double's second,
+// with the mouse press it sent before; a finger's tap, with the tap before it on the window inside the interval and the
+// tap distance, wherever either landed — what tells the rest of a gesture from one of its own. The one the parts
+// answering double-clicks answer (`closesDouble`): a mouse's the same; a finger's tap, with the tap a part took before
+// it (`tapTaken`) alone — Qt Quick's own reading, which keeps a double-tap for the taps it deals a part as a mouse, so
+// a tap on the bare ground or on a part that takes the finger itself opens none. Qt Gui's double-click event follows
+// such a mouse press, carrying it.
 pragma Singleton
 
 import QtQuick
@@ -39,16 +43,17 @@ QtObject {
 
     /// Nothing heard: no input, or a read outside a delivery.
     readonly property var unknown: ({ "serial": -1, "stamp": -1, "kind": 0, "press": -1, "prior": -1,
-                                      "partner": -1, "lifts": false })
+                                      "partner": -1, "closes": -1, "lifts": false })
 
     /// The input being dealt: `serial`, numbering inputs as they come (one input is one number however many handlers
     /// hear it), `stamp` (-1 for no time), `kind`, the press it is or belongs to — `press`, that press's `serial`: its
     /// own device's latest for a release, a double-click event, a held key's repeat or a mouse press made of a pen's,
     /// its own finger's for a finger's move or lift —, `prior`, the `serial` of the hand's latest press of a pointer
-    /// before that one (a key's is none), `partner`, the `serial` of the earlier
-    /// press that press makes a double-click with as Qt reads one, -1 for none, and `lifts`, whether it lifts a finger
-    /// off a touch screen — the hover a finger's contact made ends inside that delivery (`input_clock.h`). `unknown`
-    /// outside a delivery.
+    /// before that one (a key's is none), `partner`, the `serial` of the earlier press that press makes the hand's
+    /// double-click with, -1 for none, `closes`, the `serial` of the earlier press it closes a double-click with on the
+    /// parts that answer one (a finger's: the tap a part took, `tapTaken`), -1 for none, and `lifts`, whether it lifts
+    /// a finger off a touch screen — the hover a finger's contact made ends inside that delivery (`input_clock.h`).
+    /// `unknown` outside a delivery.
     function dealt() {
         const serial = InputClock.serial()
         if (serial < 0)
@@ -60,6 +65,7 @@ QtObject {
             "press": InputClock.press(),
             "prior": InputClock.prior(),
             "partner": InputClock.partner(),
+            "closes": InputClock.closes(),
             "lifts": InputClock.lifts()
         }
     }
@@ -114,17 +120,26 @@ QtObject {
             return false
         return InputClock.draggedPast(made.press, threshold)
     }
-    /// Whether `later` — a press, or the double-click event Qt Gui sends after one — is the second press of a
-    /// double-click Qt reads, whose first is the press `earlier` belongs to (a press, or a release or double-click
-    /// event, which carry their press).
+    /// Whether `later` — a press, or the double-click event Qt Gui sends after one — is the second press of the hand's
+    /// double-click whose first is the press `earlier` belongs to (a press, or a release or double-click event, which
+    /// carry their press).
     function secondPress(earlier, later) {
         return later.partner >= 0 && later.partner === earlier.press
     }
-    /// Whether `input` — a press, or the double-click event sent after one — is the second press of any double-click
-    /// as Qt reads one from the hand's own presses (`input_clock.h`): what a double-click event a part was dealt has
-    /// to be to stand for one the hand made.
-    function paired(input) {
-        return input.partner >= 0
+    /// Whether `input` — a press, or the double-click event sent after one — closes a double-click on the parts that
+    /// answer one: a mouse's second press as Qt Gui pairs it, a finger's tap with the tap a part took before it
+    /// (`tapTaken`), inside the interval and the tap distance and not dragged past it (`input_clock.h`).
+    function closesDouble(input) {
+        return input.closes >= 0
+    }
+    /// A part answering double-clicks took the press `made`: a finger's tap closes the tap taken before it where it is
+    /// that tap's second, which spends both, else it is kept for the next tap to close — unless not `opening` (the rest
+    /// of a gesture a hush was made for), which leaves none. A tap no part took — on the bare ground, on a part that
+    /// takes the finger itself — opens none and spends none, as Qt Quick keeps a double-tap for the taps it deals a
+    /// part as a mouse. A mouse press is Qt Gui's to pair, and a press not heard nothing.
+    function tapTaken(made, opening) {
+        if (times.heard(made))
+            InputClock.tapTaken(made.press, opening)
     }
     /// Whether `input` ends or follows the press `made` (its release, its double-click event).
     function ofPress(input, made) {

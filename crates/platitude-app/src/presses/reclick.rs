@@ -405,7 +405,10 @@ fn taps(case: &str) -> &'static str {
 }
 
 /// Press by press, the press of the case each was paired with (`-` for
-/// none) and what it did until the next, the rename waits standing after it.
+/// none) — and after a `/` the one it closes a double-click with on the
+/// parts that answer one, where that is another: a finger's tap no such
+/// part took (the bare ground, a card's row) closes none and opens none —
+/// and what it did until the next, the rename waits standing after it.
 fn presses(case: &str) -> &'static str {
     trace(&format!("{case}/presses"))
 }
@@ -521,7 +524,7 @@ fn a_card_rows_taps_are_read_on_their_whole_way() {
             answered(&[("picked", 1), ("chose", 1)]),
             "{near}"
         );
-        assert_eq!(presses(&near), "1[- chose] 2[1 picked]", "{near}");
+        assert_eq!(presses(&near), "1[- chose] 2[1/- picked]", "{near}");
         for way in ["far", "back"] {
             let case = format!("list-finger-{way}-{drawn}");
             assert_eq!(
@@ -553,10 +556,10 @@ fn a_card_rows_double_tap_is_timed_release_to_release() {
             answered(&[("picked", 1), ("chose", 1)]),
             "{first}"
         );
-        assert_eq!(presses(&first), "1[- chose] 2[1 picked]", "{first}");
+        assert_eq!(presses(&first), "1[- chose] 2[1/- picked]", "{first}");
         let second = format!("list-tap-second-held-{drawn}");
         assert_eq!(trace(&second), answered(&[("chose", 1)]), "{second}");
-        assert_eq!(presses(&second), "1[- chose] 2[1]", "{second}");
+        assert_eq!(presses(&second), "1[- chose] 2[1/-]", "{second}");
         let late = format!("list-tap-first-held-late-{drawn}");
         assert_eq!(
             trace(&late),
@@ -613,7 +616,7 @@ fn a_double_tap_after_a_carried_tap_is_answered_once_on_its_own_pair() {
         ),
         (
             "list",
-            "1[- chose] 2[- chose graphArmed] 3[2 picked]",
+            "1[- chose] 2[- chose graphArmed] 3[2/- picked]",
             answered(&[("picked", 1), ("chose", 2)]),
         ),
     ];
@@ -731,4 +734,56 @@ fn a_third_tap_after_a_hushed_double_tap_picks_and_moves_nothing() {
         answered(&[("pin", 1), ("selected", 1)])
     );
     assert_eq!(taps("card-tap-third-hush"), "tap[1]");
+}
+
+/// A finger's tap no part answering double-clicks took — the bare ground
+/// two pixels under the graph's last row or the left menu's, or a row of a
+/// chip's card two pixels inside its edge, which takes the finger itself —
+/// opens no double-tap and closes none: the tap on the row after it, inside
+/// the interval and the tap distance, is a first one, and only the next tap
+/// on the row is a double-tap's second, which goes where the row leads,
+/// once. The first tap on the row picks it — the left menu's at its
+/// release —; after the card's row, the graph's row beside it is the row
+/// the card's tap clicked, and the hand's two presses there are one
+/// double-click on it, whose second picks nothing more. Dealt in one turn,
+/// with a frame drawn between, or with the window held still past the
+/// interval between them, the taps' own times kept, alike; Qt Quick pairs
+/// the same taps.
+#[test]
+fn a_tap_no_part_took_opens_no_double_tap_on_the_rows() {
+    let paths = [
+        (
+            "graph",
+            "1[-] 2[1/- selected]",
+            "3[-/2 switched]",
+            ("selected", 1),
+            ("switched", 1),
+        ),
+        (
+            "nav",
+            "1[-] 2[1/- nav]",
+            "3[-/2 navGone]",
+            ("nav", 1),
+            ("navGone", 1),
+        ),
+        (
+            "card",
+            "1[- chose] 2[1/-]",
+            "3[-/2 switched]",
+            ("chose", 1),
+            ("switched", 1),
+        ),
+    ];
+    for (path, once, third, first, moved) in paths {
+        for drawn in ["turn", "frame", "held"] {
+            let case = format!("{path}-miss-{drawn}");
+            assert_eq!(trace(&case), answered(&[first]), "{case}");
+            assert_eq!(presses(&case), once, "{case}");
+            assert_eq!(qt_presses(&case), "1[0] 2[0]", "{case}");
+            let again = format!("{path}-miss-again-{drawn}");
+            assert_eq!(trace(&again), answered(&[first, moved]), "{again}");
+            assert_eq!(presses(&again), format!("{once} {third}"), "{again}");
+            assert_eq!(qt_presses(&again), "1[0] 2[0] 3[1]", "{again}");
+        }
+    }
 }

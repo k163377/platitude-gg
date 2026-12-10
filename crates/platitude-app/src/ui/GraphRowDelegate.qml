@@ -588,14 +588,15 @@ Item {
     /// The choice half of a press, without the node: the lane strip answers its press with this and brings the node on
     /// only at a release that did not travel — a press there may be a pan's grab (`GraphLanePan.releaseLanded`).
     function pickAtPress(modifiers) {
+        // The second press of a double-click the hand made is answered here, as Qt's event after it would be: after
+        // what the press does as a click (`lead`). The gesture is told of every press a row takes, whatever it does
+        // (`ReclickGesture.pressTaken`).
+        const doubled = rowItem.ListView.view.pressTaken()
         // The second press of a double-click begun on something that stood over this row and went with the first
         // press (`ReclickGesture.hush`): it picks nothing, held or not, a commit's row or another worktree's.
         if (rowItem.ListView.view.hushesClick())
             return
         const mods = modifiers === undefined ? Qt.NoModifier : modifiers
-        // The second press of a double-click the hand made is answered here, as Qt's event after it would be: after
-        // what the press does as a click (`lead`, `ReclickGesture.doubles`).
-        const doubled = rowItem.ListView.view.doublesPress()
         // Another worktree's row: the page is handed the row number, since no uncommitted row names a commit
         // (`RepoPage.openWipFor`). A held modifier chooses nothing — these rows are not commits. It picks with every
         // press of its own, a double-click's second included.

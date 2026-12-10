@@ -10,12 +10,12 @@ import QtQml.Models
 // uncommitted row), the lane column's strip over them (`GraphLanePan`), HEAD's stand-in (`GraphHeadPin`), the card a
 // chip unfolds into (`RefListPopup`) with the line under a name that goes elsewhere, the left menu's rows
 // (`NavItemDelegate`, each surface with its `ReclickGesture`) and the lines an open one puts out (`NavRowFacts`), and
-// the window's watcher (`FocusRelease`), wired as
-// `Main`, `GraphPane` and `RowHoverHost` wire them, the uncommitted row and more commits with no name below. A press
-// goes in through the window system's road — Qt Gui reads it as a hand's, pairs it into a double-click as it does
-// one, and sends its double-click event — unless a case sends it stamped to the window (`stamped`), past Qt Gui: no
-// press there is ever half of a double-click. A case's inputs are dealt in one turn, however far apart they were made,
-// unless it holds the window still (`hold`) or lets turns run until something has happened (`wait`).
+// the window's watcher (`FocusRelease`), wired as `Main`, `GraphPane` and `RowHoverHost` wire them, the uncommitted row
+// and more commits below, the last with a branch over bare ground. A press goes in through the window system's road —
+// Qt Gui reads it as a hand's, pairs it into a double-click as it does one, and sends its double-click event — unless a
+// case sends it stamped to the window (`stamped`), past Qt Gui: no press there is ever half of a double-click. A case's
+// inputs are dealt in one turn, however far apart they were made, unless it holds the window still (`hold`) or lets
+// turns run until something has happened (`wait`).
 Window {
     id: root
     width: 920
@@ -31,19 +31,20 @@ Window {
     /// Steps: `["click", spot, at, opts]` a press made `at` into the case and its release (`opts.held` later, 10 by
     /// default; `opts.mods` held; `opts.button`; `opts.stamped` for the stamped road; `opts.dx` / `opts.dy` pixels off
     /// the spot), `["down", spot, at, opts]` / `["up", spot, at, opts]` the two apart, `["move", spot, at, opts]` the
-    /// hand carried there, `["touch", spot, at, opts]` a finger down and up there (`opts.dx` pixels off the spot;
-    /// `opts.slide` pixels it is carried along before it lifts; `opts.held` ms down, 10 by default),
+    /// hand carried there, `["touch", spot, at, opts]` a finger down and up there (`opts.dx` / `opts.dy` pixels off the
+    /// spot; `opts.slide` pixels it is carried along before it lifts; `opts.held` ms down, 10 by default),
     /// `["fdown", spot, at]` a finger put down there, `["fmove", at, dx]` / `["fup", at, dx]` carried or lifted `dx`
     /// pixels sideways of where it went down, `["frame"]` turns run until a frame is drawn, `["run", spot]` a row
     /// clicked by a run, with no input behind it (`leftClick`), `["hold", ms]` the window held still, `["wait", what]`
     /// turns run until `what` (`waits`), `["key", at]` an arrow taking the history elsewhere, `["acted"]` the history
     /// moving with no input of the hand's, `["show", what]` what stands over the rows before the case's first press
     /// (`shows`). Each case says what the surfaces answered and, as cases of its own, how many double-click events Qt
-    /// Gui sent, the graph's current row and the commit it last picked (`<name>/qt`), how many double-clicks Qt
-    /// Quick made of a finger's taps (`<name>/tap`), and press by press (`pressed`): the earlier press of the case
-    /// the app's clock paired it with as a double-click's second and what the surfaces answered from it until the
-    /// next press, with the rename waits standing after it (`<name>/presses`), and the double-click events Qt sent
-    /// with it, Qt Gui's and Qt Quick's (`<name>/qtpresses`).
+    /// Gui sent, the graph's current row and the commit it last picked (`<name>/qt`), how many double-clicks Qt Quick
+    /// made of a finger's taps (`<name>/tap`), and press by press (`pressed`): the earlier press of the case the app's
+    /// clock paired it with as the hand's double-click's second, and the one it closes a double-click with on the parts
+    /// where that is another, and what the surfaces answered from it until the next press, with the rename waits
+    /// standing after it (`<name>/presses`), and the double-click events Qt sent with it, Qt Gui's and Qt Quick's
+    /// (`<name>/qtpresses`).
     readonly property var cases: [
         // The graph's rows: two clicks made apart are two clicks however they are dealt; a double-click is one.
         { name: "row-apart", steps: [["click", "row0", 0], ["click", "row0", root.interval + 1]] },
@@ -152,7 +153,7 @@ Window {
                                                         ["move", "card0", 900],
                                                         ["click", "card0", 1000]] }
     ].concat(root.deviceCases, root.movedCases, root.unlabeledCases, root.wayCases, root.thirdCases, root.cardCases,
-             root.factsCases)
+             root.factsCases, root.missCases)
 
     /// The lines an open row of the left menu puts out: one going somewhere of its own (`goes`), whose double-click is
     /// two presses of it and leads the row nowhere, and one going nowhere (`nowhere`), the row's own to click and
@@ -345,6 +346,31 @@ Window {
         return made
     }
 
+    /// A finger's tap no part answering double-clicks took, then taps on a row 180 ms apart, each held 60 ms: the bare
+    /// ground two pixels under the graph's last row and then two pixels inside its bottom edge (`graph`), the same
+    /// under the left menu's last row (`nav`), and a row of a chip's card two pixels inside its right edge — the card's
+    /// row takes the finger itself — and then the graph five pixels past that edge (`card`); one tap on the row
+    /// (`miss`), or two (`miss-again`). Dealt in one turn (`turn`), with a frame drawn between the taps (`frame`), or
+    /// with the window held still past the interval between them (`held`), the taps' own times kept.
+    readonly property var missCases: {
+        const made = []
+        const tap = (spot, ms, dy) => ["touch", spot, ms, { held: 60, dy: dy }]
+        const paths = [["graph", "", tap("row7-foot", 0, 3), ms => tap("row7-foot", ms, -1)],
+                       ["nav", "", tap("navLast-foot", 0, 3), ms => tap("navLast-foot", ms, -1)],
+                       ["card", "card", tap("card0-right", 0, 0), ms => tap("beside-card", ms, 0)]]
+        const between = { "turn": [], "frame": [["frame"]], "held": [["hold", root.interval + 100]] }
+        for (const path of paths) {
+            for (const drawn of ["turn", "frame", "held"]) {
+                const show = path[1] === "" ? undefined : path[1]
+                const once = [path[2]].concat(between[drawn], [path[3](180)])
+                made.push({ name: path[0] + "-miss-" + drawn, show: show, steps: once },
+                          { name: path[0] + "-miss-again-" + drawn, show: show,
+                            steps: once.concat(between[drawn], [path[3](360)]) })
+            }
+        }
+        return made
+    }
+
     /// What stands over the rows for a case, and how each spot is found (window coordinates).
     readonly property var shows: ["card", "pin", "pinCarried", "pinCard", "mateCard"]
 
@@ -404,12 +430,13 @@ Window {
                              marks === undefined ? {} : marks)
     }
     /// The graph's rows: a commit with a branch, a commit with another, another worktree's uncommitted row, more
-    /// commits.
+    /// commits, and a branch on the last, with bare ground under it.
     readonly property var graphRows: {
         const rows = [root.commit(0, [root.chip("branch", "topic")]), root.commit(1, [root.chip("branch", "other")]),
                       Object.assign(root.commit(2, []), { "oid_hex": "", "subject": "" })]
-        for (let n = 3; n < 8; n++)
+        for (let n = 3; n < 7; n++)
             rows.push(root.commit(n, []))
+        rows.push(root.commit(7, [root.chip("branch", "last")]))
         return rows
     }
     /// The graph's model: the rows, and what the rows and the list ask of the model besides — a `DelegateModel`, which
@@ -460,6 +487,12 @@ Window {
         }
         if (name === "pin")
             return pinHolder.visible ? root.pinSpot() : root.spots.pin
+        if (name === "card0-right" || name === "beside-card") {
+            if (!card.visible)
+                return root.spots[name]
+            const row = card.rowAt(0)
+            return row.mapToItem(null, name === "card0-right" ? row.width - 2 : row.width + 5, Theme.rowHeight / 2)
+        }
         if (name === "card0" || name === "card1") {
             if (!card.visible)
                 return root.spots[name]
@@ -476,6 +509,9 @@ Window {
             const row = name === "nav" ? nav : nav2
             return row.mapToItem(null, 40, row.height / 2)
         }
+        // The left menu's last row, its last line of pixels.
+        if (name === "navLast-foot")
+            return navLast.mapToItem(null, 40, navLast.height - 1)
         if (name === "goes" || name === "nowhere") {
             // Past the line's words, far enough from its end for a finger carried along it past the tap distance:
             // a carry takes none of the words, as a sweep would.
@@ -520,7 +556,7 @@ Window {
         root.showFor(c.show === undefined ? "" : c.show, () => {
             // Every spot found while what the case takes away still stands.
             const found = {}
-            for (const name of ["pin", "card0", "card1", "mate"])
+            for (const name of ["pin", "card0", "card1", "mate", "card0-right", "beside-card"])
                 found[name] = root.visibleSpot(name)
             root.spots = found
             root.nextStep()
@@ -603,10 +639,12 @@ Window {
         const before = root.answers()
         put()
         root.pressed = root.pressed.concat([{ "before": before, "press": hand.stepPress(),
-                                              "partner": hand.stepPartner() }])
+                                              "partner": hand.stepPartner(), "closes": hand.stepCloses() }])
     }
-    /// Each press of the case: the press it was paired with (its place in the case, `-` for none) and what was
-    /// answered from it until the next, the waits standing after it; and the double-click events Qt sent with it.
+    /// Each press of the case: the press it was paired with (its place in the case, `-` for none) — and after a `/`
+    /// the one it closes a double-click with on the parts, where that is another (`InputTimes.closesDouble`) — and
+    /// what was answered from it until the next, the waits standing after it; and the double-click events Qt sent with
+    /// it.
     function sayPresses(name) {
         const end = root.answers()
         const said = []
@@ -614,8 +652,11 @@ Window {
         for (let i = 0; i < root.pressed.length; i++) {
             const press = root.pressed[i]
             const after = i + 1 < root.pressed.length ? root.pressed[i + 1].before : end
-            const with_ = root.pressed.findIndex(other => other.press === press.partner)
-            const words = [press.partner < 0 ? "-" : with_ < 0 ? "?" : String(with_ + 1)]
+            const placeOf = earlier => {
+                const at = root.pressed.findIndex(other => other.press === earlier)
+                return earlier < 0 ? "-" : at < 0 ? "?" : String(at + 1)
+            }
+            const words = [placeOf(press.partner) + (press.closes === press.partner ? "" : "/" + placeOf(press.closes))]
             for (const what of ["selected", "switched", "opened", "picked", "chose", "followed", "nav", "navGone",
                                 "pin"]) {
                 const made = after[what] - press.before[what]
@@ -670,7 +711,7 @@ Window {
     function touchAt(name, made, opts) {
         const p = root.spot(name)
         const x = Math.round(p.x) + (opts.dx === undefined ? 0 : opts.dx)
-        const y = Math.round(p.y)
+        const y = Math.round(p.y) + (opts.dy === undefined ? 0 : opts.dy)
         hand.touch(true, x, y, made)
         // Carried along before it lifts.
         const liftX = x + (opts.slide === undefined ? 0 : opts.slide)
@@ -887,7 +928,11 @@ Window {
                 barRoom: 0
                 hand: pinHand
                 listKey: ""
-                onActivated: (row, modifiers) => root.pinPressed()
+                // As `GraphPane` wires it.
+                onActivated: (row, modifiers) => {
+                    graph.pressTaken()
+                    root.pinPressed()
+                }
             }
         }
 
@@ -931,7 +976,7 @@ Window {
         }
     }
 
-    // The left menu: two rows of one section, sharing the sidebar's gesture.
+    // The left menu: three rows of one section, sharing the sidebar's gesture.
     ReclickGesture {
         id: navGesture
     }
@@ -993,6 +1038,34 @@ Window {
             kindHint: "branch"
             rowKey: "branch|side"
             reclick: navGesture
+        }
+        // The section's last row, bare ground under it.
+        NavItemDelegate {
+            id: navLast
+            index: 2
+            name: "last"
+            full: "last"
+            oid_hex: "9".repeat(40)
+            change: ""
+            bucket: ""
+            orig_path: ""
+            orig_name: ""
+            is_head: false
+            has_remote: false
+            only_remote: false
+            has_pr: false
+            depth: 0
+            folder: false
+            eol_mark: false
+            counts: ({ "ahead": 0, "behind": 0, "level": true })
+            listWidth: 260
+            height: Theme.rowHeight
+            paneHand: navHand
+            kindHint: "branch"
+            rowKey: "branch|last"
+            reclick: navGesture
+            onRowClicked: root.navClicks += 1
+            onActivateRequested: root.navGone += 1
         }
     }
     // A third row of that section, open (`openKey`), with its lines under it (`NavRowFacts`): the worktree holding the

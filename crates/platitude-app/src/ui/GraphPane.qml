@@ -634,7 +634,12 @@ Rectangle {
         barRoom: graphList.barRoom
         // **The modifiers come with it**: the stand-in is the row (デザイン規約 §複数のコミットを選ぶ) — dropped, a held
         // press would put the choice back down to one commit.
-        onActivated: (row, modifiers) => graphArea.pinPressed(row, modifiers)
+        // Its own press is a tap of the rows' gesture, as a row's is (`ReclickGesture.pressTaken`); its card's rows
+        // take the finger themselves and come in at `pinPressed` alone.
+        onActivated: (row, modifiers) => {
+            graphList.pressTaken()
+            graphArea.pinPressed(row, modifiers)
+        }
         // Its chip unfolds through the rows' own door: the card is the one the page holds for every chip.
         onChipExpandRequested: (oidHex, atRow, records, anchor) =>
             graphArea.chipExpandRequested(oidHex, atRow, records, anchor)

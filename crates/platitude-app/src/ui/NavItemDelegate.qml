@@ -552,11 +552,13 @@ Item {
     /// double-click is answered at its second press** where `leads` — the surface pressed says whether a double-click
     /// there is the row's: the row's own line always, an open line unless it goes somewhere of its own
     /// (`NavRowFacts.leadsAt`) —, as Qt's double-click event would be, on the hand's own reading
-    /// (`ReclickGesture.doubles`), and its release makes no click (`pressDoubled`), as none follows Qt's event.
+    /// (`ReclickGesture.pressTaken`), and its release makes no click (`pressDoubled`), as none follows Qt's event.
     function startPress(leads) {
         navRow.pressMade = InputTimes.pressed()
         navRow.clickOwed = false
-        navRow.pressDoubled = leads && !!navRow.reclick && navRow.reclick.doubles(navRow.pressMade)
+        // Told to the gesture on every surface, a line going somewhere included: its tap is the hand's all the same.
+        const doubled = !!navRow.reclick && navRow.reclick.pressTaken(navRow.pressMade)
+        navRow.pressDoubled = leads && doubled
         if (navRow.reclick)
             navRow.reclick.take()
         if (navRow.pressDoubled)

@@ -207,7 +207,7 @@ Item {
             readonly property bool clickGuarded: false
             function renameArmed(chip) { return false }
             function noteClick(oidHex, chip) { return true }
-            function doublesPress() { return false }
+            function pressTaken() { return false }
             function dropRename() {}
             function takeKeyboard() {}
             signal rowSelected(string oidHex, int atRow, int modifiers)

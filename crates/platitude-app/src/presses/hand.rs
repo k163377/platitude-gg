@@ -139,11 +139,19 @@ impl PressHand {
         ffi::step_press()
     }
 
-    /// The earlier press the app's clock paired that press with as Qt reads
-    /// a double-click (`InputTimes.paired`), -1 for none.
+    /// The earlier press the app's clock paired that press with as the
+    /// hand's double-click (`InputTimes.secondPress`), -1 for none.
     #[qslot]
     fn step_partner(&self) -> f64 {
         ffi::step_partner()
+    }
+
+    /// The earlier press the app's clock has that press close a
+    /// double-click with on the parts that answer one
+    /// (`InputTimes.closesDouble`), -1 for none.
+    #[qslot]
+    fn step_closes(&self) -> f64 {
+        ffi::step_closes()
     }
 
     /// Holds the window still for `ms`, as a busy machine holds it: what is
@@ -203,5 +211,7 @@ mod ffi {
         fn stepPress() -> f64;
         #[rust_name = "step_partner"]
         fn stepPartner() -> f64;
+        #[rust_name = "step_closes"]
+        fn stepCloses() -> f64;
     }
 }

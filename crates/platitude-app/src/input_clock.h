@@ -50,17 +50,24 @@ enum Kind : int { None = 0, Press = 1, Release = 2, Double = 3, KeyDown = 4, Key
 // held for nothing, Shift on its way to a click, a key the control with the focus does not take; a key that moves the
 // focus is told by the focus.
 //
-// The earlier press a press makes a double-click with, as Qt reads one (`partner`): a mouse press Qt Gui sent as a
-// double's second pairs with the mouse press Qt Gui sent before it, whichever device either was made of — Qt Gui keeps
-// one pair for the application (`QGuiApplicationPrivate::processMouseEvent`: inside the interval, the same button and
-// window, the hand not carried past the platform's distance between, and the press before it no double's second); a
-// finger's tap pairs with the window's tap before it inside the interval and the platform's tap distance, as Qt
-// Quick's double-tap reading measures (`QQuickDeliveryAgentPrivate::checkIfDoubleTapped`), on any target — wider than
-// Qt Quick, which pairs only taps it dealt as a mouse: a tap on a target that takes the finger itself still pairs, as
-// Qt Gui pairs a mouse's presses on any target. It is the side a hush over a vanished target wants, and the double-tap
-// a target answers at its second press is the hand's, wherever its first tap landed (`ReclickGesture.doubles`), as a
-// mouse's double-click across two targets is. A finger on another pane between a mouse's two presses pairs with
-// neither, and leaves the mouse's pair as it is: Qt Quick takes every touch, so Qt Gui makes no mouse press of it.
+// The earlier press a press makes the hand's double-click with (`partner`): a mouse press Qt Gui sent as a double's
+// second pairs with the mouse press Qt Gui sent before it, whichever device either was made of — Qt Gui keeps one pair
+// for the application (`QGuiApplicationPrivate::processMouseEvent`: inside the interval, the same button and window,
+// the hand not carried past the platform's distance between, and the press before it no double's second); a finger's
+// tap pairs with the window's tap before it inside the interval and the platform's tap distance, as Qt Quick's
+// double-tap reading measures (`QQuickDeliveryAgentPrivate::checkIfDoubleTapped`), on any target — wider than Qt
+// Quick, which pairs only taps it dealt as a mouse: a tap on the bare ground or on a target that takes the finger
+// itself still pairs, as Qt Gui pairs a mouse's presses on any target: the side a hush over a vanished target wants,
+// and a click's second press. A finger on another pane between a mouse's two presses pairs with neither, and leaves
+// the mouse's pair as it is: Qt Quick takes every touch, so Qt Gui makes no mouse press of it.
+//
+// The earlier press a press closes a double-click with on the parts that answer one (`closes`) — a row's move: a mouse
+// press's is Qt Gui's pair; a finger's is the tap a part took before it (`tapTaken`) — Qt Quick's own reading, which
+// keeps a double-tap for the taps it deals a part as a mouse alone: a tap on the bare ground, or on a part that takes
+// the finger itself, opens none and spends none, and any finger's press past the tap distance or the interval of the
+// tap kept drops it (`QQuickDeliveryAgentPrivate::resetIfDoubleTapPrevented`), as its own finger dragged past the
+// distance before it lifts does. Read as `partner` is, on the presses' own stamps and on every move the window was
+// dealt: how Qt Quick merged the moves between frames changes no pair.
 //
 // Whether the input lifts a finger off a touch screen (`lifts`): the contact a finger hovers by ends with it, and Qt
 // Quick ends that hover inside the lift's delivery (`QQuickMouseArea::mouseReleaseEvent` resets `containsMouse` for a
@@ -82,6 +89,7 @@ struct Dealt {
     double press = -1;
     double prior = -1;
     double partner = -1;
+    double closes = -1;
     bool lifts = false;
     bool live = false;
     bool settlePosted = false;
@@ -130,6 +138,50 @@ inline void wayGoes(double press, QPointF at)
         way.top = qMin(way.top, at.y());
         way.right = qMax(way.right, at.x());
         way.bottom = qMax(way.bottom, at.y());
+        return;
+    }
+}
+
+// The tap a part took that the next tap may close a double-tap with, one per window (`tapTaken`): Qt Quick's own
+// `touchMousePressTimestamp` / `touchMousePressPos`.
+struct Opening {
+    double serial = -1;
+    unsigned long stamp = 0;
+    QPoint at;
+};
+
+inline QHash<const QObject *, Opening> &openings()
+{
+    static QHash<const QObject *, Opening> kept;
+    return kept;
+}
+
+// A finger's press as the window was dealt it, and the tap it would close, for a part taking it in its delivery
+// (`tapTaken`). Kept for the last presses only.
+struct TapMade {
+    const QObject *window = nullptr;
+    double serial = -1;
+    unsigned long stamp = 0;
+    QPoint at;
+    double closes = -1;
+};
+
+inline QList<TapMade> &tapsMade()
+{
+    static QList<TapMade> kept;
+    return kept;
+}
+
+// A part took the finger's press numbered `serial`, in that press's delivery — one Qt Quick deals it as a mouse: a
+// press that closes the tap kept (`closes`) spends both, as `checkIfDoubleTapped` does; else it is kept for the next
+// tap to close — unless `opening` is false (the rest of a gesture a hush was made for, which a part answers with
+// nothing), which leaves none. Asked of a press no finger made, or one long gone, it does nothing.
+inline void tapTaken(double serial, bool opening)
+{
+    for (const TapMade &made : tapsMade()) {
+        if (made.serial != serial)
+            continue;
+        openings()[made.window] = made.closes < 0 && opening ? Opening{made.serial, made.stamp, made.at} : Opening{};
         return;
     }
 }
@@ -263,13 +315,16 @@ public:
     }
 
 private:
-    // A device's latest press: its number, the hand's press before it, and the tap it pairs with (a finger's).
+    // A device's latest press: its number, the hand's press before it, the tap it pairs with and the tap a part
+    // took it would close (a finger's).
     struct Pressed {
         double serial = -1;
         double prior = -1;
         double partner = -1;
+        double closes = -1;
     };
-    // A window's last tap Qt Quick would pair the next with (`touchMousePressTimestamp` / `touchMousePressPos`).
+    // A window's last tap, which the next tap on the window pairs with wherever either landed: Qt Quick's
+    // `touchMousePressTimestamp` / `touchMousePressPos`, kept for every tap (`partner`).
     struct Tap {
         double serial = -1;
         unsigned long stamp = 0;
@@ -300,11 +355,12 @@ private:
         if (handPress(event))
             notePress(to, event, now);
         else if (event->type() == QEvent::TouchUpdate)
-            dragTap(to, event);
+            dragTap(to, event, now.device);
         const Pressed &latest = pressed.value(now.device);
         now.press = latest.serial;
         now.prior = latest.prior;
         now.partner = now.kind == Press || now.kind == Double ? latest.partner : -1;
+        now.closes = now.kind == Press || now.kind == Double ? latest.closes : -1;
         if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick)
             pairMouse(event, now);
         if (const double finger = follow(event, now); finger >= 0)
@@ -348,8 +404,10 @@ private:
 
     void notePress(const QObject *to, const QInputEvent *event, const Dealt &now)
     {
-        const double partner = fromScreen(event) ? tapPartner(to, event, double(now.serial)) : -1;
-        pressed[now.device] = {double(now.serial), lastPointerPress, partner};
+        const bool finger = fromScreen(event);
+        const double partner = finger ? tapPartner(to, event, double(now.serial)) : -1;
+        const double closes = finger ? tapClosed(to, event, double(now.serial)) : -1;
+        pressed[now.device] = {double(now.serial), lastPointerPress, partner, closes};
         if (event->type() != QEvent::KeyPress)
             lastPointerPress = double(now.serial);
     }
@@ -423,17 +481,16 @@ private:
     }
 
     // Qt Gui's own pair: the press it marked a double's second, with the mouse press it sent before; its double-click
-    // event, with the pair of the press it follows.
+    // event, with the pair of the press it follows. The pair the parts answer too.
     void pairMouse(const QInputEvent *event, Dealt &now)
     {
-        if (event->type() == QEvent::MouseButtonDblClick) {
-            now.partner = mousePair;
-            return;
+        if (event->type() != QEvent::MouseButtonDblClick) {
+            const MouseRead read(*static_cast<const QMouseEvent *>(event));
+            mousePair = read.doubled() ? mouseLast : -1;
+            mouseLast = now.press;
         }
-        const MouseRead read(*static_cast<const QMouseEvent *>(event));
-        mousePair = read.doubled() ? mouseLast : -1;
-        mouseLast = now.press;
         now.partner = mousePair;
+        now.closes = mousePair;
     }
 
     static bool fromScreen(const QInputEvent *event)
@@ -451,21 +508,45 @@ private:
         const QPoint at = firstPressed(static_cast<const QPointerEvent *>(event));
         Tap &last = taps[window];
         const unsigned long stamp = static_cast<unsigned long>(event->timestamp());
-        const auto interval = static_cast<unsigned long>(QGuiApplication::styleHints()->mouseDoubleClickInterval());
-        const bool paired = last.serial >= 0 && withinTap(at - last.at) && stamp - last.stamp < interval;
+        const bool paired = last.serial >= 0 && withinTap(at - last.at) && stamp - last.stamp < interval();
         const double partner = paired ? last.serial : -1;
         last = paired ? Tap{} : Tap{serial, stamp, at};
         return partner;
     }
-    // A finger dragged past the tap distance pairs with nothing after it.
-    void dragTap(const QObject *window, const QInputEvent *event)
+    // The tap a part took that a finger's press would close, as Qt Quick reads the press before it is delivered
+    // (`resetIfDoubleTapPrevented`): past the tap distance or the interval of that tap, the press drops it; inside
+    // both, it is that tap's second, once a part takes it (`tapTaken`). Kept, with the press, for the part to take.
+    double tapClosed(const QObject *window, const QInputEvent *event, double serial)
     {
-        Tap &last = taps[window];
-        if (last.serial < 0 || !fromScreen(event))
+        const QPoint at = firstPressed(static_cast<const QPointerEvent *>(event));
+        const unsigned long stamp = static_cast<unsigned long>(event->timestamp());
+        Opening &open = openings()[window];
+        if (open.serial >= 0 && !(withinTap(at - open.at) && stamp - open.stamp < interval()))
+            open = Opening{};
+        QList<TapMade> &made = tapsMade();
+        made.append({window, serial, stamp, at, open.serial});
+        if (made.size() > 32)
+            made.removeFirst();
+        return open.serial;
+    }
+    // A finger dragged past the tap distance pairs with nothing after it; and the tap a part took closes nothing once
+    // its own finger is dragged so before it lifts — Qt Quick's test of the finger it deals as a mouse
+    // (`QQuickDeliveryAgentPrivate::deliverTouchAsMouse`), here on every move the window was dealt.
+    void dragTap(const QObject *window, const QInputEvent *event, int device)
+    {
+        if (!fromScreen(event))
             return;
+        Tap &last = taps[window];
+        Opening &open = openings()[window];
         for (const QEventPoint &point : static_cast<const QPointerEvent *>(event)->points()) {
-            if (point.state() == QEventPoint::State::Updated && !withinTap(point.globalPosition().toPoint() - last.at))
+            if (point.state() != QEventPoint::State::Updated)
+                continue;
+            const QPoint at = point.globalPosition().toPoint();
+            if (last.serial >= 0 && !withinTap(at - last.at))
                 last = Tap{};
+            const bool opener = fingers.value(QPair<int, int>(device, point.id()), -1) == open.serial;
+            if (open.serial >= 0 && opener && !withinTap(at - open.at))
+                open = Opening{};
         }
     }
     static QPoint firstPressed(const QPointerEvent *event)
@@ -480,6 +561,10 @@ private:
     {
         const qint64 reach = QGuiApplication::styleHints()->touchDoubleTapDistance();
         return qint64(apart.x()) * apart.x() + qint64(apart.y()) * apart.y() < reach * reach;
+    }
+    static unsigned long interval()
+    {
+        return static_cast<unsigned long>(QGuiApplication::styleHints()->mouseDoubleClickInterval());
     }
 };
 
@@ -522,6 +607,11 @@ inline double dealtPrior()
 inline double dealtPartner()
 {
     return dealt().live ? dealt().partner : -1;
+}
+
+inline double dealtCloses()
+{
+    return dealt().live ? dealt().closes : -1;
 }
 
 inline bool dealtLifts()
