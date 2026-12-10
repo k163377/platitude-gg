@@ -11,6 +11,11 @@ mod logsink;
 mod models;
 mod ops;
 mod pickers;
+// Two attributes, not `all(..)`: clippy reads a module as test code by a
+// `cfg(test)` of its own.
+#[cfg(test)]
+#[cfg(debug_assertions)]
+mod presses;
 mod preview_decode;
 mod preview_images;
 mod qml_cache;
@@ -18,11 +23,6 @@ mod qml_engine;
 mod qrc;
 #[cfg(test)]
 mod qt_child;
-// Two attributes, not `all(..)`: clippy reads a module as test code by a
-// `cfg(test)` of its own.
-#[cfg(test)]
-#[cfg(debug_assertions)]
-mod split_presses;
 #[cfg(test)]
 mod temp;
 mod urlpath;

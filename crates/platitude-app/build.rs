@@ -37,8 +37,8 @@ const METATYPE_H: &str = "src/encode/metatype.h";
 /// The headers of the harness's keys and mouse, named for the same graph.
 const KEYS_H: &str = "src/harness/keys.h";
 const MOUSE_H: &str = "src/harness/mouse.h";
-/// The header of the split bar's presses test, named for the same graph.
-const SPLIT_PRESSES_H: &str = "src/split_presses.h";
+/// The header of the presses tests' hand, named for the same graph.
+const PRESS_HAND_H: &str = "src/presses/hand.h";
 
 /// The preview's image provider (`src/preview_images.rs`) and the device it
 /// streams a picture through (`src/preview_decode.rs`): the C++ classes
@@ -47,15 +47,15 @@ const SPLIT_PRESSES_H: &str = "src/split_presses.h";
 /// and mouse (`src/harness/keys.rs` / `mouse.rs`, their headers [`KEYS_H`] /
 /// [`MOUSE_H`]), with the `automation` feature alone: the modules are the
 /// harness's, out of the shipped build.
-/// The split bar's presses (`src/split_presses.rs`, its header
-/// [`SPLIT_PRESSES_H`]), in the dev profile alone: the module is a test's
+/// The presses tests' hand (`src/presses/hand.rs`, its header
+/// [`PRESS_HAND_H`]), in the dev profile alone: the module is a test's
 /// (`cfg(test)` and `cfg(debug_assertions)`), and the release profile the
 /// shipped build comes from has neither.
 fn build_bridges() {
     println!("cargo:rerun-if-changed={METATYPE_H}");
     println!("cargo:rerun-if-changed={KEYS_H}");
     println!("cargo:rerun-if-changed={MOUSE_H}");
-    println!("cargo:rerun-if-changed={SPLIT_PRESSES_H}");
+    println!("cargo:rerun-if-changed={PRESS_HAND_H}");
     let mut bridges = cxx_qt_build::CxxQtBuilder::new()
         .qt_module("Quick")
         .file("src/preview_images.rs")
@@ -67,7 +67,7 @@ fn build_bridges() {
             .file("src/harness/mouse.rs");
     }
     if std::env::var("PROFILE").is_ok_and(|profile| profile == "debug") {
-        bridges = bridges.file("src/split_presses.rs");
+        bridges = bridges.file("src/presses/hand.rs");
     }
     bridges.build();
 }

@@ -367,7 +367,7 @@ Item {
     }
     // A double-click on a boundary. A split bar is double-clicked as a hand does it (`Harness.doubleClickLeft`), its
     // presses reaching the bar through the window's watcher and the page's wiring (`SplitBarWatch.pressOn`; when they
-    // make a double is the app's `split_presses` test's); a graph divider's double-click is raised as its gesture
+    // make a double is the app's `presses::split` test's); a graph divider's double-click is raised as its gesture
     // raises it (`labelDoubled` / `graphDoubled` — the presses are `tst_dividerdouble.qml`'s). The page's own handlers
     // take it from there (the `clicked` witness says the presses went in). The argument is the boundary, and after a
     // `:` what the page is set to first: `rail` folds the left menu by hand, `wide` widens the right pane a step — what

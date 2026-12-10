@@ -23,7 +23,7 @@ import platitude.ui.pixel
 // as an unsigned 32-bit count, which runs across that, and is the same on a platform whose clock is wider for any two
 // presses less than that apart. QML's `TestCase` stamps a press more than half a second after the release before it,
 // past the offscreen platform's window, so the gesture is tested where presses go in at times of the test's own (the
-// app's `split_presses`).
+// app's `presses::split`).
 Rectangle {
     id: bar
 

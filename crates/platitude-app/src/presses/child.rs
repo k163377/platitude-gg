@@ -1,0 +1,150 @@
+//! A scene run in a copy of this binary started for it (`qt_child`), with
+//! the product's `ui` module staged under `platitude/ui`, as
+//! `cargo xtask qmltest` stages it: the import path finds a module by its
+//! directory's name. What the scene said comes back case by case.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Output;
+
+use qtbridge::QmlElement;
+use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine};
+
+use super::hand::PressHand;
+
+/// The product's module, from the crate, and where under the import path
+/// it is staged.
+const UI: &str = "src/ui";
+const MODULE: &str = "platitude/ui";
+/// The scenes, from the crate.
+const SCENES: &str = "tests/presses";
+/// The child's mark: the scene's path.
+const SCENE_VAR: &str = "PRESSES_SCENE";
+
+/// The child: a Qt application running the scene. Nothing without the
+/// parent's mark, so a run of every ignored test does not start one in a
+/// process the other tests share.
+#[test]
+#[ignore = "started by the scenes' tests, offscreen, as a process of its own"]
+fn qml_side() {
+    let Some(scene) = std::env::var_os(SCENE_VAR) else {
+        return;
+    };
+    let mut app = QGuiApplication::new();
+    let mut engine = QQmlApplicationEngine::new();
+    crate::qml_engine::arm(engine.pin_mut());
+    PressHand::register();
+    crate::qml_engine::load(
+        engine.pin_mut(),
+        &crate::urlpath::file_url(Path::new(&scene)),
+    )
+    .expect("the scene loads");
+    app.pin_mut().exec();
+    drop(engine);
+    qtbridge::collect_garbage();
+    drop(app);
+}
+
+/// What the child said: each case's trace — none at all where the child
+/// did not end cleanly, whatever it said before — and the whole of its
+/// output, for a case it did not say.
+pub(super) struct Said {
+    traces: Result<BTreeMap<String, String>, String>,
+    output: String,
+}
+
+/// Runs `scene` (a file under `tests/presses`) in a child.
+pub(super) fn run_scene(scene: &str) -> Said {
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let stem = scene.trim_end_matches(".qml");
+    let dir = crate::temp::root().join(format!("pgg-presses-{stem}-{}", std::process::id()));
+    let import = dir.join("import");
+    copy_module(&crate_dir.join(UI), &import.join(MODULE));
+    let out = crate::qt_child::command("presses::child::qml_side")
+        .env(SCENE_VAR, crate_dir.join(SCENES).join(scene))
+        .env("QML_IMPORT_PATH", &import)
+        .output()
+        .expect("the child starts");
+    std::fs::remove_dir_all(&dir).expect("the staged module, with the child gone");
+    said_by(&out)
+}
+
+/// The child's output read: its traces only where it exited cleanly — a
+/// child that said every case and then went down tearing the engine down
+/// has not passed them.
+fn said_by(out: &Output) -> Said {
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let output = format!(
+        "exit {}\n{stdout}\n{}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let traces = if out.status.success() {
+        Ok(stdout
+            .lines()
+            .filter_map(|line| line.split_once("SPLIT\t"))
+            .filter_map(|(_, rest)| rest.split_once('\t'))
+            .map(|(case, trace)| (case.to_owned(), trace.to_owned()))
+            .collect())
+    } else {
+        Err(format!("the child did not exit cleanly:\n{output}"))
+    };
+    Said { traces, output }
+}
+
+/// The QML and the qmldir of `from` into `to`, and each directory under it
+/// as itself: the product's modules of singletons stand in `ui/<name>/`.
+fn copy_module(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a directory for the staged module");
+    for entry in std::fs::read_dir(from).expect("the product's module") {
+        let path = entry.expect("an entry of the module").path();
+        let Some(name) = path.file_name() else {
+            continue;
+        };
+        if path.is_dir() {
+            copy_module(&path, &to.join(name));
+        } else if name == "qmldir" || path.extension().is_some_and(|e| e == "qml") {
+            std::fs::copy(&path, to.join(name)).expect("a file of the module");
+        }
+    }
+}
+
+/// What the scene said of `case`.
+pub(super) fn trace_in<'a>(said: &'a Said, case: &str) -> Result<&'a str, String> {
+    let traces = said.traces.as_ref().map_err(Clone::clone)?;
+    traces
+        .get(case)
+        .map(String::as_str)
+        .ok_or_else(|| format!("the scene said nothing of {case}:\n{}", said.output))
+}
+
+/// A child that said every case and then went down is not taken at its
+/// word.
+#[test]
+fn a_child_that_did_not_exit_cleanly_passes_no_case() {
+    let out = Output {
+        status: failed(),
+        stdout: b"SPLIT\tnear\tpress[held] still\n".to_vec(),
+        stderr: b"the engine went down".to_vec(),
+    };
+    let said = said_by(&out);
+    let why = trace_in(&said, "near").expect_err("a case of a child that went down");
+    assert!(
+        why.contains("the engine went down"),
+        "the child's own words come with it: {why}"
+    );
+}
+
+/// An exit status that is not success, as a process that went down leaves.
+fn failed() -> std::process::ExitStatus {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(0xC000_0005)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(11)
+    }
+}

@@ -4,7 +4,7 @@ import platitude
 import platitude.ui
 
 // The split bar's double-click under presses sent to the window, each made at a time of the run's own, and a finger
-// put down through the window system (`split_presses`, which says how and why not QML's `TestCase`): a real
+// put down through the window system (`presses`, which says how and why not QML's `TestCase`): a real
 // `SplitView` of `SplitHandleBar`s under the `SplitBarWatch` that hands a bar the time of the press that took it,
 // wired as `RepoPage` wires them (the wiring itself is the `divider-double` verb's, in the app). Each case runs
 // whole in one turn on a split of its own — the cases are dealt back to back, and a bar that heard the case before

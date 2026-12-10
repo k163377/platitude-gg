@@ -1,5 +1,5 @@
-// What `split_presses` asks of Qt Gui: the left button stamped with the time the caller names, and a finger put down
-// and lifted, each dealt before the call returns.
+// What the presses tests' hand (`presses::hand`) asks of Qt Gui: the left button stamped with the time the caller
+// names, and a finger put down and lifted, each dealt before the call returns.
 #pragma once
 
 #include <cstdint>

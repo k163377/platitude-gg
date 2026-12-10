@@ -7,7 +7,7 @@ import platitude.ui
 // column out again (`GraphColumnDividers.labelDoubled` / `graphDoubled`): a first launch's width scaled by the pane's
 // share of a maximised window's, the lanes no wider than the graph's, and held to its floor and ceiling as a drag is
 // (`GraphColumnMetrics.resetLabels` / `resetLanes`). A split bar's double-click is counted by the presses' own times,
-// which this runner's presses cannot be given (`SplitHandleBar`): the app's `split_presses` tests it.
+// which this runner's presses cannot be given (`SplitHandleBar`): the app's `presses::split` tests it.
 Item {
     id: root
     width: 840
