@@ -1,17 +1,25 @@
 //! The hand a scene puts its input in with — the one device every scene
 //! shares. Two roads for a mouse button: sent to the window stamped with
 //! the time the scene names, as `TestEvent`'s presses go (`hand.h`'s
-//! `put`) — for what the app times itself, a `TapHandler`'s taps, the
-//! clock coming round, a press and its release held for times of their
-//! own — and through the window system's road (`systemPut`), where Qt Gui
-//! reads the presses as a hand's and sends its own double-click event —
-//! for that event, the order a `MouseArea` tells things in, and the hit
-//! test and wiring a hand's press goes through. Keys are sent stamped as
-//! the first road's presses are. Every step is dealt before the call
-//! returns; one dealt late is one put in after the window was held still
-//! ([`PressHand`]'s `hold`), its time still the one it was made at. A
-//! finger goes down and up through the window system's road, as
-//! `QTest`'s touch does.
+//! `put`) — for what the app times itself, the clock coming round, a press
+//! and its release held for times of their own; no double-click event
+//! follows a second press — and through the window system's road
+//! (`systemPut`), where Qt Gui reads the presses as a hand's and sends its
+//! own double-click event — for that event, the order a `MouseArea` tells
+//! things in, and the hit test and wiring a hand's press goes through.
+//! Keys are sent stamped as the first road's presses are, or through the
+//! window system's road (`systemKey`), where Qt Gui tries the
+//! application's shortcuts with a press first. A finger goes
+//! down, moves and lifts through the window system's road, as `QTest`'s
+//! touch does, stamped at the time the scene names. Every step is sent
+//! the window before the call returns, and dealt there, as the app's are:
+//! a finger's move Qt Quick holds until the next frame, or until the next
+//! press or lift goes in, merged with the moves after it — a scene draws
+//! a frame between two moves to have the first dealt alone. One dealt late
+//! is one put in after the window was held still ([`PressHand`]'s `hold`),
+//! its time still the one it was made at. The hand also tells how many
+//! double-click events Qt Gui sent the window, and how many Qt Quick made
+//! of a finger's taps and sent an item.
 
 #![expect(
     unsafe_code,
@@ -88,10 +96,54 @@ impl PressHand {
         ffi::put_key(down, key, at, mods, text, repeat)
     }
 
-    /// A finger put down at (x, y), or lifted there.
+    /// The same through the window system's road, which tries the
+    /// application's shortcuts with a press before the window is sent it.
     #[qslot]
-    fn touch(&self, down: bool, x: i32, y: i32) -> bool {
-        ffi::touch(down, x, y)
+    fn system_key(&self, down: bool, key: i32, at: u32, mods: i32, text: i32) -> bool {
+        ffi::system_key(down, key, at, mods, text)
+    }
+
+    /// A finger put down at (x, y), or lifted there, at `at`: stamped on
+    /// the clock the mouse and the keys are, as a platform stamps one.
+    #[qslot]
+    fn touch(&self, down: bool, x: i32, y: i32, at: u32) -> bool {
+        ffi::touch(down, x, y, at)
+    }
+
+    /// The finger, down, carried to (x, y) at `at`.
+    #[qslot]
+    fn slide(&self, x: i32, y: i32, at: u32) -> bool {
+        ffi::slide(x, y, at)
+    }
+
+    /// How many double-click events Qt Gui has sent the window: whether Qt
+    /// read two presses as a double, whatever the app made of them.
+    #[qslot]
+    fn doubles(&self) -> i32 {
+        ffi::doubles_sent()
+    }
+
+    /// How many double-click events Qt Quick has made of a finger's taps
+    /// and sent to an item — none of them is sent the window, so
+    /// [`doubles`](Self::doubles) never counts them.
+    #[qslot]
+    fn finger_doubles(&self) -> i32 {
+        ffi::finger_doubles_sent()
+    }
+
+    /// The press the latest step that pressed was dealt as (`InputTimes`'s
+    /// `press`: the press's own number, carried by the double-click event
+    /// after it), -1 before any.
+    #[qslot]
+    fn step_press(&self) -> f64 {
+        ffi::step_press()
+    }
+
+    /// The earlier press the app's clock paired that press with as Qt reads
+    /// a double-click (`InputTimes.paired`), -1 for none.
+    #[qslot]
+    fn step_partner(&self) -> f64 {
+        ffi::step_partner()
     }
 
     /// Holds the window still for `ms`, as a busy machine holds it: what is
@@ -139,6 +191,17 @@ mod ffi {
         fn systemRelease(x: i32, y: i32, at: i32, button: i32, mods: i32) -> bool;
         #[rust_name = "put_key"]
         fn putKey(down: bool, key: i32, at: u32, mods: i32, text: i32, repeat: bool) -> bool;
-        fn touch(down: bool, x: i32, y: i32) -> bool;
+        #[rust_name = "system_key"]
+        fn systemKey(down: bool, key: i32, at: u32, mods: i32, text: i32) -> bool;
+        fn touch(down: bool, x: i32, y: i32, at: u32) -> bool;
+        fn slide(x: i32, y: i32, at: u32) -> bool;
+        #[rust_name = "doubles_sent"]
+        fn doublesSent() -> i32;
+        #[rust_name = "finger_doubles_sent"]
+        fn fingerDoublesSent() -> i32;
+        #[rust_name = "step_press"]
+        fn stepPress() -> f64;
+        #[rust_name = "step_partner"]
+        fn stepPartner() -> f64;
     }
 }

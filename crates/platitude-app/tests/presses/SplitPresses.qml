@@ -34,7 +34,7 @@ Window {
     readonly property point rest: Qt.point(root.width / 2, root.height - 40)
 
     /// Steps: `press` / `release` at a time from the case's start, `drag` at a time by a width, `hold` for a span,
-    /// `touch` / `lift` a finger at `rest`. A case's presses are made `start` into the window system's clock where it
+    /// `touch` / `lift` a finger at `rest` at a time. A case's presses are made `start` into the window system's clock where it
     /// says so, else far from every other case's.
     readonly property var cases: [
         { name: "one", steps: [["press", 0], ["release", 10]] },
@@ -46,8 +46,8 @@ Window {
         { name: "past", steps: root.twoAt(root.interval + 1) },
         { name: "round-near", start: root.round - 10, steps: root.twoAt(root.near) },
         { name: "round-far", start: root.round - 5000, steps: root.twoAt(6000) },
-        { name: "finger", steps: [["touch"]].concat(root.twoAt(1000), [["lift"]]) },
-        { name: "finger-near", steps: [["touch"]].concat(root.twoAt(root.near), [["lift"]]) },
+        { name: "finger", steps: [["touch", -1000]].concat(root.twoAt(1000), [["lift", 2000]]) },
+        { name: "finger-near", steps: [["touch", -1000]].concat(root.twoAt(root.near), [["lift", 2000]]) },
         { name: "drag-first", steps: [["press", 0], ["drag", 5, root.beyond], ["release", 10],
                                       ["press", root.near], ["release", root.near + 10]] },
         { name: "drag-second", steps: [["press", 0], ["release", 10],
@@ -104,7 +104,7 @@ Window {
             } else if (kind === "release") {
                 hand.release(at.x, at.y, stamp(step[1]))
             } else if (kind === "touch" || kind === "lift") {
-                hand.touch(kind === "touch", root.rest.x, root.rest.y)
+                hand.touch(kind === "touch", root.rest.x, root.rest.y, stamp(step[1]))
             } else {
                 hand.hold(step[1])
             }
@@ -136,12 +136,14 @@ Window {
         id: hand
     }
 
-    // A window never shown ends the child, which then says no case, rather than holding the parent's run.
+    // A window never shown, or a case that never ends, ends the child, which then says no case, rather than holding
+    // the parent's run.
+    // waits(ceiling): names a run that hangs, far past any run's length; no case reads it
     Timer {
-        interval: 10000
-        running: !root.ran
+        interval: 120000
+        running: true
         onTriggered: {
-            hand.say("error", "the window was never shown")
+            hand.say("error", "the run never ended")
             Qt.quit()
         }
     }

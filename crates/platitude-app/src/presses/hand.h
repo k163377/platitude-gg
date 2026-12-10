@@ -1,9 +1,10 @@
 // What the presses tests' hand (`presses::hand`) asks of Qt Gui: a mouse button and a key stamped with the time the
-// caller names, the same button put in through the window system's road, and a finger put down and lifted, each
-// dealt before the call returns.
+// caller names, the same button put in through the window system's road, and a finger put down and lifted at a time
+// the caller names, each dealt before the call returns.
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPoint>
@@ -22,13 +23,104 @@ QT_BEGIN_NAMESPACE
 Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global,
                                       Qt::MouseButtons state, Qt::MouseButton button, QEvent::Type type,
                                       Qt::KeyboardModifiers mods, int timestamp);
+// The same, of QtTest's qtestkeyboard.h.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type t, int k, Qt::KeyboardModifiers mods,
+                                    const QString &text, bool autorep, ushort count);
 QT_END_NAMESPACE
 
 namespace platitude::presses {
 
-// The first shown window: the test's one.
+// What the hand does to the events the window is dealt and hears of them, ahead of the app's own `InputClock` — put
+// on the application after it, so it hears each event first. A finger is stamped with the time the scene names:
+// QtTest's finger carries Qt Gui's own clock, counted from the application's start (`qt_handleTouchEventv2` names no
+// stamp), and every platform's window system stamps all its devices on one clock (`input_clock.h`), the one the
+// scene's other presses are stamped on. And the double-click events Qt sends are counted, which says whether Qt read
+// two presses as a double whatever the app made of them: Qt Gui's, sent to the window, and Qt Quick's of a finger's
+// taps, which it makes inside its own delivery and sends to the item it deals the finger to as a mouse
+// (`QQuickDeliveryAgentPrivate::deliverTouchAsMouse`) — no window is sent those.
+class Witness final : public QObject
+{
+public:
+    using QObject::QObject;
+
+    std::optional<quint64> stampAs;
+    int doubles = 0;
+    int fingerDoubles = 0;
+    // The press the latest step that pressed was dealt as, and the earlier press the app's clock paired it with, -1
+    // for none (`input_clock.h`'s `press` / `partner`).
+    double stepPress = -1;
+    double stepPartner = -1;
+
+    bool eventFilter(QObject *to, QEvent *event) override
+    {
+        if (!event->isInputEvent())
+            return false;
+        if (!to->isWindowType()) {
+            const auto *device = static_cast<const QInputEvent *>(event)->device();
+            if (event->type() == QEvent::MouseButtonDblClick && device
+                && device->type() == QInputDevice::DeviceType::TouchScreen)
+                fingerDoubles += 1;
+            return false;
+        }
+        if (stampAs)
+            static_cast<QInputEvent *>(event)->setTimestamp(*stampAs);
+        if (event->type() == QEvent::MouseButtonDblClick)
+            doubles += 1;
+        return false;
+    }
+};
+
+inline Witness &witness()
+{
+    static Witness *heard = [] {
+        QCoreApplication *app = QCoreApplication::instance();
+        auto *made = new Witness(app);
+        app->installEventFilter(made);
+        return made;
+    }();
+    return *heard;
+}
+
+// How many double-click events Qt Gui has sent to the window.
+inline int doublesSent()
+{
+    return witness().doubles;
+}
+
+// How many double-click events Qt Quick has made of a finger's taps and sent to an item.
+inline int fingerDoublesSent()
+{
+    return witness().fingerDoubles;
+}
+
+// The press the latest step that pressed was dealt as, and the press the app's clock paired it with (-1 for none).
+inline double stepPress()
+{
+    return witness().stepPress;
+}
+
+inline double stepPartner()
+{
+    return witness().stepPartner;
+}
+
+// A step's delivery is over: a press it dealt — or the double-click event Qt Gui sent after one, which carries it — is
+// kept with the press the app's clock paired it with, read before the record ends (`dealtThrough`).
+inline void endStep()
+{
+    const platitude::input::Dealt &now = platitude::input::dealt();
+    if (now.live && (now.kind == platitude::input::Press || now.kind == platitude::input::Double)) {
+        witness().stepPress = now.press;
+        witness().stepPartner = now.partner;
+    }
+    platitude::input::dealtThrough();
+}
+
+// The window a step goes into, the first shown — the test's one —, with the hand's witness on the application before
+// anything is put in.
 inline QWindow *shownWindow()
 {
+    witness();
     for (QWindow *window : QGuiApplication::topLevelWindows()) {
         if (window->isVisible())
             return window;
@@ -58,6 +150,12 @@ inline Qt::MouseButtons heldAfter(QEvent::Type type, Qt::MouseButton button)
 // presses by: no double-click event follows a second press. A stamp is the window system's 32 bits of milliseconds
 // (Windows' and X11's), zero-extended where `ulong` is wider, as theirs are: `qt_handleMouseEvent` ([`systemPut`])
 // takes an `int`, which reaches no stamp past 2^31 on a platform whose `ulong` is wider.
+//
+// Every step ends its delivery's record as it returns (`dealtThrough`), where the app's ends once the event loop
+// turns. Read inside the input's own delivery the two are the same. Read after it, a scene's is none, and the app's is
+// the turn's latest input until the turn is over — a frame drawn in that turn, a timer the platform runs after the
+// turn's inputs — and none from the next: the parts read it inside a delivery, or a press's own record kept since
+// (`HoldDriver.lastPress`).
 inline bool put(QEvent::Type type, int x, int y, std::uint32_t at, int button, int mods)
 {
     QWindow *window = shownWindow();
@@ -70,7 +168,7 @@ inline bool put(QEvent::Type type, int x, int y, std::uint32_t at, int button, i
     QMouseEvent event(type, local, window->mapToGlobal(local), changed, held, Qt::KeyboardModifiers(mods));
     event.setTimestamp(at);
     QCoreApplication::sendEvent(window, &event);
-    platitude::input::dealtThrough();
+    endStep();
     return true;
 }
 
@@ -103,7 +201,7 @@ inline bool systemPut(QEvent::Type type, int x, int y, int at, int button, int m
     const Qt::MouseButtons held = heldAfter(type, pressed);
     QT_PREPEND_NAMESPACE(qt_handleMouseEvent)(window, local, window->mapToGlobal(local), held, changed, type,
                                               Qt::KeyboardModifiers(mods), at);
-    platitude::input::dealtThrough();
+    endStep();
     return true;
 }
 
@@ -133,7 +231,24 @@ inline bool putKey(bool down, int key, std::uint32_t at, int mods, int text, boo
     QKeyEvent event(down ? QEvent::KeyPress : QEvent::KeyRelease, key, Qt::KeyboardModifiers(mods), typed, repeat);
     event.setTimestamp(at);
     QCoreApplication::sendEvent(window, &event);
-    platitude::input::dealtThrough();
+    endStep();
+    return true;
+}
+
+// A key through the window system's road (`qt_handleKeyEvent`), stamped at `at` on its way to the window as a finger is
+// (`Witness`): Qt Gui tries the application's shortcuts with a press first (`QGuiApplicationPrivate::processKeyEvent`,
+// on every platform but macOS, whose own road `qt_handleKeyEvent` takes), and sends the window only what none took.
+inline bool systemKey(bool down, int key, std::uint32_t at, int mods, int text)
+{
+    QWindow *window = shownWindow();
+    if (!window)
+        return false;
+    const QString typed = text > 0 ? QString(QChar(text)) : QString();
+    witness().stampAs = at;
+    QT_PREPEND_NAMESPACE(qt_handleKeyEvent)(window, down ? QEvent::KeyPress : QEvent::KeyRelease, key,
+                                            Qt::KeyboardModifiers(mods), typed, false, 1);
+    witness().stampAs.reset();
+    endStep();
     return true;
 }
 
@@ -148,20 +263,49 @@ public:
     }
 };
 
-// A finger down at (x, y) in the window, or lifted there: id 1, as a touch screen numbers its points apart from the
-// mouse's 0.
-inline bool touch(bool down, int x, int y)
+// The window's finger, one for the run: one touch device (`QTest::createTouchDevice` makes a new one each call), whose
+// point a move or a lift names by the id its press gave it.
+inline Fingers &fingersOn(QWindow *window)
+{
+    static Fingers fingers(window);
+    return fingers;
+}
+
+// Sends what the finger did, made at `at`: re-stamped on its way to the window (`Witness`), so Qt Quick's own reading
+// of a tap — its double-tap — sees the same stamp the app does.
+inline void sendFinger(Fingers &fingers, std::uint32_t at)
+{
+    witness().stampAs = at;
+    fingers.commit(false);
+    witness().stampAs.reset();
+    endStep();
+}
+
+// A finger down at (x, y) in the window, or lifted there, made at `at`: id 1, as a touch screen numbers its points
+// apart from the mouse's 0.
+inline bool touch(bool down, int x, int y, std::uint32_t at)
 {
     QWindow *window = shownWindow();
     if (!window)
         return false;
-    static Fingers fingers(window);
+    Fingers &fingers = fingersOn(window);
     if (down)
         fingers.press(1, QPoint(x, y), window);
     else
         fingers.release(1, QPoint(x, y), window);
-    fingers.commit(false);
-    platitude::input::dealtThrough();
+    sendFinger(fingers, at);
+    return true;
+}
+
+// The finger, down, carried to (x, y) in the window at `at`.
+inline bool slide(int x, int y, std::uint32_t at)
+{
+    QWindow *window = shownWindow();
+    if (!window)
+        return false;
+    Fingers &fingers = fingersOn(window);
+    fingers.move(1, QPoint(x, y), window);
+    sendFinger(fingers, at);
     return true;
 }
 
