@@ -1,4 +1,5 @@
 import QtQuick
+import platitude.ui.input
 
 /// The press-count state machine every confirmed control shares (デザイン規約 §回数押し). The owner keeps its gestures and
 /// its paint; this owns the count, the progress and the completion's phases.
@@ -7,10 +8,25 @@ import QtQuick
 /// after the first — a control that needs a pause feels like click, mode switch, double-click, and the quick second
 /// press is swallowed. Counted on the input side, never waiting for the paint. `AbstractButton` delivers a fast second
 /// press as a press and adds the double-click on another path (`qquickabstractbutton.cpp` `handlePress` /
-/// `mouseDoubleClickEvent`), so every part counts one per press. The count goes back to zero when the pointer leaves
-/// ([`leave`]) or after `holdResetMs` with no press (`idle`) — both sliding the fill back over `holdBackMs` — and at
-/// once when focus leaves a keyboard count ([`focusLost`]). The first press fixes the count and the target; the last
-/// locks.
+/// `mouseDoubleClickEvent`), so every part counts one per press. The count goes back to zero when the hand leaves the
+/// control ([`leave`]: the pointer moving off between presses; a press carried off held down — and back on —, judged
+/// on every move the window was dealt against the part as it stood when pressed, [`moved`]; a finger lifted between
+/// its taps has not left, [`hoverEnded`]) or after `holdResetMs` with no press (`idle`), both sliding the fill back
+/// over `holdBackMs`, and at once when focus leaves a keyboard count ([`focusLost`]). The first press fixes the count
+/// and the target; the last locks.
+///
+/// `holdResetMs` is the time between two presses as the hand made them (`InputTimes`), not as the window deals them: a
+/// frozen window deals presses made far apart together, before the idle timer's turn, and they would press a delete
+/// through. A hand's press made that long after the press counted before it, or longer, starts over ([`startsOver`]) —
+/// the deadline renewed by every press counted, whichever device made each: the window system stamps them all on one
+/// clock —, and so does one whose time cannot be compared with that press's (either has none): nothing says the count
+/// before it still holds. So does one made after the hand pressed a pointer anywhere else: a tap elsewhere is a finger
+/// leaving, which no hover tells, and a click elsewhere is the keys' count given up. A key pressed between is no press
+/// elsewhere — a modifier held for nothing, a key the control does not take —, and one that moves the focus gives a
+/// keyboard count up as the focus leaves ([`focusLost`]). One dealt after the idle timer has given
+/// the count up is a first press however soon after the last it was made: a count given up on, its fill slid back, is
+/// not brought back. The idle timer slides the fill back on its own, and alone times `runOut`'s presses and a handler
+/// called with nothing dealt, which no hand made.
 ///
 /// The fill stops part way at each press: full at the first, it reads as "did it run?". At the last it fills, takes
 /// the tone's dimmed step at once ([`dimmed`] — the work is running), holds `holdFloorMs` so the full fill is seen, and
@@ -48,8 +64,8 @@ QtObject {
     /// already released, so anything read now may belong to whatever replaced the gesture's target.
     signal landed()
 
-    /// A hand or a key is down on the control.
-    property bool pressed: false
+    /// A hand or a key is down on the control ([`downs`]).
+    readonly property bool pressed: drive.downs.length > 0
     /// The last press has landed: the control is full and takes no more presses until it settles.
     property bool done: false
     /// Full after the last press: the fill steps down to the tone's dimmed step — the work is running.
@@ -198,23 +214,58 @@ QtObject {
         if (!drive.byKey || drive.done || !drive.gesturing)
             return
         drive.stale = true
-        drive.pressed = false
+        // The key's press is let go where the focus went; a pointer still down stays.
+        drive.downs = drive.downs.filter(down => !down.key)
         drive.drop()
     }
     property bool byKey: false
     /// Set by [`runOut`]: the gesture had no hand behind it, and its floor is not waited out.
     property bool automated: false
+    /// The press counted last, as it was dealt (`InputTimes.pressed`): what the next press's time is measured from.
+    property var lastPress: InputTimes.unknown
+    /// The presses down on the control, each until it is let go: `made`, the press as dealt (`InputTimes.pressed`);
+    /// `key`, whether a key made it — the input dealt says, a key's press a button answers with its own `pressed`
+    /// included; with nothing dealt, whether the owner named no part —; `on`, for a pointer's, the part it landed on
+    /// as that stood then (`InputTimes.standing`) — what its way is measured against ([`moved`]) —, null once it was
+    /// found to have left the control, and for a key's. **One per press**, a pointer's and a key's down at once
+    /// included, a held key's repeats being its first press's: a press ends at its own release, never another's, and
+    /// one press's leaving counts once.
+    property var downs: []
 
-    /// A press landed (a pointer's or a key's): count it. Presses after the last one are dropped until the control
-    /// settles — the last press locks it.
-    function begin() {
-        drive.pressed = true
-        drive.press()
+    /// A press landed (a pointer's or a key's), read inside the delivery of that press: count it. Presses after the
+    /// last one are dropped until the control settles — the last press locks it. `area` is the part a pointer pressed,
+    /// none for a key. A pointer still down that went off the control left it before this press landed: its count goes
+    /// first, and this press does not add to it ([`moved`]).
+    function begin(area) {
+        const made = InputTimes.pressed()
+        drive.moved()
+        const key = InputTimes.heard(made) ? made.kind === InputTimes.keyDown : area === undefined
+        if (!InputTimes.heard(made) || !drive.downs.some(down => InputTimes.ofPress(made, down.made)))
+            drive.downs = drive.downs.concat([{ "made": made, "key": key,
+                                                "on": key || area === undefined ? null : InputTimes.standing(area) }])
+        drive.press(made)
     }
-    /// One press counted, with no hand to track (`runOut`'s presses).
-    function press() {
+    /// Whether the hand's press `made` starts the count over rather than adding to it: it cannot be shown to come
+    /// inside `holdResetMs` of the press counted before it — made that long after it or longer, whether or not the
+    /// idle timer's turn has come, or either of the two with no time to compare —, or the hand pressed a pointer
+    /// elsewhere between the two. A press no hand made (`runOut`'s, a handler called with nothing dealt): no — the
+    /// idle timer decides.
+    function startsOver(made) {
+        if (!InputTimes.heard(made))
+            return false
+        const since = InputTimes.apart(drive.lastPress, made)
+        return since < 0 || since >= Metrics.holdResetMs || InputTimes.pressedBetween(drive.lastPress, made)
+    }
+    /// One press counted. `made` is the press as dealt (`InputTimes.pressed`); none — `runOut`'s presses, which no
+    /// hand made — is timed by the idle timer alone.
+    function press(made) {
         if (drive.done)
             return
+        const heard = made === undefined ? InputTimes.unknown : made
+        // Given up on as the idle timer gives a count up (`cancel`): this press starts over.
+        if (drive.count > 0 && drive.startsOver(heard))
+            drive.cancel()
+        drive.lastPress = heard
         if (drive.count === 0) {
             drive.stale = false
             drive.byKey = false
@@ -262,15 +313,61 @@ QtObject {
         if (fire)
             drive.finished()
     }
-    /// The hand or the key let go. Presses are counted as they land, so this only ends the press.
+    /// The hand moved, or the part heard of it — a move, its hover ending, its own press state going —, or a press
+    /// lands or ends: every pointer's press still down is judged on its way so far, against the part it landed on as
+    /// that stood then (`InputTimes.strayed`), and one that went off it has left the control ([`leave`]), once. Every
+    /// move the window was dealt counts: a finger carried off and back inside one frame reaches no part as having left,
+    /// since Qt Quick merges the moves the window is dealt between two frames into one, and a press that went off is
+    /// found so however the frames fell, by its next move, its release or the next press. Measured where the part stood
+    /// as it was pressed, a part laid out anew under a still hand — a bar coming down — is not left by it, whether the
+    /// frame that laid it out fell before the hand's next move or after.
+    function moved() {
+        let left = false
+        const downs = drive.downs.map(down => {
+            if (down.on === null || !InputTimes.strayed(down.made, down.on))
+                return down
+            left = true
+            return { "made": down.made, "key": false, "on": null }
+        })
+        if (!left)
+            return
+        drive.downs = downs
+        drive.leave()
+    }
+    /// A pointer let go, or its press taken away: the press is judged on its way ([`moved`]) and is no longer down
+    /// ([`letGo`]). Presses are counted as they land, so nothing else is done here.
     function letUp() {
-        drive.pressed = false
+        drive.letGo(false)
+    }
+    /// A press of a pointer's (`key` false) or a key's let go: the presses down are judged on their ways first, and
+    /// the one the input being dealt ends (`InputTimes.ofPress`) is no longer down — with no input of its own to say
+    /// which (a grab taken away, a run's), every press of that kind, and every press no window was dealt.
+    function letGo(key) {
+        drive.moved()
+        const now = InputTimes.dealt()
+        const own = drive.downs.findIndex(down => InputTimes.ofPress(now, down.made))
+        drive.downs = drive.downs.filter((down, at) => own >= 0 ? at !== own
+                                                                 : down.key !== key && InputTimes.heard(down.made))
     }
     /// The pointer left the control part way: the count goes back to zero.
     function leave() {
         if (drive.done || drive.count === 0)
             return
         drive.cancel()
+    }
+    /// The control's hover of the hand ended — an owner hears the hand going by its hover (`hovered`, a `MouseArea`'s
+    /// `exited`). A finger hovers by its contact, and Qt Quick ends that hover inside the lift's own delivery
+    /// (`InputTimes.dealt().lifts`): a tap over, the finger gone from no control — the count stands for the next tap.
+    /// With a pointer's press down, the press's way says whether the hand left ([`moved`]): a hover ending under a
+    /// still hand — the part laid out anew — is no leaving. Any other end is the hand leaving ([`leave`]).
+    function hoverEnded() {
+        if (InputTimes.dealt().lifts)
+            return
+        if (drive.downs.some(down => !down.key)) {
+            drive.moved()
+            return
+        }
+        drive.leave()
     }
     /// Back to zero with the fill sliding back — the answer a gesture given up on gets.
     function cancel() {
@@ -283,7 +380,7 @@ QtObject {
     /// Called off with nothing to slide back for (whatever was pressed has gone). A completion is left alone while its
     /// floor runs or its work is out — the control going deaf under its own work is what the full fill is there for.
     function blank() {
-        drive.pressed = false
+        drive.downs = []
         if (drive.settling || (drive.done && drive.waiting))
             return
         drive.settle()
@@ -317,20 +414,32 @@ QtObject {
     function holdKey(key) {
         return key === Qt.Key_Space || key === Qt.Key_Return || key === Qt.Key_Enter
     }
-    /// One of those keys, arriving fresh — auto-repeat is dropped on both edges: a held key repeats its press on every
-    /// platform and its release on some, and one key held down would count presses nobody made and press it through.
-    /// Owners with their own answer for the same key ask this too.
+    /// One of those keys, arriving fresh. Owners with their own answer for the same key ask this too.
     function ownsKey(event) {
         return !event.isAutoRepeat && drive.holdKey(event.key)
     }
-    /// A press from the keyboard, taking the event when the control is armed and the key is its own; answers whether it
-    /// did. Accepting it keeps `AbstractButton` from reading Space as a press too, which would count it twice.
+    /// One of those keys held down and repeating, on a control whose presses are counted — or were, for the gesture
+    /// under way: taken and dropped, its press and its release alike (a held key repeats its press on every platform,
+    /// and on some sends a release ahead of each repeat). Counted, one key held would press the control through; let
+    /// through, the control under the count reads it as a press of its own — `AbstractButton` goes down on it, and the
+    /// owner counts its `down`; a `MenuItem` runs on its release, past the count.
+    function repeatTaken(event) {
+        if (!event.isAutoRepeat || !drive.holdKey(event.key) || (drive.holdPresses <= 0 && drive.armedPresses <= 0))
+            return false
+        event.accepted = true
+        return true
+    }
+    /// A press from the keyboard, taking the event when the control is armed and the key is its own, a repeat of it
+    /// taken and dropped ([`repeatTaken`]); answers whether it took it. Accepting it keeps `AbstractButton` from
+    /// reading Space as a press too, which would count it twice.
     function pressKey(event) {
+        if (drive.repeatTaken(event))
+            return true
         if (drive.holdPresses <= 0 || !drive.ownsKey(event))
             return false
-        const fresh = drive.count === 0 && !drive.done
         drive.begin()
-        if (fresh)
+        // This key's press began the count — fresh, or after the presses before it lapsed: the count is the keyboard's.
+        if (drive.count === 1 && !drive.done)
             drive.byKey = true
         event.accepted = true
         return true
@@ -338,9 +447,11 @@ QtObject {
     /// The release, judged against [`armedPresses`]: a key taken at the press is answered here whatever changed since,
     /// or the control underneath reads it as a plain click.
     function releaseKey(event) {
+        if (drive.repeatTaken(event))
+            return true
         if (drive.armedPresses <= 0 || !drive.ownsKey(event))
             return false
-        drive.letUp()
+        drive.letGo(true)
         event.accepted = true
         return true
     }

@@ -275,7 +275,7 @@ Item {
         id: rowHover
         anchors.fill: parent
         hoverEnabled: true
-        onPressed: holdDrive.begin()
+        onPressed: holdDrive.begin(rowHover)
         // A plain row runs on the release that lands on it.
         onReleased: mouse => {
             // Against the count **this gesture** was given, and nothing where that has moved since
@@ -288,9 +288,11 @@ Item {
                 opRow.picked()
         }
         onCanceled: holdDrive.letUp()
-        // Dragged off the row, or the hand left it part way through its presses: back to zero.
-        onPositionChanged: if (!containsMouse) holdDrive.leave()
-        onExited: holdDrive.leave()
+        // Dragged off the row — judged on the press's way against the row as it stood when pressed
+        // (`HoldDriver.moved`) —, or the hand left it part way through its presses: back to zero. A finger lifted
+        // between its taps leaves nothing (`HoldDriver.hoverEnded`).
+        onPositionChanged: holdDrive.moved()
+        onExited: holdDrive.hoverEnded()
     }
     // Keyboard: focus it, then press Space or Enter as many times (`HoldDriver.pressKey`). Turned off — `enabled`, its
     // own or an ancestor's — the row drops the focus and the pointer's grab, so neither a key nor a release reaches

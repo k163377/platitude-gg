@@ -254,7 +254,7 @@ HoverToolButton {
         return shape.item ? shape.item.shownWord.wordBase(item) : 0
     }
 
-    /// Automation: every press at once without a hand, gated the way a hand's press is (`onDownChanged`). Answers
+    /// Automation: every press at once without a hand, gated the way a hand's press is (`onPressed`). Answers
     /// whether it went in, so a run that met the button busy presses again later rather than counting presses nothing
     /// can land.
     function completeHold() {
@@ -274,8 +274,15 @@ HoverToolButton {
         : [actionBtn.phraseHead, actionBtn.phraseCount, actionBtn.words, actionBtn.phraseNote, actionBtn.phraseTail]
               .filter(part => part !== "").join(" ")
     Accessible.description: actionBtn.holdPresses > 0 ? Words.pressToActivate(actionBtn.holdPresses) : ""
-    // The hand left part way through the presses: back to zero (`HoldDriver.leave`).
-    onHoveredChanged: if (!actionBtn.hovered) holdDrive.leave()
+    // The hand left part way through the presses: back to zero (`HoldDriver.hoverEnded`, which a finger's lift is not).
+    onHoveredChanged: if (!actionBtn.hovered) holdDrive.hoverEnded()
+    // Carried off the button held down — the mouse or a finger, whose hover the button does not follow while the press
+    // holds it — leaves the presses: the button lets `pressed` go where the hand is no longer over it, as it stands
+    // now, and the driver asks the press's way, against the button as it stood when pressed (`HoldDriver.moved`).
+    onPressedChanged: {
+        if (!actionBtn.pressed)
+            holdDrive.moved()
+    }
 
     /// Whether the press just let go was a plain one, judged before the latch opens — the click follows the release in
     /// the same delivery, when the count is live again. `clickJudged` says there was a press at all: `clicked()` is
@@ -299,23 +306,27 @@ HoverToolButton {
         actionBtn.clickJudged = false
         holdDrive.blank()
     }
-    onDownChanged: {
-        // Only the press is gated: the release has nothing left to start.
-        if (actionBtn.down && !actionBtn.live)
+    // A press counts at the button's `pressed`, which comes once per press of the hand: `down` also comes back with
+    // the hand carried off and back held down, which is no press. Only the press is gated: the release has nothing
+    // left to start.
+    onPressed: {
+        if (!actionBtn.live)
             return
-        if (actionBtn.down) {
-            // Whatever the count: a plain press is answered from the latch too, and a press that never closed it can
-            // still change meaning under the hand.
-            actionBtn.clickJudged = false
-            holdDrive.begin()
-            return
-        }
+        // Whatever the count: a plain press is answered from the latch too, and a press that never closed it can
+        // still change meaning under the hand.
+        actionBtn.clickJudged = false
+        holdDrive.begin(actionBtn)
+    }
+    onReleased: {
         // A confirmed button reports no click, and a press whose premise went reports nothing (`HoldDriver.stale` —
         // デザイン規約 §回数押し).
         actionBtn.clickWanted = holdDrive.armedPresses <= 0 && !holdDrive.stale
         actionBtn.clickJudged = true
         holdDrive.letUp()
     }
+    // Let go where the button no longer had it, or the press taken from it: no click comes, and the press ends as any
+    // release ends it (`HoldDriver.letUp`).
+    onCanceled: holdDrive.letUp()
     // The press's other hand (`HoldDriver.pressKey`), offered only while `live`: a button waiting on git answers no
     // key either.
     Keys.onPressed: event => {

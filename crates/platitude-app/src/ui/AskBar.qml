@@ -760,7 +760,7 @@ Rectangle {
                             acceptPill.tookAPress = true
                             // Unconditionally: a plain press is answered from the latch too, since the question's
                             // answer can land while a hand is on the pill (`HoldDriver.armedPresses`).
-                            holdDrive.begin()
+                            holdDrive.begin(acceptMouse)
                         }
                         // `released`, not `clicked`: Qt stops emitting `clicked` once its own press-and-hold timer
                         // (800ms) has gone off, so a click pill kept down a while would answer nothing. `containsMouse`
@@ -774,12 +774,14 @@ Rectangle {
                             if (plain)
                                 bar.confirmed()
                         }
-                        // Dragging off calls the presses off (the grab keeps `pressed` true out there). Read off the
+                        // Dragging off calls the presses off (the grab keeps `pressed` true out there), judged on the
+                        // press's way against the pill as it stood when pressed (`HoldDriver.moved`). Read off the
                         // moves, not `containsPress`: that also falls on the release and would open the latch before
                         // `onReleased` read it.
-                        onPositionChanged: if (!containsMouse) holdDrive.leave()
-                        // The hand left the pill part way through its presses: back to zero (`HoldDriver.leave`).
-                        onExited: holdDrive.leave()
+                        onPositionChanged: holdDrive.moved()
+                        // The hand left the pill part way through its presses: back to zero — a finger lifted
+                        // between its taps leaves nothing (`HoldDriver.hoverEnded`).
+                        onExited: holdDrive.hoverEnded()
                         onCanceled: holdDrive.letUp()
                     }
                     // Space or Enter: counted where the question asks for presses (`HoldDriver.pressKey`), otherwise

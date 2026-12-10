@@ -1292,8 +1292,9 @@ MenuItem {
                 drive.unspoil()
         }
     }
-    // The hand left the row part way through its presses: back to zero (`HoldDriver.leave`).
-    onHoveredChanged: if (!menuItem.hovered && menuItem.holdDrive !== null) menuItem.holdDrive.leave()
+    // The hand left the row part way through its presses: back to zero (`HoldDriver.hoverEnded`, which a finger's lift
+    // is not).
+    onHoveredChanged: if (!menuItem.hovered && menuItem.holdDrive !== null) menuItem.holdDrive.hoverEnded()
     // Takes the press before the MenuItem can emit `triggered`, which would run the row and close the menu on the
     // first press. It accepts no hover, so the row still highlights like any other.
     MouseArea {
@@ -1302,11 +1303,12 @@ MenuItem {
         // A blocked row takes the press and drops it, or the row underneath would run and close the menu.
         // `armedPresses`, not the live count: disabling the area mid-gesture would lose the release.
         enabled: menuItem.blocked || (menuItem.armedPresses > 0 && menuItem.enabled)
-        onPressed: if (!menuItem.blocked && menuItem.holdDrive !== null) menuItem.holdDrive.begin()
+        onPressed: if (!menuItem.blocked && menuItem.holdDrive !== null) menuItem.holdDrive.begin(rowPress)
         onReleased: if (menuItem.holdDrive !== null) menuItem.holdDrive.letUp()
         onCanceled: if (menuItem.holdDrive !== null) menuItem.holdDrive.letUp()
-        // Dragged off the row: as the hand leaving it.
-        onPositionChanged: if (!containsMouse && menuItem.holdDrive !== null) menuItem.holdDrive.leave()
+        // Dragged off the row: as the hand leaving it, judged on the press's way against the row as it stood when
+        // pressed (`HoldDriver.moved`).
+        onPositionChanged: if (menuItem.holdDrive !== null) menuItem.holdDrive.moved()
     }
     // Keyboard: press Space or Enter on the row, as many times (デザイン規約 §回数押し). Accepting the key keeps the
     // menu from triggering the row outright.
