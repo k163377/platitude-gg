@@ -43,6 +43,9 @@ Rectangle {
     /// The typing stopped a tooltip's wait ago — since the last keystroke, or since the card came up. Comes on a line
     /// with no note too, so the note verbs (`find-hint` / `find-hint-key`) wait on this, not on the note.
     readonly property bool typingStopped: typingPause.over
+    /// Keeps the typing from stopping while set, for a picture of a keystroke's frame — the note it took down, which a
+    /// completion and a grab on a loaded machine would outlast. False unless written from outside.
+    property bool holdTyping: false
     /// The note is up: the typing stopped, on a line that has one.
     readonly property bool noteShown: findBar.open && findBar.typingStopped && findBar.note !== ""
     /// Automation: whether the caret is in the box — what a press on the note must leave as it was.
@@ -187,7 +190,13 @@ Rectangle {
             typingPause.stop()
         }
         interval: Metrics.tipDelayMs
-        onTriggered: typingPause.over = true
+        // Held (`holdTyping`), the wait runs on rather than ending, so the typing still stops a wait after the hold
+        // lets go.
+        repeat: findBar.holdTyping
+        onTriggered: {
+            if (!findBar.holdTyping)
+                typingPause.over = true
+        }
     }
     // Under the card, outside its height: the graph steps out from under the card by that height (`findClears`), and a
     // note that comes and goes with the typing must not move the rows. It shares the card's bottom line and takes over

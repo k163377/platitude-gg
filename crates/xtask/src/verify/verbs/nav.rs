@@ -1340,7 +1340,9 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "focus=true truncated=false matches=1 at=1",
     },
     // The keystroke after the stop takes the note down, though the line is
-    // still short of a hash.
+    // still short of a hash. The run holds the typing from stopping again
+    // (`FindBar.holdTyping`), so the line, read as the card stands at the
+    // completion, and the picture are both of the note taken down.
     Verb {
         name: "find-hint-key",
         when: &[],

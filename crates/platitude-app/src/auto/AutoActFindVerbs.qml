@@ -403,22 +403,28 @@ Item {
         }
     }
     // _PGG_AUTO_ACT=find-hint / find-hint-key: waits on the card's own word that the typing stopped (`typingStopped`),
-    // which a line with no note reaches all the same. `-key` then presses the held-back character and is shot on the
-    // next frame — the one that keystroke took the note down in (規約 §コミットを探す). Its line is read in the turn of
-    // the keystroke, as it went in (`witness`): once the typing stops again, the note comes back. `note=` is
-    // `FindBar.note`: the id's note first, else the no-results sentence, in the same one-line seat. Picture-only
-    // arguments: `feat` (seven matches; the card's width) and `add` (three matches beside the note — a word that
-    // reads as hex).
+    // which a line with no note reaches all the same. `-key` then presses the held-back character, and the picture is
+    // of that keystroke's frame — the note it took down (規約 §コミットを探す). The typing would stop again a tooltip's
+    // wait later and the note come back, which a completion and a grab on a loaded machine outlast: the keystroke's
+    // state is held to the picture (`FindBar.holdTyping`), the completion waits on it as it stands, and every picture
+    // says it held (`find_hint_key_down`). `note=` is `FindBar.note`: the id's note first, else the no-results
+    // sentence, in the same one-line seat. Picture-only arguments: `feat` (seven matches; the card's width) and `add`
+    // (three matches beside the note — a word that reads as hex).
     PageStage {
         id: findHinted
         name: "find_hinted"
         property string key: ""
-        /// The keystroke's line, from what was witnessed either side of it: whether the note stood when the held-back
-        /// character went in (`before`), and the card in the turn of the keystroke.
+        /// The note taken down by the keystroke and the typing not stopped since.
+        function keyedDown() {
+            const card = graphPane.findCard
+            return !card.noteShown && !card.typingStopped
+        }
+        /// The keystroke's line: whether the note stood when the held-back character went in (`before`, witnessed as
+        /// it went in), and the card as it stands.
         function keyLine() {
-            return "find_hint_key before=" + findHinted.witnessed("before")
-                   + " after=" + findHinted.witnessed("after")
-                   + " stopped=" + findHinted.witnessed("stopped") + " query=" + findHinted.witnessed("query")
+            const card = graphPane.findCard
+            return "find_hint_key before=" + findHinted.witnessed("before") + " after=" + card.noteShown
+                   + " stopped=" + card.typingStopped + " query=" + card.query
         }
         onTriggered: {
             const op = findHinted
@@ -439,14 +445,14 @@ Item {
                 op.input("keyed", () => {
                     const card = graphPane.findCard
                     op.witness("before", card.noteShown)
+                    card.holdTyping = true
                     card.query = card.query + op.key
-                    op.witness("after", card.noteShown)
-                    op.witness("stopped", card.typingStopped)
-                    op.witness("query", card.query)
+                    Awaited.claim("find_hint_key_down", () => op.keyedDown())
                 })
                 return
             }
-            op.complete({ "name": "find_hint_key_settled", "when": () => ({ "page": PageSettled.settled(page) }),
+            op.complete({ "name": "find_hint_key_settled",
+                          "when": () => ({ "page": PageSettled.settled(page), "down": op.keyedDown() }),
                           "report": () => op.keyLine() })
         }
     }

@@ -194,7 +194,7 @@
 - `find-prev`(Ctrl+F の検索。引数があればその文字列を箱に入れる(**空白を入れない**)。`-next` / `-prev` はさらに Enter / Shift+Enter 相当を 1 回。引数ごとの preset は登録表の行 — 読み方は `AutoActFindVerbs.qml` の `find` の枝と `findSettled`、判定は `verify/verbs/nav.rs`)
 - `find-scroll`(本番は **`5 --preset deep`**。**検索が描かれた後にスクロールする側** — 絵で見るのはレーン。詳細は `AutoActFindVerbs.qml` の `findScrolled`)
 - `find-hint`(**打った行に付く補足 = カードの下の 1 行**。引数を箱に入れ、手が止まったと製品が言うまで待って撮る。`head:<n>` は HEAD の id の頭 n 文字 — 詳細は `AutoActFindVerbs.qml` の `findHinted`、引数ごとの判定は `verify/verbs/nav.rs`)
-- `find-hint-key`(引数は `find-hint` と同じ形、本番は `head:3`。**止まった後の 1 打で補足が消える側** — 詳細は `AutoActFindVerbs.qml` の `findHinted`)
+- `find-hint-key`(引数は `find-hint` と同じ形、本番は `head:3`。**止まった後の 1 打で補足が消える側**。その 1 打の状態を撮影まで保つ(補足は戻らない)— 詳細は `AutoActFindVerbs.qml` の `findHinted`)
 - `find-further`(**`--preset deep` 専用**、引数 `root` / `zzz`。**窓が切れた 0 件の補足の押下** = `No results · Load <n> more commits` の後半 — 詳細は `AutoActFindVerbs.qml` の `findFurther`)
 - `band-find`(**操作パネル右端の search を押した時**。プランが立っている間は撮らない — 詳細は `AutoActFindVerbs.qml` の `band-find` の枝)
 - `find-drop`(引数なし / 先に箱へ入れる語。**カードが立っている間に押下が他所へ落ちた時** — 空なら閉じ、語があれば残る(規約 §コミットを探す)。**対で読む** — 詳細は `AutoActFindVerbs.qml` の `findDropSettled`)
