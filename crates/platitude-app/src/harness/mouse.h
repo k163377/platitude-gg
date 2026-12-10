@@ -5,6 +5,8 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QWindow>
 
+#include "platitude-app/src/input_clock.h"
+
 QT_BEGIN_NAMESPACE
 // Qt Gui exports it for QtTest, whose qtestmouse.h declares it: none of Qt Gui's own headers does.
 Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global,
@@ -18,7 +20,8 @@ namespace platitude::harness {
 // millisecond after the one before, so both presses fall inside any platform's double-click window and Qt sends the
 // double-click event on the second, as it does for a hand's. The stamps are a clock of the harness's own, far above any
 // stamp QtTest's `TestEvent` gives (it counts up from 0) and a second past this clock's last double, so no press put in
-// another way, nor another double, is half of this one.
+// another way, nor another double, is half of this one. Put in synchronously, its delivery is over as the puts return:
+// the input clock's record ends there (`dealtThrough`), and what runs after it in the same turn reads nothing dealt.
 inline bool doubleClickLeft(int x, int y)
 {
     QWindow *window = QGuiApplication::focusWindow();
@@ -35,6 +38,7 @@ inline bool doubleClickLeft(int x, int y)
         QT_PREPEND_NAMESPACE(qt_handleMouseEvent)(window, local, global, Qt::NoButton, Qt::LeftButton,
                                                   QEvent::MouseButtonRelease, Qt::NoModifier, at++);
     }
+    platitude::input::dealtThrough();
     return true;
 }
 

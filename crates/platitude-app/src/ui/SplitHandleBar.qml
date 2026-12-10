@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import platitude.ui
+import platitude.ui.input
 import platitude.ui.pixel
 
 // The bar between two panes: the line itself, plus word to the page about when it has the hand. Nothing here can see
@@ -16,12 +17,11 @@ import platitude.ui.pixel
 // read.
 //
 // The time is when the hand made each press, as the window system stamped it (`pressWhen`), not when the press is
-// dealt: a frozen window deals two presses made far apart together, and deals a double's second press late. Neither
-// the clock at dealing nor a timer closing the window, which runs in a turn a busy machine gives late, can tell those
-// from a double. A press no time was handed in for is half of no double. The stamps are 32 bits of milliseconds on
-// Windows (`MSG.time`) and X11, and come round to 0 every 49.7 days: the time between two presses is their difference
-// as an unsigned 32-bit count, which runs across that, and is the same on a platform whose clock is wider for any two
-// presses less than that apart. QML's `TestCase` stamps a press more than half a second after the release before it,
+// dealt: a frozen window deals two presses made far apart together, and deals a double's second press late. Neither the
+// clock at dealing nor a timer closing the window, which runs in a turn a busy machine gives late, can tell those from
+// a double. A press no time was handed in for is half of no double. The time between two presses is counted on the
+// window system's 32-bit clock as the app's other gestures count it (`InputTimes.stampsApart`, which says how it runs
+// across the clock coming round). QML's `TestCase` stamps a press more than half a second after the release before it,
 // past the offscreen platform's window, so the gesture is tested where presses go in at times of the test's own (the
 // app's `presses::split`).
 Rectangle {
@@ -62,8 +62,8 @@ Rectangle {
         if (bar.held) {
             const when = bar.pressWhen
             bar.pressWhen = -1
-            const since = (when - bar.firstWhen) >>> 0
-            const open = when >= 0 && bar.firstWhen >= 0 && since <= Application.styleHints.mouseDoubleClickInterval
+            const open = when >= 0 && bar.firstWhen >= 0
+                && InputTimes.stampsApart(bar.firstWhen, when) <= Application.styleHints.mouseDoubleClickInterval
             bar.secondPress = open && bar.stillAt(bar.firstAt)
             bar.firstWhen = bar.secondPress ? -1 : when
             if (!bar.secondPress)

@@ -7,6 +7,7 @@ mod encode;
 mod harness;
 mod hub;
 mod inherited;
+mod input_clock;
 mod logsink;
 mod models;
 mod ops;
@@ -100,6 +101,8 @@ fn main() {
     // Held here rather than in qtbridge's `QApp`, which does not say when the
     // window's QML fails to load (`qml_engine`).
     let mut app = QGuiApplication::new();
+    // Before any window: the first press is heard with its time.
+    input_clock::install();
     let mut engine = QQmlApplicationEngine::new();
     qml_engine::arm(engine.pin_mut());
     preview_images::install(engine.pin_mut());
@@ -122,6 +125,7 @@ fn main() {
     qrc::embed!("ui/input/MiddleHand.qml");
     qrc::embed!("ui/input/KeyMenu.qml");
     qrc::embed!("ui/input/OutsidePress.qml");
+    qrc::embed!("ui/input/InputTimes.qml");
     qrc::embed!("ui/hover/qmldir");
     qrc::embed!("ui/hover/Tips.qml");
     qrc::embed!("ui/hover/Hovers.qml");
@@ -402,6 +406,7 @@ fn main() {
     for register in [
         AppBackend::register,
         GitFacts::register,
+        input_clock::InputClock::register,
         TabsModel::register,
         CloneModel::register,
         RepoConfigModel::register,

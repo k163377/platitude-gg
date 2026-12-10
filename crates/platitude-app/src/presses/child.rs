@@ -31,9 +31,15 @@ fn qml_side() {
         return;
     };
     let mut app = QGuiApplication::new();
+    // As the app's `main` does: the scene's presses are heard with their times.
+    crate::input_clock::install();
     let mut engine = QQmlApplicationEngine::new();
     crate::qml_engine::arm(engine.pin_mut());
     PressHand::register();
+    // The app's own singletons the staged `ui` files read: the clock that
+    // times their gestures and the rules they ask by value.
+    crate::input_clock::InputClock::register();
+    crate::models::GitFacts::register();
     crate::qml_engine::load(
         engine.pin_mut(),
         &crate::urlpath::file_url(Path::new(&scene)),
@@ -63,6 +69,10 @@ pub(super) fn run_scene(scene: &str) -> Said {
     let out = crate::qt_child::command("presses::child::qml_side")
         .env(SCENE_VAR, crate_dir.join(SCENES).join(scene))
         .env("QML_IMPORT_PATH", &import)
+        // Qt's own lines — why a scene did not load, a warning from a part —
+        // to the pipe the parent reads, not to a debugger: on Windows Qt
+        // writes where no console is attached to `OutputDebugString`.
+        .env("QT_FORCE_STDERR_LOGGING", "1")
         .output()
         .expect("the child starts");
     std::fs::remove_dir_all(&dir).expect("the staged module, with the child gone");
@@ -82,7 +92,7 @@ fn said_by(out: &Output) -> Said {
     let traces = if out.status.success() {
         Ok(stdout
             .lines()
-            .filter_map(|line| line.split_once("SPLIT\t"))
+            .filter_map(|line| line.split_once("CASE\t"))
             .filter_map(|(_, rest)| rest.split_once('\t'))
             .map(|(case, trace)| (case.to_owned(), trace.to_owned()))
             .collect())
@@ -124,7 +134,7 @@ pub(super) fn trace_in<'a>(said: &'a Said, case: &str) -> Result<&'a str, String
 fn a_child_that_did_not_exit_cleanly_passes_no_case() {
     let out = Output {
         status: failed(),
-        stdout: b"SPLIT\tnear\tpress[held] still\n".to_vec(),
+        stdout: b"CASE\tnear\tpress[held] still\n".to_vec(),
         stderr: b"the engine went down".to_vec(),
     };
     let said = said_by(&out);
