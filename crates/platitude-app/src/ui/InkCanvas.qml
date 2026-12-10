@@ -68,8 +68,9 @@ Canvas {
     // an unpainted one); a tab switch rebuilds the page, its visible rows built synchronously, and draws it.
     // Whether Qt's first ask (queued twice: `sceneGraphInitialized` → `requestPaint`) beats the sizes is a race with
     // the next slice. Both orders are the product's own build and both are accepted: no rebuild, count or added time
-    // waits for the unpainted order (`tst_ink` sets that order by hand once, and builds twice the product's way,
-    // judging the pixels after the show). A mark in a card asks nothing of its own either: a canvas back in a window
+    // waits for the unpainted order (`presses::background` builds both orders the product's way, the slice ending
+    // where its build says and the ask run in the gap or after, and judges the pixels after the show; `tst_ink` sets
+    // the unpainted order by hand). A mark in a card asks nothing of its own either: a canvas back in a window
     // is asked again by Qt (`itemChange`), so a menu row's mark is drawn each time its card opens.
     onVisibleChanged: if (canvas.visible && !canvas.inked) canvas.requestPaint()
     onPainted: canvas.inked = true

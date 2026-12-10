@@ -5,9 +5,8 @@
 
 #include <QtCore/QAbstractAnimation>
 #include <QtCore/QAnimationDriver>
-#include <QtCore/QCoreApplication>
-#include <QtCore/QEvent>
-#include <QtCore/QObject>
+
+#include "platitude-app/src/presses/turns.h"
 
 namespace platitude::presses {
 
@@ -46,69 +45,34 @@ protected:
     void updateCurrentTime(int) override {}
 };
 
-// Counts the events dealt to the application's objects: an application's event filter sees them all
-// (`QCoreApplicationPrivate::notify_helper`).
-class Dealt final : public QObject
+inline SteppedClock *&steppedClock()
 {
-public:
-    bool eventFilter(QObject *, QEvent *) override
-    {
-        ++count;
-        return false;
-    }
-    quint64 count = 0;
-};
-
-struct Stepped
-{
-    SteppedClock *clock = nullptr;
-    Dealt *dealt = nullptr;
-};
-
-inline Stepped &stepped()
-{
-    static Stepped held;
-    return held;
+    static SteppedClock *clock = nullptr;
+    return clock;
 }
 
 // The clock stood in for the animation timer's own, once: with no window, whose render loop would drive the timer.
 inline void takeClock()
 {
-    Stepped &held = stepped();
-    if (held.clock)
+    if (steppedClock())
         return;
-    held.clock = new SteppedClock();
-    held.clock->install();
-    held.dealt = new Dealt();
-    QCoreApplication::instance()->installEventFilter(held.dealt);
+    steppedClock() = new SteppedClock();
+    steppedClock()->install();
     (new Ticking())->start();
 }
 
-// What was posted dealt, and what that posted, until nothing is left: one pass deals only what was posted before it
-// began (`QCoreApplicationPrivate::sendPostedEvents`, "avoid live-lock"), and a timer started takes two queued calls to
-// be timed where nothing was running — the QML animation timer's `startAnimations`, then the unified timer's
-// `startTimers`.
-inline void settle(const Dealt *dealt)
-{
-    quint64 before = 0;
-    do {
-        before = dealt->count;
-        QCoreApplication::sendPostedEvents();
-    } while (dealt->count != before);
-}
-
 // `ms` passed, in steps no longer than a frame's, as the timer's own driver would tick through them, each step a turn of
-// its own: what started before it is timed from its start, and what its time ran out on has answered when it returns —
-// a `Timer` whose time is up posts its `triggered` (`QQmlTimerPrivate::animationFinished`).
+// its own (`settle`): what started before it is timed from its start, and what its time ran out on has answered when it
+// returns — a `Timer` whose time is up posts its `triggered` (`QQmlTimerPrivate::animationFinished`).
 inline void stepClock(int ms)
 {
-    Stepped &held = stepped();
-    if (!held.clock)
+    SteppedClock *clock = steppedClock();
+    if (!clock)
         return;
-    settle(held.dealt);
+    settle();
     for (int left = ms; left > 0; left -= 16) {
-        held.clock->step(left < 16 ? left : 16);
-        settle(held.dealt);
+        clock->step(left < 16 ? left : 16);
+        settle();
     }
 }
 

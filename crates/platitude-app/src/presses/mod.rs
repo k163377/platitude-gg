@@ -9,8 +9,11 @@
 //! started for it ([`child`]) and puts its presses in with [`hand`]'s
 //! `PressHand`; a module per scene holds its tests. A scene with no window
 //! can run its timers on [`clock`]'s `SteppedClock` instead of the time
-//! passing.
+//! passing, and a scene whose test asks for it builds in the background
+//! only as far as it says ([`builds`]).
 
+mod background;
+mod builds;
 mod child;
 mod clock;
 mod double;

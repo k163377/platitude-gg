@@ -3,7 +3,6 @@ import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
 import platitude.ui.still
-import "chips.js" as Chips
 
 Item {
     id: root
@@ -12,14 +11,6 @@ Item {
 
     /// What the test marks are filled with: not the window's own clear colour, so a pixel of it is a mark drawn.
     readonly property color ink: "red"
-
-    /// Spends more wall clock than one time slice the window gives the builder of its background items (two thirds
-    /// of a frame at the longest), from inside a binding: the build of whatever holds that binding stops on it.
-    function spend() {
-        const until = Date.now() + 60
-        while (Date.now() < until) {}
-        return 1
-    }
 
     Component {
         id: fixture
@@ -35,69 +26,6 @@ Item {
                     ctx.fillStyle = root.ink
                     ctx.fillRect(0, 0, width, height)
                 }
-            }
-        }
-    }
-    /// A row as a list builds one past its edge (`cacheBuffer`): in the background, a time slice at a go. The mark is
-    /// sized by a binding and its seat is hidden, as a chip's cloud is on a row that carries no name. `spent` ends the
-    /// slice after the row has its window and before its sizes — the last bindings the builder runs — are in.
-    Component {
-        id: lateRow
-        Item {
-            id: row
-            property bool shown: false
-            property real side: 16
-            property int spent: root.spend()
-            property alias mark: lateMark
-            width: 32
-            height: 28
-            Item {
-                visible: row.shown
-                InkCanvas {
-                    id: lateMark
-                    width: row.side
-                    height: row.side
-                    onPaint: {
-                        const ctx = getContext("2d")
-                        ctx.fillStyle = root.ink
-                        ctx.fillRect(0, 0, width, height)
-                    }
-                }
-            }
-        }
-    }
-    /// The same build around the graph's own chip, on a row with no name.
-    Component {
-        id: lateChip
-        Item {
-            id: row
-            property var records: []
-            property int spent: root.spend()
-            property alias chip: chip
-            width: 220
-            height: 28
-            RefChip {
-                id: chip
-                records: row.records
-                maxWidth: 200
-            }
-        }
-    }
-    /// The chip built at once, in a row of the same size standing clear of the one above: `grabImage` cuts its picture
-    /// out of the window's at the item's own `x` / `y`, so two rows on one spot are one picture.
-    Component {
-        id: chipAtOnce
-        Item {
-            id: row
-            property var records: []
-            property alias chip: chip
-            y: 40
-            width: 220
-            height: 28
-            RefChip {
-                id: chip
-                records: row.records
-                maxWidth: 200
             }
         }
     }
@@ -135,54 +63,15 @@ Item {
         name: "VisibleInk"
         when: windowShown
 
-        /// What the background builds left standing, taken down after each test: a row left over one that failed
-        /// would stand in the next one's picture.
-        property var built: []
         function cleanup() {
-            for (const item of built)
-                item.destroy()
-            built = []
             card.close()
         }
 
-        /// Every mark under `item`, drawn or not.
-        function marksOf(item, found) {
-            if (item.inked !== undefined && item.kind !== undefined)
-                found.push(item)
-            for (const child of item.children)
-                marksOf(child, found)
-            return found
-        }
-        /// How many pixels of two pictures of one size differ.
-        function pixelsApart(drawn, wanted) {
-            let differing = 0
-            for (let x = 0; x < wanted.width; x++)
-                for (let y = 0; y < wanted.height; y++)
-                    if (!Qt.colorEqual(drawn.pixel(x, y), wanted.pixel(x, y)))
-                        differing++
-            return differing
-        }
         /// Lets what is queued now, and so everything queued before it, run.
         function letTheQueueRun() {
             let ran = false
             Qt.callLater(() => ran = true)
             tryVerify(() => ran)
-        }
-        /// `component` built the way a list builds the rows past its edge, stopped by `spent` between its window and
-        /// its sizes as the product's build can be, and settled: the mark `markOf` picks has its window and its size,
-        /// and Qt's first ask has been and gone. Whether the ask ran in the gap — on a canvas with no size — or after
-        /// the sizes — painting the hidden mark — is a race inside Qt (two queued calls against the builder's next
-        /// slice), and both are builds the product makes: the mark is taken painted or not. The never-painted order
-        /// is held by hand in `test_sized_while_hidden_draws_once_shown`.
-        function builtInTheBackground(component, markOf) {
-            const incubator = component.incubateObject(root, {}, Qt.Asynchronous)
-            tryVerify(() => incubator.status === Component.Ready)
-            const row = incubator.object
-            built = built.concat([row])
-            tryCompare(markOf(row), "available", true)
-            // The ask is a queued call posted as `available` was set.
-            letTheQueueRun()
-            return row
         }
 
         function test_hidden_parent_does_not_hold_the_screenshot() {
@@ -212,8 +101,8 @@ Item {
 
         /// Made drawable while it had no size, then sized while hidden, a canvas has had no picture asked of it: Qt's
         /// one first ask finds nothing to paint, and a resize while hidden asks for none. Shown, it draws. The order
-        /// by hand, so it is held whatever the machine's timing: the two tests below build the way the product does,
-        /// and reach it only when Qt's first ask runs before the sizes are in.
+        /// by hand; the app's `presses::background` reaches it the way the product builds a row past a list's edge,
+        /// the build cut where its test says.
         function test_sized_while_hidden_draws_once_shown() {
             const item = createTemporaryObject(fixture, root, { "width": 0, "height": 0 })
             verify(item !== null)
@@ -226,40 +115,6 @@ Item {
             tryVerify(() => Qt.colorEqual(grabImage(item).pixel(16, 14), root.ink), undefined,
                       "the picture is on screen")
             verify(item.mark.inked)
-        }
-
-        /// A row built in the background has its window before its bindings have run, and its builder stops in
-        /// between. Qt's first ask runs either in the gap, reaching a canvas with no size whose size then lands on a
-        /// hidden seat, or after the sizes, painting the hidden mark. Shown later — the row given a commit that
-        /// carries a name — the mark is on screen either way.
-        function test_a_mark_built_in_the_background_is_on_screen_once_shown() {
-            const row = builtInTheBackground(lateRow, made => made.mark)
-            compare(row.mark.width, 16)
-            row.shown = true
-            tryVerify(() => Qt.colorEqual(grabImage(row).pixel(8, 8), root.ink), undefined,
-                      "the picture is on screen")
-            verify(row.mark.inked)
-        }
-
-        /// The graph's chip through the same build: its row gains a branch that is on a remote, and the cloud is
-        /// drawn — read off the pixels against a chip built at once on the same records.
-        function test_a_chip_built_in_the_background_shows_the_cloud_its_row_gains() {
-            const cloudOf = made => marksOf(made.chip, []).find(mark => mark.kind === "remote")
-            const row = builtInTheBackground(lateChip, cloudOf)
-            const cloud = cloudOf(row)
-            verify(cloud.wordCell > 0)
-            compare(cloud.width, cloud.wordCell, "the cell a letter of the name takes")
-            row.records = [Chips.chip("branch", "sample", { "hasRemote": true })]
-            const atOnce = createTemporaryObject(chipAtOnce, root, { "records": row.records })
-            tryVerify(() => marksOf(atOnce, []).filter(mark => mark.visible).every(mark => mark.inked))
-            row.chip.layOutNow()
-            atOnce.chip.layOutNow()
-            compare(row.chip.width, atOnce.chip.width)
-
-            const wanted = grabImage(atOnce)
-            tryVerify(() => pixelsApart(grabImage(row), wanted) === 0, undefined,
-                      "the chip reads as one built at once")
-            verify(cloud.inked)
         }
 
         /// Only a mark with no picture is painted for being shown: a pane coming back from behind another shows

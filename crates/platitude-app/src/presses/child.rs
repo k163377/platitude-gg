@@ -7,9 +7,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Output;
 
+use cxx_qt::casting::Upcast;
 use qtbridge::QmlElement;
 use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine};
 
+use super::builds::SteppedBuilds;
 use super::clock::SteppedClock;
 use super::hand::PressHand;
 
@@ -21,6 +23,8 @@ const MODULE: &str = "platitude/ui";
 const SCENES: &str = "tests/presses";
 /// The child's mark: the scene's path.
 const SCENE_VAR: &str = "PRESSES_SCENE";
+/// Set where the scene's background builds run as it says (`builds`).
+const BUILDS_VAR: &str = "PRESSES_STEPPED_BUILDS";
 
 /// The child: a Qt application running the scene. Nothing without the
 /// parent's mark, so a run of every ignored test does not start one in a
@@ -36,8 +40,13 @@ fn qml_side() {
     crate::input_clock::install();
     let mut engine = QQmlApplicationEngine::new();
     crate::qml_engine::arm(engine.pin_mut());
+    // Before the scene loads: its window gives the engine a controller of its own only where it has none.
+    if std::env::var_os(BUILDS_VAR).is_some() {
+        super::builds::take(engine.pin_mut().upcast_pin());
+    }
     PressHand::register();
     SteppedClock::register();
+    SteppedBuilds::register();
     // The app's own singletons the staged `ui` files read: the clock that
     // times their gestures and the rules they ask by value.
     crate::input_clock::InputClock::register();
@@ -63,12 +72,26 @@ pub(super) struct Said {
 
 /// Runs `scene` (a file under `tests/presses`) in a child.
 pub(super) fn run_scene(scene: &str) -> Said {
+    run(scene, false)
+}
+
+/// Runs `scene` in a child whose background builds run as the scene says
+/// (`builds::SteppedBuilds`).
+pub(super) fn run_scene_building(scene: &str) -> Said {
+    run(scene, true)
+}
+
+fn run(scene: &str, stepped_builds: bool) -> Said {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let stem = scene.trim_end_matches(".qml");
     let dir = crate::temp::root().join(format!("pgg-presses-{stem}-{}", std::process::id()));
     let import = dir.join("import");
     copy_module(&crate_dir.join(UI), &import.join(MODULE));
-    let out = crate::qt_child::command("presses::child::qml_side")
+    let mut child = crate::qt_child::command("presses::child::qml_side");
+    if stepped_builds {
+        child.env(BUILDS_VAR, "1");
+    }
+    let out = child
         .env(SCENE_VAR, crate_dir.join(SCENES).join(scene))
         .env("QML_IMPORT_PATH", &import)
         // Qt's own lines — why a scene did not load, a warning from a part —
