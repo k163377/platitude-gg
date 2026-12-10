@@ -244,6 +244,15 @@ Window {
         { name: "unlabeled-edge", steps: [["click", "row3-foot", 0], ["click", "row4-head", 20]] },
         { name: "unlabeled-edge-held", steps: [["click", "row3-foot", 0], ["hold", root.interval + 100],
                                                ["click", "row4-head", 20]] },
+        // A finger's taps across that edge, each held 60 ms: dealt in one turn, with a frame drawn between them, or
+        // with the window held still past the interval between them.
+        { name: "unlabeled-edge-taps", steps: [["touch", "row3-foot", 0, { held: 60 }],
+                                               ["touch", "row4-head", 180, { held: 60 }]] },
+        { name: "unlabeled-edge-taps-frame", steps: [["touch", "row3-foot", 0, { held: 60 }], ["frame"],
+                                                     ["touch", "row4-head", 180, { held: 60 }]] },
+        { name: "unlabeled-edge-taps-held", steps: [["touch", "row3-foot", 0, { held: 60 }],
+                                                    ["hold", root.interval + 100],
+                                                    ["touch", "row4-head", 180, { held: 60 }]] },
         { name: "unlabeled-run", steps: [["run", "row3"], ["run", "row4"]] },
         { name: "unlabeled-same", steps: [["click", "row3", 0], ["click", "row3", 20]] },
         { name: "unlabeled-same-run", steps: [["run", "row3"], ["run", "row3"]] },

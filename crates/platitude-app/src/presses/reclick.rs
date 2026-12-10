@@ -351,8 +351,10 @@ fn a_press_the_hand_moved_away_for_is_a_click_of_its_own() {
 /// Rows with no name are targets of their own: a quick click on another
 /// one is its click — by a hand, after the double-click window's guard,
 /// held, by a run, or across the edge the two share, where Qt Gui reads a
-/// double-click and the row it lands on goes with it. Two on the same one
-/// are a double-click, or two clicks with no name box.
+/// double-click and the row it lands on goes with it; a finger's taps there
+/// alike, both rows' taps, which Qt Quick pairs as it deals them as a
+/// mouse, however they are dealt. Two on the same one are a double-click,
+/// or two clicks with no name box.
 #[test]
 fn a_quick_click_on_another_row_with_no_name_is_its_click() {
     let two = answered(&[("selected", 2)]);
@@ -374,6 +376,23 @@ fn a_quick_click_on_another_row_with_no_name_is_its_click() {
             "{case}"
         );
         assert_eq!(qt(case), qt_said(1, 4, "c4"), "{case}");
+    }
+    for case in [
+        "unlabeled-edge-taps",
+        "unlabeled-edge-taps-frame",
+        "unlabeled-edge-taps-held",
+    ] {
+        assert_eq!(
+            trace(case),
+            answered(&[("selected", 2), ("switched", 1)]),
+            "{case}"
+        );
+        assert_eq!(
+            presses(case),
+            "1[- selected] 2[1 selected switched]",
+            "{case}"
+        );
+        assert_eq!(qt_presses(case), "1[0] 2[1]", "{case}");
     }
     assert_eq!(
         trace("unlabeled-same"),
