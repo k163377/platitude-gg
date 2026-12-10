@@ -7,8 +7,9 @@
 //! (`switched`) or opened another worktree (`opened`), what the card did
 //! (`picked` a row to go to, `chose` one to read, `followed` a line), how
 //! often the stand-in was pressed, whether the graph's or the left menu's
-//! gesture ended waiting to ask for a name (`graphArmed` / `navArmed`), and
-//! how often a left menu row clicked or went somewhere (`nav` / `navGone`);
+//! gesture ended waiting to ask for a name (`graphArmed` / `navArmed`), how
+//! often a wait ran out and asked for one (`renameAsked`), and how often a
+//! left menu row clicked or went somewhere (`nav` / `navGone`);
 //! and, apart, the double-click events Qt Gui sent the window (`qt`) and
 //! those Qt Quick made of a finger's taps and sent a row (`tap`), which no
 //! window is sent. Press by press, the earlier press the app's clock paired
@@ -47,6 +48,7 @@ fn answered(counts: &[(&str, u32)]) -> String {
         "navGone",
         "navArmed",
         "divider",
+        "renameAsked",
     ]
     .iter()
     .map(|name| {
@@ -456,7 +458,8 @@ const OVER: [(&str, (&str, u32)); 4] = [
 /// of a finger carried past and back inside one frame included, before or
 /// after the hush's own timer. On the rows, the lane strip and the left
 /// menu a double-tap goes where it leads, and a tap of its own after one
-/// on the same row is its second click, waiting to ask for its name.
+/// on the same row is a click of its own, which picks the row again and,
+/// made inside the interval of the first's press, asks for no name.
 #[test]
 fn a_fingers_way_decides_its_next_tap_however_its_moves_are_dealt() {
     for (target, first) in OVER {
@@ -482,11 +485,7 @@ fn a_fingers_way_decides_its_next_tap_however_its_moves_are_dealt() {
             );
             for way in ["far", "back"] {
                 let case = format!("{target}-finger-{way}-{drawn}");
-                assert_eq!(
-                    trace(&case),
-                    answered(&[("selected", 2), ("graphArmed", 1)]),
-                    "{case}"
-                );
+                assert_eq!(trace(&case), answered(&[("selected", 2)]), "{case}");
             }
         }
     }
@@ -500,11 +499,7 @@ fn a_fingers_way_decides_its_next_tap_however_its_moves_are_dealt() {
             );
             for way in ["far", "back"] {
                 let case = format!("{target}-finger-{way}-{drawn}");
-                assert_eq!(
-                    trace(&case),
-                    answered(&[("nav", 2), ("navArmed", 1)]),
-                    "{case}"
-                );
+                assert_eq!(trace(&case), answered(&[("nav", 2)]), "{case}");
             }
         }
     }
@@ -530,9 +525,10 @@ fn a_fingers_way_decides_its_next_tap_however_its_moves_are_dealt() {
 /// threshold, lifted there or brought back, is no tap, however Qt Quick
 /// dealt its moves (merged with the lift, or the move away alone at a
 /// frame, which the handler then reads itself). The next tap is no double-
-/// tap's second: it chooses the name again, the second click on it,
-/// waiting to ask for it. A tap carried inside the distance and the next
-/// are a double-tap, which goes where the row leads and takes the wait off.
+/// tap's second: it chooses the name again, a click of its own, which made
+/// inside the interval of the first's press asks for no name. A tap carried
+/// inside the distance and the next are a double-tap, which goes where the
+/// row leads.
 /// The card's row takes the finger itself: Qt Quick makes no double-click
 /// of its taps.
 #[test]
@@ -547,12 +543,8 @@ fn a_card_rows_taps_are_read_on_their_whole_way() {
         assert_eq!(presses(&near), "1[- chose] 2[1/- picked]", "{near}");
         for way in ["far", "back"] {
             let case = format!("list-finger-{way}-{drawn}");
-            assert_eq!(
-                trace(&case),
-                answered(&[("chose", 2), ("graphArmed", 1)]),
-                "{case}"
-            );
-            assert_eq!(presses(&case), "1[- chose] 2[- chose graphArmed]", "{case}");
+            assert_eq!(trace(&case), answered(&[("chose", 2)]), "{case}");
+            assert_eq!(presses(&case), "1[- chose] 2[- chose]", "{case}");
             assert_eq!(taps(&case), "tap[0]", "{case}");
         }
     }
@@ -600,12 +592,12 @@ fn a_card_rows_double_tap_is_timed_release_to_release() {
 /// press lands — the row it moves to, the worktree it opens, the left menu's
 /// row it goes to; the card's row at the release, as its double-tap comes.
 /// The tap before it is a tap of its own, choosing or picking its row; on
-/// the row the carried tap was its first click, the second click's wait
-/// for a name, which the double-tap takes off. The same however the moves
-/// were dealt, press by press.
+/// the row the carried tap was its first click, a second click made inside
+/// the interval of the carried tap's press, which asks for no name. The
+/// same however the moves were dealt, press by press.
 #[test]
 fn a_double_tap_after_a_carried_tap_is_answered_once_on_its_own_pair() {
-    let rows = "1[- selected] 2[- selected graphArmed] 3[2 switched]";
+    let rows = "1[- selected] 2[- selected] 3[2 switched]";
     let row = answered(&[("selected", 2), ("switched", 1)]);
     let behind = "1[- pin] 2[- selected] 3[2 switched]";
     let over = answered(&[("pin", 1), ("selected", 1), ("switched", 1)]);
@@ -614,12 +606,12 @@ fn a_double_tap_after_a_carried_tap_is_answered_once_on_its_own_pair() {
         ("lane", rows, row),
         (
             "nav",
-            "1[- nav] 2[- nav navArmed] 3[2 navGone]",
+            "1[- nav] 2[- nav] 3[2 navGone]",
             answered(&[("nav", 2), ("navGone", 1)]),
         ),
         (
             "facts",
-            "1[- nav] 2[- nav navArmed] 3[2 navGone]",
+            "1[- nav] 2[- nav] 3[2 navGone]",
             answered(&[("nav", 2), ("navGone", 1)]),
         ),
         ("pin", behind, over.clone()),
@@ -636,7 +628,7 @@ fn a_double_tap_after_a_carried_tap_is_answered_once_on_its_own_pair() {
         ),
         (
             "list",
-            "1[- chose] 2[- chose graphArmed] 3[2/- picked]",
+            "1[- chose] 2[- chose] 3[2/- picked]",
             answered(&[("picked", 1), ("chose", 2)]),
         ),
     ];
@@ -890,5 +882,41 @@ fn a_tap_on_the_column_boundary_spends_the_rows_tap_it_pairs_with() {
             "{then}"
         );
         assert_eq!(qt_presses(&then), "1[0] 2[1] 3[0] 4[1]", "{then}");
+    }
+}
+
+/// Two clicks on one target with the hand carried past the double-click
+/// distance between them are no double-click: each picks the target. The
+/// second asks for the name only made the platform's interval or more after
+/// the first, press to press — at the interval itself, as Qt Gui makes no
+/// double there either — and inside it asks for none: a graph row, a left
+/// menu row, which answers at the release, and a row of the chip's card
+/// alike, the two dealt in one turn or with the window held still between
+/// them.
+#[test]
+fn a_second_click_off_the_first_asks_for_the_name_only_past_the_interval() {
+    for (target, click) in [("row", "selected"), ("nav", "nav"), ("card", "chose")] {
+        for drawn in ["turn", "held"] {
+            let short = format!("{target}-far-short-{drawn}");
+            assert_eq!(trace(&short), answered(&[(click, 2)]), "{short}");
+            assert_eq!(
+                presses(&short),
+                format!("1[- {click}] 2[- {click}]"),
+                "{short}"
+            );
+            for gap in ["edge", "long"] {
+                let case = format!("{target}-far-{gap}-{drawn}");
+                assert_eq!(
+                    trace(&case),
+                    answered(&[(click, 2), ("renameAsked", 1)]),
+                    "{case}"
+                );
+                assert_eq!(
+                    presses(&case),
+                    format!("1[- {click}] 2[- {click} renameAsked]"),
+                    "{case}"
+                );
+            }
+        }
     }
 }

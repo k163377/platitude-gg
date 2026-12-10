@@ -62,6 +62,8 @@ Window {
     property int pinPresses: 0
     /// The double-clicks the column dividers answered.
     property int dividerDoubles: 0
+    /// The names the gestures asked for, their waits run out (`ReclickGesture.renameAsked`).
+    property int renameAsks: 0
     /// The commit the graph last picked, and the double-click events Qt Gui and Qt Quick had sent as the case began.
     property string pickedOid: ""
     property int doublesBefore: 0
@@ -223,6 +225,7 @@ Window {
         root.navGone = 0
         root.pinPresses = 0
         root.dividerDoubles = 0
+        root.renameAsks = 0
         root.pressed = []
         root.pickedOid = ""
         root.doublesBefore = hand.doubles()
@@ -313,7 +316,8 @@ Window {
     function answers() {
         return { "selected": root.selected, "switched": root.switched, "opened": root.opened, "picked": root.picked,
                  "chose": root.chose, "followed": root.followed, "nav": root.navClicks, "navGone": root.navGone,
-                 "pin": root.pinPresses, "divider": root.dividerDoubles, "qt": hand.doubles() + hand.fingerDoubles(),
+                 "pin": root.pinPresses, "divider": root.dividerDoubles,
+                 "renameAsked": root.renameAsks, "qt": hand.doubles() + hand.fingerDoubles(),
                  "graphArmed": graph.renameWaiting, "navArmed": navGesture.armed }
     }
     /// A step that presses (`put`), kept among the case's presses.
@@ -340,7 +344,7 @@ Window {
             }
             const words = [placeOf(press.partner) + (press.closes === press.partner ? "" : "/" + placeOf(press.closes))]
             for (const what of ["selected", "switched", "opened", "picked", "chose", "followed", "nav", "navGone",
-                                "pin", "divider"]) {
+                                "pin", "divider", "renameAsked"]) {
                 const made = after[what] - press.before[what]
                 if (made !== 0)
                     words.push(made === 1 ? what : what + ":" + made)
@@ -356,11 +360,13 @@ Window {
         hand.say(name + "/qtpresses", qt.join(" "))
     }
     /// `hush`: the hush's own timer has run out — what a second press dealt after it meets. `graphGuard` /
-    /// `navGuard`: the double-click window a click opened has closed by its timer, as a while later.
+    /// `navGuard`: the double-click window a click opened has closed by its timer, as a while later. `graphRename`
+    /// / `navRename`: no wait for a name stands — one a click armed has run out and asked (`renameAsked`).
     function waitFor(what) {
-        const gesture = what === "navGuard" ? navGesture : graph.reclick
-        const signal = what === "hush" ? "hushedChanged" : "guardedChanged"
-        const over = what === "hush" ? () => !gesture.hushed : () => !gesture.guarded
+        const gesture = what === "navGuard" || what === "navRename" ? navGesture : graph.reclick
+        const rename = what === "graphRename" || what === "navRename"
+        const signal = what === "hush" ? "hushedChanged" : rename ? "armedChanged" : "guardedChanged"
+        const over = what === "hush" ? () => !gesture.hushed : rename ? () => !gesture.armed : () => !gesture.guarded
         // The steps go on once the change is told, not inside its telling: a press there restarts the timer whose
         // stop is being told, under the binding still being written (a binding loop on `guarded`).
         root.whenSo(gesture, signal, over, () => Qt.callLater(root.nextStep))
@@ -447,7 +453,7 @@ Window {
                  + "] pin[" + root.pinPresses + "] graphArmed[" + (graph.renameWaiting ? 1 : 0)
                  + "] nav[" + root.navClicks
                  + "] navGone[" + root.navGone + "] navArmed[" + (navGesture.armed ? 1 : 0)
-                 + "] divider[" + root.dividerDoubles + "]")
+                 + "] divider[" + root.dividerDoubles + "] renameAsked[" + root.renameAsks + "]")
         hand.say(c.name + "/qt", "double[" + (hand.doubles() - root.doublesBefore) + "] row[" + graph.currentIndex
                  + "] oid[" + root.pickedOid.slice(0, 2) + "]")
         // The double-clicks Qt Quick made of a finger's taps, which no window is sent.
@@ -548,6 +554,7 @@ Window {
             }
             onRowSwitchRequested: root.switched += 1
             onCarriedOpenRequested: root.opened += 1
+            onRowRenameRequested: root.renameAsks += 1
         }
         GraphLanePan {
             columns: columns
@@ -667,6 +674,7 @@ Window {
     // The left menu: three rows of one section, sharing the sidebar's gesture.
     ReclickGesture {
         id: navGesture
+        onRenameAsked: root.renameAsks += 1
     }
     HandWatch {
         id: navHand

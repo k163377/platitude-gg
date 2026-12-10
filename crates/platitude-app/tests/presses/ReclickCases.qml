@@ -130,7 +130,8 @@ QtObject {
                                                         ["move", "card0", 900],
                                                         ["click", "card0", 1000]] }
     ].concat(cases.deviceCases, cases.movedCases, cases.unlabeledCases, cases.wayCases, cases.thirdCases,
-             cases.cardCases, cases.factsCases, cases.missCases, cases.pinAfterCases, cases.dividerCases)
+             cases.cardCases, cases.factsCases, cases.missCases, cases.pinAfterCases, cases.dividerCases,
+             cases.floorCases)
 
     /// The lines an open row of the left menu puts out: one going somewhere of its own (`goes`), whose double-click is
     /// two presses of it and leads the row nowhere, and one going nowhere (`nowhere`), the row's own to click and
@@ -408,6 +409,30 @@ QtObject {
             made.push({ name: "divider-between-" + drawn, steps: three },
                       { name: "divider-between-" + drawn + "-then",
                         steps: three.concat(between[drawn][2], [tap(540, 4)]) })
+        }
+        return made
+    }
+    /// Two clicks on one target, the hand carried the double-click distance and ten pixels more between them, so no
+    /// double-click: the second made inside the interval (`short`, half of it), at it (`edge`) or past it (`long`,
+    /// 80 ms more), and dealt in one turn (`turn`) or with the window held still past the interval before it
+    /// (`held`), the presses' own times kept; then the wait for a name, if one stands, run out. On a graph row
+    /// (`row`), a left menu row (`nav`), which answers at the release, and a row of the chip's card (`card`).
+    readonly property var floorCases: {
+        const made = []
+        const far = cases.distance + 10
+        const gaps = { "short": Math.floor(cases.interval / 2), "edge": cases.interval, "long": cases.interval + 80 }
+        for (const target of [["row", "", "row0", "graphRename"], ["nav", "", "nav", "navRename"],
+                              ["card", "card", "card0", "graphRename"]]) {
+            for (const gap of ["short", "edge", "long"]) {
+                for (const drawn of ["turn", "held"]) {
+                    const at = gaps[gap]
+                    const held = drawn === "held" ? [["hold", cases.interval + 100]] : []
+                    const steps = [["click", target[2], 0], ["move", target[2], Math.floor(at / 2), { dx: far }]]
+                        .concat(held, [["click", target[2], at, { dx: far }], ["wait", target[3]]])
+                    made.push({ name: target[0] + "-far-" + gap + "-" + drawn,
+                                show: target[1] === "" ? undefined : target[1], steps: steps })
+                }
+            }
         }
         return made
     }

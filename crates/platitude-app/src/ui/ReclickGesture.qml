@@ -12,13 +12,15 @@ import platitude.ui.input
 //
 // **Two clicks there in a row** is a user decision (ask before changing). What comes between: a press anywhere else —
 // the window, a right-click, a modified click building the graph's choice, a card, a menu, a dialog, a tooltip —, a
-// press that made no click (a drag over the name, a release off the row), the history moving to another commit
-// (arrows, find, a menu), another application. A box springing up from "the row clicked last" plus one more click
-// would meet a hand that went away and came back with no warning. The only clock is the system's double-click
-// interval, a floor: a second click inside it is half of a double-click, and the double-click spends both clicks.
-// The second click still does what a click does (the row's jump, again); the box comes up over that, and one opened
-// unmeant goes with Escape or a click elsewhere. The surface marks the target last clicked (`bgSelected`,
-// `NavItemDelegate`'s `chosenBox`), which nothing in between moves: without it the second click has nothing to aim at.
+// press that made no click (a drag over the name, a release off the row), the history moving to another commit (arrows,
+// find, a menu), another application. A box springing up from "the row clicked last" plus one more click would meet a
+// hand that went away and came back with no warning. The only clock is the system's double-click interval, a floor,
+// press to press (`click`): a second click made sooner asks for no name — half of a double-click spends both clicks,
+// and one Qt pairs with nothing (the hand carried past the distance between) is a click of its own all the same, which
+// picks the target again and leaves the name be. The second click still does what a click does (the row's jump, again);
+// the box comes up over that, and one opened unmeant goes with Escape or a click elsewhere. The surface marks the
+// target last clicked (`bgSelected`, `NavItemDelegate`'s `chosenBox`), which nothing in between moves: without it the
+// second click has nothing to aim at.
 //
 // **A double-click is the hand's** (`InputTimes`), not one timed as the window deals the presses: a frozen window deals
 // two clicks made far apart together, and deals a double-click's second press late — read at dealing, the first pair
@@ -140,7 +142,11 @@ QtObject {
         if (gesture.inWindow(made) && key === gesture.activeKey)
             return false
         const window = Application.styleHints.mouseDoubleClickInterval
-        const again = key !== "" && key === gesture.activeKey && !gesture.broken
+        // The name's floor, press to press on the hand's own times: a second click sooner than the interval that is no
+        // double-click's — the hand carried past the distance between — does what a click does and asks for no name.
+        // Where either press has no time (a run's), the rest decides alone.
+        const since = InputTimes.apart(gesture.openedBy, made)
+        const again = key !== "" && key === gesture.activeKey && !gesture.broken && (since < 0 || since >= window)
         gesture.activeKey = key
         gesture.broken = false
         gesture.openedBy = made
