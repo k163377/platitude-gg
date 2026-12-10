@@ -103,18 +103,6 @@ Window {
         id: hand
     }
 
-    // A window never shown, or a case that never ends, ends the child, which then says no case, rather than holding
-    // the parent's run.
-    // waits(ceiling): names a run that hangs, far past any run's length; no case reads it
-    Timer {
-        interval: 120000
-        running: true
-        onTriggered: {
-            hand.say("error", "the run never ended")
-            Qt.quit()
-        }
-    }
-
     // A row's press area, as far as Qt's telling goes.
     MouseArea {
         id: area

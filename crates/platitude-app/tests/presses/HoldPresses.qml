@@ -814,18 +814,6 @@ Window {
         activeFocusOnTab: true
     }
 
-    // A window never shown, or a case that never ends, ends the child, which then says no case, rather than holding
-    // the parent's run.
-    // waits(ceiling): names a run that hangs, far past any run's length; no case reads it
-    Timer {
-        interval: 120000
-        running: true
-        onTriggered: {
-            hand.say("error", "the run never ended")
-            Qt.quit()
-        }
-    }
-
     /// Every part answers alike: `item` the control, `drive` its count, `presses` and `target` what it is given,
     /// `acted` / `told` / `clicked` its own signals as the header names them, `aimedAt()` what the control stands
     /// aimed at — read off the control —, `down()` whether the control itself is down, `run()` its automation,

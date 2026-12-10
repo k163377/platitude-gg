@@ -156,17 +156,6 @@ Window {
     PressHand {
         id: hand
     }
-    // A window that never draws, or a case that never ends, ends the child, which then says no case, rather than
-    // holding the parent's run.
-    // waits(ceiling): names a run that hangs, far past any run's length; no case reads it
-    Timer {
-        interval: 120000
-        running: true
-        onTriggered: {
-            hand.say("error", "the run never ended")
-            Qt.quit()
-        }
-    }
 
     /// Where the background builds stand, at the window's corner.
     Item {

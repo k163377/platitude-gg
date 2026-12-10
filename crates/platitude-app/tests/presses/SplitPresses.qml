@@ -34,8 +34,8 @@ Window {
     readonly property point rest: Qt.point(root.width / 2, root.height - 40)
 
     /// Steps: `press` / `release` at a time from the case's start, `drag` at a time by a width, `hold` for a span,
-    /// `touch` / `lift` a finger at `rest` at a time. A case's presses are made `start` into the window system's clock where it
-    /// says so, else far from every other case's.
+    /// `touch` / `lift` a finger at `rest` at a time. A case's presses are made `start` into the window system's clock
+    /// where it says so, else far from every other case's.
     readonly property var cases: [
         { name: "one", steps: [["press", 0], ["release", 10]] },
         { name: "near", steps: root.twoAt(root.near) },
@@ -134,18 +134,6 @@ Window {
 
     PressHand {
         id: hand
-    }
-
-    // A window never shown, or a case that never ends, ends the child, which then says no case, rather than holding
-    // the parent's run.
-    // waits(ceiling): names a run that hangs, far past any run's length; no case reads it
-    Timer {
-        interval: 120000
-        running: true
-        onTriggered: {
-            hand.say("error", "the run never ended")
-            Qt.quit()
-        }
     }
 
     SplitBarWatch {
