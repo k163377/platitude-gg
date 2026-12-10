@@ -14,8 +14,7 @@ Item {
     width: 400
     height: 200
 
-    property bool pointed: false
-    /// How often `pointed` has changed — what a blink would run up.
+    /// How often the path tip's standing has changed — what a blink would run up.
     property int flips: 0
 
     // The window's tooltip, as `Main` keeps it.
@@ -36,19 +35,13 @@ Item {
         path: "C:/Users/somebody/IdeaProjects/project/.claude/worktrees/d"
     }
 
-    // A sampler of the path tip standing (`NavRowFacts.tipShown`, its `TipAsk.shown`), counting its flips; a
-    // `HoverHandler` here would be a second reader of the same pointer.
-    Timer {
-        id: watch
-        interval: 16
-        repeat: true
-        running: true
-        onTriggered: {
-            const on = facts.tipShown
-            if (on !== root.pointed) {
-                root.pointed = on
-                root.flips++
-            }
+    // Every change of the path tip standing (`NavRowFacts.tipShown`, its `TipAsk.shown`), heard as it is said: a tip
+    // that went down and came back between two looks would be no flip to a sampler. A `HoverHandler` here would be a
+    // second reader of the same pointer.
+    Connections {
+        target: facts
+        function onTipShownChanged() {
+            root.flips++
         }
     }
 
@@ -60,11 +53,8 @@ Item {
         function test_the_supplement_stands_still_under_a_hand_that_stays() {
             mouseMove(facts, 100, 30)
             tryVerify(() => facts.tipShown, undefined, "the rest over the lines opens the path")
-            // The watch is a sampler: until it has met the tip standing, the tip's own arrival would count below as
-            // the blink.
-            tryVerify(() => root.pointed, undefined, "and the watch has met it standing")
-
             const stood = root.flips
+            verify(stood > 0, "the tip coming up was heard")
             // A frame drawn with the tip standing: Qt hands the hover out on a frame, so a tip that took the pointer
             // has put the hover out by then, and the beat is counting.
             root.Window.window.update()
