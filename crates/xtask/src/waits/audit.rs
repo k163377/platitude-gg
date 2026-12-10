@@ -173,19 +173,42 @@ fn reached(
 }
 
 /// The files another file declares as test modules (`#[cfg(test)] mod
-/// x;`): test code from top to bottom, whatever they are called.
+/// x;`), and every module those declare in turn (`mod y;` in a test
+/// module): test code from top to bottom, whatever they are called.
 fn declared_test_files(sources: &[(String, source::Lang, String)]) -> BTreeSet<String> {
     let mut declared = BTreeSet::new();
-    for (relative, lang, text) in sources {
-        if *lang != source::Lang::Rust {
-            continue;
-        }
-        let code = source::code_view(text, source::Lang::Rust);
-        for module in source::declared_test_modules(&code, text) {
+    let rust: Vec<(&str, String, &str)> = sources
+        .iter()
+        .filter(|(_, lang, _)| *lang == source::Lang::Rust)
+        .map(|(relative, _, text)| {
+            (
+                relative.as_str(),
+                source::code_view(text, source::Lang::Rust),
+                text.as_str(),
+            )
+        })
+        .collect();
+    for (relative, code, text) in &rust {
+        for module in source::declared_test_modules(code, text) {
             declared.extend(module_files(relative, &module));
         }
     }
-    declared
+    loop {
+        let before = declared.len();
+        for (relative, code, text) in &rust {
+            if !declared.contains(*relative) {
+                continue;
+            }
+            let children: Vec<String> = source::declared_modules(code, text)
+                .iter()
+                .flat_map(|module| module_files(relative, module))
+                .collect();
+            declared.extend(children);
+        }
+        if declared.len() == before {
+            return declared;
+        }
+    }
 }
 
 /// Where a module declared in `declaring` puts its file: the one its
@@ -303,7 +326,11 @@ fn language_of(relative: &str) -> Option<source::Lang> {
     if !name.ends_with(".qml") {
         return None;
     }
-    if kind == "tests" && name.starts_with("tst_") {
+    // Every QML file of a crate's tests: a QtTest file, a scene a Rust
+    // test runs (`tests/presses`), a stub or a fixture it builds — each
+    // runs under a test, and reading only some would say PASS over the
+    // rest.
+    if kind == "tests" {
         return Some(source::Lang::Qml);
     }
     // Every file of the harness directory: reading only some would say
@@ -394,7 +421,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        language_of, module_files, qml, qml_kind, runner_prefix,
+        declared_test_files, language_of, module_files, qml, qml_kind, runner_prefix,
         rust::Scope,
         scope_of,
         source::{Declared, Lang},
@@ -469,6 +496,16 @@ mod tests {
             language_of("crates/x/tests/qml/turn.js"),
             Some(Lang::Qml),
             "a script library the tests import is their code"
+        );
+        assert_eq!(
+            language_of("crates/x/tests/presses/SplitPresses.qml"),
+            Some(Lang::Qml),
+            "a scene a Rust test runs is test code, whatever it is called"
+        );
+        assert_eq!(
+            language_of("crates/x/tests/qml/stubs/InputClock.qml"),
+            Some(Lang::Qml),
+            "and so is a stub the tests stage"
         );
         assert_eq!(language_of("crates/x/tests/it/support/wait.rs"), None);
         assert_eq!(language_of("crates/x/src/wait.rs"), None);
@@ -555,6 +592,44 @@ mod tests {
             scope_of("crates/y/tests/harness/support.rs", &declared, runner),
             Scope::Whole,
             "a `tests/harness` of somebody's is a test file and not the app's"
+        );
+    }
+
+    /// A test module's own modules are test code with no `#[cfg(test)]`
+    /// of their own, and theirs too, however deep; a product module that
+    /// declares a module of its own declares no test file.
+    #[test]
+    fn the_modules_a_test_module_declares_are_test_files_too() {
+        let rust =
+            |relative: &str, text: &str| (relative.to_string(), Lang::Rust, text.to_string());
+        let sources = [
+            rust(
+                "crates/x/src/main.rs",
+                "mod ui;\n#[cfg(test)]\n#[cfg(debug_assertions)]\nmod presses;\n",
+            ),
+            rust(
+                "crates/x/src/presses/mod.rs",
+                "mod child;\npub(super) mod hand;\n#[path = \"far/clock.rs\"]\npub mod clock;\n",
+            ),
+            rust(
+                "crates/x/src/presses/child.rs",
+                "mod deep;\nfn modest() {}\n",
+            ),
+            rust("crates/x/src/ui/mod.rs", "mod list;\n"),
+        ];
+        let declared = declared_test_files(&sources);
+        for file in [
+            "crates/x/src/presses/mod.rs",
+            "crates/x/src/presses/child.rs",
+            "crates/x/src/presses/hand.rs",
+            "crates/x/src/presses/far/clock.rs",
+            "crates/x/src/presses/child/deep.rs",
+        ] {
+            assert!(declared.contains(file), "{file} in {declared:?}");
+        }
+        assert!(
+            !declared.iter().any(|file| file.contains("/ui/")),
+            "{declared:?}"
         );
     }
 

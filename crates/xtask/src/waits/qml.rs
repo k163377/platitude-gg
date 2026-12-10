@@ -1,10 +1,11 @@
 //! The QML rules, by [`Kind`].
 //!
-//! A `tst_*.qml` file and the script libraries the tests import, where
-//! the QtTest runner holds one budget: a
+//! A QML file of a crate's tests — a `tst_*.qml` file, a scene the
+//! app's `presses` tests run, a stub — and the script libraries the tests
+//! import, where the runner holds one budget: a
 //! `wait(ms)` spent in place of an answer, a `tryCompare` / `tryVerify`
-//! given a deadline of its own, and a rendering or polish wait whose
-//! verdict nobody reads.
+//! given a deadline of its own, a rendering or polish wait whose
+//! verdict nobody reads, and a clock of the test's own ([`TEST_SPANS`]).
 //!
 //! The app's harness has no runner: its beats all come from the one type
 //! that names the cadence, and the run's own clock is its budget, the way
@@ -39,6 +40,13 @@ const OWN_DEADLINES: [(&str, usize); 2] = [("tryCompare(", 4), ("tryVerify(", 2)
 /// (`PerfProbe.clockMs`). `SampleTimer`, the harness's one cadence, is
 /// held out ([`spelled`]).
 const SPANS: [&str; 4] = ["Timer", "duration:", "Date.now(", "new Date("];
+
+/// A test's spans of its own: a `Timer` (a sampler between two looks, a
+/// pace of the test's own) and `Date` (a wall clock spun or read). A
+/// `duration:` there is a fixture's — an animation's length, a command
+/// row's words — which nothing in the test waits on without a `tryVerify`
+/// under the runner's budget.
+const TEST_SPANS: [&str; 3] = ["Timer", "Date.now(", "new Date("];
 
 /// Which rules a QML file is read by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,10 +90,17 @@ pub(super) fn scan(file: &str, text: &str, kind: Kind) -> (Vec<Finding>, Vec<Exc
         if has_token(line, "wait(") || has_token(line, "sleep(") {
             named("sleep", (kind == Kind::Test).then_some(TEST_WAIT));
         }
+        // A test's own clock is a span of time too: a `Timer` sampling
+        // what a signal would say, a wall clock spun to cut a build.
+        let spans: &[&str] = if kind == Kind::Harness {
+            &SPANS
+        } else {
+            &TEST_SPANS
+        };
+        if spans.iter().any(|span| spelled(line, span)) {
+            named("clock", None);
+        }
         if kind == Kind::Harness {
-            if SPANS.iter().any(|span| spelled(line, span)) {
-                named("clock", None);
-            }
             if keeps_a_count(line) {
                 named("elapsed", None);
             }
@@ -510,10 +525,34 @@ timer.done++
         );
     }
 
+    /// A test's own clock: a `Timer` samples between two looks what a
+    /// signal says as it changes, and a wall clock spun cuts a build where
+    /// the machine's speed says. A `SignalSpy` hears every change.
+    #[test]
+    fn a_tests_own_timer_and_wall_clock_are_named() {
+        let text = "\
+Timer {
+    interval: 16
+}
+const until = Date.now() + 60
+const at = new Date()
+SignalSpy {
+}
+";
+        assert_eq!(found(text), vec![(1, "clock"), (4, "clock"), (5, "clock")]);
+        let marked =
+            "// waits(ceiling): names a run that hangs\nTimer {\n    interval: 120000\n}\n";
+        assert_eq!(found(marked), vec![], "a marker says why one stands");
+    }
+
     #[test]
     fn the_qtest_rules_and_the_harness_rules_do_not_reach_into_each_other() {
-        let beats = "Timer {\n    interval: 50\n}\n";
-        assert_eq!(found(beats), vec![], "a QtTest file is judged on its calls");
+        let fixture = "NumberAnimation {\n    duration: 50\n}\ncount += interval\n";
+        assert_eq!(
+            found(fixture),
+            vec![],
+            "a fixture's length and a count of its own are a QtTest file's: judged on its calls"
+        );
         let calls = "tryCompare(card, \"opened\", true, 1000)\nwaitForRendering(item)\n";
         assert_eq!(
             harness(calls),

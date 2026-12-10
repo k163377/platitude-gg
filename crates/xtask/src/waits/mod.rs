@@ -4,10 +4,12 @@
 //!
 //! What it reads is every statement of test code — the integration
 //! suites with their support modules, the `#[cfg(test)]` blocks (a
-//! `mod`, a `fn` or an `impl`) and the `tests.rs` files and `tests/`
-//! directories of every crate,
-//! the QtTest files, and the app's own automation harness — and what it
-//! names is these shapes (.claude/rules/core.md §非同期・並行テスト):
+//! `mod`, a `fn` or an `impl`) and the modules a test module declares,
+//! the `tests.rs` files and `tests/` directories of every crate, every
+//! QML file under a crate's `tests/` (the QtTest files, the scenes the
+//! app's `presses` tests run, the stubs), and the app's own automation
+//! harness — and what it names is these shapes (.claude/rules/core.md
+//! §非同期・並行テスト):
 //!
 //! - `sleep`: a sleep or a `yield_now` spent in place of an answer.
 //! - `deadline`: a clock read, or a `timeout` given a budget of its own.
@@ -15,11 +17,13 @@
 //! - `naked`: a tracked completion (`outcome()`), a session boundary
 //!   (`wait_for_graph_passes`, `wait_for_snapshot_reads`) or a
 //!   hand-stepped tick awaited with no backstop under it.
-//! - `clock`, `elapsed`, `frames`, `beats`: the harness's own — a span of
-//!   time a file spells for itself, a count of milliseconds it keeps,
-//!   frames it counts for itself, and a count of its own beats held
-//!   against a number where no wait's answer selects the step
-//!   ([`qml`], [`beats`]).
+//! - `clock`: a span of time a QML file spells for itself — a test's
+//!   `Timer` (a sampler between two looks) or wall clock (`Date`), the
+//!   harness's too ([`qml`]).
+//! - `elapsed`, `frames`, `beats`: the harness's own — a count of
+//!   milliseconds it keeps, frames it counts for itself, and a count of
+//!   its own beats held against a number where no wait's answer selects
+//!   the step ([`qml`], [`beats`]).
 //! - `sampler`, `owner`, `report`, `completion`, `awaited`: the harness's
 //!   stages move, and its runs complete and report, only through its
 //!   operations — a structure no marker lets go ([`stages`]).

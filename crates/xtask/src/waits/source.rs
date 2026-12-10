@@ -167,6 +167,59 @@ pub(super) fn declared_test_modules(code: &str, text: &str) -> Vec<Declared> {
         .collect()
 }
 
+/// Every module a file declares out of line — `mod x;`, test or not. Read
+/// of a test module: the modules it declares are test code as well, with
+/// no `#[cfg(test)]` of their own (`app::presses`).
+pub(super) fn declared_modules(code: &str, text: &str) -> Vec<Declared> {
+    let chars: Vec<char> = code.chars().collect();
+    let raw: Vec<char> = text.chars().collect();
+    let mut found = Vec::new();
+    for at in 0..chars.len() {
+        if word_before(&chars, at) || word_at(&chars, at) != "mod" {
+            continue;
+        }
+        let named_at = past_whitespace(&chars, at + 3);
+        let name = word_at(&chars, named_at);
+        let after = past_whitespace(&chars, named_at + name.chars().count());
+        if name.is_empty() || chars.get(after) != Some(&';') {
+            continue;
+        }
+        let attribute = first_attribute(&chars, visibility_start(&chars, at));
+        found.push(match module_path(&raw, attribute, at) {
+            Some(path) => Declared::Path(path),
+            None => Declared::Named(name),
+        });
+    }
+    found
+}
+
+/// Where the visibility of the item whose keyword stands at `keyword`
+/// begins — its `pub` / `pub(…)` — or the keyword itself with none.
+fn visibility_start(chars: &[char], keyword: usize) -> usize {
+    let Some(end) = chars[..keyword].iter().rposition(|c| !c.is_whitespace()) else {
+        return keyword;
+    };
+    let mut word_end = end + 1;
+    if chars[end] == ')' {
+        let Some(open) = chars[..end].iter().rposition(|c| *c == '(') else {
+            return keyword;
+        };
+        word_end = chars[..open]
+            .iter()
+            .rposition(|c| !c.is_whitespace())
+            .map_or(0, |i| i + 1);
+    }
+    let start = chars[..word_end]
+        .iter()
+        .rposition(|c| !(c.is_alphanumeric() || *c == '_'))
+        .map_or(0, |i| i + 1);
+    if chars[start..word_end].iter().collect::<String>() == "pub" {
+        start
+    } else {
+        keyword
+    }
+}
+
 const CFG: &str = "#[cfg(";
 
 /// The item shapes a `#[cfg(test)]` opens a region on.
