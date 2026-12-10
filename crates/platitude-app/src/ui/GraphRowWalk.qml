@@ -114,7 +114,10 @@ Item {
     /// budget), and presses closer together than the settle are read once they stop. A held arrow is read twice —
     /// where it set off and where it stopped (`keyUp`) — rather than running a selection's git processes at the repeat
     /// rate. The repeat says so itself (`held`), and the key coming up says where it stopped: no wait stands in for
-    /// either, since how soon and how fast a key repeats is the person's setting.
+    /// either, since how soon and how fast a key repeats is the person's setting. Closer together is as the presses are
+    /// dealt, not as the hand made them (`InputTimes`): a frozen window deals presses made a settle or more apart
+    /// together, and reading each as made would send the rows passed over their git reads at once — dealt together they
+    /// are one run, read at its first press and where it stopped. Every row read is still the one the keys stood on.
     function noteStep(held) {
         if (held) {
             walk.keyHeld = true

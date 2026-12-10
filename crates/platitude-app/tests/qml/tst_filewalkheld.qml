@@ -2,10 +2,11 @@ import QtQuick
 import QtTest
 import platitude.ui
 
-// A file list's arrow held down (`FileRowWalk.noteStep` / `keyUp`), the real walk over a list cut down to what it
-// reads: a held run reads where it set off and where it stopped — each read is a `git diff` — and the key coming up or
-// the keyboard leaving the lists says where. The settle behind a press stands in for neither, and a release with no
-// run behind it reads nothing: every press comes up.
+// A file list's arrows (`FileRowWalk.noteStep` / `keyUp`), the real walk over a list cut down to what it reads — each
+// read is a `git diff`. A press after the settle reads at once; presses dealt inside it, as quick presses are and as a
+// frozen window deals presses made apart, read at the first and where they stopped, none between. A held run reads
+// where it set off and where it stopped, the key coming up or the keyboard leaving the lists saying where: the settle
+// stands in for neither, and a release with no run behind it reads nothing — every press comes up.
 Item {
     id: root
     width: 200
@@ -69,6 +70,30 @@ Item {
             const walk = createTemporaryObject(walkOf, root)
             walk.readPath = root.names[0]
             return walk
+        }
+        /// The walk's settle, which its reads wait behind.
+        function settleOf(walk) {
+            return walk.resources.find(held => held.interval === Metrics.keyStepSettleMs && held.running !== undefined)
+        }
+
+        function test_a_press_after_the_settle_reads_at_once() {
+            const walk = reading()
+            verify(walk.stepFile(1, false))
+            compare(walk.reads, ["b.rs"], "the press reads at once")
+            tryVerify(() => !settleOf(walk).running, undefined, "the settle behind it runs out")
+            verify(walk.stepFile(1, false))
+            compare(walk.reads, ["b.rs", "c.rs"], "a press of its own reads at once too")
+        }
+
+        function test_presses_dealt_inside_the_settle_read_the_first_and_where_they_stopped() {
+            const walk = reading()
+            verify(walk.stepFile(1, false))
+            verify(walk.stepFile(1, false))
+            verify(walk.stepFile(1, false))
+            compare(walk.reads, ["b.rs"], "the first reads at once, the rest wait")
+            verify(walk.readDue)
+            tryVerify(() => !walk.readDue, undefined, "the settle after the last runs out")
+            compare(walk.reads, ["b.rs", "d.rs"], "where they stopped is read, and nothing they passed over")
         }
 
         function test_a_held_run_reads_where_it_set_off_and_where_the_key_came_up() {

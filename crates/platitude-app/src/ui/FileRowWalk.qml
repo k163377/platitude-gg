@@ -140,8 +140,9 @@ Item {
             walk.sides[side].view.focus = false
     }
 
-    /// A press is read at once and presses closer together than the settle once they stop; a held arrow is read where
-    /// it set off and where it stopped, the key coming up (`keyUp`) — the graph walk's shape, `GraphRowWalk.noteStep`:
+    /// A press is read at once and presses dealt closer together than the settle once they stop; a held arrow is read
+    /// where it set off and where it stopped, the key coming up (`keyUp`) — the graph walk's shape and its reason for
+    /// timing by delivery, `GraphRowWalk.noteStep`:
     /// each read is one `git diff`. Read through `landed`, its own signal and not the click's: a click is a toggle
     /// (`fileActivated` → `RepoPage.toggleDiff`), and the settle's second read would close the diff.
     function noteStep(held) {

@@ -281,7 +281,13 @@ Item {
 
     // The arrows bring the node on where they read the row (`GraphRowWalk.landStep`): a press at once, a held run once
     // where it stops — the highlight runs, the lanes do not swing under it (デザイン規約 §矢印で履歴を辿る). A jump
-    // brings it on where it lands (`jumpToRow`, `revealRow`).
+    // brings it on where it lands (`jumpToRow`, `revealRow`). The reads themselves: a press after the settle at once,
+    // presses dealt inside it — quick ones, or a frozen window's made apart — at the first and where they stopped.
+    SignalSpy {
+        id: walkReads
+        target: walk
+        signalName: "activated"
+    }
     TestCase {
         name: "WalkReveal"
         when: windowShown
@@ -290,6 +296,31 @@ Item {
             tryVerify(() => !walk.settling, undefined, "no settle left over from the last case")
             walkList.currentIndex = 0
             walkColumns.panTo(0)
+            walkReads.clear()
+        }
+        /// The rows read so far, in order.
+        function rowsRead() {
+            const rows = []
+            for (let i = 0; i < walkReads.count; i++)
+                rows.push(walkReads.signalArguments[i][1])
+            return rows
+        }
+
+        function test_a_press_after_the_settle_reads_its_row_at_once() {
+            verify(walk.stepRow(1, false))
+            compare(rowsRead(), [1], "the press reads at once")
+            tryVerify(() => !walk.settling, undefined, "the settle behind it runs out")
+            verify(walk.stepRow(1, false))
+            compare(rowsRead(), [1, 2], "a press of its own reads at once too")
+        }
+
+        function test_presses_dealt_inside_the_settle_read_the_first_and_where_they_stopped() {
+            verify(walk.stepRow(1, false))
+            verify(walk.stepRow(1, false))
+            verify(walk.stepRow(1, false))
+            compare(rowsRead(), [1], "the first reads at once, the rest wait")
+            tryVerify(() => !walk.settling, undefined, "the settle after the last runs out")
+            compare(rowsRead(), [1, 3], "where they stopped is read, and nothing they passed over")
         }
 
         function test_a_step_brings_on_the_node_of_the_row_it_lands_on() {
