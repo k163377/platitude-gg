@@ -40,7 +40,7 @@ Item {
     // Dimmed because the search passed this row over, and still as available as any other (デザイン規約 §暗く落とした段)
     // — and the same look while the discard log's entry is on the graph and this row is not one it would bring back:
     // the other rows give way, the entry's own are drawn as they would stand (`platitude_core::discards`). Those are
-    // not as available: a left press reads them, and no menu, move or rename answers (`askMenu`, `doubleClick`).
+    // not as available: a left press reads them, and no menu, move or rename answers (`askMenu`, `lead`).
     // Everything on the row goes down — chips, lanes, the node's face, the message — and the lanes row by row (user
     // decision — ask before changing): a lane through a match stays bright on that row only, so hits show along the
     // line too; lanes left whole would leave only the lines between sparse hits standing out. The steps of brightness
@@ -577,9 +577,9 @@ Item {
         rowItem.ListView.view ? rowItem.ListView.view.renameArmed(rowItem.nameChip) : false
     readonly property bool clickGuarded: rowItem.ListView.view ? rowItem.ListView.view.clickGuarded : false
     /// A left press, as this row answers one — **at the press, not at the release**: answered at the release, the row
-    /// sits unlit while the button is down. And a double-click is measured press to press (`tst_pressorder`): the light
-    /// answer (what is read) at the release and the heavy one (`switch`) at the press would make the light one the
-    /// slower. Named so that a run with no pointer can press the row itself. **The node comes with the press**: one
+    /// sits unlit while the button is down. And a double-click is measured press to press (`presses::double`): the
+    /// light answer (what is read) at the release and the heavy one (`switch`) at the press would make the light one
+    /// the slower. Named so that a run with no pointer can press the row itself. **The node comes with the press**: one
     /// past the lane column's edge is brought on (`revealNode`), so what was clicked is there to see.
     function leftClick(modifiers) {
         rowItem.pickAtPress(modifiers)
@@ -588,13 +588,23 @@ Item {
     /// The choice half of a press, without the node: the lane strip answers its press with this and brings the node on
     /// only at a release that did not travel — a press there may be a pan's grab (`GraphLanePan.releaseLanded`).
     function pickAtPress(modifiers) {
+        // The second press of a double-click begun on something that stood over this row and went with the first
+        // press (`ReclickGesture.hush`): it picks nothing, held or not, a commit's row or another worktree's.
+        if (rowItem.ListView.view.hushesClick())
+            return
+        const mods = modifiers === undefined ? Qt.NoModifier : modifiers
+        // The second press of a double-click the hand made is answered here, as Qt's event after it would be: after
+        // what the press does as a click (`lead`, `ReclickGesture.doubles`).
+        const doubled = rowItem.ListView.view.doublesPress()
         // Another worktree's row: the page is handed the row number, since no uncommitted row names a commit
-        // (`RepoPage.openWipFor`). A held modifier chooses nothing — these rows are not commits.
+        // (`RepoPage.openWipFor`). A held modifier chooses nothing — these rows are not commits. It picks with every
+        // press of its own, a double-click's second included.
         if (rowItem.carried) {
             rowItem.claimRow(Qt.NoModifier)
+            if (doubled)
+                rowItem.lead(mods)
             return
         }
-        const mods = modifiers === undefined ? Qt.NoModifier : modifiers
         // **A click that is building a choice leaves the name alone**: the name box opens on two plain clicks spaced
         // apart (`ReclickGesture`), and a held Ctrl or Shift is picking commits — fed to `noteClick`, it would raise
         // a name box on the rows a range swept.
@@ -605,25 +615,32 @@ Item {
             return
         }
         // The second press of a double-click belongs to the gesture: the first one already did what a press does.
-        if (!rowItem.ListView.view.noteClick(rowItem.oid_hex, rowItem.nameChip))
-            return
-        rowItem.claimRow(Qt.NoModifier)
+        if (rowItem.ListView.view.noteClick(rowItem.oid_hex, rowItem.nameChip))
+            rowItem.claimRow(Qt.NoModifier)
+        if (doubled)
+            rowItem.lead(Qt.NoModifier)
     }
     /// Sends the lanes sideways to this row's node when it lies past the lane column's edge
     /// (`GraphColumnMetrics.revealLane`).
     function revealNode() {
         rowItem.ListView.view.columns.revealLane(rowItem.node_lane)
     }
-    /// A double-click, as this row answers one — also called from the lane column's own strip over the list
-    /// (`GraphLanePan`, which hands `modifiers` on), so where a row leads is decided in one place. The chip's card
-    /// refuses a held double-click the same way in its own rows (`RefListPopup`); the stand-in takes none at all
-    /// (`GraphHeadPin`). Returns whether it led anywhere: the write behind it lands ticks later, so nothing on screen
-    /// says at the press whether the row took the gesture. Headless: `graph-choose-dbl`.
+    /// A double-click event, as this row answers one — its own area's, and the lane column's strip over the list
+    /// (`GraphLanePan`, which hands `modifiers` on) — and a run's double-click, which goes in here. **The hand's
+    /// double-click was answered at its second press** (`pickAtPress`, on the hand's own reading): Qt's event after it,
+    /// on Qt's reading, goes nowhere, and neither does a run's that comes as the rest of a gesture begun on the card or
+    /// the stand-in that stood here (`ReclickGesture.answersDouble`). Returns whether it led anywhere. Headless:
+    /// `graph-choose-dbl`.
     function doubleClick(modifiers) {
-        // The second half of a double-click begun on the card that stood here: it moves nothing
-        // (`ReclickGesture.hush`).
-        if (rowItem.ListView.view.clicksHushed)
+        if (!rowItem.ListView.view.answersDouble())
             return false
+        return rowItem.lead(modifiers)
+    }
+    /// Where a double-click on this row leads, decided in one place for the row's own presses, the lane strip's and a
+    /// run's. The chip's card refuses a held double-click the same way in its own rows (`RefListPopup`); the stand-in
+    /// takes none at all (`GraphHeadPin`). Returns whether it led anywhere: the write behind it lands ticks later, so
+    /// nothing on screen says at the press whether the row took the gesture.
+    function lead(modifiers) {
         // **Another worktree's row opens that worktree in a tab of its own** — the same door as the WORKTREES row
         // (`SidebarRowGestures.activateRow`), and the only place its files can be staged and committed.
         if (rowItem.carried && !rowItem.passedOver) {
@@ -633,8 +650,8 @@ Item {
             return true
         }
         const mods = modifiers === undefined ? Qt.NoModifier : modifiers
-        // **A held double-click is two selection presses** (デザイン規約 §複数のコミットを選ぶ). Qt reports the pair as
-        // a double whatever is held, modifier included (`tst_moddblclick`), so this is where they are told apart —
+        // **A held double-click is two selection presses** (デザイン規約 §複数のコミットを選ぶ). Qt reports the pair as a double
+        // whatever is held, modifier included (the app's `presses::double`), so this is where they are told apart —
         // toggling a row out of a choice and back must not `switch` the worktree.
         if (mods & (Qt.ControlModifier | Qt.ShiftModifier))
             return false

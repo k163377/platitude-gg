@@ -12,4 +12,5 @@
 mod child;
 mod hand;
 mod hold;
+mod reclick;
 mod split;

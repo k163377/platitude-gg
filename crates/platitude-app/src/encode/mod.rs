@@ -37,7 +37,9 @@ pub(crate) use far::{put_far, read_far};
 pub use graph::{Lanes, avatar_code, conflict_side_colors, lanes_of, spell_lanes, tail_lanes};
 pub use identity::{Identity, author_replaced, two_people};
 pub(crate) use labels::pr_set;
-pub use labels::{Chips, chips_of, chips_shown, gone_keys, named_kind_word, ref_kind_word};
+pub use labels::{
+    Chips, chips_of, chips_shown, gone_keys, named_kind_word, ref_kind_word, row_click_key,
+};
 pub use landing::{Landed, Landing};
 pub use markup::{
     Runs, plain_byte, plain_char, plain_ranges, source_byte, source_char, spelled_place,

@@ -200,7 +200,7 @@ Item {
         if (button !== Qt.LeftButton)
             return
         if (facts.row !== null)
-            facts.row.takePress()
+            facts.row.startPress(facts.leadsAt(position))
         pad.pressAt(position)
     }
     function handMoved(position) {
@@ -210,6 +210,13 @@ Item {
         pad.releaseNow()
         if (facts.row !== null)
             facts.row.endPress()
+    }
+    /// The lines let go by the hand (`mouse`): the press ends, and a click the row owes is answered here, where the
+    /// press was (`NavItemDelegate.owesClick`).
+    function handLetGo(mouse) {
+        facts.handReleased()
+        if (facts.row !== null && facts.row.owesClick(mouse))
+            facts.handClicked(mouse.button, mouse.modifiers)
     }
     function handClicked(button, modifiers) {
         if (facts.swept || facts.row === null)
@@ -245,10 +252,15 @@ Item {
         }
         return -1
     }
-    /// **A double-click on a line that goes somewhere is two presses of it**, not a double-click on the row — which
-    /// would move the worktree to a name the hand was not on.
+    /// Whether a press at `position` (this item's coordinates) may be the second press of the row's double-click,
+    /// answered at it (`NavItemDelegate.startPress`) or at Qt's double-click event after it (`handDoubled`). **A
+    /// double-click on a line that goes somewhere is two presses of it**, not a double-click on the row — which would
+    /// move the worktree to a name the hand was not on.
+    function leadsAt(position) {
+        return facts.goesAt(position) === null
+    }
     function handDoubled(button) {
-        if (facts.swept || facts.row === null || facts.goesAt(facts.pressFrom) !== null)
+        if (facts.swept || facts.row === null || !facts.leadsAt(facts.pressFrom))
             return
         facts.row.rowDoubled(button)
     }
@@ -368,7 +380,7 @@ Item {
         // Each handler is one line into the item's own (verify-ui implement.md「注入はハンドラ本体そのものへ入れる」).
         onPressed: mouse => facts.handPressed(mouse.button, Qt.point(mouse.x, mouse.y))
         onPositionChanged: mouse => facts.handMoved(Qt.point(mouse.x, mouse.y))
-        onReleased: facts.handReleased()
+        onReleased: mouse => facts.handLetGo(mouse)
         onCanceled: facts.handReleased()
         onClicked: mouse => facts.handClicked(mouse.button, mouse.modifiers)
         onDoubleClicked: mouse => facts.handDoubled(mouse.button)

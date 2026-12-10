@@ -61,6 +61,14 @@ impl GitFacts {
         Optional::new((!path.is_empty()).then_some(RowKey::Other(path)))
     }
 
+    /// What a click on a graph row is a click on, by the row's commit and
+    /// the key of the chip it draws first, "" for none
+    /// (`encode::row_click_key`).
+    #[qslot]
+    fn row_click_key(&self, oid_hex: String, chip_key: String) -> String {
+        crate::encode::row_click_key(&oid_hex, &chip_key)
+    }
+
     /// Whether the discard log's filter line is in any of the words an
     /// entry shows (`encode::shown_matches`).
     #[qslot]

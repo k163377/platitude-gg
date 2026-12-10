@@ -53,7 +53,7 @@ Item {
         }
     }
     // A left menu row: it answers at the click — the release — so it claims the press at the press and hears its
-    // release (`NavItemDelegate.takePress` / `endPress`); `claims` off is the row that forgot to claim.
+    // release (`NavItemDelegate.startPress` / `endPress`); `claims` off is the row that forgot to claim.
     Rectangle {
         id: navRow
         property bool claims: true
@@ -136,7 +136,7 @@ Item {
 
         /// The gesture has settled the last input (`ReclickGesture.settle`).
         function settled() {
-            tryVerify(() => !gesture.heard && !gesture.taken, undefined, "the input settled")
+            tryVerify(() => gesture.heard.length === 0 && gesture.taken.length === 0, undefined, "the input settled")
         }
         /// A click, settled, then the double-click window run out — so the next press is spaced from this one.
         function pressAt(item, x, y, modifiers) {
@@ -161,17 +161,18 @@ Item {
             mouseClick(row, 20, 15)
             verify(gesture.armedFor(root.key))
         }
-        /// The double-click window is the time between the clicks, not a turn that closes it: on a busy machine that
-        /// turn comes late, and a second click further apart than the window is still the second of two in a row.
-        function test_the_next_click_names_it_when_the_window_closes_late() {
+        /// A click with no input time — this runner's presses carry none, as a run's click does not — is timed by the
+        /// window's timer, never by the clock: two such clicks in one turn are one double however long the turn takes.
+        /// (Clicks a window dealt are timed by when they were made: `presses::reclick`.)
+        function test_a_click_with_no_time_is_timed_by_the_windows_timer() {
             mouseClick(row, 20, 15)
-            // The event loop held past the window, as a loaded machine holds it: nothing in the window's time runs.
-            const until = Date.now() + Qt.styleHints.mouseDoubleClickInterval + 50
-            while (Date.now() < until) {
-            }
+            // The event loop held past the window, as a loaded machine holds it: the window's timer has not had its
+            // turn. Held longer, the answer is the same.
+            // waits(timed): the window frozen past the double-click window, a floor no load can break
+            for (const until = Date.now() + Qt.styleHints.mouseDoubleClickInterval + 50; Date.now() < until;) {}
             verify(gesture.guarded, "the window's own turn has not come")
             mouseClick(row, 20, 15)
-            verify(gesture.armedFor(root.key))
+            verify(!gesture.armed, "the second click inside the window's timer is half of a double, however late")
         }
         /// The second press of a double-click is the gesture's half, not a click: it selects nothing again and arms no
         /// name box, before the double-click itself comes.

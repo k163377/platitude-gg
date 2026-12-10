@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import platitude
 import platitude.ui
+import platitude.ui.input
 
 // The refs a graph row has, unstacked one per row: branches first, then the tags the chip had no room for. Opens
 // over the chip with its first row on the chip's own seat — the chip's frame seen to widen and bring out the names it
@@ -393,8 +394,10 @@ AppCard {
                 readonly property bool renameable: GitFacts.namedKind(refRow.modelData.kind) !== ""
                 /// A left click and a double-click, named so a run puts its clicks in here
                 /// (_PGG_AUTO_ACT=graph-reclick-list / ref-list-pick). Every row takes the click: a row leading nowhere
-                /// still has a name, and renaming starts with a click.
+                /// still has a name, and renaming starts with a click. The press is kept with the row as it stood
+                /// as the press landed, for its tap (`tapLanded`).
                 function leftClick(modifiers) {
+                    refRow.pressedOn = { "made": InputTimes.pressed(), "on": InputTimes.standing(refRow) }
                     const mods = modifiers === undefined ? Qt.NoModifier : modifiers
                     // The press goes out before the card closes: closing forgets the row it stood on
                     // (`HoverSeat.noteClosed`), and that row is where the press goes.
@@ -432,6 +435,39 @@ AppCard {
                     refList.close()
                     refList.picked(refRow.modelData, oidHex)
                 }
+                /// The press under way and the row as it stood as the press landed (`InputTimes.standing`), what the
+                /// press's way is measured against at its tap; the tap this row counted last as the hand made it — its
+                /// release (`InputTimes`), where in the scene, its button — and how many in a row it ended.
+                property var pressedOn: null
+                property var lastTap: null
+                /// A tap the row's handler counted (`TapHandler.tapped`, at its release), counted again as
+                /// `QQuickTapHandler` counts taps — release to release inside the double-click interval, within the
+                /// tap distance (the mouse's double-click distance for a mouse), the same button — but on every move
+                /// the window was dealt: a press carried past the handler's drag threshold, or off the row, on any of
+                /// them is no tap, though the handler, dealt the moves Qt Quick merged between frames, may have seen
+                /// none of them. The second in a row is the double-tap: what the row does with it is `doubleClick`.
+                /// The handler's own `doubleTapped`, read on the moves it was dealt, would come or not as a frame fell.
+                function tapLanded(point, button) {
+                    const now = InputTimes.dealt()
+                    const on = refRow.pressedOn
+                    refRow.pressedOn = null
+                    if (on !== null && (InputTimes.strayed(on.made, on.on)
+                                        || InputTimes.draggedPast(on.made, rowTap.dragThreshold)))
+                        return
+                    const last = refRow.lastTap
+                    const reach = point.device.type === PointerDevice.Mouse
+                        ? Application.styleHints.mouseDoubleClickDistance
+                        : Application.styleHints.touchDoubleTapDistance
+                    const at = point.scenePosition
+                    const apart = last === null ? -1 : InputTimes.apart(last.made, now)
+                    const near = last !== null && (at.x - last.x) * (at.x - last.x) + (at.y - last.y) * (at.y - last.y)
+                        < reach * reach
+                    const count = apart >= 0 && apart < Application.styleHints.mouseDoubleClickInterval && near
+                        && button === last.button ? last.count + 1 : 1
+                    refRow.lastTap = { "made": now, "x": at.x, "y": at.y, "button": button, "count": count }
+                    if (count === 2)
+                        refRow.doubleClick(rowTap.point.modifiers)
+                }
                 HoverHandler {
                     id: rowHover
                 }
@@ -440,10 +476,10 @@ AppCard {
                 TapHandler {
                     id: rowTap
                     // At the press, like the graph's rows (rules-refs/app-ui.md「左ボタンは押下で答える」). The move is
-                    // the double-tap's alone: on `onTapped`, the spaced second click — which lands here, the card
-                    // standing on the chip's seat — would fire `switchToRef`.
+                    // the double-tap's alone (`tapLanded`): moving on a lone tap, the spaced second click — which
+                    // lands here, the card standing on the chip's seat — would fire `switchToRef`.
                     onPressedChanged: if (rowTap.pressed) refRow.leftClick(rowTap.point.modifiers)
-                    onDoubleTapped: refRow.doubleClick(rowTap.point.modifiers)
+                    onTapped: (eventPoint, button) => refRow.tapLanded(eventPoint, button)
                 }
                 /// A right-click, named for runs as `leftClick` is (_PGG_AUTO_ACT=list-menu).
                 function rightClick() {

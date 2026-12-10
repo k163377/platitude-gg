@@ -254,12 +254,11 @@ Item {
 
     /// Whether a click on `item` now would be dropped as the second half of a double-click, judged on the safe side:
     /// inside the window the last click opened as `ReclickGesture.guarded` tells it (which may outlast it), on the same
-    /// target. Rows with no name all answer to one key (`GraphList.noteClick`), so two of them clicked in a row are
-    /// that target twice. The gesture's other reason to drop a click, a hush, is not waited out — it ends the run as
-    /// feedback never shown.
+    /// target (`GraphList.clickKeyOf`). The gesture's other reason to drop a click, a hush, is not waited out — it ends
+    /// the run as feedback never shown.
     function secondHalf(item) {
         const view = graphPane.view
-        return view.clickGuarded && (item.nameChip === null ? "" : item.nameChip.key) === view.clickedKey
+        return view.clickGuarded && view.clickKeyOf(item.oid_hex, item.nameChip) === view.clickedKey
     }
 
     function afterDetails() {

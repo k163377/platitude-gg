@@ -778,7 +778,7 @@ Rectangle {
 
         // What the open lines hand the row (`NavRowFacts`): a press on them that took no words is the row's own, and
         // nothing here goes anywhere else or has a menu.
-        function takePress() {}
+        function startPress(leads) {}
         function endPress() {}
         function followFact(to) {}
         function rowPressed(button, modifiers, aim) {
@@ -786,6 +786,9 @@ Rectangle {
                 row.page.pickRecover(row.at)
         }
         function rowDoubled(button) {}
+        function owesClick(mouse) {
+            return false
+        }
         /// The open row's facts, a line each, behind their marks as the left menu's are — only what the row does not
         /// say already, as a left menu row opens (`NavFacts`): what each part took but the ones its words say
         /// (`RecoverEntries.inRowOf`), and the worktree it was taken from where that was another. The time is the

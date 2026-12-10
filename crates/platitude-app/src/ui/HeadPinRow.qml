@@ -227,8 +227,12 @@ Rectangle {
     }
     function rowDoubled(button) {
     }
-    /// No second gesture here, so a press on it is one elsewhere (`NavItemDelegate.takePress` / `endPress`).
-    function takePress() {
+    /// No double-click goes anywhere here, so no release is owed a click (`NavItemDelegate.owesClick`).
+    function owesClick(mouse) {
+        return false
+    }
+    /// No second gesture here, so a press on it is one elsewhere (`NavItemDelegate.startPress` / `endPress`).
+    function startPress(leads) {
     }
     function endPress() {
     }

@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import platitude
 import platitude.ui
 import platitude.ui.hover
+import platitude.ui.input
 import platitude.ui.nav
 import platitude.ui.words
 
@@ -388,12 +389,15 @@ Item {
     /// A left click, as this row answers one. Named so that a run with no pointer to press with puts its click in at
     /// the row itself (_PGG_AUTO_ACT=nav-reclick).
     function leftClick(modifiers) {
-        // A double-click's second click belongs to the double: the first already did what a click does.
-        // What a second click would name is read now: by the time the wait runs out this delegate may be showing
-        // another row (`ReclickGesture`).
+        // A double-click's second click belongs to the double: the first already did what a click does — timed by the
+        // press the click is made of (`clickPress`). What a second click would name is read now: by the time the wait
+        // runs out this delegate may be showing another row (`ReclickGesture`).
+        if (navRow.pressDoubled && InputTimes.heard(navRow.clickPress()))
+            return
         if (navRow.reclick
                 && !navRow.reclick.click(navRow.rowKey,
-                                         navRow.nameable ? navRow.renameNames() : null))
+                                         navRow.nameable ? navRow.renameNames() : null,
+                                         navRow.clickPress()))
             return
         navRow.rowClicked()
         navRow.ordinaryClick(modifiers)
@@ -503,7 +507,7 @@ Item {
         property bool handedOn: false
         onPressed: mouse => navRow.linePressed(mouse.button, Qt.point(mouse.x, mouse.y))
         onPositionChanged: mouse => navRow.lineDragged(Qt.point(mouse.x, mouse.y))
-        onReleased: navRow.lineReleased()
+        onReleased: mouse => navRow.lineLetGo(mouse)
         onCanceled: navRow.lineReleased()
         onClicked: mouse => navRow.lineClicked(mouse.button, mouse.modifiers)
         onDoubleClicked: mouse => navRow.rowDoubled(mouse.button)
@@ -525,7 +529,7 @@ Item {
     function linePressed(button, position) {
         if (button !== Qt.LeftButton)
             return
-        navRow.takePress()
+        navRow.startPress(true)
         itemMouse.pressFrom = position
         itemMouse.pressing = true
         itemMouse.handedOn = false
@@ -544,10 +548,44 @@ Item {
     /// (規約 §グラフ行のダブルクリック): here the press already starts the sweep of the row's words (`lineDragged`,
     /// `NavRowFacts`), so a row that went at the press would move the graph every time the reader set out to sweep.
     /// Whether these rows should answer at the press is the user's call (P3-確認事項 §app); first decide how a sweep's
-    /// start is told from a click's — a threshold would be `lineDragged`'s own test turned round.
-    function takePress() {
+    /// start is told from a click's — a threshold would be `lineDragged`'s own test turned round. **The hand's
+    /// double-click is answered at its second press** where `leads` — the surface pressed says whether a double-click
+    /// there is the row's: the row's own line always, an open line unless it goes somewhere of its own
+    /// (`NavRowFacts.leadsAt`) —, as Qt's double-click event would be, on the hand's own reading
+    /// (`ReclickGesture.doubles`), and its release makes no click (`pressDoubled`), as none follows Qt's event.
+    function startPress(leads) {
+        navRow.pressMade = InputTimes.pressed()
+        navRow.clickOwed = false
+        navRow.pressDoubled = leads && !!navRow.reclick && navRow.reclick.doubles(navRow.pressMade)
         if (navRow.reclick)
             navRow.reclick.take()
+        if (navRow.pressDoubled)
+            navRow.lead()
+    }
+    /// The press under way was the second press of a double-click the hand made, answered at it (`startPress`).
+    property bool pressDoubled: false
+    /// The press under way came with a double-click event the row did not answer at the press (`rowDoubled`) — a pair
+    /// Qt read that the hand did not make, or the hand's own a hush took (`ReclickGesture.hushes`): a `MouseArea` dealt
+    /// a double-click sends no click at the release after it, whatever was made of it
+    /// (`QQuickMouseArea::mouseDoubleClickEvent`), so the row answers that release as the click Qt sends otherwise —
+    /// which the gesture refuses where the hush holds (`ReclickGesture.click`).
+    property bool clickOwed: false
+    /// Whether the release `mouse` (a `MouseArea`'s) is a click owed (`clickOwed`): let go on the area, not held long
+    /// — where Qt would have sent one (`QQuickMouseEvent.isClick` / `wasHeld`). Asked once per release.
+    function owesClick(mouse) {
+        const owed = navRow.clickOwed
+        navRow.clickOwed = false
+        return owed && mouse.isClick && !mouse.wasHeld
+    }
+    /// The left press taken last on this row, its own line or its lines (`startPress`), kept until its release: the row
+    /// answers at the click, and the click is timed by its press, as Qt times a double-click.
+    property var pressMade: InputTimes.unknown
+    /// The press the click being answered is made of: the one kept, while its own release is being dealt — a click
+    /// with no release of a hand's behind it (a run's) has none, and is timed as it is dealt (`ReclickGesture.click`).
+    function clickPress() {
+        const now = InputTimes.dealt()
+        const ownRelease = now.kind === InputTimes.release && InputTimes.ofPress(now, navRow.pressMade)
+        return ownRelease ? navRow.pressMade : InputTimes.unknown
     }
     function endPress() {
         if (navRow.reclick)
@@ -577,6 +615,12 @@ Item {
     function lineReleased() {
         itemMouse.pressing = false
         navRow.endPress()
+    }
+    /// The row's own line let go by the hand (`mouse`): the press ends, and a click owed is answered (`owesClick`).
+    function lineLetGo(mouse) {
+        navRow.lineReleased()
+        if (navRow.owesClick(mouse))
+            navRow.lineClicked(mouse.button, mouse.modifiers)
     }
     /// **A drag that took some of the name is not a click**: the reader was copying, and a second click would open a
     /// name box (`NavRowFacts.handClicked` tests the same).
@@ -613,6 +657,20 @@ Item {
     }
     function rowDoubled(button) {
         if (button !== Qt.LeftButton || navRow.folder)
+            return
+        // The hand's double-click was answered at its second press (`startPress`): Qt's event after it, on Qt's own
+        // reading, goes nowhere (`ReclickGesture.answersDouble`). Where the press made no double-click, it is a click
+        // of its own, answered at its release (`owesClick`). A run's double-click leads here.
+        if (navRow.reclick && !navRow.reclick.answersDouble()) {
+            if (!navRow.pressDoubled)
+                navRow.clickOwed = true
+            return
+        }
+        navRow.lead()
+    }
+    /// A double-click on this row: it leads where the row leads, and the two clicks are spent.
+    function lead() {
+        if (navRow.folder)
             return
         if (navRow.reclick)
             navRow.reclick.drop()

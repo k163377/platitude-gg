@@ -15,13 +15,20 @@ Item {
     property var followed: []
     property int presses: 0
     property int doubles: 0
+    /// What each left press said of the row's double-click (`NavRowFacts.leadsAt`).
+    property var leads: []
 
-    /// The five calls the part makes of its row.
+    /// The calls the part makes of its row.
     Item {
         id: stubRow
-        function takePress() {
+        function startPress(leads) {
+            root.leads = root.leads.concat([leads])
         }
         function endPress() {
+        }
+        /// The row answers no double-click here, so no release is owed a click (`NavItemDelegate.owesClick`).
+        function owesClick(mouse) {
+            return false
         }
         function followFact(to) {
             root.followed = root.followed.concat([to.key])
@@ -58,6 +65,7 @@ Item {
             root.followed = []
             root.presses = 0
             root.doubles = 0
+            root.leads = []
             // The lines are laid out a pass after they are built; a point read earlier is the mark, not the words.
             tryVerify(() => facts.lineWordsMiddle(0).x > Theme.iconXs, undefined, "the words have been laid out")
         }
@@ -111,9 +119,11 @@ Item {
             mouseDoubleClickSequence(facts, at.x, at.y)
             compare(root.followed, ["branch:main"], "followed once — Qt withholds the second click of a double")
             compare(root.doubles, 0, "and the row's double-click never came")
+            compare(root.leads, [false, false], "at either press")
             const nowhere = facts.lineWordsMiddle(2)
             mouseDoubleClickSequence(facts, nowhere.x, nowhere.y)
             compare(root.doubles, 1, "while one on a line going nowhere is the row's, as it always was")
+            compare(root.leads, [false, false, true, true], "at its second press too")
         }
 
         function test_a_drag_over_the_name_takes_the_words_and_goes_nowhere() {

@@ -95,11 +95,21 @@ AppListView {
     function noteClick(oidHex, chip) {
         // While a box stands, a click only takes it down (`RepoPage.activateRow`); arming a rename here would reopen it
         // a beat later. The key still counts, so the next click is an ordinary second one. Mostly the press has taken
-        // the box down already (`GraphPane.stopNaming`); this is for the box a half-typed name keeps standing. The same
-        // key under the entry: every row keying "" would take a quick click on another row for a double-click's second.
+        // the box down already (`GraphPane.stopNaming`); this is for the box a half-typed name keeps standing. While
+        // the discard log's entry is on the graph the row takes no name either, and its key counts alike.
         const nameable = chip !== null && graphList.namingOid === "" && !graphList.graphModel.provisionalOn
-        return reclick.click(chip === null ? "" : chip.key,
+        return reclick.click(graphList.clickKeyOf(oidHex, chip),
                              nameable ? { "oid": oidHex, "chip": chip } : null)
+    }
+    /// What a click on a row is a click on — the target a second click is told by (`ReclickGesture`), apart from
+    /// whether it can be named (`GitFacts.rowClickKey`).
+    function clickKeyOf(oidHex, chip) {
+        return GitFacts.rowClickKey(oidHex, chip !== null ? chip.key : "")
+    }
+    /// Whether the press being dealt on a row is the second press of a double-click the hand made, there to answer as
+    /// one (`ReclickGesture.doubles`).
+    function doublesPress() {
+        return reclick.doubles()
     }
     function dropRename() {
         reclick.drop()
@@ -109,6 +119,16 @@ AppListView {
     function hushClicks() {
         reclick.hush()
     }
+    /// Whether the press being dealt is that rest (`ReclickGesture.hushes`).
+    function hushesClick() {
+        return reclick.hushes()
+    }
+    /// Whether the double-click event being dealt is one a row answers (`ReclickGesture.answersDouble`): a run's alone
+    /// — the hand's was answered at its second press (`doublesPress`).
+    function answersDouble() {
+        return reclick.answersDouble()
+    }
+    /// The hush's timer runs — what a run with no times reads.
     readonly property alias clicksHushed: reclick.hushed
     /// The hand over the pane (`HandWatch`), which the rows read their light and their rest off — never their own
     /// hover: a row the graph moved under a still hand lights, and opens nothing until the hand moves (デザイン規約

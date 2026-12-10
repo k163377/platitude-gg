@@ -3,9 +3,9 @@ pragma Singleton
 import QtQuick
 
 // Stands in for the app's `GitFacts` under `qmltestrunner`, which registers no Rust type (`cargo xtask qmltest` stages
-// it into the `platitude` module): only the argument-only facts the row delegates, the discard log's filter, the leave
-// question and a remote's menu read, so a real `GraphRowDelegate`, `RefListPopup`, `RecoverPane`, `LeaveFlow` or
-// `RemoteRowMenu` can stand in a test at all. The rules are Rust's
+// it into the `platitude` module): only the argument-only facts the graph and its row delegates, the discard log's
+// filter, the leave question and a remote's menu read, so a real `GraphList`, `GraphRowDelegate`, `RefListPopup`,
+// `RecoverPane`, `LeaveFlow` or `RemoteRowMenu` can stand in a test at all. The rules are Rust's
 // (`models::facts`, `encode`, tested there); a test that leans on an answer here is testing this stand-in, not the app.
 QtObject {
     /// `encode::chips_shown`: the chips less the ones `gone` names by key, a held mark gone with its worktree
@@ -47,6 +47,10 @@ QtObject {
             return true
         const needle = line.toLowerCase()
         return shown.some(words => String(words).toLowerCase().indexOf(needle) >= 0)
+    }
+    /// `encode::row_click_key`: what a click on a graph row is a click on — its chip's key, else its commit's, else "".
+    function rowClickKey(oidHex, chipKey) {
+        return chipKey !== "" ? chipKey : oidHex !== "" ? "commit:" + oidHex : ""
     }
     /// `encode::file_key`: `<bucket>:<path>`, the key a file row goes by in the pane.
     function fileKey(bucket, path) {

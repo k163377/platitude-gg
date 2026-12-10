@@ -127,6 +127,27 @@ pub fn chip_key(kind: &str, name: &str) -> String {
     format!("{kind}:{name}")
 }
 
+/// The kind a graph row's commit is keyed under where the row draws no
+/// name ([`row_click_key`]): no chip's kind ([`kind_word`]).
+const COMMIT_WORD: &str = "commit";
+
+/// What a click on a graph row is a click on — the target a second click
+/// is told by (`ReclickGesture`): the key of the chip the row draws first
+/// (`chip_key`, "" for none), so the row and its chip's line in the card
+/// are one target; else the row's commit, keyed as no chip can be — keyed
+/// alike, every row with no name would take a quick click on another for
+/// a double-click's second; "" for the row that names no commit (the
+/// uncommitted row's `oid_hex`), the one row keyed so.
+pub fn row_click_key(oid_hex: &str, chip_key: &str) -> String {
+    if !chip_key.is_empty() {
+        chip_key.to_owned()
+    } else if !oid_hex.is_empty() {
+        self::chip_key(COMMIT_WORD, oid_hex)
+    } else {
+        String::new()
+    }
+}
+
 /// Labels → chips. `pr` names the branches wearing the PR badge
 /// ([`pr_set`]); only a local branch wears it. Handed in, not read here:
 /// the caller reads `pr_set()` once at its boundary, so encode's unit
@@ -531,5 +552,36 @@ mod tests {
             ),
             ["worktree:spike", "held:topic"]
         );
+    }
+
+    /// A row with a name is its chip's target; one with none, its commit's,
+    /// apart from every other commit's; the uncommitted row, "".
+    #[test]
+    fn a_row_is_clicked_as_its_chip_or_else_its_commit() {
+        assert_eq!(row_click_key("ab12", "branch:topic"), "branch:topic");
+        assert_eq!(row_click_key("ab12", ""), "commit:ab12");
+        assert_ne!(row_click_key("ab12", ""), row_click_key("cd34", ""));
+        assert_eq!(row_click_key("", ""), "");
+    }
+
+    /// No chip's key can be a commit's: no kind is spelled as the commit's.
+    #[test]
+    fn no_chip_kind_is_the_commits_word() {
+        for kind in [
+            LabelKind::Head,
+            LabelKind::LocalBranch,
+            LabelKind::RemoteBranch,
+            LabelKind::Worktree,
+            LabelKind::Tag,
+        ] {
+            // A kind added to `LabelKind` stops this match until it is listed above.
+            match kind {
+                LabelKind::Head
+                | LabelKind::LocalBranch
+                | LabelKind::RemoteBranch
+                | LabelKind::Worktree
+                | LabelKind::Tag => assert_ne!(kind_word(kind), COMMIT_WORD),
+            }
+        }
     }
 }
