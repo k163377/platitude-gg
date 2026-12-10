@@ -481,10 +481,11 @@ Item {
             verify(!drive.spoiled, "the last one ends it")
         }
 
-        /// Presses dropped again after a drop are told again, from the fill they had made and for the whole time: the
-        /// first drop's time does not cut the second's short.
+        /// Presses dropped again after a drop are told again, from the fill they had made. For how long — the whole
+        /// time from the second drop, the first's deadline passing with it still told — is timed on a clock the test
+        /// steps (`presses::telling`): measured here, it would be the machine's load that is timed.
         function test_a_second_drop_is_told_over_from_its_own_moment() {
-            drive.spoilTold.interval = 300
+            drive.spoilTold.interval = 50
             drive.premise = "here"
             click()
             drive.premise = "there"
@@ -492,13 +493,10 @@ Item {
             tryVerify(() => drive.progress >= 1 / root.presses, undefined, "the new count's first step lands")
             const reached = drive.progress
             drive.premise = "here"
-            const secondDrop = Date.now()
             verify(drive.spoiled)
             compare(drive.spoiledMs, 0, "its shake and red start over")
             compare(drive.spoilKept, reached, "from the fill the new presses made")
             tryVerify(() => !drive.spoiled, undefined, "and it goes")
-            // A lower bound only, which load cannot break: a timer runs late, never early past Qt's coarse margin.
-            verify(Date.now() - secondDrop >= 0.9 * drive.spoilTold.interval, "a whole time after the second drop")
         }
 
         /// A drop that leaves the control plain: the press after it runs at once, and is the try the drop asked for.

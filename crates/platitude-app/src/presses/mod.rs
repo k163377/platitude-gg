@@ -7,11 +7,15 @@
 //!
 //! A scene (`tests/presses/*.qml`) runs offscreen in a copy of this binary
 //! started for it ([`child`]) and puts its presses in with [`hand`]'s
-//! `PressHand`; a module per scene holds its tests.
+//! `PressHand`; a module per scene holds its tests. A scene with no window
+//! can run its timers on [`clock`]'s `SteppedClock` instead of the time
+//! passing.
 
 mod child;
+mod clock;
 mod double;
 mod hand;
 mod hold;
 mod reclick;
 mod split;
+mod telling;

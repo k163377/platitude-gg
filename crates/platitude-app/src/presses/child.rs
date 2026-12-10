@@ -10,6 +10,7 @@ use std::process::Output;
 use qtbridge::QmlElement;
 use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine};
 
+use super::clock::SteppedClock;
 use super::hand::PressHand;
 
 /// The product's module, from the crate, and where under the import path
@@ -36,6 +37,7 @@ fn qml_side() {
     let mut engine = QQmlApplicationEngine::new();
     crate::qml_engine::arm(engine.pin_mut());
     PressHand::register();
+    SteppedClock::register();
     // The app's own singletons the staged `ui` files read: the clock that
     // times their gestures and the rules they ask by value.
     crate::input_clock::InputClock::register();
