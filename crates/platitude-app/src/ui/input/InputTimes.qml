@@ -126,20 +126,28 @@ QtObject {
     function secondPress(earlier, later) {
         return later.partner >= 0 && later.partner === earlier.press
     }
+    /// Whether `later` — a press, or the double-click event sent after one — closes a double-click on the parts that
+    /// answer one whose first is the press `earlier` belongs to (`closesDouble`, that one press of the two).
+    function closesWith(earlier, later) {
+        return later.closes >= 0 && later.closes === earlier.press
+    }
     /// Whether `input` — a press, or the double-click event sent after one — closes a double-click on the parts that
     /// answer one: a mouse's second press as Qt Gui pairs it, a finger's tap with the tap a part took before it
     /// (`tapTaken`), inside the interval and the tap distance and not dragged past it (`input_clock.h`).
     function closesDouble(input) {
         return input.closes >= 0
     }
-    /// A part answering double-clicks took the press `made`: a finger's tap closes the tap taken before it where it is
-    /// that tap's second, which spends both, else it is kept for the next tap to close — unless not `opening` (the rest
-    /// of a gesture a hush was made for), which leaves none. A tap no part took — on the bare ground, on a part that
-    /// takes the finger itself — opens none and spends none, as Qt Quick keeps a double-tap for the taps it deals a
-    /// part as a mouse. A mouse press is Qt Gui's to pair, and a press not heard nothing.
-    function tapTaken(made, opening) {
+    /// A part Qt Quick deals a finger's tap to as a mouse took the press `made` — a row's
+    /// (`ReclickGesture.pressTaken`), or one answering a double-click of its own (`ColumnDivider`): a finger's tap
+    /// closes the tap kept before it where it is that tap's second, which spends both, as Qt Quick spends a pair on
+    /// whatever part answers it; else it is kept for the next tap to close where it `opens` a row's double-tap — a
+    /// row's tap of its own, not the rest of a gesture a hush was made for, nor a tap on a part whose double-click is
+    /// its own —, and else leaves none. A tap no such part took — on the bare ground, on a part that takes the finger
+    /// itself — opens none and spends none, as Qt Quick keeps a double-tap for the taps it deals a part as a mouse. A
+    /// mouse press is Qt Gui's to pair, and a press not heard nothing.
+    function tapTaken(made, opens) {
         if (times.heard(made))
-            InputClock.tapTaken(made.press, opening)
+            InputClock.tapTaken(made.press, opens)
     }
     /// Whether `input` ends or follows the press `made` (its release, its double-click event).
     function ofPress(input, made) {

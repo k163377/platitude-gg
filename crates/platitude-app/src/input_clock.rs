@@ -111,11 +111,11 @@ impl InputClock {
 
     /// A part took the finger's press numbered `press`: it closes the tap
     /// a part took before it where it is that tap's second, else it is kept
-    /// for the next tap to close — unless not `opening` (`input_clock.h`'s
-    /// `tapTaken`).
+    /// for the next tap to close where it `opens` one, and leaves none
+    /// where not (`input_clock.h`'s `tapTaken`).
     #[qslot]
-    fn tap_taken(&self, press: f64, opening: bool) {
-        ffi::tap_taken(press, opening);
+    fn tap_taken(&self, press: f64, opens: bool) {
+        ffi::tap_taken(press, opens);
     }
 
     /// Whether it lifts a finger off a touch screen, which ends the hover
@@ -149,7 +149,7 @@ mod ffi {
         #[rust_name = "dealt_closes"]
         fn dealtCloses() -> f64;
         #[rust_name = "tap_taken"]
-        fn tapTaken(serial: f64, opening: bool);
+        fn tapTaken(serial: f64, opens: bool);
         #[rust_name = "dealt_lifts"]
         fn dealtLifts() -> bool;
         fn strayed(press: f64, left: f64, top: f64, width: f64, height: f64) -> bool;

@@ -30,7 +30,9 @@ import platitude.ui.input
 // gesture — a click's second, a hush's (`InputTimes.secondPress`) —; and, for the double-tap a target here answers,
 // with the tap a target here took before it alone (`pressTaken`, `InputTimes.closesDouble`), as Qt Quick pairs only
 // the taps it deals a part as a mouse: a tap on the bare ground, or on a part that takes the finger itself (a card's
-// rows), opens no double-tap and spends none, and the tap after it on a row is a first one.
+// rows), opens no double-tap and spends none, and the tap after it on a row is a first one; a tap on a part answering a
+// double-click of its own (the column boundary) spends the row's tap it pairs with and opens none
+// (`InputTimes.tapTaken`).
 //
 // **The double-click is answered at its second press** (`doubles`), by the target that press lands on, as Qt's
 // event after it would be — never at that event (`answersDouble`, which answers a run's alone). Qt Quick reads a
@@ -238,8 +240,10 @@ QtObject {
         hushTimer.restart()
     }
     /// Whether `input` (the one being dealt when not given) is the rest of the gesture a hush was made for: the press
-    /// that is the second of the hand's double-click with the hushing one (`InputTimes.secondPress`), and the
-    /// double-click event Qt sends after it — however late either is dealt, the hush's timer long run out, another
+    /// that is the second of the hand's double-click with the hushing one (`InputTimes.secondPress`), or that closes a
+    /// double-click on the parts with it (`InputTimes.closesWith`) — the two part where the hushing tap was the hand's
+    /// second after a tap no row takes (the column boundary, the bare ground) and the parts' first all the same —, and
+    /// the double-click event Qt sends after it — however late either is dealt, the hush's timer long run out, another
     /// device's press made between them or not, whatever is held. A press paired with nothing — the hand carried past
     /// the distance, there and back, a press of its own device elsewhere first, the press after a double's second — is
     /// a gesture of its own, however soon. Either of them a run's, dealt by no window: every press while the hush's
@@ -248,7 +252,7 @@ QtObject {
     function hushes(input) {
         const now = input === undefined ? InputTimes.dealt() : input
         if (InputTimes.heard(gesture.hushedBy) && InputTimes.heard(now))
-            return InputTimes.secondPress(gesture.hushedBy, now)
+            return InputTimes.secondPress(gesture.hushedBy, now) || InputTimes.closesWith(gesture.hushedBy, now)
         return hushTimer.running
     }
     /// The hush's timer runs: what a run with no times reads.

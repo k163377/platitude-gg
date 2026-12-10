@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import platitude.ui
+import platitude.ui.input
 
 // One draggable boundary between two of the graph's columns. The pane owns the widths — this only reports. A
 // `MouseArea` even on a column with one width: without it nothing states the cursor there.
@@ -43,6 +44,10 @@ MouseArea {
         if (divider.pressed && !divider.doubling)
             divider.dragged(divider.mapToItem(divider.frame, Qt.point(mouse.x, 0)).x)
     }
+    // A finger's tap here is one Qt Quick deals this area as a mouse and pairs with the tap before it, a row's
+    // included, into this boundary's double-click: it spends the tap a row kept for its double-tap, and is no row's
+    // first (`InputTimes.tapTaken`) — else the row's tap would pair again with the next, past the boundary's double.
+    onPressed: InputTimes.tapTaken(InputTimes.pressed(), false)
     onDoubleClicked: {
         divider.doubling = true
         divider.doubled()

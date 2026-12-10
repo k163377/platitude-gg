@@ -64,10 +64,12 @@ enum Kind : int { None = 0, Press = 1, Release = 2, Double = 3, KeyDown = 4, Key
 // The earlier press a press closes a double-click with on the parts that answer one (`closes`) — a row's move: a mouse
 // press's is Qt Gui's pair; a finger's is the tap a part took before it (`tapTaken`) — Qt Quick's own reading, which
 // keeps a double-tap for the taps it deals a part as a mouse alone: a tap on the bare ground, or on a part that takes
-// the finger itself, opens none and spends none, and any finger's press past the tap distance or the interval of the
-// tap kept drops it (`QQuickDeliveryAgentPrivate::resetIfDoubleTapPrevented`), as its own finger dragged past the
-// distance before it lifts does. Read as `partner` is, on the presses' own stamps and on every move the window was
-// dealt: how Qt Quick merged the moves between frames changes no pair.
+// the finger itself, opens none and spends none; one on a part answering a double-click of its own (the column
+// boundary) spends the tap kept, as Qt Quick spends it on that part's double-click, and opens none; and any finger's
+// press past the tap distance or the interval of the tap kept drops it
+// (`QQuickDeliveryAgentPrivate::resetIfDoubleTapPrevented`), as its own finger dragged past the distance before it
+// lifts does. Read as `partner` is, on the presses' own stamps and on every move the window was dealt: how Qt Quick
+// merged the moves between frames changes no pair.
 //
 // Whether the input lifts a finger off a touch screen (`lifts`): the contact a finger hovers by ends with it, and Qt
 // Quick ends that hover inside the lift's delivery (`QQuickMouseArea::mouseReleaseEvent` resets `containsMouse` for a
@@ -172,16 +174,17 @@ inline QList<TapMade> &tapsMade()
     return kept;
 }
 
-// A part took the finger's press numbered `serial`, in that press's delivery — one Qt Quick deals it as a mouse: a
-// press that closes the tap kept (`closes`) spends both, as `checkIfDoubleTapped` does; else it is kept for the next
-// tap to close — unless `opening` is false (the rest of a gesture a hush was made for, which a part answers with
-// nothing), which leaves none. Asked of a press no finger made, or one long gone, it does nothing.
-inline void tapTaken(double serial, bool opening)
+// A part took the finger's press numbered `serial`, in that press's delivery — one Qt Quick deals it as a mouse,
+// whatever part answers it: a press that closes the tap kept (`closes`) spends both, as `checkIfDoubleTapped` does;
+// else it is kept for the next tap to close where it `opens` a double-tap on the parts — not the rest of a gesture a
+// hush was made for, which a part answers with nothing, nor a tap on a part whose double-click is its own (the column
+// boundary) —, and else leaves none. Asked of a press no finger made, or one long gone, it does nothing.
+inline void tapTaken(double serial, bool opens)
 {
     for (const TapMade &made : tapsMade()) {
         if (made.serial != serial)
             continue;
-        openings()[made.window] = made.closes < 0 && opening ? Opening{made.serial, made.stamp, made.at} : Opening{};
+        openings()[made.window] = made.closes < 0 && opens ? Opening{made.serial, made.stamp, made.at} : Opening{};
         return;
     }
 }

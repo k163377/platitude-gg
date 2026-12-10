@@ -29,7 +29,7 @@ QtObject {
     function closes() {
         return -1
     }
-    function tapTaken(press, opening) {
+    function tapTaken(press, opens) {
     }
     function lifts() {
         return false

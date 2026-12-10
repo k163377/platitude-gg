@@ -46,6 +46,7 @@ fn answered(counts: &[(&str, u32)]) -> String {
         "nav",
         "navGone",
         "navArmed",
+        "divider",
     ]
     .iter()
     .map(|name| {
@@ -804,5 +805,90 @@ fn a_tap_no_part_took_opens_no_double_tap_on_the_rows() {
             assert_eq!(presses(&again), format!("{once} {third}"), "{again}");
             assert_eq!(qt_presses(&again), "1[0] 2[0] 3[1]", "{again}");
         }
+    }
+}
+
+/// A finger's tap over HEAD's stand-in after a tap no row takes — on the
+/// boundary between the graph column and the message column, or on the
+/// bare ground under the last row — is the hand's second after that tap,
+/// and the first of a double-tap on the parts all the same: the tap after
+/// it, on the row the stand-in left, is the rest of the gesture the
+/// stand-in hushed, read on either pair — it picks, moves and opens
+/// nothing, and is the first of no double-tap: the tap after it picks its
+/// row and moves nothing. Dealt in one turn, with a frame between, with the
+/// window held past the interval, or once the hush's own timer has run
+/// out, alike. Made the interval after the stand-in's, the tap is one of
+/// its own and picks its row.
+#[test]
+fn the_rest_of_a_stand_in_tap_after_a_tap_no_row_takes_moves_nothing() {
+    for (path, qt_quick) in [
+        ("pin-after-divider", "1[0] 2[1] 3[0]"),
+        ("pin-after-ground", "1[0] 2[0] 3[1]"),
+    ] {
+        for drawn in ["turn", "frame", "held", "late"] {
+            let case = format!("{path}-{drawn}");
+            assert_eq!(trace(&case), answered(&[("pin", 1)]), "{case}");
+            assert_eq!(presses(&case), "1[-] 2[1/- pin] 3[-/2]", "{case}");
+            assert_eq!(qt_presses(&case), qt_quick, "{case}");
+        }
+    }
+    for drawn in ["turn", "frame"] {
+        let then = format!("pin-after-divider-{drawn}-then");
+        assert_eq!(
+            trace(&then),
+            answered(&[("pin", 1), ("selected", 1)]),
+            "{then}"
+        );
+        assert_eq!(
+            presses(&then),
+            "1[-] 2[1/- pin] 3[-/2] 4[3/- selected]",
+            "{then}"
+        );
+    }
+    assert_eq!(
+        trace("pin-after-divider-apart"),
+        answered(&[("pin", 1), ("selected", 1)])
+    );
+    assert_eq!(
+        presses("pin-after-divider-apart"),
+        "1[-] 2[1/- pin] 3[- selected]"
+    );
+}
+
+/// A finger's tap on the boundary between the graph column and the message
+/// column pairs with a row's tap before it into the boundary's own
+/// double-click, which spends the row's tap: the next tap on the row is a
+/// first one — it picks the row and moves nothing — and the tap after it is
+/// the double-tap's second, which goes where the row leads. Dealt in one
+/// turn, with a frame between, with the window held past the interval, or
+/// the taps after the boundary's once the graph's double-click window has
+/// run out, alike; Qt Quick pairs the same taps.
+#[test]
+fn a_tap_on_the_column_boundary_spends_the_rows_tap_it_pairs_with() {
+    for drawn in ["turn", "frame", "held", "late"] {
+        let case = format!("divider-between-{drawn}");
+        assert_eq!(
+            trace(&case),
+            answered(&[("selected", 2), ("divider", 1)]),
+            "{case}"
+        );
+        assert_eq!(
+            presses(&case),
+            "1[- selected] 2[1 divider] 3[- selected]",
+            "{case}"
+        );
+        assert_eq!(qt_presses(&case), "1[0] 2[1] 3[0]", "{case}");
+        let then = format!("{case}-then");
+        assert_eq!(
+            trace(&then),
+            answered(&[("selected", 2), ("divider", 1), ("switched", 1)]),
+            "{then}"
+        );
+        assert_eq!(
+            presses(&then),
+            "1[- selected] 2[1 divider] 3[- selected] 4[3 switched]",
+            "{then}"
+        );
+        assert_eq!(qt_presses(&then), "1[0] 2[1] 3[0] 4[1]", "{then}");
     }
 }

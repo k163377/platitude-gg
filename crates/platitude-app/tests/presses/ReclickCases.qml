@@ -130,7 +130,7 @@ QtObject {
                                                         ["move", "card0", 900],
                                                         ["click", "card0", 1000]] }
     ].concat(cases.deviceCases, cases.movedCases, cases.unlabeledCases, cases.wayCases, cases.thirdCases,
-             cases.cardCases, cases.factsCases, cases.missCases)
+             cases.cardCases, cases.factsCases, cases.missCases, cases.pinAfterCases, cases.dividerCases)
 
     /// The lines an open row of the left menu puts out: one going somewhere of its own (`goes`), whose double-click is
     /// two presses of it and leads the row nowhere, and one going nowhere (`nowhere`), the row's own to click and
@@ -354,6 +354,60 @@ QtObject {
                           { name: path[0] + "-miss-again-" + drawn, show: show,
                             steps: once.concat(between[drawn], [path[3](360)]) })
             }
+        }
+        return made
+    }
+
+    /// Taps over HEAD's stand-in, each held 60 ms, 300 ms apart, the first a tap no row takes: on the boundary between
+    /// the graph column and the message column, then the stand-in four pixels right of it, then the row the stand-in
+    /// left there (`pin-after-divider`); on the bare ground two pixels under the last row, then the stand-in over that
+    /// row two pixels inside its edge, then the row (`pin-after-ground`). Dealt in one turn (`turn`), with a frame
+    /// drawn between the taps (`frame`), with the window held still past the interval between them (`held`), or the
+    /// last once the hush's own timer has run out (`late`), the taps' own times kept; a fourth tap on the row 300 ms
+    /// after the third (`-then`); and the last made the interval after the stand-in's, dealt in one turn
+    /// (`pin-after-divider-apart`).
+    readonly property var pinAfterCases: {
+        const made = []
+        const tap = (spot, ms, opts) => ["touch", spot, ms, Object.assign({ held: 60 }, opts)]
+        const paths = [["pin-after-divider", "pin", "divider", {}, { dx: 4 }],
+                       ["pin-after-ground", "pinLast", "row7-foot", { dy: 3 }, { dy: -1 }]]
+        const between = { "turn": [[], []], "frame": [[["frame"]], [["frame"]]],
+                          "held": [[["hold", cases.interval + 100]], [["hold", cases.interval + 100]]],
+                          "late": [[], [["wait", "hush"]]] }
+        for (const path of paths) {
+            for (const drawn of ["turn", "frame", "held", "late"]) {
+                const steps = [tap(path[2], 0, path[3])].concat(between[drawn][0], [tap(path[2], 300, path[4])],
+                                                                 between[drawn][1], [tap(path[2], 600, path[4])])
+                made.push({ name: path[0] + "-" + drawn, show: path[1], steps: steps })
+            }
+        }
+        for (const drawn of ["turn", "frame"]) {
+            const steps = made.find(c => c.name === "pin-after-divider-" + drawn).steps
+            made.push({ name: "pin-after-divider-" + drawn + "-then", show: "pin",
+                        steps: steps.concat(between[drawn][1], [tap("divider", 900, { dx: 4 })]) })
+        }
+        made.push({ name: "pin-after-divider-apart", show: "pin",
+                    steps: [tap("divider", 0, {}), tap("divider", 300, { dx: 4 }),
+                            tap("divider", 300 + cases.interval, { dx: 4 })] })
+        return made
+    }
+    /// Taps across the boundary between the graph column and the message column, each held 60 ms, 180 ms apart: the
+    /// row four pixels right of it, the boundary, the row again (`divider-between`), and a fourth tap on the row
+    /// (`divider-between-then`). Dealt in one turn (`turn`), with a frame drawn between the taps (`frame`), with the
+    /// window held still past the interval between them (`held`), or the taps after the boundary's once the graph's
+    /// own double-click window has run out (`late`), the taps' own times kept.
+    readonly property var dividerCases: {
+        const made = []
+        const tap = (ms, dx) => ["touch", "divider", ms, { held: 60, dx: dx }]
+        const between = { "turn": [[], [], []], "frame": [[["frame"]], [["frame"]], [["frame"]]],
+                          "held": [[["hold", cases.interval + 100]], [["hold", cases.interval + 100]],
+                                   [["hold", cases.interval + 100]]],
+                          "late": [[], [["wait", "graphGuard"]], []] }
+        for (const drawn of ["turn", "frame", "held", "late"]) {
+            const three = [tap(0, 4)].concat(between[drawn][0], [tap(180, 0)], between[drawn][1], [tap(360, 4)])
+            made.push({ name: "divider-between-" + drawn, steps: three },
+                      { name: "divider-between-" + drawn + "-then",
+                        steps: three.concat(between[drawn][2], [tap(540, 4)]) })
         }
         return made
     }

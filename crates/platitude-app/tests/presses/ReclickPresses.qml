@@ -10,12 +10,13 @@ import QtQml.Models
 // uncommitted row), the lane column's strip over them (`GraphLanePan`), HEAD's stand-in (`GraphHeadPin`), the card a
 // chip unfolds into (`RefListPopup`) with the line under a name that goes elsewhere, the left menu's rows
 // (`NavItemDelegate`, each surface with its `ReclickGesture`) and the lines an open one puts out (`NavRowFacts`), and
-// the window's watcher (`FocusRelease`), wired as `Main`, `GraphPane` and `RowHoverHost` wire them, the uncommitted row
-// and more commits below, the last with a branch over bare ground. A press goes in through the window system's road —
-// Qt Gui reads it as a hand's, pairs it into a double-click as it does one, and sends its double-click event — unless a
-// case sends it stamped to the window (`stamped`), past Qt Gui: no press there is ever half of a double-click. A case's
-// inputs are dealt in one turn, however far apart they were made, unless it holds the window still (`hold`) or lets
-// turns run until something has happened (`wait`).
+// the column boundaries over the rows (`GraphColumnDividers`), the window's watcher (`FocusRelease`), wired as `Main`,
+// `GraphPane` and `RowHoverHost` wire them, the uncommitted row and more commits below, the last with a branch over
+// bare ground. A press goes in through the window system's road — Qt Gui reads it as a hand's, pairs it into a
+// double-click as it does one, and sends its double-click event — unless a case sends it stamped to the window
+// (`stamped`), past Qt Gui: no press there is ever half of a double-click. A case's inputs are dealt in one turn,
+// however far apart they were made, unless it holds the window still (`hold`) or lets turns run until something has
+// happened (`wait`).
 Window {
     id: root
     width: 920
@@ -43,7 +44,7 @@ Window {
     readonly property var cases: root.catalogue.all
 
     /// What stands over the rows for a case, and how each spot is found (window coordinates).
-    readonly property var shows: ["card", "pin", "pinCarried", "pinCard", "mateCard"]
+    readonly property var shows: ["card", "pin", "pinCarried", "pinLast", "pinCard", "mateCard"]
 
     property int at: -1
     property var left: []
@@ -59,6 +60,8 @@ Window {
     property int navClicks: 0
     property int navGone: 0
     property int pinPresses: 0
+    /// The double-clicks the column dividers answered.
+    property int dividerDoubles: 0
     /// The commit the graph last picked, and the double-click events Qt Gui and Qt Quick had sent as the case began.
     property string pickedOid: ""
     property int doublesBefore: 0
@@ -151,6 +154,13 @@ Window {
             const y = edge === "-foot" ? row.height - 1 : edge === "-head" ? 0 : row.height / 2
             return row.mapToItem(null, columns.labelW + columns.graphColW + 60, y)
         }
+        // The middle of the boundary between the graph column and the message column, across the first row.
+        if (name === "divider") {
+            graph.forceLayout()
+            const row = graph.itemAtIndex(0)
+            const x = dividers.mapToItem(null, dividers.graphDividerX + Theme.splitterWidth / 2, 0).x
+            return Qt.point(x, row.mapToItem(null, 0, row.height / 2).y)
+        }
         if (name === "lane0") {
             graph.forceLayout()
             const row = graph.itemAtIndex(0)
@@ -212,6 +222,7 @@ Window {
         root.navClicks = 0
         root.navGone = 0
         root.pinPresses = 0
+        root.dividerDoubles = 0
         root.pressed = []
         root.pickedOid = ""
         root.doublesBefore = hand.doubles()
@@ -240,8 +251,8 @@ Window {
     }
     /// Puts up what the case wants over the rows, and nothing else, then goes on.
     function showFor(what, then) {
-        pinHolder.visible = what === "pin" || what === "pinCarried" || what === "pinCard"
-        pinHolder.over = what === "pinCarried" ? 2 : 0
+        pinHolder.visible = what === "pin" || what === "pinCarried" || what === "pinLast" || what === "pinCard"
+        pinHolder.over = what === "pinCarried" ? 2 : what === "pinLast" ? 7 : 0
         const wantCard = what === "card" || what === "pinCard" || what === "mateCard"
         card.onStandIn = what === "pinCard"
         card.mates = what === "mateCard" ? [root.mateGoing, null] : []
@@ -302,7 +313,7 @@ Window {
     function answers() {
         return { "selected": root.selected, "switched": root.switched, "opened": root.opened, "picked": root.picked,
                  "chose": root.chose, "followed": root.followed, "nav": root.navClicks, "navGone": root.navGone,
-                 "pin": root.pinPresses, "qt": hand.doubles() + hand.fingerDoubles(),
+                 "pin": root.pinPresses, "divider": root.dividerDoubles, "qt": hand.doubles() + hand.fingerDoubles(),
                  "graphArmed": graph.renameWaiting, "navArmed": navGesture.armed }
     }
     /// A step that presses (`put`), kept among the case's presses.
@@ -329,7 +340,7 @@ Window {
             }
             const words = [placeOf(press.partner) + (press.closes === press.partner ? "" : "/" + placeOf(press.closes))]
             for (const what of ["selected", "switched", "opened", "picked", "chose", "followed", "nav", "navGone",
-                                "pin"]) {
+                                "pin", "divider"]) {
                 const made = after[what] - press.before[what]
                 if (made !== 0)
                     words.push(made === 1 ? what : what + ":" + made)
@@ -435,7 +446,8 @@ Window {
                  + "] picked[" + root.picked + "] chose[" + root.chose + "] followed[" + root.followed
                  + "] pin[" + root.pinPresses + "] graphArmed[" + (graph.renameWaiting ? 1 : 0)
                  + "] nav[" + root.navClicks
-                 + "] navGone[" + root.navGone + "] navArmed[" + (navGesture.armed ? 1 : 0) + "]")
+                 + "] navGone[" + root.navGone + "] navArmed[" + (navGesture.armed ? 1 : 0)
+                 + "] divider[" + root.dividerDoubles + "]")
         hand.say(c.name + "/qt", "double[" + (hand.doubles() - root.doublesBefore) + "] row[" + graph.currentIndex
                  + "] oid[" + root.pickedOid.slice(0, 2) + "]")
         // The double-clicks Qt Quick made of a finger's taps, which no window is sent.
@@ -504,11 +516,6 @@ Window {
         function revealLane(lane) {}
         function panTo(x) {}
     }
-    GraphColumnDividers {
-        id: dividers
-        blank: true
-        columns: columns
-    }
     HandWatch {
         id: graphHand
     }
@@ -545,6 +552,16 @@ Window {
         GraphLanePan {
             columns: columns
             view: graph
+        }
+        // As `GraphPane` lays them: over the whole area, the stand-in under them.
+        GraphColumnDividers {
+            id: dividers
+            anchors.fill: parent
+            z: 2
+            blank: false
+            columns: columns
+            onLabelDoubled: root.dividerDoubles += 1
+            onGraphDoubled: root.dividerDoubles += 1
         }
         // HEAD's stand-in, standing over row `over` with its row out of sight, as it stands at the list's edge; it
         // goes once pressed, as its row comes on (`GraphPane.pinPressed`).
