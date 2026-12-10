@@ -7,7 +7,10 @@ import platitude.ui
 // column out again (`GraphColumnDividers.labelDoubled` / `graphDoubled`): a first launch's width scaled by the pane's
 // share of a maximised window's, the lanes no wider than the graph's, and held to its floor and ceiling as a drag is
 // (`GraphColumnMetrics.resetLabels` / `resetLanes`). A split bar's double-click is counted by the presses' own times,
-// which this runner's presses cannot be given (`SplitHandleBar`): the app's `presses::split` tests it.
+// which this runner's presses cannot be given (`SplitHandleBar`): the app's `presses::split` tests it. Nor do this
+// runner's presses make a double-click of their own: it deals them to the window straight, past the platform's pairing,
+// and stamps each one `500` ms past the release before it (`quicktestevent.cpp`) — a test's first press is no half of
+// a double-click, and the double-click is the event `mouseDoubleClickSequence` sends.
 Item {
     id: root
     width: 840
@@ -60,10 +63,6 @@ Item {
         when: windowShown
 
         function init() {
-            // Spaced from the test before: inside the window the first press would be half a double-click.
-            // waits(timed): the platform's double-click window, a floor no load can break — a late turn only spaces
-            // the presses further apart
-            wait(Qt.styleHints.mouseDoubleClickInterval + 50)
             labelSpy.clear()
             graphSpy.clear()
             columns.labelWManual = -1
@@ -91,9 +90,7 @@ Item {
             mouseMove(dividers, x + 3, 100, -1, Qt.LeftButton)
             mouseRelease(dividers, x + 3, 100)
             compare(columns.labelWManual, -1, "no drag wrote the column")
-            // waits(timed): the platform's double-click window, a floor no load can break — the press after it is a
-            // press of its own
-            wait(Qt.styleHints.mouseDoubleClickInterval + 50)
+            // A press of its own: no double-click event comes with it.
             mousePress(dividers, x, 100)
             mouseMove(dividers, x + 3, 100, -1, Qt.LeftButton)
             mouseRelease(dividers, x + 3, 100)
