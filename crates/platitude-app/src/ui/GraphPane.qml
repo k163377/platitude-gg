@@ -666,8 +666,8 @@ Rectangle {
     function maximisedShare() {
         return graphArea.maximisedWidth > 0 ? Math.min(1, graphArea.width / graphArea.maximisedWidth) : 1
     }
-    /// The dividers themselves — automation-only exposure, like `view`: a run raises their double-click
-    /// (_PGG_AUTO_ACT=divider-double), which no injected press can.
+    /// The dividers themselves — automation-only exposure, like `view`: a run reads where a boundary stands to
+    /// double-click it through the window's presses (_PGG_AUTO_ACT=divider-double).
     readonly property alias columnDividers: columnDividers
     /// Whether either divider is refusing, and where the hand is while it does (**scene coordinates**) — the page draws
     /// the badge, since a drag carries the hand out past this pane.
