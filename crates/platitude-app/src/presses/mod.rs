@@ -10,6 +10,7 @@
 //! `PressHand`; a module per scene holds its tests.
 
 mod child;
+mod double;
 mod hand;
 mod hold;
 mod reclick;

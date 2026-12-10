@@ -3,8 +3,8 @@ import QtTest
 
 // A `TapHandler`'s `singleTapped` carries no modifiers, so `RefListPopup`'s rows read the handler's own
 // `point.modifiers` (デザイン規約 §複数のコミットを選ぶ); this holds that it is the modifier of the press the tap
-// reports. Only the single tap can be driven: `mouseDoubleClickSequence` reaches a `MouseArea` (`tst_moddblclick`)
-// and not a `TapHandler`.
+// reports. Only the single tap can be driven here: this runner stamps a press half a second past the release before
+// it, so no two of its taps are a double-tap — the double-tap and its modifiers are the app's `presses::double`'s.
 Item {
     id: root
     width: 200

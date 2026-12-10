@@ -715,7 +715,7 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // Toggling a row out of the choice and back quickly is two presses at
     // one spot, which the area hands over as a double-click, modifier and
-    // all (`tst_moddblclick`) — and the plain double-click is `switch`.
+    // all (the app's `presses::double`) — and the plain double-click is `switch`.
     // `led=false` is the row's own answer (the write lands ticks later);
     // `movable=true` keeps it from being vacuous; `naming=false`: the
     // spaced second click opens a name box, and building a choice is not

@@ -1,11 +1,9 @@
 import QtQuick
 import QtTest
 
-// What Qt hands a list row for the two presses of a double-click, and what a Flickable takes from a row that lets go
-// of the drag — the facts the graph's rows answer their presses on (デザイン規約 §グラフ行のダブルクリック).
-//
-// The second click of a double-click arrives as a press, never as a click, so the gesture's guard sits on the press
-// path (`ReclickGesture.click`); without it the second press would select again and arm the name box.
+// What a Flickable takes from a list row that lets go of the drag — a fact the graph's rows answer their presses on
+// (デザイン規約 §グラフ行のダブルクリック). What Qt Gui hands a row for the two presses of a double-click is the app's
+// `presses::double`'s: this runner's double-click is an event of its own, not the one Qt Gui makes of two presses.
 Item {
     id: root
     width: 300
@@ -27,7 +25,6 @@ Item {
                 preventStealing: root.rowHolds
                 onPressed: root.log.push("press")
                 onClicked: root.log.push("click")
-                onDoubleClicked: root.log.push("double")
                 onCanceled: root.log.push("cancel")
             }
         }
@@ -40,12 +37,6 @@ Item {
         function init() {
             root.log = []
             flick.contentY = 0
-        }
-
-        function test_the_second_click_arrives_as_a_press_and_never_as_a_click() {
-            mouseDoubleClickSequence(row, 40, 40, Qt.LeftButton)
-            compare(JSON.stringify(root.log), JSON.stringify(["press", "click", "press", "double"]),
-                    "Qt raises the second press before the double, and withholds the second click")
         }
 
         function test_a_drag_past_the_threshold_takes_the_click_off_a_row_that_lets_go() {

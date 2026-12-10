@@ -40,7 +40,7 @@ Item {
     function run(act, arg) {
         if (act === "graph-choose-dbl") {
             // Toggling a row out of the choice and back in, quickly, arrives as a double-click, modifier and all
-            // (`tst_moddblclick`), and the plain double-click is `switch` (デザイン規約 §複数のコミットを選ぶ). The
+            // (the app's `presses::double`), and the plain double-click is `switch` (デザイン規約 §複数のコミットを選ぶ). The
             // argument is the rows, as `graph-choose` takes them.
             acts.choose(acts.rowsArg(arg, [1, 3, 5]), false, "dbl")
         } else if (act === "graph-choose-diff") {
