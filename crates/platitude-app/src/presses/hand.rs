@@ -120,6 +120,13 @@ impl PressHand {
         ffi::slide(x, y, at)
     }
 
+    /// A frame drawn in this turn, Qt Quick dealing first what it held of a
+    /// finger's moves (`hand.h`'s `drawFrame`).
+    #[qslot]
+    fn draw_frame(&self) -> bool {
+        ffi::draw_frame()
+    }
+
     /// How many double-click events Qt Gui has sent the window: whether Qt
     /// read two presses as a double, whatever the app made of them.
     #[qslot]
@@ -207,6 +214,8 @@ mod ffi {
         fn systemKey(down: bool, key: i32, at: u32, mods: i32, text: i32) -> bool;
         fn touch(down: bool, x: f64, y: f64, at: u32) -> bool;
         fn slide(x: f64, y: f64, at: u32) -> bool;
+        #[rust_name = "draw_frame"]
+        fn drawFrame() -> bool;
         #[rust_name = "doubles_sent"]
         fn doublesSent() -> i32;
         #[rust_name = "finger_doubles_sent"]

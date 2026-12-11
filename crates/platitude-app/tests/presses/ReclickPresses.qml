@@ -41,6 +41,7 @@ Window {
         distance: root.distance
         tapDistance: root.tapDistance
         dragDistance: Application.styleHints.startDragDistance
+        pressAndHold: Application.styleHints.mousePressAndHoldInterval
     }
     readonly property var cases: root.catalogue.all
 
@@ -334,7 +335,10 @@ Window {
                 root.frameThen(() => root.nextStep())
                 return
             }
-            if (kind === "hold")
+            if (kind === "drawn") {
+                root.update()
+                hand.drawFrame()
+            } else if (kind === "hold")
                 hand.hold(step[1])
             else if (kind === "key")
                 root.keyAt(root.start + step[1])

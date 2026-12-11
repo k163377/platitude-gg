@@ -318,4 +318,17 @@ inline bool slide(double x, double y, std::uint32_t at)
     return true;
 }
 
+// A frame drawn now: the window sent the update request the platform sends it at a frame, which Qt Quick renders at
+// once (`QQuickWindow::event` → the render loop's `handleUpdateRequest`), dealing first what it held of a finger's
+// moves (`flushFrameSynchronousEvents`) — in this turn, so no timer runs on the time a frame takes.
+inline bool drawFrame()
+{
+    QWindow *window = shownWindow();
+    if (!window)
+        return false;
+    QEvent request(QEvent::UpdateRequest);
+    QCoreApplication::sendEvent(window, &request);
+    return true;
+}
+
 } // namespace platitude::presses

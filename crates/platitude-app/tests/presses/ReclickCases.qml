@@ -3,15 +3,15 @@ import QtQuick
 // The cases `ReclickPresses` runs, in order (`all`): each a `name`, what stands over the rows before its first press
 // (`show`) and its `steps`. Steps: `["click", spot, at, opts]` a press made `at` into the case and its release
 // (`opts.held` later, 10 by default; `opts.mods` held; `opts.button`; `opts.stamped` for the stamped road; `opts.dx` /
-// `opts.dy` pixels off the spot), `["down", spot, at, opts]` / `["up", spot, at, opts]` the two apart,
-// `["move", spot, at, opts]` the hand carried there, `["touch", spot, at, opts]` a finger down and up there (`opts.dx`
-// / `opts.dy` pixels off the spot; `opts.slide` pixels it is carried along before it lifts; `opts.held` ms down, 10 by
-// default), `["fdown", spot, at]` a finger put down there, `["fmove", at, dx]` / `["fup", at, dx]` carried or lifted
-// `dx` pixels sideways of where it went down, `["frame"]` turns run until a frame is drawn, `["run", spot]` a row
-// clicked by a run, with no input behind it (`leftClick`), `["hold", ms]` the window held still, `["wait", what]` turns
-// run until `what` (`waits`), `["key", at]` an arrow taking the history elsewhere, `["acted"]` the history moving with
-// no input of the hand's, `["show", what]` what stands over the rows before the case's first press (the scene's
-// `shows`).
+// `opts.dy` pixels off the spot), `["down", spot, at, opts]` / `["up", spot, at, opts]` the two apart, `["move", spot,
+// at, opts]` the hand carried there, `["touch", spot, at, opts]` a finger down and up there (`opts.dx` / `opts.dy`
+// pixels off the spot; `opts.slide` pixels it is carried along before it lifts; `opts.held` ms down, 10 by default),
+// `["fdown", spot, at]` a finger put down there, `["fmove", at, dx]` / `["fup", at, dx]` carried or lifted `dx` pixels
+// sideways of where it went down, `["frame"]` turns run until a frame is drawn, `["drawn"]` a frame drawn in the turn
+// (`PressHand.drawFrame`), `["run", spot]` a row clicked by a run, with no input behind it (`leftClick`), `["hold",
+// ms]` the window held still, `["wait", what]` turns run until `what` (`waits`), `["key", at]` an arrow taking the
+// history elsewhere, `["acted"]` the history moving with no input of the hand's, `["show", what]` what stands over the
+// rows before the case's first press (the scene's `shows`).
 QtObject {
     id: cases
 
@@ -23,6 +23,8 @@ QtObject {
     /// How far a pointer handler's point may go from where it went down and still be a tap (its default drag
     /// threshold).
     required property int dragDistance
+    /// How long a pointer handler's point may stay down and still be a tap (its default long press).
+    required property int pressAndHold
 
     /// Every case, in the order they run.
     readonly property var all: [
@@ -250,12 +252,16 @@ QtObject {
     /// target, carried inside the tap distance and lifted there (`near`), past it and lifted there (`far`), or past it
     /// and back (`back`), then a tap where it went down 230 ms in — its moves merged with its lift in the turn they
     /// come in (`turn`), or the move away dealt alone at a frame drawn before the rest (`frame`), which Qt Quick reads
-    /// a double-tap off; `late`, the tap dealt once the hush's own timer has run out; `double`, after the way back a
-    /// double-tap of the hand's, the tap at 230 ms and one at 385 ms — the pair Qt Quick, which paired the first tap
-    /// with the one at 230 ms where it was dealt no move away, has no tap left for. Each target over the rows — the
-    /// stand-in over a commit's row or another worktree's, its card, the line under a name — and the rows themselves
-    /// and their lane strip, a row of the left menu, which answers at the release, the line going nowhere an open one
-    /// puts out (`facts`), and a row of the chip's own card (`list`), whose double-tap is its handler's.
+    /// a double-tap off — drawn in the turn the finger is down in (`drawn`): one waited for would let a turn run with
+    /// the finger down for as long as the machine takes to draw, and a card row's handler takes a tap held past its
+    /// long press, a wall-clock timer, for one (`frame-held`, the window held still past that before the frame, keeps
+    /// the card row's double-tap all the same); `late`, the tap dealt once the hush's own timer has run out; `double`,
+    /// after the way back a double-tap of the hand's, the tap at 230 ms and one at 385 ms — the pair Qt Quick, which
+    /// paired the first tap with the one at 230 ms where it was dealt no move away, has no tap left for. Each target
+    /// over the rows — the stand-in over a commit's row or another worktree's, its card, the line under a name — and
+    /// the rows themselves and their lane strip, a row of the left menu, which answers at the release, the line going
+    /// nowhere an open one puts out (`facts`), and a row of the chip's own card (`list`), whose double-tap is its
+    /// handler's.
     readonly property var wayCases: {
         const made = []
         const far = cases.tapDistance + 10
@@ -273,7 +279,7 @@ QtObject {
                 for (const drawn of ["turn", "frame"]) {
                     const steps = ways[way].slice()
                     if (drawn === "frame")
-                        steps.splice(1, 0, ["frame"])
+                        steps.splice(1, 0, ["drawn"])
                     const first = [["fdown", target[2], 0]].concat(steps, [["touch", target[2], 230]])
                     made.push({ name: target[0] + "-finger-" + way + "-" + drawn, show: show, steps: first })
                     if (way === "back")
@@ -281,6 +287,10 @@ QtObject {
                                     steps: first.concat([["touch", target[2], 385]]) })
                 }
             }
+            if (target[0] === "list")
+                made.push({ name: "list-finger-near-frame-held", show: show,
+                            steps: [["fdown", target[2], 0], ways.near[0], ["hold", cases.pressAndHold + 100],
+                                    ["drawn"], ways.near[1], ["touch", target[2], 230]] })
             // Something over the rows that went with the first tap hushes the rest of its double-tap.
             if (show !== undefined && target[0] !== "list")
                 made.push({ name: target[0] + "-finger-back-late", show: show,

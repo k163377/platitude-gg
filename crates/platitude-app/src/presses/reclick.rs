@@ -528,12 +528,15 @@ fn a_fingers_way_decides_its_next_tap_however_its_moves_are_dealt() {
 /// tap's second: it chooses the name again, a click of its own, which made
 /// inside the interval of the first's press asks for no name. A tap carried
 /// inside the distance and the next are a double-tap, which goes where the
-/// row leads.
+/// row leads — the frame drawn however late: with the window held still
+/// past the handler's long press before it, the finger down, the taps are a
+/// double-tap all the same (the frame is drawn in the finger's turn, and the
+/// long press is a wall-clock timer).
 /// The card's row takes the finger itself: Qt Quick makes no double-click
 /// of its taps.
 #[test]
 fn a_card_rows_taps_are_read_on_their_whole_way() {
-    for drawn in ["turn", "frame"] {
+    for drawn in ["turn", "frame", "frame-held"] {
         let near = format!("list-finger-near-{drawn}");
         assert_eq!(
             trace(&near),
@@ -541,6 +544,9 @@ fn a_card_rows_taps_are_read_on_their_whole_way() {
             "{near}"
         );
         assert_eq!(presses(&near), "1[- chose] 2[1/- picked]", "{near}");
+        if drawn == "frame-held" {
+            continue;
+        }
         for way in ["far", "back"] {
             let case = format!("list-finger-{way}-{drawn}");
             assert_eq!(trace(&case), answered(&[("chose", 2)]), "{case}");
