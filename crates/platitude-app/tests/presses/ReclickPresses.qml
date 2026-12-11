@@ -416,8 +416,8 @@ Window {
     }
     function put(kind, name, made, opts) {
         const p = root.spot(name)
-        const x = Math.round(p.x) + (opts.dx === undefined ? 0 : opts.dx)
-        const y = Math.round(p.y) + (opts.dy === undefined ? 0 : opts.dy)
+        const x = p.x + (opts.dx === undefined ? 0 : opts.dx)
+        const y = p.y + (opts.dy === undefined ? 0 : opts.dy)
         const button = opts.button === undefined ? Qt.LeftButton : opts.button
         const mods = opts.mods === undefined ? 0 : opts.mods
         const held = opts.held === undefined ? 10 : opts.held
@@ -439,6 +439,7 @@ Window {
                 hand.systemRelease(x, y, at, button, mods)
         }
     }
+    /// A finger at a whole pixel, as the hand puts one (`touch`): rounded here, so a slide carries it the pixels named.
     function touchAt(name, made, opts) {
         const p = root.spot(name)
         const x = Math.round(p.x) + (opts.dx === undefined ? 0 : opts.dx)
