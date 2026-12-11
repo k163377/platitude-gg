@@ -33,6 +33,9 @@ QtObject {
     }
     function pairOwned(press) {
     }
+    function keysPressed() {
+        return 0
+    }
     function lifts() {
         return false
     }

@@ -440,6 +440,11 @@ fn qt_presses(case: &str) -> &'static str {
     trace(&format!("{case}/qtpresses"))
 }
 
+/// The times the window's own Escape shortcut ran in `case`.
+fn shortcuts(case: &str) -> &'static str {
+    trace(&format!("{case}/shortcuts"))
+}
+
 /// What a target over the rows answers its first tap with.
 const OVER: [(&str, (&str, u32)); 4] = [
     ("pin", ("pin", 1)),
@@ -1011,4 +1016,61 @@ fn a_card_rows_tap_is_carried_past_its_threshold_as_qt_quick_rounds_it() {
         answered(&[("chose", 2), ("picked", 1)])
     );
     assert_eq!(trace("card-carried-over"), answered(&[("chose", 2)]));
+}
+
+/// A row clicked again past the interval waits for a name; a press
+/// elsewhere, an arrow taking the history elsewhere or the history moving
+/// before the wait runs out ends it, and a key pressed in it — a letter, or
+/// Escape a shortcut of the window's takes — has it run out with no name
+/// asked for: the box would come up under the hand gone elsewhere and take
+/// the keyboard from there. Dealt in the turn of the second click or with the
+/// window held past the interval after it, alike; on a graph row and on a
+/// left menu row, which answers at the release. Left alone, the wait asks,
+/// and so it does with a key held down from before it repeating in it: a
+/// repeat is no key pressed.
+#[test]
+fn a_wait_for_a_name_asks_for_none_after_anything_in_it() {
+    for (target, clicked) in [("row", "selected"), ("nav", "nav")] {
+        let alone = format!("{target}-wait-alone");
+        assert_eq!(
+            trace(&alone),
+            answered(&[(clicked, 2), ("renameAsked", 1)]),
+            "{alone}"
+        );
+        assert_eq!(
+            presses(&alone),
+            format!("1[- {clicked}] 2[- {clicked} renameAsked]"),
+            "{alone}"
+        );
+        let repeat = format!("{target}-wait-repeat");
+        assert_eq!(
+            trace(&repeat),
+            answered(&[(clicked, 2), ("renameAsked", 1)]),
+            "{repeat}"
+        );
+        assert_eq!(
+            presses(&repeat),
+            format!("1[- {clicked}] 2[- {clicked} renameAsked]"),
+            "{repeat}"
+        );
+        let armed = if target == "row" {
+            "graphArmed"
+        } else {
+            "navArmed"
+        };
+        for between in ["pane", "key", "acted", "letter", "shortcut"] {
+            for drawn in ["turn", "held"] {
+                let case = format!("{target}-wait-{between}-{drawn}");
+                assert_eq!(trace(&case), answered(&[(clicked, 2)]), "{case}");
+                let want = if between == "pane" {
+                    format!("1[- {clicked}] 2[- {clicked} {armed}] 3[-]")
+                } else {
+                    format!("1[- {clicked}] 2[- {clicked}]")
+                };
+                assert_eq!(presses(&case), want, "{case}");
+                let ran = if between == "shortcut" { "1" } else { "0" };
+                assert_eq!(shortcuts(&case), ran, "{case}");
+            }
+        }
+    }
 }

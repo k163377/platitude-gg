@@ -66,6 +66,8 @@ Window {
     property int dividerDoubles: 0
     /// The names the gestures asked for, their waits run out (`ReclickGesture.renameAsked`).
     property int renameAsks: 0
+    /// The times the window's own Escape shortcut ran (`cancel`).
+    property int shortcutRan: 0
     /// The commit the graph last picked, and the double-click events Qt Gui and Qt Quick had sent as the case began.
     property string pickedOid: ""
     property int doublesBefore: 0
@@ -265,6 +267,7 @@ Window {
         root.pinPresses = 0
         root.dividerDoubles = 0
         root.renameAsks = 0
+        root.shortcutRan = 0
         root.pressed = []
         root.pickedOid = ""
         root.doublesBefore = hand.doubles()
@@ -342,6 +345,10 @@ Window {
                 hand.hold(step[1])
             else if (kind === "key")
                 root.keyAt(root.start + step[1])
+            else if (kind === "letter")
+                root.letterAt(root.start + step[1], step[2])
+            else if (kind === "shortcut")
+                root.shortcutAt(root.start + step[1])
             else if (kind === "acted")
                 Hand.acted()
             else if (kind === "run")
@@ -405,6 +412,7 @@ Window {
         }
         hand.say(name + "/presses", said.join(" "))
         hand.say(name + "/qtpresses", qt.join(" "))
+        hand.say(name + "/shortcuts", String(root.shortcutRan))
     }
     /// `hush`: the hush's own timer has run out — what a second press dealt after it meets. `graphGuard` /
     /// `navGuard`: the double-click window a click opened has closed by its timer, as a while later. `graphRename`
@@ -489,6 +497,25 @@ Window {
         graph.forceLayout()
         graph.itemAtIndex(Number(/^row(\d)$/.exec(name)[1])).leftClick(Qt.NoModifier)
     }
+    /// Escape through the window system's road, pressed and let go where the keyboard is: the window's own shortcut
+    /// takes the press (`cancel`), as a notice's or a question's does in the app, and Qt Gui sends the window only the
+    /// override it asks first (`QWindowSystemInterface::handleShortcutEvent`), not the press.
+    function shortcutAt(made) {
+        walker.forceActiveFocus()
+        hand.systemKey(true, Qt.Key_Escape, made, 0, 27)
+        hand.systemKey(false, Qt.Key_Escape, made + 10, 0, 27)
+    }
+    /// A letter's key where the keyboard is, which moves no history: pressed and let go (`tap`), pressed and held
+    /// (`down`), or the held key repeating (`repeat`).
+    function letterAt(made, how) {
+        walker.forceActiveFocus()
+        if (how !== "repeat")
+            hand.key(true, Qt.Key_T, made, 0, 116, false)
+        else
+            hand.key(true, Qt.Key_T, made, 0, 116, true)
+        if (how === "tap")
+            hand.key(false, Qt.Key_T, made + 10, 0, 116, false)
+    }
     function keyAt(made) {
         walker.forceActiveFocus()
         hand.key(true, Qt.Key_Down, made, 0, 0, false)
@@ -533,6 +560,12 @@ Window {
 
     PressHand {
         id: hand
+    }
+    /// The window's own Escape shortcut, as a notice or a question stands one (`shortcutAt`).
+    Shortcut {
+        id: cancel
+        sequences: [StandardKey.Cancel]
+        onActivated: root.shortcutRan += 1
     }
 
     // As `Main`: the window's watcher tells `Hand`.

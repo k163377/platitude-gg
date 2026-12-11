@@ -194,6 +194,16 @@ inline void tapTaken(double serial, bool opens)
     }
 }
 
+// How many keys were pressed at the windows, a held key's repeats not counted (`keysPressed`): a press the window is
+// dealt, and the override Qt Gui asks the window first of a press it tries as a shortcut, as a press a shortcut takes
+// reaches the window as nothing else (`QWindowSystemInterface::handleShortcutEvent`). A press the window is dealt after
+// its override counts twice, which tells the same: a key was pressed.
+inline double &keyPresses()
+{
+    static double count = 0;
+    return count;
+}
+
 // The mouse press a part answering a double-click of its own took last (`pairOwned`).
 inline double &pairOwner()
 {
@@ -378,6 +388,8 @@ private:
         Dealt &now = dealt();
         now.serial += 1;
         now.kind = kindOf(event);
+        if (keyPressed(event))
+            keyPresses() += 1;
         // An event built with no stamp has 0 (`QInputEvent`'s own); no window system names that time.
         const quint64 at = event->timestamp();
         now.stamp = at == 0 ? -1 : double(std::uint32_t(at));
@@ -407,6 +419,15 @@ private:
                 dealtThrough();
             },
             Qt::QueuedConnection);
+    }
+
+    // Whether the event is a key's press or the override asked first of one (`keyPresses`), not a held key's repeat.
+    static bool keyPressed(const QInputEvent *event)
+    {
+        const QEvent::Type type = event->type();
+        if (type != QEvent::KeyPress && type != QEvent::ShortcutOverride)
+            return false;
+        return !static_cast<const QKeyEvent *>(event)->isAutoRepeat();
     }
 
     // Whether the event is a press of the hand's own: not a key's repeat, not a mouse press made of another device's
@@ -637,6 +658,11 @@ inline double dealtPrior()
 inline double dealtPartner()
 {
     return dealt().live ? dealt().partner : -1;
+}
+
+inline double keysPressed()
+{
+    return keyPresses();
 }
 
 inline double dealtCloses()

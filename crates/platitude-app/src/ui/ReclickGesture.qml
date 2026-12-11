@@ -3,12 +3,14 @@ import QtQuick.Controls.Fusion
 import platitude.ui
 import platitude.ui.input
 
-// The first click does what a click does; a second one on the same target, once a double-click is ruled out, asks
-// for the name (デザイン規約 §左メニューの所作「行き先はダブルクリック」) — **two clicks there in a row**: anything
-// between them (`Hand.acted` — a press elsewhere, the history landing on a commit, the window left) makes the next
-// click a first one (`broken`), and so does a double-click, which spends them (`drop`). One component for the
-// sidebar's rows, the graph's rows and a chip's unstacked names, so there is one answer to "how long is a
-// double-click".
+// The first click does what a click does; a second one on the same target, once a double-click is ruled out, asks for
+// the name (デザイン規約 §左メニューの所作「行き先はダブルクリック」) — **two clicks there in a row**: anything between them (`Hand.acted` — a
+// press elsewhere, the history landing on a commit, the window left) makes the next click a first one (`broken`), and
+// so does a double-click, which spends them (`drop`); and anything after the second before its wait for the name runs
+// out ends the wait (`breakOff`), and a key pressed in it has it run out with no name asked for (`keysAtWait`), though
+// a key between two clicks breaks nothing — the box coming up then would take the keyboard from wherever the hand went.
+// One component for the sidebar's rows, the graph's rows and a chip's unstacked names, so there is one answer to "how
+// long is a double-click".
 //
 // **Two clicks there in a row** is a user decision (ask before changing). What comes between: a press anywhere else —
 // the window, a right-click, a modified click building the graph's choice, a card, a menu, a dialog, a tooltip —, a
@@ -89,6 +91,10 @@ QtObject {
     /// Keeps a wait for a name running past its window while set, for a picture of the wait — the mark a picture has
     /// to be taken inside a double-click's window for. False unless written from outside.
     property bool holdWait: false
+    /// The keys pressed by the time the wait for a name began (`InputTimes.keysPressed`): one pressed in the wait —
+    /// a find opened, a field typed into, Escape — has it run out with no name asked for. The count is read as the wait
+    /// runs out, as the clock tells QML of no key as it comes: the wait, and the marks it puts up, stand until then.
+    property real keysAtWait: 0
     /// The press that opened the double-click window (`InputTimes`).
     property var openedBy: InputTimes.unknown
     /// The press the target last clicked was clicked by — its click's, or the press on a line of it that made it that
@@ -160,6 +166,7 @@ QtObject {
         doubleGuard.restart()
         renameTimer.stop()
         if (again && names) {
+            gesture.keysAtWait = InputTimes.keysPressed()
             gesture.armedKey = key
             gesture.armedNames = names
             // Qt measures a double-click press to press, so from this press the whole window is still to come.
@@ -243,6 +250,9 @@ QtObject {
         gesture.broken = true
         // Qt counts a double-click only between two presses in a row.
         doubleGuard.stop()
+        // And a wait for a name ends: the hand went elsewhere before the box came up, and a box springing up now would
+        // take the keyboard from where it went.
+        renameTimer.stop()
     }
     /// A click on something standing over this surface took it down (`RefListPopup.followed`, `GraphPane.pinPressed`):
     /// the second press of that double-click falls on whatever is under the hand, and a double-click here moves the
@@ -311,7 +321,7 @@ QtObject {
         interval: Application.styleHints.mouseDoubleClickInterval
         repeat: gesture.holdWait
         onTriggered: {
-            if (!gesture.holdWait)
+            if (!gesture.holdWait && InputTimes.keysPressed() === gesture.keysAtWait)
                 gesture.renameAsked(gesture.armedKey, gesture.armedNames)
         }
     }

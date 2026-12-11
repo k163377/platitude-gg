@@ -9,9 +9,10 @@
 // **Read inside the handler of the event it is about**, synchronously: a `MouseArea`'s press, a `TapHandler`'s
 // `pressed`, `Keys`, a button's `pressed` all run inside the window's delivery of that one event. Read anywhere else —
 // a timer, a later turn (`TurnLater`), code a press only set going — it answers nothing (`unknown`) once the event loop
-// has turned. A run's press, made by calling a handler with no event behind it, is no input a window was dealt
-// (`heard`), and whoever reads one times it by its own timers (`HoldDriver`, `ReclickGesture`); an input a window was
-// dealt with no time (an event built without one) is a hand's all the same, whose time cannot be compared.
+// has turned. The count of keys pressed (`keysPressed`) is no event's, and reads the same anywhere. A run's press, made
+// by calling a handler with no event behind it, is no input a window was dealt (`heard`), and whoever reads one times
+// it by its own timers (`HoldDriver`, `ReclickGesture`); an input a window was dealt with no time (an event built
+// without one) is a hand's all the same, whose time cannot be compared.
 //
 // **One clock for every device**: each platform's window system stamps all its devices' inputs on one, so a key's
 // time and a click's compare. The stamps are 32 bits of milliseconds on Windows (`MSG.time`), X11 and Wayland and come
@@ -158,6 +159,11 @@ QtObject {
     function pairOwned(made) {
         if (times.heard(made))
             InputClock.pairOwned(made.press)
+    }
+    /// How many keys have been pressed at the windows, a held key's repeats not counted and one a shortcut takes
+    /// counted: a key pressed between two reads is the count moving.
+    function keysPressed() {
+        return InputClock.keysPressed()
     }
     /// Whether `input` ends or follows the press `made` (its release, its double-click event).
     function ofPress(input, made) {

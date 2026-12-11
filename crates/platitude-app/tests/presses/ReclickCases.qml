@@ -10,8 +10,10 @@ import QtQuick
 // sideways of where it went down, `["frame"]` turns run until a frame is drawn, `["drawn"]` a frame drawn in the turn
 // (`PressHand.drawFrame`), `["run", spot]` a row clicked by a run, with no input behind it (`leftClick`), `["hold",
 // ms]` the window held still, `["wait", what]` turns run until `what` (`waits`), `["key", at]` an arrow taking the
-// history elsewhere, `["acted"]` the history moving with no input of the hand's, `["show", what]` what stands over the
-// rows before the case's first press (the scene's `shows`).
+// history elsewhere, `["letter", at, how]` a letter's key where the keyboard is, which moves no history (`tap`, `down`
+// held, `repeat` the held key repeating), `["shortcut", at]` Escape, which the window's own shortcut takes, `["acted"]`
+// the history moving with no input of the hand's, `["show", what]` what stands over the rows before the case's first
+// press (the scene's `shows`).
 QtObject {
     id: cases
 
@@ -136,7 +138,7 @@ QtObject {
                                                         ["click", "card0", 1000]] }
     ].concat(cases.deviceCases, cases.movedCases, cases.unlabeledCases, cases.wayCases, cases.thirdCases,
              cases.cardCases, cases.factsCases, cases.missCases, cases.pinAfterCases, cases.dividerCases,
-             cases.floorCases, cases.tornCases, cases.dragCases)
+             cases.floorCases, cases.tornCases, cases.dragCases, cases.waitCases)
 
     /// The lines an open row of the left menu puts out: one going somewhere of its own (`goes`), whose double-click is
     /// two presses of it and leads the row nowhere, and one going nowhere (`nowhere`), the row's own to click and
@@ -463,6 +465,34 @@ QtObject {
                         .concat(held, [["click", second[0], at, second[1]], ["wait", target[3]]])
                     made.push({ name: target[0] + "-far-" + gap + "-" + drawn,
                                 show: target[1] === "" ? undefined : target[1], steps: steps })
+                }
+            }
+        }
+        return made
+    }
+    /// A wait for a name — a row clicked again past the interval — and 60 ms after that click, before the wait runs
+    /// out, a press on the other pane (`pane`), an arrow taking the history elsewhere (`key`), the history moving with
+    /// no input of the hand's (`acted`), a letter's key, which moves nothing (`letter`), or Escape, which a shortcut of
+    /// the window's takes, as a notice's does, so the press reaches no window (`shortcut`). Dealt in one turn (`turn`),
+    /// or with the window held still past the interval after the second click (`held`), the wait's timer due by the
+    /// time what comes between is dealt. On a graph row (`row`) and a left menu row (`nav`), which answers at the
+    /// release; the wait left alone (`alone`); and a letter's key held down from before the second click, repeating in
+    /// the wait (`repeat`).
+    readonly property var waitCases: {
+        const made = []
+        const second = cases.interval + 100
+        for (const target of [["row", "row0", "graphRename"], ["nav", "nav", "navRename"]]) {
+            const twice = [["click", target[1], 0], ["click", target[1], second]]
+            made.push({ name: target[0] + "-wait-alone", steps: twice.concat([["wait", target[2]]]) })
+            made.push({ name: target[0] + "-wait-repeat",
+                        steps: [["click", target[1], 0], ["letter", second - 40, "down"], ["click", target[1], second],
+                                ["letter", second + 60, "repeat"], ["wait", target[2]]] })
+            for (const between of [["pane", ["click", "pane", second + 60]], ["key", ["key", second + 60]],
+                                   ["acted", ["acted"]], ["letter", ["letter", second + 60, "tap"]],
+                                   ["shortcut", ["shortcut", second + 60]]]) {
+                for (const drawn of [["turn", []], ["held", [["hold", cases.interval + 100]]]]) {
+                    made.push({ name: target[0] + "-wait-" + between[0] + "-" + drawn[0],
+                                steps: twice.concat(drawn[1], [between[1], ["wait", target[2]]]) })
                 }
             }
         }

@@ -3,12 +3,14 @@
 //! belongs to and the hand's pointer press before that one, the press it
 //! makes the hand's double-click with and the one it closes a double-click
 //! with on the parts that answer one, and whether it lifts a finger — and
-//! where each pointer's press went until it was let go. A `MouseArea`'s
-//! press, a key in `Keys`, a button's `pressed` carry no time of their own
-//! to QML, and when a press was made is not when it is dealt — a frozen
-//! window deals presses made far apart together, and one made inside a
-//! double-click's window late. The app's QML reads it from inside its own
-//! handler, through `InputTimes` (`platitude.ui.input`), which says how.
+//! where each pointer's press went until it was let go, and how many keys
+//! were pressed at the windows. A `MouseArea`'s press, a key in `Keys`, a
+//! button's `pressed` carry no time of their own to QML, and when a press
+//! was made is not when it is dealt — a frozen window deals presses made far
+//! apart together, and one made inside a double-click's window late. The
+//! app's QML reads the event from inside its own handler, and the count of
+//! keys anywhere, through `InputTimes` (`platitude.ui.input`), which says
+//! how.
 //!
 //! An application-wide event filter hears each input event as it is sent
 //! to a window, before the window hands it to an item (`input_clock.h`,
@@ -126,6 +128,14 @@ impl InputClock {
         ffi::pair_owned(press);
     }
 
+    /// How many keys have been pressed at the windows, a held key's repeats
+    /// not counted and one a shortcut takes counted: one pressed between two
+    /// reads moves it.
+    #[qslot]
+    fn keys_pressed(&self) -> f64 {
+        ffi::keys_pressed()
+    }
+
     /// Whether it lifts a finger off a touch screen, which ends the hover
     /// the finger's contact made; `false` for a cancelled touch.
     #[qslot]
@@ -160,6 +170,8 @@ mod ffi {
         fn tapTaken(serial: f64, opens: bool);
         #[rust_name = "pair_owned"]
         fn pairOwned(serial: f64);
+        #[rust_name = "keys_pressed"]
+        fn keysPressed() -> f64;
         #[rust_name = "dealt_lifts"]
         fn dealtLifts() -> bool;
         fn strayed(press: f64, left: f64, top: f64, width: f64, height: f64) -> bool;
