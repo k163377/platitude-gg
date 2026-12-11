@@ -55,11 +55,15 @@ enum Kind : int { None = 0, Press = 1, Release = 2, Double = 3, KeyDown = 4, Key
 // for the application (`QGuiApplicationPrivate::processMouseEvent`: inside the interval, the same button and window,
 // the hand not carried past the platform's distance between, and the press before it no double's second); a finger's
 // tap pairs with the window's tap before it inside the interval and the platform's tap distance, as Qt Quick's
-// double-tap reading measures (`QQuickDeliveryAgentPrivate::checkIfDoubleTapped`), on any target — wider than Qt
-// Quick, which pairs only taps it dealt as a mouse: a tap on the bare ground or on a target that takes the finger
-// itself still pairs, as Qt Gui pairs a mouse's presses on any target: the side a hush over a vanished target wants,
-// and a click's second press. A finger on another pane between a mouse's two presses pairs with neither, and leaves
-// the mouse's pair as it is: Qt Quick takes every touch, so Qt Gui makes no mouse press of it.
+// double-tap reading measures (`QQuickDeliveryAgentPrivate::checkIfDoubleTapped`), on any target — wider than Qt Quick,
+// which pairs only taps it dealt as a mouse: a tap on the bare ground or on a target that takes the finger itself still
+// pairs, as Qt Gui pairs a mouse's presses on any target: the side a hush over a vanished target wants, and a click's
+// second press. A finger's tap between a mouse's two presses: on Windows the system makes a mouse press of it too,
+// which Qt Gui pairs as any (`QWindowsPointerHandler::translateMouseEvent`'s `MouseEventSynthesizedBySystem`, with the
+// touch screen for its device) and Qt Quick drops (`QQuickDeliveryAgentPrivate::handleMouseEvent`) — the tap takes the
+// pair there: the mouse's second press pairs with it or with none, never with the mouse's first, and so does the clock,
+// which follows Qt Gui's pair (`pairMouse`); elsewhere Qt Quick takes every touch and Qt Gui makes no mouse press of
+// it, and the mouse's pair stands.
 //
 // The earlier press a press closes a double-click with on the parts that answer one (`closes`) — a row's move: a mouse
 // press's is Qt Gui's pair; a finger's is the tap a part took before it (`tapTaken`) — Qt Quick's own reading, which
@@ -81,8 +85,8 @@ enum Kind : int { None = 0, Press = 1, Release = 2, Double = 3, KeyDown = 4, Key
 // frame, or ahead of the next press or lift (`QQuickDeliveryAgentPrivate::compressTouchEvent` /
 // `flushFrameSynchronousEvents`) — what no part sees, this does (`strayed`). What the platform merged before the window
 // was sent anything — Windows and X11 merge a finger's moves the application is too slow to take, under
-// `Qt::AA_CompressHighFrequencyEvents` (`QWindowsPointerHandler`: the latest pointer frame of a history) — nothing in the
-// application hears.
+// `Qt::AA_CompressHighFrequencyEvents` (`QWindowsPointerHandler`: the latest pointer frame of a history) — nothing in
+// the application hears.
 struct Dealt {
     std::uint64_t serial = 0;
     int kind = None;
@@ -104,9 +108,9 @@ inline Dealt &dealt()
 }
 
 // Where a pointer's press went, from its press to its lift: where it went down, and the box around every screen
-// position the window was dealt for it — a box says whether a position lay outside a rectangle, which is outside exactly
-// where one of the box's sides is, and how far the press went from where it went down along each axis. Kept for the
-// last presses only: a part asks of a press while it is down or as it ends (`strayed`, `draggedPast`).
+// position the window was dealt for it — a box says whether a position lay outside a rectangle, which is outside
+// exactly where one of the box's sides is, and how far the press went from where it went down along each axis. Kept for
+// the last presses only: a part asks of a press while it is down or as it ends (`strayed`, `draggedPast`).
 struct Way {
     double press = -1;
     double x = 0;
