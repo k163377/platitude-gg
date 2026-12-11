@@ -582,29 +582,31 @@ Item {
     /// the slower. Named so that a run with no pointer can press the row itself. **The node comes with the press**: one
     /// past the lane column's edge is brought on (`revealNode`), so what was clicked is there to see.
     function leftClick(modifiers) {
-        rowItem.pickAtPress(modifiers)
+        const leads = rowItem.pickAtPress(modifiers)
         rowItem.revealNode()
+        if (leads)
+            rowItem.lead(modifiers)
     }
     /// The choice half of a press, without the node: the lane strip answers its press with this and brings the node on
     /// only at a release that did not travel — a press there may be a pan's grab (`GraphLanePan.releaseLanded`).
+    /// Answers whether the press is the second press of a double-click the hand made that leads (`lead`) — answered at
+    /// the press, as Qt's event after it would be, after what the press does as a click. **The caller leads last**,
+    /// once all else the press does is done: another worktree's row brings that worktree's tab to the front, which
+    /// takes this page down at once, and what the press did after it would run on parts gone.
     function pickAtPress(modifiers) {
-        // The second press of a double-click the hand made is answered here, as Qt's event after it would be: after
-        // what the press does as a click (`lead`). The gesture is told of every press a row takes, whatever it does
-        // (`ReclickGesture.pressTaken`).
+        // The gesture is told of every press a row takes, whatever it does (`ReclickGesture.pressTaken`).
         const doubled = rowItem.ListView.view.pressTaken()
         // The second press of a double-click begun on something that stood over this row and went with the first
         // press (`ReclickGesture.hush`): it picks nothing, held or not, a commit's row or another worktree's.
         if (rowItem.ListView.view.hushesClick())
-            return
+            return false
         const mods = modifiers === undefined ? Qt.NoModifier : modifiers
         // Another worktree's row: the page is handed the row number, since no uncommitted row names a commit
         // (`RepoPage.openWipFor`). A held modifier chooses nothing — these rows are not commits. It picks with every
         // press of its own, a double-click's second included.
         if (rowItem.carried) {
             rowItem.claimRow(Qt.NoModifier)
-            if (doubled)
-                rowItem.lead(mods)
-            return
+            return doubled
         }
         // **A click that is building a choice leaves the name alone**: the name box opens on two plain clicks spaced
         // apart (`ReclickGesture`), and a held Ctrl or Shift is picking commits — fed to `noteClick`, it would raise
@@ -613,13 +615,12 @@ Item {
             // And it ends one already waiting: coming back to this row later is a first click again.
             rowItem.ListView.view.dropRename()
             rowItem.claimRow(mods)
-            return
+            return false
         }
         // The second press of a double-click belongs to the gesture: the first one already did what a press does.
         if (rowItem.ListView.view.noteClick(rowItem.oid_hex, rowItem.nameChip))
             rowItem.claimRow(Qt.NoModifier)
-        if (doubled)
-            rowItem.lead(Qt.NoModifier)
+        return doubled
     }
     /// Sends the lanes sideways to this row's node when it lies past the lane column's edge
     /// (`GraphColumnMetrics.revealLane`).

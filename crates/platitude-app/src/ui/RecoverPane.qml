@@ -778,7 +778,9 @@ Rectangle {
 
         // What the open lines hand the row (`NavRowFacts`): a press on them that took no words is the row's own, and
         // nothing here goes anywhere else or has a menu.
-        function startPress(leads) {}
+        function startPress(leads) {
+            return false
+        }
         function endPress() {}
         function followFact(to) {}
         function rowPressed(button, modifiers, aim) {

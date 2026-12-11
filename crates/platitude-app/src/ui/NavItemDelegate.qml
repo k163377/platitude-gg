@@ -529,7 +529,7 @@ Item {
     function linePressed(button, position) {
         if (button !== Qt.LeftButton)
             return
-        navRow.startPress(true)
+        const leads = navRow.startPress(true)
         itemMouse.pressFrom = position
         itemMouse.pressing = true
         itemMouse.handedOn = false
@@ -539,6 +539,8 @@ Item {
             navRow.factsItem.dropSweep()
         if (navRow.nameField !== null)
             navRow.nameField.deselect()
+        if (leads)
+            navRow.lead()
     }
     /// A left press on this row and its end, its open lines' included (`NavRowFacts`). The row answers at the click —
     /// the release — so the gesture is told at the press that the press is the row's (`ReclickGesture.take`), and at
@@ -553,6 +555,9 @@ Item {
     /// there is the row's: the row's own line always, an open line unless it goes somewhere of its own
     /// (`NavRowFacts.leadsAt`) —, as Qt's double-click event would be, on the hand's own reading
     /// (`ReclickGesture.pressTaken`), and its release makes no click (`pressDoubled`), as none follows Qt's event.
+    /// Answers whether the press leads: **the surface leads last** (`lead`), once all else the press does is done —
+    /// where the row leads may take it down at once (its worktree's tab brought to the front, a box coming up over its
+    /// lines), and what the press did after it would run on parts gone.
     function startPress(leads) {
         navRow.pressMade = InputTimes.pressed()
         navRow.clickOwed = false
@@ -561,8 +566,7 @@ Item {
         navRow.pressDoubled = leads && doubled
         if (navRow.reclick)
             navRow.reclick.take()
-        if (navRow.pressDoubled)
-            navRow.lead()
+        return navRow.pressDoubled
     }
     /// The press under way was the second press of a double-click the hand made, answered at it (`startPress`).
     property bool pressDoubled: false

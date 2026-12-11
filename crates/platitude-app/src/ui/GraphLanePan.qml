@@ -4,13 +4,13 @@ import QtQuick
 import platitude.ui
 
 // The lane column's own presses: each is handed to the row under it at the press — `pressLanded` →
-// `row.pickAtPress(modifiers)`, `onDoubleClicked` → `row.doubleClick(modifiers)`, every decision the row's
-// (`GraphRowDelegate`) — and a left drag pans the lanes sideways. The row's node comes on only at a release that did
-// not travel (`releaseLanded`): at the press it would slide the lanes out from under the hand that grabbed them. Only
-// up while the lanes overflow their column (`graphXMax > 0` — nearly always on a real repository); headless
-// `graph-reclick-lanes` squeezes the column to its floor to raise it. The lanes are the row's: only the chip column
-// has a target of its own, and the column between the two boundaries is where a reader aims most when the graph is
-// wide — a dead strip there reads as "sometimes it does not work".
+// `row.pickAtPress(modifiers)` and `row.lead`, `onDoubleClicked` → `row.doubleClick(modifiers)`, every decision the
+// row's (`GraphRowDelegate`) — and a left drag pans the lanes sideways. The row's node comes on only at a release that
+// did not travel (`releaseLanded`): at the press it would slide the lanes out from under the hand that grabbed them.
+// Only up while the lanes overflow their column (`graphXMax > 0` — nearly always on a real repository); headless
+// `graph-reclick-lanes` squeezes the column to its floor to raise it. The lanes are the row's: only the chip column has
+// a target of its own, and the column between the two boundaries is where a reader aims most when the graph is wide — a
+// dead strip there reads as "sometimes it does not work".
 MouseArea {
     id: pan
 
@@ -102,7 +102,9 @@ MouseArea {
         pan.pressLane = row ? row.node_lane : -1
         if (!row)
             return false
-        row.pickAtPress(modifiers)
+        // Last: where the row leads may take this page down (`GraphRowDelegate.pickAtPress`).
+        if (row.pickAtPress(modifiers))
+            row.lead(modifiers)
         return true
     }
     /// What the release of a press that did not travel means: on a row, its node comes on (`revealLane`); under the

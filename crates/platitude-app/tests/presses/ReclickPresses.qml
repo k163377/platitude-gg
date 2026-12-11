@@ -44,7 +44,7 @@ Window {
     readonly property var cases: root.catalogue.all
 
     /// What stands over the rows for a case, and how each spot is found (window coordinates).
-    readonly property var shows: ["card", "pin", "pinCarried", "pinLast", "pinCard", "mateCard"]
+    readonly property var shows: ["card", "pin", "pinCarried", "pinLast", "pinCard", "mateCard", "torn"]
 
     property int at: -1
     property var left: []
@@ -115,10 +115,10 @@ Window {
         rows.push(root.commit(7, [root.chip("branch", "last")]))
         return rows
     }
-    /// The graph's model: the rows, and what the rows and the list ask of the model besides — a `DelegateModel`, which
-    /// carries both (an array handed to the list straight would lose all but the rows). Its delegate is the list's own.
-    DelegateModel {
-        id: graphModel
+    /// A graph's model: the rows, and what the rows and the list ask of the model besides — a `DelegateModel`, which
+    /// carries both (an array handed to the list straight would lose all but the rows). Its delegate is the list's own,
+    /// so each list has one of its own: two lists on one `DelegateModel` set its delegate over each other.
+    component GraphRows: DelegateModel {
         property int headRow: -1
         property var goneChips: []
         property bool provisionalOn: false
@@ -128,7 +128,7 @@ Window {
         property int carriedRevision: 0
         property bool growing: false
         property bool truncated: false
-        property int walkedTotal: root.graphRows.length
+        property int walkedTotal: 0
         property int windowStep: 0
         property var tailGeometry: []
         property bool tailMatched: false
@@ -140,8 +140,12 @@ Window {
             return false
         }
         function growWindow() {}
-        model: root.graphRows
         delegate: GraphRowDelegate {}
+    }
+    GraphRows {
+        id: graphModel
+        model: root.graphRows
+        walkedTotal: root.graphRows.length
     }
 
     /// The middle of row `i`'s words, of its lane strip, of the stand-in, of a card row, of the line under one.
@@ -195,12 +199,21 @@ Window {
         // The left menu's last row, its last line of pixels.
         if (name === "navLast-foot")
             return navLast.mapToItem(null, 40, navLast.height - 1)
-        if (name === "goes" || name === "nowhere") {
+        if (name === "goes" || name === "nowhere" || name === "tornLine") {
             // Past the line's words, far enough from its end for a finger carried along it past the tap distance:
             // a carry takes none of the words, as a sweep would.
-            const lines = navOpen.factsItem
+            const lines = name === "tornLine" ? tornOpen.factsItem : navOpen.factsItem
             const words = lines.lineWordsMiddle(name === "goes" ? 1 : 0)
             return lines.mapToItem(null, lines.width - root.tapDistance - 20, words.y)
+        }
+        // The open row's own line, over its lines.
+        if (name === "torn")
+            return tornNavSeat.item.mapToItem(null, 40, Theme.rowHeight / 2)
+        if (name === "tornCarried") {
+            const list = tornGraphSeat.item.list
+            list.forceLayout()
+            const row = list.itemAtIndex(2)
+            return row.mapToItem(null, columns.labelW + columns.graphColW + 60, row.height / 2)
         }
         return pane.mapToItem(null, pane.width / 2, pane.height / 2)
     }
@@ -275,6 +288,11 @@ Window {
     }
     /// Puts up what the case wants over the rows, and nothing else, then goes on.
     function showFor(what, then) {
+        // The parts a double-click takes down as it leads, put up again for the case that takes them down.
+        const torn = what === "torn"
+        tornNavSeat.active = torn
+        tornGraphSeat.active = torn
+        tornOpen.openKey = torn ? tornOpen.rowKey : ""
         pinHolder.visible = what === "pin" || what === "pinCarried" || what === "pinLast" || what === "pinCard"
         pinHolder.over = what === "pinCarried" ? 2 : what === "pinLast" ? 7 : 0
         const wantCard = what === "card" || what === "pinCard" || what === "mateCard"
@@ -838,6 +856,122 @@ Window {
         onRowClicked: root.navClicks += 1
         onActivateRequested: root.navGone += 1
         onFactsFollowed: root.followed += 1
+    }
+    // Parts a double-click takes down as it leads, as the app's are taken down: an open row of the left menu in a seat
+    // that goes as the row's own tab is brought to the front (`RepoPageStack`'s `Loader`, `active: seat.current`, which
+    // clears what it held of its context at once — `QQuickLoader::setActive`), and an open row whose lines go as a box
+    // comes up on it (its `openKey` cleared, as `OpenRowSeat` drops it for an edit) — each told before it goes, so the
+    // case says it led.
+    Loader {
+        id: tornNavSeat
+        x: 640
+        y: 100
+        width: 260
+        active: false
+        sourceComponent: NavItemDelegate {
+            index: 0
+            name: "torn"
+            full: "torn"
+            oid_hex: "c".repeat(40)
+            change: ""
+            bucket: ""
+            orig_path: ""
+            orig_name: ""
+            is_head: false
+            has_remote: false
+            only_remote: false
+            has_pr: false
+            depth: 0
+            folder: false
+            eol_mark: false
+            counts: ({ "ahead": 0, "behind": 0, "level": true })
+            listWidth: 260
+            paneHand: navHand
+            kindHint: "branch"
+            rowKey: "branch|torn"
+            reclick: navGesture
+            opensFacts: true
+            openKey: "branch|torn"
+            sectionModel: navOpen.sectionModel
+            worktreesModel: navOpen.worktreesModel
+            onRowClicked: root.navClicks += 1
+            onActivateRequested: {
+                root.navGone += 1
+                tornNavSeat.active = false
+            }
+        }
+    }
+    NavItemDelegate {
+        id: tornOpen
+        x: 640
+        y: 200
+        width: 260
+        index: 0
+        name: "tornopen"
+        full: "tornopen"
+        oid_hex: "8".repeat(40)
+        change: ""
+        bucket: ""
+        orig_path: ""
+        orig_name: ""
+        is_head: false
+        has_remote: false
+        only_remote: false
+        has_pr: false
+        depth: 0
+        folder: false
+        eol_mark: false
+        counts: ({ "ahead": 0, "behind": 0, "level": true })
+        listWidth: 260
+        paneHand: navHand
+        kindHint: "branch"
+        rowKey: "branch|tornopen"
+        reclick: navGesture
+        opensFacts: true
+        sectionModel: navOpen.sectionModel
+        worktreesModel: navOpen.worktreesModel
+        onRowClicked: root.navClicks += 1
+        onActivateRequested: {
+            root.navGone += 1
+            tornOpen.openKey = ""
+        }
+    }
+    // Another worktree's row of a graph in a seat that goes as that worktree's tab is brought to the front.
+    Loader {
+        id: tornGraphSeat
+        // The scene's own, handed in by name: inside the list, `worktree` and the rest are its own properties.
+        readonly property var tree: worktree
+        readonly property var lanes: columns
+        readonly property var bounds: dividers
+        y: 305
+        width: 600
+        height: 250
+        active: false
+        sourceComponent: Item {
+            id: tornGraph
+            readonly property GraphRows rows: GraphRows {
+                model: root.graphRows
+                walkedTotal: root.graphRows.length
+            }
+            readonly property alias list: tornList
+            GraphList {
+                id: tornList
+                anchors.fill: parent
+                graphModel: tornGraph.rows
+                worktree: tornGraphSeat.tree
+                columns: tornGraphSeat.lanes
+                dividers: tornGraphSeat.bounds
+                hand: tornHand
+                onRowSelected: root.selected += 1
+                onCarriedOpenRequested: {
+                    root.opened += 1
+                    tornGraphSeat.active = false
+                }
+            }
+        }
+    }
+    HandWatch {
+        id: tornHand
     }
     /// Another pane beside them, which takes its presses.
     MouseArea {

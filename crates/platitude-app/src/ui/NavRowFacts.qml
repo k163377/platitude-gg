@@ -199,9 +199,11 @@ Item {
         facts.pressFrom = position
         if (button !== Qt.LeftButton)
             return
-        if (facts.row !== null)
-            facts.row.startPress(facts.leadsAt(position))
+        const leads = facts.row !== null && facts.row.startPress(facts.leadsAt(position))
         pad.pressAt(position)
+        // Last: where the row leads may take these lines down (`NavItemDelegate.startPress`).
+        if (leads)
+            facts.row.lead()
     }
     function handMoved(position) {
         pad.moveAt(position)

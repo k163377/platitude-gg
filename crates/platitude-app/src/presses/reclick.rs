@@ -920,3 +920,30 @@ fn a_second_click_off_the_first_asks_for_the_name_only_past_the_interval() {
         }
     }
 }
+
+/// A double-click and a double-tap on a part that goes as it leads — a
+/// left menu row whose tab is brought to the front, an open row's line
+/// going nowhere whose lines go as a box comes up on the row, another
+/// worktree's row of a graph whose tab is brought to the front — lead once,
+/// and the press that leads does all else it does first: nothing of the
+/// part runs on after it is gone (the child says no script error, which
+/// fails every case).
+#[test]
+fn a_double_click_on_a_part_that_goes_as_it_leads_leads_last() {
+    for how in ["double", "tap"] {
+        for target in ["torn-row", "torn-line"] {
+            let case = format!("{target}-{how}");
+            assert_eq!(
+                trace(&case),
+                answered(&[("nav", 1), ("navGone", 1)]),
+                "{case}"
+            );
+        }
+        let carried = format!("torn-carried-{how}");
+        assert_eq!(
+            trace(&carried),
+            answered(&[("selected", 2), ("opened", 1)]),
+            "{carried}"
+        );
+    }
+}

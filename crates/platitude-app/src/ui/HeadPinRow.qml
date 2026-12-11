@@ -231,8 +231,10 @@ Rectangle {
     function owesClick(mouse) {
         return false
     }
-    /// No second gesture here, so a press on it is one elsewhere (`NavItemDelegate.startPress` / `endPress`).
+    /// No second gesture here, so a press on it is one elsewhere (`NavItemDelegate.startPress` / `endPress`), and
+    /// none leads.
     function startPress(leads) {
+        return false
     }
     function endPress() {
     }

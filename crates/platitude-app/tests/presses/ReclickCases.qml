@@ -131,7 +131,7 @@ QtObject {
                                                         ["click", "card0", 1000]] }
     ].concat(cases.deviceCases, cases.movedCases, cases.unlabeledCases, cases.wayCases, cases.thirdCases,
              cases.cardCases, cases.factsCases, cases.missCases, cases.pinAfterCases, cases.dividerCases,
-             cases.floorCases)
+             cases.floorCases, cases.tornCases)
 
     /// The lines an open row of the left menu puts out: one going somewhere of its own (`goes`), whose double-click is
     /// two presses of it and leads the row nowhere, and one going nowhere (`nowhere`), the row's own to click and
@@ -433,6 +433,20 @@ QtObject {
                                 show: target[1] === "" ? undefined : target[1], steps: steps })
                 }
             }
+        }
+        return made
+    }
+    /// A double-click (`double`) and a double-tap (`tap`) on parts that go as they lead (the scene's `torn`): a row
+    /// of the left menu in a seat that goes with it (`torn-row`), the line going nowhere an open row puts out, which
+    /// goes as a box comes up on the row (`torn-line`), and another worktree's row of a graph in such a seat
+    /// (`torn-carried`).
+    readonly property var tornCases: {
+        const made = []
+        for (const target of [["torn-row", "torn"], ["torn-line", "tornLine"], ["torn-carried", "tornCarried"]]) {
+            made.push({ name: target[0] + "-double", show: "torn",
+                        steps: [["click", target[1], 0], ["click", target[1], 20]] },
+                      { name: target[0] + "-tap", show: "torn",
+                        steps: [["touch", target[1], 0], ["touch", target[1], 150]] })
         }
         return made
     }
