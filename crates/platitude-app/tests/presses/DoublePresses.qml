@@ -61,8 +61,8 @@ Window {
         for (const step of c.steps) {
             const opts = step[2] === undefined ? {} : step[2]
             const p = root.spot(step[0])
-            const x = Math.round(p.x)
-            const y = Math.round(p.y)
+            const x = p.x
+            const y = p.y
             const made = start + step[1]
             const mods = opts.mods === undefined ? 0 : opts.mods
             hand.systemPress(x, y, made, Qt.LeftButton, mods)

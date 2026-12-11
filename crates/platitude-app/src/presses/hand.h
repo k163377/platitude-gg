@@ -164,7 +164,7 @@ inline Qt::MouseButtons heldAfter(QEvent::Type type, Qt::MouseButton button)
 // the turn's latest input until the turn is over — a frame drawn in that turn, a timer the platform runs after the
 // turn's inputs — and none from the next: the parts read it inside a delivery, or a press's own record kept since
 // (`HoldDriver.lastPress`).
-inline bool put(QEvent::Type type, int x, int y, std::uint32_t at, int button, int mods)
+inline bool put(QEvent::Type type, double x, double y, std::uint32_t at, int button, int mods)
 {
     QWindow *window = shownWindow();
     if (!window)
@@ -180,17 +180,17 @@ inline bool put(QEvent::Type type, int x, int y, std::uint32_t at, int button, i
     return true;
 }
 
-inline bool pressButton(int x, int y, std::uint32_t at, int button, int mods)
+inline bool pressButton(double x, double y, std::uint32_t at, int button, int mods)
 {
     return put(QEvent::MouseButtonPress, x, y, at, button, mods);
 }
 
-inline bool moveButton(int x, int y, std::uint32_t at, int mods)
+inline bool moveButton(double x, double y, std::uint32_t at, int mods)
 {
     return put(QEvent::MouseMove, x, y, at, Qt::NoButton, mods);
 }
 
-inline bool releaseButton(int x, int y, std::uint32_t at, int button, int mods)
+inline bool releaseButton(double x, double y, std::uint32_t at, int button, int mods)
 {
     return put(QEvent::MouseButtonRelease, x, y, at, button, mods);
 }
@@ -198,7 +198,7 @@ inline bool releaseButton(int x, int y, std::uint32_t at, int button, int mods)
 // The same step through the window system's road, as QtTest's presses on a window go: Qt Gui reads the presses as a
 // hand's (`QGuiApplicationPrivate::processMouseEvent`), and sends the double-click event after a second press inside
 // its window as it does for one.
-inline bool systemPut(QEvent::Type type, int x, int y, int at, int button, int mods)
+inline bool systemPut(QEvent::Type type, double x, double y, int at, int button, int mods)
 {
     QWindow *window = shownWindow();
     if (!window)
@@ -213,17 +213,17 @@ inline bool systemPut(QEvent::Type type, int x, int y, int at, int button, int m
     return true;
 }
 
-inline bool systemPress(int x, int y, int at, int button, int mods)
+inline bool systemPress(double x, double y, int at, int button, int mods)
 {
     return systemPut(QEvent::MouseButtonPress, x, y, at, button, mods);
 }
 
-inline bool systemMove(int x, int y, int at, int mods)
+inline bool systemMove(double x, double y, int at, int mods)
 {
     return systemPut(QEvent::MouseMove, x, y, at, Qt::NoButton, mods);
 }
 
-inline bool systemRelease(int x, int y, int at, int button, int mods)
+inline bool systemRelease(double x, double y, int at, int button, int mods)
 {
     return systemPut(QEvent::MouseButtonRelease, x, y, at, button, mods);
 }
@@ -290,29 +290,30 @@ inline void sendFinger(Fingers &fingers, std::uint32_t at)
 }
 
 // A finger down at (x, y) in the window, or lifted there, made at `at`: id 1, as a touch screen numbers its points
-// apart from the mouse's 0.
-inline bool touch(bool down, int x, int y, std::uint32_t at)
+// apart from the mouse's 0. At the whole pixel nearest the point: QtTest's touch takes a `QPoint` alone.
+inline bool touch(bool down, double x, double y, std::uint32_t at)
 {
     QWindow *window = shownWindow();
     if (!window)
         return false;
     Fingers &fingers = fingersOn(window);
+    const QPoint point = QPointF(x, y).toPoint();
     if (down)
-        fingers.press(1, QPoint(x, y), window);
+        fingers.press(1, point, window);
     else
-        fingers.release(1, QPoint(x, y), window);
+        fingers.release(1, point, window);
     sendFinger(fingers, at);
     return true;
 }
 
-// The finger, down, carried to (x, y) in the window at `at`.
-inline bool slide(int x, int y, std::uint32_t at)
+// The finger, down, carried to (x, y) in the window at `at` — at the whole pixel nearest it, as `touch` puts one.
+inline bool slide(double x, double y, std::uint32_t at)
 {
     QWindow *window = shownWindow();
     if (!window)
         return false;
     Fingers &fingers = fingersOn(window);
-    fingers.move(1, QPoint(x, y), window);
+    fingers.move(1, QPointF(x, y).toPoint(), window);
     sendFinger(fingers, at);
     return true;
 }

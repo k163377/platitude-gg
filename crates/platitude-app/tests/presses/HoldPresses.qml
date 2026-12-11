@@ -471,7 +471,7 @@ Window {
         root.start = 100000 * (root.at + 1)
         // The mouse rests off every control before the control stands: one it came to rest on would be hovered by the
         // mouse, a hover no finger's lift ends.
-        hand.drag(root.away.x, root.away.y, root.start)
+        hand.moveTo(root.away.x, root.away.y, root.start)
         root.part = root.build(c)
         root.whenSo(root.part, "readyChanged", () => root.part.ready, () => root.settle(() => {
             if (c.focused)
@@ -540,7 +540,7 @@ Window {
             else if (kind === "blur")
                 elsewhere.forceActiveFocus()
             else if (kind === "leave")
-                hand.drag(root.away.x, root.away.y, root.start + step[1])
+                hand.moveTo(root.away.x, root.away.y, root.start + step[1])
             else if (kind === "slide")
                 root.slideOff(step[1])
             else if (kind === "off")
@@ -620,7 +620,7 @@ Window {
             return
         }
         if (by === "mouse") {
-            hand.drag(p.x, p.y, made)
+            hand.moveTo(p.x, p.y, made)
             hand.press(p.x, p.y, made)
             hand.release(p.x, p.y, letGo)
             return
@@ -649,9 +649,9 @@ Window {
         const p = root.part.where()
         const made = root.madeAt(ms)
         root.seen = root.seen.concat([root.part.drive.count])
-        hand.drag(p.x, p.y, made)
+        hand.moveTo(p.x, p.y, made)
         hand.press(p.x, p.y, made)
-        hand.drag(root.away.x, root.away.y, made + 5)
+        hand.moveTo(root.away.x, root.away.y, made + 5)
         hand.release(root.away.x, root.away.y, made + 10)
     }
     /// `by` — the mouse, through either road, or a finger — pressed on the control, carried off it held down and back,
@@ -675,10 +675,10 @@ Window {
             hand.systemRelease(p.x, p.y, made + 15, Qt.LeftButton, 0)
             return
         }
-        hand.drag(p.x, p.y, made)
+        hand.moveTo(p.x, p.y, made)
         hand.press(p.x, p.y, made)
-        hand.drag(root.away.x, root.away.y, made + 5)
-        hand.drag(p.x, p.y, made + 10)
+        hand.moveTo(root.away.x, root.away.y, made + 5)
+        hand.moveTo(p.x, p.y, made + 10)
         hand.release(p.x, p.y, made + 15)
     }
     /// The focus for a key going down: given to the control, unless the case gave it before its first input — then it
@@ -759,7 +759,7 @@ Window {
         const p = root.middle()
         root.wayFrom(p)
         root.seen = root.seen.concat([root.part.drive.count])
-        hand.drag(p.x, p.y, root.madeAt(ms))
+        hand.moveTo(p.x, p.y, root.madeAt(ms))
         hand.press(p.x, p.y, root.madeAt(ms))
     }
     /// The mouse held down carried to `spot` of its way, or let go there.
@@ -768,7 +768,7 @@ Window {
         if (lift)
             hand.release(p.x, p.y, root.madeAt(ms))
         else
-            hand.drag(p.x, p.y, root.madeAt(ms))
+            hand.moveTo(p.x, p.y, root.madeAt(ms))
     }
     /// The finger down carried to `spot` of its way `ms` into the case, or lifted there.
     function fingerTo(lift, ms, spot) {

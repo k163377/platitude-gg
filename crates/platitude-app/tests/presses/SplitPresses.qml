@@ -99,7 +99,7 @@ Window {
                 hand.press(at.x, at.y, stamp(step[1]))
             } else if (kind === "drag") {
                 at = Qt.point(at.x + step[2], at.y)
-                hand.drag(at.x, at.y, stamp(step[1]))
+                hand.moveTo(at.x, at.y, stamp(step[1]))
                 split.ensurePolished()
             } else if (kind === "release") {
                 hand.release(at.x, at.y, stamp(step[1]))

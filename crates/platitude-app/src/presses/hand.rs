@@ -37,10 +37,12 @@ use qtbridge::{QmlElement, qobject};
 /// `Qt::LeftButton`, the button the bare steps press.
 const LEFT: i32 = 1;
 
-/// The scene's hand. `at` is when a step was made, in milliseconds as an
-/// event's `timestamp`; `button` a `Qt.MouseButton`, `mods` the
-/// `Qt.KeyboardModifier`s held. Each step answers whether there was a
-/// window to put it in.
+/// The scene's hand. (`x`, `y`) is a point in the window's coordinates,
+/// as the scene names it — a mouse's goes in as it is, a finger's at the
+/// whole pixel nearest it (`hand.h`'s `touch`); `at` is when a step was
+/// made, in milliseconds as an event's `timestamp`; `button` a
+/// `Qt.MouseButton`, `mods` the `Qt.KeyboardModifier`s held. Each step
+/// answers whether there was a window to put it in.
 #[derive(Default)]
 pub struct PressHand;
 
@@ -48,44 +50,46 @@ pub struct PressHand;
 impl PressHand {
     /// The left button, nothing held.
     #[qslot]
-    fn press(&self, x: i32, y: i32, at: u32) -> bool {
+    fn press(&self, x: f64, y: f64, at: u32) -> bool {
         ffi::press_button(x, y, at, LEFT, 0)
     }
 
+    /// The hand carried to (x, y), with whatever buttons it holds down —
+    /// none between a release and the next press.
     #[qslot]
-    fn drag(&self, x: i32, y: i32, at: u32) -> bool {
+    fn move_to(&self, x: f64, y: f64, at: u32) -> bool {
         ffi::move_button(x, y, at, 0)
     }
 
     #[qslot]
-    fn release(&self, x: i32, y: i32, at: u32) -> bool {
+    fn release(&self, x: f64, y: f64, at: u32) -> bool {
         ffi::release_button(x, y, at, LEFT, 0)
     }
 
     /// Any button, with modifiers held.
     #[qslot]
-    fn press_with(&self, x: i32, y: i32, at: u32, button: i32, mods: i32) -> bool {
+    fn press_with(&self, x: f64, y: f64, at: u32, button: i32, mods: i32) -> bool {
         ffi::press_button(x, y, at, button, mods)
     }
 
     #[qslot]
-    fn release_with(&self, x: i32, y: i32, at: u32, button: i32, mods: i32) -> bool {
+    fn release_with(&self, x: f64, y: f64, at: u32, button: i32, mods: i32) -> bool {
         ffi::release_button(x, y, at, button, mods)
     }
 
     /// Through the window system's road. `at` an `int`'s worth.
     #[qslot]
-    fn system_press(&self, x: i32, y: i32, at: i32, button: i32, mods: i32) -> bool {
+    fn system_press(&self, x: f64, y: f64, at: i32, button: i32, mods: i32) -> bool {
         ffi::system_press(x, y, at, button, mods)
     }
 
     #[qslot]
-    fn system_move(&self, x: i32, y: i32, at: i32, mods: i32) -> bool {
+    fn system_move(&self, x: f64, y: f64, at: i32, mods: i32) -> bool {
         ffi::system_move(x, y, at, mods)
     }
 
     #[qslot]
-    fn system_release(&self, x: i32, y: i32, at: i32, button: i32, mods: i32) -> bool {
+    fn system_release(&self, x: f64, y: f64, at: i32, button: i32, mods: i32) -> bool {
         ffi::system_release(x, y, at, button, mods)
     }
 
@@ -106,13 +110,13 @@ impl PressHand {
     /// A finger put down at (x, y), or lifted there, at `at`: stamped on
     /// the clock the mouse and the keys are, as a platform stamps one.
     #[qslot]
-    fn touch(&self, down: bool, x: i32, y: i32, at: u32) -> bool {
+    fn touch(&self, down: bool, x: f64, y: f64, at: u32) -> bool {
         ffi::touch(down, x, y, at)
     }
 
     /// The finger, down, carried to (x, y) at `at`.
     #[qslot]
-    fn slide(&self, x: i32, y: i32, at: u32) -> bool {
+    fn slide(&self, x: f64, y: f64, at: u32) -> bool {
         ffi::slide(x, y, at)
     }
 
@@ -186,23 +190,23 @@ mod ffi {
     unsafe extern "C++" {
         include!("platitude-app/src/presses/hand.h");
         #[rust_name = "press_button"]
-        fn pressButton(x: i32, y: i32, at: u32, button: i32, mods: i32) -> bool;
+        fn pressButton(x: f64, y: f64, at: u32, button: i32, mods: i32) -> bool;
         #[rust_name = "move_button"]
-        fn moveButton(x: i32, y: i32, at: u32, mods: i32) -> bool;
+        fn moveButton(x: f64, y: f64, at: u32, mods: i32) -> bool;
         #[rust_name = "release_button"]
-        fn releaseButton(x: i32, y: i32, at: u32, button: i32, mods: i32) -> bool;
+        fn releaseButton(x: f64, y: f64, at: u32, button: i32, mods: i32) -> bool;
         #[rust_name = "system_press"]
-        fn systemPress(x: i32, y: i32, at: i32, button: i32, mods: i32) -> bool;
+        fn systemPress(x: f64, y: f64, at: i32, button: i32, mods: i32) -> bool;
         #[rust_name = "system_move"]
-        fn systemMove(x: i32, y: i32, at: i32, mods: i32) -> bool;
+        fn systemMove(x: f64, y: f64, at: i32, mods: i32) -> bool;
         #[rust_name = "system_release"]
-        fn systemRelease(x: i32, y: i32, at: i32, button: i32, mods: i32) -> bool;
+        fn systemRelease(x: f64, y: f64, at: i32, button: i32, mods: i32) -> bool;
         #[rust_name = "put_key"]
         fn putKey(down: bool, key: i32, at: u32, mods: i32, text: i32, repeat: bool) -> bool;
         #[rust_name = "system_key"]
         fn systemKey(down: bool, key: i32, at: u32, mods: i32, text: i32) -> bool;
-        fn touch(down: bool, x: i32, y: i32, at: u32) -> bool;
-        fn slide(x: i32, y: i32, at: u32) -> bool;
+        fn touch(down: bool, x: f64, y: f64, at: u32) -> bool;
+        fn slide(x: f64, y: f64, at: u32) -> bool;
         #[rust_name = "doubles_sent"]
         fn doublesSent() -> i32;
         #[rust_name = "finger_doubles_sent"]
