@@ -571,10 +571,10 @@ Item {
     /// The press under way was the second press of a double-click the hand made, answered at it (`startPress`).
     property bool pressDoubled: false
     /// The press under way came with a double-click event the row did not answer at the press (`rowDoubled`) — a pair
-    /// Qt read that the hand did not make, or the hand's own a hush took (`ReclickGesture.hushes`): a `MouseArea` dealt
-    /// a double-click sends no click at the release after it, whatever was made of it
-    /// (`QQuickMouseArea::mouseDoubleClickEvent`), so the row answers that release as the click Qt sends otherwise —
-    /// which the gesture refuses where the hush holds (`ReclickGesture.click`).
+    /// Qt read that the hand did not make (the left menu's gesture is never hushed: only the graph's rows have
+    /// something standing over them): a `MouseArea` dealt a double-click sends no click at the release after it,
+    /// whatever was made of it (`QQuickMouseArea::mouseDoubleClickEvent`), so the row answers that release as the click
+    /// Qt sends otherwise.
     property bool clickOwed: false
     /// Whether the release `mouse` (a `MouseArea`'s) is a click owed (`clickOwed`): let go on the area, not held long
     /// — where Qt would have sent one (`QQuickMouseEvent.isClick` / `wasHeld`). Asked once per release.
