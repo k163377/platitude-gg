@@ -407,15 +407,18 @@ QtObject {
                             tap("divider", 300 + cases.interval, { dx: 4 })] })
         return made
     }
-    /// Taps across the boundary between the graph column and the message column, each held 60 ms, 180 ms apart: the
-    /// row four pixels right of it, the boundary, the row again (`divider-between`), and a fourth tap on the row
+    /// Taps across the boundary between the graph column and the message column, each held 60 ms, 180 ms apart: the row
+    /// four pixels right of it, the boundary, the row again (`divider-between`), and a fourth tap on the row
     /// (`divider-between-then`). Dealt in one turn (`turn`), with a frame drawn between the taps (`frame`), with the
-    /// window held still past the interval between them (`held`), or the taps after the boundary's once the graph's
-    /// own double-click window has run out (`late`), the taps' own times kept. And a mouse's double-click begun on the
-    /// boundary, its second press 100 ms in carried four pixels off the boundary's middle — two past its edge, inside
-    /// the double-click distance — onto the row beside it, the message's side (`right`) or the lanes' (`left`), dealt
-    /// in one turn (`turn`) or with the window held still past the interval before it (`held`); then a double-click
-    /// of the row's own after the interval (`divider-drift-…-then`).
+    /// window held still past the interval between them (`held`), or the taps after the boundary's once the graph's own
+    /// double-click window has run out (`late`), the taps' own times kept; and two taps on the boundary itself
+    /// (`divider-taps`). And a mouse's double-click begun on the boundary, its second press 100 ms in carried four
+    /// pixels off the boundary's middle — two past its edge, inside the double-click distance — onto the row beside it,
+    /// the message's side (`right`) or the lanes' (`left`), dealt in one turn (`turn`) or with the window held still
+    /// past the interval before it (`held`); then a double-click of the row's own after the interval
+    /// (`divider-drift-…-then`). And the other way round: a mouse's double-click begun on the row four pixels off the
+    /// boundary's middle, its second press 100 ms in on the boundary (`divider-onto-…`), dealt alike; then a
+    /// double-click of the boundary's own after the interval (`divider-onto-…-then`).
     readonly property var dividerCases: {
         const made = []
         const tap = (ms, dx) => ["touch", "divider", ms, { held: 60, dx: dx }]
@@ -429,6 +432,7 @@ QtObject {
                       { name: "divider-between-" + drawn + "-then",
                         steps: three.concat(between[drawn][2], [tap(540, 4)]) })
         }
+        made.push({ name: "divider-taps", steps: [tap(0, 0), tap(180, 0)] })
         for (const side of [["right", 4], ["left", -4]]) {
             for (const drawn of [["turn", []], ["held", [["hold", cases.interval + 100]]]]) {
                 const drift = [["click", "divider", 0]].concat(drawn[1], [["click", "divider", 100, { dx: side[1] }]])
@@ -438,6 +442,11 @@ QtObject {
                           { name: name + "-then", steps: drift.concat([["click", "divider", again, { dx: side[1] }],
                                                                        ["click", "divider", again + 20,
                                                                         { dx: side[1] }]]) })
+                const onto = [["click", "divider", 0, { dx: side[1] }]].concat(drawn[1], [["click", "divider", 100]])
+                const ontoName = "divider-onto-" + side[0] + "-" + drawn[0]
+                made.push({ name: ontoName, steps: onto },
+                          { name: ontoName + "-then", steps: onto.concat([["click", "divider", again],
+                                                                          ["click", "divider", again + 20]]) })
             }
         }
         return made

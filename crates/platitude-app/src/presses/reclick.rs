@@ -859,41 +859,38 @@ fn the_rest_of_a_stand_in_tap_after_a_tap_no_row_takes_moves_nothing() {
 }
 
 /// A finger's tap on the boundary between the graph column and the message
-/// column pairs with a row's tap before it into the boundary's own
-/// double-click, which spends the row's tap: the next tap on the row is a
-/// first one — it picks the row and moves nothing — and the tap after it is
-/// the double-tap's second, which goes where the row leads. Dealt in one
-/// turn, with a frame between, with the window held past the interval, or
-/// the taps after the boundary's once the graph's double-click window has
-/// run out, alike; Qt Quick pairs the same taps.
+/// column pairs with a row's tap before it, as Qt Quick pairs them and
+/// sends the boundary its double-click, which spends the row's tap: the
+/// boundary answers it with nothing, the first tap not its own, and the
+/// next tap on the row is a first one — it picks the row and moves nothing
+/// — and the tap after it is the double-tap's second, which goes where the
+/// row leads. Dealt in one turn, with a frame between, with the window held
+/// past the interval, or the taps after the boundary's once the graph's
+/// double-click window has run out, alike. Two taps on the boundary itself
+/// are its double-tap.
 #[test]
 fn a_tap_on_the_column_boundary_spends_the_rows_tap_it_pairs_with() {
     for drawn in ["turn", "frame", "held", "late"] {
         let case = format!("divider-between-{drawn}");
-        assert_eq!(
-            trace(&case),
-            answered(&[("selected", 2), ("divider", 1)]),
-            "{case}"
-        );
-        assert_eq!(
-            presses(&case),
-            "1[- selected] 2[1 divider] 3[- selected]",
-            "{case}"
-        );
+        assert_eq!(trace(&case), answered(&[("selected", 2)]), "{case}");
+        assert_eq!(presses(&case), "1[- selected] 2[1] 3[- selected]", "{case}");
         assert_eq!(qt_presses(&case), "1[0] 2[1] 3[0]", "{case}");
         let then = format!("{case}-then");
         assert_eq!(
             trace(&then),
-            answered(&[("selected", 2), ("divider", 1), ("switched", 1)]),
+            answered(&[("selected", 2), ("switched", 1)]),
             "{then}"
         );
         assert_eq!(
             presses(&then),
-            "1[- selected] 2[1 divider] 3[- selected] 4[3 switched]",
+            "1[- selected] 2[1] 3[- selected] 4[3 switched]",
             "{then}"
         );
         assert_eq!(qt_presses(&then), "1[0] 2[1] 3[0] 4[1]", "{then}");
     }
+    assert_eq!(trace("divider-taps"), answered(&[("divider", 1)]));
+    assert_eq!(presses("divider-taps"), "1[-] 2[1/- divider]");
+    assert_eq!(qt_presses("divider-taps"), "1[0] 2[1]");
 }
 
 /// A mouse's double-click begun on the boundary between the graph column and
@@ -1071,6 +1068,39 @@ fn a_wait_for_a_name_asks_for_none_after_anything_in_it() {
                 let ran = if between == "shortcut" { "1" } else { "0" };
                 assert_eq!(shortcuts(&case), ran, "{case}");
             }
+        }
+    }
+}
+
+/// A mouse's double-click begun on a row beside the boundary between the
+/// graph column and the message column — the message's side or the lanes'
+/// —, its second press drifted onto the boundary inside the double-click
+/// distance: Qt Gui sends the boundary its double-click event, but the
+/// double-click is the row's, which the boundary answers with nothing; the
+/// column stays as it stood, and the row, which the second press never
+/// reached, does nothing more than its first click did. Dealt in one turn or
+/// with the window held past the interval before the second press, alike.
+/// A double-click of the boundary's own after it lays the column out.
+#[test]
+fn a_double_click_begun_on_a_row_is_no_column_boundarys() {
+    for side in ["right", "left"] {
+        for drawn in ["turn", "held"] {
+            let case = format!("divider-onto-{side}-{drawn}");
+            assert_eq!(trace(&case), answered(&[("selected", 1)]), "{case}");
+            assert_eq!(presses(&case), "1[- selected] 2[1]", "{case}");
+            assert_eq!(qt_presses(&case), "1[0] 2[1]", "{case}");
+            let then = format!("{case}-then");
+            assert_eq!(
+                trace(&then),
+                answered(&[("selected", 1), ("divider", 1)]),
+                "{then}"
+            );
+            assert_eq!(
+                presses(&then),
+                "1[- selected] 2[1] 3[-] 4[3 divider]",
+                "{then}"
+            );
+            assert_eq!(qt_presses(&then), "1[0] 2[1] 3[0] 4[1]", "{then}");
         }
     }
 }
