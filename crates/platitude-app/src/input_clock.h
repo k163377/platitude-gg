@@ -210,14 +210,16 @@ inline bool strayed(double press, double left, double top, double width, double 
 }
 
 // Whether the press numbered `press` went more than `threshold` from where it went down along either axis, as a pointer
-// handler reads a point past its drag threshold (`QQuickPointerHandlerPrivate::dragOverThreshold`: each axis apart,
-// strictly past; its other test, a start velocity, has none by Qt's default — `QPlatformTheme::defaultThemeHint`).
-// False for a press with no way kept.
+// handler reads a point past its drag threshold (`QQuickPointerHandlerPrivate::dragOverThreshold`: each axis apart, its
+// distance rounded to a whole pixel, then strictly past — at a fractional scale a point 0.4 past is still a tap; its
+// other test, a start velocity, has none by Qt's default — `QPlatformTheme::defaultThemeHint`). False for a press with
+// no way kept.
 inline bool draggedPast(double press, double threshold)
 {
     const Way *way = wayOf(press);
-    return way && (way->x - way->left > threshold || way->right - way->x > threshold || way->y - way->top > threshold
-                   || way->bottom - way->y > threshold);
+    const auto past = [threshold](double distance) { return qRound(distance) > threshold; };
+    return way && (past(way->x - way->left) || past(way->right - way->x) || past(way->y - way->top)
+                   || past(way->bottom - way->y));
 }
 
 // Each device as a small number, the same for every event it sends.

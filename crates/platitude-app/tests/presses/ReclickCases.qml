@@ -20,6 +20,9 @@ QtObject {
     required property int distance
     /// How far a finger's second tap may land from its first and still pair with it.
     required property int tapDistance
+    /// How far a pointer handler's point may go from where it went down and still be a tap (its default drag
+    /// threshold).
+    required property int dragDistance
 
     /// Every case, in the order they run.
     readonly property var all: [
@@ -131,7 +134,7 @@ QtObject {
                                                         ["click", "card0", 1000]] }
     ].concat(cases.deviceCases, cases.movedCases, cases.unlabeledCases, cases.wayCases, cases.thirdCases,
              cases.cardCases, cases.factsCases, cases.missCases, cases.pinAfterCases, cases.dividerCases,
-             cases.floorCases, cases.tornCases)
+             cases.floorCases, cases.tornCases, cases.dragCases)
 
     /// The lines an open row of the left menu puts out: one going somewhere of its own (`goes`), whose double-click is
     /// two presses of it and leads the row nowhere, and one going nowhere (`nowhere`), the row's own to click and
@@ -437,6 +440,19 @@ QtObject {
                                 show: target[1] === "" ? undefined : target[1], steps: steps })
                 }
             }
+        }
+        return made
+    }
+    /// A click on a card's row carried along before it lets go, then a second where it let go 60 ms after: carried the
+    /// drag threshold and 0.4 pixels more, which Qt Quick rounds to the threshold — a tap, and the two a double-tap
+    /// (`under`) —, or 0.5 more, which it rounds past (`over`).
+    readonly property var dragCases: {
+        const made = []
+        for (const past of [["under", 0.4], ["over", 0.5]]) {
+            const dx = cases.dragDistance + past[1]
+            made.push({ name: "card-carried-" + past[0], show: "card",
+                        steps: [["down", "card0", 0], ["move", "card0", 20, { dx: dx }],
+                                ["up", "card0", 40, { dx: dx }], ["click", "card0", 100, { dx: dx }]] })
         }
         return made
     }

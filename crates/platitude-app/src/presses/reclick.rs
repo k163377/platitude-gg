@@ -956,3 +956,19 @@ fn a_double_click_on_a_part_that_goes_as_it_leads_leads_last() {
         );
     }
 }
+
+/// A click on a card's row carried along before it lets go is a tap while
+/// its handler reads it as one — each axis's distance rounded to a whole
+/// pixel, then strictly past the drag threshold
+/// (`QQuickPointerHandlerPrivate::dragOverThreshold`): carried the threshold
+/// and 0.4 pixels more it is a tap, and the click after it where it let go
+/// makes a double-tap, which goes where the row leads; carried 0.5 more it
+/// is none, and the click after it is a click of its own.
+#[test]
+fn a_card_rows_tap_is_carried_past_its_threshold_as_qt_quick_rounds_it() {
+    assert_eq!(
+        trace("card-carried-under"),
+        answered(&[("chose", 2), ("picked", 1)])
+    );
+    assert_eq!(trace("card-carried-over"), answered(&[("chose", 2)]));
+}

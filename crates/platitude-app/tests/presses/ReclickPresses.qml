@@ -40,6 +40,7 @@ Window {
         interval: root.interval
         distance: root.distance
         tapDistance: root.tapDistance
+        dragDistance: Application.styleHints.startDragDistance
     }
     readonly property var cases: root.catalogue.all
 
