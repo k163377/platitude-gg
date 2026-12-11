@@ -426,7 +426,28 @@ Window {
         target[signal].connect(heard)
     }
 
+    /// The next case, and the next of its steps: the scene's own code, run guarded (`guarded`).
     function nextCase() {
+        root.guarded(root.startCase)
+    }
+    function nextStep() {
+        root.guarded(root.takeSteps)
+    }
+    /// Runs `step`, the scene's own: where it throws, the scene says so (`error`, which fails the run) and ends —
+    /// unguarded, it would stop where it threw and say nothing until the parent gave up on its silence.
+    property bool threw: false
+    function guarded(step) {
+        if (root.threw)
+            return
+        try {
+            step()
+        } catch (e) {
+            root.threw = true
+            hand.say("error", String(e) + " " + e.stack)
+            Qt.quit()
+        }
+    }
+    function startCase() {
         if (root.part !== null)
             root.part.destroy()
         root.at += 1
@@ -493,13 +514,17 @@ Window {
         return part
     }
     /// The steps that go in one turn, up to the first that waits for turns to run.
-    function nextStep() {
+    function takeSteps() {
         const c = root.cases[root.at]
         while (root.left.length > 0) {
             const step = root.left.shift()
             const kind = step[0]
             if (kind === "lapse") {
-                root.whenSo(root.part.drive, "countChanged", () => root.part.drive.count === 0, () => root.nextStep())
+                // The steps go on once the lapse is told and through, not inside its telling: the product's idle timer
+                // is still cancelling the count there (`HoldDriver.cancel`), and a hand's press comes in a turn of its
+                // own.
+                root.whenSo(root.part.drive, "countChanged", () => root.part.drive.count === 0,
+                            () => Qt.callLater(root.nextStep))
                 return
             }
             if (kind === "frame") {

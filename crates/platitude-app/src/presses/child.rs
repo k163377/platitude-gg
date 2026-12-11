@@ -28,14 +28,25 @@ const SCENES: &str = "tests/presses";
 const SCENE_VAR: &str = "PRESSES_SCENE";
 /// Set where the scene's background builds run as it says (`builds`).
 const BUILDS_VAR: &str = "PRESSES_STEPPED_BUILDS";
-/// How long the child may say nothing before it is taken for hung — renewed
-/// by every line it says (a case, Qt's own), so a slow machine slows each
-/// case and fails none: far past a case's longest silent stretch (a count
-/// lapsing on the product's idle timer, the window held still past it) and
-/// a Qt start.
+/// How long the child may say nothing on its standard output before it is
+/// taken for hung — renewed by every line said there (its cases, and the
+/// test harness's own few lines around them), not by Qt's own lines on its
+/// standard error, which a scene stuck on a part that warns each frame goes
+/// on saying: so a slow machine slows each case and fails none, far past a
+/// case's longest silent stretch (a count lapsing on the product's idle
+/// timer, the window held still past it) and a Qt start.
 const SILENCE: Duration = Duration::from_secs(300);
 /// The whole run's ceiling, for a child that talks on and never ends.
 const WHOLE: Duration = Duration::from_secs(1800);
+/// What Qt says of a layout that does not come to rest — the loops
+/// `cargo xtask qmltest` and `verify-ui` fail a run on, whatever its cases
+/// came to (`xtask`'s `verify::loops`).
+const LOOPS: [&str; 2] = [
+    "Binding loop detected",
+    "possible QQuickItem::polish() loop",
+];
+/// The case a scene says where a step of its own threw, as it quits.
+const THREW: &str = "error";
 
 /// The child: a Qt application running the scene. Nothing without the
 /// parent's mark, so a run of every ignored test does not start one in a
@@ -135,33 +146,43 @@ struct Heard {
 }
 
 /// The child's lines, read as they come: given up on — killed, and said
-/// so — once it has said nothing for `silence` or run for `whole`.
+/// so — once it has said no case for `silence` (its standard output; Qt's
+/// own lines go to the error stream) or run for `whole`, however much it
+/// says.
 fn hear(mut child: Child, silence: Duration, whole: Duration) -> Heard {
     let (lines, said) = mpsc::channel::<(bool, String)>();
     let readers = [
         read_lines(child.stdout.take().expect("piped"), true, lines.clone()),
         read_lines(child.stderr.take().expect("piped"), false, lines),
     ];
-    // waits(ceiling): names a hung child; every line renews the silence, and no case reads it
+    // waits(ceiling): names a hung child; every line on the standard output renews the silence, and no case reads it
     let began = Instant::now();
+    let mut quiet_since = began;
     let (mut stdout, mut stderr) = (String::new(), String::new());
     let mut given_up = None;
     loop {
+        let quiet = silence.saturating_sub(quiet_since.elapsed());
         let left = whole.saturating_sub(began.elapsed());
-        match said.recv_timeout(silence.min(left)) {
+        if quiet.is_zero() || left.is_zero() {
+            given_up = Some(format!(
+                "the child was killed: silent for {silence:?} or running for {whole:?}"
+            ));
+            child.kill().expect("the hung child is killed");
+            break;
+        }
+        match said.recv_timeout(quiet.min(left)) {
             Ok((out, line)) => {
+                if out {
+                    // waits(ceiling): the silence runs from the line said last on the standard output
+                    quiet_since = Instant::now();
+                }
                 let to = if out { &mut stdout } else { &mut stderr };
                 to.push_str(&line);
                 to.push('\n');
             }
             Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {
-                given_up = Some(format!(
-                    "the child was killed: silent for {silence:?} or running for {whole:?}"
-                ));
-                child.kill().expect("the hung child is killed");
-                break;
-            }
+            // The top of the loop says which ceiling ran out.
+            Err(RecvTimeoutError::Timeout) => {}
         }
     }
     let status = child.wait().expect("the child is reaped");
@@ -206,9 +227,13 @@ fn read_lines(
     })
 }
 
-/// The child's output read: its traces only where it exited cleanly — a
-/// child that said every case and then went down tearing the engine down
-/// has not passed them, and one given up on has passed nothing.
+/// The child's output read: its traces only where it exited cleanly and
+/// said nothing that fails a run — a child that said every case and then
+/// went down tearing the engine down has not passed them, one given up on
+/// has passed nothing, and nor has one that warned of a loop (`LOOPS`),
+/// whose part threw (a handler run on into a context taken down under it,
+/// a property of nothing read), or whose scene's own step threw (`THREW`):
+/// none of them moves a case's trace.
 fn said_by(heard: &Heard) -> Said {
     let output = format!(
         "exit {}{}\n{}\n{}",
@@ -221,18 +246,36 @@ fn said_by(heard: &Heard) -> Said {
         heard.stdout,
         heard.stderr
     );
-    let traces = if heard.status.success() && heard.given_up.is_none() {
-        Ok(heard
-            .stdout
-            .lines()
-            .filter_map(|line| line.split_once("CASE\t"))
-            .filter_map(|(_, rest)| rest.split_once('\t'))
-            .map(|(case, trace)| (case.to_owned(), trace.to_owned()))
-            .collect())
-    } else {
+    let traces: BTreeMap<String, String> = heard
+        .stdout
+        .lines()
+        .filter_map(|line| line.split_once("CASE\t"))
+        .filter_map(|(_, rest)| rest.split_once('\t'))
+        .map(|(case, trace)| (case.to_owned(), trace.to_owned()))
+        .collect();
+    let failed = heard
+        .stderr
+        .lines()
+        .find(|line| LOOPS.iter().any(|mark| line.contains(mark)) || threw(line));
+    let traces = if !heard.status.success() || heard.given_up.is_some() {
         Err(format!("the child did not exit cleanly:\n{output}"))
+    } else if let Some(line) = failed {
+        Err(format!("the child said what fails a run: {line}\n{output}"))
+    } else if let Some(why) = traces.get(THREW) {
+        Err(format!("a step of the scene threw: {why}\n{output}"))
+    } else {
+        Ok(traces)
     };
     Said { traces, output }
+}
+
+/// Whether Qt's `line` is a script error a part's code ran into — what Qt
+/// says of an exception a handler or a binding threw: its place in a QML
+/// file, then the error's name and words
+/// (`<url>.qml:<line>: TypeError: Cannot read property 'x' of null`).
+fn threw(line: &str) -> bool {
+    line.find(".qml:")
+        .is_some_and(|at| line[at..].contains("Error: "))
 }
 
 /// The QML and the qmldir of `from` into `to`, and each directory under it
@@ -279,6 +322,51 @@ fn a_child_that_did_not_exit_cleanly_passes_no_case() {
     );
 }
 
+/// A child that ran every case and exited cleanly passes none where Qt
+/// warned of a loop, a part's script threw, or the scene's own step threw.
+#[test]
+fn a_child_that_said_what_fails_a_run_passes_no_case() {
+    let clean = |stdout: &str, stderr: &str| Heard {
+        status: succeeded(),
+        stdout: stdout.to_owned(),
+        stderr: stderr.to_owned(),
+        given_up: None,
+    };
+    let passed = said_by(&clean(
+        "CASE\tnear\tpress[held] still\n",
+        "qt.qpa.offscreen: a word of Qt's\n",
+    ));
+    assert_eq!(trace_in(&passed, "near"), Ok("press[held] still"));
+    for (stderr, word) in [
+        (
+            "file:///scene/NavList.qml:12:5: QML NavList: Binding loop detected for property \"topMargin\"\n",
+            "Binding loop detected",
+        ),
+        (
+            "file:///scene/Row.qml:3:1: QML Row: possible QQuickItem::polish() loop\n",
+            "polish() loop",
+        ),
+        (
+            "file:///scene/NavItemDelegate.qml:533: TypeError: Cannot read property 'x' of null\n",
+            "TypeError",
+        ),
+    ] {
+        let said = said_by(&clean("CASE\tnear\tpress[held] still\n", stderr));
+        let why =
+            trace_in(&said, "near").expect_err("a case of a child that said what fails a run");
+        assert!(why.contains(word), "the line comes with it: {why}");
+    }
+    let threw = said_by(&clean(
+        "CASE\tnear\tpress[held] still\nCASE\terror\tTypeError: no spot\n",
+        "",
+    ));
+    let why = trace_in(&threw, "near").expect_err("a case of a scene whose step threw");
+    assert!(
+        why.contains("no spot"),
+        "the scene's words come with it: {why}"
+    );
+}
+
 /// The mark of [`silent_side`]'s child.
 const SILENT_VAR: &str = "PRESSES_SILENT_CHILD";
 
@@ -315,6 +403,60 @@ fn a_silent_child_is_given_up_on() {
     let said = said_by(&heard);
     let why = trace_in(&said, "any").expect_err("no case of a child given up on");
     assert!(why.contains("killed"), "the reason comes with it: {why}");
+}
+
+/// The mark of [`talking_side`]'s child.
+const TALKING_VAR: &str = "PRESSES_TALKING_CHILD";
+
+/// A child that says a case again and again and never ends — a scene run
+/// round in a loop. Nothing without the parent's mark.
+#[test]
+#[ignore = "started by a_talking_child_is_given_up_on_at_its_whole, as a process of its own"]
+#[expect(
+    clippy::print_stdout,
+    reason = "the child says its cases on stdout, where the parent reads them"
+)]
+fn talking_side() {
+    if std::env::var_os(TALKING_VAR).is_none() {
+        return;
+    }
+    loop {
+        println!("CASE\tagain\tsaid");
+    }
+}
+
+/// A child that says cases on and on is killed once the whole run's
+/// ceiling is reached, however the cases keep its silence short.
+#[test]
+fn a_talking_child_is_given_up_on_at_its_whole() {
+    let mut command = crate::qt_child::command("presses::child::talking_side");
+    let child = command
+        .env(TALKING_VAR, "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the child starts");
+    // The child never stops talking: the whole run's ceiling ends it however fast it talks.
+    let heard = hear(child, SILENCE, Duration::from_millis(500));
+    assert!(
+        heard.given_up.is_some(),
+        "a child that talks on is given up on"
+    );
+    assert!(!heard.status.success(), "and killed");
+}
+
+/// An exit status that is success.
+fn succeeded() -> std::process::ExitStatus {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(0)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(0)
+    }
 }
 
 /// An exit status that is not success, as a process that went down leaves.

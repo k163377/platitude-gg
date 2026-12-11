@@ -208,7 +208,28 @@ Window {
         return pin.mapToItem(null, columns.labelW + columns.graphColW + 60, pin.rowY + Theme.graphRowHeight / 2)
     }
 
+    /// The next case, and the next of its steps: the scene's own code, run guarded (`guarded`).
     function nextCase() {
+        root.guarded(root.startCase)
+    }
+    function nextStep() {
+        root.guarded(root.takeSteps)
+    }
+    /// Runs `step`, the scene's own: where it throws, the scene says so (`error`, which fails the run) and ends —
+    /// unguarded, it would stop where it threw and say nothing until the parent gave up on its silence.
+    property bool threw: false
+    function guarded(step) {
+        if (root.threw)
+            return
+        try {
+            step()
+        } catch (e) {
+            root.threw = true
+            hand.say("error", String(e) + " " + e.stack)
+            Qt.quit()
+        }
+    }
+    function startCase() {
         root.at += 1
         if (root.at >= root.cases.length) {
             Qt.quit()
@@ -279,7 +300,7 @@ Window {
                                         "tone": Theme.textSecondary, "note": "", "to": { "key": "branch:main",
                                                                                           "oid": "abc" } })
 
-    function nextStep() {
+    function takeSteps() {
         while (root.left.length > 0) {
             const step = root.left.shift()
             const kind = step[0]
