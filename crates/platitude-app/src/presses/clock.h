@@ -29,8 +29,8 @@ private:
     qint64 m_now = 0;
 };
 
-// An animation that never ends and does nothing. With only pauses running — a `Timer` is one — the animation timer stops
-// the driver and times them on a wall-clock timer of its own (`QQmlAnimationTimer::restartAnimationTimer` →
+// An animation that never ends and does nothing. With only pauses running — a `Timer` is one — the animation timer
+// stops the driver and times them on a wall-clock timer of its own (`QQmlAnimationTimer::restartAnimationTimer` →
 // `QUnifiedTimer::pauseAnimationTimer` → `localRestart`), and a driver started again counts on from the wall clock
 // (`startAnimationDriver`): this keeps the driver running, so every animation and every pause moves by its steps alone.
 class Ticking final : public QAbstractAnimation
@@ -52,6 +52,9 @@ inline SteppedClock *&steppedClock()
 }
 
 // The clock stood in for the animation timer's own, once: with no window, whose render loop would drive the timer.
+// Started, the driver begins where the wall clock stood since the animation timer began counting
+// (`QUnifiedTimer::startTimers` → `startAnimationDriver`'s `driverStartTime`), and its first tick hands that on:
+// settled and ticked once here, before anything is timed on it, that time goes to nothing a scene times.
 inline void takeClock()
 {
     if (steppedClock())
@@ -59,11 +62,13 @@ inline void takeClock()
     steppedClock() = new SteppedClock();
     steppedClock()->install();
     (new Ticking())->start();
+    settle();
+    steppedClock()->step(0);
 }
 
-// `ms` passed, in steps no longer than a frame's, as the timer's own driver would tick through them, each step a turn of
-// its own (`settle`): what started before it is timed from its start, and what its time ran out on has answered when it
-// returns — a `Timer` whose time is up posts its `triggered` (`QQmlTimerPrivate::animationFinished`).
+// `ms` passed, in steps no longer than a frame's, as the timer's own driver would tick through them, each step a turn
+// of its own (`settle`): what started before it is timed from its start, and what its time ran out on has answered when
+// it returns — a `Timer` whose time is up posts its `triggered` (`QQmlTimerPrivate::animationFinished`).
 inline void stepClock(int ms)
 {
     SteppedClock *clock = steppedClock();
