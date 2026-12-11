@@ -76,7 +76,13 @@ Rectangle {
             bar.doubled(bar)
     }
 
+    // A mouse's press taking the bar is no row's first (`InputTimes.pairOwned`): a double-click begun here is the
+    // bar's, and its second press drifted onto a row beside it is a click of its own there. A finger's touch the split
+    // takes itself (`QQuickSplitView::childMouseEventFilter`), never dealt as a mouse, so Qt Quick's double-tap reading
+    // never sees it: a finger's tap here opens no row's double-tap and spends none, and is told to nothing.
     onHeldChanged: {
+        if (bar.held)
+            InputTimes.pairOwned(InputTimes.pressed())
         bar.handChanged(bar, bar.held)
         bar.noteHand()
     }

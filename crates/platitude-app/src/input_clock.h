@@ -66,14 +66,15 @@ enum Kind : int { None = 0, Press = 1, Release = 2, Double = 3, KeyDown = 4, Key
 // it, and the mouse's pair stands.
 //
 // The earlier press a press closes a double-click with on the parts that answer one (`closes`) — a row's move: a mouse
-// press's is Qt Gui's pair; a finger's is the tap a part took before it (`tapTaken`) — Qt Quick's own reading, which
-// keeps a double-tap for the taps it deals a part as a mouse alone: a tap on the bare ground, or on a part that takes
-// the finger itself, opens none and spends none; one on a part answering a double-click of its own (the column
-// boundary) spends the tap kept, as Qt Quick spends it on that part's double-click, and opens none; and any finger's
-// press past the tap distance or the interval of the tap kept drops it
-// (`QQuickDeliveryAgentPrivate::resetIfDoubleTapPrevented`), as its own finger dragged past the distance before it
-// lifts does. Read as `partner` is, on the presses' own stamps and on every move the window was dealt: how Qt Quick
-// merged the moves between frames changes no pair.
+// press's is Qt Gui's pair, none where a part answering a double-click of its own took the pair's first (`pairOwned`) —
+// the double-click is that part's, and its second press drifted off the part onto a row is a click of its own there; a
+// finger's is the tap a part took before it (`tapTaken`) — Qt Quick's own reading, which keeps a double-tap for the
+// taps it deals a part as a mouse alone: a tap on the bare ground, or on a part that takes the finger itself, opens
+// none and spends none; one on a part answering a double-click of its own (the column boundary) spends the tap kept, as
+// Qt Quick spends it on that part's double-click, and opens none; and any finger's press past the tap distance or the
+// interval of the tap kept drops it (`QQuickDeliveryAgentPrivate::resetIfDoubleTapPrevented`), as its own finger
+// dragged past the distance before it lifts does. Read as `partner` is, on the presses' own stamps and on every move
+// the window was dealt: how Qt Quick merged the moves between frames changes no pair.
 //
 // Whether the input lifts a finger off a touch screen (`lifts`): the contact a finger hovers by ends with it, and Qt
 // Quick ends that hover inside the lift's delivery (`QQuickMouseArea::mouseReleaseEvent` resets `containsMouse` for a
@@ -191,6 +192,26 @@ inline void tapTaken(double serial, bool opens)
         openings()[made.window] = made.closes < 0 && opens ? Opening{made.serial, made.stamp, made.at} : Opening{};
         return;
     }
+}
+
+// The mouse press a part answering a double-click of its own took last (`pairOwned`).
+inline double &pairOwner()
+{
+    static double owner = -1;
+    return owner;
+}
+
+// A part answering a double-click of its own — the column boundary, a split bar — took the mouse press numbered
+// `serial`, in that press's delivery: a double-click Qt Gui makes of it with a later press is that part's, so the later
+// press closes none on the parts (`closes`), wherever it landed. Asked of a finger's press, it does nothing: a finger's
+// taps are paired as Qt Quick pairs them (`tapTaken`).
+inline void pairOwned(double serial)
+{
+    for (const TapMade &made : tapsMade()) {
+        if (made.serial == serial)
+            return;
+    }
+    pairOwner() = serial;
 }
 
 inline const Way *wayOf(double press)
@@ -499,7 +520,7 @@ private:
             mouseLast = now.press;
         }
         now.partner = mousePair;
-        now.closes = mousePair;
+        now.closes = mousePair >= 0 && mousePair == pairOwner() ? -1 : mousePair;
     }
 
     static bool fromScreen(const QInputEvent *event)

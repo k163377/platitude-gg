@@ -409,7 +409,11 @@ QtObject {
     /// row four pixels right of it, the boundary, the row again (`divider-between`), and a fourth tap on the row
     /// (`divider-between-then`). Dealt in one turn (`turn`), with a frame drawn between the taps (`frame`), with the
     /// window held still past the interval between them (`held`), or the taps after the boundary's once the graph's
-    /// own double-click window has run out (`late`), the taps' own times kept.
+    /// own double-click window has run out (`late`), the taps' own times kept. And a mouse's double-click begun on the
+    /// boundary, its second press 100 ms in carried four pixels off the boundary's middle — two past its edge, inside
+    /// the double-click distance — onto the row beside it, the message's side (`right`) or the lanes' (`left`), dealt
+    /// in one turn (`turn`) or with the window held still past the interval before it (`held`); then a double-click
+    /// of the row's own after the interval (`divider-drift-…-then`).
     readonly property var dividerCases: {
         const made = []
         const tap = (ms, dx) => ["touch", "divider", ms, { held: 60, dx: dx }]
@@ -422,6 +426,17 @@ QtObject {
             made.push({ name: "divider-between-" + drawn, steps: three },
                       { name: "divider-between-" + drawn + "-then",
                         steps: three.concat(between[drawn][2], [tap(540, 4)]) })
+        }
+        for (const side of [["right", 4], ["left", -4]]) {
+            for (const drawn of [["turn", []], ["held", [["hold", cases.interval + 100]]]]) {
+                const drift = [["click", "divider", 0]].concat(drawn[1], [["click", "divider", 100, { dx: side[1] }]])
+                const name = "divider-drift-" + side[0] + "-" + drawn[0]
+                const again = 100 + cases.interval + 1
+                made.push({ name: name, steps: drift },
+                          { name: name + "-then", steps: drift.concat([["click", "divider", again, { dx: side[1] }],
+                                                                       ["click", "divider", again + 20,
+                                                                        { dx: side[1] }]]) })
+            }
         }
         return made
     }

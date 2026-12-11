@@ -28,13 +28,15 @@ import platitude.ui.input
 // the mouse press before it inside the interval, on the same button and window, with the hand not carried past the
 // platform's distance between — there and back included —, and sends its double-click event after it; a finger's tap
 // between them leaves the pair as it is, but on Windows, which makes a mouse press of it too and takes the pair there
-// (`input_clock.h`). A finger's tap is read on every move the window was dealt (`input_clock.h`), and two ways: with
-// the tap before it wherever that landed, for the rest of a gesture — a click's second, a hush's
-// (`InputTimes.secondPress`) —; and, for the double-tap a target here answers, with the tap a target here took before
-// it alone (`pressTaken`, `InputTimes.closesDouble`), as Qt Quick pairs only the taps it deals a part as a mouse: a tap
-// on the bare ground, or on a part that takes the finger itself (a card's rows), opens no double-tap and spends none,
-// and the tap after it on a row is a first one; a tap on a part answering a double-click of its own (the column
-// boundary) spends the row's tap it pairs with and opens none (`InputTimes.tapTaken`).
+// (`input_clock.h`). A pair whose first press a part answering a double-click of its own took — the column boundary, a
+// split bar — is that part's: its second press drifted onto a row is a click of its own there (`InputTimes.pairOwned`).
+// A finger's tap is read on every move the window was dealt (`input_clock.h`), and two ways: with the tap before it
+// wherever that landed, for the rest of a gesture — a click's second, a hush's (`InputTimes.secondPress`) —; and, for
+// the double-tap a target here answers, with the tap a target here took before it alone (`pressTaken`,
+// `InputTimes.closesDouble`), as Qt Quick pairs only the taps it deals a part as a mouse: a tap on the bare ground, or
+// on a part that takes the finger itself (a card's rows), opens no double-tap and spends none, and the tap after it on
+// a row is a first one; a tap on a part answering a double-click of its own (the column boundary) spends the row's tap
+// it pairs with and opens none (`InputTimes.tapTaken`).
 //
 // **The double-click is answered at its second press** (`doubles`), by the target that press lands on, as Qt's
 // event after it would be — never at that event (`answersDouble`, which answers a run's alone). Qt Quick reads a
@@ -169,9 +171,10 @@ QtObject {
     /// Whether `press` (the press being dealt when not given) is the second press of a double-click the hand made on
     /// the parts that answer one (`InputTimes.closesDouble`), and not the rest of a gesture a hush was made for
     /// (`hushes`): the target it lands on does what a double-click does, there and then — once, whatever Qt sends after
-    /// it (`answersDouble`). A mouse's is Qt Gui's pair, read on the window whatever was pressed first; a finger's
-    /// closes only a tap a part took (`pressTaken`). A run's press (nothing dealt) is none: a run's double-click goes
-    /// in at the double-click's own handler.
+    /// it (`answersDouble`). A mouse's is Qt Gui's pair, read on the window whatever was pressed first but a part
+    /// answering a double-click of its own (`InputTimes.pairOwned`); a finger's closes only a tap a part took
+    /// (`pressTaken`). A run's press (nothing dealt) is none: a run's double-click goes in at the double-click's own
+    /// handler.
     function doubles(press) {
         const made = press === undefined ? InputTimes.pressed() : press
         return InputTimes.heard(made) && InputTimes.closesDouble(made) && !gesture.hushes(made)

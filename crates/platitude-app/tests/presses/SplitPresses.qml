@@ -28,14 +28,19 @@ Window {
     /// A move past the distance, and one inside it.
     readonly property int beyond: distance + 20
     readonly property int tremor: Math.max(1, Math.floor(distance / 2))
+    /// Off the bar's middle by its width: off the bar, inside the double-click distance.
+    readonly property int drift: Theme.splitterWidth
     /// Where the window system's 32-bit clock comes round to 0.
     readonly property real round: 4294967296
     /// Under the split, where a finger rests on nothing but the window.
     readonly property point rest: Qt.point(root.width / 2, root.height - 40)
 
     /// Steps: `press` / `release` at a time from the case's start, `drag` at a time by a width, `hold` for a span,
-    /// `touch` / `lift` a finger at `rest` at a time. A case's presses are made `start` into the window system's clock
-    /// where it says so, else far from every other case's.
+    /// `touch` / `lift` a finger at `rest` at a time, `off` a press at a time a width right of the bar's middle, which
+    /// says whether the app's clock paired it with the press before as the hand's double-click (`pairs`) and has it
+    /// close one on the parts that answer one (`closes`, `InputTimes.closesDouble`) — a row there would answer it. A
+    /// case's presses are made `start` into the window system's clock where it says so, else far from every other
+    /// case's, and go in through the window system's road where it says so (`system`).
     readonly property var cases: [
         { name: "one", steps: [["press", 0], ["release", 10]] },
         { name: "near", steps: root.twoAt(root.near) },
@@ -57,7 +62,11 @@ Window {
                                         ["press", root.near], ["release", root.near + 10]] },
         { name: "tremor-second", steps: [["press", 0], ["release", 10],
                                          ["press", root.near], ["drag", root.near + 5, root.tremor],
-                                         ["release", root.near + 10]] }
+                                         ["release", root.near + 10]] },
+        { name: "off-after", system: true, steps: [["press", 0], ["release", 10], ["off", root.near, root.drift],
+                                                   ["release", root.near + 10]] },
+        { name: "off-twice", system: true, steps: [["off", 0, root.drift], ["release", 10],
+                                                   ["off", root.near, root.drift], ["release", root.near + 10]] }
     ]
 
     /// The case's split, its bars as they announce themselves, and what the bar raised in the step under way.
@@ -72,6 +81,14 @@ Window {
 
     function twoAt(apart) {
         return [["press", 0], ["release", 10], ["press", apart], ["release", apart + 10]]
+    }
+    /// A press at `at`, made `when`: through the window system's road where the case says so (`system`), which Qt Gui
+    /// reads as a hand's and pairs, else dealt to the window as it is put in.
+    function press(c, at, when) {
+        if (c.system)
+            hand.systemPress(at.x, at.y, when, Qt.LeftButton, 0)
+        else
+            hand.press(at.x, at.y, when)
     }
     function bar() {
         return root.bars.find(b => b.visible)
@@ -96,13 +113,23 @@ Window {
             const kind = step[0]
             if (kind === "press") {
                 at = root.middle()
-                hand.press(at.x, at.y, stamp(step[1]))
+                root.press(c, at, stamp(step[1]))
             } else if (kind === "drag") {
                 at = Qt.point(at.x + step[2], at.y)
                 hand.moveTo(at.x, at.y, stamp(step[1]))
                 split.ensurePolished()
             } else if (kind === "release") {
-                hand.release(at.x, at.y, stamp(step[1]))
+                if (c.system)
+                    hand.systemRelease(at.x, at.y, stamp(step[1]), Qt.LeftButton, 0)
+                else
+                    hand.release(at.x, at.y, stamp(step[1]))
+            } else if (kind === "off") {
+                at = Qt.point(root.middle().x + step[2], root.middle().y)
+                root.press(c, at, stamp(step[1]))
+                if (hand.stepPartner() >= 0)
+                    root.heard.push("pairs")
+                if (hand.stepCloses() >= 0)
+                    root.heard.push("closes")
             } else if (kind === "touch" || kind === "lift") {
                 hand.touch(kind === "touch", root.rest.x, root.rest.y, stamp(step[1]))
             } else {

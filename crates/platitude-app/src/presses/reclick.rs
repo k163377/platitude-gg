@@ -891,6 +891,40 @@ fn a_tap_on_the_column_boundary_spends_the_rows_tap_it_pairs_with() {
     }
 }
 
+/// A mouse's double-click begun on the boundary between the graph column and
+/// the message column, its second press carried off the boundary onto the
+/// row beside it — the message's side or the lanes' — inside the
+/// double-click distance: Qt Gui pairs the two and sends its double-click
+/// event, but the double-click is the boundary's, which the second press
+/// never reached; on the row it is a click of its own, which picks the row
+/// and moves nothing. Dealt in one turn or with the window held past the
+/// interval before the second press, alike. A double-click of the row's own
+/// after it moves the worktree: its first press, a second click on the row
+/// past the interval, waits for a name, which the second press drops.
+#[test]
+fn a_double_click_begun_on_the_column_boundary_is_no_rows() {
+    for side in ["right", "left"] {
+        for drawn in ["turn", "held"] {
+            let case = format!("divider-drift-{side}-{drawn}");
+            assert_eq!(trace(&case), answered(&[("selected", 1)]), "{case}");
+            assert_eq!(presses(&case), "1[-] 2[1/- selected]", "{case}");
+            assert_eq!(qt_presses(&case), "1[0] 2[1]", "{case}");
+            let then = format!("{case}-then");
+            assert_eq!(
+                trace(&then),
+                answered(&[("selected", 2), ("switched", 1)]),
+                "{then}"
+            );
+            assert_eq!(
+                presses(&then),
+                "1[-] 2[1/- selected] 3[- selected graphArmed] 4[3 switched]",
+                "{then}"
+            );
+            assert_eq!(qt_presses(&then), "1[0] 2[1] 3[0] 4[1]", "{then}");
+        }
+    }
+}
+
 /// Two clicks on one target with the hand carried past the double-click
 /// distance between them are no double-click: each picks the target. The
 /// second asks for the name only made the platform's interval or more after

@@ -47,7 +47,13 @@ MouseArea {
     // A finger's tap here is one Qt Quick deals this area as a mouse and pairs with the tap before it, a row's
     // included, into this boundary's double-click: it spends the tap a row kept for its double-tap, and is no row's
     // first (`InputTimes.tapTaken`) — else the row's tap would pair again with the next, past the boundary's double.
-    onPressed: InputTimes.tapTaken(InputTimes.pressed(), false)
+    // A mouse's press here is no row's first either (`InputTimes.pairOwned`): a double-click begun here is this
+    // boundary's, and its second press drifted onto a row beside it is a click of its own there.
+    onPressed: {
+        const made = InputTimes.pressed()
+        InputTimes.tapTaken(made, false)
+        InputTimes.pairOwned(made)
+    }
     onDoubleClicked: {
         divider.doubling = true
         divider.doubled()

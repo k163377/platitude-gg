@@ -100,3 +100,19 @@ fn a_drag_on_either_press_is_no_double_and_a_tremor_is() {
         "press[held] release[let go] press[held] drag[] release[let go doubled] moved"
     );
 }
+
+/// A double-click begun on a bar is the bar's: its second press carried off
+/// the bar inside the double-click distance is still Qt Gui's pair of the
+/// first, but closes no double-click on the parts there — a row beside the
+/// bar takes it for a click of its own. Two presses off the bar close one.
+#[test]
+fn a_double_click_begun_on_a_bar_closes_none_off_it() {
+    assert_eq!(
+        trace("off-after"),
+        "press[held] release[let go] off[pairs] release[] still"
+    );
+    assert_eq!(
+        trace("off-twice"),
+        "off[] release[] off[pairs closes] release[] still"
+    );
+}

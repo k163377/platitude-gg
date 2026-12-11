@@ -118,6 +118,14 @@ impl InputClock {
         ffi::tap_taken(press, opens);
     }
 
+    /// A part answering a double-click of its own took the mouse press
+    /// numbered `press`: the press Qt Gui pairs it with next closes no
+    /// double-click on the parts (`input_clock.h`'s `pairOwned`).
+    #[qslot]
+    fn pair_owned(&self, press: f64) {
+        ffi::pair_owned(press);
+    }
+
     /// Whether it lifts a finger off a touch screen, which ends the hover
     /// the finger's contact made; `false` for a cancelled touch.
     #[qslot]
@@ -150,6 +158,8 @@ mod ffi {
         fn dealtCloses() -> f64;
         #[rust_name = "tap_taken"]
         fn tapTaken(serial: f64, opens: bool);
+        #[rust_name = "pair_owned"]
+        fn pairOwned(serial: f64);
         #[rust_name = "dealt_lifts"]
         fn dealtLifts() -> bool;
         fn strayed(press: f64, left: f64, top: f64, width: f64, height: f64) -> bool;

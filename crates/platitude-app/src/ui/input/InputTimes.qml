@@ -21,10 +21,11 @@
 // **A double-click is read two ways.** The hand's (`secondPress`): a mouse press Qt Gui sends as a double's second,
 // with the mouse press it sent before; a finger's tap, with the tap before it on the window inside the interval and the
 // tap distance, wherever either landed — what tells the rest of a gesture from one of its own. The one the parts
-// answering double-clicks answer (`closesDouble`): a mouse's the same; a finger's tap, with the tap a part took before
-// it (`tapTaken`) alone — Qt Quick's own reading, which keeps a double-tap for the taps it deals a part as a mouse, so
-// a tap on the bare ground or on a part that takes the finger itself opens none. Qt Gui's double-click event follows
-// such a mouse press, carrying it.
+// answering double-clicks answer (`closesDouble`): a mouse's the same, but none where a part answering a double-click
+// of its own took the first press (`pairOwned`); a finger's tap, with the tap a part took before it (`tapTaken`) alone
+// — Qt Quick's own reading, which keeps a double-tap for the taps it deals a part as a mouse, so a tap on the bare
+// ground or on a part that takes the finger itself opens none. Qt Gui's double-click event follows such a mouse press,
+// carrying it.
 pragma Singleton
 
 import QtQuick
@@ -144,10 +145,19 @@ QtObject {
     /// row's tap of its own, not the rest of a gesture a hush was made for, nor a tap on a part whose double-click is
     /// its own —, and else leaves none. A tap no such part took — on the bare ground, on a part that takes the finger
     /// itself — opens none and spends none, as Qt Quick keeps a double-tap for the taps it deals a part as a mouse. A
-    /// mouse press is Qt Gui's to pair, and a press not heard nothing.
+    /// mouse press is Qt Gui's to pair (`pairOwned`), and a press not heard nothing.
     function tapTaken(made, opens) {
         if (times.heard(made))
             InputClock.tapTaken(made.press, opens)
+    }
+    /// A part answering a double-click of its own — the column boundary (`ColumnDivider`), a split bar
+    /// (`SplitHandleBar`) — took the press `made`: where it is a mouse's, the double-click Qt Gui makes of it with the
+    /// press after it is that part's, and that press closes none on the parts (`closesDouble`) — drifted off the part
+    /// onto a row, it is a click of its own there, as a finger's tap is after the boundary's (`tapTaken`). A finger's
+    /// press, or one not heard: nothing.
+    function pairOwned(made) {
+        if (times.heard(made))
+            InputClock.pairOwned(made.press)
     }
     /// Whether `input` ends or follows the press `made` (its release, its double-click event).
     function ofPress(input, made) {

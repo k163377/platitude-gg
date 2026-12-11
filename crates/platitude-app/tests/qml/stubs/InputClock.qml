@@ -31,6 +31,8 @@ QtObject {
     }
     function tapTaken(press, opens) {
     }
+    function pairOwned(press) {
+    }
     function lifts() {
         return false
     }
