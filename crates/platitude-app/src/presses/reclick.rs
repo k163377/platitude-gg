@@ -892,28 +892,37 @@ fn a_tap_on_the_column_boundary_spends_the_rows_tap_it_pairs_with() {
 /// double there either — and inside it asks for none: a graph row, a left
 /// menu row, which answers at the release, and a row of the chip's card
 /// alike, the two dealt in one turn or with the window held still between
-/// them.
+/// them. So does an open row's own line after a click on its line going
+/// somewhere, which made the row the one last clicked: spaced from that
+/// click's press.
 #[test]
 fn a_second_click_off_the_first_asks_for_the_name_only_past_the_interval() {
-    for (target, click) in [("row", "selected"), ("nav", "nav"), ("card", "chose")] {
+    for (target, first, click) in [
+        ("row", "selected", "selected"),
+        ("nav", "nav", "nav"),
+        ("card", "chose", "chose"),
+        ("line", "followed", "nav"),
+    ] {
+        let both = if first == click {
+            vec![(click, 2)]
+        } else {
+            vec![(first, 1), (click, 1)]
+        };
         for drawn in ["turn", "held"] {
             let short = format!("{target}-far-short-{drawn}");
-            assert_eq!(trace(&short), answered(&[(click, 2)]), "{short}");
+            assert_eq!(trace(&short), answered(&both), "{short}");
             assert_eq!(
                 presses(&short),
-                format!("1[- {click}] 2[- {click}]"),
+                format!("1[- {first}] 2[- {click}]"),
                 "{short}"
             );
             for gap in ["edge", "long"] {
                 let case = format!("{target}-far-{gap}-{drawn}");
-                assert_eq!(
-                    trace(&case),
-                    answered(&[(click, 2), ("renameAsked", 1)]),
-                    "{case}"
-                );
+                let asked = [both.as_slice(), &[("renameAsked", 1)]].concat();
+                assert_eq!(trace(&case), answered(&asked), "{case}");
                 assert_eq!(
                     presses(&case),
-                    format!("1[- {click}] 2[- {click} renameAsked]"),
+                    format!("1[- {first}] 2[- {click} renameAsked]"),
                     "{case}"
                 );
             }

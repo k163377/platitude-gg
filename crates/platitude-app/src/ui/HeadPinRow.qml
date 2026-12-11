@@ -238,7 +238,10 @@ Rectangle {
     }
     function endPress() {
     }
-    /// A facts line pressed, answered as the row's (`NavItemDelegate.followFact`).
+    /// A facts line pressed, answered as the row's (`NavItemDelegate.followFact`) — with no press for the row's next
+    /// click to be spaced from: the stand-in stands while its row is out of sight (scrolled off, or with no row), a
+    /// line followed scrolls nothing (`SidebarRowGestures.followLine`), and a click on the stand-in is no click on the
+    /// row (`rowPressed`), so no click on the row follows inside the interval.
     function followFact(to) {
         if (headPin.gestures !== null)
             headPin.gestures.followLine(headPin.factsKey, to.oid)

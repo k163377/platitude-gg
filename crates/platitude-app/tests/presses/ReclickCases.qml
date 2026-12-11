@@ -416,19 +416,23 @@ QtObject {
     /// double-click: the second made inside the interval (`short`, half of it), at it (`edge`) or past it (`long`,
     /// 80 ms more), and dealt in one turn (`turn`) or with the window held still past the interval before it
     /// (`held`), the presses' own times kept; then the wait for a name, if one stands, run out. On a graph row
-    /// (`row`), a left menu row (`nav`), which answers at the release, and a row of the chip's card (`card`).
+    /// (`row`), a left menu row (`nav`), which answers at the release, and a row of the chip's card (`card`); and
+    /// on an open row, its line going somewhere first, which makes the row the one last clicked, then its own line
+    /// (`line`).
     readonly property var floorCases: {
         const made = []
         const far = cases.distance + 10
         const gaps = { "short": Math.floor(cases.interval / 2), "edge": cases.interval, "long": cases.interval + 80 }
         for (const target of [["row", "", "row0", "graphRename"], ["nav", "", "nav", "navRename"],
-                              ["card", "card", "card0", "graphRename"]]) {
+                              ["card", "card", "card0", "graphRename"], ["line", "", "goes", "navRename", "open"]]) {
             for (const gap of ["short", "edge", "long"]) {
                 for (const drawn of ["turn", "held"]) {
                     const at = gaps[gap]
                     const held = drawn === "held" ? [["hold", cases.interval + 100]] : []
-                    const steps = [["click", target[2], 0], ["move", target[2], Math.floor(at / 2), { dx: far }]]
-                        .concat(held, [["click", target[2], at, { dx: far }], ["wait", target[3]]])
+                    // The second on the target itself, or on the row whose line the first went to.
+                    const second = target[4] === undefined ? [target[2], { dx: far }] : [target[4], {}]
+                    const steps = [["click", target[2], 0], ["move", second[0], Math.floor(at / 2), second[1]]]
+                        .concat(held, [["click", second[0], at, second[1]], ["wait", target[3]]])
                     made.push({ name: target[0] + "-far-" + gap + "-" + drawn,
                                 show: target[1] === "" ? undefined : target[1], steps: steps })
                 }

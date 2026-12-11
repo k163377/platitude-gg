@@ -196,6 +196,9 @@ Window {
             const row = name === "nav" ? nav : nav2
             return row.mapToItem(null, 40, row.height / 2)
         }
+        // The open row's own line, over its lines.
+        if (name === "open")
+            return navOpen.mapToItem(null, 40, Theme.rowHeight / 2)
         // The left menu's last row, its last line of pixels.
         if (name === "navLast-foot")
             return navLast.mapToItem(null, 40, navLast.height - 1)
@@ -855,7 +858,12 @@ Window {
         }
         onRowClicked: root.navClicks += 1
         onActivateRequested: root.navGone += 1
-        onFactsFollowed: root.followed += 1
+        // As `SidebarRowGestures.followLine`: the row becomes the target last clicked, its next click spaced from the
+        // line's press.
+        onFactsFollowed: (key, oidHex, press) => {
+            root.followed += 1
+            navGesture.land(key, press)
+        }
     }
     // Parts a double-click takes down as it leads, as the app's are taken down: an open row of the left menu in a seat
     // that goes as the row's own tab is brought to the front (`RepoPageStack`'s `Loader`, `active: seat.current`, which

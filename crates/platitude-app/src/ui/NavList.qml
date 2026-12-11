@@ -561,9 +561,9 @@ AppListView {
             else
                 navList.gestures.closeFacts(row.rowKey, now)
         }
-        onFactsFollowed: (key, oidHex) => {
+        onFactsFollowed: (key, oidHex, press) => {
             if (navList.gestures)
-                navList.gestures.followLine(key, oidHex)
+                navList.gestures.followLine(key, oidHex, press)
             navList.takeKeyboard()
         }
         onActivateRequested: {

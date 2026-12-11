@@ -89,6 +89,9 @@ QtObject {
     property bool holdWait: false
     /// The press that opened the double-click window (`InputTimes`).
     property var openedBy: InputTimes.unknown
+    /// The press the target last clicked was clicked by — its click's, or the press on a line of it that made it that
+    /// target (`land`): what a second click on it is spaced from (`click`).
+    property var clickedBy: InputTimes.unknown
     /// The press on something over this surface that took it down (`hush`).
     property var hushedBy: InputTimes.unknown
 
@@ -145,11 +148,12 @@ QtObject {
         // The name's floor, press to press on the hand's own times: a second click sooner than the interval that is no
         // double-click's — the hand carried past the distance between — does what a click does and asks for no name.
         // Where either press has no time (a run's), the rest decides alone.
-        const since = InputTimes.apart(gesture.openedBy, made)
+        const since = InputTimes.apart(gesture.clickedBy, made)
         const again = key !== "" && key === gesture.activeKey && !gesture.broken && (since < 0 || since >= window)
         gesture.activeKey = key
         gesture.broken = false
         gesture.openedBy = made
+        gesture.clickedBy = made
         doubleGuard.interval = window
         doubleGuard.restart()
         renameTimer.stop()
@@ -185,12 +189,15 @@ QtObject {
     }
     /// A press inside this target that was not its own click (a line the open row put out —
     /// `SidebarRowGestures.followLine`): it becomes the target last clicked and arms nothing, so the next click on
-    /// the row itself counts as the second.
-    function land(key) {
+    /// the row itself counts as the second — spaced from `press`, the press the line's click is made of (`clickedBy`),
+    /// as a second click is from the first; none, where the click has no press of a hand's kept, and the next click is
+    /// timed as one with no time.
+    function land(key, press) {
         gesture.take()
         renameTimer.stop()
         doubleGuard.stop()
         gesture.openedBy = InputTimes.unknown
+        gesture.clickedBy = press === undefined ? InputTimes.unknown : press
         gesture.activeKey = key
         gesture.broken = false
     }

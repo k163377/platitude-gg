@@ -231,10 +231,11 @@ QtObject {
     /// stays (デザイン規約 §左メニューの所作「行き先はグラフ」, user decision): the graph lands where a single click on
     /// that name's own row would, and the panel neither moves its selection to that row nor scrolls. The row `key`
     /// (`NavList.keyOf`) — the row the press was in — becomes the one last clicked (`bgSelected`) but arms nothing — a
-    /// line was pressed, not the row's name; pressing that row's name afterwards is an ordinary second click.
-    function followLine(key, oidHex) {
+    /// line was pressed, not the row's name; pressing that row's name afterwards is an ordinary second click, spaced
+    /// from `press`, the press the line's click is made of (`ReclickGesture.land`).
+    function followLine(key, oidHex, press) {
         gestures.noteClick(key)
-        gestures.reclick.land(key)
+        gestures.reclick.land(key, press)
         gestures.host.refActivated(oidHex)
     }
     /// The rows this gesture was made on have gone (the folded rail's peek closed): the memory and the wait go with

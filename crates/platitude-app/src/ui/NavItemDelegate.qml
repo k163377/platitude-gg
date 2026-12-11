@@ -722,10 +722,10 @@ Item {
     signal factsAsked(bool open, point at, bool now)
     /// A line of those facts going somewhere of its own was pressed: the graph goes to the commit it names
     /// (`NavFacts.place`), and this row — the one the press was in — is the one last clicked
-    /// (`SidebarRowGestures.followLine`).
-    signal factsFollowed(string key, string oidHex)
+    /// (`SidebarRowGestures.followLine`), by `press`, the press the line's click is made of (`clickPress`).
+    signal factsFollowed(string key, string oidHex, var press)
     function followFact(to) {
-        navRow.factsFollowed(navRow.rowKey, to.oid)
+        navRow.factsFollowed(navRow.rowKey, to.oid, navRow.clickPress())
     }
     /// Where this row's answers come off: its own section's model (`readingOf`) and the worktrees' section
     /// (`worktreeHolding`), the only one holding the worktrees.
