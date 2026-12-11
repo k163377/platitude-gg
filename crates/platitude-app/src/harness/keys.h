@@ -8,6 +8,7 @@
 #include <QtGui/QKeySequence>
 #include <QtGui/QWindow>
 
+#include "platitude-app/src/input_clock.h"
 #include "rust/cxx.h"
 
 QT_BEGIN_NAMESPACE
@@ -18,6 +19,9 @@ QT_END_NAMESPACE
 
 namespace platitude::harness {
 
+// A key down and up on the focus window, as the window system puts one in. Put in synchronously, its delivery is over
+// as the puts return: the input clock's record ends there (`dealtThrough`), and what runs after it in the same turn
+// reads nothing dealt.
 inline bool clickKey(int key, int modifiers, rust::Str text)
 {
     QWindow *window = QGuiApplication::focusWindow();
@@ -27,6 +31,7 @@ inline bool clickKey(int key, int modifiers, rust::Str text)
     const auto held = Qt::KeyboardModifiers(modifiers);
     QT_PREPEND_NAMESPACE(qt_handleKeyEvent)(window, QEvent::KeyPress, key, held, said);
     QT_PREPEND_NAMESPACE(qt_handleKeyEvent)(window, QEvent::KeyRelease, key, held, said);
+    platitude::input::dealtThrough();
     return true;
 }
 
