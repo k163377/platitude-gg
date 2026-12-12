@@ -693,10 +693,10 @@ fn resolve_lifted(dir: &Path, packages: &[String], alive: &mut Alive) {
 
 /// The name a lifted file has in its unit's `out/`: rustc writes under
 /// the crate's name, the target's with `_` for `-`, and cargo lifts a bin
-/// under the target's (`pgg_todo_editor.exe` as `pgg-todo-editor.exe`, on
-/// Linux too) while a `.pdb` keeps the crate's. So a copy under the lifted
-/// name in another unit's `out/` (`install_todo_editor`'s) is not it
-/// (ci/baseline/code-costs-windows-x64.md §build directory の世代).
+/// under the target's (`pgg_todo_editor[.exe]` as `pgg-todo-editor[.exe]`,
+/// on Linux too) while Windows' `.pdb` keeps the crate's. So a copy under
+/// the lifted name in another unit's `out/` (`install_todo_editor`'s) is
+/// not it (ci/baseline/code-costs-windows-x64.md §build directory の世代).
 fn in_unit(lifted: &str) -> String {
     lifted.replace('-', "_")
 }
@@ -778,7 +778,7 @@ fn kept_incremental(name: &str, path: &Path, compiles: &BTreeMap<String, Vec<Sys
 /// When each crate's live units were last compiled, by the dates of the
 /// files that compile wrote into the unit's `out/` — filed under the
 /// crate rustc compiled, which is the name its incremental session
-/// carries: underscored (`pgg-todo-editor.exe` is `pgg_todo_editor`'s),
+/// carries: underscored (`pgg-todo-editor[.exe]` is `pgg_todo_editor`'s),
 /// and `build_script_build` for a build script.
 fn compiles_of(compiled: &[PathBuf]) -> BTreeMap<String, Vec<SystemTime>> {
     let mut compiles: BTreeMap<String, Vec<SystemTime>> = BTreeMap::new();

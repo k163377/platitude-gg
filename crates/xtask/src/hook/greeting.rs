@@ -41,7 +41,7 @@ pub(super) fn session_start(input: &str) -> Result<(), String> {
                  checkout is only ever read. Every write belongs in a worktree \
                  seat — implementation, documents, settings and the shared \
                  session rules alike: parallel sessions fight over target/ and \
-                 the release exe, and they keep reaching for the same files, so \
+                 the release binary, and they keep reaching for the same files, so \
                  a direct commit to main collides with theirs (CLAUDE.md \
                  ビルド・テスト / Git 運用). Nothing has to be decided about \
                  that now: the first edit that would land here is held, and \

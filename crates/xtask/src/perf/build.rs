@@ -19,7 +19,7 @@ pub(super) fn build(root: &std::path::Path, opts: &Options) -> Result<rig::Built
     // directory: named, not only put on PATH (`crate::qt`). The toolchain
     // is this process's, which rustup chose for this tree.
     let start = Start::new(root, &qt, !opts.qt.is_empty(), &[], None)?;
-    let exe = build_in(&start, opts.build, opts)?;
+    let binary = build_in(&start, opts.build, opts)?;
     let commit = crate::subprocess::git_query(&crate::seats::slashed(root), &["rev-parse", "HEAD"])
         .unwrap_or_default();
     let identity = identity::of(
@@ -31,7 +31,7 @@ pub(super) fn build(root: &std::path::Path, opts: &Options) -> Result<rig::Built
         start.rustc().as_deref(),
     );
     Ok(rig::Built {
-        exe,
+        binary,
         commit,
         tree: root.to_path_buf(),
         qt,
@@ -109,17 +109,19 @@ fn qt_for(opts: &Options, pin: &str, pinned: &str) -> Result<(crate::qt::Qt, Str
     ))
 }
 
-/// A run loads Qt from the first place the loader finds it, which need
-/// not be the Qt the exe was built against; refused when it is not.
+/// On Windows a run loads Qt from the first place the loader finds it,
+/// which need not be the Qt the binary was built against; refused when it
+/// is not. Elsewhere the loader reads the binary's own search path, and
+/// nothing is checked (`qt::runtime_dir`).
 pub(super) fn loads_what_it_linked(
     built: &rig::Built,
     path: &std::ffi::OsStr,
 ) -> Result<(), String> {
-    let Some(loaded) = crate::qt::runtime_dir(&built.exe, path) else {
+    let Some(loaded) = crate::qt::runtime_dir(&built.binary, path) else {
         return if cfg!(windows) {
             Err(format!(
                 "a run of {} would find no Qt6Core.dll beside it or on its PATH",
-                built.exe.display()
+                built.binary.display()
             ))
         } else {
             Ok(())
@@ -134,7 +136,7 @@ pub(super) fn loads_what_it_linked(
     }
     Err(format!(
         "a run of {} would load Qt from {}, and it was built against {}",
-        built.exe.display(),
+        built.binary.display(),
         loaded.display(),
         built.qt.describe()
     ))
@@ -143,7 +145,7 @@ pub(super) fn loads_what_it_linked(
 /// How a build of the app in a tree is started — the PATH its Qt goes
 /// first on and what its cargo is told — once for the build and for the
 /// record of the compiler it runs alike, so the record names the rustc
-/// that made the exe (`identity`).
+/// that made the binary (`identity`).
 pub(super) struct Start<'a> {
     tree: &'a std::path::Path,
     path: std::ffi::OsString,

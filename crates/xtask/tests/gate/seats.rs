@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::support::{EXE, Sandbox, output_past_a_busy_image};
+use crate::support::{Sandbox, XTASK, output_past_a_busy_image};
 
 /// A pid no process answers for (`subprocess::NO_SUCH_PID`): a claim
 /// carrying it is what a session whose app restarted leaves behind.
@@ -44,7 +44,7 @@ fn run_xtask(
     args: &[&str],
     session: &str,
 ) -> (bool, String) {
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command.arg(verb);
     if let Some(dir) = dir {
         command.arg("--dir").arg(dir);
@@ -214,7 +214,7 @@ fn shot(sb: &Sandbox, tree: &Path, session: &str) -> (bool, String) {
         &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82],
     ];
     std::fs::write(&png, picture.concat()).expect("a picture");
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command.args(["shots", "add", "--label", "この run で何を見るか"]);
     command.arg(&png);
     command.current_dir(tree);
@@ -881,7 +881,7 @@ fn a_seat_this_session_entered_is_not_one_to_enter_again() {
 /// `cargo xtask seat` under `session`'s marks inside the desktop app's
 /// session `host` (`CLAUDE_CODE_HOST_SESSION_ID`).
 fn seat_in_app(sb: &Sandbox, session: &str, host: &str) -> (bool, String) {
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command.arg("seat").arg("--dir").arg(&sb.repo);
     command.current_dir(&sb.repo);
     sb.env(&mut command);

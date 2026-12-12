@@ -6,12 +6,13 @@
 //! counts as idle until the model's first output of a turn reaches the
 //! app: the turn a notice starts — a wait's end, a gate's, a landing's, a
 //! subagent's report — spends its first seconds on the hooks and the first
-//! answer, and a pressure sweep that falls in them stops it
-//! (`%LOCALAPPDATA%\Claude\logs\main.log`: `pressure evicting`). The turn
-//! is lost, the app's resume starts none for it, and only the user's next
-//! message wakes the session — the message that closes the permit. The
-//! app never picks a session with a local background task running, so a
-//! landing keeps this one running from its `/land`.
+//! answer, and a pressure sweep that falls in them stops it (the desktop
+//! app's `main.log`, under `%LOCALAPPDATA%\Claude\logs` on Windows:
+//! `pressure evicting`). The turn is lost, the app's resume starts none for
+//! it, and only the user's next message wakes the session — the message
+//! that closes the permit. The app never picks a session with a local
+//! background task running, so a landing keeps this one running from its
+//! `/land`.
 //!
 //! It ends without a turn of its own. Its file beside the permit names
 //! its pid; the session's own next tool call after the session stops

@@ -417,12 +417,12 @@ const UNITS: [&str; 2] = ["build", "xtask"];
 /// this binary is in nobody's way; a move that fails says so. The hold
 /// (`hold`) steps out the same way, once no gate of its tree runs.
 pub(super) fn step_out_of_the_build_slot(trees: &[&str]) -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
-    let mine = build_slot_tree(&exe)?;
+    let me = std::env::current_exe().ok()?;
+    let mine = build_slot_tree(&me)?;
     if !trees.iter().any(|tree| same_tree(tree, &mine)) {
         return None;
     }
-    let dir = exe.parent()?;
+    let dir = me.parent()?;
     let outs = unit_outs(dir);
     sweep(dir);
     for out in &outs {
@@ -430,7 +430,7 @@ pub(super) fn step_out_of_the_build_slot(trees: &[&str]) -> Option<String> {
     }
     let mut stood = Vec::new();
     let mut freed = Vec::new();
-    for (at, name) in names_of_this_image(&exe, &outs).iter().enumerate() {
+    for (at, name) in names_of_this_image(&me, &outs).iter().enumerate() {
         match step_aside(name, at) {
             Ok(()) => freed.push(name.display().to_string()),
             Err(why) => stood.push(format!("{} ({why})", name.display())),
@@ -439,13 +439,13 @@ pub(super) fn step_out_of_the_build_slot(trees: &[&str]) -> Option<String> {
     if !stood.is_empty() {
         return Some(format!(
             "note: this task runner is still standing in {} — a step that has to rebuild it there \
-             will stop at the running image.",
+             will stop at the running image on Windows.",
             stood.join(", ")
         ));
     }
     Some(format!(
         "stepped out of {} — the gate and the landing rebuild the task runner there, and a \
-         running image cannot be replaced.",
+         running image cannot be replaced on Windows.",
         freed.join(", ")
     ))
 }
@@ -473,16 +473,16 @@ fn unit_outs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 /// not this one stay where cargo put them — another unit's build of this
 /// binary, and the `--bin xtask` unit-test harness in a unit of its own.
 fn names_of_this_image(
-    exe: &std::path::Path,
+    binary: &std::path::Path,
     outs: &[std::path::PathBuf],
 ) -> Vec<std::path::PathBuf> {
-    let mut names = vec![exe.to_path_buf()];
+    let mut names = vec![binary.to_path_buf()];
     for out in outs {
         let Ok(entries) = std::fs::read_dir(out) else {
             continue;
         };
         for entry in entries.flatten() {
-            if crate::sweep::same_file(&entry.path(), exe) {
+            if crate::sweep::same_file(&entry.path(), binary) {
                 names.push(entry.path());
             }
         }
@@ -515,13 +515,13 @@ fn sweep(dir: &std::path::Path) {
     }
 }
 
-/// The checkout whose build slot `exe` is, when it is one:
+/// The checkout whose build slot `binary` is, when it is one:
 /// `<tree>/target/<profile>/xtask[.exe]` is what cargo writes and runs.
-fn build_slot_tree(exe: &std::path::Path) -> Option<String> {
-    if exe.file_stem()? != "xtask" {
+fn build_slot_tree(binary: &std::path::Path) -> Option<String> {
+    if binary.file_stem()? != "xtask" {
         return None;
     }
-    let target = exe.parent()?.parent()?;
+    let target = binary.parent()?.parent()?;
     if target.file_name()? != "target" {
         return None;
     }

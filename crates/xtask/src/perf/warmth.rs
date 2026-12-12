@@ -1,8 +1,8 @@
 //! Whether the first run's discard is owed at all.
 //!
 //! The first run of an invocation is discarded because it pays for a cold
-//! cache (the exe, the Qt libraries, the corpus's packs), but of a record's
-//! invocations minutes apart only the first starts cold
+//! cache (the binary, the Qt libraries, the corpus's packs), but of a
+//! record's invocations minutes apart only the first starts cold
 //! (ci/baseline/code-costs-windows-x64.md §テストとハーネス). So a finished
 //! invocation leaves a note of what it warmed for the next to match; a
 //! build ended since evicts the corpus's packs, and every build here is
@@ -23,12 +23,12 @@ use crate::seats::same_tree;
 /// by a build check and a minute of runs.
 const WARM_FOR: Duration = Duration::from_secs(10 * 60);
 
-/// What an invocation warmed: the exe by its blob id, the corpus by its
+/// What an invocation warmed: the binary by its blob id, the corpus by its
 /// token (`-` with no repository), the repository's path — the same
 /// corpus at another path is other files — and the scenario the runs
 /// drove.
 pub(super) struct Warmed {
-    exe: String,
+    binary: String,
     corpus: String,
     repo: String,
     scenario: String,
@@ -36,9 +36,9 @@ pub(super) struct Warmed {
 }
 
 impl Warmed {
-    pub(super) fn now(exe: &str, corpus: &str, repo: &str, scenario: &str) -> Self {
+    pub(super) fn now(binary: &str, corpus: &str, repo: &str, scenario: &str) -> Self {
         Self {
-            exe: exe.to_string(),
+            binary: binary.to_string(),
             corpus: corpus.to_string(),
             repo: repo.to_string(),
             scenario: scenario.to_string(),
@@ -48,14 +48,14 @@ impl Warmed {
 
     fn text(&self) -> String {
         format!(
-            "exe {}\ncorpus {}\nrepo {}\nscenario {}\nat {}\n",
-            self.exe, self.corpus, self.repo, self.scenario, self.at
+            "binary {}\ncorpus {}\nrepo {}\nscenario {}\nat {}\n",
+            self.binary, self.corpus, self.repo, self.scenario, self.at
         )
     }
 
     fn parse(text: &str) -> Option<Self> {
         Some(Self {
-            exe: field(text, "exe ")?.to_string(),
+            binary: field(text, "binary ")?.to_string(),
             corpus: field(text, "corpus ")?.to_string(),
             repo: field(text, "repo ")?.to_string(),
             scenario: field(text, "scenario ")?.to_string(),
@@ -64,9 +64,9 @@ impl Warmed {
     }
 
     /// How long ago this note warmed exactly what `wanted` names, or
-    /// nothing: another exe, corpus, path or scenario, or too long ago.
+    /// nothing: another binary, corpus, path or scenario, or too long ago.
     fn covers(&self, wanted: &Warmed, now: u64) -> Option<Duration> {
-        let same = self.exe == wanted.exe
+        let same = self.binary == wanted.binary
             && self.corpus == wanted.corpus
             && self.scenario == wanted.scenario
             && same_tree(&self.repo, &wanted.repo);
@@ -89,7 +89,12 @@ pub(super) fn warm(root: &Path, wanted: &Warmed) -> Option<Duration> {
 /// warmed the cache just ended.
 pub(super) fn note(root: &Path, warmed: &Warmed) {
     let path = note_path(root);
-    let stamped = Warmed::now(&warmed.exe, &warmed.corpus, &warmed.repo, &warmed.scenario);
+    let stamped = Warmed::now(
+        &warmed.binary,
+        &warmed.corpus,
+        &warmed.repo,
+        &warmed.scenario,
+    );
     let written = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
@@ -112,9 +117,9 @@ fn note_path(root: &Path) -> PathBuf {
 mod tests {
     use super::{WARM_FOR, Warmed};
 
-    fn warmed(exe: &str, corpus: &str, repo: &str, scenario: &str, at: u64) -> Warmed {
+    fn warmed(binary: &str, corpus: &str, repo: &str, scenario: &str, at: u64) -> Warmed {
         Warmed {
-            exe: exe.into(),
+            binary: binary.into(),
             corpus: corpus.into(),
             repo: repo.into(),
             scenario: scenario.into(),
@@ -123,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_same_exe_corpus_path_and_scenario_warmed_recently_counts() {
+    fn only_the_same_binary_corpus_path_and_scenario_warmed_recently_counts() {
         let then = warmed("e1", "c1", "C:/x/corpus", "first/true/true", 1_000);
         // Windows spells a path in whatever case the writer used, and one
         // path spelled two ways is one path only where the OS says so.
@@ -156,7 +161,7 @@ mod tests {
         let back = Warmed::parse(&note.text()).expect("a whole note parses");
         assert_eq!(
             (
-                back.exe.as_str(),
+                back.binary.as_str(),
                 back.corpus.as_str(),
                 back.repo.as_str(),
                 back.scenario.as_str(),

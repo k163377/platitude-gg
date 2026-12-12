@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
-pub const EXE: &str = env!("CARGO_BIN_EXE_xtask");
+pub const XTASK: &str = env!("CARGO_BIN_EXE_xtask");
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 /// `xtask`'s `yard::BASE`, spelled again because an integration binary
@@ -211,7 +211,7 @@ impl Sandbox {
 
     /// Runs `cargo xtask gate …` against `dir`; answers (success, output).
     pub fn gate(&self, dir: &Path, args: &[&str], extra: &[(&str, &str)]) -> (bool, String) {
-        let mut command = Command::new(EXE);
+        let mut command = Command::new(XTASK);
         command.arg("gate").args(args).arg("--dir").arg(dir);
         self.env(&mut command);
         for (key, value) in extra {
@@ -235,14 +235,14 @@ impl Sandbox {
     /// `cargo xtask land <branch>` run from the primary; answers
     /// (success, output).
     pub fn land(&self, branch: &str) -> (bool, String) {
-        self.land_from(Path::new(EXE), branch)
+        self.land_from(Path::new(XTASK), branch)
     }
 
     /// The same landing under `session`'s mark (whose claim the seat is
     /// decides whether it is handed back). Set explicitly, or a session
     /// running this suite would lend its own id.
     pub fn land_as(&self, branch: &str, session: &str) -> (bool, String) {
-        self.landing(Path::new(EXE), branch, Some(session), &[])
+        self.landing(Path::new(XTASK), branch, Some(session), &[])
     }
 
     /// The same, with `extra` in the landing's environment — the gate's
@@ -253,23 +253,23 @@ impl Sandbox {
         session: &str,
         extra: &[(&str, &str)],
     ) -> (bool, String) {
-        self.landing(Path::new(EXE), branch, Some(session), extra)
+        self.landing(Path::new(XTASK), branch, Some(session), extra)
     }
 
     /// The same landing run from a given binary — a copy in a tree's own
     /// build slot, for the landing that has to write that slot.
-    pub fn land_from(&self, exe: &Path, branch: &str) -> (bool, String) {
-        self.landing(exe, branch, None, &[])
+    pub fn land_from(&self, binary: &Path, branch: &str) -> (bool, String) {
+        self.landing(binary, branch, None, &[])
     }
 
     fn landing(
         &self,
-        exe: &Path,
+        binary: &Path,
         branch: &str,
         session: Option<&str>,
         extra: &[(&str, &str)],
     ) -> (bool, String) {
-        let mut command = Command::new(exe);
+        let mut command = Command::new(binary);
         command
             .args(["land", branch, "--dir"])
             .arg(&self.repo)
@@ -359,7 +359,7 @@ impl Sandbox {
             COUNTER.fetch_add(1, Ordering::SeqCst)
         ));
         std::fs::write(&file, payload).expect("payload");
-        let mut command = Command::new(EXE);
+        let mut command = Command::new(XTASK);
         command
             .args(["hook", event])
             .stdin(std::process::Stdio::from(
@@ -648,15 +648,15 @@ fn checked_in_hook() -> String {
         .join("..")
         .join(".githooks")
         .join("reference-transaction");
-    let exe = EXE.replace('\\', "/");
+    let xtask = XTASK.replace('\\', "/");
     let script = std::fs::read_to_string(&checked_in)
         .unwrap_or_else(|e| panic!("{}: {e}", checked_in.display()))
         .replace(
             "exec cargo run --quiet -p xtask --profile hooks -- gate verdict",
-            &format!("exec \"{exe}\" gate verdict"),
+            &format!("exec \"{xtask}\" gate verdict"),
         );
     assert!(
-        script.contains(&format!("exec \"{exe}\"")),
+        script.contains(&format!("exec \"{xtask}\"")),
         "the checked-in hook no longer spells the line the tests replace"
     );
     script

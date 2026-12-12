@@ -1,10 +1,10 @@
 //! `cargo xtask kill` and `cargo xtask launch` — the app's process
 //! lifecycle, scoped to the tree this task runner was built in.
 //!
-//! An image-name kill (taskkill /IM, Stop-Process -Name) reaps every
-//! seat's runs and the user's own window; `kill` reaps only processes
-//! whose executable lives under this tree, and the pre-shell hook points
-//! broad kills here.
+//! An image-name kill (taskkill /IM, Stop-Process -Name, pkill) reaps
+//! every seat's runs and the user's own window; `kill` reaps only
+//! processes whose executable lives under this tree, and the pre-shell hook
+//! points broad kills here.
 //!
 //! `launch` reaps this tree's stale runs, builds, starts detached from a
 //! copy of the build ([`standing_copy`]) and says whether it lived past
@@ -89,12 +89,13 @@ pub fn launch(args: &[String]) -> Result<(), String> {
         "launch",
     )?;
     let path = crate::qt::path_with_qt()?;
-    // A stale run of this tree holds both the exe (against the link) and
-    // this tree's own store lock (the app would open on the refusal gate).
-    for (pid, exe) in reap_under(&root)? {
-        println!("reaped this tree's stale run first: {pid} ({exe})");
+    // A stale run of this tree holds the binary against the link on Windows,
+    // and on every OS this tree's own store lock (the app would open on the
+    // refusal gate).
+    for (pid, binary) in reap_under(&root)? {
+        println!("reaped this tree's stale run first: {pid} ({binary})");
     }
-    let exe = stand_from_a_copy(
+    let binary = stand_from_a_copy(
         &root,
         &crate::app_build::app_binary(
             &root,
@@ -104,7 +105,7 @@ pub fn launch(args: &[String]) -> Result<(), String> {
             &[],
         )?,
     )?;
-    let mut command = Command::new(&exe);
+    let mut command = Command::new(&binary);
     command
         .current_dir(&root)
         .env("PATH", &path)
@@ -123,14 +124,14 @@ pub fn launch(args: &[String]) -> Result<(), String> {
     }
     let mut child = command
         .spawn()
-        .map_err(|e| format!("failed to start {}: {e}", exe.display()))?;
+        .map_err(|e| format!("failed to start {}: {e}", binary.display()))?;
     match stood(FIRST_MOMENT, LOOK_AGAIN, || child.try_wait().transpose()) {
         Ok(_stood_for) => {
-            println!("launched pid={} ({})", child.id(), exe.display());
+            println!("launched pid={} ({})", child.id(), binary.display());
             Ok(())
         }
         Err(Ok(status)) => Err(format!(
-            "the window exited at once ({status}) — is Qt's bin on PATH?"
+            "the window exited at once ({status}) — can it find Qt's libraries (on Windows, Qt's bin on PATH)?"
         )),
         Err(Err(error)) => Err(format!("could not read the run's state: {error}")),
     }
@@ -180,7 +181,7 @@ fn stand_from_a_copy(root: &Path, built: &Path) -> Result<PathBuf, String> {
 pub(crate) fn standing_under(root: &Path) -> Result<Vec<(u32, String)>, String> {
     Ok(app_processes()?
         .into_iter()
-        .filter(|(_, exe)| is_under(exe, root))
+        .filter(|(_, binary)| is_under(binary, root))
         .collect())
 }
 
@@ -192,14 +193,14 @@ pub(crate) fn reap_under(root: &Path) -> Result<Vec<(u32, String)>, String> {
     Ok(mine)
 }
 
-/// Whether `exe` (any slash direction) lives under `root`.
-fn is_under(exe: &str, root: &Path) -> bool {
-    let exe = exe.replace('\\', "/").to_lowercase();
+/// Whether `binary` (any slash direction) lives under `root`.
+fn is_under(binary: &str, root: &Path) -> bool {
+    let binary = binary.replace('\\', "/").to_lowercase();
     let mut root = root.to_string_lossy().replace('\\', "/").to_lowercase();
     if !root.ends_with('/') {
         root.push('/');
     }
-    exe.starts_with(&root)
+    binary.starts_with(&root)
 }
 
 /// Every running app process as (pid, executable path).
@@ -247,8 +248,8 @@ fn proc_scan() -> Vec<(u32, String)> {
         .filter_map(|entry| {
             let entry = entry.ok()?;
             let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
-            let exe = std::fs::read_link(entry.path().join("exe")).ok()?;
-            (exe.file_name()? == APP_NAME).then(|| (pid, exe.to_string_lossy().into_owned()))
+            let binary = std::fs::read_link(entry.path().join("exe")).ok()?;
+            (binary.file_name()? == APP_NAME).then(|| (pid, binary.to_string_lossy().into_owned()))
         })
         .collect()
 }
@@ -281,7 +282,7 @@ fn kill_pid(pid: u32) -> Result<(), String> {
     }
     // A process that ended since the listing is a success; anything else
     // is reported — a survivor claimed as reaped sends the launch into the
-    // still-locked exe.
+    // still-locked binary.
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),

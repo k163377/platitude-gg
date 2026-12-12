@@ -1,6 +1,6 @@
 //! What a build of the app is made of beyond its source: the Qt it links,
 //! the compilers, cargo's configuration and the build flags in the
-//! environment. A shelved exe answers for a build only when all of it
+//! environment. A shelved binary answers for a build only when all of it
 //! matches (`perf::rig`), and the evidence lists it (`build.txt`).
 
 use std::path::{Path, PathBuf};

@@ -46,8 +46,8 @@ fn alive(units: &[&str], lifted: &[&str]) -> Alive {
 
 /// A file inside a unit and its lifted copy at the profile's own
 /// directory, as cargo leaves them: the same bytes at the same moment,
-/// the unit's under the crate's name (`pgg_todo_editor.exe` lifted as
-/// `pgg-todo-editor.exe`).
+/// the unit's under the crate's name (`pgg_todo_editor[.exe]` lifted as
+/// `pgg-todo-editor[.exe]`).
 fn lifted(yard: &Yard, profile: &str, unit: &str, name: &str, at: SystemTime) {
     let in_unit = name.replace('-', "_");
     yard.file_at(&format!("{profile}/build/{unit}/out/{in_unit}"), 8, at);

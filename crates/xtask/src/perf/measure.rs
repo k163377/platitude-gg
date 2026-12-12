@@ -112,13 +112,13 @@ impl Spoiled {
 /// it opens comes from the `state.toml` in its config directory
 /// (`artifacts::state_file`).
 fn command(
-    exe: &std::path::Path,
+    binary: &std::path::Path,
     path: &std::ffi::OsString,
     root: &std::path::Path,
     opts: &Options,
     config_dir: &std::path::Path,
 ) -> Command {
-    let mut cmd = Command::new(exe);
+    let mut cmd = Command::new(binary);
     crate::app_env::clear_automation(&mut cmd);
     cmd.current_dir(root)
         .env("PATH", path)
@@ -187,7 +187,7 @@ fn command(
 /// caller holds until the run has ended.
 fn compiled_qml(
     cmd: &mut Command,
-    exe: &std::path::Path,
+    binary: &std::path::Path,
     run_dir: &std::path::Path,
     opts: &Options,
 ) -> Result<Option<crate::qt::OwnPlace>, String> {
@@ -195,13 +195,13 @@ fn compiled_qml(
         crate::qt::keep_no_compiled_qml(cmd, &crate::qt::compiled_qml_place(run_dir), true);
         return Ok(None);
     }
-    let place = crate::qt::take_compiled_qml_place(exe)?;
+    let place = crate::qt::take_compiled_qml_place(binary)?;
     crate::qt::keep_compiled_qml_in(cmd, place.path());
     Ok(Some(place))
 }
 
 pub(super) fn measure(
-    exe: &std::path::Path,
+    binary: &std::path::Path,
     path: &std::ffi::OsString,
     root: &std::path::Path,
     opts: &Options,
@@ -211,9 +211,9 @@ pub(super) fn measure(
     // A config directory per process, so another perf process or a previous
     // run's restored state cannot decide what this one does.
     let (config_dir, log, samples) = artifacts::open_run(run_dir, opts, screen)?;
-    let mut cmd = command(exe, path, root, opts, &config_dir);
+    let mut cmd = command(binary, path, root, opts, &config_dir);
     // Held until the run has ended.
-    let _compiled_qml = compiled_qml(&mut cmd, exe, run_dir, opts)?;
+    let _compiled_qml = compiled_qml(&mut cmd, binary, run_dir, opts)?;
     // Armed before the clock starts, so the sampler's and the attribution
     // script's compiles stay out of the timed window (`sampler::Armed`).
     // The sum cannot overflow (`options::settle` holds the two under a

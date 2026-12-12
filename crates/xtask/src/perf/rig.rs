@@ -1,6 +1,6 @@
 //! The measurement rig (`seats::RIG`): the commit that was asked for,
 //! built in a tree nobody edits on the Rust toolchain that commit pins and
-//! against the Qt it pins (or the one `--qt` names), and the exe shelved
+//! against the Qt it pins (or the one `--qt` names), and the binary shelved
 //! by commit, feature set and the rest of what it is built from
 //! (`perf::identity`) so it is never built twice.
 //!
@@ -8,7 +8,7 @@
 //! (`seats::take_seat`), so two invocations cannot check two commits out
 //! into one tree — but by the measuring process, so a second `perf --at`
 //! from the same session is refused too. The claim is released once the
-//! exe is on the shelf: the measurement runs off the copy.
+//! binary is on the shelf: the measurement runs off the copy.
 //!
 //! A dirty rig refuses (`switch`); the write hook refuses the edit in the
 //! first place (hook/seat.rs).
@@ -36,11 +36,11 @@ const KEEP: usize = 8;
 /// is a tree somebody edited.
 const SHELF: &str = "shelf";
 
-/// A build the measurement can run: where the exe is, which commit it is
+/// A build the measurement can run: where the binary is, which commit it is
 /// of, the tree the run is started from, and the Qt it was built against
 /// — the one its run loads.
 pub(super) struct Built {
-    pub(super) exe: PathBuf,
+    pub(super) binary: PathBuf,
     pub(super) commit: String,
     pub(super) tree: PathBuf,
     pub(super) qt: Qt,
@@ -94,15 +94,15 @@ pub(super) fn build_at(caller: &Path, rev: &str, opts: &Options) -> Result<Built
         start.rustc().as_deref(),
     );
     let shelved = shelf(Path::new(&rig), &commit, &set, &identity.hash());
-    let exe = shelved.join(crate::app_build::binary_name());
-    if identity.complete && exe.is_file() {
+    let binary = shelved.join(crate::app_build::binary_name());
+    if identity.complete && binary.is_file() {
         println!(
             "rig: {} ({set}, Qt {}) is on the shelf — nothing to build",
             short(&commit),
             pins.qt.version
         );
         return Ok(Built {
-            exe,
+            binary,
             commit,
             tree: PathBuf::from(rig),
             qt: pins.qt,
@@ -125,9 +125,10 @@ pub(super) fn build_at(caller: &Path, rev: &str, opts: &Options) -> Result<Built
     }
     let exists = trees.iter().any(|tree| same_tree(&tree.path, &rig));
     let _claim = Claim::take(&primary, &rig, &commit, exists)?;
-    // A run of the rig's exe left standing holds files the copy and the
-    // build must replace, and a seat's `kill` never reaps this tree. Safe
-    // to reap: under the announcement no measurement runs off the shelf.
+    // A run of the rig's binary left standing holds, on Windows, files the
+    // copy and the build must replace, and a seat's `kill` never reaps this
+    // tree. Safe to reap: under the announcement no measurement runs off the
+    // shelf.
     for (pid, stale) in crate::gui::reap_under(Path::new(&rig))? {
         println!("rig: reaped a stale run first: {pid} ({stale})");
     }
@@ -139,7 +140,7 @@ pub(super) fn build_at(caller: &Path, rev: &str, opts: &Options) -> Result<Built
         pins.qt.describe()
     );
     let fresh = super::build_in(&start, true, opts)?;
-    shelve(&fresh, &exe)?;
+    shelve(&fresh, &binary)?;
     std::fs::write(shelved.join("build.txt"), &identity.text).map_err(|e| {
         format!(
             "could not write {}: {e}",
@@ -156,7 +157,7 @@ pub(super) fn build_at(caller: &Path, rev: &str, opts: &Options) -> Result<Built
         }
     }
     Ok(Built {
-        exe,
+        binary,
         commit,
         tree: PathBuf::from(rig),
         qt: pins.qt,
@@ -258,14 +259,14 @@ fn switch(rig: &str, commit: &str) -> Result<(), String> {
         .ok_or_else(|| format!("could not put the rig on {}", short(commit)))
 }
 
-/// One exe onto the shelf: copied beside its place and renamed into it,
+/// One binary onto the shelf: copied beside its place and renamed into it,
 /// so an interrupted copy never stands where a finished build is read;
 /// and stamped with the time it was shelved, because a Windows copy
 /// carries the source's time and the shelf is swept by it.
-fn shelve(fresh: &Path, exe: &Path) -> Result<(), String> {
-    let dir = exe.parent().ok_or("the shelf has no directory")?;
+fn shelve(fresh: &Path, binary: &Path) -> Result<(), String> {
+    let dir = binary.parent().ok_or("the shelf has no directory")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
-    let staged = exe.with_extension("staged");
+    let staged = binary.with_extension("staged");
     std::fs::copy(fresh, &staged).map_err(|e| {
         format!(
             "could not shelve {} as {}: {e}",
@@ -278,14 +279,14 @@ fn shelve(fresh: &Path, exe: &Path) -> Result<(), String> {
         .open(&staged)
         .and_then(|file| file.set_modified(SystemTime::now()))
         .map_err(|e| format!("could not stamp {}: {e}", staged.display()))?;
-    std::fs::rename(&staged, exe)
-        .map_err(|e| format!("could not put {} on the shelf: {e}", exe.display()))?;
-    println!("rig: shelved {}", exe.display());
+    std::fs::rename(&staged, binary)
+        .map_err(|e| format!("could not put {} on the shelf: {e}", binary.display()))?;
+    println!("rig: shelved {}", binary.display());
     Ok(())
 }
 
-/// The shelf entries past the newest `keep`, newest first by their exe's
-/// time (std cannot set a directory's on Windows); an entry with no exe
+/// The shelf entries past the newest `keep`, newest first by their binary's
+/// time (std cannot set a directory's on Windows); an entry with no binary
 /// is older than any that has one. An unreadable shelf has nothing to
 /// take off.
 fn stale_builds(shelf: &Path, keep: usize) -> Vec<PathBuf> {
@@ -358,7 +359,7 @@ mod tests {
             let shelved = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
             std::fs::File::create(build.join(crate::app_build::binary_name()))
                 .and_then(|file| file.set_modified(shelved))
-                .expect("a shelved exe");
+                .expect("a shelved binary");
         }
         std::fs::create_dir_all(dir.join("empty")).expect("a shelf entry with nothing in it");
         let stale = stale_builds(&dir, 2);

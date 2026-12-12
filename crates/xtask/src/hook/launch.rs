@@ -8,8 +8,9 @@ use super::payload::{bool_field, string_field};
 use super::shell::shell_segments;
 use crate::seats::worktree_root;
 
-/// PreToolUse(Bash|PowerShell): a real window covers the screen, and an
-/// unsupervised process can hold the exe against the next build's link.
+/// PreToolUse(Bash|PowerShell): a real window covers the screen, and on
+/// Windows an unsupervised process holds its binary against the next
+/// build's link.
 /// Only worktree sessions are held to it — a launch in the primary
 /// checkout is the user's own (CLAUDE.md ビルド・テスト). Answers whether
 /// it refused.
@@ -23,8 +24,8 @@ pub(super) fn pre_launch(input: &str) -> Result<bool, String> {
         println!(
             "{{\"hookSpecificOutput\":{{\"hookEventName\":\"PreToolUse\",\
              \"permissionDecision\":\"deny\",\"permissionDecisionReason\":\
-             \"A launch runs unread — no pipe, no command substitution. The \
-             window it starts inherits the write end of the shell's pipe and \
+             \"A launch runs unread — no pipe, no command substitution. On \
+             Windows the window it starts inherits the write end of the shell's pipe and \
              holds it open for as long as it lives, so the reader never sees \
              end-of-file: the call does not come back until the window closes, \
              and until then the turn cannot end and whatever the user types \
@@ -132,12 +133,12 @@ fn launch_objections(command: &str, cwd: &str) -> Vec<String> {
         crate::verify::UI.line(),
         crate::linux::VERIFY.line()
     ));
-    if let Some(exe) = launch.exe {
-        let resolved = resolve(cwd, exe);
+    if let Some(binary) = launch.binary {
+        let resolved = resolve(cwd, binary);
         if !resolved.to_lowercase().starts_with(&root.to_lowercase()) {
             objections.push(format!(
                 "the binary is {resolved}, outside this worktree — the tree \
-                 that owns it has to link that file"
+                 that owns it has to link that file, which a run holds on Windows"
             ));
         }
     }
@@ -148,7 +149,7 @@ fn launch_objections(command: &str, cwd: &str) -> Vec<String> {
 struct Launch<'a> {
     /// The binary's path as the command names it; `None` for `cargo run`,
     /// which builds in this tree.
-    exe: Option<&'a str>,
+    binary: Option<&'a str>,
 }
 
 /// The first start of the app in `command`, if any. `cargo xtask verify-ui`
@@ -160,7 +161,9 @@ fn launch(command: &str) -> Option<Launch<'_>> {
         let token = unquote(tokens[index]);
         index += 1;
         if names_the_binary(token) {
-            return Some(Launch { exe: Some(token) });
+            return Some(Launch {
+                binary: Some(token),
+            });
         }
         if token != "cargo" || tokens.get(index).map(|t| unquote(t)) != Some("run") {
             continue;
@@ -178,7 +181,7 @@ fn launch(command: &str) -> Option<Launch<'_>> {
             .position(|argument| matches!(*argument, "-p" | "--package"))
             .and_then(|at| arguments.get(at + 1));
         if package.is_none_or(|package| *package == "platitude-app") {
-            return Some(Launch { exe: None });
+            return Some(Launch { binary: None });
         }
     }
     None
@@ -232,7 +235,7 @@ mod tests {
     const PRIMARY: &str = "C:/Users/x/IdeaProjects/platitude-gg";
 
     #[test]
-    fn refuses_a_worktree_launch_that_opens_a_window_or_keeps_the_exe() {
+    fn refuses_a_worktree_launch_that_opens_a_window_or_keeps_the_binary() {
         let window = launch_objections("./target/release/platitude-gg.exe", IN_WORKTREE);
         assert_eq!(window.len(), 2, "{window:?}");
         assert!(window[0].contains("QT_QPA_PLATFORM"));
@@ -255,7 +258,7 @@ mod tests {
             "cargo xtask verify-ui commit --preset basic",
             "cargo xtask demo-repo basic",
             // A container start has no display to take and does not hold
-            // this tree's exe.
+            // this tree's binary.
             "cargo xtask linux test -p platitude-core",
             "cargo xtask linux verify-ui commit --preset basic",
             "cargo build --release",

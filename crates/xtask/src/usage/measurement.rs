@@ -39,19 +39,20 @@ pub(super) const ENTRIES: &str =
       The measurement behind ci/baseline/perf-windows-x64.md, run the same
       way every time: release build, a real window (offscreen reports
       neither memory nor fps honestly) on one named screen, the _PGG_AUTO_*
-      hooks, WorkingSet and private bytes sampled every 100ms for their
-      maximum, and a deadline with a kill guard. The first run is
+      hooks, the working set and private bytes sampled every 100ms for
+      their maximum, and a deadline with a kill guard. The first run is
       discarded — the record is a warm-cache number — unless an invocation
-      minutes ago warmed the same exe and corpus, which the last one
+      minutes ago warmed the same binary and corpus, which the last one
       leaves a note of under target/perf. A warm-cache invocation with the
       harness starts, before that, with a calibration run that weighs the
       font database's population, which the record reads the budget line
       net of.
       The machine is measured beside the process, and a run it spoiled is
-      taken again: the session locking, the window going down or moving
-      screens, frames not arriving at the rate the screen could show, and
-      the share of the machine that went to something else — the git the
-      app runs counted as the app's own, through a job object. The screen
+      taken again: the share of the machine that went to something else,
+      and on Windows the session locking, the window going down or moving
+      screens and frames not arriving at the rate the screen could show.
+      On Windows the git the app runs counts as the app's own, through a
+      job object; on Linux the app is counted alone. On Windows the screen
       is kept awake for the whole invocation, builds and waits included: a
       screen that went dark between two runs is as unmeasurable as one
       that went dark during one.
@@ -63,7 +64,7 @@ pub(super) const ENTRIES: &str =
       --at <rev> measures the rig's build of that commit: the commit is
       checked out in .claude/worktrees/rig — the one worktree there that
       is no seat, entered and edited by nobody — built there with the
-      feature set asked for, and the exe is shelved under the rig's
+      feature set asked for, and the binary is shelved under the rig's
       target/ by commit and feature set, so measuring the same commit
       again (the other side of an A/B) builds nothing. The seat that asked
       keeps its target/ and its uncommitted edits, and those edits are not
@@ -75,7 +76,7 @@ pub(super) const ENTRIES: &str =
       .qt-version, as qmake answers for it), so --at across an update
       compares the whole dependency set; --qt <version> builds and runs
       with that Qt instead, to tell Qt apart from the rest, and the
-      manifest says which (qt_source). A shelved exe is taken again only
+      manifest says which (qt_source). A shelved binary is taken again only
       when the commit, the feature set, the Qt (qmake's version and
       prefix), rustc, the C++ compiler, cargo's configuration files and
       the build flags in the environment all match — build.txt beside it,
@@ -125,7 +126,7 @@ pub(super) const ENTRIES: &str =
                           page (default: on a page that owes nothing, no
                           git running)
         --cache <s>       warm (default), first (--runs 1), or cold
-        --cold-prepare <exe>
+        --cold-prepare <executable>
                           cache preparation; receives repo and binary
         --compare <rev>   ABBA against --at; --runs counts blocks (two
                           samples each)

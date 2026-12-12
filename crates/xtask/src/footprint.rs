@@ -81,8 +81,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // the command's end.
     let mut timeline = format!("started {}\n", crate::note::now_secs());
     // Through this runner, so the line reads as it would alone.
-    let exe = std::env::current_exe().map_err(|e| format!("this runner's own path: {e}"))?;
-    let outcome = Command::new(exe).args(args).status();
+    let runner = std::env::current_exe().map_err(|e| format!("this runner's own path: {e}"))?;
+    let outcome = Command::new(runner).args(args).status();
     timeline.push_str(&format!("ended {}\n", crate::note::now_secs()));
     // The summary's last reading is the end of this window: what is still
     // held after the work ([`SETTLE`]).

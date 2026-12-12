@@ -111,8 +111,8 @@ fn shoot(
     std::fs::write(dir.join(CAPTIONS), scene.captions.join("\n") + "\n")
         .map_err(|e| e.to_string())?;
 
-    let exe = std::env::current_exe().map_err(|e| format!("where this runner is: {e}"))?;
-    let mut command = Command::new(exe);
+    let runner = std::env::current_exe().map_err(|e| format!("where this runner is: {e}"))?;
+    let mut command = Command::new(runner);
     command
         .arg("verify-ui")
         .arg("film")

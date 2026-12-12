@@ -23,9 +23,9 @@ pub(in crate::perf) fn wait_for_quiet(
     if limits.quiet_percent.is_infinite() {
         return Ok(());
     }
-    // Each look is a PowerShell whose own load is part of what it reads:
-    // spaced wider than the usual look, so the looking does not keep the
-    // machine busy.
+    // On Windows each look is a PowerShell whose own load is part of what
+    // it reads: spaced wider than the usual look, so the looking does not
+    // keep the machine busy.
     const QUIET_LOOK: std::time::Duration = std::time::Duration::from_millis(500);
     let mut wait = crate::wait::Wait::new(
         "the measurement",

@@ -81,7 +81,7 @@ fn toml_string(path: &str) -> String {
     quoted
 }
 
-/// The evidence directory and the measured exe's blob id. The evidence
+/// The evidence directory and the measured binary's blob id. The evidence
 /// lands in `root`, the tree the command runs in; what was measured is
 /// `built`, the rig's tree under `--at`.
 pub(super) fn prepare(
@@ -92,7 +92,7 @@ pub(super) fn prepare(
     corpus: &str,
     modes: &str,
 ) -> Result<(PathBuf, String), String> {
-    let exe = built.exe.as_path();
+    let binary = built.binary.as_path();
     let source = built.tree.as_path();
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -121,8 +121,8 @@ pub(super) fn prepare(
     )
     .map_err(|e| e.to_string())?;
     writeln!(manifest,
-        "protocol=9\nos={}\narch={}\nexe={}\nfeatures={}\nrepo={}\nselection={}\noid={}\nfile={}\ndiff={}\nscroll={}\nopen={}\nsettle_ms={}\nbreakdown={}\nattribute={}\ncalibrate={}\nruns={}\nsoftware={}\n",
-        std::env::consts::OS, std::env::consts::ARCH, exe.display(), opts.features(),
+        "protocol=9\nos={}\narch={}\nbinary={}\nfeatures={}\nrepo={}\nselection={}\noid={}\nfile={}\ndiff={}\nscroll={}\nopen={}\nsettle_ms={}\nbreakdown={}\nattribute={}\ncalibrate={}\nruns={}\nsoftware={}\n",
+        std::env::consts::OS, std::env::consts::ARCH, binary.display(), opts.features(),
         opts.repo.display(), opts.selection, opts.oid, opts.file, opts.diff, opts.scroll,
         opts.open, opts.settle_ms, opts.breakdown, opts.attribute, opts.calibrate, opts.runs, opts.software).map_err(|e| e.to_string())?;
     // Under `--at` the commit is exactly the one asked for; otherwise
@@ -151,14 +151,14 @@ pub(super) fn prepare(
     let output = Command::new("git")
         .current_dir(root)
         .arg("hash-object")
-        .arg(exe)
+        .arg(binary)
         .output()
         .map_err(|e| e.to_string())?;
     if !output.status.success() {
         return Err("could not fingerprint the measured executable".into());
     }
-    let exe_hash = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    std::fs::write(directory.join("exe-git-blob-hash.txt"), output.stdout)
+    let binary_hash = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    std::fs::write(directory.join("binary-git-blob-hash.txt"), output.stdout)
         .map_err(|e| e.to_string())?;
     if opts.open {
         capture(
@@ -175,12 +175,12 @@ pub(super) fn prepare(
             &["status", "--porcelain=v2", "--untracked-files=no"],
         )?;
     }
-    Ok((directory, exe_hash))
+    Ok((directory, binary_hash))
 }
 
-/// The commit the exe is of, from the build — a shelf hit switches the rig
-/// nowhere, so its HEAD may be some other measurement's commit by now —
-/// and what this tree held beyond it.
+/// The commit the binary is of, from the build — a shelf hit switches the
+/// rig nowhere, so its HEAD may be some other measurement's commit by
+/// now — and what this tree held beyond it.
 fn source_of(directory: &Path, built: &super::rig::Built, opts: &Options) -> Result<(), String> {
     let source = built.tree.as_path();
     std::fs::write(
@@ -209,8 +209,8 @@ fn source_of(directory: &Path, built: &super::rig::Built, opts: &Options) -> Res
     }
 }
 
-/// What the exe links and its run loads, and the rest of what it was built
-/// from (`perf::identity`), whole in build.txt.
+/// What the binary links and its run loads, and the rest of what it was
+/// built from (`perf::identity`), whole in build.txt.
 fn built_from(
     directory: &Path,
     manifest: &mut std::fs::File,

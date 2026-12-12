@@ -3,7 +3,7 @@
 
 use std::process::Command;
 
-use crate::support::{EXE, Sandbox, output_past_a_busy_image, without_always};
+use crate::support::{Sandbox, XTASK, output_past_a_busy_image, without_always};
 
 #[test]
 fn land_keeps_the_readers_identity_when_it_leaves_the_build_slot() {
@@ -14,7 +14,7 @@ fn land_keeps_the_readers_identity_when_it_leaves_the_build_slot() {
     let slot = sb.seat.join("target/debug");
     std::fs::create_dir_all(&slot).expect("build slot");
     let running = slot.join(format!("xtask{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(EXE, &running).expect("the same reader in the build slot");
+    std::fs::copy(XTASK, &running).expect("the same reader in the build slot");
     let (ok, text) = sb.land_from(&running, "worktree-a");
     assert!(ok, "{text}");
     assert!(text.contains("stepped out of"), "{text}");
@@ -234,7 +234,7 @@ fn land_steps_out_of_the_build_slot_the_gate_builds_into() {
     std::fs::create_dir_all(&out).expect("the unit");
     let suffix = std::env::consts::EXE_SUFFIX;
     let linked = out.join(format!("xtask{suffix}"));
-    std::fs::copy(EXE, &linked).expect("the runner cargo wrote");
+    std::fs::copy(XTASK, &linked).expect("the runner cargo wrote");
     let running = slot.join(format!("xtask{suffix}"));
     std::fs::hard_link(&linked, &running).expect("the slot cargo links to it");
     let left_behind = slot.join(format!("xtask-inflight-424242{suffix}"));
@@ -305,7 +305,7 @@ fn land_refuses_a_seat_its_gate_is_running_in_and_moves_nothing() {
     let slot = sb.seat.join("target").join("debug");
     std::fs::create_dir_all(&slot).expect("the build slot");
     let running = slot.join(format!("xtask{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(EXE, &running).expect("the runner cargo wrote");
+    std::fs::copy(XTASK, &running).expect("the runner cargo wrote");
     // The seat's gate, as `lanes::sole` holds it: the lock beside its note.
     let lock = std::fs::File::create(sb.seat.join("target").join("gate-running.lock"))
         .expect("the gate's lock file");
@@ -378,7 +378,7 @@ fn a_runner_held_open_for_writing_is_run_once_the_handle_goes() {
     let slot = sb.root.join("slot");
     std::fs::create_dir_all(&slot).expect("the build slot");
     let running = slot.join("xtask");
-    std::fs::copy(EXE, &running).expect("the runner in the slot");
+    std::fs::copy(XTASK, &running).expect("the runner in the slot");
 
     // Opened as it is: the file stays the runner throughout.
     let handle = std::fs::OpenOptions::new()
@@ -561,7 +561,7 @@ fn codex_identity_releases_a_claim_without_a_claude_environment() {
             &seat,
         ],
     );
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     sb.env(&mut command);
     command
         .args(["land", "worktree-a", "--dir"])
@@ -627,7 +627,7 @@ fn a_landing_waits_for_approval_of_pictures_put_up_after_the_ask() {
 
     // A landing run by a person, with no session behind it, is theirs to
     // look at.
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     sb.env(&mut command);
     command
         .args(["land", "worktree-b", "--dir"])

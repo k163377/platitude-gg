@@ -75,7 +75,7 @@ pub(super) fn run_options(opts: Options) -> Result<(), String> {
         }
         Err(complaint) => return Err(complaint),
     };
-    let (output, exe_hash) = artifacts::prepare(
+    let (output, binary_hash) = artifacts::prepare(
         &root,
         &built,
         &opts,
@@ -91,7 +91,7 @@ pub(super) fn run_options(opts: Options) -> Result<(), String> {
     // Decided under the hold: a build the hold waited out is what would
     // have made the cache cold.
     let warmed = warmth::Warmed::now(
-        &exe_hash,
+        &binary_hash,
         corpus.as_ref().map_or("-", |corpus| corpus.token.as_str()),
         &crate::seats::slashed(&opts.repo),
         &scenario(&opts),
@@ -99,7 +99,7 @@ pub(super) fn run_options(opts: Options) -> Result<(), String> {
     let first = first_run(&root, &warmed, &opts);
     let bench = Bench {
         output: &output,
-        exe: &built.exe,
+        binary: &built.binary,
         path: &path,
         root: &built.tree,
         opts: &opts,
@@ -216,8 +216,8 @@ fn first_run(root: &std::path::Path, warmed: &warmth::Warmed, opts: &Options) ->
         Some(age) => (
             1,
             format!(
-                "none discarded — an invocation {}s ago warmed this exe, corpus and scenario, \
-                 and no build ended since",
+                "none discarded — an invocation {}s ago warmed this binary, corpus and \
+                 scenario, and no build ended since",
                 age.as_secs()
             ),
         ),
@@ -236,7 +236,7 @@ fn first_run(root: &std::path::Path, warmed: &warmth::Warmed, opts: &Options) ->
 
 struct Bench<'a> {
     output: &'a std::path::Path,
-    exe: &'a std::path::Path,
+    binary: &'a std::path::Path,
     path: &'a std::ffi::OsString,
     root: &'a std::path::Path,
     opts: &'a Options,
@@ -273,8 +273,15 @@ impl Bench<'_> {
             });
             std::fs::create_dir(&run_dir).map_err(|e| e.to_string())?;
             display::capture(&run_dir, "before")?;
-            experiment::prepare_cold(opts, self.exe, &run_dir)?;
-            let result = measure(self.exe, self.path, self.root, opts, &run_dir, self.screen);
+            experiment::prepare_cold(opts, self.binary, &run_dir)?;
+            let result = measure(
+                self.binary,
+                self.path,
+                self.root,
+                opts,
+                &run_dir,
+                self.screen,
+            );
             std::fs::write(run_dir.join("result.txt"), format!("{result:#?}"))
                 .map_err(|e| e.to_string())?;
             display::capture(&run_dir, "after")?;
@@ -349,7 +356,7 @@ fn one_graphics_stack(kept: &[Reading]) -> Result<(), String> {
     ))
 }
 
-/// One exe says one method (`Reading::method`), so kept runs that
+/// One binary says one method (`Reading::method`), so kept runs that
 /// disagree lost the line somewhere: their frame times are not of one
 /// kind, and the report would print them as one.
 fn one_method(kept: &[Reading]) -> Result<(), String> {

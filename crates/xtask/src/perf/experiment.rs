@@ -155,7 +155,7 @@ fn comparison_identity(output: &Path) -> Result<String, String> {
     Ok(identity)
 }
 
-pub(super) fn prepare_cold(opts: &Options, exe: &Path, output: &Path) -> Result<(), String> {
+pub(super) fn prepare_cold(opts: &Options, binary: &Path, output: &Path) -> Result<(), String> {
     if opts.cache != "cold" {
         return Ok(());
     }
@@ -164,7 +164,7 @@ pub(super) fn prepare_cold(opts: &Options, exe: &Path, output: &Path) -> Result<
     let log = std::fs::File::create(output.join("cold-prepare.log")).map_err(|e| e.to_string())?;
     let mut child = Command::new(&opts.cold_prepare)
         .arg(&opts.repo)
-        .arg(exe)
+        .arg(binary)
         .stdin(Stdio::null())
         .stderr(log.try_clone().map_err(|e| e.to_string())?)
         .stdout(log)

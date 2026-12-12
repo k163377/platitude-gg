@@ -143,7 +143,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "shipped",
     )?;
     let path = crate::qt::path_with_qt()?;
-    let exe = crate::app_build::shipped_binary(
+    let binary = crate::app_build::shipped_binary(
         &root,
         &path,
         crate::app_build::BuildEnv::default(),
@@ -165,7 +165,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let compiled_qml = crate::qt::compiled_qml_place(&config);
     crate::qt::empty_compiled_qml_place(&compiled_qml)?;
     let mut wait = Wait::new("the shipped build", Budget::whole(LOAD_CEILING), LOOK_AGAIN);
-    let mut window = Started::spawn(app_command(&exe, &path, &config), &exe)?;
+    let mut window = Started::spawn(app_command(&binary, &path, &config), &binary)?;
     let ending = wait_out(&mut window.child, &window.loaded, &mut wait);
     let stopped = if matches!(ending, Ok(Ending::StillUp { .. })) {
         stop(&mut window.child)
@@ -183,11 +183,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
     crate::qt::none_kept(&compiled_qml)?;
     #[cfg(windows)]
     {
-        console::check_left_cargo(&exe)?;
-        console::check_other_parent(&exe)?;
+        console::check_left_cargo(&binary)?;
+        console::check_other_parent(&binary)?;
     }
     #[cfg(unix)]
-    signal::check_ignored_hangup(&exe, &path)?;
+    signal::check_ignored_hangup(&binary, &path)?;
     Ok(())
 }
 
@@ -201,12 +201,12 @@ struct Started {
 }
 
 impl Started {
-    fn spawn(mut cmd: Command, exe: &Path) -> Result<Self, String> {
+    fn spawn(mut cmd: Command, binary: &Path) -> Result<Self, String> {
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("failed to start the app: {e}"))?;
-        crate::budget::child_started(child.id(), &exe.display().to_string());
+        crate::budget::child_started(child.id(), &binary.display().to_string());
         let loaded = Arc::new(AtomicBool::new(false));
         let out = child
             .stdout
@@ -293,8 +293,8 @@ fn check_delivery(lines: &[String]) -> Result<(), String> {
 /// The shipped build as every run of this command starts it: offscreen,
 /// on a settings directory of its own. Its output goes where the caller
 /// says.
-fn app_command(exe: &Path, path: &OsStr, config: &Path) -> Command {
-    let mut cmd = Command::new(exe);
+fn app_command(binary: &Path, path: &OsStr, config: &Path) -> Command {
+    let mut cmd = Command::new(binary);
     // A stray `_PGG_AUTO_ACT` in the shell would make this a run other
     // than the one being judged.
     crate::app_env::clear_automation(&mut cmd);

@@ -130,9 +130,10 @@ pub(crate) fn in_rig(path: &str) -> bool {
 
 /// Whether two paths name one tree, asked of the filesystem: git writes
 /// forward slashes and the long name, while a process holds the spelling
-/// it was started with — an 8.3 short name, a junction, either case. An
-/// unresolvable path falls back to its text, separators levelled and, on
-/// Windows, case.
+/// it was started with — on Windows an 8.3 short name or a junction,
+/// anywhere a symlink, and either case where the filesystem ignores it
+/// (Windows, macOS by default). An unresolvable path falls back to its
+/// text, separators levelled and, on Windows, case.
 pub(crate) fn same_tree(left: &str, right: &str) -> bool {
     if let (Ok(left), Ok(right)) = (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
         return left == right;

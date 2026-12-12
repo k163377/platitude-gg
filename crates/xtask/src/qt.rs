@@ -62,9 +62,9 @@ impl Qt {
 }
 
 /// The PATH child processes (cargo, the app) should run with: `QT_BIN`,
-/// then the pinned version's install (aqtinstall's layout under `C:\Qt`),
-/// then whatever qmake PATH already names (CI and Linux, where PATH is set
-/// to the pinned Qt by whoever installed it).
+/// then the pinned version's install (aqtinstall's layout under `C:\Qt`,
+/// on Windows), then whatever qmake PATH already names (CI and Linux,
+/// where PATH is set to the pinned Qt by whoever installed it).
 pub fn path_with_qt() -> Result<OsString, String> {
     match chosen()? {
         Some(qt) => qt.path(),
@@ -153,9 +153,9 @@ impl OwnPlace {
     }
 }
 
-/// The first place beside `exe` that no live run holds, held until the
-/// [`OwnPlace`] is dropped: `<exe dir>/qmlcache/<n>`, its lock `<n>.lock`
-/// and the build it holds the QML of `<n>.built` beside it.
+/// The first place beside `binary` that no live run holds, held until the
+/// [`OwnPlace`] is dropped: `<binary's dir>/qmlcache/<n>`, its lock
+/// `<n>.lock` and the build it holds the QML of `<n>.built` beside it.
 ///
 /// One live Qt to a place. Qt replaces a cache file by renaming a new one
 /// over it, and maps the file it has just written: two Qts that compile the
@@ -169,7 +169,8 @@ impl OwnPlace {
 /// emptied before it is handed out. There a Qt maps a file whose own source
 /// is unchanged, finds that a type it uses has changed
 /// (`QQmlTypeData::done`'s dependency checksum), compiles it again and
-/// writes it over the file it maps. A build is the exe's length and time.
+/// writes it over the file it maps. A build is the binary's length and
+/// time.
 ///
 /// The holder is the runner, and the app stays in its process group: what
 /// ends the run ends the app. A runner killed alone leaves its app writing
@@ -178,11 +179,11 @@ impl OwnPlace {
 ///
 /// The lock files stay: one name per place, as `crate::lanes` keeps its
 /// own.
-pub(crate) fn take_compiled_qml_place(exe: &Path) -> Result<OwnPlace, String> {
-    let root = exe.with_file_name("qmlcache");
+pub(crate) fn take_compiled_qml_place(binary: &Path) -> Result<OwnPlace, String> {
+    let root = binary.with_file_name("qmlcache");
     std::fs::create_dir_all(&root)
         .map_err(|e| format!("could not make {}: {e}", root.display()))?;
-    let build = build_of(exe)?;
+    let build = build_of(binary)?;
     for n in 0..u32::MAX {
         let lock = root.join(format!("{n}.lock"));
         let file = crate::locks::open(&lock)?;
@@ -209,11 +210,11 @@ pub(crate) fn take_compiled_qml_place(exe: &Path) -> Result<OwnPlace, String> {
     Err(format!("every place in {} is held", root.display()))
 }
 
-/// The build `exe` is, as [`take_compiled_qml_place`] tells one from
+/// The build `binary` is, as [`take_compiled_qml_place`] tells one from
 /// another: its length and its time.
-fn build_of(exe: &Path) -> Result<String, String> {
-    let meta =
-        std::fs::metadata(exe).map_err(|e| format!("could not read {}: {e}", exe.display()))?;
+fn build_of(binary: &Path) -> Result<String, String> {
+    let meta = std::fs::metadata(binary)
+        .map_err(|e| format!("could not read {}: {e}", binary.display()))?;
     let time = meta
         .modified()
         .ok()
@@ -492,15 +493,16 @@ fn bin_under(version_dir: &Path) -> Option<PathBuf> {
         .find(|bin| qmake_in(bin).is_some())
 }
 
-/// The directory a run of `exe` with `path` loads Qt's core library from:
-/// the exe's own directory, then PATH — the order the Windows loader
-/// takes for a library that is neither known nor already loaded. `None`
-/// off Windows, where the loader reads the binary's own search path.
-pub(crate) fn runtime_dir(exe: &Path, path: &OsStr) -> Option<PathBuf> {
+/// The directory a run of `binary` with `path` loads Qt's core library
+/// from: the binary's own directory, then PATH — the order the Windows
+/// loader takes for a library that is neither known nor already loaded.
+/// `None` off Windows, where the loader reads the binary's own search path.
+pub(crate) fn runtime_dir(binary: &Path, path: &OsStr) -> Option<PathBuf> {
     if !cfg!(windows) {
         return None;
     }
-    exe.parent()
+    binary
+        .parent()
         .map(Path::to_path_buf)
         .into_iter()
         .chain(std::env::split_paths(path))
@@ -641,20 +643,20 @@ mod tests {
         assert_eq!(runtime_dir(&exe, &path), Some(exe_dir));
     }
 
-    /// A run takes the first place beside the exe that nobody holds, and
-    /// the place is the next run's once its holder lets go.
+    /// A run takes the first place beside the binary that nobody holds,
+    /// and the place is the next run's once its holder lets go.
     #[test]
     fn a_place_for_compiled_qml_is_one_runs_until_it_lets_go() {
         let yard = crate::yard::Yard::new("qt-qmlcache");
-        let exe = yard.join("app");
-        std::fs::write(&exe, b"a build").expect("an exe");
+        let binary = yard.join("app");
+        std::fs::write(&binary, b"a build").expect("a binary");
         let places = yard.join("qmlcache");
-        let first = take_compiled_qml_place(&exe).expect("a place");
-        let second = take_compiled_qml_place(&exe).expect("another place");
+        let first = take_compiled_qml_place(&binary).expect("a place");
+        let second = take_compiled_qml_place(&binary).expect("another place");
         assert_eq!(first.path(), places.join("0"));
         assert_eq!(second.path(), places.join("1"));
         drop(first);
-        let third = take_compiled_qml_place(&exe).expect("the place let go of");
+        let third = take_compiled_qml_place(&binary).expect("the place let go of");
         assert_eq!(third.path(), places.join("0"));
         drop((second, third));
     }
@@ -664,20 +666,20 @@ mod tests {
     #[test]
     fn a_place_another_build_compiled_into_is_handed_out_empty() {
         let yard = crate::yard::Yard::new("qt-qmlcache-build");
-        let exe = yard.join("app");
-        std::fs::write(&exe, b"one build").expect("an exe");
-        let place = take_compiled_qml_place(&exe).expect("a place");
+        let binary = yard.join("app");
+        std::fs::write(&binary, b"one build").expect("a binary");
+        let place = take_compiled_qml_place(&binary).expect("a place");
         std::fs::create_dir_all(place.path()).expect("the place");
         std::fs::write(place.path().join("unit.qmlc"), b"compiled").expect("a unit");
         drop(place);
-        let again = take_compiled_qml_place(&exe).expect("the same place");
+        let again = take_compiled_qml_place(&binary).expect("the same place");
         assert!(
             again.path().join("unit.qmlc").exists(),
             "the same build keeps it"
         );
         drop(again);
-        std::fs::write(&exe, b"another build").expect("another exe");
-        let other = take_compiled_qml_place(&exe).expect("the place again");
+        std::fs::write(&binary, b"another build").expect("another binary");
+        let other = take_compiled_qml_place(&binary).expect("the place again");
         assert!(
             !other.path().join("unit.qmlc").exists(),
             "another build finds it empty"

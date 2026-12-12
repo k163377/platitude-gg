@@ -1316,11 +1316,12 @@ pub(super) fn volume(root: &Path, kind: &str) -> String {
 /// The text of the last segment and nothing else, so two traps stand: a
 /// same-named clone elsewhere on the machine sees this checkout's volumes
 /// as orphans (`orphan_volumes`), and one tree reached by another spelling
-/// (an 8.3 short name, other letter case — why `seats::worktrees::same_tree`
-/// exists) makes a second name. Neither is met today: the side that makes
-/// the volumes (`tree::workspace_root`, the build's `CARGO_MANIFEST_DIR`)
-/// and `git worktree list` both give the long spelling, and a seat's
-/// letter is one character, which nothing shortens.
+/// (on Windows an 8.3 short name, anywhere a symlink, other letter case
+/// where the filesystem ignores it — why `seats::worktrees::same_tree`
+/// exists) makes a second name. Neither is met
+/// today: the side that makes the volumes (`tree::workspace_root`, the
+/// build's `CARGO_MANIFEST_DIR`) and `git worktree list` both give the long
+/// spelling, and a seat's letter is one character, which nothing shortens.
 pub(super) fn checkout_name(root: &Path) -> String {
     // The last segment after either separator: the path is a Windows one
     // when the host is, and off Windows (where the tests also run) a

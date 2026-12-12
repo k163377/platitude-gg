@@ -258,7 +258,7 @@ pub(crate) fn step(command: &mut Command) {
 /// Whether an announcement of another process ended after `secs` — a
 /// build between two measurements evicts the cache the second would
 /// trust (`perf::warmth`). This process's own ends do not count: its
-/// build made the exe it measures.
+/// build made the binary it measures.
 pub(crate) fn build_ended_since(tree: &Path, secs: u64) -> bool {
     common_dir(tree).is_some_and(|common| stamps_ended_since(&common.join(BUILT), secs))
 }

@@ -37,10 +37,9 @@ static READER: std::sync::OnceLock<Result<u64, String>> = std::sync::OnceLock::n
 fn reader() -> Result<u64, String> {
     READER
         .get_or_init(|| {
-            let exe =
+            let me =
                 std::env::current_exe().map_err(|e| format!("reader path unavailable: {e}"))?;
-            let bytes =
-                std::fs::read(&exe).map_err(|e| format!("reader bytes unavailable: {e}"))?;
+            let bytes = std::fs::read(&me).map_err(|e| format!("reader bytes unavailable: {e}"))?;
             Ok(fingerprint(&bytes))
         })
         .clone()

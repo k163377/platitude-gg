@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use crate::support::{EXE, Sandbox};
+use crate::support::{Sandbox, XTASK};
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 /// One holder process and its three words: joined the queue, admitted,
@@ -112,7 +112,7 @@ fn held(sandbox: &Sandbox, repo: &Path, what: &str, seat: &[&str], args: &[&str]
     for word in [&queued, &said, &release] {
         let _ = std::fs::remove_file(word);
     }
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command
         .arg("budget")
         .arg("hold")
@@ -144,7 +144,7 @@ fn held(sandbox: &Sandbox, repo: &Path, what: &str, seat: &[&str], args: &[&str]
 
 /// The report `cargo xtask budget` prints.
 fn standing(sandbox: &Sandbox, repo: &Path) -> String {
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command.arg("budget").arg("--dir").arg(repo);
     sandbox.env(&mut command);
     let output = command.output().expect("spawn budget");
@@ -378,7 +378,7 @@ fn a_child_under_its_parent_s_ticket_is_admitted_though_the_machine_is_full() {
     for word in [&queued, &said, &release] {
         let _ = std::fs::remove_file(word);
     }
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command
         .args(["budget", "hold", "--jobs", "1", "--weight", "6", "--dir"])
         .arg(&repo)

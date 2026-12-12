@@ -16,9 +16,9 @@ pub(super) fn pre_kill(input: &str) -> Result<bool, String> {
         "{{\"hookSpecificOutput\":{{\"hookEventName\":\"PreToolUse\",\
          \"permissionDecision\":\"deny\",\"permissionDecisionReason\":\
          \"This kill reaches by image name, so it takes every seat's runs \
-         and the user's own window with it. The exe lock and the \
-         second-instance gate both come from THIS tree's own stale run: \
-         `{}` reaps exactly those (processes whose exe lives under this \
+         and the user's own window with it. The binary's lock on Windows and the \
+         second-instance gate on every OS come from THIS tree's own stale run: \
+         `{}` reaps exactly those (processes whose binary lives under this \
          tree). If the user asked to kill the others in so \
          many words, run the same command again with \
          {PROCESS_STOP_APPROVAL_FLAG}=1 in front of it.\"}}}}",

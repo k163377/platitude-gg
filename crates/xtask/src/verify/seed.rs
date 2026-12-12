@@ -137,7 +137,8 @@ fn is_stored_missing(verb: &str, arg: &str) -> bool {
 /// own separators as a hand writes the file. The screen shows them as `/`
 /// (`native=false`) and the file is to keep them ([`stored_path_kept`]).
 fn missing_git(config_dir: &Path) -> String {
-    config_dir.join("no-such-git.exe").display().to_string()
+    let name = format!("no-such-git{}", std::env::consts::EXE_SUFFIX);
+    config_dir.join(name).display().to_string()
 }
 
 /// Whether the path `stored-missing` seeded is still in the run's

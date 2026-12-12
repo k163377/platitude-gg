@@ -283,7 +283,7 @@ impl Key {
 /// loads.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Kept {
-    pub(crate) exe: PathBuf,
+    pub(crate) binary: PathBuf,
     pub(crate) qt: String,
 }
 
@@ -291,13 +291,13 @@ pub(crate) struct Kept {
 /// is none to run.
 pub(crate) fn kept(root: &Path, side: Side) -> Option<(Key, Kept)> {
     let dir = kept_dir(root, side);
-    let exe = dir.join(crate::app_build::binary_name());
+    let binary = dir.join(crate::app_build::binary_name());
     let key = Key::parse(&std::fs::read_to_string(dir.join(KEY_FILE)).ok()?)?;
-    if !exe.is_file() || !dir.join(helper_name()).is_file() {
+    if !binary.is_file() || !dir.join(helper_name()).is_file() {
         return None;
     }
     let qt = key.qt.clone();
-    Some((key, Kept { exe, qt }))
+    Some((key, Kept { binary, qt }))
 }
 
 fn helper_name() -> String {
@@ -333,7 +333,7 @@ pub(crate) fn keep(root: &Path, side: Side, built: &Path, key: &Key) -> Result<K
     std::fs::write(dir.join(KEY_FILE), key.spelled())
         .map_err(|e| format!("writing {}: {e}", dir.join(KEY_FILE).display()))?;
     Ok(Kept {
-        exe: dir.join(crate::app_build::binary_name()),
+        binary: dir.join(crate::app_build::binary_name()),
         qt: key.qt.clone(),
     })
 }
@@ -397,8 +397,8 @@ mod tests {
         let yard = crate::yard::Yard::new("side-kept");
         let release = yard.join("target").join("release");
         std::fs::create_dir_all(&release).expect("a release directory");
-        let exe = release.join(crate::app_build::binary_name());
-        std::fs::write(&exe, "app").expect("an app");
+        let binary = release.join(crate::app_build::binary_name());
+        std::fs::write(&binary, "app").expect("an app");
         std::fs::write(release.join(super::helper_name()), "helper").expect("a helper");
         let key = Key {
             source: "abc123".to_string(),
@@ -406,13 +406,13 @@ mod tests {
             qt: "6.12.0".to_string(),
         };
         assert_eq!(kept(&yard, Side::Base), None, "nothing kept yet");
-        let made = keep(&yard, Side::Base, &exe, &key).expect("keeps");
-        assert!(!exe.exists() && !release.join(super::helper_name()).exists());
+        let made = keep(&yard, Side::Base, &binary, &key).expect("keeps");
+        assert!(!binary.exists() && !release.join(super::helper_name()).exists());
         let (read, again) = kept(&yard, Side::Base).expect("kept");
         assert_eq!((read, &again), (key, &made));
         assert_eq!(again.qt, "6.12.0");
         assert_eq!(kept(&yard, Side::Seat), None, "kept for its own side alone");
-        std::fs::remove_file(again.exe.with_file_name(super::helper_name())).expect("removes");
+        std::fs::remove_file(again.binary.with_file_name(super::helper_name())).expect("removes");
         assert_eq!(kept(&yard, Side::Base), None, "no helper, no build to run");
     }
 

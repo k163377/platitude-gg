@@ -394,7 +394,7 @@ fn cut_from(image: &str, recorded: &str) -> bool {
 }
 
 /// Whether an image name is this runner's, however it is spelled: cargo's
-/// `xtask.exe`, a test binary's `xtask-<hash>`, a landing's
+/// `xtask` or `xtask.exe`, a test binary's `xtask-<hash>`, a landing's
 /// `xtask-inflight-<pid>` (`land::step_out_of_the_build_slot`).
 fn is_task_runner(image: &str) -> bool {
     basename(image)
@@ -408,7 +408,7 @@ fn basename(image: &str) -> &str {
 }
 
 /// The same, with the executable suffix off as well: a claim that records
-/// what a launcher spelled has `cargo` where the machine hands back
+/// what a launcher spelled has `cargo` where Windows hands back
 /// `cargo.exe` (`budget::Pool::leftover`). A name that is nothing but a
 /// suffix is left whole: two dotfiles are not one program.
 fn stem(image: &str) -> &str {

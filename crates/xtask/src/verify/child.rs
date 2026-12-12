@@ -42,7 +42,7 @@ fn screen_config(screen: Screen) -> String {
 
 /// Everything the run worked out before there was a process.
 pub(super) struct Start<'a> {
-    pub(super) exe: &'a Path,
+    pub(super) binary: &'a Path,
     pub(super) shot_dir: &'a Path,
     pub(super) config_dir: &'a Path,
     /// The gitconfig this run reads its identity from.
@@ -124,7 +124,7 @@ const QML_REFUSED_ACCOUNT: &str = "the app said its QML would not load, so nothi
 /// Starts the app, waits it out, and answers with everything it said.
 pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
     // Held until the app has ended: no other run's Qt writes there meanwhile.
-    let compiled_qml = crate::qt::take_compiled_qml_place(start.exe)?;
+    let compiled_qml = crate::qt::take_compiled_qml_place(start.binary)?;
     let mut cmd = compose(start, compiled_qml.path())?;
     let _held = hold_the_store(start.config_dir, &start.opts.verb)?;
     super::wedge::clear_any_account(start.shot_dir);
@@ -275,7 +275,7 @@ fn fault_knobs(cmd: &mut Command, opts: &Options) {
 /// and its settings from, and every `_PGG_*` knob the verb asked for.
 fn compose(start: &Start<'_>, compiled_qml: &Path) -> Result<Command, String> {
     let Start {
-        exe,
+        binary,
         shot_dir,
         config_dir,
         config,
@@ -290,7 +290,7 @@ fn compose(start: &Start<'_>, compiled_qml: &Path) -> Result<Command, String> {
         opts,
     } = *start;
 
-    let mut cmd = Command::new(exe);
+    let mut cmd = Command::new(binary);
     crate::app_env::clear_automation(&mut cmd);
     // The run stands in a folder no repository is, which the open-refused
     // verbs hand the app (`repos::folder_for`), and all of it is inside the

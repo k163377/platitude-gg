@@ -39,9 +39,9 @@ pub(super) fn send(pid: u32, signal: i32) -> Result<(), String> {
 
 /// A launcher that ignored SIGHUP is obeyed: the window stands through
 /// one, then closes on SIGTERM as on SIGINT.
-pub(super) fn check_ignored_hangup(exe: &Path, path: &OsStr) -> Result<(), String> {
+pub(super) fn check_ignored_hangup(binary: &Path, path: &OsStr) -> Result<(), String> {
     let config = crate::keepsakes::keepsake_dir("shipped")?;
-    let mut cmd = super::app_command(exe, path, &config);
+    let mut cmd = super::app_command(binary, path, &config);
     let ignore_hangup = || {
         // SAFETY: an integer and the ignore marker.
         if unsafe { signal(SIGHUP, SIG_IGN) } == SIG_ERR {
@@ -57,7 +57,7 @@ pub(super) fn check_ignored_hangup(exe: &Path, path: &OsStr) -> Result<(), Strin
         Budget::whole(super::LOAD_CEILING),
         LOOK_AGAIN,
     );
-    let mut window = super::Started::spawn(cmd, exe)?;
+    let mut window = super::Started::spawn(cmd, binary)?;
     let ending = super::wait_out(&mut window.child, &window.loaded, &mut wait);
     let verdict = match &ending {
         Ok(super::Ending::StillUp { .. }) => stand_through_hangup(&mut window.child),

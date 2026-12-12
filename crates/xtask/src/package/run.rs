@@ -81,7 +81,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     // to find.
     imports(&qt, &root)?;
     let path = crate::qt::path_with_qt()?;
-    let exe = crate::app_build::shipped_binary(
+    let binary = crate::app_build::shipped_binary(
         &root,
         &path,
         crate::app_build::BuildEnv {
@@ -95,7 +95,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let out = std::fs::canonicalize(&out)
         .map_err(|e| format!("could not resolve {}: {e}", out.display()))?;
     let app = out.join(bundle::APP);
-    let main = skeleton(&root, &exe, &app)?;
+    let main = skeleton(&root, &binary, &app)?;
     deploy(&qt, &app, &main)?;
     sign(&app)?;
     super::stand::stand(&app, &main, password_from.map(String::as_str))?;
@@ -300,7 +300,7 @@ fn sign(app: &Path) -> Result<(), String> {
 
 /// The bundle as the build leaves it, before Qt: the two binaries, the
 /// icon and the Info.plist. Answers the app's binary inside it.
-fn skeleton(root: &Path, exe: &Path, app: &Path) -> Result<PathBuf, String> {
+fn skeleton(root: &Path, binary: &Path, app: &Path) -> Result<PathBuf, String> {
     if app.exists() {
         std::fs::remove_dir_all(app)
             .map_err(|e| format!("could not clear {}: {e}", app.display()))?;
@@ -313,8 +313,8 @@ fn skeleton(root: &Path, exe: &Path, app: &Path) -> Result<PathBuf, String> {
             .map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     }
     let main = macos.join(crate::app_build::binary_name());
-    copy(exe, &main)?;
-    copy(&exe.with_file_name(HELPER), &macos.join(HELPER))?;
+    copy(binary, &main)?;
+    copy(&binary.with_file_name(HELPER), &macos.join(HELPER))?;
     copy(
         &root.join("crates/platitude-app/assets/platitude.icns"),
         &resources.join("platitude.icns"),

@@ -32,7 +32,7 @@ fn a_red_run_is_kept_with_its_manifest_and_only_the_newest_stand() {
         work,
         import: &import,
         path: &path,
-        exe: Path::new("qmltestrunner"),
+        runner: Path::new("qmltestrunner"),
     };
     let runs = [Ran {
         input: format!("{TESTS}/tst_x.qml"),

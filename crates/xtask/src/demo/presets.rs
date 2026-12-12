@@ -61,8 +61,9 @@ pub fn create(preset: &str, at: Option<PathBuf>) -> Result<PathBuf, String> {
 /// under [`crate::temp::root`].
 ///
 /// A relative `--at` would reach `origin`'s URL (`repo::file_url`) as
-/// `file:///target/probe/origin.git`, which git.exe resolves under its own
-/// install directory, and the first push fails.
+/// `file:///target/probe/origin.git`, which git reads from the
+/// filesystem's root (Git for Windows: under its own install directory),
+/// and the first push fails.
 fn root_for(preset: &str, at: Option<PathBuf>) -> Result<PathBuf, String> {
     match at {
         Some(dir) => std::path::absolute(&dir)

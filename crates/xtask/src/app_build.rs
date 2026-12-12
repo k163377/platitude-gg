@@ -176,7 +176,7 @@ fn held_by(root: &Path) -> String {
         Ok(standing) if !standing.is_empty() => {
             let who: Vec<String> = standing
                 .iter()
-                .map(|(pid, exe)| format!("{pid} ({exe})"))
+                .map(|(pid, binary)| format!("{pid} ({binary})"))
                 .collect();
             format!(
                 " — and a run of this tree is standing on the binary it links: {}. \

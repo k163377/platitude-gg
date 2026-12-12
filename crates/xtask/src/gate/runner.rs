@@ -250,7 +250,7 @@ pub(super) fn runner(
     jobs: usize,
     landing: bool,
 ) -> Result<std::path::PathBuf, String> {
-    let exe = format!("xtask{}", std::env::consts::EXE_SUFFIX);
+    let binary = format!("xtask{}", std::env::consts::EXE_SUFFIX);
     // A compile out of the same budget as any other, or every gate would
     // start with an uncounted cargo.
     let pool = crate::budget::Pool::of(dir, jobs.max(crate::budget::default_jobs()))?;
@@ -291,7 +291,7 @@ pub(super) fn runner(
             }
         }
     }
-    let built = dir.join("target").join("debug").join(&exe);
+    let built = dir.join("target").join("debug").join(&binary);
     let copy = logs.join(format!(
         "{RUNNER}{}{}",
         std::process::id(),

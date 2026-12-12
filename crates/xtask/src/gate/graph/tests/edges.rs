@@ -202,7 +202,7 @@ fn a_bin_is_named_by_the_variable_cargo_sets_for_it() {
     // Spelled in pieces so this file names no binary of its own.
     let var = concat!("CARGO_BIN_EXE", "_pgg-todo-editor");
     let code = format!(
-        "const EXE: &str = env!(\"{var}\");\nlet late = option_env!(\"{var}\");\n\
+        "const EDITOR: &str = env!(\"{var}\");\nlet late = option_env!(\"{var}\");\n\
          // env!(\"{var}\") in a comment shoots nothing\n\
          let plain = \"not/a/bin\";\nlet bare = \"CARGO_BIN_EXE_\";\n"
     );

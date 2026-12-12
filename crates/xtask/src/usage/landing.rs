@@ -108,11 +108,11 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       build slot as a landing does.
 
   kill
-      Reap this tree's app processes — the ones holding this tree's exe
-      against the next link, or its store lock against the next window —
-      and nobody else's. The pre-shell hook points image-name kills
-      (taskkill /IM, Stop-Process -Name), which reach every seat and the
-      user's own window, at this instead.
+      Reap this tree's app processes — the ones holding this tree's binary
+      against the next link (Windows), or its store lock against the next
+      window — and nobody else's. The pre-shell hook points image-name
+      kills (taskkill /IM, Stop-Process -Name, pkill), which reach every
+      seat and the user's own window, at this instead.
 
   launch [--no-build]
       Real-window start for 「起動して」 asks (the verify-ui skill's fast

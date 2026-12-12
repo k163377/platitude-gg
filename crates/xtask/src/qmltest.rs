@@ -151,7 +151,7 @@ struct Setup<'a> {
     /// PATH as composed for the runner ([`crate::qt::path_with_qt`]).
     path: &'a OsString,
     /// The runner, resolved on `path` ([`runner_on`]).
-    exe: &'a Path,
+    runner: &'a Path,
 }
 
 /// One `qmltestrunner` as it came out, for the manifest.
@@ -192,13 +192,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let import = stage(&root, &root.join(&work))?;
     // qmltestrunner sits in Qt's bin, which the harness shells' PATH may lack.
     let path = crate::qt::path_with_qt()?;
-    let exe = runner_on(&path);
+    let runner = runner_on(&path);
     let setup = Setup {
         root: &root,
         work: &work,
         import: &import,
         path: &path,
-        exe: &exe,
+        runner: &runner,
     };
     let runs = Mutex::new(Vec::new());
     let verdict = if together {
@@ -718,7 +718,7 @@ fn runner(setup: &Setup, input: &str, log: &str, runs: &Mutex<Vec<Ran>>) -> Resu
     // Relative paths from the workspace root: `-o <file>,txt` splits its
     // argument on a comma, and an absolute Windows path gives it more to
     // get wrong.
-    let mut cmd = Command::new(setup.exe);
+    let mut cmd = Command::new(setup.runner);
     cmd.args(["-platform", "offscreen"])
         .args(["-input", input])
         .arg("-import")
@@ -743,7 +743,7 @@ fn runner(setup: &Setup, input: &str, log: &str, runs: &Mutex<Vec<Ran>>) -> Resu
             ended(ran);
             return Err(format!(
                 "failed to run {} (it ships in Qt's bin): {e}",
-                setup.exe.display()
+                setup.runner.display()
             ));
         }
     };
@@ -991,7 +991,7 @@ fn gather(setup: &Setup, tests: &[String], runs: &[Ran], run: &str) -> Manifest 
             )
             .collect(),
     };
-    let mut probe = Command::new(setup.exe);
+    let mut probe = Command::new(setup.runner);
     given(&mut probe, setup);
     let set = probe
         .get_envs()
@@ -1012,12 +1012,12 @@ fn gather(setup: &Setup, tests: &[String], runs: &[Ran], run: &str) -> Manifest 
         .collect();
     Manifest {
         run: run.to_string(),
-        runner: if setup.exe.is_absolute() {
-            setup.exe.display().to_string()
+        runner: if setup.runner.is_absolute() {
+            setup.runner.display().to_string()
         } else {
             format!(
                 "{} (not on the PATH below; started by name)",
-                setup.exe.display()
+                setup.runner.display()
             )
         },
         qt: match crate::qt::chosen() {

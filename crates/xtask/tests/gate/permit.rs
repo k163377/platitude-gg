@@ -6,7 +6,7 @@ use std::fs::File;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::support::{EXE, Sandbox, output_past_a_busy_image};
+use crate::support::{Sandbox, XTASK, output_past_a_busy_image};
 
 /// The session every payload here comes from, and the land runs as.
 const SESSION: &str = "gate-permit";
@@ -15,7 +15,7 @@ const SESSION: &str = "gate-permit";
 fn hook(sb: &Sandbox, event: &str, payload: &str) -> String {
     let file = sb.root.join(format!("{event}.json"));
     std::fs::write(&file, payload).expect("payload");
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command
         .args(["hook", event])
         .stdin(Stdio::from(File::open(&file).expect("payload open")));
@@ -514,7 +514,7 @@ struct Turn {
 impl Turn {
     fn taken(sb: &Sandbox) -> Self {
         let (said, release) = (sb.root.join("turn-said"), sb.root.join("turn-go"));
-        let mut command = Command::new(EXE);
+        let mut command = Command::new(XTASK);
         command
             .args([
                 "budget", "hold", "--turn", "--what", "holder", "--seat", "holder",
@@ -561,7 +561,7 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
     let before = sb.main_sha();
     assert!(says(&sb, "/land").contains("Before landing"));
     let turn = Turn::taken(&sb);
-    let mut command = Command::new(EXE);
+    let mut command = Command::new(XTASK);
     command
         .args(["land", "worktree-a", "--dir"])
         .arg(&sb.repo)
@@ -576,7 +576,7 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
     crate::wait::until(
         "the landing waiting for its turn",
         || {
-            let mut budget = Command::new(EXE);
+            let mut budget = Command::new(XTASK);
             budget.args(["budget", "--dir"]).arg(&sb.repo);
             sb.env(&mut budget);
             String::from_utf8_lossy(&budget.output().expect("the budget").stdout).into_owned()

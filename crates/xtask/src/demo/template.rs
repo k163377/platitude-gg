@@ -131,11 +131,12 @@ fn leaf(preset: &str, name: &str) -> String {
 /// ([`BUILT_BY`]) and what shapes it from outside them
 /// ([`keyed_beyond_sources`]).
 ///
-/// Not the executable's bytes: the linker stamps every link (PE time, PDB
-/// GUID), so every relink and every seat would get its own set of
-/// templates, each built mid-gate; the sources are the same on every
-/// seat. The bytes, comments included: a comment-only change rebuilds
-/// every preset — accepted, since it is rare.
+/// Not the executable's bytes: on Windows the linker stamps every link
+/// (the PE time, the PDB GUID), and on every OS the bytes carry the
+/// seat's own paths, so every relink there and every seat would get its
+/// own set of templates, each built mid-gate; the sources are the same on
+/// every seat. The bytes, comments included: a comment-only change
+/// rebuilds every preset — accepted, since it is rare.
 fn fingerprint() -> &'static str {
     static FINGERPRINT: OnceLock<String> = OnceLock::new();
     FINGERPRINT.get_or_init(|| {

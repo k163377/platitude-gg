@@ -234,11 +234,11 @@ fn build_for(
     } else if opts.side == Side::Base {
         base_build(root, opts.build)?
     } else {
-        let exe = app_binary(root, &path, BuildEnv::default(), opts.build, &[])?;
-        return Ok((exe, path));
+        let binary = app_binary(root, &path, BuildEnv::default(), opts.build, &[])?;
+        return Ok((binary, path));
     };
     let path = crate::qt::of_version(&kept.qt)?.path()?;
-    Ok((kept.exe, path))
+    Ok((kept.binary, path))
 }
 
 /// Git reads "who is sitting here" from a config file and from the
@@ -305,7 +305,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // only, so the build never sees it.
     // waits(measured): what the build took, said on the `spent` line and judged by nothing
     let at = std::time::Instant::now();
-    let (exe, path) = build_for(&opts, &root, path)?;
+    let (binary, path) = build_for(&opts, &root, path)?;
     let build = at.elapsed();
 
     // Inside a container this claim guards nothing: it lands in the
@@ -350,7 +350,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let beside = crate::reap::others_in_this_group();
 
     let ran = child::run_app(&child::Start {
-        exe: &exe,
+        binary: &binary,
         shot_dir: &shot_dir,
         config_dir: &config_dir,
         config: &config,

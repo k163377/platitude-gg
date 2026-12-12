@@ -2,7 +2,7 @@
 //! earn, when they are reused and when they are not, and the one gate a
 //! tree holds while it runs.
 
-use crate::support::{ALWAYS, EXE, Ran, Sandbox, output_past_a_busy_image, set, without_always};
+use crate::support::{ALWAYS, Ran, Sandbox, XTASK, output_past_a_busy_image, set, without_always};
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 #[test]
@@ -12,7 +12,7 @@ fn a_copied_reader_reuses_the_graph_despite_its_new_timestamp() {
     let copy = sb
         .root
         .join(format!("reader{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(EXE, &copy).expect("copy the same reader");
+    std::fs::copy(XTASK, &copy).expect("copy the same reader");
     let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
     std::fs::File::options()
         .write(true)
@@ -85,7 +85,7 @@ fn a_copy_held_without_shared_writing_is_opened_for_writing_once_the_handle_goes
     let copy = sb
         .root
         .join(format!("reader{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(EXE, &copy).expect("copy the reader");
+    std::fs::copy(XTASK, &copy).expect("copy the reader");
     // `FILE_SHARE_READ` alone: readers may open the copy beside it, writers
     // may not.
     let holder = std::fs::OpenOptions::new()
@@ -743,7 +743,7 @@ fn a_tool_suites_green_stands_across_a_product_change_and_falls_with_what_it_rea
     sb.write(
         &sb.seat,
         "crates/xtask/tests/probe.rs",
-        "const EXE: &str = env!(\"CARGO_BIN_EXE_xtask\");\n#[test]\nfn shoots() { assert!(!EXE.is_empty()); }\n",
+        "const XTASK: &str = env!(\"CARGO_BIN_EXE_xtask\");\n#[test]\nfn shoots() { assert!(!XTASK.is_empty()); }\n",
     );
     let base = sb.commit_all(&sb.seat, "test: a suite of the tool's own", &[]);
     let suite = ["test probe (all)", "test probe (all) linux"];
