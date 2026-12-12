@@ -80,8 +80,8 @@ pub(super) struct Read {
     pub(super) restored_parts: HashSet<(Oid, usize)>,
 }
 
-/// Reads the record: one `log -g` of its reflog, and a count (`counted`, a
-/// batch at a time) of what the stash-shaped values hold apart from their
+/// Reads the record: one `log -g` of its reflog, and a count (`counted`)
+/// of what the stash-shaped values hold apart from their
 /// first parent where they have untracked files or are a stash a note
 /// stands on (`--shortstat` counts the first parent's side alone). A
 /// repository with no record reads none (`--ignore-missing`).
@@ -158,7 +158,7 @@ fn line_of(block: &str) -> Option<Line> {
 /// Counts what the stash-shaped commits hold that the record's own count
 /// cannot see: a copy's untracked files (its third parent) and a dropped
 /// stash's paths, whole (a note stands on the stash, its own diff empty) —
-/// one `log --no-walk` per batch of them.
+/// one `log --no-walk` of them all (`lost::listed`).
 async fn counted(
     executor: &GitExecutor,
     workdir: &Path,
@@ -181,24 +181,30 @@ async fn counted(
             }
         }
     }
-    let mut held: HashMap<Oid, u32> = HashMap::new();
-    // In batches, as the walk takes its tips (`lost::TIPS_PER_WALK`): the
-    // whole record can name more commits than one command line holds.
-    for chunk in asked.chunks(super::lost::TIPS_PER_WALK) {
-        let cmd = GitCommand::new()
-            .cwd(workdir)
-            .args([
-                "log",
-                "--no-walk",
-                "--diff-merges=first-parent",
-                "--shortstat",
-                "--format=%x1e%H",
-            ])
-            .args(chunk.iter().map(|(_, commit, _)| commit.to_hex()))
-            .arg("--");
-        let out = executor.run(cmd, cancel).await?;
-        held.extend(out.stdout_utf8().split('\u{1e}').filter_map(count_of));
+    // A `log` named no commit shows HEAD's.
+    if asked.is_empty() {
+        return Ok(());
     }
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args([
+            "log",
+            "--no-walk",
+            "--diff-merges=first-parent",
+            "--shortstat",
+            "--format=%x1e%H",
+            "--stdin",
+            "--",
+        ])
+        .input(super::lost::listed(
+            asked.iter().map(|(_, commit, _)| *commit),
+        ));
+    let out = executor.run(cmd, cancel).await?;
+    let held: HashMap<Oid, u32> = out
+        .stdout_utf8()
+        .split('\u{1e}')
+        .filter_map(count_of)
+        .collect();
     for (at, commit, replaces) in asked {
         let Some(line) = lines.get_mut(at) else {
             continue;

@@ -5,6 +5,7 @@
 use super::{oid, one, read, read_at, restores, same_dir};
 use crate::support::TestRepo;
 use platitude_core::discards::{self, DiscardKind, Look, Restore};
+use platitude_core::process::GitCommand;
 
 /// A reset, an amend, a branch set by hand and a detached HEAD left behind,
 /// each taking commits off; and the commits and merges in between, which
@@ -242,4 +243,89 @@ mod periodic {
             ("main", vec![oid(&mine)])
         );
     }
+}
+
+/// More moves than a command line holds ids of (Windows ends one at 32 767
+/// characters, 799 ids): every old tip is walked, by one git, and asked
+/// about by one more — a reset a commit down a chain, each leaving what the
+/// one before it left and its own tip on top.
+#[tokio::test]
+async fn tips_past_a_command_lines_length_are_walked_by_one_git() {
+    const MOVES: usize = 820;
+    let mut repo = TestRepo::init();
+    let root = repo.commit_file_id("a.txt", "1\n", "root");
+    let (executor, log, cancel) = crate::support::exec::logged();
+    // The chain, off the root, in one git: `chain[0]` is its tip.
+    let mut stream = String::new();
+    for at in 1..=MOVES {
+        let message = format!("c{at}");
+        stream.push_str(&format!(
+            "commit refs/heads/pile\ncommitter t <t@example.invalid> {} +0000\ndata {}\n{message}\n",
+            1_700_000_000 + at,
+            message.len(),
+        ));
+        if at == 1 {
+            stream.push_str(&format!("from {root}\n"));
+        }
+        stream.push('\n');
+    }
+    let import = GitCommand::new()
+        .cwd(&repo.path)
+        .args(["fast-import", "--quiet"])
+        .input(stream.into_bytes());
+    executor.run(import, &cancel).await.expect("the chain");
+    let listed = repo.git(&["rev-list", "pile", "--"]);
+    let chain: Vec<&str> = listed.lines().collect();
+    assert_eq!(chain.len(), MOVES + 1, "the chain and the root");
+    // `main` up to the tip, then down a commit at a time to the root, each
+    // step a transaction of its own — a line of its own in the reflog, under
+    // a reset's words — and the chain's own branch gone at the end.
+    let mut steps = format!(
+        "start\nupdate refs/heads/main {} {root}\ncommit\n",
+        chain[0]
+    );
+    for pair in chain.windows(2) {
+        steps.push_str(&format!(
+            "start\nupdate refs/heads/main {} {}\ncommit\n",
+            pair[1], pair[0]
+        ));
+    }
+    steps.push_str("start\ndelete refs/heads/pile\ncommit\n");
+    let moved = GitCommand::new()
+        .cwd(&repo.path)
+        .args(["update-ref", "-m", "reset: moving to HEAD~1", "--stdin"])
+        .input(steps.into_bytes());
+    executor.run(moved, &cancel).await.expect("the moves");
+    let before = log.displays().len();
+
+    let found = discards::read_repo(&executor, &repo.path, Some(2000), &cancel)
+        .await
+        .expect("read the reflogs and the record");
+
+    assert_eq!(found.len(), MOVES, "each step down is an entry");
+    assert!(found.iter().all(|entry| entry.kind == DiscardKind::Reset));
+    let lost: Vec<usize> = found.iter().map(|entry| entry.lost().len()).collect();
+    assert_eq!(
+        (lost.iter().min(), lost.iter().max()),
+        (Some(&1), Some(&MOVES)),
+        "the last step left one commit, the first the whole chain"
+    );
+    let tip = found
+        .iter()
+        .find(|entry| entry.lost().len() == MOVES)
+        .expect("the first step down");
+    let whole: std::collections::HashSet<String> =
+        tip.lost().iter().map(|oid| oid.to_hex()).collect();
+    assert_eq!(
+        whole,
+        chain[..MOVES].iter().map(|hex| hex.to_string()).collect(),
+        "every commit of the chain, the root left out"
+    );
+    let asked: Vec<String> = log.displays().split_off(before);
+    let of = |needle: &str| asked.iter().filter(|line| line.contains(needle)).count();
+    assert_eq!(
+        (of("rev-list"), of("--parents"), of("--no-walk")),
+        (2, 1, 1),
+        "{asked:#?}"
+    );
 }

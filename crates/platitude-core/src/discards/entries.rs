@@ -182,7 +182,7 @@ impl Reading<'_> {
             restore: Restore::Changes {
                 copy: line.value,
                 path,
-                // Named once the list is read whole (`read::name_worktrees`).
+                // Named once the list is read whole (`read::worktree_git_dirs`).
                 git_dir: String::new(),
             },
             tip: line.value,

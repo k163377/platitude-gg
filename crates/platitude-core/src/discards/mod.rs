@@ -230,9 +230,9 @@ pub struct Part {
     /// stash, the commit a name or a worktree stood on.
     pub tip: Oid,
     pub look: Look,
-    /// The commits only `tip` reaches, in `rev-list` order; empty where it
-    /// is still reached (a merged branch, a tag's commit). A copy and a
-    /// stash are their own one.
+    /// The commits only `tip` reaches, the tip first (`Walked::only_from`);
+    /// empty where it is still reached (a merged branch, a tag's commit). A
+    /// copy and a stash are their own one.
     pub lost: Vec<Oid>,
     /// How many paths a copy or a stash holds; 0 otherwise.
     pub files: u32,

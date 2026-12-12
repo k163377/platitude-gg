@@ -164,7 +164,12 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `restore`: `--ours`, `--theirs`, `--staged`, `--worktree` (combined).
 /// - `rev-list`: `--count`, `--merges`, `--not`, `--remotes`,
 ///   `--max-count=`, `--branches`, `--exclude=`, `--glob=`,
-///   `--ignore-missing`, `--parents`, `--tags`.
+///   `--ignore-missing`, `--parents`, `--tags`, `--no-walk`; `--stdin`
+///   (`log`'s too — rev-list-options.txt v2.43.0, outside the
+///   `git-rev-list` block): commits one a line, `^<commit>` for what to
+///   leave out, a `--not` on the command line binding no line of it and
+///   no id there weighed against the ref names (v2.43.0 `revision.c`
+///   `read_revisions_from_stdin`).
 /// - `rev-parse`: `--verify`, `-q` / `--quiet`, `--git-path`,
 ///   `--path-format=absolute` (2.31), `--show-toplevel`,
 ///   `--absolute-git-dir`, `--show-object-format`, `--symbolic-full-name`,

@@ -1,7 +1,9 @@
-//! The reading as a whole: the worktrees, the record, the names taken and
-//! the stash list side by side, then one walk of every reflog, then one walk
-//! of what they and the record name that no ref reaches, then which tips are
-//! here and which worktree each copy goes back into.
+//! The reading as a whole: the reflogs — every one in a single walk, begun
+//! once the worktrees are listed — beside the record, the names taken and
+//! the stash list; then one walk of what they and the record name that no
+//! ref reaches; then which tips are here beside which worktree each copy
+//! goes back into. Each step is one git however much it is asked about
+//! (`lost::listed`), and no step waits for one it does not read.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -49,14 +51,18 @@ pub async fn read_repo(
     limit: Option<usize>,
     cancel: &CancellationToken,
 ) -> Result<Vec<Discard>, GitError> {
-    let (listed, recorded, taken, stashed) = tokio::try_join!(
-        crate::worktrees::load(executor, workdir, cancel),
+    let logs = async {
+        let listed = crate::worktrees::load(executor, workdir, cancel).await?;
+        let worktrees = worktrees_of(listed, workdir);
+        let reflogs = reflogs(executor, workdir, &worktrees, cancel).await?;
+        Ok::<_, GitError>((worktrees, reflogs))
+    };
+    let ((worktrees, mut reflogs), recorded, taken, stashed) = tokio::try_join!(
+        logs,
         records::read(executor, workdir, limit, cancel),
         taken_names(executor, workdir, cancel),
         stash_entries(executor, workdir, cancel),
     )?;
-    let worktrees = worktrees_of(listed, workdir);
-    let mut reflogs = reflogs(executor, workdir, &worktrees, cancel).await?;
     if let Some(limit) = limit {
         reflogs.values_mut().for_each(|lines| lines.truncate(limit));
     }
@@ -109,39 +115,49 @@ pub async fn read_repo(
         restored: &recorded.restored_parts,
     };
     let mut found = entries(settled, &recorded.lines, &here);
-    mark_absent(executor, workdir, &mut found, cancel).await?;
-    name_worktrees(executor, &mut found, cancel).await?;
+    let (present, git_dirs) = tokio::try_join!(
+        present_tips(executor, workdir, &found, cancel),
+        worktree_git_dirs(executor, &found, cancel),
+    )?;
+    for part in found.iter_mut().flat_map(|entry| entry.parts.iter_mut()) {
+        if part.look != Look::Uncommitted && !present.contains(&part.tip) {
+            part.look = Look::Absent;
+        }
+        if let Restore::Changes { path, git_dir, .. } = &mut part.restore
+            && let Some(named) = git_dirs.get(path.as_str())
+        {
+            git_dir.clone_from(named);
+        }
+    }
     found.sort_by_key(|d| Reverse(d.at));
     Ok(found)
 }
 
-/// Names each worktree a part puts work back into by its git directory
-/// as a session opened there names it ([`super::restore::worktree_at`]): the key
-/// of that worktree's write order, which the restore takes its turn in
-/// (`session::writes::Orders::Into`).
-/// Once per worktree; a worktree gone — a folder left where it stood included — is
-/// named by nothing.
-async fn name_worktrees(
+/// The git directory of each worktree a part puts work back into, by the
+/// worktree's path, as a session opened there names it
+/// ([`super::restore::worktree_at`]): the key of that worktree's write
+/// order, which the restore takes its turn in
+/// (`session::writes::Orders::Into`). Asked once per worktree; a worktree
+/// gone — a folder left where it stood included — is named by nothing.
+async fn worktree_git_dirs(
     executor: &GitExecutor,
-    found: &mut [Discard],
+    found: &[Discard],
     cancel: &CancellationToken,
-) -> Result<(), GitError> {
+) -> Result<HashMap<String, String>, GitError> {
     let mut named: HashMap<String, String> = HashMap::new();
-    for part in found.iter_mut().flat_map(|entry| entry.parts.iter_mut()) {
-        let Restore::Changes { path, git_dir, .. } = &mut part.restore else {
+    for part in found.iter().flat_map(|entry| &entry.parts) {
+        let Restore::Changes { path, .. } = &part.restore else {
             continue;
         };
-        if let Some(known) = named.get(path.as_str()) {
-            git_dir.clone_from(known);
+        if named.contains_key(path.as_str()) {
             continue;
         }
         let dir = super::restore::worktree_at(executor, path, cancel)
             .await?
             .unwrap_or_default();
-        named.insert(path.clone(), dir.clone());
-        *git_dir = dir;
+        named.insert(path.clone(), dir);
     }
-    Ok(())
+    Ok(named)
 }
 
 /// The commit of every stash entry, the oldest included.
@@ -161,17 +177,18 @@ async fn stash_entries(
         .collect())
 }
 
-/// Takes every part whose tip is no commit this repository has off the
-/// graph (`Look::Absent`): a remote's tag never fetched, a commit gc took.
-/// No walk can draw it, so nothing waits for one to — its restore is git's
-/// to refuse. One `rev-list --no-walk` per batch of tips, which names
-/// the commits it finds and passes over what is missing.
-async fn mark_absent(
+/// The parts' tips that are commits this repository has. A part whose tip
+/// is none is taken off the graph (`Look::Absent`): a remote's tag never
+/// fetched, a commit gc took. No walk can draw it, so nothing waits for one
+/// to — its restore is git's to refuse. One `rev-list --no-walk` of them
+/// all (`lost::listed`), which names the commits it finds and passes over
+/// what is missing.
+async fn present_tips(
     executor: &GitExecutor,
     workdir: &Path,
-    found: &mut [Discard],
+    found: &[Discard],
     cancel: &CancellationToken,
-) -> Result<(), GitError> {
+) -> Result<HashSet<Oid>, GitError> {
     let mut asked: Vec<Oid> = found
         .iter()
         .flat_map(|entry| &entry.parts)
@@ -180,26 +197,19 @@ async fn mark_absent(
         .collect();
     asked.sort_unstable();
     asked.dedup();
-    let mut present = HashSet::new();
-    for chunk in asked.chunks(super::lost::TIPS_PER_WALK) {
-        let cmd = GitCommand::new()
-            .cwd(workdir)
-            .args(["rev-list", "--no-walk", "--ignore-missing"])
-            .args(chunk.iter().map(Oid::to_hex))
-            .arg("--");
-        let out = executor.run(cmd, cancel).await?;
-        present.extend(
-            out.stdout_utf8()
-                .lines()
-                .filter_map(|line| Oid::from_hex_str(line.trim()).ok()),
-        );
+    if asked.is_empty() {
+        return Ok(HashSet::new());
     }
-    for part in found.iter_mut().flat_map(|entry| entry.parts.iter_mut()) {
-        if part.look != Look::Uncommitted && !present.contains(&part.tip) {
-            part.look = Look::Absent;
-        }
-    }
-    Ok(())
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args(["rev-list", "--no-walk", "--ignore-missing", "--stdin", "--"])
+        .input(super::lost::listed(asked));
+    let out = executor.run(cmd, cancel).await?;
+    Ok(out
+        .stdout_utf8()
+        .lines()
+        .filter_map(|line| Oid::from_hex_str(line.trim()).ok())
+        .collect())
 }
 
 /// The commits a note's restore would stand a name on, which the walk
