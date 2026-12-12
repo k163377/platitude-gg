@@ -11,7 +11,9 @@ import platitude.ui
 // different grounds (デザイン規約 §選ぶ欄と打つ欄). Unlike the publish chooser, the remotes are the configured ones only,
 // with no `Add remote…` row. A remote just written down holds no tracking ref yet, so the name's list has nothing to
 // open (its mark drops) and typing answers.
-ColumnLayout {
+//
+// Its own width is the width both names stand whole at, as `PublishForm`'s is.
+Item {
     id: upstreamForm
 
     /// The remotes this repository has — the whole set of answers, so this half only picks.
@@ -35,15 +37,16 @@ ColumnLayout {
     /// The least width the pair takes (`AskPairRow.leastWidth`).
     readonly property real leastWidth: askRow.leastWidth
 
-    spacing: Theme.spaceXs
+    implicitWidth: askRow.naturalWidth
+    implicitHeight: askRow.implicitHeight
 
     // Shared out by `AskPairRow`, as `PublishForm`'s pair is: the typed name asks first, the remote takes what is left.
     AskPairRow {
         id: askRow
-        Layout.fillWidth: true
+        width: upstreamForm.width
         remoteWanted: remotePick.wantedWidth
         nameWanted: upstreamBranchField.wantedWidth
-        slashWidth: slash.width
+        slashWidth: slash.implicitWidth
         AppCombo {
             id: remotePick
             leadMark: "remote"

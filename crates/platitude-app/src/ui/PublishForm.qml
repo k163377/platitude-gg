@@ -9,7 +9,10 @@ import platitude.ui
 // remotes, and chips grow sideways one per remote and push the name out of the frame. Adding a remote is the dialog
 // (`RemoteDialog`), not fields here: name + URL in the bar would drop the remote's own name and URL to a second line
 // and leave the branch name beside the destination — the grouping backwards.
-ColumnLayout {
+//
+// Its own width is the width both names stand whole at (`AskPairRow.naturalWidth`); a width handed in is the row's to
+// share out and moves none of it, so a form handed no width comes to rest.
+Item {
     id: publishForm
 
     /// The remotes to choose from, with the add-remote row last.
@@ -32,15 +35,16 @@ ColumnLayout {
     /// The least width the pair takes (`AskPairRow.leastWidth`).
     readonly property real leastWidth: askRow.leastWidth
 
-    spacing: Theme.spaceXs
+    implicitWidth: askRow.naturalWidth
+    implicitHeight: askRow.implicitHeight
 
     // The `<destination>/<name>` pair, shared out by `AskPairRow`.
     AskPairRow {
         id: askRow
-        Layout.fillWidth: true
+        width: publishForm.width
         remoteWanted: remotePick.wantedWidth
         nameWanted: publishBranchField.wantedWidth
-        slashWidth: slash.width
+        slashWidth: slash.implicitWidth
         AppCombo {
             id: remotePick
             leadMark: "remote"

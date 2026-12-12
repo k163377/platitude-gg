@@ -260,14 +260,18 @@ Control {
         }
 
         /// A form arriving in a bar already laid out without one is handed the column's width as it loads
-        /// (`formLoader`): sized by itself, it grows a pixel a pass and Qt gives up on the loop.
+        /// (`formLoader`), not left at its own (`AskPairRow.naturalWidth`), and comes to rest there.
         function test_a_form_loaded_at_the_floor_takes_the_columns_width() {
             failOnWarning(/polish\(\) loop/)
             const fresh = createTemporaryObject(freshBar, root)
             fresh.open = true
             tryVerify(() => fresh.settled)
             fresh.form = publishForm
-            tryVerify(() => fresh.settled && fresh.formItem !== null && fresh.formItem.width === fresh.words.width)
+            // Built as the form goes in, before any layout has run: its own width would be wider than the column.
+            verify(fresh.formItem !== null, "the form is built as it goes in")
+            verify(fresh.formItem.implicitWidth > fresh.words.width, "its own width is wider than the column")
+            compare(fresh.formItem.width, fresh.words.width, "and it stands at the column's")
+            tryVerify(() => fresh.settled && fresh.formItem.width === fresh.words.width)
         }
 
         /// No form, the same: a code chip and a wide pill beside the words would leave the heading too little to

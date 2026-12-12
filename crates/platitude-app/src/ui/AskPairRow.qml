@@ -13,22 +13,31 @@ import platitude.ui
 // `nameCeiling`, asks `nameWidth` and takes the slack. **Both boxes need ceilings**: a layout grants a box its ask and
 // lets the row overflow.
 //
-// The form hands the row its width, and the boxes share what the `/` and the gaps leave of it (`room`).
+// The form hands the row its width, and the boxes share what the `/` and the gaps leave of it (`room`). The width the
+// form stands at of its own (`naturalWidth`) reads none of the width handed in, so a form given none comes to rest.
 RowLayout {
     id: askRow
 
     /// The widths at which each box's value stands whole (`AppCombo.wantedWidth`, `SlimField.wantedWidth`).
     required property real remoteWanted
     required property real nameWanted
-    /// The `/` between the boxes.
+    /// The `/` between the boxes at its own width (its `implicitWidth`), not at the width the layout hands it, which
+    /// lands only as the row is laid out.
     required property real slashWidth
 
-    /// What the row takes besides the two boxes: the `/` and the gaps either side of it.
-    readonly property real between: askRow.slashWidth + 2 * askRow.spacing
+    /// What the row takes besides the two boxes: the `/` and the gaps either side of it. The `/` is counted a whole
+    /// pixel up, as the layout seats a child sized by its own width: counted at a fractional advance (Linux), the box
+    /// taking the slack comes up short by the fraction (rules-refs/app-ui.md「子の入札から自分の幅を決める入れ物」).
+    readonly property real between: Math.ceil(askRow.slashWidth) + 2 * askRow.spacing
     readonly property real room: askRow.width - askRow.between
     /// The least width the pair takes: both boxes on their floor, the slash and the gaps. `AskBar` stands its pill
     /// under the form where this and the pill do not fit on one line.
     readonly property real leastWidth: 2 * Metrics.askFieldMinW + askRow.between
+    /// The width both values stand whole at, each box on its floor at least, rounded up a box at a time: the forms'
+    /// own width (their `implicitWidth`).
+    readonly property real naturalWidth: Math.ceil(Math.max(askRow.remoteWanted, Metrics.askFieldMinW))
+                                         + askRow.between
+                                         + Math.ceil(Math.max(askRow.nameWanted, Metrics.askFieldMinW))
     /// Narrower than the two floors: the floors give way (user decision — ask before changing). The destination
     /// comes down to what its own name needs, never past half the row, and the name takes the rest.
     readonly property bool narrow: askRow.room < 2 * Metrics.askFieldMinW
