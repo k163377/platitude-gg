@@ -6,6 +6,10 @@
 all-features = true
 
 [advisories]
+# Unmaintained advisories are checked on every crate in the graph, not only
+# the workspace's direct dependencies (cargo-deny's default): the crates that
+# need watching come in transitively, bincode below among them.
+unmaintained = "all"
 ignore = [
     # No release clears it, and two-face requires `dump-load`: dropping it
     # means dropping the regex fallback highlighter whole.
