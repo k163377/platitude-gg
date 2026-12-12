@@ -54,7 +54,10 @@
 //! A handful of git processes whatever the repository holds — the listing,
 //! the names taken, the stash list, one walk of every reflog, the walk of
 //! what they reach, the record, which tips are here — and one more for each
-//! worktree a copy goes back into.
+//! worktree a copy goes back into. The read of the newest part alone
+//! (`read_since`) asks the reflogs for their newest lines instead, again
+//! where those do not reach back far enough, and a few refs for one line
+//! more (`read::recent_reflogs`).
 
 mod copy;
 mod entries;
@@ -70,7 +73,7 @@ pub use copy::{
     Copied, CopyOf, CopyOperation, WorkStash, copy_work, put_untracked, record_copy,
     recorded_whole, stash_of_work,
 };
-pub use read::read_repo;
+pub use read::{read_repo, read_since};
 pub use record::{
     BranchBefore, RemoteTip, StashBefore, TagBefore, branch_before, commit_of,
     record_branch_delete, record_force_push, record_moves, record_remote_delete, record_restored,

@@ -2,10 +2,12 @@
 //! left only the old tip holding, the name a restore would take, and that a
 //! move which left nothing behind is no entry.
 
-use super::{oid, one, read, read_at, restores, same_dir};
+use super::{git_dir, oid, one, read, read_at, restores, same_dir};
 use crate::support::TestRepo;
+use crate::support::exec::{dated, env};
 use platitude_core::discards::{self, DiscardKind, Look, Restore};
-use platitude_core::process::GitCommand;
+use platitude_core::process::{GitCommand, GitExecutor};
+use tokio_util::sync::CancellationToken;
 
 /// A reset, an amend, a branch set by hand and a detached HEAD left behind,
 /// each taking commits off; and the commits and merges in between, which
@@ -328,4 +330,286 @@ async fn tips_past_a_command_lines_length_are_walked_by_one_git() {
         (2, 1, 1),
         "{asked:#?}"
     );
+}
+
+/// Three moments a repository's lines are written at, and the one a read
+/// starts from: [`FAR`] and [`THEN`] before it, [`LATELY`] after.
+const FAR: i64 = 1_700_000_000;
+const THEN: i64 = 1_700_500_000;
+const SINCE: i64 = 1_700_800_000;
+const LATELY: i64 = 1_700_900_000;
+
+/// An executor whose commits and reflog lines are written at `at`.
+fn written(at: i64) -> GitExecutor {
+    dated(&format!("{at} +0000"))
+}
+
+/// A git of `executor`'s in the repository, `input` on its stdin.
+async fn fed(executor: &GitExecutor, repo: &TestRepo, args: &[&str], input: String) {
+    let cmd = GitCommand::new()
+        .cwd(&repo.path)
+        .args(args.iter().copied())
+        .input(input.into_bytes());
+    executor
+        .run(cmd, &CancellationToken::new())
+        .await
+        .expect("git with its input");
+}
+
+/// `main` on a root and a commit on it, and `side` on two commits of its
+/// own off the root, written at [`FAR`]: the root, `main`'s tip, `side`'s
+/// first commit and its tip.
+async fn two_lines_of_history(repo: &mut TestRepo, side: &str) -> [String; 4] {
+    let by = format!("committer t <t@example.invalid> {FAR} +0000");
+    let stream = format!(
+        "commit refs/heads/main\nmark :1\n{by}\ndata 4\nroot\nM 100644 inline a.txt\ndata 2\n1\n\n\
+         commit refs/heads/main\n{by}\ndata 2\nc1\n\n\
+         commit refs/heads/{side}\n{by}\ndata 2\nx1\nfrom :1\n\n\
+         commit refs/heads/{side}\n{by}\ndata 2\nx2\n\n"
+    );
+    fed(&written(FAR), repo, &["fast-import", "--quiet"], stream).await;
+    let ids = repo.git(&["rev-parse", "main~1", "main", &format!("{side}~1"), side]);
+    let mut ids = ids.lines().map(str::to_string);
+    std::array::from_fn(|_| ids.next().expect("four commits"))
+}
+
+/// `lines` reflog lines no read asks about, written by `executor` in as few
+/// gits as go: a hundred branches moved together, back and forth between
+/// `a` and `b`, under a commit's words.
+async fn filler(executor: &GitExecutor, repo: &TestRepo, lines: usize, a: &str, b: &str) {
+    let mut steps = String::new();
+    for turn in 0..lines.div_ceil(100) {
+        steps.push_str("start\n");
+        for branch in 0..100 {
+            let to = if turn % 2 == 0 { a } else { b };
+            steps.push_str(&format!("update refs/heads/fill-{branch} {to}\n"));
+        }
+        steps.push_str("commit\n");
+    }
+    fed(
+        executor,
+        repo,
+        &["update-ref", "-m", "commit: work", "--stdin"],
+        steps,
+    )
+    .await;
+}
+
+/// A branch deleted and `main` moved back long before the moment, and the
+/// same again after it: the read since the moment lists the two after, each
+/// as the whole read lists it, the moment's own second among them.
+#[tokio::test]
+async fn a_read_since_a_moment_lists_what_was_taken_since_as_the_whole_read_does() {
+    let mut repo = TestRepo::init();
+    let [_, c1, x1, x2] = two_lines_of_history(&mut repo, "gone-then").await;
+    let cancel = CancellationToken::new();
+    fed(
+        &written(FAR),
+        &repo,
+        &["branch", "gone-now", &x1],
+        String::new(),
+    )
+    .await;
+    let dir = git_dir(&repo);
+    // `main` stands on c1: up to x2 and back, then onto x1 and back.
+    for (at, branch, tip) in [(THEN, "gone-then", &x2), (LATELY, "gone-now", &x1)] {
+        let when = written(at);
+        let before = discards::branch_before(&when, &repo.path, branch, &cancel)
+            .await
+            .expect("read the branch")
+            .expect("the branch is there");
+        fed(
+            &when,
+            &repo,
+            &["branch", "--delete", "--force", branch],
+            String::new(),
+        )
+        .await;
+        discards::record_branch_delete(&when, &repo.path, &dir, &before, None, &cancel)
+            .await
+            .expect("note the delete");
+        let moved = ["update-ref", "-m", "reset: moving to x", "refs/heads/main"];
+        fed(
+            &when,
+            &repo,
+            &[&moved[..], &[tip.as_str()]].concat(),
+            String::new(),
+        )
+        .await;
+        fed(
+            &when,
+            &repo,
+            &[&moved[..], &[c1.as_str()]].concat(),
+            String::new(),
+        )
+        .await;
+    }
+    let (executor, _) = env();
+
+    let whole = discards::read_repo(&executor, &repo.path, Some(2000), &cancel)
+        .await
+        .expect("the whole read");
+    let times: Vec<i64> = whole.iter().map(|entry| entry.at).collect();
+    assert_eq!(times, vec![LATELY, LATELY, THEN, THEN], "{whole:#?}");
+
+    for (since, listed) in [(SINCE, 2), (LATELY, 2), (LATELY + 1, 0), (THEN, 4)] {
+        let recent = discards::read_since(&executor, &repo.path, Some(2000), since, &cancel)
+            .await
+            .expect("the read since");
+        assert_eq!(recent, whole[..listed], "since {since}");
+    }
+}
+
+/// What the whole read lists at or after `since`.
+async fn whole_since(repo: &TestRepo, since: i64) -> Vec<discards::Discard> {
+    let (executor, cancel) = env();
+    let whole = discards::read_repo(&executor, &repo.path, None, &cancel)
+        .await
+        .expect("the whole read");
+    whole
+        .into_iter()
+        .filter(|entry| entry.at >= since)
+        .collect()
+}
+
+/// A branch and a detached HEAD untouched since long before every other
+/// line of the reflogs, both moved after the moment: what each moved off is
+/// the line under its move, further back than the first lines a read since
+/// asks for — asked for apart, the two side by side, the branch by its full
+/// name and HEAD by its own.
+#[tokio::test]
+async fn the_line_a_move_stands_on_is_found_however_far_back_it_lies() {
+    let mut repo = TestRepo::init();
+    let [root, c1, x1, x2] = two_lines_of_history(&mut repo, "quiet").await;
+    let far = written(FAR);
+    // HEAD off every branch, on a commit of its own.
+    let detach = ["checkout", "--quiet", "--detach", &x1];
+    fed(&far, &repo, &detach, String::new()).await;
+    let alone = ["commit", "--quiet", "--allow-empty", "-m", "d1"];
+    fed(&far, &repo, &alone, String::new()).await;
+    let d1 = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+    filler(&written(THEN), &repo, 4_200, &root, &c1).await;
+    let lately = written(LATELY);
+    let moved = [
+        "update-ref",
+        "-m",
+        "reset: moving to HEAD~2",
+        "refs/heads/quiet",
+        &root,
+    ];
+    fed(&lately, &repo, &moved, String::new()).await;
+    fed(
+        &lately,
+        &repo,
+        &["checkout", "--quiet", "main"],
+        String::new(),
+    )
+    .await;
+    let (executor, log, cancel) = crate::support::exec::logged();
+
+    let recent = discards::read_since(&executor, &repo.path, None, SINCE, &cancel)
+        .await
+        .expect("the read since");
+
+    let reset = one(&recent, DiscardKind::Reset);
+    let left = one(&recent, DiscardKind::LeftDetached);
+    assert_eq!(
+        (reset.name.as_str(), reset.lost()),
+        ("quiet", vec![oid(&x2), oid(&x1)])
+    );
+    assert_eq!(left.lost(), vec![oid(&d1), oid(&x1)]);
+    assert_eq!(recent, whole_since(&repo, SINCE).await);
+    let asked = log.displays();
+    let apart = |name: &str| {
+        let ask = format!("--max-count=2 {name} --");
+        asked.iter().filter(|line| line.contains(&ask)).count()
+    };
+    assert_eq!(
+        (apart("refs/heads/quiet"), apart("HEAD")),
+        (1, 1),
+        "{asked:#?}"
+    );
+}
+
+/// More refs moved after the moment than are asked for their line under
+/// apart, each untouched since long before: one git reads their reflogs
+/// for it, and no ref is asked by itself.
+#[tokio::test]
+async fn more_refs_short_of_their_line_under_than_are_asked_apart_are_read_by_one_git() {
+    let mut repo = TestRepo::init();
+    let [root, c1, x1, x2] = two_lines_of_history(&mut repo, "quiet-0").await;
+    let quiet: Vec<String> = (0..20).map(|n| format!("refs/heads/quiet-{n}")).collect();
+    let made: String = quiet[1..]
+        .iter()
+        .map(|name| format!("create {name} {x2}\n"))
+        .collect();
+    fed(&written(FAR), &repo, &["update-ref", "--stdin"], made).await;
+    filler(&written(THEN), &repo, 4_200, &root, &c1).await;
+    let moved: String = quiet
+        .iter()
+        .map(|name| format!("update {name} {root}\n"))
+        .collect();
+    let reset = ["update-ref", "-m", "reset: moving to HEAD~2", "--stdin"];
+    fed(&written(LATELY), &repo, &reset, moved).await;
+    let (executor, log, cancel) = crate::support::exec::logged();
+
+    let recent = discards::read_since(&executor, &repo.path, None, SINCE, &cancel)
+        .await
+        .expect("the read since");
+
+    assert_eq!(recent.len(), 20, "{recent:#?}");
+    assert!(
+        recent
+            .iter()
+            .all(|entry| entry.lost() == vec![oid(&x2), oid(&x1)]),
+        "{recent:#?}"
+    );
+    assert_eq!(recent, whole_since(&repo, SINCE).await);
+    let asked = log.displays();
+    let reflogs: Vec<&String> = asked
+        .iter()
+        .filter(|line| line.contains("--walk-reflogs") && line.contains("refs/heads/quiet-"))
+        .collect();
+    assert_eq!(reflogs.len(), 1, "{asked:#?}");
+    assert!(
+        quiet
+            .iter()
+            .all(|name| reflogs[0].contains(&format!("{name} "))),
+        "{asked:#?}"
+    );
+    assert!(!reflogs[0].contains("--max-count"), "{asked:#?}");
+}
+
+/// A day of more lines than a read since asks for first: it asks for more
+/// until they reach back to the moment, and lists the move at the day's
+/// start.
+#[tokio::test]
+async fn a_day_of_more_lines_than_the_first_ask_is_read_to_its_start() {
+    let mut repo = TestRepo::init();
+    let [root, c1, x1, x2] = two_lines_of_history(&mut repo, "early").await;
+    let moved = [
+        "update-ref",
+        "-m",
+        "reset: moving to HEAD~2",
+        "refs/heads/early",
+        &root,
+    ];
+    fed(&written(SINCE + 1), &repo, &moved, String::new()).await;
+    filler(&written(LATELY), &repo, 4_200, &root, &c1).await;
+    let (executor, log, cancel) = crate::support::exec::logged();
+
+    let recent = discards::read_since(&executor, &repo.path, None, SINCE, &cancel)
+        .await
+        .expect("the read since");
+
+    let reset = one(&recent, DiscardKind::Reset);
+    assert_eq!(
+        (reset.name.as_str(), reset.lost()),
+        ("early", vec![oid(&x2), oid(&x1)])
+    );
+    let counts: Vec<bool> = ["--max-count=4096 ", "--max-count=16384 "]
+        .iter()
+        .map(|count| log.displays().iter().any(|line| line.contains(count)))
+        .collect();
+    assert_eq!(counts, vec![true, true], "{:#?}", log.displays());
 }

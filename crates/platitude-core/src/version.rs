@@ -122,8 +122,18 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `--tags`, `--max-count=`, `--ignore-missing`, `--reverse`,
 ///   `--format=`, `--end-of-options`, `--walk-reflogs`, `--date=unix`
 ///   (2.9), `--shortstat`, `--diff-merges=first-parent` (2.31),
-///   `--no-walk[=unsorted]`, `--no-ext-diff`, `--find-renames`.
-///   `-z` is in diff-options.txt's git-log section. Reflogs named
+///   `--no-walk[=unsorted]`, `--no-ext-diff`, `--find-renames`,
+///   `--since=` (a number of nine digits or more is seconds since the
+///   epoch — v2.43.0 `date.c` `match_digit`).
+///   `-z` is in diff-options.txt's git-log section. Under
+///   `--walk-reflogs`, `--since` and `--max-count` go by the reflogs'
+///   lines: each step takes the reflog whose next line is the newest by
+///   its own time (v2.43.0 `reflog-walk.c` `next_reflog_entry`), so the
+///   lines of the reflogs named come out as one run, newest first where
+///   each reflog's own lines are in order; `--since` keeps the ones at
+///   or after it by that time, every line still walked (`revision.c`
+///   `comparison_date`, `get_revision_1`), and `--max-count` stops at
+///   that many of them (`discards_integration::reading`). Reflogs named
 ///   `HEAD`, `main-worktree/HEAD`, `worktrees/<id>/HEAD`, and
 ///   `refs/pgg/discards` follow git-worktree(1) REFS;
 ///   `discards_integration` checks the cross-worktree reads.

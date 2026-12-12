@@ -80,15 +80,17 @@ pub(super) struct Read {
     pub(super) restored_parts: HashSet<(Oid, usize)>,
 }
 
-/// Reads the record: one `log -g` of its reflog, and a count (`counted`)
-/// of what the stash-shaped values hold apart from their
-/// first parent where they have untracked files or are a stash a note
-/// stands on (`--shortstat` counts the first parent's side alone). A
-/// repository with no record reads none (`--ignore-missing`).
+/// Reads the record — the lines at or after `since` alone where one is
+/// given: one `log -g` of its reflog, and a count (`counted`) of what the
+/// stash-shaped values hold apart from their first parent where they have
+/// untracked files or are a stash a note stands on (`--shortstat` counts
+/// the first parent's side alone). A repository with no record reads none
+/// (`--ignore-missing`).
 pub(super) async fn read(
     executor: &GitExecutor,
     workdir: &Path,
     limit: Option<usize>,
+    since: Option<i64>,
     cancel: &CancellationToken,
 ) -> Result<Read, GitError> {
     let mut cmd = GitCommand::new().cwd(workdir).args([
@@ -102,6 +104,12 @@ pub(super) async fn read(
     ]);
     if let Some(limit) = limit {
         cmd = cmd.arg(format!("--max-count={limit}"));
+    }
+    // By the line's own time, not its commit's, and the line of that very
+    // second kept (`comparison_date`, `revision.c`): git still walks the
+    // record to its end, counting no paths for the lines it leaves out.
+    if let Some(since) = since {
+        cmd = cmd.arg(format!("--since={since}"));
     }
     let cmd = cmd.args([
         "--format=%x1e%H%x1f%gD%x1f%P%x1f%(trailers:only,unfold,separator=%x1d)",

@@ -3,11 +3,14 @@
 //! the stash list; then one walk of what they and the record name that no
 //! ref reaches; then which tips are here beside which worktree each copy
 //! goes back into. Each step is one git however much it is asked about
-//! (`lost::listed`), and no step waits for one it does not read.
+//! (`lost::listed`), and no step waits for one it does not read. The read
+//! of the newest part alone (`read_since`) takes the same steps with the
+//! reflogs' newest lines for the first (`recent_reflogs`).
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::task::Poll;
 
 use tokio_util::sync::CancellationToken;
 
@@ -51,15 +54,58 @@ pub async fn read_repo(
     limit: Option<usize>,
     cancel: &CancellationToken,
 ) -> Result<Vec<Discard>, GitError> {
+    read(executor, workdir, limit, None, cancel).await
+}
+
+/// What [`read_repo`] finds taken away at or after `since` (epoch
+/// seconds), and no more: the list's newest part, read before the whole so
+/// it need not wait for it. Its cost goes by the lines since then — of the
+/// reflogs only the newest lines are walked (`recent_reflogs`), and the
+/// walk of what no ref reaches starts from their tips alone — where the
+/// whole read's goes by everything the reflogs hold (the record:
+/// code-costs).
+///
+/// The same entries as the whole read's of that time, but where telling an
+/// entry takes a line from before `since`:
+/// - an operation the moment falls inside — its reflog line before `since`,
+///   the record's line of it after (the record is written once the write
+///   has answered): the work a `reset --hard` threw away is listed without
+///   the commits it took, and the branches one rebase moved are not listed;
+/// - a move the whole read holds to be an older branch move's (`settle`: a
+///   detached HEAD left on the tip a reset before `since` took the branch
+///   off) is listed by itself;
+/// - a reflog whose lines are not in order of time (`recent_reflogs`).
+///
+/// The whole read lists each as it is.
+pub async fn read_since(
+    executor: &GitExecutor,
+    workdir: &Path,
+    limit: Option<usize>,
+    since: i64,
+    cancel: &CancellationToken,
+) -> Result<Vec<Discard>, GitError> {
+    read(executor, workdir, limit, Some(since), cancel).await
+}
+
+async fn read(
+    executor: &GitExecutor,
+    workdir: &Path,
+    limit: Option<usize>,
+    since: Option<i64>,
+    cancel: &CancellationToken,
+) -> Result<Vec<Discard>, GitError> {
     let logs = async {
         let listed = crate::worktrees::load(executor, workdir, cancel).await?;
         let worktrees = worktrees_of(listed, workdir);
-        let reflogs = reflogs(executor, workdir, &worktrees, cancel).await?;
+        let reflogs = match since {
+            Some(since) => recent_reflogs(executor, workdir, &worktrees, since, cancel).await?,
+            None => reflogs(executor, workdir, &worktrees, cancel).await?,
+        };
         Ok::<_, GitError>((worktrees, reflogs))
     };
     let ((worktrees, mut reflogs), recorded, taken, stashed) = tokio::try_join!(
         logs,
-        records::read(executor, workdir, limit, cancel),
+        records::read(executor, workdir, limit, since, cancel),
         taken_names(executor, workdir, cancel),
         stash_entries(executor, workdir, cancel),
     )?;
@@ -325,24 +371,199 @@ async fn reflogs(
     worktrees: &[Worktree],
     cancel: &CancellationToken,
 ) -> Result<BTreeMap<String, Vec<Line>>, GitError> {
-    let cmd = GitCommand::new()
-        .cwd(workdir)
-        .args([
-            "log",
-            "--walk-reflogs",
-            "--ignore-missing",
-            "--date=unix",
-            "--format=%H%x1f%gD%x1f%gs",
-            "--branches",
-        ])
-        .args(worktrees.iter().map(|worktree| worktree.head.as_str()))
-        .arg("--");
-    let out = executor.run(cmd, cancel).await?;
     let mut by_ref: BTreeMap<String, Vec<Line>> = BTreeMap::new();
-    for (reference, line) in parse_lines(&out.stdout_utf8()) {
+    let named = every_reflog(worktrees);
+    for (reference, line) in reflog_lines(executor, workdir, &named, None, cancel).await? {
         by_ref.entry(reference).or_default().push(line);
     }
     Ok(by_ref)
+}
+
+/// What names every reflog read: the branches', and each worktree's HEAD.
+fn every_reflog(worktrees: &[Worktree]) -> Vec<&str> {
+    std::iter::once("--branches")
+        .chain(worktrees.iter().map(|worktree| worktree.head.as_str()))
+        .collect()
+}
+
+/// One `log -g` of the reflogs `named`, as `parse_lines` reads it: the
+/// first `count` lines of them all where a count is given. git takes, each
+/// step, the reflog whose next line is the newest by its own time, and
+/// stops at the count (`next_reflog_entry`, `reflog-walk.c` at the minimum
+/// version's tag) — having read every reflog named whole, so a count saves
+/// the walk and the printing, never the reading. `--since` saves less: git
+/// walks on to the last line and leaves out what it prints
+/// (`get_revision_1`, `revision.c`). The record: code-costs.
+async fn reflog_lines(
+    executor: &GitExecutor,
+    workdir: &Path,
+    named: &[&str],
+    count: Option<usize>,
+    cancel: &CancellationToken,
+) -> Result<Vec<(String, Line)>, GitError> {
+    let mut cmd = GitCommand::new().cwd(workdir).args([
+        "log",
+        "--walk-reflogs",
+        "--ignore-missing",
+        "--date=unix",
+        "--format=%H%x1f%gD%x1f%gs",
+    ]);
+    if let Some(count) = count {
+        cmd = cmd.arg(format!("--max-count={count}"));
+    }
+    let cmd = cmd.args(named.iter().copied()).arg("--");
+    let out = executor.run(cmd, cancel).await?;
+    Ok(parse_lines(&out.stdout_utf8()))
+}
+
+/// How many of the reflogs' first lines a read since a moment asks for
+/// first, and how many times as many each time they do not reach back to
+/// it. The first is a walk too short to weigh beside the reading every
+/// count pays; the steps keep the lines read in vain under a third of
+/// those read.
+const RECENT_LINES: usize = 4096;
+const RECENT_GROWTH: usize = 4;
+/// How many refs a read since a moment asks for their one line more by
+/// themselves, a git each. Past it they are read by one git, whole: each
+/// ask's price is a process, and the one git's is never more than the whole
+/// read's own walk of the reflogs.
+const LONE_ASKS: usize = 16;
+
+/// The reflogs' lines at or after `since`, as [`reflogs`] gives them, each
+/// ref's with the one line under them: what the oldest of them moved off
+/// (`branch_moves`, `head_moves`). The reflogs' first lines are asked for,
+/// more of them until they reach back past `since` or run out; a ref whose
+/// line under is further back than those is asked for it apart
+/// (`lines_under`).
+///
+/// It takes each reflog's lines to be in order of time, as git's weave of
+/// them does (`reflog_lines`): a line dated out of order (a clock set back,
+/// a commit given its date) can stand before lines of the time, which this
+/// read then leaves out, or end the asking early.
+async fn recent_reflogs(
+    executor: &GitExecutor,
+    workdir: &Path,
+    worktrees: &[Worktree],
+    since: i64,
+    cancel: &CancellationToken,
+) -> Result<BTreeMap<String, Vec<Line>>, GitError> {
+    let named = every_reflog(worktrees);
+    let mut count = RECENT_LINES;
+    let (lines, whole) = loop {
+        let lines = reflog_lines(executor, workdir, &named, Some(count), cancel).await?;
+        let whole = lines.len() < count;
+        if whole || lines.last().is_some_and(|(_, line)| line.at < since) {
+            break (lines, whole);
+        }
+        count = count.saturating_mul(RECENT_GROWTH);
+    };
+    let mut by_ref = since_by_ref(lines, since);
+    if whole {
+        return Ok(by_ref);
+    }
+    // The refs whose lines read are all of the time, each with how many: its
+    // line under is the next one.
+    let short: Vec<(String, usize)> = by_ref
+        .iter()
+        .filter(|(_, lines)| lines.last().is_some_and(|line| line.at >= since))
+        .map(|(reference, lines)| (reference.clone(), lines.len()))
+        .collect();
+    let unders = lines_under(executor, workdir, worktrees, &short, cancel).await?;
+    for ((reference, _), under) in short.iter().zip(unders) {
+        if let (Some(lines), Some(under)) = (by_ref.get_mut(reference), under) {
+            lines.push(under);
+        }
+    }
+    Ok(by_ref)
+}
+
+/// The line under each of `short`'s refs' first lines — a ref as
+/// `parse_lines` names it, with how many of its lines are held — in their
+/// order; none for a reflog that ends there. A few refs are asked side by
+/// side, a git and a reflog each, so no ask reads what another has read;
+/// more than [`LONE_ASKS`] by one git, their reflogs whole.
+///
+/// Another look at the reflogs than the one that counted the lines held: a
+/// line written between the two shifts the count by one, and the oldest
+/// move of the time is left out until the next read.
+async fn lines_under(
+    executor: &GitExecutor,
+    workdir: &Path,
+    worktrees: &[Worktree],
+    short: &[(String, usize)],
+    cancel: &CancellationToken,
+) -> Result<Vec<Option<Line>>, GitError> {
+    // `parse_lines` names a branch bare, as `--branches` does; asked for by
+    // itself it goes by its full name, which no other ref's can be read as.
+    let full = |reference: &String| {
+        if worktrees.iter().any(|worktree| worktree.head == *reference) {
+            reference.clone()
+        } else {
+            format!("refs/heads/{reference}")
+        }
+    };
+    if short.len() > LONE_ASKS {
+        let names: Vec<String> = short.iter().map(|(reference, _)| full(reference)).collect();
+        let named: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut own: HashMap<String, Vec<Line>> = HashMap::new();
+        for (reference, line) in reflog_lines(executor, workdir, &named, None, cancel).await? {
+            own.entry(reference).or_default().push(line);
+        }
+        return Ok(short
+            .iter()
+            .map(|(reference, held)| own.get_mut(reference)?.drain(..).nth(*held))
+            .collect());
+    }
+    let asked = short.iter().map(|(reference, held)| {
+        let full = full(reference);
+        async move {
+            let own = reflog_lines(executor, workdir, &[&full], Some(held + 1), cancel).await?;
+            Ok(own.into_iter().nth(*held).map(|(_, under)| under))
+        }
+    });
+    side_by_side(asked.collect()).await
+}
+
+/// Every one of `asked` under way at once: their answers in the order
+/// asked, or the first failure met.
+async fn side_by_side<T>(
+    asked: Vec<impl Future<Output = Result<T, GitError>>>,
+) -> Result<Vec<T>, GitError> {
+    let mut running: Vec<_> = asked.into_iter().map(|ask| (Box::pin(ask), None)).collect();
+    std::future::poll_fn(|cx| {
+        let mut waiting = false;
+        for (ask, answer) in &mut running {
+            if answer.is_some() {
+                continue;
+            }
+            match ask.as_mut().poll(cx) {
+                Poll::Ready(Ok(found)) => *answer = Some(found),
+                Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+                Poll::Pending => waiting = true,
+            }
+        }
+        if waiting {
+            return Poll::Pending;
+        }
+        let answers = running.iter_mut().filter_map(|(_, answer)| answer.take());
+        Poll::Ready(Ok(answers.collect()))
+    })
+    .await
+}
+
+/// `lines` (newest first across the refs) by ref: each ref's lines at or
+/// after `since` and the first one before them, a ref with none at or after
+/// it left out.
+fn since_by_ref(lines: Vec<(String, Line)>, since: i64) -> BTreeMap<String, Vec<Line>> {
+    let mut by_ref: BTreeMap<String, Vec<Line>> = BTreeMap::new();
+    for (reference, line) in lines {
+        let kept = by_ref.entry(reference).or_default();
+        if kept.last().is_none_or(|last| last.at >= since) {
+            kept.push(line);
+        }
+    }
+    by_ref.retain(|_, lines| lines.first().is_some_and(|line| line.at >= since));
+    by_ref
 }
 
 /// The moves that left commits no ref reaches, newest first, with what only
@@ -440,5 +661,34 @@ mod tests {
             &walked(),
         );
         assert!(found.is_empty());
+    }
+
+    #[test]
+    fn a_read_since_a_moment_keeps_each_refs_lines_of_it_and_the_one_under() {
+        let line = |byte: u8, at: i64| Line {
+            new: oid(byte),
+            at,
+            message: String::new(),
+        };
+        let named = |name: &str, line: Line| (name.to_string(), line);
+        // Newest first across the refs, as git weaves them.
+        let lines = vec![
+            named("main", line(1, 90)),
+            named("topic", line(2, 80)),
+            named("main", line(3, 50)),
+            named("main", line(4, 40)),
+            named("old", line(5, 30)),
+            named("old", line(6, 20)),
+        ];
+        let by_ref = since_by_ref(lines, 60);
+        let seen: Vec<(&str, Vec<i64>)> = by_ref
+            .iter()
+            .map(|(name, lines)| (name.as_str(), lines.iter().map(|l| l.at).collect()))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![("main", vec![90, 50]), ("topic", vec![80])],
+            "main's with the one line under, topic's with none read yet, old's left out"
+        );
     }
 }
