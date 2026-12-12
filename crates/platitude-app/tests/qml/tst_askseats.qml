@@ -229,7 +229,7 @@ Control {
             compare(edges(bar.words).right + Theme.spaceMd, bar.width, "the words take the whole width")
             verify(edges(bar.heading).right + Theme.spaceMd <= markRight - bar.closeButton.markSize,
                    "but the heading keeps clear of the ✕")
-            // The boxes give way to fit the row (`PublishForm.askRow.narrow`): nothing is cut at the bar's edge.
+            // The boxes give way to fit the row (`AskPairRow.narrow`): nothing is cut at the bar's edge.
             verify(edges(bar.formItem.branchField).right <= edges(bar.words).right + 0.5,
                    "the name box ends at " + edges(bar.formItem.branchField).right + ", inside the words at "
                    + edges(bar.words).right)
@@ -237,7 +237,7 @@ Control {
 
         /// Widening the bar from the graph's floor past where the pill moves up beside the words never narrows the box
         /// the name is typed in: past the two floors the destination comes back to its floor, and where the pill moves
-        /// up the destination gives the pill's width, down to its own name's (`PublishForm.askRow`).
+        /// up the destination gives the pill's width, down to its own name's (`AskPairRow`).
         function test_widening_the_bar_never_narrows_the_typed_name() {
             bar.detail = ""
             bar.form = publishForm

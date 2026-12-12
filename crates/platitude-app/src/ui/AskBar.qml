@@ -588,7 +588,7 @@ Rectangle {
                         sourceComponent: bar.form
                         // The column's width from the start, not from the column's first layout: until then a Loader of
                         // no width leaves the form at its own implicit width, which the form's boxes work out from that
-                        // width (`PublishForm.askRow`) — a pass that grows the form by a pixel, over and over.
+                        // width (`AskPairRow`) — a pass that grows the form by a pixel, over and over.
                         width: askWords.width
                         Layout.fillWidth: true
                         Layout.topMargin: Theme.spaceXs

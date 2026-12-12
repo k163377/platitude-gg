@@ -15,6 +15,7 @@ AppMenuButton 1.0 AppMenuButton.qml
 AppMenuItem 1.0 AppMenuItem.qml
 AppMenuSeparator 1.0 AppMenuSeparator.qml
 AskBar 1.0 AskBar.qml
+AskPairRow 1.0 AskPairRow.qml
 AuthorCard 1.0 AuthorCard.qml
 AutoScrollBar 1.0 AutoScrollBar.qml
 AvatarAssignRow 1.0 AvatarAssignRow.qml

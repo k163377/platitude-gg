@@ -152,6 +152,7 @@ fn main() {
     qrc::embed!("ui/AppMenuItem.qml");
     qrc::embed!("ui/AppMenuSeparator.qml");
     qrc::embed!("ui/AskBar.qml");
+    qrc::embed!("ui/AskPairRow.qml");
     qrc::embed!("ui/AuthorCard.qml");
     qrc::embed!("ui/AutoScrollBar.qml");
     qrc::embed!("ui/AvatarAssignRow.qml");

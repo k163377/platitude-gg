@@ -2,7 +2,7 @@ import QtQuick
 import QtTest
 import platitude.ui
 
-// How the question bar's `<destination>/<name>` shares one row — the rules are `PublishForm.qml`'s `askRow`
+// How the question bar's `<destination>/<name>` shares one row — the rules are `AskPairRow.qml`'s
 // (`askFieldMinW`), and only a laid-out row can answer them.
 Item {
     id: root
@@ -173,7 +173,8 @@ Item {
         }
 
         /// Widening the row across the two floors never jumps a box: a short destination comes back up to its floor a
-        /// pixel for each the row gains, the name keeping the width it had where the floors met (`askRow.remoteFloor`).
+        /// pixel for each the row gains, the name keeping the width it had where the floors met
+        /// (`AskPairRow.remoteFloor`).
         function test_widening_across_the_two_floors_jumps_no_box_data() {
             return [
                 { tag: "publish", form: form, remote: form.remotePick, name: form.branchField },

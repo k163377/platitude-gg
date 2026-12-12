@@ -29,44 +29,18 @@ ColumnLayout {
     /// For automation and `tst_askfields`: no injected click opens the list offscreen.
     property alias remotePick: remotePick
     property alias branchField: publishBranchField
-    /// The least width the pair takes: both boxes on their floor, the slash and the gaps. `AskBar` stands its pill
-    /// under the form where this and the pill do not fit on one line.
-    readonly property real leastWidth: 2 * Metrics.askFieldMinW + slash.width + 2 * askRow.spacing
+    /// The least width the pair takes (`AskPairRow.leastWidth`).
+    readonly property real leastWidth: askRow.leastWidth
 
     spacing: Theme.spaceXs
 
-    // The `<destination>/<name>` pair (`UpstreamForm` shares the arithmetic). **The two boxes grow to the bar's whole
-    // width** (user decision — ask before changing): the bar is as wide as the window, and cutting a name with half
-    // the bar empty is a loss. Both stand on `askFieldMinW`, their floor, where the row holds the two (`remoteFloor`
-    // says how a short destination comes back to it); past it the name scrolls inside its box. A row narrower than the
-    // two floors (the graph at its floor) lets them give way, so nothing runs out past it.
-    RowLayout {
+    // The `<destination>/<name>` pair, shared out by `AskPairRow`.
+    AskPairRow {
         id: askRow
-        readonly property real room: publishForm.width - slash.width - 2 * askRow.spacing
-        /// Narrower than the two floors: the floors give way (user decision — ask before changing). The destination
-        /// comes down to what its own name needs, never past half the row, and the name takes the rest. The arithmetic
-        /// is `UpstreamForm`'s too.
-        readonly property bool narrow: askRow.room < 2 * Metrics.askFieldMinW
-        /// Past the two floors a short destination comes back up to its floor a pixel for each the row gains, the name
-        /// keeping the width it had where the floors met, so neither box jumps as the row widens. Where the bar's pill
-        /// moves up beside the words the row loses the pill's width, and the destination gives it, back down to its
-        /// own name's width: the name being typed keeps its box (user decision — ask before changing).
-        readonly property real remoteFloor:
-            Math.min(Metrics.askFieldMinW,
-                     Math.max(Math.min(remotePick.wantedWidth, askRow.room / 2),
-                              askRow.room - 2 * Metrics.askFieldMinW
-                              + Math.min(remotePick.wantedWidth, Metrics.askFieldMinW)))
-        readonly property real nameFloor: askRow.narrow ? askRow.room - askRow.remoteFloor : Metrics.askFieldMinW
-        /// The name being typed claims first (user decision), up to all but the destination's floor — so as the name
-        /// grows, the destination comes down to its floor.
-        readonly property real nameWidth:
-            Math.min(Math.max(askRow.nameFloor, publishBranchField.wantedWidth),
-                     Math.max(askRow.nameFloor, askRow.room - askRow.remoteFloor))
-        /// The destination takes what is left, up to the width its own name needs (`AppCombo.wantedWidth`). **Both
-        /// boxes need ceilings**: a layout grants a box its ask and lets the row overflow.
-        readonly property real remoteCeiling: Math.max(askRow.remoteFloor, askRow.room - askRow.nameWidth)
         Layout.fillWidth: true
-        spacing: Theme.spaceXs
+        remoteWanted: remotePick.wantedWidth
+        nameWanted: publishBranchField.wantedWidth
+        slashWidth: slash.width
         AppCombo {
             id: remotePick
             leadMark: "remote"
@@ -76,7 +50,7 @@ ColumnLayout {
             spreadWithin: publishForm
             Layout.minimumWidth: askRow.remoteFloor
             Layout.maximumWidth: askRow.remoteCeiling
-            Layout.preferredWidth: Math.max(askRow.remoteFloor, remotePick.wantedWidth)
+            Layout.preferredWidth: askRow.remoteAsk
             model: publishForm.choices
             markedRow: publishForm.markedRemote
             wanted: publishForm.remote
@@ -96,7 +70,7 @@ ColumnLayout {
             // As tall as the destination's box and the bar's pill, which shares the form's line (`AskBar.askColumns`).
             implicitHeight: Theme.controlHeight
             Layout.minimumWidth: askRow.nameFloor
-            Layout.maximumWidth: Math.max(askRow.nameFloor, askRow.room - askRow.remoteFloor)
+            Layout.maximumWidth: askRow.nameCeiling
             Layout.preferredWidth: askRow.nameWidth
             Layout.fillWidth: true
             text: publishForm.branch
