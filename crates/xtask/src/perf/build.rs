@@ -188,13 +188,13 @@ pub(super) fn build_in(
 ) -> Result<std::path::PathBuf, String> {
     let Start { tree, path, with } = start;
     if !opts.harness {
-        return crate::app_build::shipped_exe(tree, path, *with, build);
+        return crate::app_build::shipped_binary(tree, path, *with, build);
     }
     let mut extra = vec!["-p", "platitude-app"];
     if opts.breakdown {
         extra.extend(["--features", "memprobe"]);
     }
-    crate::app_build::app_exe(tree, path, *with, build, &extra)
+    crate::app_build::app_binary(tree, path, *with, build, &extra)
 }
 
 #[cfg(test)]

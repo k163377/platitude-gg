@@ -159,7 +159,7 @@ fn build_kept(
 ) -> Result<(), String> {
     super::inject::put_in(root)?;
     let built = qt.path().and_then(|path| {
-        crate::app_build::app_exe(
+        crate::app_build::app_binary(
             root,
             &path,
             crate::app_build::BuildEnv {

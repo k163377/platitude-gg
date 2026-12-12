@@ -291,7 +291,7 @@ pub(crate) struct Kept {
 /// is none to run.
 pub(crate) fn kept(root: &Path, side: Side) -> Option<(Key, Kept)> {
     let dir = kept_dir(root, side);
-    let exe = dir.join(crate::app_build::exe_name());
+    let exe = dir.join(crate::app_build::binary_name());
     let key = Key::parse(&std::fs::read_to_string(dir.join(KEY_FILE)).ok()?)?;
     if !exe.is_file() || !dir.join(helper_name()).is_file() {
         return None;
@@ -316,7 +316,7 @@ pub(crate) fn keep(root: &Path, side: Side, built: &Path, key: &Key) -> Result<K
     let from = built
         .parent()
         .ok_or_else(|| format!("{} stands in no directory", built.display()))?;
-    for name in [crate::app_build::exe_name().to_string(), helper_name()] {
+    for name in [crate::app_build::binary_name().to_string(), helper_name()] {
         let (old, new) = (from.join(&name), dir.join(&name));
         match std::fs::remove_file(&new) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -333,7 +333,7 @@ pub(crate) fn keep(root: &Path, side: Side, built: &Path, key: &Key) -> Result<K
     std::fs::write(dir.join(KEY_FILE), key.spelled())
         .map_err(|e| format!("writing {}: {e}", dir.join(KEY_FILE).display()))?;
     Ok(Kept {
-        exe: dir.join(crate::app_build::exe_name()),
+        exe: dir.join(crate::app_build::binary_name()),
         qt: key.qt.clone(),
     })
 }
@@ -397,7 +397,7 @@ mod tests {
         let yard = crate::yard::Yard::new("side-kept");
         let release = yard.join("target").join("release");
         std::fs::create_dir_all(&release).expect("a release directory");
-        let exe = release.join(crate::app_build::exe_name());
+        let exe = release.join(crate::app_build::binary_name());
         std::fs::write(&exe, "app").expect("an app");
         std::fs::write(release.join(super::helper_name()), "helper").expect("a helper");
         let key = Key {

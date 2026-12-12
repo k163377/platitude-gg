@@ -9,7 +9,7 @@ use std::process::Command;
 
 /// The feature that builds the app's verification harness in
 /// (platitude-app's Cargo.toml `[features]`). Every build this runner
-/// drives asks for it; [`shipped_exe`] builds the one without.
+/// drives asks for it; [`shipped_binary`] builds the one without.
 pub(crate) const HARNESS_FEATURE: &str = "automation";
 
 /// Builds the app in release unless `build` is false, and answers where
@@ -22,7 +22,7 @@ pub(crate) const HARNESS_FEATURE: &str = "automation";
 /// `extra` follows `build --release` (package, further features). `path`
 /// is the PATH the *build* runs with — not the run's, which may carry
 /// verify-ui's git shim.
-pub(crate) fn app_exe(
+pub(crate) fn app_binary(
     root: &Path,
     path: &std::ffi::OsStr,
     with: BuildEnv<'_>,
@@ -136,7 +136,7 @@ const SHIPPED_PROFILE: &str = "shipped";
 /// `shipped` runs beside them. A `--no-build` run measures whatever the
 /// directory holds; the evidence names the feature set asked for
 /// (`perf::Options::features`).
-pub(crate) fn shipped_exe(
+pub(crate) fn shipped_binary(
     root: &Path,
     path: &std::ffi::OsStr,
     with: BuildEnv<'_>,
@@ -184,7 +184,7 @@ fn held_by(root: &Path) -> String {
     }
 }
 
-pub(crate) fn exe_name() -> &'static str {
+pub(crate) fn binary_name() -> &'static str {
     if cfg!(windows) {
         "platitude-gg.exe"
     } else {
@@ -194,14 +194,14 @@ pub(crate) fn exe_name() -> &'static str {
 
 /// The app's binary as cargo leaves it under `profile`'s directory.
 fn where_it_lands(root: &Path, profile: &str) -> Result<PathBuf, String> {
-    let exe = root.join("target").join(profile).join(exe_name());
-    if !exe.is_file() {
+    let binary = root.join("target").join(profile).join(binary_name());
+    if !binary.is_file() {
         return Err(format!(
             "{} not found — build first (or drop --no-build)",
-            exe.display()
+            binary.display()
         ));
     }
-    Ok(exe)
+    Ok(binary)
 }
 
 #[cfg(test)]

@@ -96,7 +96,7 @@ pub fn launch(args: &[String]) -> Result<(), String> {
     }
     let exe = stand_from_a_copy(
         &root,
-        &crate::app_build::app_exe(
+        &crate::app_build::app_binary(
             &root,
             &path,
             crate::app_build::BuildEnv::default(),
@@ -154,7 +154,7 @@ const APP_NAME: &str = "platitude-gg";
 fn standing_copy(root: &Path) -> PathBuf {
     root.join("target")
         .join("window")
-        .join(crate::app_build::exe_name())
+        .join(crate::app_build::binary_name())
 }
 
 /// [`standing_copy`], refreshed from `built` every launch.
@@ -176,7 +176,7 @@ fn stand_from_a_copy(root: &Path, built: &Path) -> Result<PathBuf, String> {
 
 /// Every app process whose executable sits under `root`: what
 /// [`reap_under`] kills, and what a red release build names as possibly
-/// holding the file it was linking (`crate::app_build::app_exe`).
+/// holding the file it was linking (`crate::app_build::app_binary`).
 pub(crate) fn standing_under(root: &Path) -> Result<Vec<(u32, String)>, String> {
     Ok(app_processes()?
         .into_iter()
@@ -308,11 +308,11 @@ mod tests {
             copy,
             seat.join("target")
                 .join("release")
-                .join(crate::app_build::exe_name())
+                .join(crate::app_build::binary_name())
         );
         assert_eq!(
             copy.file_name(),
-            Some(std::ffi::OsStr::new(crate::app_build::exe_name()))
+            Some(std::ffi::OsStr::new(crate::app_build::binary_name()))
         );
         assert!(is_under(&copy.to_string_lossy(), &seat));
     }

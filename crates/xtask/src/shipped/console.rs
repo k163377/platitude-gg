@@ -182,8 +182,12 @@ pub(super) fn send() -> Result<(), String> {
 fn start_window() -> Result<Child, String> {
     let root = crate::tree::workspace_root();
     let path = crate::qt::path_with_qt()?;
-    let exe =
-        crate::app_build::shipped_exe(&root, &path, crate::app_build::BuildEnv::default(), false)?;
+    let exe = crate::app_build::shipped_binary(
+        &root,
+        &path,
+        crate::app_build::BuildEnv::default(),
+        false,
+    )?;
     let config = crate::keepsakes::keepsake_dir("shipped")?;
     let child = super::app_command(&exe, &path, &config)
         .spawn()

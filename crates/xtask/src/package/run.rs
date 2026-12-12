@@ -19,7 +19,7 @@ use crate::subprocess::run_captured;
 /// binary (platitude-core's `sequencer::run::HELPER_NAME`). Built with the
 /// app, as a bin of the core crate — which a build of `-p platitude-app`
 /// does not make: whatever assembles a distribution builds the whole
-/// workspace (`app_build::shipped_exe` names no package).
+/// workspace (`app_build::shipped_binary` names no package).
 const HELPER: &str = "pgg-todo-editor";
 
 /// Where the bundle's own binaries find their frameworks.
@@ -81,7 +81,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     // to find.
     imports(&qt, &root)?;
     let path = crate::qt::path_with_qt()?;
-    let exe = crate::app_build::shipped_exe(
+    let exe = crate::app_build::shipped_binary(
         &root,
         &path,
         crate::app_build::BuildEnv {
@@ -312,7 +312,7 @@ fn skeleton(root: &Path, exe: &Path, app: &Path) -> Result<PathBuf, String> {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     }
-    let main = macos.join(crate::app_build::exe_name());
+    let main = macos.join(crate::app_build::binary_name());
     copy(exe, &main)?;
     copy(&exe.with_file_name(HELPER), &macos.join(HELPER))?;
     copy(

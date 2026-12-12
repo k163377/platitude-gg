@@ -143,8 +143,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "shipped",
     )?;
     let path = crate::qt::path_with_qt()?;
-    let exe =
-        crate::app_build::shipped_exe(&root, &path, crate::app_build::BuildEnv::default(), build)?;
+    let exe = crate::app_build::shipped_binary(
+        &root,
+        &path,
+        crate::app_build::BuildEnv::default(),
+        build,
+    )?;
 
     #[cfg(windows)]
     if !console::is_host() {

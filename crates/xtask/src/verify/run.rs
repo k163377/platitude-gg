@@ -9,7 +9,7 @@ use super::ownership::{claim_dir, claim_resource, fresh_shot_dir};
 use super::repos::{body_for, folder_for, seed_merge_tool};
 use super::shim::stage_shim;
 use super::{child, outcome, repos, seed};
-use crate::app_build::{BuildEnv, app_exe};
+use crate::app_build::{BuildEnv, app_binary};
 
 /// The verbs that bring an old git of their own, so the line is just
 /// `verify-ui old-git`: the band's `OLD GIT`, alone or among the rest.
@@ -234,7 +234,7 @@ fn build_for(
     } else if opts.side == Side::Base {
         base_build(root, opts.build)?
     } else {
-        let exe = app_exe(root, &path, BuildEnv::default(), opts.build, &[])?;
+        let exe = app_binary(root, &path, BuildEnv::default(), opts.build, &[])?;
         return Ok((exe, path));
     };
     let path = crate::qt::of_version(&kept.qt)?.path()?;

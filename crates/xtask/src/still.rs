@@ -11,8 +11,8 @@
 //! answers for the load that is no build of ours (a busy browser, another
 //! program's work).
 //!
-//! Builds are announced where the compiling happens (`app_build::app_exe` /
-//! `app_build::shipped_exe`, `watched::run_step`), so a verb that builds need not
+//! Builds are announced where the compiling happens (`app_build::app_binary` /
+//! `app_build::shipped_binary`, `watched::run_step`), so a verb that builds need not
 //! name itself; verbs heavy without compiling announce themselves. A bare
 //! `cargo build` a session types runs outside any verb, so the pre-shell
 //! hook holds it (hook/still.rs).
