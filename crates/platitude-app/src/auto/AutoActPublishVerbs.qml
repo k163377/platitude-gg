@@ -455,9 +455,15 @@ Item {
                 op.advance("refused", () => "push_retry refused=" + page.pushFailed
                                             + " branch=" + Array.from(publishFlow.pushFails.keys()).join(","))
             }
+            // The force goes in as a hand's hold does, on a button that stands pressable (`canForcePush`), and answers
+            // whether the tab took it: `busyCount` falls before the refused push's reading is in, and until then the
+            // push's door turns the force away (`hub::ask`) — pressed again a beat later, nothing having gone to git.
             if (!op.input("forced", () => driver.pressWrite("force-push", () => {
+                if (!page.canForcePush)
+                    return false
                 page.forcePush()
-                return true
+                const watch = repoTab.writeWatchStage()
+                return watch !== "armed" && watch !== "turned-down"
             })))
                 return
             op.stop()
