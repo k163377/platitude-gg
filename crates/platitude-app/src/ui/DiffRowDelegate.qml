@@ -113,6 +113,10 @@ Rectangle {
     function hunkWordsApart() {
         return hunkTools.item ? hunkTools.item.wordsApart() : -1
     }
+    /// …and how far its buttons reach past the row, -1 likewise.
+    function hunkToolsSpill() {
+        return hunkTools.item ? hunkTools.item.spill() : -1
+    }
 
     // ---- the marks, read once -----------------------------------------------------------------------------------
     readonly property var ownMarks: diffRow.marks.own
@@ -498,13 +502,28 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         z: 2
         sourceComponent: Row {
+            id: toolsRow
             readonly property alias discardButton: discardHunkButton
-            /// Automation: how far apart the two words stand, baseline to baseline (`_PGG_AUTO_ACT=hunk-tools`) — the
-            /// hold mark makes one button deeper than the other, by an amount the face decides. Nothing on the staged
-            /// side, which has the one word.
+            /// The seat both buttons stand in (デザイン規約 §タイポグラフィ「`rowHeight`(24)の帯に立つボタンは席を
+            /// 書く」), with no padding over and under the word: the wash and the press's fill cover the button, and at
+            /// a depth of its own — the style's padding round the word, and the discard's hold mark — a button is
+            /// taller than the heading, its fills out over the rows either side. The seat is the hold mark's whole
+            /// depth, so padding would hand the content less room than the mark takes. One depth for both also stands
+            /// the two words on one line: a `Row` sets its children by their tops, and each word is centred in its
+            /// button. Headless: `hunk-tools`' `fits=` and `level=` (the `fonts` tier, shot on macOS every push).
+            readonly property int seat: Theme.iconLg
+            /// Automation: how far apart the two words stand, baseline to baseline (`_PGG_AUTO_ACT=hunk-tools`) — what
+            /// the one `seat` keeps level. Nothing on the staged side, which has the one word.
             function wordsApart() {
                 return diffRow.staged ? 0
                     : Math.abs(discardHunkButton.wordBase(diffRow) - stageHunkButton.wordBase(diffRow))
+            }
+            /// Automation: how far the two buttons reach past the heading's top or bottom, 0 inside it
+            /// (`_PGG_AUTO_ACT=hunk-tools`) — where they reach, so do the wash and the press's fill, over the rows on
+            /// either side.
+            function spill() {
+                const top = toolsRow.mapToItem(diffRow, 0, 0).y
+                return Math.max(0, -top, top + toolsRow.height - diffRow.height)
             }
             spacing: Theme.spaceXs
             // Unstaged side only: on the staged side, unstaging puts the hunk back where it can be discarded. Pressed
@@ -520,6 +539,9 @@ Rectangle {
                 /// の色の表).
                 readonly property color discardTone: diffRow.discardUnrecorded ? Theme.danger : Theme.textPrimary
                 visible: !diffRow.staged
+                implicitHeight: toolsRow.seat
+                topPadding: 0
+                bottomPadding: 0
                 words: qsTr("Discard hunk")
                 font.pixelSize: Theme.fontSm
                 // Asleep until the pointer is on this heading (デザイン規約 §diff の中のステージ), the press mark with it —
@@ -544,11 +566,9 @@ Rectangle {
             // the one word that stages the file.
             ActionButton {
                 id: stageHunkButton
-                // As deep as the held button beside it, so the two words stand on one line: the hold mark makes that
-                // one the deeper (by an amount the face decides), and a `Row` sets its children by their tops — at its
-                // own depth this word stands 4px high on macOS, 2px on Windows. Headless: `hunk-tools`' `level=` (the
-                // `fonts` tier, shot on macOS every push).
-                height: discardHunkButton.visible ? discardHunkButton.height : stageHunkButton.implicitHeight
+                implicitHeight: toolsRow.seat
+                topPadding: 0
+                bottomPadding: 0
                 words: diffRow.staged ? qsTr("Unstage hunk") : qsTr("Stage hunk")
                 font.pixelSize: Theme.fontSm
                 tone: !diffRow.underPointer ? Theme.textSecondary
