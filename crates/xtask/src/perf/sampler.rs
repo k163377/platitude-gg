@@ -533,52 +533,10 @@ impl Armed {
         let shared = Arc::clone(&series);
         let handle = std::thread::spawn(move || {
             let mut csv = self.csv;
-            writeln!(
-                csv,
-                "parent_elapsed_us,working_set_bytes,private_bytes,display_name,windowed,\
-                 foreground,interactive,minimized,kernel_100ns,user_100ns,idle_100ns,\
-                 process_100ns,own_100ns,children_counted,display_off,os_peak_working_set_bytes,\
-                 job_peak_commit_bytes"
-            )
-            .map_err(|e| e.to_string())?;
+            writeln!(csv, "{CSV_HEADER}").map_err(|e| e.to_string())?;
             let mut record = |sample: Sample| -> Result<(), String> {
                 let at_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
-                writeln!(
-                    csv,
-                    "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-                    at_us,
-                    sample.working_set,
-                    sample.private,
-                    if sample.display.is_empty() {
-                        "-"
-                    } else {
-                        &sample.display
-                    },
-                    u8::from(sample.windowed),
-                    u8::from(sample.foreground),
-                    u8::from(sample.interactive),
-                    u8::from(sample.minimized),
-                    sample.kernel,
-                    sample.user,
-                    sample.idle,
-                    sample.app,
-                    sample.own,
-                    u8::from(sample.job),
-                    match sample.dark {
-                        Some(true) => "1",
-                        Some(false) => "0",
-                        None => "-",
-                    },
-                    sample
-                        .os_peak_working_set
-                        .map(|v| v.to_string())
-                        .unwrap_or_default(),
-                    sample
-                        .job_peak_commit
-                        .map(|v| v.to_string())
-                        .unwrap_or_default(),
-                )
-                .map_err(|e| e.to_string())?;
+                writeln!(csv, "{}", csv_row(at_us, &sample)).map_err(|e| e.to_string())?;
                 shared
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
@@ -602,6 +560,50 @@ impl Armed {
         });
         Ok((Sampler { series, handle }, started))
     }
+}
+
+/// `memory.csv`'s columns, one [`csv_row`] a tick.
+const CSV_HEADER: &str = "parent_elapsed_us,working_set_bytes,private_bytes,display_name,windowed,\
+                          foreground,interactive,minimized,kernel_100ns,user_100ns,idle_100ns,\
+                          process_100ns,own_100ns,children_counted,display_off,\
+                          os_peak_working_set_bytes,job_peak_commit_bytes";
+
+/// One tick as a `memory.csv` row, `at_us` on the parent's clock.
+fn csv_row(at_us: u64, sample: &Sample) -> String {
+    format!(
+        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+        at_us,
+        sample.working_set,
+        sample.private,
+        if sample.display.is_empty() {
+            "-"
+        } else {
+            &sample.display
+        },
+        u8::from(sample.windowed),
+        u8::from(sample.foreground),
+        u8::from(sample.interactive),
+        u8::from(sample.minimized),
+        sample.kernel,
+        sample.user,
+        sample.idle,
+        sample.app,
+        sample.own,
+        u8::from(sample.job),
+        match sample.dark {
+            Some(true) => "1",
+            Some(false) => "0",
+            None => "-",
+        },
+        sample
+            .os_peak_working_set
+            .map(|v| v.to_string())
+            .unwrap_or_default(),
+        sample
+            .job_peak_commit
+            .map(|v| v.to_string())
+            .unwrap_or_default(),
+    )
 }
 
 /// Reads one line of the Windows sampler's `key=value` output (Linux
