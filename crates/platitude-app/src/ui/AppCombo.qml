@@ -22,9 +22,11 @@ ComboBox {
     /// A read is out for the list; the arrow's seat turns instead, since an arrow over an empty list says "nothing".
     property bool loading: false
 
-    /// The width at which the value stands uncut — the word, the input's insets, the control's left one, and the width
-    /// the control reserves for the arrow whether drawn or not (`PublishForm`). Rounded up and one over: a field
-    /// exactly its name's width comes back elided by the rounding.
+    /// The width at which the value stands uncut — the word, the input's insets, the control's left one, and the
+    /// arrow's seat, counted whether the arrow is drawn or not: the control gives way by the seat only while it is
+    /// drawn (Fusion's `rightPadding`), so a box with no list asks that much over. Rounded up and one over: a field
+    /// exactly its name's width comes back elided by the rounding. What a layout asks of the box (`AskPairRow`), and
+    /// picking only, the box's own width (`implicitWidth`).
     readonly property real wantedWidth: Math.ceil(input.fitWidth) + 1
                                         + input.leftPadding + input.rightPadding
                                         + combo.leftPadding + seat.width
@@ -150,6 +152,11 @@ ComboBox {
     }
 
     editable: !combo.pickOnly
+    // Picking only, the width the value stands whole at (`wantedWidth`): the style's reads the input's, which follows
+    // the value as cut to the input's room, which follows the box's own width — a box with no width given yet sizes
+    // itself from itself (a remote of a letter or two loops it). Editable, the style's.
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                            combo.pickOnly ? combo.wantedWidth : implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Theme.controlHeight
     font.pixelSize: Theme.fontMd
     onCutRoomChanged: combo.recut()
