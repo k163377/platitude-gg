@@ -591,10 +591,7 @@ fn worktree_add_takes_out_a_branch_no_worktree_has() {
     // place is known either way.
     for (placing, why) in [
         (Placing::Nowhere(Nowhere::Bare), Why::Nowhere(Nowhere::Bare)),
-        (
-            Placing::Nowhere(Nowhere::DriveRoot),
-            Why::Nowhere(Nowhere::DriveRoot),
-        ),
+        (Placing::Nowhere(Nowhere::Root), Why::Nowhere(Nowhere::Root)),
         (Placing::Unread, Why::WorktreesUnread),
     ] {
         let menu = said(&Subject {
@@ -613,7 +610,7 @@ fn every_placing_word_reads_back_as_what_wrote_it() {
     for placing in [
         Placing::Unread,
         Placing::Nowhere(Nowhere::Bare),
-        Placing::Nowhere(Nowhere::DriveRoot),
+        Placing::Nowhere(Nowhere::Root),
         Placing::Beside { taken: false },
         Placing::Beside { taken: true },
     ] {

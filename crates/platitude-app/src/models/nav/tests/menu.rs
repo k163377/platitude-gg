@@ -221,8 +221,9 @@ fn nothing_handed_is_no_card() {
 
 /// Where the worktrees' listing leaves a new worktree nowhere to go, the
 /// row's lead says why: a bare repository's listing names no worktree of
-/// its own, and one whose own stands at its drive's root has nothing
-/// beside it (`worktrees_nowhere`); elsewhere it goes beside that one.
+/// its own, and one whose own is at the root of a disk (here `C:/`) has
+/// nothing beside it (`worktrees_nowhere`); elsewhere it goes beside that
+/// one.
 #[test]
 fn a_rows_lead_says_why_a_new_worktree_has_nowhere_to_go() {
     use platitude_core::menu::Nowhere;
@@ -250,7 +251,7 @@ fn a_rows_lead_says_why_a_new_worktree_has_nowhere_to_go() {
     };
     assert_eq!(
         placing(vec![at_root], "c:/"),
-        Placing::Nowhere(Nowhere::DriveRoot)
+        Placing::Nowhere(Nowhere::Root)
     );
     assert_eq!(
         placing(

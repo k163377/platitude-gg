@@ -27,6 +27,19 @@ QtObject {
         //: %1 is what the control is called, %2 the key that presses it too, e.g. "Match case (Alt+C)".
         return qsTr("%1 (%2)").arg(words).arg(key)
     }
+    /// A key as this platform writes it, from its Windows and Linux spelling (`Ctrl+Enter`, `Alt+C`; `Enter` is the
+    /// main key, Qt's `Return`), which those two keep. macOS writes the modifiers as marks run together in Qt's order —
+    /// ⌃ ⌥ ⇧ ⌘, where ⌘ is the key Qt calls Ctrl there and ⌥ is Alt — and Enter as ↩, the mark its menus draw (Qt's
+    /// own native text draws ↵); any other key keeps its name.
+    function keyName(portable) {
+        if (Qt.platform.os !== "osx" && Qt.platform.os !== "macos")
+            return portable
+        const names = portable.split("+")
+        const key = names.pop()
+        const marks = [["Meta", "⌃"], ["Alt", "⌥"], ["Shift", "⇧"], ["Ctrl", "⌘"]]
+        return marks.filter(mark => names.indexOf(mark[0]) >= 0).map(mark => mark[1]).join("")
+               + (key === "Enter" ? "↩" : key)
+    }
     /// A confirmed control's tip, its first line, while the presses it had counted stand dropped because what they
     /// would do changed under them (`HoldDriver.spoiled`); the control's own sentence follows on the next line.
     readonly property string pressesCancelled: qsTr("Cancelled — the target changed; try again")
@@ -354,8 +367,9 @@ QtObject {
         //: and a bare repository has none.
         case "bare": return qsTr("Cannot create a worktree — the repository is bare")
         //: Create worktree here… / worktree add: new worktrees go in a folder beside the repository, and one at the
-        //: root of a drive has nothing beside it.
-        case "drive-root": return qsTr("Cannot create a worktree — the repository is at the root of the drive")
+        //: root of a disk (C:/ on Windows, / elsewhere) has nothing beside it. "Disk" is the word every platform's own
+        //: screens use for it (Windows' "Local Disk (C:)", macOS's Startup Disk, GNOME's Disks).
+        case "root": return qsTr("Cannot create a worktree — the repository is at the root of the disk")
         case "taken": return Words.worktreePlaceTaken(named.place.taken, named.place.name)
         case "diverged": return Words.pullDiverged
         case "own": return Words.pullOwnCommits(named.upstream)

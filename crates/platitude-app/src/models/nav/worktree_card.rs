@@ -227,7 +227,7 @@ impl NavSectionModel {
     /// A listing that names no worktree of the repository's own is a bare
     /// repository's — git lists the repository's own first, and only a bare
     /// one's entry is left out (`drain`) —; one whose own has no parent
-    /// stands at the root of its drive. Nothing on disk is looked at.
+    /// is at the root of a disk. Nothing on disk is looked at.
     pub(super) fn worktrees_nowhere(&self) -> Option<Nowhere> {
         let rows = self.worktree_rows();
         let Some(main) = rows.iter().find(|row| row.change == MAIN) else {
@@ -235,7 +235,7 @@ impl NavSectionModel {
         };
         platitude_core::worktrees::worktrees_folder(&main.full)
             .is_none()
-            .then_some(Nowhere::DriveRoot)
+            .then_some(Nowhere::Root)
     }
 
     /// The card's rows. Empty for every section but the worktrees.
@@ -572,7 +572,7 @@ mod tests {
 
     /// A listing naming no worktree of the repository's own is a bare
     /// repository's, its entry left out: nothing to go beside. Nor is there
-    /// for one whose own stands at the root of its drive.
+    /// for one whose own is at the root of a disk (here `C:/`).
     #[test]
     fn new_worktrees_have_nowhere_to_go_with_nothing_to_go_beside() {
         let bare = section(
@@ -595,7 +595,7 @@ mod tests {
             },
         );
         assert!(root.new_worktree("x").is_none());
-        assert_eq!(root.worktrees_nowhere(), Some(Nowhere::DriveRoot));
+        assert_eq!(root.worktrees_nowhere(), Some(Nowhere::Root));
         assert!(worktrees().new_worktree("").is_none());
         assert_eq!(worktrees().worktrees_nowhere(), None);
     }

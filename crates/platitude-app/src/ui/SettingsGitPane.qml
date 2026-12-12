@@ -195,11 +195,12 @@ ColumnLayout {
         // The heading names the box, so no caption (`LabeledField`). That the setting is git's is said by the category
         // it stands in; naming `merge.guitool` at the end of the help is an index for whoever comes looking from git's
         // side. Any tool keeping the merge tool's contract (`$LOCAL` / `$REMOTE` / `$BASE` in, `$MERGED` written) is
-        // taken; running without a console (`CREATE_NO_WINDOW`) is the one constraint, and the words name only that.
+        // taken; running without a terminal (git's input is empty and its output piped; on Windows its console shows no
+        // window — `CREATE_NO_WINDOW`, `process::family`) is the one constraint, and the words name only that.
         SettingsSection {
             caption: qsTr("MERGE EDITOR")
             HelpText {
-                text: qsTr("Which tool opens a conflicted file. It must not need a console — this app gives git none, so vimdiff and its kind cannot run. Stored by git as merge.guitool.")
+                text: qsTr("Which tool opens a conflicted file. It must not need a terminal — this app gives git none, so vimdiff and its kind cannot run. Stored by git as merge.guitool.")
             }
             RowLayout {
                 Layout.fillWidth: true

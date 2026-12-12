@@ -756,6 +756,8 @@ mod tests {
     fn no_place_without_a_parent_or_a_name() {
         assert_eq!(new_worktree_path("repo", "x"), "");
         assert_eq!(worktrees_folder("repo"), None);
+        assert_eq!(worktrees_folder("C:/"), None, "a drive's root");
+        assert_eq!(worktrees_folder("/"), None, "the root everywhere else");
         assert_eq!(new_worktree_path("C:/work/repo", ""), "");
         assert_eq!(
             worktrees_folder("C:/work/repo").as_deref(),

@@ -18,6 +18,9 @@ Item {
     width: 640
     height: 480
 
+    /// macOS writes a key as its menus' marks (`Words.keyName`); Windows and Linux by name.
+    readonly property bool keyMarks: Qt.platform.os === "osx" || Qt.platform.os === "macos"
+
     AppMenu {
         id: menu
         AppMenuItem {
@@ -199,13 +202,17 @@ Item {
         }
 
         function test_the_find_bars_marks_say_their_name_and_their_key_apart() {
+            const said = (name, named, marked) => {
+                const key = root.keyMarks ? marked : named
+                return [key, name + " (" + key + ")"]
+            }
             compare(saidUnder(findBar, ({})), {
-                "New line": ["Ctrl+Enter", "New line (Ctrl+Enter)"],
-                "Match case": ["Alt+C", "Match case (Alt+C)"],
-                "Whole word": ["Alt+W", "Whole word (Alt+W)"],
-                "Regular expression": ["Alt+R", "Regular expression (Alt+R)"],
-                "Previous match": ["Shift+Enter", "Previous match (Shift+Enter)"],
-                "Next match": ["Enter", "Next match (Enter)"],
+                "New line": said("New line", "Ctrl+Enter", "⌘↩"),
+                "Match case": said("Match case", "Alt+C", "⌥C"),
+                "Whole word": said("Whole word", "Alt+W", "⌥W"),
+                "Regular expression": said("Regular expression", "Alt+R", "⌥R"),
+                "Previous match": said("Previous match", "Shift+Enter", "⇧↩"),
+                "Next match": said("Next match", "Enter", "↩"),
                 "Close the find bar": ["", ""]
             })
         }

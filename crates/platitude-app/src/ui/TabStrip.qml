@@ -105,9 +105,9 @@ Item {
     signal openRepositoryRequested()
     signal cloneRepositoryRequested()
     signal settingsRequested()
-    /// The ☰'s Exit row: the same road as the band's ✕ (`TopBar` folds it into `closeRequested`), so the close gate
+    /// The ☰'s Quit row: the same road as the band's ✕ (`TopBar` folds it into `closeRequested`), so the close gate
     /// (`Main.qml`) has one door.
-    signal exitRequested()
+    signal quitRequested()
     /// The grab run moved or resized within the strip; `Main` adds the shifts it cannot see (maximised inset, window
     /// resize).
     signal captionStripMoved()
@@ -413,7 +413,7 @@ Item {
         onOpenRepositoryRequested: tabStrip.openRepositoryRequested()
         onCloneRepositoryRequested: tabStrip.cloneRepositoryRequested()
         onSettingsRequested: tabStrip.settingsRequested()
-        onExitRequested: tabStrip.exitRequested()
+        onQuitRequested: tabStrip.quitRequested()
     }
     // As wide as its tabs, up to the strip's leftover; past that it scrolls, once the tabs can narrow no more
     // (`settleTitleCap`).

@@ -10,7 +10,7 @@ import platitude.ui
 // network; one failing keeps the window, and its page says why; the person can walk away from the close, the window
 // staying and the writes running on, or discard them and go at once). Each git command a network one runs still stops
 // at its time budget (`remote::DEFAULT_NETWORK_TIMEOUT`).
-// The ☰'s Exit and the band's ✕ both go `TopBar.closeRequested` → `root.close()`, and a stop from outside (a
+// The ☰'s Quit and the band's ✕ both go `TopBar.closeRequested` → `root.close()`, and a stop from outside (a
 // launcher's console on Windows, `app_backend/console.rs`; a signal elsewhere, `app_backend/signals.rs`) goes
 // `AppBackend.exitRequested` → `root.close()`, so every way out reaches `Main.onClosing`, which asks
 // `AppBackend.readyToQuit()` (= `Hub::writes_settled`: the open tabs' `asked_writes_pending`, the `parked_writes`
@@ -50,7 +50,7 @@ Item {
         gate.yields = true
     }
 
-    /// From the window's `onClosing`. Every way out arrives here — ✕, the ☰'s Exit, and even the harness's
+    /// From the window's `onClosing`. Every way out arrives here — ✕, the ☰'s Quit, and even the harness's
     /// `Qt.quit()`, which this runner routes through close.
     function gateClose(close) {
         if (gate.yields) {

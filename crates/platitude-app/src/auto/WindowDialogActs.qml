@@ -509,7 +509,7 @@ Item {
     // the window in scene.png — and never lets it go; `quit-locked` closes a second time, lets the hook go, then
     // watches the held write land.
     //
-    // The first close goes through `window.close()`, as the ✕ and Exit do; the second through
+    // The first close goes through `window.close()`, as the ✕ and Quit do; the second through
     // `AppBackend.exitRequested`, as a stop from outside does (`console.rs`, `signals.rs`). Once the modal stands
     // these are the only roads left (the modal seals the pointer and `Shortcut`s — `GitWaitDialog.qml`). A handler
     // called from QML would run whatever the modal covers, so no verb can say the pointer side is sealed: that is Qt's
@@ -639,7 +639,8 @@ Item {
     // _PGG_AUTO_ACT=gate-sweep: the `solo` screen, its words taken from the air (規約 §右のペインの字は掴める) — before
     // any repository opens there is no log to reach. Run in `solo`'s state (the harness holds the real lock), the one
     // where the path shows; the other gate, a git that will not answer, needs a PATH without git and has no verb — a
-    // run's PATH is xtask's (`path_with_qt`). Shoot that one by starting the exe directly with only Qt's bin on PATH.
+    // run's PATH is xtask's (`path_with_qt`). Shoot that one by starting the binary directly on a PATH without git
+    // (on Windows, Qt's bin alone: its libraries load from there).
     WindowStage {
         id: gateSweepTimer
         name: "gate_sweep"

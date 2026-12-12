@@ -862,8 +862,8 @@ Item {
             // Where no new worktree can go, or where is not read yet, both making rows grey saying which, with no
             // folder to name (`menu::Placing`).
             const nowhere = [["bare", "bare", "Cannot create a worktree — the repository is bare"],
-                             ["drive-root", "drive-root",
-                              "Cannot create a worktree — the repository is at the root of the drive"],
+                             ["root", "root",
+                              "Cannot create a worktree — the repository is at the root of the disk"],
                              ["worktrees-unread", "unread", "Wait for the worktrees to be read"]]
             for (const [why, placing, words] of nowhere) {
                 root.offer(root.stand({

@@ -141,7 +141,7 @@ impl Placing {
     const ALL: [Self; 5] = [
         Self::Unread,
         Self::Nowhere(Nowhere::Bare),
-        Self::Nowhere(Nowhere::DriveRoot),
+        Self::Nowhere(Nowhere::Root),
         Self::Beside { taken: false },
         Self::Beside { taken: true },
     ];
@@ -151,7 +151,7 @@ impl Placing {
         match self {
             Self::Unread => "unread",
             Self::Nowhere(Nowhere::Bare) => "bare",
-            Self::Nowhere(Nowhere::DriveRoot) => "drive-root",
+            Self::Nowhere(Nowhere::Root) => "root",
             Self::Beside { taken: false } => "free",
             Self::Beside { taken: true } => "taken",
         }
@@ -179,9 +179,9 @@ impl Placing {
 pub enum Nowhere {
     /// The repository is bare: it has no worktree of its own.
     Bare,
-    /// The repository's own worktree stands at the root of its drive, with
-    /// no folder above it.
-    DriveRoot,
+    /// The repository's own worktree is at the root of a disk — `C:/` on
+    /// Windows, `/` elsewhere — with no folder above it.
+    Root,
 }
 
 /// Everything a ref's or a graph row's line reads: what is there — the
@@ -473,7 +473,7 @@ impl Why {
             Self::Branchless => "branchless",
             Self::WorktreesUnread => "worktrees-unread",
             Self::Nowhere(Nowhere::Bare) => "bare",
-            Self::Nowhere(Nowhere::DriveRoot) => "drive-root",
+            Self::Nowhere(Nowhere::Root) => "root",
             Self::PlaceTaken => "taken",
             Self::Diverged => "diverged",
             Self::OwnCommits => "own",

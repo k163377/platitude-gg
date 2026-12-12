@@ -599,7 +599,7 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
 #[test]
 fn a_row_with_nowhere_to_go_greys_what_needs_a_place() {
     for (placing, why) in [
-        (Placing::Nowhere(Nowhere::DriveRoot), "drive-root"),
+        (Placing::Nowhere(Nowhere::Root), "root"),
         (Placing::Nowhere(Nowhere::Bare), "bare"),
         (Placing::Unread, "worktrees-unread"),
     ] {

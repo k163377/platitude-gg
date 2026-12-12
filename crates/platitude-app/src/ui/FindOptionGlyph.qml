@@ -16,7 +16,8 @@ HoverToolButton {
 
     /// `newline` / `case` / `word` / `regex`.
     required property string mark
-    /// The key that presses it too, as its tip spells it after its name and a screen reader reads it after the name.
+    /// The key that presses it too, as this platform writes it (`Words.keyName`): its tip spells it after its name and
+    /// a screen reader reads it after the name.
     required property string keyName
     /// The option is on.
     property bool on: false

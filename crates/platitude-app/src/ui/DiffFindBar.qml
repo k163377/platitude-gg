@@ -249,7 +249,7 @@ Rectangle {
                     mark: "newline"
                     side: bar.lineHeight
                     Accessible.name: qsTr("New line")
-                    keyName: qsTr("Ctrl+Enter")
+                    keyName: Words.keyName(qsTr("Ctrl+Enter"))
                     onClicked: {
                         field.insert(field.cursorPosition, "\n")
                         field.forceActiveFocus()
@@ -260,7 +260,7 @@ Rectangle {
                     side: bar.lineHeight
                     on: bar.matchCase
                     Accessible.name: qsTr("Match case")
-                    keyName: qsTr("Alt+C")
+                    keyName: Words.keyName(qsTr("Alt+C"))
                     onClicked: bar.toggleCase()
                 }
                 FindOptionGlyph {
@@ -268,7 +268,7 @@ Rectangle {
                     side: bar.lineHeight
                     on: bar.wholeWord
                     Accessible.name: qsTr("Whole word")
-                    keyName: qsTr("Alt+W")
+                    keyName: Words.keyName(qsTr("Alt+W"))
                     onClicked: bar.toggleWord()
                 }
                 FindOptionGlyph {
@@ -276,7 +276,7 @@ Rectangle {
                     side: bar.lineHeight
                     on: bar.regex
                     Accessible.name: qsTr("Regular expression")
-                    keyName: qsTr("Alt+R")
+                    keyName: Words.keyName(qsTr("Alt+R"))
                     onClicked: bar.toggleRegex()
                 }
             }
@@ -311,7 +311,7 @@ Rectangle {
                 padding: 0
                 // Its key apart from its name, as the options' (`FindOptionGlyph.keyName`).
                 Accessible.name: qsTr("Previous match")
-                Accessible.description: qsTr("Shift+Enter")
+                Accessible.description: Words.keyName(qsTr("Shift+Enter"))
                 tip: Words.withKey(Accessible.name, Accessible.description)
                 onClicked: bar.previousRequested()
                 contentItem: Item {
@@ -330,7 +330,7 @@ Rectangle {
                 implicitHeight: Theme.iconLg
                 padding: 0
                 Accessible.name: qsTr("Next match")
-                Accessible.description: qsTr("Enter")
+                Accessible.description: Words.keyName(qsTr("Enter"))
                 tip: Words.withKey(Accessible.name, Accessible.description)
                 onClicked: bar.nextRequested()
                 contentItem: Item {

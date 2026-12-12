@@ -23,9 +23,9 @@ ToolButton {
     signal openRepositoryRequested()
     signal cloneRepositoryRequested()
     signal settingsRequested()
-    /// Exit takes the band's ✕ road (`TabStrip` → `TopBar.closeRequested`), so the close gate that waits a write out
+    /// Quit takes the band's ✕ road (`TabStrip` → `TopBar.closeRequested`), so the close gate that waits a write out
     /// (`Main.qml`) has one door.
-    signal exitRequested()
+    signal quitRequested()
 
     /// The card, built now if it never was: every door builds it, then calls in synchronously (`RepoPage`'s menu
     /// seats).
@@ -101,8 +101,8 @@ ToolButton {
             }
             AppMenuSeparator {}
             AppMenuItem {
-                words: qsTr("Exit")
-                onTriggered: menuButton.exitRequested()
+                words: qsTr("Quit")
+                onTriggered: menuButton.quitRequested()
             }
         }
     }
