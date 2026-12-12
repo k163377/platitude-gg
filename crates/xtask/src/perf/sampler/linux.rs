@@ -29,8 +29,7 @@ pub(super) fn linux_sampler(
     }
 }
 
-/// Memory and processor time only: nothing measures a real window on
-/// Linux (`perf::guard_the_window`).
+/// Memory and processor time only: no desktop ([`Sample::desktop`]).
 fn linux_sample_once(pid: u32) -> Sample {
     let mut sample = Sample::default();
     let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/status")) else {

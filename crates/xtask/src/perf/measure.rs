@@ -407,24 +407,30 @@ fn verdict(
 /// What to say about a bench that never advanced. With no frames, the
 /// foreground share picks the sentence: a window that lost the front was
 /// plausibly covered; calling one that held it covered sends a reader
-/// looking for a window that was never there.
+/// looking for a window that was never there. A run that read no desktop
+/// has no share, and says it cannot tell.
 fn stood_still(conditions: &super::sampler::Conditions) -> String {
-    let held_the_front = conditions
-        .foreground_share()
-        .is_some_and(|share| share > 0.99);
-    let cause = if held_the_front {
-        "nothing presented a window that was in front the whole time — the screen was off, \
-         another desktop was in front of it, or the application stopped drawing"
+    let why = if conditions.desktops == 0 {
+        "the window was covered, the screen was off, or the application stopped drawing — \
+         nothing on this platform reads which"
+            .to_string()
     } else {
-        "the screen was off, or the window was covered"
+        let share = conditions.foreground_share();
+        let cause = if share.is_some_and(|share| share > 0.99) {
+            "nothing presented a window that was in front the whole time — the screen was off, \
+             another desktop was in front of it, or the application stopped drawing"
+        } else {
+            "the screen was off, or the window was covered"
+        };
+        let front = share.map_or_else(
+            || "no window ever appeared".to_string(),
+            |share| format!("in front for {:.0}% of the ticks it had one", share * 100.0),
+        );
+        format!("{cause} ({front})")
     };
-    let front = conditions.foreground_share().map_or_else(
-        || "no window ever appeared".to_string(),
-        |share| format!("in front for {:.0}% of the ticks it had one", share * 100.0),
-    );
     format!(
         "the scroll bench produced nothing for {}s — an animation nothing draws never advances. \
-         {cause} ({front})",
+         {why}",
         SCROLL_CEILING.as_secs(),
     )
 }
@@ -449,6 +455,7 @@ mod tests {
     fn quiet() -> Conditions {
         Conditions {
             samples: 20,
+            desktops: 20,
             windowed: 20,
             foreground: 20,
             interactive: 20,
@@ -498,6 +505,28 @@ mod tests {
         let (Spoiled::Host(said) | Spoiled::Run(said) | Spoiled::Covered(said)) = spoiled;
         assert!(!said.contains("was covered"), "{said}");
         assert!(said.contains("in front the whole time"), "{said}");
+    }
+
+    /// Linux reads no desktop (`Sample::desktop`): its stood-still bench
+    /// blames no window that never appeared.
+    #[test]
+    fn a_run_that_read_no_desktop_does_not_guess_why_it_stood_still() {
+        let reading = Reading {
+            conditions: Conditions {
+                samples: 20,
+                ..Conditions::default()
+            },
+            ..Reading::default()
+        };
+        let spoiled = verdict(reading, &defaults(), Ended::Covered, None)
+            .expect_err("a bench that produced nothing is not a reading");
+        assert!(matches!(spoiled, Spoiled::Covered(_)), "{spoiled:?}");
+        let (Spoiled::Host(said) | Spoiled::Run(said) | Spoiled::Covered(said)) = spoiled;
+        assert!(
+            said.contains("nothing on this platform reads which"),
+            "{said}"
+        );
+        assert!(!said.contains("no window ever appeared"), "{said}");
     }
 
     #[test]

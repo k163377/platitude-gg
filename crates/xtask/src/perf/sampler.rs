@@ -46,6 +46,33 @@ pub(super) struct Sample {
     /// git a read runs is the application's memory, and none of the
     /// process's own counters shows it.
     pub(super) job_peak_commit: Option<u64>,
+    /// The desktop at this tick, or `None` where the sampler reads none of
+    /// it — Linux, where `/proc` says nothing of a session or a window.
+    /// [`Conditions`] reads its lock, window and screen gates off this
+    /// alone, so a run with none is held to its processor load.
+    pub(super) desktop: Option<Desktop>,
+    /// Whole-machine processor time, in 100ns units, cumulative.
+    /// `kernel` includes `idle`, as `GetSystemTimes` reports it.
+    pub(super) kernel: u64,
+    pub(super) user: u64,
+    pub(super) idle: u64,
+    /// The measured process's processor time, same units — with its
+    /// children's, where a job object took them ([`Sample::job`]): the
+    /// app's git counted as somebody else's trips the peak gate
+    /// (ci/baseline/git-slots-windows-x64.md §巡回と重なった時).
+    pub(super) app: u64,
+    /// The process's own time alone, so the evidence can say how much of
+    /// `app` was its children.
+    pub(super) own: u64,
+    /// Whether `app` counts the children: false where the process could
+    /// not be put in the job object, and `app` is `own`.
+    pub(super) job: bool,
+}
+
+/// The session, the window, the screen and the input at one tick
+/// ([`Sample::desktop`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Desktop {
     /// The OS device name of the screen the window was on, empty while
     /// there is no window yet — read off the process's `MainWindowHandle`,
     /// not Qt's `ScreenInfo.name`: on real hardware that is the friendly
@@ -73,22 +100,6 @@ pub(super) struct Sample {
     pub(super) dark: Option<bool>,
     pub(super) minimized: bool,
     pub(super) windowed: bool,
-    /// Whole-machine processor time, in 100ns units, cumulative.
-    /// `kernel` includes `idle`, as `GetSystemTimes` reports it.
-    pub(super) kernel: u64,
-    pub(super) user: u64,
-    pub(super) idle: u64,
-    /// The measured process's processor time, same units — with its
-    /// children's, where a job object took them ([`Sample::job`]): the
-    /// app's git counted as somebody else's trips the peak gate
-    /// (ci/baseline/git-slots-windows-x64.md §巡回と重なった時).
-    pub(super) app: u64,
-    /// The process's own time alone, so the evidence can say how much of
-    /// `app` was its children.
-    pub(super) own: u64,
-    /// Whether `app` counts the children: false where the process could
-    /// not be put in the job object, and `app` is `own`.
-    pub(super) job: bool,
     /// Milliseconds since the last input event of any kind, including the
     /// zero-pixel move [`Awake`](host::Awake) injects every `WAKE_SECS` —
     /// so it says not whether a person was here, only whether the wake
@@ -113,6 +124,10 @@ impl Sample {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Conditions {
     pub(super) samples: usize,
+    /// Ticks that read the desktop ([`Sample::desktop`]): every one on
+    /// Windows, none on Linux. The counts of the session, the window and
+    /// the screen below are out of these.
+    pub(super) desktops: usize,
     /// Ticks that had a window at all, and of those the ones where it was
     /// in front and the ones where it was minimised.
     pub(super) windowed: usize,
@@ -125,7 +140,7 @@ pub(super) struct Conditions {
     pub(super) blind: usize,
     pub(super) longest_blind: usize,
     /// Ticks taken with the display off, and ticks taken with it on or
-    /// dimmed; short of `samples` together means the broadcast had not
+    /// dimmed; short of `desktops` together means the broadcast had not
     /// answered. Only a D3D run is refused on them (`screen_complaint`).
     pub(super) dark: usize,
     pub(super) lit: usize,
@@ -139,7 +154,7 @@ pub(super) struct Conditions {
     /// up here long before it moves the average.
     pub(super) peak_foreign_percent: f64,
     /// The longest this run went with no input event at all
-    /// ([`Sample::away_ms`]).
+    /// ([`Desktop::away_ms`]).
     pub(super) away_ms: u64,
     /// Whether the process's children were counted as its own
     /// ([`Sample::job`]), which decides what "not this process" means
@@ -150,37 +165,9 @@ pub(super) struct Conditions {
 impl Conditions {
     fn absorb(&mut self, sample: &Sample, previous: Option<&Sample>) {
         self.samples += 1;
-        self.away_ms = self.away_ms.max(sample.away_ms);
         self.children_counted |= sample.job;
-        if sample.interactive {
-            self.interactive += 1;
-            self.blind = 0;
-        } else {
-            self.blind += 1;
-            self.longest_blind = self.longest_blind.max(self.blind);
-        }
-        match sample.dark {
-            Some(true) => self.dark += 1,
-            Some(false) => self.lit += 1,
-            None => {}
-        }
-        if sample.windowed {
-            self.windowed += 1;
-            if sample.foreground {
-                self.foreground += 1;
-            }
-            if sample.minimized {
-                self.minimized += 1;
-            }
-            // Not the first second: the window is mapped where the
-            // platform puts it and only then moved onto the screen the run
-            // asked for, and that move is not the window wandering.
-            if self.windowed > SETTLED_TICKS
-                && !sample.display.is_empty()
-                && !self.displays.contains(&sample.display)
-            {
-                self.displays.push(sample.display.clone());
-            }
+        if let Some(desktop) = &sample.desktop {
+            self.see(desktop);
         }
         if let Some(previous) = previous {
             let capacity = sample.capacity_since(previous);
@@ -188,6 +175,41 @@ impl Conditions {
                 let busy = percent(sample.busy_since(previous), capacity);
                 let own = percent(sample.app.saturating_sub(previous.app), capacity);
                 self.peak_foreign_percent = self.peak_foreign_percent.max(busy - own);
+            }
+        }
+    }
+
+    fn see(&mut self, desktop: &Desktop) {
+        self.desktops += 1;
+        self.away_ms = self.away_ms.max(desktop.away_ms);
+        if desktop.interactive {
+            self.interactive += 1;
+            self.blind = 0;
+        } else {
+            self.blind += 1;
+            self.longest_blind = self.longest_blind.max(self.blind);
+        }
+        match desktop.dark {
+            Some(true) => self.dark += 1,
+            Some(false) => self.lit += 1,
+            None => {}
+        }
+        if desktop.windowed {
+            self.windowed += 1;
+            if desktop.foreground {
+                self.foreground += 1;
+            }
+            if desktop.minimized {
+                self.minimized += 1;
+            }
+            // Not the first second: the window is mapped where the
+            // platform puts it and only then moved onto the screen the run
+            // asked for, and that move is not the window wandering.
+            if self.windowed > SETTLED_TICKS
+                && !desktop.display.is_empty()
+                && !self.displays.contains(&desktop.display)
+            {
+                self.displays.push(desktop.display.clone());
             }
         }
     }
@@ -207,9 +229,10 @@ impl Conditions {
             self.busy_percent - percent(last.app.saturating_sub(first.app), capacity);
     }
 
-    /// The share of the run the window spent in front, or `None` where
-    /// there was never a window to ask about (`--no-open` still has one;
-    /// a run that died before mapping it does not).
+    /// The share of the run the window spent in front, or `None` where no
+    /// tick saw a window: none was mapped (`--no-open` still has one; a
+    /// run that died before mapping it does not), or no tick read the
+    /// desktop ([`Self::desktops`]).
     pub(super) fn foreground_share(&self) -> Option<f64> {
         (self.windowed > 0).then(|| self.foreground as f64 / self.windowed as f64)
     }
@@ -266,8 +289,8 @@ impl Conditions {
                 "nobody could have been looking at the screen for {} of {} sampled ticks — a \
                  locked session or the secure desktop stops the compositor presenting, and the \
                  frames stop with it",
-                self.samples - self.interactive,
-                self.samples
+                self.desktops - self.interactive,
+                self.desktops
             ));
         }
         if let Some(screen) = self.screen_complaint(software) {
@@ -334,7 +357,7 @@ impl Conditions {
                 "the display was off for {} of {} sampled ticks — nothing is composited to a \
                  display that is off, so no frame reached the window while it was; keep the \
                  screen awake, or measure with --software, whose frames need no display",
-                self.dark, self.samples
+                self.dark, self.desktops
             )
         })
     }
@@ -568,29 +591,34 @@ const CSV_HEADER: &str = "parent_elapsed_us,working_set_bytes,private_bytes,disp
                           process_100ns,own_100ns,children_counted,display_off,\
                           os_peak_working_set_bytes,job_peak_commit_bytes";
 
-/// One tick as a `memory.csv` row, `at_us` on the parent's clock.
+/// One tick as a `memory.csv` row, `at_us` on the parent's clock. A dash
+/// for what was not read, so no column claims a locked session or a dark
+/// screen nobody looked at.
 fn csv_row(at_us: u64, sample: &Sample) -> String {
+    let desktop = sample.desktop.as_ref();
+    let flag = |read: fn(&Desktop) -> bool| {
+        desktop.map_or("-", |desktop| if read(desktop) { "1" } else { "0" })
+    };
     format!(
         "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         at_us,
         sample.working_set,
         sample.private,
-        if sample.display.is_empty() {
-            "-"
-        } else {
-            &sample.display
-        },
-        u8::from(sample.windowed),
-        u8::from(sample.foreground),
-        u8::from(sample.interactive),
-        u8::from(sample.minimized),
+        desktop
+            .map(|desktop| desktop.display.as_str())
+            .filter(|display| !display.is_empty())
+            .unwrap_or("-"),
+        flag(|desktop| desktop.windowed),
+        flag(|desktop| desktop.foreground),
+        flag(|desktop| desktop.interactive),
+        flag(|desktop| desktop.minimized),
         sample.kernel,
         sample.user,
         sample.idle,
         sample.app,
         sample.own,
         u8::from(sample.job),
-        match sample.dark {
+        match desktop.and_then(|desktop| desktop.dark) {
             Some(true) => "1",
             Some(false) => "0",
             None => "-",
@@ -620,21 +648,25 @@ fn parse_sample(line: &str) -> Option<Sample> {
         // `-1` where the process is in no job, or the job would not answer:
         // no number, so none.
         job_peak_commit: number("jobpeak="),
-        display: if display == "-" {
-            String::new()
-        } else {
-            display.to_string()
-        },
-        away_ms: number("away=").unwrap_or(0),
-        foreground: field("fg=") == Some("1"),
-        interactive: field("int=") == Some("1"),
-        dark: match field("dark=") {
-            Some("1") => Some(true),
-            Some("0") => Some(false),
-            _ => None,
-        },
-        minimized: field("min=") == Some("1"),
-        windowed: field("win=") == Some("1"),
+        // Every line read the desktop: a missing `int=` is a locked
+        // session, never a tick that read none.
+        desktop: Some(Desktop {
+            display: if display == "-" {
+                String::new()
+            } else {
+                display.to_string()
+            },
+            away_ms: number("away=").unwrap_or(0),
+            foreground: field("fg=") == Some("1"),
+            interactive: field("int=") == Some("1"),
+            dark: match field("dark=") {
+                Some("1") => Some(true),
+                Some("0") => Some(false),
+                _ => None,
+            },
+            minimized: field("min=") == Some("1"),
+            windowed: field("win=") == Some("1"),
+        }),
         kernel: number("k=").unwrap_or(0),
         user: number("u=").unwrap_or(0),
         idle: number("i=").unwrap_or(0),

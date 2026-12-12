@@ -38,19 +38,20 @@ pub(in crate::perf) fn wait_for_quiet(
         let now = host_sample()?;
         if let Some(previous) = &last {
             let busy = now.busy_percent_since(previous);
-            if now.interactive && busy <= limits.quiet_percent {
+            let locked = now.interactive == Some(false);
+            if !locked && busy <= limits.quiet_percent {
                 return Ok(());
             }
-            let state = if now.interactive {
-                "awake"
-            } else {
-                "session locked"
+            let state = match now.interactive {
+                Some(true) => "awake, ",
+                Some(false) => "session locked, ",
+                None => "",
             };
             if !said {
                 said = true;
-                println!("  waiting for a quiet machine ({state}, {busy:.1}% busy)…");
+                println!("  waiting for a quiet machine ({state}{busy:.1}% busy)…");
             }
-            wait.saw(format!("{state}, {busy:.1}% busy"));
+            wait.saw(format!("{state}{busy:.1}% busy"));
         }
         last = Some(now);
         wait.look_again("a quiet machine").map_err(|expired| {
@@ -70,7 +71,7 @@ pub(in crate::perf) fn wait_for_quiet(
 /// runs are idle long enough to darken the screen, and `ES_DISPLAY_REQUIRED`
 /// alone does not wake a screen already dark — every run after the first
 /// would start dark. Waking takes input, so this injects a zero-pixel mouse
-/// move, which moves no cursor; the price is that `Sample::away_ms` stops
+/// move, which moves no cursor; the price is that `Desktop::away_ms` stops
 /// saying whether a person was here.
 ///
 /// A software run needs no display, so its helper injects nothing and asks
@@ -92,7 +93,7 @@ impl Drop for Awake {
 }
 
 /// How long the wake loop sleeps between passes, and so both how stale
-/// its parent check may be and how far `Sample::away_ms` can climb
+/// its parent check may be and how far `Desktop::away_ms` can climb
 /// before [`Conditions::complaint`](super::Conditions::complaint) reads it as the helper having died.
 pub(super) const WAKE_SECS: u64 = 20;
 
@@ -162,9 +163,10 @@ pub(in crate::perf) fn keep_awake(_display: bool) -> Awake {
 #[derive(Debug, Clone, Copy, Default)]
 struct Host {
     /// The same reading as
-    /// [`Sample::interactive`](super::Sample::interactive), taken the same
-    /// way — its caveats are written there only.
-    interactive: bool,
+    /// [`Desktop::interactive`](super::Desktop::interactive), taken the same
+    /// way — its caveats are written there only — or `None` where nothing
+    /// reads it, as [`Sample::desktop`](super::Sample::desktop) is.
+    interactive: Option<bool>,
     kernel: u64,
     user: u64,
     idle: u64,
@@ -209,7 +211,7 @@ public static class PerfIdle {\n\
         .ok_or_else(|| "the host counters did not answer".to_string())
 }
 
-/// No desktop to lock here, so the wait is only about the processor, in
+/// Reads no lock (`Host::interactive`), so the wait is only about the processor, in
 /// USER_HZ ticks (the ratio is unit-free).
 #[cfg(target_os = "linux")]
 fn host_sample() -> Result<Host, String> {
@@ -225,7 +227,7 @@ fn host_sample() -> Result<Host, String> {
         .collect();
     let user = values.first().copied().unwrap_or(0) + values.get(1).copied().unwrap_or(0);
     Ok(Host {
-        interactive: true,
+        interactive: None,
         kernel: values.iter().sum::<u64>() - user,
         user,
         idle: values.get(3).copied().unwrap_or(0),
@@ -244,7 +246,7 @@ fn host_sample() -> Result<Host, String> {
 fn parse_host(line: &str) -> Option<Host> {
     let number = |key: &str| crate::perf::reading::token(line, key).and_then(|v| v.parse().ok());
     Some(Host {
-        interactive: crate::perf::reading::token(line, "int=") == Some("1"),
+        interactive: Some(crate::perf::reading::token(line, "int=") == Some("1")),
         kernel: number("k=")?,
         user: number("u=")?,
         idle: number("i=")?,
@@ -260,10 +262,10 @@ mod tests {
     #[test]
     fn a_host_line_parses_into_the_machine_alone() {
         let awake = parse_host("int=1 k=7 u=8 i=9").expect("a whole line parses");
-        assert!(awake.interactive);
+        assert_eq!(awake.interactive, Some(true));
         assert_eq!((awake.kernel, awake.user, awake.idle), (7, 8, 9));
         let locked = parse_host("int=0 k=7 u=8 i=9").expect("a whole line parses");
-        assert!(!locked.interactive);
+        assert_eq!(locked.interactive, Some(false));
         // Half the capacity went somewhere other than idle.
         let later = parse_host("int=1 k=17 u=8 i=14").expect("a whole line parses");
         assert!((later.busy_percent_since(&awake) - 50.0).abs() < 0.001);

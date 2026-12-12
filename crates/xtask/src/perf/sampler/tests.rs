@@ -1,4 +1,6 @@
-use super::{Conditions, Limits, Sample, Series, WAKE_SECS, parse_sample};
+use super::{
+    CSV_HEADER, Conditions, Desktop, Limits, Sample, Series, WAKE_SECS, csv_row, parse_sample,
+};
 
 #[test]
 fn an_os_high_water_mark_preserves_a_peak_between_samples() {
@@ -27,13 +29,15 @@ fn sample(ws: u64, fg: bool, tick: u64, app: u64, idle: u64) -> Sample {
         os_peak_working_set: None,
         private: ws / 2,
         job_peak_commit: None,
-        display: "\\\\.\\DISPLAY2".into(),
-        foreground: fg,
-        interactive: true,
-        dark: Some(false),
-        away_ms: 0,
-        minimized: false,
-        windowed: true,
+        desktop: Some(Desktop {
+            display: "\\\\.\\DISPLAY2".into(),
+            foreground: fg,
+            interactive: true,
+            dark: Some(false),
+            away_ms: 0,
+            minimized: false,
+            windowed: true,
+        }),
         // One tick of a 24-thread machine: 24 cores * 100ms in 100ns units.
         kernel: tick * 24_000_000,
         user: 0,
@@ -42,6 +46,13 @@ fn sample(ws: u64, fg: bool, tick: u64, app: u64, idle: u64) -> Sample {
         own: app,
         job: false,
     }
+}
+
+fn desk(sample: &mut Sample) -> &mut Desktop {
+    sample
+        .desktop
+        .as_mut()
+        .expect("a tick that read the desktop")
 }
 
 /// The job's mark only rises; a process in no job has none.
@@ -64,28 +75,34 @@ fn the_most_the_process_and_its_children_held_is_kept() {
 fn a_sampler_line_parses_into_a_tick() {
     let line = "ws=123 pv=456 display=\\\\.\\DISPLAY1 win=1 fg=1 int=1 min=0 k=7 u=8 i=9 \
                 app=10 own=4 job=1 dark=1";
-    let parsed = parse_sample(line).expect("a whole line parses");
+    let mut parsed = parse_sample(line).expect("a whole line parses");
     assert!(parsed.job, "the children were counted");
-    assert_eq!(parsed.dark, Some(true), "the display was off");
     assert_eq!(parsed.own, 4);
     assert_eq!(parsed.working_set, 123);
     assert_eq!(parsed.private, 456);
-    assert_eq!(parsed.display, "\\\\.\\DISPLAY1");
-    assert!(parsed.windowed && parsed.foreground && parsed.interactive && !parsed.minimized);
     assert_eq!(
         (parsed.kernel, parsed.user, parsed.idle, parsed.app),
         (7, 8, 9, 10)
     );
+    let seen = desk(&mut parsed);
+    assert_eq!(seen.dark, Some(true), "the display was off");
+    assert_eq!(seen.display, "\\\\.\\DISPLAY1");
+    assert!(seen.windowed && seen.foreground && seen.interactive && !seen.minimized);
     // Before the window exists the display is a dash; before
     // the power broadcast answered, the screen's state is nothing.
-    let bare = parse_sample("ws=1 pv=1 display=- win=0 fg=0 int=1 min=0 k=0 u=0 i=0 app=0 dark=-")
-        .unwrap();
+    let mut bare =
+        parse_sample("ws=1 pv=1 display=- win=0 fg=0 int=1 min=0 k=0 u=0 i=0 app=0 dark=-")
+            .unwrap();
+    let bare = desk(&mut bare);
     assert!(bare.display.is_empty() && !bare.windowed && bare.interactive);
     assert_eq!(bare.dark, None);
-    assert_eq!(
-        parse_sample("ws=1 pv=1 dark=0").map(|s| s.dark),
-        Some(Some(false))
-    );
+    // A line that lacks `int=` is a locked session, never a tick that read
+    // no desktop: the key renamed on one side only must not open the lock
+    // gate.
+    let mut short = parse_sample("ws=1 pv=1 dark=0").unwrap();
+    let short = desk(&mut short);
+    assert_eq!(short.dark, Some(false));
+    assert!(!short.interactive);
     assert!(parse_sample("PowerShell said something else entirely").is_none());
 }
 
@@ -149,7 +166,64 @@ fn a_busy_machine_is_refused_and_names_the_share() {
     );
 }
 
-/// Losing the front is recorded, not refused (`Sample::foreground`):
+/// The Linux sampler's tick (`linux::linux_sample_once`): memory and
+/// processor time, nothing of a lock, a window or a screen. A quiet run
+/// there is a reading, under either renderer; a busy one is still refused.
+#[test]
+fn a_run_that_read_no_desktop_is_held_to_the_processor_alone() {
+    let proc_only = |busy_share: u64| {
+        let mut series = Series::default();
+        for tick in 1..=10 {
+            series.absorb(
+                Sample {
+                    working_set: 100,
+                    private: 50,
+                    kernel: tick * 24_000_000,
+                    idle: tick * 24_000_000 * (100 - busy_share) / 100,
+                    ..Sample::default()
+                },
+                tick * 100_000,
+            );
+        }
+        series.conditions
+    };
+    let quiet = proc_only(0);
+    for software in [false, true] {
+        assert_eq!(
+            quiet.complaint(&Limits::default(), None, software),
+            None,
+            "software={software}"
+        );
+    }
+    let busy = proc_only(50)
+        .complaint(&Limits::default(), None, false)
+        .expect("half the machine went elsewhere");
+    assert!(busy.contains("50.0% of the machine"), "{busy}");
+}
+
+/// A row has a field for every column, and a tick that read no desktop
+/// says so in every column the desktop fills, instead of a locked session
+/// on a dark screen.
+#[test]
+fn a_csv_row_dashes_what_the_tick_did_not_read() {
+    let columns = CSV_HEADER.split(',').count();
+    let windows = sample(100, true, 1, 7, 0);
+    let read = csv_row(5, &windows);
+    assert_eq!(read.split(',').count(), columns, "{read}");
+    assert_eq!(
+        read,
+        "5,100,50,\\\\.\\DISPLAY2,1,1,1,0,24000000,0,0,7,7,0,0,,"
+    );
+    let linux = Sample {
+        desktop: None,
+        ..windows
+    };
+    let unread = csv_row(5, &linux);
+    assert_eq!(unread.split(',').count(), columns, "{unread}");
+    assert_eq!(unread, "5,100,50,-,-,-,-,-,24000000,0,0,7,7,0,-,,");
+}
+
+/// Losing the front is recorded, not refused (`Desktop::foreground`):
 /// every tick of a healthy run can read `fg=0`.
 #[test]
 fn a_window_that_lost_the_front_is_still_a_reading() {
@@ -171,7 +245,7 @@ fn a_locked_session_is_refused() {
     let mut series = Series::default();
     for tick in 1..=10 {
         let mut tick_sample = sample(100, false, tick, 0, tick * 24_000_000);
-        tick_sample.interactive = tick < 8;
+        desk(&mut tick_sample).interactive = tick < 8;
         series.absorb(tick_sample, 0);
     }
     let complaint = series
@@ -195,7 +269,7 @@ fn a_blink_of_the_secure_desktop_is_not() {
     let mut series = Series::default();
     for tick in 1..=10 {
         let mut tick_sample = sample(100, true, tick, 0, tick * 24_000_000);
-        tick_sample.interactive = tick != 4 && tick != 5;
+        desk(&mut tick_sample).interactive = tick != 4 && tick != 5;
         series.absorb(tick_sample, 0);
     }
     assert_eq!(series.conditions.longest_blind, 2);
@@ -212,7 +286,7 @@ fn scattered_blinks_do_not_add_up_to_a_lock() {
     let mut series = Series::default();
     for tick in 1..=12 {
         let mut tick_sample = sample(100, true, tick, 0, tick * 24_000_000);
-        tick_sample.interactive = tick % 5 != 0;
+        desk(&mut tick_sample).interactive = tick % 5 != 0;
         series.absorb(tick_sample, 0);
     }
     assert_eq!(series.conditions.interactive, 10);
@@ -232,7 +306,7 @@ fn a_window_that_changed_screens_after_settling_is_refused() {
     let mut settling = Conditions::default();
     let arrived = sample(100, true, 1, 0, 24_000_000);
     let mut elsewhere = arrived.clone();
-    elsewhere.display = "\\\\.\\DISPLAY1".into();
+    desk(&mut elsewhere).display = "\\\\.\\DISPLAY1".into();
     settling.absorb(&elsewhere, None);
     for _ in 0..12 {
         settling.absorb(&arrived, None);
@@ -256,7 +330,7 @@ fn a_window_that_changed_screens_after_settling_is_refused() {
 fn a_minimised_window_is_refused_before_anything_else() {
     let mut conditions = Conditions::default();
     let mut down = sample(100, false, 1, 0, 24_000_000);
-    down.minimized = true;
+    desk(&mut down).minimized = true;
     conditions.absorb(&down, None);
     conditions.absorb(&down, None);
     assert!(
@@ -272,7 +346,7 @@ fn a_wake_helper_that_stopped_is_refused() {
         let mut conditions = Conditions::default();
         for tick in 1..=10 {
             let mut tick_sample = sample(100, true, tick, 0, tick * 24_000_000);
-            tick_sample.away_ms = away_ms;
+            desk(&mut tick_sample).away_ms = away_ms;
             conditions.absorb(&tick_sample, None);
         }
         conditions
@@ -355,7 +429,7 @@ fn the_children_of_the_watched_process_are_counted_as_its_own() {
     // The power broadcast answers on registration, so every tick of a
     // live sampler knows whether the display is off.
     assert!(
-        last.dark.is_some(),
+        last.desktop.as_ref().and_then(|seen| seen.dark).is_some(),
         "the display's power state was read: {last:?}"
     );
 }
@@ -367,7 +441,7 @@ fn the_children_of_the_watched_process_are_counted_as_its_own() {
 fn the_screen_is_a_condition_of_a_d3d_run_alone() {
     let with = |dark: Option<bool>| {
         let mut tick_sample = sample(100, true, 1, 0, 24_000_000);
-        tick_sample.dark = dark;
+        desk(&mut tick_sample).dark = dark;
         tick_sample
     };
     let series = |ticks: &[Option<bool>]| {
@@ -444,8 +518,8 @@ fn a_software_run_is_not_refused_for_the_wake_helper_it_never_had() {
         let mut series = Series::default();
         for _ in 0..2 {
             let mut tick_sample = sample(100, true, 1, 0, 24_000_000);
-            tick_sample.dark = Some(dark);
-            tick_sample.away_ms = WAKE_SECS * 10_000;
+            desk(&mut tick_sample).dark = Some(dark);
+            desk(&mut tick_sample).away_ms = WAKE_SECS * 10_000;
             series.absorb(tick_sample, 0);
         }
         series

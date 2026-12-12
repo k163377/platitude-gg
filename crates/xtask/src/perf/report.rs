@@ -583,8 +583,8 @@ fn host(kept: &[Reading]) {
     // for it already, so this is for --software runs.
     let dark: Vec<f64> = kept
         .iter()
-        .filter(|r| r.conditions.dark > 0 && r.conditions.samples > 0)
-        .map(|r| r.conditions.dark as f64 * 100.0 / r.conditions.samples as f64)
+        .filter(|r| r.conditions.dark > 0)
+        .map(|r| r.conditions.dark as f64 * 100.0 / r.conditions.desktops as f64)
         .collect();
     if !dark.is_empty() {
         println!(
