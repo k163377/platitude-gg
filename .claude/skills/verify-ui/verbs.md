@@ -336,6 +336,7 @@
 - `open-again [<パス>]`(開いているリポジトリをもう一度開く — そのまま既存タブへ。引数なし(`--preset basic --preset stashes`)と git の綴りを渡す形を対で読み、本題は後者 — 詳細は `WindowTabActs.qml` の `openAgainTimer`)
 - `identity [<name>|<email>]` / `identity-half` / `identity-tip`(identity 未設定の質問ダイアログ / 半分だけ保存された identity から続ける / 半端 save の後の帯の状態カード(overlay.png 側。must_say)。既定の値は `Ada Lovelace|ada@example.com`。**書き込みが demo リポジトリの外 = 人の git 設定へ出る**のはこの系列だけ(隔離は全動詞共通 — linux.md §Linux(コンテナ)での動確「どの run も自分の gitconfig で立つ」)— 詳細は `WindowDialogActs.qml` の `identityTimer` / `identityTipTimer`、仕込みは `verify/shim.rs`、判定は `verify/verbs/identity.rs`)
 - `solo`(2 つ目のプロセスが出す窓 = 2 個目の起動が断られる報告。xtask が `--config-dir` の `lock` を握ってから起動する。must_say `solo blocked=true share=true`(`share=`: 保存寸法を読まない唯一の窓が画面の割合で開いたか)— 詳細は `WindowTabActs.qml` の `soloActTimer`、判定は `verify/verbs/panes.rs`)
+- `gate-checking`(起動ゲートが git に版を訊いている間 = 名前と待ちの輪。引数なし — 詳細は `WindowDialogActs.qml` の `gateCheckingTimer`、判定は `verify/verbs/panes.rs`)
 - `band`(タブ行がタイトルバーを兼ねる帯 — 掴めるかは絵に出ないので数字で読む。報告行 `band`。`--system-title-bar` を付けると兼ねない側(mac / Linux)の形。チップや行を見せたい時は、その行を待つ動詞(`nav-jump` / `ref-list` / `row-card`)で撮る — 詳細は `WindowBandActs.qml` の `bandActTimer`)
 - `app-menu` / `app-menu-reclick`(☰ を 1 回押して立てたまま / 2 回押して閉じる。**対で読む**。引数なし。must_say — 詳細は `WindowBandActs.qml` の `appMenuActTimer`、判定は `verify/verbs/window.rs`)
 - `ops-panel [<幅>]`(**操作パネルが立った姿** = 状態の表を撮る動詞。preset は登録表の行(`panel` / `longnames` / `worktrees`)。must_say と絵の主張 `ops_panel` — 詳細は `WindowBandActs.qml` の `opsPanelTimer`)
@@ -477,13 +478,14 @@
 | force push 通信中(枠あり) | `force-push-hold --preset diverged` | push を run の git が絵の後まで止める(`verify::run::slow_git_for`)ので、枝は分岐したまま。`push_hold mode=diverged busy=true` |
 | fetch 通信中(枠なし) | `fetch-busy` | `busyOp == "fetch"` の edge か、同じ notify が運んだ答えの列の `fetch`(1 回の drain で始まって終わった時)を latch。`fetch_busy busy=true fails=0 turned=false` |
 | merge tool 候補 loading | `settings-tools-loading` | `mergeToolsLoading == true` を latch。`settled=false loading=true open=true` |
+| 起動ゲートの git の確認中 | `gate-checking` | `git --version` を run の git が絵の後まで止める(`verify::run::slow_git_for`)。`gate_checking state=checking gate=true main=false` |
 
 fetch の黄 / 赤、通常 push、起動直後の loading を撮る必要があるなら、答えで形が動くかで latch か止めるかを選んで専用
 動詞を先に追加する。`--watchdog-ms` を短くしても画像は保存されず FAIL になるため代用に
 ならない。`Motion.stilled` はリング回転を止めるだけで、busy を
 作った証拠にはならない。
 
-**起動直後の 0 / false は答えの前の姿**(rules/app-ui.md §UI 自動化)。ゲート(git 不在 / 二重起動)は
+**起動直後の 0 / false は答えの前の姿**(rules/app-ui.md §UI 自動化)。ゲート(git の確認中 / git 不在 / 二重起動)は
 元から出力状態なので、その `visible` を待ち `gate.visible ? gate : mainUi` の出ている側を掴む。
 
 **ヘッドレスで色を確かめる時はデモリモートの URL を疑う** — 届かないリモートを使う

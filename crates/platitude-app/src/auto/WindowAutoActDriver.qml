@@ -212,6 +212,7 @@ Item {
         tabsModel: driver.tabsModel
         pageRepeater: driver.pageRepeater
         topBar: driver.topBar
+        mainUi: driver.mainUi
         gate: driver.gate
         openFailedDialog: driver.openFailedDialog
         identityDialog: driver.identityDialog

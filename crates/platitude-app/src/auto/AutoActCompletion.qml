@@ -361,6 +361,7 @@ QtObject {
                 "carried-open", "worktree-stand", "worktree-draft", "worktree-rename-stand", "worktree-tip",
                 "worktree-kept", "push-left",
                 "window-fill", "solo", "gate-sweep", "window-floor",
+                "gate-checking",
                 "badges", "badges-hover", "badges-hover-early", "badges-all", "badges-all-hover",
                 "graph-stale", "graph-stopped", "no-lfs", "no-lfs-card",
                 "wip-landing", "wip-commit-half",

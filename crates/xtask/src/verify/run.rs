@@ -44,7 +44,9 @@ const NO_LFS_VERBS: [&str; 4] = ["no-lfs", "no-lfs-card", "badges-all", "badges-
 /// `menu-wait push-twice` until the driver lets both go —, and the
 /// `git remote add` of `menu-wait remote`, so the menu is photographed
 /// while the remotes' configuration is being written (`git remote` runs
-/// for nothing else there).
+/// for nothing else there); and the `git --version` of `gate-checking`,
+/// so the start-up gate is photographed while it asks (`WindowDialogActs`)
+/// — inside the ask's own timeout, which would answer it as failed.
 fn slow_git_for(verb: &str, arg: &str) -> &'static str {
     match (verb, arg) {
         ("walk-silent", "landed") => "walk:3600000:head=silent:until=writes-joining",
@@ -54,6 +56,7 @@ fn slow_git_for(verb: &str, arg: &str) -> &'static str {
         ("wip-commit-half", "during") => "commit:3600000:until=writes-joining",
         ("menu-wait", "push" | "push-twice") => "push:3600000:until=writes-joining",
         ("menu-wait", "remote") => "remote:3600000:until=writes-joining",
+        ("gate-checking", _) => "version:3600000:until=writes-joining",
         _ => "",
     }
 }

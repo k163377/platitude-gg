@@ -203,7 +203,9 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           <sub> `walk` is the graph's walk alone
                           (walk:3600000:head=silent — the opening's walks
                           land, the ones behind a commit whose subject says
-                          `silent` say nothing). A diagnostic, not a
+                          `silent` say nothing). <sub> `version` is the
+                          version ask alone (`git --version`, which has no
+                          subcommand). A diagnostic, not a
                           registered line (反映前テストの機械化.md
                           §検証時点) — except as verbs imply it: walk-silent,
                           walk-silent-quit and walk-silent-card that walk;
@@ -213,7 +215,8 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           stage-held and stage-held-amend their add,
                           force-push-hold its push, menu-wait push and
                           push-twice their push --delete and
-                          wip-commit-half during its commit, held until
+                          wip-commit-half during its commit and
+                          gate-checking its version ask, held until
                           the app is on its way out
                           (add:3600000:until=writes-joining).
         --other-git <ver> stand a second git beside the pictures, answering

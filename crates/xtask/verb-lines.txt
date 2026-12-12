@@ -328,6 +328,7 @@ force-push --preset diverged	ChangeIcon FileRowDelegate GraphRowChips GraphRowDe
 force-push --preset forkdiverged	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 force-push --preset nonff --allow-write-failure	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 force-push-hold --preset diverged	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+gate-checking	StartupGate
 gate-sweep	StartupGate
 git-wait close:cancel --preset basic --preset prepush-held --allow-write-failure	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 git-wait close:discard --preset basic --preset prepush-held	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

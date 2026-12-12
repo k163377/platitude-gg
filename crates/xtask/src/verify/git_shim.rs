@@ -46,11 +46,14 @@ pub(super) const SHIM_SLOW: &str = "_PGG_SHIM_SLOW";
 /// session's walk asks for (`platitude_core::session::walk`), and no other
 /// `log` the app runs (a commit's details, the amend check).
 ///
+/// `version` names the version ask alone — `git --version`, which has no
+/// subcommand (`platitude_core::version::detect`, the start-up gate's).
+///
 /// `<subcommand>` may go on with the words that follow it, space-separated
 /// (`rev-list -1`): only a call whose subcommand is followed by those words
 /// first answers late — one form of a subcommand the app runs in several,
 /// a write's own read held while the polls' reads of the same subcommand
-/// land at their own pace. `walk` takes none.
+/// land at their own pace. `walk` and `version` take none.
 pub(crate) struct Slow {
     pub(super) subcommand: String,
     /// The words the call goes on with right after the subcommand; empty
@@ -74,9 +77,9 @@ impl Slow {
         let mut call = parts.next().unwrap_or_default().split_whitespace();
         let subcommand = call.next().ok_or_else(form)?;
         let leading: Vec<String> = call.map(str::to_string).collect();
-        if subcommand == "walk" && !leading.is_empty() {
+        if (subcommand == "walk" || subcommand == "version") && !leading.is_empty() {
             return Err(format!(
-                "--slow-git: `walk` is the graph's walk whole, with no words after it; got \
+                "--slow-git: `{subcommand}` names one call whole, with no words after it; got \
                  {asked:?}"
             ));
         }
@@ -163,6 +166,9 @@ impl Slow {
     /// Whether `args` is a call of the subcommand this answers late, going
     /// on with the [`Self::leading`] words.
     fn names(&self, args: &[OsString]) -> bool {
+        if self.subcommand == "version" {
+            return subcommand_at(args).is_none() && args.iter().any(|arg| arg == "--version");
+        }
         let Some(at) = subcommand_at(args) else {
             return false;
         };
@@ -324,6 +330,31 @@ mod tests {
             "each part once"
         );
         assert!(Slow::parse("add:10:later").is_err(), "a part it knows");
+    }
+
+    /// The start-up gate's ask has no subcommand to name it by.
+    #[test]
+    fn version_names_the_version_ask_alone() {
+        let call = |words: &[&str]| {
+            words
+                .iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>()
+        };
+        let ask = Slow::parse("version:10").expect("parses");
+        assert!(ask.names(&call(&["-c", "a=b", "--version"])));
+        assert!(
+            !ask.names(&call(&["version"])),
+            "the subcommand is another call"
+        );
+        assert!(
+            !ask.names(&call(&["lfs", "version"])),
+            "and so is another subcommand's"
+        );
+        assert!(
+            Slow::parse("version --build-options:10").is_err(),
+            "no words after it"
+        );
     }
 
     #[test]

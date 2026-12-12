@@ -15,6 +15,8 @@ Item {
     required property TabsModel tabsModel
     required property Repeater pageRepeater
     required property TopBar topBar
+    /// The window's own face, hidden while the startup screen stands (`Main`'s `mainUi`).
+    required property Item mainUi
     /// The startup screen's seat, shown while the screen stands (`Main`'s `gate`); the screen itself is its `item`.
     required property Item gate
     required property OpenFailedDialog openFailedDialog
@@ -670,6 +672,27 @@ Item {
                 "name": "gate_sweep_swept",
                 "when": () => gateSweepTimer.terms(),
                 "report": () => "gate_sweep " + gateSweepTimer.witnessed("swept") })
+        }
+    }
+
+    // _PGG_AUTO_ACT=gate-checking: the gate while the git on PATH is asked its version — the name and the busy ring
+    // under it, before any window of a repository stands (`StartupGate`). The ask is held past the pictures
+    // (`verify::run::slow_git_for`): it lands within a beat and takes the gate down. The app's own timeout on the ask
+    // (`platitude_core::version::detect`) still runs, and answers it as failed on a run slower than that: the run
+    // completes on whichever comes first, the gate standing or the ask answered, so an ask answered first ends it
+    // at once with its state named (`state=`), not at the watchdog.
+    WindowStage {
+        id: gateCheckingTimer
+        name: "gate_checking"
+        running: Harness.autoAct === "gate-checking"
+        onTriggered: {
+            gateCheckingTimer.complete({
+                "name": "gate_checking_ready",
+                "when": () => ({ "stood_or_answered": AppBackend.gitState !== "checking" || gate.visible,
+                                 "page": PageSettled.windowSettled(window) }),
+                "report": () => "gate_checking state=" + AppBackend.gitState
+                                + " gate=" + gate.visible
+                                + " main=" + mainUi.visible })
         }
     }
 }

@@ -23,6 +23,13 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "gate_sweep all=true caret=true hand=true held=true",
     },
+    // The gate while git is asked its version: the ask is held, so the
+    // gate stands over no repository's window.
+    Verb {
+        name: "gate-checking",
+        when: &[],
+        plain: "gate_checking state=checking gate=true main=false",
+    },
     // The two failures a folder that will not open lands on: the modal
     // dialog has no seat for the log, and the tab's screen has one only
     // for git's half — the folder is written nowhere else. `kind=` says
