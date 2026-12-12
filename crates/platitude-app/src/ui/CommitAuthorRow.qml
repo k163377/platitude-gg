@@ -13,12 +13,22 @@ import platitude.ui.words
 Item {
     id: authorRow
 
-    implicitWidth: rowContent.implicitWidth
+    // What the row asks of its block, whatever it is cut to: every value whole — the name's line beside the whole own
+    // hash, the date line beside every parent at whole digits, priced with the steps `shaDigits` and `parentRoom` cut
+    // by, and rounded up so a row standing at it cuts nothing by a fraction. Not `rowContent.implicitWidth`, which
+    // follows those cuts: they follow the width this row is handed, and a row no layout has handed a width yet stands
+    // at its implicit one (Qt). The two then chase each other through `rowContent`'s polish, every pass laying the
+    // fields' text out again, until Qt gives up at ten thousand passes (`possible QQuickItem::polish() loop` from the
+    // thousandth), with the pane's layouts behind it left unlaid. `CoAuthorLine.naturalWidth` keeps the same rule.
+    implicitWidth: Math.ceil(Metrics.detailsAvatar + 2 * rowContent.spacing + Math.max(
+        authorRow.nameNeed + hashPlate.firstLineWidthAt(hashPlate.wholeDigits),
+        authorRow.dateNeed + (hashPlate.parents.length === 0 ? 0
+            : Theme.spaceXs + hashPlate.lineWidth(hashPlate.parents.length, hashPlate.wholeDigits, 0))))
     implicitHeight: rowContent.implicitHeight
 
     /// Whether this row was given the whole block it stands in: the hash plate is right-aligned to the row, so a row
-    /// at its implicit width parks the plate against the name. A PNG cannot tell; judge it where the row is narrower
-    /// than its block (--preset authorship) — an overflowing row is clamped and answers true anyway.
+    /// left at its implicit width stands the plate short of the block's edge. A PNG cannot tell; judge it where the row
+    /// is narrower than its block (--preset authorship) — an overflowing row is clamped and answers true anyway.
     readonly property bool fillsBlock: !!authorRow.parent && authorRow.width + 0.5 >= authorRow.parent.width
 
     required property var details
