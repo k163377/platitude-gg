@@ -24,6 +24,8 @@ claudeはこの資料を無視して
 - レビューだけの依頼や Claude 向けの修正指示書には、`.agents/skills/platitude-claude-review/SKILL.md` を使う。実装中や
   land 前のレビューでは、共有の `.claude/skills/review-points/SKILL.md` を直接使う。
 - `/land` では `.agents/skills/platitude-land/SKILL.md` を読み、共有 land 手順のレビューを実施してから反映する。
+- `/preland` では共有の `.claude/skills/preland/SKILL.md` に従う。レビューは `platitude-land` の §レビューの実施 のとお
+  りに行う。
 - エージェント規約・スキル・ハーネス文書の編集には、`.agents/skills/platitude-policy-edit/SKILL.md` を使う。 Codex 向け
   スキルは `.agents/skills`、Claude 向けスキルは `.claude/skills` で分けて管理する。共有規約は既存の正本を参照する。
 
