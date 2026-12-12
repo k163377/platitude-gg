@@ -64,8 +64,8 @@ fn message_name(n: usize) -> String {
 /// Locates the helper next to the running executable (packaging must keep
 /// the two together).
 pub fn helper_path() -> std::io::Result<PathBuf> {
-    let exe = std::env::current_exe()?;
-    let dir = exe.parent().ok_or_else(|| {
+    let binary = std::env::current_exe()?;
+    let dir = binary.parent().ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "the running executable has no directory",
@@ -296,8 +296,8 @@ pub fn unframed(input: &str) -> Option<&str> {
 /// The `GIT_SEQUENCE_EDITOR` value that installs the plan on its stdin as
 /// the todo list.
 ///
-/// git runs this through a shell, so the words are quoted and separators
-/// made forward — backslashes would read as escapes.
+/// git runs this through a shell, so the words are quoted, and Windows'
+/// backslashes made forward for git's shell there (`shell_path`).
 pub fn sequence_editor_command(helper: &Path) -> String {
     format!("{} {TODO_EDITOR_FLAG}", sh_quote(&shell_path(helper)))
 }

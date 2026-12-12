@@ -187,7 +187,7 @@ Item {
         }
 
         /// How far past the belt's line the hand is held, signed toward the edge it is near: inside the belt, on the
-        /// frame's edge, and past it by the room a 48px taskbar leaves under a maximised window.
+        /// frame's edge, and past it by the room a 48px taskbar (Windows 11's) leaves under a maximised window.
         function reaches() {
             const belt = Metrics.selectScrollBelt
             return [

@@ -2,9 +2,10 @@
 //! git configuration, read so the UI can ask for an identity before the
 //! first commit fails and say whether signing is in play.
 //!
-//! A signing passphrase is the agent's to ask for. The subprocess has no
-//! console, so a terminal pinentry (`pinentry-tty`, `pinentry-curses`)
-//! cannot work; a graphical one is the user's configuration matter.
+//! A signing passphrase is the agent's to ask for. git's input is empty
+//! and its output piped (on Windows its console shows no window), so a
+//! terminal pinentry (`pinentry-tty`, `pinentry-curses`) cannot ask in
+//! this window; a graphical one is the user's configuration matter.
 
 use std::path::Path;
 

@@ -319,8 +319,8 @@ pub fn barrier_hook(release: &std::path::Path) -> String {
 /// without the second, a filter git cannot run is only warned about (raw
 /// bytes staged, exit 0) — a barrier that silently is not one.
 ///
-/// It spins: the shell git runs a filter in has no `sleep` on the suite's
-/// PATH, so a loop calling one leaves through its cap at once.
+/// It spins: on Windows the shell git runs a filter in has no `sleep` on
+/// the suite's PATH, so a loop calling one leaves through its cap at once.
 pub fn barrier_filter(release: &std::path::Path) -> String {
     let release = release.to_string_lossy().replace('\\', "/");
     format!(

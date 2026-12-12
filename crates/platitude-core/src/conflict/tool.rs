@@ -26,11 +26,11 @@ const MERGETOOL_ARGS: [&str; 2] = ["-c", "mergetool.writeToTemp=true"];
 /// Runs until the person is done. The session runs it as a local write
 /// (`Lane::Local`), on a token nothing cancels: closing the session leaves
 /// it running, and quitting waits for the tool to close. The tool must not
-/// need a console (no terminal tools such as vimdiff); a windowed tool or
-/// a script that writes `$MERGED` both work. git does not trust a
-/// user-defined `cmd` tool's exit code: it compares the file's mtime with
-/// the backup's, so a tool closed without saving is a failure and the
-/// conflict markers come back.
+/// need a terminal (vimdiff and its kind); a windowed tool or a script
+/// that writes `$MERGED` both work. git does not trust a user-defined
+/// `cmd` tool's exit code: it compares the file's mtime with the backup's,
+/// so a tool closed without saving is a failure and the conflict markers
+/// come back.
 pub async fn mergetool(
     executor: &GitExecutor,
     workdir: &Path,
@@ -106,7 +106,7 @@ static INSTALLED: tokio::sync::OnceCell<Vec<String>> = tokio::sync::OnceCell::co
 /// Seconds on Windows (ci/baseline/code-costs-windows-x64.md): keep it off
 /// the write queue, with nothing waiting on it.
 ///
-/// Terminal tools are dropped (there is no console) — `--gui` does not
+/// Terminal tools are dropped (there is no terminal) — `--gui` does not
 /// narrow `--tool-help` — by git's own prose marker; if that wording
 /// changes this returns nothing, which falls back to the caller's text
 /// field. `emerge` is lost too; typing it still works. Dropping too many
@@ -169,7 +169,7 @@ pub(crate) fn parse_tool_help(text: &str) -> Vec<String> {
 }
 
 /// Merge tools defined in config (`mergetool.<name>.cmd`), all offered: a
-/// script that writes `$MERGED` needs neither window nor console.
+/// script that writes `$MERGED` needs neither window nor terminal.
 pub async fn user_defined_tools(
     executor: &GitExecutor,
     workdir: &Path,

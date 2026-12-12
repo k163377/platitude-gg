@@ -739,7 +739,7 @@ pub fn install_todo_editor() {
         let built = std::path::PathBuf::from(env!("CARGO_BIN_EXE_pgg-todo-editor"));
         let Some(dir) = std::env::current_exe()
             .ok()
-            .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+            .and_then(|binary| binary.parent().map(std::path::Path::to_path_buf))
         else {
             return;
         };

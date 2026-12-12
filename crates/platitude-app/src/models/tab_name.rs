@@ -20,8 +20,9 @@ use std::path::{Component, Path};
 /// shares stays put.
 pub(super) fn names_for(paths: &[&str]) -> Vec<String> {
     let parts: Vec<Vec<String>> = paths.iter().map(|path| segments(path)).collect();
-    // A drive root has no named segment: it starts at 0 and answers
-    // with itself throughout.
+    // `/` has no named segment: it starts at 0 and answers with itself
+    // throughout. A drive's root has one, its prefix, and answers with
+    // the whole path the same way.
     let mut depth: Vec<usize> = parts.iter().map(|s| usize::from(!s.is_empty())).collect();
     loop {
         let mut sharing: HashMap<String, Vec<usize>> = HashMap::new();

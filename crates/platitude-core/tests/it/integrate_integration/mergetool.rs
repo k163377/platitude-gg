@@ -139,7 +139,7 @@ mod periodic {
             .await
             .expect("ask git what is installed");
         // Git for Windows ships vim, so vimdiff is always "available" — and
-        // always unusable here, since the subprocess gets no console.
+        // always unusable here, since the subprocess gets no terminal.
         assert!(
             !names.iter().any(|n| n.starts_with("vimdiff")),
             "a terminal tool got offered: {names:?}"

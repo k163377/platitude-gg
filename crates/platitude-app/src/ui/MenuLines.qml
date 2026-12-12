@@ -223,7 +223,7 @@ QtObject {
         const missed = []
         menuLines.drawLevel(menuLines.menu, "", missed)
         menuLines.undrawn = missed
-        // ASCII, as Qt's own warnings: a run reads it whatever the console's code page (`verify::gaps`).
+        // ASCII, as Qt's own warnings: a run reads it whatever a Windows console's code page (`verify::gaps`).
         if (missed.length > 0)
             console.warn("MenuLines: a row with no part: " + missed.join(", "))
     }

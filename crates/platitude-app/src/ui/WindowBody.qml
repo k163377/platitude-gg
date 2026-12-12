@@ -143,12 +143,12 @@ Item {
             onAvatarSettingsRequested: (name, email) => mainUi.dialogSeat.openAvatarSettings(name, email)
         }
 
-        // The window's bottom edge, drawn maximised too: this side still has the taskbar under it, and content touching
-        // it looks as if the window ran on down (`Main.edgeDrawn` has the other sides). The other sides' ink and width,
-        // so windowed the four come out one even 1px outline. One line: `splitterWidth`'s 4px is a split handle's,
-        // there is nothing to split at the window's foot, and over the edge the bottom alone would read 4px thick.
-        // Here, not on `Main.windowEdge`: this line stands on every OS (the floor counts it), the edge only where the
-        // window is frameless, so the two conditions part.
+        // The window's bottom edge, drawn maximised too: this side can still have a taskbar or dock under it, and
+        // content touching it looks as if the window ran on down (`Main.edgeDrawn` has the other sides). The other
+        // sides' ink and width, so windowed the four come out one even 1px outline. One line: `splitterWidth`'s 4px is
+        // a split handle's, there is nothing to split at the window's foot, and over the edge the bottom alone would
+        // read 4px thick. Here, not on `Main.windowEdge`: this line stands on every OS (the floor counts it), the edge
+        // only where the window is frameless, so the two conditions part.
         // Hung from the frame's foot (`WindowPixels.hang`), so it is the frame's last row at every height.
         Rectangle {
             id: footLine

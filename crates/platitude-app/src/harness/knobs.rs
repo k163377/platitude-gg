@@ -30,7 +30,7 @@ pub(crate) struct Knobs {
     /// what this run opens as tabs.
     pub open: String,
     /// `_PGG_SHOT_DIR` — where a headless run leaves its pictures.
-    /// Backslashes forward: QML takes it as a URL.
+    /// Windows' backslashes made forward: QML takes it as a URL.
     pub shot_dir: String,
     /// `_PGG_OTHER_GIT` — a second git staged beside the pictures and
     /// deliberately **not** on PATH (`--other-git`): the settings screen

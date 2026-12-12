@@ -183,8 +183,8 @@ ColumnLayout {
     function gitPathTally() {
         // The six flags stay together, ahead of `state=`: each verb-table row claims a run of them as one substring
         // (`verify::verbs`). `named` is a placeholder there at all — `native` alone passes an empty one. `native` is a
-        // backslash in what the box shows, its value or its placeholder (規約 §パスの区切り). `answered` folds `ok` and
-        // `old` so the supported minimum and the newest git read alike.
+        // backslash (Windows' own separator) in what the box shows, its value or its placeholder (規約 §パスの区切り).
+        // `answered` folds `ok` and `old` so the supported minimum and the newest git read alike.
         return "shown=" + gitPathField.text + " stored=" + AppBackend.gitPath
              + " named=" + (gitPathField.placeholder !== "")
              + " native=" + (gitPathField.text.includes("\\") || gitPathField.placeholder.includes("\\"))

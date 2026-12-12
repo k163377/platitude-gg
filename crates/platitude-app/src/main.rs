@@ -490,17 +490,17 @@ fn start_again() {
         tracing::info!("a restart was asked for; a driven run does not start one");
         return;
     }
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
+    let binary = match std::env::current_exe() {
+        Ok(binary) => binary,
         Err(error) => {
             tracing::error!(%error, "cannot start again: this build has no path");
             return;
         }
     };
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    match std::process::Command::new(&exe).args(&args).spawn() {
-        Ok(child) => tracing::info!(pid = child.id(), path = ?exe, "started again"),
-        Err(error) => tracing::error!(%error, path = ?exe, "could not start again"),
+    match std::process::Command::new(&binary).args(&args).spawn() {
+        Ok(child) => tracing::info!(pid = child.id(), path = ?binary, "started again"),
+        Err(error) => tracing::error!(%error, path = ?binary, "could not start again"),
     }
 }
 

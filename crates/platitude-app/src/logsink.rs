@@ -3,9 +3,9 @@
 //! **Every write succeeds.** `tracing_subscriber` answers a failed write
 //! with `eprintln!`, which panics when stderr is what failed — and a panic
 //! out of a slot Qt called aborts the process. Unwritable stderr is
-//! ordinary for a window: a GUI-subsystem process started from the shell
-//! or the taskbar has none (`ERROR_INVALID_HANDLE` on every write), and a
-//! reader that walked away leaves a pipe nobody holds open.
+//! ordinary for a window: on Windows a GUI-subsystem process started from
+//! the shell or the taskbar has none (`ERROR_INVALID_HANDLE` on every
+//! write), and a reader that walked away leaves a pipe nobody holds open.
 //!
 //! The fallback is `OutputDebugStringW` on Windows, where Qt's own logging
 //! goes in the shipped build, so one debugger window shows both. Nowhere

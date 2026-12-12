@@ -1,16 +1,16 @@
 //! What this process was started with stays its own: none of it reaches a
 //! process it starts.
 //!
-//! std starts every child with handle inheritance on and no list of what
-//! to hand over (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST` reaches std only
-//! through the unstable `raw_attribute`), so a child is handed every
-//! inheritable handle this process holds, besides the stdio std makes for
-//! it. Among them is what this process was handed at its start — its
-//! launcher's pipes (an IDE's run console, through `cargo run`), and
-//! whatever had leaked to the launcher in turn. A git holding the run
-//! console keeps the IDE's run going until that git ends: one left behind
-//! by a crash keeps it going for good, and the IDE's Stop reaches nothing,
-//! the process it started being gone.
+//! On Windows std starts every child with handle inheritance on and no
+//! list of what to hand over (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST` reaches
+//! std only through the unstable `raw_attribute`), so a child is handed
+//! every inheritable handle this process holds, besides the stdio std
+//! makes for it. Among them is what this process was handed at its
+//! start — its launcher's pipes (an IDE's run console, through
+//! `cargo run`), and whatever had leaked to the launcher in turn. A git
+//! holding the run console keeps the IDE's run going until that git
+//! ends: one left behind by a crash keeps it going for good, and the
+//! IDE's Stop reaches nothing, the process it started being gone.
 //!
 //! So before anything is started, every handle this process holds is made
 //! non-inheritable. The standard handles stay usable, and a child meant to

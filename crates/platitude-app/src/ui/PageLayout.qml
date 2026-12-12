@@ -240,7 +240,8 @@ QtObject {
     /// no one screen's work area. Widths and heights alike are the screen's own logical pixels, so the share is the
     /// same on every resolution and scale. A window short of
     /// maximised reads a little short of full where the room is more than it can take: beside another screen under a
-    /// taskbar, and under the title bar the platform draws outside the window (macOS, Linux, `--system-title-bar`).
+    /// taskbar or dock, and under the title bar the platform draws outside the window (macOS, Linux,
+    /// `--system-title-bar`).
     function maximisedRoom() {
         const screen = layout.page.Screen
         return Qt.application.screens.length === 1

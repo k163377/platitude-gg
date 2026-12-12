@@ -649,8 +649,8 @@ pub(super) fn isolated(workdir: &Path, git_dir: &Path, index: &Path) -> GitComma
         .env("GIT_INDEX_FILE", index)
 }
 
-/// The identity of `RECORDER`. Test the empty email from Rust: PowerShell's
-/// `$env:X=''` unsets the variable instead.
+/// The identity of `RECORDER`. Test the empty email from Rust, not from a
+/// shell: a shell can unset the variable instead (PowerShell's `$env:X=''`).
 fn as_recorder(cmd: GitCommand) -> GitCommand {
     cmd.env("GIT_AUTHOR_NAME", RECORDER)
         .env("GIT_AUTHOR_EMAIL", "")

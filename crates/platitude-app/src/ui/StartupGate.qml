@@ -58,8 +58,8 @@ Item {
             width: parent.width
         }
         // Which executable has the files — the settings directory it holds, `fontSm` `textSecondary` in mono: a
-        // development build and the real one look alike on screen and the taskbar does not say which it started, so
-        // this line alone tells which one is in the way. Wrapped, not cut (規約 §右のペインの字は掴める).
+        // development build and the real one look alike on screen and the taskbar or dock does not say which it
+        // started, so this line alone tells which one is in the way. Wrapped, not cut (規約 §右のペインの字は掴める).
         CardText {
             visible: AppBackend.alreadyRunning
             text: AppBackend.heldElsewhere

@@ -47,7 +47,8 @@ pub enum AvatarError {
         #[source]
         source: std::io::Error,
     },
-    /// No configuration directory (a screenshot run, or no `APPDATA`).
+    /// No configuration directory (a screenshot run, or an environment that
+    /// names no base for one — `settings::place`).
     #[error("there is nowhere to keep avatars")]
     NoStore,
 }

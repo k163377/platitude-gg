@@ -545,8 +545,8 @@ impl GitFacts {
 
     /// The folder a path sits in, as a `file:` URL for a chooser to start
     /// in; empty where there is no folder above it. The reverse of
-    /// [`Self::picked_path`]: separators, drive letters and percent-encoding
-    /// are not QML's to spell.
+    /// [`Self::picked_path`]: separators, Windows' drive letters and
+    /// percent-encoding are not QML's to spell.
     #[qslot]
     fn folder_url_of(&self, path: String) -> String {
         let path = path.trim();
