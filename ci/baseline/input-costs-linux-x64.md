@@ -36,17 +36,17 @@
   はコメントだけが違う。git 2.43.0(最低版)
 - §git だけの切り分け は `12424386e` とコメントとテストの名前だけが違う木で撃った。プローブは git の本体を最初に 1 度だ
   け探し、時計はコマンドを組み立てた後から始める(memfd への書き込みは時間に入る)
-- 撃ち方: 前の木で `--target-dir target/bench-before` に組み、後の木で cargo の runner に台本を差す(cargo が組んだ後の
-  exe を引数に受ける)
+- 撃ち方: 前の木で `--target-dir target/bench-before` に組み、後の木で cargo の runner に台本を差す(cargo が組んだ後のバ
+  イナリを引数に受ける)
 
   ```
   cargo xtask linux test --config=profile.release.debug-assertions=true --release --target-dir target/bench-before -p platitude-core --test it --no-run
   cargo xtask linux test '--config=target.x86_64-unknown-linux-gnu.runner=["sh","../../<台本>"]' --config=profile.release.debug-assertions=true --release -p platitude-core --test it
   ```
 
-  台本(リポジトリには置かない)は、前の exe(`target/bench-before/release/deps/it-*`)と受けた後の exe で、6 つの操作を 1
-  操作 1 プロセスで前・後・後・前 × 5 ブロック(1 変種 10 run)撃ち、各 run の前後で `/proc/diskstats` の `sd*` / `vd*` /
-  `nvme*n*` の書き込みセクタを読む。runner はクレートのフォルダを cwd にして呼ばれるので、台本は席の直下に置いて
+  台本(リポジトリには置かない)は、前のバイナリ(`target/bench-before/release/deps/it-*`)と受けた後のバイナリで、6 つの操
+  作を 1 操作 1 プロセスで前・後・後・前 × 5 ブロック(1 変種 10 run)撃ち、各 run の前後で `/proc/diskstats` の `sd*` /
+  `vd*` / `nvme*n*` の書き込みセクタを読む。runner はクレートのフォルダを cwd にして呼ばれるので、台本は席の直下に置いて
   `../../` で指す。§git だけの切り分け は runner を差さずに撃つ
 
   ```

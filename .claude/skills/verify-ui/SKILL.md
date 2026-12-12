@@ -88,7 +88,7 @@ run は置き換わる** — **残したい比較は別ラベルか 1 run 複数
 
 ## 起動 fast path(「rebase して起動」等、起動だけの要求)
 
-ユーザーが待っているのは**窓が出ること**。前提は「rebase が通り、release exe がビルドできる」ことだけ(fmt / clippy /
+ユーザーが待っているのは**窓が出ること**。前提は「rebase が通り、release バイナリがビルドできる」ことだけ(fmt / clippy /
 test / verify-ui / linux 系は段 2 で)。
 
 1. **停止 → rebase → ビルド → 起動 → 生存確認まで 1 個の複合コマンド**(escape を両方付ける)。**素のまま撃つ**(パイプ・コ
@@ -101,21 +101,22 @@ test / verify-ui / linux 系は段 2 で)。
    `launch` が自ツリーの居残りプロセス回収(`cargo xtask kill` 相当)→ release ビルド → 切り離し起動 → 生存確認まで行
    い、Qt の PATH も自分で解決する。rebase 不要の要求なら <!--cmd:app.launch-->`PGGDEV_ALLOW_GUI=1 cargo xtask launch`
    だけ。冷えたツリーの release ビルドは既定の 2 分を超えうるので、**前景のまま timeout を上げる**(理由は下の 3)。**落と
-   すのは自ツリーの居残りだけ** — `kill` / `launch` がそれだけを落とす(画像名 kill は hook が deny)。
+   すのは自ツリーの居残りだけ** — `kill` / `launch` がそれだけを落とす(プロセス名での kill は hook が deny)。
 2. **`launch` の行が最後のツール呼び出し**。窓が出たら報告してターンを終える。起動を待たせてよいのは rebase の衝突と
    build エラーだけ(衝突を解決したら、この fast path の続きで起動まで行く)。
 3. **起動の報告がターンの終わり** — **ターンが終わらない間ユーザーの次の指示はキューに載ったまま届かない**。以下はどれも
    ターンを延ばす:
    - 起動そのものを run_in_background で撃つ(hook が deny)/ 報告と同じターンで `gate` 等を run_in_background で始める(完
      了通知がエージェントを起こし直す)
-   - `Get-Process` / `xtask seats` / ログの tail で生存や pid を確かめ直す(生存確認は `launch` が済ませている)
+   - プロセスの一覧(`Get-Process` / `ps`)/ `xtask seats` / ログの tail で生存や pid を確かめ直す(生存確認は `launch` が
+     済ませている)
    - 窓が閉じるのを待つ・ユーザーの操作を待つ・撃ち直す・スクショを撮る
 
    起動の報告には**段 2 が未実行であることを 1 行添える**。**その段 2 は窓を立てたまま回してよい**(窓は複製から立つ)。
 
-**`cargo xtask launch` をパイプ・コマンド置換に通すと、ターンが窓の寿命だけ返らない** — 切り離した窓がシェルの作ったパイ
-プの書き込み端を掴んだまま生き続け、読み手が EOF を見ない(`Stdio::null()` も `DETACHED_PROCESS` も `cmd /c start` も外れ
-ない)。**パイプを書かなければ掴まれない**(`2>&1` だけ・ファイルへの `>` は読み手が居ないので無害)。
+**Windows では `cargo xtask launch` をパイプ・コマンド置換に通すと、ターンが窓の寿命だけ返らない** — 切り離した窓がシェ
+ルの作ったパイプの書き込み端を掴んだまま生き続け、読み手が EOF を見ない(`Stdio::null()` も `DETACHED_PROCESS` も
+`cmd /c start` も外れない)。**パイプを書かなければ掴まれない**(`2>&1` だけ・ファイルへの `>` は読み手が居ないので無害)。
 
 ## _PGG_AUTO_ACT 動詞表
 

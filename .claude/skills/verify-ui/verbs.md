@@ -461,7 +461,7 @@
 
 **操作パネルの 4 つのボタンが縮む形は `band-actions-none` / `band-actions` / `band-actions-fold` / `band-actions-alert` の 4 つ**(規約 §操作パネル)。**引数は「形」で渡す** — どの pixel でどの形になるかは入っているフォントの問いなので、幅はパネル自身の計算が名乗る(`band-actions` だけは数値でその幅も指せる)。**`--preset longnames`** を当てる(名前が短いと床でも語が残り、縮んだ形に届かない)。`-alert` はさらに `--allow-write-failure` — 詳細は `WindowBandActs.qml`、判定の理由は `verify/verbs/window.rs`。
 
-**最低バージョンを割った git(`old-git` / `old-git-card` / `old-git-fold`)と LFS の無い git(`no-lfs` / `no-lfs-card`、`--preset lfs`)は本物を建てる** — xtask が自分自身の exe を git の名前で子の PATH の先頭に置き、`--version` / `git lfs` にだけ答えて残りは本物の git へ素通しする(アプリは普通に動いたまま)。**動詞名で自動**、他の動詞には `--old-git <版>` / `--no-lfs` で着せる。`old-git` / `no-lfs` の引数は幅か `floor` — 詳細は `WindowBadgeActs.qml` と `verify/git_shim.rs` / `verify/run.rs`。
+**最低バージョンを割った git(`old-git` / `old-git-card` / `old-git-fold`)と LFS の無い git(`no-lfs` / `no-lfs-card`、`--preset lfs`)は本物を建てる** — xtask が自分自身のバイナリを git の名前で子の PATH の先頭に置き、`--version` / `git lfs` にだけ答えて残りは本物の git へ素通しする(アプリは普通に動いたまま)。**動詞名で自動**、他の動詞には `--old-git <版>` / `--no-lfs` で着せる。`old-git` / `no-lfs` の引数は幅か `floor` — 詳細は `WindowBadgeActs.qml` と `verify/git_shim.rs` / `verify/run.rs`。
 
 **記録が残らない discard(回数押しが `danger` の側 = 規約 §回数押しの色)は preset に無い** — 使い捨ての木を作って `--repo` で渡す。最初のコミットの前の untracked は `demo-repo empty` の木にファイルを 1 つ書いて `delete-file <そのファイル>`。写せない LFS のファイルは `demo-repo lfs` の木に `git config filter.lfs.clean cat` と `filter.lfs.required true` を立て(フィルタは動かし、LFS が動かないことは `--no-lfs` が言う = status を止めないため)、`--no-lfs` で `discard-file art/cover.psd` / `reset-menu`。同じ木の `discard-file README.md` と `reset-menu` の `drop` は `warning` のまま(色はパスごと)。
 
@@ -504,6 +504,6 @@ fetch の黄 / 赤、通常 push、起動直後の loading を撮る必要があ
 - `open-dialog-sweep`(**開けなかったフォルダのダイアログの掃き** = `open-not-a-repo` と同じ仕込み(引数なしで xtask がフォルダを作る)— `WindowDialogActs.qml`)
 - `open-fail-sweep`(**同じ失敗のタブ側画面の掃き** = `open-fail-tab` と同じ仕込み — `WindowDialogActs.qml`)
 - `ask-sweep`(**質問バーの掃き** = `move-ask` と同じ仕込み。引数はリモート ref(既定 `origin/main`)、**`--preset diverged` が要る** — `AutoActSwitchVerbs.qml`)
-- `settings-sweep`(**設定画面の章の列の掃き**。引数は分類 = `app`(既定)/ `git`。**`Bash` から `settings-sweep git` は撃てない** — 単独の `git` が引数に立つ形は worktree の hook が deny するので、PowerShell から撃つ — `WindowSettingsActs.qml`)
+- `settings-sweep`(**設定画面の章の列の掃き**。引数は分類 = `app`(既定)/ `git`。**`Bash` から `settings-sweep git` は撃てない** — 単独の `git` が引数に立つ形は worktree の hook が deny するので、Windows の机では PowerShell から撃つ — `WindowSettingsActs.qml`)
 - `diff-band-sweep`(**DIFF 帯のパスの掃き**。引数は `diff-file` と同じ `<パス>` か `<bucket>:<パス>`(**必須**)。撮るのは `--preset longpaths` の `unstaged:crates/platitude-core/src/session/integration/support/fixtures/refs_join_snapshot.rs` — `AutoActDiffVerbs.qml`)
 - `plan-amend-kept`(**プラン以前から枠に在った素の amend 文**が、プランを開いて `Discard` した後も残ること。引数なし・`--preset plan` — `AutoActPlanVerbs.qml`)

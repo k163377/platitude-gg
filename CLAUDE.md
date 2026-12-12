@@ -54,8 +54,8 @@
   るチップは hook が deny)。継続して参照する制約・要判断は `internal-docs/P<n>-確認事項.md` へ記録する
 - **worktree からのアプリ起動は headless(`verify-ui`)だけ**。実ウィンドウはユーザーが明示した時だ
   け <!--cmd:app.launch-->`PGGDEV_ALLOW_GUI=1 cargo xtask launch`。起動だけの要求(「rebase して起動」等)はシェル呼び出し
-  1 個で起動して即報告し、ターンを終える(verify-ui スキル §起動 fast path)。自ツリーの残存プロセス・exe の使用中状態は
-  `cargo xtask kill`。**窓のビルドがどのツリーのものかは右下が名乗る**
+  1 個で起動して即報告し、ターンを終える(verify-ui スキル §起動 fast path)。自ツリーの残存プロセス・バイナリの使用中状態
+  は `cargo xtask kill`。**窓のビルドがどのツリーのものかは右下が名乗る**
 
 # 性能
 
