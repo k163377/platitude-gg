@@ -136,6 +136,11 @@ const SHIPPED_PROFILE: &str = "shipped";
 /// `shipped` runs beside them. A `--no-build` run measures whatever the
 /// directory holds; the evidence names the feature set asked for
 /// (`perf::Options::features`).
+///
+/// What this builds is what the app supports: a binary for the machine
+/// it runs on, which the Qt binding (`qtbridge`, by its README's list)
+/// supports only on Windows x64, Linux x86_64 and macOS arm64 — not an
+/// Intel Mac.
 pub(crate) fn shipped_binary(
     root: &Path,
     path: &std::ffi::OsStr,

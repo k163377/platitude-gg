@@ -43,6 +43,8 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
     with:
+      # The platforms the app supports: crates/xtask/src/app_build.rs
+      # (`shipped_binary`).
       os: '["ubuntu-24.04", "windows-2025", "macos-26"]'
       whole: true
   shots:

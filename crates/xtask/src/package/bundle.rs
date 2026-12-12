@@ -42,8 +42,8 @@ pub(super) fn info_plist(template: &str, version: &str, id: &str) -> Result<Stri
 }
 
 /// The name a snapshot's archive goes by, short of its extension: what it
-/// is, the day its commit was made, the commit, and where it runs — Apple
-/// silicon only (CLAUDE.md).
+/// is, the day its commit was made, the commit, and where it runs — the
+/// one Mac `crate::app_build::shipped_binary` builds for.
 pub(super) fn archive_stem(day: &str, commit: &str) -> String {
     format!("platitude-gg-snapshot-{day}-{commit}-macos-arm64")
 }
