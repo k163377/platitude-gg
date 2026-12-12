@@ -12,6 +12,7 @@ mod commit_integration;
 mod config_reads;
 mod config_unread;
 mod details_diff;
+mod discards_costs;
 mod discards_integration;
 mod edge_strings;
 mod eol_integration;

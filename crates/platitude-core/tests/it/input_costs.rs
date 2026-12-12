@@ -377,6 +377,23 @@ pub(crate) mod os {
     /// `JobObjectExtendedLimitInformation`.
     const EXTENDED_LIMIT_INFORMATION: i32 = 9;
 
+    /// `JOBOBJECT_BASIC_ACCOUNTING_INFORMATION`: the times count 100ns.
+    #[repr(C)]
+    #[derive(Default)]
+    struct BasicAccounting {
+        total_user_time: i64,
+        total_kernel_time: i64,
+        this_period_total_user_time: i64,
+        this_period_total_kernel_time: i64,
+        total_page_fault_count: u32,
+        total_processes: u32,
+        active_processes: u32,
+        total_terminated_processes: u32,
+    }
+
+    /// `JobObjectBasicAccountingInformation`.
+    const BASIC_ACCOUNTING_INFORMATION: i32 = 1;
+
     /// A job this process puts itself in: it and every process it starts
     /// from then on — git, and what git starts — are counted together.
     pub struct Children(OwnedHandle);
@@ -393,6 +410,26 @@ pub(crate) mod os {
                 unsafe { AssignProcessToJobObject(job.as_raw_handle(), GetCurrentProcess()) };
             assert_ne!(joined, 0, "{}", std::io::Error::last_os_error());
             Self(job)
+        }
+
+        /// The processor time the job's processes have spent so far — this
+        /// one's and every git's, ended or running — in milliseconds: what
+        /// a machine busy with other work stretches far less than it does
+        /// the clock.
+        pub fn cpu_ms(&self) -> Option<f64> {
+            let mut info = BasicAccounting::default();
+            // SAFETY: a live job handle and a buffer of the struct's size.
+            let read = unsafe {
+                QueryInformationJobObject(
+                    self.0.as_raw_handle(),
+                    BASIC_ACCOUNTING_INFORMATION,
+                    (&raw mut info).cast(),
+                    std::mem::size_of::<BasicAccounting>() as u32,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(read, 0, "{}", std::io::Error::last_os_error());
+            Some((info.total_user_time + info.total_kernel_time) as f64 / 1e4)
         }
 
         /// The most the job's processes held at once, the most any one of
@@ -554,6 +591,7 @@ pub(crate) mod os {
     }
 
     const RUSAGE_CHILDREN: i32 = -1;
+    const RUSAGE_SELF: i32 = 0;
 
     // SAFETY: transcribed from glibc's sys/resource.h and sys/wait.h; a pid,
     // integers, and buffers of the structs' sizes.
@@ -589,6 +627,25 @@ pub(crate) mod os {
     impl Children {
         pub fn start() -> Self {
             Self
+        }
+
+        /// The processor time this process and the children reaped so far
+        /// have spent, in milliseconds: what a machine busy with other
+        /// work stretches far less than it does the clock.
+        pub fn cpu_ms(&self) -> Option<f64> {
+            let spent = |who: i32| {
+                let mut usage = Rusage {
+                    times: [0; 4],
+                    maxrss: 0,
+                    rest: [0; 13],
+                };
+                // SAFETY: a buffer of the struct's size.
+                let read = unsafe { getrusage(who, &mut usage) };
+                assert_eq!(read, 0, "{}", std::io::Error::last_os_error());
+                let [user_s, user_us, system_s, system_us] = usage.times;
+                (user_s + system_s) as f64 * 1e3 + (user_us + system_us) as f64 / 1e3
+            };
+            Some(spent(RUSAGE_CHILDREN) + spent(RUSAGE_SELF))
         }
 
         pub fn line(&self) -> String {
@@ -684,6 +741,10 @@ pub(crate) mod os {
     impl Children {
         pub fn start() -> Self {
             Self
+        }
+
+        pub fn cpu_ms(&self) -> Option<f64> {
+            None
         }
 
         pub fn line(&self) -> String {
