@@ -132,8 +132,15 @@ QtObject {
     /// (`RepoPage.recoverSince`), not the clock: no entry moves between folds while the list stands, and one taken
     /// since stands in the first.
     function bucketOf(at, since) {
-        const secs = Math.max(0, since - at)
-        return secs < 86400 ? "day" : secs < 3 * 86400 ? "days3" : secs < 7 * 86400 ? "week" : "older"
+        const days = Math.max(0, since - at) / shown.daySecs
+        return days < 1 ? "day" : days < 3 ? "days3" : days < 7 ? "week" : "older"
+    }
+    /// A day in seconds: what the folds' spans are counted in.
+    readonly property int daySecs: 86400
+    /// The earliest moment the first fold holds in a list opened at `since` (`bucketOf`): what the log is read from
+    /// first, ahead of the rest (`DiscardModel.look`).
+    function firstFoldFrom(since) {
+        return since - shown.daySecs + 1
     }
     /// A fold's heading, in the left menu's sections' capitals (`NavHeader`). The spans are the ones a browser's
     /// history clears by (Chrome's `Last 24 hours`, `Last 7 days`).

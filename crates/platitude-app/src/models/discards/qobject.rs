@@ -12,6 +12,14 @@ impl DiscardModel {
     // was taken away" only once `"ready"`.
     qproperty!("state", Member = state, Notify = changed);
     qproperty!("error", Member = error, Notify = changed);
+    // The entries are the first answer's alone — what was taken away since
+    // the moment `look` named — and the older ones are not read yet: how
+    // many there are is not known (`RecoverPane`'s folds past the first).
+    qproperty!("restUnread", Member = rest_unread, Notify = changed);
+    // How many times the rows have been laid — anew at each answer of an
+    // ask, its first and then the whole: what went by a row's number is
+    // found again by its key (`key_at` / `index_of_key`).
+    qproperty!("answers", Member = answers, Notify = changed);
 
     #[qsignal]
     pub(super) fn changed(&mut self);
@@ -24,10 +32,16 @@ impl DiscardModel {
 
     /// Reads the repository at `path`, each reflog to `limit` lines from the
     /// newest (the graph's window, `discards::read_repo`); 0 reads them whole,
-    /// for a history the window holds entirely.
+    /// for a history the window holds entirely. What was taken away at or
+    /// after `since` (epoch seconds) is answered first, ahead of the rest —
+    /// the moment the list's first fold starts at.
     #[qslot]
-    fn look(&mut self, path: String, limit: i32) {
-        self.read(path, usize::try_from(limit).ok().filter(|n| *n > 0))
+    fn look(&mut self, path: String, limit: i32, since: f64) {
+        self.read(
+            path,
+            usize::try_from(limit).ok().filter(|n| *n > 0),
+            since as i64,
+        )
     }
 
     /// Where the entry's parts stand on the graph, each tip once, full hex.

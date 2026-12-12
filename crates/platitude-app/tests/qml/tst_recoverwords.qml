@@ -110,6 +110,9 @@ Item {
             compare(shown.bucketOf(since - 7 * 86400 + 1, since), "week")
             compare(shown.bucketOf(since - 7 * 86400, since), "older")
             compare(shown.bucketOf(since + 60, since), "day", "taken after the log opened")
+            // What the log is read from first is the first fold, to its last second.
+            compare(shown.bucketOf(shown.firstFoldFrom(since), since), "day")
+            compare(shown.bucketOf(shown.firstFoldFrom(since) - 1, since), "days3")
         }
 
         /// The row's names are code with no mark of their own — the row's mark says the kind.

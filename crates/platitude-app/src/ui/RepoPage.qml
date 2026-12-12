@@ -2892,18 +2892,27 @@ FocusScope {
         repeat: true
         onTriggered: page.recoverNow = Math.floor(Date.now() / 1000)
     }
-    /// Whether the entries are an answer — an empty list before the first read is not an empty log.
+    /// Whether the entries are the whole answer — an empty list before it is not an empty log, and the first answer's
+    /// entries are the first fold's alone (`recoverRestUnread`).
     readonly property bool recoverAnswered: discardModel.state === "ready"
-    /// The reflogs are being read; the list says so while it waits (`RecoverPane`).
+    /// The reflogs are being read, from the ask to the whole answer; the list says so while it waits (`RecoverPane`).
     readonly property bool recoverReading: discardModel.state === "reading"
     /// The read failed: the list says so in git's words, with no rows left from an earlier read to pick.
     readonly property bool recoverFailed: discardModel.state === "error"
     readonly property string recoverError: discardModel.error
     /// The reflogs and the record, read each time the log is opened (`discards::read_repo`): to the graph's window, or
-    /// whole when the window holds the whole history.
+    /// whole when the window holds the whole history. **Answered twice**: the first fold's entries first, read by
+    /// themselves, then the whole (`DiscardModel.look`) — the newest need not wait for everything the reflogs hold.
+    /// An entry picked is held by what it is across both (`recoverHeld`).
     function readDiscards() {
-        discardModel.look(repoTab.repoPath, graphModel.truncated ? graphModel.rowTotal : 0)
+        if (page.recoverPick >= 0)
+            page.recoverHeld = discardModel.keyAt(page.recoverPick)
+        discardModel.look(repoTab.repoPath, graphModel.truncated ? graphModel.rowTotal : 0,
+                          recoverWords.firstFoldFrom(page.recoverSince))
     }
+    /// The first answer stands and the folds past the first are not read yet: how many entries they hold is not known
+    /// (`RecoverPane`, `DiscardModel.restUnread`).
+    readonly property bool recoverRestUnread: discardModel.restUnread
     /// The entry picked, as the list words it; null for none.
     readonly property var recoverPicked:
         page.recoverPick >= 0 && page.recoverPick < page.recoverEntries.length
@@ -2947,31 +2956,34 @@ FocusScope {
     /// move as entries come and go, and one the read lists no more — brought back — is put down.
     readonly property int recoverDiscards: repoTab.discardSeq
     onRecoverDiscardsChanged: {
-        if (!page.recoverOpen)
-            return
-        if (page.recoverPick >= 0 && page.recoverHeld === "")
-            page.recoverHeld = discardModel.keyAt(page.recoverPick)
-        page.readDiscards()
+        if (page.recoverOpen)
+            page.readDiscards()
     }
-    /// The entry picked, held across a read again (`DiscardModel.keyAt`); "" for none.
+    /// The entry picked, held by what it is while a read is out (`DiscardModel.keyAt`); "" for none. Each answer lays
+    /// the rows anew (`DiscardModel.answers`), and the number picked would name another entry.
     property string recoverHeld: ""
-    onRecoverAnsweredChanged: {
-        if (!page.recoverAnswered)
-            return
+    readonly property int recoverAnswers: discardModel.answers
+    onRecoverAnswersChanged: {
         const held = page.recoverHeld
-        page.recoverHeld = ""
+        // The whole answer is the read's last. Asked of the model: `recoverAnswered` is a binding off the same
+        // signal, and may not have turned yet.
+        if (discardModel.state === "ready")
+            page.recoverHeld = ""
         // Put down meanwhile — the list closed, the search opened — it stays down.
         if (held === "" || page.recoverPick < 0)
             return
         const at = discardModel.indexOfKey(held)
         if (at < 0) {
+            page.recoverHeld = ""
             page.recoverPick = -1
             page.showRecoverPick()
             return
         }
         page.recoverPick = at
-        page.readRecoverReach()
     }
+    // The entry picked as the list words it now — a pick, or the entries laid anew under one: what of it is in reach
+    // is read off that entry. Not in the answer's own handler, which may run before the entries have turned.
+    onRecoverPickedChanged: page.readRecoverReach()
     // A failed read lists nothing: the entry it held goes down with its rows.
     onRecoverFailedChanged: {
         if (!page.recoverFailed)
@@ -3044,13 +3056,12 @@ FocusScope {
     }
     /// A press on an entry picks it, or puts a picked one down. Picking ends a search as its `✕` does, and takes down a
     /// name box a half-typed name kept standing: the graph turns to what the entry would bring back, and renames
-    /// nothing under it. Not while the log reads again: the rows up are the last read's, and the answer would deal the
-    /// number picked to another entry. Putting down deals no number (`onRecoverAnsweredChanged` leaves it down), so the
-    /// band's `✕` and Escape go through under a read.
+    /// nothing under it. Under a read too — the first answer's entries are up to be picked while the rest is read:
+    /// the entry is held by what it is, and found again as each answer lays the rows (`onRecoverAnswersChanged`).
     function pickRecover(index) {
-        if (page.recoverReading && page.recoverPick !== index)
-            return
         page.recoverPick = page.recoverPick === index ? -1 : index
+        if (page.recoverReading)
+            page.recoverHeld = page.recoverPick >= 0 ? discardModel.keyAt(page.recoverPick) : ""
         if (page.recoverPick >= 0) {
             // A card never raised has no search to end (`GraphPane.findCard`).
             if (graphPane.findCard !== null)

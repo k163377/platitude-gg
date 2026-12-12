@@ -787,9 +787,11 @@ recover lit --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowD
 recover-escape --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 0 --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 0 --preset discards-deep	CappedLines GraphRowChips GraphRowDelegate OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
+recover-open 0,first,whole --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 0,menu:tip --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 7,unfold,short,scroll:8 --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 11 --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
+recover-open 11,reread --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 11,restore --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 12 --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 15,menu:passed --preset discards	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
@@ -810,6 +812,7 @@ recover-open 9,floor --preset discards-ceilings	CappedLines ChangeIcon CommandsP
 recover-open 9,floor,askform,long --preset discards-ceilings	AppCombo AskPairRow CappedLines ChangeIcon CommandsPane CommandsTextSelect FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker PublishForm RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open 9,floor,notice,long --preset discards-ceilings	CappedLines ChangeIcon CommandsPane CommandsTextSelect FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open none --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
+recover-open none,first --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open none,filter:zzz --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open none,fold,close --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell OpsPicker RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate
 recover-open open --preset discards	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavRowFacts OpsPicker RecoverMark RecoverPane RefRowMenu RemoteRowMenu TabItemDelegate

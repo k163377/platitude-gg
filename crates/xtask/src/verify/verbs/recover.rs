@@ -18,6 +18,16 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "recover-open",
         when: &[
+            // An entry picked on the first answer, then the whole read let
+            // go: the rest is read, and the entry is still the one picked.
+            (Arg::Has("whole"), "unread=false unreadWas=true kept=true"),
+            // The first answer alone, the whole read held: the folds past
+            // the first stand unread.
+            (Arg::Has("first"), "unread=true"),
+            // Something taken away above the entry picked: the list read
+            // again, the entry found one further down and still the one
+            // picked.
+            (Arg::Is("11,reread"), "picked=11->12 kept=true"),
             // A right-click and a double-click on a row the entry leaves dim,
             // from the row and from its chip's list, and on a tip drawn as a
             // stash or as uncommitted work: nothing opens, nothing moves.

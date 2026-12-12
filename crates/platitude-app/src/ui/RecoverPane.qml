@@ -23,6 +23,12 @@ import platitude.ui.hover
 // empty log and a filter that leaves nothing alike, each heading counting what the filter leaves, as the left menu's
 // sections say an empty one by its count alone.
 //
+// **The first fold comes ahead of the rest, and a fold not read yet turns a ring where its count will stand** (user
+// decision — ask before changing): the log is read its first fold first (`RepoPage.readDiscards`), every heading
+// stands from that answer on — the first with its count and rows — and each fold past it says it is still being read
+// by a ring of its own (`restUnread`, `NavHeader.reading`), answering a press before its rows come. The first fold's
+// entries are picked and brought back while the rest is read.
+//
 // **The entry picked is always in the list** (user decision — ask before changing): what the graph is showing has a
 // name on screen however its fold scrolls. As the current branch's stand-in does (`HeadPinRow`): its row scrolled off,
 // a stand-in rides the edge of its fold's list the row went out of and steps aside once the row is back; a fold or a
@@ -37,7 +43,8 @@ Rectangle {
 
     readonly property var entries: pane.curPage !== null ? pane.curPage.recoverEntries : []
     readonly property int picked: pane.curPage !== null ? pane.curPage.recoverPick : -1
-    /// The reflogs are being read: before the first answer, and over the folds already up when the list reads again.
+    /// The reflogs are being read: before the first answer, between it and the whole one (`restUnread`), and over the
+    /// folds already up when the list reads again.
     readonly property bool reading: pane.curPage !== null && pane.curPage.recoverReading
     /// The log's words, its times included (`RecoverEntries`), and the moment the times are read against — the
     /// page's, which the band over the graph reads too.
@@ -54,6 +61,11 @@ Rectangle {
     readonly property bool answered: pane.curPage !== null && pane.curPage.recoverAnswered
     onAnsweredChanged: pane.refilter(true)
     onReadingChanged: pane.refilter(true)
+    /// The first fold's entries are read and the rest is not yet (`RepoPage.recoverRestUnread`): the folds' headings
+    /// stand, the first with its count, and each fold past it turns a ring where its count will stand
+    /// (`NavHeader.reading`) — the log is read its newest part first, so that part need not wait for the rest.
+    readonly property bool restUnread: pane.curPage !== null && pane.curPage.recoverRestUnread
+    onRestUnreadChanged: pane.refilter(true)
     /// What is typed into the filter. Automation writes it into the field itself, as a typist would.
     property alias filterText: filterField.text
     /// Each fold's entries the filter leaves, as `{key, at}` — the entry across reads (`DiscardModel.keyAt`), and where
@@ -71,9 +83,9 @@ Rectangle {
              : fold === "week" ? pane.weekRows : pane.olderRows
     }
     /// The folds' headings stand: once the log is read — every fold, one with nothing in it at `(0)`, unavailable, as
-    /// an empty section of the left menu (`NavHeader`) — and on through a read again of the same page's log, the ring
-    /// beside the heading saying it (`rereadRing`). Before the first answer the list holds its ring, and after a
-    /// failed read git's words, where they would stand.
+    /// an empty section of the left menu (`NavHeader`) — from its first part's answer on (`restUnread`), and on
+    /// through a read again of the same page's log, the ring beside the heading saying it (`rereadRing`). Before the
+    /// first answer the list holds its ring, and after a failed read git's words, where they would stand.
     property bool headed: false
     /// The page whose answer the headings stand on.
     property var headedFor: null
@@ -98,7 +110,7 @@ Rectangle {
             byFold[fold].push({ "key": pane.entries[i].key, "at": i })
         }
         const headed = pane.words !== null
-                       && (pane.answered || pane.entries.length > 0
+                       && (pane.answered || pane.restUnread || pane.entries.length > 0
                            || pane.reading && pane.headed && pane.headedFor === pane.curPage)
         const folds = pane.words !== null ? pane.words.buckets : []
         const keptBy = ({})
@@ -350,7 +362,8 @@ Rectangle {
             }
             // Read again over the folds already up: the ring beside the heading (`WipBucketHeader`), a sign after
             // its words — as tall as their capitals, turning about their own `+`'s middle (デザイン規約 §アイコンの席
-            // の修飾). Centred in the band as the toggle is, then moved onto that middle.
+            // の修飾). Centred in the band as the toggle is, then moved onto that middle. Not while the folds past the
+            // first are unread: each of those says so itself, where its count will stand.
             SpinnerIcon {
                 id: rereadRing
                 wordSize: bandToggle.captionSize
@@ -360,7 +373,7 @@ Rectangle {
                 Layout.leftMargin: -Theme.spaceXs
                 Layout.preferredWidth: rereadRing.width
                 Layout.preferredHeight: rereadRing.height
-                spinning: pane.reading && pane.headed
+                spinning: pane.reading && pane.headed && !pane.restUnread
             }
             Item { Layout.fillWidth: true }
             // The fold block's seat at the band's end (`SidebarFilterRow`).
@@ -626,6 +639,9 @@ Rectangle {
             caption: section.host.words !== null ? section.host.words.bucketCaption(section.fold) : ""
             iconKind: ""
             count: section.host.foldCounts[section.fold] !== undefined ? section.host.foldCounts[section.fold] : 0
+            // The first fold is read by then; the ones past it are what the log is still reading.
+            reading: section.host.restUnread && section.host.words !== null
+                     && section.fold !== section.host.words.buckets[0]
             expanded: section.open
             onToggled: section.host.curPage.toggleRecoverFold(section.fold)
         }

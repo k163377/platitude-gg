@@ -50,6 +50,19 @@ Item {
     /// the push refused or the first push's question, about a 49-character name with `long`: one bar stands at a time,
     /// the report, then the question, then the band (`RepoPage.centreColumn`), each giving way inside itself.
     /// `graphKept=` is whether the rows are left under it.
+    /// `first` frames the list on its first answer alone — the first fold's entries, read ahead of the rest
+    /// (`DiscardModel.look`): the run's git holds the whole read's reflogs until the app is on its way out
+    /// (`xtask::verify::run::slow_git_for`), so the folds past the first stand unread under the picture (`unread=`),
+    /// an entry picked there or none. With `whole` the run then lets that read go (`Harness.letHookGo`) and frames
+    /// the whole answer: `unreadWas=` is what the entry was picked under, `kept=` whether it is still the one picked.
+    /// The held git stands inside the read's own timeout (`platitude_core::process::DEFAULT_TIMEOUT`), which would
+    /// answer the ask as failed.
+    /// `reread` takes something away above the entry picked once it is on the graph — a tag made and deleted, which
+    /// the log reads in at its top — and frames the list read again: `picked=` is the entry's number as it was picked
+    /// and as the read left it, `kept=` whether it names the same entry.
+    /// `first` goes with a number or `none`, `whole` and `reread` with a number, and none of the three with a look
+    /// that presses, rests or sizes after the pick (`restore`, `part:`, `open`, `close`, `floor`, `scroll:`, a
+    /// gesture): each of those is a stage of its own, and these wait on the read between the stages.
     readonly property var looks: Harness.autoActArg === "" ? [] : Harness.autoActArg.split(",")
     readonly property var parts: acts.looks.filter(look => look.startsWith("part:"))
     readonly property var hand: {
@@ -102,6 +115,26 @@ Item {
                + " dbl=" + recoverTimer.witnessed("dbl") + box
                + " stayed=" + (view.currentIndex === recoverTimer.witnessed("rowBefore"))
                + " moved=" + (recoverTimer.kept("moved") ? recoverTimer.witnessed("moved") : "-")
+    }
+    /// Whether this run frames the first answer, the whole read held — and whether it then lets the whole land.
+    readonly property bool firstWanted: acts.opens && acts.looks.indexOf("first") >= 0
+    readonly property bool wholeWanted: acts.firstWanted && acts.looks.indexOf("whole") >= 0
+    /// Whether this run has the log read again under the entry picked, something taken away above it.
+    readonly property bool rereadWanted: acts.opens && acts.looks.indexOf("reread") >= 0
+    /// Whether the entry picked is the one the run witnessed (`keyWas`).
+    function pickKept() {
+        return page.recoverPicked !== null && page.recoverPicked.key === recoverTimer.witnessed("keyWas")
+    }
+    /// What the run asked about the read under the entry picked: what the first answer left unread and whether the
+    /// whole one kept the entry (`first`, `whole`), or where a read again left it (`reread`).
+    function readLine() {
+        if (acts.rereadWanted)
+            return " picked=" + recoverTimer.witnessed("pickWas") + "->" + page.recoverPick + " kept=" + acts.pickKept()
+        if (!acts.firstWanted)
+            return ""
+        const unread = " unread=" + page.recoverRestUnread
+        return acts.wholeWanted
+            ? unread + " unreadWas=" + recoverTimer.witnessed("unreadWas") + " kept=" + acts.pickKept() : unread
     }
     /// The fold by hand this run puts on first: the log up unfolds the list to stand in it, and its `✕`
     /// (`closeWanted`) gives the fold back.
@@ -171,6 +204,7 @@ Item {
             page.Window.window.height = Math.ceil(page.Window.window.floorHeight)
         // The pick, the hand's rest, the band's press and the scroll are each the stage the frame waits behind.
         recoverTimer.order = (acts.pickWanted >= 0 ? ["picked"] : [])
+            .concat(acts.wholeWanted ? ["released"] : acts.rereadWanted ? ["made", "deleted"] : [])
             .concat(acts.closeWanted ? ["closed"] : acts.openWanted ? ["rested"] : acts.restoreWanted ? ["pressed"]
                     : acts.floorWanted ? ["floored"] : acts.scrollRows >= 0 ? ["scrolled"] : [])
             .concat(acts.gesture === "again" ? ["first_click", "second_click"]
@@ -228,6 +262,7 @@ Item {
                // Whether the band stands, or waits behind a report or a question (`RepoPage.centreColumn`).
                + " band=" + page.recoverBandStands
                + " width=" + Math.round(sidebarPane.width)
+               + acts.readLine()
                + (acts.gesture === "" ? "" : acts.handLine())
     }
     /// The window on its floor both ways with the log up, and what `floor` raised there all the way down — a question
@@ -278,6 +313,11 @@ Item {
                                                                          && section.list.contentHeight
                                                                             > section.list.height) }
         }
+        /// The read as the run frames it: its first answer standing alone (`firstWanted`), or the whole one.
+        function readStood() {
+            return acts.firstWanted && !acts.wholeWanted ? { "first": page.recoverRestUnread }
+                                                         : { "answered": !(page.recoverOpen && !page.recoverAnswered) }
+        }
         onTriggered: {
             const op = recoverTimer
             // The window at its floor before the pick: the graph lands on the entry's tip in the height it stands at.
@@ -288,8 +328,11 @@ Item {
             // A blink is told by its count once it is over: the seat out, the animation stopped.
             if (acts.blinkWanted && !Awaited.all("recover_blink", { "over": !page.recoverBlinking }))
                 return
-            // The list's read is the reflogs' answer, not the press: an open list frames once it has one.
-            if (!Awaited.all("recover_answered", { "answered": !(page.recoverOpen && !page.recoverAnswered) }))
+            // The list's read is the reflogs' answer, not the press: an open list frames once it has one — its first,
+            // the whole one held, where the run asked for that (`firstWanted`).
+            if (!Awaited.all("recover_answered", acts.firstWanted && !op.at("released")
+                             ? { "first": page.recoverRestUnread }
+                             : { "answered": !(page.recoverOpen && !page.recoverAnswered) }))
                 return
             // The band's `✕` as its press calls it (`RecoverPane.closeMark`), then the fold it gives back.
             if (acts.closeWanted) {
@@ -310,6 +353,50 @@ Item {
                     return page.recoverPick === acts.pickWanted
                 }))
                     return
+            }
+            // The entry on the graph under the first answer, then the whole read let go: the mark goes down once.
+            if (acts.wholeWanted && !op.at("released")) {
+                if (!Awaited.all("recover_pick", op.pickShown()))
+                    return
+                op.input("released", () => {
+                    op.witness("unreadWas", page.recoverRestUnread)
+                    op.witness("keyWas", page.recoverPicked !== null ? page.recoverPicked.key : "")
+                    return Harness.letHookGo() === ""
+                })
+                return
+            }
+            // The entry on the graph, then a tag made at HEAD and taken away again — two writes, the second the one
+            // the log lists — and the list read again under it.
+            if (acts.rereadWanted) {
+                if (op.at("picked")) {
+                    if (!Awaited.all("recover_pick", op.pickShown()))
+                        return
+                    op.input("made", () => {
+                        op.witness("pickWas", page.recoverPick)
+                        op.witness("keyWas", page.recoverPicked !== null ? page.recoverPicked.key : "")
+                        return driver.pressWrite("create-tag", () => {
+                            driver.repoTab.createTag("recover-open-reread", page.pageGraph.headRowOid)
+                            return true
+                        })
+                    })
+                    return
+                }
+                if (op.at("made")) {
+                    if (!Awaited.all("recover_reread_made", { "settled": driver.wroteAndSettled() }))
+                        return
+                    op.input("deleted", () => driver.pressWrite("delete-tag", () => {
+                        driver.repoTab.deleteTag("recover-open-reread")
+                        return true
+                    }))
+                    return
+                }
+                op.complete({ "name": "recover_reread",
+                              "when": () => Object.assign(op.pickShown(), {
+                                  "settled": driver.wroteAndSettled(),
+                                  "answered": page.recoverAnswered,
+                                  "moved": page.recoverPick !== op.witnessed("pickWas") }),
+                              "report": () => acts.frameLine() })
+                return
             }
             if (acts.openWanted) {
                 // The rest answers whether it took: the beat after asks again.
@@ -427,7 +514,9 @@ Item {
                               "report": () => acts.frameLine() })
                 return
             }
-            op.complete({ "name": "recover_pick", "when": () => op.pickShown(), "report": () => acts.frameLine() })
+            op.complete({ "name": "recover_pick",
+                          "when": () => Object.assign(op.pickShown(), op.readStood()),
+                          "report": () => acts.frameLine() })
         }
     }
     // Counts the seat's lightings while a blink is wanted: each one is the seat coming on.
@@ -445,8 +534,8 @@ Item {
     // _PGG_AUTO_ACT=recover-escape (`--preset discards`): Esc on an entry on the graph, entered at `escapePressed`
     // where `Keys.onEscapePressed` enters, twice over. First on an entry the graph walked again from nothing under it
     // (F5: `RepoTab.refreshAll`, whose rows go and come back), with the keyboard on the graph as a press on a row
-    // leaves it — it goes back to the list. Then on another entry with the log reading again, where a press may pick
-    // nothing but the entry still goes down. **The line is the judgment**: the picture is the list up with nothing
+    // leaves it — it goes back to the list. Then on another entry with the log reading again, where the entry still
+    // goes down. **The line is the judgment**: the picture is the list up with nothing
     // picked, which a key that fell through to nobody after a `✕` would also draw. How the key climbs from the list and
     // the filter to the page is `tst_recoverpane.qml`'s.
     PageStage {

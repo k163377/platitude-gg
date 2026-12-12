@@ -45,6 +45,7 @@ Item {
         property int recoverPick: -1
         property bool recoverAnswered: true
         property bool recoverReading: false
+        property bool recoverRestUnread: false
         property bool recoverFailed: false
         property string recoverError: ""
         property bool recoverOpen: true
@@ -136,6 +137,7 @@ Item {
             page.recoverSince = page.recoverNow
             page.recoverAnswered = true
             page.recoverReading = false
+            page.recoverRestUnread = false
             page.recoverFailed = false
             page.recoverError = ""
             page.recoverOpen = true
@@ -169,6 +171,11 @@ Item {
         function headings() {
             return found(pane, item => item.caption !== undefined && item.count !== undefined
                                        && item.onToggled !== undefined)
+        }
+        /// The counts the folds' headings write, top to bottom.
+        function countsWritten() {
+            return found(pane, item => typeof item.text === "string" && /^\(\d+\)$/.test(item.text))
+                .map(item => item.text)
         }
         /// Words drawn under the last fold's heading: an empty list is its headings at `(0)`, said nowhere again.
         function wordsUnderTheFolds() {
@@ -231,6 +238,50 @@ Item {
             page.recoverReading = false
             page.recoverAnswered = true
             compare(rings().length, 0)
+        }
+
+        /// The first fold's entries, read ahead of the rest (`RepoPage.recoverRestUnread`): every heading stands, the
+        /// first with its count, and each fold past it turns a ring where its count will stand — none beside the
+        /// list's own heading — and answers a press before its rows come. The whole answer counts them.
+        function test_the_folds_past_the_first_turn_a_ring_until_they_are_read() {
+            page.recoverAnswered = false
+            page.recoverReading = true
+            verify(waitForRendering(pane))
+            compare(rings().length, 1, "the list's own ring before the first answer")
+
+            // A first answer with nothing in it: the headings stand all the same, the list's own ring gone.
+            page.recoverRestUnread = true
+            verify(waitForRendering(pane))
+            compare(headings().map(head => head.reading), [false, true, true, true])
+            compare(countsWritten(), ["(0)"], "the first fold's count alone is written")
+            compare(rings().length, 3)
+
+            page.recoverEntries = [entry("main reset")]
+            verify(waitForRendering(pane))
+            const heads = headings()
+            compare(heads.map(head => head.reading), [false, true, true, true])
+            compare(heads[0].count, 1)
+            compare(countsWritten(), ["(1)"], "no count beside a ring")
+            compare(pane.entryList.count, 1, "the first fold's row is up")
+            const turning = rings()
+            compare(turning.length, 3, "a ring a fold past the first, and none beside the list's heading")
+            for (let i = 0; i < 3; i++) {
+                const top = heads[i + 1].mapToItem(pane, Qt.point(0, 0)).y
+                verify(turning[i] >= top && turning[i] < top + heads[i + 1].height, "in the heading of fold " + (i + 1))
+            }
+            verify(heads[1].takesClick, "an unread fold turns before its rows come")
+            heads[1].tap()
+            compare(page.recoverFolds["days3"], true)
+
+            page.recoverEntries = [entry("main reset"), entry("topic reset", 2 * 86400)]
+            page.recoverRestUnread = false
+            page.recoverReading = false
+            page.recoverAnswered = true
+            verify(waitForRendering(pane))
+            compare(rings().length, 0)
+            compare(headings().map(head => head.count), [1, 1, 0, 0])
+            compare(headings().map(head => head.reading), [false, false, false, false])
+            compare(countsWritten(), ["(1)", "(1)", "(0)", "(0)"])
         }
 
         /// An answer with nothing in it read again: the folds' headings stand on at `(0)`, and the ring beside the

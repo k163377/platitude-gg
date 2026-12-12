@@ -22,6 +22,10 @@ Rectangle {
     property string iconKind: "branch"
     property color iconTint: Theme.textSecondary
     property int count: 0
+    /// The section is still being read and what it holds is not known: a ring turns where the count will stand, and
+    /// the band is live — it is not the band of a section known to hold nothing, and its fold can be turned before
+    /// its rows come (the discard log's folds past the first, `RecoverPane.restUnread`).
+    property bool reading: false
     /// What the fold was left at; what is on show is `showsRows`.
     property bool expanded: true
     /// Whether this section can be closed from here — false on the one the folded rail opens beside itself, which is
@@ -44,7 +48,7 @@ Rectangle {
     property int holds: header.count
     /// No rows, nothing to open: the band keeps its place and goes unavailable, as the folded rail's cells do
     /// (規約 §無効). By what it holds, not the rows on show (`shownRows`): a band a filter emptied stays live.
-    readonly property bool empty: header.holds === 0
+    readonly property bool empty: header.holds === 0 && !header.reading
     /// Whether the rows are on show. The list reads this rather than `expanded`, so the fold a reader left survives a
     /// repository with none of that section.
     readonly property bool showsRows: header.expanded && !header.empty
@@ -147,10 +151,21 @@ Rectangle {
         // At the caption's own step, in its own label: what says it is a count is the weight and the colour
         // (デザイン規約 §タイポグラフィ).
         PlainTextLabel {
+            visible: !header.reading
             transform: Translate { y: header.capsLift }
             text: "(" + header.count + ")"
             color: Theme.textMuted
             font.pixelSize: Theme.fontMd
+        }
+        // The count's seat while the section is read: a sign after the caption, turning about the middle of the
+        // face's own `+` (デザイン規約 §アイコンの席 の修飾), as the wait after a bucket's words (`WipBucketHeader`).
+        SpinnerIcon {
+            id: readRing
+            transform: Translate { y: header.capsLift + WordFace.signDrop(captionLabel) }
+            spinning: header.reading
+            wordSize: captionLabel.font.pixelSize
+            Layout.preferredWidth: readRing.width
+            Layout.preferredHeight: readRing.height
         }
         Item { Layout.fillWidth: true }
         // Whether the graph draws tags — an eye, since a flag would read as a tag itself (and `⚑` is not in the UI
