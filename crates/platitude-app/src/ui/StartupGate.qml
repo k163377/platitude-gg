@@ -76,8 +76,7 @@ Item {
         }
         SpinnerIcon {
             spinning: AppBackend.gitState === "checking" && !AppBackend.alreadyRunning
-            width: Theme.iconLg
-            height: Theme.iconLg
+            span: Theme.busyRing
             anchors.horizontalCenter: parent.horizontalCenter
         }
         NoticeLine {

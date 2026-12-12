@@ -14,12 +14,15 @@ NavIcon {
     /// drawn in their stem, as a mark set among them is (デザイン規約 §アイコンの席): its box a 16-grid whose ring
     /// spans 10, centred where the caller stands it — the capitals' middle, or the `+`'s after the words.
     property real wordSize: 0
-    /// The box away from words.
+    /// The box of a ring standing in an icon's seat, away from words.
     property real box: Theme.iconMd
+    /// The ring's own width, its line's outside across as beside words, for a ring that stands alone in a room of its
+    /// own rather than in an icon's seat; zero for none. Set, the box is the 16-grid round it.
+    property real span: 0
 
     width: ring.wordSize > 0
            ? Math.round((WordFace.capitalsAt(ring.wordSize) - Metrics.markStem * ring.wordSize) * 16 / 10)
-           : ring.box
+           : ring.span > 0 ? Math.round((ring.span - Metrics.iconStroke) * 16 / 10) : ring.box
     height: ring.width
     stroke: ring.wordSize > 0 ? Metrics.markStem * ring.wordSize : Metrics.iconStroke
     kind: "spinner"

@@ -16,7 +16,7 @@ import platitude.ui.face
 // Modeless: it takes the graph's seat only, and the details pane on the right stays live. **It takes the seat at the
 // press** (user decision — ask before changing): a screen that does not move a pixel through the read reads as a
 // press that never arrived. Until the rows come it shows three things only — the band's `Rebasing…`, `Discard`, and
-// the centred `iconLg` ring; the `onto` row comes with the rows, since a row with no face, words or id looks like a
+// the centred busy ring (`Theme.busyRing`); the `onto` row comes with the rows, since a row with no face, words or id looks like a
 // broken commit. The clicked commit is the oldest one included and its parent is drawn as the last row: products
 // split on whether "from here" includes the clicked commit, so the base is put on screen to settle it.
 //
@@ -269,8 +269,7 @@ Rectangle {
         anchors.centerIn: parent
         anchors.verticalCenterOffset: planHead.height / 2
         transform: planWaitMove
-        width: Theme.iconLg
-        height: Theme.iconLg
+        span: Theme.busyRing
         spinning: planPane.waiting
     }
 

@@ -35,8 +35,7 @@ Item {
         }
         anchors.centerIn: parent
         transform: firstLoadMove
-        width: Theme.iconLg
-        height: Theme.iconLg
+        span: Theme.busyRing
         spinning: emptyState.graphModel.loading && emptyState.graphModel.rowTotal === 0
     }
     // A walk that gave up is not said here but by the band's `STALE GRAPH` badge (`BandStateGroup`): a full-pane

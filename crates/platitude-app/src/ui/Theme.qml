@@ -129,6 +129,10 @@ QtObject {
     // Not a step: what a mark on another's shoulder never shrinks under. Its size is worked out from the mark it sits
     // on — half of it — so the sixth number is this floor alone (`ShoulderBadge`; デザイン規約 §寸法 の右肩の印).
     readonly property int iconBadgeMin: 8
+    // Not a step either: the ring alone in the middle of a surface that has nothing else to draw yet, across the ring's
+    // line rather than an icon's box (`SpinnerIcon.span`; デザイン規約 §寸法). The size of the style's own busy
+    // indicator: Qt's Fusion `BusyIndicator` draws its ring in a 28 box (`QQuickFusionBusyIndicator::paint`).
+    readonly property int busyRing: 28
 
     // ================================================================
     // 2. ベーシック(通常モードの窓 — その中に立つダイアログ・メニューも読む)

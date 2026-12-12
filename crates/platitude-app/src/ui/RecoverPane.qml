@@ -483,12 +483,18 @@ Rectangle {
             }
         }
     }
-    // The first read, before any answer: a ring in a row's height, then the folds (`AppCombo`).
+    // The first read, before any answer: the ring alone in the middle of the empty list's room under the filter, at
+    // the surface's busy ring (`Theme.busyRing`). The window's height moves that middle: landed on a whole device
+    // pixel (`WindowPixels.land`), as the graph's first-load ring is (`GraphEmptyState`).
     SpinnerIcon {
-        x: (pane.width - width) / 2
-        y: filterRow.y + filterRow.height + (Theme.rowHeight - height) / 2
-        width: Theme.iconMd
-        height: Theme.iconMd
+        id: firstRead
+        readonly property Translate pixelMove: Translate {
+            id: firstReadMove
+            y: WindowPixels.land(firstRead)
+        }
+        anchors.centerIn: foldKeys
+        transform: firstReadMove
+        span: Theme.busyRing
         spinning: pane.reading && !pane.headed
     }
     // A read that failed, in git's words: the list holds nothing — no rows of an earlier read left to pick.

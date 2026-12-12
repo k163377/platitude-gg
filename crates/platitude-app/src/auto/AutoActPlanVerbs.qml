@@ -121,7 +121,7 @@ Item {
         }
     }
     // Completed off the page's own answer. The line carries what an empty pane cannot: whether a read is out, was
-    // refused, or was never asked. The picture: the band with the one word `Rebasing` and `Discard`, an `iconLg` ring
+    // refused, or was never asked. The picture: the band with the one word `Rebasing` and `Discard`, the busy ring
     // in the middle of the rows' area, no onto row. The face is latched whole, so the run bar and the freeze are not
     // in it.
     PageStage {
