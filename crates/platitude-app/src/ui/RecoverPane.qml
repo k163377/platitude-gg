@@ -19,6 +19,10 @@ import platitude.ui.hover
 // fold is its heading over a list of its own entries scrolling inside its own share (`FoldSection`), not headings
 // among the rows of one list, where a long fold pushed the headings under it off the pane.
 //
+// **An empty list is its folds' headings at `(0)`, with nothing under them** (user decision — ask before changing): an
+// empty log and a filter that leaves nothing alike, each heading counting what the filter leaves, as the left menu's
+// sections say an empty one by its count alone.
+//
 // **The entry picked is always in the list** (user decision — ask before changing): what the graph is showing has a
 // name on screen however its fold scrolls. As the current branch's stand-in does (`HeadPinRow`): its row scrolled off,
 // a stand-in rides the edge of its fold's list the row went out of and steps aside once the row is back; a fold or a
@@ -43,8 +47,6 @@ Rectangle {
     /// (`RepoPage.recoverSince`, `recoverFolds`).
     readonly property real since: pane.curPage !== null ? pane.curPage.recoverSince : 0
     readonly property var folds: pane.curPage !== null ? pane.curPage.recoverFolds : ({})
-    /// The entries the filter leaves, folded away or not: none is what the empty list's line says.
-    property int matched: 0
     /// The entry whose row is open, as its seat's key (`"entry:" + key`), "" for none. **Written by the seat alone**
     /// (`entryKeep`).
     property string openKey: ""
@@ -101,16 +103,13 @@ Rectangle {
         const folds = pane.words !== null ? pane.words.buckets : []
         const keptBy = ({})
         const counts = ({})
-        let matched = 0
         for (const fold of folds) {
             const entries = byFold[fold] !== undefined ? byFold[fold] : []
             counts[fold] = entries.length
-            matched += entries.length
             keptBy[fold] = headed && (asked || pane.folds[fold] === true) ? entries : []
         }
         pane.headed = headed
         pane.headedFor = headed ? pane.curPage : null
-        pane.matched = matched
         if (folds.some(fold => counts[fold] !== pane.foldCounts[fold]))
             pane.foldCounts = counts
         const same = folds.every(fold => {
@@ -478,7 +477,6 @@ Rectangle {
             // Takes the height the folds have no rows for (`groundPull`): height nobody takes turns into gaps between
             // them (`NavSections`' ground).
             Item {
-                id: ground
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.verticalStretchFactor: pane.groundPull
@@ -492,18 +490,6 @@ Rectangle {
         width: Theme.iconMd
         height: Theme.iconMd
         spinning: pane.reading && !pane.headed
-    }
-    // An answer with nothing in it, or a filter that leaves nothing: not a row, so centred a row's height under the
-    // folds' headings — and a picked entry's stand-in, all the folds hold then — as the command log's empty list says
-    // its line (`CommandsPane`).
-    Label {
-        visible: pane.curPage !== null && pane.curPage.recoverAnswered && pane.matched === 0
-        x: (pane.width - width) / 2
-        y: foldKeys.y + ground.y + (Theme.rowHeight - height) / 2
-        // The words list and search boxes everywhere answer an empty search with (VS Code, Windows, Chrome).
-        text: pane.entries.length === 0 ? qsTr("Nothing was thrown away here") : qsTr("No results found")
-        font.pixelSize: Theme.fontMd
-        color: Theme.textMuted
     }
     // A read that failed, in git's words: the list holds nothing — no rows of an earlier read left to pick.
     Column {

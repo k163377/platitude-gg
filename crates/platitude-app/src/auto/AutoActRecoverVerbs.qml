@@ -189,12 +189,13 @@ Item {
                // The left panel on its rail, whatever folded it.
                + " folded=" + page.listFolded
                + " entries=" + page.recoverEntries.length
-               // What the filter left, and whether an entry's row is open.
-               + " listed=" + (log !== null ? log.matched : 0)
+               // What the filter left: its folds' headings' counts, folded away or not.
+               + " listed=" + (log !== null ? Object.values(log.foldCounts).reduce((sum, count) => sum + count, 0) : 0)
                // Whether the view went to the picked entry: all of its tip's row on screen.
                + " tipShown=" + (graph.provisionalTipRow >= 0 && view.rowOnScreen(graph.provisionalTipRow))
                // Where the picked entry's stand-in stands: its own seat, an edge, or none with its row on screen.
                + " pin=" + (log !== null ? log.pinPlace : "none")
+               // Whether an entry's row is open.
                + " row=" + (log !== null && log.rowOpen)
                + " pick=" + page.recoverPick
                // The picked entry drawn on the graph for now.

@@ -2892,7 +2892,7 @@ FocusScope {
         repeat: true
         onTriggered: page.recoverNow = Math.floor(Date.now() / 1000)
     }
-    /// Whether the entries are an answer — an empty list before the first read is not "nothing was thrown away".
+    /// Whether the entries are an answer — an empty list before the first read is not an empty log.
     readonly property bool recoverAnswered: discardModel.state === "ready"
     /// The reflogs are being read; the list says so while it waits (`RecoverPane`).
     readonly property bool recoverReading: discardModel.state === "reading"

@@ -6,9 +6,9 @@ import platitude.ui.hover
 import "turn.js" as Turn
 
 // The discard log as it stands over the left menu (`RecoverPane`): nothing the hand does over it reaches the menu
-// underneath, its `✕` is the band's whole right end, a ring says the reflogs are being read, an empty answer says so,
-// every fold's heading stays on screen, a rest on an entry opens its row in place, the words of a row are swept from
-// where the press went down, and the keyboard it takes from the graph walks nothing there.
+// underneath, its `✕` is the band's whole right end, a ring says the reflogs are being read, an empty answer is its
+// headings at `(0)`, every fold's heading stays on screen, a rest on an entry opens its row in place, the words of a
+// row are swept from where the press went down, and the keyboard it takes from the graph walks nothing there.
 Item {
     id: root
     width: 300
@@ -170,6 +170,14 @@ Item {
             return found(pane, item => item.caption !== undefined && item.count !== undefined
                                        && item.onToggled !== undefined)
         }
+        /// Words drawn under the last fold's heading: an empty list is its headings at `(0)`, said nowhere again.
+        function wordsUnderTheFolds() {
+            const heads = headings()
+            const last = heads[heads.length - 1]
+            const floor = last.mapToItem(pane, Qt.point(0, last.height)).y
+            return found(pane, item => typeof item.text === "string" && item.text !== ""
+                                       && item.mapToItem(pane, Qt.point(0, 0)).y >= floor).map(item => item.text)
+        }
 
         function test_nothing_the_hand_does_over_the_list_reaches_the_menu_under_it() {
             page.recoverEntries = [entry("main reset")]
@@ -251,13 +259,11 @@ Item {
             page.recoverAnswered = true
         }
 
-        function test_an_empty_answer_says_nothing_was_thrown_away() {
-            tryVerify(() => found(pane, item => item.text === "Nothing was thrown away here").length === 1)
-            const said = found(pane, item => item.text === "Nothing was thrown away here")
-            const at = said[0].mapToItem(pane, Qt.point(0, 0))
-            verify(at.y > 2 * Theme.headerHeight, "in the list, under the filter")
-            // Not a row: no seat's indent, centred across the list.
-            fuzzyCompare(at.x + said[0].width / 2, pane.width / 2, 1)
+        function test_an_empty_answer_is_its_headings_at_zero() {
+            tryVerify(() => headings().length === 4, undefined, "four headings")
+            compare(headings().map(head => head.count), [0, 0, 0, 0])
+            verify(waitForRendering(pane))
+            compare(wordsUnderTheFolds(), [])
         }
 
         /// Every fold's heading stands once the log is read, an empty one's at `(0)`, and however long the folds above
@@ -627,8 +633,8 @@ Item {
         }
 
         /// A filter leaving the picked entry's row out: the stand-in takes a row's height at its fold's head, and the
-        /// rows go down by it — the first of them whole under it. The same with a filter that leaves nothing, whose
-        /// line stands under the seat too.
+        /// rows go down by it — the first of them whole under it. The same with a filter that leaves nothing, every
+        /// heading at `(0)` with nothing under them.
         function test_a_filter_that_leaves_the_picked_row_out_seats_the_stand_in() {
             // Rows left over the list's height, the first where it stood: a list too short to scroll, or a first row
             // gone with the filter, has the view placing the rows anew whatever the seat does.
@@ -643,11 +649,10 @@ Item {
                       undefined, "the first row the filter left is under the seat")
 
             pane.filterText = "zzz"
-            const said = () => found(pane, item => item.text === "No results found")
-            tryVerify(() => said().length === 1, undefined, "the filter left nothing")
+            tryVerify(() => headings().every(head => head.count === 0), undefined, "the filter left nothing")
             pinAt("seat", "fresh reset")
-            const line = said()[0].mapToItem(pane.pickStandIn, Qt.point(0, 0)).y
-            verify(line >= pane.pickStandIn.height, "the line stands clear of the seat: " + line)
+            verify(waitForRendering(pane))
+            compare(wordsUnderTheFolds(), [])
 
             pane.filterText = ""
             tryVerify(() => pane.pinned.row === 4, undefined, "the row is back")

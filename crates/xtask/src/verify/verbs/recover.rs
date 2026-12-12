@@ -67,8 +67,8 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             // Work that would have conflicted, waiting as a stash.
             (Arg::Is("16,part:1"), "restores=1 how=stash refused=false"),
-            // A filter that leaves nothing: `No results found` stands
-            // where the rows would.
+            // A filter that leaves nothing: every fold's heading counts
+            // `(0)`.
             (Arg::Has("filter:zzz"), "entries=21 listed=0"),
             // The picked entry stays in the list however it stands: its stand-in takes
             // a seat of its own under a filter that leaves its row out, and rides the
