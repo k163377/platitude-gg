@@ -265,6 +265,8 @@ pub(super) fn global(object: &str, method: &str) -> Does {
 /// Each `#[qslot]` of `text` (a Rust file of the app) as `(type, QML name,
 /// changes)`: a slot on `&mut self` changes its object; one on `&self`
 /// does too where its body borrows mutably, sets a cell or says a change.
+/// A `#[qsignal]` is called from QML the same way and always changes:
+/// saying it runs its handlers, as a QML signal said does.
 pub(super) fn slots(text: &str) -> Vec<(String, String, bool)> {
     let tokens = crate::lex::tokens(text, crate::lex::Lang::Rust);
     let mut out = Vec::new();
@@ -275,7 +277,8 @@ pub(super) fn slots(text: &str) -> Vec<(String, String, bool)> {
         {
             implemented = name.text.clone();
         }
-        if token.text != "qslot" || at < 2 || tokens[at - 2].text != "#" {
+        let signal = token.text == "qsignal";
+        if !(signal || token.text == "qslot") || at < 2 || tokens[at - 2].text != "#" {
             continue;
         }
         let Some(fn_at) = (at..tokens.len().min(at + 12)).find(|k| tokens[*k].text == "fn") else {
@@ -284,6 +287,10 @@ pub(super) fn slots(text: &str) -> Vec<(String, String, bool)> {
         let Some(name) = tokens.get(fn_at + 1) else {
             continue;
         };
+        if signal {
+            out.push((implemented.clone(), camel(&name.text), true));
+            continue;
+        }
         let mutable = tokens.get(fn_at + 3).is_some_and(|t| t.text == "&")
             && tokens.get(fn_at + 4).is_some_and(|t| t.text == "mut");
         let Some(open) = (fn_at..tokens.len()).find(|k| tokens[*k].text == "{") else {

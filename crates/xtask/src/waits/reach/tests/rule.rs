@@ -135,6 +135,8 @@ impl ListThing {
     fn take(&mut self, row: i32) {
         self.rows.remove(row as usize);
     }
+    #[qsignal]
+    pub(super) fn rows_dropped(&mut self);
 }
 "#;
 
@@ -289,7 +291,8 @@ fn an_input_outside_the_press_is_named_alike_in_every_form() {
 
 /// A product call is judged by its receiver's type: a slot on `&self`
 /// reads, one on `&mut self` presses, a QML function that writes presses,
-/// one that only reads reads, and a signal said is an input.
+/// one that only reads reads, and a signal said — the QML's or the
+/// Rust's — is an input.
 #[test]
 fn the_product_answers_by_the_receivers_type() {
     let reads = found(
@@ -301,7 +304,12 @@ fn the_product_answers_by_the_receivers_type() {
         ),
     );
     assert!(reads.is_empty(), "{reads:?}");
-    for press in ["pane.things.take(0)", "pane.choose(1)", "pane.picked(1)"] {
+    for press in [
+        "pane.things.take(0)",
+        "pane.things.rowsDropped()",
+        "pane.choose(1)",
+        "pane.picked(1)",
+    ] {
         let pressed = found(&driver(""), &verbs("", &format!("            {press}")));
         assert_eq!(
             rules(&pressed),
