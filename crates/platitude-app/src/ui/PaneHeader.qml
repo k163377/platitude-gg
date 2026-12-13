@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.face
 
-// Fixed header band at the top of a pane (COMMIT / DIFF / ...).
+// Fixed header band at the top of the details pane (COMMIT / COMMITS / COMPARING).
 Rectangle {
     id: band
     property alias text: headerLabel.text
@@ -21,7 +21,8 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         transform: Translate { y: band.capsLift }
         x: Theme.spaceXs
-        font.pixelSize: Theme.fontMd
+        // A pane's band, at the diff band's `fontLg` (`DiffPaneHeader`): the panes' bands stand on one line.
+        font.pixelSize: Theme.fontLg
         font.weight: Theme.fontWeightStrong
         color: Theme.textSecondary
     }
@@ -32,7 +33,7 @@ Rectangle {
         transform: Translate { y: band.capsLift }
         visible: band.count >= 0
         text: "(" + band.count + ")"
-        font.pixelSize: Theme.fontMd
+        font.pixelSize: Theme.fontLg
         color: Theme.textMuted
     }
     BandRule {}

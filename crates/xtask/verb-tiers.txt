@@ -60,7 +60,7 @@ fonts	graph-rename-fit 0 --preset longnames	-	stands= reads whether the box keep
 fonts	graph-rename-fit 0 --preset tags	-	stands= reads whether the box ends where the chip ended, a width the fonts decide
 fonts	graph-rename-fit 0:/0:main-renamed-for-the-release-candidate --preset tags	-	stands= hits= read whether the typed box reaches under the lane strip and keeps its presses there, widths the fonts decide
 fonts	graph-rename-fit 0::main-renamed-for-the-release-candidate-past-the-reach-of-the-pane-so-the-box-stops-at-its-ceiling-and-the-words-scroll-inside --preset tags	-	stands= reads whether the typed width reached the ceiling, a width the fonts decide
-fonts	hunk-tools notes.txt --preset manyhunks	-	level= caption= read the baselines the face gives a label, a field and a held button
+fonts	hunk-tools notes.txt --preset manyhunks	-	level= caption= stage= read the baselines the face gives a label, a field and a held button
 fonts	nav-fold	-	counts= reads where the face puts the folded rail's counts under their marks
 fonts	no-lfs-card floor --preset lfs	-	fitted= deep= read the band's measured fold
 fonts	old-git-fold	-	fitted= mark= read the band's measured floor

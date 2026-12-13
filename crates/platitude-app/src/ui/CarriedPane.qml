@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.face
 import platitude.ui.pixel
 import platitude.ui.words
 
@@ -95,6 +96,12 @@ ColumnLayout {
 
     // Whose worktree this is, and nothing else; the band under it says what it holds.
     Rectangle {
+        id: worktreeBand
+        /// How far the caption moves up to stand its capitals on the band's middle (`WordFace.capitalDrop`; デザイン規約
+        /// §アイコンの席「大文字だけの見出しの語」); the dash goes with it. The name stays centred in its seat, where it
+        /// stands on the lifted caption's baseline (Windows headless, `carried-read topic --preset carried`), as the
+        /// diff band's does (`DiffPaneHeader`).
+        readonly property real capsLift: -WordFace.capitalDrop(worktreeCaption)
         Layout.fillWidth: true
         implicitHeight: Theme.headerHeight
         color: Theme.bgElevated
@@ -105,15 +112,18 @@ ColumnLayout {
             anchors.rightMargin: Theme.spaceXs
             spacing: Theme.spaceXs
             Label {
+                id: worktreeCaption
+                transform: Translate { y: worktreeBand.capsLift }
                 text: qsTr("WORKTREE")
-                font.pixelSize: Theme.fontMd
+                font.pixelSize: Theme.fontLg
                 font.weight: Theme.fontWeightStrong
                 color: Theme.textSecondary
             }
             // A dash, not `on` (規約 §別の worktree を読む), and as a character (規約 §寸法「字で出ていた記号は 5 種」).
             Label {
+                transform: Translate { y: worktreeBand.capsLift }
                 text: "—"
-                font.pixelSize: Theme.fontMd
+                font.pixelSize: Theme.fontLg
                 color: Theme.textSecondary
             }
             // The worktree as code behind its mark (`NameRun`), cut in the middle, whole on the hover
@@ -131,7 +141,7 @@ ColumnLayout {
                     height: Theme.rowHeight
                     name: carriedPane.worktreeName
                     kind: carriedPane.worktreeHome ? "home" : "tree"
-                    pixelSize: Theme.fontMd
+                    pixelSize: Theme.fontLg
                     weight: Theme.fontWeightStrong
                     color: Words.nameInk(Theme.textSecondary)
                 }

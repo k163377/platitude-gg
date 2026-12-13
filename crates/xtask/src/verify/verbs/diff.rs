@@ -353,12 +353,14 @@ pub(super) const TABLE: &[Verb] = &[
     // sets its children by their tops. `caption=true`: so do the band's
     // caption and the path beside it, a label and a field, which a face
     // with leading (macOS) gives two boxes of different depths.
+    // `stage=true`: and `Stage file`'s word beside them, a button set
+    // by its middle in a band its words are lifted in.
     // `fits=true`: the two words' buttons stand inside their heading's
     // row — the hover wash covers the button, and no picture lights it.
     Verb {
         name: "hunk-tools",
         when: &[],
-        plain: "hunk_tools level=true caption=true fits=true",
+        plain: "hunk_tools level=true caption=true stage=true fits=true",
     },
     // The text picked out of the rows. All four drag the same stretch,
     // from the head of the first line past the first removed one, so

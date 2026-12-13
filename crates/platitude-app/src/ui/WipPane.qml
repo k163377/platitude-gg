@@ -896,7 +896,8 @@ ColumnLayout {
                 transform: Translate { y: headerBand.capsLift }
                 text: qsTr("UNCOMMITTED CHANGES")
                 cutAt: "end"
-                pixelSize: Theme.fontMd
+                // The pane's band, with the diff's beside it on one line: both at `fontLg` (`DiffPaneHeader`).
+                pixelSize: Theme.fontLg
                 weight: Theme.fontWeightStrong
                 color: Theme.textSecondary
             }
@@ -905,7 +906,7 @@ ColumnLayout {
                 id: headingCount
                 transform: Translate { y: headerBand.capsLift }
                 text: "(" + wipPane.unstagedModel.total + ")"
-                font.pixelSize: Theme.fontMd
+                font.pixelSize: Theme.fontLg
                 color: Theme.textMuted
             }
             Item { Layout.fillWidth: true }

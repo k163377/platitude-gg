@@ -394,10 +394,11 @@ Rectangle {
     readonly property alias headerHand: paneHeader.pad
     /// Automation: whether that band ran out of room for the path — the half a picture of a wide pane cannot answer.
     readonly property alias headerCut: paneHeader.cut
-    /// Automation: how far apart the band's caption and its path stand, baseline to baseline, and the same for the
-    /// first heading's two words (-1 until that row is built), and how far those words' buttons reach past their row
-    /// — `_PGG_AUTO_ACT=hunk-tools`.
+    /// Automation: how far apart the band's caption and its path stand, baseline to baseline, the caption and
+    /// `Stage file`, and the same for the first heading's two words (-1 until that row is built), and how far those
+    /// words' buttons reach past their row — `_PGG_AUTO_ACT=hunk-tools`.
     function captionApart() { return paneHeader.captionApart() }
+    function stageApart() { return paneHeader.stageApart() }
     function hunkWordsApart() {
         const row = diffList.itemAtIndex(0)
         return row !== null ? row.hunkWordsApart() : -1

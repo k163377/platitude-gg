@@ -20,6 +20,9 @@ Rectangle {
     property bool ruled: true
     /// The mark's size, matching what it stands among (`CommandsToggle.markSize`).
     property real markSize: Theme.iconMd
+    /// The caption's step: a section band's at the menu's foot, a pane band's at the head of the list's band, which
+    /// stands on the window's top line with the other panes' bands (デザイン規約 §タイポグラフィ の `fontLg`).
+    property real wordStep: Theme.fontMd
     /// Lit as if something had just been thrown away, to say where it went: the wash a left menu row wears under the
     /// hand or open, with the mark and the name in the colours they always wear.
     property bool lit: false
@@ -76,7 +79,7 @@ Rectangle {
         // Centred on its capitals, not on its line box (`NavHeader.capsLift`).
         anchors.verticalCenterOffset: -WordFace.capitalDrop(recoverName)
         text: Words.discardsTitle
-        font.pixelSize: Theme.fontMd
+        font.pixelSize: toggle.wordStep
         font.weight: Theme.fontWeightStrong
         color: Theme.textSecondary
     }

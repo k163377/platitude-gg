@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.face
 import platitude.ui.words
 
 // The diff pane's header band: which file is open, the one word that stages the whole of it, and the way out.
@@ -41,6 +42,19 @@ Rectangle {
     /// Automation: whether the stage word is there to press, read off the button — `writable` would go green with
     /// the button unwired.
     readonly property bool stageOffered: stageFileButton.visible && stageFileButton.enabled
+    /// How far the caption's row moves up to stand the capitals of `DIFF` on the band's middle
+    /// (`WordFace.capitalDropOf`; デザイン規約 §アイコンの席「大文字だけの見出しの語」), the path and the dash
+    /// with it on their one baseline. Read off the caption's row, which stands in the band's middle.
+    readonly property real capsLift: -WordFace.capitalDropOf(captionWord.y + captionWord.baselineOffset,
+                                                             captionWord.font.pixelSize, captionRow.height)
+    /// The caption's baseline in the band's row, lifted: where the band's other words stand.
+    readonly property real captionBase: phraseRow.y + captionRow.y + captionWord.y + captionWord.baselineOffset
+                                        + header.capsLift
+    /// How far `Stage file`'s word moves down onto the caption's baseline from its button's middle, to a whole pixel —
+    /// taken out of the button's padding, so the wash keeps the band.
+    readonly property real stageDrop: stageFileButton.lineWord === null ? 0
+        : Math.round(header.captionBase - (stageFileButton.y + stageFileButton.lineWord.headBase
+                                           + (stageFileButton.height - stageFileButton.lineWord.height) / 2))
 
     signal stageFileRequested()
     signal closeRequested()
@@ -51,6 +65,11 @@ Rectangle {
     function captionApart() {
         return Math.abs(captionWord.mapToItem(header, Qt.point(0, captionWord.baselineOffset)).y
                         - titleRun.mapToItem(header, Qt.point(0, titleRun.baselineOffset)).y)
+    }
+    /// Automation: the same between the caption and `Stage file`'s word — a label and a button set by their middles.
+    function stageApart() {
+        return Math.abs(captionWord.mapToItem(header, Qt.point(0, captionWord.baselineOffset)).y
+                        - stageFileButton.wordBase(header))
     }
 
     implicitHeight: Theme.headerHeight
@@ -75,20 +94,25 @@ Rectangle {
         spacing: Theme.spaceSm
         // Caption and path with no separator between them; the band's one separator is the dash before the worktree.
         RowLayout {
+            id: phraseRow
             Layout.fillWidth: true
             spacing: Theme.spaceXs
             // The band's own words, set on one baseline. A label and a field in the code face are two boxes of two
             // faces' leading (`LineText`), and centred in the row each on its own, the pixels between them round two
             // ways. **In a layout of their own**: a layout does not round what it sets by baseline, so beside
             // something deeper than the words (the worktree's name) they would stand on half pixels.
+            // The whole phrase at `fontLg`, as every pane's band (`PaneHeader`): the hunk headings' words under it are
+            // buttons at `fontMd` (`DiffRowDelegate`), and the pane's name stands over what it holds.
             RowLayout {
+                id: captionRow
                 Layout.fillWidth: true
                 spacing: Theme.spaceXs
+                transform: Translate { y: header.capsLift }
                 Label {
                     id: captionWord
                     Layout.alignment: Qt.AlignBaseline
                     text: qsTr("DIFF")
-                    font.pixelSize: Theme.fontMd
+                    font.pixelSize: Theme.fontLg
                     font.weight: Theme.fontWeightStrong
                     color: Theme.textSecondary
                 }
@@ -106,7 +130,7 @@ Rectangle {
                     name: header.title
                     kind: "file"
                     grabbable: true
-                    pixelSize: Theme.fontMd
+                    pixelSize: Theme.fontLg
                     weight: Theme.fontWeightStrong
                     color: Words.nameInk(Theme.textSecondary)
                     ground: Theme.bgElevated
@@ -117,19 +141,21 @@ Rectangle {
                     Layout.alignment: Qt.AlignBaseline
                     visible: header.worktreeName !== ""
                     text: "—"
-                    font.pixelSize: Theme.fontMd
+                    font.pixelSize: Theme.fontLg
                     color: Theme.textSecondary
                 }
             }
             // A quarter of the band at most, so a long worktree name cannot push the path off; it cuts its own middle.
-            // As code behind its mark (`NameRun`), a step down with the band's words (`Words.nameInk`).
+            // As code behind its mark (`NameRun`), a step down with the band's words (`Words.nameInk`). Centred in its
+            // seat and not lifted with the caption, as the carried band's name (`CarriedPane`): centred, it stands on
+            // the lifted caption's baseline (Windows headless, `carried-read topic --preset carried`).
             NameRun {
                 visible: header.worktreeName !== ""
                 Layout.preferredHeight: Theme.rowHeight
                 Layout.maximumWidth: header.width / 4
                 name: header.worktreeName
                 kind: header.worktreeHome ? "home" : "tree"
-                pixelSize: Theme.fontMd
+                pixelSize: Theme.fontLg
                 weight: Theme.fontWeightStrong
                 color: Words.nameInk(Theme.textSecondary)
             }
@@ -146,13 +172,21 @@ Rectangle {
             onChosen: split => header.splitChosen(split)
         }
         // The pane's one standing colour word (デザイン規約 §diff の中のステージ). An `ActionButton`: a `HoverToolButton`
-        // wears only the colours the palette routes, not a tone of its own. Headless `hunk-tools` (`caption=`: the
-        // band's `DIFF` and path on one baseline). Do not line its right end up with the hunks' `Stage hunk`: it ends
-        // further in by the `✕` beside it (25px left of the hunk's word), and the band's divider makes it read as the
-        // right end of another box.
+        // wears only the colours the palette routes, not a tone of its own. Headless `hunk-tools` (`caption=` /
+        // `stage=`: the band's `DIFF`, its path and this word on one baseline). Do not line its right end up with the
+        // hunks' `Stage hunk`: it ends further in by the `✕` beside it (25px left of the hunk's word), and the band's
+        // divider makes it read as the right end of another box.
+        // At the band's `fontLg`, with the caption and path: the band's words are one size. Seated in the band's height
+        // — the style's padding round a `fontLg` line is deeper than the band, and a button deeper than the row pushes
+        // the whole row down — and its word on the caption's baseline (`stageDrop`), not on its box's middle: a box in
+        // the middle leaves the word low by the room under its baseline.
         ActionButton {
             id: stageFileButton
             Layout.fillWidth: false
+            implicitHeight: Theme.headerHeight
+            topPadding: Math.max(0, 2 * header.stageDrop)
+            bottomPadding: Math.max(0, -2 * header.stageDrop)
+            font.pixelSize: Theme.fontLg
             visible: header.fromWorktree && header.writable
             // On a conflicted file the same `git add` marks it resolved (デザイン規約 §diff の中のステージ).
             words: header.conflicted ? qsTr("Mark resolved")

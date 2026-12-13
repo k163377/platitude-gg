@@ -17,8 +17,9 @@ import platitude.ui.face
 // docs): a row must not light up for a word it does not show.
 //
 // Chips although the band has no column of them: the graph's stash row already says these in git's
-// spelling, and one gesture must not go by two names. At `fontSm`, the band's step — one `fontMd` word among them
-// would be another voice.
+// spelling, and one gesture must not go by two names. At the band's `fontLg`, with its caption: a band's words are
+// one size (`DiffPaneHeader`'s `Stage file`), each button seated in the band's height with no padding over and
+// under its chip — a chip at `fontLg` in the style's padding is deeper than the band.
 Rectangle {
     id: band
 
@@ -41,6 +42,10 @@ Rectangle {
     /// How far the caption moves up to stand its capitals on the band's middle (`WordFace.capitalDrop`; デザイン規約
     /// §アイコンの席「大文字だけの見出しの語」); its mark goes with it.
     readonly property real capsLift: -WordFace.capitalDrop(stashCaption)
+    /// How far the chips move down to stand their words on the caption's baseline: each chip's word is centred in its
+    /// button, the caption's capitals on the band's middle. Read off `apply`; `pop` stands beside it alike.
+    readonly property real chipDrop: Math.round(stashCaption.y + stashCaption.baselineOffset + band.capsLift
+                                                - (applyButton.y + applyChip.y + applyChip.baselineOffset))
 
     visible: band.stashRef !== ""
     implicitHeight: Theme.headerHeight
@@ -70,7 +75,7 @@ Rectangle {
             cutAt: "end"
             transform: Translate { y: band.capsLift }
             text: qsTr("STASH")
-            pixelSize: Theme.fontMd
+            pixelSize: Theme.fontLg
             weight: Theme.fontWeightStrong
             color: Theme.textSecondary
             // Unlike `PaneHeader`'s, this caption shares its row with the buttons and would paint over them when
@@ -82,6 +87,9 @@ Rectangle {
             id: applyButton
             words: "apply"
             padding: Theme.spaceSm
+            topPadding: 0
+            bottomPadding: 0
+            implicitHeight: Theme.headerHeight
             implicitWidth: band.actBox + 2 * padding
             enabled: !band.held
             tip: applyButton.enabled ? qsTr("Apply this stash, keeping it") : ""
@@ -89,8 +97,9 @@ Rectangle {
             contentItem: CodeChip {
                 id: applyChip
                 word: applyButton.words
-                size: Theme.fontSm
+                size: Theme.fontLg
                 buttonWord: true
+                transform: Translate { y: band.chipDrop }
                 // Down, the word takes the disabled colour (デザイン規約 §無効).
                 tint: band.held ? Theme.textMuted : Theme.textPrimary
             }
@@ -99,6 +108,9 @@ Rectangle {
             id: popButton
             words: "pop"
             padding: Theme.spaceSm
+            topPadding: 0
+            bottomPadding: 0
+            implicitHeight: Theme.headerHeight
             implicitWidth: band.actBox + 2 * padding
             enabled: !band.held
             tip: popButton.enabled ? qsTr("Apply this stash and drop it") : ""
@@ -106,8 +118,9 @@ Rectangle {
             contentItem: CodeChip {
                 id: popChip
                 word: popButton.words
-                size: Theme.fontSm
+                size: Theme.fontLg
                 buttonWord: true
+                transform: Translate { y: band.chipDrop }
                 // Down, the word takes the disabled colour (デザイン規約 §無効).
                 tint: band.held ? Theme.textMuted : Theme.textPrimary
             }

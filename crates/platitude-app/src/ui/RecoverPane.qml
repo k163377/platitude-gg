@@ -358,6 +358,7 @@ Rectangle {
                 Layout.fillHeight: true
                 captioned: true
                 ruled: false
+                wordStep: Theme.fontLg
                 curPage: pane.curPage
             }
             // Read again over the folds already up: the ring beside the heading (`WipBucketHeader`), a sign after
@@ -419,7 +420,11 @@ Rectangle {
             id: filterField
             anchors.fill: parent
             onTextChanged: pane.refilter()
-            font.pixelSize: Theme.fontMd
+            // As the left menu's field: at `fontLg`, its capitals on the row's middle (`SidebarFilterRow.capsLift`).
+            transform: Translate {
+                y: -WordFace.capitalDropOf(filterField.baselineOffset, filterField.font.pixelSize, filterField.height)
+            }
+            font.pixelSize: Theme.fontLg
             // At the band's caption's x, as the left menu's field sits at its section headers'.
             leftPadding: Theme.spaceXs
             rightPadding: Theme.spaceXs

@@ -637,11 +637,12 @@ Item {
                + " says=" + page.noticeCard.detail
     }
     /// The diff's first heading lit as under a pointer (`hunk-tools`), waited on until its row is built. `level=` is
-    /// its two words on one line, and `caption=` the band's caption and path on one. Each is a label beside something
-    /// built otherwise (a word beside its hold mark, a field), and whether the pair shares a baseline is what the
-    /// face answers for a line — a few pixels apart reads in a picture as the words' own setting. `fits=` is the two
-    /// words' buttons inside their row: the wash covers the button, and no picture lights it (hover cannot be
-    /// injected). The distances ride along for a run that came out false.
+    /// its two words on one line, `caption=` the band's caption and path on one, and `stage=` the caption and
+    /// `Stage file`. Each is a label beside something built otherwise (a word beside its hold mark, a field, a
+    /// button), and whether the pair shares a baseline is what the face answers for a line — a few pixels apart reads
+    /// in a picture as the words' own setting. `fits=` is the two words' buttons inside their row: the wash covers the
+    /// button, and no picture lights it (hover cannot be injected). The distances ride along for a run that came out
+    /// false.
     PageStage {
         id: headingBarrier
         name: "heading_barrier"
@@ -653,9 +654,11 @@ Item {
                 "report": () => {
                     const words = diffPane.hunkWordsApart()
                     const caption = diffPane.captionApart()
+                    const stage = diffPane.stageApart()
                     const spill = diffPane.hunkToolsSpill()
-                    return ["hunk_tools level=" + (words < 1) + " caption=" + (caption < 1) + " fits=" + (spill === 0)
-                            + " words=" + words + " head=" + caption + " spill=" + spill].concat(driver.verbReport())
+                    return ["hunk_tools level=" + (words < 1) + " caption=" + (caption < 1) + " stage=" + (stage < 1)
+                            + " fits=" + (spill === 0) + " words=" + words + " head=" + caption + " file=" + stage
+                            + " spill=" + spill].concat(driver.verbReport())
                 } })
         }
     }
