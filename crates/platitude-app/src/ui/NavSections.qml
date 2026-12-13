@@ -75,9 +75,10 @@ ColumnLayout {
     /// A section's header band took a click; the pane flips the flag.
     signal sectionToggled(string kind)
     signal foldRequested(bool collapse)
-    /// A row's single click, to the commit it names (`NavItemDelegate.ordinaryClick`). **Each section's list is wired
-    /// to it below by hand**: a section added without its `onRefActivated` answers a click with nothing.
-    signal refActivated(string oidHex)
+    /// A row's single click, to the commit it names, with the tag the row is or empty
+    /// (`NavItemDelegate.ordinaryClick`). **Each section's list is wired to it below by hand**: a section added without
+    /// its `onRefActivated` answers a click with nothing.
+    signal refActivated(string oidHex, string tag)
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim)
     signal remoteMenuRequested(string name)
     signal addRemoteRequested()
@@ -188,7 +189,7 @@ ColumnLayout {
         topMargin: headPin.seated && !headPin.seatedUnder && sections.branchesModel.shownRows > 0 ? Theme.rowHeight : 0
         pinSeatRow: headPin.seatedUnder ? headPin.underRow : -1
         Layout.verticalStretchFactor: sections.sectionPull
-        onRefActivated: oidHex => sections.refActivated(oidHex)
+        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
 
         HeadPinRow {
@@ -214,7 +215,7 @@ ColumnLayout {
             roomAbove: branchList.openIndex >= 0 && branchList.openIndex <= headPin.underRow
                        ? branchList.openRoom : 0
             width: branchList.width
-            onActivated: oidHex => sections.refActivated(oidHex)
+            onActivated: oidHex => sections.refActivated(oidHex, "")
         }
     }
 
@@ -249,7 +250,7 @@ ColumnLayout {
         markedRemote: sections.repoTab.pushDefault
         originRemote: sections.repoTab.markedOrigin
         Layout.verticalStretchFactor: sections.sectionPull
-        onRefActivated: oidHex => sections.refActivated(oidHex)
+        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
         onRemoteMenuRequested: name => sections.remoteMenuRequested(name)
     }
@@ -275,7 +276,7 @@ ColumnLayout {
         offersFacts: true
         branchesModel: sections.branchesModel
         Layout.verticalStretchFactor: sections.sectionPull
-        onRefActivated: oidHex => sections.refActivated(oidHex)
+        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
     }
 
@@ -299,7 +300,7 @@ ColumnLayout {
         offersFacts: true
         Layout.verticalStretchFactor: sections.sectionPull
         // A stash is a commit: clicking shows its stashed changes in the details pane.
-        onRefActivated: oidHex => sections.refActivated(oidHex)
+        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
     }
 
@@ -331,7 +332,7 @@ ColumnLayout {
         // lays out (`WindowPixels.reach`). Not otherwise: capped at its rows, it ends where they do, and the ground
         // under it takes the column's foot.
         Layout.bottomMargin: sections.shortOfHeight ? WindowPixels.reach(tagList) : 0
-        onRefActivated: oidHex => sections.refActivated(oidHex)
+        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
     }
 

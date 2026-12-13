@@ -210,7 +210,9 @@ whole	middle-hand wip-summary --preset long	middle-hand summary --preset edges	h
 whole	name-box 1	name-box-drop 1:newname	picture: Prefix of name-box-drop's path on the same row; label_w/box_w (the box floor) are unjudged, so its value is the picture of the open box and its placeholder in the chip column.
 whole	nav-filter feat	nav-open-then filter	picture: Completion non-causal (width>0), nav_filter counts unjudged. Filter entry is exercised before a merge by a judged line
 whole	nav-fold no-tags	tags-eye v1.1-kept:back --preset tagonly ; nav-peek-into branch	picture: Picture of the folded rail without the tag flag; both inputs are driven before a merge by judged lines.
+whole	nav-jump branch:1:away	nav-jump tag:0:hidden:away --preset tagonly	other: Same row click, graph click and dimmed mark (mark=away) on the same path; only the row being a branch rather than a tag differs.
 whole	nav-jump branch:2	nav-jump branch:1	picture: Click on the current branch: same/lit add nothing beyond branch:1 on the same path; the current-branch row after a click is the picture.
+whole	nav-jump tag:1:hidden --preset tagonly	nav-jump tag:0:hidden --preset tagonly	held: The chip a tag on a commit a branch reaches gets back is asserted by the core stream test (session_integration::tag_shown); the click->showTag->swap path is tag:0:hidden's.
 whole	nav-jump worktree:1 --preset worktree-detached	nav-jump worktree:1 --preset worktrees	held: Distinct claim (the graph has a row for a commit only the worktree list names) is asserted by the core stream test
 whole	nav-jump worktree:5 --preset worktrees	nav-jump worktree:1 --preset worktrees	git: Same click->oid_hex->jumpToRef path and same judged string as worktree:1; differs only in what the worktree's HEAD is.
 whole	nav-open-tag v0.9-theirs:remote --preset tagremotes	-	held: Same lookup and wiring as v1.5:drift; the remote-only row and the empty apart are RemoteTagIndex/Snapshot decisions asserted in core unit tests.

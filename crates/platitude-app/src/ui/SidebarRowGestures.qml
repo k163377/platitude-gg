@@ -29,6 +29,9 @@ QtObject {
     /// anywhere else. One property: what is weighed is both at once, that a menu stands and whether it is the open
     /// row's.
     property var menuDoor: null
+    /// The commit the history is on, empty while on none (`SidebarPane.hereOid`): the mark a click leaves is full only
+    /// on a row naming it (`NavItemDelegate.markHere`).
+    property string hereOid: ""
     /// The worktree's reading's revision, for the box's verdict (`NameVerdict.headRevision`).
     property int headRevision: 0
     readonly property bool menuOpen: gestures.menuDoor !== null
@@ -236,7 +239,7 @@ QtObject {
     function followLine(key, oidHex, press) {
         gestures.noteClick(key)
         gestures.reclick.land(key, press)
-        gestures.host.refActivated(oidHex)
+        gestures.host.refActivated(oidHex, "")
     }
     /// The rows this gesture was made on have gone (the folded rail's peek closed): the memory and the wait go with
     /// them, or the next visit's first click comes up as a second one (the three teardowns: `reclick` above).

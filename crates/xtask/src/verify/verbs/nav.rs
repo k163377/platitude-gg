@@ -743,9 +743,32 @@ pub(super) const TABLE: &[Verb] = &[
     // row named, `lit=` the light on it; `wip=false` because the history
     // must be the face on screen. `at=` / `name=` are the repository's
     // numbers and stay out of the claim.
+    // With the TAGS eye shut, a TAGS row's click puts that one tag back on
+    // the graph and leaves the eye shut: `tags=` is every tag chip drawn.
+    // `v1.1-kept`'s commit only the tag reaches, so its row is the walk's
+    // too; `v1.0` stands on the trunk, a row there all along. `…:away`
+    // clicks another commit's graph row after: the clicked row's mark
+    // dims, and the tag goes — with the row only it reached (`at=-1`).
     Verb {
         name: "nav-jump",
-        when: &[],
+        when: &[
+            (
+                Arg::IsOn("tag:0:hidden:away", "tagonly"),
+                "left=true lit=true marked=true mark=away wip=false eye=false tags= at=-1",
+            ),
+            (
+                Arg::Ends(":away"),
+                "left=true lit=true marked=true mark=away wip=false",
+            ),
+            (
+                Arg::IsOn("tag:0:hidden", "tagonly"),
+                "same=true lit=true marked=true wip=false eye=false tags=v1.1-kept mark=here",
+            ),
+            (
+                Arg::IsOn("tag:1:hidden", "tagonly"),
+                "same=true lit=true marked=true wip=false eye=false tags=v1.0 mark=here",
+            ),
+        ],
         plain: "same=true lit=true marked=true wip=false",
     },
     // A left-panel row opens its facts under itself rather than raising

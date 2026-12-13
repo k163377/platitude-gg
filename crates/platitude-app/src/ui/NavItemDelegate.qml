@@ -83,6 +83,15 @@ Item {
     property bool showStage: false
     /// Whether this row is one of those chosen (worktree list). Held by the list: delegates are recycled.
     property bool chosen: false
+    /// The commit the history is on — the one the details pane reads — or empty while it is on none (a worktree's
+    /// changes). Read by the mark a click leaves (`markHere`).
+    property string hereOid: ""
+    /// The row a click last landed on names the commit the history is on: its mark at full strength. Elsewhere — the
+    /// graph clicked since, the arrows, a search — the mark stays, so the row last clicked can still be found, at the
+    /// dimmed step (`chosenBox`). Read off where the history is, not off what happened since: back on the row's commit
+    /// by any road, the mark is full again. A line pressed in the row's facts sends the history to another commit, and
+    /// the mark dims at once — the row is not where the history went.
+    readonly property bool markHere: navRow.oid_hex !== "" && navRow.oid_hex === navRow.hereOid
     /// The pointer is on another chosen row's stage affordance, and this row goes with it: what one press moves is
     /// seen before it is pressed (`WipPane.stagePeerOf`).
     property bool stagePeer: false
@@ -138,7 +147,9 @@ Item {
     /// the same pair).
     readonly property bool litNow: chosenBox.visible
 
-    signal refClicked(string oidHex)
+    /// A row naming a commit was clicked: that commit, and the tag the row is — empty on every other row
+    /// (`RepoPage.followSidebarRef`).
+    signal refClicked(string oidHex, string tag)
     /// A worktree file row was clicked. `modifiers` carries Ctrl and Shift, which choose several rows.
     signal fileClicked(string bucket, string path, string origPath, int modifiers)
     signal folderClicked(string key)
@@ -184,12 +195,17 @@ Item {
     // into one band, and leave the rename's second click on that row nothing to aim at. The sticky stand-in's ground is
     // `bgSurface` (`HeadPinRow`). Headless: `nav-jump branch:<row>` twice, on the current branch's row and on another.
     // The row a click last landed on. Without it the rename's second click has no target, and a click on a row whose
-    // commit is already being read would look like it missed.
+    // commit is already being read would look like it missed. **Full only where the history is** (`markHere`; user
+    // decision — the mark stays where the history is not, weaker — ask before changing): a ground as strong on a row
+    // the reader has moved on from says the history is still there. Dimmed the one way a ground of
+    // one token is (デザイン規約 §暗く落とした段「暗くする」は 1 つの量): the ground alone, the name over it keeps its ink.
+    // A chosen file row is where the reader is by being chosen.
     Rectangle {
         id: chosenBox
         anchors.fill: parent
         anchors.bottomMargin: navRow.pinSeat
         color: Theme.bgSelected
+        opacity: navRow.chosen || navRow.markHere ? 1 : Metrics.dimFade
         visible: !navRow.folder && (navRow.chosen || (navRow.rowKey !== "" && navRow.activeKey === navRow.rowKey))
     }
     Rectangle {
@@ -438,7 +454,8 @@ Item {
             // (`SidebarRowGestures.activateRow`; nowhere to go on the worktree this tab stands in). A worktree with
             // no commit yet names none and answers a click with nothing. A worktree standing where no ref reaches
             // lands too: its commit is handed to the walk (`session::walk`).
-            navRow.refClicked(navRow.oid_hex)
+            navRow.refClicked(navRow.oid_hex,
+                              navRow.kindHint === "tag" ? (navRow.full !== "" ? navRow.full : navRow.name) : "")
         }
     }
     // Which row the hand is on, for a row no panel's hand covers (one standing on its own) — a handler, since a

@@ -3442,6 +3442,8 @@ FocusScope {
         page.recoverLanding = ""
         page.recoverReach = []
         page.owedDiscards = page.recoverOpen
+        // The shown tag was that session's too: the arriving one draws none, and has no row to bring the graph to.
+        page.tagLanding = ""
         // What the models hold of that worktree, each by its own rule (the `restand` slots).
         repoTab.restand()
         graphModel.restand()
@@ -3815,6 +3817,7 @@ FocusScope {
         page.settleChoice(next, true)
     }
 
+
     // A landing on HEAD this page still owes. Held over: the worktree's status, the refs and the walk arrive as
     // three separate messages, and the two that come first still describe the repository as it was — landing off them
     // picks the commit that was just replaced. Resolved once the graph holds where HEAD points.
@@ -4094,8 +4097,13 @@ FocusScope {
                     if (row >= 0) {
                         page.selectedRow = row
                         graphPane.placeAfterPass(row)
-                        if (resetHappened)
+                        if (page.tagLanding === page.selectedOid) {
+                            // The row the clicked tag's walk put on (`followSidebarRef`).
+                            page.tagLanding = ""
+                            graphPane.jumpToRow(row)
+                        } else if (resetHappened) {
                             graphPane.anchorSoon()
+                        }
                     } else if (page.pendingWipSelect) {
                         // **A landing the reader asked for outranks the two below.** A stopped operation owes them
                         // the worktree's row (デザイン規約 §進行中の操作から出る), which this pass may not have yet;
@@ -4301,6 +4309,7 @@ FocusScope {
                     stashesModel: stashesModel
                     tagsModel: tagsModel
                     collapsed: page.listFolded
+                    hereOid: page.selectedOid
                     // Null on the blank page: nothing has run there (the band's `>_` answered the same way up above).
                     commandsPage: page.blank ? null : page
                     recoverPage: page.blank ? null : page
@@ -4308,7 +4317,7 @@ FocusScope {
                     // from — the folded list's open section stays under its own rows' menu alone.
                     menuDoor: page.menuDoor
                     onFoldRequested: collapse => page.foldByHand(collapse)
-                    onRefActivated: oidHex => page.jumpToRef(oidHex)
+                    onRefActivated: (oidHex, tag) => page.followSidebarRef(oidHex, tag)
                     onRefMenuRequested: (kind, name, full, oidHex, aim, area) =>
                         page.openRefMenu(kind, name, full, oidHex, area, aim)
                     onRemoteMenuRequested: (name, area) => page.openRemoteMenu(name, area)
@@ -4789,6 +4798,41 @@ FocusScope {
 
     /// What is drawn — the one badge's own `shown` (`RefusalBadge`, on why not its `visible`).
     readonly property bool refusalShown: splitWatch.shown
+
+    /// A left-menu row's click, to the commit it names (`SidebarPane.refActivated`). While the graph shows no tags, a
+    /// TAGS row's click puts that one tag on it — its chip, and the commits only it reaches, as every tag is drawn with
+    /// the eye open — **for as long as the history stays on what it brought**: its commit, or one only it reaches (a
+    /// row that would go from under the click were the tag taken off). Landing anywhere else — another row of the left
+    /// menu, the graph, the arrows, a search — takes it off, as does the eye whichever way it turns
+    /// (`RepoSession::show_tag` / `reading_at`). Not back on a return to the commit by another road: the click put it
+    /// there. Headless: `nav-jump tag:<row>:hidden --preset tagonly`, `nav-jump tag:0:hidden:away --preset tagonly`.
+    function followSidebarRef(oidHex, tag) {
+        const hidden = !repoTab.tagsShown
+        if (hidden)
+            repoTab.showTag(tag)
+        page.jumpToRef(oidHex)
+        // After the jump, which drops any landing still owed.
+        page.tagLanding = hidden && tag !== "" && graphModel.rowOf(oidHex) < 0 ? oidHex : ""
+    }
+    /// Where the history is, told to the session, which keeps or takes off the shown tag (`followSidebarRef`). A turn
+    /// later — a landing can come mid-drain (a restore's answer, `onRecoverRestoresChanged`), and the tab called back
+    /// inside its own news would be borrowed twice (rules/app-ui.md §Qt Bridges・QML の不変条件).
+    onSelectedOidChanged: tellReadingLater.restart()
+    readonly property TurnLater tellReadingLater: TurnLater {
+        id: tellReadingLater
+        onTriggered: repoTab.readingAt(page.selectedOid)
+    }
+    /// A commit only the clicked tag reaches has no row until the walk that takes the tag lands
+    /// (`followSidebarRef`): the commit is selected and read at once, and the graph is brought to it when its row comes
+    /// (`onStatsChanged`). Dropped by the next landing and by the hand doing anything first (`Hand.acted`) — so a
+    /// commit past the graph's window, which that walk does not draw, takes no press of `Load more` as its cue.
+    property string tagLanding: ""
+    Connections {
+        target: Hand
+        function onActed() {
+            page.tagLanding = ""
+        }
+    }
 
     function jumpToRef(oidHex) {
         // The history moved, as in `activateRow` (`Hand.acted`).

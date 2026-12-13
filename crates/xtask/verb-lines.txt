@@ -551,7 +551,11 @@ nav-follow remote:1:topic-a --preset tracked-elsewhere	ChangeIcon FileRowDelegat
 nav-follow worktree:1 --preset tracked-elsewhere	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-follow-lit remote:1:topic-a --preset tracked-elsewhere	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavFactLine NavItemDelegate NavRowBody NavRowFacts OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-jump branch:1	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+nav-jump branch:1:away	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 nav-jump branch:2	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+nav-jump tag:0:hidden --preset tagonly	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+nav-jump tag:0:hidden:away --preset tagonly	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+nav-jump tag:1:hidden --preset tagonly	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-jump worktree:1 --preset worktree-detached	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-jump worktree:1 --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 nav-jump worktree:5 --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

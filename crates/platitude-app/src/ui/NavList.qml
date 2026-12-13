@@ -64,7 +64,8 @@ AppListView {
     /// `markHead` times) follow this place; they never move it.
     readonly property int nestStep: Theme.iconSm / 2
 
-    signal refActivated(string oidHex)
+    /// A row naming a commit was clicked: the commit, and the tag the row is or empty (`NavItemDelegate.refClicked`).
+    signal refActivated(string oidHex, string tag)
     signal fileActivated(string bucket, string path, string origPath)
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim)
     /// Right-click on the row a remote itself stands on.
@@ -385,6 +386,12 @@ AppListView {
         const row = navList.itemAtIndex(index)
         return row ? row.hoverText : ""
     }
+    /// The mark a click left on the row at `index` (_PGG_AUTO_ACT=nav-jump): `here` at full strength, `away` dimmed
+    /// (`NavItemDelegate.markHere`), `none` unmarked; empty on an unbuilt row.
+    function rowMarkAt(index) {
+        const row = navList.itemAtIndex(index)
+        return !row ? "" : !row.litNow ? "none" : row.chosen || row.markHere ? "here" : "away"
+    }
     function rowNameAt(index) {
         const row = navList.itemAtIndex(index)
         return row ? row.name : ""
@@ -533,6 +540,7 @@ AppListView {
         // (`NavItemDelegate.syncHand`).
         paneHand: navList.paneHand
         editKey: navList.gestures ? navList.gestures.editKey : ""
+        hereOid: navList.gestures ? navList.gestures.hereOid : ""
         menuOnOpenRow: navList.gestures ? navList.gestures.menuOnOpenRow : false
         editMode: navList.gestures ? navList.gestures.editMode : ""
         editKind: navList.gestures ? navList.gestures.editKind : navList.kindHint
@@ -541,7 +549,7 @@ AppListView {
         editRefusedWhy: navList.gestures ? navList.gestures.editRefusedWhy : ""
         editRefusedMark: navList.gestures ? navList.gestures.editRefusedMark : ""
         editRefusedMarks: navList.gestures ? navList.gestures.editRefusedMarks : []
-        onRefClicked: oidHex => navList.refActivated(oidHex)
+        onRefClicked: (oidHex, tag) => navList.refActivated(oidHex, tag)
         onFileClicked: (bucket, path, origPath) => navList.fileActivated(bucket, path, origPath)
         onFolderClicked: key => navList.sectionModel.toggleFolder(key)
         onRefMenuRequested: (name, full, oidHex, aim) =>

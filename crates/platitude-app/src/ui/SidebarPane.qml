@@ -20,6 +20,9 @@ Rectangle {
     /// Folded down to the rail. Held by the page: opening a diff or a rebase plan folds it (`RepoPage.foldForDiff` /
     /// `foldForPlan`).
     required property bool collapsed
+    /// The commit the history is on — the one the details pane reads — empty while it is on none (`RepoPage.selectedOid`).
+    /// The mark the last click left is full only on a row naming it (`NavItemDelegate.markHere`).
+    property string hereOid: ""
     /// The plan's freeze: while a rebase is being composed the only way into a write is the run button, so the list and
     /// the rail wear the disabled step whole (規約 §無効; デザイン規約 §フル interactive rebase). The `>_` band at the
     /// foot stays pressable — it answers "what is git doing" — so dimming the pane whole would paint it as disabled.
@@ -46,7 +49,8 @@ Rectangle {
     /// The seat goes while the list is up, whose band takes its place (`RecoverPane`).
     property var recoverPage: null
 
-    signal refActivated(string oidHex)
+    /// A row naming a commit was clicked: the commit, and the tag the row is or empty (`NavItemDelegate.refClicked`).
+    signal refActivated(string oidHex, string tag)
     /// Right-click on a row. `kind` is the section it came from, `name` what the row shows and `full` what git knows
     /// it by; `area` is the surface the row is on — the list (`sidebar`) or the folded rail's open section (`peek`).
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim, string area)
@@ -85,6 +89,7 @@ Rectangle {
         menuDoor: sidebar.menuDoor
         repoTab: sidebar.repoTab
         headRevision: sidebar.worktree.readingRevision
+        hereOid: sidebar.hereOid
         remotesModel: sidebar.remotesModel
         branchesModel: sidebar.branchesModel
         worktreesModel: sidebar.worktreesModel
@@ -370,7 +375,7 @@ Rectangle {
         paneHand: paneHand
         onSectionToggled: kind => sidebar.toggleSection(kind)
         onFoldRequested: collapse => sidebar.foldRequested(collapse)
-        onRefActivated: oidHex => sidebar.refActivated(oidHex)
+        onRefActivated: (oidHex, tag) => sidebar.refActivated(oidHex, tag)
         onRefMenuRequested: (kind, name, full, oidHex, aim) =>
             sidebar.refMenuRequested(kind, name, full, oidHex, aim, "sidebar")
         onRemoteMenuRequested: name => sidebar.remoteMenuRequested(name, "sidebar")
@@ -487,7 +492,7 @@ Rectangle {
             pinned: (sidebar.menuDoor !== null && sidebar.menuDoor.area === "peek"
                      && sidebar.menuDoor.key.startsWith(peek.kind + ":"))
                     || sidebar.editKey !== ""
-            onRefActivated: oidHex => sidebar.refActivated(oidHex)
+            onRefActivated: (oidHex, tag) => sidebar.refActivated(oidHex, tag)
             onRefMenuRequested: (kind, name, full, oidHex, aim) =>
                 sidebar.refMenuRequested(kind, name, full, oidHex, aim, "peek")
             onRemoteMenuRequested: name => sidebar.remoteMenuRequested(name, "peek")

@@ -45,7 +45,7 @@ AppCard {
     property HandWatch paneHand: null
     readonly property alias hover: peekHover
 
-    signal refActivated(string oidHex)
+    signal refActivated(string oidHex, string tag)
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim)
     /// Right-click on the row a remote itself stands on — the same menu the open list raises.
     signal remoteMenuRequested(string name)
@@ -270,7 +270,7 @@ AppCard {
             remoteNames: peek.repoTab.remoteNames
             markedRemote: peek.repoTab.pushDefault
             originRemote: peek.repoTab.markedOrigin
-            onRefActivated: oidHex => peek.refActivated(oidHex)
+            onRefActivated: (oidHex, tag) => peek.refActivated(oidHex, tag)
             // The page notes where the menu was raised before it comes up, so the hold (`pinned`) is there as it does.
             onRefMenuRequested: (kind, name, full, oidHex, aim) => peek.refMenuRequested(kind, name, full, oidHex, aim)
             onRemoteMenuRequested: name => peek.remoteMenuRequested(name)

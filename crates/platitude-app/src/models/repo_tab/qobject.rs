@@ -1535,5 +1535,23 @@ impl RepoTab {
     fn set_tags_shown(&mut self, shown: bool) {
         self.write_tags_shown(shown)
     }
+
+    /// Puts the tag named `tag` on a graph that shows none — its chip, and
+    /// the commits only it reaches — or takes the one there off (empty).
+    /// Nothing while tags are shown, and the eye's toggle takes it off
+    /// (`RepoSession::show_tag`).
+    #[qslot]
+    fn show_tag(&mut self, tag: String) {
+        self.with_session(|s| s.show_tag((!tag.is_empty()).then_some(tag.as_str())));
+    }
+
+    /// The history landed on the commit `oid_hex` (empty: on none). The
+    /// tag `show_tag` put up stays on its commit and those only it brings,
+    /// and goes anywhere else (`RepoSession::reading_at`).
+    #[qslot]
+    fn reading_at(&mut self, oid_hex: String) {
+        let oid = crate::encode::oid_arg(&oid_hex);
+        self.with_session(|s| s.reading_at(oid));
+    }
 }
 qml_register!(RepoTab, "RepoTab", singleton = false);

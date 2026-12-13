@@ -63,7 +63,7 @@
 - `fetch-tip-link --preset unreachable --allow-write-failure`: ツールチップの中の行き先を押す — 詳細は `WindowBandActs.qml`
 - `fetch-recover`(既定 preset で自己完結。**`--allow-write-failure` が要る**): fetch の失敗が立てたヘッダの 1 行と赤い `>_` を、後続の成功が自動で下ろす — 詳細は `WindowAutoActDriver.qml`
 - `fetch-recover-held`(**`--allow-write-failure` が要る**): 同じ回復を、読者が先に開けておいたパネルの上で — 詳細は `WindowAutoActDriver.qml`
-- `nav-jump <section>[:<row>]`(撮るのは `worktree:1` / `worktree:5 --preset worktrees` 等): 左メニューの行の単クリックが連れて行く先(規約 §左メニューの所作)— 詳細は `AutoActNavVerbs.qml`
+- `nav-jump <section>[:<row>[:hidden][:away]]`(撮るのは `worktree:1` / `worktree:5 --preset worktrees` 等。`tag:0:hidden --preset tagonly` は TAGS の目を閉じてからタグの行を押す。`…:away` は押した後にグラフの別のコミットの行を押し、押した行の印が弱まるのを読む): 左メニューの行の単クリックが連れて行く先(規約 §左メニューの所作)— 詳細は `AutoActNavVerbs.qml`
 - `nav-dbl <section>:<name>`: 左メニューの行のダブルクリック(タグ行は書き込みの外)— 詳細は `AutoActNavVerbs.qml` / `AutoActCompletion.qml`
 - `nav-reclick` / `nav-reclick-away`(引数 `<section>[:<row>[:<fold>]]`。`--preset basic` の BRANCHES は `branch:1`、`--preset orphan` の持ち主の無い読みは `remote:1:gone`・`--preset pull-refs` のブランチでない ref から取る読みは `remote:2:prs` = どちらも箱を開かず知らせが理由を言う): 畳んだレールが開いたセクションでの改名の所作(`ReclickGesture.qml`。対で読む)— 詳細は `AutoActNavVerbs.qml`
 - `nav-rename-far --preset manytags`: スクロールで見えなくなった行に箱を開く — 詳細は `AutoActNavBoxVerbs.qml`
