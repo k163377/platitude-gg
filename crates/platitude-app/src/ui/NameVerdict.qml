@@ -79,9 +79,13 @@ QtObject {
     /// turn the press away after the box came down, and the name with it. So the box turns the name down while one
     /// is out and keeps it for Enter again. Read off the tab's writes out (`writesOutRevision`) and where HEAD is
     /// drawn (`headRevision`), which the door reads.
-    readonly property bool branchHeld: verdict.mode === "branch" && verdict.repoTab.writesOutRevision >= 0
-        && verdict.headRevision >= 0
+    readonly property bool branchHeld: verdict.throughThisDoor && verdict.mode === "branch"
+        && verdict.repoTab.writesOutRevision >= 0 && verdict.headRevision >= 0
         && (verdict.repoTab.pressesOut.doorsHeld || verdict.repoTab.doorWaits("branch-name", ""))
+    /// The branch is made through this worktree's door (`branchHeld`). False for one made in another worktree once
+    /// the tab stands there (`WorktreeBranchFlow`), which waits for that worktree's door itself: this one's writes
+    /// out say nothing of it.
+    property bool throughThisDoor: true
     /// Moves with the worktree's reading (`WorktreeModel.readingRevision`): where HEAD is drawn, which a new
     /// branch's door reads (`branchHeld`).
     property int headRevision: 0
@@ -97,6 +101,10 @@ QtObject {
     readonly property string refusedWhy: {
         if (!verdict.open)
             return ""
+        // The names already there are asked through slots, which a binding does not follow: the revisions are read so
+        // a name made or deleted outside while the box stands is answered again, in every mode.
+        verdict.branchesModel.refsRevision
+        verdict.tagsModel.refsRevision
         // A worktree's folder follows the disk's rules, not git's, and nothing git said goes into its box.
         if (verdict.kind === "worktreeFolder") {
             const folder = Words.worktreeRenameRefused(verdict.text, verdict.folderPlace)
@@ -151,6 +159,8 @@ QtObject {
         // Nothing refused, nothing to seat — and no clash asked of the model for it.
         if (verdict.refusedWhy === "")
             return []
+        verdict.branchesModel.refsRevision
+        verdict.tagsModel.refsRevision
         // A new worktree's box names the branch it makes, refused against the branches.
         const branch = verdict.mode === "branch" || verdict.mode === "worktree"
                        || (verdict.renaming && verdict.kind === "branch")

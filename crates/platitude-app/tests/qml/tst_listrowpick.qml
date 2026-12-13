@@ -6,10 +6,11 @@ import "chips.js" as Chips
 
 // A double-click on a row of the card a chip unfolds into goes where that row leads (デザイン規約 §グラフ行のダブルクリック
 // 「カードの行も、行の上と同じ所作で答える」): a branch another worktree holds goes to that worktree, as the graph row's
-// double-click does; the current branch, a tag and the two markers (the detached HEAD, a worktree with no branch) go
-// nowhere. In at the row's own `doubleClick`, where a row takes or turns away the press, for every kind of row: this
-// runner's taps are never a double-tap (`tst_tapmodifiers`). Real presses on a card's row — which pair is a double-tap,
-// and what a spaced pair does — are the app's `presses::reclick`'s.
+// double-click does; a worktree with no branch goes into it, on a new branch under its folder's name
+// (`WorktreeBranchFlow`); the current branch, a tag and the detached HEAD go nowhere. In at the row's own
+// `doubleClick`, where a row takes or turns away the press, for every kind of row: this runner's taps are never a
+// double-tap (`tst_tapmodifiers`). Real presses on a card's row — which pair is a double-tap, and what a spaced pair
+// does — are the app's `presses::reclick`'s.
 Item {
     id: root
     width: 400
@@ -44,7 +45,7 @@ Item {
                             Chips.chip("head", "HEAD", { "isHead": true })]
             for (let i = 0; i < card.records.length; i++)
                 doubleClickRow(i)
-            compare(root.picked, ["branch:topic", "branch:side"])
+            compare(root.picked, ["branch:topic", "worktree:topic-twin", "branch:side"])
         }
     }
 }

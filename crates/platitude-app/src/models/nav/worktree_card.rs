@@ -25,6 +25,15 @@ pub struct WorktreeRow {
     /// The commit it stands on, as hex — what tells two worktrees of one
     /// folder name apart on the graph (`worktree_standing`).
     pub head: String,
+    /// What keeps a branch to it while it stands detached, in core's word
+    /// for it — `rebase` or `bisect` (`WorktreeEntry::kept`) —; empty
+    /// otherwise. A worktree stopped part-way through either is entered,
+    /// not switched to a new branch (`WorktreeBranchFlow`).
+    pub kept_by: String,
+    /// An operation stands there, one keeping a branch or not
+    /// (`WorktreeEntry::stopped`): entered, with no branch made there and
+    /// no name asked for (`WorktreeBranchFlow`).
+    pub stopped: bool,
 }
 
 /// The card, in the order the section draws it.
@@ -65,6 +74,8 @@ impl Record for WorktreeRow {
             .put("change", &self.change)
             .put("reason", &self.reason)
             .put("head", &self.head)
+            .put("keptBy", &self.kept_by)
+            .put("stopped", &self.stopped)
             .done()
     }
 
@@ -76,6 +87,8 @@ impl Record for WorktreeRow {
             change: field(map, "change")?,
             reason: field(map, "reason")?,
             head: field(map, "head")?,
+            kept_by: field(map, "keptBy")?,
+            stopped: field(map, "stopped")?,
         })
     }
 }
@@ -250,6 +263,17 @@ impl NavSectionModel {
             .filter(|at| !self.hidden_at(*at))
             .filter_map(|at| self.all.entry(at))
             .map(|of| {
+                let (kept_by, stopped) = match of {
+                    Entry::Worktree { entry, .. } => (
+                        entry
+                            .kept
+                            .as_ref()
+                            .map_or("", |kept| kept.by.as_str())
+                            .to_string(),
+                        entry.stopped,
+                    ),
+                    _ => (String::new(), false),
+                };
                 let row = Row::Shown {
                     of,
                     depth: 0,
@@ -262,6 +286,8 @@ impl NavSectionModel {
                     change: self.field(row, Role::Change).as_str().to_string(),
                     reason: self.field(row, Role::OrigPath).as_str().to_string(),
                     head: self.field(row, Role::OidHex).as_str().to_string(),
+                    kept_by,
+                    stopped,
                 }
             })
             .collect()
@@ -475,6 +501,8 @@ mod tests {
                 change: "MAIN".to_string(),
                 reason: String::new(),
                 head: "1111".to_string(),
+                kept_by: String::new(),
+                stopped: false,
             }
         );
         assert_eq!(
@@ -484,6 +512,39 @@ mod tests {
         assert_eq!(
             (rows[2].branch.as_str(), rows[2].change.as_str()),
             ("", "LOCKED")
+        );
+    }
+
+    /// A worktree a rebase or bisect stopped in is listed detached, and its
+    /// row says what keeps the branch it was on: nothing to switch it from.
+    /// One stopped on no branch says only that something stands there.
+    #[test]
+    fn a_worktree_row_says_the_operation_stopped_in_it() {
+        let model = section(
+            "worktrees",
+            Source::Worktrees {
+                list: vec![
+                    worktree_entry("C:/work/home", Some("main"), false),
+                    platitude_core::worktrees::WorktreeEntry {
+                        kept: Some(platitude_core::worktrees::KeptBranch {
+                            branch: "topic".to_string(),
+                            by: platitude_core::worktrees::Keeper::Rebase,
+                        }),
+                        ..worktree_entry("C:/work/plain", None, false)
+                    },
+                    platitude_core::worktrees::WorktreeEntry {
+                        stopped: true,
+                        ..worktree_entry("C:/work/picking", None, false)
+                    },
+                ],
+                current: "c:/work/home".to_string(),
+            },
+        );
+        let rows = model.worktree_rows();
+        let said = |at: usize| (rows[at].kept_by.as_str(), rows[at].stopped);
+        assert_eq!(
+            (said(0), said(1), said(2)),
+            (("", false), ("rebase", false), ("", true))
         );
     }
 

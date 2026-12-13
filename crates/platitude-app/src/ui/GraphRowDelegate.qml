@@ -142,7 +142,7 @@ Item {
     /// What the chip says, every field of every name. The records come as a fresh array whenever the roles or the gone
     /// set are told again — a reread tells every row, changed or not — and a `string` notifies only when it differs.
     readonly property string chipSays: JSON.stringify(rowItem.labelRecords)
-    // The chips a double-click can lead to (`primaryChip`).
+    // The chips a double-click can move to (`primaryChip`).
     readonly property var branchRecords: labelRecords.filter(chip => GitFacts.namesBranch(chip.kind))
     // Whether this row is somewhere HEAD could stand: the worktree row is not a commit, and a stash sits on no
     // branch's history — a dropped one and a copy of thrown-away work the log shows neither.
@@ -151,16 +151,25 @@ Item {
     // (`models::graph::head`).
     readonly property bool isHead: rowItem.ListView.view ? rowItem.ListView.view.headRow === rowItem.index : false
     // Where a double-click on this row goes: the branch chip's own first record, so what is on screen is what is moved
-    // to. Null means the row shows no branch, which is the offer to put one there — and on a commit the discard log's
-    // entry draws, whatever names it carries: the offer stands, no move does.
-    readonly property var primaryChip:
-        rowItem.movable && !rowItem.entryOn && rowItem.branchRecords.length > 0 ? rowItem.branchRecords[0] : null
+    // to. With no branch shown and a worktree on no branch the name drawn (`nameChip`), that record: the tab goes and
+    // stands in that worktree, which switches to a new branch under its folder's name, asked for in the bar over the
+    // graph only where that name is turned down (`WorktreeBranchFlow` — as that worktree's row in the chip's card,
+    // `RefListPopup.leadsNowhere`). Null means the row shows neither, which is the offer to put one there in the row's
+    // own box — and on a commit the discard log's entry draws, whatever names it carries: the offer stands, no move
+    // does.
+    readonly property var primaryChip: {
+        if (!rowItem.movable || rowItem.entryOn)
+            return null
+        if (rowItem.branchRecords.length > 0)
+            return rowItem.branchRecords[0]
+        return rowItem.nameChip !== null && rowItem.nameChip.kind === "worktree" ? rowItem.nameChip : null
+    }
     // **The name this row draws**: the chip's first record, whatever kind. The spaced second click renames it and a
     // right-click aims the menu's cards at it — one answer, so the row cannot rename one name and offer another.
     // **Not `primaryChip`**: a tag leads nowhere but can still be renamed (デザイン規約 §左メニューの所作), and so can
     // the chip of a worktree with no branch, named by its folder — what that folder is called (`RepoPage.startRename`),
-    // with its WORKTREE card and its `worktree remove`, though its folder is no ref to move to. The detached HEAD names
-    // nothing, so it answers null.
+    // with its WORKTREE card and its `worktree remove`, though its folder is no ref to move to (the double-click offers
+    // a branch under its name instead — `primaryChip`). The detached HEAD names nothing, so it answers null.
     // While the discard log's entry is on the graph neither reaches it (`GraphList.noteClick`, `RepoPage.openRowMenu`).
     readonly property var nameChip:
         rowItem.labelRecords.length > 0 && GitFacts.namedKind(rowItem.labelRecords[0].kind) !== ""

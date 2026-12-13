@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.words
 
 // The box a sidebar row's name goes into — new branch, new tag, new branch in a worktree of its own or rename, told
 // apart by the mode (`SidebarRowGestures`). Drawn outside the list so it can grow past the pane over the graph, head
@@ -90,7 +91,7 @@ SlimField {
     // (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダ」).
     placeholderText: box.namesKind === "tag" ? qsTr("Tag name")
                    : box.namesKind === "stash" ? qsTr("Stash name")
-                   : box.namesKind === "worktreeFolder" ? qsTr("Worktree name") : qsTr("Branch name")
+                   : box.namesKind === "worktreeFolder" ? qsTr("Worktree name") : Words.branchName
     onTextEdited: box.typed(box.text)
     // Refused: Enter does nothing, and the frame and tooltip say why.
     onAccepted: {

@@ -325,6 +325,8 @@ fn main() {
     qrc::embed!("ui/RefWorktreeMenu.qml");
     qrc::embed!("ui/RenameCarryFlow.qml");
     qrc::embed!("ui/RenameCarryForm.qml");
+    qrc::embed!("ui/WorktreeBranchFlow.qml");
+    qrc::embed!("ui/BranchNameForm.qml");
     qrc::embed!("ui/RefusalBadge.qml");
     qrc::embed!("ui/RemoteDialog.qml");
     qrc::embed!("ui/ReclickGesture.qml");

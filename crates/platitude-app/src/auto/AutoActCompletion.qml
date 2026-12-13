@@ -242,7 +242,8 @@ QtObject {
                 // The list must be up before a row is pressed, and the menu before the report; one sampler owns it all.
                 "list-menu",
                 "ref-list", "ref-list-card", "ref-list-lit", "ref-list-choose",
-                "ref-list-follow", "ref-list-follow-lit", "ref-list-held",
+                "ref-list-follow", "ref-list-follow-lit", "ref-list-held", "worktree-branch", "worktree-branch-cleared",
+                "worktree-branch-branched", "worktree-branch-gone", "worktree-branch-go", "worktree-branch-stopped",
                 "row-part", "ref-list-leave", "graph-reclick",
                 "graph-head-list",
                 "graph-reclick-list",

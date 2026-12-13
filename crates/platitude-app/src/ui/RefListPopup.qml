@@ -49,7 +49,7 @@ AppCard {
     signal chose(var chip)
     /// One was right-clicked: the graph row's menu is asked for, aimed at that record (デザイン規約 §グラフ行の右クリック).
     /// Every row has it, those leading nowhere included: a tag deletes fine, the row of a worktree with no branch has
-    /// its WORKTREE card, and a marker naming no ref aims it at nothing (`RepoPage.openRowMenu`).
+    /// its WORKTREE card, and the detached HEAD's names no ref and aims it at nothing (`RepoPage.openRowMenu`).
     signal menuAsked(var chip)
     /// The name a row opens under itself was pressed (`RefChip.mateFollowed`). `to` is a `NavFacts.place` on another
     /// row, so the card closes with the press.
@@ -305,16 +305,18 @@ AppCard {
                 // reaches the list with the status read. A tag leads nowhere too: moving onto one would detach HEAD
                 // (`offers::SwitchAction::None`).
                 readonly property bool current: refRow.modelData.kind === "branch" && refRow.modelData.isHead
-                // The two markers (a detached HEAD, a worktree with no branch here) name no ref. Only the move comes
-                // off: the chip keeps its colour, or the detached HEAD would be amber on the row and grey in its card.
+                // The detached HEAD names no ref. Only the move comes off: the chip keeps its colour, or the detached
+                // HEAD would be amber on the row and grey in its card.
                 // A branch another worktree has out leads to that worktree, as the graph row's double-click does
                 // (`RepoPage.switchToRef`'s `holder`): refused here, only a double-click aimed at the chip would go
                 // nowhere while the same row's words go (`tests/qml/tst_listrowpick.qml`, headless `ref-list-held`).
-                // The row of a worktree with no branch here leads nowhere: it names that worktree by its folder,
-                // which is no ref (`GraphRowDelegate.nameChip`), though the name can still change (`renameable`).
+                // The row of a worktree with no branch here names no ref either, only that worktree's folder
+                // (`GraphRowDelegate.nameChip`): it leads into that worktree, switched to a new branch under its
+                // folder's name, asked for in the bar over the graph only where that name is turned down
+                // (`WorktreeBranchFlow`) — as the graph row's own double-click where that worktree's is the name drawn
+                // (`GraphRowDelegate.primaryChip`; headless `worktree-branch` / `worktree-branch-go`).
                 readonly property bool leadsNowhere:
-                    refRow.modelData.kind === "head" || refRow.modelData.kind === "worktree" || refRow.current
-                    || refRow.modelData.kind === "tag"
+                    refRow.modelData.kind === "head" || refRow.current || refRow.modelData.kind === "tag"
 
                 /// For `layOutRows`: without it the chip's width is a pass behind its room (`RefChip.layOutNow`).
                 function layOutNow() {
@@ -485,8 +487,8 @@ AppCard {
                 function rightClick() {
                     refList.menuAsked(refRow.modelData)
                 }
-                // Every row, those going nowhere included (`leadsNowhere`: a folder, the HEAD marker, the current
-                // branch, a tag): the menu is the commit's, and only its cards follow the row — those rows lose just
+                // Every row, those going nowhere included (`leadsNowhere`: the HEAD marker, the current branch, a
+                // tag): the menu is the commit's, and only its cards follow the row — those rows lose just
                 // the move (`tests/qml/tst_listrowmenu.qml`; `list-menu` calls `rightClick()`, past this handler).
                 TapHandler {
                     acceptedButtons: Qt.RightButton

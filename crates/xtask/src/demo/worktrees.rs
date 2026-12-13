@@ -15,6 +15,8 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "carried-clashing" => carried_clashing(repo),
         "carried-conflicted" => carried_conflicted(repo),
         "worktree-detached" => worktree_detached(repo),
+        "worktree-taken" => worktree_taken(repo),
+        "worktree-picking" => worktree_picking(repo),
         "nested-worktree" => nested_worktree(repo),
         "tracked-elsewhere" => tracked_elsewhere(repo),
         "worktree-places" => worktree_places(repo),
@@ -316,6 +318,54 @@ fn worktree_detached(repo: &mut DemoRepo) -> Result<(), String> {
         &spike,
         &["commit", "-m", "spike: try the idea in a detached checkout"],
     )?;
+    Ok(())
+}
+
+/// A worktree on no branch whose folder's name a branch already has: the
+/// double-click on its chip cannot switch it to a new branch under that
+/// name, so the bar over the graph asks for another
+/// (`WorktreeBranchFlow`). Row 1 is the worktree's alone, row 2 the
+/// branch's, so the clash is in view.
+fn worktree_taken(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.commit(
+        "README.md",
+        "# demo\n\nA worktree named as a branch.\n",
+        "docs: start the readme",
+    )?;
+    repo.git(&["branch", "spike"])?;
+    repo.commit("src/app.txt", "app v1\n", "feat: add the app")?;
+    repo.commit("src/app.txt", "app v2\n", "feat: grow the app")?;
+    repo.git(&["worktree", "add", "--detach", "../spike", "HEAD~1"])?;
+    Ok(())
+}
+
+/// A worktree on no branch with a cherry-pick stopped in it on a conflict:
+/// no branch it lands back on, and no `switch` git takes there while the
+/// pick stands (`cannot switch branch while cherry-picking`). The road
+/// into it makes no branch, asks for no name — a branch already has its
+/// folder's, which would otherwise raise the question — and lands on the
+/// pick's ways out (`WorktreeBranchFlow`). Row 1 is the worktree's alone.
+fn worktree_picking(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.commit(
+        "README.md",
+        "# demo\n\nA worktree stopped in a cherry-pick.\n",
+        "docs: start the readme",
+    )?;
+    repo.git(&["branch", "picking"])?;
+    repo.commit("src/app.txt", "app v1\n", "feat: add the app")?;
+    repo.commit("src/app.txt", "app v2\n", "feat: grow the app")?;
+    repo.git(&["worktree", "add", "--detach", "../picking", "HEAD~1"])?;
+    let picking = repo.root.join("picking");
+    std::fs::write(picking.join("src/app.txt"), "app here\n")
+        .map_err(|e| format!("writing the picking worktree's file: {e}"))?;
+    repo.git_at(&picking, &["commit", "-am", "feat: change the app here"])?;
+    output_of(&mut repo.command(&picking, &["cherry-pick", "main"]))?;
+    let marker = repo.work.join(".git/worktrees/picking/CHERRY_PICK_HEAD");
+    if !marker.exists() {
+        return Err(
+            "the cherry-pick in ../picking was expected to stop, but none is standing".into(),
+        );
+    }
     Ok(())
 }
 

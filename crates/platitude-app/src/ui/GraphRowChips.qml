@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.words
 
 // The chip column of one commit-graph row: the names this commit carries, or the box that puts one there. The row owns
 // the gestures; this owns what is drawn. The box is built only while open, the chip on every row
@@ -171,7 +172,7 @@ Item {
             // What goes in the box, by kind: a new worktree and a remote's are branch names too, a worktree on no
             // branch is named by its folder (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダ」).
             placeholderText: nameField.namesKind === "tag" ? qsTr("Tag name")
-                           : nameField.namesKind === "worktreeFolder" ? qsTr("Worktree name") : qsTr("Branch name")
+                           : nameField.namesKind === "worktreeFolder" ? qsTr("Worktree name") : Words.branchName
             refused: chipColumn.namingRefused
             /// That tip answers what is typed, not a hand: it stands until the typing changes it (`TipAsk.typed`).
             /// A worktree's folder in the refusal's line has the tree mark stood in front of it (デザイン規約 §ref の種別

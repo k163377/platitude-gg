@@ -30,7 +30,7 @@ import platitude.ui
 // place — and while the card stands the name stays lit and its chevron points down (user decision): the hand moves
 // into the card, and a name letting go of its light leaves the card hanging from nothing. No upright line between the
 // names or before the actions: each name is headed by its chevron. The cards are filed and worded as the left menu's
-// sections, and their rows go down the left menu's roads (`switchToRef`, `openRepositoryPathRequested`), so the two
+// sections, and their rows go down the left menu's roads (`switchToRef`, `enterWorktree`), so the two
 // never answer differently; they list everything whatever the left menu folds or filters to — a card is a road, not
 // the list being read (`nav::card`). Each card is as wide as its rows (user decision; `widthFloor`).
 //
@@ -887,8 +887,8 @@ Rectangle {
                     greysWithRows: false
                     // **Every worktree the left menu's WORKTREES section lists, whatever it is filtering to**
                     // (`NavSectionModel.worktreeCard`), less the one this tab stands in, down that section's road
-                    // (`openRepositoryPathRequested`). Copied into `rows` at the press (`pressRepoName`), **never the
-                    // section's model handed to the Instantiator**: that model's rows are what the left menu shows
+                    // (`enterWorktree`). Copied into `rows` at the press (`pressRepoName`), **never the section's model
+                    // handed to the Instantiator**: that model's rows are what the left menu shows
                     // (`qmodel.rs` `row_count`, after the filter), so a filter would empty the card too — and the feed
                     // has one receiver per section (`attach.rs`), so a second model cannot be attached to escape it.
                     //
@@ -934,7 +934,7 @@ Rectangle {
                             sideName: worktreeRow.homeWorktree ? "" : worktreeRow.branch
                             offered: !worktreeRow.here || worktreeSub.rows.length === 1
                             blockedReason: worktreeRow.here ? qsTr("You are in this worktree") : ""
-                            onTriggered: topBar.curPage.openRepositoryPathRequested(worktreeRow.full)
+                            onTriggered: topBar.curPage.enterWorktree(worktreeRow.full)
                         }
                         onObjectAdded: (at, object) => worktreeSub.insertItem(at, object)
                         onObjectRemoved: (at, object) => worktreeSub.removeItem(object)

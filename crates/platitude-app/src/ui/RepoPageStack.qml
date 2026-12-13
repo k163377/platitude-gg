@@ -74,9 +74,9 @@ StackLayout {
             if (stack.curPage !== null)
                 stack.curPage.leaveWorktree()
         }
-        function onStoodWorktree() {
+        function onStoodWorktree(worktree) {
             if (stack.curPage !== null)
-                stack.curPage.standInWorktree()
+                stack.curPage.standInWorktree(worktree)
         }
     }
 

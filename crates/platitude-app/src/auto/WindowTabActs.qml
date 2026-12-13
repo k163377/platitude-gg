@@ -27,6 +27,11 @@ Item {
     function standsIn(page, path) {
         return GitFacts.samePath(path, page.pageTab.repoPath)
     }
+    /// The branch the worktree at `path` has out, as `page`'s WORKTREES section lists it; empty for none.
+    function branchOf(page, path) {
+        const facts = page.pageSidebar.worktreesModel.worktreeFacts("" + path)
+        return facts === undefined ? "" : facts.branch
+    }
 
     /// The page before the switch and its graph's counters — the half no picture holds: standing the tab elsewhere
     /// must keep the page (デザイン規約 §タブの所作), and a rebuilt one frames the same. With them the command log's
@@ -332,7 +337,9 @@ Item {
     }
 
     // A WORKTREES row stands this tab in that worktree — the carried row's landing, by the left menu's door
-    // (デザイン規約 §左メニューの所作). Window-level for the reason above.
+    // (デザイン規約 §左メニューの所作). Window-level for the reason above. The default row, `detached`, stands on no
+    // branch: the tab arrives and that worktree switches to a new branch under its folder's name (`WorktreeBranchFlow`,
+    // as every road there does), so the run ends with it on one (`branch=`).
     WindowStage {
         id: worktreeStandTimer
         name: "worktree_stand"
@@ -383,7 +390,8 @@ Item {
                     return { "tabs": pageRepeater.count === op.witnessed("beforeCount"),
                              "open": front !== null && front.pageTab.state === "open",
                              "page": front !== null && PageSettled.settled(front),
-                             "stood": front !== null && acts.standsIn(front, op.witnessed("wanted")) }
+                             "stood": front !== null && acts.standsIn(front, op.witnessed("wanted")),
+                             "branched": front !== null && acts.branchOf(front, op.witnessed("wanted")) !== "" }
                 },
                 "report": () => {
                     const front = window.curPage
@@ -393,6 +401,7 @@ Item {
                            + " drew=" + acts.standDrew(op, front)
                            + " kept=" + acts.standKept(op, front)
                            + " log=" + acts.standLogKept(op, front)
+                           + " branch=" + acts.branchOf(front, op.witnessed("wanted"))
                            + " wanted=" + op.witnessed("wanted")
                            + " where=" + front.pageTab.repoPath
                 } })

@@ -69,6 +69,9 @@ QtObject {
     /// A name box's refusal of a name git's rules turn down — a branch's (`GitFacts.validBranchName`) or a tag's
     /// (`GitFacts.validTagName`), in the graph's box, the left menu's and the new worktree's alike.
     readonly property string notAName: qsTr("git will not take this as a name")
+    /// What goes in a box that names a branch, as its placeholder — the graph's box, the left menu's, and the question
+    /// over the graph that asks a worktree's branch (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダ」).
+    readonly property string branchName: qsTr("Branch name")
     /// A rename box rubbed out — every rename box's refusal of nothing, the left menu's and the graph's alike.
     readonly property string nameNeeded: qsTr("A name is needed")
     /// A tag rename that changes only the letters' case (`GitFacts.tagRenameCaseOnly`), in the graph's box and the left

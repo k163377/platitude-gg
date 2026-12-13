@@ -84,12 +84,13 @@ pub fn kind_from_word(word: &str) -> Option<LabelKind> {
 /// which name no ref.
 ///
 /// The double-click doors do not read this: each picks its own kinds
-/// (`GraphRowDelegate.branchRecords`, `RefListPopup`'s `leadsNowhere`),
-/// so the chip of a worktree with no branch (named by its folder) is no
-/// door whatever this answers. The `""` for `worktree` keeps that
-/// worktree's row in a chip's stacked list from choosing its commit on a
-/// plain click (`RefListPopup`'s `nameable`); its menu and its rename go
-/// by `named_kind_word`.
+/// (`GraphRowDelegate.primaryChip`, `RefListPopup`'s `leadsNowhere`),
+/// so the chip of a worktree with no branch (named by its folder) leads
+/// into that worktree, on a new branch under that name, whatever this
+/// answers. The `""` for `worktree` keeps that worktree's row in a chip's
+/// stacked list from choosing its commit on a plain click
+/// (`RefListPopup`'s `nameable`); its menu and its rename go by
+/// `named_kind_word`.
 pub fn ref_kind_word(word: &str) -> &'static str {
     match kind_from_word(word) {
         Some(LabelKind::LocalBranch) => "branch",
@@ -101,8 +102,8 @@ pub fn ref_kind_word(word: &str) -> &'static str {
 
 /// The kind a chip's word aims a right-click menu and the rename gesture
 /// at: [`ref_kind_word`], and `worktree` for a worktree with no branch out —
-/// it has a menu (its WORKTREE card) and a folder to rename, though nothing
-/// the switch gesture can go to. `""` for the detached HEAD.
+/// it has a menu (its WORKTREE card) and a folder to rename, though no ref
+/// the switch gesture can move to. `""` for the detached HEAD.
 pub fn named_kind_word(word: &str) -> &'static str {
     match kind_from_word(word) {
         Some(LabelKind::Worktree) => "worktree",

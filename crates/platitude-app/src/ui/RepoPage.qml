@@ -754,11 +754,12 @@ FocusScope {
     /// handed back by the leave question raised in front of it (below).
     function switchToRef(kind, name, leaving, shown) {
         // A worktree on no branch, named by its path (the menus' `Open`, `RefRowMenu.offerOn`): the tab goes and
-        // stands in it, as its WORKTREES row's double-click does — ahead of the gate below, since it writes nothing.
+        // stands in it, as its WORKTREES row's double-click does (`enterWorktree`) — ahead of the gate below, since
+        // nothing is written here: a branch it takes there goes through that worktree's door.
         if (kind === "worktree") {
             if (worktreesModel.worktreeFacts(name) === undefined)
                 return null
-            page.openRepositoryPathRequested(name)
+            page.enterWorktree(name)
             return true
         }
         if (repoTab.state !== "open")
@@ -777,13 +778,13 @@ FocusScope {
                 || (kind === "remote" ? page.switchRemoteWaits(name, local) : page.doorWaits("switch", name)))
             return page.pressHeld(action, kind, name, local)
         // A branch another worktree holds is the one refusal no stash or put-down can clear (offers::SwitchAction), so
-        // **the press goes to that worktree** (`openRepositoryPathRequested`). Unasked — it writes nothing; the worded
+        // **the press goes to that worktree** (`enterWorktree`). Unasked — it writes nothing; the worded
         // rows name the worktree first (`RefRowMenu`'s `Open`), and for the wordless doors (the graph's double-click, a
         // chip's press) the landing names it: the tab's tree mark and folder, the WORKTREES row's green (§タブの所作).
         // Before the leave question: no put-down clears the holder road, so undoing a rebase first would spend the
         // undo on a move that was never possible.
         if (action === "holder") {
-            page.openRepositoryPathRequested(lead.path)
+            page.enterWorktree(lead.path)
             return true
         }
         // The branch already out, a tag or the detached marker moves nothing, so it raises nothing either — ahead of
@@ -1020,6 +1021,7 @@ FocusScope {
         publishFlow.publishAsking = false
         upstreamFlow.asking = false
         renameCarryFlow.asking = false
+        worktreeBranchFlow.asking = false
         leaveFlow.asking = false
         page.moveAsk = null
         page.leaveAsk = null
@@ -1039,6 +1041,7 @@ FocusScope {
         publishFlow.publishAsking = false
         upstreamFlow.asking = false
         renameCarryFlow.asking = false
+        worktreeBranchFlow.asking = false
         leaveFlow.asking = false
         graphPane.stopAsking()
     }
@@ -1207,6 +1210,38 @@ FocusScope {
     }
     /// Automation: the question above was raised, and the two names it is between.
     signal renameCarryAsked(string kind, string from, string to)
+
+    // ---- a branch where a worktree stands on none --------------------
+    WorktreeBranchFlow {
+        id: worktreeBranchFlow
+        repoTab: repoTab
+        graphPane: graphPane
+        remotesModel: remotesModel
+        worktreesModel: worktreesModel
+        branchesModel: branchesModel
+        tagsModel: tagsModel
+        headRevision: worktree.readingRevision
+        doorOpen: page.doorsHeldWhy === "" && !page.doorWaits("branch-name", "")
+        treeRead: worktree.loaded && worktree.headKnown
+        treeBlocked: worktree.movesBlocked
+        onAskRequested: (oidHex, label, accept, run, form, marks) =>
+            page.startRowAsk(oidHex, label, "", false, accept, run, false, "", form, "", "", Theme.textLink, "", marks)
+        onEnterRequested: path => page.openRepositoryPathRequested(path)
+        // Where the ways out stand, as a stop's landing is paid (`absorbAnswerMeaning`): asked from every side, the row
+        // waiting for the graph's pass. Only where that row stands — a bisect alone has none.
+        onLandOnTreeRequested: {
+            if (!worktree.wipRowStands)
+                return
+            page.pendingWipSelect = true
+            page.pendingWipFromSeq = worktree.headSeq
+            page.tryPendingWipSelect()
+        }
+        // `warning`, as a plan put away under its question (`onStalePlan`): nothing ran, and what was asked is no more.
+        onPutAway: (label, detail, marks) => {
+            page.stopRowAsk()
+            page.showNotice(label, detail, "warning", marks)
+        }
+    }
     /// A branch took a new name here and its upstream still names the remote branch under the old one. `remoteRef`
     /// is the old upstream's row, and stays whole: the answers send the row itself, and the tab reads which branch
     /// over there it is (`RepoTab.replaceRemoteBranch`). Only the new side's name is asked for, to show and to check
@@ -1934,7 +1969,7 @@ FocusScope {
             onPopStashRequested: oid => page.popStash(oid)
             onDropStashRequested: oid => page.dropStashNow(oid)
             // Another worktree's uncommitted row: the door its double-click opens, and its work applied here.
-            onCarriedOpenRequested: path => page.openRepositoryPathRequested(path)
+            onCarriedOpenRequested: path => page.enterWorktree(path)
             onCarriedApplyRequested: path => {
                 // The report names the worktree by its folder alone; whether it was the repository's own, and what it
                 // goes by, is known here on the way in (`showReport`). No second apply can be asked before the report:
@@ -2079,11 +2114,31 @@ FocusScope {
         text: graphPane.namingText
     }
 
+    // ---- going to another worktree ---------------------------------
+    /// The tab sent to the worktree at `path`, **every road there from this page coming through here** — the folder's
+    /// chip, the WORKTREES row, another worktree's row of changes, the menus' `Open`, the band's worktree rows, a
+    /// branch another worktree holds: it goes, and a worktree with no branch to land on switches to a new one there,
+    /// asked for only where its folder's name is turned down (`WorktreeBranchFlow`). Not a worktree made here, which
+    /// comes with its branch and is not listed yet when the tab goes (`absorbWorktreeAnswer`). **Not the window's
+    /// roads** — the folder picker, a path the app was started with, a tab put back on starting
+    /// (`strip::landing_for`): they open a repository as it is, and make no branch (user decision — ask before
+    /// changing).
+    function enterWorktree(path) {
+        worktreeBranchFlow.enter(path)
+    }
+
     // ---- double-click on a graph row -------------------------------
-    // A row with no chip is offered one.
+    // A row with no chip is offered one, in the row's own name box. The chip of another worktree on no branch
+    // (`GraphRowDelegate.primaryChip`, and its row in the chip's card) is no ref to move to either: the tab goes to
+    // that worktree (`enterWorktree`). No door of this worktree's holds it, as none holds the menus' `Open`
+    // (`switchToRef`): a branch made there goes through that worktree's door.
     function rowDoubleClicked(oidHex, chip) {
         if (repoTab.state !== "open")
             return
+        if (chip && chip.kind === "worktree") {
+            page.enterWorktree(worktreesModel.worktreeAt(chip.name, oidHex))
+            return
+        }
         if (chip) {
             page.activateChip(chip)
             return
@@ -2108,7 +2163,7 @@ FocusScope {
         // the graph no name is moved to, a commit it draws is offered a new one, and the rows it leaves answer nothing.
         onRecordActivated: (chip, oidHex) => {
             if (!graphModel.provisionalOn)
-                page.activateChip(chip)
+                page.rowDoubleClicked(oidHex, chip)
             else if (!graphModel.provisionalMenuShutAt(graphModel.rowOf(oidHex)))
                 page.rowDoubleClicked(oidHex, null)
         }
@@ -2834,9 +2889,10 @@ FocusScope {
     /// for, or one read when it stood there before. A pane on this window's own tree waits for none: its list is the
     /// worktree's own read.
     readonly property bool pageCarriedSettled: page.carriedPath === "" || carriedModel.carriedAt === page.carriedPath
-    /// Whether the page still owes a landing it has decided on (`pendingHeadSelect` / `pendingWipSelect`). Read by
+    /// Whether the page still owes a landing it has decided on (`pendingHeadSelect` / `pendingWipSelect`), or the
+    /// worktree the tab was sent to has yet to settle what it stands on (`WorktreeBranchFlow.owed`). Read by
     /// `PageSettled`: until it lands, every other reading is of the repository as the write found it.
-    readonly property bool pageLanding: page.pendingHeadSelect || page.pendingWipSelect
+    readonly property bool pageLanding: page.pendingHeadSelect || page.pendingWipSelect || worktreeBranchFlow.owed
     /// Automation only: the window's band, handed in by `Main`, so this page's verbs press the real Stash button
     /// (デザイン規約 §変更を退避する) instead of calling what it calls. `var` because `TopBar` is above this file, not beside it.
     property var pageBand: null
@@ -3313,6 +3369,8 @@ FocusScope {
         pageLayout.reportLayout()
         if (page.blank)
             return
+        // A press whose road ends in another tab (one already standing in that worktree) is spent here.
+        worktreeBranchFlow.forget()
         repoTab.holdDraft(wipPane.subjectText, wipPane.bodyText, page.amending)
         repoTab.release()
     }
@@ -3377,12 +3435,13 @@ FocusScope {
         // still running ends in its own row (`BridgeSink::retire_reads`).
     }
 
-    /// The tab now stands in the asked-for worktree and its session is opening (`TabsModel::stood_worktree`). The words
-    /// only: other reads wait for `standSettled` — asked earlier they reach a session with no repository open and get
-    /// nothing (`RepoSession::load_details`).
-    function standInWorktree() {
+    /// The tab now stands in `worktree`, the one asked for, and its session is opening (`TabsModel::stood_worktree`).
+    /// The words only: other reads wait for `standSettled` — asked earlier they reach a session with no repository open
+    /// and get nothing (`RepoSession::load_details`).
+    function standInWorktree(worktree) {
         if (page.blank)
             return
+        worktreeBranchFlow.stoodIn(worktree)
         page.restoreDraft()
         // The log's switch is per session (`Recording`) and a new session opens with it off while the panel still
         // shows it on, so it is said again.
@@ -4258,7 +4317,7 @@ FocusScope {
                     onRefMenuRequested: (kind, name, full, oidHex, aim, area) =>
                         page.openRefMenu(kind, name, full, oidHex, area, aim)
                     onRemoteMenuRequested: (name, area) => page.openRemoteMenu(name, area)
-                    onWorktreeActivated: path => page.openRepositoryPathRequested(path)
+                    onWorktreeActivated: path => page.enterWorktree(path)
                     onRefSwitchRequested: (kind, name) => page.switchToRef(kind, name)
                     onBranchAtRequested: (oidHex, name) => {
                         if (name !== "")
@@ -4366,7 +4425,7 @@ FocusScope {
                             onRowSwitchRequested: (oidHex, chip) => page.rowDoubleClicked(oidHex, chip)
                             // The same door the WORKTREES row opens: the tab stands in that worktree, where its
                             // changes can be staged.
-                            onCarriedOpenRequested: path => page.openRepositoryPathRequested(path)
+                            onCarriedOpenRequested: path => page.enterWorktree(path)
                             onCarriedMenuRequested: (path, name) => page.openCarriedMenu(path, name)
                             onRowRenameRequested: (oidHex, chip) => page.startRename(oidHex, chip)
                             onRenameSubmitted: (kind, id, name) => page.renameRow(kind, id, name, true)

@@ -471,6 +471,67 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "ref_list_held stood=true list=false",
     },
+    // A double-click on a worktree with no branch whose name a branch
+    // already has (`--preset worktree-taken`) — its row in that list, or
+    // the graph row whose name it is: the card goes and the bar over the
+    // graph asks for another name — not the row's own name box —, its box
+    // holding the worktree's folder name selected whole and turned down,
+    // the pill shut, the bar keeping its accent, and its two lines saying
+    // the worktree has no branch and asking for the name.
+    Verb {
+        name: "worktree-branch",
+        when: &[],
+        plain: "list=false ask=true typing=true box=false held=true selected=true refused=true \
+                answerable=false neutral=true heading=spike has no branch \
+                line=Enter a name for the branch to use in spike.",
+    },
+    // …and the branch it clashed with deleted from outside while the
+    // question stands: the box comes off its refusal and the pill opens,
+    // nothing typed.
+    Verb {
+        name: "worktree-branch-cleared",
+        when: &[],
+        plain: "list=false ask=true typing=true box=false held=true selected=true refused=false \
+                answerable=true neutral=true heading=spike has no branch \
+                line=Enter a name for the branch to use in spike.",
+    },
+    // …or the worktree switched to a branch of its own outside: the
+    // heading names that branch, and the box stays as it was, still asking
+    // for a new branch's name.
+    Verb {
+        name: "worktree-branch-branched",
+        when: &[],
+        plain: "list=false ask=true typing=true box=false held=true selected=true refused=true \
+                answerable=false neutral=true heading=spike is on spike-own \
+                line=Enter a name for the branch to use in spike.",
+    },
+    // …or the worktree removed outside: the question is put away and the
+    // notice says so, in `warning`.
+    Verb {
+        name: "worktree-branch-gone",
+        when: &[],
+        plain: "worktree_branch_gone ask=false write_notice open=true clears=true why=true tone=warning \
+                log=false wrong=false said=spike is gone mark=true place= \
+                says=Create the worktree again if you still need it.",
+    },
+    // …and the move: the double-click itself where the name is free, or
+    // the name typed into that question and entered — the tab stands in
+    // that worktree, on the branch named, the question down.
+    Verb {
+        name: "worktree-branch-go",
+        when: &[],
+        plain: "worktree_branch_went stood=true named=true ask=false blocked=false",
+    },
+    // …but a worktree an operation stopped in — a rebase keeping its branch
+    // (`--preset worktree-places`), a cherry-pick on no branch whose folder's
+    // name is taken (`--preset worktree-picking`) — is only entered: the tab
+    // stands there, the operation read in and its ways out in front, nothing
+    // asked and no branch made.
+    Verb {
+        name: "worktree-branch-stopped",
+        when: &[],
+        plain: "worktree_branch_went stood=true named=false ask=false blocked=true wip=true branch= where=",
+    },
     // The pointer resting on the note a cut message puts out. The rule
     // under the words takes the words' colour, so `lit=` alone passes;
     // `word=` pins the step — this note alone rests at `textMuted`, where

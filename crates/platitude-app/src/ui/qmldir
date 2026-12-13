@@ -190,6 +190,8 @@ RemoteRowMenu 1.0 RemoteRowMenu.qml
 RefWorktreeMenu 1.0 RefWorktreeMenu.qml
 RenameCarryFlow 1.0 RenameCarryFlow.qml
 RenameCarryForm 1.0 RenameCarryForm.qml
+WorktreeBranchFlow 1.0 WorktreeBranchFlow.qml
+BranchNameForm 1.0 BranchNameForm.qml
 RefusalBadge 1.0 RefusalBadge.qml
 RemoteDialog 1.0 RemoteDialog.qml
 ReclickGesture 1.0 ReclickGesture.qml

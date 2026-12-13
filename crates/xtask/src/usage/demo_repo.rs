@@ -377,6 +377,15 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         worktree-detached  one linked worktree, detached, with a commit made
                   in it: the one shape where a worktree stands
                   somewhere no branch, tag or remote reaches (nav-jump)
+        worktree-picking  one linked worktree, detached, with a cherry-pick
+                  stopped in it on a conflict: no branch to land back on,
+                  no switch git takes while the pick stands, and its
+                  folder's name (picking) a branch already has
+                  (worktree-branch-stopped)
+        worktree-taken  one linked worktree, detached, whose folder's name
+                  (spike) a branch already has: the one shape where the
+                  double-click on that worktree asks for another name
+                  (worktree-branch)
         nested-worktree  one linked worktree kept in a folder of its own below
                   the root (worktrees/nested): the one shape where the
                   folder above the worktree and the folder above the
@@ -391,7 +400,8 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
                   and fix/rebasing is held by a worktree stopped part-way
                   through a rebase (listed detached); feature/free's is
                   free — as is the folder of one branch named too long
-                  for the menu row to hold (worktree-add-menu, worktree-box)
+                  for the menu row to hold (worktree-add-menu, worktree-box;
+                  the rebasing worktree is entered by worktree-branch-stopped)
         longnames every name the operation panel writes, long enough to
                   be cut — a branch ahead and behind its upstream, and a
                   worktree with a folder of its own (ops-panel <width>,

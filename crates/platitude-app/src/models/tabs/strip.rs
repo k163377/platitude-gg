@@ -266,14 +266,14 @@ impl TabsModel {
             return;
         }
         if let Some(item) = self.items.get_mut(at) {
-            item.stand_in(worktree);
+            item.stand_in(worktree.clone());
         }
         self.notify_runs(std::iter::once(at..=at));
         self.current_tab = Some(standing);
         self.report();
         if front {
             // After the hub, so the page restores the new worktree's words.
-            self.stood_worktree();
+            self.stood_worktree(worktree);
         }
         self.ask_front();
     }

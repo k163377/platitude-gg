@@ -45,6 +45,8 @@ fn held_topic() -> RowLead {
             change: crate::models::nav::LOCKED.into(),
             reason: "on a stick".into(),
             head: String::new(),
+            kept_by: String::new(),
+            stopped: false,
         }),
         placing: Placing::Beside { taken: false },
         place: Some(NewWorktree {

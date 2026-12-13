@@ -69,9 +69,11 @@ impl TabsModel {
     pub(super) fn leaving_worktree(&mut self);
 
     /// The other side of `leaving_worktree`: the tab in front now stands in
-    /// the asked-for worktree, and its session is opening.
+    /// `worktree`, the one asked for, and its session is opening. Once per
+    /// stand, a stand begun under another included (`RepoTab.standing` stays
+    /// up across the two).
     #[qsignal]
-    pub(super) fn stood_worktree(&mut self);
+    pub(super) fn stood_worktree(&mut self, worktree: String);
 
     /// Somebody asked to be shown the repository now in front, so the band
     /// travels to that tab's seat (`TabStrip.askFrontTab`), as far and as

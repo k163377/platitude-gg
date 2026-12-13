@@ -105,12 +105,29 @@ Item {
         } else if (act === "ref-list-held") {
             // The double-click on a card row naming a branch another worktree has out: the tab goes and stands in
             // that worktree, as the graph row's own double-click does. Argument `<行>:<カードの行>` and
-            // `--preset worktrees`, both required: `1:0` is `feature/topic-a`, held by `topic`; `1:1` is the folder of
-            // a worktree with no branch, a row that goes nowhere (a folder is no ref — `GraphRowDelegate.nameChip`).
+            // `--preset worktrees`, both required: `1:0` is `feature/topic-a`, held by `topic`; `1:1` is `topic-twin`,
+            // a worktree with no branch — no held branch, so the run presses nothing (its double-click makes a branch
+            // under that name: `worktree-branch-go`).
             const heldParts = arg.split(":")
             listHeldTimer.row = Number(heldParts[0])
             listHeldTimer.card = heldParts.length > 1 ? Number(heldParts[1]) : 0
             listHeldTimer.start()
+        } else if (act === "worktree-branch" || act === "worktree-branch-go" || act === "worktree-branch-stopped"
+                   || act === "worktree-branch-cleared" || act === "worktree-branch-branched"
+                   || act === "worktree-branch-gone") {
+            // Argument `<行>[:<カードの行>]`, required (`worktreeBranchTimer`); `-go` takes `=<名前>` after it, the
+            // name typed into the question where one stands.
+            const named = arg.indexOf("=")
+            const branchParts = (named < 0 ? arg : arg.substring(0, named)).split(":")
+            worktreeBranchTimer.row = Number(branchParts[0])
+            worktreeBranchTimer.card = branchParts.length > 1 ? Number(branchParts[1]) : -1
+            worktreeBranchTimer.outside = act === "worktree-branch-cleared" ? "cleared"
+                                        : act === "worktree-branch-branched" ? "branched"
+                                        : act === "worktree-branch-gone" ? "gone" : ""
+            worktreeBranchTimer.stopped = act === "worktree-branch-stopped"
+            worktreeBranchTimer.answers = act === "worktree-branch-go" || worktreeBranchTimer.stopped
+            worktreeBranchTimer.naming = named < 0 ? "" : arg.substring(named + 1)
+            worktreeBranchTimer.start()
         } else {
             return false
         }
@@ -592,6 +609,227 @@ Item {
         target: listHeldTimer.running ? page : null
         function onOpenRepositoryPathRequested(path) {
             listHeldTimer.asked = path
+        }
+    }
+    /// _PGG_AUTO_ACT=worktree-branch / -go / -stopped / -cleared / -branched / -gone: the double-click on another
+    /// worktree with no branch, which stands the tab in it and switches it to a new branch under its folder's name, or
+    /// asks for another name in the bar over the graph where that one is turned down (`WorktreeBranchFlow`).
+    /// `<行>:<カードの行>` goes in at that row of the card the chip unfolds into (`RefListPopup.doubleClickRow`); `<行>`
+    /// alone at the graph row's own double-click (`GraphRowDelegate.doubleClick`), where that worktree's is the name
+    /// the row draws. `worktree-branch` ends on the question standing (`--preset worktree-taken`: `1:0` and `1` are
+    /// `spike`, a branch's name). `-go` ends with the tab in that worktree and the worktree on the branch: unasked
+    /// where the name is free (`--preset worktrees`: `1:1` is `topic-twin`, behind `feature/topic-a` on its row, and
+    /// `2` is `vaulted`, its row's only name); with `=<名前>` the question stands first, and the name is typed into it
+    /// and entered. The write comes once the tab stands there, in a session the press's write watch does not reach
+    /// (`RepoTab.forget_the_worktree`), so the run waits for what the write leaves, not for a barrier. `-stopped` ends
+    /// with the tab in a worktree an operation stopped in, nothing asked and no branch made — a rebase keeping its
+    /// branch (`--preset worktree-places`), or a cherry-pick on no branch whose folder's name a branch already has
+    /// (`--preset worktree-picking`): once that worktree's operation is read in (`blocked=`), the page is on its ways
+    /// out (`wip=`) and the tab is idle — a `switch -c` sent there would be refused, a write failure. `-cleared` /
+    /// `-branched` / `-gone` stand the question as `worktree-branch` does, then — as a terminal would — delete the
+    /// branch the name clashed with, switch the worktree to a branch of its own, or remove the worktree, and end once
+    /// the question has followed: the box no longer refused and the pill open; the heading naming the branch, the box
+    /// still asking; the question put away and the notice saying so.
+    PageStage {
+        id: worktreeBranchTimer
+        name: "worktree_branch"
+        property int row: 0
+        /// The card's row, -1 for the graph row's own double-click.
+        property int card: -1
+        /// What the run does outside under the standing question: `cleared`, `branched`, `gone` (above), or nothing.
+        property string outside: ""
+        /// Whether the run goes on into the worktree (`worktree-branch-go`, `-stopped`), and the name it types into
+        /// the question first (empty: the double-click alone goes).
+        property bool answers: false
+        property string naming: ""
+        /// The worktree aimed at is stopped part-way through an operation, and stays on no branch (`-stopped`).
+        property bool stopped: false
+        readonly property bool pressGoes: worktreeBranchTimer.answers && worktreeBranchTimer.naming === ""
+        /// The branch the worktree was switched to outside (`-branched`).
+        readonly property string ownBranch: "spike-own"
+        function trees() {
+            return page.pageSidebar.worktreesModel
+        }
+        /// Witnessed at the press: the record aimed at (`aimed`, `kind:name`), the worktree's path (`path`) and the
+        /// branch the run expects it on (`expect`) — none for a stopped one.
+        function aimAt(kind, name, oidHex) {
+            const op = worktreeBranchTimer
+            op.witness("aimed", kind + ":" + name)
+            op.witness("path", kind === "worktree" ? op.trees().worktreeAt(name, oidHex) : "")
+            op.witness("expect", op.stopped ? "" : op.naming !== "" ? op.naming : name)
+        }
+        function field() {
+            const form = graphPane.askForm
+            return form && form.nameField ? form.nameField : null
+        }
+        /// Enter in the question's box, raised as the box's own `accepted` (no key reaches it offscreen).
+        function enter() {
+            const field = worktreeBranchTimer.field()
+            if (field === null)
+                return false
+            field.accepted()
+            return true
+        }
+        /// The worktree as the list reads it now.
+        function facts() {
+            return worktreeBranchTimer.trees().worktreeFacts("" + worktreeBranchTimer.witnessed("path"))
+        }
+        // Where the run pressed first, then what is judged, the words last. `ask=`: the question stands with its form.
+        // `typing=`: its box is up. `box=false`: the row's own name box did not open instead. `held=`: the question's
+        // box holds the name of the record aimed at, a worktree's. `selected=`: whole, to be typed over. `refused=` /
+        // `answerable=`: the name turned down, which is why the question stands. `neutral=`: the warning is the box's
+        // alone, the bar keeping its accent. `heading=` / `line=`: the bar's two lines.
+        function line() {
+            const aimed = "" + worktreeBranchTimer.witnessed("aimed")
+            const field = worktreeBranchTimer.field()
+            const typed = field === null ? "" : field.text
+            return "worktree_branch row=" + worktreeBranchTimer.row
+                   + " card=" + worktreeBranchTimer.card
+                   + " aimed=" + aimed
+                   + " list=" + refList.opened
+                   + " ask=" + (graphPane.asking && field !== null)
+                   + " typing=" + (field !== null && field.visible)
+                   + " box=" + (graphPane.namingOid !== "")
+                   + " held=" + (aimed.startsWith("worktree:") && "worktree:" + typed === aimed)
+                   + " selected=" + (typed !== "" && field.selectedText === typed)
+                   + " refused=" + (field !== null && field.refused)
+                   + " answerable=" + graphPane.askAnswerable
+                   + " neutral=" + graphPane.askNeutral
+                   + " heading=" + graphPane.askLabel
+                   + " line=" + graphPane.askDetail
+        }
+        // `stood=`: the tab stands in the worktree aimed at. `named=`: that worktree is on the branch the run named.
+        // `blocked=`: an operation stands where the tab stands (`WorktreeModel.movesBlocked`). `wip=`: the page is on
+        // the worktree's own row, a stopped operation's ways out (`RepoPage.wipShown`). `branch=` is last but one, so
+        // an empty one reads `branch= where=`.
+        function wentLine() {
+            const op = worktreeBranchTimer
+            const facts = op.facts()
+            const branch = facts === undefined ? "" : facts.branch
+            return "worktree_branch_went stood=" + GitFacts.samePath(repoTab.repoPath, "" + op.witnessed("path"))
+                   + " named=" + (branch !== "" && branch === op.witnessed("expect"))
+                   + " ask=" + graphPane.asking
+                   + " blocked=" + worktree.movesBlocked
+                   + " wip=" + page.wipShown
+                   + " branch=" + branch
+                   + " where=" + repoTab.repoPath
+        }
+        function went() {
+            const op = worktreeBranchTimer
+            op.complete({
+                "name": "worktree_branch_went",
+                "when": () => {
+                    const facts = op.facts()
+                    return { "stood": GitFacts.samePath(repoTab.repoPath, op.witnessed("path")),
+                             "open": repoTab.state === "open",
+                             "named": facts !== undefined && facts.branch === op.witnessed("expect"),
+                             "read": !op.stopped || worktree.movesBlocked,
+                             "landed": !op.stopped || page.wipShown,
+                             "idle": repoTab.busyCount === 0 && !repoTab.settling }
+                },
+                "report": () => op.wentLine() })
+        }
+        /// What the run does outside, as a terminal would: nothing of the window's writes.
+        function disturb() {
+            const path = "" + worktreeBranchTimer.witnessed("path")
+            const branched = worktreeBranchTimer.outside === "branched"
+            const args = worktreeBranchTimer.outside === "cleared" ? ["branch", "-D", worktreeBranchTimer.field().text]
+                       : branched ? ["switch", "-q", "-c", worktreeBranchTimer.ownBranch]
+                       : ["worktree", "remove", "--force", path]
+            return Harness.runGit(branched ? path : repoTab.repoPath, args.join("\n")).startsWith("0 ")
+        }
+        /// Where the question has followed what was done outside.
+        function followed() {
+            const field = worktreeBranchTimer.field()
+            if (worktreeBranchTimer.outside === "gone")
+                return { "down": !graphPane.asking, "notice": page.noticeCard.open }
+            if (worktreeBranchTimer.outside === "branched") {
+                const facts = worktreeBranchTimer.facts()
+                return { "ask": graphPane.askCard.settled, "form": field !== null && field.visible,
+                         "branched": facts !== undefined && facts.branch === worktreeBranchTimer.ownBranch
+                                     && graphPane.askLabel.indexOf(worktreeBranchTimer.ownBranch) >= 0 }
+            }
+            return { "ask": graphPane.askCard.settled, "form": field !== null,
+                     "cleared": field !== null && !field.refused && graphPane.askAnswerable }
+        }
+        onTriggered: {
+            const op = worktreeBranchTimer
+            if (op.at("start")) {
+                const item = graphPane.view.itemAtIndex(op.row)
+                if (!Awaited.all("worktree_branch_row", { "row": item !== null }))
+                    return
+                if (op.card < 0) {
+                    op.input("pressed", () => {
+                        const chip = item.primaryChip
+                        if (chip !== null)
+                            op.aimAt(chip.kind, chip.name, item.oid_hex)
+                        return item.doubleClick(Qt.NoModifier)
+                    })
+                    return
+                }
+                // Hover cannot be injected, so this enters where the row's own rest timer would (`ref-list`).
+                op.input("expanded", () => graphPane.view.chipExpandRequested(item.oid_hex, op.row,
+                                                                               item.chipItem.records, item.chipItem))
+            } else if (op.at("expanded")) {
+                if (!Awaited.all("worktree_branch_open", { "list": refList.opened }))
+                    return
+                const oidHex = graphPane.view.itemAtIndex(op.row).oid_hex
+                op.input("pressed", () => {
+                    const rec = refList.records[op.card]
+                    if (rec !== undefined)
+                        op.aimAt(rec.kind, rec.name, oidHex)
+                    return refList.doubleClickRow(op.card)
+                })
+            } else if (op.pressGoes) {
+                op.went()
+            } else if (op.answers) {
+                if (op.at("answered")) {
+                    op.went()
+                    return
+                }
+                if (!Awaited.all("worktree_branch_asked", { "ask": graphPane.askCard.settled,
+                                                           "form": op.field() !== null }))
+                    return
+                // Typed as the box reports typing (`BranchNameForm.nameEdited`): no key reaches it offscreen.
+                if (op.at("pressed")) {
+                    op.input("typed", () => graphPane.askForm.nameEdited(op.naming))
+                    return
+                }
+                if (!Awaited.all("worktree_branch_answerable", { "answerable": graphPane.askAnswerable }))
+                    return
+                op.input("answered", () => op.enter(), () => op.line())
+            } else if (op.outside !== "") {
+                if (op.at("pressed")) {
+                    // The question standing on its refused name, before anything is done outside.
+                    const refused = op.field() !== null && op.field().refused
+                    if (!Awaited.all("worktree_branch_refused", { "ask": graphPane.askCard.settled,
+                                                                 "refused": refused }))
+                        return
+                    op.input("changed", () => op.disturb())
+                    return
+                }
+                if (op.at("changed")) {
+                    // The read that notices it, asked for once.
+                    op.input("reread", () => {
+                        repoTab.refreshQuick()
+                        return true
+                    })
+                    return
+                }
+                op.complete({
+                    "name": "worktree_branch_followed",
+                    "when": () => op.followed(),
+                    "report": () => op.outside === "gone" ? "worktree_branch_gone ask=" + graphPane.asking
+                                                             + " " + driver.noticeLine()
+                                  : op.line() })
+            } else {
+                // The bar stopped moving, its form built: what the picture shows is the question as it stands.
+                op.complete({
+                    "name": "worktree_branch_asked",
+                    "when": () => ({ "list": !refList.opened, "ask": graphPane.askCard.settled,
+                                     "form": op.field() !== null }),
+                    "report": () => op.line() })
+            }
         }
     }
 }

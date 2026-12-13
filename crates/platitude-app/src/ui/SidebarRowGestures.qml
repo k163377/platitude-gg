@@ -246,7 +246,8 @@ QtObject {
     /// Double-click: where the row leads (デザイン規約 §左メニューの所作).
     function activateRow(kind, name, full, oidHex) {
         // Held: a switch and the tag row's new-branch box, which write. A worktree row goes through — moving to another
-        // worktree writes nothing, and the running write outlives the page that asked for it
+        // worktree writes nothing here (a branch it takes there goes through that worktree's door,
+        // `WorktreeBranchFlow`), and the running write outlives the page that asked for it
         // (`RepoSession::close`, デザイン規約 §左メニューの所作「履歴を書き換える write が走っている間は、戸だけ閉じる」).
         if (gestures.held && kind !== "worktree")
             return

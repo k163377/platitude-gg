@@ -185,10 +185,12 @@ pub(super) const TABLE: &[Verb] = &[
     // is the second thing the page keeps — the command log is this window's
     // record, and the arrived worktree numbers its commands from one without
     // touching the rows the left worktree put there (`CommandMsg::run`).
+    // `branch=`: the worktree, on no branch, took one under its folder's
+    // name, as on every road there (`WorktreeBranchFlow`).
     Verb {
         name: "worktree-stand",
         when: &[],
-        plain: "worktree_stand tabs=1 grew=false stood=true drew=false kept=true log=true",
+        plain: "worktree_stand tabs=1 grew=false stood=true drew=false kept=true log=true branch=detached",
     },
     // Away and back: `empty=` is the arrived worktree not wearing the words
     // typed in the one left, `back=` those words in the box again, `wip=`
