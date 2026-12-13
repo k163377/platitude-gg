@@ -359,8 +359,9 @@ Item {
                 return
             }
             // Hover cannot be injected, so the row the pointer would be on is named. At rest the heading's words are
-            // `textSecondary`, so their coloured form is shot only here and by `hunk-tools`. A new file offers no
-            // tools to split it (規約 §diff の中のステージ): `untracked:<path>` shows neither the `+` nor the words.
+            // `textSecondary`, so their coloured form is shot only by a run that names a row of their hunk — here,
+            // `hunk-tools` and `split-tools`. A new file offers no tools to split it (規約 §diff の中のステージ):
+            // `untracked:<path>` shows neither the `+` nor the words.
             if (act === "line-tools") {
                 op.input("tools", () => {
                     diffPane.showLineTools(0, line)

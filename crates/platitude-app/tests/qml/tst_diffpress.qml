@@ -1,16 +1,19 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import "painted.js" as Painted
 
-// What lights under a hand in the diff (`DiffRowDelegate.pressLit`): what a press takes, only while the hand is on that
-// press — a heading's two words light their whole hunk, a line's mark its one line (side by side, its column). A hand
-// on the heading or the line elsewhere is reading, and lights nothing. The wash lies under the mark, whose ink stays as
-// it is. Which point is on a press is the row's (`overPress`); the pane asks it and hands the answer back to every row
-// (`DiffPane.hoverPress`). Read off the grabbed rows: a wash drawn nowhere passes a test of the property that drives it.
+// What wakes and lights under a hand in the diff. A hand anywhere in a hunk — its heading, a line, an empty seat across
+// from a line — wakes the heading's two words into their colours (`DiffRowDelegate.inPointedHunk`). What a press takes
+// lights only while the hand is on that press (`pressLit`): a heading's two words light their whole hunk, a line's mark
+// its one line (side by side, its column); a hand elsewhere is reading, and lights nothing. The wash lies under the
+// mark, whose ink stays as it is. Which point is on a press is the row's (`overPress`); the pane asks it and hands the
+// answer back to every row (`DiffPane.hoverPress`). Read off the grabbed rows and the painted words: a wash or a colour
+// drawn nowhere passes a test of the property that drives it.
 Item {
     id: root
     width: 600
-    height: Theme.rowHeight * 3
+    height: Theme.rowHeight * 4
 
     LineRuler {
         id: ruler
@@ -79,12 +82,22 @@ Item {
         pair_text: "come"
         pair_line: 3
     }
+    /// Side by side, a removed line with an empty seat across from it.
+    DiffRow {
+        id: alone
+        y: Theme.rowHeight * 3
+        split: true
+        kind: "del"
+        old_no: 5
+        text: "lone"
+        line: 4
+    }
 
     TestCase {
         name: "DiffPress"
         when: windowShown
 
-        readonly property var rows: [heading, added, paired]
+        readonly property var rows: [heading, added, paired, alone]
 
         function init() {
             for (const row of rows) {
@@ -95,11 +108,29 @@ Item {
             }
         }
         function aim(line, press) {
+            handAt(0, line, press)
+        }
+        /// What the pane hands every row (`DiffPane.showLineTools`).
+        function handAt(hunk, line, press) {
             for (const row of rows) {
-                row.hoverHunk = 0
+                row.hoverHunk = hunk
                 row.hoverLine = line
                 row.hoverPress = press
             }
+        }
+        /// Whether the heading's two words wear their own colours rather than the resting grey.
+        function awake() {
+            const discard = Painted.shownInkOf(heading, "Discard hunk")
+            const stage = Painted.shownInkOf(heading, "Stage hunk")
+            verify(discard !== undefined && stage !== undefined, "both words are painted")
+            const grey = [discard, stage].filter(ink => Qt.colorEqual(ink, Theme.textSecondary)).length
+            if (grey === 1)
+                fail("one word awake, the other asleep")
+            if (grey === 0) {
+                verify(Qt.colorEqual(discard, Theme.textPrimary), "Discard hunk in its own ink")
+                verify(Qt.colorEqual(stage, Theme.plusFg), "Stage hunk in the + colour")
+            }
+            return grey === 0
         }
         /// The middle of a mark in a column starting at `left`: it stands after that column's first number.
         function markAt(row, left) {
@@ -128,6 +159,22 @@ Item {
             return best
         }
 
+        function test_words_wake_anywhere_in_their_hunk() {
+            verify(!awake(), "at rest")
+            aim(-1, false)
+            verify(awake(), "on the heading")
+            aim(1, false)
+            verify(awake(), "on a line of the hunk")
+            const seat = alone.pointedAt(rightLeft() + 100)
+            compare(seat, [0, -1], "an empty seat names its hunk and no line")
+            handAt(seat[0], seat[1], false)
+            verify(awake(), "on an empty seat of the hunk")
+            verify(!alone.markShown(0), "the seat's row keeps its line's mark in")
+            handAt(1, 0, false)
+            verify(!awake(), "on another hunk")
+            handAt(-1, -1, false)
+            verify(!awake(), "on no hunk")
+        }
         function test_heading_press_is_its_two_words() {
             const discard = heading.discardButton
             verify(discard !== null)

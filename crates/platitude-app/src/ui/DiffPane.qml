@@ -226,8 +226,8 @@ Rectangle {
         return true
     }
     /// Names the row the pointer is over, or none, and whether it is on the row's press
-    /// (`DiffRowDelegate.overPress`). A heading is named as line -1, which wakes its two words; on either word, the
-    /// whole hunk lights.
+    /// (`DiffRowDelegate.overPress`). Anywhere in a hunk wakes its heading's two words (`DiffRowDelegate.pointedAt`);
+    /// on either word, the whole hunk lights.
     function settlePointedRow() {
         // A menu is what the pointer is over now; the row it was opened on is behind it.
         if (diffPane.menuStanding) {

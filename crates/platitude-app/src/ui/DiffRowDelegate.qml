@@ -203,15 +203,13 @@ Rectangle {
             return splitBody.item ? (side === 1 ? splitBody.item.rightMark : splitBody.item.leftMark) : false
         return side === 0 && oneBody.item ? oneBody.item.markShown : false
     }
-    /// `[hunk, line]` under this row's `x`, for `DiffPane.settlePointedRow`. A heading is line -1, which wakes its two
-    /// words; an empty seat across from a line is `[-1, -1]`, which wakes nothing.
+    /// `[hunk, line]` under this row's `x`, for `DiffPane.settlePointedRow`. A heading, or an empty seat across from a
+    /// line, names its hunk and no line (-1): anywhere in a hunk wakes its heading's two words (`inPointedHunk`). A
+    /// row outside every hunk (a commit's band, the binary note) names neither.
     function pointedAt(x) {
-        if (diffRow.banded)
-            return [diffRow.hunk, -1]
-        if (!diffRow.twoColumns)
+        if (diffRow.banded || !diffRow.twoColumns)
             return [diffRow.hunk, diffRow.line]
-        const line = x < diffRow.halfW ? diffRow.line : diffRow.pair_line
-        return line < 0 ? [-1, -1] : [diffRow.hunk, line]
+        return [diffRow.hunk, x < diffRow.halfW ? diffRow.line : diffRow.pair_line]
     }
     /// Whether `point` (in this row) is on one of the row's presses — a heading's two words, a line's mark — for
     /// `DiffPane.settlePointedRow`. Read off where the presses stand, not off their hover: the pane's rule, right after
@@ -242,9 +240,9 @@ Rectangle {
              : kind === "" ? Theme.bgElevated
              : "transparent"
     }
-    /// A heading is line -1, so a hunk named without a line means the heading. Not while pooled: the row that read
-    /// took out keeps the place it named (`pooled`).
-    readonly property bool underPointer: !diffRow.pooled && diffRow.hoverHunk === diffRow.hunk
+    /// This row's own line is the one named — a heading has none. Not while pooled: the row that read took out keeps
+    /// the place it named (`pooled`).
+    readonly property bool underPointer: !diffRow.pooled && diffRow.line >= 0 && diffRow.hoverHunk === diffRow.hunk
                                          && diffRow.hoverLine === diffRow.line
     readonly property bool pairUnderPointer: !diffRow.pooled && diffRow.pair_line >= 0
                                              && diffRow.hoverHunk === diffRow.hunk
@@ -258,6 +256,9 @@ Rectangle {
         Tips.dropIn(diffRow)
     }
     ListView.onReused: diffRow.pooled = false
+    /// The pointer is somewhere in this row's hunk — its heading, a line, an empty seat — which wakes the heading's two
+    /// words (user decision — ask before changing): the hunk being read names the hunk the words take.
+    readonly property bool inPointedHunk: !diffRow.pooled && diffRow.hunk >= 0 && diffRow.hoverHunk === diffRow.hunk
     /// The pointer is on a press, so what that press takes lights in `bgHover`, shown as it is reached: a heading's
     /// words light their whole hunk, a line's mark its one line. Only on the press: a pointer on a heading or a line
     /// is reading, and a wash there answers a click that does nothing (デザイン規約 §diff の中のステージ). Not while a
@@ -265,7 +266,7 @@ Rectangle {
     /// (`ActionButton`'s wash keeps the same rule).
     readonly property bool pressLit: diffRow.partial && diffRow.hoverPress && !diffRow.busy
     readonly property bool inAimedHunk: diffRow.pressLit && diffRow.hoverLine < 0 && diffRow.hoverHunk === diffRow.hunk
-    readonly property bool lineAimed: diffRow.pressLit && !diffRow.banded && diffRow.underPointer
+    readonly property bool lineAimed: diffRow.pressLit && diffRow.underPointer
     readonly property bool pairAimed: diffRow.pressLit && diffRow.pairUnderPointer
     /// The mark's seat between the numbers, none on a heading (`DiffTextMetrics.seatW`, デザイン規約 §diff の中のステージ).
     readonly property int stageSeatW: diffRow.banded ? 0 : diffRow.seatW
@@ -586,12 +587,12 @@ Rectangle {
                 bottomPadding: 0
                 words: qsTr("Discard hunk")
                 font.pixelSize: Theme.fontSm
-                // Asleep until the pointer is on this heading (デザイン規約 §diff の中のステージ), the press mark with it —
-                // the one grey hold mark (§回数押しの色): headings repeat once per hunk and must not read louder than
-                // the file's one `Stage file`, so from `@@` to the mark the heading is one grey line (user decision —
-                // ask before changing). Its shape still says it takes several. That grey has no hue to step down, so
-                // off it falls to §無効's `textMuted` (`HoldIcon.ink`).
-                tone: diffRow.underPointer ? discardHunkButton.discardTone : Theme.textSecondary
+                // Asleep until the pointer is in this hunk (`inPointedHunk`, デザイン規約 §diff の中のステージ), the
+                // press mark with it — the one grey hold mark (§回数押しの色): headings repeat once per hunk and must
+                // not read louder than the file's one `Stage file`, so from `@@` to the mark the heading is one grey
+                // line (user decision — ask before changing). Its shape still says it takes several. That grey has no
+                // hue to step down, so off it falls to §無効's `textMuted` (`HoldIcon.ink`).
+                tone: diffRow.inPointedHunk ? discardHunkButton.discardTone : Theme.textSecondary
                 holdHue: discardHunkButton.tone
                 holdTone: discardHunkButton.discardTone
                 holdPresses: diffRow.discardUnrecorded ? Metrics.holdPressesWarned : Metrics.holdPressesPlain
@@ -601,8 +602,8 @@ Rectangle {
                 premise: diffRow.rowsGen + ":" + diffRow.hunk
                 onHeld: diffRow.discardRequested(diffRow.hunk)
             }
-            // The file rows' `+` / `−` colours, only under the pointer; at rest `textSecondary`, the `@@` line's own
-            // (`diffHunkHeaderFg` is the same value), never a `*Dim` — dimmed words read as disabled
+            // The file rows' `+` / `−` colours, only in the pointer's hunk; at rest `textSecondary`, the `@@` line's
+            // own (`diffHunkHeaderFg` is the same value), never a `*Dim` — dimmed words read as disabled
             // (デザイン規約 §diff の中のステージ). `fontSm` with the discard beside it, under the band's `fontMd`
             // `Stage file`: the smaller scope is the smaller type. All lit, the 2–4 words of the hunks would outshout
             // the one word that stages the file.
@@ -613,7 +614,7 @@ Rectangle {
                 bottomPadding: 0
                 words: diffRow.staged ? qsTr("Unstage hunk") : qsTr("Stage hunk")
                 font.pixelSize: Theme.fontSm
-                tone: !diffRow.underPointer ? Theme.textSecondary
+                tone: !diffRow.inPointedHunk ? Theme.textSecondary
                       : diffRow.staged ? Theme.minusFg : Theme.plusFg
                 enabled: !diffRow.busy
                 onActivated: diffRow.stageHunkRequested(diffRow.hunk)
