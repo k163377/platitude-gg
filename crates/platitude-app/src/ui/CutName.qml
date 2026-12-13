@@ -207,7 +207,7 @@ Item {
         id: measure
     }
     /// The whole line as a label lays it out, for a closed cut's width: a label sizes its text past the metrics'
-    /// advance (a pixel, `Discard hunk` at `fontSm`).
+    /// advance (a pixel: the words `Discard hunk` set at `fontSm`).
     PlainTextLabel {
         id: lineRuler
         visible: false

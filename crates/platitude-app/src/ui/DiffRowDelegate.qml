@@ -600,7 +600,6 @@ Rectangle {
                 topPadding: 0
                 bottomPadding: 0
                 words: qsTr("Discard hunk")
-                font.pixelSize: Theme.fontSm
                 // Asleep until the pointer is in this hunk (`wordsAwake`, デザイン規約 §diff の中のステージ), the
                 // press mark with it — the one grey hold mark (§回数押しの色): headings repeat once per hunk and must
                 // not read louder than the file's one `Stage file`, so from `@@` to the mark the heading is one grey
@@ -621,16 +620,16 @@ Rectangle {
             }
             // The file rows' `+` / `−` colours, only in the pointer's hunk; at rest `textSecondary`, the `@@` line's
             // own (`diffHunkHeaderFg` is the same value), never a `*Dim` — dimmed words read as disabled
-            // (デザイン規約 §diff の中のステージ). `fontSm` with the discard beside it, under the band's `fontMd`
-            // `Stage file`: the smaller scope is the smaller type. All lit, the 2–4 words of the hunks would outshout
-            // the one word that stages the file.
+            // (デザイン規約 §diff の中のステージ). Both words at a button's own `fontMd`, over the `@@` line's `fontSm`
+            // (`DiffLineCell`): the band's heading over them stands at `fontLg` (`DiffPaneHeader`), so the pane's
+            // name stays the larger type. All lit, the 2–4 words of the hunks would outshout the one word that stages
+            // the file.
             ActionButton {
                 id: stageHunkButton
                 implicitHeight: toolsRow.seat
                 topPadding: 0
                 bottomPadding: 0
                 words: diffRow.staged ? qsTr("Unstage hunk") : qsTr("Stage hunk")
-                font.pixelSize: Theme.fontSm
                 tone: !diffRow.wordsAwake ? Theme.textSecondary
                       : diffRow.staged ? Theme.minusFg : Theme.plusFg
                 enabled: !diffRow.busy && !diffRow.refused

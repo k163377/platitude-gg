@@ -424,7 +424,7 @@ HoverToolButton {
             visible: actionBtn.visualFocus
         }
     }
-    // The toolbar's size; the hunk heading's words override it (デザイン規約 §diff の中のステージ).
+    // A pressed word's step (デザイン規約 §タイポグラフィ).
     font.pixelSize: Theme.fontMd
 
     // The slack goes into the button's own air, so the width stays the one the set was measured for
