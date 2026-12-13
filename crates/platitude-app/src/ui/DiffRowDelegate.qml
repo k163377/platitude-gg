@@ -13,8 +13,9 @@ import platitude.ui.hover
 // blindness merges the two grounds — `Theme.diffAddedBg`): keep the old and new numbers in columns of their own.
 //
 // The mark is the only thing in a line that takes a press (デザイン規約 §diff の中のステージ; user decision — ask
-// before changing): the text is a surface to read, select and copy, and a line's one answer to the pointer is putting
-// its mark out. Which row the pointer is on is the pane's question (`hoverHunk` / `hoverLine`,
+// before changing): the text is a surface to read, select and copy, and a line's answer to the pointer is putting its
+// mark out — the line itself lights only under a hand on that mark (`pressLit`). Which row the pointer is on, and
+// whether it is on the row's press, is the pane's question (`hoverHunk` / `hoverLine` / `hoverPress`,
 // `DiffPane.settlePointedRow`). A press on it writes that line at once, and the line moves to the other side where it
 // was pressed. Selecting lines is the text's (`DiffTextSelect`, which takes the hit test); staging selects no lines.
 //
@@ -92,6 +93,8 @@ Rectangle {
     /// be injected). Side by side the line names the side too: a paired row's two lines are two lines of the hunk.
     required property int hoverHunk
     required property int hoverLine
+    /// …and whether it is on that row's press — a heading's two words, a line's mark (`overPress`).
+    required property bool hoverPress
     /// Whether the rows are read as two columns (`DiffModel.split`), and how wide the left one is — the right
     /// starts a hairline after it (`DiffPane.halfW`).
     required property bool split
@@ -200,8 +203,8 @@ Rectangle {
             return splitBody.item ? (side === 1 ? splitBody.item.rightMark : splitBody.item.leftMark) : false
         return side === 0 && oneBody.item ? oneBody.item.markShown : false
     }
-    /// `[hunk, line]` under this row's `x`, for `DiffPane.settlePointedRow`. A heading is line -1, which lights its
-    /// whole hunk; an empty seat across from a line is `[-1, -1]`, which lights nothing.
+    /// `[hunk, line]` under this row's `x`, for `DiffPane.settlePointedRow`. A heading is line -1, which wakes its two
+    /// words; an empty seat across from a line is `[-1, -1]`, which wakes nothing.
     function pointedAt(x) {
         if (diffRow.banded)
             return [diffRow.hunk, -1]
@@ -209,6 +212,20 @@ Rectangle {
             return [diffRow.hunk, diffRow.line]
         const line = x < diffRow.halfW ? diffRow.line : diffRow.pair_line
         return line < 0 ? [-1, -1] : [diffRow.hunk, line]
+    }
+    /// Whether `point` (in this row) is on one of the row's presses — a heading's two words, a line's mark — for
+    /// `DiffPane.settlePointedRow`. Read off where the presses stand, not off their hover: the pane's rule, right after
+    /// a rebuild a row's hover is not to be trusted. A mark counts while hidden — the hand on its seat is the hand on
+    /// its line, which puts it out.
+    function overPress(point) {
+        if (hunkTools.item)
+            return hunkTools.item.overPress(point)
+        const body = diffRow.twoColumns ? splitBody.item : oneBody.item
+        return body ? body.overPress(point) : false
+    }
+    /// Whether `point`, in this row, falls on `item`.
+    function hits(item, point) {
+        return item.contains(item.mapFromItem(diffRow, point.x, point.y))
     }
 
     color: diffRow.twoColumns ? "transparent" : diffRow.groundOf(diffRow.kind)
@@ -241,20 +258,19 @@ Rectangle {
         Tips.dropIn(diffRow)
     }
     ListView.onReused: diffRow.pooled = false
-    /// The pointer is on this hunk's heading, so the whole hunk lights in `bgHover` — what the heading's buttons take,
-    /// shown as they are reached. Only the heading does it: a pointer on a line is reading (デザイン規約 §diff の中のステージ).
-    readonly property bool inAimedHunk: diffRow.partial && diffRow.hoverLine < 0 && diffRow.hoverHunk === diffRow.hunk
+    /// The pointer is on a press, so what that press takes lights in `bgHover`, shown as it is reached: a heading's
+    /// words light their whole hunk, a line's mark its one line. Only on the press: a pointer on a heading or a line
+    /// is reading, and a wash there answers a click that does nothing (デザイン規約 §diff の中のステージ). Not while a
+    /// write runs — the hand that pressed stays on the press, and the wash would stand through the wait
+    /// (`ActionButton`'s wash keeps the same rule).
+    readonly property bool pressLit: diffRow.partial && diffRow.hoverPress && !diffRow.busy
+    readonly property bool inAimedHunk: diffRow.pressLit && diffRow.hoverLine < 0 && diffRow.hoverHunk === diffRow.hunk
+    readonly property bool lineAimed: diffRow.pressLit && !diffRow.banded && diffRow.underPointer
+    readonly property bool pairAimed: diffRow.pressLit && diffRow.pairUnderPointer
     /// The mark's seat between the numbers, none on a heading (`DiffTextMetrics.seatW`, デザイン規約 §diff の中のステージ).
     readonly property int stageSeatW: diffRow.banded ? 0 : diffRow.seatW
     /// The right edge a hunk heading gives up to its two words — git's `@@` line would otherwise run under them.
     readonly property real toolsRoom: hunkTools.item ? hunkTools.width + Theme.spaceSm * 2 : 0
-
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.bgHover
-        visible: diffRow.inAimedHunk
-        z: 1
-    }
 
     // ---- one column ----------------------------------------------------------------------------------------------
     Loader {
@@ -268,6 +284,7 @@ Rectangle {
             readonly property alias lineCell: codeRoom
             function inkRightIn(frame) { return codeRoom.inkRightIn(frame) }
             readonly property bool markShown: markSeat.item ? markSeat.item.visible : false
+            function overPress(point) { return markSeat.item !== null && diffRow.hits(markSeat.item, point) }
 
             // Which side of a conflict this line came from, in that branch's graph colour — git paints both sides
             // the same green.
@@ -336,6 +353,14 @@ Rectangle {
                 // Again whenever the fallback resolves and the width moves; the first time is `onLoaded`.
                 onInkWidthChanged: diffRow.tellWidth()
             }
+            // The wash under a hand on a press (`pressLit`): over the line, under the mark, as `HoverToolButton`'s
+            // wash lies under its words — laid over the mark it would read as the ink lighting up, where the
+            // heading's words, standing over the wash, keep theirs.
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.bgHover
+                visible: diffRow.inAimedHunk || diffRow.lineAimed
+            }
             // The mark, built only on a changed line of a diff with pieces in it (the hunk tools' rule).
             Loader {
                 id: markSeat
@@ -369,6 +394,7 @@ Rectangle {
             }
             readonly property bool leftMark: leftCell.markShown
             readonly property bool rightMark: rightCell.markShown
+            function overPress(point) { return leftCell.overPress(point) || rightCell.overPress(point) }
 
             // One side: its one number and the seat after it, so the code stands the same step from its number as
             // in one column.
@@ -386,12 +412,15 @@ Rectangle {
                 required property bool boldHere
                 required property string sideHere
                 required property bool pointed
+                /// The hand is on this column's mark (`lineAimed` / `pairAimed`).
+                required property bool aimed
                 required property int lineHere
                 /// The cell itself — `diffRow.tellWidth` reads it directly.
                 readonly property alias lineCell: cell
                 readonly property real inkWidth: cell.inkWidth
                 function inkRightIn(frame) { return cell.inkRightIn(frame) }
                 readonly property bool markShown: markSeat.item ? markSeat.item.visible : false
+                function overPress(point) { return markSeat.item !== null && diffRow.hits(markSeat.item, point) }
 
                 height: diffRow.height
                 color: diffRow.groundOf(column.kindHere)
@@ -433,6 +462,12 @@ Rectangle {
                     banded: false
                     onInkWidthChanged: diffRow.tellWidth()
                 }
+                // The wash as in one column, this column's alone.
+                Rectangle {
+                    anchors.fill: parent
+                    color: Theme.bgHover
+                    visible: diffRow.inAimedHunk || column.aimed
+                }
                 // The mark, built as in one column.
                 Loader {
                     id: markSeat
@@ -463,6 +498,7 @@ Rectangle {
                 boldHere: diffRow.codeBold
                 sideHere: diffRow.side
                 pointed: diffRow.underPointer
+                aimed: diffRow.lineAimed
                 lineHere: diffRow.line
             }
             Rectangle {
@@ -487,6 +523,7 @@ Rectangle {
                 boldHere: diffRow.pairBold
                 sideHere: diffRow.pairSide
                 pointed: diffRow.pairUnderPointer
+                aimed: diffRow.pairAimed
                 lineHere: diffRow.pair_line
             }
         }
@@ -524,6 +561,11 @@ Rectangle {
             function spill() {
                 const top = toolsRow.mapToItem(diffRow, 0, 0).y
                 return Math.max(0, -top, top + toolsRow.height - diffRow.height)
+            }
+            /// On either word, not the gap between them (`diffRow.overPress`).
+            function overPress(point) {
+                return (discardHunkButton.visible && diffRow.hits(discardHunkButton, point))
+                    || diffRow.hits(stageHunkButton, point)
             }
             spacing: Theme.spaceXs
             // Unstaged side only: on the staged side, unstaging puts the hunk back where it can be discarded. Pressed

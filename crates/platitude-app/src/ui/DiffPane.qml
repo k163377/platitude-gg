@@ -225,7 +225,9 @@ Rectangle {
         }
         return true
     }
-    /// Names the row the pointer is over, or none. A heading is named as line -1, which lights its whole hunk.
+    /// Names the row the pointer is over, or none, and whether it is on the row's press
+    /// (`DiffRowDelegate.overPress`). A heading is named as line -1, which wakes its two words; on either word, the
+    /// whole hunk lights.
     function settlePointedRow() {
         // A menu is what the pointer is over now; the row it was opened on is behind it.
         if (diffPane.menuStanding) {
@@ -244,7 +246,7 @@ Rectangle {
         }
         // The row answers which of its lines the point is over — side by side it has two (`pointedAt`).
         const aim = row.pointedAt(at.x)
-        diffPane.showLineTools(aim[0], aim[1])
+        diffPane.showLineTools(aim[0], aim[1], row.overPress(diffPane.mapToItem(row, panePointer.point.position)))
     }
     // A menu standing takes the marks away there and then: the pointer has not moved, so nothing else would ask again.
     onMenuStandingChanged: diffPane.settlePointedRow()
@@ -306,9 +308,13 @@ Rectangle {
     // injected (verify-ui).
     property int hoverHunk: -1
     property int hoverLine: -1
-    function showLineTools(hunk, line) {
+    /// …and whether it is on that row's press. A run naming a row leaves it off: the hand it stands in for is on the
+    /// row, not on its press.
+    property bool hoverPress: false
+    function showLineTools(hunk, line, press = false) {
         diffPane.hoverHunk = hunk
         diffPane.hoverLine = line
+        diffPane.hoverPress = press
     }
     /// Automation: the sideways offset and its limit, whether the bar is out, and the two ways of moving it — a middle
     /// button cannot be injected (verify-ui).
@@ -688,6 +694,7 @@ Rectangle {
                 theirsColor: diffPane.sideColor("theirs")
                 hoverHunk: diffPane.hoverHunk
                 hoverLine: diffPane.hoverLine
+                hoverPress: diffPane.hoverPress
                 split: diffPane.split
                 halfW: diffPane.halfW
                 onLineStageRequested: (hunk, line) => diffPane.stageLine(hunk, line)
