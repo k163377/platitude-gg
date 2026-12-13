@@ -87,8 +87,8 @@ QtObject {
         if (clash === undefined)
             return ""
         switch (clash.kind) {
-        case "taken": return tag ? qsTr("A tag called that already exists")
-                                 : qsTr("A branch called that already exists")
+        case "taken": return tag ? qsTr("Tag already exists")
+                                 : qsTr("Branch already exists")
         //: %1 is the branch or tag under the typed name: `a` typed beside `a/b`.
         case "holds": return qsTr("%1 already uses this name as a folder").arg(clash.with)
         //: %1 is the branch or tag the typed name would go inside: `a/b` typed beside `a`.
@@ -110,7 +110,7 @@ QtObject {
     }
     /// A remote branch renamed to a name its remote already carries — both rename boxes' refusal.
     function remoteHasBranch(remote) {
-        return qsTr("%1 already has a branch called that").arg(remote)
+        return qsTr("Branch already exists on %1").arg(remote)
     }
     /// The names a rename or new-name box's refusal `why` says, behind their marks: the clash it was written from
     /// (`nameClashed`, `tag` its noun), or the remote a remote branch's rename asks (`remoteHasBranch`). None for a

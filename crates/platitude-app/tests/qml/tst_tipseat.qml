@@ -92,7 +92,7 @@ Item {
         height: 24
         property bool refused: false
         readonly property TipAsk askTyped: TipAsk {
-            id: askTyped; target: typedBox; words: "A branch called that already exists"; typed: true
+            id: askTyped; target: typedBox; words: "Branch already exists"; typed: true
             asked: typedBox.refused
         }
     }

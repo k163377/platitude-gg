@@ -103,7 +103,7 @@ Item {
         height: 24
         property bool refused: false
         readonly property TipAsk typedTip: TipAsk {
-            target: typedBox; typed: true; asked: typedBox.refused; words: "A branch called that already exists"
+            target: typedBox; typed: true; asked: typedBox.refused; words: "Branch already exists"
         }
     }
     // A list a read writes rows into, weighed by its keeper (`RowKeep`), its rows' tips dropped as the list pools them
@@ -441,7 +441,7 @@ Item {
 
         function test_a_refusal_of_what_is_typed_stands_under_a_menu() {
             typedBox.refused = true
-            tryVerify(() => seat.box.visible && seat.box.text === "A branch called that already exists",
+            tryVerify(() => seat.box.visible && seat.box.text === "Branch already exists",
                       undefined, "the refusal is out")
             menu.popup(root, Qt.point(20, 200))
             verify(menu.visible)

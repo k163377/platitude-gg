@@ -59,7 +59,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::Is("v0.2"),
-                "typed=v0.2 box=true refused=true tip=true text=A tag called that already exists",
+                "typed=v0.2 box=true refused=true tip=true text=Tag already exists",
             ),
             (
                 Arg::Is("v0.2/fix"),
@@ -86,7 +86,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::Is("feature/topic-a"),
-                "box=true refused=true tip=true text=A branch called that already exists",
+                "box=true refused=true tip=true text=Branch already exists",
             ),
             (
                 Arg::Is("feature"),
@@ -524,7 +524,7 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Ends("=feature/free"),
                 "worktree_box where=graph open=true mode=worktree refused=true tip=true mark= \
-                 why=A branch called that already exists",
+                 why=Branch already exists",
             ),
             // A name opening with `-`, which git would run as an option of
             // its own `git branch` (`branch::is_valid_name`).

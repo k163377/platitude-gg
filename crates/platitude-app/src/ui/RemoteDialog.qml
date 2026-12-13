@@ -121,7 +121,7 @@ AppDialog {
             }
             Label {
                 visible: remoteDialog.nameClashes
-                text: qsTr("This repository already has a remote called that")
+                text: qsTr("Remote already exists")
                 color: Theme.warning
                 font.pixelSize: Theme.fontSm
             }

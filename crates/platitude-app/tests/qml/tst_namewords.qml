@@ -17,9 +17,9 @@ Item {
         function test_each_kind_of_clash_says_its_own_sentence_data() {
             return [
                 { tag: "taken branch", clash: clash("taken"), isTag: false,
-                  said: "A branch called that already exists" },
+                  said: "Branch already exists" },
                 { tag: "taken tag", clash: clash("taken"), isTag: true,
-                  said: "A tag called that already exists" },
+                  said: "Tag already exists" },
                 { tag: "holds branch", clash: clash("holds", "feature/topic-a"), isTag: false,
                   said: "feature/topic-a already uses this name as a folder" },
                 { tag: "holds tag", clash: clash("holds", "v1.0/rc"), isTag: true,
