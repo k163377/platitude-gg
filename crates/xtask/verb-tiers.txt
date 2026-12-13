@@ -47,8 +47,8 @@ fonts	details-grow 7 --preset edges	-	keeps= reads the description's laid-out he
 fonts	details-grow-squeeze 7 --preset edges	-	keeps= reads the description's laid-out height
 fonts	details-parents 0 --preset octopus	-	said= crowd= read the parent line's measured cut
 fonts	details-parents 8:min --preset octopus	-	floor= crowd= date= read the parent line's measured cut and the date's step at the pane's floor
-fonts	details-parents-card 0:min --preset octopus-mates	-	under= ends= read the card under a line the fonts narrow to its mark
-fonts	details-parents-card 8:min --preset octopus	-	under= ends= read the card under a line the fonts narrow to one link
+fonts	details-parents-card 16:min --preset octopus-mates	-	under= ends= read the card under a line the fonts narrow to its mark
+fonts	details-parents-card 0:min --preset octopus-mates	-	under= ends= read the card under a line the fonts narrow to one link
 fonts	details-parents-card 0 --preset octopus	-	seat= clear= read the card's measured place on the line
 fonts	diff-band-sweep unstaged:crates/platitude-core/src/session/integration/support/fixtures/refs_join_snapshot.rs --preset longpaths	-	cut= reads whether a long path fits the band
 fonts	divider-double label --preset longnames	-	fits= reads the chip column against a first launch's width, its characters measured off the fonts

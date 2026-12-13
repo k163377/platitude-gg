@@ -348,7 +348,7 @@
 - `details-fit [<行>]`(詳細ペインの列が収まる報告。引数を省くとページが自分で開いた行のまま測る。壁は `--preset edges` の行 7。must_say `details_fit fills=true fits=true` — 詳細は `AutoActDetailsVerbs.qml` の `detailsFitTimer`)
 - `details-parents <行>[:<幅>|:min]`(作者行の親の行が部屋に収まる形(`HashPlate.qml`)。**`--preset octopus`**(行 0 = 8 親・行 8 = 2 親)と **`--preset stashes`**(行 0)— 詳細は `AutoActDetailsVerbs.qml` の `detailsParentsTimer`、判定は `verify/verbs/panes.rs`)
 - `details-align <行>[:<幅>|:min]`(作者行の 2 行がそれぞれ 1 本のベースラインに載ること。登録表の行は `0` / `16:min --preset octopus-mates` と `7 --preset edges` — 詳細は `AutoActDetailsVerbs.qml` の `detailsAlignTimer`)
-- `details-parents-card <行>[:<幅>|:min]` / `details-parents-go <行>[:<幅>|:min]`(`+N` に手を置いて開く親の一覧カード / その 2 行目を押す。件数か印(`←…`)が立つ形でないと開かない。登録表の行は `+N` の形(`--preset octopus` 行 0)と、床の 2 つの狭い形(`form=mark` の `0:min --preset octopus-mates`・`form=kept` の `8:min --preset octopus`。カードは線の真下に開く)— 詳細は `AutoActDetailsVerbs.qml` の `parentsCardTimer`)
+- `details-parents-card <行>[:<幅>|:min]` / `details-parents-go <行>[:<幅>|:min]`(`+N` に手を置いて開く親の一覧カード / その 2 行目を押す。件数か印(`←…`)が立つ形でないと開かない。登録表の行は `+N` の形(`--preset octopus` 行 0)と、床の 2 つの狭い形(`form=mark` の `16:min --preset octopus-mates`・`form=kept` の `0:min --preset octopus-mates`。カードは線の真下に開く)— 詳細は `AutoActDetailsVerbs.qml` の `parentsCardTimer`)
 - `badges <幅>[:<タブ本数>]`(帯の状態が 3 つ揃った形。**止まった操作と conflict を同時に持つ preset が要る**(`conflict` / `cherry-pick-conflict`)。回すのは引数なし / `1400:6` / `1000:6` / `floor:16` の 4 形 — 詳細は `WindowBadgeActs.qml` の `badgesActTimer`、判定は `verify/verbs/window.rs`)
 
 - `badges-hover <幅>[:<タブ本数>]`(引数は `badges` と同じ、`--preset conflict`。その群を hover で開いたカード — 詳細は `WindowBadgeActs.qml` の `badgesActTimer`、判定は `verify/verbs/window.rs`)

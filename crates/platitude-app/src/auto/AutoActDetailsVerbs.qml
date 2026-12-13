@@ -635,8 +635,8 @@ Item {
     /// whole (`whole`, `rows`). `-go` presses a row and reads where the page went (`landed`) and that the card went
     /// with the press (`shut`). The card opens off the count or the mark: a row whose parents all stand waits out the
     /// watchdog. The registered rows stand the line at a `+N` (`--preset octopus` row 0), where a link's hash marks
-    /// the seat, and at the pane's floor at its two narrow forms (`form=`: the mark, `0:min --preset octopus-mates`;
-    /// one link and the count, `8:min --preset octopus`), where the card opens flush under the line (`under`, its
+    /// the seat, and at the pane's floor at its two narrow forms (`form=`: the mark, `16:min --preset octopus-mates`;
+    /// one link and the count, `0:min --preset octopus-mates`), where the card opens flush under the line (`under`, its
     /// hashes ending where the line does, `ends`) and the arrow and the plate stand still (`still`). The picture is
     /// scene.png (the card is an overlay). Whether a real press reaches the card's row, a drag on it selects, and the
     /// arrow's hover opens it, is `tst_parentcard.qml`'s and `tst_parentline.qml`'s.

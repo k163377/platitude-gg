@@ -181,8 +181,8 @@ details-hand --preset authorship	ChangeIcon FileRowDelegate GraphRowChips GraphR
 details-parents 0 --preset octopus	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 details-parents 0 --preset stashes	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 details-parents 8:min --preset octopus	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+details-parents-card 16:min --preset octopus-mates	AppCardFace ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker ParentListCard RefRowMenu RemoteRowMenu TabItemDelegate
 details-parents-card 0:min --preset octopus-mates	AppCardFace ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker ParentListCard RefRowMenu RemoteRowMenu TabItemDelegate
-details-parents-card 8:min --preset octopus	AppCardFace ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker ParentListCard RefRowMenu RemoteRowMenu TabItemDelegate
 details-parents-card 0 --preset octopus	AppCardFace ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker ParentListCard RefRowMenu RemoteRowMenu TabItemDelegate
 details-parents-go 0 --preset octopus	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 details-select author --preset authorship	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

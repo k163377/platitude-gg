@@ -585,15 +585,19 @@ pub(super) fn octopus_mates(repo: &mut DemoRepo) -> Result<(), String> {
         ),
     ];
     repo.commit("README.md", "# demo\n", "docs: start the readme")?;
-    // Twelve branches and main: thirteen parents, so the kept form's count has two digits.
+    // Twelve branches and main: thirteen parents, so the kept form's count has two digits. A
+    // hundred and one mates, so the folded credit's count has three: the date line at its floor
+    // and the kept form then overrun the pane's floor by a digit or more in every face, and the
+    // parent line stands at its mark (`details-parents-card 16:min`). Two digits are not enough:
+    // in Linux's face the two meet exactly at the floor, and the line keeps its one link.
     let crowd: Vec<String> = (1..=12).map(|i| format!("crowd/{i:02}")).collect();
-    let twelve: Vec<String> = (1..=12)
-        .map(|i| format!("Co-authored-by: Pair Programmer {i:02} <pair{i:02}@example.com>"))
+    let mates: Vec<String> = (1..=101)
+        .map(|i| format!("Co-authored-by: Pair Programmer {i:03} <pair{i:03}@example.com>"))
         .collect();
     merge_crediting(
         repo,
         &crowd.iter().map(String::as_str).collect::<Vec<_>>(),
-        &twelve.join("\n"),
+        &mates.join("\n"),
         Some("Alexandria Montgomery-Vanderbilt"),
     )?;
     for (branches, mates) in MERGES {

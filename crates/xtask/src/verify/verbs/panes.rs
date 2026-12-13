@@ -82,8 +82,9 @@ pub(super) const TABLE: &[Verb] = &[
     // whole, and the plate as wide as before, so the name beside it holds
     // still. The eight rows are `--preset octopus` row 0's. At the pane's
     // floor the line is narrower than that seat — down to its mark
-    // (`0:min --preset octopus-mates`) or to one link and the count
-    // (`8:min --preset octopus`): the card opens flush under it, its
+    // (`16:min --preset octopus-mates`, the thirteen parents beside the
+    // longest name and a hundred and one mates) or to one link and the count
+    // (`0:min --preset octopus-mates`): the card opens flush under it, its
     // hashes ending where the line does, the arrow and the plate unmoved.
     // `form=` names which of the two the line stood at, so a face that
     // lands the mark's row on the kept form cannot pass as the mark's.
@@ -91,12 +92,12 @@ pub(super) const TABLE: &[Verb] = &[
         name: "details-parents-card",
         when: &[
             (
-                Arg::IsOn("0:min", "octopus-mates"),
-                "parents_card open=true form=mark under=true ends=true still=true whole=true rows=8 of=8",
+                Arg::IsOn("16:min", "octopus-mates"),
+                "parents_card open=true form=mark under=true ends=true still=true whole=true rows=13 of=13",
             ),
             (
-                Arg::IsOn("8:min", "octopus"),
-                "parents_card open=true form=kept under=true ends=true still=true whole=true rows=2 of=2",
+                Arg::IsOn("0:min", "octopus-mates"),
+                "parents_card open=true form=kept under=true ends=true still=true whole=true rows=8 of=8",
             ),
             (
                 Arg::WithPreset("octopus"),
