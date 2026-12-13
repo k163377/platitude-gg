@@ -25,15 +25,23 @@ impl RepoSession {
         *self.lock_log_options()
     }
 
-    /// Whether the graph is drawing tags — what every row's chips are cut
+    /// Which tags the graph is drawing — what every row's chips are cut
     /// against (`LabelIndex::labels_of`). Read from the session, not the
     /// pass's `LogOptions`: a restart's fast pass walks without tags, and
     /// cutting to it would blink every tag off for that pass.
-    pub(super) fn tags_shown(&self) -> bool {
-        self.lock_log_options().include_tags
+    pub(super) fn tags_drawn(&self) -> TagsDrawn {
+        if self.lock_log_options().include_tags {
+            return TagsDrawn::All;
+        }
+        match self.shown_tag() {
+            Some(tag) => TagsDrawn::One(tag),
+            None => TagsDrawn::None,
+        }
     }
 
-    /// Toggles tags in the graph walk and restarts the stream.
+    /// Toggles tags in the graph walk and restarts the stream. Shut, the
+    /// graph draws no tag: the one a click put up goes too
+    /// (`session::shown_tag`).
     pub fn set_include_tags(self: &Arc<Self>, include_tags: bool) {
         {
             let mut options = self.lock_log_options();
@@ -41,6 +49,13 @@ impl RepoSession {
                 return;
             }
             options.include_tags = include_tags;
+        }
+        // Opened, the shown tag stays a start of the walk: the restart's
+        // first pass walks no tag, and the commits it brought would leave
+        // from under the history read on one. Drawn among every tag, it
+        // goes once the history leaves it or the eye shuts.
+        if !include_tags {
+            self.forget_shown_tag();
         }
         self.restart_log();
     }
@@ -353,6 +368,7 @@ impl RepoSession {
         let readings = self.carried_current();
         // Before the lock, because reading them can go to git.
         let (tips, inputs) = self.reads_for(reads, workdir, cancel).await;
+        let walked_for = inputs.as_ref().ok().and_then(WalkInputs::walked_for);
         let generation = {
             // Reset and announce under one lock: every reader of row
             // numbers in `shared` sends under the same lock, so no message
@@ -450,6 +466,7 @@ impl RepoSession {
                 }
                 self.tell_graph_landed(answer);
                 self.draw_after_the_stream();
+                self.landed_walked_for(walked_for.as_ref());
                 watch.answered();
                 RefreshOutcome::Changed
             }
@@ -528,6 +545,7 @@ impl RepoSession {
         // Taken before the walk, which runs across awaits and cannot hold
         // this lock (`published::RemoteTips`).
         let (tips, inputs) = self.reads_for(reads, workdir, cancel).await;
+        let walked_for = inputs.as_ref().ok().and_then(WalkInputs::walked_for);
         let mut marks = PublishMarks::new(tips);
         let mut rows: Vec<LogRow> = Vec::new();
         // What the synthetic rows are about to be laid from, so the
@@ -572,7 +590,7 @@ impl RepoSession {
             }
         };
 
-        self.install_off_screen(
+        let outcome = self.install_off_screen(
             OffScreen {
                 rows,
                 builder,
@@ -585,7 +603,11 @@ impl RepoSession {
             cancel,
             answer,
             watch,
-        )
+        );
+        if matches!(outcome, RefreshOutcome::Changed | RefreshOutcome::Unchanged) {
+            self.landed_walked_for(walked_for.as_ref());
+        }
+        outcome
     }
 
     /// Puts what an off-screen walk found on screen in one step
@@ -612,7 +634,7 @@ impl RepoSession {
         let mut record = Walked::of(&rows);
         let standing = self.lay_again_if_moved(&mut rows, &mut builder, &laid_from);
         let holders = self.holders();
-        let tags = self.tags_shown();
+        let tags = self.tags_drawn();
         let outcome = {
             let Some(mut shared) = self.store_shared() else {
                 return RefreshOutcome::Cancelled;
@@ -634,7 +656,7 @@ impl RepoSession {
             );
             let total = rows.len() as u32;
             let elapsed_ms = started.elapsed().as_millis() as u64;
-            let applied = wear_chips(&mut rows, &shared.label_map, tags);
+            let applied = wear_chips(&mut rows, &shared.label_map, &tags);
             let walk_footer = Footer {
                 walked,
                 // See run_direct_pass: the walk is what decides
@@ -791,7 +813,11 @@ struct OffScreen {
 
 /// Puts each row's chips on it, answering them by row — what the next
 /// refs read diffs against (`apply_refs`).
-fn wear_chips(rows: &mut [LogRow], labels: &LabelIndex, tags: bool) -> HashMap<u32, Vec<RefLabel>> {
+fn wear_chips(
+    rows: &mut [LogRow],
+    labels: &LabelIndex,
+    tags: &TagsDrawn,
+) -> HashMap<u32, Vec<RefLabel>> {
     let mut applied = HashMap::new();
     for row in rows {
         let at = row.row;

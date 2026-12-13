@@ -43,7 +43,7 @@ impl RepoSession {
     pub fn show_discard(self: &Arc<Self>, shown: Option<ShownDiscard>) {
         let tip = shown.as_ref().and_then(|shown| shown.tips.first().copied());
         {
-            let mut standing = relock(&self.shown_discard);
+            let mut standing = relock(&self.shown.discard);
             if standing.is_none() && shown.is_none() {
                 return;
             }
@@ -60,7 +60,7 @@ impl RepoSession {
 
     /// The entry on the graph, for a pass to take with it.
     pub(super) fn shown_discard(&self) -> Option<Arc<ShownDiscard>> {
-        relock(&self.shown_discard).clone()
+        relock(&self.shown.discard).clone()
     }
 
     /// The tips the picked entry adds to the walk, none while nothing is

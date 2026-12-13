@@ -182,7 +182,7 @@ impl RepoSession {
             graph_silent: std::sync::atomic::AtomicBool::new(false),
             standing: Standing::default(),
             merge_tool_wanted: std::sync::atomic::AtomicBool::new(false),
-            shown_discard: Mutex::new(None),
+            shown: super::repo_session::Shown::default(),
             authorship: Mutex::default(),
             carried_pane: super::carried::Pane::default(),
             eol_baselines: Mutex::new(HashMap::new()),

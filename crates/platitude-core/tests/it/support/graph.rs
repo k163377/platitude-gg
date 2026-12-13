@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use platitude_core::session::{LogRow, RefLabel, SessionEvent};
+use platitude_core::session::{LogRow, RefLabel, RelaidRow, SessionEvent};
 
 /// One row as a consumer of the event stream ends up showing it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +53,18 @@ pub fn replay_rows(events: &[SessionEvent]) -> BTreeMap<u32, LogRow> {
 /// that moves no ref this repository holds), so reading only the walk
 /// would miss them.
 pub fn replay_graph(events: &[SessionEvent]) -> BTreeMap<u32, SeenRow> {
+    replay(events, false)
+}
+
+/// [`replay_graph`] with the graph laid again off the walk's record
+/// (`LogRelaid`) too, laid only off the graph shown, as the UI model lays
+/// it (`GraphModel::relay_walk`; one off another graph is walked again
+/// there, so it is dropped here).
+pub fn replay_screen(events: &[SessionEvent]) -> BTreeMap<u32, SeenRow> {
+    replay(events, true)
+}
+
+fn replay(events: &[SessionEvent], relaid: bool) -> BTreeMap<u32, SeenRow> {
     fn take(batch: &[LogRow], into: &mut BTreeMap<u32, SeenRow>) {
         for r in batch {
             into.insert(
@@ -92,6 +104,29 @@ pub fn replay_graph(events: &[SessionEvent]) -> BTreeMap<u32, SeenRow> {
                 for (row, labels) in changed {
                     if let Some(seen) = rows.get_mut(row) {
                         seen.labels = labels.clone();
+                    }
+                }
+            }
+            SessionEvent::LogRelaid {
+                generation: g,
+                from,
+                rows: laid,
+                ..
+            } if relaid && *g > generation && *from == generation => {
+                generation = *g;
+                rows.clear();
+                for row in laid {
+                    match row {
+                        RelaidRow::Moved { oid, lanes, labels } => {
+                            rows.insert(
+                                lanes.row,
+                                SeenRow {
+                                    oid_hex: oid.to_hex(),
+                                    labels: labels.clone(),
+                                },
+                            );
+                        }
+                        RelaidRow::Made(made) => take(std::slice::from_ref(&**made), &mut rows),
                     }
                 }
             }

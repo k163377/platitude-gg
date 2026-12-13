@@ -327,16 +327,16 @@ fn the_graph_cloud_on_a_branch_says_its_upstream_is_on_the_row() {
     let agreed = vec![main.clone(), tracking("origin", oid(1))];
     let joins = RefJoins::new(&agreed, &held);
     let map = build_label_map(&agreed, &head_at(oid(1)), &remote_tags, &joins);
-    let folded = map.labels_of(&oid(1), true);
+    let folded = map.labels_of(&oid(1), &TagsDrawn::All);
     assert_eq!(folded.len(), 1, "one chip between the two: {folded:?}");
     assert!(folded[0].has_remote, "the cloud stands for what it folded");
 
     let apart = vec![main.clone(), tracking("origin", oid(2))];
     let joins = RefJoins::new(&apart, &held);
     let map = build_label_map(&apart, &head_at(oid(1)), &remote_tags, &joins);
-    let ours = map.labels_of(&oid(1), true);
+    let ours = map.labels_of(&oid(1), &TagsDrawn::All);
     assert!(!ours[0].has_remote, "the remote is not on this row");
-    let theirs = map.labels_of(&oid(2), true);
+    let theirs = map.labels_of(&oid(2), &TagsDrawn::All);
     assert_eq!(theirs[0].text, "origin/main", "the unfolded remote's chip");
     assert!(!theirs[0].has_remote);
     let snapshot = build_snapshot(&apart, &head_at(oid(1)), &remote_tags, &joins);
@@ -352,7 +352,7 @@ fn the_graph_cloud_on_a_branch_says_its_upstream_is_on_the_row() {
     let untracked = vec![loose, tracking("origin", oid(1))];
     let joins = RefJoins::new(&untracked, &held);
     let map = build_label_map(&untracked, &head_at(oid(1)), &remote_tags, &joins);
-    let chips = map.labels_of(&oid(1), true);
+    let chips = map.labels_of(&oid(1), &TagsDrawn::All);
     assert_eq!(chips.len(), 2, "two branches, two chips: {chips:?}");
     assert!(
         chips.iter().all(|c| !c.has_remote),
@@ -374,7 +374,7 @@ fn the_graph_cloud_on_a_branch_says_its_upstream_is_on_the_row() {
     ];
     let joins = RefJoins::new(&started, &held);
     let map = build_label_map(&started, &head_at(oid(2)), &remote_tags, &joins);
-    let chips = map.labels_of(&oid(1), true);
+    let chips = map.labels_of(&oid(1), &TagsDrawn::All);
     assert_eq!(
         chips.len(),
         2,
@@ -432,10 +432,10 @@ fn a_branch_another_worktree_holds_is_marked_on_the_row_and_the_chip() {
     assert!(!main.held_elsewhere);
 
     let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
-    assert!(map.labels_of(&oid(2), true)[0].held_elsewhere);
-    assert!(!map.labels_of(&oid(1), true)[0].held_elsewhere);
+    assert!(map.labels_of(&oid(2), &TagsDrawn::All)[0].held_elsewhere);
+    assert!(!map.labels_of(&oid(1), &TagsDrawn::All)[0].held_elsewhere);
     assert!(
-        !map.labels_of(&oid(2), true)[0].locked,
+        !map.labels_of(&oid(2), &TagsDrawn::All)[0].locked,
         "the worktree holding it was not locked, so the chip wears no padlock"
     );
 }
@@ -451,9 +451,9 @@ fn a_locked_worktree_puts_the_padlock_on_the_branch_it_holds() {
     let joins = RefJoins::new(&refs, &held);
 
     let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
-    let chip = &map.labels_of(&oid(2), true)[0];
+    let chip = &map.labels_of(&oid(2), &TagsDrawn::All)[0];
     assert!(chip.held_elsewhere && chip.locked);
-    let here = &map.labels_of(&oid(1), true)[0];
+    let here = &map.labels_of(&oid(1), &TagsDrawn::All)[0];
     assert!(!here.held_elsewhere && !here.locked);
 }
 
@@ -473,7 +473,7 @@ fn a_worktree_standing_on_no_branch_gets_a_chip_of_its_own() {
     let joins = RefJoins::new(&refs, &held);
     let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
 
-    let run = map.labels_of(&oid(2), true);
+    let run = map.labels_of(&oid(2), &TagsDrawn::All);
     let worktree = run
         .iter()
         .find(|l| l.kind == LabelKind::Worktree)
@@ -485,14 +485,14 @@ fn a_worktree_standing_on_no_branch_gets_a_chip_of_its_own() {
         "the padlock is the worktree's, whether or not it has a branch out"
     );
     assert!(
-        !map.labels_of(&oid(1), true)
+        !map.labels_of(&oid(1), &TagsDrawn::All)
             .iter()
             .any(|l| l.kind == LabelKind::Worktree)
     );
     // Tags stay the tail of the run: the TAGS eye cuts them off with a
     // shorter slice, and a chip sorted past them would go with them.
     assert!(
-        map.labels_of(&oid(2), false)
+        map.labels_of(&oid(2), &TagsDrawn::None)
             .iter()
             .any(|l| l.kind == LabelKind::Worktree),
         "the eye takes the tag and leaves the worktree"
@@ -517,14 +517,16 @@ fn the_repositorys_own_worktree_standing_on_no_branch_says_it_is_home() {
     let joins = RefJoins::new(&refs, &held);
     let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
 
-    let run = map.labels_of(&oid(2), true);
+    let run = map.labels_of(&oid(2), &TagsDrawn::All);
     let worktree = run
         .iter()
         .find(|l| l.kind == LabelKind::Worktree)
         .expect("the worktree is on the row it is standing on");
     assert!(worktree.main);
     assert!(
-        map.labels_of(&oid(1), true).iter().all(|l| !l.main),
+        map.labels_of(&oid(1), &TagsDrawn::All)
+            .iter()
+            .all(|l| !l.main),
         "and no other chip says it"
     );
 }
@@ -609,7 +611,7 @@ fn an_agreed_tag_gets_one_label() {
     let nobody = held_by_nobody();
     let joins = RefJoins::new(&refs, &nobody);
     let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
-    let labels = map.labels_of(&oid(1), true);
+    let labels = map.labels_of(&oid(1), &TagsDrawn::All);
     assert_eq!(labels.len(), 1, "one name, one chip: {labels:?}");
     assert!(labels[0].has_remote, "the cloud says the remote has it");
     assert!(labels[0].here);
@@ -634,13 +636,13 @@ fn a_drifted_tag_stands_on_both_rows() {
     let nobody = held_by_nobody();
     let joins = RefJoins::new(&refs, &nobody);
     let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
-    let ours = map.labels_of(&oid(1), true);
+    let ours = map.labels_of(&oid(1), &TagsDrawn::All);
     assert!(ours[0].here);
     assert!(
         !ours[0].has_remote,
         "the two rows are the drift; a cloud here would answer for the wrong one"
     );
-    let theirs = map.labels_of(&oid(2), true);
+    let theirs = map.labels_of(&oid(2), &TagsDrawn::All);
     assert!(!theirs.is_empty(), "the remote's reading");
     assert!(!theirs[0].here);
     assert_eq!(theirs[0].remote, "origin");
@@ -668,22 +670,115 @@ fn the_chips_lose_their_tags_with_the_graph() {
     let joins = RefJoins::new(&refs, &nobody);
     let map = build_label_map(&refs, &head_at(oid(1)), &index_of("origin", vec![]), &joins);
 
-    let both = map.labels_of(&oid(1), true);
+    let both = map.labels_of(&oid(1), &TagsDrawn::All);
     assert_eq!(both.len(), 2, "the branch and the tag: {both:?}");
-    let kept = map.labels_of(&oid(1), false);
+    let kept = map.labels_of(&oid(1), &TagsDrawn::None);
     assert_eq!(kept.len(), 1, "the tag is cut off the end: {kept:?}");
     assert_eq!(kept[0].kind, LabelKind::LocalBranch);
     assert!(
-        map.labels_of(&oid(2), false).is_empty(),
+        map.labels_of(&oid(2), &TagsDrawn::None).is_empty(),
         "a commit nothing but a tag names carries no chip at all"
     );
 
-    let carried: Vec<Oid> = map.commits(false).map(|(commit, _)| commit).collect();
+    let carried: Vec<Oid> = map
+        .commits(&TagsDrawn::None)
+        .map(|(commit, _)| commit)
+        .collect();
     assert_eq!(
         carried,
         vec![oid(1)],
         "a commit cut down to no chips is not one of the commits carrying them"
     );
+}
+
+/// The one tag a click put on a graph of none keeps its chip, wherever it
+/// stands among the commit's other tags, and no other tag comes back with
+/// it.
+#[test]
+fn the_one_tag_shown_keeps_its_chip_alone() {
+    let refs = vec![
+        branch("main", oid(1)),
+        tag("v0", oid(1), false),
+        tag("v1", oid(1), false),
+        tag("v2", oid(1), false),
+        tag("islet", oid(2), false),
+    ];
+    let nobody = held_by_nobody();
+    let joins = RefJoins::new(&refs, &nobody);
+    let map = build_label_map(&refs, &head_at(oid(1)), &index_of("origin", vec![]), &joins);
+    let names = |tags: &TagsDrawn, at: u8| -> Vec<String> {
+        map.labels_of(&oid(at), tags)
+            .iter()
+            .map(|label| label.text.to_string())
+            .collect()
+    };
+
+    let v1 = TagsDrawn::One("v1".into());
+    assert_eq!(names(&v1, 1), ["main", "v1"], "between two tags not drawn");
+    assert!(names(&v1, 2).is_empty(), "another tag's commit stays bare");
+    let islet = TagsDrawn::One("islet".into());
+    assert_eq!(names(&islet, 2), ["islet"], "a commit only the tag names");
+    assert_eq!(names(&islet, 1), ["main"]);
+    let carried: Vec<Oid> = map.commits(&islet).map(|(commit, _)| commit).collect();
+    assert_eq!(carried, vec![oid(1), oid(2)]);
+
+    assert_eq!(
+        map.tag_commits("islet"),
+        vec![oid(2)],
+        "where the walk starts from it"
+    );
+    assert!(map.tag_commits("nope").is_empty());
+}
+
+/// A remote's reading of a tag is no start for the walk, as `--tags` takes
+/// none: only where this repository holds it.
+#[test]
+fn the_shown_tag_is_walked_from_where_it_is_here() {
+    let refs = vec![branch("main", oid(1)), tag("v1", oid(1), false)];
+    let remote_tags = index_of(
+        "origin",
+        vec![AdvertisedTag {
+            name: crate::Name::const_new("v1"),
+            commit: oid(2),
+            annotated: false,
+        }],
+    );
+    let nobody = held_by_nobody();
+    let joins = RefJoins::new(&refs, &nobody);
+    let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
+    let v1 = TagsDrawn::One("v1".into());
+
+    assert_eq!(map.tag_commits("v1"), vec![oid(1)]);
+    assert!(
+        !map.labels_of(&oid(2), &v1).is_empty(),
+        "the remote's reading keeps its chip, on a row drawn for something else"
+    );
+    // Where the history keeps the tag up: on every chip of it, the
+    // remote's reading's too (`RepoSession::reading_at`).
+    let mut worn = map.tag_worn_on("v1");
+    worn.sort();
+    assert_eq!(worn, vec![oid(1), oid(2)]);
+}
+
+/// A tag only a remote has is a TAGS row too: its chip is all it shows,
+/// and where it keeps the tag up — no start for the walk.
+#[test]
+fn a_tag_only_a_remote_has_is_worn_where_it_reads() {
+    let refs = vec![branch("main", oid(1))];
+    let remote_tags = index_of(
+        "origin",
+        vec![AdvertisedTag {
+            name: crate::Name::const_new("v9"),
+            commit: oid(1),
+            annotated: false,
+        }],
+    );
+    let nobody = held_by_nobody();
+    let joins = RefJoins::new(&refs, &nobody);
+    let map = build_label_map(&refs, &head_at(oid(1)), &remote_tags, &joins);
+
+    assert!(map.tag_commits("v9").is_empty());
+    assert_eq!(map.tag_worn_on("v9"), vec![oid(1)]);
 }
 
 /// A name only a remote has reaches no graph row, so the sidebar is
@@ -1130,7 +1225,7 @@ fn the_chips_wear_the_head_the_record_names() {
     let map = build_label_map(&refs, &on_main, &remote_tags, &joins);
     // The current branch starred, in the order the row draws them.
     let drawn = |map: &LabelIndex, at: u8| -> Vec<String> {
-        map.labels_of(&oid(at), true)
+        map.labels_of(&oid(at), &TagsDrawn::All)
             .iter()
             .map(|label| format!("{}{}", if label.is_head { "*" } else { "" }, label.text))
             .collect()

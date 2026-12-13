@@ -39,11 +39,11 @@ impl RepoSession {
     /// pinned to the wrong commit stays there, since `applied` then says it
     /// was sent.
     pub(super) fn apply_refs(&self, label_map: LabelIndex) {
-        let tags = self.tags_shown();
+        let tags = self.tags_drawn();
         let Some(mut shared) = self.store_shared() else {
             return;
         };
-        self.install_labels(&mut shared, label_map, tags);
+        self.install_labels(&mut shared, label_map, &tags);
     }
 
     /// Puts the held chips' HEAD marks where the record now says, once a
@@ -51,7 +51,7 @@ impl RepoSession {
     /// HEAD often lands ahead of the refs read that lists the chips, and
     /// the rows' chips say the HEAD the rest of the window already does.
     pub(super) fn remark_chips(&self) {
-        let tags = self.tags_shown();
+        let tags = self.tags_drawn();
         let Some(mut shared) = self.store_shared() else {
             return;
         };
@@ -63,13 +63,26 @@ impl RepoSession {
             return;
         }
         let label_map = std::mem::take(&mut shared.label_map);
-        self.install_labels(&mut shared, label_map, tags);
+        self.install_labels(&mut shared, label_map, &tags);
+    }
+
+    /// Cuts the held chips again for the tags the graph draws now
+    /// ([`RepoSession::tags_drawn`]) and sends the rows whose chips moved —
+    /// a tag put on or taken off a commit the graph has a row for, which
+    /// no walk has to answer (`session::shown_tag`).
+    pub(super) fn recut_chips(&self) {
+        let tags = self.tags_drawn();
+        let Some(mut shared) = self.store_shared() else {
+            return;
+        };
+        let label_map = std::mem::take(&mut shared.label_map);
+        self.install_labels(&mut shared, label_map, &tags);
     }
 
     /// [`Self::apply_refs`] under the lock taken. The chips wear the HEAD
     /// record's marks (`LabelIndex::marked_by`), read here: a record moved
     /// while the map was built is the one sent.
-    fn install_labels(&self, shared: &mut Shared, label_map: LabelIndex, tags: bool) {
+    fn install_labels(&self, shared: &mut Shared, label_map: LabelIndex, tags: &TagsDrawn) {
         shared.label_map = match self.standing.head() {
             Some(record) if !label_map.marked_as(&record) => label_map.marked_by(&record),
             _ => label_map,
@@ -78,7 +91,7 @@ impl RepoSession {
         let mut fresh: HashMap<u32, Vec<RefLabel>> = HashMap::new();
         for (oid, labels) in shared.label_map.commits(tags) {
             if let Some(row) = shared.builder.row_of(&oid) {
-                fresh.insert(row, labels.to_vec());
+                fresh.insert(row, labels.into_owned());
             }
         }
         let mut changed: Vec<(u32, Vec<RefLabel>)> = Vec::new();

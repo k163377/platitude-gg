@@ -112,6 +112,27 @@ impl Walked {
         }
     }
 
+    /// Takes `gone`'s rows out, as a walk that no longer starts from what
+    /// held them gives the rest: every other row and its parents as walked,
+    /// the footer less them (`footer_without`).
+    pub(super) fn strip(&mut self, gone: &HashSet<Oid>) {
+        let mut rows = Vec::with_capacity(self.rows.len());
+        let mut parents = Vec::with_capacity(self.parents.len());
+        for (row, its) in self.iter() {
+            if gone.contains(&row.oid) {
+                continue;
+            }
+            parents.extend_from_slice(its);
+            rows.push(WalkedRow {
+                parents_end: parents.len() as u32,
+                ..*row
+            });
+        }
+        self.rows = rows;
+        self.parents = parents;
+        self.footer = self.footer.map(|footer| footer_without(footer, gone));
+    }
+
     pub(super) fn iter(&self) -> impl Iterator<Item = (&WalkedRow, &[Oid])> {
         let mut start = 0usize;
         self.rows.iter().map(move |row| {
@@ -156,7 +177,7 @@ pub(super) fn lay_walked(
     head_tip: Option<Oid>,
     gone: &HashSet<Oid>,
     labels: &LabelIndex,
-    tags: bool,
+    tags: &TagsDrawn,
 ) -> Laid {
     let mut laying = Laying::new(standing, head_tip);
     let mut laid = Laid::default();
@@ -171,7 +192,7 @@ pub(super) fn lay_walked(
         for worktree_row in worktree_rows {
             laid.made(worktree_row);
         }
-        let chips = labels.labels_of(&row.oid, tags).to_vec();
+        let chips = labels.labels_of(&row.oid, tags).into_owned();
         laid.prints
             .push(RowPrint::laid(row.content, &lanes, &chips));
         if !chips.is_empty() {
@@ -440,7 +461,7 @@ impl RepoSession {
                 holders.head_tip,
                 &gone,
                 &shared.label_map,
-                holders.tags,
+                &holders.tags,
             );
             // Both, as a pass compares them (`run_swap_pass`): the walk behind
             // a landed delete then finds this picture its own.

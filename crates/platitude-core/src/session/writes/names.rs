@@ -108,14 +108,21 @@ impl NameWrite {
                     tag::create(&exec, &repo.workdir, &name, &commit, &cancel).await
                 }),
             ),
-            Self::RenameTag { from, to } => Planned::new(
-                OperationKind::Tag,
-                AfterWrite::Graph,
-                Footprint::of([Scope::Tag(from.clone()), Scope::Tag(to.clone())]),
-                task(move |exec, repo, cancel| async move {
-                    tag::rename(&exec, &repo.workdir, &from, &to, &cancel).await
-                }),
-            ),
+            Self::RenameTag { from, to } => {
+                let s = Arc::clone(s);
+                Planned::new(
+                    OperationKind::Tag,
+                    AfterWrite::Graph,
+                    Footprint::of([Scope::Tag(from.clone()), Scope::Tag(to.clone())]),
+                    task(move |exec, repo, cancel| async move {
+                        tag::rename(&exec, &repo.workdir, &from, &to, &cancel).await?;
+                        // Before the reads behind the write: its walk starts
+                        // from the tag under the name the refs read gives it.
+                        s.shown_tag_renamed(&from, &to);
+                        Ok(())
+                    }),
+                )
+            }
             Self::DeleteTag { name } => delete_tag(s, name),
         }
     }
@@ -205,6 +212,7 @@ fn delete_tag(s: &Arc<RepoSession>, name: String) -> Planned {
             let here = format!("refs/tags/{name}");
             let before = discards::tag_before(&exec, &repo.workdir, &name, &here, &cancel).await?;
             tag::delete(&exec, &repo.workdir, &name, &cancel).await?;
+            s.shown_tag_deleted(&name);
             if let Some(before) = before {
                 let written = discards::record_tag_delete(
                     &exec,

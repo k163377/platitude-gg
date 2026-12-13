@@ -41,6 +41,30 @@ pub(super) struct WalkInputs {
     /// The discard log's picked entry: one more tip, and the commits only
     /// it reaches, which come out provisional (`session::shown_discard`).
     shown: Option<Arc<ShownDiscard>>,
+    /// The one tag on a graph of none, as shown when the walk set off, and
+    /// where it stands (`session::shown_tag`).
+    tag: Option<crate::Name>,
+    tag_tips: Vec<Oid>,
+}
+
+impl WalkInputs {
+    /// The tips the walk is handed by id beyond the stashes, the merge's
+    /// sides and the detached worktrees: the picked discard's and the
+    /// shown tag's.
+    fn named_tips(&self) -> Vec<Oid> {
+        self.shown
+            .iter()
+            .flat_map(|shown| shown.tips.iter())
+            .chain(&self.tag_tips)
+            .copied()
+            .collect()
+    }
+
+    /// The tag the walk sets off for, handed back as the pass lands
+    /// (`RepoSession::landed_walked_for`).
+    pub(super) fn walked_for(&self) -> Option<crate::Name> {
+        self.tag.clone()
+    }
 }
 
 impl RepoSession {
@@ -80,11 +104,14 @@ impl RepoSession {
             .filter_map(|s| s.stands.map(|stands| (s.oid, stands)))
             .collect();
         let stash_refs = stashes.iter().map(|s| (s.oid, s.name.clone())).collect();
+        let (tag, tag_tips) = self.shown_tag_walk();
         Ok(WalkInputs {
             head_tip: head_tip?,
             stash_refs,
             stash_stands,
             shown: self.shown_discard(),
+            tag,
+            tag_tips,
         })
     }
 
@@ -101,11 +128,14 @@ impl RepoSession {
             generation,
             readings,
         } = laying;
+        let named_tips = inputs.named_tips();
         let WalkInputs {
             head_tip,
             stash_refs,
             stash_stands,
             shown,
+            tag: _,
+            tag_tips: _,
         } = inputs;
         let Some(head_tip) = head_tip else {
             // Unborn HEAD: nothing to log, but the worktree row can
@@ -128,17 +158,13 @@ impl RepoSession {
         let standing = self.worktree_holders();
         let detached = detached_oids(&standing);
 
-        let shown_tips: Vec<Oid> = shown
-            .as_ref()
-            .map(|shown| shown.tips.clone())
-            .unwrap_or_default();
         let cmd = walk_command(
             workdir,
             options,
             &stash_refs,
             incoming,
             &detached,
-            &shown_tips,
+            &named_tips,
         );
 
         let mut parser = LogParser::new();
@@ -225,11 +251,14 @@ impl RepoSession {
             marks,
             out,
         } = into;
+        let named_tips = inputs.named_tips();
         let WalkInputs {
             head_tip,
             stash_refs,
             stash_stands,
             shown,
+            tag: _,
+            tag_tips: _,
         } = inputs;
         let Some(head_tip) = head_tip else {
             // Unborn HEAD (see stream_log).
@@ -254,17 +283,13 @@ impl RepoSession {
         let standing = self.worktree_holders();
         let detached = detached_oids(&standing);
 
-        let shown_tips: Vec<Oid> = shown
-            .as_ref()
-            .map(|shown| shown.tips.clone())
-            .unwrap_or_default();
         let cmd = walk_command(
             workdir,
             options,
             &stash_refs,
             incoming,
             &detached,
-            &shown_tips,
+            &named_tips,
         );
 
         let mut parser = LogParser::new();
@@ -393,7 +418,7 @@ impl RepoSession {
         totals: &mut LogTotals,
         carried: &mut super::rows::CarriedRows,
     ) {
-        let tags = self.tags_shown();
+        let tags = self.tags_drawn();
         let Some(mut guard) = self.store_shared() else {
             return;
         };
@@ -409,7 +434,10 @@ impl RepoSession {
             }
             let mut row = item.row(pool, &mut shared.builder, &mut shared.publish_marks);
             totals.note_row(&row);
-            let labels = shared.label_map.labels_of(&item.meta.oid, tags).to_vec();
+            let labels = shared
+                .label_map
+                .labels_of(&item.meta.oid, &tags)
+                .into_owned();
             let at = row.row;
             if !labels.is_empty()
                 && let Some(commit) = row.commit_mut()
@@ -428,7 +456,7 @@ impl RepoSession {
 
 /// Where the other worktrees stand when they stand on no branch, as
 /// the walk wants them. The walk starts only from `HEAD`, the branches,
-/// the remotes (the tags, the stashes, a merge's incoming, a picked discard): a detached
+/// the remotes (the tags or the one shown, the stashes, a merge's incoming, a picked discard): a detached
 /// worktree on a commit none of those reach would get no row, and its
 /// WORKTREES row's click and its chip would lead nowhere. Headless:
 /// `nav-jump worktree:1 --preset worktree-detached`.
@@ -472,7 +500,7 @@ fn walk_command(
     stash_refs: &HashMap<Oid, String>,
     incoming: &[Oid],
     detached: &[Oid],
-    shown_tips: &[Oid],
+    named_tips: &[Oid],
 ) -> GitCommand {
     let mut cmd = GitCommand::new()
         .cwd(workdir)
@@ -494,12 +522,15 @@ fn walk_command(
     // `HEAD` is this window's own: another worktree's is in the walk only if
     // named here. So are the discard log's picked entry's tips, which only
     // a reflog or the record reaches (`session::shown_discard`); gc may have
-    // taken them.
+    // taken them. And the one tag shown on a graph of none
+    // (`session::shown_tag`), by the commit the last refs read put it on;
+    // one on a tree (a tag may name any object) is passed over in silence
+    // (git 2.55).
     let mut extra = stash_refs
         .keys()
         .chain(incoming)
         .chain(detached.iter())
-        .chain(shown_tips.iter())
+        .chain(named_tips.iter())
         .peekable();
     if extra.peek().is_some() {
         cmd = cmd.arg("--ignore-missing");

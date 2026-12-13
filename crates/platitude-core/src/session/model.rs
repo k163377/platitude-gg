@@ -1,6 +1,8 @@
 //! What the graph is walked with and what one row of it carries: the walk
 //! options, the chips, and the row the pane draws.
 
+use std::borrow::Cow;
+
 use super::*;
 
 /// What the log stream walks.
@@ -25,6 +27,31 @@ impl Default for LogOptions {
             include_tags: true,
             limit: Some(DEFAULT_LOG_LIMIT),
             step: log_window_step(DEFAULT_LOG_LIMIT),
+        }
+    }
+}
+
+/// Which tags the graph draws — their chips, and the commits only they
+/// reach.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TagsDrawn {
+    /// The TAGS eye open: the walk takes `--tags`.
+    All,
+    /// The eye shut.
+    None,
+    /// The eye shut, and a click on this tag's row put it on the graph
+    /// (`RepoSession::show_tag`): drawn as every tag is with the eye open,
+    /// it alone.
+    One(crate::Name),
+}
+
+impl TagsDrawn {
+    /// Whether the tag named `name` is drawn.
+    pub(crate) fn draws(&self, name: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::None => false,
+            Self::One(one) => one.as_str() == name,
         }
     }
 }
@@ -213,26 +240,66 @@ impl LabelIndex {
         }
     }
 
-    /// The chips on one commit. `tags` is the TAGS band's eye: off, a
-    /// tag's chip goes too, even on a commit a branch reaches.
-    pub(crate) fn labels_of(&self, oid: &Oid, tags: bool) -> &[RefLabel] {
+    /// The chips on one commit, less the tags the graph does not draw
+    /// (`tags`): with the TAGS band's eye shut, a tag's chip goes too, even
+    /// on a commit a branch reaches.
+    pub(crate) fn labels_of(&self, oid: &Oid, tags: &TagsDrawn) -> Cow<'_, [RefLabel]> {
         let Ok(at) = self.commits.binary_search_by(|(c, _, _)| c.cmp(oid)) else {
-            return &[];
+            return Cow::Borrowed(&[]);
         };
         match self.commits.get(at) {
             Some((_, first, count)) => Self::cut(self.run(*first, *count), tags),
-            None => &[],
+            None => Cow::Borrowed(&[]),
         }
     }
 
     /// Every commit carrying chips, in commit order. A commit whose only
     /// chips were cut tags is left out — readers take absence as "no
     /// chips".
-    pub(crate) fn commits(&self, tags: bool) -> impl Iterator<Item = (Oid, &[RefLabel])> {
+    pub(crate) fn commits<'a>(
+        &'a self,
+        tags: &'a TagsDrawn,
+    ) -> impl Iterator<Item = (Oid, Cow<'a, [RefLabel]>)> {
         self.commits.iter().filter_map(move |(oid, first, count)| {
             let run = Self::cut(self.run(*first, *count), tags);
             (!run.is_empty()).then_some((*oid, run))
         })
+    }
+
+    /// The commits the tag named `name` stands on in this repository — not
+    /// a remote's reading of it, which `--tags` does not walk either.
+    /// Scans every chip (so do the two below): asked once a walk or a tag
+    /// put on or off, for the one tag drawn on a graph of none
+    /// ([`TagsDrawn::One`]).
+    pub(crate) fn tag_commits(&self, name: &str) -> Vec<Oid> {
+        self.tag_chip_commits(|tag| tag.here && tag.text.as_str() == name)
+    }
+
+    /// The commits wearing a chip of the tag named `name`, this
+    /// repository's or a remote's reading — every place the one tag drawn
+    /// shows ([`TagsDrawn::One`] draws both).
+    pub(crate) fn tag_worn_on(&self, name: &str) -> Vec<Oid> {
+        self.tag_chip_commits(|tag| tag.text.as_str() == name)
+    }
+
+    /// The commits a tag of this repository stands on that `tags` does not
+    /// draw — where a walk that started from one no longer does
+    /// (`RepoSession::draw_shown_tag`).
+    pub(crate) fn undrawn_tag_commits(&self, tags: &TagsDrawn) -> Vec<Oid> {
+        self.tag_chip_commits(|tag| tag.here && !tags.draws(tag.text.as_str()))
+    }
+
+    /// The commits wearing a tag chip `which` takes.
+    fn tag_chip_commits(&self, which: impl Fn(&RefLabel) -> bool) -> Vec<Oid> {
+        self.commits
+            .iter()
+            .filter(|(_, first, count)| {
+                self.run(*first, *count)
+                    .iter()
+                    .any(|label| label.kind == LabelKind::Tag && which(label))
+            })
+            .map(|(oid, _, _)| *oid)
+            .collect()
     }
 
     fn run(&self, first: u32, count: u32) -> &[RefLabel] {
@@ -241,21 +308,34 @@ impl LabelIndex {
             .unwrap_or_default()
     }
 
-    /// One commit's chips with the tags taken off the end — a shorter
-    /// slice, since `from_pairs` sorts `Tag`, the last kind, to the tail.
-    fn cut(run: &[RefLabel], tags: bool) -> &[RefLabel] {
-        if tags {
-            return run;
+    /// One commit's chips with the tags not drawn taken off the end — a
+    /// shorter slice, since `from_pairs` sorts `Tag`, the last kind, to the
+    /// tail. A copy only where the one tag drawn stands among others on
+    /// the commit.
+    fn cut<'a>(run: &'a [RefLabel], tags: &TagsDrawn) -> Cow<'a, [RefLabel]> {
+        if *tags == TagsDrawn::All {
+            return Cow::Borrowed(run);
         }
         let kept = run
             .iter()
             .take_while(|label| label.kind != LabelKind::Tag)
             .count();
+        let (rest, cut) = run.split_at(kept);
         debug_assert!(
-            run[kept..].iter().all(|label| label.kind == LabelKind::Tag),
+            cut.iter().all(|label| label.kind == LabelKind::Tag),
             "from_pairs leaves a commit's tags at the tail of its run"
         );
-        &run[..kept]
+        let drawn = |label: &&RefLabel| tags.draws(label.text.as_str());
+        match cut.iter().filter(drawn).count() {
+            0 => Cow::Borrowed(rest),
+            all if all == cut.len() => Cow::Borrowed(run),
+            _ => Cow::Owned(
+                rest.iter()
+                    .chain(cut.iter().filter(drawn))
+                    .cloned()
+                    .collect(),
+            ),
+        }
     }
 
     /// Commits carrying chips.

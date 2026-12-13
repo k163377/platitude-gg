@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::super::leaving::{Going, Holders, doomed, footer_without};
-use super::super::model::LabelIndex;
+use super::super::model::{LabelIndex, TagsDrawn};
 use super::super::relay::Standing;
 use super::super::relay::{Walked, lay_walked};
 use super::super::{
@@ -168,7 +168,11 @@ fn holders(locals: Vec<BranchItem>, tags: bool) -> Holders {
         incoming: Vec::new(),
         detached: Vec::new(),
         shown_tips: Vec::new(),
-        tags,
+        tags: if tags {
+            TagsDrawn::All
+        } else {
+            TagsDrawn::None
+        },
     }
 }
 
@@ -235,6 +239,21 @@ fn a_tag_holds_only_where_the_walk_starts_from_it() {
             &[]
         ),
         "the tags are not walked"
+    );
+    // The one tag a click put on a graph of none is walked from.
+    let one = Holders {
+        tags: TagsDrawn::One("v1".into()),
+        ..holders(Vec::new(), false)
+    };
+    assert!(held(&one, vec![label("v1", LabelKind::Tag)], &[]));
+    assert!(!held(
+        &one,
+        vec![label("v1", LabelKind::Tag)],
+        &["refs/tags/v1"]
+    ));
+    assert!(
+        !held(&one, vec![label("v2", LabelKind::Tag)], &[]),
+        "another tag is still not walked"
     );
 }
 
@@ -382,7 +401,7 @@ fn what_stays_is_laid_as_if_the_commits_had_never_been_walked() {
         None,
         &gone,
         &LabelIndex::default(),
-        true,
+        &TagsDrawn::All,
     );
 
     let fresh = walk(&[(3, &[2], false), (2, &[1], false), (1, &[], false)]);
@@ -431,7 +450,7 @@ fn nothing_going_lays_out_the_walk_itself() {
         None,
         &HashSet::new(),
         &LabelIndex::default(),
-        true,
+        &TagsDrawn::All,
     );
     assert_eq!(
         laid.prints,
@@ -453,7 +472,7 @@ fn the_uncommitted_row_is_made_again_on_top() {
         Some(oid(3)),
         &[oid(5), oid(4)].into(),
         &LabelIndex::default(),
-        true,
+        &TagsDrawn::All,
     );
     assert!(
         matches!(&laid.rows[0], RelaidRow::Made(row) if row.node == RowNode::Worktree(Whose::Here)),

@@ -114,9 +114,8 @@ pub struct RepoSession {
     /// name the merge tool even with nothing conflicted. Cleared by that
     /// read, so the common case does not pay the spawns on every poll.
     pub(super) merge_tool_wanted: std::sync::atomic::AtomicBool,
-    /// The discard log's picked entry, which the walk takes one tip more
-    /// for (`session::shown_discard`); `None` while nothing is picked.
-    pub(super) shown_discard: Mutex<Option<Arc<ShownDiscard>>>,
+    /// What the reader put on the graph beyond what the refs draw ([`Shown`]).
+    pub(super) shown: Shown,
     /// What the reads of who a commit is by keep between them
     /// (`session::author`).
     pub(super) authorship: Mutex<super::author::Authorship>,
@@ -352,6 +351,19 @@ pub struct RepoSession {
     /// with a working tree or without one — what tells `workdir()`'s
     /// *not yet* from *never* ([`RepoSession::workdir_when_open`]).
     pub(super) opened: tokio::sync::watch::Sender<bool>,
+}
+
+/// What the reader put on the graph beyond what the refs draw — each a
+/// start more for the walk (`walk::WalkInputs::named_tips`).
+#[derive(Default)]
+pub(super) struct Shown {
+    /// The discard log's picked entry (`session::shown_discard`); `None`
+    /// while nothing is picked.
+    pub(super) discard: Mutex<Option<Arc<ShownDiscard>>>,
+    /// The one tag a click put on a graph that draws none
+    /// (`session::shown_tag`); `None` while there is none, and always while
+    /// the graph draws every tag.
+    pub(super) tag: Mutex<Option<crate::Name>>,
 }
 
 /// What kept [`RepoSession::close_and_wait`] from answering that the

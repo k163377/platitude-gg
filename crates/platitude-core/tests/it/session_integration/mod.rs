@@ -46,6 +46,7 @@ mod standing_reads;
 mod stash_apply;
 mod stash_over_work;
 mod stream;
+mod tag_shown;
 mod window;
 mod write_burst;
 mod write_give_up;

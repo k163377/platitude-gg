@@ -161,8 +161,8 @@ pub(super) struct Holders {
     pub(super) detached: Vec<(String, Oid)>,
     /// The discard log's picked entry's tips (`session::shown_discard`).
     pub(super) shown_tips: Vec<Oid>,
-    /// Whether the graph walks tags: hidden, a tag starts no walk.
-    pub(super) tags: bool,
+    /// Which tags the graph walks: one it does not starts no walk.
+    pub(super) tags: TagsDrawn,
 }
 
 impl Holders {
@@ -180,7 +180,7 @@ impl Holders {
                 .any(|(path, at)| at == oid && !going.worktrees.contains(path.as_str()))
             || self.shown_tips.contains(oid)
             || labels
-                .labels_of(oid, self.tags)
+                .labels_of(oid, &self.tags)
                 .iter()
                 .any(|label| self.label_holds(label, &going.refs))
     }
@@ -219,15 +219,15 @@ impl Holders {
 impl RepoSession {
     /// The names a delete takes away, resolved against what is on screen —
     /// the refs snapshot, the worktree listing, the stash listing; `None`
-    /// where none of them stands on anything the graph draws — a tag while
-    /// the graph walks no tags, a worktree with a branch out, or a name the
+    /// where none of them stands on anything the graph draws — a tag the
+    /// graph does not walk, a worktree with a branch out, or a name the
     /// listing no longer has.
     ///
     /// Binary searches and short lists only: this runs on the press.
     pub(super) fn resolve_leaving(&self, names: &[LeavingRef<'_>]) -> Option<Pending> {
         let published = self.published_snapshot();
         let snapshot = published.as_deref();
-        let tags = self.tags_shown();
+        let tags = self.tags_drawn();
         let mut pending = Pending {
             refs: Vec::new(),
             worktrees: Vec::new(),
@@ -250,7 +250,7 @@ impl RepoSession {
                 LeavingRef::Tag(tag) => {
                     let tip = snapshot
                         .and_then(|s| s.tag_named(tag))
-                        .filter(|item| tags && item.here);
+                        .filter(|item| tags.draws(tag) && item.here);
                     pending.take_ref(format!("refs/tags/{tag}"), tip.map(|item| item.oid));
                 }
                 // Off the listing as git gave it: the holds have already let
@@ -361,7 +361,7 @@ impl RepoSession {
                 .map(|worktree| (worktree.path.clone(), worktree.oid))
                 .collect(),
             shown_tips: self.shown_tips(),
-            tags: self.tags_shown(),
+            tags: self.tags_drawn(),
         }
     }
 

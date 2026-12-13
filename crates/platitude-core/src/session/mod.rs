@@ -100,6 +100,7 @@ mod renames;
 mod repo_session;
 mod rows;
 mod shown_discard;
+mod shown_tag;
 mod snapshot;
 mod standing;
 mod stash_landing;
@@ -131,7 +132,7 @@ pub use joins::same_path_key;
 use latest::Latest;
 use leaving::Leaving;
 pub use model::{CommitNode, LabelKind, LogOptions, LogRow, RefLabel, RelaidRow, RowNode, Whose};
-pub(crate) use model::{HeadMarks, LabelIndex};
+pub(crate) use model::{HeadMarks, LabelIndex, TagsDrawn};
 pub use open::{DrawnGraph, FirstPass};
 pub use pace::{
     OWN_CEILING, OWN_FLOOR, OWN_REST, PACE_MAX_SECS, PACE_MIN_SECS, PaceBounds, PaceSecs,
