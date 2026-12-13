@@ -12,17 +12,13 @@ Item {
 
     /// The costs the strip works in, named rather than measured: a cost read off the platform's font would move
     /// every boundary below between machines. They are the shape of the real ones, not any machine's.
-    readonly property real padL: 4
-    readonly property real roomFull: 17
-    readonly property real roomMin: 4
+    readonly property real pad: 8
     readonly property real floorW: 68
     readonly property real easeFullW: 72
 
     readonly property TabShare share: TabShare {
         id: share
-        padL: root.padL
-        markRoomFull: root.roomFull
-        markRoomMin: root.roomMin
+        pad: root.pad
         runParts: 3
         easeShare: 0.5
         minW: root.floorW
@@ -54,7 +50,6 @@ Item {
         titleCap: 400
         titleMinW: root.floorW
         titleEaseW: 72
-        markRoom: root.roomFull
         fadeW: 30
     }
 
@@ -75,8 +70,23 @@ Item {
         titleCap: 400
         titleMinW: root.floorW
         titleEaseW: 72
-        markRoom: root.roomFull
         fadeW: 30
+    }
+
+    /// The stand-in for the tab in front (`TabPin`), standing for the first tab above.
+    TabPin {
+        id: pin
+        tabsModel: tabsModel
+        metrics: metrics
+        frontTab: tab
+        titleCap: 400
+        titleMinW: root.floorW
+        titleEaseW: 72
+        fadeW: 30
+        runX: 0
+        runWidth: 600
+        runOffset: 0
+        stripHeight: 40
     }
 
     TestCase {
@@ -96,54 +106,37 @@ Item {
             const none = share.settle([], 900)
             compare(none.cap, 900)
             compare(none.maxW, 900)
-            compare(none.markRoom, root.roomFull, "nothing is standing, so nothing has given the mark's room up")
-            compare(none.wantNames, 0, "and it asks for no width on the names' behalf")
+            compare(none.wantNames, 0, "nothing is standing, so it asks for no width on the names' behalf")
         }
 
         function test_one_tab_is_not_held_to_a_third_of_a_band_it_stands_in_alone() {
             const one = share.settle([64], 900)
             compare(one.maxW, 900)
             compare(one.cap, 900)
-            compare(one.markRoom, root.roomFull)
-            // Short, so eased by half its shortfall under `easeFullW` (the 4), asked for on top of the name.
-            compare(one.wantNames, 64 + 4 + root.padL + root.roomFull)
+            // Short, so eased by half its shortfall under `easeFullW` (the 4), asked for on top of the name — and a
+            // step either side of it, the mark asking for nothing.
+            compare(one.wantNames, 64 + 4 + 2 * root.pad)
         }
 
-        /// The mark's room goes first, all of it, and every tab pays the same (`TabShare`'s order, step 1).
-        function test_the_marks_stand_down_before_a_single_name_is_cut() {
-            const ample = sixAt(731)
-            compare(ample.markRoom, root.roomFull, "the last run at which the mark keeps all of its room")
-            compare(ample.cap, ample.maxW, "and nothing is cut")
-
-            const tighter = sixAt(725)
-            compare(tighter.markRoom, 16, "the first pixel the strip takes back is the mark's")
-            compare(tighter.cap, tighter.maxW, "still nothing cut")
-
-            const tight = sixAt(653)
-            compare(tight.markRoom, root.roomMin, "down to the near step, which is as far as it folds")
-            compare(tight.cap, tight.maxW, "and the names have still not been asked")
-        }
-
-        /// With the marks already folded, 648 is the run six 100-pixel names fit in exactly.
+        /// A name and a step either side is all a tab costs, so 696 is the run six 100-pixel names fit in exactly: the
+        /// `✕` keeps no room to give up first (`TabShare`'s header).
         function test_the_names_give_way_at_the_run_that_no_longer_holds_them() {
-            const fits = sixAt(648)
-            compare(fits.markRoom, root.roomMin)
+            const fits = sixAt(696)
             compare(fits.cap, fits.maxW, "exactly enough, so the ceiling is still what caps them")
 
-            const spare = sixAt(649)
+            const spare = sixAt(697)
             compare(spare.cap, spare.maxW, "a pixel to spare reads the same")
 
-            const tooTight = sixAt(647)
-            compare(tooTight.markRoom, root.roomMin, "the mark has nothing left to give")
-            compare(tooTight.cap, 99, "so the names come down, and come down together")
+            const tooTight = sixAt(695)
+            compare(tooTight.cap, 99, "a pixel short, the names come down, and come down together")
             verify(tooTight.cap < tooTight.maxW, "which is the reading that says the band has no leftover")
         }
 
         /// The floor is where the strip stops cutting and starts scrolling.
         function test_the_cap_stops_at_the_floor_and_does_not_go_under_it() {
-            compare(sixAt(462).cap, 69, "a pixel above the floor is still shared out")
-            compare(sixAt(456).cap, root.floorW, "and the floor is reached exactly")
-            compare(sixAt(455).cap, root.floorW, "past it the answer holds, and the strip scrolls instead")
+            compare(sixAt(510).cap, 69, "a pixel above the floor is still shared out")
+            compare(sixAt(504).cap, root.floorW, "and the floor is reached exactly")
+            compare(sixAt(503).cap, root.floorW, "past it the answer holds, and the strip scrolls instead")
             compare(sixAt(200).cap, root.floorW, "however far past")
             // The ceiling is floored separately: the cap is clamped on the way out, so a sunk ceiling shows only in
             // `maxW`, which the band's leftover is read against.
@@ -158,7 +151,6 @@ Item {
             const mixed = share.settle([20, 500], 900)
             compare(mixed.maxW, 450, "two tabs, so the ceiling is half the band")
             compare(mixed.cap, 450, "and the long name is held to it though 800 pixels stood unclaimed")
-            compare(mixed.markRoom, root.roomFull)
 
             const crowded = share.settle([20, 20, 500], 400)
             verify(crowded.cap > 20, "the cap never cuts a name that was already inside its share")
@@ -173,35 +165,21 @@ Item {
             compare(share.ease(40, 50, 50), 5, "never past the cap — air there is paid for in letters")
         }
 
-        function test_the_eased_air_moves_to_the_marks_side_as_its_room_is_taken_back() {
-            compare(share.easeRight(20, root.roomFull), 10, "half and half while the mark is whole")
-            compare(share.easeRight(20, 7), 10, "the room it lost is inside that half, so nothing moves yet")
-            compare(share.easeRight(20, root.roomMin), 13, "past it the air covers what the mark gave up")
-            compare(share.easeRight(4, root.roomMin), 4, "and never more than there is")
-        }
-
-        /// The claim the cases above are points on: a rule that folded the names first, or let a cap grow as the band
-        /// narrowed, fails it.
+        /// The claim the cases above are points on: a rule that let a cap grow as the band narrowed fails it.
         function test_the_band_gives_things_up_in_one_order_all_the_way_down() {
             let lastCap = Number.MAX_VALUE
-            let lastRoom = root.roomFull
             let cutBelow = 0
             for (let run = 900; run >= 150; run -= 1) {
                 const at = sixAt(run)
-                verify(at.markRoom <= lastRoom, "the mark's room never comes back: run " + run)
-                verify(at.cap <= lastCap, "and no name grows as the band narrows: run " + run)
+                verify(at.cap <= lastCap, "no name grows as the band narrows: run " + run)
                 verify(at.cap >= root.floorW, "the floor holds all the way down: run " + run)
                 verify(at.maxW >= root.floorW, "and the ceiling never sinks under it: run " + run)
                 verify(at.cap <= at.maxW, "the ceiling caps the cap: run " + run)
-                if (at.cap < at.maxW) {
-                    compare(at.markRoom, root.roomMin,
-                            "no name is cut while the mark still has room to give: run " + run)
+                if (at.cap < at.maxW)
                     cutBelow = Math.max(cutBelow, run)
-                }
                 lastCap = at.cap
-                lastRoom = at.markRoom
             }
-            compare(cutBelow, 647, "and the sweep reached the run the names start giving way at")
+            compare(cutBelow, 695, "and the sweep reached the run the names start giving way at")
         }
 
         /// The wiring: a `settle` that never priced the share would answer off a floor of zero, which no case above
@@ -219,17 +197,20 @@ Item {
 
         function init() {
             tab.current = false
+            tab.pointed = false
             tab.title = "platitude-gg"
             tab.titleCap = 400
             // The real object's costs: below is a tab drawn under an answer, not the answer.
-            tab.markRoom = metrics.markRoomFull
             tab.titleEaseW = metrics.titleEaseFullW()
+            pin.pointed = false
+            // A hand taken off in the case before slides the name home; the cases below read it at rest.
+            tryVerify(() => tab.slideSettled && pin.slide === pin.slideTo, undefined, "the names came home")
         }
 
         /// The strip sizes its run off the same expression; a disagreement scrolls a settled strip by that much.
         function test_a_tab_is_as_wide_as_its_name_and_what_stands_beside_it() {
             const name = nameIn(tab)
-            const beside = metrics.tabPadL + tab.markRoom
+            const beside = 2 * metrics.tabPad
             verify(name.implicitWidth < tab.titleCap, "the cap is over this name, so the name is the width")
             compare(tab.width, name.implicitWidth + beside + tab.titleEase)
 
@@ -247,7 +228,109 @@ Item {
             verify(tab.width > name.implicitWidth + beside, "and the tab is that much wider than its name")
         }
 
-        /// A tab cut to the mark alone shows in no width and looks like a short name, so `nameKept` is the witness.
+        /// The `✕` keeps no room, so the name stands as far in from the far edge as from the near one — a short
+        /// name's air split the same way (`TabMetrics.titleX`).
+        function test_a_name_stands_as_far_in_from_either_edge() {
+            const name = nameIn(tab)
+            compare(tab.titleEase, 0, "a name this long is given no air")
+            compare(name.x, metrics.tabPad, "a step in from the near edge")
+            compare(tab.width - (name.x + name.width), name.x, "and the same step in from the far one")
+
+            tab.title = "ui"
+            verify(tab.titleEase > 0, "a short name is given air")
+            compare(tab.width - (name.x + name.width), name.x, "which opens on both sides alike")
+        }
+
+        /// Under the hand a long name slides out of the `✕`'s way into the near step and no further, and home again
+        /// without it.
+        function test_a_name_under_the_hand_slides_to_the_near_step_and_back() {
+            const name = nameIn(tab)
+            compare(tab.titleEase, 0, "a long name, with no air to spend")
+            tab.pointed = true
+            compare(tab.slideTo, metrics.tabPad - Theme.spaceXs, "as far as the near step lets it")
+            verify(!tab.slideSettled, "slid, not jumped")
+            tryCompare(name, "x", Theme.spaceXs)
+            verify(tab.slideSettled)
+
+            tab.pointed = false
+            verify(!tab.slideSettled, "and slid home")
+            tryCompare(name, "x", metrics.tabPad)
+        }
+
+        /// A short name has room to spare, so it goes to the middle of what the mark leaves: as far from the near
+        /// edge as from the ink the `✕` actually draws, with nothing under the mark.
+        function test_a_short_name_under_the_hand_stands_in_the_middle_of_the_room_the_mark_leaves() {
+            tab.title = "ui"
+            const name = nameIn(tab)
+            verify(tab.titleEase > 0, "a short name, eased")
+            tab.pointed = true
+            fuzzyCompare(tab.slideTo, metrics.markReach / 2, 1e-9, "half the ink's reach")
+            tryVerify(() => tab.slideSettled, undefined, "slid")
+            const icon = inkIn(tab)
+            const inkLeft = icon.mapToItem(tab, icon.inkLeft, 0).x
+            fuzzyCompare(inkLeft, tab.width - metrics.markReach, 0.01, "the ink stands where the reach says")
+            const near = name.x
+            fuzzyCompare(inkLeft - (name.x + name.width), near, 0.01, "as far from the ink as from the near edge")
+            verify(near > Theme.spaceXs, "and further in than the near step")
+            verify(!tab.nameUnderMark, "so nothing goes quiet")
+        }
+
+        /// How far, off the real costs (`TabMetrics.nameSlide`): half the ink's reach for every name with room for it,
+        /// never nearer the near edge than the mark's own step.
+        function test_every_name_with_room_slides_by_half_the_marks_reach() {
+            compare(metrics.nameSlide(0), metrics.tabPad - Theme.spaceXs, "a long name is held by the near step")
+            verify(metrics.nameUnderMark(0), "so its end still goes quiet under the mark")
+            // The air at which the near step stops holding it.
+            const free = 2 * (Theme.spaceXs + metrics.markReach / 2 - metrics.tabPad)
+            for (const ease of [free + 0.5, free + 10, 60]) {
+                fuzzyCompare(metrics.nameSlide(ease), metrics.markReach / 2, 1e-9, "the same slide at air " + ease)
+                verify(!metrics.nameUnderMark(ease), "and clear of the mark at air " + ease)
+            }
+            verify(metrics.nameSlide(free - 1) < metrics.markReach / 2, "short of that air, the step holds it")
+            verify(metrics.nameUnderMark(free - 1), "and its end goes quiet")
+        }
+
+        /// Under the hand only, the tab in front too; the quiet over the name's end goes with it (`titleFade`).
+        function test_the_mark_comes_out_only_under_the_hand() {
+            const fade = fadeIn(tab)
+            compare(tab.markShown, 0, "no hand, no mark")
+            compare(fade.opacity, 0, "and nothing quietens the name")
+
+            tab.current = true
+            compare(tab.markShown, 0, "in front is not a hand on it")
+
+            tab.pointed = true
+            compare(tab.markShown, 1, "the hand brings it out")
+            compare(fade.opacity, 1, "and the name goes quiet under it")
+
+            tab.current = false
+            compare(tab.markShown, 1, "on a tab not in front alike")
+        }
+
+        /// The stand-in answers the hand as the rows do: the mark and the quiet under it only then, and the name slid
+        /// by the same rule (`TabPin`).
+        function test_the_stand_in_answers_the_hand_as_the_rows_do() {
+            const mark = markIn(pin)
+            const fade = fadeIn(pin)
+            compare(mark.opacity, 0, "no hand, no mark")
+            compare(fade.opacity, 0, "and nothing quietens the name")
+            compare(pin.slide, 0)
+
+            pin.pointed = true
+            compare(mark.opacity, 1, "the hand brings it out")
+            compare(fade.opacity, 1)
+            fuzzyCompare(pin.slideTo, metrics.nameSlide(pin.titleEase), 1e-9, "by the rows' rule")
+            verify(pin.slideTo > 0)
+            verify(pin.slide !== pin.slideTo, "slid, not jumped")
+            tryVerify(() => pin.slide === pin.slideTo, undefined, "and slid")
+            fuzzyCompare(nameIn(pin).x, metrics.titleX(pin.titleEase) - pin.slideTo, 1e-9, "the name drawn there")
+
+            pin.pointed = false
+            compare(mark.opacity, 0)
+            tryCompare(pin, "slide", 0)
+        }
+
+        /// A tab cut to nothing shows in no width and looks like a short name, so `nameKept` is the witness.
         function test_the_name_survives_every_cap_down_to_the_floor() {
             const floorW = metrics.titleMinW()
             for (let cap = 400; cap >= floorW; cap -= 2) {
@@ -296,23 +379,23 @@ Item {
             verify(tab.nameKept)
         }
 
-        /// Under the mark = the room the mark gave up, less what the name's own eased air already covers.
+        /// Under the mark = the mark's reach, less what the name's own eased air and its slide already cover; the
+        /// quiet is drawn exactly then.
         function test_the_name_goes_quiet_only_once_it_reaches_under_the_mark() {
+            const fade = fadeIn(tab)
             tab.titleCap = 400
-            verify(!tab.nameUnderMark, "the mark keeps its whole room, so nothing is under it")
-
-            tab.markRoom = metrics.markRoomMin
-            verify(tab.nameUnderMark, "the mark stands over the name once its room is taken back")
+            verify(tab.nameUnderMark, "a name with no air runs to the step, under the mark")
+            verify(fade.visible, "and the quiet is there for it")
 
             tab.title = "ui"
-            verify(!tab.nameUnderMark,
-                   "a short name spends its eased air on that side and still stops short of the mark")
+            verify(!tab.nameUnderMark, "a short name's air on that side keeps it short of the mark")
+            verify(!fade.visible, "and nothing is quietened")
         }
 
         // ---- the worktree a tab is standing in ----------------------------------
         //
         // The cap goes to the name first; the worktree's run takes what is left and goes whole before a letter of the
-        // name is cut (`TabShare`'s order, step 2).
+        // name is cut (`TabShare`'s order, step 1).
 
         function test_the_cap_is_spent_on_the_name_first_and_the_worktree_takes_what_is_left() {
             split(200, 100, 40, "room for both, so both are whole")
@@ -343,7 +426,7 @@ Item {
         function test_a_tab_in_the_repositorys_own_worktree_draws_nothing_after_its_name() {
             const name = nameIn(tab)
             compare(tab.treeW, 0)
-            compare(tab.width, name.implicitWidth + metrics.tabPadL + tab.markRoom + tab.titleEase)
+            compare(tab.width, name.implicitWidth + 2 * metrics.tabPad + tab.titleEase)
         }
 
         function test_the_run_naming_the_worktree_is_given_up_before_the_name_is_cut() {
@@ -351,7 +434,7 @@ Item {
             standing.titleCap = 400
             verify(standing.treeW > 0, "room to spare, so the worktree is named")
             compare(standing.width,
-                    name.implicitWidth + standing.treeW + metrics.tabPadL + standing.markRoom + standing.titleEase)
+                    name.implicitWidth + standing.treeW + 2 * metrics.tabPad + standing.titleEase)
             const named = standing.width
 
             standing.titleCap = Math.ceil(name.implicitWidth)
@@ -376,6 +459,35 @@ Item {
             }
             fail("the tab draws no name")
             return null
+        }
+
+        /// The one child that quietens the name under the mark (`TabTitleFade`).
+        function fadeIn(item) {
+            for (let i = 0; i < item.children.length; i++) {
+                const child = item.children[i]
+                if (child.rampW !== undefined && child.markR !== undefined)
+                    return child
+            }
+            fail("the tab draws no fade")
+            return null
+        }
+
+        /// The `✕` (`CloseToolButton`), found by what it is.
+        function markIn(item) {
+            for (let i = 0; i < item.children.length; i++) {
+                const child = item.children[i]
+                if (child.markSize !== undefined && child.seat !== undefined)
+                    return child
+            }
+            fail("the tab draws no mark")
+            return null
+        }
+
+        /// The mark's drawn ink (`NavIcon`, inside the button's content).
+        function inkIn(item) {
+            const icon = markIn(item).contentItem.children[0]
+            verify(icon.inkLeft !== undefined, "the mark's content holds its icon")
+            return icon
         }
     }
 }

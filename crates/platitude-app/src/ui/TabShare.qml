@@ -7,18 +7,16 @@ import QtQuick
 // (`tests/qml/tst_tabwidths.qml`); `tab-widths` covers that real widths go in and the answers reach the tabs.
 //
 // **The order the strip gives way in**, short of room — it stops short of the grab run (`TabStrip`'s `grabRun`) and
-// narrows; narrowed all the way, it scrolls sideways:
-//   1. **The room kept for the `✕`** right of the name, by every tab alike, down to the tab's near step; past it name
-//      and mark overlap (`TabItemDelegate`'s fade). The tabs thin with every name whole: cutting names first leaves
-//      blanks once they can no longer be read. Alike so the marks stand the same distance in from every right edge.
-//   2. **The linked worktree's run** (`木 名前`, `splitName`), per tab: the share the name leaves over is that run's;
+// narrows; narrowed all the way, it scrolls sideways. A tab's own steps are never given up: they are all the room it
+// keeps beside its name, the `✕` keeping none (`TabMetrics.tabPad`).
+//   1. **The linked worktree's run** (`木 名前`, `splitName`), per tab: the share the name leaves over is that run's;
 //      short of it the folder name is cut in the middle, and below the mark's width the run goes whole. It is gone
 //      before a letter of the name is cut — a tab is read for which repository; where it stands comes next (user
-//      decision — ask before changing). A tab with no such run (in the repository's own worktree) goes from 1 to 3.
-//   3. **The names**, the longest first (`widest`): an even split would narrow `ui` too and take width from what has
+//      decision — ask before changing). A tab with no such run (in the repository's own worktree) starts at 2.
+//   2. **The names**, the longest first (`widest`): an even split would narrow `ui` too and take width from what has
 //      none to give. Those giving way come out at one width; under `TabMetrics.titleMinChars` the strip scrolls.
-// The window's floor follows this order: it is the tightest the band packs, so it counts the marks' room at its
-// minimum (`TabStrip.tabStripFloorW`). The state badges give way at the same time, not after (`TopBar`'s tab strip).
+// The window's floor follows this order: it is the tightest the band packs (`TabStrip.tabStripFloorW`). The state
+// badges give way at the same time, not after (`TopBar`'s tab strip).
 //
 // Owns no number: the costs are `TabMetrics`'s, pushed in.
 QtObject {
@@ -29,9 +27,8 @@ QtObject {
     property real minW: 0
     property real easeFullW: 0
     /// `TabMetrics`'s costs; required, so an instance without them fails to load rather than answering off a default.
-    required property real padL
-    required property real markRoomFull
-    required property real markRoomMin
+    /// The step either side of every name (`TabMetrics.tabPad`).
+    required property real pad
     required property int runParts
     required property real easeShare
 
@@ -47,13 +44,8 @@ QtObject {
         return Math.round(Math.max(0, Math.min(easeW, cap) - naturalW) * tabShare.easeShare)
     }
 
-    /// How much of that air goes on the mark's side (`TabMetrics.easeRight`).
-    function easeRight(air, markRoom) {
-        return Math.max(air / 2, Math.min(air, tabShare.markRoomFull - markRoom))
-    }
-
     /// How one tab spends the cap between its two runs: the repository's name, then the linked worktree's
-    /// (`TabTreeMark`). The name is served first (step 2 of the order in this file's header), so the worktree's run is
+    /// (`TabTreeMark`). The name is served first (step 1 of the order in this file's header), so the worktree's run is
     /// gone before a letter of the name is cut.
     ///
     /// Under `treeFloor` (`TabTreeMark.floorWidth`) the run goes whole, mark and all: a worktree name without its mark
@@ -68,8 +60,8 @@ QtObject {
         return { titleW: titleW, treeW: treeW }
     }
 
-    /// The whole pass, in the order the band gives things up (this file's header): the marks' room first, off
-    /// every tab at once, then the names, the longest giving way first; below `minW` the strip scrolls.
+    /// The whole pass, in the order the band gives things up (this file's header): the names, the longest giving way
+    /// first; below `minW` the strip scrolls.
     ///
     /// `nat` is every name's natural width, in any order. Whole pixels throughout: fractional widths come out a pixel
     /// over the run, and the strip scrolls with nothing out of room.
@@ -79,52 +71,32 @@ QtObject {
     function settle(nat, run) {
         const maxW = tabShare.ceiling(run, nat.length)
         const easeW = Math.min(tabShare.easeFullW, maxW)
-        // The easing's air is a fixed cost, like the mark's room: the cap bites on long names and the air goes to short
+        // The easing's air is a fixed cost, like the steps: the cap bites on long names and the air goes to short
         // ones, so costing both off one number would count twice. The pass costs the air at `maxW`, the cap being still
         // unknown here; only the tab clamps it to the cap (`TabItemDelegate.titleEase`).
         let eased = 0
         let names = 0
-        let capped = 0
         let wantEase = 0
         for (const w of nat) {
             eased += tabShare.ease(w, maxW, easeW)
             names += w
-            capped += Math.min(w, maxW)
             wantEase += tabShare.ease(w, tabShare.easeFullW, tabShare.easeFullW)
         }
-        const wantNames = names + wantEase + nat.length * (tabShare.padL + tabShare.markRoomFull)
-        if (nat.length === 0) {
-            return {
-                minW: tabShare.minW,
-                maxW: maxW,
-                easeW: easeW,
-                markRoom: tabShare.markRoomFull,
-                cap: maxW,
-                wantNames: wantNames
-            }
-        }
-        // Every tab gives up the same mark room (step 1): taking it only from tabs short of run stands the marks at
-        // different distances from their edges.
-        const room = Math.floor((run - eased - capped - nat.length * tabShare.padL) / nat.length)
-        const markRoom = Math.max(tabShare.markRoomMin, Math.min(tabShare.markRoomFull, room))
-        // Shared out against the mark room actually given: costing the full room leaves the difference unspent on every
-        // tab and cuts names the run had room for.
-        const share = tabShare.widest(nat.slice().sort((a, b) => a - b), run, eased, markRoom, maxW)
+        const share = tabShare.widest(nat.slice().sort((a, b) => a - b), run, eased, maxW)
         return {
             minW: tabShare.minW,
             maxW: maxW,
             easeW: easeW,
-            markRoom: markRoom,
             cap: Math.max(tabShare.minW, Math.min(share, maxW)),
-            wantNames: wantNames
+            wantNames: names + wantEase + nat.length * 2 * tabShare.pad
         }
     }
 
     /// The widest every name may be drawn with all of them fitting: the max-min share of the run left after the easing
-    /// and each tab's `padL` and `markRoom`. The longest give way and come out equal; shorter ones keep their width.
-    /// `sorted` is ascending; `ceilingW` answers when all fit, so short names do not set the cap for the rest.
-    function widest(sorted, run, eased, markRoom, ceilingW) {
-        let left = run - eased - sorted.length * (tabShare.padL + markRoom)
+    /// and each tab's two steps. The longest give way and come out equal; shorter ones keep their width. `sorted` is
+    /// ascending; `ceilingW` answers when all fit, so short names do not set the cap for the rest.
+    function widest(sorted, run, eased, ceilingW) {
+        let left = run - eased - sorted.length * 2 * tabShare.pad
         for (let i = 0; i < sorted.length; i++) {
             const share = Math.floor(left / (sorted.length - i))
             if (sorted[i] > share)

@@ -66,7 +66,6 @@ Item {
             titleCap: 400
             titleMinW: tabMetrics.titleMinW()
             titleEaseW: tabMetrics.titleEaseFullW()
-            markRoom: tabMetrics.markRoomFull
             fadeW: 30
             bandColor: Theme.bgBase
             stripHeight: tabs.height

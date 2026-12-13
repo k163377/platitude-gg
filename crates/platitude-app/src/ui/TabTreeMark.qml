@@ -14,7 +14,7 @@ import platitude.ui.words
 // the tab names the repository (its own worktree's folder), and a name that changed with the worktree would make one
 // repository's tab read as another tab. A tab in the repository's own worktree draws nothing here: a run on every tab
 // would have the strip saying where, not which repository. Shortened first when the strip is short (`TabShare`'s order
-// step 2); hovering the tab says the worktree's full path (`TabItemDelegate.pathTip`).
+// step 1); hovering the tab says the worktree's full path (`TabItemDelegate.pathTip`).
 //
 // The mark is what parts the two names — without it the run reads as the repository's name carrying on — so the run
 // is dropped whole rather than drawn without it (`floorWidth`, `TabShare.splitName`): the mark takes its width first,

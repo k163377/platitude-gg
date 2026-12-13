@@ -437,13 +437,9 @@ Rectangle {
     readonly property int tabTitleMinW: tabStrip.tabTitleMinW
     readonly property real tabTitleEaseW: tabStrip.tabTitleEaseW
     readonly property int tabTitleMaxW: tabStrip.tabTitleMaxW
-    /// The room every tab is keeping for its mark, which the strip gives up first (`TabMetrics.markRoomFull` /
-    /// `markRoomMin`) — a picture of a strip that has given it all up reads the same as one that has not had to.
-    readonly property real tabMarkRoom: tabStrip.tabMarkRoom
-    /// And which of the two states that leaves the strip in — the reading a run is judged on, since the count that
-    /// reaches either is the platform's answer and not the run's (`TabStrip.tabNamesCut`).
+    /// Which of the two states that leaves the strip in — the reading a run is judged on, since the count that reaches
+    /// either is the platform's answer and not the run's (`TabStrip.tabNamesCut`).
     readonly property bool tabNamesCut: tabStrip.tabNamesCut
-    readonly property bool tabMarksFolded: tabStrip.tabMarksFolded
 
     /// What the panel says this window is standing in: **the tab in front's own names** (`TabsModel.currentRepoName`),
     /// which the tab has the moment the window moves — a name taken from the page waits on git's reading, and until

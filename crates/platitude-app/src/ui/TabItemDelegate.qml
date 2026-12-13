@@ -23,12 +23,11 @@ Rectangle {
     /// The strip's own model: the one thing the mark does to it.
     required property var tabsModel
     /// What every name in the strip is capped at right now, the shortest one is cut to, the length a name stops being
-    /// eased at, the room every tab keeps for its mark, and the run a name goes quiet over where the mark stands on
-    /// it — all settled in the same pass, off the same run (`TabStrip.settleTitleCap`).
+    /// eased at, and the run a name goes quiet over where the mark stands on it — all settled in the same pass, off
+    /// the same run (`TabStrip.settleTitleCap`).
     property real titleCap: 0
     property real titleMinW: 0
     property real titleEaseW: 0
-    property real markRoom: 0
     property real fadeW: 0
     /// The ground the band paints behind this tab (`TabStrip.bandColor`) — what the name goes quiet into on every tab
     /// but the one in front, which paints its own.
@@ -49,14 +48,21 @@ Rectangle {
     /// item and does not move it.
     readonly property real titleEase:
         tabItem.metrics.titleEase(tabItem.nameNatW, tabItem.titleCap, tabItem.titleEaseW)
-    /// How much of that air goes on the mark's side (`TabMetrics.easeRight`), and whether the name still runs on under
-    /// the mark (for the fade).
-    readonly property real easeRight: tabItem.metrics.easeRight(tabItem.titleEase, tabItem.markRoom)
-    readonly property bool nameUnderMark: tabItem.markRoom + tabItem.easeRight < tabItem.metrics.markRoomFull
+    /// Whether the name, slid, runs on under the mark (for the fade, `TabMetrics.nameUnderMark`).
+    readonly property bool nameUnderMark: tabItem.metrics.nameUnderMark(tabItem.titleEase)
     property real stripHeight: 0
     /// Whether the pointer is on this tab — the one property both the real hover and the smoke hook write, so the
-    /// headless run proves what the wash and the mark answer.
+    /// headless run proves what the wash, the mark and the slide answer.
     property bool pointed: false
+    /// How far the name (and the worktree's run after it) is drawn towards the near edge: out of the `✕`'s way while
+    /// the hand is on the tab (`TabMetrics.nameSlide`), home without it. **Slid, not jumped** (user decision — ask
+    /// before changing): the `✕` comes at once, as a target must, and the name makes room for it at the short length
+    /// (`animShortMs`), easing into place. Its own property, apart from the name's resting margin (`titleX`), so a
+    /// strip re-laying its tabs moves that rest at once and the animation carries only the slide.
+    readonly property real slideTo: tabItem.pointed ? tabItem.metrics.nameSlide(tabItem.titleEase) : 0
+    property real slide: tabItem.slideTo
+    /// Automation: whether the name stands where the hand leaves it — no slide under way (`TabProbe.namesAtRest`).
+    readonly property bool slideSettled: tabItem.slide === tabItem.slideTo
     /// Automation: whether the mark is out, read off the mark itself — the output side, so a cut binding cannot pass.
     readonly property real markShown: closeMark.opacity
     /// Automation: how far this tab is drawn from its row, read off the transform as `markShown` is off the mark
@@ -88,11 +94,16 @@ Rectangle {
     /// `TabStrip.middleClickTab` notes).
     signal frontChanged(bool front)
 
-    // Name, worktree run, near step, mark room and easing. The name is rounded up so this and `settleTitleCap` agree on
+    // Name, worktree run, a step either side and easing. The name is rounded up so this and `settleTitleCap` agree on
     // what a tab costs, or the strip scrolls by the fractions they disagree about.
-    width: tabItem.titleW + tabItem.treeW
-        + tabItem.metrics.tabPadL + tabItem.markRoom + tabItem.titleEase
+    width: tabItem.titleW + tabItem.treeW + 2 * tabItem.metrics.tabPad + tabItem.titleEase
     height: tabItem.stripHeight
+    Behavior on slide {
+        NumberAnimation {
+            duration: Metrics.animShortMs
+            easing.type: Easing.OutCubic
+        }
+    }
     // Over the tabs it is carried past, which it covers until it has taken half of one.
     z: tabItem.held ? 1 : 0
     // The tab in front paints its own ground, which says which worktree it stands in (デザイン規約 §タブの所作): the
@@ -129,9 +140,9 @@ Rectangle {
     onCurrentChanged: tabItem.frontChanged(tabItem.current)
     // A tab born in front never announces `current` changing, and the stand-in would have nothing to draw from.
     Component.onCompleted: if (tabItem.current) tabItem.frontChanged(true)
-    // Which tab the hand is on — the one tab besides the front one that shows its `✕` (`closeMark`). A handler:
-    // the `✕` takes hover of its own, and a tab losing hover there drops the mark from under the hand
-    // (rules-refs/app-ui.md「行の hover は `HoverHandler`」).
+    // Which tab the hand is on — the one tab that shows its `✕` (`closeMark`). A handler: the `✕` takes hover of its
+    // own, and a tab losing hover there drops the mark from under the hand (rules-refs/app-ui.md「行の hover は
+    // `HoverHandler`」).
     HoverHandler {
         id: tabHover
         onHoveredChanged: tabItem.pointed = tabHover.hovered
@@ -196,8 +207,8 @@ Rectangle {
         color: Theme.bgHover
         visible: tabItem.pointed && !tabItem.current
     }
-    // The name, a dense row's step in from the near edge (デザイン規約 §余白「高密度な行の内側のみ 4」), with a short
-    // name's easing on either side of the name — the mark keeps its own step off the far edge. Cut in the middle
+    // The name, a step in from either edge (`TabMetrics.tabPad`), with a short name's easing split evenly on its two
+    // sides (`TabMetrics.titleX`), drawn towards the near edge by the hand's `slide`. Cut in the middle
     // through `CutName` (user decision — ask before changing): a repository is named by its last folder, and a name
     // grown beside a namesake (`tab_name`) is told apart at both ends — the added part is exactly where the two
     // differ, the end is the folder itself. A bare `elide` leaves its remainder at the far edge, so capped names would
@@ -208,7 +219,7 @@ Rectangle {
         id: tabTitle
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: tabItem.metrics.tabPadL + tabItem.titleEase - tabItem.easeRight
+        anchors.leftMargin: tabItem.metrics.titleX(tabItem.titleEase) - tabItem.slide
         // What the split left the name (`nameSplit`), not what the margins leave: the worktree's run stands between
         // this and the mark.
         width: tabItem.titleW
@@ -237,7 +248,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: tabItem.metrics.markRoomFull + tabItem.fadeW
+        width: tabItem.metrics.markSpan + tabItem.fadeW
         // The mark's centre and the disc its wash paints: the same circle, or the name comes back on an edge the wash
         // has not got.
         markX: titleFade.width - tabItem.metrics.markGap - tabItem.metrics.markSeat / 2
@@ -247,8 +258,8 @@ Rectangle {
             ? tabItem.groundColor
             : (tabItem.pointed ? Qt.tint(tabItem.bandColor, Theme.bgHover) : tabItem.bandColor)
         opacity: closeMark.opacity
-        // Nothing to quieten while the name stops a whole step short of the mark, as a short one does by spending its
-        // eased air on that side (`easeRight`).
+        // Nothing to quieten once the name, slid, stops a whole step short of the mark, as a short one does
+        // (`TabMetrics.nameUnderMark`).
         visible: tabItem.nameUnderMark
     }
     Rectangle {
@@ -259,14 +270,15 @@ Rectangle {
         color: tabItem.ruleColor
         visible: tabItem.current
     }
-    // Shown on the tab in front and under the pointer only: a mark on every tab has every seat no hand came to asking
-    // to be pressed, and the eye counts the marks before it reads the names it came for. By opacity: out of the layout
-    // its seat would go too, and the tab would narrow under the hand that came to close it. Against the tab's far edge
-    // by anchors, seated off its ink (`TabMetrics.markGap`): the room in front of it is the first thing a crowded strip
-    // takes back (`TabStrip.settleTitleCap`), so in a row with the name the mark would move by what that room gives
-    // back and stand at a different distance from each tab's edge. `markRoom` moves the name's far margin only. "Under
-    // the pointer" is `tabHover`; `tabMouse` declares no `hoverEnabled` — once a press holds the grab, its moves bring
-    // the threshold and the carry. No verb guards this wiring: `tab-mark` writes `pointed` straight
+    // Shown under the pointer only — the tab in front too (user decision — ask before changing): a mark on every tab
+    // has every seat no hand came to asking to be pressed, and the eye counts the marks before it reads the names it
+    // came for; the tab in front says so by its seat. It keeps no room of its own (`TabMetrics.tabPad`): it comes out
+    // at the name's end, the name slides to the middle of the room it leaves, as far as the near step lets it
+    // (`slide`), and what is still under it goes quiet (`titleFade`) — the name is never cut afresh as the mark
+    // appears. By opacity, so the census reads it as there (`WindowCensus.nameCheck`). Against the tab's far edge by
+    // anchors, seated off its ink (`TabMetrics.markGap`), so it stands the same distance in from every tab's edge.
+    // "Under the pointer" is `tabHover`; `tabMouse` declares no `hoverEnabled` — once a press holds the grab, its moves
+    // bring the threshold and the carry. No verb guards this wiring: `tab-mark` writes `pointed` straight
     // (`TabProbe.pointAtTab`) and stays green with it cut; hover cannot be injected, so only a throwaway qmltestrunner
     // scene measures it.
     CloseToolButton {
@@ -285,7 +297,7 @@ Rectangle {
         // Written out: the shared button binds `leftInset: topInset`, which here would narrow the wash below the ink.
         leftInset: 0
         rightInset: 0
-        opacity: tabItem.current || tabItem.pointed ? 1 : 0
+        opacity: tabItem.pointed ? 1 : 0
         Accessible.name: Words.closeTab
         onClicked: tabItem.tabsModel.closeTab(tabItem.tab_id)
     }

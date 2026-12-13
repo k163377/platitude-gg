@@ -99,7 +99,7 @@ Item {
             if (!acts.staged(tabPinTimer, tabPinTimer.front, "tab_pin"))
                 return
             // The line is judged as one run of words (`verify/verbs.rs`), so the order is the table's, with `left=` —
-            // fixed only by the default argument — at its end. `kept=` / `crushed=`: a name cut away to the mark
+            // fixed only by the default argument — at its end. `kept=` / `crushed=`: a name cut to nothing
             // photographs as a short name would — on the stand-in (`TabPin.nameKept`) and on the rows behind it,
             // which no picture here holds.
             tabPinTimer.complete({

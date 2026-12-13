@@ -101,7 +101,7 @@ QtObject {
 
     /// How many tabs draw none of their own name (`TabItemDelegate.nameKept`). Must be zero: the strip shares out room
     /// down to three characters at each end and scrolls past that (`TabStrip.settleTitleCap`). Counted, because a
-    /// crushed name and a short one photograph as the same narrow tab with a mark in it.
+    /// crushed name and a short one photograph as the same narrow tab.
     function tabNamesCrushed() {
         let n = 0
         for (let i = 0; i < probe.view.count; i++) {
@@ -112,7 +112,19 @@ QtObject {
         return n
     }
 
-    /// The pointer, set down on the tab at `index` (`_PGG_AUTO_ACT=tab-mark`).
+    /// Whether every tab's name stands where the hand leaves it (`TabItemDelegate.slideSettled`): a verb that puts the
+    /// pointer on a tab sets the name sliding, and waits for it before its picture.
+    function namesAtRest() {
+        for (let i = 0; i < probe.view.count; i++) {
+            const tab = probe.view.itemAtIndex(i)
+            if (tab && !tab.slideSettled)
+                return false
+        }
+        return true
+    }
+
+    /// The pointer, set down on the tab at `index` (`_PGG_AUTO_ACT=tab-mark`). Sets its name sliding
+    /// (`namesAtRest`).
     function pointAtTab(index) {
         const tab = probe.view.itemAtIndex(index)
         if (tab)

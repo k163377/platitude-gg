@@ -8,8 +8,8 @@ import platitude.ui.words
 // The tab in front always stands in the strip: while its row is scrolled off the run, this stand-in rides the edge the
 // row went out of, and steps aside once the row is whole on screen (user decision — ask before changing). The same
 // shape as `HeadPinRow` and `GraphHeadPin` (規約 §タブの所作「今居るタブは、帯を横へ流しても縁に残る」). **It is that tab itself**: the
-// ground, the underline, the name in `fontWeightStrong` and the `✕` of the tab in front, at that tab's drawn width
-// (`seatWidth`).
+// ground, the underline, the name in `fontWeightStrong` and the `✕` under the hand of the tab in front, at that tab's
+// drawn width (`seatWidth`).
 //
 // Declare it beside the list, not in it: a Flickable's declared children travel with the scroll.
 Rectangle {
@@ -22,7 +22,6 @@ Rectangle {
     property real titleCap: 0
     property real titleMinW: 0
     property real titleEaseW: 0
-    property real markRoom: 0
     property real fadeW: 0
     /// The tab in front, as the strip's list built it (`TabStrip.frontTab`); everything drawn here is read off it.
     /// Null while no tab is open and for the frame between a tab closing and its neighbour coming forward.
@@ -76,10 +75,11 @@ Rectangle {
     /// The air this name is eased with, as the rows are (`TabMetrics.titleEase`), off both runs together.
     readonly property real titleEase:
         tabPin.metrics.titleEase(tabPin.nameNatW, tabPin.titleCap, tabPin.titleEaseW)
-    /// Where that air goes, and whether the name still runs under the mark — as the rows settle them
-    /// (`TabItemDelegate`).
-    readonly property real easeRight: tabPin.metrics.easeRight(tabPin.titleEase, tabPin.markRoom)
-    readonly property bool nameUnderMark: tabPin.markRoom + tabPin.easeRight < tabPin.metrics.markRoomFull
+    /// Whether the name runs under the mark, as the rows settle it (`TabItemDelegate`).
+    readonly property bool nameUnderMark: tabPin.metrics.nameUnderMark(tabPin.titleEase)
+    /// The name drawn out of the `✕`'s way under the hand, as the rows draw theirs (`TabItemDelegate.slide`).
+    readonly property real slideTo: tabPin.pointed ? tabPin.metrics.nameSlide(tabPin.titleEase) : 0
+    property real slide: tabPin.slideTo
     /// Automation: whether any of the name is still drawn, as the rows answer it (`TabItemDelegate.nameKept`).
     readonly property bool nameKept:
         pinTitle.text === "" || pinTitle.headText !== "" || pinTitle.tailText !== ""
@@ -96,6 +96,12 @@ Rectangle {
     // than the run, a layout already gone wrong.
     x: tabPin.rideLeft ? tabPin.runX
                        : Math.max(tabPin.runX, tabPin.runX + tabPin.runWidth - tabPin.width)
+    Behavior on slide {
+        NumberAnimation {
+            duration: Metrics.animShortMs
+            easing.type: Easing.OutCubic
+        }
+    }
     // Dressed as the tab it stands for, and opaque: the strip runs underneath. **No rule on its edge — the ground says
     // it**: the tab in front already names itself by ground and underline, and a line on the edge would be the
     // strongest line in the band for as long as the band is scrolled. `HeadPinRow` draws one only because its ground is
@@ -152,7 +158,7 @@ Rectangle {
         id: pinTitle
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: tabPin.metrics.tabPadL + tabPin.titleEase - tabPin.easeRight
+        anchors.leftMargin: tabPin.metrics.titleX(tabPin.titleEase) - tabPin.slide
         width: tabPin.titleW
         text: tabPin.frontTab ? tabPin.frontTab.title : ""
         letterSpacing: tabPin.metrics.titleTracking(pinTitle.text.length)
@@ -175,11 +181,12 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: tabPin.metrics.markRoomFull + tabPin.fadeW
+        width: tabPin.metrics.markSpan + tabPin.fadeW
         markX: pinFade.width - tabPin.metrics.markGap - tabPin.metrics.markSeat / 2
         markR: tabPin.metrics.markSeat / 2
         rampW: tabPin.fadeW
         ground: tabPin.color
+        opacity: pinMark.opacity
         visible: tabPin.nameUnderMark
     }
     Rectangle {
@@ -189,7 +196,7 @@ Rectangle {
         height: 2 * Theme.borderWidth
         color: tabPin.frontTab ? tabPin.frontTab.ruleColor : Theme.accent
     }
-    // The tab in front always shows its mark (`TabItemDelegate.closeMark`).
+    // Under the hand only, as on the rows (`TabItemDelegate.closeMark`).
     CloseToolButton {
         id: pinMark
         anchors.right: parent.right
@@ -202,6 +209,7 @@ Rectangle {
         // Nothing sideways, for the reason the rows' mark carries.
         leftInset: 0
         rightInset: 0
+        opacity: tabPin.pointed ? 1 : 0
         Accessible.name: Words.closeTab
         onClicked: tabPin.closeFront()
     }

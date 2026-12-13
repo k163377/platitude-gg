@@ -13,8 +13,8 @@ import platitude.ui
 //
 // Whatever stands beside it takes off the air the seat holds outside the mark's ink, asked of a `NavIcon` of its own
 // (`TabMetrics.markAir` = `width − inkRight`), and writes `step − air` on both sides of the mark — on one side only,
-// just the mark's neighbour is spaced (デザイン規約 §余白). Not read off the button: the side that sizes the band
-// (`TabStrip`'s `markRoomFull`) needs the number before any mark is built.
+// just the mark's neighbour is spaced (デザイン規約 §余白). Not read off the button: one `TabMetrics` prices the
+// mark's reach for every tab and the stand-in (`TabMetrics.markReach`), and each of those builds a mark of its own.
 HoverToolButton {
     id: closeButton
 

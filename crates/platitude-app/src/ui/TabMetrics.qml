@@ -6,9 +6,9 @@ import platitude.ui.face
 
 // What a tab costs before its name, and what a name is allowed. The strip lays out by these numbers and the delegate
 // sets its margins by them — one copy, so the two agree. A new dimension goes here; `TabStrip` only declares seats and
-// forwards. A tab's width is the sum of its real parts (`TabItemDelegate.width`), not a name plus `2 * spaceSm`: that
-// disagreed with the margins' total, and what could not be handed out fell after the last part, widening the right
-// side only. Measuring (font and tokens, here) and handing out (`TabShare`, numbers only) are two objects.
+// forwards. A tab's width is the sum of its real parts (`TabItemDelegate.width`) — the same sum the strip hands out
+// (`TabShare`), or what one side cannot hand out falls after the last part. Measuring (font and tokens, here) and
+// handing out (`TabShare`, numbers only) are two objects.
 QtObject {
     id: tabMetrics
 
@@ -27,16 +27,23 @@ QtObject {
         height: tabMetrics.markSeat
     }
     readonly property real markAir: tabMetrics.closeMark.width - tabMetrics.closeMark.inkRight
-    /// What the tab spends either side of that ink so each gap around the `✕` comes to one step, the same as the
-    /// name's near margin (デザイン規約 §余白).
+    /// What the tab spends between its far edge and the seat, so the ink stands a dense row's step off that edge
+    /// (デザイン規約 §余白).
     readonly property real markGap: Theme.spaceXs - tabMetrics.markAir
-    /// The name's near-side step. Always kept: the far side comes down to it (`TabShare`'s order).
-    readonly property real tabPadL: Theme.spaceXs
-    /// The room the far side keeps for the mark: the seat and a step either side of the ink. The first thing a crowded
-    /// strip takes back, down to `markRoomMin`, before any name is cut (`TabShare`); under it the name runs on under
-    /// the mark, into the fade (`fadeChars`).
-    readonly property real markRoomFull: 2 * tabMetrics.markGap + tabMetrics.markSeat
-    readonly property real markRoomMin: tabMetrics.tabPadL
+    /// The step either side of the name, one number for both (user decision — ask before changing): the `✕` keeps no
+    /// room of its own. It comes out only under the hand (`TabItemDelegate.closeMark`), over the name's end, which
+    /// goes quiet under it (`TabTitleFade`) — room kept for a mark that is mostly not there reads as a name pushed off
+    /// the middle of its tab. The ordinary step, not a dense row's (デザイン規約 §余白): a tab not in front has no box,
+    /// so two of these steps are all that stands between one name and the next, and two dense steps run the names
+    /// together (user decision).
+    readonly property real tabPad: Theme.spaceSm
+    /// How far in from the far edge the `✕`'s ink reaches: its step off that edge and the seat, less the air the seat
+    /// holds on the name's side — as much as on the far side (`markAir`). The room the mark takes from a name under
+    /// the hand (`nameSlide`).
+    readonly property real markReach: tabMetrics.markGap + tabMetrics.markSeat - tabMetrics.markAir
+    /// That reach and a step past it: a name running past this goes under the mark when it comes out, into the fade
+    /// (`fadeChars`).
+    readonly property real markSpan: tabMetrics.markReach + Theme.spaceXs
 
     /// The step between the repository's name and the run's mark — a row's step, since the two runs are two things
     /// the tab says (デザイン規約 §余白).
@@ -85,12 +92,27 @@ QtObject {
         return tabMetrics.share.ease(naturalW, cap, easeW)
     }
 
-    /// How much of that air goes on the mark's side: half while the mark keeps its whole room — the air opens where
-    /// the name sits, since the `✕` stands its step off the far edge whatever the name is; as the strip takes the
-    /// room back, the mark's side fills first — so the name that ends up under the mark is a long one, never a short
-    /// one with room to spare.
-    function easeRight(ease, markRoom) {
-        return tabMetrics.share.easeRight(ease, markRoom)
+    /// Where the name starts in its tab: the step, and half the air — the air opens on both sides alike, as the steps
+    /// do (`tabPad`).
+    function titleX(ease) {
+        return tabMetrics.tabPad + ease / 2
+    }
+
+    /// How far a name slides towards the near edge while its `✕` is out (`TabItemDelegate.slide`; user decision — ask
+    /// before changing): to the middle of the room the mark's ink leaves, as far from the near edge as from the ink —
+    /// which is half the ink's reach (`markReach`) for every name with room for it — and never nearer the near edge
+    /// than the step the ink keeps off the far one (`spaceXs`, as `markGap` seats it). A long name is held by that
+    /// step, and its end goes quiet under the mark. The tab itself stays: what moves is the name inside the room it
+    /// already has.
+    function nameSlide(ease) {
+        return Math.min(tabMetrics.markReach / 2, tabMetrics.titleX(ease) - Theme.spaceXs)
+    }
+
+    /// Whether a name, slid (`nameSlide`), ends nearer the `✕`'s ink than a step — the part the fade quietens. The
+    /// fade shows only with the mark, and so only with the name slid.
+    function nameUnderMark(ease) {
+        // Exactly when the near step holds the slide short of the middle.
+        return tabMetrics.titleX(ease) - Theme.spaceXs < tabMetrics.markReach / 2
     }
 
     /// How far apart a short name's letters are set, so the extra air belongs to the name — air round the name alone
@@ -116,9 +138,7 @@ QtObject {
     /// The arithmetic that hands the run out (`TabShare`), fed this object's costs: bound here, except the font's
     /// answers, which [`priceShare`] pushes.
     readonly property TabShare share: TabShare {
-        padL: tabMetrics.tabPadL
-        markRoomFull: tabMetrics.markRoomFull
-        markRoomMin: tabMetrics.markRoomMin
+        pad: tabMetrics.tabPad
         runParts: tabMetrics.titleRunParts
         easeShare: tabMetrics.titleEaseShare
     }

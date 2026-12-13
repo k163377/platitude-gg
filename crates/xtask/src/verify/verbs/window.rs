@@ -366,8 +366,8 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // A real font's widths going in, real tabs coming out. The widths are
     // read by eye against the verb's notes; `crushed=0` is what they
-    // cannot carry — a tab is as wide as its name, so a name cut to the
-    // mark alone leaves every number in place and looks like a short name.
+    // cannot carry — a tab is as wide as its name, so a name cut to
+    // nothing leaves every number in place and looks like a short name.
     //
     // Two runs, because there are two states and no count names either.
     // The arithmetic between them is `tests/qml/tst_tabwidths.qml`'s; only
@@ -378,10 +378,7 @@ pub(super) const TABLE: &[Verb] = &[
         name: "tab-widths",
         when: &[
             (Arg::OneOf(&["", "ample"]), "tab_widths crushed=0 cut=false"),
-            (
-                Arg::Is("short"),
-                "tab_widths crushed=0 cut=true folded=true",
-            ),
+            (Arg::Is("short"), "tab_widths crushed=0 cut=true"),
         ],
         plain: "tab_widths crushed=0",
     },

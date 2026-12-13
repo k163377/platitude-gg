@@ -799,6 +799,7 @@ Item {
             op.complete({
                 "name": "worktree_tip_shown",
                 "when": () => ({ "tip": Tips.box.visible,
+                                 "slid": tabProbe.namesAtRest(),
                                  "page": PageSettled.windowSettled(window) }),
                 "report": () => {
                     const tip = Tips.box
@@ -1044,19 +1045,17 @@ Item {
     }
 
     // _PGG_AUTO_ACT=tab-widths: numbers, since a strip that narrowed the wrong tabs frames like one that got it right.
-    // `room=` says which give-up the strip is living on (the mark's room first, the names after). `ease=` is the width
-    // the easing stops at (`TabMetrics.titleEaseChars` letters). `crushed=` is what the widths cannot say — a name
-    // drawn away to the mark alone (`TabProbe.tabNamesCrushed`).
+    // `ease=` is the width the easing stops at (`TabMetrics.titleEaseChars` letters). `crushed=` is what the widths
+    // cannot say — a name drawn away to nothing (`TabProbe.tabNamesCrushed`).
     //
     // Reading the line: `widths=` is the body, read by its shape — the short names keep theirs, the ones giving way
     // share one width, `content` ≤ `view`. A short tab is not its name's width: below `ease=` a name is given half the
     // difference as air. `max=` is the ceiling (`TabShare.ceiling`); `max=` above `cap=` means the band has nothing
-    // left over, the two equal that the names reached the ceiling with room to spare. `room=` falls from
-    // `markRoomFull` to `markRoomMin` before `cap=` moves (`TabShare`'s order), and as it falls the name runs under the
-    // mark, so a tab showing its `✕` fades out at its end. The count where narrowing starts, and the floor, differ
-    // per OS, so numbers are read per OS. The arithmetic is `tests/qml/tst_tabwidths.qml`'s — conditions are added
-    // there, not by more counts here; this verb holds only that a real font's widths reach real tabs and that this OS
-    // reached the state. A bare count is a diagnostic for choosing the two strips again, never registered.
+    // left over, the two equal that the names reached the ceiling with room to spare. The count where narrowing
+    // starts, and the floor, differ per OS, so numbers are read per OS. The arithmetic is
+    // `tests/qml/tst_tabwidths.qml`'s — conditions are added there, not by more counts here; this verb holds only that
+    // a real font's widths reach real tabs and that this OS reached the state. A bare count is a diagnostic for
+    // choosing the two strips again, never registered.
     WindowStage {
         id: tabWidthActTimer
         name: "tab_width_act"
@@ -1073,11 +1072,9 @@ Item {
                     // The state reached, judged with the crush count: how many tabs crowd the band is the platform's
                     // answer (`TabStrip.tabNamesCut`).
                     + " cut=" + topBar.tabNamesCut
-                    + " folded=" + topBar.tabMarksFolded
                     + " tabs=" + topBar.bandTabCount
                     + " run=" + Math.round(topBar.bandTabRun)
                     + " cap=" + Math.round(topBar.tabTitleCap)
-                    + " room=" + Math.round(topBar.tabMarkRoom)
                     + " floor=" + topBar.tabTitleMinW
                     + " ease=" + Math.round(topBar.tabTitleEaseW)
                     + " max=" + topBar.tabTitleMaxW
@@ -1088,9 +1085,10 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=tab-mark <index>: the tab the hand is on — one of the others, or the picture says nothing new.
-    // `marks=` is each `✕`'s own opacity: 1 only on the tab in front and the tab under the hand. The mark's hover half
-    // is checked by no other verb.
+    // _PGG_AUTO_ACT=tab-mark <index>: the tab the hand is on. `marks=` is each `✕`'s own opacity: 1 only on the tab
+    // under the hand, the tab in front 0 like the rest — a rule only hover answers, which no other verb checks. The
+    // pointed tab's name slides out of the mark's way (`TabItemDelegate.slide`), which `slid` waits out before the
+    // picture.
     WindowStage {
         id: tabMarkActTimer
         name: "tab_mark_act"
@@ -1118,6 +1116,7 @@ Item {
                     const tip = Tips.box
                     return { "marks": tabProbe.tabMarks() !== op.witnessed("beforeMarks"),
                              "tip": tip.visible && tip.parent === tabProbe.view.itemAtIndex(op.pointed),
+                             "slid": tabProbe.namesAtRest(),
                              "page": PageSettled.windowSettled(window) }
                 },
                 "report": () => "tab_marks tabs=" + topBar.bandTabCount
@@ -1152,7 +1151,7 @@ Item {
             // space in. The tip is in overlay.png.
             op.complete({
                 "name": "tab_name_tip",
-                "when": () => ({ "tip": Tips.box.visible }),
+                "when": () => ({ "tip": Tips.box.visible, "slid": tabProbe.namesAtRest() }),
                 "report": () => {
                     const tip = Tips.box
                     const titles = tabProbe.tabTitles()

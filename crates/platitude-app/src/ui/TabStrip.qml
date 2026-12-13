@@ -80,24 +80,21 @@ Item {
     property int tabTitleMinW: 0
     property real tabTitleEaseW: 0
     property real tabTitleFadeW: 0
-    /// Every name's cap and every tab's mark room right now (`settleTitleCap`).
+    /// Every name's cap right now (`settleTitleCap`).
     property real tabTitleCap: tabStrip.tabTitleMaxW
-    property real tabMarkRoom: tabMetrics.markRoomFull
-    /// Whether names are cut and marks folded, said as the answer: the tab count that reaches either depends on the
-    /// platform's font, so a run naming a count claims a state it never checked
-    /// (rules-refs/app-ui.md「枚数ではなく状態を名乗らせ」).
+    /// Whether names are cut, said as the answer: the tab count that reaches it depends on the platform's font, so a
+    /// run naming a count claims a state it never checked (rules-refs/app-ui.md「枚数ではなく状態を名乗らせ」).
     readonly property bool tabNamesCut: tabStrip.tabTitleCap < tabStrip.tabTitleMaxW
-    readonly property bool tabMarksFolded: tabStrip.tabMarkRoom <= tabMetrics.markRoomMin
     /// What the strip would take with nothing cut (`settleTitleCap`), and its floor.
     property real tabsWantWidth: 0
-    /// **Two tabs**, each at its tightest (`TabShare`'s order: the mark's room at its minimum, the name at its floor):
+    /// **Two tabs**, each at its tightest (`TabShare`'s order: the name at its floor, a step either side of it):
     /// a window left with one tab has lost what tabs are for. The window never stands on this — the page's floor is
     /// wider (規約 §窓の床) — so what it decides is the shortfall's share: the row shrinks each cell by its room above
     /// its floor, so a higher floor keeps the tabs and the state badges give their words up first
     /// (`BandStateGroup`).
     readonly property int tabStripFloorW:
         menuButton.width + plusButton.width + tabs.grabRun
-        + 2 * (tabMetrics.tabPadL + tabMetrics.markRoomMin + tabStrip.tabTitleMinW)
+        + 2 * (2 * tabMetrics.tabPad + tabStrip.tabTitleMinW)
     /// Where the names' baseline stands, in the strip's y: words on the band's row stand on it with them
     /// (`BandStateGroup.lineBaseline`; `BandStateMetrics`' badge box). Read off `titleLine`, laid out as a name is.
     readonly property real titleBaseline: titleLine.y + titleLine.baselineOffset
@@ -325,7 +322,6 @@ Item {
         tabStrip.tabTitleMaxW = settled.maxW
         tabStrip.tabTitleEaseW = settled.easeW
         tabStrip.tabTitleFadeW = tabMetrics.fadeW()
-        tabStrip.tabMarkRoom = settled.markRoom
         tabStrip.tabTitleCap = settled.cap
         tabStrip.tabsWantWidth =
             menuButton.width + plusButton.width + tabs.grabRun + settled.wantNames
@@ -473,7 +469,6 @@ Item {
             titleCap: tabStrip.tabTitleCap
             titleMinW: tabStrip.tabTitleMinW
             titleEaseW: tabStrip.tabTitleEaseW
-            markRoom: tabStrip.tabMarkRoom
             fadeW: tabStrip.tabTitleFadeW
             bandColor: tabStrip.bandColor
             stripHeight: tabs.height
@@ -509,7 +504,6 @@ Item {
         titleCap: tabStrip.tabTitleCap
         titleMinW: tabStrip.tabTitleMinW
         titleEaseW: tabStrip.tabTitleEaseW
-        markRoom: tabStrip.tabMarkRoom
         fadeW: tabStrip.tabTitleFadeW
         runX: tabs.x
         runWidth: tabs.width

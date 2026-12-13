@@ -253,7 +253,7 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
       was crushed.
       `tab-mark` opens the same strip and puts the pointer on the tab its
       argument names (default 1), which is the only way a headless run
-      reaches the half of the `✕` rule that hover answers.
+      reaches the `✕`, shown under the hand alone.
       `tab-drag` opens four of them and carries one across the strip,
       which is the other gesture no headless run has a pointer for. Its
       argument is `<from>:<to>` (default `3:1`), the two places by the
