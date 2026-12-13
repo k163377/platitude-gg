@@ -262,7 +262,7 @@ Control {
         }
 
         /// A button's word stands on a ground whose top is a chip's and whose foot stands a quarter of a gap higher
-        /// (`CodeGround.buttonWord`) — the button's own word and the chips of its phrase alike. Read against the word's
+        /// (`CodeGround.shortFoot`) — the button's own word and the chips of its phrase alike. Read against the word's
         /// baseline, at one size.
         function test_a_buttons_ground_keeps_a_quarter_gap_under_its_word() {
             tryVerify(() => pushButton.width > 0 && phraseButton.width > 0 && chips.count === 3

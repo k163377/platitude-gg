@@ -575,7 +575,7 @@ Item {
         // The word's baseline, not the cell's middle: a word moved onto a baseline (`headText`) would leave its ground
         // behind.
         wordBaseline: headText.y + headText.baselineOffset
-        buttonWord: true
+        shortFoot: true
     }
     // The failure mark, on the right shoulder of the word it is about: past the word's end, its ink half a gap over the
     // word's ground — pulled back wherever that would reach the frame (デザイン規約 §git 用語のコード表記「`!` の席」).

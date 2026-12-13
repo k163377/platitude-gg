@@ -42,7 +42,7 @@ Item {
     /// field takes the press wherever it is drawn, so the button under it could not be pressed
     /// (`tests/qml/tst_hashplate.qml`). On only where the chip is the value (`SettingsAppPane`'s git version).
     property bool grabbable: false
-    /// The chip is a button's word (`CodeGround.buttonWord`).
+    /// The chip is a button's word: its ground keeps the short foot (`CodeGround.shortFoot`).
     property bool buttonWord: false
 
     /// Where a word that will not fit gives way: `middle` — the tail tells two branch names apart — or `end`: a
@@ -86,7 +86,7 @@ Item {
         wordBaseline: wordField.item !== null ? wordField.y + wordField.item.baselineOffset
                                           : wordLabel.y + wordLabel.baselineOffset
         size: chip.size
-        buttonWord: chip.buttonWord
+        shortFoot: chip.buttonWord
     }
     /// The word's face, for where its ink ends (`WordFace.groundEnd`).
     FontMetrics {
