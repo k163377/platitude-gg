@@ -30,8 +30,13 @@ impl RepoTab {
         .is_some()
     }
 
-    /// Behind `createBranch`.
-    pub(super) fn branch_create(&mut self, name: String, start_point: String, switch_to: bool) {
+    /// Behind `createBranch`: whether the queue took it.
+    pub(super) fn branch_create(
+        &mut self,
+        name: String,
+        start_point: String,
+        switch_to: bool,
+    ) -> bool {
         let start = crate::encode::optional_text(start_point);
         // Made and switched to, it is the name box's door (`Door::BranchName`);
         // made beside, the form's.
@@ -47,7 +52,8 @@ impl RepoTab {
                 start_point: start,
                 switch_to,
             },
-        );
+        )
+        .is_some()
     }
 
     /// Behind `setUpstream`.

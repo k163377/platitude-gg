@@ -33,15 +33,15 @@ pub(super) const TABLE: &[Verb] = &[
             // stash or as uncommitted work: nothing opens, nothing moves.
             (
                 Arg::Has("menu:passed"),
-                "named=true menu=false rows=0 offered= dbl=false box=false stayed=true moved=false",
+                "named=true menu=false rows=0 offered= dbl=false box=false ask=false stayed=true moved=false",
             ),
             (
                 Arg::Is("0,menu:tip"),
-                "menu=false rows=0 offered= dbl=false box=false stayed=true moved=false",
+                "menu=false rows=0 offered= dbl=false box=false ask=false stayed=true moved=false",
             ),
             (
                 Arg::Is("3,menu:tip"),
-                "menu=false rows=0 offered= dbl=false box=false stayed=true moved=false",
+                "menu=false rows=0 offered= dbl=false box=false ask=false stayed=true moved=false",
             ),
             // On a commit it draws, a name on the row all the same: the menu,
             // with only what adds and none of the name's rows.
@@ -49,15 +49,19 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Has("menu:tip"),
                 "named=true menu=true rows=4 offered=Create branch here|cherry-pick|WORKTREE|TAG",
             ),
-            // Its double-click makes a name; it moves to none.
-            (Arg::Has("dbl:tip"), "named=true dbl=true box=true"),
+            // Its double-click asks for a new branch there, in the bar over the
+            // graph (`CommitBranchFlow`); it moves to none.
+            (
+                Arg::Has("dbl:tip"),
+                "named=true dbl=true box=false ask=true",
+            ),
             // …and the same from its chip's list.
-            (Arg::Has("dbl:list"), "named=true dbl=- box=true"),
+            (Arg::Has("dbl:list"), "named=true dbl=- box=false ask=true"),
             // Two spaced clicks wait for no rename, and a quick click on
             // another row is still read.
             (
                 Arg::Has("again:tip"),
-                "named=true armed=false quick=true box=false",
+                "named=true armed=false quick=true box=false ask=false",
             ),
             // Brought back whole: the entry put down and gone from the
             // list — the band's press, answered.

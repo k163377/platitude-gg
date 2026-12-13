@@ -16,9 +16,9 @@ Item {
     required property real columnWidth
     /// Waiting out the double-click window after a second click (`RefChip.waiting`).
     required property bool waiting
-    /// This column is a name box right now, and which of the four it asks for ("branch" / "tag" / "worktree" /
-    /// "rename"). One field for all: the placeholder names the kind being typed (a rename rubbed out shows it too), a
-    /// rename opens holding the name.
+    /// This column is a name box right now, and which of the three it asks for ("tag" / "worktree" / "rename"). One
+    /// field for all: the placeholder names the kind being typed (a rename rubbed out shows it too), a rename opens
+    /// holding the name.
     required property bool naming
     required property string namingMode
     /// What a rename box is naming ("branch" / "remote" / "tag" / "worktreeFolder"), for the frame's tone and the
@@ -112,11 +112,12 @@ Item {
         // inside the graph stay `spaceSm` (デザイン規約 §QML 実装ルール のペインの内寸).
         maxWidth: chipColumn.columnWidth - Theme.spaceSm
     }
-    // A double-click on a row with nowhere to switch to asks for a name, where the chips would be
-    // (デザイン規約 §可否・警告の出し場所「表示の切り替えで足りるならそれで済ませる」). Enter makes the branch and moves
-    // onto it; Escape or a press on another row closes it unasked — a discard costs seconds of retyping — and one with
-    // nothing put in it goes with any press elsewhere (`GraphPane.dropEmptyBoxes`). A rename is the same box in the
-    // same seat, opening on the name selected whole, its frame the renamed kind's.
+    // A name asked for at the row, where the chips would be (デザイン規約 §可否・警告の出し場所「表示の切り替えで足りる
+    // ならそれで済ませる」): a tag, or a branch out in a worktree of its own (`Create tag here…` / `Create worktree
+    // here…`). Enter makes it; Escape or a press on another row closes it unasked — a discard costs seconds of
+    // retyping — and one with nothing put in it goes with any press elsewhere (`GraphPane.dropEmptyBoxes`). A rename is
+    // the same box in the same seat, opening on the name selected whole, its frame the renamed kind's. No box here
+    // makes a branch to switch to: that is asked in the bar over the graph (`CommitBranchFlow`).
     Loader {
         id: nameSeat
         active: chipColumn.naming

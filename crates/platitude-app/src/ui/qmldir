@@ -50,6 +50,7 @@ CodeGround 1.0 CodeGround.qml
 CodeLine 1.0 CodeLine.qml
 ColumnDivider 1.0 ColumnDivider.qml
 CommitAuthorRow 1.0 CommitAuthorRow.qml
+CommitBranchFlow 1.0 CommitBranchFlow.qml
 CommitHoverCard 1.0 CommitHoverCard.qml
 CommitFileMenu 1.0 CommitFileMenu.qml
 CommitMenuState 1.0 CommitMenuState.qml

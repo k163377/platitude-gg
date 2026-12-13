@@ -190,7 +190,7 @@ Item {
             property string namingOid: ""
             property string namingText: ""
             property string namingOpenedWith: ""
-            property string namingMode: "branch"
+            property string namingMode: "tag"
             property string namingKind: ""
             property bool namingRefused: false
             property string namingRefusedWhy: ""

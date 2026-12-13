@@ -100,9 +100,10 @@ pub enum Door<'a> {
         lands: Option<&'a TrackingRef>,
         local: &'a str,
     },
-    /// The graph's name box as it opens on a row: the branch it makes is
-    /// switched to, so it waits for what may move HEAD. The name is not
-    /// typed yet.
+    /// A new branch's name, asked as its question or box opens (the graph's
+    /// question over a commit, the left panel's box, a worktree's question):
+    /// the branch it makes is switched to, so it waits for what may move
+    /// HEAD. The name is not typed yet.
     BranchName,
     /// A branch's delete by its card, with the upstream it is configured
     /// with as the branches' listing drew it (`BranchItem::upstream_read`).

@@ -89,12 +89,12 @@ Item {
         return null
     }
     /// What the hand left: whether the row draws a name (what a rename or a menu's card could reach), what its presses
-    /// answered, whether a name box stands — and for a right-click whether a menu does, with which rows, whether the
-    /// selection stayed where the press found it, and whether a move to the row's branch went out. The menu's seat is
-    /// empty on a run no menu ever opened in.
+    /// answered, whether a name box stands and whether a question does (a new branch's, `CommitBranchFlow`) — and for
+    /// a right-click whether a menu does, with which rows, whether the selection stayed where the press found it, and
+    /// whether a move to the row's branch went out. The menu's seat is empty on a run no menu ever opened in.
     function handLine() {
         const view = acts.driver.graphPane.view
-        const box = " box=" + (view.namingOid !== "")
+        const box = " box=" + (view.namingOid !== "") + " ask=" + acts.driver.graphPane.asking
         const named = " named=" + recoverTimer.witnessed("named")
         if (acts.gesture === "again")
             return named + " armed=" + recoverTimer.witnessed("armed")
@@ -318,6 +318,12 @@ Item {
             return acts.firstWanted && !acts.wholeWanted ? { "first": page.recoverRestUnread }
                                                          : { "answered": !(page.recoverOpen && !page.recoverAnswered) }
         }
+        /// A question a gesture raised has come all the way down (`AskBar.settled`); nothing to wait for where none
+        /// stands.
+        function askStood() {
+            const pane = acts.driver.graphPane
+            return { "asked": !pane.asking || pane.askCard.settled }
+        }
         onTriggered: {
             const op = recoverTimer
             // The window at its floor before the pick: the graph lands on the entry's tip in the height it stands at.
@@ -515,7 +521,7 @@ Item {
                 return
             }
             op.complete({ "name": "recover_pick",
-                          "when": () => Object.assign(op.pickShown(), op.readStood()),
+                          "when": () => Object.assign(op.pickShown(), op.readStood(), op.askStood()),
                           "report": () => acts.frameLine() })
         }
     }

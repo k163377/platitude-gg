@@ -7,8 +7,8 @@ import platitude
 import platitude.ui.hover
 
 /// The name boxes: the left menu's — renaming a branch, a tag or a stash, replacing a remote branch, a new branch or
-/// tag on a row — and the graph row's (naming the top row, the ways out of its box), with what a rename's write brings
-/// back. The rows' tooltips and the lines they open are `AutoActNavOpenVerbs`'.
+/// tag on a row — and the graph row's (the ways out of its box), with what a rename's write brings back. The rows'
+/// tooltips and the lines they open are `AutoActNavOpenVerbs`'.
 // An `Item` only because `QtObject` has no default property to hold the timers below.
 Item {
     id: acts
@@ -111,11 +111,6 @@ Item {
             // a hand would drag the pane's bar to — the box gets the row's share of it, less a folder's indent.
             navNameBoxTimer.begin(act === "nav-rename-box" ? "rename"
                                 : act === "nav-tag-box" ? "tag" : "branch", arg)
-        } else if (act === "name-branch") {
-            // The argument is the name, and the run needs `--preset deep`: it names the top row, which on a preset
-            // with a worktree row (`basic`) git refuses with `unable to read tree`. With no name nothing is written and
-            // the run is silent until the watchdog.
-            graphPane.view.namingSubmitted(graphModel.oidAt(0), arg, "branch")
         } else if (act === "rename-box-out") {
             // On the first row, which every preset with a chip on it can answer.
             boxOutTimer.route = arg

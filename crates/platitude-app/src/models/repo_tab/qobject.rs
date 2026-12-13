@@ -888,10 +888,12 @@ impl RepoTab {
         self.reset_head(oid, mode);
     }
 
-    /// Creates a branch at `start_point` (HEAD when empty).
+    /// Creates a branch at `start_point` (HEAD when empty). Answers whether the
+    /// queue took it: one its door turned away sends nothing, and the question
+    /// that asked for the name stays for the press again (`CommitBranchFlow`).
     #[qslot]
-    fn create_branch(&mut self, name: String, start_point: String, switch_to: bool) {
-        self.branch_create(name, start_point, switch_to);
+    fn create_branch(&mut self, name: String, start_point: String, switch_to: bool) -> bool {
+        self.branch_create(name, start_point, switch_to)
     }
 
     /// Deletes a local branch, and takes its row off the screen behind the

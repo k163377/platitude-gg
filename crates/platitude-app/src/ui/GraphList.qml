@@ -64,10 +64,10 @@ AppListView {
     /// The name a rename box came up holding (`GraphPane.openNameBox`) — the box's least width, whichever
     /// delegate holds it.
     property string namingOpenedWith: ""
-    // Which of the four the box is asking for ("branch" / "tag" / "worktree" / "rename").
-    property string namingMode: "branch"
+    // Which of the three the box is asking for ("tag" / "worktree" / "rename").
+    property string namingMode: "tag"
     // What a rename box is naming ("branch" / "remote" / "tag" / "worktreeFolder", as `renameRow` takes it), so the
-    // frame and the placeholder say the kind (規約 §ref の種別: 枠 = 種別); empty for the three boxes that make a name.
+    // frame and the placeholder say the kind (規約 §ref の種別: 枠 = 種別); empty for the two boxes that make a name.
     property string namingKind: ""
     // Whether the box's text can be accepted, and why not — decided outside the pane
     // (`NameVerdict.refusedWhy`) — and the worktree's folder in that line, which its tip stands the tree

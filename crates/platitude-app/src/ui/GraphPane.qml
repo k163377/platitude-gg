@@ -121,21 +121,18 @@ Rectangle {
     /// The pointer left the chip `anchor` of `oidHex`'s row — put its list back, unless it went into the list itself
     /// (only the owner can tell).
     signal chipCollapseRequested(string oidHex, var anchor)
-    signal createBranchRequested(string oidHex, string name)
-    /// The same box, answered with a tag.
+    /// A row's name box, answered with a tag.
     signal createTagRequested(string oidHex, string name)
-    /// …and with a branch to be made in a worktree of its own (`RepoPage.worktreeFromBox`).
+    /// …and with a branch to be made in a worktree of its own (`RepoPage.worktreeFromBox`). No box here makes a branch
+    /// to switch to: that is asked in the bar over the graph (`CommitBranchFlow`).
     signal createWorktreeRequested(string oidHex, string name)
     /// The same box, answered with a new name for something that has one. `kind` picks the git command
     /// (`RepoPage.renameRow`).
     signal renameSubmitted(string kind, string id, string name)
     signal openRepositoryRequested()
 
-    // ---- naming a branch or a tag on a row -------------------------
-    /// Puts the chip column of one row into a name box: `startNaming` for a branch, `startTagging` for a tag.
-    function startNaming(oidHex) {
-        graphArea.openNameBox(oidHex, "branch", "", "", "")
-    }
+    // ---- naming something on a row ---------------------------------
+    /// Puts the chip column of one row into a name box: `startTagging` for a tag.
     function startTagging(oidHex) {
         graphArea.openNameBox(oidHex, "tag", "", "", "")
     }
@@ -189,7 +186,7 @@ Rectangle {
         graphArea.namingId = ""
         graphList.namingOpenedWith = ""
     }
-    /// The ref a rename box is changing the name of, and the name it came up holding. Empty for the three
+    /// The ref a rename box is changing the name of, and the name it came up holding. Empty for the two
     /// boxes that make a name.
     property string namingId: ""
     readonly property alias namingOpenedWith: graphList.namingOpenedWith
@@ -559,15 +556,14 @@ Rectangle {
                 return
             }
             graphArea.stopNaming()
-            // An empty box is the way out of the offer, and so is a rename reaching here (it holds its opening name).
+            // An empty box is the way out of making a name, and so is a rename reaching here (it holds its opening
+            // name).
             if (name === "" || mode === "rename")
                 return
             if (mode === "tag")
                 graphArea.createTagRequested(oidHex, name)
             else if (mode === "worktree")
                 graphArea.createWorktreeRequested(oidHex, name)
-            else
-                graphArea.createBranchRequested(oidHex, name)
         }
         onNamingCancelled: graphArea.stopNaming()
         onWheelPanned: delta => metrics.panTo(metrics.graphX - delta / 2)

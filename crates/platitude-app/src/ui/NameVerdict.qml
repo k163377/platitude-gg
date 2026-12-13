@@ -4,11 +4,11 @@ import platitude.ui
 import platitude.ui.words
 
 // What a name box may accept, and the line that says why not — one verdict for the left panel's box
-// (`SidebarRowGestures.editVerdict`) and the graph's (`RepoPage.graphNameVerdict`, drawn by `GraphPane` through
-// `namingRefused*`), each handing it what is typed, what it names and in which mode. A rename is refused even rubbed
-// out, a new name only once one is typed: a box opened empty would come up turning down the reader's arrival
-// (デザイン規約 §可否・警告の出し場所). The rules are git's own, asked of core; a stash's label is free text, a
-// worktree's name a folder's.
+// (`SidebarRowGestures.editVerdict`), the graph's (`RepoPage.graphNameVerdict`, drawn by `GraphPane` through
+// `namingRefused*`) and a question's (`CommitBranchFlow.verdict`, `WorktreeBranchFlow.verdict` / `folderVerdict`),
+// each handing it what is typed, what it names and in which mode. A rename is refused even rubbed out, a new name only
+// once one is typed: a box opened empty would come up turning down the reader's arrival (デザイン規約 §可否・警告の出し場所).
+// The rules are git's own, asked of core; a stash's label is free text, a worktree's name a folder's.
 //
 // A `QtObject`: it holds no child (rules-refs/structure.md「切り出した非表示のホストは `Item` にする」).
 QtObject {
@@ -74,11 +74,11 @@ QtObject {
         : Words.heldByOperation(verdict.held.by, verdict.held.here,
                                 verdict.worktreesModel.worktreeName(verdict.held.path).called)
 
-    /// A new branch's box makes the branch and switches to it (`Door::BranchName`, which keeps the box from
-    /// opening too — `RepoPage.rowDoubleClicked`): a write out since that may move HEAD, or the held doors, would
-    /// turn the press away after the box came down, and the name with it. So the box turns the name down while one
-    /// is out and keeps it for Enter again. Read off the tab's writes out (`writesOutRevision`) and where HEAD is
-    /// drawn (`headRevision`), which the door reads.
+    /// A new branch's box — the left menu's, and the graph's question (`CommitBranchFlow`) — makes the branch and
+    /// switches to it (`Door::BranchName`): a write out since it opened that may move HEAD, or the held doors, would
+    /// turn the press away, and the name with it. So the box turns the name down while one is out and keeps it for
+    /// Enter again. Read off the tab's writes out (`writesOutRevision`) and where HEAD is drawn (`headRevision`), which
+    /// the door reads.
     readonly property bool branchHeld: verdict.throughThisDoor && verdict.mode === "branch"
         && verdict.repoTab.writesOutRevision >= 0 && verdict.headRevision >= 0
         && (verdict.repoTab.pressesOut.doorsHeld || verdict.repoTab.doorWaits("branch-name", ""))

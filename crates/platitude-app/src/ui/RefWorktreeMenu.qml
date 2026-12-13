@@ -105,7 +105,7 @@ AppMenu {
     words: qsTr("WORKTREE")
     word: "worktree"
 
-    // Words, not a command: it opens a box, as `Create branch here…` and `Create tag here…` do.
+    // Words, not a command: it asks for a name, as `Create branch here…` and `Create tag here…` do.
     AppMenuItem {
         id: refWorktreeHereItem
         words: Words.createWorktreeHere

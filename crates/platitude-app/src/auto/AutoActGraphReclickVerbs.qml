@@ -7,7 +7,8 @@ import platitude.ui
 /// The gesture that names a graph row: the two clicks at a row, the same pair put in through the strip over the lane
 /// column, the pair with a press elsewhere and a step through the history between them, and the pair (with the
 /// double-clicks that move beside it — to a branch, or to the worktree holding one) put in at a row of the card a chip
-/// unfolds into.
+/// unfolds into; and the name a row with no branch is given — asked in the bar over the graph by its double-click or
+/// by the commit menu's `Create branch here…`.
 // `Item` because `QtObject` has no default property to hold the timers below.
 Item {
     id: acts
@@ -128,6 +129,29 @@ Item {
             worktreeBranchTimer.answers = act === "worktree-branch-go" || worktreeBranchTimer.stopped
             worktreeBranchTimer.naming = named < 0 ? "" : arg.substring(named + 1)
             worktreeBranchTimer.start()
+        } else if (act === "commit-branch" || act === "commit-branch-go" || act === "commit-branch-refused") {
+            // Argument `<行>` (`commit-branch`), `<行>=<名前>` (`-go`, `-refused`), all required (`commitBranchTimer`).
+            const named = arg.indexOf("=")
+            commitBranchTimer.row = Number(named < 0 ? arg : arg.substring(0, named))
+            commitBranchTimer.naming = named < 0 ? "" : arg.substring(named + 1)
+            commitBranchTimer.fromMenu = false
+            commitBranchTimer.refuses = act === "commit-branch-refused"
+            // The Enter is ticks away: armed now, the watch catches the ask whenever it comes
+            // (`AutoActDriver.beginWrite`).
+            if (act === "commit-branch-go")
+                driver.beginWrite("commit-branch-go")
+            commitBranchTimer.start()
+        } else if (act === "name-branch") {
+            // The same question raised by the commit menu's `Create branch here…` on the top row, and the name — the
+            // argument — entered: the seat that watches the write barrier every write verb passes through
+            // (`--preset deep`: on a preset with a worktree row, `basic`, git refuses the top row with `unable to read
+            // tree`).
+            commitBranchTimer.row = 0
+            commitBranchTimer.naming = arg
+            commitBranchTimer.fromMenu = true
+            commitBranchTimer.refuses = false
+            driver.beginWrite("name-branch")
+            commitBranchTimer.start()
         } else {
             return false
         }
@@ -830,6 +854,136 @@ Item {
                                      "form": op.field() !== null }),
                     "report": () => op.line() })
             }
+        }
+    }
+    /// _PGG_AUTO_ACT=commit-branch / -refused / -go / name-branch: the double-click on a graph row that leads to no
+    /// branch — none on it, or a tag alone — which asks in the bar over the graph for the name of a branch to make
+    /// there and switch to (`CommitBranchFlow`). `commit-branch <行>` ends on the question standing, its box empty and
+    /// the pill shut; `-refused <行>=<名前>` types a name the box turns down and ends on its reason up in the tooltip;
+    /// `-go <行>=<名前>` types the name, enters it as the box's own Enter does, and the write barrier completes it on
+    /// the question's line as it stood at the Enter, then where HEAD went. `--preset tags`: row 2 is the first commit,
+    /// with no name; `main` is a name already there. `name-branch <名前>` raises the same question by the commit menu's
+    /// `Create branch here…` on the top row, and goes on as `-go`.
+    PageStage {
+        id: commitBranchTimer
+        name: "commit_branch"
+        property int row: 0
+        /// The name typed into the question before its Enter (`-go`), or the one it turns down (`-refused`); empty for
+        /// the run that stops at the question.
+        property string naming: ""
+        /// Raised by the commit menu's row, not by the row's double-click.
+        property bool fromMenu: false
+        /// Ends on the name turned down, its reason up (`-refused`).
+        property bool refuses: false
+        function field() {
+            const form = graphPane.askForm
+            return form && form.nameField ? form.nameField : null
+        }
+        // `ask=`: the question stands with its form. `typing=`: its box is up. `box=false`: no name box is open on the
+        // row. `typed=`: what the box holds. `refused=` / `answerable=`: the name turned down, and whether the pill can
+        // be pressed. `neutral=`: the bar's accent. `marked=`: the row pressed is the row the question marks. `named=`:
+        // the heading names that commit by its 8-character id. `tip=` / `why=`: the box's refusal up in the tooltip,
+        // and its words. `line=` / `heading=`: the bar's two lines, the heading last — its id is the fixture's.
+        function line() {
+            const field = commitBranchTimer.field()
+            const form = graphPane.askForm
+            const oidHex = "" + commitBranchTimer.witnessed("oid")
+            return "commit_branch row=" + commitBranchTimer.row
+                   + " ask=" + (graphPane.asking && field !== null)
+                   + " typing=" + (field !== null && field.visible)
+                   + " box=" + (graphPane.namingOid !== "")
+                   + " typed=" + (field === null ? "" : field.text)
+                   + " refused=" + (field !== null && field.refused)
+                   + " tip=" + (field !== null && form.tipShown)
+                   + " why=" + (field === null ? "" : form.refusedWhy)
+                   + " answerable=" + graphPane.askAnswerable
+                   + " neutral=" + graphPane.askNeutral
+                   + " marked=" + (oidHex !== "" && graphPane.askOid === oidHex)
+                   + " named=" + (oidHex !== "" && graphPane.askLabel.indexOf(oidHex.substring(0, 8)) >= 0)
+                   + " line=" + graphPane.askDetail
+                   + " heading=" + graphPane.askLabel
+        }
+        /// The question up, its bar settled and its form built.
+        function asked() {
+            return { "ask": graphPane.askCard.settled, "form": commitBranchTimer.field() !== null }
+        }
+        onTriggered: {
+            const op = commitBranchTimer
+            const item = graphPane.view.itemAtIndex(op.row)
+            // The double-click's first press is a click, which picks the row: the details come to the commit the
+            // question names, as under a hand.
+            if (op.at("start")) {
+                if (!Awaited.all("commit_branch_row", { "row": item !== null }))
+                    return
+                if (op.fromMenu) {
+                    op.input("menu", () => {
+                        op.witness("oid", item.oid_hex)
+                        page.openRowMenu(item.oid_hex)
+                    })
+                    return
+                }
+                op.input("clicked", () => {
+                    op.witness("oid", item.oid_hex)
+                    item.leftClick(Qt.NoModifier)
+                })
+                return
+            }
+            if (op.at("clicked")) {
+                if (!Awaited.all("commit_branch_picked", {
+                        "row": item !== null,
+                        "picked": page.selectedOid === op.witnessed("oid"),
+                        "details": page.pageDetailsSettled }))
+                    return
+                op.input("pressed", () => item.doubleClick(Qt.NoModifier))
+                return
+            }
+            // The row as a hand clicks it: `triggered` alone, and the menu taken down as the click takes it, which a
+            // row's `triggered()` called from here does not — so it is told, and completion waits out its exit
+            // (`AutoActDriver.menuGoing`).
+            if (op.at("menu")) {
+                const menu = driver.commitRowMenu
+                if (!Awaited.all("commit_branch_menu", { "menu": menu !== null && menu.showing }))
+                    return
+                op.input("pressed", () => {
+                    menu.branchHereItem.triggered()
+                    driver.menuLeaving(menu.menu)
+                    menu.menu.dismiss()
+                })
+                return
+            }
+            if (op.naming === "") {
+                op.complete({ "name": "commit_branch_asked", "when": () => op.asked(), "report": () => op.line() })
+                return
+            }
+            if (!Awaited.all("commit_branch_asked", op.asked()))
+                return
+            // Typed as the box reports typing (`BranchNameForm.nameEdited`): no key reaches it offscreen.
+            if (op.at("pressed")) {
+                op.input("typed", () => graphPane.askForm.nameEdited(op.naming))
+                return
+            }
+            if (op.refuses) {
+                op.complete({
+                    "name": "commit_branch_refused",
+                    "when": () => Object.assign(op.asked(), { "tip": graphPane.askForm.tipShown }),
+                    "report": () => op.line() })
+                return
+            }
+            if (!Awaited.all("commit_branch_answerable", { "answerable": graphPane.askAnswerable }))
+                return
+            // The question as the Enter found it, which the write barrier reports on (`graph-rename`), then where the
+            // write left HEAD: `branch=` the name typed, `at=` on the commit pressed, `ask=` the question down.
+            op.witness("asked", op.line())
+            driver.reportAtCompletion(() => [op.witnessed("asked"),
+                                             "commit_branch_went ask=" + graphPane.asking
+                                             + " at=" + (worktree.headOid === op.witnessed("oid"))
+                                             + " branch=" + worktree.branch])
+            // Enter in the question's box, raised as the box's own `accepted` (no key reaches it offscreen).
+            op.input("entered", () => {
+                op.field().accepted()
+                driver.inputWent(true)
+            })
+            op.stop()
         }
     }
 }

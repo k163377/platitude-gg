@@ -62,15 +62,15 @@ QtObject {
     /// (デザイン規約 §メニュー「入口が違っても同じ操作は同じ文」); the TAG card's `Create tag here…` (`RefTagMenu`) is
     /// worded to match.
     readonly property string createBranchHere: qsTr("Create branch here…")
-    /// The same box's other road: a new branch on this commit, out in a worktree of its own — from both menus
+    /// Its sibling: a new branch on this commit, out in a worktree of its own — from both menus
     /// (デザイン規約 §worktree を作る).
     readonly property string createWorktreeHere: qsTr("Create worktree here…")
 
     /// A name box's refusal of a name git's rules turn down — a branch's (`GitFacts.validBranchName`) or a tag's
     /// (`GitFacts.validTagName`), in the graph's box, the left menu's and the new worktree's alike.
     readonly property string notAName: qsTr("git will not take this as a name")
-    /// What goes in a box that names a branch, as its placeholder — the graph's box, the left menu's, and the question
-    /// over the graph that asks a worktree's branch (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダ」).
+    /// What goes in a box that names a branch, as its placeholder — the graph's box, the left menu's, and the questions
+    /// over the graph that ask a worktree's branch and a new branch at a commit (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダ」).
     readonly property string branchName: qsTr("Branch name")
     /// A rename box rubbed out — every rename box's refusal of nothing, the left menu's and the graph's alike.
     readonly property string nameNeeded: qsTr("A name is needed")

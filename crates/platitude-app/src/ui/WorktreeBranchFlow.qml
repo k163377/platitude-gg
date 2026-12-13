@@ -149,7 +149,7 @@ Item {
     readonly property bool tabFailed: flow.repoTab.state === "error"
     onTabFailedChanged: if (flow.tabFailed) flow.forget()
 
-    /// What the box may take: the graph's own name box's rules for a new branch — but for its door, which is that
+    /// What the box may take: a new branch's rules (`NameVerdict`'s `branch` mode) — but for its door, which is that
     /// worktree's: the tab waits for it there (`arrived`), and this one's writes out say nothing of it.
     readonly property NameVerdict verdict: NameVerdict {
         repoTab: flow.repoTab

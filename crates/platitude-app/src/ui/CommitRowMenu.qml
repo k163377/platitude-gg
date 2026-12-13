@@ -318,10 +318,11 @@ Item {
         // Which rows stand, in what order and seat, is the type's answer (`MenuLines`); GITHUB, outside the type, at
         // the foot (デザイン規約 §メニュー).
         //
-        // Words, not a command: it opens a box, and what runs depends on what is typed. On the menu though the
-        // double-click opens the same box (user decision — ask before changing; the exception to デザイン規約 §メニュー
-        // 「入口がそちら」): on most rows the double-click never reaches it. What it runs, `switch -c <name> <oid>`,
-        // makes a branch and moves onto it, rightly read as a kind of moving to what is there (`menu::Group::Start`).
+        // Words, not a command: it asks for a name (`CommitBranchFlow`), and what runs depends on what is typed. On the
+        // menu though the double-click raises the same question (user decision — ask before changing; the exception to
+        // デザイン規約 §メニュー「入口がそちら」): on most rows the double-click never reaches it. What it runs,
+        // `switch -c <name> <oid>`, makes a branch and moves onto it, rightly read as a kind of moving to what is there
+        // (`menu::Group::Start`).
         AppMenuItem {
             id: branchHereCommitItem
             words: Words.createBranchHere

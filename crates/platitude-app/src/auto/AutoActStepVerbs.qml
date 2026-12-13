@@ -174,7 +174,7 @@ Item {
                     if (op.dirty)
                         detailsPane.setMessageText("wip: half of a subject", "")
                     if (op.named)
-                        graphPane.startNaming(
+                        graphPane.startTagging(
                             graphModel.oidAt(graphPane.view.currentIndex))
                     // The keyboard before the diff: the diff is what must take it away, and taking it after would press
                     // a pane already off screen.

@@ -38,13 +38,13 @@ Item {
         if (act === "name-box") {
             // The argument is `<行>[:<列幅>]`: the chip column dragged to that width (`0` = its floor, since the
             // metrics clamp a drag), or left at its default. `box_w` − (`label_w` − 2 × `spaceXs`) is how far the box
-            // runs past the column into the graph — the box's floor (the whole placeholder) at work. The new-branch
-            // box (`Branch name`) fits even the column's floor, so `0` overhangs by 0 here; the floor tells on a
+            // runs past the column into the graph — the box's floor (the whole placeholder) at work. The new tag's
+            // box (`Tag name`) fits even the column's floor, so `0` overhangs by 0 here; the floor tells on a
             // rename box opened on a name longer than the column. `box_w=-1` is a run with no delegate on that row,
             // whose picture is no witness either.
             if (arg.indexOf(":") >= 0)
                 page.setGraphColumns(Number(acts.nameRest()), graphPane.graphColWManual)
-            graphPane.startNaming(graphModel.oidAt(acts.nameRow()))
+            graphPane.startTagging(graphModel.oidAt(acts.nameRow()))
             driver.reportAtCompletion(() => {
                 const boxItem = graphPane.view.itemAtIndex(acts.nameRow())
                 return "name_box row=" + acts.nameRow()
@@ -56,7 +56,7 @@ Item {
             // more (row 0 is WIP). Empty, the box goes with the press; with a name in it, it stays. The name goes in
             // the way a recycled delegate puts it back (`GraphRowDelegate.takeNamingFocus`), so the box on screen
             // holds what the run says.
-            graphPane.startNaming(graphModel.oidAt(acts.nameRow()))
+            graphPane.startTagging(graphModel.oidAt(acts.nameRow()))
             if (acts.nameRest() !== "") {
                 graphPane.view.namingText = acts.nameRest()
                 const nameItem = graphPane.view.itemAtIndex(acts.nameRow())

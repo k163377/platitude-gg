@@ -47,7 +47,7 @@
 - `plan-escape` / `plan-escape-held`(`--preset plan`): Esc がプランを下ろすのは出口が 1 押しの時だけ(`Discard` の 2 状態は `RebasePlanPane.qml`。判定は行だけ)— 詳細は `AutoActPlanVerbs.qml`
 - `preview-close art/logo.png --preset pictures`: 画像を開いて閉じる(判定は行だけ)— 詳細は `AutoActDiffVerbs.qml`
 - `dbl-local` / `dbl-remote` / `move-branch` / `commands` / `commands-fail`
-- `name-branch <名前> --preset deep`(**引数と preset が要る**): 一番上の行に名前を付ける = 書き込み動詞が共通で通る barrier の主張を見張る席 — 詳細は `AutoActNavBoxVerbs.qml` と `verify/verbs/nav.rs`
+- `name-branch <名前> --preset deep`(**引数と preset が要る**): 一番上の行の右クリックのメニューの `Create branch here…` で新しいブランチの質問を立て、名前を打って Enter = 書き込み動詞が共通で通る barrier の主張を見張る席 — 詳細は `AutoActGraphReclickVerbs.qml` の `commitBranchTimer` と `verify/verbs/graph.rs`
 - `commands-fail-shut` [`fold`](**`--allow-write-failure` が要る**): 印が赤いまま、パネルが下りている姿 — 詳細は `AutoActFindVerbs.qml`
 - `commands-escape`(引数なし。**`--allow-write-failure` が要る**): 同じパネルを Esc で下ろす(`RepoPage.escapePressed`)— 詳細は `AutoActFindVerbs.qml`
 - `commands-select` / `commands-copy`: ログのドラッグ選択と Ctrl+C(`CommandsPane.qml` / `models/commands/selection.rs`)— 詳細は `AutoActFindVerbs.qml`
@@ -419,6 +419,7 @@
 - `graph-reclick-list <行>[:<カードの行>]` / `ref-list-pick <行>[:<カードの行>]`(同じ所作と、その隣のダブルクリック(移動 = 書き込み動詞)を、チップが開くカードの行に入れる。本番は `5:0` — 詳細は `AutoActGraphReclickVerbs.qml` の `reclickListTimer`、判定は同上)
 - `ref-list-held <行>:<カードの行> --preset worktrees`(**引数・preset とも必須**、本番は `1:0`。カードの行のうち、別の worktree が持つブランチの行のダブルクリック = その worktree への道 — 詳細は `AutoActGraphReclickVerbs.qml` の `listHeldTimer`、判定は同上)
 - `worktree-branch <行>[:<カードの行>] --preset worktree-taken` / `worktree-branch-cleared` / `-branched` / `-gone` / `worktree-branch-go <行>[:<カードの行>][=<名前>]` / `worktree-branch-stopped <行>[:<カードの行>] --preset worktree-places|worktree-picking`(**引数・preset とも必須**。別の worktree でブランチの無い物のダブルクリック = タブがその worktree へ入り、その worktree をフォルダ名の新しいブランチへ switch させる。名前が断られた時だけグラフの上の質問バーが別の名前を訊く。`worktree-branch` は質問で止まる(本番は `1:0` と `1`、`spike`)。`-cleared` / `-branched` / `-gone` は `1:0` の質問が立ったまま外で `spike` ブランチを消す・worktree を別のブランチへ switch する・worktree を消し、質問が追従するまで待つ。`-go` はタブが入って worktree がそのブランチに乗るまで待つ: `--preset worktrees` の `1:1`(`topic-twin`)と `2`(`vaulted`)は訊かずに入り、`--preset worktree-taken` の `1:0=<名前>` は質問に名前を打って Enter。`-stopped` は操作の途中で止まった worktree へタブが入り、何も訊かずブランチも作らず、抜け道(作業ツリーの行)へ着地する(本番は `--preset worktree-places` の `1:2` = rebase の `rebasing` と、`--preset worktree-picking` の `1` = cherry-pick の `picking`)。`<行>` だけは行そのもののダブルクリック — 詳細は `AutoActGraphReclickVerbs.qml` の `worktreeBranchTimer`、判定は同上)
+- `commit-branch <行> --preset tags` / `commit-branch-refused <行>=<名前> --preset tags` / `commit-branch-go <行>=<名前> --preset tags`(**引数・preset とも必須**。ブランチへ行かない行(名前が無い・タグだけ)のダブルクリック = グラフの上の質問バーが新しいブランチの名前を訊く。`commit-branch` は空の箱の質問で止まり(本番は `2` = 名前の無い最初のコミット)、`-refused` は箱が断る名前を打って理由のツールチップで止まり(本番は `2=main`)、`-go` は名前を打って Enter し、HEAD がその行のコミットで新しいブランチに乗るまで待つ(本番は `2=from-readme`)— 詳細は `AutoActGraphReclickVerbs.qml` の `commitBranchTimer`、判定は `verify/verbs/graph.rs`)
 
 - `fetch-ref-list <行>[:<タグ名>]`(`--preset tags`。`<行>:<タグ名>` は `--preset tagremotes`。fetch を撃ってから行のチップを展開し、基準のリモートと別のコミットに立つタグの段を読む — 詳細は `AutoActPublishVerbs.qml` の `fetchedRefListTimer`、判定は `verify/verbs/graph.rs`)
 - `signature <行> --preset signed`(詳細ペインの名前の右肩に立つ印。**引数は印を持つコミットの行**(行 0 は作業ツリー = `signature 1` が最新のコミット)— 詳細は `AutoActTipVerbs.qml` の `signatureTimer`)

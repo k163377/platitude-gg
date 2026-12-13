@@ -154,9 +154,9 @@ Item {
     // to. With no branch shown and a worktree on no branch the name drawn (`nameChip`), that record: the tab goes and
     // stands in that worktree, which switches to a new branch under its folder's name, asked for in the bar over the
     // graph only where that name is turned down (`WorktreeBranchFlow` — as that worktree's row in the chip's card,
-    // `RefListPopup.leadsNowhere`). Null means the row shows neither, which is the offer to put one there in the row's
-    // own box — and on a commit the discard log's entry draws, whatever names it carries: the offer stands, no move
-    // does.
+    // `RefListPopup.leadsNowhere`). Null means the row shows neither, which is the offer to put a branch there, asked
+    // in the bar over the graph (`CommitBranchFlow`) — and on a commit the discard log's entry draws, whatever names it
+    // carries: the offer stands, no move does.
     readonly property var primaryChip: {
         if (!rowItem.movable || rowItem.entryOn)
             return null
@@ -290,7 +290,7 @@ Item {
             waiting: rowItem.renameArmed
             listOpen: rowItem.listOnThisChip
             naming: rowItem.naming
-            namingMode: rowItem.ListView.view ? rowItem.ListView.view.namingMode : "branch"
+            namingMode: rowItem.ListView.view ? rowItem.ListView.view.namingMode : "tag"
             namingKind: rowItem.ListView.view ? rowItem.ListView.view.namingKind : ""
             namingOpenedWith: rowItem.ListView.view ? rowItem.ListView.view.namingOpenedWith : ""
             // The row's far edge less the cards' cap (デザイン規約 §メニュー); the column stands at the row's left.

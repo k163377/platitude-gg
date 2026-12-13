@@ -185,6 +185,7 @@ fn main() {
     qrc::embed!("ui/CodeLine.qml");
     qrc::embed!("ui/ColumnDivider.qml");
     qrc::embed!("ui/CommitAuthorRow.qml");
+    qrc::embed!("ui/CommitBranchFlow.qml");
     qrc::embed!("ui/CommitHoverCard.qml");
     qrc::embed!("ui/CommitFileMenu.qml");
     qrc::embed!("ui/CommitMenuState.qml");

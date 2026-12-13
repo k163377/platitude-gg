@@ -346,7 +346,7 @@ Item {
             if (op.at("start")) {
                 op.input("opened", () => {
                     if (op.stands === "box") {
-                        graphPane.startNaming(driver.graphModel.headRowOid)
+                        graphPane.startTagging(driver.graphModel.headRowOid)
                         graphPane.view.namingText = op.typed
                     } else {
                         page.startUpstreamAsk(worktree.branch, "", false)

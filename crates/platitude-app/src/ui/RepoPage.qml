@@ -18,21 +18,20 @@ import platitude.ui.words
 //
 // **Not split further** — past the length backstop, exempt on the ledger (rules-refs/structure.md §分割しない判断).
 // Out are `PageLayout`, `CommitMenuState`, `NameVerdict`, the question flows (`LeaveFlow` / `UpstreamFlow` /
-// `RenameCarryFlow` / `PublishFlow`), `RowHoverHost`, `SplitBarWatch`, `CommandsOwner`, `GitHubLinks`, `RecoverEntries`
-// and the harness (`PageHarness`). Next out is the discard log (`recover*`, `DiscardModel`): a part handed the page as
-// `PageLayout` is, but an `Item` (its timer, blink and `Connections` go with it), once the page's writes into its state
-// are calls into it — `leaveWorktree` puts the pick and its walk down —
-// and what `RecoverPane` reads off `curPage` (`menuStanding` with it) is the part's to hand on. Past it is one tab's
-// state machine: following the selection, opening and closing the diff, settling write results and owning the models,
-// meshed through `selectedOid` / `repoTab`, which moves only with the redesign in which only the page writes page
-// state (a child writes the page only as `PageLayout` does). The redesign goes one operation at a time (the shape is in
-// `ops/mod.rs`). Answered by their own id already: the commit, the pop, a worktree's add and move, the renames (the
-// page's `absorb*` for each), the tree a commit or a stash empties (`leaveWipWhenDone`), the pushes' marks
+// `RenameCarryFlow` / `PublishFlow` / `WorktreeBranchFlow` / `CommitBranchFlow`), `RowHoverHost`, `SplitBarWatch`,
+// `CommandsOwner`, `GitHubLinks`, `RecoverEntries` and the harness (`PageHarness`). Next out is the discard log
+// (`recover*`, `DiscardModel`): a part handed the page as `PageLayout` is, but an `Item` (its timer, blink and
+// `Connections` go with it), once the page's writes into its state are calls into it — `leaveWorktree` puts the pick
+// and its walk down — and what `RecoverPane` reads off `curPage` (`menuStanding` with it) is the part's to hand on.
+// Past it is one tab's state machine: following the selection, opening and closing the diff, settling write results and
+// owning the models, meshed through `selectedOid` / `repoTab`, which moves only with the redesign in which only the
+// page writes page state (a child writes the page only as `PageLayout` does). The redesign goes one operation at a time
+// (the shape is in `ops/mod.rs`). Answered by their own id already: the commit, the pop, a worktree's add and move, the
+// renames (the page's `absorb*` for each), the tree a commit or a stash empties (`leaveWipWhenDone`), the pushes' marks
 // (`PublishFlow`) and the plain delete's row (`RefBranchMenu`), with what a delete or a stage shows ahead of git held
 // in core (`ops::StandIn` / `StageAhead`); every refusal is told in one place (`tellRefusals`) and every answer acted
 // on for what its kind means (`absorbAnswerMeanings`). Left: following the selection and the diff's open and close,
-// which have no owner of their own.
-// When it is done, take this file off the ledger and pin it in
+// which have no owner of their own. When it is done, take this file off the ledger and pin it in
 // `crates/xtask/structure-baseline.txt`.
 FocusScope {
     id: page
@@ -789,7 +788,7 @@ FocusScope {
         }
         // The branch already out, a tag or the detached marker moves nothing, so it raises nothing either — ahead of
         // the leave question, which would put the work down for a move never sent (`switch-conflicted main`). A tag's
-        // row offers a branch at its commit instead (`startNaming`). A leave question standing for a move that became
+        // row offers a branch at its commit instead (`askBranchAt`). A leave question standing for a move that became
         // this since — the operation it would undo ended under it, HEAD back on the branch — goes on its press.
         if (action === "")
             return null
@@ -1022,6 +1021,7 @@ FocusScope {
         upstreamFlow.asking = false
         renameCarryFlow.asking = false
         worktreeBranchFlow.asking = false
+        commitBranchFlow.asking = false
         leaveFlow.asking = false
         page.moveAsk = null
         page.leaveAsk = null
@@ -1042,6 +1042,7 @@ FocusScope {
         upstreamFlow.asking = false
         renameCarryFlow.asking = false
         worktreeBranchFlow.asking = false
+        commitBranchFlow.asking = false
         leaveFlow.asking = false
         graphPane.stopAsking()
     }
@@ -1242,6 +1243,24 @@ FocusScope {
             page.showNotice(label, detail, "warning", marks)
         }
     }
+
+    // ---- a new branch at a commit ------------------------------------
+    CommitBranchFlow {
+        id: commitBranchFlow
+        repoTab: repoTab
+        graphPane: graphPane
+        remotesModel: remotesModel
+        worktreesModel: worktreesModel
+        branchesModel: branchesModel
+        tagsModel: tagsModel
+        headRevision: worktree.readingRevision
+        onAskRequested: (oidHex, label, accept, run, form, marks) =>
+            page.startRowAsk(oidHex, label, "", false, accept, run, false, "", form, "", "", Theme.textLink, "", marks)
+    }
+    /// The question that makes a branch at `oidHex` and switches to it, raised on the graph (`CommitBranchFlow`).
+    function askBranchAt(oidHex) {
+        commitBranchFlow.start(oidHex)
+    }
     /// A branch took a new name here and its upstream still names the remote branch under the old one. `remoteRef`
     /// is the old upstream's row, and stays whole: the answers send the row itself, and the tab reads which branch
     /// over there it is (`RepoTab.replaceRemoteBranch`). Only the new side's name is asked for, to show and to check
@@ -1421,10 +1440,11 @@ FocusScope {
         if (page.menuDoorKey === "branch:" + from)
             page.menuDoorKey = "branch:" + to
     }
-    /// A name box on a commit, asked for from a menu, opens where that menu was raised. The sidebar's half
-    /// (`inSidebar`, handed the row's kind and id) opens on the row that raised the menu, standing whenever that half
-    /// is taken (only its door sets `refMenuInSidebar`); the graph's (`onGraph`) on the commit's row.
-    function openNameBoxAt(oidHex, inSidebar, onGraph) {
+    /// A name for something on a commit, asked for from a menu, is asked where that menu was raised. The sidebar's half
+    /// (`inSidebar`, handed the row's kind and id) opens a box on the row that raised the menu, standing whenever that
+    /// half is taken (only its door sets `refMenuInSidebar`); the graph's (`onGraph`) asks on the graph — a box on the
+    /// commit's row, a new branch in the bar over it (`askBranchAt`).
+    function askNameAt(oidHex, inSidebar, onGraph) {
         if (oidHex === "")
             return
         if (page.refMenuInSidebar)
@@ -1434,15 +1454,15 @@ FocusScope {
     }
     /// A new branch on that commit.
     function startBranchAt(oidHex) {
-        page.openNameBoxAt(oidHex, sidebarPane.beginBranchAt, graphPane.startNaming)
+        page.askNameAt(oidHex, sidebarPane.beginBranchAt, page.askBranchAt)
     }
     /// And a tag.
     function startTagAt(oidHex) {
-        page.openNameBoxAt(oidHex, sidebarPane.beginTagAt, graphPane.startTagging)
+        page.askNameAt(oidHex, sidebarPane.beginTagAt, graphPane.startTagging)
     }
     /// And a branch out in a worktree of its own (`Create worktree here…`).
     function startWorktreeAt(oidHex) {
-        page.openNameBoxAt(oidHex, sidebarPane.beginWorktreeAt, graphPane.startWorktreeNaming)
+        page.askNameAt(oidHex, sidebarPane.beginWorktreeAt, graphPane.startWorktreeNaming)
     }
     /// What either box sends once a name is typed: the branch made on `oidHex`, out in a worktree where
     /// `newWorktreeFor` puts it. The box has already turned down every name that cannot go there.
@@ -1955,8 +1975,8 @@ FocusScope {
             checkedMerged: repoTab.branchDeleteMerged
             // The same road the row's double-click takes, held on the same answers (`switchToRef`).
             onSwitchRequested: (kind, name) => page.switchToRef(kind, name)
-            // Straight to the graph row: this menu is only ever raised on one.
-            onBranchHereRequested: oidHex => graphPane.startNaming(oidHex)
+            // Straight to the graph: this menu is only ever raised on one of its rows.
+            onBranchHereRequested: oidHex => page.askBranchAt(oidHex)
             onWorktreeHereRequested: oidHex => graphPane.startWorktreeNaming(oidHex)
             onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
                                         page.addWorktreeAt(path, mode, branch, start, follows, name)
@@ -2101,7 +2121,6 @@ FocusScope {
     readonly property NameVerdict graphNameVerdict: NameVerdict {
         id: graphNameVerdict
         repoTab: repoTab
-        headRevision: worktree.readingRevision
         remotesModel: remotesModel
         worktreesModel: worktreesModel
         branchesModel: branchesModel
@@ -2128,9 +2147,9 @@ FocusScope {
     }
 
     // ---- double-click on a graph row -------------------------------
-    // A row with no chip is offered one, in the row's own name box. The chip of another worktree on no branch
-    // (`GraphRowDelegate.primaryChip`, and its row in the chip's card) is no ref to move to either: the tab goes to
-    // that worktree (`enterWorktree`). No door of this worktree's holds it, as none holds the menus' `Open`
+    // A row with no chip is offered one, in the bar over the graph (`askBranchAt`). The chip of another worktree on no
+    // branch (`GraphRowDelegate.primaryChip`, and its row in the chip's card) is no ref to move to either: the tab goes
+    // to that worktree (`enterWorktree`). No door of this worktree's holds it, as none holds the menus' `Open`
     // (`switchToRef`): a branch made there goes through that worktree's door.
     function rowDoubleClicked(oidHex, chip) {
         if (repoTab.state !== "open")
@@ -2143,10 +2162,10 @@ FocusScope {
             page.activateChip(chip)
             return
         }
-        // The box makes a branch at the row and switches to it: it waits for a write out that may move HEAD
+        // The question makes a branch at the row and switches to it: it waits for a write out that may move HEAD
         // (`branch-name`), and for the held doors, as the switch does (`switchToRef`).
         if (!page.doorWaits("branch-name", "") && page.doorsHeldWhy === "")
-            graphPane.startNaming(oidHex)
+            page.askBranchAt(oidHex)
     }
 
     RowHoverHost {
@@ -4441,7 +4460,6 @@ FocusScope {
                             onRowHoverRequested: (row, inside) => rowHost.pointRow(row, inside, "graph")
                             onRowRewritten: row => rowHost.rowGone(row)
                             onChipChanged: (oidHex, anchor) => rowHost.chipChanged(oidHex, anchor)
-                            onCreateBranchRequested: (oidHex, name) => repoTab.createBranch(name, oidHex, true)
                             // Nothing moves: a tag is left on the commit and the tree stays where it is.
                             onCreateTagRequested: (oidHex, name) => repoTab.createTag(name, oidHex)
                             onCreateWorktreeRequested: (oidHex, name) => page.worktreeFromBox(oidHex, name)

@@ -532,6 +532,38 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "worktree_branch_went stood=true named=false ask=false blocked=true wip=true branch= where=",
     },
+    // A double-click on a row that leads to no branch: the bar over the
+    // graph asks for the name of a branch to make there and switch to, no
+    // name box open on the row, its box empty and the pill shut until a
+    // name is typed, the bar in its accent and the row pressed marked, the
+    // heading naming that commit by its id (the heading last: the id is
+    // the fixture's).
+    Verb {
+        name: "commit-branch",
+        when: &[],
+        plain: "ask=true typing=true box=false typed= refused=false tip=false why= answerable=false neutral=true \
+                marked=true named=true line=Enter a name for the branch. \
+                heading=Switch to a new branch at ",
+    },
+    // …and a name typed into it and entered: the question as the Enter
+    // found it, then HEAD on that commit, on the branch named, the
+    // question down.
+    Verb {
+        name: "commit-branch-go",
+        when: &[(
+            Arg::Is("2=from-readme"),
+            "commit_branch_went ask=false at=true branch=from-readme",
+        )],
+        plain: "commit_branch_went ask=false at=true branch=",
+    },
+    // …and a name the box turns down (`main`, a branch already there): the
+    // frame says so and the tooltip says why, the pill shut.
+    Verb {
+        name: "commit-branch-refused",
+        when: &[],
+        plain: "ask=true typing=true box=false typed=main refused=true tip=true \
+                why=Branch already exists answerable=false neutral=true",
+    },
     // Naming a branch off the top row, claimed for the barrier every write
     // verb passes through (`AutoActDriver.writeBarrier`): whether it waited
     // on its own write. `mine=false` is a barrier that went back to

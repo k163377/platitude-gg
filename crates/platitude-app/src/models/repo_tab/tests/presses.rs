@@ -191,7 +191,9 @@ fn branch_pairs() -> Vec<Pair> {
         Pair {
             what: "branch-name: made and switched to",
             waits: |tab| tab.door_waits_for("branch-name", ""),
-            press: |tab| tab.branch_create("new".into(), String::new(), true),
+            press: |tab| {
+                tab.branch_create("new".into(), String::new(), true);
+            },
         },
         Pair {
             what: "delete-branch",
@@ -278,6 +280,22 @@ fn an_amend_is_held_where_its_button_waits() {
         tab.commit_from_fields("subject".into(), String::new(), true, false);
         assert_eq!(tab.out_ids().len() > before, !waits, "under {scope:?}");
         held_somewhere |= waits;
+    }
+    assert!(held_somewhere, "some write out holds it");
+}
+
+/// A new branch made and switched to answers whether its write went
+/// (`RepoTab.createBranch`): the graph's question stays up on a `false`
+/// (`RepoPage.answerRowAsk`).
+#[test]
+fn a_new_branch_answers_whether_its_write_went() {
+    let mut held_somewhere = false;
+    for scope in scopes() {
+        let mut tab = tab_under(&scope);
+        let before = tab.out_ids().len();
+        let answered = tab.branch_create("new".into(), String::new(), true);
+        assert_eq!(answered, tab.out_ids().len() > before, "under {scope:?}");
+        held_somewhere |= !answered;
     }
     assert!(held_somewhere, "some write out holds it");
 }
