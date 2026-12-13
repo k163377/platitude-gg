@@ -518,10 +518,11 @@ diff --git a/g b/g
 ";
     let at = |patch, hunk, line| Some(DiffLineLocation { patch, hunk, line });
     let sides = |model: &DiffModel| -> Vec<_> {
+        let patches = model.laid_patches().expect("a read");
         model
             .lines
             .iter()
-            .map(|row| (row.location(0), row.location(RIGHT)))
+            .map(|row| (row.location(0, patches), row.location(RIGHT, patches)))
             .collect()
     };
     assert_eq!(

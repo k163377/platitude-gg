@@ -53,8 +53,9 @@ impl DiffModel {
     /// The source line (the file's own bytes) column `side` of row `row`
     /// draws.
     pub(super) fn source_line(&self, side: i32, row: usize) -> Option<&str> {
-        let location = self.lines.get(row)?.location(side)?;
-        Some(&location.line_in(self.laid_patches()?)?.text)
+        let patches = self.laid_patches()?;
+        let location = self.lines.get(row)?.location(side, patches)?;
+        Some(&location.line_in(patches)?.text)
     }
 
     /// The kind of the line one side of a row holds — `""` for nothing

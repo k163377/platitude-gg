@@ -60,13 +60,14 @@ pub struct DiffLineItem {
     /// the side of a conflict — and on a split row the right side's as
     /// well (`encode::Marks`).
     marks: One<Marks>,
-    /// Where this row sits in the patch, so staging it needs no lookup.
+    /// Where this row sits in the diff, so staging it needs no lookup: the
+    /// hunk counted through every patch, as a press addresses it
+    /// (`encode::DiffRow::hunk`), and the line in it.
     hunk: i32,
     line: i32,
-    /// Which of the read's patches `hunk` / `line` count within (-1 for
-    /// none) — hunks restart at zero in each. The copy and the find bar
-    /// reach the row's line through all three, read as one place
-    /// (`location`).
+    /// Which of the read's patches the row is of (-1 for none). The copy
+    /// and the find bar reach the row's line through all three, read as
+    /// one place (`location`).
     patch: i32,
     /// What the reader's selection covers on this row ([`Washed`]). None
     /// on every row the plain `Copy` does not take — what is washed is
@@ -101,16 +102,21 @@ impl DiffLineItem {
     ///
     /// A place in the patches is neither this row's number on screen nor
     /// the find bar's id for the line (`find::LineIds`): each is a count of
-    /// its own, and none stands in for another.
-    fn location(&self, side: i32) -> Option<DiffLineLocation> {
+    /// its own, and none stands in for another. Its hunk counts within the
+    /// patch, so the row's — counted through `patches`, the ones the rows
+    /// were laid out of (`DiffModel::laid_patches`) — counts again from the
+    /// patch's first.
+    fn location(&self, side: i32, patches: &[FilePatch]) -> Option<DiffLineLocation> {
         let line = if side == RIGHT {
             self.pair_line
         } else {
             self.line
         };
+        let patch = usize::try_from(self.patch).ok()?;
+        let above: usize = patches.get(..patch)?.iter().map(|p| p.hunks.len()).sum();
         Some(DiffLineLocation {
-            patch: usize::try_from(self.patch).ok()?,
-            hunk: usize::try_from(self.hunk).ok()?,
+            patch,
+            hunk: usize::try_from(self.hunk).ok()?.checked_sub(above)?,
             line: usize::try_from(line).ok()?,
         })
     }

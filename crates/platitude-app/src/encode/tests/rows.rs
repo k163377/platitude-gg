@@ -114,6 +114,70 @@ fn flattened_rows_carry_the_indices_that_address_them() {
     assert_eq!((rows[5].kind, rows[5].hunk, rows[5].line), ("ctx", 1, 1));
 }
 
+// Real `git diff -- x` output (git 2.55) for a path whose index entry is a
+// symlink and whose working-tree file is a regular one: git prints a change
+// of type as the old side deleted and the new side made, a patch each.
+const TYPE_CHANGE: &str = "\
+diff --git a/x b/x
+deleted file mode 120000
+index 3b1d79b..0000000
+--- a/x
++++ /dev/null
+@@ -1 +0,0 @@
+-other/place
+\\ No newline at end of file
+diff --git a/x b/x
+new file mode 100644
+index 0000000..4cb29ea
+--- /dev/null
++++ b/x
+@@ -0,0 +1,3 @@
++one
++two
++three
+";
+
+/// A hunk is named through every patch of the diff, as core counts the hunk
+/// a press addresses (`HunkSelect`): the second patch's hunk is not the
+/// first's, so a hand on it wakes it alone, and a press on it takes it.
+#[test]
+fn a_change_of_type_numbers_its_hunks_through_both_patches() {
+    use platitude_core::patch::{HunkSelect, PatchSide, build_partial};
+
+    let rows = flatten_patches(
+        &parse_patch(TYPE_CHANGE.as_bytes()),
+        true,
+        &DiffColors::default(),
+        None,
+    );
+    let said: Vec<_> = rows.iter().map(|r| (r.kind, r.hunk, r.patch)).collect();
+    assert_eq!(
+        said,
+        [
+            ("hunk", 0, 0),
+            ("del", 0, 0),
+            ("hunk", 1, 1),
+            ("add", 1, 1),
+            ("add", 1, 1),
+            ("add", 1, 1),
+        ]
+    );
+    let made = rows
+        .iter()
+        .find(|r| r.kind == "add")
+        .expect("the new file's line");
+    let hunk = usize::try_from(made.hunk).expect("a hunk");
+    let built = build_partial(
+        TYPE_CHANGE.as_bytes(),
+        &[HunkSelect::whole(hunk)],
+        PatchSide::Forward,
+    )
+    .expect("a patch");
+    let built = String::from_utf8(built).expect("text");
+    assert!(built.contains("new file mode 100644"), "{built}");
+    assert!(!built.contains("deleted file mode"), "{built}");
+}
+
 // Real `git diff` output (git 2.55). An untracked file read as
 // `details::file_diff` reads it (`--no-index` against `/dev/null`) and
 // the same file once added are byte for byte the same — the header

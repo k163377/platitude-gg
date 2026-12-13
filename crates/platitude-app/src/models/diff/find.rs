@@ -139,7 +139,7 @@ impl DiffModel {
         let mut places = vec![Vec::new(); ids.count];
         for (row, item) in self.lines.iter().enumerate() {
             for side in [0, RIGHT] {
-                let id = item.location(side).and_then(|at| ids.id(at));
+                let id = item.location(side, patches).and_then(|at| ids.id(at));
                 if let Some(found) = id.and_then(|id| places.get_mut(id)) {
                     found.push((row, side));
                 }

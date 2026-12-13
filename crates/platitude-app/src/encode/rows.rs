@@ -40,14 +40,17 @@ pub struct DiffRow {
     /// per side, so the row it lands on says which side; in a combined
     /// diff git prints none.
     pub no_newline: bool,
-    /// The hunk and the line within it (-1 on the hunk header) — the
-    /// indices [`platitude_core::patch::HunkSelect`] addresses.
+    /// The hunk, counted through every patch of the read, and the line
+    /// within it (-1 on the hunk header) — the indices
+    /// [`platitude_core::patch::HunkSelect`] addresses. The pane takes the
+    /// hunk for the hunk's name (the pointer's hunk, a press's), so no two
+    /// hunks of a diff share one: git prints a file's change of type (file
+    /// ↔ symlink) as two patches with a hunk each.
     pub hunk: i32,
     pub line: i32,
-    /// Which of the read's patches the two above count within (-1 where
-    /// they name nothing); together, the address a
-    /// `platitude_core::parse::diff::DiffLineLocation` names
-    /// (`DiffLineItem::location`).
+    /// Which of the read's patches the row is of (-1 where it names
+    /// nothing). A `platitude_core::parse::diff::DiffLineLocation` counts
+    /// the hunk within the patch (`DiffLineItem::location`).
     pub patch: i32,
     /// One marker column per side of a combined diff (`" +"`, `"++"`,
     /// `"- "`), empty on every ordinary row. Which side a line came from
@@ -289,7 +292,12 @@ fn flatten_from(
     origin: &dyn Fn(DiffLineLocation) -> Option<platitude_core::parts::Origin>,
 ) -> Vec<DiffRow> {
     let mut rows = Vec::new();
+    // The hunks of the patches above, which this patch's count on from
+    // (`DiffRow::hunk`) — every patch's, rows or none, as core counts them.
+    let mut hunks_above = 0;
     for (patch_index, patch) in patches.iter().enumerate() {
+        let first_hunk = hunks_above;
+        hunks_above += patch.hunks.len();
         // Each of several commits' patches of one file names its commit
         // (デザイン規約 §複数のコミットを選ぶ), above everything — the
         // binary note included.
@@ -317,7 +325,7 @@ fn flatten_from(
             continue;
         }
         for (hunk_index, hunk) in patch.hunks.iter().enumerate() {
-            let hunk_no = i32::try_from(hunk_index).unwrap_or(-1);
+            let hunk_no = i32::try_from(first_hunk + hunk_index).unwrap_or(-1);
             let patch_no = i32::try_from(patch_index).unwrap_or(-1);
             rows.push(DiffRow {
                 kind: "hunk",
