@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use super::authorship::{authorship, co_authors, mailmapped, mailmapped_identity, mailmapped_self};
 use super::basic::{
     ampnames, basic, detached, dirty, embedded, eol, gitlink, marker, mergetools, modes, nested,
-    noremote, octopus, octopus_mates, one_commit, plan, reflock, rewrite_merge, shallow, stashes,
-    undone,
+    noremote, octopus, octopus_mates, one_commit, plan, reflock, rewrite_merge, shallow,
+    stash_scene, undone,
 };
 use super::conflict::{
     cherry_pick_conflict, cherry_pick_quit, clashing, conflict, conflict_kinds, conflict_ours,
@@ -166,7 +166,9 @@ pub(super) fn build(preset: &str, root: &Path, name: &str) -> Result<PathBuf, St
         "conflict-kinds" => conflict_kinds(&mut repo)?,
         "drop-collides" => drop_collides(&mut repo)?,
         "drop-stops" => drop_stops(&mut repo)?,
-        "stashes" => stashes(&mut repo)?,
+        "stashes" | "stash-over-work" | "stash-left-out" | "stash-conflicts" => {
+            stash_scene(preset, &mut repo)?;
+        }
         "detached" => detached(&mut repo)?,
         "discards" => discards(&mut repo)?,
         "discards-deep" => discards_deep(&mut repo)?,

@@ -72,8 +72,46 @@ pub(super) const TABLE: &[Verb] = &[
     // the box. No `named=`: the pop types no summary.
     Verb {
         name: "stash-pop-row",
-        when: &[],
+        when: &[
+            // A pop whose entry stays: still in the list after the answer, and
+            // its name back in the box as a landed pop's.
+            (
+                Arg::Is("kept"),
+                "stash_kept listed=1 back=true tone=warning \
+                 said=config.md, notes.md and todo.md have conflicts says=The stash was kept.",
+            ),
+            // A pop that would conflict in files holding work here, turned
+            // down with nothing written: still listed, no name in the box,
+            // the files named.
+            (
+                Arg::Is("refused"),
+                "stash_refused listed=1 back=false tone=danger said=Nothing was done to the stash \
+                 says=Uncommitted changes in config.md, notes.md and todo.md would be overwritten \
+                 — commit those changes first.",
+            ),
+        ],
         plain: "graph_settled gone=true top=wip back=true",
+    },
+    // Bare, the write's own boundary; over work here it would conflict in,
+    // the apply turned down with nothing written, the files named.
+    Verb {
+        name: "stash-apply-row",
+        when: &[
+            // An apply that landed with something to tell: the new file left
+            // out where a file stands, the entry kept.
+            (
+                Arg::Is("told"),
+                "stash_told listed=1 tone=warning said=The stash was applied, except one file \
+                 says=notes.txt already exists and was not overwritten.",
+            ),
+            (
+                Arg::WithPreset("stash-over-work"),
+                "write_notice open=true clears=true why=true tone=danger log=false wrong=false \
+             said=Nothing was done to the stash place= says=Uncommitted changes in config.md, \
+             notes.md and todo.md would be overwritten — commit those changes first.",
+            ),
+        ],
+        plain: "write_barrier mine=true",
     },
     // The band's Stash button on each of the four states a working tree
     // can be in, read as a set: one alone passes a band that answers the

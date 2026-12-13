@@ -215,11 +215,15 @@ Item {
         /// Both arms, because either alone passes against a bar painted one colour.
         function test_the_gesture_that_is_still_going_wears_the_other_colour() {
             for (const kind of ["rename", "rename-locked", "half-rename",
-                                "rename-unfinished", "stash-rename", "stash-rename-locked", "carried-locked"])
+                                "rename-unfinished", "stash-rename", "stash-rename-locked", "stash-half",
+                                "stash-left-out", "stash-kept", "stash-left-staged",
+                                "carried-locked"])
                 compare(Words.reportTone(kind), "warning", kind)
             for (const kind of ["update-rule", "delete-rule", "outdated", "pre-push", "pre-push-delete",
                                 "commit", "commit-hook", "commit-unsigned",
-                                "commit-locked", "stash-gone", "stale-stage", "stage-locked", "unstage-locked",
+                                "commit-locked", "stash-gone", "stash-work-in-the-way", "stash-staged-unapplied",
+                                "stale-stage", "stage-locked",
+                                "unstage-locked",
                                 "discard-locked", "conflicted-part", "tip-moved", "op-standing", "pre-rebase",
                                 "rewrite-unsigned", "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked",
                                 "head-left", "head-moved"])
@@ -235,6 +239,69 @@ Item {
                 verify(Words.renameStillOpen(kind), kind)
             for (const kind of ["half-rename", "rename-unfinished", "stash-gone", "commit", ""])
                 verify(!Words.renameStillOpen(kind), kind)
+        }
+
+        /// A stash's files said as a sentence says them, for one, two, three and more: the first ones named whole,
+        /// however long the path, the rest counted (`Words.fileList`); a name holding `%2` stays as it is.
+        function test_a_stash_landing_names_its_files_and_counts_the_rest() {
+            const long = "src/very/deep/folder/with/a/long/path/to/the/settings/file.json"
+            const lists = [["u.txt"], ["a/u.txt", "b/u.txt"], ["%2.txt", "b.txt", long],
+                           ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]]
+            const named = ["u.txt", "a/u.txt and b/u.txt", "%2.txt, b.txt and " + long, "a.txt, b.txt, c.txt"]
+            const leftOut = ["The stash was applied, except one file", "The stash was applied, except 2 files",
+                             "The stash was applied, except 3 files", "The stash was applied, except 5 files"]
+            const left = [named[0] + " already exists and was not overwritten.",
+                          named[1] + " already exist and were not overwritten.",
+                          named[2] + " already exist and were not overwritten.",
+                          named[3] + " and 2 more already exist and were not overwritten."]
+            const kept = [named[0] + " has a conflict", named[1] + " have conflicts", named[2] + " have conflicts",
+                          named[3] + " and 2 more have conflicts"]
+            const overwritten = ["Uncommitted changes in " + named[0] + " would be overwritten",
+                                 "Uncommitted changes in " + named[1] + " would be overwritten",
+                                 "Uncommitted changes in " + named[2] + " would be overwritten",
+                                 "Uncommitted changes in " + named[3] + " and 2 more would be overwritten"]
+            for (let at = 0; at < lists.length; ++at) {
+                const files = lists[at]
+                compare(Words.fileList(files), named[at], at)
+                compare(Words.writeReported("stash-left-out", "", "", files), leftOut[at], at)
+                compare(Words.writeReportedWhy("stash-left-out", "", "", "", files), left[at], at)
+                compare(Words.writeReported("stash-kept", "", "", files), kept[at], at)
+                compare(Words.writeReportedWhy("stash-work-in-the-way", "", "", "", files),
+                        overwritten[at] + " — commit those changes first.", at)
+            }
+            const deleted = [named[0] + " is staged for deletion and also untracked",
+                             named[1] + " are staged for deletion and also untracked",
+                             named[2] + " are staged for deletion and also untracked",
+                             named[3] + " and 2 more are staged for deletion and also untracked"]
+            for (let at = 0; at < lists.length; ++at)
+                compare(Words.writeReportedWhy("stash-deletion-untracked", "", "", "", lists[at]),
+                        deleted[at] + (at === 0 ? " — commit or unstage the deletion first."
+                                                : " — commit or unstage the deletions first."), at)
+            const conflicts = [named[0] + " has a conflict — resolve it first.",
+                               named[1] + " have conflicts — resolve them first.",
+                               named[2] + " have conflicts — resolve them first.",
+                               named[3] + " and 2 more have conflicts — resolve them first."]
+            for (let at = 0; at < lists.length; ++at)
+                compare(Words.writeReportedWhy("stash-over-conflicts", "", "", "", lists[at]), conflicts[at], at)
+            const ignored = [named[0] + " is ignored, so a file there could be overwritten.",
+                             named[1] + " are ignored, so files there could be overwritten.",
+                             named[2] + " are ignored, so files there could be overwritten.",
+                             named[3] + " and 2 more are ignored, so files there could be overwritten."]
+            for (let at = 0; at < lists.length; ++at)
+                compare(Words.writeReportedWhy("stash-over-ignored", "", "", "", lists[at]), ignored[at], at)
+            const staged = [named[0] + " was staged", named[1] + " were staged", named[2] + " were staged",
+                            named[3] + " and 2 more were staged"]
+            for (let at = 0; at < lists.length; ++at) {
+                for (const kind of ["stash-left-staged", "stash-staged-unapplied"])
+                    compare(Words.writeReportedWhy(kind, "", "", "", lists[at]),
+                            staged[at] + " to apply the stash and could not be unstaged — see GIT COMMANDS",
+                            kind + " " + at)
+            }
+            compare(Words.writeReported("stash-kept", "", "", []), "The stash conflicted",
+                    "a recorded resolution settled every conflict")
+            compare(Words.writeReportedWhy("stash-work-in-the-way", "", "", "", []),
+                    "Uncommitted changes would be overwritten — commit those changes first.",
+                    "git's reason was none the status names")
         }
 
         /// The subject is whoever decided: the far side for what it decided, the thing that did not move for the
@@ -253,7 +320,17 @@ Item {
             compare(Words.writeReported("rename-unfinished", "", "renamed"), "The rename did not finish")
             for (const kind of ["stash-rename", "stash-rename-locked"])
                 compare(Words.writeReported(kind, "", ""), "The stash was not renamed", kind)
-            compare(Words.writeReported("stash-gone", "", ""), "Nothing was done to the stash")
+            for (const kind of ["stash-gone", "stash-work-in-the-way", "stash-over-conflicts", "stash-index-changed",
+                                "stash-over-ignored"])
+                compare(Words.writeReported(kind, "", ""), "Nothing was done to the stash", kind)
+            for (const kind of ["carried-over-conflicts", "carried-index-changed", "carried-over-ignored"])
+                compare(Words.writeReported(kind, "", "side"), "Changes from side were not applied", kind)
+            compare(Words.writeReported("stash-half", "", ""), "The stash was not applied completely")
+            compare(Words.writeReported("stash-deletion-untracked", "", ""), "Nothing was stashed")
+            compare(Words.writeReported("stash-left-staged", "", ""),
+                    "The stash was applied, but some changes stayed staged")
+            compare(Words.writeReported("stash-staged-unapplied", "", ""),
+                    "Nothing was done to the stash, but some changes stayed staged")
             for (const kind of ["stale-stage", "stage-locked"])
                 compare(Words.writeReported(kind, "", ""), "Nothing was staged", kind)
             for (const kind of ["stale-unstage", "unstage-locked"])
@@ -288,6 +365,43 @@ Item {
                 compare(Words.writeReported(kind, "origin", "main"), "Nothing was changed", kind)
                 compare(Words.writeReportedWhy(kind), owed[kind], kind)
                 compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+            }
+        }
+
+        /// A merge or a rebase of a ref's row that landed with the ref pointing to another commit
+        /// (`RepoPage.absorbRowMoved`): the heading names the ref, the line what went wrong — the write took the
+        /// row's commit but the ref had been updated.
+        function test_a_write_whose_rows_ref_moved_names_the_ref_and_what_it_took() {
+            compare(Words.rowMovedHeading("release"), "release is on another commit now")
+            compare(Words.rowMovedLine(false, "abc12345", "release"),
+                    "The merge took abc12345, but release had been updated.")
+            compare(Words.rowMovedLine(true, "abc12345", "release"),
+                    "The rebase went onto abc12345, but release had been updated.")
+            // The page seats the names off the same sentences: the ref behind its kind's mark, the commit as code.
+            const heading = name => Words.rowMovedHeading(name)
+            const marks = Words.marksOf(heading, [["origin/release", "remote"]])
+            compare(marks.length, 1)
+            compare(marks[0].slice(0, 2), [0, "remote"])
+            const named = [["abc12345", Words.unmarked], ["origin/release", "remote"]]
+            const took = Words.marksOf((r, n) => Words.rowMovedLine(false, r, n), named)
+            compare(took.map(seat => seat.slice(0, 2)), [[15, ""], [29, "remote"]])
+        }
+
+        /// The files a stash's report names are seated as code where its sentences name them (`reportMarks` /
+        /// `reportWhyMarks` → `fileMarks`): each named one at its own place, the counted ones nowhere — a pop's
+        /// conflicts in the heading, the files left out or in the way on the line under it.
+        function test_a_stash_reports_files_are_seated_where_its_sentences_name_them() {
+            const files = ["a.txt", "dir/b.txt", "c.txt", "d.txt"]
+            const seats = (sentence, marks) => marks.map(seat => sentence.substr(seat[0], seat[3]))
+            const kept = Words.writeReported("stash-kept", "", "", files)
+            compare(kept, "a.txt, dir/b.txt, c.txt and 1 more have conflicts")
+            compare(seats(kept, Words.reportMarks("stash-kept", "", "", "", files)), ["a.txt", "dir/b.txt", "c.txt"])
+            for (const kind of ["stash-left-out", "stash-work-in-the-way", "stash-deletion-untracked",
+                                "stash-left-staged", "stash-staged-unapplied", "stash-over-conflicts",
+                                "stash-over-ignored"]) {
+                const line = Words.writeReportedWhy(kind, "", "", "", files)
+                compare(seats(line, Words.reportWhyMarks(kind, "", "", "", "", files)), ["a.txt", "dir/b.txt", "c.txt"],
+                        kind)
             }
         }
 
@@ -326,6 +440,13 @@ Item {
                 "stash-rename": "git turned it down — see GIT COMMANDS",
                 "stash-rename-locked": "Another git process seems to be running — see GIT COMMANDS",
                 "stash-gone": "It is no longer in the stash list.",
+                "stash-index-changed": "Another git process changed the staged files at the same time — try again.",
+                "carried-over-conflicts": "This worktree has conflicts — resolve them first.",
+                "carried-index-changed": "Another git process changed the staged files at the same time — try again.",
+                "carried-over-ignored": "Ignored files in this worktree could be overwritten.",
+                "stash-kept": "The stash was kept.",
+                "stash-half": "git could not write all of its new files, which the stash still has"
+                              + " — see GIT COMMANDS",
                 "stage-locked": "Another git process seems to be running — see GIT COMMANDS",
                 "unstage-locked": "Another git process seems to be running — see GIT COMMANDS",
                 "discard-locked": "Another git process seems to be running — see GIT COMMANDS",

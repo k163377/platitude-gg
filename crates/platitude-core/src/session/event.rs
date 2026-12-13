@@ -490,6 +490,26 @@ pub enum SessionEvent {
         local: String,
         count: u32,
     },
+    /// A merge or a rebase pressed on a branch's or a remote branch's row
+    /// landed on the row's commit `row`, and the ref points to another
+    /// commit — moved since the press (`session::writes::history`). `name`
+    /// is the ref as the row spelled it, of the kind `space`.
+    RowRefMoved {
+        rebase: bool,
+        space: crate::refs::RefNamespace,
+        name: String,
+        row: Oid,
+    },
+    /// A stash entry's apply or pop landed, with something to tell: new
+    /// files of its left out ([`crate::report::ReportKind::StashLeftOut`]),
+    /// a pop on conflicts in files that held no work here, its entry kept
+    /// ([`crate::report::ReportKind::StashKept`]), or work here staged for
+    /// it that git would not unstage again
+    /// ([`crate::report::ReportKind::StashLeftStaged`]). The write answers as
+    /// landed; the report is the screen's to state as a refusal's is.
+    StashTold {
+        report: crate::report::WriteReport,
+    },
     /// A remote branch's local one was made — landed on
     /// ([`crate::branch::CheckoutTarget::Create`]), or out in a new worktree
     /// ([`crate::worktrees::WorktreeOn::Tracking`]) —, and git set it to

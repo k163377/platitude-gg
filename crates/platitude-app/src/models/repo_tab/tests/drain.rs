@@ -832,6 +832,33 @@ fn a_pop_answered_in_an_earlier_notify_is_not_told_again() {
     );
 }
 
+/// A pop git's `checkout-index` turned down part way once the rest was in
+/// (`stash-half`) answers as refused, but its changes are in the tree: the
+/// name comes back. Another refusal wrote nothing, and brings none back.
+#[test]
+fn a_pop_whose_new_files_went_in_part_way_brings_its_name_back() {
+    use platitude_core::report::ReportKind;
+    let mut tab = pop_pressed(9);
+    let half = platitude_core::WriteReport::local(ReportKind::StashHalfApplied);
+    tab.hear(vec![reported(
+        9,
+        K::Stash,
+        "git checkout-index exited with code 128",
+        Some(half),
+    )]);
+    assert_eq!(tab.popped_label(), "half-done parser");
+
+    let mut tab = pop_pressed(9);
+    let over = platitude_core::WriteReport::local(ReportKind::StashWorkInTheWay);
+    tab.hear(vec![reported(
+        9,
+        K::Stash,
+        "the stash was not applied",
+        Some(over),
+    )]);
+    assert_eq!(tab.popped_label(), "", "nothing went in");
+}
+
 // ---- the editor's commit, found by the id its press was given --------
 
 /// The editor sent a commit and waits for it — its answer, and the reading

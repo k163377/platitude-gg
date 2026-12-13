@@ -555,13 +555,16 @@ QtObject {
         }
     }
 
-    /// The heading for a write that did not happen, from the kind core answered with (an answer's `report` —
+    /// The heading for a report a write answered with — one that did not happen, or a stash's landing with something to
+    /// tell (`SessionEvent::StashTold`) —, from the kind core answered with (an answer's `report` —
     /// `repo_tab::answer`).
     /// Whoever decided is the subject, and a branch and a tag share one sentence (デザイン規約 §答えの要らない報せ). The
     /// remote is the subject where it said no (`<remote> would not …`); `<name> was not sent` where git decided, from
     /// this end's out-of-date picture — the session is already fetching, so nothing is left to ask. One sentence for
     /// both kinds: the pressed row is still on screen and says which, and the far side's answer names neither.
-    function writeReported(kind, remote, name) {
+    /// `files` are the files a report is about, for the kinds that name files (`WriteReport::files`; none left out).
+    function writeReported(kind, remote, name, files) {
+        const listed = files || []
         // The far side's refusals are two words, what was asked and what for (`drain::report_word`): the heading turns
         // on the first.
         if (kind.startsWith("delete-"))
@@ -593,8 +596,46 @@ QtObject {
         case "stash-rename":
         case "stash-rename-locked": return qsTr("The stash was not renamed")
         // Gone before its rename, apply, pop or drop ran (`stash::place`): whichever was asked, nothing was done,
-        // and the line underneath says why (user decision — ask before changing).
-        case "stash-gone": return qsTr("Nothing was done to the stash")
+        // and the line underneath says why (user decision — ask before changing). An apply or a pop turned down over
+        // work here did nothing either, said the same way.
+        case "stash-gone":
+        case "stash-work-in-the-way":
+        case "stash-over-conflicts":
+        case "stash-index-changed":
+        case "stash-over-ignored": return qsTr("Nothing was done to the stash")
+        // Its changes went in and some of its new files did not, an apply's or a pop's alike: the entry stays in
+        // the list for both (`ReportKind::StashHalfApplied`), as `worktree-half` says a removal that went part way.
+        case "stash-half": return qsTr("The stash was not applied completely")
+        // Its new files — its untracked ones and the ones its merge writes where the index here has none — that found
+        // a file of other content, or anything else, at their path were left out, an apply's or a pop's alike: the
+        // rest went in (`ReportKind::StashLeftOut`). The line under it names them.
+        case "stash-left-out":
+            return listed.length === 1 ? qsTr("The stash was applied, except one file")
+                                       : qsTr("The stash was applied, except %n files", "", listed.length)
+        // A pop that conflicted (`ReportKind::StashKept`): the conflicts, and in which files, are what the heading
+        // says; that the entry was kept is the line under it (user decision — ask before changing). Every conflicted
+        // file stands in the CONFLICTS list; the heading names the first few (`fileList`). None where a recorded
+        // resolution settled them all.
+        case "stash-kept": {
+            const list = Words.fileList(listed)
+            if (listed.length === 0)
+                return qsTr("The stash conflicted")
+            if (listed.length === 1)
+                return qsTr("%1 has a conflict").arg(list)
+            if (Words.filesCounted(listed) === 0)
+                //: %1 lists the conflicted files.
+                return qsTr("%1 have conflicts").arg(list)
+            //: %1 lists the first conflicted files; %n is how many more there are.
+            return qsTr("%1 and %n more have conflicts", "", Words.filesCounted(listed)).arg(list)
+        }
+        // Work here staged for the apply that git would not unstage again (`ReportKind::StashLeftStaged` /
+        // `StashStagedUnapplied`): whether the stash went in, and that something nobody asked for stayed. The line
+        // under it names the files.
+        case "stash-left-staged": return qsTr("The stash was applied, but some changes stayed staged")
+        case "stash-staged-unapplied": return qsTr("Nothing was done to the stash, but some changes stayed staged")
+        // A push turned down before anything was added (`ReportKind::StashDeletionUntracked`): the line under it says
+        // which files and the way on.
+        case "stash-deletion-untracked": return qsTr("Nothing was stashed")
         case "worktree-kept":
         case "worktree-locked":
         case "worktree-refused": return qsTr("%1 was not removed").arg(name)
@@ -612,7 +653,10 @@ QtObject {
         case "carried-file-in-the-way":
         case "carried-unread":
         case "carried-refused":
-        case "carried-locked": return qsTr("Changes from %1 were not applied").arg(name)
+        case "carried-locked":
+        case "carried-over-conflicts":
+        case "carried-index-changed":
+        case "carried-over-ignored": return qsTr("Changes from %1 were not applied").arg(name)
         case "worktree-not-renamed":
         case "worktree-rename-taken": return qsTr("%1 was not renamed").arg(name)
         // Every rewrite refusal: which one it was is the line underneath.
@@ -708,8 +752,9 @@ QtObject {
     /// shows the rest once the read that follows has landed. So one plain sentence per cause, the remote its subject,
     /// differing only in what the remote was like; the heading names the ref (user decision — ask before changing). A
     /// compound write (Delete both, a replace) says only the half turned down: the half that went through is the rows
-    /// on screen (user decision — ask before changing).
-    function writeReportedWhy(kind, remote, name, fact) {
+    /// on screen (user decision — ask before changing). `files` as for the heading (`writeReported`).
+    function writeReportedWhy(kind, remote, name, fact, files) {
+        const listed = files || []
         if (kind.startsWith("delete-") || kind.startsWith("update-"))
             return Words.remoteRefusedWhy(kind, remote, name)
         switch (kind) {
@@ -764,6 +809,40 @@ QtObject {
         // Dropped or popped elsewhere since it was chosen.
         case "stash-gone":
             return qsTr("It is no longer in the stash list.")
+        // Conflicts standing here as the apply was pressed (`ReportKind::StashOverConflicts`), the first few named
+        // (`fileList`): nothing is applied over them, whatever settles them after (user decision — ask before
+        // changing).
+        case "stash-over-conflicts": {
+            const list = Words.fileList(listed)
+            if (listed.length === 1)
+                return qsTr("%1 has a conflict — resolve it first.").arg(list)
+            if (Words.filesCounted(listed) === 0)
+                //: %1 lists the files.
+                return qsTr("%1 have conflicts — resolve them first.").arg(list)
+            //: %1 lists the first files; %n is how many more there are.
+            return qsTr("%1 and %n more have conflicts — resolve them first.", "", Words.filesCounted(listed))
+                .arg(list)
+        }
+        // Another git changed the index between the apply's read of it and its own stage
+        // (`ReportKind::StashIndexChanged`), in the words of the lock's notice (`locked`): trying again reads it
+        // afresh (user decision — ask before changing).
+        case "stash-index-changed":
+        case "carried-index-changed":
+            return qsTr("Another git process changed the staged files at the same time — try again.")
+        // New files git's merge would write itself where an ignore rule covers them (`ReportKind::StashOverIgnored`),
+        // the first few named (`fileList`): git writes over an ignored file without a word (user decision — ask
+        // before changing).
+        case "stash-over-ignored": {
+            const list = Words.fileList(listed)
+            if (listed.length === 1)
+                return qsTr("%1 is ignored, so a file there could be overwritten.").arg(list)
+            if (Words.filesCounted(listed) === 0)
+                //: %1 lists the files.
+                return qsTr("%1 are ignored, so files there could be overwritten.").arg(list)
+            //: %1 lists the first files; %n is how many more there are.
+            return qsTr("%1 and %n more are ignored, so files there could be overwritten.", "",
+                        Words.filesCounted(listed)).arg(list)
+        }
         // A merge, a pull, a replay or a reset held to the HEAD its press saw (`session::HeadSeen`), moved since — from
         // outside this window, by a write queued ahead of it, or under a row pressed before its menu stood again — one
         // sentence of cause, as `tip-moved` (デザイン規約 §答えの要らない報せ). Detached and moved to another commit is
@@ -805,6 +884,80 @@ QtObject {
         //: %1 is the command log's own title.
         case "worktree-half":
             return qsTr("git could not delete everything — see %1").arg(Words.commandsTitle)
+        // A file stood where a new file of the entry goes once the rest had gone in — made there after the check;
+        // git wrote the others and names the one it did not.
+        //: %1 is the command log's own title.
+        case "stash-half":
+            return qsTr("git could not write all of its new files, which the stash still has — see %1")
+                .arg(Words.commandsTitle)
+        // Why those files were left out, the first few named (`fileList`), with no pronoun to read back: a file stands
+        // at each of their paths, and it was not overwritten (user decision — ask before changing). No place named:
+        // what stands there may be untracked, changed, committed or ignored, and `Uncommitted changes` holds only some
+        // of those. A pop's kept entry goes unsaid: the list still shows it (user decision).
+        case "stash-left-out": {
+            const list = Words.fileList(listed)
+            if (listed.length === 1)
+                return qsTr("%1 already exists and was not overwritten.").arg(list)
+            if (Words.filesCounted(listed) === 0)
+                //: %1 lists the files.
+                return qsTr("%1 already exist and were not overwritten.").arg(list)
+            //: %1 lists the first files; %n is how many more there are.
+            return qsTr("%1 and %n more already exist and were not overwritten.", "", Words.filesCounted(listed))
+                .arg(list)
+        }
+        // The files whose work the apply was turned down over (`ReportKind::StashWorkInTheWay`): staged in part or
+        // added with intent, which git turns it down over, or holding work it would conflict with, deleted where it
+        // would write, or standing where its merge writes a new file, which turn it down before git runs — each gone
+        // once committed (user decision on the conflicts: nothing is applied over them — ask before changing). None
+        // where git's reason was another.
+        case "stash-work-in-the-way": {
+            const list = Words.fileList(listed)
+            if (listed.length === 0)
+                return qsTr("Uncommitted changes would be overwritten — commit those changes first.")
+            if (Words.filesCounted(listed) === 0)
+                //: %1 lists the files.
+                return qsTr("Uncommitted changes in %1 would be overwritten — commit those changes first.").arg(list)
+            //: %1 lists the first files; %n is how many more there are.
+            return qsTr("Uncommitted changes in %1 and %n more would be overwritten — commit those changes first.", "",
+                        Words.filesCounted(listed)).arg(list)
+        }
+        // What became of the entry, under the heading's conflicts.
+        case "stash-kept":
+            return qsTr("The stash was kept.")
+        // The files whose work was staged to let the entry in, the first few named (`fileList`), and where git said
+        // why it would not unstage them (user decision — ask before changing). The names go in last: a `%2` in one
+        // stays as it is.
+        case "stash-left-staged":
+        case "stash-staged-unapplied": {
+            const list = Words.fileList(listed)
+            if (listed.length === 1)
+                //: %1 is the command log's own title, %2 the file.
+                return qsTr("%2 was staged to apply the stash and could not be unstaged — see %1")
+                    .arg(Words.commandsTitle).arg(list)
+            if (Words.filesCounted(listed) === 0)
+                //: %1 is the command log's own title, %2 lists the files.
+                return qsTr("%2 were staged to apply the stash and could not be unstaged — see %1")
+                    .arg(Words.commandsTitle).arg(list)
+            //: %1 is the command log's own title, %2 lists the first files; %n is how many more there are.
+            return qsTr("%2 and %n more were staged to apply the stash and could not be unstaged — see %1", "",
+                        Words.filesCounted(listed)).arg(Words.commandsTitle).arg(list)
+        }
+        // Files staged for deletion that stand untracked as well (`git rm --cached`): taking them in would take the
+        // deletion back, so nothing was stashed. The first few named (`fileList`), and the way on (user decision —
+        // ask before changing).
+        case "stash-deletion-untracked": {
+            const list = Words.fileList(listed)
+            if (listed.length === 1)
+                return qsTr("%1 is staged for deletion and also untracked — commit or unstage the deletion first.")
+                    .arg(list)
+            if (Words.filesCounted(listed) === 0)
+                //: %1 lists the files.
+                return qsTr("%1 are staged for deletion and also untracked — commit or unstage the deletions first.")
+                    .arg(list)
+            //: %1 lists the first files; %n is how many more there are.
+            return qsTr("%1 and %n more are staged for deletion and also untracked — commit or unstage the deletions "
+                        + "first.", "", Words.filesCounted(listed)).arg(list)
+        }
         // git still lists this place for a worktree whose folder went (`worktree prune` would clear it).
         case "worktree-place-taken":
             return qsTr("It is taken by another worktree.")
@@ -843,6 +996,12 @@ QtObject {
         // applied.
         case "carried-unread":
             return qsTr("Not all of its changes could be read.")
+        // As `stash-over-conflicts` and `stash-over-ignored`, for another worktree's changes, worded as
+        // `carried-file-in-the-way` (user decision — ask before changing).
+        case "carried-over-conflicts":
+            return qsTr("This worktree has conflicts — resolve them first.")
+        case "carried-over-ignored":
+            return qsTr("Ignored files in this worktree could be overwritten.")
         // Anything else git turned down (a conflict standing here, untracked files it would remove): its words say why,
         // so the line names where they are, as the fetch's tip does (デザイン規約 §リモートから取り込む).
         //: %1 is the command log's own title.
@@ -956,17 +1115,36 @@ QtObject {
                || kind === "stash-rename" || kind === "stash-rename-locked"
     }
 
-    /// The hairline of a refusal's report (`RepoPage.showReport`), read off its gesture
-    /// (デザイン規約 §状態「何に当てるか」): `warning` for the kinds whose gesture goes on — the rename box still open,
-    /// a half-done rename left standing — and `danger` for the rest. A worktree git would not remove is `warning` too
-    /// (user decision — ask before changing): the worktree still stands, with what kept it there. So is one that was
-    /// not made, or made with its hook failed: what stood in its way was there before the press, which the menus warn
-    /// of. On the axis a worktree not made is `danger`'s, but the worktree reports keep to one yellow (user decision —
-    /// ask before changing). So are another worktree's changes not applied: nothing was written, and they are still
-    /// there to try again.
+    /// The hairline of a report (`RepoPage.showReport`), read off its gesture (デザイン規約 §状態「何に当てるか」):
+    /// `warning` for the kinds whose gesture goes on — the rename box still open, a half-done rename left standing, a
+    /// stash entry that went in part way or with something to tell and is still listed — and `danger` for the rest. A
+    /// worktree git would not remove is `warning` too (user decision — ask before changing): the worktree still stands,
+    /// with what kept it there. So is one that was not made, or made with its hook failed: what stood in its way was
+    /// there before the press, which the menus warn of. On the axis a worktree not made is `danger`'s, but the worktree
+    /// reports keep to one yellow (user decision — ask before changing). So are another worktree's changes not applied:
+    /// nothing was written, and they are still there to try again.
     function reportTone(kind) {
         return Words.renameStillOpen(kind) || kind === "half-rename" || kind === "rename-unfinished"
+               || kind === "stash-half" || kind === "stash-left-out" || kind === "stash-kept"
+               || kind === "stash-left-staged"
                || Words.reportNamesWorktree(kind) ? "warning" : "danger"
+    }
+
+    /// A merge or a rebase of a branch's or a remote branch's row that landed with the ref pointing to another commit
+    /// than the row's (`SessionEvent::RowRefMoved`, `RepoPage.absorbRowMoved`): it moved since the press. The words
+    /// are a user decision — ask before changing.
+    function rowMovedHeading(name) {
+        //: %1 is the branch or remote branch a merge or a rebase was pressed on.
+        return qsTr("%1 is on another commit now").arg(name)
+    }
+    /// The line under it says only what went wrong, no way on (user decision — ask before changing): the write took
+    /// the row's commit, `row`, as the rows spell one, but the ref `name` had been updated.
+    function rowMovedLine(rebase, row, name) {
+        if (rebase)
+            //: %1 is the commit the pressed row showed, %2 the branch or remote branch it was pressed on.
+            return qsTr("The rebase went onto %1, but %2 had been updated.").arg(row).arg(name)
+        //: %1 is the commit the pressed row showed, %2 the branch or remote branch it was pressed on.
+        return qsTr("The merge took %1, but %2 had been updated.").arg(row).arg(name)
     }
 
     /// What a branch loses, said of the branch: the line under the question that moves it onto another
@@ -1230,14 +1408,49 @@ QtObject {
     /// The names a report's heading says, each behind its mark (`NoticeBar.marks`): the remote's cloud, and `name`
     /// behind `nameMark` (empty for none). Seated by the heading's own sentence, so a translation moves the marks with
     /// the names (`marksOf`).
-    function reportMarks(kind, remote, name, nameMark) {
-        return Words.marksOf((r, n) => Words.writeReported(kind, r, n), [[remote, "remote"], [name, nameMark]])
+    /// A heading that names `files` names them as code (`fileMarks`).
+    function reportMarks(kind, remote, name, nameMark, files) {
+        if (kind === "stash-kept")
+            return Words.fileMarks(named => Words.writeReported(kind, remote, name, named), files || [])
+        return Words.marksOf((r, n) => Words.writeReported(kind, r, n, files), [[remote, "remote"], [name, nameMark]])
     }
-    /// The same for the line under it (`NoticeBar.detailMarks`), which may also name the branch `fact` is.
-    function reportWhyMarks(kind, remote, name, fact, nameMark) {
-        return Words.marksOf((r, n, f) => Words.writeReportedWhy(kind, r, n, f),
-                             [[remote, "remote"], [name, nameMark],
-                              [fact, kind === "worktree-branch-left" ? "branch" : ""]])
+    /// The same for the line under it (`NoticeBar.detailMarks`), which may also name the branch `fact` is, or the
+    /// report's `files`.
+    function reportWhyMarks(kind, remote, name, fact, nameMark, files) {
+        if (kind === "stash-left-out" || kind === "stash-work-in-the-way" || kind === "stash-deletion-untracked"
+                || kind === "stash-left-staged" || kind === "stash-staged-unapplied" || kind === "stash-over-conflicts"
+                || kind === "stash-over-ignored")
+            return Words.fileMarks(named => Words.writeReportedWhy(kind, remote, name, fact, named), files || [])
+        const factMark = kind === "worktree-branch-left" ? "branch" : ""
+        return Words.marksOf((r, n, f) => Words.writeReportedWhy(kind, r, n, f, files),
+                             [[remote, "remote"], [name, nameMark], [fact, factMark]])
+    }
+    /// How many of a report's files its sentence names (`WriteReport::files`); the rest it counts, the whole set
+    /// standing where the files do. A few names read at a glance (デザイン規約 §長さ), and the bar pays by the name:
+    /// each name set as code is measured a character at a time (`CardText.codeGrounds`), so a few hundred take the bar
+    /// past the budget for an answer to a press (性能.md §予算).
+    readonly property int filesNamed: 3
+    /// The first of `files` a sentence names (`filesNamed`), as it names them: "a", "a and b", "a, b and c" — and
+    /// where it counts more after them, the named ones only listed ("a, b, c").
+    function fileList(files) {
+        const named = files.slice(0, Words.filesNamed)
+        if (files.length > Words.filesNamed || named.length < 2)
+            return named.join(", ")
+        const fill = [named.slice(0, -1).join(", "), named[named.length - 1]]
+        // One pass: a second `.arg` would read a `%2` in a file name as its own.
+        //: %1 lists file names but the last, %2 is the last one.
+        return qsTr("%1 and %2").replace(/%([12])/g, (mark, at) => fill[Number(at) - 1])
+    }
+    /// How many of `files` a sentence counts after the ones it names (`fileList`).
+    function filesCounted(files) {
+        return Math.max(0, files.length - Words.filesNamed)
+    }
+    /// Where each file a sentence names stands in it, set as code (`marksOf`): `sentence` writes the line from the
+    /// whole list of files, called with each named one stood in for in turn.
+    function fileMarks(sentence, files) {
+        const named = files.slice(0, Words.filesNamed)
+        return Words.marksOf((...stood) => sentence(stood.concat(files.slice(named.length))),
+                             named.map(file => [file, Words.unmarked]))
     }
     /// Why a remote branch two remotes or more fetch into is no one remote's — git sets up tracking for none of them
     /// (`menuWhy`'s `shared`): the remotes by name, so the reader knows whose fetch setting to set right. `fetchers` in

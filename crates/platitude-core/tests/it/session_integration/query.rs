@@ -4,6 +4,7 @@
 //! Not a second copy of a unit: what these hold is how the reads go in a
 //! real session — one at a time, in order, and cancelled.
 
+use crate::support::integrate::branch_row;
 use std::sync::Arc;
 
 use crate::support::TestRepo;
@@ -183,7 +184,7 @@ async fn a_poll_let_through_by_a_replay_does_not_read_beside_it() {
     session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".into(),
+            onto: branch_row(&mut repo, "main"),
             options: Default::default(),
         })
         .expect("accepted");

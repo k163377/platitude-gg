@@ -208,6 +208,42 @@ impl CaptureSink {
         release
     }
 
+    /// Another git's lock on the index — the `index.lock` file a git takes
+    /// with `O_EXCL` as it begins to write the index — held over each of
+    /// `spans` in turn: taken as the `nth` command (from 1) whose log line
+    /// begins with `command` is asked for, before it spawns — a git run on
+    /// a scratch index begins with its `-c` options, and is not one —, and
+    /// given back as
+    /// that command ends, as a git finishing right after it would. `git_dir`
+    /// is the repository's.
+    pub fn lock_index_over(
+        self: &Arc<Self>,
+        git_dir: std::path::PathBuf,
+        spans: &[(&'static str, usize)],
+    ) {
+        let mut spans = spans.to_vec();
+        spans.reverse();
+        lock_next_span(Arc::clone(self), git_dir.join("index.lock"), spans);
+    }
+
+    /// Runs `start` as the first command a write asks for whose log line
+    /// begins with one of `lines` is asked for — before it spawns — and
+    /// `end` as that command ends: another git at work beside the write, its
+    /// steps held to the write's own.
+    pub fn around_write_command(
+        self: &Arc<Self>,
+        lines: &'static [&'static str],
+        start: impl FnOnce() + Send + 'static,
+        end: impl FnOnce() + Send + 'static,
+    ) {
+        around(
+            self,
+            move |display, write| write && lines.iter().any(|line| display.starts_with(line)),
+            start,
+            end,
+        );
+    }
+
     /// The commands started from event `from` on, as the log shows them.
     pub fn commands_since(&self, from: usize) -> Vec<String> {
         self.events.lock().unwrap()[from..]
@@ -446,6 +482,75 @@ impl SessionSink for CaptureSink {
             tokio::task::block_in_place(run);
         }
     }
+}
+
+/// [`CaptureSink::lock_index_over`] from the span on top of `spans` (the
+/// last), the rest armed as each lock is given back.
+fn lock_next_span(
+    sink: Arc<CaptureSink>,
+    lock: std::path::PathBuf,
+    mut spans: Vec<(&'static str, usize)>,
+) {
+    let Some((command, nth)) = spans.pop() else {
+        return;
+    };
+    let seen = std::sync::atomic::AtomicUsize::new(0);
+    let next = Arc::clone(&sink);
+    let taken = lock.clone();
+    around(
+        &sink,
+        move |display, _| {
+            display.starts_with(command) && seen.fetch_add(1, Ordering::SeqCst) + 1 == nth
+        },
+        move || {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&taken)
+                .unwrap_or_else(|e| panic!("the other git takes {}: {e}", taken.display()));
+        },
+        move || {
+            std::fs::remove_file(&lock).expect("the other git gives the lock back");
+            lock_next_span(next, lock, spans);
+        },
+    );
+}
+
+/// Runs `start` as the first command `picks` takes (its log line, and
+/// whether a write asked for it) is asked for — before it spawns — and
+/// `end` as that command ends: another program's steps, held to the
+/// session's own.
+fn around(
+    sink: &Arc<CaptureSink>,
+    picks: impl Fn(&str, bool) -> bool + Send + 'static,
+    start: impl FnOnce() + Send + 'static,
+    end: impl FnOnce() + Send + 'static,
+) {
+    let started = Arc::new(Mutex::new(None));
+    let marked = Arc::clone(&started);
+    let armed = Arc::clone(sink);
+    sink.hook_once(
+        move |event| match event {
+            SessionEvent::CommandStarted {
+                id,
+                display,
+                operation,
+                ..
+            } if picks(display, operation.is_some()) => {
+                *marked.lock().unwrap() = Some(*id);
+                true
+            }
+            _ => false,
+        },
+        move || {
+            start();
+            let id = started.lock().unwrap().expect("the command it is held to");
+            armed.hook_once(
+                move |event| matches!(event, SessionEvent::CommandFinished { id: ended, .. } if *ended == id),
+                end,
+            );
+        },
+    );
 }
 
 /// main: root ─ main work ─ merge ← side work; tag v1 on the merge, one stash.

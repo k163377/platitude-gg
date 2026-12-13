@@ -635,14 +635,19 @@ fn unhooked(workdir: &Path, git_dir: &Path) -> GitCommand {
 /// hashing the whole of it is a good part of each write, and the file is
 /// read again only by the commands made here.
 pub(super) fn isolated(workdir: &Path, git_dir: &Path, index: &Path) -> GitCommand {
+    as_added(workdir, git_dir, index).args(["-c", "core.safecrlf=false"])
+}
+
+/// [`isolated`] with the line endings taken as the user's own `git add`
+/// takes them: a file `core.safecrlf=true` turns down is turned down
+/// (`staged::staged_onto`, whose entries go in the worktree's index).
+pub(super) fn as_added(workdir: &Path, git_dir: &Path, index: &Path) -> GitCommand {
     unhooked(workdir, git_dir)
         .args([
             "-c",
             "core.fsmonitor=false",
             "-c",
             "core.splitIndex=false",
-            "-c",
-            "core.safecrlf=false",
             "-c",
             "index.skipHash=true",
         ])
@@ -659,7 +664,7 @@ fn as_recorder(cmd: GitCommand) -> GitCommand {
 }
 
 /// The object `rev` names, `None` where it names none (exit 1).
-async fn object_of(
+pub(super) async fn object_of(
     executor: &GitExecutor,
     workdir: &Path,
     rev: &str,

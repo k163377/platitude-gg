@@ -23,7 +23,7 @@ impl RepoTab {
             return;
         }
         let options = platitude_core::stash::PushOptions {
-            include_untracked: true,
+            untracked: platitude_core::stash::Untracked::Added,
             keep_index: false,
             staged_only: false,
         };
@@ -46,7 +46,7 @@ impl RepoTab {
             return;
         }
         let options = platitude_core::stash::PushOptions {
-            include_untracked: true,
+            untracked: platitude_core::stash::Untracked::Added,
             keep_index: false,
             staged_only: false,
         };

@@ -25,6 +25,8 @@ impl RepoTab {
         // sequences the screen twice off one answer.
         self.write_answers.clear();
         self.not_tracked = None;
+        self.row_moved = None;
+        self.stash_told = None;
         self.paced_worktrees.clear();
         // Every press another model made is waited on before any answer in
         // the batch is read: `hub::ask_pressed` puts its word on after the
@@ -232,6 +234,8 @@ impl RepoTab {
                     self.move_ask_seq += 1;
                 }
                 TabMsg::NotTracking(told) => self.not_tracked = Some(told),
+                TabMsg::RowRefMoved(told) => self.row_moved = Some(told),
+                TabMsg::StashTold(report) => self.stash_told = Some(Reported::of(report)),
                 TabMsg::MoveRanOver { local, count } => {
                     self.move_over_local = local;
                     self.move_over_count = count;
@@ -314,6 +318,9 @@ impl RepoTab {
                     self.read_writes_out(false);
                 }
             }
+        }
+        if self.not_tracked.is_some() || self.row_moved.is_some() || self.stash_told.is_some() {
+            self.told_seq += 1;
         }
     }
 
@@ -647,6 +654,7 @@ impl Reported {
             remote: report.remote,
             name: report.name,
             fact: report.fact,
+            files: report.files,
         }
     }
 }
@@ -683,6 +691,19 @@ fn report_word(kind: ReportKind) -> String {
         ReportKind::StashRenameRefused => "stash-rename",
         ReportKind::StashRenameLocked => "stash-rename-locked",
         ReportKind::StashGone => "stash-gone",
+        ReportKind::StashHalfApplied => "stash-half",
+        ReportKind::StashLeftOut => "stash-left-out",
+        ReportKind::StashWorkInTheWay => "stash-work-in-the-way",
+        ReportKind::StashKept => "stash-kept",
+        ReportKind::StashDeletionUntracked => "stash-deletion-untracked",
+        ReportKind::StashLeftStaged => "stash-left-staged",
+        ReportKind::StashStagedUnapplied => "stash-staged-unapplied",
+        ReportKind::StashOverConflicts => "stash-over-conflicts",
+        ReportKind::StashIndexChanged => "stash-index-changed",
+        ReportKind::StashOverIgnored => "stash-over-ignored",
+        ReportKind::CarriedOverConflicts => "carried-over-conflicts",
+        ReportKind::CarriedIndexChanged => "carried-index-changed",
+        ReportKind::CarriedOverIgnored => "carried-over-ignored",
         ReportKind::WorktreeKept => "worktree-kept",
         ReportKind::WorktreeLocked => "worktree-locked",
         ReportKind::WorktreeRemoveRefused => "worktree-refused",

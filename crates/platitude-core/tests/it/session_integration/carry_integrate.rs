@@ -2,9 +2,10 @@
 //! that takes the work round through a stash, and the stash that keeps it
 //! when the merge stops on a conflict (デザイン規約 §履歴を合流させる).
 
-use crate::support::TestRepo;
+use crate::support::integrate::branch_row;
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{CaptureSink, command_words, opened, write_result, write_stopped};
+use crate::support::{TestRepo, oid};
 use platitude_core::OperationKind;
 use platitude_core::integrate::MergeOptions;
 use platitude_core::session::SessionEvent;
@@ -63,7 +64,7 @@ async fn a_merge_over_work_in_its_way_carries_the_work_across() {
     session
         .submit(HistoryWrite::Merge {
             head: repo.head_seen(),
-            rev: "side".into(),
+            on: branch_row(&mut repo, "side"),
             options: MergeOptions::default(),
         })
         .expect("accepted");
@@ -155,7 +156,7 @@ async fn a_merge_that_stops_after_the_carry_leaves_the_work_in_the_stash() {
     session
         .submit(HistoryWrite::Merge {
             head: repo.head_seen(),
-            rev: "side".into(),
+            on: branch_row(&mut repo, "side"),
             options: MergeOptions::default(),
         })
         .expect("accepted");
@@ -197,13 +198,17 @@ async fn a_merge_that_fails_outright_stashes_nothing() {
     session
         .submit(HistoryWrite::Merge {
             head: repo.head_seen(),
-            rev: "no-such-branch".into(),
+            // A commit nothing here has, which git turns down.
+            on: platitude_core::integrate::Pressed {
+                oid: oid(&"1".repeat(40)),
+                name: None,
+            },
             options: MergeOptions::default(),
         })
         .expect("accepted");
     assert!(
         write_result(&sink, OperationKind::Merge).await.is_some(),
-        "git rejected the name"
+        "git rejected the commit"
     );
     assert_eq!(route(&sink), vec!["merge"]);
     assert_eq!(
@@ -240,7 +245,7 @@ mod periodic {
         session
             .submit(HistoryWrite::Merge {
                 head: repo.head_seen(),
-                rev: "side".into(),
+                on: branch_row(&mut repo, "side"),
                 options: MergeOptions::default(),
             })
             .expect("accepted");

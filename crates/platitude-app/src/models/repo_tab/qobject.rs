@@ -299,6 +299,7 @@ impl RepoTab {
     qproperty!("moveOverLocal", Member = move_over_local, Notify = changed);
     qproperty!("moveOverCount", Member = move_over_count, Notify = changed);
     qproperty!("moveOverSeq", Member = move_over_seq, Notify = changed);
+    qproperty!("toldSeq", Member = told_seq, Notify = changed);
     // A fetch, whoever asked for it, and a push: started, and what it left
     // not in the models yet (`RepoTab::unshown`).
     qproperty!("fetching", Member = fetching, Notify = unshown_changed);
@@ -438,6 +439,22 @@ impl RepoTab {
         Optional::new(self.not_tracked.clone())
     }
 
+    /// The merge or rebase of a ref's row that this notify says landed with
+    /// the ref off the row's commit, or `undefined`
+    /// (`RepoPage.absorbRowMoved`).
+    #[qslot]
+    fn row_moved(&self) -> Optional<crate::encode::RowMoved> {
+        Optional::new(self.row_moved.clone())
+    }
+
+    /// What a stash entry's apply or pop that this notify says landed has to
+    /// tell, as a refusal's report reads, or `undefined`
+    /// (`RepoPage.absorbStashTold`).
+    #[qslot]
+    fn stash_told(&self) -> Optional<Reported> {
+        Optional::new(self.stash_told.clone())
+    }
+
     /// …the worktree a menu asked for, with the folder it was to be made
     /// in.
     #[qslot]
@@ -460,8 +477,9 @@ impl RepoTab {
         crate::encode::Listed::new(self.answers_as(WorktreeMoveAnswer::of))
     }
 
-    /// The name the pop this notify answered brings back, where it landed;
-    /// empty otherwise (`RepoPage.absorbPopLabel`).
+    /// The name the pop this notify answered brings back, where its changes
+    /// went in — landed, or its new files turned down part way
+    /// (`stash-half`); empty otherwise (`RepoPage.absorbPopLabel`).
     #[qslot]
     pub(super) fn popped_label(&self) -> String {
         self.write_answers
@@ -989,7 +1007,8 @@ impl RepoTab {
         self.stash_rename(oid, message, crate::ops::NameBox::of(graph))
     }
 
-    /// `git stash push -u` over the whole worktree, straight off the press
+    /// `git stash push` over the whole worktree, its untracked files added
+    /// first (`stash::Untracked::Added`), straight off the press
     /// (デザイン規約 §変更を退避する).
     #[qslot]
     fn push_stash(&mut self, message: String) {
@@ -1380,20 +1399,33 @@ impl RepoTab {
         }
     }
 
-    /// `git merge <rev>`.
+    /// `git merge` of the row pressed: the commit `oid`, drawn with the ref
+    /// `kind` `branch` / `remote` / `tag` and its `name`
+    /// (`integrate::Pressed`). core hands git an object — the ref's own while
+    /// it still stands on `oid`, else `oid` — and titles the merge by the
+    /// ref; any other `kind` is titled by the commit.
     #[qslot]
-    fn merge(&mut self, rev: String, no_ff: bool, ff_only: bool, message: String) {
-        self.merge_into_head(rev, no_ff, ff_only, message);
+    fn merge(
+        &mut self,
+        kind: String,
+        name: String,
+        oid: String,
+        no_ff: bool,
+        ff_only: bool,
+        message: String,
+    ) {
+        self.merge_into_head((&kind, &name, &oid), no_ff, ff_only, message);
     }
 
-    /// `git rebase <upstream>`; an empty `onto` uses `upstream` as the base.
+    /// `git rebase` onto the row pressed, read as [`Self::merge`] reads it;
+    /// an empty `onto` uses that row as the base.
     ///
     /// Uncommitted work is carried across by core, the same way every
     /// other rewrite here carries it
     /// (デザイン規約 §未コミット変更がある状態で履歴を書き換える).
     #[qslot]
-    fn rebase(&mut self, upstream: String, onto: String) {
-        self.rebase_head(upstream, onto);
+    fn rebase(&mut self, kind: String, name: String, oid: String, onto: String) {
+        self.rebase_head((&kind, &name, &oid), onto);
     }
 
     /// Applies the commit `oid` names on top of HEAD.

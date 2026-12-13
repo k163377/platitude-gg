@@ -184,9 +184,10 @@ Item {
             // because which of the walk and the status arrives first is otherwise the scheduler's. The press needs a
             // clean tree: a replay is refused over uncommitted work.
             const clash = arg === "" ? "side/clash" : arg
-            page.openRefMenu("branch", clash, clash, branchesModel.oidOfName(clash))
+            const clashAt = branchesModel.oidOfName(clash)
+            page.openRefMenu("branch", clash, clash, clashAt)
             stoppedLandingTimer.start()
-            repoTab.rebase(clash, "")
+            repoTab.rebase("branch", clash, clashAt, "")
         } else if (act === "integrate-menu") {
             acts.openIntegrateMenu(arg)
         } else if (act === "pull-go" || act === "pull-ahead") {
@@ -229,20 +230,28 @@ Item {
                 // Raised as a right-click on that name raises it: a remote-tracking branch's menu is the `remote`
                 // one, a tag's the `tag` one. Raised as a local branch's, the name finds no commit as the write ends
                 // and the menu closes (`RefRowMenu.standAgain`), out of the picture.
-                const local = branchesModel.oidOfName(arg)
-                const remote = local === "" ? remotesModel.oidOfName(arg) : ""
-                if (local !== "")
-                    page.openRefMenu("branch", arg, arg, local)
-                else if (remote !== "")
-                    page.openRefMenu("remote", arg, arg, remote)
-                else
-                    page.openRefMenu("tag", arg, arg, tagsModel.oidOfName(arg))
+                // `<name>@<commit>` (`driver.autoActOid`'s forms) presses the name's row as drawn on that commit
+                // instead — one the ref moved off since, or a name this clone does not have (read as a tag's): the
+                // write takes the row's commit, and tells where a branch or a remote branch stands once it landed
+                // (`RepoPage.absorbRowMoved`; a tag, or a name not here, is not told). The state a race between the
+                // screen and git leaves, which no run can time. A whole argument that names a ref is that name, `@`
+                // and all (`feature@2`).
+                const named = branchesModel.oidOfName(arg) !== "" || remotesModel.oidOfName(arg) !== ""
+                              || tagsModel.oidOfName(arg) !== ""
+                const cut = named ? -1 : arg.lastIndexOf("@")
+                const name = cut > 0 ? arg.substring(0, cut) : arg
+                const local = branchesModel.oidOfName(name)
+                const remote = local === "" ? remotesModel.oidOfName(name) : ""
+                const kind = local !== "" ? "branch" : remote !== "" ? "remote" : "tag"
+                const at = cut > 0 ? driver.autoActOid(arg.substring(cut + 1))
+                         : local !== "" ? local : remote !== "" ? remote : tagsModel.oidOfName(name)
+                page.openRefMenu(kind, name, name, at)
                 if (act === "merge-branch" || act === "merge-stops") {
                     if (act === "merge-stops")
                         mergeStoppedTimer.start()
                     else
                         tipLandedTimer.start()
-                    repoTab.merge(arg, false, false, "")
+                    repoTab.merge(kind, name, at, false, false, "")
                 } else if (act === "rebase-onto" || act === "rebase-stops" || act === "replay-running") {
                     // `rebase-stops` answers in the worktree (`RepoPage.pendingWipSelect`); `replay-running`
                     // answers nowhere — its subject is the screen while git is out.
@@ -253,7 +262,7 @@ Item {
                         // What a click does next; the other two land long after the menu is gone, this one does not.
                         refMenu.close()
                     }
-                    repoTab.rebase(arg, "")
+                    repoTab.rebase(kind, name, at, "")
                 }
             }
         } else {

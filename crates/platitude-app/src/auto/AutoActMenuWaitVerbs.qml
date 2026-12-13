@@ -389,7 +389,7 @@ Item {
                 menuWaitTimer.witness("idleRows", menuWaitTimer.level.offeredRows)
                 menuWaitTimer.level.dismiss()
                 return driver.pressWrite("merge", () => {
-                    repoTab.merge("side", false, false, "")
+                    repoTab.merge("branch", "side", side, false, false, "")
                     return true
                 })
             }
@@ -406,7 +406,7 @@ Item {
                     // `--preset replay`'s other line, held after its first step by the preset's hook
                     // (`demo::deep::replay`) — until the app is on its way out, or for `replay-stop` until the run
                     // lets it go to its conflict.
-                    repoTab.rebase("base", "")
+                    repoTab.rebase("branch", "base", branchesModel.oidOfName("base"), "")
                     return true
                 })
             }

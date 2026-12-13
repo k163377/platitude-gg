@@ -12,9 +12,16 @@ async fn sides_names_each_side_by_what_it_actually_is() {
     let (exec, cancel) = env();
 
     let repo = conflicting_branches();
-    integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-        .await
-        .expect("conflict");
+    integrate::merge(
+        &exec,
+        &repo.path,
+        "side",
+        None,
+        &MergeOptions::default(),
+        &cancel,
+    )
+    .await
+    .expect("conflict");
     let s = conflict::sides(
         &exec,
         &repo.path,

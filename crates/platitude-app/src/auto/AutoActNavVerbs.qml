@@ -159,7 +159,7 @@ Item {
         } else if (act === "doors-held") {
             // Every door onto the history (left pane and graph) while a replaying write runs; nothing freezes or dims
             // (`SidebarPane.doorsHeld`). The rebase is real, onto `heldBranch`, held by the preset (`navHeldTimer`).
-            repoTab.rebase(arg, "")
+            repoTab.rebase("branch", arg, branchesModel.oidOfName(arg), "")
             navHeldTimer.start()
         } else if (act === "nav-pin-edge") {
             // The current branch's stand-in riding the edge its row scrolled out of (`HeadPinRow`): the list is taken

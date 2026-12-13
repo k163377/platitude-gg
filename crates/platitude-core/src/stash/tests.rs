@@ -216,3 +216,18 @@ fn a_second_is_written_as_a_utc_date_git_reads() {
     assert_eq!(utc_date(951_782_400), "2000-02-29 00:00:00 +0000");
     assert_eq!(utc_date(1_796_428_805), "2026-12-05 00:00:05 +0000");
 }
+
+#[test]
+fn a_file_is_within_a_path_as_a_literal_pathspec_names_it() {
+    assert!(within(b"notes.txt", "notes.txt"));
+    assert!(within(b"notes/todo.md", "notes"));
+    assert!(within(b"notes/todo.md", "notes/"));
+    assert!(within(b"notes/deep/todo.md", "notes"));
+    assert!(
+        within(b"anything.txt", ""),
+        "the empty path is the whole tree"
+    );
+    assert!(!within(b"notes.txt.bak", "notes.txt"));
+    assert!(!within(b"notes-old/todo.md", "notes"));
+    assert!(!within(b"notes", "notes/todo.md"));
+}

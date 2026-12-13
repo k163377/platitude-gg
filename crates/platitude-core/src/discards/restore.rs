@@ -345,16 +345,19 @@ async fn created_lie_free(
     Ok(paths
         .split(|b| *b == 0)
         .filter(|path| !path.is_empty())
-        .all(|path| lies_free(cwd, &String::from_utf8_lossy(path))))
+        .all(|path| lies_free(cwd, path)))
 }
 
-/// Whether nothing stands where `path` (git's, `/`-separated) would be
-/// written under `root`: neither the path itself nor a file where one of
-/// its folders would be.
-pub(crate) fn lies_free(root: &Path, path: &str) -> bool {
+/// Whether nothing stands where `path` (git's bytes, `/`-separated) would
+/// be written under `root`: neither the path itself nor a file where one
+/// of its folders would be.
+pub(crate) fn lies_free(root: &Path, path: &[u8]) -> bool {
     let mut at = root.to_path_buf();
-    let mut parts = path.split('/').peekable();
+    let mut parts = path.split(|b| *b == b'/').peekable();
     while let Some(part) = parts.next() {
+        let Some(part) = os_part(part) else {
+            return false;
+        };
         at.push(part);
         match std::fs::symlink_metadata(&at) {
             Err(error) => return error.kind() == std::io::ErrorKind::NotFound,
@@ -363,6 +366,23 @@ pub(crate) fn lies_free(root: &Path, path: &str) -> bool {
         }
     }
     false
+}
+
+/// One part of git's path as the filesystem names it: its bytes as they
+/// are on Unix, where a name need not be UTF-8 and a lossy reading would
+/// look up another file; UTF-8 on Windows, which is what Git for Windows
+/// writes every path in — `None` for bytes that are not, which name no
+/// file there.
+pub(crate) fn os_part(part: &[u8]) -> Option<&std::ffi::OsStr> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Some(std::ffi::OsStr::from_bytes(part))
+    }
+    #[cfg(not(unix))]
+    {
+        std::str::from_utf8(part).ok().map(std::ffi::OsStr::new)
+    }
 }
 
 /// A patch of what `diff-tree` says between `revs` (or a root commit's tree

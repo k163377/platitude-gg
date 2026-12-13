@@ -1,6 +1,6 @@
-//! The four writes that move work onto and off the stash, and the rename
-//! git has no command for. The round trip a switch makes *through* the
-//! stash is `session::stash_round`.
+//! The writes that move work onto and off the stash, and the rename git has
+//! no command for. The round trip a switch makes *through* the stash is
+//! `session::stash_round`.
 //!
 //! All answer under [`OperationKind::Stash`], so only the id says which
 //! press an answer belongs to — an apply pressed just before a pop answers
@@ -13,7 +13,7 @@
 //! another entry by then.
 
 use super::super::leaving::LeavingRef;
-use super::super::stash_round::conflicts_now;
+use super::super::stash_landing::{Landed, apply_entry};
 use super::*;
 use crate::discards;
 
@@ -31,20 +31,25 @@ pub enum StashWrite {
     },
     /// `git stash pop` of the entry `oid` (drops the stash on success).
     ///
-    /// A restore that conflicts is a success: git keeps the entry, so it
-    /// lands where an apply would — the conflicted file rows, and nothing
-    /// more said. The exit code cannot tell that from a refusal that did
-    /// nothing, so the working tree decides (`conflicts_now`) — only if it
-    /// was settled beforehand: git refuses outright onto unmerged paths
-    /// (`needs merge`), and the conflicts standing afterwards are the old
-    /// ones — read alone, they would turn a pop that did nothing into a
-    /// success.
+    /// A restore that conflicts is a landing: git keeps the entry, the
+    /// conflicted file rows stand as an apply's would, and the entry kept is
+    /// told ([`SessionEvent::StashTold`]). The exit code cannot tell that
+    /// from a refusal that did nothing, so the index decides
+    /// (`session::stash_landing`). One that would conflict in files holding
+    /// work here is turned down with nothing written
+    /// ([`report::stash_over_work`]).
+    ///
+    /// Its untracked files go in apart, once the rest has landed, and the
+    /// entry is dropped only after (`stash_landing::apply_entry`): one left
+    /// out keeps the entry too, and is told; so does work here staged for
+    /// the apply that git would not unstage again.
     ///
     /// An entry the pop took from the list goes on the discard record
     /// (`discards::record`); one a conflict left there did not go.
     Pop { oid: Oid },
     /// `git stash apply` of the entry `oid` (keeps the stash). A restore
-    /// that conflicts is read the way [`Self::Pop`] reads one.
+    /// that conflicts, and the untracked files, land as [`Self::Pop`]'s;
+    /// its conflicts need no telling, the entry never leaving.
     Apply { oid: Oid },
     /// `git stash drop` of the entry `oid`; it goes on the discard record
     /// (`discards::record`). Its row leaves the graph at the press, with the
@@ -85,30 +90,36 @@ impl StashWrite {
                 }),
             ),
             Self::Pop { oid } => pop(s, oid),
-            Self::Apply { oid } => Planned::new(
-                OperationKind::Stash,
-                AfterWrite::Graph,
-                Footprint::of([Scope::Tree]),
-                task(move |exec, repo, cancel| async move {
-                    // Still listed, or nothing is done (`report::stash_gone`):
-                    // git would apply a dropped entry's commit as well.
-                    stash::place(&exec, &repo.workdir, oid, &cancel).await?;
-                    let settled_first = !conflicts_now(&exec, &repo, &cancel).await?;
-                    match stash::apply(&exec, &repo.workdir, oid, &cancel).await {
-                        Ok(()) => Ok(()),
-                        Err(error) => {
-                            if settled_first && conflicts_now(&exec, &repo, &cancel).await? {
-                                Ok(())
-                            } else {
-                                Err(error)
-                            }
-                        }
-                    }
-                }),
-            ),
+            Self::Apply { oid } => apply(s, oid),
             Self::Drop { oid } => drop_entry(s, oid),
         }
     }
+}
+
+fn apply(s: &Arc<RepoSession>, oid: Oid) -> Planned {
+    let s = Arc::clone(s);
+    Planned::new(
+        OperationKind::Stash,
+        AfterWrite::Graph,
+        Footprint::of([Scope::Tree]),
+        task(move |exec, repo, cancel| async move {
+            // Still listed, or nothing is done (`report::stash_gone`): git
+            // would apply a dropped entry's commit as well.
+            stash::place(&exec, &repo.workdir, oid, &cancel).await?;
+            let applied = apply_entry(&exec, &repo, oid, &cancel).await?;
+            let told = if !applied.staged.is_empty() {
+                Some(report::stash_left_staged(&applied.staged))
+            } else if !applied.left.is_empty() {
+                Some(report::stash_left_out(&applied.left))
+            } else {
+                None
+            };
+            if let Some(report) = told {
+                s.sink.event(SessionEvent::StashTold { report });
+            }
+            Ok(())
+        }),
+    )
 }
 
 fn pop(s: &Arc<RepoSession>, oid: Oid) -> Planned {
@@ -119,30 +130,34 @@ fn pop(s: &Arc<RepoSession>, oid: Oid) -> Planned {
         popping(oid),
         task(move |exec, repo, cancel| async move {
             let placed = stash::place(&exec, &repo.workdir, oid, &cancel).await?;
-            let settled_first = !conflicts_now(&exec, &repo, &cancel).await?;
             let before = discards::stash_before(&exec, &repo.workdir, &placed, &cancel).await?;
-            match stash::pop(&exec, &repo.workdir, oid, &cancel).await {
-                Ok(()) => {
-                    let written = discards::record_stash(
-                        &exec,
-                        &repo.workdir,
-                        &repo.git_dir,
-                        &before,
-                        true,
-                        &cancel,
-                    )
-                    .await;
-                    s.recorded(written);
-                    Ok(())
-                }
-                Err(error) => {
-                    if settled_first && conflicts_now(&exec, &repo, &cancel).await? {
-                        Ok(())
-                    } else {
-                        Err(error)
-                    }
-                }
+            // A conflict keeps the entry, as git's own pop does, and so do
+            // untracked files left out — the entry still holds them — and
+            // work left staged. One landing tells one thing: work left
+            // staged first, which nobody asked for.
+            let applied = apply_entry(&exec, &repo, oid, &cancel).await?;
+            let told = if !applied.staged.is_empty() {
+                Some(report::stash_left_staged(&applied.staged))
+            } else if !applied.left.is_empty() {
+                Some(report::stash_left_out(&applied.left))
+            } else if applied.landed == Landed::Conflicted {
+                Some(report::stash_kept(&applied.conflicted))
+            } else {
+                None
+            };
+            let kept = told.is_some() || applied.landed == Landed::Conflicted;
+            if let Some(report) = told {
+                s.sink.event(SessionEvent::StashTold { report });
             }
+            if kept {
+                return Ok(());
+            }
+            stash::drop_if_listed(&exec, &repo.workdir, oid, &cancel).await?;
+            let written =
+                discards::record_stash(&exec, &repo.workdir, &repo.git_dir, &before, true, &cancel)
+                    .await;
+            s.recorded(written);
+            Ok(())
         }),
     )
 }

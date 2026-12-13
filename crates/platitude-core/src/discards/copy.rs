@@ -31,7 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::record::{
     PATHS_PER_CALL, append, commit, commit_of, empty_tree, io_error, isolated, message,
-    moved_value, nonce, oid_out, worktree_id, write_tree,
+    moved_value, nonce, object_of, oid_out, worktree_id, write_tree,
 };
 use crate::error::GitError;
 use crate::oid::Oid;
@@ -313,12 +313,15 @@ pub async fn stash_of_work(
 /// `git stash apply` puts a stash's back (git's `restore_untracked`): read
 /// into an index of its own and checked out from there, so the worktree's
 /// index and its tracked files stay as they are. A file already standing at
-/// one of its paths is not written over, and git answers 1.
+/// one of its paths is not written over, and git answers 1. The paths in
+/// `leave` (git's spelling) are not written at all: they leave the index of
+/// its own before the checkout.
 pub async fn put_untracked(
     executor: &GitExecutor,
     workdir: &Path,
     git_dir: &Path,
     tree: &Oid,
+    leave: &[Vec<u8>],
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
     let index = ScratchFile::fresh(git_dir, "untracked-index").map_err(io_error)?;
@@ -326,8 +329,170 @@ pub async fn put_untracked(
         .arg("read-tree")
         .arg(tree.to_hex());
     executor.run(read, cancel).await?;
+    if !leave.is_empty() {
+        let names: Vec<u8> = leave
+            .iter()
+            .flat_map(|p| p.iter().copied().chain([0]))
+            .collect();
+        let forget = isolated(workdir, git_dir, index.path())
+            .args(["update-index", "--force-remove", "-z", "--stdin"])
+            .input(names);
+        executor.run(forget, cancel).await?;
+    }
     let out = isolated(workdir, git_dir, index.path()).args(["checkout-index", "--all"]);
     executor.run(out, cancel).await.map(drop)
+}
+
+/// The tree of a stash entry's untracked files (its third parent's), `None`
+/// where it keeps none: what [`put_untracked`] writes once the rest of the
+/// entry has landed by [`entry_apart`] (`session::stash_landing`).
+pub async fn untracked_of(
+    executor: &GitExecutor,
+    workdir: &Path,
+    entry: Oid,
+    cancel: &CancellationToken,
+) -> Result<Option<Oid>, GitError> {
+    let rev = format!("{}^3^{{tree}}", entry.to_hex());
+    object_of(executor, workdir, &rev, cancel).await
+}
+
+/// A stash entry taken apart for its apply ([`entry_apart`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EntryApart {
+    /// What `git stash apply` takes: the entry itself where nothing goes
+    /// apart, else a copy of it on its first two parents — no third parent,
+    /// no untracked files for git to write — whose tree leaves the files
+    /// apart out. Nothing names the copy.
+    pub applied: Oid,
+    /// The files that go in apart once that landed ([`put_untracked`]): the
+    /// entry's untracked files and its files at the paths asked for; `None`
+    /// where there are none.
+    pub files: Option<Oid>,
+}
+
+/// The stash entry `entry` taken apart for its apply
+/// (`session::stash_landing`): its untracked files, and the files it holds
+/// at `apart` (git's spelling) — plain files and links, a submodule's
+/// commit staying in —, out of what git applies and in a tree of their
+/// own.
+pub async fn entry_apart(
+    executor: &GitExecutor,
+    workdir: &Path,
+    git_dir: &Path,
+    entry: Oid,
+    apart: &[Vec<u8>],
+    cancel: &CancellationToken,
+) -> Result<EntryApart, GitError> {
+    let untracked = untracked_of(executor, workdir, entry, cancel).await?;
+    if apart.is_empty() && untracked.is_none() {
+        return Ok(EntryApart {
+            applied: entry,
+            files: None,
+        });
+    }
+    let (base, index, tree) = parts_of(executor, workdir, entry, cancel).await?;
+    let (tree, files) = if apart.is_empty() {
+        (tree, untracked)
+    } else {
+        lift_out(executor, workdir, git_dir, tree, untracked, apart, cancel).await?
+    };
+    let applied = commit(
+        executor,
+        workdir,
+        &tree,
+        &[base, index],
+        "the tracked part of a stash entry",
+        cancel,
+    )
+    .await?;
+    Ok(EntryApart { applied, files })
+}
+
+/// `tree` without its plain files and links at `paths`, and those files in
+/// `untracked`'s tree beside its own (an empty one where it is `None`) —
+/// read in temporary indexes, their entries passed as `ls-files --stage`
+/// gives them to `update-index --index-info`. Where none of `paths` is such
+/// a file, the two trees as they were.
+async fn lift_out(
+    executor: &GitExecutor,
+    workdir: &Path,
+    git_dir: &Path,
+    tree: Oid,
+    untracked: Option<Oid>,
+    paths: &[Vec<u8>],
+    cancel: &CancellationToken,
+) -> Result<(Oid, Option<Oid>), GitError> {
+    let wanted: HashSet<&[u8]> = paths.iter().map(Vec::as_slice).collect();
+    let rest = ScratchFile::fresh(git_dir, "apply-index").map_err(io_error)?;
+    let read = isolated(workdir, git_dir, rest.path())
+        .arg("read-tree")
+        .arg(tree.to_hex());
+    executor.run(read, cancel).await?;
+    let listed = isolated(workdir, git_dir, rest.path()).args(["ls-files", "--stage", "-z"]);
+    let out = executor.run(listed, cancel).await?;
+    let (mut entries, mut names) = (Vec::new(), Vec::new());
+    for record in out.stdout.split(|b| *b == 0) {
+        let Some(tab) = record.iter().position(|b| *b == b'\t') else {
+            continue;
+        };
+        if !record.starts_with(b"160000 ") && wanted.contains(&record[tab + 1..]) {
+            entries.extend(record.iter().copied().chain([0]));
+            names.extend(record[tab + 1..].iter().copied().chain([0]));
+        }
+    }
+    if names.is_empty() {
+        return Ok((tree, untracked));
+    }
+    let forget = isolated(workdir, git_dir, rest.path())
+        .args(["update-index", "--force-remove", "-z", "--stdin"])
+        .input(names);
+    executor.run(forget, cancel).await?;
+    let tree = write_tree(executor, workdir, git_dir, rest.path(), cancel).await?;
+    let apart = ScratchFile::fresh(git_dir, "apart-index").map_err(io_error)?;
+    if let Some(untracked) = untracked {
+        let read = isolated(workdir, git_dir, apart.path())
+            .arg("read-tree")
+            .arg(untracked.to_hex());
+        executor.run(read, cancel).await?;
+    }
+    let put = isolated(workdir, git_dir, apart.path())
+        .args(["update-index", "-z", "--index-info"])
+        .input(entries);
+    executor.run(put, cancel).await?;
+    let files = write_tree(executor, workdir, git_dir, apart.path(), cancel).await?;
+    Ok((tree, Some(files)))
+}
+
+/// A stash entry's base, index commit and tree, read in one run.
+async fn parts_of(
+    executor: &GitExecutor,
+    workdir: &Path,
+    entry: Oid,
+    cancel: &CancellationToken,
+) -> Result<(Oid, Oid, Oid), GitError> {
+    let hex = entry.to_hex();
+    // One read names the parents and the entry's tree, a line each. No
+    // `--end-of-options`: outside `--verify` rev-parse hands it back as a
+    // line of its own (2.55), and every name here starts with the entry's
+    // id.
+    let cmd = GitCommand::new().cwd(workdir).arg("rev-parse").args([
+        format!("{hex}^1"),
+        format!("{hex}^2"),
+        format!("{hex}^{{tree}}"),
+    ]);
+    let out = executor.run(cmd, cancel).await?;
+    let named = out
+        .stdout_utf8()
+        .lines()
+        .map(|line| oid_out(line, "git rev-parse"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let [base, index, tree] = named[..] else {
+        return Err(GitError::UnexpectedOutput {
+            command: "git rev-parse".to_string(),
+            message: "the stash entry's parents and tree did not come back".to_string(),
+        });
+    };
+    Ok((base, index, tree))
 }
 
 /// Puts a copy on the record once the write it was made for answered:

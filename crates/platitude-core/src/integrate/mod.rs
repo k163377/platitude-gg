@@ -12,7 +12,7 @@ mod resolve;
 
 use crate::opstate;
 
-pub use merge::{MergeOptions, merge, refused_over_work, stopped_message};
+pub use merge::{MergeName, MergeOptions, merge, refused_over_work, stopped_message};
 pub use pick::{cherry_pick, revert};
 pub use rebase::{
     RebaseOptions, RebaseOutcome, RebaseStop, rebase, rebase_progress, rebase_standing,
@@ -20,6 +20,23 @@ pub use rebase::{
 pub use resolve::{Continuation, InProgress, resolve, resolve_current};
 
 pub(crate) use rebase::{landed, rebase_command, turned_down};
+
+/// The row a merge or a rebase was pressed on, held from the press to the
+/// write: its commit, and the ref the row drew where it drew one, in full
+/// (`refs/heads/main`). A name is git's to read again when the write runs,
+/// and reads as another ref where one shares it — a branch and a tag both
+/// `release`, or a tag only a remote carries beside a branch of its name —
+/// or where the name moved since. **The write takes the row's commit, and
+/// hands git no name**: a merge hands the ref's own object while it still
+/// stands on the commit (an annotated tag's, merged as git merges the tag),
+/// the commit otherwise, titled by the ref either way; a rebase hands the
+/// commit. Where the ref stands elsewhere once it landed, it is told then
+/// (`session::writes::history`, `SessionEvent::RowRefMoved`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pressed {
+    pub oid: crate::oid::Oid,
+    pub name: Option<String>,
+}
 
 /// Where an operation that can stop part-way came to rest. A conflict stop
 /// is where an ordinary merge or pick ends up, so it must not read as a

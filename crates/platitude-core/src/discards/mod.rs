@@ -68,10 +68,11 @@ mod record;
 mod records;
 mod removed_remote;
 mod restore;
+mod staged;
 
 pub use copy::{
-    Copied, CopyOf, CopyOperation, WorkStash, copy_work, put_untracked, record_copy,
-    recorded_whole, stash_of_work,
+    Copied, CopyOf, CopyOperation, EntryApart, WorkStash, copy_work, entry_apart, put_untracked,
+    record_copy, recorded_whole, stash_of_work, untracked_of,
 };
 pub use read::{read_repo, read_since};
 pub use record::{
@@ -82,7 +83,8 @@ pub use record::{
 };
 pub use removed_remote::{RemovedRemote, record_remote_remove, remote_before};
 pub use restore::{Restored, restore};
-pub(crate) use restore::{lies_free, worktree_at};
+pub(crate) use restore::{lies_free, os_part, worktree_at};
+pub use staged::{StagedOnto, staged_onto};
 
 use crate::oid::Oid;
 

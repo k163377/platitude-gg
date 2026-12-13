@@ -18,20 +18,24 @@ use super::*;
 
 /// A write that moves history, or settles what moving it stopped on.
 pub enum HistoryWrite {
-    /// `git merge <rev>`, carrying uncommitted work across where git would
-    /// write over it (`build::integrate_carrying`). Into the branch `head`
-    /// saw, or not at all ([`HeadSeen`]) — as the row's replays and picks
-    /// below; a plan's run holds to the tip it was composed on instead
-    /// (`ReportKind::RewriteTipMoved`).
+    /// `git merge` of the row pressed, carrying uncommitted work across where
+    /// git would write over it (`build::integrate_carrying`). Into the
+    /// branch `head` saw, or not at all ([`HeadSeen`]) — as the row's
+    /// replays and picks below; a plan's run holds to the tip it was
+    /// composed on instead (`ReportKind::RewriteTipMoved`). Of the row's
+    /// commit, whatever its ref did since, told once it landed where the
+    /// two part (`merge_target`, `tell_if_row_moved`).
     Merge {
-        rev: String,
+        on: integrate::Pressed,
         options: integrate::MergeOptions,
         head: HeadSeen,
     },
-    /// `git rebase <upstream>`, carrying uncommitted work across like every
-    /// other rewrite here (デザイン規約 §未コミット変更がある状態で履歴を書き換える).
+    /// `git rebase` onto the row pressed, carrying uncommitted work across
+    /// like every other rewrite here (デザイン規約
+    /// §未コミット変更がある状態で履歴を書き換える), held to `head` and to the
+    /// row as a merge is.
     Rebase {
-        upstream: String,
+        onto: integrate::Pressed,
         options: integrate::RebaseOptions,
         head: HeadSeen,
     },
@@ -104,24 +108,12 @@ impl HistoryWrite {
     pub(super) fn plan(self, s: &Arc<RepoSession>) -> Planned {
         let session = Arc::clone(s);
         match self {
-            Self::Merge { rev, options, head } => replaying(
-                OperationKind::Merge,
-                task(move |exec, repo, cancel| async move {
-                    head_stands(&exec, &repo, &head, Holds::Branch, &cancel).await?;
-                    let what = Integrate::Merge {
-                        rev: &rev,
-                        options: &options,
-                    };
-                    let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
-                    session.note_landing(landing);
-                    Ok(())
-                }),
-            ),
+            Self::Merge { on, options, head } => merge(session, on, options, head),
             Self::Rebase {
-                upstream,
+                onto,
                 options,
                 head,
-            } => rebase(session, upstream, options, head),
+            } => rebase(session, onto, options, head),
             Self::RebaseInteractive {
                 upstream,
                 steps,
@@ -212,9 +204,189 @@ fn replaying(kind: OperationKind, task: Task) -> Planned {
     Planned::new(kind, AfterWrite::Graph, Footprint::everything(), task)
 }
 
+/// The row's ref as it stands now ([`row_ref_now`]).
+struct RowRef {
+    space: refs::RefNamespace,
+    /// As the row spelled it.
+    shown: String,
+    /// The shortest name git reads as this ref alone (`%(refname:short)`:
+    /// `heads/release` while a tag shares `release`).
+    short: String,
+    /// The commit it stands on, peeled as the row's listing peels it
+    /// (`refs::RefEntry::commit_oid`); `None` where it is not here.
+    at: Option<Oid>,
+    /// The object it names itself: an annotated tag's own object, else
+    /// [`Self::at`].
+    object: Option<Oid>,
+}
+
+/// The ref the row `pressed` drew, read now; `None` for a row that drew
+/// none, or one outside the namespaces a row draws.
+async fn row_ref_now(
+    exec: &GitExecutor,
+    repo: &RepoInfo,
+    pressed: &integrate::Pressed,
+    cancel: &CancellationToken,
+) -> Result<Option<RowRef>, GitError> {
+    let Some((full, (space, shown))) = pressed
+        .name
+        .as_deref()
+        .and_then(|full| Some((full, refs::RefNamespace::of(full)?)))
+    else {
+        return Ok(None);
+    };
+    // A full name starts `refs/`, so no `--end-of-options`; the pattern
+    // also matches refs under it as a folder, which the name is not.
+    let cmd = GitCommand::new()
+        .cwd(&repo.workdir)
+        .args([
+            "for-each-ref",
+            "--format=%(refname)%00%(refname:short)%00%(objectname)%00%(*objectname)",
+        ])
+        .arg(full);
+    let out = exec.run(cmd, cancel).await?;
+    let listed = out.stdout_utf8();
+    let standing = listed.lines().find_map(|line| {
+        let mut fields = line.split('\0');
+        let (name, short, target, peeled) = (
+            fields.next()?,
+            fields.next()?,
+            fields.next()?,
+            fields.next()?,
+        );
+        let at = if peeled.is_empty() { target } else { peeled };
+        (name == full).then(|| {
+            let read = |hex: &str| Oid::from_hex_str(hex).ok();
+            (short.to_string(), read(at), read(target))
+        })
+    });
+    let (short, at, object) = standing.unwrap_or_default();
+    Ok(Some(RowRef {
+        space,
+        shown: shown.to_string(),
+        short,
+        at,
+        object,
+    }))
+}
+
+/// What a merge hands git for the row `pressed`, and the ref it is merged
+/// as: always an object, never a name — git reads a name again as it runs,
+/// a carried merge's retry too (`session::build::integrate_carrying`), and
+/// by then a ref of another kind can share it. The ref's own object while
+/// it stands on the row's commit — an annotated tag's, which git merges as
+/// it merges the tag by name —, else the row's commit; titled either way as
+/// git titles a merge of the ref by name (`integrate::merge`), by the name
+/// git reads as it alone where it is here (`heads/release` beside a tag
+/// `release`). Where the ref stands once it landed is read then
+/// ([`tell_if_row_moved`]).
+async fn merge_target(
+    exec: &GitExecutor,
+    repo: &RepoInfo,
+    pressed: &integrate::Pressed,
+    cancel: &CancellationToken,
+) -> Result<(String, Option<integrate::MergeName>), GitError> {
+    let Some(now) = row_ref_now(exec, repo, pressed, cancel).await? else {
+        return Ok((pressed.oid.to_hex(), None));
+    };
+    let rev = match now.object {
+        Some(object) if now.at == Some(pressed.oid) => object,
+        _ => pressed.oid,
+    };
+    let name = if now.short.is_empty() {
+        now.shown
+    } else {
+        now.short
+    };
+    Ok((
+        rev.to_hex(),
+        Some(integrate::MergeName {
+            space: now.space,
+            name,
+        }),
+    ))
+}
+
+/// Tells a landed merge or rebase (`rebase`) of the row `pressed`, which
+/// took the row's commit, where the row's branch or remote branch points to
+/// another commit by then — moved since the press:
+/// [`SessionEvent::RowRefMoved`]. A ref not in this clone (a tag only a
+/// remote carries, one deleted since) is not told: the row's commit went in,
+/// titled by the ref (`merge_target`), and nothing points elsewhere. Nor is
+/// a tag standing elsewhere (user decision — ask before changing): a tag
+/// once cut is next to never moved, and the graph draws a remote's reading
+/// of one beside a tag here on another commit, so a tag here elsewhere is
+/// no sign it moved. `now` is the ref read after the landing
+/// ([`ref_after`]), as nothing holds it still before it.
+fn tell_if_row_moved(
+    session: &RepoSession,
+    rebase: bool,
+    pressed: &integrate::Pressed,
+    now: RowRef,
+) {
+    let elsewhere = now.at.is_some_and(|at| at != pressed.oid);
+    if now.space == refs::RefNamespace::Tag || !elsewhere {
+        return;
+    }
+    session.sink.event(SessionEvent::RowRefMoved {
+        rebase,
+        space: now.space,
+        name: now.shown,
+        row: pressed.oid,
+    });
+}
+
+/// The row `pressed`'s ref read once its write landed ([`row_ref_now`]);
+/// `None` for a row that drew none, or a read that failed — which tells
+/// nothing: the write landed.
+async fn ref_after(
+    exec: &GitExecutor,
+    repo: &RepoInfo,
+    pressed: &integrate::Pressed,
+    cancel: &CancellationToken,
+) -> Option<RowRef> {
+    row_ref_now(exec, repo, pressed, cancel)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "where the pressed row's ref stands after its write");
+            None
+        })
+}
+
+/// A merge of the row's commit ([`merge_target`]), told once it landed
+/// where the row's ref stands elsewhere ([`tell_if_row_moved`]).
+fn merge(
+    session: Arc<RepoSession>,
+    on: integrate::Pressed,
+    options: integrate::MergeOptions,
+    seen: HeadSeen,
+) -> Planned {
+    replaying(
+        OperationKind::Merge,
+        task(move |exec, repo, cancel| async move {
+            head_stands(&exec, &repo, &seen, Holds::Branch, &cancel).await?;
+            let (rev, named) = merge_target(&exec, &repo, &on, &cancel).await?;
+            let what = Integrate::Merge {
+                rev: &rev,
+                named: named.as_ref(),
+                options: &options,
+            };
+            let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
+            session.note_landing(landing);
+            if let Some(now) = ref_after(&exec, &repo, &on, &cancel).await {
+                tell_if_row_moved(&session, false, &on, now);
+            }
+            Ok(())
+        }),
+    )
+}
+
+/// A rebase onto the row's commit, handed to git as the commit — no name
+/// for git to read again — and told once it landed where the row's ref
+/// stands elsewhere ([`tell_if_row_moved`]).
 fn rebase(
     session: Arc<RepoSession>,
-    upstream: String,
+    onto: integrate::Pressed,
     options: integrate::RebaseOptions,
     seen: HeadSeen,
 ) -> Planned {
@@ -222,6 +394,7 @@ fn rebase(
         OperationKind::Rebase,
         task(move |exec, repo, cancel| async move {
             head_stands(&exec, &repo, &seen, Holds::Branch, &cancel).await?;
+            let upstream = onto.oid.to_hex();
             let before = session.tips_before(&exec, &repo, &cancel).await?;
             let head = session.moving_off(&exec, &repo, &head(), &cancel).await?;
             let rewrite = Rewrite::Onto {
@@ -234,6 +407,9 @@ fn rebase(
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
             session.tell_if_left(&exec, &repo, &head, &cancel).await;
+            if let Some(now) = ref_after(&exec, &repo, &onto, &cancel).await {
+                tell_if_row_moved(&session, true, &onto, now);
+            }
             Ok(())
         }),
     )

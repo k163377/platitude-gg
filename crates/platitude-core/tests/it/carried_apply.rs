@@ -86,11 +86,12 @@ fn a_failed_row(end: &CommandEnd) -> bool {
     matches!(end, CommandEnd::Exited(code) if *code != 0)
 }
 
-/// [`apply_side`], with how the `stash apply` row in the log ended and what
-/// stands under it.
+/// [`apply_side`], with how the row in the log that begins with `row` ended
+/// and what stands under it.
 async fn apply_side_logged(
     repo: &TestRepo,
     side: &Path,
+    row: &str,
 ) -> ((Option<String>, Option<WriteReport>), (CommandEnd, String)) {
     let (sink, session) = opened(repo).await;
     let id = session
@@ -105,12 +106,12 @@ async fn apply_side_logged(
     let row = events
         .iter()
         .find_map(|e| match e {
-            SessionEvent::CommandStarted { id, display, .. } if display.contains("stash apply") => {
+            SessionEvent::CommandStarted { id, display, .. } if display.starts_with(row) => {
                 Some(*id)
             }
             _ => None,
         })
-        .expect("the apply ran");
+        .unwrap_or_else(|| panic!("{row} ran"));
     let ended = events
         .iter()
         .find_map(|e| match e {
@@ -119,7 +120,7 @@ async fn apply_side_logged(
             } if *id == row => Some((*end, message.clone())),
             _ => None,
         })
-        .expect("the apply ended");
+        .unwrap_or_else(|| panic!("{row} ended"));
     (answer, ended)
 }
 
@@ -260,11 +261,39 @@ async fn a_conflict_is_a_landing() {
     assert_eq!(status_in(&mut repo, &here), "UU a.txt\n?? u.txt");
 }
 
-/// git turns the apply down for something other than work it would
-/// overwrite — here a conflict standing in this worktree — and the report
-/// says only that git did, its words being the log's. Nothing is written.
+/// …and the same where a recorded resolution settles the conflict
+/// (`rerere.autoupdate`): git stages it and leaves nothing unmerged, yet
+/// answers 1 — a landing all the same, the untracked files after it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_refusal_over_nothing_it_would_overwrite_is_reported_as_gits() {
+async fn a_conflict_a_recorded_resolution_settles_is_a_landing() {
+    let (mut repo, side) = two_trees();
+    repo.git(&["config", "rerere.enabled", "true"]);
+    repo.git(&["config", "rerere.autoupdate", "true"]);
+    repo.commit_file("a.txt", "1\n2\n3 here\n4\n5\n", "c2");
+    // The resolution, recorded off the same conflict a merge makes.
+    repo.git(&["switch", "-q", "-c", "theirs", "HEAD~1"]);
+    repo.commit_file("a.txt", "1\n2\n3 side\n4\n5\n", "theirs");
+    repo.git(&["switch", "-q", "main"]);
+    repo.git_expect_failure(&["merge", "theirs"]);
+    repo.write_file("a.txt", "1\n2\n3 resolved\n4\n5\n");
+    repo.git(&["rerere"]);
+    repo.git(&["merge", "--abort"]);
+    repo.git(&["branch", "-q", "-D", "theirs"]);
+    write_in(&side, "a.txt", "1\n2\n3 side\n4\n5\n");
+    write_in(&side, "u.txt", "untracked\n");
+
+    assert_eq!(apply_side(&repo, &side).await, (None, None));
+
+    assert_eq!(read_in(&repo.path, "a.txt"), "1\n2\n3 resolved\n4\n5\n");
+    assert_eq!(read_in(&repo.path, "u.txt"), "untracked\n");
+}
+
+/// A conflict standing in this worktree as the apply is pressed: turned
+/// down before git runs — git's apply would turn it down outright, but only
+/// while the conflict stands, and what it writes is read from a settled
+/// index alone ([`ReportKind::CarriedOverConflicts`]). Nothing is written.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conflict_standing_here_turns_the_apply_down_before_git() {
     let (mut repo, side) = two_trees();
     write_in(&side, "b.txt", "side\n");
     repo.git_in(&side, &["add", "b.txt"]);
@@ -275,27 +304,35 @@ async fn a_refusal_over_nothing_it_would_overwrite_is_reported_as_gits() {
     repo.commit_file("a.txt", "1\n2\n3 main\n4\n5\n", "m");
     repo.git_expect_failure(&["merge", "other"]);
 
-    let ((error, report), (end, said)) = apply_side_logged(&repo, &side).await;
+    let (sink, session) = opened(&repo).await;
+    let id = session
+        .submit(ElsewhereWrite::ApplyCarried {
+            there: side.to_string_lossy().into_owned(),
+        })
+        .map(|asked| asked.id)
+        .expect("the apply is accepted");
+    let (error, report) = answered(&sink, id).await;
+    session.close_and_wait().await;
 
     assert!(error.is_some());
-    assert_eq!(report.map(|r| r.kind), Some(ReportKind::CarriedRefused));
-    // 2.55 says it could not write the index (its refresh over the unmerged
-    // entries fails first); the minimum says nothing at that step.
-    if !said.is_empty() {
-        assert!(a_failed_row(&end), "a refusal is a failed row: {end:?}");
-        assert!(
-            said.contains("could not write index"),
-            "git's words are under it, where the report sends the reader: {said}"
-        );
-    }
+    assert_eq!(
+        report.map(|r| r.kind),
+        Some(ReportKind::CarriedOverConflicts)
+    );
+    let ran = sink.commands_since(0);
+    assert!(
+        !ran.iter().any(|line| line.starts_with("git stash apply")),
+        "{ran:?}"
+    );
     let here = repo.path.clone();
     assert_eq!(status_in(&mut repo, &here), "UU a.txt");
 }
 
-/// Another git holding the index's lock: git turns the apply down, and the
-/// report names the lock only where git did — 2.55 says so, the minimum
-/// says nothing, which is the plain refusal (the lock file on disk is no
-/// word of git's). Nothing is written.
+/// Another git holding the index's lock: the read of the index's tree the
+/// landing is judged against meets it first, and nothing is applied — the
+/// apply never runs. The report names the lock only where git did — its
+/// lock error names the file on every release — (the lock file on disk is
+/// no word of git's), else it is the plain refusal.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_index_another_git_holds_is_reported_as_locked_where_git_says_so() {
     let (repo, side) = two_trees();
@@ -303,7 +340,7 @@ async fn an_index_another_git_holds_is_reported_as_locked_where_git_says_so() {
     let lock = repo.path.join(".git/index.lock");
     std::fs::write(&lock, "").expect("lock");
 
-    let ((error, report), (end, said)) = apply_side_logged(&repo, &side).await;
+    let ((error, report), (end, said)) = apply_side_logged(&repo, &side, "git write-tree").await;
     std::fs::remove_file(&lock).expect("unlock");
 
     assert!(error.is_some());
@@ -323,6 +360,174 @@ async fn an_index_another_git_holds_is_reported_as_locked_where_git_says_so() {
         );
     }
     assert_eq!(read_in(&repo.path, "a.txt"), "1\n2\n3\n4\n5\n");
+}
+
+/// Another git takes the index's lock as the read of the index the landing
+/// is judged against begins, and gives it back as that read ends: nothing
+/// is applied, the lock named — where going on would have the apply, the
+/// lock gone, land on a conflict and read it as a refusal, the conflict
+/// standing behind a report that nothing went in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lock_over_the_read_of_the_index_applies_nothing() {
+    let (mut repo, side) = two_trees();
+    repo.commit_file("a.txt", "1\n2\n3 here\n4\n5\n", "c2");
+    write_in(&side, "a.txt", "1\n2\n3 side\n4\n5\n");
+    write_in(&side, "u.txt", "untracked\n");
+    let git_dir = repo.path.join(".git");
+
+    let (sink, session) = opened(&repo).await;
+    sink.lock_index_over(git_dir, &[("git write-tree", 1)]);
+    let id = session
+        .submit(ElsewhereWrite::ApplyCarried {
+            there: side.to_string_lossy().into_owned(),
+        })
+        .map(|asked| asked.id)
+        .expect("the apply is accepted");
+    let (error, report) = answered(&sink, id).await;
+    session.close_and_wait().await;
+
+    assert!(
+        error.is_some_and(|e| e.contains("index.lock")),
+        "git's words"
+    );
+    assert_eq!(report.map(|r| r.kind), Some(ReportKind::CarriedLocked));
+    let here = repo.path.clone();
+    assert_eq!(status_in(&mut repo, &here), "", "nothing applied");
+    assert_eq!(read_in(&repo.path, "a.txt"), "1\n2\n3 here\n4\n5\n");
+}
+
+/// Another git holds the index's lock over git's own apply: git turns it
+/// down — it cannot refresh and write the index first — and nothing is
+/// applied. The report names the lock where git did, else it says only
+/// that git turned it down, its words being the log's: 2.55 says it could
+/// not write the index, the minimum (2.43) says nothing at that step.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lock_over_gits_apply_is_reported_as_gits_refusal() {
+    let (mut repo, side) = two_trees();
+    write_in(&side, "a.txt", "1\n2\n3\n4\n5 side\n");
+    let git_dir = repo.path.join(".git");
+
+    let (sink, session) = opened(&repo).await;
+    sink.lock_index_over(git_dir, &[("git stash apply", 1)]);
+    let id = session
+        .submit(ElsewhereWrite::ApplyCarried {
+            there: side.to_string_lossy().into_owned(),
+        })
+        .map(|asked| asked.id)
+        .expect("the apply is accepted");
+    let (error, report) = answered(&sink, id).await;
+    let lines = sink.commands_since(0);
+    session.close_and_wait().await;
+
+    let error = error.expect("turned down");
+    let said = error
+        .split_once("exited with code 1: ")
+        .map_or("", |(_, said)| said);
+    assert!(
+        said.is_empty() || said.contains("could not write index"),
+        "{error}"
+    );
+    let named = said.contains(".lock': File exists");
+    assert_eq!(
+        report.map(|r| r.kind),
+        Some(match named {
+            true => ReportKind::CarriedLocked,
+            false => ReportKind::CarriedRefused,
+        })
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with("git stash apply")),
+        "{lines:?}"
+    );
+    let here = repo.path.clone();
+    assert_eq!(status_in(&mut repo, &here), "", "nothing applied");
+    assert_eq!(read_in(&repo.path, "a.txt"), "1\n2\n3\n4\n5\n");
+}
+
+/// A file added there — staged — where this worktree ignores the name and
+/// keeps a file of its own: git's merge would write over it. Turned down
+/// with nothing written, as a file in the way of their untracked ones is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_added_there_where_an_ignored_one_stands_here_turns_the_apply_down() {
+    let (mut repo, side) = two_trees();
+    repo.write_file(".git/info/exclude", "config\n");
+    write_in(&side, "config", "theirs\n");
+    repo.git_in(&side, &["add", "-f", "config"]);
+    write_in(&repo.path, "config", "mine, ignored\n");
+
+    let (error, report) = apply_side(&repo, &side).await;
+
+    assert!(error.is_some());
+    assert_eq!(
+        report.map(|r| r.kind),
+        Some(ReportKind::CarriedFileInTheWay)
+    );
+    assert_eq!(read_in(&repo.path, "config"), "mine, ignored\n");
+    let here = repo.path.clone();
+    assert_eq!(status_in(&mut repo, &here), "", "nothing applied");
+}
+
+/// A change there to a file deleted here, unstaged: git's merge would write
+/// the file back over the deletion without a word. Turned down as work in
+/// the way, the deletion as it was.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_there_to_a_file_deleted_here_turns_the_apply_down() {
+    let (mut repo, side) = two_trees();
+    write_in(&side, "a.txt", "1 side\n2\n3\n4\n5\n");
+    std::fs::remove_file(repo.path.join("a.txt")).unwrap();
+
+    let (error, report) = apply_side(&repo, &side).await;
+
+    assert!(error.is_some());
+    assert_eq!(report.map(|r| r.kind), Some(ReportKind::CarriedInTheWay));
+    assert!(!repo.path.join("a.txt").exists(), "still deleted");
+    let here = repo.path.clone();
+    assert_eq!(status_in(&mut repo, &here), "D a.txt");
+}
+
+/// `old/a.txt` committed under both trees, `side` adding `old/x.txt` —
+/// staged — and this tree moving `old` to `new` since: git's merge puts the
+/// new file in the moved folder.
+fn added_in_a_folder_moved_here() -> (TestRepo, PathBuf) {
+    let (mut repo, side) = two_trees();
+    repo.commit_file("old/a.txt", "a\n", "old");
+    repo.git_in(&side, &["reset", "-q", "--hard", "main"]);
+    write_in(&side, "old/x.txt", "theirs\n");
+    repo.git_in(&side, &["add", "old/x.txt"]);
+    repo.git(&["mv", "old", "new"]);
+    repo.git(&["commit", "-q", "-m", "move old"]);
+    (repo, side)
+}
+
+/// Their new file in a folder moved here: git writes it where its merge
+/// puts it, conflicted as to where it goes, as its own apply does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_added_there_in_a_folder_moved_here_lands_as_gits_conflict() {
+    let (mut repo, side) = added_in_a_folder_moved_here();
+
+    let (error, report) = apply_side(&repo, &side).await;
+
+    assert_eq!((error, report), (None, None));
+    assert_eq!(read_in(&repo.path, "new/x.txt"), "theirs\n");
+    assert!(!repo.git(&["ls-files", "-u", "--", "new/x.txt"]).is_empty());
+}
+
+/// The same, where an ignore rule here covers `new/x.txt`: git's merge
+/// would write over an ignored file there, so nothing is applied
+/// ([`ReportKind::CarriedOverIgnored`]).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_git_would_put_where_an_ignore_rule_covers_here_turns_the_apply_down() {
+    let (mut repo, side) = added_in_a_folder_moved_here();
+    repo.write_file(".git/info/exclude", "x.txt\n");
+    write_in(&repo.path, "new/x.txt", "mine, ignored\n");
+
+    let (error, report) = apply_side(&repo, &side).await;
+
+    assert!(error.is_some());
+    assert_eq!(report.map(|r| r.kind), Some(ReportKind::CarriedOverIgnored));
+    assert_eq!(read_in(&repo.path, "new/x.txt"), "mine, ignored\n");
+    let here = repo.path.clone();
+    assert_eq!(status_in(&mut repo, &here), "", "nothing applied");
 }
 
 /// `stash.index` (git 2.55) would apply what was staged there as staged
@@ -353,7 +558,7 @@ async fn a_change_here_in_the_way_is_reported_and_nothing_is_written() {
     write_in(&side, "u.txt", "untracked\n");
     repo.write_file("a.txt", "1 here\n2\n3\n4\n5\n");
 
-    let ((error, report), (end, said)) = apply_side_logged(&repo, &side).await;
+    let ((error, report), (end, said)) = apply_side_logged(&repo, &side, "git stash apply").await;
 
     assert!(error.is_some_and(|e| e.contains("would be overwritten")));
     assert!(a_failed_row(&end), "a refusal is a failed row: {end:?}");

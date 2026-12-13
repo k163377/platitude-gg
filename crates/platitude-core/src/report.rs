@@ -117,6 +117,68 @@ pub enum ReportKind {
     /// The stash chosen left the list before anything was written — a
     /// drop or a pop elsewhere. Nothing to try again, so the box closes.
     StashGone,
+    /// An entry whose tracked changes went in and whose new files — its
+    /// untracked ones and the ones its merge writes where the index here
+    /// has none, which go in apart — `checkout-index` then turned down, in part or
+    /// whole: a file made here between the read of their places and the
+    /// write (`session::stash_landing`). Half done, as [`Self::HalfRenamed`]:
+    /// the entry stays in the list, a pop's too.
+    StashHalfApplied,
+    /// An entry applied but for new files of its left out — its untracked
+    /// ones and the ones its merge writes where the index here has none: a file of
+    /// other content, a folder or anything else stood where they go
+    /// (`session::stash_landing`). The rest went in; the entry stays in the
+    /// list, a pop's too — it still holds the files left. Told with the landing
+    /// (`SessionEvent::StashTold`), no refusal. `files` are the files left.
+    StashLeftOut,
+    /// An entry not applied or popped over work here: git said it would
+    /// overwrite work the apply could not take in — a file staged in part,
+    /// one added with intent (git turns the apply down over any) —, or,
+    /// read before git ran, the apply would conflict in files holding work,
+    /// write over a file deleted here, or write a new file where something
+    /// stands here. Nothing was written. `files` are those files — none
+    /// where git's reason was another (`session::stash_landing`).
+    StashWorkInTheWay,
+    /// A pop that landed on conflicts in files that held no work here, the
+    /// entry kept as git keeps it. Told with the landing
+    /// (`SessionEvent::StashTold`), no refusal. `files` are the conflicted
+    /// files — none where a recorded resolution settled them all.
+    StashKept,
+    /// An entry applied or popped whose work here, staged for the apply on
+    /// files it changes too, git would not unstage again once it landed
+    /// (`session::stash_landing`): still staged, the entry's change unstaged
+    /// over it. The entry stays in the list, a pop's too. Told with the landing
+    /// (`SessionEvent::StashTold`), no refusal. `files` are the files left
+    /// staged.
+    StashLeftStaged,
+    /// An entry not applied or popped, turned down before git applied it,
+    /// whose work here staged for the apply git would not unstage again
+    /// (`session::stash_landing`). `files` are the files left staged; why
+    /// it was turned down is the log's.
+    StashStagedUnapplied,
+    /// An entry not applied or popped: the index here held unmerged paths
+    /// as it was pressed, which git's apply turns down outright. Turned
+    /// down before git ran, whatever settles them after
+    /// (`session::stash_landing`). `files` are the unmerged paths.
+    StashOverConflicts,
+    /// An entry not applied or popped: another git changed the index while
+    /// the apply read it, so what it read is not what git would apply onto
+    /// (`session::stash_landing`). Nothing was written; trying again reads
+    /// it afresh.
+    StashIndexChanged,
+    /// An entry not applied or popped: its merge writes a file the index
+    /// here has none of where an ignore rule here covers it, and that file
+    /// cannot be written apart — git's merge writes over an ignored file,
+    /// one standing there or one made before git runs
+    /// (`session::apply_forecast`). Nothing was written. `files` are those
+    /// paths.
+    StashOverIgnored,
+    /// A stash push that takes untracked files in turned down before
+    /// anything was added: `files` are staged for deletion and stand
+    /// untracked as well (`git rm --cached`), and adding them would take the
+    /// deletion back or make it a change (`stash::push`). Nothing was
+    /// written.
+    StashDeletionUntracked,
     /// A worktree `git worktree remove` would not take away because of
     /// its uncommitted changes — nothing was deleted. git's words end in
     /// advice to force it, which the screen does not offer.
@@ -154,15 +216,16 @@ pub enum ReportKind {
     /// ([`crate::worktrees::add`]). Nothing was made, and there is nobody
     /// to quote.
     WorktreeFolderTaken,
-    /// Another worktree's work not applied here because git said the apply
-    /// would overwrite what is here: a file changed here that the work
-    /// changes too, or an untracked one where it adds one. Nothing was
-    /// written. `name` is that worktree's.
+    /// Another worktree's work not applied here because the apply would
+    /// overwrite what is here: git said so — a file changed here that the
+    /// work changes too —, or, read before git ran, it would write over a
+    /// file deleted here. Nothing was written. `name` is that worktree's.
     CarriedInTheWay,
-    /// The same, turned down before git: a file stands here — committed or
-    /// not — where one of its untracked files would go. git's own apply,
-    /// where the rest lands, would refuse that file only after it, and leave
-    /// the rest applied.
+    /// The same, turned down before git: a file stands here — committed,
+    /// ignored or not — where one of its untracked files would go, or one
+    /// the apply writes where the index here has none. git's own apply
+    /// would refuse an untracked file there only once the rest landed, and
+    /// write over an ignored one.
     CarriedFileInTheWay,
     /// The same, because of what is there: that worktree went, has a
     /// conflict standing, or holds a file git would not take — found while
@@ -175,6 +238,16 @@ pub enum ReportKind {
     /// The same, because git said the index's lock was taken (2.55; the
     /// minimum's apply says nothing over it, which is the plain refusal).
     CarriedLocked,
+    /// Another worktree's changes not applied: the index here held unmerged
+    /// paths as it was pressed (`session::carried_apply`), as
+    /// [`Self::StashOverConflicts`].
+    CarriedOverConflicts,
+    /// Another worktree's changes not applied: another git changed the index
+    /// here while the apply read it, as [`Self::StashIndexChanged`].
+    CarriedIndexChanged,
+    /// Another worktree's changes not applied: its merge writes a file where
+    /// an ignore rule here covers it, as [`Self::StashOverIgnored`].
+    CarriedOverIgnored,
     /// A worktree whose folder git did not rename (`git worktree move`) —
     /// nothing moved and the name box stays open holding the name. The name
     /// boxes answer what they know before the press (one folder's name the
@@ -324,6 +397,12 @@ pub struct WriteReport {
     /// and what git said is under the command's row in the log
     /// (デザイン規約 §答えの要らない報せ).
     pub fact: String,
+    /// The files the report is about, for the kinds that name files
+    /// ([`WriteReport::of_files`]): every
+    /// one of them, as git spells them. The screen names the first few and
+    /// counts the rest; the whole set stands where the files do. Empty for
+    /// the rest.
+    pub files: Vec<String>,
 }
 
 /// A report on a command git ran and turned down: the command and git's
@@ -475,6 +554,215 @@ pub fn stash_gone(oid: &str) -> crate::error::GitError {
     }
 }
 
+/// An entry applied or popped but for the new files `left` (git's
+/// spelling, at least one), left out ([`ReportKind::StashLeftOut`]).
+#[must_use]
+pub fn stash_left_out(left: &[String]) -> WriteReport {
+    WriteReport::of_files(ReportKind::StashLeftOut, left)
+}
+
+/// A stash push turned down before anything was added: `files` are staged
+/// for deletion and stand untracked too
+/// ([`ReportKind::StashDeletionUntracked`]).
+#[must_use]
+pub fn stash_deletion_untracked(files: &[String]) -> crate::error::GitError {
+    withheld(
+        WriteReport::of_files(ReportKind::StashDeletionUntracked, files),
+        format!(
+            "nothing was stashed: staged for deletion and untracked as well: {}",
+            files.join(", ")
+        ),
+    )
+}
+
+/// An entry landed with the work staged for its apply at `staged` still
+/// staged ([`ReportKind::StashLeftStaged`]).
+#[must_use]
+pub fn stash_left_staged(staged: &[String]) -> WriteReport {
+    WriteReport::of_files(ReportKind::StashLeftStaged, staged)
+}
+
+/// An entry turned down before git applied it, the work staged for it at
+/// `staged` still staged: `failed` is the unstage git turned down, whose
+/// words the log has under its row ([`ReportKind::StashStagedUnapplied`]);
+/// one git did not answer comes back as it is.
+#[must_use]
+pub fn stash_staged_unapplied(
+    staged: &[String],
+    failed: crate::error::GitError,
+) -> crate::error::GitError {
+    let crate::error::GitError::Failed {
+        command,
+        code,
+        stderr,
+    } = failed
+    else {
+        return failed;
+    };
+    crate::error::GitError::Reported {
+        command,
+        code,
+        stderr,
+        report: Box::new(WriteReport::of_files(
+            ReportKind::StashStagedUnapplied,
+            staged,
+        )),
+    }
+}
+
+/// An entry turned down before git ran: the index held the unmerged paths
+/// `unmerged` as it was pressed ([`ReportKind::StashOverConflicts`]).
+#[must_use]
+pub fn stash_over_conflicts(unmerged: &[String]) -> crate::error::GitError {
+    withheld(
+        WriteReport::of_files(ReportKind::StashOverConflicts, unmerged),
+        format!(
+            "the stash was not applied: unmerged paths here: {}",
+            unmerged.join(", ")
+        ),
+    )
+}
+
+/// An entry turned down before git ran: another git changed the index
+/// between the apply's read of it and its own stage
+/// ([`ReportKind::StashIndexChanged`]).
+#[must_use]
+pub fn stash_index_changed() -> crate::error::GitError {
+    withheld(
+        WriteReport::local(ReportKind::StashIndexChanged),
+        "the stash was not applied: the index changed while the apply was read".to_string(),
+    )
+}
+
+/// An entry turned down before git ran: git's merge would write the files
+/// `paths` itself, where an ignore rule here covers them
+/// ([`ReportKind::StashOverIgnored`]).
+#[must_use]
+pub fn stash_over_ignored(paths: &[String]) -> crate::error::GitError {
+    withheld(
+        WriteReport::of_files(ReportKind::StashOverIgnored, paths),
+        format!(
+            "the stash was not applied: git would write ignored paths: {}",
+            paths.join(", ")
+        ),
+    )
+}
+
+/// Another worktree's changes turned down before git ran: the index here
+/// held unmerged paths as it was pressed
+/// ([`ReportKind::CarriedOverConflicts`]). `name` is that worktree's.
+#[must_use]
+pub fn carried_over_conflicts(name: &str, unmerged: &[String]) -> crate::error::GitError {
+    withheld_about(
+        ReportKind::CarriedOverConflicts,
+        name,
+        format!("unmerged paths here: {}", unmerged.join(", ")),
+    )
+}
+
+/// Another worktree's changes turned down before git ran: another git
+/// changed the index here while the apply read it, as
+/// [`stash_index_changed`] ([`ReportKind::CarriedIndexChanged`]).
+#[must_use]
+pub fn carried_index_changed(name: &str) -> crate::error::GitError {
+    withheld_about(
+        ReportKind::CarriedIndexChanged,
+        name,
+        "the index changed while the apply was read".to_string(),
+    )
+}
+
+/// Another worktree's changes turned down before git ran: git's merge would
+/// write the files `paths` itself where an ignore rule here covers them, as
+/// [`stash_over_ignored`] ([`ReportKind::CarriedOverIgnored`]). Only the log
+/// names the files.
+#[must_use]
+pub fn carried_over_ignored(name: &str, paths: &[String]) -> crate::error::GitError {
+    withheld_about(
+        ReportKind::CarriedOverIgnored,
+        name,
+        format!("git would write ignored paths: {}", paths.join(", ")),
+    )
+}
+
+/// A pop that landed on conflicts in `conflicted`, the entry kept
+/// ([`ReportKind::StashKept`]).
+#[must_use]
+pub fn stash_kept(conflicted: &[String]) -> WriteReport {
+    WriteReport::of_files(ReportKind::StashKept, conflicted)
+}
+
+/// An entry's apply turned down before git ran it: it would conflict in
+/// `files`, which hold work here, write over them deleted here, or write
+/// new files where they stand ([`ReportKind::StashWorkInTheWay`]). Nothing
+/// was written.
+#[must_use]
+pub fn stash_over_work(files: &[String]) -> crate::error::GitError {
+    crate::error::GitError::Withheld {
+        message: format!(
+            "the stash was not applied: it would overwrite uncommitted work in {}",
+            files.join(", ")
+        ),
+        report: Box::new(WriteReport::of_files(ReportKind::StashWorkInTheWay, files)),
+    }
+}
+
+/// An entry's apply git turned down: over work here it would overwrite
+/// ([`ReportKind::StashWorkInTheWay`], naming `in_the_way` — read off the
+/// status, never git's words), else as it came back.
+#[must_use]
+pub fn stash_refused(
+    failed: crate::error::GitError,
+    in_the_way: &[String],
+) -> crate::error::GitError {
+    let crate::error::GitError::Failed {
+        command,
+        code,
+        stderr,
+    } = failed
+    else {
+        return failed;
+    };
+    if !crate::relied_messages::OVERWRITES_WORK.found_in(&stderr) {
+        return crate::error::GitError::Failed {
+            command,
+            code,
+            stderr,
+        };
+    }
+    crate::error::GitError::Reported {
+        command,
+        code,
+        stderr,
+        report: Box::new(WriteReport::of_files(
+            ReportKind::StashWorkInTheWay,
+            in_the_way,
+        )),
+    }
+}
+
+/// An entry's new files turned down after the rest of it went in
+/// ([`ReportKind::StashHalfApplied`]). `failed` is that step's error, whose
+/// words the log has under its row; one git did not answer — a cancel, a
+/// git that did not start — comes back as it is.
+#[must_use]
+pub fn stash_half_applied(failed: crate::error::GitError) -> crate::error::GitError {
+    let crate::error::GitError::Failed {
+        command,
+        code,
+        stderr,
+    } = failed
+    else {
+        return failed;
+    };
+    crate::error::GitError::Reported {
+        command,
+        code,
+        stderr,
+        report: Box::new(WriteReport::local(ReportKind::StashHalfApplied)),
+    }
+}
+
 /// A worktree git did not take away, from its answer to
 /// `worktree remove`. git's `die()` exits 128 before anything is deleted;
 /// any other failure came after the folder's deletion began, and git drops
@@ -566,15 +854,43 @@ pub fn carried_refused(
     command: String,
     out: &crate::process::GitOutput,
 ) -> crate::error::GitError {
-    let said = out.failure_message();
-    let kind = if crate::relied_messages::OVERWRITES_WORK.found_in(&said) {
+    reported(
+        WriteReport::about(carried_kind(&out.failure_message()), name),
+        command,
+        out,
+    )
+}
+
+/// [`carried_refused`] of a read before the apply that git turned down —
+/// the index's tree, which meets another git's lock as the apply would;
+/// one git did not answer comes back as it is.
+#[must_use]
+pub fn carried_refused_by(name: &str, failed: crate::error::GitError) -> crate::error::GitError {
+    let crate::error::GitError::Failed {
+        command,
+        code,
+        stderr,
+    } = failed
+    else {
+        return failed;
+    };
+    crate::error::GitError::Reported {
+        report: Box::new(WriteReport::about(carried_kind(&stderr), name)),
+        command,
+        code,
+        stderr,
+    }
+}
+
+/// What git's words `said` turning another worktree's changes down tell.
+fn carried_kind(said: &str) -> ReportKind {
+    if crate::relied_messages::OVERWRITES_WORK.found_in(said) {
         ReportKind::CarriedInTheWay
-    } else if lock_taken(&said) {
+    } else if lock_taken(said) {
         ReportKind::CarriedLocked
     } else {
         ReportKind::CarriedRefused
-    };
-    reported(WriteReport::about(kind, name), command, out)
+    }
 }
 
 /// A worktree git did not move, from its answer to `worktree move`. git's
@@ -728,6 +1044,7 @@ impl WriteReport {
             remote: remote.to_string(),
             name: name.to_string(),
             fact: String::new(),
+            files: Vec::new(),
         }
     }
 
@@ -739,6 +1056,7 @@ impl WriteReport {
             remote: String::new(),
             name: String::new(),
             fact: String::new(),
+            files: Vec::new(),
         }
     }
 
@@ -751,6 +1069,16 @@ impl WriteReport {
             remote: String::new(),
             name: name.to_string(),
             fact: String::new(),
+            files: Vec::new(),
+        }
+    }
+
+    /// The same, about the files `files` ([`Self::files`]).
+    #[must_use]
+    pub fn of_files(kind: ReportKind, files: &[String]) -> Self {
+        Self {
+            files: files.to_vec(),
+            ..Self::local(kind)
         }
     }
 

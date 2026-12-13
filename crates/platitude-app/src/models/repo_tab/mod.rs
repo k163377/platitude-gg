@@ -411,6 +411,18 @@ pub struct RepoTab {
     /// The branch a press made off a remote branch that this notify says
     /// git set to track nothing (`TabMsg::NotTracking`). Put down with it.
     not_tracked: Option<crate::encode::NotTracked>,
+    /// A merge or a rebase of a ref's row that this notify says landed
+    /// with the ref off the row's commit (`TabMsg::RowRefMoved`). Put down
+    /// with it.
+    row_moved: Option<crate::encode::RowMoved>,
+    /// What a stash entry's apply or pop that this notify says landed has to
+    /// tell (`TabMsg::StashTold`); the last, where it carries two. Put down
+    /// with it.
+    stash_told: Option<Reported>,
+    /// Rises with each notify that carries one of the three above: the page
+    /// reads them on the rise alone, as `changed` is told between notifies
+    /// too, and a notice the reader put down would come down again.
+    told_seq: i32,
     /// The open diff read again where a write answered, waiting for the
     /// status that write publishes behind it (`ops::DiffReread`). A slot,
     /// not a property: it has an answer only while a status is being

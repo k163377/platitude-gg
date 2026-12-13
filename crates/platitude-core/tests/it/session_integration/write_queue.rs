@@ -3,6 +3,7 @@
 //! them are `write_burst`'s. The periodic part walks single writes whose
 //! remaining claim is git's.
 
+use crate::support::integrate::branch_row;
 use crate::support::session::{opened, write_answer, write_result};
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_hook, oid};
@@ -88,7 +89,7 @@ async fn a_conflicting_rebase_reports_progress_and_aborts_through_the_session() 
     session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".into(),
+            onto: branch_row(&mut repo, "main"),
             options: platitude_core::integrate::RebaseOptions::default(),
         })
         .expect("accepted");
@@ -652,7 +653,7 @@ async fn a_merge_queued_behind_a_switch_is_refused_with_nothing_touched() {
         .expect("the switch is accepted");
     let merge = session
         .submit(HistoryWrite::Merge {
-            rev: "topic".into(),
+            on: branch_row(&mut repo, "topic"),
             options: MergeOptions::default(),
             head: seen,
         })
@@ -702,7 +703,7 @@ async fn a_reset_queued_behind_a_commit_is_refused_and_a_merge_is_not() {
         .expect("the reset is accepted");
     let merge = session
         .submit(HistoryWrite::Merge {
-            rev: "topic".into(),
+            on: branch_row(&mut repo, "topic"),
             options: MergeOptions::default(),
             head: seen,
         })

@@ -71,7 +71,9 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `discards_integration` run it on the minimum binary).
 /// - `branch`: `-d`, `-D`, `-m`, `-M`, `--set-upstream-to=`,
 ///   `--end-of-options`.
-/// - `cat-file`: `-s`, `blob`, `commit`; `check-attr`: `-z`, names, `--`.
+/// - `cat-file`: `-s`, `blob`, `commit`; `check-attr`: `-z`, names, `--`;
+///   `check-ignore`: `-z --stdin`, exit 1 when none is ignored
+///   (`session::apply_forecast`).
 /// - `check-mailmap`: `--end-of-options`, one `Name <address>` or
 ///   `<address>` contact; prints `Name <address>` or `<address>`
 ///   (v2.43.0 `builtin/check-mailmap.c`, parse-options' terminator).
@@ -102,6 +104,9 @@ use crate::process::{GitCommand, GitExecutor};
 ///   where the commit changes something).
 /// - `diff-index`: `--cached --quiet <tree-ish> --` (exit 1 where the index
 ///   differs). `commit_integration` holds both answers for an amend.
+/// - `hash-object`: `--stdin-paths` (paths a line each: one opening with
+///   `"` is C-unquoted, a trailing carriage return dropped —
+///   `session::stash_landing`).
 /// - `fetch`: `--prune`, `--all`; `pull`: `--ff-only`, `--no-rebase`,
 ///   `--no-autostash` (2.9) (the first two long before the minimum;
 ///   `--ff-only` wins over `pull.rebase` since 2.33, and `--no-rebase`
@@ -138,15 +143,22 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `refs/pgg/discards` follow git-worktree(1) REFS;
 ///   `discards_integration` checks the cross-worktree reads.
 /// - `ls-files`: `-z`, `--eol` (2.8), `--unmerged`, `--others`,
-///   `--exclude-standard`, pathspecs.
+///   `--exclude-standard`, `--stage`, pathspecs.
 /// - `ls-remote`: `--tags`, `--heads`, `--end-of-options`, `--`,
 ///   multiple patterns. A peeled `refs/tags/<t>^{}` line requires its
 ///   own explicit pattern; the base tag pattern alone does not match it.
 /// - `ls-tree`: `-r`, `-z`, `--name-only`, `--full-tree`,
 ///   `--end-of-options`.
 /// - `merge`: `--no-edit`, `--no-ff`, `--ff-only`, `--squash`,
-///   `--no-autostash` (2.27), `--continue`, `--abort`, `--quit`;
-///   `merge-base`: `--is-ancestor`.
+///   `--no-autostash` (2.27), `--continue`, `--abort`, `--quit`, `-m`,
+///   `--no-log`; `merge-base`: `--is-ancestor`. `fmt-merge-msg` on stdin,
+///   one line in the form `git merge` hands it (`<id>\t\tbranch 'x' of .`):
+///   less its credit lines, the message `git merge x` writes, word for word
+///   on the minimum binary
+///   (`pressed_row::a_moved_branch_merged_by_its_commit_is_titled_as_git_titles_the_branch`).
+/// - `merge-tree`: `--write-tree`, `--no-messages`, `-z` (2.38) and
+///   `--merge-base=<commit>` (2.40), on two commits — trees only from 2.45.
+///   Exit 1 is a merge with conflicts (`session::apply_forecast`).
 /// - `mergetool`: `--no-prompt`, `--gui`, `--tool=`, `--tool-help`;
 ///   custom recipes are read with `config --get-regexp`.
 /// - `mktree` on an empty stdin: writes and names the empty tree (outside
@@ -160,7 +172,8 @@ use crate::process::{GitCommand, GitExecutor};
 ///   integration tests check lease plus deletion of qualified branch/tag
 ///   refs: matching object deletes; stale or absent object rejects with
 ///   stale info and exit 1; a followTags user's push sends the branch alone.
-/// - `read-tree <tree-ish>` / `write-tree` use a temporary index.
+/// - `read-tree <tree-ish>` uses a temporary index; `write-tree` one too,
+///   or the worktree's own for the tree it holds (`session::stash_landing`).
 /// - `rebase`: `--interactive`, `--no-rebase-merges`, `--onto`, `--root`,
 ///   `--continue`, `--abort`, `--skip`, `--quit`,
 ///   `--no-autostash` (`OPT_AUTOSTASH` in v2.43.0 `builtin/rebase.c`).
@@ -204,7 +217,12 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `symbolic-ref`: `-q`; `tag`: `--delete`,
 ///   `--end-of-options`.
 /// - `update-index`: `--add`, `--cacheinfo <mode>,<object>,<path>` (2.0),
-///   `--force-remove`, `--`; `update-ref`: `--create-reflog` (2.6), `-m`,
+///   `--force-remove`, `--`, `-z --stdin` (with `--force-remove`: every
+///   stage of each path off; with `--add`: the untracked files a stash
+///   takes in, a folder holding a repository passed over as
+///   `--include-untracked` passes it — `stash::push`), `-z --index-info`
+///   (`ls-files --stage -z`'s lines, `discards::entry_apart`);
+///   `update-ref`: `--create-reflog` (2.6), `-m`,
 ///   `<ref> <new>`, `--end-of-options <ref> <new> ""` (create-only CAS),
 ///   `-m <msg> --end-of-options <ref> <new> <old>` (CAS; `branch::move_if_at`).
 /// - `worktree`: `list --porcelain -z` (`-z` 2.36), `remove -- <path>`

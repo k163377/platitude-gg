@@ -4,6 +4,7 @@
 //! [`SessionEvent::DiscardsChanged`].
 
 use crate::support::exec::env;
+use crate::support::integrate::branch_row;
 use crate::support::oid;
 use crate::support::remote::{far_tag, origin_and_clone, row};
 use crate::support::session::{opened, write_answer};
@@ -667,7 +668,7 @@ async fn branches_moved_together_after_a_stop_are_one_entry() {
     let id = session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".to_string(),
+            onto: branch_row(&mut repo, "main"),
             options: RebaseOptions::default(),
         })
         .map(|asked| asked.id)
@@ -707,7 +708,7 @@ async fn two_branches_on_one_tip_one_rebase_moved_both_come_back() {
     let id = session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".to_string(),
+            onto: branch_row(&mut repo, "main"),
             options: RebaseOptions::default(),
         })
         .map(|asked| asked.id)
@@ -762,7 +763,7 @@ async fn a_rebase_of_one_branch_is_one_part_and_comes_back() {
     let id = session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".to_string(),
+            onto: branch_row(&mut repo, "main"),
             options: RebaseOptions::default(),
         })
         .map(|asked| asked.id)

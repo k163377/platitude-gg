@@ -430,7 +430,7 @@ FocusScope {
             page.absorbHeadMessage()
             page.absorbMoveAsk()
             page.absorbMoveOver()
-            page.absorbNotTracking()
+            page.absorbTold()
             page.absorbWriteResult()
             page.absorbFetchRecovery()
             page.absorbPacedReads()
@@ -1105,6 +1105,46 @@ FocusScope {
         page.showNotice(heading(local), Words.ranOverKept(count), "warning",
                         Words.marksOf(heading, [[local, "branch", Theme.textLink]]), Words.discardsTitle, undefined,
                         Words.discardsHref)
+    }
+
+    // A merge or a rebase of a ref's row that landed on the row's commit with the ref pointing to another commit —
+    // moved since the press (`SessionEvent::RowRefMoved`). The write went ahead and is told after (user decision —
+    // ask before changing): nothing holds a ref still between a check and git, and a merge or a rebase here is undone
+    // by a reset. It happened, so the hairline is `warning`, as `absorbMoveOver`'s; the heading names the ref behind
+    // its kind's mark, the line what went wrong (`Words.rowMovedLine`): the commit taken and the ref updated since.
+    function absorbRowMoved() {
+        const told = repoTab.rowMoved()
+        if (told === undefined)
+            return
+        const heading = name => Words.rowMovedHeading(name)
+        const line = (row, name) => Words.rowMovedLine(told.rebase, row, name)
+        page.showNotice(heading(told.name), line(told.row, told.name), "warning",
+                        Words.marksOf(heading, [[told.name, told.space]]), undefined,
+                        Words.marksOf(line, [[told.row, Words.unmarked], [told.name, told.space]]))
+    }
+
+    // A stash's apply or pop that landed with something to tell (`SessionEvent::StashTold`): its new files left out
+    // where something stood, a pop's entry kept on conflicts, or work staged for it left staged. The write went in, so
+    // it answers as landed — a
+    // pop's name comes back to the box (`absorbPopLabel`) — and the report comes down as a refusal's does
+    // (`showReport`), its words and hairline the kind's (`Words.writeReported`, `Words.reportTone`).
+    function absorbStashTold() {
+        const told = repoTab.stashTold()
+        if (told !== undefined)
+            page.showReport(told)
+    }
+
+    // What the last notify told beside its answers (`absorbNotTracking`, `absorbRowMoved`, `absorbStashTold`), read on
+    // the rise of its seq alone: `changed` is told between notifies too, and a notice the reader put down would come
+    // down again.
+    property int seenToldSeq: 0
+    function absorbTold() {
+        if (repoTab.toldSeq === page.seenToldSeq)
+            return
+        page.seenToldSeq = repoTab.toldSeq
+        page.absorbNotTracking()
+        page.absorbRowMoved()
+        page.absorbStashTold()
     }
 
     // A remote branch's local one a press made — landed on, or out in a new worktree — that git set to track nothing:
@@ -1912,8 +1952,8 @@ FocusScope {
             onRemoveWorktreeRequested: (path, name, holds) => repoTab.removeWorktree(path, name, holds)
             onCherryPickRequested: oidHex => repoTab.cherryPick(oidHex)
             onRevertRequested: oidHex => repoTab.revert(oidHex)
-            onMergeRequested: ref => repoTab.merge(ref, false, false, "")
-            onRebaseRequested: ref => repoTab.rebase(ref, "")
+            onMergeRequested: (kind, name, oidHex) => repoTab.merge(kind, name, oidHex, false, false, "")
+            onRebaseRequested: (kind, name, oidHex) => repoTab.rebase(kind, name, oidHex, "")
             onPullRequested: branch => repoTab.pull(branch)
             onCheckDeleteRequested: branch => repoTab.checkBranchDelete(branch)
             onForceDeleteRequested: branch => repoTab.deleteBranch(branch, true)
@@ -2213,19 +2253,22 @@ FocusScope {
     }
 
     // ---- a report with nothing to answer ----------------------------
-    // A write that did not happen, and whoever said no (デザイン規約 §答えの要らない報せ). Headless: `remote-refused` /
+    // A write that did not happen, and whoever said no (デザイン規約 §答えの要らない報せ) — and a stash's landing with
+    // something to tell, brought down the same way (`absorbStashTold`). Headless: `remote-refused` /
     // `tag-refused` / `push-outdated` / `commit-refused` / `notice-over-diff` / `stale-part` /
     // `report-tone half-rename` / `rename-tag-box`, and on the presets where git's run refuses, `push` / `force-push` /
     // `drop-commit-go` / `rename-stash` / `worktree-add` — each says the bar as `write_notice … place= says=`.
 
     /// The one door, so a headless run handing it a report enters the same body the answer does. Both lines are ours
     /// (`Words.writeReported`, `Words.writeReportedWhy`), off core's record whole (an answer's `report`:
-    /// `kind`, `remote`, `name`, and `fact`, the one thing core hands the second line besides the names).
+    /// `kind`, `remote`, `name`, `fact`, the one thing core hands the second line besides the names, and `files`, the
+    /// files it is about). A run's hand-made report may leave `files` out.
     function showReport(report) {
         const kind = report.kind
         const remote = report.remote
         const name = report.name
         const fact = report.fact
+        const files = report.files || []
         const names = Words.reportNamesWorktree(kind)
         // The only reports that can name the repository's own worktree (it is never removed or made), which goes by
         // the branch it keeps (デザイン規約 §ref の種別「リポジトリ自身の worktree の呼び名」).
@@ -2235,12 +2278,12 @@ FocusScope {
         // or house, the branch's, the tag's, the remote's cloud.
         const nameMark = names ? (home ? "home" : "tree")
                        : Words.reportNamesRef(kind) ? page.refMarkOf(kind, name) : ""
-        page.showNotice(Words.writeReported(kind, remote, shown),
-                        Words.writeReportedWhy(kind, remote, shown, fact),
+        page.showNotice(Words.writeReported(kind, remote, shown, files),
+                        Words.writeReportedWhy(kind, remote, shown, fact, files),
                         Words.reportTone(kind),
-                        Words.reportMarks(kind, remote, shown, nameMark),
+                        Words.reportMarks(kind, remote, shown, nameMark, files),
                         Words.reportPlace(kind),
-                        Words.reportWhyMarks(kind, remote, shown, fact, nameMark))
+                        Words.reportWhyMarks(kind, remote, shown, fact, nameMark, files))
     }
     /// The mark a report's ref wears: the tag where the report is about one, or the repository holds a tag by that
     /// name, else the branch.

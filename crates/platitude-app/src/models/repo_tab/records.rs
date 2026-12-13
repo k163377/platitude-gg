@@ -34,10 +34,12 @@ impl Record for RemoteBranchAsked {
     }
 }
 
-/// What a write that did not happen says for itself, for the page's notice
+/// What a write that did not happen — or a stash's landing with something to
+/// tell (`SessionEvent::StashTold`) — says for itself, for the page's notice
 /// (デザイン規約 §答えの要らない報せ): `kind` (`drain::report_word`) is what both
-/// sentences turn on, `remote` and `name` what it is about, and `fact` the
-/// one thing the second line names beside them (`WriteReport::fact`) —
+/// sentences turn on, `remote` and `name` what it is about, `fact` the one
+/// thing the second line names beside them (`WriteReport::fact`), and
+/// `files` the files it is about, all of them (`WriteReport::files`) —
 /// never anybody's message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reported {
@@ -45,6 +47,7 @@ pub struct Reported {
     pub remote: String,
     pub name: String,
     pub fact: String,
+    pub files: Vec<String>,
 }
 
 impl Record for Reported {
@@ -54,6 +57,7 @@ impl Record for Reported {
             .put("remote", &self.remote)
             .put("name", &self.name)
             .put("fact", &self.fact)
+            .put("files", &self.files)
             .done()
     }
 
@@ -63,6 +67,7 @@ impl Record for Reported {
             remote: field(map, "remote")?,
             name: field(map, "name")?,
             fact: field(map, "fact")?,
+            files: field(map, "files")?,
         })
     }
 }
@@ -137,6 +142,7 @@ mod tests {
             remote: "origin".into(),
             name: "main".into(),
             fact: String::new(),
+            files: vec!["README.md".into(), "docs/a b.md".into()],
         };
         assert_eq!(Reported::from_map(&report.to_map()), Some(report));
         let draft = crate::hub::Draft {

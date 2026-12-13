@@ -403,6 +403,85 @@ pub(super) fn stashes(repo: &mut DemoRepo) -> Result<(), String> {
     Ok(())
 }
 
+/// The stash presets, by name: `stashes`, `stash-left-out`,
+/// `stash-over-work` and `stash-conflicts`.
+pub(super) fn stash_scene(preset: &str, repo: &mut DemoRepo) -> Result<(), String> {
+    match preset {
+        "stashes" => stashes(repo),
+        "stash-left-out" => stash_left_out(repo),
+        "stash-over-work" => stash_over_work(repo),
+        "stash-conflicts" => stash_conflicts(repo),
+        other => Err(format!("unknown stash preset: {other}")),
+    }
+}
+
+/// One stash entry changing `guide.md` and holding the untracked
+/// `app.txt` and `notes.txt`, and a `notes.txt` of other content here: the
+/// apply or pop lands but for `notes.txt`, left out and told, the entry kept
+/// (`stash-apply-row --preset stash-left-out`).
+fn stash_left_out(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.write("README.md", "# demo\n")?;
+    repo.write("guide.md", "guide v1\n")?;
+    repo.git(&["add", "--", "README.md", "guide.md"])?;
+    repo.git(&["commit", "-m", "docs: start the readme"])?;
+    repo.write("guide.md", "guide v2, from the stash\n")?;
+    repo.write("app.txt", "app, from the stash\n")?;
+    repo.write("notes.txt", "notes, from the stash\n")?;
+    repo.git(&[
+        "stash",
+        "push",
+        "--include-untracked",
+        "-m",
+        "work in progress",
+    ])?;
+    repo.write("notes.txt", "my own notes\n")?;
+    Ok(())
+}
+
+/// One stash entry changing the second line of `config.md`, `notes.md`
+/// and `todo.md`, and those lines changed again here, unstaged: the apply
+/// or pop would conflict in each file over that work, so it is turned down
+/// before git runs it, with nothing written (`stash-apply-row` /
+/// `stash-pop-row refused`).
+fn stash_over_work(repo: &mut DemoRepo) -> Result<(), String> {
+    const FILES: [&str; 3] = ["config.md", "notes.md", "todo.md"];
+    for file in FILES {
+        repo.write(file, &format!("# {file}\nfirst\n"))?;
+    }
+    repo.git(&["add", "--", "config.md", "notes.md", "todo.md"])?;
+    repo.git(&["commit", "-m", "docs: start the notes"])?;
+    for file in FILES {
+        repo.write(file, &format!("# {file}\nfrom the stash\n"))?;
+    }
+    repo.git(&["stash", "push", "-m", "work in progress"])?;
+    for file in FILES {
+        repo.write(file, &format!("# {file}\nmy own edit\n"))?;
+    }
+    Ok(())
+}
+
+/// One stash entry changing the second line of `config.md`, `notes.md`
+/// and `todo.md`, and a commit made since changing those lines too, the
+/// tree clean: the pop lands on a conflict in each and keeps the entry
+/// (`stash-pop-row kept`).
+fn stash_conflicts(repo: &mut DemoRepo) -> Result<(), String> {
+    const FILES: [&str; 3] = ["config.md", "notes.md", "todo.md"];
+    for file in FILES {
+        repo.write(file, &format!("# {file}\nfirst\n"))?;
+    }
+    repo.git(&["add", "--", "config.md", "notes.md", "todo.md"])?;
+    repo.git(&["commit", "-m", "docs: start the notes"])?;
+    for file in FILES {
+        repo.write(file, &format!("# {file}\nfrom the stash\n"))?;
+    }
+    repo.git(&["stash", "push", "-m", "work in progress"])?;
+    for file in FILES {
+        repo.write(file, &format!("# {file}\non main\n"))?;
+    }
+    repo.git(&["commit", "-a", "-m", "docs: name the notes"])?;
+    Ok(())
+}
+
 /// A straight run for the interactive-rebase plan: five steps on main,
 /// origin holding all but the newest, a branch on the commit the default
 /// plan lands on, and a clean tree. Linear because the plan refuses a

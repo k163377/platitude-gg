@@ -104,8 +104,8 @@ Item {
         onRevertRequested: oidHex => root.asked = "revert " + oidHex
         onApplyStashRequested: oid => root.asked = "apply " + oid
         onPopStashRequested: oid => root.asked = "pop " + oid
-        onMergeRequested: ref => root.asked = "merge " + ref
-        onRebaseRequested: ref => root.asked = "rebase " + ref
+        onMergeRequested: (kind, name, oidHex) => root.asked = ["merge", kind, name, oidHex].join(" ")
+        onRebaseRequested: (kind, name, oidHex) => root.asked = ["rebase", kind, name, oidHex].join(" ")
         onPullRequested: branch => root.asked = branch === "" ? "pull" : "pull " + branch
         onResetRequested: mode => root.asked = "reset " + mode
         onPushTagRequested: (remote, tag, expect) => root.asked = "push " + remote + " " + tag + " " + expect
@@ -446,22 +446,23 @@ Item {
             compare(root.row("revert").tipMarkWord, "", "a live row has no reason to seat a mark in")
         }
 
-        /// The press carries the chip's name, not the id: a merge of `main` says so in the commit it writes.
+        /// The press carries the row's commit and the chip's name with its kind: a merge of `main` says so in the
+        /// commit it writes, whatever object core hands git for it (`RepoTab.merge`).
         function test_the_rows_that_join_two_lines_name_both_ends() {
             root.aimAt({})
             compare(root.row("merge").words, "into main")
             compare(root.row("rebase").words, "main onto it")
             root.row("merge").triggered()
-            compare(root.asked, "merge feature/topic-a")
+            compare(root.asked, "merge branch feature/topic-a abc123")
 
             root.aimAt({})
             root.row("rebase").triggered()
-            compare(root.asked, "rebase feature/topic-a")
+            compare(root.asked, "rebase branch feature/topic-a abc123")
 
-            // A row drawing no name falls back to its commit.
+            // A row drawing no name goes by its commit alone.
             root.aimAt({ targetKind: "", targetName: "" })
             root.row("merge").triggered()
-            compare(root.asked, "merge abc123")
+            compare(root.asked, "merge   abc123")
         }
 
         /// The rewrite rows wear the tag and stay a plain click (デザイン規約 §回数押し「ローカルの履歴書き換えはクリック」),

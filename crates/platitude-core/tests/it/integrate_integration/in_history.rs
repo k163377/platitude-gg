@@ -27,9 +27,16 @@ async fn a_merge_of_a_commit_behind_head_brings_nothing_in() {
     let (mut repo, a) = straight();
     let before = head(&mut repo);
     let (exec, cancel) = env();
-    let landing = integrate::merge(&exec, &repo.path, &a, &MergeOptions::default(), &cancel)
-        .await
-        .expect("nothing to bring in is no failure");
+    let landing = integrate::merge(
+        &exec,
+        &repo.path,
+        &a,
+        None,
+        &MergeOptions::default(),
+        &cancel,
+    )
+    .await
+    .expect("nothing to bring in is no failure");
     assert_eq!(landing, Landing::Done);
     assert_eq!(head(&mut repo), before);
 }

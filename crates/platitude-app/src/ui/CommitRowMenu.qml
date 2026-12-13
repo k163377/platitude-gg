@@ -39,12 +39,6 @@ Item {
     /// its name then the worktree's path — and empty on a row that draws neither (デザイン規約 §グラフ行の右クリック).
     property string targetKind: ""
     property string targetName: ""
-    /// What merge / rebase are handed: the name where the row draws one — a merge by name says so in the commit it
-    /// writes, and one by id writes `Merge commit '<hash>'` after `main` was pressed. A worktree's path is no ref, so
-    /// the commit. Whether they can be pressed is the commit's place, not the name (`menu::Why::SameCommit`): on HEAD's
-    /// own commit they grey, a chip naming another branch there too.
-    readonly property string integrateRef:
-        rowMenu.targetName !== "" && rowMenu.targetKind !== "worktree" ? rowMenu.targetName : rowMenu.oid
     /// The branch every one of these rows makes its sentence about (規約 §履歴を合流させる): the one the worktree
     /// holds, off the tree as it is (`WorktreeModel.movedBranch`).
     required property string branch
@@ -113,8 +107,13 @@ Item {
     signal publishRequested(string branch, string upstream)
     signal cherryPickRequested(string oidHex)
     signal revertRequested(string oidHex)
-    signal mergeRequested(string ref)
-    signal rebaseRequested(string ref)
+    /// Merge / rebase of the row: its commit, and the name its chip draws (`targetKind` / `targetName`). core hands
+    /// git an object — the name's own while it still stands on the commit, else the commit — and titles the merge by
+    /// the name either way (`RepoTab.merge`). A worktree's path is no ref, so the commit alone
+    /// (`Merge commit '<hash>'`). Whether they can be pressed is the commit's place, not the name
+    /// (`menu::Why::SameCommit`): on HEAD's own commit they grey, a chip naming another branch there too.
+    signal mergeRequested(string kind, string name, string oidHex)
+    signal rebaseRequested(string kind, string name, string oidHex)
     /// `branch` is the name a fast-forward moves, "" for the worktree's own `git pull` (`RepoTab.pull`).
     signal pullRequested(string branch)
     signal checkDeleteRequested(string branch)
@@ -424,7 +423,7 @@ Item {
             refName: rowMenu.branch
             refMark: "branch"
             word: "merge"
-            onTriggered: rowMenu.mergeRequested(rowMenu.integrateRef)
+            onTriggered: rowMenu.mergeRequested(rowMenu.targetKind, rowMenu.targetName, rowMenu.oid)
         }
         AppMenuItem {
             id: rebaseCommitItem
@@ -438,7 +437,7 @@ Item {
             whyNames: ({ "head": rowMenu.branch })
             reasonMarkWord: rebaseCommitItem.why === "head-unborn" ? rowMenu.branch : ""
             reasonMarkKind: "branch"
-            onTriggered: rowMenu.rebaseRequested(rowMenu.integrateRef)
+            onTriggered: rowMenu.rebaseRequested(rowMenu.targetKind, rowMenu.targetName, rowMenu.oid)
         }
         // The branch taken back to this commit. `reset` is git's word for two jobs — moving the branch, and taking a
         // path out of the index, which this application calls **Unstage** — so the move puts the command itself on the

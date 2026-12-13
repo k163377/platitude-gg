@@ -133,6 +133,55 @@ async fn a_conflicting_carry_leaves_the_stash_as_the_way_back() {
     session.close_and_wait().await;
 }
 
+/// The carried work conflicts where it comes back, and a recorded
+/// resolution settles it (`rerere.autoupdate`): git stages it, leaves
+/// nothing unmerged and puts the untracked files back, yet answers 1 and
+/// keeps the entry. The move and the restore landed — no failure.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_a_recorded_resolution_settles_is_a_landing() {
+    let mut repo = colliding_branches();
+    repo.git(&["config", "rerere.enabled", "true"]);
+    repo.git(&["config", "rerere.autoupdate", "true"]);
+    // The resolution, recorded off the same conflict a merge makes.
+    repo.git(&["switch", "-q", "-c", "mine"]);
+    repo.commit_file("both.txt", "mine\n", "mine");
+    repo.git(&["switch", "-q", "other"]);
+    repo.git_expect_failure(&["merge", "mine"]);
+    repo.write_file("both.txt", "resolved\n");
+    repo.git(&["rerere"]);
+    repo.git(&["merge", "--abort"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["branch", "-q", "-D", "mine"]);
+    repo.write_file("both.txt", "mine\n");
+    repo.write_file("u.txt", "untracked\n");
+
+    let (sink, session) = opened(&repo).await;
+    session
+        .submit(TreeWrite::Checkout {
+            target: platitude_core::branch::CheckoutTarget::Branch {
+                name: "other".into(),
+            },
+        })
+        .expect("accepted");
+    assert_eq!(write_result(&sink, OperationKind::Checkout).await, None);
+
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("both.txt")).unwrap(),
+        "resolved\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("u.txt")).unwrap(),
+        "untracked\n"
+    );
+    assert_eq!(
+        repo.git(&["stash", "list"]).lines().count(),
+        1,
+        "kept, as git keeps an entry whose restore conflicted"
+    );
+    session.close_and_wait().await;
+}
+
 /// Somebody else's entry sits at `stash@{0}` when the move begins; the
 /// carry may put back only its own, or unasked-for work lands in the tree.
 #[tokio::test(flavor = "multi_thread")]
@@ -161,18 +210,237 @@ async fn a_carry_leaves_other_stashes_alone() {
     session.close_and_wait().await;
 }
 
-/// The untracked file the target tracks has nowhere to go, but every
-/// tracked change travels anyway, and the entry stays as the way back to
-/// the one that did not.
+/// The commits the stash list holds, newest first.
+fn listed(repo: &mut TestRepo) -> Vec<String> {
+    repo.git(&["stash", "list", "--format=%H"])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// `main` dirty on a line `other` leaves alone, so the switch to `other` goes
+/// round through a stash and the work comes back cleanly; answers what a
+/// carry of it puts back.
+fn carried_across() -> (TestRepo, &'static str) {
+    let mut repo = TestRepo::init();
+    repo.commit_file("both.txt", "l1\nl2\nl3\nl4\nl5\n", "root");
+    repo.git(&["switch", "-c", "other"]);
+    repo.commit_file("both.txt", "l1-THEIRS\nl2\nl3\nl4\nl5\n", "other");
+    repo.git(&["switch", "main"]);
+    repo.commit_file("main.txt", "m\n", "main work");
+    repo.write_file("both.txt", "l1\nl2\nl3\nl4\nl5-MINE\n");
+    (repo, "l1-THEIRS\nl2\nl3\nl4\nl5-MINE\n")
+}
+
+/// The switch to `other`, and what it answered: git's error and the
+/// report's kind.
+async fn switched_to_other(
+    repo: &TestRepo,
+    arm: impl FnOnce(&std::sync::Arc<CaptureSink>),
+) -> (Option<String>, Option<platitude_core::report::ReportKind>) {
+    let (sink, session) = opened(repo).await;
+    arm(&sink);
+    let id = session
+        .submit(TreeWrite::Checkout {
+            target: platitude_core::branch::CheckoutTarget::Branch {
+                name: "other".into(),
+            },
+        })
+        .map(|asked| asked.id)
+        .expect("accepted");
+    let answer = sink
+        .wait_for("the switch's answer", |evs| {
+            evs.iter().find_map(|e| match e {
+                SessionEvent::WriteFinished {
+                    id: got,
+                    error,
+                    report,
+                    ..
+                } if *got == id => Some((error.clone(), report.as_ref().map(|r| r.kind))),
+                _ => None,
+            })
+        })
+        .await;
+    session.close_and_wait().await;
+    answer
+}
+
+/// Whether `event` is the carry's own `stash push` coming to an end.
+fn pushed(started: &std::sync::Mutex<Option<u64>>, event: &SessionEvent) -> bool {
+    match event {
+        SessionEvent::CommandStarted { id, display, .. } if display.contains("stash push") => {
+            *started.lock().unwrap() = Some(*id);
+            false
+        }
+        SessionEvent::CommandFinished { id, .. } => *started.lock().unwrap() == Some(*id),
+        _ => false,
+    }
+}
+
+/// Another program stores a stash entry of its own — made on another
+/// commit — the moment the carry's push has made one, before the carry
+/// reads the list again: the carry tells its own entry by the mark it
+/// committed it under, puts that back after the move, and leaves the other
+/// entry where it is.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_entry_stored_beside_the_carrys_own_stays_and_the_carrys_own_comes_back() {
+    let (mut repo, back) = carried_across();
+    let root = repo.git(&["rev-list", "--max-parents=0", "HEAD"]);
+    let dir = repo.path.clone();
+    crate::support::exec::beside(
+        &dir,
+        &["worktree", "add", "-q", "--detach", "../elsewhere", &root],
+    );
+    let elsewhere = dir.parent().unwrap().join("elsewhere");
+    std::fs::write(elsewhere.join("both.txt"), "work elsewhere\n").unwrap();
+    let theirs = crate::support::exec::beside(&elsewhere, &["stash", "create", "work elsewhere"]);
+    crate::support::exec::beside(&elsewhere, &["checkout", "--", "both.txt"]);
+    let stored = theirs.clone();
+
+    let started = std::sync::Mutex::new(None);
+    let (error, report) = switched_to_other(&repo, move |sink| {
+        sink.hook_once(
+            move |e| pushed(&started, e),
+            move || {
+                crate::support::exec::beside(
+                    &elsewhere,
+                    &["stash", "store", "-m", "elsewhere", &stored],
+                );
+            },
+        );
+    })
+    .await;
+
+    assert_eq!((error, report), (None, None));
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
+    let carried = std::fs::read_to_string(repo.path.join("both.txt")).unwrap();
+    assert_eq!(carried, back, "the carry's own work came back");
+    assert_eq!(listed(&mut repo), vec![theirs], "the other entry stays");
+}
+
+/// Another git stashes the work in the way itself — `stash push -u` — the
+/// moment before the carry's own push runs, which then finds nothing to
+/// stash: the one new entry is no entry of the carry's, so none is put back
+/// or dropped. The move goes on over the emptied tree, and the work stays
+/// in the other git's entry.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_push_elsewhere_just_before_the_carrys_own_is_not_taken_for_it() {
+    let (mut repo, _) = carried_across();
+    let dir = repo.path.clone();
+
+    let (error, report) = switched_to_other(&repo, move |sink| {
+        sink.around_write_command(
+            &["git stash push"],
+            move || {
+                crate::support::exec::beside(
+                    &dir,
+                    &["stash", "push", "-u", "-q", "-m", "external"],
+                );
+            },
+            || {},
+        );
+    })
+    .await;
+
+    assert_eq!((error, report), (None, None));
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("both.txt")).unwrap(),
+        "l1-THEIRS\nl2\nl3\nl4\nl5\n",
+        "the work stays in the other git's entry"
+    );
+    assert_eq!(
+        repo.git(&["stash", "list", "--format=%gs"]),
+        "On main: external"
+    );
+}
+
+/// An entry holding the same work on the same commit as the carry's own,
+/// stored by another program the moment the push made one: the carry's is
+/// the one its push made, whatever the other holds — that one is put back
+/// after the move, and the other stays where it is.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_entry_like_the_carrys_own_stored_beside_it_stays_and_the_carrys_own_comes_back() {
+    let (mut repo, back) = carried_across();
+    let twin = repo.git(&["stash", "create", "the same work"]);
+    let stored = twin.clone();
+    let dir = repo.path.clone();
+
+    let started = std::sync::Mutex::new(None);
+    let (error, report) = switched_to_other(&repo, move |sink| {
+        sink.hook_once(
+            move |e| pushed(&started, e),
+            move || {
+                crate::support::exec::beside(&dir, &["stash", "store", "-m", "elsewhere", &stored]);
+            },
+        );
+    })
+    .await;
+
+    assert_eq!((error, report), (None, None));
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
+    let carried = std::fs::read_to_string(repo.path.join("both.txt")).unwrap();
+    assert_eq!(carried, back, "the carry's own work came back");
+    assert_eq!(listed(&mut repo), vec![twin], "the other entry stays");
+}
+
+/// Staged work the switch is in the way of, whose staged half git will not
+/// put back on `other` (`Conflicts in index`) — and a file another program
+/// makes the moment that refusal is asked for: git wrote nothing of the
+/// entry, and the file is no part of it, so the work comes back without
+/// the split, as where nothing else stood.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_made_as_the_split_is_turned_down_does_not_keep_the_work_in_the_stash() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("both.txt", "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n", "root");
+    repo.git(&["switch", "-q", "-c", "other"]);
+    repo.commit_file(
+        "both.txt",
+        "l1\nl2\nl3-THEIRS\nl4\nl5\nl6\nl7\nl8\n",
+        "other",
+    );
+    repo.git(&["switch", "-q", "main"]);
+    repo.write_file("both.txt", "l1\nl2\nl3\nl4\nl5-MINE\nl6\nl7\nl8\n");
+    repo.git(&["add", "both.txt"]);
+    let made = repo.path.join("made-by-a-build.txt");
+
+    let (error, report) = switched_to_other(&repo, move |sink| {
+        sink.around_write_command(
+            &["git stash apply --index"],
+            move || std::fs::write(made, "built\n").unwrap(),
+            || {},
+        );
+    })
+    .await;
+
+    assert_eq!((error, report), (None, None));
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("both.txt")).unwrap(),
+        "l1\nl2\nl3-THEIRS\nl4\nl5-MINE\nl6\nl7\nl8\n",
+        "the work came back"
+    );
+    assert!(listed(&mut repo).is_empty(), "the carry's entry is gone");
+}
+
+/// Untracked files alone carried, one of which the target tracks: git puts
+/// the other back and turns that one down, so the restore it began is not
+/// tried again without `--index` — no tracked file changed, but a file of
+/// the entry's stands untracked as the entry holds it. The move is done,
+/// the file with a place came back, and the entry stays for the other.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_carry_that_cannot_restore_reports_gits_message() {
+async fn a_restore_of_untracked_files_alone_begun_is_not_tried_again() {
     let mut repo = TestRepo::init();
     repo.commit_file("seed.txt", "seed\n", "root");
-    repo.git(&["switch", "-c", "other"]);
+    repo.git(&["switch", "-q", "-c", "other"]);
     repo.commit_file("theirs.txt", "only over there\n", "other");
-    repo.git(&["switch", "main"]);
+    repo.git(&["switch", "-q", "main"]);
     repo.write_file("theirs.txt", "mine, uncommitted\n");
-    repo.write_file("seed.txt", "seed\nand a tracked edit\n");
+    repo.write_file("free.txt", "an untracked file with a place\n");
 
     let (sink, session) = opened(&repo).await;
     session
@@ -182,16 +450,93 @@ async fn a_carry_that_cannot_restore_reports_gits_message() {
             },
         })
         .expect("accepted");
-    let error = write_result(&sink, OperationKind::Checkout).await;
+    let error = write_result(&sink, OperationKind::Checkout)
+        .await
+        .unwrap_or_default();
+
     assert!(
-        error.is_some_and(|e| e.contains("untracked")),
+        error.contains("untracked"),
+        "git's own wording goes through: {error}"
+    );
+    let applies = sink
+        .commands_since(0)
+        .into_iter()
+        .filter(|command| command.contains("stash apply"))
+        .count();
+    assert_eq!(applies, 1, "no second apply over what the first put back");
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
+    assert_eq!(
+        repo.git(&["ls-files", "--others", "--exclude-standard"]),
+        "free.txt"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("theirs.txt")).unwrap(),
+        "only over there\n"
+    );
+    assert_eq!(listed(&mut repo).len(), 1, "the entry stays for theirs.txt");
+    session.close_and_wait().await;
+}
+
+/// The untracked file the target tracks has nowhere to go, but every
+/// tracked change travels anyway, and the entry stays as the way back to
+/// the one that did not. git began that restore, so it is not tried again
+/// without `--index`: a second apply would meet the files the first put
+/// back, and add a refusal of its own to git's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_that_cannot_restore_reports_gits_message() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("seed.txt", "seed\n", "root");
+    repo.commit_file("staged.txt", "staged\n", "staged root");
+    repo.git(&["switch", "-c", "other"]);
+    repo.commit_file("theirs.txt", "only over there\n", "other");
+    repo.git(&["switch", "main"]);
+    repo.write_file("theirs.txt", "mine, uncommitted\n");
+    repo.write_file("free.txt", "an untracked file with a place\n");
+    repo.write_file("seed.txt", "seed\nand a tracked edit\n");
+    repo.write_file("staged.txt", "staged\nand a staged edit\n");
+    repo.git(&["add", "--", "staged.txt"]);
+
+    let (sink, session) = opened(&repo).await;
+    session
+        .submit(TreeWrite::Checkout {
+            target: platitude_core::branch::CheckoutTarget::Branch {
+                name: "other".into(),
+            },
+        })
+        .expect("accepted");
+    let error = write_result(&sink, OperationKind::Checkout)
+        .await
+        .unwrap_or_default();
+    assert!(
+        error.contains("untracked"),
         "git's own wording goes through"
     );
+    assert!(
+        !error.contains("would be overwritten"),
+        "the refusal is the restore's alone: {error}"
+    );
+    let applies = sink
+        .commands_since(0)
+        .into_iter()
+        .filter(|command| command.contains("stash apply"))
+        .count();
+    assert_eq!(applies, 1, "no second apply over what the first put back");
     assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
     assert_eq!(
         std::fs::read_to_string(repo.path.join("seed.txt")).unwrap(),
         "seed\nand a tracked edit\n",
         "the tracked edit came across regardless"
+    );
+    assert_eq!(
+        repo.git(&["diff", "--cached", "--name-only"]),
+        "staged.txt",
+        "the staged edit came back staged"
+    );
+    assert_eq!(repo.git(&["diff", "--name-only"]), "seed.txt");
+    assert_eq!(
+        repo.git(&["ls-files", "--others", "--exclude-standard"]),
+        "free.txt",
+        "the untracked file with a place came back"
     );
     assert_eq!(
         repo.git(&["stash", "list"]).lines().count(),

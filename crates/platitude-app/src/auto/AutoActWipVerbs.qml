@@ -41,6 +41,11 @@ Item {
             ? (!page.wipShown && page.selectedOid === worktree.headOid)
             : page.wipShown)
     }
+    /// What the bar a stash's landing or refusal brought down says, for the runs whose answer it is: the hairline, the
+    /// heading and the line under it (`RepoPage.absorbStashTold` / `showReport`).
+    function stashNotice() {
+        return " tone=" + page.noticeCard.tone + " said=" + page.noticeCard.label + " says=" + page.noticeCard.detail
+    }
     /// Whether the graph has finished a pass over a loaded worktree: before that no other worktree's row is looked for.
     function graphRead() {
         return graphModel.finishCount !== 0 && worktree.loaded
@@ -97,11 +102,15 @@ Item {
             noticeLinkTimer.start()
         } else if (act === "report-tone") {
             // Through the page's door (`showReport`) with the kind, and the fact `<kind>:<fact>` hands — the one thing
-            // the second line names (`op-standing:merge`): each kind's dress is proven in
-            // `tests/qml/tst_reportdress.qml`, and this proves the door carries it through to the bar.
-            const cut = ("" + arg).indexOf(":")
-            page.showReport({ "kind": cut < 0 ? arg : arg.slice(0, cut), "remote": "origin", "name": "main",
-                              "fact": cut < 0 ? "" : arg.slice(cut + 1) })
+            // the second line names (`op-standing:merge`) — and the files `@<file>,<file>…` hands, for the reports
+            // that name files: each kind's dress is proven in `tests/qml/tst_reportdress.qml`, and this proves the
+            // door carries it through to the bar.
+            const at = ("" + arg).indexOf("@")
+            const head = at < 0 ? "" + arg : ("" + arg).slice(0, at)
+            const cut = head.indexOf(":")
+            page.showReport({ "kind": cut < 0 ? head : head.slice(0, cut), "remote": "origin", "name": "main",
+                              "fact": cut < 0 ? "" : head.slice(cut + 1),
+                              "files": at < 0 ? [] : ("" + arg).slice(at + 1).split(",") })
             driver.barrierNotice.start()
         } else if (act === "amend") {
             // `--preset marker`: HEAD is an `--allow-empty` marker commit, the one tree where a message-only amend has
@@ -165,7 +174,27 @@ Item {
             // hand the commit up to it (tst_commitrowmenu).
             const stashOid = stashesModel.oidOfName(stashesModel.nameAt(0))
             if (act === "stash-apply-row") {
+                // `told`: an apply that landed with something to tell (`--preset stash-left-out`: a new file left
+                // out where a file stands), the entry still listed.
+                if (arg === "told")
+                    driver.reportAtCompletion(() => "stash_told listed=" + stashesModel.total + acts.stashNotice())
                 page.applyStash(stashOid)
+            } else if (arg === "kept") {
+                // A pop whose entry stays (it conflicts): the row does not leave, so the plain write barrier ends
+                // the run; `listed=` counts the entries still there, and `back=` says the pop landed — its name in the
+                // empty box, as a pop that took its entry gives it.
+                driver.expectPopBack(GitFacts.stashLabel(stashesModel.nameAt(0)))
+                driver.reportAtCompletion(() => "stash_kept listed=" + stashesModel.total
+                                                 + " back=" + driver.stashCameBack() + acts.stashNotice())
+                page.popStash(stashOid)
+            } else if (arg === "refused") {
+                // A pop turned down with nothing written (`--preset stash-over-work`: it would conflict in files
+                // holding work here): the row stays, so the plain write barrier ends the run, and the entry's name
+                // stays out of the box — `back=false`, read against the name a landed pop would bring.
+                driver.expectPopBack(GitFacts.stashLabel(stashesModel.nameAt(0)))
+                driver.reportAtCompletion(() => "stash_refused listed=" + stashesModel.total
+                                                 + " back=" + driver.stashCameBack() + acts.stashNotice())
+                page.popStash(stashOid)
             } else {
                 // A pop's row leaves the graph, the rebuild's edge; an apply keeps the plain write barrier.
                 driver.awaitGraphGone(GitFacts.commitKey(stashOid))
@@ -294,7 +323,7 @@ Item {
             if (arg !== "") {
                 acts.tickAmend()
                 amendRowTimer.merged = arg
-                repoTab.merge(arg, false, false, "")
+                repoTab.merge("branch", arg, branchesModel.oidOfName(arg), false, false, "")
             }
             amendRowTimer.start()
         } else if (act === "amend-tip") {

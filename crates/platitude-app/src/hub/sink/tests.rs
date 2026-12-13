@@ -48,6 +48,43 @@ fn an_unseen_write_tells_a_failed_status_and_its_settle_comes_later() {
     assert_eq!(told(&feeds), [("settled", id.as_u64())]);
 }
 
+/// A landed merge of a row whose ref stands elsewhere since goes to the
+/// tab in the page's words: the ref's kind as its chip is marked, and
+/// the row's commit as the graph shortens it.
+#[test]
+fn a_moved_row_reaches_the_tab_in_the_pages_words() {
+    let feeds = Arc::new(Feeds::default());
+    let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
+    let row = platitude_core::Oid::from_hex_str("0123456789abcdef0123456789abcdef01234567")
+        .expect("an object id");
+
+    sink.event(SessionEvent::RowRefMoved {
+        rebase: true,
+        space: platitude_core::refs::RefNamespace::RemoteBranch,
+        name: "origin/main".to_string(),
+        row,
+    });
+
+    let told: Vec<(bool, String, String, String)> = feeds
+        .tab
+        .drain()
+        .into_iter()
+        .filter_map(|message| match message {
+            TabMsg::RowRefMoved(moved) => Some((moved.rebase, moved.space, moved.name, moved.row)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [(
+            true,
+            "remote".to_string(),
+            "origin/main".to_string(),
+            "01234567".to_string()
+        )]
+    );
+}
+
 /// git's answer to an asked write is noted for the tab's writes out
 /// whatever became of the page: retired, the sink drops the answer and
 /// wakes the page to take the write of the session that went off the

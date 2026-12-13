@@ -53,6 +53,15 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         drop-collides    a drop that replays clean and collides restoring
         drop-stops       a drop that stops part-way, over a dirty tree
         stashes   three stashes, one with untracked files
+        stash-over-work  a stash whose three files hold unstaged work on
+                  the lines it changes: the apply or pop would conflict
+                  over it and is turned down, nothing written
+        stash-left-out  a stash holding untracked app.txt and notes.txt,
+                  and a notes.txt of other content here: the apply or
+                  pop lands but for notes.txt, left out and told
+        stash-conflicts  a stash whose three files a commit made since
+                  changes on the same lines, the tree clean: the pop
+                  lands on conflicts and keeps the entry
         detached  HEAD detached at a tag
         discards  one entry of every kind the discard log reads, under
                   forty commits of later work (recover): the moves the

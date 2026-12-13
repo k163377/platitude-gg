@@ -229,9 +229,11 @@ impl Carried<'_> {
 /// decision — ask before changing): `stash push -u`, the merge or pull,
 /// `stash pop --index`; a conflict stop leaves the entry in the stash.
 pub(super) enum Integrate<'a> {
-    /// `git merge <rev>`.
+    /// `git merge <rev>`, titled as a merge of the ref `named` by name where
+    /// one is (`integrate::merge`).
     Merge {
         rev: &'a str,
+        named: Option<&'a integrate::MergeName>,
         options: &'a integrate::MergeOptions,
     },
     /// `git pull --ff-only --no-rebase`, which lands or is refused and
@@ -247,9 +249,11 @@ impl Integrate<'_> {
         cancel: &CancellationToken,
     ) -> Result<integrate::Landing, GitError> {
         match self {
-            Integrate::Merge { rev, options } => {
-                integrate::merge(executor, &repo.workdir, rev, options, cancel).await
-            }
+            Integrate::Merge {
+                rev,
+                named,
+                options,
+            } => integrate::merge(executor, &repo.workdir, rev, *named, options, cancel).await,
             Integrate::Pull { timeout } => remote::pull(executor, &repo.workdir, *timeout, cancel)
                 .await
                 .map(|()| integrate::Landing::Done),

@@ -233,6 +233,15 @@ fn the_refusals_only_gits_run_tells_reach_the_page_under_their_names() {
         (report::stash_not_renamed(failed), "stash-rename-locked", ""),
         (report::stash_gone("9f4a21c0"), "stash-gone", ""),
         (
+            report::stash_half_applied(platitude_core::GitError::Failed {
+                command: "git checkout-index --all".into(),
+                code: 1,
+                stderr: "u.txt already exists, no checkout".into(),
+            }),
+            "stash-half",
+            "",
+        ),
+        (
             report::worktree_not_removed("wt", "git".into(), &out(128, ""), true),
             "worktree-locked",
             "",
@@ -668,4 +677,41 @@ fn only_a_refused_move_here_puts_the_landing_down() {
         tab.hear(vec![msg]);
         assert!(!moves_refused(&tab).contains(&true), "{what}");
     }
+}
+
+/// A merge's landing with the row's ref elsewhere rides one notify, as a
+/// stash's told landing does: the page reads it on the rise
+/// (`RepoPage.absorbRowMoved`), and the next notify takes it down.
+#[test]
+fn a_moved_row_rises_once_with_the_notify_that_carries_it() {
+    let mut tab = RepoTab::default();
+    tab.hear(vec![TabMsg::RowRefMoved(crate::encode::RowMoved {
+        rebase: false,
+        space: "branch".to_string(),
+        name: "release".to_string(),
+        row: "01234567".to_string(),
+    })]);
+    assert_eq!(tab.told_seq, 1);
+    assert_eq!(
+        tab.row_moved.as_ref().map(|moved| moved.name.as_str()),
+        Some("release")
+    );
+    tab.hear(vec![]);
+    assert_eq!(tab.told_seq, 1, "nothing told");
+    assert!(tab.row_moved.is_none());
+}
+
+/// A stash's landing told rides one notify: its seq rises with it, and not
+/// with a notify after that carries nothing to tell — the page reads the
+/// told notices on the rise alone (`RepoPage.absorbTold`).
+#[test]
+fn a_told_notice_rises_once_with_the_notify_that_carries_it() {
+    let mut tab = RepoTab::default();
+    let told = platitude_core::report::stash_kept(&["a.txt".to_string()]);
+    tab.hear(vec![TabMsg::StashTold(told)]);
+    assert_eq!(tab.told_seq, 1);
+    assert!(tab.stash_told.is_some());
+    tab.hear(vec![]);
+    assert_eq!(tab.told_seq, 1, "nothing told");
+    assert!(tab.stash_told.is_none());
 }

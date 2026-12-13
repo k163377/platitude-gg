@@ -555,6 +555,21 @@ impl SessionSink for BridgeSink {
                         .map_or_else(String::new, |why| why.word().to_string()),
                     fetchers,
                 })),
+            SessionEvent::RowRefMoved {
+                rebase,
+                space,
+                name,
+                row,
+            } => self
+                .feeds
+                .tab
+                .push(TabMsg::RowRefMoved(crate::encode::RowMoved {
+                    rebase,
+                    space: crate::encode::space_word(space).to_string(),
+                    name,
+                    row: row.short_hex(8),
+                })),
+            SessionEvent::StashTold { report } => self.feeds.tab.push(TabMsg::StashTold(report)),
             SessionEvent::DiscardsChanged { restored } => {
                 self.feeds.tab.push(TabMsg::DiscardsChanged { restored })
             }

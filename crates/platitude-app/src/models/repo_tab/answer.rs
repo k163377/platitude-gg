@@ -71,9 +71,17 @@ impl WriteAnswer {
             && (self.report.is_some() || !matches!(self.asked(), Some(Asked::BranchDelete { .. })))
     }
 
-    /// The name a pop brings back, where it landed (`poppedLabel()`).
+    /// The name a pop brings back, where its changes went in
+    /// (`poppedLabel()`): where it landed, and where git turned its new files
+    /// down part way once the rest was in (`stash-half`) — the work is in
+    /// the tree either way.
     pub(super) fn popped(&self) -> Option<&str> {
-        self.asked()?.popped(self.landed)
+        let in_tree = self.landed
+            || self
+                .report
+                .as_ref()
+                .is_some_and(|report| report.kind == "stash-half");
+        self.asked()?.popped(in_tree)
     }
 }
 
@@ -503,6 +511,7 @@ mod tests {
                 remote: "origin".into(),
                 name: "main".into(),
                 fact: String::new(),
+                files: Vec::new(),
             }),
         }
     }

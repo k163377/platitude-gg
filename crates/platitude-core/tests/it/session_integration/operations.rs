@@ -56,11 +56,12 @@ fn lifecycle_of(events: &[SessionEvent], id: OperationId) -> Vec<&'static str> {
 }
 
 /// An apply pressed just before a pop of the same entry: both answer under
-/// the same kind, the apply lands and the pop is refused (git will not
-/// restore over the apply's change). Only the id tells the answers apart.
+/// the same kind, the apply lands on a conflict and the pop is refused over
+/// it, before git runs. Only the id tells the answers apart.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pop_behind_an_apply_answers_under_its_own_id() {
     let mut repo = holding_one_stash();
+    repo.commit_file("f.txt", "moved on\n", "moved on");
     let (sink, session) = opened(&repo).await;
 
     let apply = session
@@ -80,8 +81,8 @@ async fn a_pop_behind_an_apply_answers_under_its_own_id() {
     assert_eq!(write_answer(&sink, apply).await, None, "the apply landed");
     let refusal = write_answer(&sink, pop).await.expect("the pop was refused");
     assert!(
-        refusal.contains("would be overwritten"),
-        "git's own reason travels under the pop's id: {refusal}"
+        refusal.contains("unmerged paths here: f.txt"),
+        "the pop's own reason travels under its id: {refusal}"
     );
     assert!(
         write_settled(&sink, pop).await.is_empty(),

@@ -5,6 +5,7 @@
 //! a rebase under a standing merge in the words of a dirty tree, and the
 //! carry's stash would then put the merge down and report a success.
 
+use crate::support::integrate::branch_row;
 use crate::support::session::{
     CaptureSink, command_words, install_todo_editor, opened, write_result,
 };
@@ -199,7 +200,7 @@ async fn a_rebase_onto_under_a_standing_cherry_pick_stops_at_the_carry() {
     session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "side".into(),
+            onto: branch_row(&mut repo, "side"),
             options: platitude_core::integrate::RebaseOptions::default(),
         })
         .expect("accepted");
@@ -245,7 +246,7 @@ async fn a_dirty_tree_under_a_bisect_still_carries() {
     session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".into(),
+            onto: branch_row(&mut repo, "main"),
             options: platitude_core::integrate::RebaseOptions::default(),
         })
         .expect("accepted");

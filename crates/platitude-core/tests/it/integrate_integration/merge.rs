@@ -29,9 +29,16 @@ async fn a_merge_refused_over_work_in_the_way_keeps_gits_words_in_the_log() {
     let said = Arc::new(Said::default());
     let (exec, cancel) = observed_env(said.clone(), Kept::Asked);
 
-    let err = integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-        .await
-        .expect_err("the work in the way is refused");
+    let err = integrate::merge(
+        &exec,
+        &repo.path,
+        "side",
+        None,
+        &MergeOptions::default(),
+        &cancel,
+    )
+    .await
+    .expect_err("the work in the way is refused");
     assert!(matches!(err, GitError::Failed { code: 1, .. }), "{err}");
     assert_eq!(current_op(&repo).await, None, "nothing was left standing");
     let row = said
@@ -53,9 +60,16 @@ async fn merge_fast_forward_and_no_ff() {
     let (exec, cancel) = env();
 
     assert_eq!(
-        integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-            .await
-            .expect("fast-forward merge"),
+        integrate::merge(
+            &exec,
+            &repo.path,
+            "side",
+            None,
+            &MergeOptions::default(),
+            &cancel
+        )
+        .await
+        .expect("fast-forward merge"),
         Landing::Done
     );
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "side work");
@@ -68,6 +82,7 @@ async fn merge_fast_forward_and_no_ff() {
             &exec,
             &repo.path,
             "main",
+            None,
             &MergeOptions {
                 no_ff: true,
                 message: Some("explicit merge".into()),
@@ -97,7 +112,7 @@ async fn a_second_merge_over_one_already_standing_is_still_a_failure() {
     let options = MergeOptions::default();
 
     assert_eq!(
-        integrate::merge(&exec, &repo.path, "side", &options, &cancel)
+        integrate::merge(&exec, &repo.path, "side", None, &options, &cancel)
             .await
             .expect("the first one stops"),
         Landing::Stopped
@@ -106,7 +121,7 @@ async fn a_second_merge_over_one_already_standing_is_still_a_failure() {
     std::fs::write(repo.path.join("f.txt"), "resolved\n").expect("resolve");
     repo.git(&["add", "--", "f.txt"]);
 
-    integrate::merge(&exec, &repo.path, "side", &options, &cancel)
+    integrate::merge(&exec, &repo.path, "side", None, &options, &cancel)
         .await
         .expect_err("a merge over one already standing is a failure");
     assert_eq!(
@@ -122,9 +137,16 @@ async fn a_conflicting_merge_is_reported_then_aborted() {
     let (exec, cancel) = env();
 
     assert_eq!(
-        integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-            .await
-            .expect("a conflict is an answer, not a failure"),
+        integrate::merge(
+            &exec,
+            &repo.path,
+            "side",
+            None,
+            &MergeOptions::default(),
+            &cancel
+        )
+        .await
+        .expect("a conflict is an answer, not a failure"),
         Landing::Stopped
     );
 
@@ -160,9 +182,16 @@ async fn a_stopped_merge_finished_by_committing_records_what_continue_would() {
     let mut landed = Vec::new();
     for way in ["continue", "commit"] {
         let mut repo = conflicting_branches();
-        integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-            .await
-            .expect("conflict");
+        integrate::merge(
+            &exec,
+            &repo.path,
+            "side",
+            None,
+            &MergeOptions::default(),
+            &cancel,
+        )
+        .await
+        .expect("conflict");
         let waiting = integrate::stopped_message(&repo.path.join(".git"));
         assert_eq!(waiting, "Merge branch 'side'", "git's comment lines go");
 
@@ -203,9 +232,16 @@ async fn a_stopped_merge_finished_by_committing_records_what_continue_would() {
 async fn resolving_a_conflict_by_taking_one_side_lets_the_merge_continue() {
     let mut repo = conflicting_branches();
     let (exec, cancel) = env();
-    integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-        .await
-        .expect("conflict");
+    integrate::merge(
+        &exec,
+        &repo.path,
+        "side",
+        None,
+        &MergeOptions::default(),
+        &cancel,
+    )
+    .await
+    .expect("conflict");
 
     conflict::take_side(&exec, &repo.path, &["f.txt".into()], Side::Theirs, &cancel)
         .await
@@ -237,9 +273,16 @@ async fn merge_heads_says_nothing_read_rather_than_no_sides() {
         "no merge is standing, so there is no MERGE_HEAD to read"
     );
 
-    integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-        .await
-        .expect("conflict");
+    integrate::merge(
+        &exec,
+        &repo.path,
+        "side",
+        None,
+        &MergeOptions::default(),
+        &cancel,
+    )
+    .await
+    .expect("conflict");
     let sides =
         opstate::merge_heads(&repo.path.join(".git")).expect("a standing merge names its side");
     let mut repo = repo;
@@ -267,6 +310,7 @@ mod periodic {
             &exec,
             &repo.path,
             "other",
+            None,
             &MergeOptions::default(),
             &cancel,
         )
@@ -284,6 +328,7 @@ mod periodic {
             &exec,
             &repo.path,
             "side",
+            None,
             &MergeOptions {
                 ff_only: true,
                 ..Default::default()
@@ -306,6 +351,7 @@ mod periodic {
             &exec,
             &repo.path,
             "side",
+            None,
             &MergeOptions {
                 squash: true,
                 ..Default::default()
@@ -325,9 +371,16 @@ mod periodic {
     async fn a_merge_that_records_nothing_is_still_committed() {
         let mut repo = conflicting_branches();
         let (exec, cancel) = env();
-        integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-            .await
-            .expect("conflict");
+        integrate::merge(
+            &exec,
+            &repo.path,
+            "side",
+            None,
+            &MergeOptions::default(),
+            &cancel,
+        )
+        .await
+        .expect("conflict");
         repo.git(&["checkout", "HEAD", "--", "f.txt"]);
         assert_eq!(repo.git(&["diff", "--cached", "--name-only", "HEAD"]), "");
 

@@ -103,6 +103,24 @@ fn raw() -> GitExecutor {
     GitExecutor::new(path_git())
 }
 
+/// git run in `dir` by another program than the session's — another git
+/// beside it, run as a test runs its own ([`isolated_env`]), committing as
+/// `Other Program`; its output, trimmed.
+pub fn beside(dir: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .envs(isolated_env())
+        .env("GIT_AUTHOR_NAME", "Other Program")
+        .env("GIT_AUTHOR_EMAIL", "other@example.com")
+        .env("GIT_COMMITTER_NAME", "Other Program")
+        .env("GIT_COMMITTER_EMAIL", "other@example.com")
+        .output()
+        .expect("spawn git");
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 /// Git executor for integration tests. One on [`path_git`] alone reads the
 /// host's configuration, for a test that means to.
 /// Without the isolation the host's config leaks in: a permission warning

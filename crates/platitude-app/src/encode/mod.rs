@@ -16,6 +16,7 @@ mod markup;
 mod mates;
 mod menu;
 mod metatype;
+mod pressed;
 mod push;
 mod remote;
 mod routing;
@@ -47,6 +48,7 @@ pub use markup::{
 };
 pub use mates::{Mates, mates_of};
 pub use menu::MenuAnswer;
+pub use pressed::{RowMoved, space_word};
 pub use push::PushRecord;
 pub use routing::{KeyedFile, Routing, Run, file_key, file_of_key};
 pub use rows::{

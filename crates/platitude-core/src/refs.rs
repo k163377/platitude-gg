@@ -41,6 +41,21 @@ pub enum RefNamespace {
     Tag,
 }
 
+impl RefNamespace {
+    /// The namespace and the short name of the full ref `full`; `None`
+    /// outside the three (`refs/heads/`, `refs/remotes/`, `refs/tags/`).
+    #[must_use]
+    pub fn of(full: &str) -> Option<(Self, &str)> {
+        [
+            ("refs/heads/", Self::LocalBranch),
+            ("refs/remotes/", Self::RemoteBranch),
+            ("refs/tags/", Self::Tag),
+        ]
+        .into_iter()
+        .find_map(|(space, kind)| full.strip_prefix(space).map(|short| (kind, short)))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefEntry {
     /// Full refname (`refs/heads/main`).
@@ -150,17 +165,10 @@ fn parse_line(line: &[u8]) -> Result<Option<RefEntry>, RefsParseError> {
     }
     let name: crate::Name = String::from_utf8_lossy(fields[0]).into_owned().into();
 
-    let (kind, short) = if let Some(rest) = name.strip_prefix("refs/heads/") {
-        (RefNamespace::LocalBranch, crate::Name::from(rest))
-    } else if let Some(rest) = name.strip_prefix("refs/remotes/") {
-        if rest.ends_with("/HEAD") {
-            return Ok(None);
-        }
-        (RefNamespace::RemoteBranch, crate::Name::from(rest))
-    } else if let Some(rest) = name.strip_prefix("refs/tags/") {
-        (RefNamespace::Tag, crate::Name::from(rest))
-    } else {
-        return Ok(None);
+    let (kind, short) = match RefNamespace::of(&name) {
+        Some((RefNamespace::RemoteBranch, rest)) if rest.ends_with("/HEAD") => return Ok(None),
+        Some((kind, rest)) => (kind, crate::Name::from(rest)),
+        None => return Ok(None),
     };
 
     let target = Oid::from_hex(fields[2]).map_err(|_| RefsParseError(lossy()))?;

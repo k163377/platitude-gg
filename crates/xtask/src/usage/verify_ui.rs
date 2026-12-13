@@ -173,9 +173,11 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           prepush-config,
                           stage-lock, plan-lock, squash-hooked,
                           carried-lock, reftable-lock, reftable-droplock,
-                          remote-lock, tag-hidden). A replay that stops
-                          part-way is not among them: git left it
-                          standing, which is a landing.
+                          remote-lock, tag-hidden), and stash-apply-row /
+                          stash-pop-row refused over stash-over-work,
+                          which the app turns down before git runs. A
+                          replay that stops part-way is not among them:
+                          git left it standing, which is a landing.
         --old-git <ver>   run the app against a git that answers --version
                           with <ver> and passes everything else to the real
                           one, so an installation older than the supported

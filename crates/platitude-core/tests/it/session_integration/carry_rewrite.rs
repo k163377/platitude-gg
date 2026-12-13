@@ -1,6 +1,7 @@
 //! Rewrites driven through the session — squash, reword, rebase — and the
 //! dirty work they carry across.
 
+use crate::support::integrate::branch_row;
 use crate::support::session::{
     CaptureSink, command_words, install_todo_editor, opened, write_result, write_stopped,
 };
@@ -162,7 +163,7 @@ async fn a_rebase_onto_over_a_dirty_tree_carries_the_work_across() {
     session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".into(),
+            onto: branch_row(&mut repo, "main"),
             options: rebase_onto(),
         })
         .expect("accepted");
@@ -217,7 +218,7 @@ async fn a_rebase_onto_that_stops_leaves_the_work_in_the_stash() {
     session
         .submit(HistoryWrite::Rebase {
             head: repo.head_seen(),
-            upstream: "main".into(),
+            onto: branch_row(&mut repo, "main"),
             options: rebase_onto(),
         })
         .expect("accepted");
@@ -662,7 +663,7 @@ mod periodic {
         session
             .submit(HistoryWrite::Rebase {
                 head: repo.head_seen(),
-                upstream: "main".into(),
+                onto: branch_row(&mut repo, "main"),
                 options: rebase_onto(),
             })
             .expect("accepted");

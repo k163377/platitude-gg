@@ -50,6 +50,16 @@ pub fn unborn_beside_a_commit() -> (TestRepo, String) {
     (repo, tip)
 }
 
+/// The row of the branch `name` pressed as it stands now, for a merge or a
+/// rebase onto it (`integrate::Pressed`).
+pub fn branch_row(repo: &mut TestRepo, name: &str) -> platitude_core::integrate::Pressed {
+    let full = format!("refs/heads/{name}");
+    platitude_core::integrate::Pressed {
+        oid: crate::support::oid(&repo.git(&["rev-parse", &format!("{full}^{{commit}}")])),
+        name: Some(full),
+    }
+}
+
 pub async fn current_op(repo: &TestRepo) -> Option<InProgress> {
     let (exec, cancel) = env();
     let state = opstate::detect(&exec, &repo.path, &cancel)

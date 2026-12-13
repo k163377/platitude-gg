@@ -60,8 +60,6 @@ Item {
     property string refName: ""
     property var openedFor: undefined
     property string openedAim: ""
-    /// What merge / rebase are handed: the name, or the commit where the row is a worktree — a path is no ref.
-    readonly property string integrateRef: refRowMenu.kind === "worktree" ? refRowMenu.refOid : refRowMenu.refId
 
     /// The rows the menu and its cards have, and why each is greyed, as core answered the stand, drawn into the menu
     /// (`MenuLines`) — and when the menu stands again (`standAgain`).
@@ -180,7 +178,7 @@ Item {
     function offerOn(kind, name, full, oidHex, worktreePath, aim) {
         // A WORKTREES row opens the same menu as a branch row (user decision — ask before changing): a worktree
         // with a branch out is that branch's menu, carrying the worktree's card — the worktree is where the branch
-        // is, and the row says both. One with none stands on its commit (`integrateRef`, `standOn`).
+        // is, and the row says both. One with none stands on its commit (`RepoTab.merge`, `standOn`).
         if (kind === "worktree") {
             const worktree = refRowMenu.worktreesModel.worktreeFacts(full)
             if (worktree !== undefined && worktree.branch !== "")
@@ -357,7 +355,10 @@ Item {
             refName: refRowMenu.worktree.movedBranch
             refMark: "branch"
             word: "merge"
-            onTriggered: refRowMenu.repoTab.merge(refRowMenu.integrateRef, false, false, "")
+            // The row's commit, titled by the name the row drew; a worktree's path is no ref, so by the commit
+            // alone (`RepoTab.merge`).
+            onTriggered: refRowMenu.repoTab.merge(refRowMenu.kind, refRowMenu.refId, refRowMenu.refOid, false, false,
+                                                  "")
         }
         AppMenuItem {
             id: refRebaseItem
@@ -376,7 +377,7 @@ Item {
             // Published = reachable from a remote-tracking ref, as of the last fetch. A greyed row, whatever greys it,
             // warns of a press that cannot be made.
             warning: refRowMenu.rebasePublished ? Words.rewritesPushed : ""
-            onTriggered: refRowMenu.repoTab.rebase(refRowMenu.integrateRef, "")
+            onTriggered: refRowMenu.repoTab.rebase(refRowMenu.kind, refRowMenu.refId, refRowMenu.refOid, "")
         }
         // The sentence names the branch that moves (user decision — ask before changing), though a row's own name is
         // usually left to the row (規約 §メニュー「行が自分で示しているもの(右クリックした行のコミット)は行に任せる」):

@@ -223,8 +223,12 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
             Can::Yes
         }
         // What stands in a stash's way — an unmerged index, local changes it
-        // would overwrite — is git's to say, on the bar, as for the details
-        // pane's band (`StashActionsBand`).
+        // would overwrite — is said on the bar once pressed, as for the
+        // details pane's band (`StashActionsBand`), with nothing written: the
+        // apply reads it before git runs, or git turns it down with the
+        // entry's new files apart. Unstaged work on a file it writes is taken
+        // in around it, and a file where one of its new files goes is left as
+        // it is (`session::stash_landing`).
         Row::ApplyStash | Row::PopStash => {
             r.own();
             r.paths();

@@ -96,7 +96,7 @@ fn reads_only(args: &[OsString]) -> bool {
         "rev-parse" | "rev-list" | "log" | "show" | "status" | "diff" | "diff-index"
         | "diff-tree" | "diff-files" | "cat-file" | "ls-files" | "ls-tree" | "ls-remote"
         | "merge-base" | "for-each-ref" | "show-ref" | "check-attr" | "check-ignore"
-        | "describe" | "name-rev" | "blame" | "var" | "version" => true,
+        | "describe" | "name-rev" | "blame" | "var" | "version" | "fmt-merge-msg" => true,
         "config" => is_config_read(args),
         "stash" => matches!(positional().next(), Some(&"list" | &"show")),
         "worktree" => positional().next() == Some(&"list"),
@@ -104,6 +104,7 @@ fn reads_only(args: &[OsString]) -> bool {
         "symbolic-ref" => positional().count() == 1 && !flagged(&["-d", "--delete"]),
         "remote" => matches!(positional().next(), None | Some(&"get-url" | &"show")),
         "branch" | "tag" => flagged(&["--list", "-l"]),
+        "hash-object" => !flagged(&["-w"]),
         _ => false,
     }
 }
@@ -224,6 +225,7 @@ mod tests {
             args(&["remote", "get-url", "origin"]),
             args(&["branch", "--list", "x"]),
             args(&["config", "--type=bool", "--get", "filter.lfs.required"]),
+            args(&["hash-object", "--stdin-paths"]),
         ] {
             assert!(again(&read, 128, DIED_ON_POSIX, true, true), "{read:?}");
         }
@@ -232,6 +234,7 @@ mod tests {
             args(&["remote", "add", "origin", "u"]),
             args(&["branch", "x"]),
             args(&["tag", "v1"]),
+            args(&["hash-object", "-w", "--stdin-paths"]),
         ] {
             assert!(!again(&write, 128, DIED_ON_POSIX, true, true), "{write:?}");
         }

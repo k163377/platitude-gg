@@ -54,6 +54,7 @@ use crate::stash::{self, StashEntry};
 use crate::status::{self, WorktreeStatus};
 use crate::tag;
 
+mod apply_forecast;
 mod asks;
 mod author;
 mod auto_fetch;
@@ -101,6 +102,7 @@ mod rows;
 mod shown_discard;
 mod snapshot;
 mod standing;
+mod stash_landing;
 mod stash_round;
 mod state;
 #[cfg(test)]

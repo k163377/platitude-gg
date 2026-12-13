@@ -3,7 +3,8 @@ import QtQuick.Controls.Fusion
 import platitude.ui
 import platitude.ui.words
 
-// Everything uncommitted, set aside in one entry, on the press (`git stash push -u`; 規約 §変更を退避する for the words).
+// Everything uncommitted, set aside in one entry, on the press (`git stash push`, the untracked files added first;
+// 規約 §変更を退避する for the words).
 //
 // Always on the toolbar, right of `push` (user decision — ask before changing): what it sets aside is the uncommitted
 // work, which is there whichever pane is open — on the WIP pane's band, selecting one commit of history would take the

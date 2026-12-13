@@ -17,8 +17,8 @@ impl RepoTab {
     /// apart, after this (`hub::Tab::session_gone`); what the tab reads off
     /// them is read again here (`settling`, `busy_count`), and the copies
     /// taken of them for bindings go.
-    /// `write_seq`, `move_ask_seq`, `move_over_seq`, `paced_seq` and the discard log's seqs
-    /// stay too: the staying page reads them as rises
+    /// `write_seq`, `move_ask_seq`, `move_over_seq`, `told_seq`, `paced_seq` and the discard
+    /// log's seqs stay too: the staying page reads them as rises
     /// (`RepoPage.seenWriteSeq`); so do `restore_how`, read at
     /// `restore_seq`'s rise, `amend_watched`, said again to the next
     /// session, and the `settled` ids the log's receipts are asked after.
@@ -60,6 +60,9 @@ impl RepoTab {
         self.last_write_stopped = false;
         self.write_watch = WriteWatch::default();
         self.write_answers = Vec::new();
+        self.not_tracked = None;
+        self.row_moved = None;
+        self.stash_told = None;
         self.answers.stand_elsewhere();
         self.diff_reread = crate::ops::DiffReread::default();
         self.tree_seen = 0;
@@ -134,6 +137,7 @@ mod tests {
                     remote: "origin".into(),
                     name: "main".into(),
                     fact: "main".into(),
+                    files: Vec::new(),
                 }),
                 press: None,
                 left: false,

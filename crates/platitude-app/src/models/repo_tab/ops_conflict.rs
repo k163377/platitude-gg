@@ -4,11 +4,11 @@
 use super::*;
 
 impl RepoTab {
-    /// Behind `merge`: the slot's flags as core's options; a message of
-    /// blanks is none.
+    /// Behind `merge`: the row pressed (`pressed_row`), the slot's flags as
+    /// core's options; a message of blanks is none.
     pub(super) fn merge_into_head(
         &mut self,
-        rev: String,
+        row: (&str, &str, &str),
         no_ff: bool,
         ff_only: bool,
         message: String,
@@ -19,25 +19,31 @@ impl RepoTab {
             squash: false,
             message: (!message.trim().is_empty()).then_some(message),
         };
-        let head = self.head_seen();
-        self.ask_session(Gate::Open, HistoryWrite::Merge { rev, options, head });
+        let (kind, name, oid) = row;
+        let named = pressed_name(kind, name);
+        self.ask_on_head(Gate::Open, "merge", oid, |oid, head| HistoryWrite::Merge {
+            on: platitude_core::integrate::Pressed { oid, name: named },
+            options,
+            head,
+        });
     }
 
-    /// Behind `rebase`: onto `onto` where one is given.
-    pub(super) fn rebase_head(&mut self, upstream: String, onto: String) {
+    /// Behind `rebase`: onto the row pressed (`pressed_row`), and onto
+    /// `onto` where one is given.
+    pub(super) fn rebase_head(&mut self, row: (&str, &str, &str), onto: String) {
         let options = platitude_core::integrate::RebaseOptions {
             onto: crate::encode::optional_text(onto),
             ..Default::default()
         };
-        let head = self.head_seen();
-        self.ask_session(
-            Gate::Open,
+        let (kind, name, oid) = row;
+        let named = pressed_name(kind, name);
+        self.ask_on_head(Gate::Open, "rebase", oid, |oid, head| {
             HistoryWrite::Rebase {
-                upstream,
+                onto: platitude_core::integrate::Pressed { oid, name: named },
                 options,
                 head,
-            },
-        );
+            }
+        });
     }
 
     /// Behind `pull`: the worktree's own branch where `branch` is empty, a
@@ -107,6 +113,50 @@ impl RepoTab {
         if crate::hub::from_session(self.tab_id, |s| s.ask_merge_tools()).is_some() {
             self.merge_tools_loading = true;
             self.changed();
+        }
+    }
+}
+
+/// The ref a merge or a rebase was pressed on, in full, from the row's
+/// `kind` and the name it drew (`integrate::Pressed`): a branch, a remote
+/// branch or a tag. None for any other row — a worktree's, whose name is a
+/// path, a stash's, a commit's with no name drawn — whose merge is titled by
+/// the commit.
+fn pressed_name(kind: &str, name: &str) -> Option<String> {
+    let space = match kind {
+        "branch" => "refs/heads/",
+        "remote" => "refs/remotes/",
+        "tag" => "refs/tags/",
+        _ => return None,
+    };
+    (!name.is_empty()).then(|| format!("{space}{name}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pressed_name;
+
+    #[test]
+    fn a_row_names_its_ref_in_full_or_goes_by_its_commit() {
+        assert_eq!(
+            pressed_name("branch", "main").as_deref(),
+            Some("refs/heads/main")
+        );
+        assert_eq!(
+            pressed_name("remote", "origin/main").as_deref(),
+            Some("refs/remotes/origin/main")
+        );
+        assert_eq!(
+            pressed_name("tag", "v1.0").as_deref(),
+            Some("refs/tags/v1.0")
+        );
+        for (kind, name) in [
+            ("worktree", "C:/w/topic"),
+            ("stash", "abc"),
+            ("", ""),
+            ("branch", ""),
+        ] {
+            assert_eq!(pressed_name(kind, name), None, "{kind} {name}");
         }
     }
 }

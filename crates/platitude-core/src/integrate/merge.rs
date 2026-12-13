@@ -21,6 +21,14 @@ pub struct MergeOptions {
     pub message: Option<String>,
 }
 
+/// A ref a commit is merged as ([`merge`]): its kind and the name the
+/// merge is titled by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeName {
+    pub space: crate::refs::RefNamespace,
+    pub name: String,
+}
+
 /// `git merge <rev>`.
 ///
 /// One revision only: no octopus merge (three parents or more) — nobody
@@ -33,10 +41,17 @@ pub struct MergeOptions {
 /// `Landing::Stopped`, which is no failure (`SessionEvent::WriteStopped`:
 /// no error band, the log not raised) — and any other non-zero exit is the
 /// failure it looks like. Held by `integrate_integration::merge`.
+///
+/// `named`: the ref the object `rev` (a full id) is merged as — a pressed
+/// row's, handed to git by its object, never by its name
+/// (`session::writes::history`): without a `message` of its own, titled as
+/// git titles a merge of that ref by name ([`message_naming`]), not
+/// `Merge commit '<id>'`.
 pub async fn merge(
     executor: &GitExecutor,
     workdir: &Path,
     rev: &str,
+    named: Option<&MergeName>,
     options: &MergeOptions,
     cancel: &CancellationToken,
 ) -> Result<Landing, GitError> {
@@ -59,6 +74,11 @@ pub async fn merge(
     }
     if let Some(message) = &options.message {
         cmd = cmd.args(["-m", message]);
+    } else if let Some(named) = named.filter(|_| !options.squash) {
+        // The log, where `merge.log` asks for one, is in the message
+        // already: git's own would title it by the commit.
+        let message = message_naming(executor, workdir, rev, named, cancel).await?;
+        cmd = cmd.args(["--no-log", "-m", &message]);
     }
     // Exit 1 is as often an answer as a failure: the log keeps the row
     // without raising itself (デザイン規約 §git が言ったことを読む場所) —
@@ -78,6 +98,55 @@ pub async fn merge(
         }
         Err(error) => Err(error),
     }
+}
+
+/// The message `git merge` writes for a merge of the ref `named` by name,
+/// for its object `rev` (a full id — an annotated tag's own, whose message
+/// `fmt-merge-msg` puts in the body as git's merge of the tag by name
+/// does): `fmt-merge-msg` on the line git's own
+/// merge hands it for that ref (`merge_name`: `<id>\t\tbranch 'x' of .`),
+/// its log as `merge.log` asks, less the lines crediting the merged commits'
+/// authors and committers (`<comment> By …` / `<comment> Via …`, written
+/// where they are not this user): `git merge` credits nobody unless it opens
+/// the editor (`credit_people`), and the whitespace-only cleanup of
+/// `--no-edit -m` would keep them. The same message, word for word, into
+/// the default branch or another, for a branch, a remote-tracking branch and
+/// a tag, with the log and without (measured on 2.55 and 2.43,
+/// `pressed_row::a_moved_branch_merged_by_its_commit_is_titled_as_git_titles_the_branch`,
+/// `pressed_row::an_annotated_tags_row_merges_as_git_merges_the_tag_by_name`).
+async fn message_naming(
+    executor: &GitExecutor,
+    workdir: &Path,
+    rev: &str,
+    named: &MergeName,
+    cancel: &CancellationToken,
+) -> Result<String, GitError> {
+    let kind = match named.space {
+        crate::refs::RefNamespace::LocalBranch => "branch",
+        crate::refs::RefNamespace::RemoteBranch => "remote-tracking branch",
+        crate::refs::RefNamespace::Tag => "tag",
+    };
+    let line = format!("{rev}\t\t{kind} '{}' of .\n", named.name);
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .arg("fmt-merge-msg")
+        .input(line);
+    let out = executor.run(cmd, cancel).await?;
+    let written = out.stdout_utf8();
+    let message: Vec<&str> = written.lines().filter(|line| !credits(line)).collect();
+    Ok(message.join("\n").trim_end().to_string())
+}
+
+/// Whether `line` is one of `fmt-merge-msg`'s credit lines: the comment
+/// mark, then `By ` or `Via `. Nothing else it writes starts that way — the
+/// title opens with `Merge`, the log's heads with `* ` and a name allowed no
+/// space, its subjects with spaces.
+fn credits(line: &str) -> bool {
+    line.split_once(' ').is_some_and(|(mark, rest)| {
+        !mark.is_empty()
+            && !mark.chars().any(char::is_alphanumeric)
+            && (rest.starts_with("By ") || rest.starts_with("Via "))
+    })
 }
 
 /// Whether git turned a merge — or a pull's — down over work in the way:
@@ -160,6 +229,7 @@ mod tests {
             &exec,
             &crate::refusing::nowhere(),
             "topic",
+            None,
             &MergeOptions::default(),
             &cancel,
         )

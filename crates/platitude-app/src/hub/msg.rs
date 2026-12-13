@@ -193,6 +193,13 @@ pub enum TabMsg {
     /// A branch a press made off a remote branch that git set to track
     /// nothing (`SessionEvent::NotTracking`).
     NotTracking(crate::encode::NotTracked),
+    /// A merge or a rebase of a ref's row that landed with the ref off the
+    /// row's commit (`SessionEvent::RowRefMoved`).
+    RowRefMoved(crate::encode::RowMoved),
+    /// A stash entry's apply or pop that landed with something to tell —
+    /// files of its left out, a pop's entry kept on conflicts, work staged
+    /// for it left staged (`SessionEvent::StashTold`).
+    StashTold(platitude_core::WriteReport),
     /// What the discard log lists changed under a write
     /// (`SessionEvent::DiscardsChanged`): `restored` is how each part a
     /// restore brought back came back, empty for a write's record.

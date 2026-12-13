@@ -11,9 +11,16 @@ use platitude_core::{conflict, status};
 async fn stopped_merge() -> TestRepo {
     let repo = conflicting_branches();
     let (exec, cancel) = env();
-    integrate::merge(&exec, &repo.path, "side", &MergeOptions::default(), &cancel)
-        .await
-        .expect("conflict");
+    integrate::merge(
+        &exec,
+        &repo.path,
+        "side",
+        None,
+        &MergeOptions::default(),
+        &cancel,
+    )
+    .await
+    .expect("conflict");
     repo
 }
 
