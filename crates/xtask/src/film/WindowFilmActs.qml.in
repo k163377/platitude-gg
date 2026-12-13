@@ -251,13 +251,11 @@ Item {
         } else if (verb === "kr") {
             // One repeat of an arrow held over the graph. TestEvent cannot say a key event is the OS's repeat
             // (`isAutoRepeat`), so it goes in where the graph's key handler hands a repeat on — the step the
-            // `graph-step-hold` verb walks by, with the key's own signal before it as the handler raises it.
+            // `graph-step-hold` verb walks by, and the only call the handler makes for an arrow.
             const graph = acts.window.curPage !== null ? acts.window.curPage.pageGraphPane : null
             Harness.report("film repeat " + arg + " " + (graph !== null))
-            if (graph !== null) {
-                graph.keyReached()
+            if (graph !== null)
                 graph.stepRow(arg === "up" ? -1 : 1, true)
-            }
             acts.shootSoon()
         } else if (verb === "lc") {
             // A left click with a modifier held: Ctrl to light one more row, Shift to light a run.
