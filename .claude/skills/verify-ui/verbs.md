@@ -132,8 +132,8 @@
 - `worktree-menu` / `worktree-graph` / `worktree-remove` / `worktree-remove-refused` / `worktree-held`(**worktree の WORKTREE カード**(規約 §左メニューの所作 の削除の表 / §メニュー の入れ子)。**引数は worktree のフォルダ名**(`worktree-graph` は `<folder>[:go]`)、土台は `--preset worktrees`。`-menu` / `-graph` はカードを立てて止まり、`-remove` / `-graph <folder>:go` は一覧から消えるまで、`-held` は押下の途中を撮り、`-refused` は `topic --preset carried --allow-write-failure`。このタブが立つ worktree は preset では撮れない(`--repo` で撃つ))— 詳細は `AutoActWorktreeVerbs.qml`
 - `worktree-add-menu` / `worktree-box` / `worktree-new` / `worktree-add` / `worktree-new-refused`(**WORKTREE カードの worktree を作る 2 行**(規約 §worktree を作る)。**引数は `<kind>:<ref>[=<名前>][@graph]`**(kind は `branch` / `remote` / `tag` / `worktree` / `commit`)。`-menu` は行を立て、`-box` は箱で止まり、`-new` / `-add` はタブが新しい worktree に立つまで、`-refused` は `--allow-write-failure` が要る。土台は `--preset basic` / `worktrees` / `rebase-conflict` / `worktree-places`)— 詳細は `AutoActWorktreeVerbs.qml`
 - `worktree-rename-box` / `worktree-rename`(**worktree の「間を空けた 2 回目のクリック」= 改名の所作**(規約 §グラフ行のダブルクリック「箱のプレースホルダ」/ §左メニューの所作)。**引数は `<folder>[=<名前>][@graph]`**、土台は `--preset worktrees`。`-box` は箱か、箱が開かない時の知らせで止まり、`worktree-rename` は名前を送って一覧が替わるまで待つ。**このタブが立っている worktree の改名は `worktree-rename-stand`**)— 詳細は `AutoActWorktreeVerbs.qml`
-- `stash-apply-row`(グラフの stash 行を、その行の commit で apply。詳細ペインの帯と行のメニューがページから先で通る同じ道 —— メニューの行が commit を渡す所は tst_commitrowmenu)— 詳細は `AutoActWipVerbs.qml`
-- `stash-pop-row`(同じく pop。本題は `--preset stashes`。pop した行がグラフから消え、名前がコミット箱へ戻るまで待つ)— 詳細は `AutoActWipVerbs.qml`
+- `stash-apply-row [told]`(グラフの stash 行を、その行の commit で apply。`told` は新しいファイルを置き場の手元のファイルのために置かなかった報せ(`--preset stash-left-out`)。詳細ペインの帯と行のメニューがページから先で通る同じ道 —— メニューの行が commit を渡す所は tst_commitrowmenu。`--preset stash-over-work --allow-write-failure` は手元の変更の上で conflict する apply が何も書かずに断られる所)— 詳細は `AutoActWipVerbs.qml`
+- `stash-pop-row [kept|refused]`(同じく pop。本題は `--preset stashes`。pop した行がグラフから消え、名前がコミット箱へ戻るまで待つ。`kept` は conflict して stash が残る pop(`--preset stash-conflicts`)、`refused` は手元の変更の上で conflict する pop が何も書かずに断られ、名前も箱へ戻らない所(`--preset stash-over-work --allow-write-failure`))— 詳細は `AutoActWipVerbs.qml`
 - `delete-force` / `delete-tag-go` / `delete-stash-go` / `discard-file` / `delete-file`(`delete-force` は UI を通らず `-D` を撃つ。名前にしか無いコミット行がグラフから消える側は `feature/clash --preset clashing`)— 詳細は `AutoActRefVerbs.qml` / `AutoActFileRowVerbs.qml`
 - `discard-staged`(引数はパス。staged の行のメニューを出したまま止まり、行の文言を報告する)— 詳細は `AutoActFileRowVerbs.qml`
 - `discard-file-go` / `delete-file-go` — 詳細は `AutoActFileRowVerbs.qml`
@@ -215,7 +215,7 @@
 - `take-side-ours`
 - `take-side-theirs`(引数はパス。**conflict のある preset が要る**(`--preset conflict-kinds`)。conflict 行のメニューから片側を採り、着地まで待って撮る — 詳細は `AutoActFileRowVerbs.qml` の `runFileRowAct`)
 - `open-mergetool`(引数はパス、**`--preset conflict-kinds` が要る**。同じメニューから外部ツールへ渡す — ツールは run が建てる(`verify/repos.rs` の `seed_merge_tool`)。報告行 `merge_tool` の読み分けは `AutoActFileRowVerbs.qml` の `runFileRowAct`)
-- `merge-branch`(引数はブランチ名(リモート追跡ブランチも可)かタグ名。メニューはその名前を右クリックした時と同じ種類で開く — 詳細は `AutoActHistoryVerbs.qml` の merge / rebase の枝)
+- `merge-branch`(引数はブランチ名(リモート追跡ブランチも可)かタグ名。メニューはその名前を右クリックした時と同じ種類で開く。`<名前>@<commit>` はその名前の行を、その commit に描かれた形で押す —— 押した後に ref が動いた場面(`@` の後は object 名・`row:<n>`・ブランチ名)— 詳細は `AutoActHistoryVerbs.qml` の merge / rebase の枝)
 - `merge-stops`(引数はブランチ名。**`--preset clashing` が要る**。同じ 1 押しの**もう 1 つの着地** = 選択は WIP 行へ行き、エラー帯もコマンドログの持ち上げも出ない(規約 §進行中の操作から出る)— 詳細は `AutoActHistoryVerbs.qml` の `mergeStoppedTimer`)
 
 - `merge-commit`(引数なし、**`--preset conflict-staged` 必須**。止まった merge を、箱を空にしたまま commit ボタンで仕上げる — 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/sequencer.rs`)
@@ -276,7 +276,7 @@
   - `push-outdated --preset outrun`(**こちらが古くて送れなかった**。ツールバーの素の `push` を押す — 詳細は `AutoActPublishVerbs.qml`、`outrun` の仕込みは `verify::seed`)
   - `commit-refused --preset hooked`(**手元の `pre-commit` が断った**。`commit` と同じ press。登録表の行は `--preset hooked-auto`(同じ hook を `core.commentChar=auto` の下で — git 2.55 が断りの前に警告と hint を書く)と `--preset unsigned`(署名できない側)で、素の `hooked` は `notice-over-diff` の twin(verb-tiers.txt)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
   - `stale-part unstaged:b.txt --preset dirty --allow-write-failure`(**こちら自身が断つ側**。git を 1 本も撃たない — 詳細は `AutoActWipVerbs.qml` の `stalePartTimer`)
-  - `report-tone half-rename`(**door の側だけ**を見る。引数は `<種類>[:<fact>]`、登録は `half-rename` と `op-standing:merge`(書き換えを断る報せが、core の見つけた操作を名指す文)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
+  - `report-tone half-rename`(**door の側だけ**を見る。引数は `<種類>[:<fact>][@<file>,<file>…]`、登録は `half-rename` と `op-standing:merge`(書き換えを断る報せが、core の見つけた操作を名指す文)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
   - `notice-link`(**報せの 2 行目の行き先を押す**。パネルが立って名乗るのを待つ。`write_notice` は報告しないので報せバーの 13 本には数えない — 詳細は `AutoActWipVerbs.qml` の `noticeLinkTimer`)
   - `notice-over-diff src/app.txt --preset hooked`(**同じ拒否を、中央に diff を開いたまま**。`clears=true` が主張 — 詳細は `AutoActWipVerbs.qml`)
 

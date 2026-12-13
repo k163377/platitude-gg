@@ -185,6 +185,7 @@ runner が積む git は最低版とは限らないため、代用したこと�
 | commit・amend | `commit::refused` / `refused_by` |
 | 履歴の書き換え(squash / drop / reword・プラン) | 撃つ前に断る 7 種は `ReportKind::RewriteAcrossMerge` 〜 `RewriteWhileStanding`、`pre-rebase` は `integrate::rebase`、置き直すコミットの断りは `sequencer::run::refused_by`、`rebase.missingCommitsCheck` は `sequencer::todo` のテスト |
 | 改名(ブランチ / タグ / stash)・worktree のフォルダ名 | `ReportKind::RenameRefused` 〜 `StashGone`、`WorktreeNotRenamed` / `WorktreeRenameTaken` |
+| stash の apply・pop | `session::stash_landing`(git の断りは `report::stash_refused`、新しいファイルを途中まで書いて止まった物は `ReportKind::StashHalfApplied`)。git を撃つ前の断りは `session::apply_forecast` の先読み(git の apply と同じ ort の merge)で決め、別の worktree の変更の適用も同じ先読み |
 | 部分ステージ・アンステージ・破棄 | `stage::refusal` と `ReportKind::StaleStage` 〜 `DiscardLocked`、LFS・gitlink の部分を出さないのは app の `encode::whole_only_why`、改行が混ざったファイルは `stage::endings::kept` |
 | worktree(add / remove)・別の worktree の変更の適用 | `worktrees::add` / `report::worktree_not_removed`、`session::carried_apply` / `report::carried_refused` |
 | merge・pull・switch・cherry-pick・revert | `integrate::merge` / `refused_over_work`、`remote::pull`、`session::build::integrate_carrying` / `carry_across` |
