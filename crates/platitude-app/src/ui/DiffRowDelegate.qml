@@ -14,10 +14,11 @@ import platitude.ui.hover
 //
 // The mark is the only thing in a line that takes a press (デザイン規約 §diff の中のステージ; user decision — ask
 // before changing): the text is a surface to read, select and copy, and a line's answer to the pointer is putting its
-// mark out — the line itself lights only under a hand on that mark (`pressLit`). Which row the pointer is on, and
-// whether it is on the row's press, is the pane's question (`hoverHunk` / `hoverLine` / `hoverPress`,
-// `DiffPane.settlePointedRow`). A press on it writes that line at once, and the line moves to the other side where it
-// was pressed. Selecting lines is the text's (`DiffTextSelect`, which takes the hit test); staging selects no lines.
+// mark out — the line itself lights only under a hand on a press that takes it, its mark or its hunk heading's words
+// (`pressLit`). Which row the pointer is on, and whether it is on the row's press, is the pane's question
+// (`hoverHunk` / `hoverLine` / `hoverPress`, `DiffPane.settlePointedRow`). A press on the mark writes that line at once,
+// and the line moves to the other side where it was pressed. Selecting lines is the text's (`DiffTextSelect`, which
+// takes the hit test); staging selects no lines.
 //
 // The two layouts are Loaders — only the one in use is built (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
 //
@@ -260,12 +261,16 @@ Rectangle {
     /// words (user decision — ask before changing): the hunk being read names the hunk the words take.
     readonly property bool inPointedHunk: !diffRow.pooled && diffRow.hunk >= 0 && diffRow.hoverHunk === diffRow.hunk
     /// The pointer is on a press, so what that press takes lights in `bgHover`, shown as it is reached: a heading's
-    /// words light their whole hunk, a line's mark its one line. Only on the press: a pointer on a heading or a line
+    /// words light their hunk's body, a line's mark its one line. Only on the press: a pointer on a heading or a line
     /// is reading, and a wash there answers a click that does nothing (デザイン規約 §diff の中のステージ). Not while a
     /// write runs — the hand that pressed stays on the press, and the wash would stand through the wait
     /// (`ActionButton`'s wash keeps the same rule).
     readonly property bool pressLit: diffRow.partial && diffRow.hoverPress && !diffRow.busy
-    readonly property bool inAimedHunk: diffRow.pressLit && diffRow.hoverLine < 0 && diffRow.hoverHunk === diffRow.hunk
+    /// This row is in the body of the hunk whose heading's words are under the hand — its lines and the empty seats
+    /// across from them, so the body lights as one block. Not the heading: on its row the word under the hand lights
+    /// in its own wash (user decision — ask before changing).
+    readonly property bool inAimedHunkBody: diffRow.pressLit && !diffRow.banded && diffRow.hoverLine < 0
+                                            && diffRow.hoverHunk === diffRow.hunk
     readonly property bool lineAimed: diffRow.pressLit && diffRow.underPointer
     readonly property bool pairAimed: diffRow.pressLit && diffRow.pairUnderPointer
     /// The mark's seat between the numbers, none on a heading (`DiffTextMetrics.seatW`, デザイン規約 §diff の中のステージ).
@@ -355,12 +360,11 @@ Rectangle {
                 onInkWidthChanged: diffRow.tellWidth()
             }
             // The wash under a hand on a press (`pressLit`): over the line, under the mark, as `HoverToolButton`'s
-            // wash lies under its words — laid over the mark it would read as the ink lighting up, where the
-            // heading's words, standing over the wash, keep theirs.
+            // wash lies under its words — laid over the mark it would read as the ink lighting up.
             Rectangle {
                 anchors.fill: parent
                 color: Theme.bgHover
-                visible: diffRow.inAimedHunk || diffRow.lineAimed
+                visible: diffRow.inAimedHunkBody || diffRow.lineAimed
             }
             // The mark, built only on a changed line of a diff with pieces in it (the hunk tools' rule).
             Loader {
@@ -467,7 +471,7 @@ Rectangle {
                 Rectangle {
                     anchors.fill: parent
                     color: Theme.bgHover
-                    visible: diffRow.inAimedHunk || column.aimed
+                    visible: diffRow.inAimedHunkBody || column.aimed
                 }
                 // The mark, built as in one column.
                 Loader {

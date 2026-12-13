@@ -5,11 +5,11 @@ import "painted.js" as Painted
 
 // What wakes and lights under a hand in the diff. A hand anywhere in a hunk — its heading, a line, an empty seat across
 // from a line — wakes the heading's two words into their colours (`DiffRowDelegate.inPointedHunk`). What a press takes
-// lights only while the hand is on that press (`pressLit`): a heading's two words light their whole hunk, a line's mark
-// its one line (side by side, its column); a hand elsewhere is reading, and lights nothing. The wash lies under the
-// mark, whose ink stays as it is. Which point is on a press is the row's (`overPress`); the pane asks it and hands the
-// answer back to every row (`DiffPane.hoverPress`). Read off the grabbed rows and the painted words: a wash or a colour
-// drawn nowhere passes a test of the property that drives it.
+// lights only while the hand is on that press (`pressLit`): a heading's two words light their hunk's body (its lines
+// and empty seats) and not the heading, a line's mark its one line (side by side, its column); a hand elsewhere is
+// reading, and lights nothing. The wash lies under the mark, whose ink stays as it is. Which point is on a press is the
+// row's (`overPress`); the pane asks it and hands the answer back to every row (`DiffPane.hoverPress`). Read off the
+// grabbed rows and the painted words: a wash or a colour drawn nowhere passes a test of the property that drives it.
 Item {
     id: root
     width: 600
@@ -198,19 +198,20 @@ Item {
             verify(!paired.overPress(Qt.point(rightLeft() + 200, Theme.rowHeight / 2)), "the right code")
         }
         function test_heading_without_its_words_lights_nothing() {
-            const rest = [groundAt(heading, 200), groundAt(added, 400)]
+            const rest = [groundAt(added, 400), groundAt(alone, rightLeft() + 200)]
             aim(-1, false)
-            compare(groundAt(heading, 200), rest[0], "the heading")
-            compare(groundAt(added, 400), rest[1], "a line of the hunk")
+            compare(groundAt(added, 400), rest[0], "a line of the hunk")
+            compare(groundAt(alone, rightLeft() + 200), rest[1], "an empty seat of the hunk")
         }
-        function test_heading_words_light_the_hunk() {
+        function test_heading_words_light_the_hunk_body() {
             const rest = [groundAt(heading, 200), groundAt(added, 400), groundAt(paired, 200),
-                          groundAt(paired, rightLeft() + 200)]
+                          groundAt(paired, rightLeft() + 200), groundAt(alone, rightLeft() + 200)]
             aim(-1, true)
-            verify(groundAt(heading, 200) > rest[0], "the heading")
+            compare(groundAt(heading, 200), rest[0], "not the heading")
             verify(groundAt(added, 400) > rest[1], "a line of the hunk")
             verify(groundAt(paired, 200) > rest[2], "a split row's left column")
             verify(groundAt(paired, rightLeft() + 200) > rest[3], "a split row's right column")
+            verify(groundAt(alone, rightLeft() + 200) > rest[4], "an empty seat across from a line")
         }
         function test_line_without_its_mark_lights_nothing() {
             const rest = groundAt(added, 400)
@@ -220,12 +221,12 @@ Item {
         }
         function test_line_mark_lights_the_line_under_its_ink() {
             const rest = groundAt(added, 400)
-            const heading_rest = groundAt(heading, 200)
+            const other_rest = groundAt(alone, 200)
             aim(1, false)
             const ink = inkAt(added, markAt(added, 0))
             aim(1, true)
             verify(groundAt(added, 400) > rest, "the line")
-            compare(groundAt(heading, 200), heading_rest, "not the hunk")
+            compare(groundAt(alone, 200), other_rest, "not the hunk's other lines")
             compare(inkAt(added, markAt(added, 0)), ink, "the mark's ink over the wash")
         }
         function test_split_mark_lights_its_column() {
@@ -239,13 +240,13 @@ Item {
             compare(groundAt(paired, rightLeft() + 200), right, "not the right")
         }
         function test_nothing_lights_while_a_write_runs() {
-            const rest = [groundAt(added, 400), groundAt(heading, 200)]
+            const rest = groundAt(added, 400)
             for (const row of rows)
                 row.busy = true
             aim(1, true)
-            compare(groundAt(added, 400), rest[0])
+            compare(groundAt(added, 400), rest, "under the line's mark")
             aim(-1, true)
-            compare(groundAt(heading, 200), rest[1])
+            compare(groundAt(added, 400), rest, "under the heading's words")
         }
     }
 }
