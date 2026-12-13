@@ -135,6 +135,10 @@ Item {
                 fileRow.press()
         }
     }
+    /// The path the box says, as code behind the file's mark — a folder row's behind the folder (デザイン規約 §ref の種別
+    /// 「ファイルの名前の印」); read by the box off its target (`TipAsk.marksNow`).
+    readonly property var tipMarks: fileRow.pathText === "" ? []
+                                    : [[0, fileRow.isFolder ? "folder" : "file", undefined, fileRow.pathText.length]]
     readonly property TipAsk rowTip: TipAsk {
         target: fileRow
         // Hover always says the path (デザイン規約 §hover のツールチップ), on every row — CHANGES and a commit's files,

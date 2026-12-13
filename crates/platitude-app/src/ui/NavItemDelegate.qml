@@ -822,6 +822,10 @@ Item {
     /// The row's own tip is up (the output side, for the tests). The window seat's answer, so false through the rest:
     /// what the row wants said is `hoverText`, which `nav-tip` reads for its `wants=`.
     readonly property bool tipShown: rowTip.shown
+    /// A file row's path in the box, as code behind the file's mark — a folder row's behind the folder (デザイン規約
+    /// §ref の種別「ファイルの名前の印」); read by the box off its target (`TipAsk.marksNow`).
+    readonly property var tipMarks: navRow.kindHint === "file" && navRow.hoverText !== ""
+                                    ? [[0, navRow.folder ? "folder" : "file", undefined, navRow.hoverText.length]] : []
     readonly property TipAsk rowTip: TipAsk {
         id: rowTip
         target: navRow

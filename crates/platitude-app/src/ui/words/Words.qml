@@ -1526,12 +1526,13 @@ QtObject {
     function filesCounted(files) {
         return Math.max(0, files.length - Words.filesNamed)
     }
-    /// Where each file a sentence names stands in it, set as code (`marksOf`): `sentence` writes the line from the
-    /// whole list of files, called with each named one stood in for in turn.
+    /// Where each file a sentence names stands in it, set as code behind the file's mark (`marksOf`; デザイン規約 §ref
+    /// の種別「ファイルの名前の印」): `sentence` writes the line from the whole list of files, called with each named one
+    /// stood in for in turn.
     function fileMarks(sentence, files) {
         const named = files.slice(0, Words.filesNamed)
         return Words.marksOf((...stood) => sentence(stood.concat(files.slice(named.length))),
-                             named.map(file => [file, Words.unmarked]))
+                             named.map(file => [file, "file"]))
     }
     /// Why a remote branch two remotes or more fetch into is no one remote's — git sets up tracking for none of them
     /// (`menuWhy`'s `shared`): the remotes by name, so the reader knows whose fetch setting to set right. `fetchers` in

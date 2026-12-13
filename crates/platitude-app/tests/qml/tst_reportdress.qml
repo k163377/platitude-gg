@@ -440,21 +440,21 @@ Item {
             compare(took.map(seat => seat.slice(0, 2)), [[15, ""], [29, "remote"]])
         }
 
-        /// The files a stash's report names are seated as code where its sentences name them (`reportMarks` /
-        /// `reportWhyMarks` → `fileMarks`): each named one at its own place, the counted ones nowhere — a pop's
-        /// conflicts in the heading, the files left out or in the way on the line under it.
+        /// The files a stash's report names are seated as code behind the file's mark where its sentences name them
+        /// (`reportMarks` / `reportWhyMarks` → `fileMarks`): each named one at its own place, the counted ones nowhere —
+        /// a pop's conflicts in the heading, the files left out or in the way on the line under it.
         function test_a_stash_reports_files_are_seated_where_its_sentences_name_them() {
             const files = ["a.txt", "dir/b.txt", "c.txt", "d.txt"]
-            const seats = (sentence, marks) => marks.map(seat => sentence.substr(seat[0], seat[3]))
+            const seats = (sentence, marks) => marks.map(seat => sentence.substr(seat[0], seat[3]) + ":" + seat[1])
+            const named = ["a.txt:file", "dir/b.txt:file", "c.txt:file"]
             const kept = Words.writeReported("stash-kept", "", "", files)
             compare(kept, "a.txt, dir/b.txt, c.txt and 1 more have conflicts")
-            compare(seats(kept, Words.reportMarks("stash-kept", "", "", "", files)), ["a.txt", "dir/b.txt", "c.txt"])
+            compare(seats(kept, Words.reportMarks("stash-kept", "", "", "", files)), named)
             for (const kind of ["stash-left-out", "stash-work-in-the-way", "stash-deletion-untracked",
                                 "stash-left-staged", "stash-staged-unapplied", "stash-over-conflicts",
                                 "stash-over-ignored"]) {
                 const line = Words.writeReportedWhy(kind, "", "", "", files)
-                compare(seats(line, Words.reportWhyMarks(kind, "", "", "", "", files)), ["a.txt", "dir/b.txt", "c.txt"],
-                        kind)
+                compare(seats(line, Words.reportWhyMarks(kind, "", "", "", "", files)), named, kind)
             }
         }
 

@@ -165,7 +165,9 @@ Item {
     // both the worktree (row 0) and a commit (row 1: `path-tip 1` for the details pane). `aside=` (judged) is the box
     // standing outside the row's target, beside it, clear of the rows above and below (規約 §hover のツールチップ
     // 「行の的は、行の横に立つ」) — row 0 has no row above, so the seat is pictured at `wip@2 --preset dirty`, a row with
-    // neighbours on both sides.
+    // neighbours on both sides. `mark=` is the marks the box draws in front of the path, read off its words
+    // (`CardText.marks`): `file` on a file's row, `folder` on a folder's (デザイン規約 §ref の種別「ファイルの名前の印」),
+    // `none` for none.
     PageStage {
         id: pathTipTimer
         name: "path_tip"
@@ -230,11 +232,14 @@ Item {
                                          : op.wipSide ? unstagedModel.treeView : detailsModel.treeView)
                            + " tip=" + tip.visible
                            + " aside=" + driver.tipAside(tip)
+                           + " mark=" + (tip.contentItem.marks.length === 0 ? "none"
+                                         : tip.contentItem.marks.map(mark => mark[1]).join(","))
                            + " text=" + tip.text
                 } })
         }
     }
-    // A tooltip's words are a field (`CardText`): all selected and compared with the tip's text. Asked of the
+    // A tooltip's words are a field (`CardText`): all selected, and what `Ctrl+C` takes of the selection
+    // (`CardText.copiedText`, the names' mark rooms left out) compared with the tip's text. Asked of the
     // contentItem as-is — a tip back on the style's `Text` has no `selectAll` and dies. No picture answers it (a `Text`
     // frames identically). Scope: the clipboard is the platform's and outside it; the hand's walk from the row into the
     // tip cannot be injected and is held by a throwaway qmltestrunner scene (rules-refs/app-ui.md). `--preset
@@ -265,7 +270,7 @@ Item {
                 "report": () => {
                     const tip = Tips.box
                     return "tip_copy tip=" + tip.visible
-                           + " copied=" + (tip.contentItem.selected === tip.text)
+                           + " copied=" + (tip.contentItem.copiedText() === tip.text)
                            + " text=" + tip.text
                 } })
         }

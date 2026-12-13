@@ -684,24 +684,27 @@ pub(super) const TABLE: &[Verb] = &[
     // `<run>:<path>` and keeps the path beside it, so a folder row handed
     // the fold key says `whole:src`, and the hover is the only place the
     // path is spelled out. `topic` is the worktree whose one file is nested.
+    // `mark=` is the mark the box draws in front of the path: a flat view's
+    // rows are all files, a folder chain's row a folder.
     Verb {
         name: "path-tip",
         when: &[
             (
                 Arg::Is("carried:topic-tree"),
-                "path_tip pane=carried tree=true tip=true aside=true text=src",
+                "path_tip pane=carried tree=true tip=true aside=true mark=folder text=src",
             ),
             (
                 Arg::Is("carried:topic"),
-                "path_tip pane=carried tree=false tip=true aside=true text=src/topic.txt",
+                "path_tip pane=carried tree=false tip=true aside=true mark=file text=src/topic.txt",
             ),
             (Arg::Ends("-tree"), "tree=true tip=true aside=true"),
         ],
-        plain: "tree=false tip=true aside=true",
+        plain: "tree=false tip=true aside=true mark=file",
     },
     // The same tooltip copied: `copied=` is the whole tip read back out of
-    // a selection on it, false the moment the words stop being a field (a
-    // `Text` in place of the field would frame identically).
+    // a selection on it as `Ctrl+C` takes it, the path's mark room left
+    // out, false the moment the words stop being a field (a `Text` in place
+    // of the field would frame identically).
     Verb {
         name: "tip-copy",
         when: &[],

@@ -34,10 +34,12 @@ AppCard {
         }
         // The path first, and wrapped — the row already cut it down (規約 §hover のツールチップ), and as a tree the row
         // shows the last part of the name only, so which file it is cannot be read off the row. The commit button's
-        // card has no one file to name and leaves this out.
+        // card has no one file to name and leaves this out. As code behind the file's mark (デザイン規約 §ref の種別
+        // 「ファイルの名前の印」).
         CardText {
             visible: eolCard.path !== ""
             text: eolCard.path
+            marks: eolCard.path === "" ? [] : [[0, "file", undefined, eolCard.path.length]]
             color: Theme.textSecondary
             pixelSize: Theme.fontSm
             Layout.fillWidth: true
