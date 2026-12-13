@@ -11,7 +11,7 @@ Item {
     // Room for every kind at once, each in a cell of its own a gap apart, so that one picture of the root reads
     // them all: `grabImage` renders the window each time it is asked, and a grab per mark is a window per mark.
     width: 10 * (Theme.iconMd * 4 + gap) + gap
-    height: 4 * (Theme.iconMd * 4 + gap) + gap
+    height: 5 * (Theme.iconMd * 4 + gap) + gap
 
     /// Between two cells, and from the root's corner: no mark's ink reaches another's box, and none sits at the
     /// corner `grabImage` cuts at.
@@ -31,8 +31,9 @@ Item {
         /// Every kind the window draws but the resize corner, which hangs off its box's corner on purpose.
         readonly property var kinds: ["branch", "remote", "tag", "stash", "tree", "pen", "plus", "minus", "arrow",
             "fetch", "push", "spinner", "history", "copyicon", "bang", "hier", "list", "pr", "check", "lock", "home",
-            "folder", "chevron", "chevrons", "terminal", "menu", "close", "gear", "window-minimize", "window-maximize",
-            "window-restore", "app-window", "unified", "split", "eye", "eye-off", "no", "no-entry", "search", "github"]
+            "folder", "file", "chevron", "chevrons", "terminal", "menu", "close", "gear", "window-minimize",
+            "window-maximize", "window-restore", "app-window", "unified", "split", "eye", "eye-off", "no", "no-entry",
+            "search", "github"]
         /// Four times the grid, so a pixel's antialiasing is a quarter of one at the grid's own size: at the window's
         /// sizes a thin end — a round cap, a point — leaves less than a pixel of ink at the edge, and the reading leans.
         readonly property int large: Theme.iconMd * 4

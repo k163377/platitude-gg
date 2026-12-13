@@ -236,6 +236,8 @@ InkCanvas {
         // GitHub's mark (`githubMark`, 16 × 15.5 of its own grid) at `githubScale`, its box on the grid's middle.
         case "github": return [[2, 2.19, 0], [14, 13.81, 0]]
         case "folder": return [[2.5, 4.5, 1], [13.5, 12.5, 1], [2.5, 12.5, 1]]
+        // The page's corners; the folded one's mitres stay inside the box the other three make.
+        case "file": return [[3.5, 2.25, 1], [9.5, 2.25, 1], [12.5, 5.25, 1], [12.5, 13.75, 1], [3.5, 13.75, 1]]
         case "chevron": return [[6, 4, 1], [10, 8, 1], [6, 12, 1]]
         case "chevrons": return [[4, 4, 1], [13, 8, 1], [4, 12, 1]]
         case "terminal": return [[3, 4, 1], [7, 8, 1], [3, 12, 1], [13, 12, 1]]
@@ -571,6 +573,20 @@ InkCanvas {
             ctx.lineTo(13.5 * s, 6 * s)
             ctx.lineTo(13.5 * s, 12.5 * s)
             ctx.closePath()
+            ctx.stroke()
+        } else if (icon.kind === "file") {
+            // A page with its top corner folded down, for a file's path: as wide as `tree`, and 11.5 squares tall line
+            // to line, the capitals' height (`unit`), so it stands as tall as the letters beside it.
+            ctx.beginPath()
+            ctx.moveTo(3.5 * s, 2.25 * s)
+            ctx.lineTo(9.5 * s, 2.25 * s)
+            ctx.lineTo(12.5 * s, 5.25 * s)
+            ctx.lineTo(12.5 * s, 13.75 * s)
+            ctx.lineTo(3.5 * s, 13.75 * s)
+            ctx.closePath()
+            ctx.moveTo(9.5 * s, 2.25 * s)
+            ctx.lineTo(9.5 * s, 5.25 * s)
+            ctx.lineTo(12.5 * s, 5.25 * s)
             ctx.stroke()
         } else if (icon.kind === "chevron") {
             // One of `chevrons`' pair, for "opens a list" — a fold, a combo's list, a menu's card. The pair moves a
