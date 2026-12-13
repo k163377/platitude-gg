@@ -62,7 +62,13 @@ impl<'a> Incoming<'a> {
 
 impl GraphModel {
     pub(super) fn clear_marks(&mut self) {
-        self.marks.clear();
+        // The first rewrite of a drain keeps the rows as they stood, the
+        // rest only clear (`prior`).
+        if self.prior.is_none() {
+            self.prior = Some(std::mem::take(&mut self.marks));
+        } else {
+            self.marks.clear();
+        }
         self.parent_oids.clear();
         self.index.clear();
         self.carried.clear();
@@ -214,6 +220,15 @@ impl GraphModel {
         })
     }
 
+    /// Where the commit at `row` before this drain rewrote the rows stands
+    /// now (`prior`) — the row itself where it rewrote none; `None` for a
+    /// row that was no commit or past the rows then, or a commit drawn no
+    /// more.
+    pub(super) fn commit_row_now(&self, row: usize) -> Option<usize> {
+        let before = self.prior.as_ref().unwrap_or(&self.marks);
+        self.row_at(&before.get(row)?.oid?)
+    }
+
     /// Which row a key names now; `None` when this pass draws none.
     pub(super) fn row_by_key(&self, key: &RowKey) -> Option<usize> {
         match key {
@@ -294,6 +309,45 @@ mod tests {
             published: false,
             parents,
         }
+    }
+
+    /// What a reread is weighed by (`commit_row_now`): a commit row before the
+    /// drain's first rewrite, by where its commit stands now; a row of
+    /// uncommitted work not at all — it moves with its worktree.
+    #[test]
+    fn a_row_before_the_rewrite_is_found_by_its_commit_alone() {
+        let mut model = GraphModel::default();
+        model.push_mark(Incoming::Here);
+        model.push_mark(commit(oid(3), &[oid(2)]));
+        model.push_mark(commit(oid(2), &[]));
+        model.index.sort();
+        // A drain writes 5 and 4 in above 3, in two rewrites.
+        model.clear_marks();
+        model.push_mark(commit(oid(4), &[oid(3)]));
+        model.push_mark(commit(oid(3), &[oid(2)]));
+        model.push_mark(commit(oid(2), &[]));
+        model.index.sort();
+        model.clear_marks();
+        model.push_mark(commit(oid(5), &[oid(4)]));
+        model.push_mark(commit(oid(4), &[oid(3)]));
+        model.push_mark(commit(oid(3), &[oid(2)]));
+        model.push_mark(commit(oid(2), &[]));
+        model.index.sort();
+
+        assert_eq!(
+            model.commit_row_now(0),
+            None,
+            "this window's row is no commit"
+        );
+        assert_eq!(
+            model.commit_row_now(1),
+            Some(2),
+            "3, weighed off the rows before the first rewrite"
+        );
+        assert_eq!(model.commit_row_now(3), None, "past the rows then");
+        // The next drain lets them go: the rows as they stand.
+        model.prior = None;
+        assert_eq!(model.commit_row_now(1), Some(1));
     }
 
     /// 3 ─ 2 ─ 1, with 4 forked off 1 and drawn between them.

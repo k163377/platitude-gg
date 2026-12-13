@@ -34,6 +34,10 @@ pub struct GraphModel {
     rows: Vec<GraphRowItem>,
     /// Per-row walk marks no delegate draws, in `rows` order (`marks.rs`).
     marks: Vec<RowMark>,
+    /// The marks as the rows stood before this drain first rewrote them,
+    /// `None` while it has not: what the page weighs a reread by
+    /// (`rowNowOf`). Let go of as the next drain begins.
+    prior: Option<Vec<RowMark>>,
     /// The parent ids the spans in `marks` point into, flattened.
     parent_oids: Vec<Oid>,
     /// Rows of other worktrees' uncommitted work, by row index — a

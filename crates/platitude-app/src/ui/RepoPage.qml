@@ -389,7 +389,7 @@ FocusScope {
                 page.standOnWorktree(page.carriedPath, carried)
             page.carriedOn = carried.head
             page.selectedRow = row
-            graphPane.setCurrentRow(row)
+            graphPane.placeAfterPass(row)
             return
         }
         // The worktree committed or stashed: **land where that worktree now stands** — the row named a worktree, not
@@ -3815,31 +3815,6 @@ FocusScope {
         page.settleChoice(next, true)
     }
 
-    // The commit the viewport is measured against between passes, so the rows a reader is on can be put back under them
-    // when new ones arrive above. The newest *real* commit: the WIP row comes and goes with the worktree.
-    property string anchorOid: ""
-    property int anchorRow: -1
-    function rememberAnchor() {
-        // Past however many worktree rows stand over it — ours and one per other worktree, none a commit — and the
-        // stashes (`GraphModel.newestCommitRow` holds the rule).
-        const row = graphModel.newestCommitRow()
-        page.anchorOid = row < 0 ? "" : graphModel.oidAt(row)
-        page.anchorRow = row
-    }
-    // How far the graph slid under the viewport: under the hand, by the row it is over — what the hand is on stays
-    // where it is (デザイン規約 §hover のツールチップ「外乱では閉じない」); elsewhere by the newest commit. Zero when the
-    // anchor is gone: a rewrite deep in the history moves rows by different amounts and there is no single answer, so
-    // the view is left alone.
-    function anchorShift() {
-        const held = graphPane.handShift()
-        if (held !== undefined)
-            return held
-        if (page.anchorRow < 0 || page.anchorOid === "")
-            return 0
-        const now = graphModel.rowOf(page.anchorOid)
-        return now < 0 ? 0 : now - page.anchorRow
-    }
-
     // A landing on HEAD this page still owes. Held over: the worktree's status, the refs and the walk arrive as
     // three separate messages, and the two that come first still describe the repository as it was — landing off them
     // picks the commit that was just replaced. Resolved once the graph holds where HEAD points.
@@ -4103,11 +4078,12 @@ FocusScope {
                 // A reset starts the viewport over anyway; only in-place replacements leave it pointing at rows that
                 // moved — and what hangs off a commit standing on a row that shows another now (`RowHoverHost.reseat`).
                 if (!resetHappened) {
-                    graphPane.shiftRows(page.anchorShift())
+                    graphPane.shiftRows(graphPane.rereadShift())
                     rowHost.reseat()
+                    // Before the landings below, which place it otherwise: one reading no commit places nothing.
+                    graphPane.keepStep()
                 }
                 graphPane.noteHand()
-                page.rememberAnchor()
                 // A stopped operation lands on the worktree's own row, which this pass is what puts there.
                 page.tryPendingWipSelect()
                 page.settleCarriedAfterPass()
@@ -4117,7 +4093,7 @@ FocusScope {
                     const row = graphModel.rowOf(page.selectedOid)
                     if (row >= 0) {
                         page.selectedRow = row
-                        graphPane.setCurrentRow(row)
+                        graphPane.placeAfterPass(row)
                         if (resetHappened)
                             graphPane.anchorSoon()
                     } else if (page.pendingWipSelect) {

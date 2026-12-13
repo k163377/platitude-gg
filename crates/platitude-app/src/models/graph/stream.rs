@@ -13,6 +13,9 @@ impl GraphModel {
         let Some(feed) = self.feed.clone() else {
             return;
         };
+        // The last drain's rows as they stood were read as its stats went
+        // out (`rowNowOf`).
+        self.prior = None;
         // Whether anything the bindings read moved: an unchanged HEAD
         // report (one follows every write) must not wake them.
         let mut changed = false;

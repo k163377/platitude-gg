@@ -21,6 +21,25 @@ Item {
     ListModel {
         id: rows
     }
+    /// The rows as they stood before the last rewrite, null before any (`GraphModel.rowNowOf`).
+    property var prior: null
+    /// The rows as they stand, for a model that rewrote none.
+    function keepPriorless() {
+        const now = []
+        for (let i = 0; i < rows.count; i++)
+            now.push({ "oid_hex": rows.get(i).oid_hex, "kind": rows.get(i).kind })
+        return now
+    }
+    /// Notes the rows as they stand, before a rewrite.
+    function keepPrior() {
+        const before = []
+        for (let i = 0; i < rows.count; i++) {
+            const row = rows.get(i)
+            before.push({ "oid_hex": row.oid_hex, "kind": row.kind, "path": row.path })
+        }
+        root.prior = before
+        return before
+    }
     /// A row as the graph's key names it (`GraphModel.keyAt`): a commit by its id; this window's uncommitted row
     /// (`here`) and another worktree's (`worktree`, by its path) name no commit, so their id is empty.
     function commit(oid) {
@@ -36,15 +55,21 @@ Item {
     /// end, then every row from `at` down rewritten in place, from the last up — no row is inserted, so no row the view
     /// had built moves for it.
     function writeIn(at, n) {
-        const before = []
-        for (let i = 0; i < rows.count; i++) {
-            const row = rows.get(i)
-            before.push({ "oid_hex": row.oid_hex, "kind": row.kind, "path": row.path })
-        }
+        const before = root.keepPrior()
         for (let i = 0; i < n; i++)
             rows.append(root.commit(""))
         for (let i = rows.count - 1; i >= at; i--)
             rows.set(i, i >= at + n ? before[i - n] : root.commit("n" + (i - at)))
+    }
+    /// `n` rows from row `at` taken out as the graph's reread takes them (`splice_notified`): every row from `at` down
+    /// rewritten in place with the one `n` further down, then `n` rows fewer at the end.
+    function takeOut(at, n) {
+        root.keepPrior()
+        for (let i = at; i < rows.count - n; i++) {
+            const row = rows.get(i + n)
+            rows.set(i, { "oid_hex": row.oid_hex, "kind": row.kind, "path": row.path })
+        }
+        rows.remove(rows.count - n, n)
     }
     /// The middle of row `row`'s place, in the scene.
     function over(row) {
@@ -75,6 +100,7 @@ Item {
         readonly property HandWatch hand: hand
         property bool keepingRows: false
         property bool rereading: false
+        property string namingOid: ""
         // The send is `GraphList`'s own: what the walk does to a move in flight is what is weighed.
         readonly property ScrollSend send: ScrollSend {
             id: send
@@ -136,6 +162,12 @@ Item {
                 const at = rows.get(row)
                 return { "kind": at.kind, "oid": at.oid_hex, "path": at.path }
             }
+            /// Where the commit at `row` before the last rewrite stands now; -1 for any other row, or gone.
+            function rowNowOf(row) {
+                const before = root.prior !== null ? root.prior : root.keepPriorless()
+                const at = before[row]
+                return at === undefined || at.kind !== "commit" ? -1 : rowOf(at.oid_hex)
+            }
             function rowOfKey(key) {
                 if (key === undefined)
                     return -1
@@ -166,6 +198,12 @@ Item {
             hand.stillHeld = false
             walk.handKey = undefined
             walk.handRow = -1
+            walk.keyHeld = false
+            walk.stepPending = false
+            walk.stepKey = undefined
+            walk.stepAt = -1
+            list.currentIndex = 0
+            root.prior = null
             pin.headRow = -1
             root.shifted = []
             root.laidOut = []
@@ -380,13 +418,102 @@ Item {
             verify(top - Theme.graphRowHeight < pin.topBand, "and no further down than that: " + top)
             compare(root.shifted, [true], "the rows came down under the hand as the reread's")
         }
-        /// No hand over the rows, no answer: the page weighs the reread by the newest commit.
+        /// No hand over the rows, no answer: the page weighs the reread by the rows on screen (`screenShift`).
         function test_no_hand_over_the_rows_is_no_answer() {
             hand.at = root.over(2)
             walk.noteHand()
             hand.at = Qt.point(-1, -1)
             root.writeIn(0, 1)
             compare(walk.handShift(), undefined)
+        }
+
+        // A held arrow runs the highlight ahead of the reading (規約 §矢印で履歴を辿る): a reread landing meanwhile puts
+        // the current row back on the row the keys stand on, by its commit, not on the one read
+        // (`GraphRowWalk.placeAfterPass`).
+        function test_a_reread_leaves_an_unread_step_on_its_row() {
+            list.currentIndex = 3
+            walk.stepRow(1, true)
+            walk.stepRow(1, true)
+            walk.stepRow(1, true)
+            compare(list.currentIndex, 6, "the keys stand on c6, read at c3")
+            root.writeIn(0, 2)
+            walk.placeAfterPass(5)
+            compare(list.currentIndex, 8, "c6, two rows further down")
+            compare(walk.graphModel.oidAt(list.currentIndex), "c6")
+        }
+
+        function test_a_reread_puts_the_current_row_on_the_one_read_with_no_step_out() {
+            list.currentIndex = 3
+            root.writeIn(0, 2)
+            walk.placeAfterPass(5)
+            compare(list.currentIndex, 5, "the row read, c3")
+        }
+
+        function test_a_step_whose_row_a_reread_took_out_falls_back_to_the_one_read() {
+            list.currentIndex = 3
+            walk.stepRow(1, true)
+            rows.set(4, root.commit("gone"))
+            walk.placeAfterPass(3)
+            compare(list.currentIndex, 3, "c4 went: the row read")
+        }
+
+        // With no hand over the rows, the first row on screen the reread left says how far the rows slid: what comes
+        // or goes above it moves nothing on screen (デザイン規約 §hover のツールチップ「外乱では閉じない」).
+        function test_rows_written_in_above_the_screen_are_its_shift() {
+            list.contentY = 10 * Theme.graphRowHeight
+            root.writeIn(3, 2)
+            compare(walk.screenShift(), 2)
+        }
+
+        function test_rows_taken_out_above_the_screen_are_its_shift() {
+            list.contentY = 10 * Theme.graphRowHeight
+            root.takeOut(3, 4)
+            compare(walk.screenShift(), -4)
+        }
+
+        function test_rows_taken_out_on_the_screen_under_its_first_row_leave_it() {
+            list.contentY = 10 * Theme.graphRowHeight
+            root.takeOut(13, 4)
+            compare(walk.screenShift(), 0, "the rows under it close up")
+        }
+
+        function test_the_first_rows_on_screen_taken_out_hand_it_to_the_next_left() {
+            list.contentY = 10 * Theme.graphRowHeight
+            root.takeOut(8, 4)
+            compare(walk.screenShift(), -4, "c12, the first one left, came up from row 12 to row 8")
+        }
+
+        // A worktree's row moves with its worktree, not with the rows around it: the commit rows weigh the screen.
+        function test_a_worktrees_row_first_on_screen_is_passed_over() {
+            rows.set(10, { "oid_hex": "", "kind": "worktree", "path": "w" })
+            list.contentY = 10 * Theme.graphRowHeight
+            const before = root.keepPrior()
+            const after = [before[10]].concat(before.slice(0, 10), before.slice(11))
+            for (let i = 0; i < after.length; i++)
+                rows.set(i, after[i])
+            compare(walk.screenShift(), 0, "c11, the first commit on screen, stayed at row 11")
+        }
+
+        // A click while a step is not read yet puts the current row elsewhere: a reread leaves it on the click.
+        function test_a_reread_leaves_a_click_made_over_an_unread_step() {
+            list.currentIndex = 3
+            walk.stepRow(1, true)
+            walk.stepRow(1, true)
+            list.currentIndex = 20
+            root.writeIn(0, 2)
+            walk.placeAfterPass(22)
+            compare(list.currentIndex, 22, "c20, the row clicked")
+        }
+
+        // Kept before any landing places the current row: one reading no commit places nothing after a reread.
+        function test_an_unread_step_is_kept_with_nothing_placed_after() {
+            list.currentIndex = 3
+            walk.stepRow(1, true)
+            walk.stepRow(1, true)
+            walk.stepRow(1, true)
+            root.writeIn(0, 2)
+            verify(walk.keepStep())
+            compare(list.currentIndex, 8, "c6, two rows further down")
         }
     }
 }

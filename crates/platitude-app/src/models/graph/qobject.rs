@@ -380,6 +380,20 @@ impl GraphModel {
         Optional::new(usize::try_from(row).ok().and_then(|row| self.key_of(row)))
     }
 
+    /// Where the commit row `row` stood before the rows were rewritten
+    /// stands now, -1 for a row that was no commit — a worktree's row moves
+    /// with its worktree, not with the rows around it — or is drawn no
+    /// more: what keeps the rows on screen through a reread
+    /// (`GraphRowWalk.screenShift`). Asked as the drain's stats go out.
+    #[qslot]
+    fn row_now_of(&self, row: i32) -> i32 {
+        usize::try_from(row)
+            .ok()
+            .and_then(|row| self.commit_row_now(row))
+            .and_then(|row| i32::try_from(row).ok())
+            .unwrap_or(-1)
+    }
+
     /// Which row `key` names now, or -1 where this pass draws none of it — a
     /// commit gone or outside the window, a worktree gone clean, this
     /// window's tree with nothing to commit. One question for every kind of

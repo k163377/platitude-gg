@@ -407,7 +407,9 @@ Rectangle {
     function revealRow(row) { rowWalk.revealRow(row) }
     function anchorSoon() { rowWalk.anchorSoon() }
     function shiftRows(rows) { rowWalk.shiftRows(rows) }
-    function handShift() { return rowWalk.handShift() }
+    function rereadShift() { return rowWalk.rereadShift() }
+    function keepStep() { return rowWalk.keepStep() }
+    function placeAfterPass(row) { rowWalk.placeAfterPass(row) }
     function noteHand() { rowWalk.noteHand() }
     function showRowSoon(row) { rowWalk.showRowSoon(row) }
 

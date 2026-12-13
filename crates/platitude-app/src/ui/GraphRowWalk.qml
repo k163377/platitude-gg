@@ -47,6 +47,8 @@ Item {
         // Asked before the move: a selection that was out of sight is nobody's place, so that one is centered instead.
         const near = walk.view.rowOnScreen(from)
         walk.view.currentIndex = row
+        walk.stepKey = walk.graphModel.keyAt(row)
+        walk.stepAt = row
         walk.revealStep(row, near)
         walk.noteStep(held)
         return true
@@ -136,6 +138,29 @@ Item {
     }
     /// The arrow is down and repeating: nothing is read until it comes up.
     property bool keyHeld: false
+    /// The row the arrows last stood on, by its key (`GraphModel.keyAt`) and its number — followed by a reread while it
+    /// is not read yet (`stepPending`, `keepStep`).
+    property var stepKey: undefined
+    property int stepAt: -1
+    /// Keeps the current row on the row the arrows stand on while it is not read yet, through a reread that rewrote the
+    /// rows — the highlight runs ahead of the reading (規約 §矢印で履歴を辿る), and a reread is no reader's move. Only
+    /// while the current row is still the step's: a click since put it elsewhere. Answers whether it kept it.
+    function keepStep() {
+        if (!walk.stepPending || walk.stepKey === undefined || walk.view.currentIndex !== walk.stepAt)
+            return false
+        const now = walk.graphModel.rowOfKey(walk.stepKey)
+        if (now < 0)
+            return false
+        walk.stepAt = now
+        walk.view.currentIndex = now
+        return true
+    }
+    /// Puts the current row back after a reread rewrote the rows: on the step not read yet (`keepStep`), else on `row`,
+    /// the one read.
+    function placeAfterPass(row) {
+        if (!walk.keepStep())
+            walk.view.currentIndex = row
+    }
     /// The arrow came up (its own release, not a repeat's), or the keyboard went elsewhere while it was down: a held
     /// run is read where it stopped. Presses after it are weighed against the settle as after any read.
     function keyUp() {
@@ -291,6 +316,29 @@ Item {
             return undefined
         const now = walk.graphModel.rowOfKey(walk.handKey)
         return now < 0 ? undefined : now - walk.handRow
+    }
+    /// How far a reread moved the rows on screen, for a hand off them: the first commit row on screen it left, by how
+    /// far it moved (`GraphModel.rowNowOf`, off the rows as they stood before it) — rows written in or taken out above
+    /// it do not move the view, those under it close up or open below it (デザイン規約 §hover のツールチップ「外乱
+    /// では閉じない」). Weighed where a move in flight lands (`landingY`), as `shiftRows` keeps the rows from there. Not
+    /// by a worktree's row, which moves with its worktree, not with the rows around it. At the top the newest row stays
+    /// there all the same (`shiftRows`). 0 where it left none of them.
+    function screenShift() {
+        const view = walk.view
+        const first = Math.max(0, Math.floor((view.landingY - view.originY) / Theme.graphRowHeight))
+        const last = Math.ceil((view.landingY + view.height - view.originY) / Theme.graphRowHeight)
+        for (let row = first; row < last; row++) {
+            const now = walk.graphModel.rowNowOf(row)
+            if (now >= 0)
+                return now - row
+        }
+        return 0
+    }
+    /// How far a reread moved the rows under the reader, as `shiftRows` takes it back: the hand's row while a hand is
+    /// over them (`handShift`), else the rows on screen (`screenShift`).
+    function rereadShift() {
+        const held = walk.handShift()
+        return held !== undefined ? held : walk.screenShift()
     }
     // Every place the hand is heard at, and every move of the rows under it.
     property Connections handWatch: Connections {
