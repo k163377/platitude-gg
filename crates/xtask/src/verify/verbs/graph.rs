@@ -532,6 +532,18 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "worktree_branch_went stood=true named=false ask=false blocked=true wip=true branch= where=",
     },
+    // Naming a branch off the top row, claimed for the barrier every write
+    // verb passes through (`AutoActDriver.writeBarrier`): whether it waited
+    // on its own write. `mine=false` is a barrier that went back to
+    // counting writes — a count also moves for the opening and interval
+    // fetches, so a run could pass on somebody else's answer and photograph
+    // the page before its own write ran. `settled=`: everything that write
+    // invalidated was read again and published before drawing.
+    Verb {
+        name: "name-branch",
+        when: &[],
+        plain: "write_barrier mine=true settled=true",
+    },
     // The pointer resting on the note a cut message puts out. The rule
     // under the words takes the words' colour, so `lit=` alone passes;
     // `word=` pins the step — this note alone rests at `textMuted`, where

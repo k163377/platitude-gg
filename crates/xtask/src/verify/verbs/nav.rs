@@ -4,18 +4,6 @@
 use super::{Arg, Verb};
 
 pub(super) const TABLE: &[Verb] = &[
-    // Naming a branch off the top row, claimed for the barrier every write
-    // verb passes through (`AutoActDriver.writeBarrier`): whether it waited
-    // on its own write. `mine=false` is a barrier that went back to
-    // counting writes — a count also moves for the opening and interval
-    // fetches, so a run could pass on somebody else's answer and photograph
-    // the page before its own write ran. `settled=`: everything that write
-    // invalidated was read again and published before drawing.
-    Verb {
-        name: "name-branch",
-        when: &[],
-        plain: "write_barrier mine=true settled=true",
-    },
     // A rename git turns down for what the box could not know (`--preset
     // reflock`: another git holds the new name's lock): the box stays open
     // holding what was typed, not refused, to try again; the bar says who
