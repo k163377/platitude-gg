@@ -240,21 +240,22 @@ pub(super) const TABLE: &[Verb] = &[
         name: "diff-file",
         // A gitlink and a file through Git LFS offer the whole file alone:
         // `git apply` cannot take a part of either without breaking what git
-        // stores, and a line over the rows says which (デザイン規約 §diff の中の
-        // ステージ). A mode change has its line too, the only one where no
-        // line of the file changed, and it stands over the line-ending
-        // warning (the app's `DiffFileNotices`). The lines are read as they
-        // stand.
+        // stores. Their hunk and line tools stand greyed, and the tip under a
+        // hand on them says which (`why=`, デザイン規約 §diff の中のステージ) —
+        // no line over the rows (`order=` empty). A mode change has its line,
+        // the only one where no line of the file changed, and it stands over
+        // the line-ending warning (the app's `DiffFileNotices`). The lines are
+        // read as they stand.
         when: &[
             (
                 Arg::WithPreset("gitlink"),
-                "diff_pieces offered=false whole=true \
-                 why=Whole file only · a submodule's commit mode= order=whole",
+                "diff_pieces offered=true whole=true \
+                 why=Whole file only · a submodule's commit mode= order=",
             ),
             (
                 Arg::WithPreset("lfs"),
-                "diff_pieces offered=false whole=true why=Whole file only · stored by Git LFS mode= \
-                 order=whole",
+                "diff_pieces offered=true whole=true why=Whole file only · stored by Git LFS mode= \
+                 order=",
             ),
             (
                 Arg::Is("flip.sh"),

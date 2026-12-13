@@ -4,7 +4,7 @@ import platitude.ui
 import "painted.js" as Painted
 
 // What wakes and lights under a hand in the diff. A hand anywhere in a hunk — its heading, a line, an empty seat across
-// from a line — wakes the heading's two words into their colours (`DiffRowDelegate.inPointedHunk`). What a press takes
+// from a line — wakes the heading's two words into their colours (`DiffRowDelegate.wordsAwake`). What a press takes
 // lights only while the hand is on that press (`pressLit`): a heading's two words light their hunk's body (its lines
 // and empty seats) and not the heading, a line's mark its one line (side by side, its column); a hand elsewhere is
 // reading, and lights nothing. The wash lies under the mark, whose ink stays as it is. Which point is on a press is the
@@ -12,6 +12,8 @@ import "painted.js" as Painted
 // grabbed rows and the painted words: a wash or a colour drawn nowhere passes a test of the property that drives it.
 Item {
     id: root
+    /// What the tools say where the file goes whole (`Words.wholeOnlyTip`).
+    readonly property string why: "Whole file only · type changed"
     width: 600
     height: Theme.rowHeight * 4
 
@@ -42,6 +44,7 @@ Item {
         ruler: ruler
         seatW: Theme.iconMd + Theme.spaceXs
         partial: true
+        refusedWhy: ""
         staged: false
         busy: false
         discardUnrecorded: false
@@ -93,6 +96,12 @@ Item {
         line: 4
     }
 
+    SignalSpy {
+        id: lineStaged
+        target: added
+        signalName: "lineStageRequested"
+    }
+
     TestCase {
         name: "DiffPress"
         when: windowShown
@@ -105,7 +114,23 @@ Item {
                 row.hoverLine = -1
                 row.hoverPress = false
                 row.busy = false
+                row.refusedWhy = ""
+                row.discardUnrecorded = false
             }
+        }
+        /// How far the reddest pixel of `button` in `row` stands red over its green and blue — the discard's hold mark
+        /// in `danger` (`discardUnrecorded`).
+        function reddestIn(row, button) {
+            const shot = grabImage(row)
+            const at = button.mapToItem(row, 0, 0)
+            let most = 0
+            for (let x = Math.max(0, Math.floor(at.x)); x < Math.min(row.width, at.x + button.width); x++) {
+                for (let y = Math.max(0, Math.floor(at.y)); y < Math.min(row.height, at.y + button.height); y++) {
+                    const c = shot.pixel(x, y)
+                    most = Math.max(most, c.r - Math.max(c.g, c.b))
+                }
+            }
+            return most
         }
         function aim(line, press) {
             handAt(0, line, press)
@@ -247,6 +272,59 @@ Item {
             compare(groundAt(added, 400), rest, "under the line's mark")
             aim(-1, true)
             compare(groundAt(added, 400), rest, "under the heading's words")
+        }
+        /// A file offered whole (`DiffPane.partsRefusedWhy`): the two words and the mark stand where they would, greyed,
+        /// saying why in their tip, and a hand on them lights nothing.
+        function test_refused_tools_stand_grey_and_light_nothing() {
+            aim(1, false)
+            const ink = inkAt(added, markAt(added, 0))
+            const rest = groundAt(added, 400)
+            for (const row of rows)
+                row.refusedWhy = root.why
+            aim(1, false)
+            verify(added.markShown(0), "the mark still comes out under the hand")
+            verify(inkAt(added, markAt(added, 0)) < ink, "in the grey, not the + colour")
+            for (const word of ["Discard hunk", "Stage hunk"]) {
+                const shown = Painted.shownInkOf(heading, word)
+                verify(shown !== undefined, word + " is painted")
+                verify(Qt.colorEqual(shown, Theme.textMuted), word + " in textMuted")
+            }
+            verify(!heading.discardButton.enabled, "Discard hunk takes no press")
+            compare(heading.discardButton.tip, root.why, "and says why under the hand")
+            aim(1, true)
+            compare(groundAt(added, 400), rest, "under the line's mark")
+            aim(-1, true)
+            compare(groundAt(added, 400), rest, "under the heading's words")
+        }
+        /// A hand in the hunk wakes no colour on words that take no press: the discard's hold mark keeps its hue when
+        /// off (§無効), so a woken one would light `danger` under the hand.
+        function test_refused_words_do_not_wake() {
+            heading.discardUnrecorded = true
+            aim(-1, false)
+            const awakeRed = reddestIn(heading, heading.discardButton)
+            handAt(-1, -1, false)
+            for (const row of rows)
+                row.refusedWhy = root.why
+            const restRed = reddestIn(heading, heading.discardButton)
+            verify(awakeRed > restRed, "a pressable discard wakes into danger under the hand")
+            aim(-1, false)
+            compare(reddestIn(heading, heading.discardButton), restRed, "a refused one stays at rest")
+            aim(1, false)
+            compare(reddestIn(heading, heading.discardButton), restRed, "on a line of its hunk too")
+        }
+        /// A line's mark that takes no press sends nothing when clicked: the mark keeps hover for its tip, so the
+        /// click reaches it, and it alone stands between the click and a part of the file's patch.
+        function test_a_refused_mark_sends_no_press() {
+            const at = markAt(added, 0)
+            aim(1, false)
+            lineStaged.clear()
+            mouseClick(added, at.x, at.y)
+            compare(lineStaged.count, 1, "a mark that takes a press sends it")
+            for (const row of rows)
+                row.refusedWhy = root.why
+            lineStaged.clear()
+            mouseClick(added, at.x, at.y)
+            compare(lineStaged.count, 0, "a refused one sends nothing")
         }
     }
 }

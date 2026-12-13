@@ -200,13 +200,13 @@ diff-blank marks.txt --preset widechars	ChangeIcon DiffLineCell DiffRowDelegate 
 diff-copy notes.txt --preset manyhunks	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-copy-removed notes.txt --preset manyhunks	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-escape b.txt --preset dirty	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
-diff-file art/cover.psd --preset lfs	ChangeIcon DiffLineCell DiffRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+diff-file art/cover.psd --preset lfs	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-file b.txt --preset dirty	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-file build.sh --preset modes	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-file columns.txt --preset widechars	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-file flip.sh --preset modes	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-file tool.sh --preset modes	ChangeIcon NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
-diff-file vendor/nest --preset gitlink	ChangeIcon DiffLineCell DiffRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+diff-file vendor/nest --preset gitlink	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-find notes.txt --preset manyhunks	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-find-close notes.txt --preset manyhunks	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 diff-find-drop notes.txt --preset manyhunks	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

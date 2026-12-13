@@ -11,8 +11,9 @@ import platitude.ui.words
 // no rows can show. None of them changes the ground.
 //
 // With a mode change, top to bottom: the mode line, then whatever else the file says — `Line endings change · …`
-// (warning), `Whole file only · stored by Git LFS` (right-aligned) then the rows, `Binary file · 8 B → 9 B`, the
-// pictures before and after, or the hunks. A rename with the same contents gets the mode line alone (the file list's
+// (warning), then the rows, `Binary file · 8 B → 9 B`, the pictures before and after, or the hunks. Why a file goes
+// whole is no line here: its greyed hunk and line tools say it in their tip (`DiffPane.partsRefusedWhy`). A rename
+// with the same contents gets the mode line alone (the file list's
 // `old → new` says the rename). No mode line for a file created or deleted (`new file mode` / `deleted file mode`
 // declare a file, they change none), for a change of type (file ↔ symlink: git prints a deletion and a creation), or
 // for a conflict's combined diff (its `mode` line is another shape, and the conflict lines say what each side did);
@@ -23,8 +24,6 @@ ColumnLayout {
     required property var diffModel
     /// How many rows the list built; none, with nothing else to show, is `No changes to show`.
     required property int rowCount
-    /// Why the pane offers the file whole only, where that is all that keeps its tools away (`DiffPane.wholeWhy`).
-    required property string wholeWhy
     /// The two stage letters git reports for a conflicted path and what each side is called (`DiffPane`).
     required property string conflictChange
     required property string sideOurs
@@ -50,11 +49,10 @@ ColumnLayout {
                                         && !notices.diffModel.isBinary && !notices.diffModel.unmerged
                                         && !notices.diffModel.embedded && notices.diffModel.previewKind === ""
                                         && notices.diffModel.title !== ""
-    /// Automation: the mode line and the whole-file line as they stand, `""` while hidden, and which of the three file
-    /// lines stand, top to bottom (`mode`, `endings`, `whole`) — the order only the picture otherwise holds.
+    /// Automation: the mode line as it stands, `""` while hidden, and which of the two file lines stand, top to bottom
+    /// (`mode`, `endings`) — the order only the picture otherwise holds.
     readonly property string modeShown: modeLine.visible ? modeLine.text : ""
-    readonly property string wholeShown: wholeLine.visible ? wholeLine.text : ""
-    readonly property string fileLinesOrder: [modeLine, endingsLine, wholeLine].filter(line => line.visible)
+    readonly property string fileLinesOrder: [modeLine, endingsLine].filter(line => line.visible)
                                              .sort((a, b) => a.y - b.y).map(line => line.objectName).join(",")
 
     /// The command log was asked for from the unread line (`DiffPane.linkAsked`).
@@ -140,26 +138,6 @@ ColumnLayout {
         text: Words.lineEndings(notices.diffModel.endingKind, notices.diffModel.endingFrom, notices.diffModel.endingTo,
                                 notices.diffModel.endingLines, notices.diffModel.endingScope,
                                 notices.diffModel.endingExt)
-        pixelSize: Theme.fontSm
-        color: Theme.warning
-    }
-    // -- a file the pane offers whole only: no hunk or line tools, and this says why (デザイン規約 §diff の中のステージ;
-    //    user decision — ask before changing). The line-ending warning's seat and voice. On the right (user
-    //    decision), under the header's word it explains — the staging tools stand at that edge. Only where that is the
-    //    one reason tools are missing (`DiffPane.wholeWhy`): a new file's one hunk shows itself, and another
-    //    worktree's diff and a commit's never had tools.
-    //    Set against the right edge, cut at its start (`CutName`, closed up).
-    CutName {
-        id: wholeLine
-        closed: true
-        cutAt: "start"
-        objectName: "whole"
-        visible: notices.wholeWhy !== ""
-        Layout.margins: Theme.spaceSm
-        Layout.fillWidth: true
-        Layout.maximumWidth: implicitWidth
-        Layout.alignment: Qt.AlignRight
-        text: Words.wholeOnlyLine(notices.wholeWhy)
         pixelSize: Theme.fontSm
         color: Theme.warning
     }

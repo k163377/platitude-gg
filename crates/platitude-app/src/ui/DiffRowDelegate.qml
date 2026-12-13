@@ -76,8 +76,11 @@ Rectangle {
     required property var ruler
     /// The room beside a number for the mark (`DiffTextMetrics.seatW`).
     required property int seatW
-    /// Whether a hunk and a line can be staged on their own (`DiffPane.partial`).
+    /// Whether the hunk and line tools stand (`DiffPane.partsPossible`), and why they stand greyed, taking no press —
+    /// the words their tip says, `""` where they take one (`DiffPane.partsRefusedWhy`).
     required property bool partial
+    required property string refusedWhy
+    readonly property bool refused: diffRow.refusedWhy !== ""
     /// Which way a write on this diff goes, and whether one is running.
     required property bool staged
     required property bool busy
@@ -260,12 +263,16 @@ Rectangle {
     /// The pointer is somewhere in this row's hunk — its heading, a line, an empty seat — which wakes the heading's two
     /// words (user decision — ask before changing): the hunk being read names the hunk the words take.
     readonly property bool inPointedHunk: !diffRow.pooled && diffRow.hunk >= 0 && diffRow.hoverHunk === diffRow.hunk
+    /// The heading's two words are awake: the pointer is in their hunk and they take a press. Words that take none
+    /// (`refused`) stay at rest — waking would put the discard's hold mark in its hue under the hand (§無効 keeps a hold
+    /// mark's hue), a colour answering a hand over a press that does nothing.
+    readonly property bool wordsAwake: diffRow.inPointedHunk && !diffRow.refused
     /// The pointer is on a press, so what that press takes lights in `bgHover`, shown as it is reached: a heading's
     /// words light their hunk's body, a line's mark its one line. Only on the press: a pointer on a heading or a line
     /// is reading, and a wash there answers a click that does nothing (デザイン規約 §diff の中のステージ). Not while a
     /// write runs — the hand that pressed stays on the press, and the wash would stand through the wait
-    /// (`ActionButton`'s wash keeps the same rule).
-    readonly property bool pressLit: diffRow.partial && diffRow.hoverPress && !diffRow.busy
+    /// (`ActionButton`'s wash keeps the same rule). Nor on a press that takes none (`refused`).
+    readonly property bool pressLit: diffRow.partial && diffRow.hoverPress && !diffRow.busy && !diffRow.refused
     /// This row is in the body of the hunk whose heading's words are under the hand — its lines and the empty seats
     /// across from them, so the body lights as one block. Not the heading: on its row the word under the hand lights
     /// in its own wash (user decision — ask before changing).
@@ -366,7 +373,8 @@ Rectangle {
                 color: Theme.bgHover
                 visible: diffRow.inAimedHunkBody || diffRow.lineAimed
             }
-            // The mark, built only on a changed line of a diff with pieces in it (the hunk tools' rule).
+            // The mark, built only on a changed line of a diff whose parts could be staged (`partial`, the hunk
+            // tools' rule).
             Loader {
                 id: markSeat
                 active: diffRow.partial && (diffRow.kind === "add" || diffRow.kind === "del")
@@ -376,6 +384,7 @@ Rectangle {
                     shown: diffRow.underPointer
                     staged: diffRow.staged
                     busy: diffRow.busy
+                    refusedWhy: diffRow.refusedWhy
                     onPressed: diffRow.lineStageRequested(diffRow.hunk, diffRow.line)
                 }
             }
@@ -483,6 +492,7 @@ Rectangle {
                         shown: column.pointed
                         staged: diffRow.staged
                         busy: diffRow.busy
+                        refusedWhy: diffRow.refusedWhy
                         onPressed: diffRow.lineStageRequested(diffRow.hunk, column.lineHere)
                     }
                 }
@@ -534,7 +544,7 @@ Rectangle {
         }
     }
 
-    // Hunk-level staging, built only on a heading of a diff with pieces in it
+    // Hunk-level staging, built only on a heading of a diff whose parts could be staged (`partial`)
     // (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
     Loader {
         id: hunkTools
@@ -591,16 +601,19 @@ Rectangle {
                 bottomPadding: 0
                 words: qsTr("Discard hunk")
                 font.pixelSize: Theme.fontSm
-                // Asleep until the pointer is in this hunk (`inPointedHunk`, デザイン規約 §diff の中のステージ), the
+                // Asleep until the pointer is in this hunk (`wordsAwake`, デザイン規約 §diff の中のステージ), the
                 // press mark with it — the one grey hold mark (§回数押しの色): headings repeat once per hunk and must
                 // not read louder than the file's one `Stage file`, so from `@@` to the mark the heading is one grey
                 // line (user decision — ask before changing). Its shape still says it takes several. That grey has no
                 // hue to step down, so off it falls to §無効's `textMuted` (`HoldIcon.ink`).
-                tone: diffRow.inPointedHunk ? discardHunkButton.discardTone : Theme.textSecondary
+                tone: diffRow.wordsAwake ? discardHunkButton.discardTone : Theme.textSecondary
                 holdHue: discardHunkButton.tone
                 holdTone: discardHunkButton.discardTone
                 holdPresses: diffRow.discardUnrecorded ? Metrics.holdPressesWarned : Metrics.holdPressesPlain
-                enabled: !diffRow.busy
+                enabled: !diffRow.busy && !diffRow.refused
+                // Off for the file, it says why under the hand (user decision — the one place the file says it goes
+                // whole; ask before changing). Off for a running write, it says nothing (§無効).
+                tip: diffRow.refusedWhy
                 // Which hunk of which reading (`HoldDriver.premise`): the pane re-reads itself behind every write, and
                 // a delegate re-used across that read would discard whatever it was pointed at by its last press.
                 premise: diffRow.rowsGen + ":" + diffRow.hunk
@@ -618,9 +631,10 @@ Rectangle {
                 bottomPadding: 0
                 words: diffRow.staged ? qsTr("Unstage hunk") : qsTr("Stage hunk")
                 font.pixelSize: Theme.fontSm
-                tone: !diffRow.inPointedHunk ? Theme.textSecondary
+                tone: !diffRow.wordsAwake ? Theme.textSecondary
                       : diffRow.staged ? Theme.minusFg : Theme.plusFg
-                enabled: !diffRow.busy
+                enabled: !diffRow.busy && !diffRow.refused
+                tip: diffRow.refusedWhy
                 onActivated: diffRow.stageHunkRequested(diffRow.hunk)
             }
         }

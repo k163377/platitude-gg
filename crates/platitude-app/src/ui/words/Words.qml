@@ -1362,12 +1362,13 @@ QtObject {
         }
     }
 
-    /// The line saying why a diff offers its whole file only (`DiffModel.wholeWhy`); `""` when it offers parts
-    /// (デザイン規約 §diff の中のステージ).
-    function wholeOnlyLine(why) {
+    /// Why a diff offers its whole file only (`DiffModel.wholeWhy`), as the tip of its greyed hunk and line tools says
+    /// it (`DiffPane.partsRefusedWhy`); `""` when it offers parts (デザイン規約 §diff の中のステージ).
+    function wholeOnlyTip(why) {
         switch (why) {
         case "gitlink": return qsTr("Whole file only · a submodule's commit")
         case "lfs": return qsTr("Whole file only · stored by Git LFS")
+        case "type": return qsTr("Whole file only · type changed")
         default: return ""
         }
     }

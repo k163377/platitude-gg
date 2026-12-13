@@ -2620,7 +2620,8 @@ FocusScope {
     }
     // Stages (or unstages) one hunk, or one line of it, by indices into the diff on screen.
     function stageSelection(hunk, line) {
-        // The seats these come from are not offered on another worktree's file (`DiffPane.partial`); this is the belt.
+        // The seats these come from are not offered on another worktree's file (`DiffPane.partsPossible`); this is
+        // the belt.
         if (!page.wipWritable)
             return
         // The press waits for its own answer (`diffAwaits`). The part leaves the rows at the press (`restage`).

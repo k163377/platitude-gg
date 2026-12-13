@@ -221,7 +221,7 @@ fn a_file_with_only_a_new_side_is_a_new_file() {
     assert_eq!(patches[0].old_path, None);
 }
 
-/// The two things a diff can be offered whole for say which they are.
+/// The things a diff can be offered whole for say which they are.
 #[test]
 fn a_whole_only_diff_names_why() {
     let mut gitlink = parse_patch(EDITED.as_bytes());
@@ -230,7 +230,9 @@ fn a_whole_only_diff_names_why() {
     lfs[0].lfs = true;
     assert_eq!(whole_only_why(&gitlink), "gitlink");
     assert_eq!(whole_only_why(&lfs), "lfs");
+    assert_eq!(whole_only_why(&parse_patch(TYPE_CHANGE.as_bytes())), "type");
     assert_eq!(whole_only_why(&parse_patch(EDITED.as_bytes())), "");
+    assert_eq!(whole_only_why(&parse_patch(DELETED.as_bytes())), "");
 }
 
 /// A mode change rides alongside its lines without being one: the line over

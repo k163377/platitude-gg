@@ -170,30 +170,54 @@ pub fn is_new_file(patches: &[FilePatch]) -> bool {
 
 /// Whether the patch is one `git apply` cannot take a part of without
 /// breaking what it stores, and which: `"gitlink"` (a `Subproject commit`
-/// line) or `"lfs"` (a file through Git LFS — the pointer git keeps); `""`
-/// where parts can be taken. The pane offers the whole file only, as for a
-/// new one — the header's `Stage file` / `Unstage file` and the file's
-/// whole discard — and says why (デザイン規約 §diff の中のステージ; user
-/// decision — ask before changing): a tool other files have, missing with
-/// no reason, reads as a bug. Which is decided by mode `160000` and by
-/// git's `filter=lfs` attribute, also where Git LFS does not run: the
-/// attribute says what the file is.
+/// line), `"lfs"` (a file through Git LFS — the pointer git keeps) or
+/// `"type"` (a change of type, file ↔ symlink, [`is_type_change`]); `""`
+/// where parts can be taken. The pane takes the whole file only — the
+/// header's `Stage file` / `Unstage file` and the file's whole discard —
+/// while the hunk and line tools stand greyed, their tip saying why
+/// (`DiffPane.partsRefusedWhy`, デザイン規約 §diff の中のステージ; user
+/// decision — ask before changing): a tool other files have, missing or
+/// dead with no reason, reads as a bug. Which is decided by mode `160000`
+/// and by git's `filter=lfs` attribute, also where Git LFS does not run:
+/// the attribute says what the file is.
 ///
 /// What a part would do: git takes a part of a pointer's diff and stores a
 /// broken pointer, and a discard leaves a fragment of one or an empty file
 /// in the working tree; a part of a gitlink's is `corrupt patch for
 /// submodule` (128). Core's `stage` does not refuse them: the screen is
-/// the gate. Headless `diff-file` (`diff_pieces offered= whole=`): the
+/// the gate. Headless `diff-file` (`diff_pieces offered= whole= why=`): the
 /// hunk heading's words stand without a hand while parts are offered, so a
-/// picture shows them, but a line's `+` stands only under the hand.
+/// picture shows them, but a line's `+` stands only under the hand, and the
+/// tip only under a hand on either.
 pub fn whole_only_why(patches: &[FilePatch]) -> &'static str {
     if patches.iter().any(|p| p.gitlink) {
         "gitlink"
     } else if patches.iter().any(|p| p.lfs) {
         "lfs"
+    } else if is_type_change(patches) {
+        "type"
     } else {
         ""
     }
+}
+
+/// Whether the diff is one path's change of type: git prints it as the path
+/// deleted and made again, a patch each, with no part of either a step of
+/// the change. A part of one patch alone of the unstaged diff (git 2.55)
+/// either is refused — the made side's stage, `already exists in index`, as
+/// `git add -p` is when only its addition is taken; the deleted side's
+/// discard, `already exists in working directory` — or leaves the path half
+/// changed: the deleted side's stage takes the path out of the index and
+/// leaves the file untracked, the made side's discard deletes the file
+/// (core's `stage_integration::type_change`). The pane can tell that before
+/// any press, so its tools take none.
+fn is_type_change(patches: &[FilePatch]) -> bool {
+    let [one, other] = patches else {
+        return false;
+    };
+    let gone = |p: &FilePatch| p.old_path.is_some() && p.new_path.is_none();
+    let made = |p: &FilePatch| p.old_path.is_none() && p.new_path.is_some();
+    (gone(one) && made(other)) || (made(one) && gone(other))
 }
 
 /// The mode the file changes from and to, where its patch says — for the

@@ -222,12 +222,14 @@ Item {
                    d.endingTo, d.endingLines, d.endingScope, d.endingExt)
     }
     /// Whether a hunk or a line puts a seat out, and the band's word: a line's mark comes up under a hand alone, so a
-    /// picture without one cannot say whether the lines offer one. `why=` and `mode=` are the lines over the rows as
-    /// they stand, `order=` which of them stand, top to bottom (`DiffFileNotices`).
+    /// picture without one cannot say whether the lines offer one. `why=` is what the greyed tools' tip says where
+    /// the file goes whole (`DiffPane.partsRefusedWhy` — a tip opens under a hand alone, so no picture says it),
+    /// `mode=` the mode line over the rows as it stands, `order=` which of the lines over the rows stand, top to
+    /// bottom (`DiffFileNotices`).
     function piecesLine() {
         const notes = diffPane.notices
         return "diff_pieces offered=" + diffPane.piecesOffered + " whole=" + diffPane.stageOffered
-               + " why=" + notes.wholeShown + " mode=" + notes.modeShown
+               + " why=" + diffPane.partsRefusedWhy + " mode=" + notes.modeShown
                + " order=" + notes.fileLinesOrder
     }
     /// `kind=` and `pictures=` (sides decoded) are what the picture cannot tell: an unread pane and a source naming
@@ -256,8 +258,8 @@ Item {
     //
     // `diff-file`'s `diff_pieces`: a hunk heading's two words stand whenever parts are offered, hand or not, so the
     // picture reads them; a line's `+` only comes under a hand, so that side is the line's. Judged on
-    // `--preset gitlink`'s `vendor/nest` and `--preset lfs`' `art/cover.psd` (whole file only — `hunk-tools` has no
-    // tools to light there) and on `--preset modes`' `tool.sh` / `build.sh` (`mode=`).
+    // `--preset gitlink`'s `vendor/nest` and `--preset lfs`' `art/cover.psd` (whole file only — the words stand
+    // greyed, `why=` their tip) and on `--preset modes`' `tool.sh` / `build.sh` (`mode=`).
     PageStage {
         id: stageRowTimer
         name: "diff_rows"

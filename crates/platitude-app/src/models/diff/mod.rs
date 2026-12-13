@@ -250,8 +250,8 @@ pub struct DiffModel {
     is_binary: bool,
     /// The file has no old side (`encode::is_new_file`).
     is_new_file: bool,
-    /// `"gitlink"` or `"lfs"` where `git apply` cannot take a part of the
-    /// file, `""` where it can (`encode::whole_only_why`).
+    /// `"gitlink"`, `"lfs"` or `"type"` where `git apply` cannot take a part
+    /// of the file, `""` where it can (`encode::whole_only_why`).
     whole_why: String,
     /// The mode the file changes from and to (`encode::mode_change`); both
     /// empty where it keeps its mode.

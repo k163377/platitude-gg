@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.input
 import platitude.ui.pixel
+import platitude.ui.words
 
 // Center pane, diff mode: one file's unified diff with per-file, per-hunk and per-line staging affordances, plus
 // image / binary previews.
@@ -49,14 +50,19 @@ Rectangle {
     property bool worktreeHome: false
     /// Whether a part of this diff could be staged at all: this window's own file, a write it may make, not a new file —
     /// its one hunk is the whole file (デザイン規約 §diff の中のステージ) — nor a conflicted one, whose combined diff
-    /// `git apply` refuses (and so does core, `stage::refuse_combined`). All keep the header's one word.
+    /// `git apply` refuses (and so does core, `stage::refuse_combined`). All keep the header's one word. The hunk and
+    /// line tools stand wherever this holds — pressable but where `partsRefusedWhy` says otherwise.
     readonly property bool partsPossible: diffPane.fromWorktree && diffPane.writable && !diffPane.diffModel.isNewFile
                                           && !diffPane.combined
     /// Why the file goes whole where parts were possible: a gitlink or a file through Git LFS, a part of whose patch
-    /// breaks what git stores (`DiffModel.wholeWhy`) — said above the rows (`Words.wholeOnlyLine`); `""` elsewhere.
+    /// breaks what git stores, or a change of type, no part of which is a step of it (`DiffModel.wholeWhy`); `""`
+    /// elsewhere.
     readonly property string wholeWhy: diffPane.partsPossible ? diffPane.diffModel.wholeWhy : ""
-    /// Whether a hunk and a line can be staged on their own.
-    readonly property bool partial: diffPane.partsPossible && diffPane.diffModel.wholeWhy === ""
+    /// Why the hunk and line tools take no press, as their tip says it (`Words.wholeOnlyTip`); `""` where they take
+    /// one. They stand greyed where they would (デザイン規約 §無効), and the tip under the hand is the one place the
+    /// file says it goes whole (user decision — ask before changing): a tool other files have, missing or dead with
+    /// no reason, reads as a bug.
+    readonly property string partsRefusedWhy: Words.wholeOnlyTip(diffPane.wholeWhy)
 
     // ---- one column or two ----------------------------------------
     /// Side by side (old left, new right) rather than one column (`DiffRowDelegate`). The model's: it
@@ -383,7 +389,7 @@ Rectangle {
     /// Automation: whether the band's word takes a press (`DiffPaneHeader.stageOffered`), and whether a hunk or a line
     /// puts a seat out — both false on another worktree's file (`carried-read`).
     readonly property alias stageOffered: paneHeader.stageOffered
-    readonly property bool piecesOffered: diffPane.partial
+    readonly property bool piecesOffered: diffPane.partsPossible
     /// Automation: the band's own hand, which drags over the path from the air beside it (`diff-band-sweep`).
     readonly property alias headerHand: paneHeader.pad
     /// Automation: whether that band ran out of room for the path — the half a picture of a wide pane cannot answer.
@@ -490,7 +496,7 @@ Rectangle {
     DiffTextMetrics {
         id: metrics
         diffModel: diffPane.diffModel
-        partial: diffPane.partial
+        partial: diffPane.partsPossible
         split: diffPane.split
     }
     /// Where a place in a row's line is drawn and which place a point is over, asked of the line laid out. One for the
@@ -567,7 +573,6 @@ Rectangle {
             Layout.fillHeight: diffPane.diffModel.previewKind === "image"
             diffModel: diffPane.diffModel
             rowCount: diffList.count
-            wholeWhy: diffPane.wholeWhy
             conflictChange: diffPane.conflictChange
             sideOurs: diffPane.sideOurs
             sideTheirs: diffPane.sideTheirs
@@ -684,7 +689,8 @@ Rectangle {
                 charW: metrics.charW
                 ruler: lineRuler
                 seatW: metrics.seatW
-                partial: diffPane.partial
+                partial: diffPane.partsPossible
+                refusedWhy: diffPane.partsRefusedWhy
                 staged: diffPane.staged
                 busy: diffPane.busy
                 discardUnrecorded: diffPane.discardUnrecorded
