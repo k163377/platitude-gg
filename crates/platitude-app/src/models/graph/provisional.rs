@@ -1,6 +1,6 @@
 //! The discard log's picked entry on the graph (`platitude_core::discards`): the
-//! session walks its parts' tips and draws what only those tips reach
-//! dashed (`RepoSession::show_discard`); this side answers which rows those
+//! session draws what only its parts' tips reach dashed, walking for them
+//! where they have no row (`RepoSession::show_discard`); this side answers which rows those
 //! are and where they stand, for the rows to stay lit while every other row
 //! dims as a search's misses do, and for the view to keep to their span.
 
@@ -63,16 +63,16 @@ impl GraphModel {
         crate::hub::with_session(self.tab_id, |s| s.show_discard(Some(shown)));
     }
 
-    /// The walk that took the entry whose first tip is `tip` has landed:
-    /// a tip not drawn by now lies past the window. An answer for an entry
-    /// picked over is not this one's.
+    /// The graph stands with the entry whose first tip is `tip` — its walk
+    /// landed, or none was needed: a tip not drawn by now lies past the
+    /// window. An answer for an entry picked over is not this one's.
     pub(super) fn note_provisional_walk(&mut self, tip: &str) {
         if self.provisional_on && !tip.is_empty() && tip == self.provisional_tip {
             self.provisional_walked = true;
         }
     }
 
-    /// Takes the entry off, and the session walks again without it.
+    /// Takes the entry off, and the session draws the graph without it.
     pub(super) fn hide_provisional(&mut self) {
         if self.drop_provisional() {
             crate::hub::with_session(self.tab_id, |s| s.show_discard(None));

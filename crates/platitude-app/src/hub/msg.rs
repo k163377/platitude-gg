@@ -497,9 +497,9 @@ pub enum GraphMsg {
     Silent {
         silent: bool,
     },
-    /// The walk that put the discard log's entry on the graph has landed
-    /// (see [`SessionEvent::DiscardWalked`]): the entry's first tip, full
-    /// hex, empty for the walk that took one off.
+    /// The graph stands with the discard log's entry — its walk landed, or
+    /// none was needed (see [`SessionEvent::DiscardWalked`]): the entry's
+    /// first tip, full hex, empty for an entry taken off.
     DiscardWalked {
         tip: String,
     },

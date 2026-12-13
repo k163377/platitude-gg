@@ -38,12 +38,12 @@ pub(super) struct WalkInputs {
     stash_refs: HashMap<Oid, String>,
     /// The stashes whose base is a commit a discard's copy made for them.
     stash_stands: HashMap<Oid, crate::discards::Stands>,
-    /// The discard log's picked entry: one more tip, and the commits only
-    /// it reaches, which come out provisional (`session::shown_discard`).
-    shown: Option<Arc<ShownDiscard>>,
-    /// The one tag on a graph of none, as shown when the walk set off, and
-    /// where it stands (`session::shown_tag`).
-    tag: Option<crate::Name>,
+    /// What the reader had put on the graph as the walk set off: the
+    /// discard log's picked entry — more tips, and the commits only they
+    /// reach, which come out provisional (`session::shown_discard`) — and
+    /// the one tag on a graph of none (`session::shown_tag`).
+    shown: ShownNow,
+    /// Where that tag stands.
     tag_tips: Vec<Oid>,
 }
 
@@ -53,6 +53,7 @@ impl WalkInputs {
     /// shown tag's.
     fn named_tips(&self) -> Vec<Oid> {
         self.shown
+            .discard
             .iter()
             .flat_map(|shown| shown.tips.iter())
             .chain(&self.tag_tips)
@@ -60,10 +61,10 @@ impl WalkInputs {
             .collect()
     }
 
-    /// The tag the walk sets off for, handed back as the pass lands
-    /// (`RepoSession::landed_walked_for`).
-    pub(super) fn walked_for(&self) -> Option<crate::Name> {
-        self.tag.clone()
+    /// What the walk sets off for, which the record it lands says it was
+    /// walked for (`Walked::drawn_for`).
+    pub(super) fn walked_for(&self) -> ShownNow {
+        self.shown.clone()
     }
 }
 
@@ -104,13 +105,13 @@ impl RepoSession {
             .filter_map(|s| s.stands.map(|stands| (s.oid, stands)))
             .collect();
         let stash_refs = stashes.iter().map(|s| (s.oid, s.name.clone())).collect();
-        let (tag, tag_tips) = self.shown_tag_walk();
+        let shown = self.shown_now();
+        let tag_tips = self.shown_tag_tips(shown.tag.as_deref());
         Ok(WalkInputs {
             head_tip: head_tip?,
             stash_refs,
             stash_stands,
-            shown: self.shown_discard(),
-            tag,
+            shown,
             tag_tips,
         })
     }
@@ -134,7 +135,6 @@ impl RepoSession {
             stash_refs,
             stash_stands,
             shown,
-            tag: _,
             tag_tips: _,
         } = inputs;
         let Some(head_tip) = head_tip else {
@@ -169,7 +169,7 @@ impl RepoSession {
 
         let mut parser = LogParser::new();
         let mut pending: Vec<CommitMeta> = Vec::new();
-        let mut sifter = Sifter::new(&stash_refs, &stash_stands, shown.as_deref());
+        let mut sifter = Sifter::new(&stash_refs, &stash_stands, shown.discard.as_deref());
         let mut carried = super::rows::CarriedRows::new(readings);
         let mut first_sent = false;
         let mut parse_error: Option<String> = None;
@@ -257,7 +257,6 @@ impl RepoSession {
             stash_refs,
             stash_stands,
             shown,
-            tag: _,
             tag_tips: _,
         } = inputs;
         let Some(head_tip) = head_tip else {
@@ -294,7 +293,7 @@ impl RepoSession {
 
         let mut parser = LogParser::new();
         let mut pending: Vec<CommitMeta> = Vec::new();
-        let mut sifter = Sifter::new(&stash_refs, &stash_stands, shown.as_deref());
+        let mut sifter = Sifter::new(&stash_refs, &stash_stands, shown.discard.as_deref());
         let mut carried = super::rows::CarriedRows::new(&self.carried_current());
         let mut parse_error: Option<String> = None;
 

@@ -262,8 +262,10 @@ pub(super) struct Shared {
     pub(super) sent_rows: Vec<RowPrint>,
     /// The commit rows as the walk behind `sent_rows` gave them, before a
     /// delete that is out took any away — what a laying again lays out
-    /// (`session::relay`). Written where `sent_rows` is, by the walk; laying
-    /// out again leaves it be.
+    /// (`session::relay`). Written where `sent_rows` is, by the walk; a
+    /// laying again leaves it be, save one for what the reader put on the
+    /// graph, which takes off it the rows only what went held
+    /// (`session::shown`).
     pub(super) walked: Walked,
     /// The other worktrees' readings the graph on screen was laid from —
     /// what a change to them is judged against

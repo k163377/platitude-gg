@@ -1,17 +1,20 @@
 //! The discard log's picked entry on the graph (`session::shown_discard`): the walk
 //! takes its tips, the commits only those tips reach come out
 //! provisional with every edge they send dashed, and taking the entry off
-//! walks them away again.
+//! takes them away again. Where the rows stand as they are, the screen
+//! follows with no walk (`session::shown`).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::support::TestRepo;
+use crate::support::graph::replay_screen;
 use crate::support::oid;
-use crate::support::session::open_unawaited;
+use crate::support::session::{CaptureSink, open_unawaited};
 use platitude_core::Oid;
 use platitude_core::discards::{self, CopyOf, CopyOperation, Stands};
 use platitude_core::graph::SegmentKind;
-use platitude_core::session::{LogRow, SessionEvent, ShownDiscard};
+use platitude_core::session::{LogRow, Recording, RepoSession, SessionEvent, ShownDiscard};
 
 fn subjects(rows: &std::collections::BTreeMap<u32, LogRow>) -> Vec<String> {
     rows.values()
@@ -55,7 +58,7 @@ async fn a_picked_entry_walks_what_only_its_tip_reaches_dashed() {
         .await;
     // The walk says it landed, for the entry it took: the screen then knows a
     // tip still undrawn is past the window.
-    sink.wait_for("the entry's walk landed", |evs| {
+    sink.wait_for("the entry walked for and answered", |evs| {
         evs.iter()
             .any(
                 |e| matches!(e, SessionEvent::DiscardWalked { tip: Some(tip) } if *tip == oid(&c3)),
@@ -96,17 +99,277 @@ async fn a_picked_entry_walks_what_only_its_tip_reaches_dashed() {
         stashlike: HashSet::new(),
         stands: HashMap::new(),
     }));
-    sink.wait_for("the same entry's walk landed again", |evs| {
+    sink.wait_for("the same entry answered again", |evs| {
         (walked(evs) > before).then_some(())
     })
     .await;
 
     session.show_discard(None);
-    sink.wait_for("the entry put down, its commits walked away", |evs| {
-        let rows = crate::support::replay_rows(evs);
-        (subjects(&rows) == ["c1"]).then_some(())
+    let c1 = repo.git(&["rev-parse", "HEAD"]);
+    screen_is(&sink, "the entry put down, its commits gone", &[&c1]).await;
+    session.close_and_wait().await;
+}
+
+/// The commits on screen, top down, laid-again graphs included and the
+/// uncommitted row left out.
+fn on_screen(evs: &[SessionEvent]) -> Vec<String> {
+    replay_screen(evs)
+        .into_values()
+        .filter(|row| !row.oid_hex.is_empty())
+        .map(|row| row.oid_hex)
+        .collect()
+}
+
+/// The commits on screen now.
+fn screen_now(sink: &CaptureSink) -> Vec<String> {
+    on_screen(&sink.events.lock().expect("the events"))
+}
+
+async fn screen_is(sink: &CaptureSink, what: &str, want: &[&str]) {
+    sink.wait_for(what, |evs| (on_screen(evs) == want).then_some(()))
+        .await;
+}
+
+/// The graphs laid again off the walk's record so far.
+fn relays(sink: &CaptureSink) -> usize {
+    sink.count(|e| matches!(e, SessionEvent::LogRelaid { .. }))
+}
+
+/// The walks git was asked for so far (`Recording::WithBackground`).
+fn walks_asked(sink: &CaptureSink) -> usize {
+    sink.count(walk_started)
+}
+
+fn walk_started(e: &SessionEvent) -> bool {
+    matches!(e, SessionEvent::CommandStarted { display, .. } if display.contains(" log "))
+}
+
+/// The times the screen has said it stands with the entry whose first tip
+/// is `tip` (`None`: with the entry put down).
+fn told(sink: &CaptureSink, tip: Option<&str>) -> usize {
+    let tip = tip.map(oid);
+    sink.count(|e| matches!(e, SessionEvent::DiscardWalked { tip: told } if *told == tip))
+}
+
+/// Waits for the screen to say it stands with `tip`'s entry once more than
+/// `before` times.
+async fn told_again(sink: &CaptureSink, tip: Option<&str>, before: usize) {
+    let tip_id = tip.map(oid);
+    sink.wait_for("the entry's answer", |evs| {
+        let now = evs
+            .iter()
+            .filter(|e| matches!(e, SessionEvent::DiscardWalked { tip: told } if *told == tip_id))
+            .count();
+        (now > before).then_some(())
     })
     .await;
+}
+
+/// Every graph pass and laying asked so far has ended.
+async fn passes_ended(session: &Arc<RepoSession>) {
+    crate::support::wait::bounded("the graph's passes", session.wait_for_graph_passes()).await;
+}
+
+/// An entry of `tips`, `lost` the commits only they reach.
+fn entry(tips: &[&str], lost: &[&str]) -> ShownDiscard {
+    ShownDiscard {
+        tips: tips.iter().map(|tip| oid(tip)).collect(),
+        lost: lost.iter().map(|one| oid(one)).collect(),
+        stashlike: HashSet::new(),
+        stands: HashMap::new(),
+    }
+}
+
+/// `c1` on main, and `c3` on `c2` on it, which a reset took off main.
+struct ResetAway {
+    repo: TestRepo,
+    c1: String,
+    c2: String,
+    c3: String,
+}
+
+fn reset_away() -> ResetAway {
+    let mut repo = TestRepo::init();
+    let c1 = repo.commit_file_id("a.txt", "1\n", "c1");
+    let c2 = repo.commit_file_id("a.txt", "2\n", "c2");
+    let c3 = repo.commit_file_id("a.txt", "3\n", "c3");
+    repo.git(&["reset", "--hard", "HEAD~2"]);
+    ResetAway { repo, c1, c2, c3 }
+}
+
+impl ResetAway {
+    /// The session on it, the opening's graph drawn and every pass ended,
+    /// each walk asked for told from then on.
+    async fn opened(&self) -> (Arc<CaptureSink>, crate::support::session::TestSession) {
+        let (sink, session) = open_unawaited(&self.repo);
+        sink.opened_graph(&session, 1).await;
+        session.set_recording(Recording::WithBackground);
+        (sink, session)
+    }
+
+    /// What the reset took, on the graph: walked for, its tip having no row.
+    async fn reset_shown(&self, sink: &CaptureSink, session: &Arc<RepoSession>) {
+        let before = told(sink, Some(&self.c3));
+        session.show_discard(Some(entry(&[&self.c3], &[&self.c3, &self.c2])));
+        told_again(sink, Some(&self.c3), before).await;
+        screen_is(sink, "what the reset took", &[&self.c3, &self.c2, &self.c1]).await;
+        passes_ended(session).await;
+    }
+}
+
+/// An entry put over rows the graph has, and one put down, are laid off the
+/// walk's record at once: the rows only the entry before held go, and the
+/// screen's answer is told without waiting on a walk — the walk behind the
+/// rows taken off only fills the window from below.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_entry_over_rows_drawn_or_put_down_is_laid_at_once() {
+    let r = reset_away();
+    let (sink, session) = r.opened().await;
+    r.reset_shown(&sink, &session).await;
+
+    // The older commit alone: the newer goes, laid off the record; the older
+    // stays, its row already drawn for it.
+    let (laid, before) = (relays(&sink), told(&sink, Some(&r.c2)));
+    session.show_discard(Some(entry(&[&r.c2], &[&r.c2])));
+    told_again(&sink, Some(&r.c2), before).await;
+    assert_eq!(screen_now(&sink), [r.c2.as_str(), r.c1.as_str()]);
+    assert!(relays(&sink) > laid, "the row went with a laying");
+    passes_ended(&session).await;
+
+    // Put down: what it brought goes the same way.
+    let (laid, before) = (relays(&sink), told(&sink, None));
+    session.show_discard(None);
+    told_again(&sink, None, before).await;
+    assert_eq!(screen_now(&sink), [r.c1.as_str()]);
+    assert!(relays(&sink) > laid, "the row went with a laying");
+    passes_ended(&session).await;
+    assert_eq!(
+        screen_now(&sink),
+        [r.c1.as_str()],
+        "the walk behind brought nothing back"
+    );
+
+    session.close_and_wait().await;
+}
+
+/// An entry whose tips the graph already draws — a tag deleted on a commit
+/// main holds — is put on and taken off with no walk at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_entry_on_rows_drawn_walks_nothing() {
+    let r = reset_away();
+    let (sink, session) = r.opened().await;
+    let walked = walks_asked(&sink);
+
+    let before = told(&sink, Some(&r.c1));
+    session.show_discard(Some(entry(&[&r.c1], &[])));
+    told_again(&sink, Some(&r.c1), before).await;
+    passes_ended(&session).await;
+    let before = told(&sink, None);
+    session.show_discard(None);
+    told_again(&sink, None, before).await;
+    passes_ended(&session).await;
+
+    assert_eq!(walks_asked(&sink), walked, "no walk was asked for");
+    assert_eq!(screen_now(&sink), [r.c1.as_str()]);
+    session.close_and_wait().await;
+}
+
+/// A walk reads the entry it starts from as it sets off: one out for an
+/// entry put down since lands with its rows, which the screen then lays
+/// off again (`RepoSession::draw_shown_if_moved`).
+// `worker_threads = 2`: the hook below parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_walk_out_for_an_entry_put_down_since_is_drawn_over() {
+    let r = reset_away();
+    let (sink, session) = r.opened().await;
+    // The walk the entry asks for, held once it has read its starts.
+    let release = sink.park_once("the entry's walk", walk_started);
+    session.show_discard(Some(entry(&[&r.c3], &[&r.c3, &r.c2])));
+    sink.wait_for("the entry's walk parked", |evs| {
+        evs.iter().any(walk_started).then_some(())
+    })
+    .await;
+    // Put down while the walk is out: nothing of it is on screen yet.
+    let before = told(&sink, None);
+    session.show_discard(None);
+    told_again(&sink, None, before).await;
+    release.send(()).expect("let the walk go");
+    passes_ended(&session).await;
+    assert_eq!(
+        screen_now(&sink),
+        [r.c1.as_str()],
+        "the rows the walk brought for the entry put down went"
+    );
+
+    session.close_and_wait().await;
+}
+
+/// An entry picked again while the walk for the one picked over it is out
+/// stands where it did before only once its rows are back: putting it over
+/// took them off.
+// `worker_threads = 2`: the hook below parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_entry_picked_again_under_another_entrys_walk_waits_for_its_rows() {
+    let mut r = reset_away();
+    let elsewhere = r.repo.git(&[
+        "commit-tree",
+        "HEAD^{tree}",
+        "-p",
+        "HEAD",
+        "-m",
+        "elsewhere",
+    ]);
+    let (sink, session) = r.opened().await;
+    r.reset_shown(&sink, &session).await;
+
+    // Another entry, whose tip has no row: its walk, held once it has read
+    // its starts.
+    let release = sink.park_once("the other entry's walk", walk_started);
+    session.show_discard(Some(entry(&[&elsewhere], &[&elsewhere])));
+    sink.wait_for("the other entry's walk parked", |evs| {
+        evs.iter().any(walk_started).then_some(())
+    })
+    .await;
+    screen_is(&sink, "the first entry's rows taken off", &[&r.c1]).await;
+
+    let before = told(&sink, Some(&r.c3));
+    session.show_discard(Some(entry(&[&r.c3], &[&r.c3, &r.c2])));
+    told_again(&sink, Some(&r.c3), before).await;
+    assert_eq!(
+        screen_now(&sink),
+        [r.c3.as_str(), r.c2.as_str(), r.c1.as_str()],
+        "answered with its rows on screen"
+    );
+    release.send(()).expect("let the walk go");
+    passes_ended(&session).await;
+    assert_eq!(
+        screen_now(&sink),
+        [r.c3.as_str(), r.c2.as_str(), r.c1.as_str()]
+    );
+
+    session.close_and_wait().await;
+}
+
+/// An entry that would draw a row left otherwise than the one before drew
+/// it — here a commit the entry before marked provisional that this one
+/// does not — is walked for: a laying keeps how each row draws.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_entry_drawing_a_row_otherwise_walks() {
+    let r = reset_away();
+    let (sink, session) = r.opened().await;
+    r.reset_shown(&sink, &session).await;
+
+    let before = told(&sink, Some(&r.c2));
+    session.show_discard(Some(entry(&[&r.c2], &[])));
+    told_again(&sink, Some(&r.c2), before).await;
+    let rows = crate::support::replay_rows(&sink.events.lock().expect("the events"));
+    let drawn: Vec<(Oid, bool)> = rows
+        .values()
+        .filter_map(LogRow::commit)
+        .map(|commit| (commit.oid, commit.provisional))
+        .collect();
+    assert_eq!(drawn, [(oid(&r.c2), false), (oid(&r.c1), false)]);
+
     session.close_and_wait().await;
 }
 

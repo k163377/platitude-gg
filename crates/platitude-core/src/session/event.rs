@@ -522,9 +522,10 @@ pub enum SessionEvent {
         owning: crate::remote::Owning,
         fetchers: Vec<String>,
     },
-    /// The walk that put the discard log's entry on the graph, or took it
-    /// off (`tip` `None`), has landed ([`RepoSession::show_discard`]): a
-    /// tip whose row is still not drawn lies past the window. `tip` is the
+    /// The graph stands with the discard log's entry put on, or taken off
+    /// (`tip` `None`) — laid at once, or the walk asked for it landed
+    /// ([`RepoSession::show_discard`]): a tip whose row is still not drawn
+    /// lies past the window. `tip` is the
     /// entry's first, so an answer for an entry picked over cannot be read
     /// as the standing one's.
     DiscardWalked {

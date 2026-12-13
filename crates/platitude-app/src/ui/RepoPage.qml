@@ -3228,8 +3228,8 @@ FocusScope {
     /// Per part of the picked entry, whether what it would bring back is on the graph: its tip a row the provisional
     /// walk (the window's own `--max-count`) has drawn, or work put back into a worktree — and the stash entry it may
     /// land as, dated at the restore — which no window holds back. Nothing whose first commit the graph's window
-    /// does not draw is restored: the band offers `Load N more commits` until it does. Empty until the walk
-    /// that took the entry has landed (`GraphModel.provisionalWalked`) — before it, an undrawn tip is not yet walked,
+    /// does not draw is restored: the band offers `Load N more commits` until it does. Empty until the graph stands
+    /// with the entry (`GraphModel.provisionalWalked`) — before its walk lands, an undrawn tip is not yet walked,
     /// not out of reach — and while a stream brings the rows back from nothing (`GraphModel.loading`, a Reload's): a
     /// row not back yet is no further away than it was. Read again on each `statsChanged` as the graph's rows move — a
     /// press on `Load more` walks toward it; not a binding, since `graphModel.rowOf` is a slot and no binding follows a

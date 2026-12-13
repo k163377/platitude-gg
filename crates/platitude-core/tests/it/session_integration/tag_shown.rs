@@ -224,7 +224,7 @@ async fn a_tag_shown_on_a_graph_of_none_draws_itself_alone() {
 
 /// A walk reads which tag it starts from as it sets off: one the tag was
 /// taken off from while it was out lands with that tag's rows, which the
-/// screen then lays off again (`RepoSession::landed_walked_for`).
+/// screen then lays off again (`RepoSession::draw_shown_if_moved`).
 // `worker_threads = 2`: the hook below parks a worker (`CaptureSink::hook_once`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_walk_out_for_a_tag_taken_off_since_is_drawn_over() {

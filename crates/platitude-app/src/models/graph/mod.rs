@@ -166,9 +166,9 @@ pub struct GraphModel {
     /// Bumped whenever the answers above may have moved under a row, for
     /// the reason `carried_revision` is.
     provisional_revision: i32,
-    /// Whether the walk that took the entry's tips has landed
-    /// (`GraphMsg::DiscardWalked`): a tip still undrawn then lies past the
-    /// window, not past the walk.
+    /// Whether the graph stands with the entry — the walk that took its
+    /// tips landed, or none was needed (`GraphMsg::DiscardWalked`): a tip
+    /// still undrawn then lies past the window, not past the walk.
     provisional_walked: bool,
     error: String,
     /// The walk stopped, so the rows drawn are not all of them. Apart from

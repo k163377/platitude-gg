@@ -39,7 +39,8 @@ use super::rows::CarriedRows;
 use super::*;
 
 /// The commit rows of the graph on screen as the walk gave them, before
-/// any delete took some away: what a laying again lays out
+/// any delete took some away — less the rows only something the reader no
+/// longer shows held (`session::shown`): what a laying again lays out
 /// ([`RepoSession::relay_screen`]).
 ///
 /// Beside the prints (`Shared::sent_rows`) and nearly as lean: an id, the
@@ -59,6 +60,10 @@ pub(super) struct Walked {
     /// on, and what moves under it is walked for
     /// ([`RepoSession::readings_moved`]).
     pub(super) failed: bool,
+    /// What the reader had put on the graph that its rows are drawn for: what
+    /// the walk set off for, or what a laying took it to since
+    /// (`session::shown`).
+    pub(super) drawn_for: ShownNow,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -84,6 +89,7 @@ impl Walked {
         self.parents.clear();
         self.footer = None;
         self.failed = false;
+        self.drawn_for = ShownNow::default();
     }
 
     pub(super) fn len(&self) -> usize {
@@ -431,7 +437,8 @@ impl RepoSession {
     /// with no history to walk: a delete accepted or refused, another
     /// worktree's reading landed or taken off with the listing
     /// (`session::relay`), and a stream that ended with either moved under
-    /// it.
+    /// it — and where what the reader put on the graph went, its rows taken
+    /// off the record (`session::shown`).
     ///
     /// Numbered under the graph's lock like every pass
     /// (`run_direct_pass` / `run_swap_pass`), so a consumer never sees

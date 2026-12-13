@@ -99,6 +99,7 @@ mod removals;
 mod renames;
 mod repo_session;
 mod rows;
+mod shown;
 mod shown_discard;
 mod shown_tag;
 mod snapshot;
@@ -147,6 +148,7 @@ use read_flight::{ReadFlight, Stamp};
 use relay::Walked;
 pub use remote_tags::RemoteTagIndex;
 pub use repo_session::{CloseError, RepoSession};
+use shown::ShownNow;
 pub use shown_discard::ShownDiscard;
 pub use snapshot::{
     BranchItem, BranchUpstreamFacts, NameClash, RefsSnapshot, TagDrift, TagItem, TagMenuFacts,

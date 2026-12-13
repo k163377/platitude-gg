@@ -284,7 +284,7 @@ impl LabelIndex {
 
     /// The commits a tag of this repository stands on that `tags` does not
     /// draw — where a walk that started from one no longer does
-    /// (`RepoSession::draw_shown_tag`).
+    /// (`RepoSession::draw_shown`).
     pub(crate) fn undrawn_tag_commits(&self, tags: &TagsDrawn) -> Vec<Oid> {
         self.tag_chip_commits(|tag| tag.here && !tags.draws(tag.text.as_str()))
     }

@@ -6,9 +6,17 @@
 //! The commits are the reader's answer (`discards::Discard::lost`), handed
 //! in with the tips: the walk marks them as it meets them, and a pass laid
 //! again off its record keeps them marked (`WalkedRow`).
+//!
+//! The entry goes when the reader puts it down in the log
+//! (`RepoPage.pickRecover`), not as the history is read elsewhere — unlike
+//! the shown tag (`RepoSession::reading_at`): a row it alone brought goes
+//! from under a selection on it (`followVanishedCommit`). Put on or taken
+//! off, the screen follows without a walk where the rows stand as they are
+//! (`session::shown`).
 
 use std::collections::{HashMap, HashSet};
 
+use super::shown::Drawn;
 use super::*;
 use crate::discards::Stands;
 
@@ -29,17 +37,37 @@ pub struct ShownDiscard {
     pub stands: HashMap<Oid, Stands>,
 }
 
+/// How a picked entry draws one commit (`rows::sift_batch`): provisional,
+/// sifted as a stash is, and on which commit.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Marks {
+    lost: bool,
+    stashlike: bool,
+    stands: Option<Stands>,
+}
+
+/// How `shown` draws `oid` — no marks at all with nothing picked.
+pub(super) fn marks_of(shown: Option<&ShownDiscard>, oid: &Oid) -> Marks {
+    shown.map_or_else(Marks::default, |shown| Marks {
+        lost: shown.lost.contains(oid),
+        stashlike: shown.stashlike.contains(oid),
+        stands: shown.stands.get(oid).copied(),
+    })
+}
+
 impl RepoSession {
-    /// Puts the entry on the graph, or takes the one there off (`None`), and
-    /// walks again in place — the reader's place is kept, as a refresh keeps
-    /// it (`refresh_log`). Nothing shown asked to show nothing walks no more.
+    /// Puts the entry on the graph, or takes the one there off (`None`); the
+    /// screen follows off the caller's thread (`RepoSession::draw_shown`),
+    /// the reader's place kept, as a refresh keeps it (`refresh_log`).
+    /// Nothing shown asked to show nothing draws no more.
     ///
-    /// The walk's answer is told once it lands
-    /// ([`SessionEvent::DiscardWalked`]), however it went: a tip past the
-    /// window draws no row, so the pass can find the picture unchanged and
-    /// send nothing of its own. So an entry equal to the one standing walks
-    /// again too — another pick with the same tips (a branch and its remote
-    /// deleted at one commit) waits on that answer like any other.
+    /// The screen's answer is told once it stands
+    /// ([`SessionEvent::DiscardWalked`]), however it went — laid at once
+    /// where the rows stand as they are, else once the walk lands: a tip
+    /// past the window draws no row, so the pass can find the picture
+    /// unchanged and send nothing of its own. So an entry equal to the one standing is
+    /// answered too — another pick with the same tips (a branch and its
+    /// remote deleted at one commit) waits on that answer like any other.
     pub fn show_discard(self: &Arc<Self>, shown: Option<ShownDiscard>) {
         let tip = shown.as_ref().and_then(|shown| shown.tips.first().copied());
         {
@@ -49,9 +77,20 @@ impl RepoSession {
             }
             *standing = shown.map(Arc::new);
         }
-        let task = self.refresh_log_tracked();
+        let held = self.graph_passes.enter();
         let s = Arc::clone(self);
         self.runtime.spawn(async move {
+            let task = {
+                let _held = held;
+                match s.draw_shown() {
+                    Drawn::Laid => {
+                        s.sink.event(SessionEvent::DiscardWalked { tip });
+                        return;
+                    }
+                    Drawn::Walking(task) => task,
+                    Drawn::Closed => return,
+                }
+            };
             if s.graph_answer(task).await.landed() {
                 s.sink.event(SessionEvent::DiscardWalked { tip });
             }

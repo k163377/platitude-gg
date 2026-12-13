@@ -368,7 +368,7 @@ impl RepoSession {
         let readings = self.carried_current();
         // Before the lock, because reading them can go to git.
         let (tips, inputs) = self.reads_for(reads, workdir, cancel).await;
-        let walked_for = inputs.as_ref().ok().and_then(WalkInputs::walked_for);
+        let walked_for = inputs.as_ref().map(WalkInputs::walked_for);
         let generation = {
             // Reset and announce under one lock: every reader of row
             // numbers in `shared` sends under the same lock, so no message
@@ -399,6 +399,7 @@ impl RepoSession {
             shared.applied.clear();
             shared.sent_rows.clear();
             shared.walked.clear();
+            shared.walked.drawn_for = walked_for.unwrap_or_default();
             shared.laid_readings = Arc::clone(&readings);
             // No footer until the walk ends, so a rebuild landing in
             // between finds none to compare against.
@@ -466,7 +467,7 @@ impl RepoSession {
                 }
                 self.tell_graph_landed(answer);
                 self.draw_after_the_stream();
-                self.landed_walked_for(walked_for.as_ref());
+                self.draw_shown_if_moved();
                 watch.answered();
                 RefreshOutcome::Changed
             }
@@ -545,7 +546,10 @@ impl RepoSession {
         // Taken before the walk, which runs across awaits and cannot hold
         // this lock (`published::RemoteTips`).
         let (tips, inputs) = self.reads_for(reads, workdir, cancel).await;
-        let walked_for = inputs.as_ref().ok().and_then(WalkInputs::walked_for);
+        let drawn_for = inputs
+            .as_ref()
+            .map(WalkInputs::walked_for)
+            .unwrap_or_default();
         let mut marks = PublishMarks::new(tips);
         let mut rows: Vec<LogRow> = Vec::new();
         // What the synthetic rows are about to be laid from, so the
@@ -598,14 +602,15 @@ impl RepoSession {
                 walked,
                 laid_from,
                 started,
+                drawn_for,
             },
             options,
             cancel,
             answer,
             watch,
         );
-        if matches!(outcome, RefreshOutcome::Changed | RefreshOutcome::Unchanged) {
-            self.landed_walked_for(walked_for.as_ref());
+        if outcome.landed() {
+            self.draw_shown_if_moved();
         }
         outcome
     }
@@ -629,9 +634,11 @@ impl RepoSession {
             walked,
             laid_from,
             started,
+            drawn_for,
         } = walk;
         // As walked, before anything is laid out of it (`Shared::walked`).
         let mut record = Walked::of(&rows);
+        record.drawn_for = drawn_for;
         let standing = self.lay_again_if_moved(&mut rows, &mut builder, &laid_from);
         let holders = self.holders();
         let tags = self.tags_drawn();
@@ -809,6 +816,8 @@ struct OffScreen {
     /// What the synthetic rows were laid from as the walk began.
     laid_from: Standing,
     started: Instant,
+    /// What the walk set off for (`Walked::drawn_for`).
+    drawn_for: ShownNow,
 }
 
 /// Puts each row's chips on it, answering them by row — what the next

@@ -354,7 +354,8 @@ pub struct RepoSession {
 }
 
 /// What the reader put on the graph beyond what the refs draw — each a
-/// start more for the walk (`walk::WalkInputs::named_tips`).
+/// start more for the walk (`walk::WalkInputs::named_tips`), the screen
+/// brought to it by `session::shown`.
 #[derive(Default)]
 pub(super) struct Shown {
     /// The discard log's picked entry (`session::shown_discard`); `None`
