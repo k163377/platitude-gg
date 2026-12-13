@@ -299,13 +299,37 @@ pub enum ReportKind {
     /// HEAD went to another branch — onto one or off one among it —
     /// between the press and the write's turn (`session::HeadSeen`): the
     /// write would act on a branch it was not pressed on, so it is refused
-    /// with nothing touched.
+    /// with nothing touched. `name` is the branch the press was made on —
+    /// empty off any — and `fact` what was asked (`session::writes::head::Asked`), which
+    /// the screen's heading is written from: the report comes down after
+    /// other presses may have been made, and has to say which write it is.
     HeadLeft,
     /// HEAD stayed on the branch it was on, or stayed detached, and moved
     /// between the press and the write's turn, where the press weighed what
-    /// it takes from where HEAD stood (a reset, or any of them detached):
-    /// refused with nothing touched.
+    /// it takes from where HEAD stood (a reset, an amend, or any of them
+    /// detached): refused with nothing touched. `name` and `fact` as
+    /// [`Self::HeadLeft`]'s.
     HeadMoved,
+    /// A branch a press named by its row stands on another commit than the
+    /// row showed as the write's turn came (`session::writes::held`): the
+    /// write names it to git by its name, which would take whatever stands
+    /// there by then, so it is refused with nothing touched. `name` is the
+    /// branch as the row spelled it.
+    BranchMoved,
+    /// [`Self::BranchMoved`] where the branch is not there at all by then.
+    BranchGone,
+    /// [`Self::BranchMoved`] of a tag.
+    TagMoved,
+    /// [`Self::BranchGone`] of a tag.
+    TagGone,
+    /// A way out of a stopped rebase pressed on a step the rebase has left
+    /// by the write's turn (`HistoryWrite::Resolve`): `--skip` drops
+    /// whichever commit it stands on, so it is refused with nothing
+    /// touched. `fact` is the operation the card showed, as git spells it.
+    StopMoved,
+    /// [`Self::StopMoved`] where another operation stands than the one the
+    /// card showed, which has ended: `--abort` undoes whichever stands.
+    StopEnded,
 
     /// What only git's run can tell — after it started, so its row is in
     /// the log with the words.
@@ -387,10 +411,13 @@ pub struct WriteReport {
     /// The ref the write was about, spelled as the screen spells it; empty
     /// for none.
     pub name: String,
-    /// The one thing the screen's second line names beside the heading's
-    /// names, for the kinds that have one: the branch a failed add left
+    /// The one thing the screen's lines name beside the heading's names,
+    /// for the kinds that have one: the branch a failed add left
     /// ([`ReportKind::WorktreeBranchLeft`]), the operation a rewrite found
-    /// standing ([`ReportKind::RewriteWhileStanding`]). Empty for the rest.
+    /// standing ([`ReportKind::RewriteWhileStanding`]), what a write held to
+    /// HEAD was asked to do ([`ReportKind::HeadLeft`]), the stopped
+    /// operation a way out was pressed on ([`ReportKind::StopMoved`]). Empty
+    /// for the rest.
     ///
     /// Never git's or anybody's message: the sentence is the screen's
     /// (`Words.writeReportedWhy`, rules-refs/app-ui.md「Rust に文言を置かない」),
@@ -983,23 +1010,80 @@ pub fn rewrite_tip_moved() -> crate::error::GitError {
     )
 }
 
-/// A write acting on HEAD, which went to another branch since the press
+/// A write asked to do `asked` (`session::writes::head::Asked`'s word) on the branch `on`
+/// — empty off any —, where HEAD went to another branch since the press
 /// ([`ReportKind::HeadLeft`]).
 #[must_use]
-pub fn head_left() -> crate::error::GitError {
+pub fn head_left(on: &str, asked: &str) -> crate::error::GitError {
     withheld(
-        WriteReport::local(ReportKind::HeadLeft),
-        "HEAD went to another branch after this was pressed; nothing was changed".to_string(),
+        WriteReport::about(ReportKind::HeadLeft, on).with_fact(asked),
+        format!("HEAD left where the {asked} was pressed; nothing was changed"),
     )
 }
 
 /// A write that holds to HEAD's commit, which moved where it stood — on its
-/// branch, or detached — since the press ([`ReportKind::HeadMoved`]).
+/// branch, or detached — since the press ([`ReportKind::HeadMoved`]); `on`
+/// and `asked` as [`head_left`]'s.
 #[must_use]
-pub fn head_moved() -> crate::error::GitError {
+pub fn head_moved(on: &str, asked: &str) -> crate::error::GitError {
     withheld(
-        WriteReport::local(ReportKind::HeadMoved),
-        "the current branch moved after this was pressed; nothing was changed".to_string(),
+        WriteReport::about(ReportKind::HeadMoved, on).with_fact(asked),
+        format!("HEAD moved off the commit the {asked} was pressed on; nothing was changed"),
+    )
+}
+
+/// A delete of the ref `name` — as its row spelled it, a tag where `tag` —
+/// which stands on another commit than the row showed
+/// ([`ReportKind::BranchMoved`], [`ReportKind::TagMoved`]).
+#[must_use]
+pub fn ref_moved(tag: bool, name: &str) -> crate::error::GitError {
+    let kind = if tag {
+        ReportKind::TagMoved
+    } else {
+        ReportKind::BranchMoved
+    };
+    withheld_about(
+        kind,
+        name,
+        format!("{name} is not on the commit its row showed; nothing was deleted"),
+    )
+}
+
+/// [`ref_moved`] where the ref is not there at all
+/// ([`ReportKind::BranchGone`], [`ReportKind::TagGone`]).
+#[must_use]
+pub fn ref_gone(tag: bool, name: &str) -> crate::error::GitError {
+    let kind = if tag {
+        ReportKind::TagGone
+    } else {
+        ReportKind::BranchGone
+    };
+    withheld_about(
+        kind,
+        name,
+        format!("{name} is not there; nothing was deleted"),
+    )
+}
+
+/// A way out of the stopped rebase the exit card showed — `op`, as git
+/// spells it — which stands on another step by now
+/// ([`ReportKind::StopMoved`]).
+#[must_use]
+pub fn stop_moved(op: &str) -> crate::error::GitError {
+    withheld(
+        WriteReport::local(ReportKind::StopMoved).with_fact(op),
+        format!("the {op} stands on another step than its card showed; nothing was done to it"),
+    )
+}
+
+/// A way out of the stopped operation the exit card showed — `op`, as git
+/// spells it —, where another operation stands by now
+/// ([`ReportKind::StopEnded`]).
+#[must_use]
+pub fn stop_ended(op: &str) -> crate::error::GitError {
+    withheld(
+        WriteReport::local(ReportKind::StopEnded).with_fact(op),
+        format!("the {op} its card showed has ended; nothing was done"),
     )
 }
 
@@ -1082,7 +1166,8 @@ impl WriteReport {
         }
     }
 
-    /// The same, with the one thing its second line names ([`Self::fact`]).
+    /// The same, with the one thing its lines name beside the names
+    /// ([`Self::fact`]).
     #[must_use]
     pub fn with_fact(self, fact: &str) -> Self {
         Self {

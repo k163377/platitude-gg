@@ -148,6 +148,34 @@ fn a_tag_delete_holds_back_that_tags_rows_alone() {
     assert_eq!(waiting(&tag("v2"), &over_there), []);
 }
 
+/// A tag's delete takes the tag only where it stands on the commit the row
+/// shows, and is refused where it has left it (`Reading::shown`): a write
+/// that may reach the tag among others — a fetch over every tag — does not
+/// hold it back, and one naming the tag does. The tag's rows that read
+/// where it stands, or what the remote holds of it, wait as the rest do.
+#[test]
+fn a_tags_delete_waits_only_for_a_write_naming_the_tag() {
+    let tree = on_main();
+    let tag = Subject {
+        far: tag_far(TagSides::Both, "origin", TagDeleteHeld::No),
+        ..row(TAG, "v1", &tree)
+    };
+    let fetch = Footprint::of([Scope::AllTracking, Scope::Tags, Scope::all_far_tags()]);
+    let waits = waiting(&tag, &fetch);
+    assert!(!waits.contains(&Row::DeleteTag), "{waits:?}");
+    for row_ in [
+        Row::Merge,
+        Row::TagHere,
+        Row::DeleteRemoteTag,
+        Row::DeleteTagBoth,
+    ] {
+        assert!(waits.contains(&row_), "{row_:?}: {waits:?}");
+    }
+    let named = Footprint::of([Scope::Tag("v1".into())]);
+    assert!(waiting(&tag, &named).contains(&Row::DeleteTag));
+    assert!(waiting(&tag, &Footprint::everything()).contains(&Row::DeleteTag));
+}
+
 #[test]
 fn a_stage_holds_back_what_reads_the_unmerged_paths_and_nothing_that_reads_head_alone() {
     let tree = on_main();
@@ -214,13 +242,13 @@ fn every_row_relies_on_something_but_a_plans() {
     for on in &ons {
         let Some(class) = Class::on(on) else { continue };
         for row in class.rows() {
-            let relies = !reliance(row, on).scopes().is_empty();
+            let relies = !reliance(row, on).is_nothing();
             let step = matches!(on, On::Step(_));
             assert_eq!(relies, !step, "{row:?} on {on:?}");
         }
     }
     for row in Row::ALL {
-        let relies = !reliance(*row, &ons[0]).scopes().is_empty();
+        let relies = !reliance(*row, &ons[0]).is_nothing();
         let plan = matches!(
             row,
             Row::StepPick

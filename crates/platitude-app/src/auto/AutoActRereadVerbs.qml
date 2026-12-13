@@ -148,7 +148,8 @@ Item {
                     const head = acts.graphModel.headRowOid
                     if (op.how === "gone") {
                         driver.pressWrite("delete-branch", () => {
-                            acts.repoTab.deleteBranch(op.witnessed("rowName"), true)
+                            acts.repoTab.deleteBranch(op.witnessed("rowName"), true,
+                                                      driver.branchesModel.oidOfName(op.witnessed("rowName")))
                             return true
                         })
                     } else if (op.how === "short") {
@@ -359,7 +360,7 @@ Item {
                     return
                 op.input("deleted", () => {
                     driver.pressWrite("delete-tag", () => {
-                        acts.repoTab.deleteTag("recover-reread")
+                        acts.repoTab.deleteTag("recover-reread", driver.tagsModel.oidOfName("recover-reread"))
                         return true
                     })
                 })

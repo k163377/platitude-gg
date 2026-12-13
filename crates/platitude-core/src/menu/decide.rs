@@ -213,8 +213,13 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
             r.paths();
             Can::Yes
         }
-        Row::DropStash | Row::DeleteTag => {
+        Row::DropStash => {
             r.own();
+            Can::Yes
+        }
+        // The tag only where it stands on the commit the row shows.
+        Row::DeleteTag => {
+            r.shown();
             Can::Yes
         }
         Row::UnsetUpstream => {

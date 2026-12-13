@@ -898,10 +898,11 @@ impl RepoTab {
 
     /// Deletes a local branch, and takes its row off the screen behind the
     /// press (`ops_delete`). Without `force`, git refuses an unmerged one
-    /// — and that answer is the menu's to catch (`branch_delete`).
+    /// — and that answer is the menu's to catch (`branch_delete`). `at` is
+    /// the commit the row showed it on, which the delete holds to.
     #[qslot]
-    fn delete_branch(&mut self, name: String, force: bool) -> bool {
-        self.branch_delete(name, force)
+    fn delete_branch(&mut self, name: String, force: bool, at: String) -> bool {
+        self.branch_delete(name, force, &at)
     }
 
     /// Answers whether the queue took it; the box (`graph`, the graph's
@@ -975,10 +976,13 @@ impl RepoTab {
         self.remote_tag_delete(RemoteTag { remote, tag }, row_goes, expect);
     }
 
-    /// Both copies of a tag, as one queued write, leased as above.
+    /// Both copies of a tag, as one queued write, the remote's leased as
+    /// above; `at` is the commit the card showed the tag here on, which its
+    /// own half holds to — another than `expect` where the chip draws the
+    /// remote's reading of the name.
     #[qslot]
-    fn delete_tag_everywhere(&mut self, remote: String, tag: String, expect: String) {
-        self.tag_delete_everywhere(RemoteTag { remote, tag }, expect);
+    fn delete_tag_everywhere(&mut self, remote: String, tag: String, expect: String, at: String) {
+        self.tag_delete_everywhere(RemoteTag { remote, tag }, (&expect, &at));
     }
 
     /// Renames a tag. git has none, so core builds it out of a new name on
@@ -996,9 +1000,11 @@ impl RepoTab {
         self.tag_rename(from, to, crate::ops::NameBox::of(graph), (*tag).clone())
     }
 
+    /// `git tag --delete` of the tag here, held to `at`, the commit the row
+    /// showed it on.
     #[qslot]
-    fn delete_tag(&mut self, name: String) {
-        self.tag_delete(name);
+    fn delete_tag(&mut self, name: String, at: String) {
+        self.tag_delete(name, &at);
     }
 
     /// Renames a stash entry. Built the same way, out of a re-store and a
@@ -1387,7 +1393,8 @@ impl RepoTab {
     /// `git branch --delete` (`-D` under `force`) and then
     /// `git push <remote> --delete` leased to `expect`, as one queued
     /// write: the local half refuses first where it refuses at all,
-    /// leaving the remote as it was.
+    /// leaving the remote as it was. `at` is the commit the row showed the
+    /// branch here on, which the local half holds to.
     #[qslot]
     fn delete_branch_everywhere(
         &mut self,
@@ -1395,17 +1402,18 @@ impl RepoTab {
         remote_ref: String,
         force: bool,
         expect: String,
+        at: String,
     ) {
         if let Some(target) = self.tracked(&remote_ref) {
-            self.branch_delete_everywhere(branch, target, force, expect)
+            self.branch_delete_everywhere(branch, target, force, (&expect, &at))
         }
     }
 
     /// `git merge` of the row pressed: the commit `oid`, drawn with the ref
     /// `kind` `branch` / `remote` / `tag` and its `name`
-    /// (`integrate::Pressed`). core hands git an object — the ref's own while
-    /// it still stands on `oid`, else `oid` — and titles the merge by the
-    /// ref; any other `kind` is titled by the commit.
+    /// (`integrate::Pressed`). core hands git the ref's name while it still
+    /// stands on `oid`, else `oid` titled by the ref; any other `kind` is
+    /// the commit alone.
     #[qslot]
     fn merge(
         &mut self,
@@ -1471,11 +1479,13 @@ impl RepoTab {
         });
     }
 
-    /// The way out of whatever is in progress: `how` is `"continue"` /
-    /// `"abort"` / `"skip"` / `"quit"`.
+    /// The way out of the stopped operation the exit card shows: `how` is
+    /// `"continue"` / `"abort"` / `"skip"` / `"quit"`, `command` and `step`
+    /// the stop as the card showed it (`WorktreeModel.opCommand` /
+    /// `opStep`).
     #[qslot]
-    fn resolve_operation(&mut self, how: String) {
-        self.settle_operation(how)
+    fn resolve_operation(&mut self, how: String, command: String, step: i32) {
+        self.settle_operation(how, &command, step)
     }
 
     /// Resolves the gathered conflicted paths by taking one side

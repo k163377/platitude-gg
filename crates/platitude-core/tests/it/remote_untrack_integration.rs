@@ -138,6 +138,7 @@ async fn delete_both_takes_the_upstream_off_the_branches_left_here() {
 
     let id = session
         .submit(RemoteWrite::DeleteBranchEverywhere {
+            at: crate::support::seen::at(&session, "refs/heads/topic"),
             branch: "topic".into(),
             target: row("origin", "topic"),
             force: true,

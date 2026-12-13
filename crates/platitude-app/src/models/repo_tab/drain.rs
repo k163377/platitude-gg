@@ -261,6 +261,7 @@ impl RepoTab {
                 // Arrives between this write's start and its end, so the
                 // flag is already standing when the answer below is read.
                 TabMsg::WriteStopped => self.last_write_stopped = true,
+                TabMsg::WriteAside => self.last_write_aside = true,
                 TabMsg::PacedRead { worktree: None } => {
                     self.paced_seq = self.paced_seq.wrapping_add(1)
                 }
@@ -285,8 +286,9 @@ impl RepoTab {
                         self.replaying = kind.replays_history();
                         self.busy_op = kind.label().to_string();
                         // Whatever the last write left standing, this one
-                        // has not stopped yet.
+                        // has not stopped yet — nor landed aside.
                         self.last_write_stopped = false;
+                        self.last_write_aside = false;
                         self.read_writes_out(false);
                     } else {
                         self.settle_write(id, kind, error, report, head_seq, reads_from);
@@ -531,9 +533,12 @@ impl RepoTab {
         // commit at the tip to go to (`last_write_stopped`, raised by
         // the message before this one). `FastForward` (the pull of a
         // branch aside) is not here: the selection and the view stay —
-        // what moved is not the branch the tree is on; its chip moves.
+        // what moved is not the branch the tree is on; its chip moves. So
+        // for a pull whose branch HEAD had left by its turn
+        // (`last_write_aside`).
         let at_tip = landed
             && !self.last_write_stopped
+            && !self.last_write_aside
             && matches!(
                 kind,
                 OperationKind::Revert
@@ -729,6 +734,12 @@ fn report_word(kind: ReportKind) -> String {
         ReportKind::RewriteWhileStanding => "op-standing",
         ReportKind::HeadLeft => "head-left",
         ReportKind::HeadMoved => "head-moved",
+        ReportKind::BranchMoved => "branch-moved",
+        ReportKind::BranchGone => "branch-gone",
+        ReportKind::TagMoved => "tag-moved",
+        ReportKind::TagGone => "tag-gone",
+        ReportKind::StopMoved => "stop-moved",
+        ReportKind::StopEnded => "stop-ended",
         ReportKind::RewritePreRebase => "pre-rebase",
         ReportKind::RewriteUnsigned => "rewrite-unsigned",
         ReportKind::RewriteCommitHook => "rewrite-commit-hook",

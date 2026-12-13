@@ -60,6 +60,10 @@ pub enum TabMsg {
     /// operation standing. Arrives before the `WriteState` ending that
     /// write, whose `kind` says which write it was.
     WriteStopped,
+    /// The write in flight landed on a branch this worktree is not on and
+    /// left HEAD where it was (`SessionEvent::WriteAside`). Arrives before
+    /// the `WriteState` ending that write, as [`Self::WriteStopped`] does.
+    WriteAside,
     /// A read the page's pace started has ended (`SessionEvent::PacedRead`):
     /// this tree's where `worktree` is `None`, else that worktree's, by the path git
     /// printed.

@@ -332,6 +332,7 @@ async fn a_commit_lists_the_stashes_once() {
 
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "second".into(),
             options: Default::default(),
         })

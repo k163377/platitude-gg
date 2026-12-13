@@ -3,6 +3,16 @@
 //! One git command each, never a fetch and a merge put together here: an
 //! assembled pull would be a second implementation, answering the same
 //! repository differently from the user's terminal.
+//!
+//! Neither is one command for both places: `git pull` cannot name the
+//! branch it moves, and the fetch is refused on the branch checked out
+//! (`fatal: refusing to fetch into branch`, 128, nothing touched). `git
+//! pull <remote> <merge>:refs/heads/<branch>` is no way round — measured on
+//! 2.55, off the branch it fast-forwards whatever HEAD is on as well, and on
+//! it with work in the way it moves the ref and leaves the tree behind
+//! (`Cannot fast-forward your working tree`, 128). A pull that follows its
+//! branch reads HEAD as its turn comes and runs one of the two
+//! (`session::RemoteWrite::Pull`).
 
 use std::path::Path;
 use std::time::Duration;

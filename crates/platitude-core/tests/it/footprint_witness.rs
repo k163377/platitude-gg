@@ -579,7 +579,8 @@ witnessed! {
             leaving: false,
             agreed: None,
         };
-        commit: Write::Tree(TreeWrite::Commit { .. }) => staged, |_| TreeWrite::Commit {
+        commit: Write::Tree(TreeWrite::Commit { .. }) => staged, |scene| TreeWrite::Commit {
+            head: scene.work.head_seen(),
             message: "more".into(),
             options: CommitOptions::default(),
         }, leaves [
@@ -662,16 +663,18 @@ witnessed! {
                 start_point: None,
                 switch_to: true,
             };
-        delete_branch: Write::Name(NameWrite::DeleteBranch { force: false, .. }) => nothing, |_| {
+        delete_branch: Write::Name(NameWrite::DeleteBranch { force: false, .. }) => nothing, |scene| {
             NameWrite::DeleteBranch {
+                at: scene.tip("side"),
                 name: "side".into(),
                 force: false,
             }
         }, leaves [
             "main's tip", "topic's upstream", "origin/main", "tag v2", "the stash", "the tree",
         ];
-        delete_tracking_branch: Write::Name(NameWrite::DeleteBranch { force: true, .. }) => nothing, |_| {
+        delete_tracking_branch: Write::Name(NameWrite::DeleteBranch { force: true, .. }) => nothing, |scene| {
             NameWrite::DeleteBranch {
+                at: scene.tip("copy"),
                 name: "copy".into(),
                 force: true,
             }
@@ -702,7 +705,8 @@ witnessed! {
             from: "v2".into(),
             to: "v2b".into(),
         };
-        delete_tag: Write::Name(NameWrite::DeleteTag { .. }) => nothing, |_| NameWrite::DeleteTag {
+        delete_tag: Write::Name(NameWrite::DeleteTag { .. }) => nothing, |scene| NameWrite::DeleteTag {
+            at: scene.tip("v2^{commit}"),
             name: "v2".into(),
         }, leaves [
             "tag v1", "v2 on origin", "main's tip", "origin/main", "the stash", "the tree",
@@ -767,6 +771,7 @@ witnessed! {
                 target: row("origin", "topic"),
                 force: true,
                 expect: scene.tip("origin/topic"),
+                at: scene.tip("topic"),
             };
         replace_remote_branch: Write::Remote(RemoteWrite::ReplaceRemoteBranch { .. }) => nothing, |scene| {
             RemoteWrite::ReplaceRemoteBranch {
@@ -802,6 +807,7 @@ witnessed! {
             FarTagWrite::DeleteEverywhere {
                 target: far_tag("origin", "v1"),
                 expect: scene.tip("v1"),
+                at: scene.tip("v1"),
             }
         };
         checkout_branch: Write::Tree(TreeWrite::Checkout {

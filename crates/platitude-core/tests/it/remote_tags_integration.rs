@@ -387,6 +387,7 @@ async fn delete_both_of_a_tag_refused_by_the_lease_touches_nothing() {
         .submit(FarTagWrite::DeleteEverywhere {
             target: far_tag("origin", "v-both"),
             expect: oid(&root),
+            at: crate::support::seen::at(&session, "refs/tags/v-both"),
         })
         .map(|asked| asked.id)
         .expect("accepted");
@@ -416,6 +417,7 @@ async fn delete_both_of_a_tag_refused_by_the_lease_touches_nothing() {
         .submit(FarTagWrite::DeleteEverywhere {
             target: far_tag("origin", "v-local"),
             expect: oid(&head),
+            at: crate::support::seen::at(&session, "refs/tags/v-local"),
         })
         .map(|asked| asked.id)
         .expect("accepted");
@@ -485,6 +487,7 @@ async fn delete_both_of_a_tag_reads_the_remote_again_where_the_local_half_fails(
         .submit(FarTagWrite::DeleteEverywhere {
             target: far_tag("origin", "v-both"),
             expect: oid(&root),
+            at: crate::support::seen::at(&session, "refs/tags/v-both"),
         })
         .map(|asked| asked.id)
         .expect("accepted");

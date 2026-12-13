@@ -82,6 +82,7 @@ async fn a_forced_delete_takes_what_only_it_held_off_the_graph_before_git_answer
     let from = mark(&sink);
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/unmerged"),
             name: "unmerged".into(),
             force: true,
         })
@@ -115,6 +116,7 @@ async fn a_plain_delete_lays_nothing_out() {
 
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/side"),
             name: "side".into(),
             force: false,
         })
@@ -147,6 +149,7 @@ async fn a_refused_delete_puts_its_commits_back_at_the_answer() {
     let from = mark(&sink);
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/unmerged"),
             name: "unmerged".into(),
             force: true,
         })
@@ -207,6 +210,7 @@ async fn a_walk_landing_while_the_delete_is_out_keeps_the_commits_off() {
     let from = mark(&sink);
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/unmerged"),
             name: "unmerged".into(),
             force: true,
         })
@@ -317,6 +321,7 @@ async fn a_tag_delete_takes_what_only_the_tag_held() {
     let from = mark(&sink);
     let id = session
         .submit(NameWrite::DeleteTag {
+            at: crate::support::seen::at(&session, "refs/tags/lone-tag"),
             name: "lone-tag".into(),
         })
         .map(|asked| asked.id)
@@ -344,6 +349,7 @@ async fn a_landed_delete_whose_walk_failed_stays_off_the_graph() {
     doors.fail_every_pass(PassStep::Swapping);
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/first"),
             name: "first".into(),
             force: true,
         })
@@ -358,6 +364,7 @@ async fn a_landed_delete_whose_walk_failed_stays_off_the_graph() {
     let from = mark(&sink);
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/second"),
             name: "second".into(),
             force: true,
         })
@@ -410,6 +417,7 @@ async fn commit_held(
 ) -> platitude_core::OperationId {
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(session),
             message: "held".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -557,6 +565,7 @@ async fn a_landed_removal_s_commits_stay_off_the_next_delete_s_graph() {
     let from = mark(&sink);
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/unmerged"),
             name: "unmerged".into(),
             force: true,
         })

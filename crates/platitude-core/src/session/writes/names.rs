@@ -18,7 +18,13 @@ pub enum NameWrite {
     /// it — git refuses one whose tip is not merged into its upstream or
     /// HEAD, and the graph draws both. The branch as it stood, upstream and
     /// all, goes on the discard record (`discards::record`).
-    DeleteBranch { name: String, force: bool },
+    ///
+    /// `at` is the commit the row showed the branch on, which the delete
+    /// holds to (`held::holds_to`): `git branch` deletes a name wherever it
+    /// stands, so a branch moved since the press — a pull queued ahead, a
+    /// push from another clone into it, a terminal — would go with commits
+    /// the press never showed.
+    DeleteBranch { name: String, force: bool, at: Oid },
     /// Points a local branch at the remote branch it is measured against.
     ///
     /// `target` arrives as a pair, as the question was answered — a pair
@@ -52,8 +58,9 @@ pub enum NameWrite {
     /// Deletes a tag. What it marked may have nothing else reaching it, so
     /// the UI asks first — and those commits leave the graph at once
     /// (`session::leaving`). The object it named goes on the discard record
-    /// (`discards::record`).
-    DeleteTag { name: String },
+    /// (`discards::record`). `at` is the commit the row showed the tag on,
+    /// held to as a branch's delete holds ([`Self::DeleteBranch`]).
+    DeleteTag { name: String, at: Oid },
 }
 
 impl NameWrite {
@@ -64,7 +71,7 @@ impl NameWrite {
                 start_point,
                 switch_to,
             } => create_branch(name, start_point, switch_to),
-            Self::DeleteBranch { name, force } => delete_branch(s, name, force),
+            Self::DeleteBranch { name, force, at } => delete_branch(s, name, force, at),
             Self::SetUpstream { branch, target } => Planned::new(
                 OperationKind::Branch,
                 AfterWrite::Config,
@@ -123,7 +130,7 @@ impl NameWrite {
                     }),
                 )
             }
-            Self::DeleteTag { name } => delete_tag(s, name),
+            Self::DeleteTag { name, at } => delete_tag(s, name, at),
         }
     }
 }
@@ -160,7 +167,7 @@ fn create_branch(name: String, start_point: Option<String>, switch_to: bool) -> 
     )
 }
 
-fn delete_branch(s: &Arc<RepoSession>, name: String, force: bool) -> Planned {
+fn delete_branch(s: &Arc<RepoSession>, name: String, force: bool, at: Oid) -> Planned {
     let leaving = force
         .then(|| s.resolve_leaving(&[LeavingRef::Branch(&name)]))
         .flatten();
@@ -175,10 +182,11 @@ fn delete_branch(s: &Arc<RepoSession>, name: String, force: bool) -> Planned {
         AfterWrite::Name { status: false },
         footprint,
         task(move |exec, repo, cancel| async move {
+            let before = discards::branch_before(&exec, &repo.workdir, &name, &cancel).await?;
+            held::holds_to(&exec, &repo, &format!("refs/heads/{name}"), at, &cancel).await?;
             if s.measures_head(Some(&name), None) {
                 s.owe_status();
             }
-            let before = discards::branch_before(&exec, &repo.workdir, &name, &cancel).await?;
             branch::delete(&exec, &repo.workdir, &name, force, &cancel).await?;
             s.own_config_rewrite();
             if let Some(before) = before {
@@ -199,7 +207,7 @@ fn delete_branch(s: &Arc<RepoSession>, name: String, force: bool) -> Planned {
     .taking(removes, leaving)
 }
 
-fn delete_tag(s: &Arc<RepoSession>, name: String) -> Planned {
+fn delete_tag(s: &Arc<RepoSession>, name: String, at: Oid) -> Planned {
     let leaving = s.resolve_leaving(&[LeavingRef::Tag(&name)]);
     let footprint = Footprint::of([Scope::Tag(name.clone())]);
     let removes = vec![Removed::Tag(name.clone())];
@@ -211,6 +219,7 @@ fn delete_tag(s: &Arc<RepoSession>, name: String) -> Planned {
         task(move |exec, repo, cancel| async move {
             let here = format!("refs/tags/{name}");
             let before = discards::tag_before(&exec, &repo.workdir, &name, &here, &cancel).await?;
+            held::holds_to(&exec, &repo, &here, at, &cancel).await?;
             tag::delete(&exec, &repo.workdir, &name, &cancel).await?;
             s.shown_tag_deleted(&name);
             if let Some(before) = before {

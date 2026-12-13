@@ -462,13 +462,13 @@ Item {
             onPushRequested: (branch, force, expect) => refRowMenu.repoTab.pushNamed(branch, force, expect)
             onPublishRequested: (branch, upstream) => refRowMenu.publishRequested(branch, upstream)
             onCheckDeleteRequested: branch => refRowMenu.repoTab.checkBranchDelete(branch)
-            onForceDeleteRequested: branch => refRowMenu.repoTab.deleteBranch(branch, true)
+            onForceDeleteRequested: (branch, oidHex) => refRowMenu.repoTab.deleteBranch(branch, true, oidHex)
             // The remote row goes by its own name: the tab reads which branch over there it is
             // (`RepoTab.deleteRemoteBranch`). `expect` is the commit the card showed it on, the delete's lease.
             onDeleteRemoteRequested: (remoteRef, expect) =>
                 refRowMenu.repoTab.deleteRemoteBranch(remoteRef, expect)
-            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect) =>
-                refRowMenu.repoTab.deleteBranchEverywhere(branch, remoteRef, forced, expect)
+            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect, oidHex) =>
+                refRowMenu.repoTab.deleteBranchEverywhere(branch, remoteRef, forced, expect, oidHex)
         }
         // A worktree made off this row, and the one this row names or leads to (デザイン規約 §メニュー の入れ子). The
         // same card the graph row's menu carries.
@@ -488,11 +488,11 @@ Item {
             opName: refRowMenu.opName
             onTagHereRequested: oidHex => refRowMenu.tagHereRequested(oidHex)
             onPushTagRequested: (remote, tag, expect) => refRowMenu.repoTab.pushTag(remote, tag, expect)
-            onDeleteTagRequested: tag => refRowMenu.repoTab.deleteTag(tag)
+            onDeleteTagRequested: (tag, oidHex) => refRowMenu.repoTab.deleteTag(tag, oidHex)
             onDeleteRemoteTagRequested: (remote, tag, rowGoes, expect) =>
                 refRowMenu.repoTab.deleteRemoteTag(remote, tag, rowGoes, expect)
-            onDeleteTagEverywhereRequested: (remote, tag, expect) =>
-                refRowMenu.repoTab.deleteTagEverywhere(remote, tag, expect)
+            onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
+                refRowMenu.repoTab.deleteTagEverywhere(remote, tag, expect, oidHex)
         }
         AppMenuSeparator {}
         // The same card the graph row's menu carries, last for the same reason: it leaves the window

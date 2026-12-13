@@ -265,11 +265,12 @@ pub async fn untrack_deleted(
 /// rename: the far side sees a create and a delete, and whatever hung off
 /// the old name (an open PR, a protection rule) stays behind.
 ///
-/// The new name is pushed from the remote-tracking ref — the row's own
-/// ([`TrackedBranch::tracking_ref`]) — since a moved-on local branch of
-/// the same name would publish its commits too. The old
-/// name's delete is leased to `expect`, as in [`delete_remote_branch`]; a
-/// refused lease leaves both names over there and the tracking alone.
+/// The new name is pushed from `expect`, the commit the row showed, by its
+/// id: a moved-on local branch of the same name would publish its commits
+/// too, and the remote-tracking ref by its name sends wherever a fetch has
+/// put it since the press. The old name's delete is leased to the same
+/// commit, as in [`delete_remote_branch`]; a refused lease leaves both names
+/// over there and the tracking alone.
 /// Local branches tracking the old name are then repointed: a stale
 /// upstream would send the next push back to the deleted name.
 pub async fn replace_remote_branch(
@@ -285,7 +286,7 @@ pub async fn replace_remote_branch(
     let spec = PushSpec {
         lands: target.tracking_ref(),
         target,
-        local: old.tracking_ref().into_string(),
+        local: expect.to_hex(),
         set_upstream: false,
         force: PushForce::None,
     };

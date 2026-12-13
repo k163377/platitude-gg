@@ -226,7 +226,8 @@ Item {
                                 "unstage-locked",
                                 "discard-locked", "conflicted-part", "tip-moved", "op-standing", "pre-rebase",
                                 "rewrite-unsigned", "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked",
-                                "head-left", "head-moved"])
+                                "head-left", "head-moved", "branch-moved", "branch-gone", "tag-moved",
+                                "tag-gone", "stop-moved", "stop-ended"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
         }
@@ -353,19 +354,71 @@ Item {
                 compare(Words.writeReported(kind, "origin", "main"), "The history was not rewritten", kind)
         }
 
-        /// A write held to the HEAD its press saw (`session::HeadSeen`) — a merge, a pull, a replay, a reset — did
-        /// nothing, whichever it was; the line underneath says what moved. A report's lines, not a rewrite's: the
-        /// plan's door is never refused so and owes them none.
-        function test_a_write_held_to_its_head_says_nothing_was_changed() {
-            const owed = {
-                "head-left": "The current branch changed after this was pressed.",
-                "head-moved": "The current branch moved after this was pressed."
+        /// A write held to where HEAD was as it was pressed (`session::HeadSeen`) says which write it was — the
+        /// report can come down after other presses were made —, and the line underneath what stands otherwise now,
+        /// by the branch the press was made on. A report's lines, not a rewrite's: the plan's door is never refused
+        /// so and owes them none.
+        function test_a_write_held_to_its_head_says_which_write_and_what_stands_now() {
+            const undone = {
+                "merge": "Nothing was merged", "pull": "Nothing was pulled", "rebase": "Nothing was rebased",
+                "cherry-pick": "Nothing was cherry-picked", "revert": "Nothing was reverted",
+                "reset": "Nothing was reset", "commit": "The commit was not made",
+                "amend": "The commit was not amended", "squash": "The history was not rewritten",
+                "drop": "The history was not rewritten", "reword": "The history was not rewritten"
             }
-            for (const kind in owed) {
-                compare(Words.writeReported(kind, "origin", "main"), "Nothing was changed", kind)
-                compare(Words.writeReportedWhy(kind), owed[kind], kind)
+            for (const asked in undone)
+                for (const kind of ["head-left", "head-moved"]) {
+                    compare(Words.writeReported(kind, "", "main", [], asked), undone[asked], kind + " " + asked)
+                    compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+                }
+            compare(Words.writeReportedWhy("head-left", "", "main", "merge"), "main is no longer the current branch.")
+            compare(Words.writeReportedWhy("head-left", "", "", "commit"), "HEAD is no longer detached.")
+            compare(Words.writeReportedWhy("head-moved", "", "main", "amend"), "main is on another commit now.")
+            compare(Words.writeReportedWhy("head-moved", "", "", "reset"), "HEAD is on another commit now.")
+            // The branch wears its mark in the line; the heading names none.
+            for (const kind of ["head-left", "head-moved"]) {
+                verify(Words.reportNamesRef(kind), kind)
+                compare(Words.reportMarks(kind, "", "main", "branch", [], "merge"), [], kind)
+                compare(Words.reportWhyMarks(kind, "", "main", "merge", "branch", [])
+                             .map(seat => seat.slice(0, 2)), [[0, "branch"]], kind)
+            }
+        }
+
+        /// A delete held to the commit its row showed the name on says the name was not deleted, and where the name
+        /// is now — on another commit —, the name behind its mark in both lines; gone, that nothing was deleted, and
+        /// the line alone names it.
+        function test_a_delete_held_to_its_row_names_what_was_not_deleted_and_where_it_is() {
+            for (const kind of ["branch-moved", "branch-gone", "tag-moved", "tag-gone"]) {
+                // A name that is gone is not said to have been kept: the heading names none, the line does.
+                const gone = kind.endsWith("-gone")
+                compare(Words.writeReported(kind, "", "topic"), gone ? "Nothing was deleted" : "topic was not deleted",
+                        kind)
+                verify(Words.reportNamesRef(kind), kind)
                 compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+                const mark = kind.startsWith("tag") ? "tag" : "branch"
+                compare(Words.reportMarks(kind, "", "topic", mark, []).map(seat => seat.slice(0, 2)),
+                        gone ? [] : [[0, mark]], kind)
+                compare(Words.reportWhyMarks(kind, "", "topic", "", mark, []).map(seat => seat.slice(0, 2)),
+                        [[0, mark]], kind)
             }
+            for (const kind of ["branch-moved", "tag-moved"])
+                compare(Words.writeReportedWhy(kind, "", "topic"), "topic is on another commit now.", kind)
+            for (const kind of ["branch-gone", "tag-gone"])
+                compare(Words.writeReportedWhy(kind, "", "topic"), "topic is already gone.", kind)
+        }
+
+        /// A way out of a stopped operation that did nothing names the operation its card showed, and what became of
+        /// it: the rebase on another commit, or the operation no longer in progress.
+        function test_a_way_out_held_to_its_stop_names_the_operation_and_what_became_of_it() {
+            const ops = { "rebase": "the rebase", "merge": "the merge", "cherry-pick": "the cherry-pick",
+                          "revert": "the revert" }
+            for (const op in ops) {
+                for (const kind of ["stop-moved", "stop-ended"])
+                    compare(Words.writeReported(kind, "", "", [], op), "Nothing was done to " + ops[op], kind + op)
+                const over = ops[op][0].toUpperCase() + ops[op].slice(1) + " is no longer in progress."
+                compare(Words.writeReportedWhy("stop-ended", "", "", op), over, op)
+            }
+            compare(Words.writeReportedWhy("stop-moved", "", "", "rebase"), "The rebase is on another commit now.")
         }
 
         /// A merge or a rebase of a ref's row that landed with the ref pointing to another commit

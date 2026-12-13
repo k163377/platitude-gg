@@ -68,15 +68,15 @@ Item {
         }
         RefBranchMenu {
             id: branchCard
-            onDeleteRequested: (kind, id, name, oidHex) => root.asked = "delete " + kind + " " + id
+            onDeleteRequested: (kind, id, name, oidHex) => root.asked = "delete " + kind + " " + id + " " + oidHex
             onUpstreamRequested: (branch, counterpart, unsettable) =>
                 root.asked = "upstream " + branch + " " + counterpart + " " + unsettable
             onUnsetUpstreamRequested: branch => root.asked = "unset " + branch
             onCheckDeleteRequested: branch => root.asked = "check " + branch
-            onForceDeleteRequested: branch => root.asked = "force " + branch
+            onForceDeleteRequested: (branch, oidHex) => root.asked = "force " + branch + " " + oidHex
             onDeleteRemoteRequested: (remoteRef, expect) => root.asked = "delete-remote " + remoteRef + " " + expect
-            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect) =>
-                root.asked = "delete-both " + branch + " " + remoteRef + " " + forced + " " + expect
+            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect, oidHex) =>
+                root.asked = ["delete-both", branch, remoteRef, forced, expect, oidHex].join(" ")
             onPushRequested: (branch, force, expect) => root.asked = "push " + branch + " " + force + " " + expect
             onPublishRequested: (branch, upstream) => root.asked = "publish " + branch + " " + upstream
         }
@@ -787,7 +787,7 @@ Item {
             root.standOn({})
             // Pressed through as the plain delete: the menu stays up for git's answer (`BranchDeleteRow`'s `onHeld`).
             deleteRow.held()
-            compare(root.asked, "delete branch feature/topic-a")
+            compare(root.asked, "delete branch feature/topic-a abc123", "held to the commit the row stands on")
 
             root.standOn({})
             branchCard.upstreamItem.triggered()
@@ -804,13 +804,14 @@ Item {
 
             root.standOn({})
             bothDeleteRow.held()
-            compare(root.asked, "delete-both feature/topic-a origin/feature/topic-a false def456")
+            compare(root.asked, "delete-both feature/topic-a origin/feature/topic-a false def456 abc123",
+                    "each half by its own commit")
 
             // Once git has turned the local half down, the pair runs the forced form.
             root.standOn({})
             root.refuse("feature/topic-a")
             bothDeleteRow.held()
-            compare(root.asked, "delete-both feature/topic-a origin/feature/topic-a true def456")
+            compare(root.asked, "delete-both feature/topic-a origin/feature/topic-a true def456 abc123")
 
             // A remote row's own delete goes to the reading it names, leased to the commit the row stands on.
             root.standOn({ kind: "remote", name: "origin/main", full: "origin/main",

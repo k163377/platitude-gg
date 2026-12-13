@@ -23,7 +23,7 @@ Control {
         property int busyCount: 0
         property bool settling: false
         property bool stagingUnseen: false
-        function resolveOperation(how) {}
+        function resolveOperation(how, command, step) {}
     }
     readonly property QtObject tree: QtObject {
         id: tree

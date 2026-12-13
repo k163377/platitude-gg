@@ -1740,7 +1740,7 @@ FocusScope {
         // `-d`: git's refusal turns the row into the held `-D` (デザイン規約 §左メニューの所作). The tab keeps which
         // branch the answer is about and the BRANCH card reads it there for the delete rows (`RefBranchMenu.refused`);
         // the same slot takes the row off screen (`ops_delete`).
-        page.deleteRowAsked = repoTab.deleteBranch(id, false)
+        page.deleteRowAsked = repoTab.deleteBranch(id, false, oidHex)
     }
     /// An `apply` on the entry standing on `oid` (`popStash`). Core applies that commit as the write runs
     /// (`StashWrite::Apply`): a write queued in front may renumber the list.
@@ -2011,15 +2011,16 @@ FocusScope {
             onRebaseRequested: (kind, name, oidHex) => repoTab.rebase(kind, name, oidHex, "")
             onPullRequested: branch => repoTab.pull(branch)
             onCheckDeleteRequested: branch => repoTab.checkBranchDelete(branch)
-            onForceDeleteRequested: branch => repoTab.deleteBranch(branch, true)
+            onForceDeleteRequested: (branch, oidHex) => repoTab.deleteBranch(branch, true, oidHex)
             onDeleteRemoteRequested: (remoteRef, expect) => repoTab.deleteRemoteBranch(remoteRef, expect)
-            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect) =>
-                repoTab.deleteBranchEverywhere(branch, remoteRef, forced, expect)
+            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect, oidHex) =>
+                repoTab.deleteBranchEverywhere(branch, remoteRef, forced, expect, oidHex)
             onPushTagRequested: (remote, tag, expect) => repoTab.pushTag(remote, tag, expect)
-            onDeleteTagRequested: tag => repoTab.deleteTag(tag)
+            onDeleteTagRequested: (tag, oidHex) => repoTab.deleteTag(tag, oidHex)
             onDeleteRemoteTagRequested: (remote, tag, rowGoes, expect) =>
                 repoTab.deleteRemoteTag(remote, tag, rowGoes, expect)
-            onDeleteTagEverywhereRequested: (remote, tag, expect) => repoTab.deleteTagEverywhere(remote, tag, expect)
+            onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
+                repoTab.deleteTagEverywhere(remote, tag, expect, oidHex)
         }
     }
 
@@ -2352,17 +2353,20 @@ FocusScope {
         // or house, the branch's, the tag's, the remote's cloud.
         const nameMark = names ? (home ? "home" : "tree")
                        : Words.reportNamesRef(kind) ? page.refMarkOf(kind, name) : ""
-        page.showNotice(Words.writeReported(kind, remote, shown, files),
+        page.showNotice(Words.writeReported(kind, remote, shown, files, fact),
                         Words.writeReportedWhy(kind, remote, shown, fact, files),
                         Words.reportTone(kind),
-                        Words.reportMarks(kind, remote, shown, nameMark, files),
+                        Words.reportMarks(kind, remote, shown, nameMark, files, fact),
                         Words.reportPlace(kind),
                         Words.reportWhyMarks(kind, remote, shown, fact, nameMark, files))
     }
-    /// The mark a report's ref wears: the tag where the report is about one, or the repository holds a tag by that
-    /// name, else the branch.
+    /// The mark a report's ref wears: the kind's where it says which — a tag's, a branch's —, else the tag where the
+    /// repository holds a tag by that name, else the branch.
     function refMarkOf(kind, name) {
-        return kind === "tag-elsewhere" || tagsModel.tagSides(name) !== "" ? "tag" : "branch"
+        if (["branch-moved", "branch-gone", "head-left", "head-moved"].indexOf(kind) >= 0)
+            return "branch"
+        return ["tag-elsewhere", "tag-moved", "tag-gone"].indexOf(kind) >= 0 || tagsModel.tagSides(name) !== ""
+               ? "tag" : "branch"
     }
     /// Automation only: git's answer to a write has been taken all the way — bar raised, mark down, standing questions
     /// cleared. What it was about rides the signal: a drain can bring several reports, so the tab holds none to read

@@ -74,9 +74,16 @@ pub enum TreeWrite {
     /// told as git answers, ahead of the reads behind the write
     /// (`RepoSession::note_index_committed`) — where one can be told: the
     /// conditions are `StatusTold::answered`'s.
+    ///
+    /// Onto the branch `head` saw, whatever landed on it since — detached,
+    /// onto the commit it saw —, or not at all ([`HeadSeen`]): a commit
+    /// lands on whatever HEAD is on. An amend holds to the commit on a
+    /// branch too — it replaces whichever commit HEAD is on, and the box
+    /// showed that one's message.
     Commit {
         message: String,
         options: CommitOptions,
+        head: HeadSeen,
     },
     /// Moves HEAD, taking uncommitted work along (デザイン規約
     /// §未コミット変更がある状態での移動).
@@ -342,7 +349,11 @@ impl TreeWrite {
                     stage::apply_partial_on(&exec, &repo, &target, &selects, &on, &cancel).await
                 }),
             ),
-            Self::Commit { message, options } => commit(s, message, options),
+            Self::Commit {
+                message,
+                options,
+                head,
+            } => commit(s, message, options, head),
             Self::Checkout { target } => checkout(s, target, false),
             Self::CheckoutLeavingOperation { target } => checkout(s, target, true),
             Self::CheckoutMovingBranch {
@@ -396,12 +407,19 @@ fn discard_part(
     )
 }
 
-fn commit(s: Arc<RepoSession>, message: String, options: CommitOptions) -> Planned {
+fn commit(s: Arc<RepoSession>, message: String, options: CommitOptions, seen: HeadSeen) -> Planned {
+    use super::head::{Asked, Holds, head_stands};
     Planned::new(
         OperationKind::Commit,
         AfterWrite::Graph,
         moving_head(),
         task(move |exec, repo, cancel| async move {
+            let (holds, asked) = if options.amend {
+                (Holds::Tip, Asked::Amend)
+            } else {
+                (Holds::Branch, Asked::Commit)
+            };
+            head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
             let before = if options.amend {
                 s.moving_off(&exec, &repo, &["HEAD".to_string()], &cancel)
                     .await?
@@ -647,7 +665,8 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
         AfterWrite::Graph,
         moving_head(),
         task(move |exec, repo, cancel| async move {
-            super::head::head_stands(&exec, &repo, &seen, super::head::Holds::Tip, &cancel).await?;
+            use super::head::{Asked, Holds, head_stands};
+            head_stands(&exec, &repo, &seen, Holds::Tip, Asked::Reset, &cancel).await?;
             let rev = at.to_hex();
             let copied = match mode {
                 branch::ResetMode::Hard => copy_for_reset(&exec, &repo, &rev, &cancel).await?,

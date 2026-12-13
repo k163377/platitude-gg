@@ -176,8 +176,8 @@ async fn an_upstream_is_written_either_way_from_the_two_names() {
     );
 }
 
-/// A replace sends the new name from the old row's own remote-tracking
-/// ref, deletes the old name leased to the commit shown, and repoints what
+/// A replace sends the new name the commit the old row showed, by its id,
+/// deletes the old name leased to the same commit, and repoints what
 /// tracked it — the far side read off the row at the remote that owns it,
 /// the tag of the old name left where it was.
 #[tokio::test]
@@ -213,7 +213,7 @@ async fn a_replace_reaches_git_from_the_old_row_and_the_new_name() {
     assert_eq!(
         rows(&log, &["git push", "git branch"]),
         [
-            format!("{send} -- team/fork refs/remotes/team/fork/feature/x:refs/heads/feature/y"),
+            format!("{send} -- team/fork {shown}:refs/heads/feature/y"),
             format!(
                 "{send} --force-with-lease=refs/heads/feature/x:{shown} \
                  --delete -- team/fork refs/heads/feature/x"
@@ -222,6 +222,35 @@ async fn a_replace_reaches_git_from_the_old_row_and_the_new_name() {
                 .to_string(),
         ]
     );
+}
+
+/// The remote branch moved over there after the press, and a fetch read
+/// it before the replace's turn: the new name is made on the commit the row
+/// showed — not on wherever the remote-tracking ref reads by then —, and the
+/// old name, which is no longer on that commit, is kept by its lease.
+#[tokio::test]
+async fn a_replace_sends_the_commit_its_row_showed_whatever_a_fetch_read_since() {
+    let (mut bare, mut work) = origin_and_clone();
+    let shown = crate::support::remote::a_branch_over_there(&mut work, "topic");
+    let theirs = crate::support::remote::moved_over_there(&bare, "topic", "t.txt", "since");
+    work.git(&["fetch", "-q", "origin"]);
+    assert_eq!(work.git(&["rev-parse", "origin/topic"]), theirs);
+    let (exec, _log, cancel) = logged();
+
+    let refused = remote::replace_remote_branch(
+        &exec,
+        &work.path,
+        &row("origin", "topic"),
+        "renamed",
+        oid(&shown),
+        NET,
+        &cancel,
+    )
+    .await;
+
+    assert!(refused.is_err(), "the old name's delete is refused");
+    assert_eq!(bare.git(&["rev-parse", "refs/heads/renamed"]), shown);
+    assert_eq!(bare.git(&["rev-parse", "refs/heads/topic"]), theirs);
 }
 
 /// A tag pair reaches git the same way: `refs/tags/<tag>` on both sides of

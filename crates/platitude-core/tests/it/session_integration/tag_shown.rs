@@ -282,6 +282,7 @@ async fn the_shown_tag_follows_its_rename_and_goes_with_its_delete() {
     let id = session
         .submit(NameWrite::DeleteTag {
             name: "isle".into(),
+            at: crate::support::seen::at(&session, "refs/tags/isle"),
         })
         .map(|asked| asked.id)
         .expect("accepted");

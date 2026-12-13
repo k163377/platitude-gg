@@ -28,7 +28,7 @@ Item {
         function doorWaits(door, name) {
             return tab.treeDoors.indexOf(door) >= 0 && (tab.busyCount > 0 || tab.settling)
         }
-        function resolveOperation(how) {}
+        function resolveOperation(how, command, step) {}
         function pushStash(name) {}
     }
     readonly property QtObject tree: QtObject {

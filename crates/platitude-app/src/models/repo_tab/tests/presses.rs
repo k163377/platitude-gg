@@ -134,7 +134,7 @@ fn local_pairs() -> Vec<Pair> {
         Pair {
             what: "tree: a stopped operation's way out",
             waits: |tab| tab.door_waits_for("tree", ""),
-            press: |tab| tab.settle_operation("abort".into()),
+            press: |tab| tab.settle_operation("abort".into(), "rebase", 1),
         },
         Pair {
             what: "reword",
@@ -199,7 +199,7 @@ fn branch_pairs() -> Vec<Pair> {
             what: "delete-branch",
             waits: |tab| tab.door_waits_for("delete-branch", "side"),
             press: |tab| {
-                tab.branch_delete("side".into(), false);
+                tab.branch_delete("side".into(), false, OID);
             },
         },
     ]
@@ -215,7 +215,7 @@ fn remote_pairs() -> Vec<Pair> {
                 let owners = crate::models::nav::testkit::owners(&["origin"]);
                 let target =
                     TrackedBranch::listed("origin/side", &owners).expect("a remote branch");
-                tab.branch_delete_everywhere("side".into(), target, false, OID.into());
+                tab.branch_delete_everywhere("side".into(), target, false, (OID, OID));
             },
         },
         Pair {
@@ -521,15 +521,42 @@ fn the_force_delete_after_a_refusal_waits_on_others_alone() {
     };
     let mut tab = refused_under(&Scope::Stash);
     let before = tab.out_ids().len();
-    tab.branch_delete("side".into(), true);
+    tab.branch_delete("side".into(), true, OID);
     assert_eq!(tab.out_ids().len(), before + 1, "the -D goes");
 
     let mut tab = refused_under(&Scope::BranchTip("side".into()));
     let before = tab.out_ids().len();
-    tab.branch_delete("side".into(), true);
+    tab.branch_delete("side".into(), true, OID);
     assert_eq!(
         tab.out_ids().len(),
         before,
         "another write on the branch holds it"
     );
+}
+
+/// A delete with no commit to hold its name to asks nothing: the commit
+/// the row showed is what the write holds to as its turn comes
+/// (`session::writes::held`), and a pair with either of its two missing
+/// runs neither half.
+#[test]
+fn a_delete_with_no_commit_to_hold_to_is_turned_away() {
+    let mut tab = tab_under(&Scope::Stash);
+    let before = tab.out_ids().len();
+    tab.branch_delete("side".into(), true, "");
+    tab.tag_delete("v1".into(), "not an object");
+    let owners = crate::models::nav::testkit::owners(&["origin"]);
+    let target = TrackedBranch::listed("origin/side", &owners).expect("a remote branch");
+    tab.branch_delete_everywhere("side".into(), target.clone(), true, (OID, ""));
+    tab.branch_delete_everywhere("side".into(), target, true, ("", OID));
+    let far = || platitude_core::remote::RemoteTag {
+        remote: "origin".into(),
+        tag: "v1".into(),
+    };
+    tab.tag_delete_everywhere(far(), (OID, ""));
+    tab.tag_delete_everywhere(far(), ("", OID));
+    assert_eq!(tab.out_ids().len(), before, "nothing was asked");
+
+    tab.tag_delete("v1".into(), OID);
+    tab.tag_delete_everywhere(far(), (OID, OID));
+    assert_eq!(tab.out_ids().len(), before + 2, "held to a commit, they go");
 }

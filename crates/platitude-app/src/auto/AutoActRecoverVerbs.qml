@@ -391,7 +391,8 @@ Item {
                     if (!Awaited.all("recover_reread_made", { "settled": driver.wroteAndSettled() }))
                         return
                     op.input("deleted", () => driver.pressWrite("delete-tag", () => {
-                        driver.repoTab.deleteTag("recover-open-reread")
+                        driver.repoTab.deleteTag("recover-open-reread",
+                                                 driver.tagsModel.oidOfName("recover-open-reread"))
                         return true
                     }))
                     return

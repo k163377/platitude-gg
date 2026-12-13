@@ -451,14 +451,13 @@ impl Footprint {
         if reliance.everything {
             return !self.is_none();
         }
-        if reliance.scopes.is_empty() {
+        if reliance.is_nothing() {
             return false;
         }
         self.everything
-            || self
-                .scopes
-                .iter()
-                .any(|own| reliance.scopes.iter().any(|read| own.meets(read)))
+            || self.scopes.iter().any(|own| {
+                reliance.held.contains(own) || reliance.scopes.iter().any(|read| own.meets(read))
+            })
     }
 
     /// The footprint as words for the bridge ([`Scope::word`], and
@@ -495,6 +494,8 @@ impl Footprint {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Reliance {
     scopes: Vec<Scope>,
+    /// What the press names by the value its row showed ([`Self::holding`]).
+    held: Vec<Scope>,
     everything: bool,
 }
 
@@ -513,6 +514,7 @@ impl Reliance {
     pub fn everything() -> Self {
         Self {
             scopes: Vec::new(),
+            held: Vec::new(),
             everything: true,
         }
     }
@@ -530,6 +532,22 @@ impl Reliance {
     pub fn on(mut self, scope: Scope) -> Self {
         if !self.scopes.contains(&scope) {
             self.scopes.push(scope);
+        }
+        self
+    }
+
+    /// This reliance with `scope` named by the value the press's row showed
+    /// — a tag by the commit it stood on —, where the row's decision reads
+    /// nothing else of it and its write holds to that value as it runs:
+    /// refused, nothing touched, where it has moved or gone
+    /// (`session::writes::held`). So the press waits only for a write that
+    /// names the same thing — one known to change it (the name's delete,
+    /// its rename) —, and one that may reach it among others (a fetch over
+    /// every tag) is weighed as the press runs.
+    #[must_use]
+    pub fn holding(mut self, scope: Scope) -> Self {
+        if !self.held.contains(&scope) {
+            self.held.push(scope);
         }
         self
     }
@@ -597,12 +615,16 @@ impl Reliance {
         for scope in other.scopes {
             self = self.on(scope);
         }
+        for scope in other.held {
+            self = self.holding(scope);
+        }
         self
     }
 
+    /// Relies on nothing a write can change ([`Self::nothing`]).
     #[must_use]
-    pub fn scopes(&self) -> &[Scope] {
-        &self.scopes
+    pub fn is_nothing(&self) -> bool {
+        !self.everything && self.scopes.is_empty() && self.held.is_empty()
     }
 }
 
@@ -760,6 +782,29 @@ mod tests {
         assert!(drop_one.meets(&Reliance::nothing().on(Scope::Stash)));
         assert!(Footprint::of([Scope::Stash]).meets(&Reliance::nothing().on(entry(2))));
         assert_eq!(Scope::from_word(&entry(1).word()), Some(entry(1)));
+    }
+
+    /// What a press names by the value its row showed waits for a write
+    /// naming the same thing alone: the broad scope of its kind, which may
+    /// reach it among others, leaves it be — and a write nobody described
+    /// holds it as it holds every reliance. Read, the same scope waits for
+    /// both.
+    #[test]
+    fn what_a_press_holds_to_waits_only_for_a_write_naming_it() {
+        let v1 = || Scope::Tag("v1".to_string());
+        let held = Reliance::nothing().holding(v1());
+        assert!(!held.is_nothing());
+        assert!(Footprint::of([v1()]).meets(&held));
+        assert!(!Footprint::of([Scope::Tags]).meets(&held));
+        assert!(!Footprint::of([Scope::Tag("v2".to_string())]).meets(&held));
+        assert!(Footprint::everything().meets(&held));
+        assert!(!Footprint::none().meets(&held));
+        assert!(Footprint::of([Scope::Tags]).meets(&Reliance::nothing().on(v1())));
+
+        let beside_a_read = Reliance::nothing().on(Scope::Tree).and(held);
+        assert!(Footprint::of([Scope::Tree]).meets(&beside_a_read));
+        assert!(Footprint::of([v1()]).meets(&beside_a_read));
+        assert!(!Footprint::of([Scope::Tags]).meets(&beside_a_read));
     }
 
     /// Which branches hold a commit is read off all of them: any branch's

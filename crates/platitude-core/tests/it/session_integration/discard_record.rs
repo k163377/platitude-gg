@@ -317,6 +317,7 @@ async fn work_brought_back_into_another_worktree_waits_for_its_commit() {
     repo.write_hook("pre-commit", &crate::support::barrier_hook(&release));
     let commit = side
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&side),
             message: "g alone".into(),
             options: CommitOptions::default(),
         })
@@ -572,6 +573,7 @@ async fn writes_that_leave_commits_behind_tell_the_log() {
 
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "held".to_string(),
             options: amend(),
         })
@@ -581,6 +583,7 @@ async fn writes_that_leave_commits_behind_tell_the_log() {
     assert_eq!(told(&sink).len(), 0, "`kept` holds what the amend replaced");
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "left".to_string(),
             options: amend(),
         })
@@ -678,6 +681,7 @@ async fn branches_moved_together_after_a_stop_are_one_entry() {
     repo.git(&["add", "b.txt"]);
     let id = session
         .submit(HistoryWrite::Resolve {
+            seen: platitude_core::integrate::StopSeen::default(),
             continuation: Continuation::Continue,
         })
         .map(|asked| asked.id)
@@ -817,6 +821,7 @@ async fn a_deleted_branch_is_on_the_record_and_comes_back() {
 
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/spike"),
             name: "spike".to_string(),
             force: true,
         })
@@ -1044,6 +1049,7 @@ async fn a_remote_annotated_tag_is_recorded_as_the_remote_held_it() {
         .submit(FarTagWrite::DeleteEverywhere {
             target: far_tag("origin", "v2"),
             expect: oid(&shown),
+            at: crate::support::seen::at(&session, "refs/tags/v2"),
         })
         .map(|asked| asked.id)
         .expect("the delete is accepted");

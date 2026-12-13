@@ -276,7 +276,7 @@
   - `push-outdated --preset outrun`(**こちらが古くて送れなかった**。ツールバーの素の `push` を押す — 詳細は `AutoActPublishVerbs.qml`、`outrun` の仕込みは `verify::seed`)
   - `commit-refused --preset hooked`(**手元の `pre-commit` が断った**。`commit` と同じ press。登録表の行は `--preset hooked-auto`(同じ hook を `core.commentChar=auto` の下で — git 2.55 が断りの前に警告と hint を書く)と `--preset unsigned`(署名できない側)で、素の `hooked` は `notice-over-diff` の twin(verb-tiers.txt)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
   - `stale-part unstaged:b.txt --preset dirty --allow-write-failure`(**こちら自身が断つ側**。git を 1 本も撃たない — 詳細は `AutoActWipVerbs.qml` の `stalePartTimer`)
-  - `report-tone half-rename`(**door の側だけ**を見る。引数は `<種類>[:<fact>][@<file>,<file>…]`、登録は `half-rename` と `op-standing:merge`(書き換えを断る報せが、core の見つけた操作を名指す文)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
+  - `report-tone half-rename`(**door の側だけ**を見る。引数は `<種類>[:<fact>][=<名前>][@<file>,<file>…]`、登録は `half-rename` と `op-standing:merge`(書き換えを断る報せが、core の見つけた操作を名指す文)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
   - `notice-link`(**報せの 2 行目の行き先を押す**。パネルが立って名乗るのを待つ。`write_notice` は報告しないので報せバーの 13 本には数えない — 詳細は `AutoActWipVerbs.qml` の `noticeLinkTimer`)
   - `notice-over-diff src/app.txt --preset hooked`(**同じ拒否を、中央に diff を開いたまま**。`clears=true` が主張 — 詳細は `AutoActWipVerbs.qml`)
 

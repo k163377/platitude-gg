@@ -14,8 +14,9 @@
 //! `deleteRemoteBranch`, `deleteBranchEverywhere`, `deleteTag`,
 //! `deleteTagEverywhere`, `deleteRemoteTag`, `dropStash`,
 //! `removeWorktree`): there is no second call for a press to spell out.
-//! Only what the arguments cannot say is handed in — `rowGoes` and the
-//! lease `expect`.
+//! Only what the arguments cannot say is handed in — `rowGoes`, the lease
+//! `expect`, and `at`, the commit the row showed a name here on, which its
+//! delete holds to (`NameWrite::DeleteBranch`).
 
 use super::*;
 
@@ -41,15 +42,15 @@ impl RepoTab {
     /// row into goes through the same door, which that refusal holds no
     /// longer: git refuses `-d` before it deletes anything
     /// (`Outs::turned_down_untouched`).
-    pub(super) fn branch_delete(&mut self, name: String, force: bool) -> bool {
+    pub(super) fn branch_delete(&mut self, name: String, force: bool, at: &str) -> bool {
         let branches = crate::hub::drawn_branches(self.tab_id);
-        let asked = self.ask_session(
-            Gate::Door(delete_door(&branches, &name)),
-            NameWrite::DeleteBranch {
-                name: name.clone(),
-                force,
-            },
-        );
+        let gate = Gate::Door(delete_door(&branches, &name));
+        let named = name.clone();
+        let asked = self.ask_on_object(gate, "delete branch", at, |at| NameWrite::DeleteBranch {
+            name: named,
+            force,
+            at,
+        });
         if !force && self.arm_branch_delete(&name, asked) {
             // QML is told the last answer is gone, so a delete of a
             // re-made branch of the same name reads its own answer as
@@ -101,26 +102,35 @@ impl RepoTab {
         branch: String,
         target: TrackedBranch,
         force: bool,
-        expect: String,
+        (expect, at): (&str, &str),
     ) {
+        const WHAT: &str = "delete branch everywhere";
+        let Some(at) = crate::encode::oid_arg(at) else {
+            self.pin_turned_away(WHAT);
+            return;
+        };
         // The branch's delete as its card's, which the row's line relies on
         // no less than (`Door::DeleteBranch`).
         let name = branch.clone();
         let branches = crate::hub::drawn_branches(self.tab_id);
         let gate = Gate::Door(delete_door(&branches, &name));
-        self.ask_on_object(gate, "delete branch everywhere", &expect, |expect| {
+        self.ask_on_object(gate, WHAT, expect, |expect| {
             RemoteWrite::DeleteBranchEverywhere {
                 branch,
                 target,
                 force,
                 expect,
+                at,
             }
         });
     }
 
     /// `git tag --delete`: only the name goes.
-    pub(super) fn tag_delete(&mut self, name: String) {
-        self.ask_session(Gate::Open, NameWrite::DeleteTag { name });
+    pub(super) fn tag_delete(&mut self, name: String, at: &str) {
+        self.ask_on_object(Gate::Open, "delete tag", at, |at| NameWrite::DeleteTag {
+            name,
+            at,
+        });
     }
 
     /// `git push <remote> --delete refs/tags/<tag>` — fully qualified: a
@@ -150,9 +160,14 @@ impl RepoTab {
     /// The remote's copy and then `git tag --delete`, as one queued
     /// write: a lease the remote refuses stops it with nothing touched
     /// (`FarTagWrite::DeleteEverywhere`).
-    pub(super) fn tag_delete_everywhere(&mut self, target: RemoteTag, expect: String) {
-        self.ask_on_object(Gate::Open, "delete tag everywhere", &expect, |expect| {
-            FarTagWrite::DeleteEverywhere { target, expect }
+    pub(super) fn tag_delete_everywhere(&mut self, target: RemoteTag, (expect, at): (&str, &str)) {
+        const WHAT: &str = "delete tag everywhere";
+        let Some(at) = crate::encode::oid_arg(at) else {
+            self.pin_turned_away(WHAT);
+            return;
+        };
+        self.ask_on_object(Gate::Open, WHAT, expect, |expect| {
+            FarTagWrite::DeleteEverywhere { target, expect, at }
         });
     }
 

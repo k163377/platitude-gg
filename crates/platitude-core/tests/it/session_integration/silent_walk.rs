@@ -35,6 +35,7 @@ async fn a_silent_walk_lets_the_write_settle_and_lands_after() {
     let from = sink.events.lock().unwrap().len();
     session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "after a silent walk".into(),
             options: CommitOptions::default(),
         })

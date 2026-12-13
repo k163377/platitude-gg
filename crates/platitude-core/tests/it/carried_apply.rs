@@ -656,6 +656,7 @@ async fn a_write_accepted_there_first_is_done_before_the_work_is_read() {
     let there = open_on(&sink, &side, 1).await;
     let commit = there
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&there),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })

@@ -54,6 +54,13 @@ Rectangle {
         return false
     }
 
+    /// A way out of the stop this card shows — the operation and, where it counts them, the step. git's `--skip` and
+    /// `--abort` name no stop, so the press carries this one and core refuses it where another stands by the time it
+    /// runs (`integrate::StopSeen`).
+    function leave(how) {
+        opExitCard.repoTab.resolveOperation(how, opExitCard.worktree.opCommand, opExitCard.worktree.opStep)
+    }
+
     /// Automation: whether the card offers a row — the picture cannot say, since the card sizes itself to what it
     /// holds. `--abort` goes to the merge's button first: its `code` is the bool "the label is a command", not a
     /// row's flag, so the scan below never finds it (`completeOpExit` likewise).
@@ -195,7 +202,7 @@ Rectangle {
             enabled: !opExitCard.commandOut
                      && opExitCard.worktree.conflictCount === 0 && !opExitCard.continueWaits
             blockedWhy: opExitCard.continueWaits ? Words.stagingWait : ""
-            onPicked: opExitCard.repoTab.resolveOperation("continue")
+            onPicked: opExitCard.leave("continue")
         }
         // A merge steps through nothing: no commit to leave out, and nowhere to stop stepping.
         OpExitRow {
@@ -223,7 +230,7 @@ Rectangle {
             holdPresses: opExitCard.skipIsFree ? 0 : Metrics.holdPressesWarned
             // The work done on this stop goes with it, and the discard record keeps none of a stopped operation's.
             holdTone: Theme.danger
-            onPicked: opExitCard.repoTab.resolveOperation("skip")
+            onPicked: opExitCard.leave("skip")
         }
         OpExitRow {
             Layout.fillWidth: true
@@ -239,7 +246,7 @@ Rectangle {
             note: opExitCard.worktree.conflictCount > 0 ? qsTr("conflicts stay") : ""
             visible: opExitCard.worktree.opStepping
             enabled: !opExitCard.commandOut
-            onPicked: opExitCard.repoTab.resolveOperation("quit")
+            onPicked: opExitCard.leave("quit")
         }
         OpExitRow {
             Layout.fillWidth: true
@@ -255,7 +262,7 @@ Rectangle {
             holdPresses: Metrics.holdPressesWarned
             // Everything the operation did since it started goes, none of it on the discard record.
             holdTone: Theme.danger
-            onPicked: opExitCard.repoTab.resolveOperation("abort")
+            onPicked: opExitCard.leave("abort")
         }
         // A merge's only way out (`bare`; user decision — ask before changing): the commit button's shape in red, so
         // the two read as the pair that finishes the merge and the one that puts it back. The word is red because the
@@ -284,7 +291,7 @@ Rectangle {
             phraseTailTint: Words.nameInk(abortButton.fg, opExitCard.worktree.detached ? undefined : Theme.textLink)
             phraseTailMark: opExitCard.worktree.detached ? "" : "branch"
             enabled: !opExitCard.commandOut
-            onHeld: opExitCard.repoTab.resolveOperation("abort")
+            onHeld: opExitCard.leave("abort")
         }
     }
 }

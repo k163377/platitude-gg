@@ -565,8 +565,10 @@ QtObject {
     /// remote is the subject where it said no (`<remote> would not …`); `<name> was not sent` where git decided, from
     /// this end's out-of-date picture — the session is already fetching, so nothing is left to ask. One sentence for
     /// both kinds: the pressed row is still on screen and says which, and the far side's answer names neither.
-    /// `files` are the files a report is about, for the kinds that name files (`WriteReport::files`; none left out).
-    function writeReported(kind, remote, name, files) {
+    /// `files` are the files a report is about, for the kinds that name files (`WriteReport::files`; none left out);
+    /// `fact` the one thing core hands over besides the names (`WriteReport::fact`), for the kinds whose heading is
+    /// written from it.
+    function writeReported(kind, remote, name, files, fact) {
         const listed = files || []
         // The far side's refusals are two words, what was asked and what for (`drain::report_word`): the heading turns
         // on the first.
@@ -675,11 +677,55 @@ QtObject {
         case "rewrite-commit-hook":
         case "rewrite-locked":
         case "rewrite-untracked": return Words.historyNotRewritten
-        // A merge, a pull, a replay or a reset held to the HEAD its press saw (`session::HeadSeen`): which of them it
-        // was is the pressed row's, and none of them did anything.
+        // A write held to the HEAD its press saw (`session::HeadSeen`): which write it was, from what core says was
+        // asked (`fact`). The report can come down after other presses were made — the write waited its turn —, so
+        // the heading has to say which one it answers.
         case "head-left":
-        case "head-moved": return qsTr("Nothing was changed")
+        case "head-moved": return Words.heldUndone(fact)
+        // A delete held to the commit its row showed the name on (`ReportKind::BranchMoved`), as a rename says its
+        // name.
+        //: %1 is a branch or a tag.
+        case "branch-moved":
+        case "tag-moved": return qsTr("%1 was not deleted").arg(name)
+        // Not there at all by the delete's turn (`ReportKind::BranchGone`): no name is said to have been kept — the
+        // line under it says the name is gone (user decision — ask before changing).
+        case "branch-gone":
+        case "tag-gone": return qsTr("Nothing was deleted")
+        // A way out of a stopped operation held to the stop its card showed (`ReportKind::StopMoved`): whichever way
+        // out was pressed, nothing was done, as for a stash that is gone (`stash-gone`). `fact` is the operation the
+        // card showed.
+        case "stop-moved":
+        case "stop-ended": return Words.stopUntouched(fact)
         default: return qsTr("The commit was not made")
+        }
+    }
+    /// The heading for a write held to where HEAD was as it was pressed, and refused there: what did not happen, by
+    /// what was asked (`session::writes::head::Asked`'s word). A squash, a drop and a reword share the row menu's word for
+    /// them (`historyNotRewritten`); a commit says what every commit turned down says.
+    function heldUndone(asked) {
+        switch (asked) {
+        case "merge": return qsTr("Nothing was merged")
+        case "pull": return qsTr("Nothing was pulled")
+        case "rebase": return qsTr("Nothing was rebased")
+        case "cherry-pick": return qsTr("Nothing was cherry-picked")
+        case "revert": return qsTr("Nothing was reverted")
+        case "reset": return qsTr("Nothing was reset")
+        case "amend": return qsTr("The commit was not amended")
+        case "squash":
+        case "drop":
+        case "reword": return Words.historyNotRewritten
+        default: return qsTr("The commit was not made")
+        }
+    }
+    /// The heading for a way out of a stopped operation that did nothing: the operation the exit card showed, by the
+    /// verb git knows it by (`WorktreeModel.opCommand`, which the card hands the write), named as `rowMovedLine`
+    /// names one.
+    function stopUntouched(op) {
+        switch (op) {
+        case "merge": return qsTr("Nothing was done to the merge")
+        case "cherry-pick": return qsTr("Nothing was done to the cherry-pick")
+        case "revert": return qsTr("Nothing was done to the revert")
+        default: return qsTr("Nothing was done to the rebase")
         }
     }
 
@@ -846,14 +892,45 @@ QtObject {
             return qsTr("%1 and %n more are ignored, so files there could be overwritten.", "",
                         Words.filesCounted(listed)).arg(list)
         }
-        // A merge, a pull, a replay or a reset held to the HEAD its press saw (`session::HeadSeen`), moved since — from
-        // outside this window, by a write queued ahead of it, or under a row pressed before its menu stood again — one
-        // sentence of cause, as `tip-moved` (デザイン規約 §答えの要らない報せ). Detached and moved to another commit is
-        // `head-moved` (`ReportKind::HeadMoved`).
+        // A write held to the HEAD its press saw (`session::HeadSeen`), which left it since — from outside this
+        // window, by a write queued ahead of it, or under a row pressed before its menu stood again. One sentence of
+        // cause (デザイン規約 §答えの要らない報せ): what stands otherwise now, named — `name` is the branch the press
+        // was made on, none where HEAD was detached. Never the press itself (`after this was pressed`): by the time
+        // the report is read "this" points at nothing. That the write does nothing, and these words for it, are a
+        // user decision — ask before changing.
         case "head-left":
-            return qsTr("The current branch changed after this was pressed.")
+            //: %1 is a branch.
+            return name === "" ? qsTr("HEAD is no longer detached.")
+                               : qsTr("%1 is no longer the current branch.").arg(name)
+        // On the branch it was on, or still detached, and on another commit (`ReportKind::HeadMoved`), in the words a
+        // row's ref that moved is told in (`rowMovedHeading`).
         case "head-moved":
-            return qsTr("The current branch moved after this was pressed.")
+            //: %1 is a branch.
+            return name === "" ? qsTr("HEAD is on another commit now.") : qsTr("%1 is on another commit now.").arg(name)
+        // A branch's or a tag's delete held to the commit its row showed the name on (`ReportKind::BranchMoved`), in
+        // the same words. `name` is the branch or the tag.
+        //: %1 is a branch or a tag.
+        case "branch-moved":
+        case "tag-moved":
+            return qsTr("%1 is on another commit now.").arg(name)
+        // Not there at all by the delete's turn (`ReportKind::BranchGone`).
+        //: %1 is a branch or a tag.
+        case "branch-gone":
+        case "tag-gone":
+            return qsTr("%1 is already gone.").arg(name)
+        // A way out of a stopped rebase pressed on a step the rebase has left (`ReportKind::StopMoved`): the card
+        // showed the commit it was stopped on, and it stands on another.
+        case "stop-moved":
+            return qsTr("The rebase is on another commit now.")
+        // The operation the card showed is over, and another stands (`ReportKind::StopEnded`), in git's own word
+        // for one standing (`no cherry-pick or revert in progress`). `fact` is the one the card showed.
+        case "stop-ended":
+            switch (fact) {
+            case "merge": return qsTr("The merge is no longer in progress.")
+            case "cherry-pick": return qsTr("The cherry-pick is no longer in progress.")
+            case "revert": return qsTr("The revert is no longer in progress.")
+            default: return qsTr("The rebase is no longer in progress.")
+            }
         // A lock file another git held at that moment, or one a crashed git left behind — git's own words leave both
         // open, and so does this line: trying again is the answer to the first, and the log's line names the file for
         // the second. The words are git's (lockfile.c `unable_to_lock_message`, as 2.43.0 to 2.56.0 write them).
@@ -1412,10 +1489,11 @@ QtObject {
     /// behind `nameMark` (empty for none). Seated by the heading's own sentence, so a translation moves the marks with
     /// the names (`marksOf`).
     /// A heading that names `files` names them as code (`fileMarks`).
-    function reportMarks(kind, remote, name, nameMark, files) {
+    function reportMarks(kind, remote, name, nameMark, files, fact) {
         if (kind === "stash-kept")
             return Words.fileMarks(named => Words.writeReported(kind, remote, name, named), files || [])
-        return Words.marksOf((r, n) => Words.writeReported(kind, r, n, files), [[remote, "remote"], [name, nameMark]])
+        return Words.marksOf((r, n) => Words.writeReported(kind, r, n, files, fact),
+                             [[remote, "remote"], [name, nameMark]])
     }
     /// The same for the line under it (`NoticeBar.detailMarks`), which may also name the branch `fact` is, or the
     /// report's `files`.
@@ -1511,12 +1589,14 @@ QtObject {
         //: could not set to that remote branch; %1 is the local branch.
         return qsTr("The upstream of %1 was not set").arg(local)
     }
-    /// Whether a report's heading names a branch or a tag (`writeReported`): the far side's refusals, the pushes, the
-    /// renames.
+    /// Whether a report's lines name a branch or a tag (`writeReported`, `writeReportedWhy`): the far side's
+    /// refusals, the pushes, the renames, a delete held to what its row showed, a write held to the branch it was
+    /// pressed on.
     function reportNamesRef(kind) {
         return kind.startsWith("delete-") || kind.startsWith("update-")
                || ["pre-push", "outdated", "moved", "tag-elsewhere", "pre-push-delete", "moved-delete", "rename",
-                   "rename-locked"].indexOf(kind) >= 0
+                   "rename-locked", "branch-moved", "branch-gone", "tag-moved", "tag-gone", "head-left",
+                   "head-moved"].indexOf(kind) >= 0
     }
     /// Words as markup reads them. Rich text folds runs of spaces and newlines the way HTML does, so all but the last
     /// space of a run is pinned and a newline becomes `<br>`. Pin only those: `NoticeLine` wraps, and a sentence

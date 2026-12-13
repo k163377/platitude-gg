@@ -96,9 +96,9 @@ AppMenu {
     /// held `-D` after a refusal, the remote delete alone, and the pair. A remote branch goes by its row's name, whole
     /// (`RepoTab.deleteRemoteBranch`).
     signal checkDeleteRequested(string branch)
-    signal forceDeleteRequested(string branch)
+    signal forceDeleteRequested(string branch, string oidHex)
     signal deleteRemoteRequested(string remoteRef, string expect)
-    signal deleteEverywhereRequested(string branch, string remoteRef, bool forced, string expect)
+    signal deleteEverywhereRequested(string branch, string remoteRef, bool forced, string expect, string oidHex)
 
     /// The automation's handles into these rows, passed on by the carrying menu.
     readonly property alias upstreamItem: refUpstreamItem

@@ -102,14 +102,18 @@ Item {
             noticeLinkTimer.start()
         } else if (act === "report-tone") {
             // Through the page's door (`showReport`) with the kind, and the fact `<kind>:<fact>` hands — the one thing
-            // the second line names (`op-standing:merge`) — and the files `@<file>,<file>…` hands, for the reports
-            // that name files: each kind's dress is proven in `tests/qml/tst_reportdress.qml`, and this proves the
-            // door carries it through to the bar.
+            // the lines name beside the names (`op-standing:merge`) —, the name `=<name>` hands (`main` for none; `=`
+            // alone is no name) and the files `@<file>,<file>…` hands, for the reports that name files: each kind's
+            // dress is proven in `tests/qml/tst_reportdress.qml`, and this proves the door carries it through to the
+            // bar.
             const at = ("" + arg).indexOf("@")
             const head = at < 0 ? "" + arg : ("" + arg).slice(0, at)
-            const cut = head.indexOf(":")
-            page.showReport({ "kind": cut < 0 ? head : head.slice(0, cut), "remote": "origin", "name": "main",
-                              "fact": cut < 0 ? "" : head.slice(cut + 1),
+            const named = head.indexOf("=")
+            const what = named < 0 ? head : head.slice(0, named)
+            const cut = what.indexOf(":")
+            page.showReport({ "kind": cut < 0 ? what : what.slice(0, cut), "remote": "origin",
+                              "name": named < 0 ? "main" : head.slice(named + 1),
+                              "fact": cut < 0 ? "" : what.slice(cut + 1),
                               "files": at < 0 ? [] : ("" + arg).slice(at + 1).split(",") })
             driver.barrierNotice.start()
         } else if (act === "amend") {

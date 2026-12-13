@@ -26,6 +26,7 @@ mod discard_record;
 mod discard_shown;
 mod head;
 mod head_reach;
+mod held_to_the_press;
 mod helper_binary;
 mod identity_shown;
 mod merge_tools;

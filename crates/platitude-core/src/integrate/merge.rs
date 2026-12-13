@@ -42,11 +42,12 @@ pub struct MergeName {
 /// no error band, the log not raised) — and any other non-zero exit is the
 /// failure it looks like. Held by `integrate_integration::merge`.
 ///
-/// `named`: the ref the object `rev` (a full id) is merged as — a pressed
-/// row's, handed to git by its object, never by its name
-/// (`session::writes::history`): without a `message` of its own, titled as
-/// git titles a merge of that ref by name ([`message_naming`]), not
-/// `Merge commit '<id>'`.
+/// `rev` is what git is handed: a pressed row's ref by the name git reads as
+/// it alone, while the ref stands on the row's commit, or a full id
+/// (`session::writes::merge_target`). `named` is the ref an id is merged as
+/// — `None` beside a name, which git titles itself: without a `message` of
+/// its own, titled as git titles a merge of that ref by name
+/// ([`message_naming`]), not `Merge commit '<id>'`.
 pub async fn merge(
     executor: &GitExecutor,
     workdir: &Path,

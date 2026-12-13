@@ -117,13 +117,13 @@ Item {
     /// `branch` is the name a fast-forward moves, "" for the worktree's own `git pull` (`RepoTab.pull`).
     signal pullRequested(string branch)
     signal checkDeleteRequested(string branch)
-    signal forceDeleteRequested(string branch)
+    signal forceDeleteRequested(string branch, string oidHex)
     signal deleteRemoteRequested(string remoteRef, string expect)
-    signal deleteEverywhereRequested(string branch, string remoteRef, bool forced, string expect)
+    signal deleteEverywhereRequested(string branch, string remoteRef, bool forced, string expect, string oidHex)
     signal pushTagRequested(string remote, string tag, string expect)
-    signal deleteTagRequested(string tag)
+    signal deleteTagRequested(string tag, string oidHex)
     signal deleteRemoteTagRequested(string remote, string tag, bool rowGoes, string expect)
-    signal deleteTagEverywhereRequested(string remote, string tag, string expect)
+    signal deleteTagEverywhereRequested(string remote, string tag, string expect, string oidHex)
     /// The WORKTREE card's three, passed straight up (`RefWorktreeMenu`): the box for a new branch in a worktree of
     /// its own, the row's own branch out in one, and `worktree remove`.
     signal worktreeHereRequested(string oidHex)
@@ -560,10 +560,10 @@ Item {
             onPushRequested: (branch, force, expect) => rowMenu.pushBranchRequested(branch, force, expect)
             onPublishRequested: (branch, upstream) => rowMenu.publishRequested(branch, upstream)
             onCheckDeleteRequested: branch => rowMenu.checkDeleteRequested(branch)
-            onForceDeleteRequested: branch => rowMenu.forceDeleteRequested(branch)
+            onForceDeleteRequested: (branch, oidHex) => rowMenu.forceDeleteRequested(branch, oidHex)
             onDeleteRemoteRequested: (remoteRef, expect) => rowMenu.deleteRemoteRequested(remoteRef, expect)
-            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect) =>
-                rowMenu.deleteEverywhereRequested(branch, remoteRef, forced, expect)
+            onDeleteEverywhereRequested: (branch, remoteRef, forced, expect, oidHex) =>
+                rowMenu.deleteEverywhereRequested(branch, remoteRef, forced, expect, oidHex)
         }
         // The same WORKTREE card as the sidebar's (デザイン規約 §メニュー の入れ子).
         RefWorktreeMenu {
@@ -582,11 +582,11 @@ Item {
             opName: rowMenu.opName
             onTagHereRequested: oidHex => rowMenu.tagHereRequested(oidHex)
             onPushTagRequested: (remote, tag, expect) => rowMenu.pushTagRequested(remote, tag, expect)
-            onDeleteTagRequested: tag => rowMenu.deleteTagRequested(tag)
+            onDeleteTagRequested: (tag, oidHex) => rowMenu.deleteTagRequested(tag, oidHex)
             onDeleteRemoteTagRequested: (remote, tag, rowGoes, expect) =>
                 rowMenu.deleteRemoteTagRequested(remote, tag, rowGoes, expect)
-            onDeleteTagEverywhereRequested: (remote, tag, expect) =>
-                rowMenu.deleteTagEverywhereRequested(remote, tag, expect)
+            onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
+                rowMenu.deleteTagEverywhereRequested(remote, tag, expect, oidHex)
         }
         AppMenuSeparator {}
         // GitHub's pages for this commit and the name the chip draws, last: they leave the window, every card above

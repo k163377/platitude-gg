@@ -108,8 +108,8 @@ pub struct PushSpec {
     /// What is sent, as git is to read it: a branch here goes by its full
     /// name (`refs/heads/<branch>` — beside a tag of the same name the
     /// bare one is ambiguous, which git refuses: `src refspec <name>
-    /// matches more than one`, exit 1), and a remote-tracking
-    /// ref by its own (`remote::replace_remote_branch`). Sent as written.
+    /// matches more than one`, exit 1), and a commit by its id
+    /// (`remote::replace_remote_branch`). Sent as written.
     pub local: String,
     /// Record the pushed branch as upstream (`--set-upstream`).
     pub set_upstream: bool,

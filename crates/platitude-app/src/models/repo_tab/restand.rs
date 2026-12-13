@@ -58,6 +58,7 @@ impl RepoTab {
         self.head_message_seq = 0;
         self.amend_empties = false;
         self.last_write_stopped = false;
+        self.last_write_aside = false;
         self.write_watch = WriteWatch::default();
         self.write_answers = Vec::new();
         self.not_tracked = None;

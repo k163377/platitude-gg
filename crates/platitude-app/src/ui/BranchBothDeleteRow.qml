@@ -51,6 +51,7 @@ AppMenuItem {
         bothDeleteRow.closeMenu()
         // One write with one answer, so one thing to put back. `forces` is still the latched one.
         bothDeleteRow.card.deleteEverywhereRequested(bothDeleteRow.facts.refId, bothDeleteRow.facts.remoteCounterpart,
-                                                     bothDeleteRow.forces, bothDeleteRow.facts.remoteCounterpartOid)
+                                                     bothDeleteRow.forces, bothDeleteRow.facts.remoteCounterpartOid,
+                                                     bothDeleteRow.facts.refOid)
     }
 }

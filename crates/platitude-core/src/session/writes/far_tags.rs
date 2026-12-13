@@ -57,9 +57,17 @@ pub enum FarTagWrite {
     /// (`session::leaving`). A kind of its own: it answers as a tag write
     /// but runs on the remote lane, since the far end paces the first half
     /// and the read.
+    ///
+    /// The tag here is held to `at`, the commit the card showed it on
+    /// (`NameWrite::DeleteTag`) — before either half runs, so a tag that
+    /// moved here stops the pair whole, and again before its own half,
+    /// which the remote's takes as long as the network does to reach.
+    /// `expect` is the remote's alone: a chip drawing the remote's reading
+    /// of the name shows it on another commit than the tag here.
     DeleteEverywhere {
         target: remote::RemoteTag,
         expect: Oid,
+        at: Oid,
     },
 }
 
@@ -71,8 +79,8 @@ impl FarTagWrite {
             Self::Push { target, expect } => push(s, timeout, target, expect),
             Self::Delete { target, expect } => delete(s, timeout, target, expect),
             Self::Replace { old, to, expect } => replace(s, timeout, old, to, expect),
-            Self::DeleteEverywhere { target, expect } => {
-                delete_everywhere(s, timeout, target, expect)
+            Self::DeleteEverywhere { target, expect, at } => {
+                delete_everywhere(s, timeout, target, (expect, at))
             }
         }
     }
@@ -177,7 +185,7 @@ fn delete_everywhere(
     s: Arc<RepoSession>,
     timeout: Duration,
     target: remote::RemoteTag,
-    expect: Oid,
+    (expect, at): (Oid, Oid),
 ) -> Planned {
     let leaving = s.resolve_leaving(&[LeavingRef::Tag(&target.tag)]);
     let footprint = Footprint::of([
@@ -190,6 +198,7 @@ fn delete_everywhere(
         AfterWrite::Name { status: false },
         footprint,
         task(move |exec, repo, cancel| async move {
+            super::held::holds_to(&exec, &repo, &target.tag_ref(), at, &cancel).await?;
             let here = discards::tag_before(
                 &exec,
                 &repo.workdir,
@@ -204,7 +213,10 @@ fn delete_everywhere(
             // The remote's tags are read whatever the local half says: the
             // name is gone over there even where it stays here.
             let local_half = if remote_half.is_ok() {
-                tag::delete(&exec, &repo.workdir, &target.tag, &cancel).await
+                match super::held::holds_to(&exec, &repo, &target.tag_ref(), at, &cancel).await {
+                    Ok(()) => tag::delete(&exec, &repo.workdir, &target.tag, &cancel).await,
+                    moved => moved,
+                }
             } else {
                 Ok(())
             };

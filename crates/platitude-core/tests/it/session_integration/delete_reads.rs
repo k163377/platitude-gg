@@ -31,7 +31,9 @@ fn last_status(sink: &CaptureSink) -> std::sync::Arc<platitude_core::status::Wor
 }
 
 /// Both flags, and every read behind them counted: the refs once, the walk
-/// once with the stash list it walks with, and nothing else.
+/// once with the stash list it walks with, and nothing else. Ahead of the
+/// delete, the write's own read of where the branch stands
+/// (`writes::held`).
 ///
 /// `branch --delete` rewrites `.git/config` whether or not the branch had a
 /// section there, and the rewrite is the delete's own
@@ -51,6 +53,7 @@ async fn a_branch_delete_reads_the_refs_and_the_graph_and_nothing_else() {
         let from = sink.events.lock().unwrap().len();
         let id = session
             .submit(NameWrite::DeleteBranch {
+                at: crate::support::seen::at(&session, &format!("refs/heads/{}", name)),
                 name: name.into(),
                 force,
             })
@@ -65,7 +68,8 @@ async fn a_branch_delete_reads_the_refs_and_the_graph_and_nothing_else() {
         for (needle, expected) in [
             // `status --branch` carries the word too.
             ("git branch ", 1),
-            ("for-each-ref", 1),
+            ("for-each-ref '--format=%(refname)%00%(refname:short)", 1),
+            ("for-each-ref", 2),
             ("log -z", 1),
             ("stash list", 1),
             ("status", 0),
@@ -105,6 +109,7 @@ async fn deleting_the_branch_head_is_measured_against_reads_the_status_again() {
     let from = sink.events.lock().unwrap().len();
     let id = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/base"),
             name: "base".into(),
             force: true,
         })

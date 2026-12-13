@@ -242,6 +242,7 @@ async fn delete_both_refused_by_the_lease_keeps_the_commit_under_the_remote_trac
 
     let id = session
         .submit(RemoteWrite::DeleteBranchEverywhere {
+            at: crate::support::seen::at(&session, "refs/heads/topic"),
             branch: "topic".into(),
             target: row("origin", "topic"),
             force: false,

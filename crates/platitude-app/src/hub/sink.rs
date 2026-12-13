@@ -729,6 +729,7 @@ impl SessionSink for BridgeSink {
                 }
             }
             SessionEvent::WriteStopped { .. } => self.feeds.tab.push(TabMsg::WriteStopped),
+            SessionEvent::WriteAside { .. } => self.feeds.tab.push(TabMsg::WriteAside),
             SessionEvent::ReadFor { id } => {
                 self.feeds.tab.push(TabMsg::ReadFor { id: id.as_u64() })
             }

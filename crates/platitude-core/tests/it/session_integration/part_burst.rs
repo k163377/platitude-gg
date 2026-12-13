@@ -49,6 +49,7 @@ fn status_read(event: &SessionEvent) -> bool {
 fn held(session: &Arc<RepoSession>) -> OperationId {
     session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(session),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })

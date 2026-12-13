@@ -43,11 +43,11 @@ Item {
         id: card
         onTagHereRequested: oidHex => root.asked = "tag-here " + oidHex
         onPushTagRequested: (remote, tag, expect) => root.asked = "push " + remote + " " + tag + " " + expect
-        onDeleteTagRequested: tag => root.asked = "delete " + tag
+        onDeleteTagRequested: (tag, oidHex) => root.asked = "delete " + tag + " " + oidHex
         onDeleteRemoteTagRequested: (remote, tag, rowGoes, expect) =>
             root.asked = "delete-remote " + remote + " " + tag + " " + rowGoes + " " + expect
-        onDeleteTagEverywhereRequested: (remote, tag, expect) =>
-            root.asked = "delete-both " + tag + " " + remote + " " + expect
+        onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
+            root.asked = "delete-both " + tag + " " + remote + " " + expect + " " + oidHex
     }
     }
 
@@ -163,7 +163,7 @@ Item {
 
             root.standOn(root.both, "", false, { "reach": "fork" })
             card.deleteTagBothItem.held()
-            compare(root.asked, "delete-both v1.0 fork abc123")
+            compare(root.asked, "delete-both v1.0 fork abc123 abc123")
         }
 
         /// No remote to send the tag to or take it from: the rows that reach over there stand greyed, saying so —
@@ -231,11 +231,20 @@ Item {
 
             root.standOn(root.both, "", false)
             card.deleteTagItem.held()
-            compare(root.asked, "delete v1.0")
+            compare(root.asked, "delete v1.0 abc123", "held to the commit the tag here points at")
 
             root.standOn(root.both, "", false)
             card.deleteTagBothItem.held()
-            compare(root.asked, "delete-both v1.0 origin abc123")
+            compare(root.asked, "delete-both v1.0 origin abc123 abc123")
+
+            // The card on a chip drawing the remote's reading, the tag here on another commit: the delete of the tag
+            // here is held to its own commit, the remote's leased to the reading.
+            root.standOn(root.both, "", false, { "tagAt": "f00d42" })
+            card.deleteTagItem.held()
+            compare(root.asked, "delete v1.0 f00d42")
+            root.standOn(root.both, "", false, { "tagAt": "f00d42" })
+            card.deleteTagBothItem.held()
+            compare(root.asked, "delete-both v1.0 origin abc123 f00d42")
         }
 
         /// The push stays pinned to the remote and the reading the menu went up with: the name over there moved since

@@ -81,6 +81,62 @@ impl InProgress {
     }
 }
 
+/// The stop the exit card showed as one of its ways out was pressed: which
+/// operation stood, and — where the card counted steps — the step it stood
+/// on. git's ways out name no stop, so the write holds to this one
+/// ([`Self::holds`]): the kind of operation and, of a rebase, the step —
+/// an operation of the same kind begun anew on the same step is not told
+/// apart.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StopSeen {
+    /// `None` where the screen named none: such a press holds to nothing.
+    op: Option<InProgress>,
+    /// The step the card showed ([`crate::conflict::Progress::current`]); 0
+    /// where it counted none.
+    step: u32,
+}
+
+impl StopSeen {
+    /// The stop as the screen words it: the operation by the verb git knows
+    /// it by ([`InProgress::command`]; any other word is none), on `step`.
+    #[must_use]
+    pub fn of(command: &str, step: u32) -> Self {
+        let op = [
+            InProgress::Rebase,
+            InProgress::Merge,
+            InProgress::CherryPick,
+            InProgress::Revert,
+        ]
+        .into_iter()
+        .find(|op| op.command() == command);
+        Self { op, step }
+    }
+
+    /// Refuses a way out where what stands now (`state`, with the rebase's
+    /// count under `git_dir`) is not the stop this saw: another operation
+    /// ([`crate::report::stop_ended`]), or the rebase on another step
+    /// ([`crate::report::stop_moved`]). Nothing standing is no other stop:
+    /// there is nothing left to act on. A count that cannot be read, or was
+    /// not shown, holds to the operation alone.
+    pub fn holds(&self, state: &OpState, git_dir: &Path) -> Result<(), GitError> {
+        let (Some(seen), Some(now)) = (self.op, InProgress::from_state(state)) else {
+            return Ok(());
+        };
+        if seen != now {
+            return Err(crate::report::stop_ended(seen.command()));
+        }
+        if now != InProgress::Rebase || self.step == 0 {
+            return Ok(());
+        }
+        match super::rebase_progress(git_dir) {
+            Some(progress) if progress.current != self.step => {
+                Err(crate::report::stop_moved(seen.command()))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// Continues, aborts or skips whatever is currently in progress.
 ///
 /// Returns `Ok(false)` when nothing is in progress.

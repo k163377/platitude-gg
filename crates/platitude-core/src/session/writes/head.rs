@@ -9,12 +9,15 @@ use super::*;
 /// detached, the commit — and the commit that branch was at.
 ///
 /// A write that acts on whatever HEAD is on — merges into it, replays it,
-/// takes commits onto it, resets it — carries it and checks it as it runs
+/// takes commits onto it, commits on it, resets it — carries it and checks
+/// it as it runs
 /// ([`head_stands`]): a switch queued in front of it, a menu row pressed in
 /// the turn before it stood again, or HEAD moved from outside the window
 /// never has the press act on another branch than the one it was made on.
 /// It is refused with nothing touched (`ReportKind::HeadLeft` /
-/// `ReportKind::HeadMoved`).
+/// `ReportKind::HeadMoved`). A pull is not: git has a command that names
+/// the branch where HEAD has left it, so the pull follows its branch
+/// ([`branch_found`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeadSeen {
     /// `None` detached.
@@ -23,14 +26,50 @@ pub struct HeadSeen {
     tip: Option<Oid>,
 }
 
+/// What a write that holds to HEAD was asked to do: the word its refusal
+/// carries for the screen's heading (`report::ReportKind::HeadLeft`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asked {
+    Merge,
+    Pull,
+    Rebase,
+    CherryPick,
+    Revert,
+    Squash,
+    Drop,
+    Reword,
+    Reset,
+    Commit,
+    Amend,
+}
+
+impl Asked {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Merge => "merge",
+            Self::Pull => "pull",
+            Self::Rebase => "rebase",
+            Self::CherryPick => "cherry-pick",
+            Self::Revert => "revert",
+            Self::Squash => "squash",
+            Self::Drop => "drop",
+            Self::Reword => "reword",
+            Self::Reset => "reset",
+            Self::Commit => "commit",
+            Self::Amend => "amend",
+        }
+    }
+}
+
 /// How much of [`HeadSeen`] a write holds to as it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Holds {
     /// The branch HEAD is on — detached, the commit: what lands on it may
-    /// have moved it, and the press still means that branch.
+    /// have moved it, and the press still means that branch. Detached there
+    /// is no name that stayed, so another commit is another place.
     Branch,
     /// The branch and the commit it is at: the press weighed what it takes
-    /// off the branch from there (a reset).
+    /// off the branch from there (a reset, an amend).
     Tip,
 }
 
@@ -42,6 +81,11 @@ impl HeadSeen {
             branch: (!branch.is_empty()).then(|| branch.to_string()),
             tip,
         }
+    }
+
+    /// The branch the press was made on; `None` detached.
+    pub(super) fn branch(&self) -> Option<&str> {
+        self.branch.as_deref()
     }
 
     /// Whether HEAD as it is (`now`) is still where this was seen, as far
@@ -56,30 +100,62 @@ impl HeadSeen {
 
     /// Why HEAD as it is (`now`) no longer stands where this was seen: it
     /// went to another branch — onto one or off one among it —, or it
-    /// stayed on its branch, or detached, and moved.
-    fn refusal(&self, now: &crate::refs::HeadState) -> GitError {
+    /// stayed on its branch, or detached, and moved. Named by the branch
+    /// the press was made on and by what it asked.
+    fn refusal(&self, now: &crate::refs::HeadState, asked: Asked) -> GitError {
+        let on = self.branch.as_deref().unwrap_or_default();
         if self.branch == now.branch {
-            crate::report::head_moved()
+            crate::report::head_moved(on, asked.word())
         } else {
-            crate::report::head_left()
+            crate::report::head_left(on, asked.word())
         }
     }
 }
 
-/// Refuses the write before git runs anything where HEAD has left what
-/// `seen` holds it to (`holds`).
+/// Refuses the write — one asked to do `asked` — before git runs anything
+/// where HEAD has left what `seen` holds it to (`holds`).
 pub(super) async fn head_stands(
     exec: &GitExecutor,
     repo: &RepoInfo,
     seen: &HeadSeen,
     holds: Holds,
+    asked: Asked,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
     let now = crate::refs::head_state(exec, &repo.workdir, cancel).await?;
     if seen.stands(&now, holds) {
         return Ok(());
     }
-    Err(seen.refusal(&now))
+    Err(seen.refusal(&now, asked))
+}
+
+/// Where a write that names its branch to git either way finds the branch
+/// its press was made on, as its turn comes ([`branch_found`]).
+pub(super) enum Found<'a> {
+    /// HEAD is on it: the write runs in this worktree.
+    Here,
+    /// HEAD has left it: the write reaches the branch by its name.
+    Aside(&'a str),
+}
+
+/// Where the branch `seen` was on is as the write's turn comes. Pressed on
+/// no branch, there is none to name, and HEAD off the commit it was on is
+/// refused as [`head_stands`] refuses it.
+pub(super) async fn branch_found<'a>(
+    exec: &GitExecutor,
+    repo: &RepoInfo,
+    seen: &'a HeadSeen,
+    asked: Asked,
+    cancel: &CancellationToken,
+) -> Result<Found<'a>, GitError> {
+    let now = crate::refs::head_state(exec, &repo.workdir, cancel).await?;
+    if seen.stands(&now, Holds::Branch) {
+        return Ok(Found::Here);
+    }
+    match seen.branch() {
+        Some(branch) => Ok(Found::Aside(branch)),
+        None => Err(seen.refusal(&now, asked)),
+    }
 }
 
 #[cfg(test)]
@@ -118,8 +194,11 @@ mod tests {
     #[test]
     fn a_refusal_says_whether_head_left_or_moved() {
         use crate::report::ReportKind;
-        let kind =
-            |seen: &HeadSeen, now: &HeadState| seen.refusal(now).report().map(|report| report.kind);
+        let kind = |seen: &HeadSeen, now: &HeadState| {
+            seen.refusal(now, Asked::Merge)
+                .report()
+                .map(|report| report.kind)
+        };
         let main = HeadSeen::on("main", Some(oid(1)));
         let loose = HeadSeen::on("", Some(oid(1)));
         assert_eq!(
@@ -152,6 +231,29 @@ mod tests {
             kind(&loose, &HeadState::of(None, Some(oid(2)))),
             Some(ReportKind::HeadMoved),
             "detached to another commit"
+        );
+    }
+
+    /// The refusal carries what the screen's heading and line are written
+    /// from: the branch the press was made on — none off any — and what it
+    /// asked.
+    #[test]
+    fn a_refusal_names_the_branch_pressed_on_and_what_was_asked() {
+        let says = |seen: &HeadSeen, asked: Asked| {
+            let refusal = seen.refusal(&HeadState::of(None, Some(oid(2))), asked);
+            refusal
+                .report()
+                .map(|report| (report.name.clone(), report.fact.clone()))
+        };
+        let main = HeadSeen::on("main", Some(oid(1)));
+        let loose = HeadSeen::on("", Some(oid(1)));
+        assert_eq!(
+            says(&main, Asked::CherryPick),
+            Some(("main".to_string(), "cherry-pick".to_string()))
+        );
+        assert_eq!(
+            says(&loose, Asked::Amend),
+            Some((String::new(), "amend".to_string()))
         );
     }
 }

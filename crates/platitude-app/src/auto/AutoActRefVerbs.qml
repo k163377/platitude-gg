@@ -150,7 +150,7 @@ Item {
             // Past the UI: `-D` outright. `feature/clash --preset clashing` is the ref run whose commit rows only that
             // name held leave the graph (`session::leaving` → `GraphModel.relay_walk`, logged `graph laid out again
             // in place`); `--preset basic`'s `feature/topic-a` is still held by origin, so no row goes.
-            repoTab.deleteBranch(arg, true)
+            repoTab.deleteBranch(arg, true, branchesModel.oidOfName(arg))
         } else if (act === "delete-branch-chip") {
             // The same delete from the graph row's menu (`BranchDeleteRow`), pressed from the sampler on the
             // sidebar's terms: both entrances end at `RepoPage.deleteRow`. The argument is a merged branch, run as

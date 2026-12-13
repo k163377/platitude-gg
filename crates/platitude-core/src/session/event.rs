@@ -555,6 +555,16 @@ pub enum SessionEvent {
         id: OperationId,
         kind: OperationKind,
     },
+    /// A write that lands at this worktree's tip where HEAD is on its
+    /// branch landed on that branch from aside: HEAD had left it by the
+    /// write's turn (`RemoteWrite::Pull`), so nothing moved here. The
+    /// [`WriteFinished`](SessionEvent::WriteFinished) that follows is the
+    /// write's answer; this is what keeps the screen from going to a tip
+    /// nothing landed on.
+    WriteAside {
+        id: OperationId,
+        kind: OperationKind,
+    },
     /// A write's git command ended — the second of its three boundaries,
     /// between acceptance and [`WriteSettled`](SessionEvent::WriteSettled);
     /// the reads it invalidated have not been made yet. `error` is git's

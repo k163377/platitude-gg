@@ -65,6 +65,7 @@ async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) -> usize {
 fn held_commit(session: &Arc<RepoSession>) -> OperationId {
     session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(session),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })
@@ -521,6 +522,7 @@ async fn a_delete_in_front_of_a_burst_keeps_its_rows_off_until_the_walk_behind_i
     let at_first = sink.count(|_| true);
     let first = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/unmerged"),
             name: "unmerged".into(),
             force: true,
         })
@@ -535,6 +537,7 @@ async fn a_delete_in_front_of_a_burst_keeps_its_rows_off_until_the_walk_behind_i
     let at_second = sink.count(|_| true);
     let second = session
         .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/unmerged-too"),
             name: "unmerged-too".into(),
             force: true,
         })
@@ -791,6 +794,7 @@ async fn a_status_a_fetch_fenced_off_asks_again_behind_a_burst_already_read() {
 
     let commit = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "read behind in full".into(),
             options: CommitOptions::default(),
         })

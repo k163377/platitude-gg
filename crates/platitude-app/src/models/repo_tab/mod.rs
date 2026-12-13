@@ -359,6 +359,11 @@ pub struct RepoTab {
     /// message before that write's answer, which takes it as its own
     /// (`WriteAnswer::stopped`).
     last_write_stopped: bool,
+    /// The write in flight landed on a branch the worktree is not on
+    /// (`TabMsg::WriteAside`): its answer has no tip here to go to
+    /// (`WriteAnswer::at_tip`). Raised and lowered as `last_write_stopped`
+    /// is.
+    last_write_aside: bool,
     /// How many write answers this tab has put on the list
     /// (`write_answers`), its own and a left worktree's alike — the timer's
     /// and an opening's fetches answer on their own count

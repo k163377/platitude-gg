@@ -130,6 +130,7 @@ async fn a_conflicting_rebase_reports_progress_and_aborts_through_the_session() 
 
     session
         .submit(HistoryWrite::Resolve {
+            seen: platitude_core::integrate::StopSeen::default(),
             continuation: platitude_core::integrate::Continuation::Abort,
         })
         .expect("accepted");
@@ -265,6 +266,7 @@ async fn the_quit_gate_lets_a_write_go_at_its_answer() {
     );
     session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "answered".into(),
             options: CommitOptions::default(),
         })
@@ -297,6 +299,7 @@ async fn a_close_lets_an_asked_push_run_out() {
     let (sink, session) = opened(&work).await;
     session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "held in its hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -372,6 +375,7 @@ async fn a_close_waits_out_the_running_write_and_the_queue() {
     let (sink, session) = opened(&repo).await;
     session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "survives the close".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -464,6 +468,7 @@ async fn each_ask_is_answered_under_the_id_it_was_given() {
     let (sink, session) = opened(&repo).await;
     let held = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })
@@ -510,6 +515,7 @@ async fn a_waiting_unasked_fetch_yields_to_an_asked_write_behind_it() {
     session.set_auto_fetch(Some(std::time::Duration::from_secs(3600)));
     let held = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })
@@ -688,6 +694,7 @@ async fn a_reset_queued_behind_a_commit_is_refused_and_a_merge_is_not() {
     let (sink, session) = opened(&repo).await;
     let commit = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "two".into(),
             options: CommitOptions::default(),
         })
@@ -784,6 +791,7 @@ mod periodic {
             .expect("accepted");
         session
             .submit(TreeWrite::Commit {
+                head: crate::support::seen::head(&session),
                 message: "add new file".into(),
                 options: CommitOptions::default(),
             })

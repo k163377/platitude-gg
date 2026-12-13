@@ -44,6 +44,7 @@ async fn a_reopened_tab_writes_behind_the_close_it_found_running() {
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&closing),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -190,6 +191,7 @@ async fn a_reopened_tab_keeps_out_of_the_tree_and_is_told_when_it_is_free() {
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&closing),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -277,6 +279,7 @@ async fn a_close_lets_go_of_the_screens_copy_while_its_write_runs() {
 
     let commit = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -592,6 +595,7 @@ async fn a_read_in_flight_at_the_close_does_not_refill_what_it_gave_back() {
 
     let commit = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -691,6 +695,7 @@ async fn a_worktree_being_removed_is_out_of_a_reopened_tab_s_listing_until_git_a
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&closing),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -776,6 +781,7 @@ async fn a_tab_in_another_worktree_lists_a_refused_removal_again() {
     let (writer_sink, writer) = opened(&repo).await;
     let commit = writer
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&writer),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -852,6 +858,7 @@ async fn a_composite_delete_takes_its_turn_for_the_half_that_is_here() {
     let (closing_sink, closing) = opened(&repo).await;
     let commit = closing
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&closing),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -880,6 +887,7 @@ async fn a_composite_delete_takes_its_turn_for_the_half_that_is_here() {
     let unweighed = oid(&repo.git(&["rev-parse", "HEAD"]));
     let removal = reopened
         .submit(RemoteWrite::DeleteBranchEverywhere {
+            at: crate::support::seen::at(&reopened, "refs/heads/victim"),
             branch: "victim".into(),
             target: row("origin", "victim"),
             force: false,

@@ -194,6 +194,7 @@ async fn status_parked(
 fn commit(session: &Arc<RepoSession>, message: &str, options: CommitOptions) -> OperationId {
     session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(session),
             message: message.into(),
             options,
         })

@@ -229,11 +229,12 @@ impl Carried<'_> {
 /// decision — ask before changing): `stash push -u`, the merge or pull,
 /// `stash pop --index`; a conflict stop leaves the entry in the stash.
 pub(super) enum Integrate<'a> {
-    /// `git merge <rev>`, titled as a merge of the ref `named` by name where
-    /// one is (`integrate::merge`).
+    /// `git merge` of the row `on`: what git is handed is read as each
+    /// attempt runs (`writes::merge_target`) — the retry behind the stash
+    /// comes processes later, and a name read before the first would be the
+    /// one git reads again then.
     Merge {
-        rev: &'a str,
-        named: Option<&'a integrate::MergeName>,
+        on: &'a integrate::Pressed,
         options: &'a integrate::MergeOptions,
     },
     /// `git pull --ff-only --no-rebase`, which lands or is refused and
@@ -249,11 +250,18 @@ impl Integrate<'_> {
         cancel: &CancellationToken,
     ) -> Result<integrate::Landing, GitError> {
         match self {
-            Integrate::Merge {
-                rev,
-                named,
-                options,
-            } => integrate::merge(executor, &repo.workdir, rev, *named, options, cancel).await,
+            Integrate::Merge { on, options } => {
+                let (rev, named) = super::writes::merge_target(executor, repo, on, cancel).await?;
+                integrate::merge(
+                    executor,
+                    &repo.workdir,
+                    &rev,
+                    named.as_ref(),
+                    options,
+                    cancel,
+                )
+                .await
+            }
             Integrate::Pull { timeout } => remote::pull(executor, &repo.workdir, *timeout, cancel)
                 .await
                 .map(|()| integrate::Landing::Done),

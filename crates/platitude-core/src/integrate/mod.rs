@@ -17,7 +17,7 @@ pub use pick::{cherry_pick, revert};
 pub use rebase::{
     RebaseOptions, RebaseOutcome, RebaseStop, rebase, rebase_progress, rebase_standing,
 };
-pub use resolve::{Continuation, InProgress, resolve, resolve_current};
+pub use resolve::{Continuation, InProgress, StopSeen, resolve, resolve_current};
 
 pub(crate) use rebase::{landed, rebase_command, turned_down};
 
@@ -26,12 +26,14 @@ pub(crate) use rebase::{landed, rebase_command, turned_down};
 /// (`refs/heads/main`). A name is git's to read again when the write runs,
 /// and reads as another ref where one shares it — a branch and a tag both
 /// `release`, or a tag only a remote carries beside a branch of its name —
-/// or where the name moved since. **The write takes the row's commit, and
-/// hands git no name**: a merge hands the ref's own object while it still
-/// stands on the commit (an annotated tag's, merged as git merges the tag),
-/// the commit otherwise, titled by the ref either way; a rebase hands the
-/// commit. Where the ref stands elsewhere once it landed, it is told then
-/// (`session::writes::history`, `SessionEvent::RowRefMoved`).
+/// or where the name moved since. **The write takes the row's commit**: a
+/// merge hands git the ref's name only while the ref is read standing on
+/// that commit, by the name git reads as it alone — so the merge is titled
+/// and its conflicts labelled by the name, where a commit's id would be
+/// written into both —, and the commit's id otherwise, titled by the ref; a
+/// rebase hands the commit. Where the ref stands elsewhere once it landed,
+/// it is told then (`session::writes::history`,
+/// `SessionEvent::RowRefMoved`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pressed {
     pub oid: crate::oid::Oid,

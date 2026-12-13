@@ -60,8 +60,12 @@ impl RepoTab {
     /// `--continue` commits the index git holds: **not while a stage or
     /// unstage press holds it back** ([`Self::staging_turns_away`]). The
     /// ways out that take no index stay open.
-    pub(super) fn settle_operation(&mut self, how: String) {
-        use platitude_core::integrate::Continuation;
+    ///
+    /// `command` and `step` are the stop the exit card showed
+    /// (`WorktreeModel.opCommand` / `opStep`), which the write holds to
+    /// (`integrate::StopSeen`).
+    pub(super) fn settle_operation(&mut self, how: String, command: &str, step: i32) {
+        use platitude_core::integrate::{Continuation, StopSeen};
         let continuation = match how.as_str() {
             "continue" if self.staging_turns_away("continue") => return,
             "continue" => Continuation::Continue,
@@ -73,9 +77,10 @@ impl RepoTab {
                 return;
             }
         };
+        let seen = StopSeen::of(command, u32::try_from(step).unwrap_or(0));
         self.ask_session(
             Gate::Door(Door::Tree),
-            HistoryWrite::Resolve { continuation },
+            HistoryWrite::Resolve { continuation, seen },
         );
     }
 

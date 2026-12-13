@@ -51,6 +51,20 @@ impl RepoSession {
         }
     }
 
+    /// Says the write under way moved a branch this worktree is not on and
+    /// left HEAD where it was ([`SessionEvent::WriteAside`]) — a pull whose
+    /// branch HEAD had left by its turn. Called from inside the write's own
+    /// task, as [`Self::note_landing`] is.
+    pub(super) fn note_aside(&self) {
+        match self.running_write() {
+            Some(write) => self.sink.event(SessionEvent::WriteAside {
+                id: write.id,
+                kind: write.kind,
+            }),
+            None => tracing::warn!("a write aside was noted with no write being served"),
+        }
+    }
+
     /// Asks what an interactive rebase from `from` (a full commit id)
     /// would be made of; the answer arrives as
     /// [`SessionEvent::RebasePlanLoaded`], or as

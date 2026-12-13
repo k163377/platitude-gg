@@ -27,8 +27,16 @@ pub enum RemoteWrite {
     /// lands on this branch, its index and working tree. Uncommitted work git
     /// would write over is carried across (`build::integrate_carrying`), as a
     /// merge's is. A fast-forward drops no commit, so nothing goes on the
-    /// discard record. Onto the branch `head` saw, or not at all
-    /// ([`HeadSeen`]).
+    /// discard record.
+    ///
+    /// **The branch `head` saw is the one pulled, wherever HEAD is by the
+    /// write's turn** (user decision — ask before changing): on it, `git
+    /// pull`; off it, the fetch that names the branch
+    /// ([`remote::fast_forward`]) — one git command either way, which one
+    /// read off HEAD as the turn comes (`head::branch_found`). The press
+    /// asked for that branch to be brought up to date, not for whatever is
+    /// checked out by then. Pressed on no branch there is none to name, and
+    /// it is refused where HEAD left ([`HeadSeen`]).
     Pull { head: HeadSeen },
     /// The pull of a branch this worktree is not on
     /// ([`remote::fast_forward`]).
@@ -123,11 +131,15 @@ pub enum RemoteWrite {
     /// graph takes it as a refusal and puts everything back; the walk behind
     /// takes away again the commits only the branch here held — the known
     /// gap the sidebar's `StandIn` has too.
+    ///
+    /// `at` is the commit the row showed the branch here on, which the local
+    /// half holds to before either half runs (`NameWrite::DeleteBranch`).
     DeleteBranchEverywhere {
         branch: String,
         target: remote::TrackedBranch,
         force: bool,
         expect: Oid,
+        at: Oid,
     },
     /// Points a branch at a remote branch and then sends it there — the
     /// answer to a rename here that takes nothing away over there
@@ -260,7 +272,8 @@ impl RemoteWrite {
                 target,
                 force,
                 expect,
-            } => delete_branch_everywhere(s, timeout, branch, target, force, expect),
+                at,
+            } => delete_branch_everywhere(s, timeout, branch, target, force, (expect, at)),
             Self::PointUpstreamAndPush { branch, target } => {
                 point_upstream_and_push(s, timeout, branch, target)
             }
@@ -273,24 +286,36 @@ impl RemoteWrite {
 
 // `git pull` with no arguments fetches the whole remote and follows its
 // tags, then moves HEAD's branch, carrying the work through the stash where
-// it has to.
+// it has to. The branch pressed on is named beside HEAD: the write moves it
+// where HEAD has left it by its turn (`RemoteWrite::Pull`).
 fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
+    let pressed = seen
+        .branch()
+        .map(|branch| Scope::BranchTip(branch.to_string()));
+    let scopes = [
+        Scope::Tree,
+        Scope::Head,
+        Scope::Stash,
+        Scope::AllTracking,
+        Scope::Tags,
+    ];
     Planned::new(
         OperationKind::Pull,
         AfterWrite::Graph,
-        Footprint::of([
-            Scope::Tree,
-            Scope::Head,
-            Scope::Stash,
-            Scope::AllTracking,
-            Scope::Tags,
-        ]),
+        Footprint::of(scopes.into_iter().chain(pressed)),
         task(move |exec, repo, cancel| async move {
-            super::head::head_stands(&exec, &repo, &seen, super::head::Holds::Branch, &cancel)
-                .await?;
-            let what = Integrate::Pull { timeout };
-            let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
-            s.note_landing(landing);
+            use super::head::{Asked, Found, branch_found};
+            match branch_found(&exec, &repo, &seen, Asked::Pull, &cancel).await? {
+                Found::Here => {
+                    let what = Integrate::Pull { timeout };
+                    let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
+                    s.note_landing(landing);
+                }
+                Found::Aside(branch) => {
+                    remote::fast_forward(&exec, &repo.workdir, branch, timeout, &cancel).await?;
+                    s.note_aside();
+                }
+            }
             Ok(())
         }),
     )
@@ -427,7 +452,7 @@ fn delete_branch_everywhere(
     branch: String,
     target: remote::TrackedBranch,
     force: bool,
-    expect: Oid,
+    (expect, at): (Oid, Oid),
 ) -> Planned {
     let leaving = s.resolve_leaving(&[
         LeavingRef::Branch(&branch),
@@ -447,12 +472,14 @@ fn delete_branch_everywhere(
         AfterWrite::Name { status: false },
         footprint,
         task(move |exec, repo, cancel| async move {
-            if s.measures_head(Some(&branch), Some(&target)) {
-                s.owe_status();
-            }
             let far = target.far();
             let here = discards::branch_before(&exec, &repo.workdir, &branch, &cancel).await?;
             let there = remote_tip(&exec, &repo.workdir, far, Some(expect), &cancel).await?;
+            let own = format!("refs/heads/{branch}");
+            super::held::holds_to(&exec, &repo, &own, at, &cancel).await?;
+            if s.measures_head(Some(&branch), Some(&target)) {
+                s.owe_status();
+            }
             branch::delete(&exec, &repo.workdir, &branch, force, &cancel).await?;
             s.own_config_rewrite();
             let result =

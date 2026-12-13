@@ -348,6 +348,7 @@ async fn a_read_that_failed_is_named_under_the_writes_own_id() {
     doors.fail_every_pass(PassStep::Swapping);
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "record it".into(),
             options: CommitOptions::default(),
         })
@@ -522,6 +523,7 @@ async fn a_write_waits_for_the_rebuild_that_took_its_own_over() {
 
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "record it".into(),
             options: CommitOptions::default(),
         })
@@ -604,6 +606,7 @@ async fn the_queue_holds_a_write_that_joins_no_burst_until_the_replacement_has_l
 
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "record it".into(),
             options: CommitOptions::default(),
         })
@@ -676,6 +679,7 @@ async fn a_write_whose_replacement_failed_says_the_graph_did_not_land() {
 
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "record it".into(),
             options: CommitOptions::default(),
         })

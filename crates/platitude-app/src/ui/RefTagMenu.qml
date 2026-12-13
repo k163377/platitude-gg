@@ -26,13 +26,16 @@ AppMenu {
     /// Opens the name box, which the page owns.
     signal tagHereRequested(string oidHex)
     signal pushTagRequested(string remote, string tag, string expect)
-    signal deleteTagRequested(string tag)
+    /// `oidHex` on both deletes of the tag here is the commit it points at (`tagAt`), which the delete holds to
+    /// (`session::writes::held`) — not the row's: a chip can draw a remote's reading of the name on a row the tag
+    /// here is not on.
+    signal deleteTagRequested(string tag, string oidHex)
     /// `rowGoes`: the name was only on the remote, so its sidebar row goes too instead of losing the badge — the
     /// write cannot tell from a remote and a name (デザイン規約 §消す操作は先に画面から消す). `expect` on both remote
     /// deletes is the commit this card showed the tag on, which the delete is leased to (`remote::delete_remote_tag`):
     /// the rows are offered only where the remote's copy stands there too.
     signal deleteRemoteTagRequested(string remote, string tag, bool rowGoes, string expect)
-    signal deleteTagEverywhereRequested(string remote, string tag, string expect)
+    signal deleteTagEverywhereRequested(string remote, string tag, string expect, string oidHex)
 
     /// The automation's handles into these rows, passed on through `RefRowMenu`.
     readonly property alias tagHereItem: refTagHereItem
@@ -192,10 +195,10 @@ AppMenu {
         codeName: state.refId
         word: "delete-tag"
         holdPresses: Metrics.holdPressesWarned
-        premise: state.refId + "\n" + state.refOid
+        premise: state.refId + "\n" + state.tagAt
         onHeld: {
             refTagDeleteItem.closeMenu()
-            tagMenu.deleteTagRequested(state.refId)
+            tagMenu.deleteTagRequested(state.refId, state.tagAt)
         }
     }
     AppMenuItem {
@@ -241,10 +244,10 @@ AppMenu {
         holdPresses: Metrics.holdPressesWarned
         // Only names go — git keeps the object — so never the danger of the branch's `-D`.
         holdTone: Theme.warning
-        premise: [state.refId, state.reach, state.refOid].join("\n")
+        premise: [state.refId, state.reach, state.refOid, state.tagAt].join("\n")
         onHeld: {
             refBothTagDeleteItem.closeMenu()
-            tagMenu.deleteTagEverywhereRequested(state.reach, state.refId, state.refOid)
+            tagMenu.deleteTagEverywhereRequested(state.reach, state.refId, state.refOid, state.tagAt)
         }
     }
 }

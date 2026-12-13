@@ -112,6 +112,11 @@ Item {
         onDeleteRemoteTagRequested: (remote, tag, rowGoes, expect) =>
             root.asked = "delete-remote-tag " + remote + " " + tag + " " + expect
         onDeleteRemoteRequested: (remoteRef, expect) => root.asked = "delete-remote " + remoteRef + " " + expect
+        onDeleteEverywhereRequested: (branch, remoteRef, forced, expect, oidHex) =>
+            root.asked = ["delete-both", branch, remoteRef, forced, expect, oidHex].join(" ")
+        onDeleteTagRequested: (tag, oidHex) => root.asked = "delete-tag " + tag + " " + oidHex
+        onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
+            root.asked = ["delete-tag-both", remote, tag, expect, oidHex].join(" ")
         onWorktreeHereRequested: oidHex => root.asked = "worktree-here " + oidHex
         onCarriedOpenRequested: path => root.asked = "carried-open " + path
         onCarriedApplyRequested: path => root.asked = "carried-apply " + path
@@ -917,6 +922,35 @@ Item {
             root.offer(reading)
             menu.deleteRemoteItem.held()
             compare(root.asked, "delete-remote origin/main " + menu.oid)
+        }
+
+        /// What a delete row takes comes up through this menu beside the commit its name stood on, which the write
+        /// holds to (`session::writes::held`): the tag here by its own commit — a chip can draw a remote's reading
+        /// of the name, on a row the tag here is not on —, and both halves of a pair each by its own.
+        function test_the_delete_rows_hand_up_the_commit_each_name_stood_on() {
+            const reading = root.stand({
+                "card": { "pushRemote": "origin", "lease": "", "reach": "origin", "heldBack": "",
+                          "carriers": "origin", "rowGoes": false },
+                "menu": root.menuOf({ "tag-here": "", "push-tag": "", "delete-tag": "", "delete-remote-tag": "",
+                                      "delete-tag-both": "" }),
+                "tagAt": "f00d42" })
+            root.aimAt({ targetKind: "tag", targetName: "v1.0" })
+            root.offer(reading)
+            menu.tagCard.deleteTagItem.held()
+            compare(root.asked, "delete-tag v1.0 f00d42", "the tag here, where it stands")
+            root.offer(reading)
+            menu.tagCard.deleteTagBothItem.held()
+            compare(root.asked, "delete-tag-both origin v1.0 " + menu.oid + " f00d42",
+                    "the remote's by the reading the chip drew, the one here by its own")
+
+            const pair = root.stand({
+                "card": { "remoteCounterpart": "origin/feature/topic-a", "remoteCounterpartOid": "0ddba11",
+                          "upstream": "origin/feature/topic-a" } })
+            root.aimAt({ targetKind: "branch", targetName: "feature/topic-a" })
+            root.offer(pair)
+            menu.deleteBothItem.held()
+            compare(root.asked, "delete-both feature/topic-a origin/feature/topic-a false 0ddba11 " + menu.oid,
+                    "the reading's lease and the branch's own commit")
         }
     }
 }

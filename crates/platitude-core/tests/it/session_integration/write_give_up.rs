@@ -52,6 +52,7 @@ async fn a_give_up_drops_the_queue_and_lets_the_running_local_write_land() {
     let (sink, session) = opened(&work).await;
     let commit = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "held in its hook".into(),
             options: CommitOptions::default(),
         })

@@ -14,7 +14,9 @@
 //! the unmerged paths and what
 //! `--hard` takes are [`Scope::Tree`]'s. A row also reads what its press acts
 //! on, whatever greys it: those reads say what the press takes
-//! ([`Reading::own`], [`Reading::local`], [`Reading::upstream`]).
+//! ([`Reading::own`], [`Reading::local`], [`Reading::upstream`]) — named, not
+//! read, where the press takes the ref only as the row shows it
+//! ([`Reading::shown`]).
 
 use super::class::{Tie, UpstreamRead};
 use super::line::{Facts, History, Placing, Warn, pull_runs};
@@ -107,6 +109,19 @@ impl<'f, 'a> Reading<'f, 'a> {
             None => Reliance::nothing(),
         };
         self.on(own);
+    }
+
+    /// [`Self::own`] for a press that takes the ref only where it stands on
+    /// the commit the row shows, refused where it has left it — a tag's
+    /// delete (`NameWrite::DeleteTag`): named, not read
+    /// ([`Reliance::holding`]). A kind no such press is of is read as
+    /// [`Self::own`] reads it.
+    pub(super) fn shown(&mut self) {
+        let shape = &self.facts.shape;
+        if shape.kind != Some(RefKind::Tag) {
+            return self.own();
+        }
+        self.on(Reliance::nothing().holding(Scope::Tag(shape.name.to_string())));
     }
 
     /// The local branch the row lands on, whole.

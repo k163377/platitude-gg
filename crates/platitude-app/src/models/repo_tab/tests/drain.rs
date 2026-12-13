@@ -102,6 +102,23 @@ fn a_merge_that_stopped_does_not_claim_the_tip() {
     assert!(!at_tip(&tab), "nothing landed at the tip to go to");
 }
 
+// HEAD had left the branch pressed on by the pull's turn, and the branch was
+// brought up to date by its name: said between the pull's start and its
+// answer (`TabMsg::WriteAside`), as a stop is, and for that pull alone.
+#[test]
+fn a_pull_that_landed_aside_does_not_claim_the_tip() {
+    let mut tab = RepoTab::default();
+    tab.hear(vec![
+        started(OURS, K::Pull),
+        TabMsg::WriteAside,
+        answered(OURS, K::Pull, ""),
+    ]);
+    assert!(!at_tip(&tab), "what moved is not the branch the tree is on");
+
+    tab.hear(vec![started(OURS, K::Pull), answered(OURS, K::Pull, "")]);
+    assert!(at_tip(&tab), "the next pull lands in the worktree");
+}
+
 // ---- the toolbar's push ----------------------------------------------
 
 fn push_pressed() -> RepoTab {

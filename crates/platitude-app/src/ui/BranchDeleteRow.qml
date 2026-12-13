@@ -55,7 +55,7 @@ AppMenuItem {
             return
         }
         deleteRow.closeMenu()
-        deleteRow.card.forceDeleteRequested(deleteRow.facts.refId)
+        deleteRow.card.forceDeleteRequested(deleteRow.facts.refId, deleteRow.facts.refOid)
     }
 
     /// git refused the plain delete while the menu stood: the row is `-D` now, and its own write — which holds

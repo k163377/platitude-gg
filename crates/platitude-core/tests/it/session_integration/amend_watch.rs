@@ -223,6 +223,7 @@ async fn the_index_a_commit_leaves_is_asked_about_at_its_answer() {
     let release = status_held(&sink, &session).await;
     let id = session
         .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&session),
             message: "one again".into(),
             options: CommitOptions::default(),
         })

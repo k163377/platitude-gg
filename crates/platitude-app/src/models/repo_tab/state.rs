@@ -99,6 +99,7 @@ impl Default for RepoTab {
             amend_empties: false,
             amend_watched: false,
             last_write_stopped: false,
+            last_write_aside: false,
             write_seq: 0,
             discard_seq: 0,
             taken_seq: 0,
@@ -657,9 +658,14 @@ impl RepoTab {
             allow_empty: false,
             reset_author: amend && reset_author,
         };
+        let head = self.head_seen();
         let asked = self.ask_session(
             Gate::Commit { amend },
-            TreeWrite::Commit { message, options },
+            TreeWrite::Commit {
+                message,
+                options,
+                head,
+            },
         );
         self.answers.asked(asked, crate::ops::Asked::Commit);
     }

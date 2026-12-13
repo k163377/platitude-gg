@@ -1,9 +1,12 @@
-//! A merge or a rebase pressed on a ref's row takes that row's commit,
-//! handed to git by its object (`integrate::Pressed`, `writes::history`): a
-//! name is git's to read again when the write runs — a carried merge's retry
-//! too —, and reads as another ref where one shares it or where the name
-//! moved since. Where the ref stands elsewhere once it landed, the write is
-//! told after (`SessionEvent::RowRefMoved`).
+//! A merge or a rebase pressed on a ref's row takes that row's commit
+//! (`integrate::Pressed`, `writes::history`). A rebase hands git the commit
+//! by its id. A merge hands it the ref's name while the ref stands on the
+//! row's commit — read as each attempt runs, a carried merge's retry too,
+//! by the name git reads as that ref alone —, so the merge is titled and its
+//! conflicts are labelled by the name; once the ref has left the row's
+//! commit, or is not in this clone, the commit goes in by its id. Where the
+//! ref stands elsewhere once it landed, the write is told after
+//! (`SessionEvent::RowRefMoved`).
 
 use std::sync::Arc;
 
@@ -254,8 +257,8 @@ async fn a_moved_branch_merged_by_its_commit_is_titled_as_git_titles_the_branch(
 /// the work goes round through a stash and the merge runs again — by then a
 /// tag `release` stands on another commit, made by another git while the
 /// stash is pushed. The retry merges the branch's commit as the first try
-/// would have, titled by the branch, and tells nothing: the branch never
-/// moved.
+/// would have, by the name git reads as the branch alone by then
+/// (`heads/release`), and tells nothing: the branch never moved.
 // `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tag_made_beside_the_branch_before_the_carried_retry_is_not_what_it_merges() {
@@ -283,12 +286,52 @@ async fn a_tag_made_beside_the_branch_before_the_carried_retry_is_not_what_it_me
     assert_eq!((error, reported, told), (None, false, None));
     assert_eq!(oid(&repo.git(&["rev-parse", "refs/tags/release"])), aside);
     assert_eq!(repo.git(&["rev-parse", "HEAD^2"]), branch_tip);
-    assert_eq!(subject(&mut repo), "Merge branch 'release'");
+    assert_eq!(subject(&mut repo), "Merge branch 'heads/release'");
     let carried = std::fs::read_to_string(repo.path.join("a.txt")).expect("a.txt");
     assert_eq!(
         carried, "one\n2\nthree\n",
         "the work went round and came back"
     );
+}
+
+/// A branch's row merged into work it conflicts with. Standing where it was
+/// drawn, git is handed its name and labels the conflict by it, as a merge
+/// typed by name is labelled. Moved since the press, the row's commit goes
+/// in by its id — no name holds it — and the label git writes is that id
+/// (measured on 2.55; `GITHEAD_<id>` is git's own to set and changes
+/// nothing); the stopped merge is titled by the branch all the same, and
+/// that the branch points elsewhere is told.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conflicted_merge_is_labelled_by_the_rows_name_while_the_ref_stands_there() {
+    for moved in [false, true] {
+        let mut repo = crate::support::integrate::conflicting_branches();
+        let on = crate::support::integrate::branch_row(&mut repo, "side");
+        let shown = on.oid;
+        if moved {
+            repo.git(&["switch", "-q", "side"]);
+            repo.commit_file("later.txt", "l\n", "since the press");
+            repo.git(&["switch", "-q", "main"]);
+        }
+
+        let (error, reported, told) = pressed(&mut repo, on, false).await;
+
+        assert_eq!((error, reported), (None, false), "moved {moved}");
+        assert_eq!(oid(&repo.git(&["rev-parse", "MERGE_HEAD"])), shown);
+        let conflicted = std::fs::read_to_string(repo.path.join("f.txt")).expect("f.txt");
+        let label = if moved {
+            format!(">>>>>>> {}\n", shown.to_hex())
+        } else {
+            ">>>>>>> side\n".to_string()
+        };
+        assert!(conflicted.ends_with(&label), "moved {moved}: {conflicted}");
+        let title = std::fs::read_to_string(repo.path.join(".git/MERGE_MSG")).expect("MERGE_MSG");
+        assert!(
+            title.starts_with("Merge branch 'side'\n"),
+            "moved {moved}: {title}"
+        );
+        let owed = moved.then(|| (false, RefNamespace::LocalBranch, "side".to_string(), shown));
+        assert_eq!(told, owed, "moved {moved}");
+    }
 }
 
 /// An annotated tag's row standing where it was drawn merges as `git merge`
