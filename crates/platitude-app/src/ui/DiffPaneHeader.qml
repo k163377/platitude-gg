@@ -21,9 +21,9 @@ Rectangle {
     required property bool writable
     /// The worktree the file belongs to, where it is not this window's — said after the path, which leads
     /// (デザイン規約 §別の worktree を読む; user decision — ask before changing): the band is there for the path, and the
-    /// worktree follows in the phrase it has everywhere: `DIFF <path> — <mark><name>`. One space between caption
-    /// and path (user decision: `DIFF` is the band's name, the path its content); the dash heading the worktree's
-    /// phrase is the band's only separator.
+    /// worktree follows in the phrase it has everywhere: `DIFF <file mark><path> — <mark><name>`. One space between
+    /// caption and path (user decision: `DIFF` is the band's name, the path its content); the dash heading the
+    /// worktree's phrase is the band's only separator.
     required property string worktreeName
     /// That worktree is the repository's own: the name wears the house (規約 §ref の種別「名前の印」).
     property bool worktreeHome: false
@@ -37,7 +37,7 @@ Rectangle {
     /// Automation: the toggle itself, so a run flips the view where a press does (`_PGG_AUTO_ACT=diff-split`).
     readonly property alias viewToggle: viewToggle
     /// Whether the path is cut — the output side, which a picture of a wide pane cannot answer.
-    readonly property alias cut: titleField.clipped
+    readonly property alias cut: titleRun.cutting
     /// Automation: whether the stage word is there to press, read off the button — `writable` would go green with
     /// the button unwired.
     readonly property bool stageOffered: stageFileButton.visible && stageFileButton.enabled
@@ -46,11 +46,11 @@ Rectangle {
     signal closeRequested()
     signal splitChosen(bool split)
 
-    /// Automation: how far apart the caption and the path stand, baseline to baseline. A label and a field of one face
-    /// are two boxes where the face has leading (`LineText`), and centred each on its own they read as two lines.
+    /// Automation: how far apart the caption and the path stand, baseline to baseline. A label and a field in the code
+    /// face are two boxes of two faces' leading (`LineText`), and centred each on its own they read as two lines.
     function captionApart() {
         return Math.abs(captionWord.mapToItem(header, Qt.point(0, captionWord.baselineOffset)).y
-                        - titleField.mapToItem(header, Qt.point(0, titleField.baselineOffset)).y)
+                        - titleRun.mapToItem(header, Qt.point(0, titleRun.baselineOffset)).y)
     }
 
     implicitHeight: Theme.headerHeight
@@ -77,8 +77,8 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spaceXs
-            // The band's own words, set on one baseline. A label and a field of one face are two boxes where the face
-            // has leading (`LineText`), and centred in the row each on its own, the half pixel between them rounds two
+            // The band's own words, set on one baseline. A label and a field in the code face are two boxes of two
+            // faces' leading (`LineText`), and centred in the row each on its own, the pixels between them round two
             // ways. **In a layout of their own**: a layout does not round what it sets by baseline, so beside
             // something deeper than the words (the worktree's name) they would stand on half pixels.
             RowLayout {
@@ -92,20 +92,23 @@ Rectangle {
                     font.weight: Theme.fontWeightStrong
                     color: Theme.textSecondary
                 }
-                // The path, in a field the reader can copy from (規約 §右のペインの字は掴める), cut in the middle: both
-                // ends tell a path apart, and the field keeps the whole path, so a copy never carries the `…`.
-                LineText {
-                    id: titleField
+                // The path is a name: as code behind the file's mark (デザイン規約 §ref の種別「ファイルの名前の印」), a
+                // step down with the band's words (`Words.nameInk`), as the worktree's name after it. In a field the reader
+                // can copy from (規約 §右のペインの字は掴める), cut in the middle: both ends tell a path apart, and the
+                // field keeps the whole path, so a copy never carries the `…` or the mark.
+                NameRun {
+                    id: titleRun
                     Layout.alignment: Qt.AlignBaseline
                     // Takes the slack but no more than the path, or the worktree's name after it strands at the far
                     // edge.
                     Layout.fillWidth: true
-                    Layout.maximumWidth: titleField.implicitWidth
-                    text: header.title
+                    Layout.maximumWidth: titleRun.implicitWidth
+                    name: header.title
+                    kind: "file"
+                    grabbable: true
                     pixelSize: Theme.fontMd
                     weight: Theme.fontWeightStrong
-                    color: Theme.textSecondary
-                    cutAt: "middle"
+                    color: Words.nameInk(Theme.textSecondary)
                     ground: Theme.bgElevated
                 }
                 // Whose file: a dash, then the mark and the name, as everywhere a worktree is named (デザイン規約

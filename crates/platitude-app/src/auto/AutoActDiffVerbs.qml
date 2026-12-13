@@ -303,8 +303,8 @@ Item {
             // Sweeps the band's path (規約 §右のペインの字は掴める). `cut=` is what the picture cannot answer: whether the
             // field holds a value longer than the band. The argument is required (the band names only the file it is
             // handed), and xtask seeds a 1100px details pane so the band always cuts (`verify::seed`). The cut is in
-            // the middle (`DiffPaneHeader`'s `cutAt: "middle"`) and a cut value sweeps only as far as it shows, so
-            // `text=` is the tail: `es/refs_join_snapshot.rs` (`res/…` on Linux) for `--preset longpaths`'
+            // the middle (the band's `NameRun`, `grabbable`) and a cut value sweeps only as far as it shows, so
+            // `text=` is a tail of the path, as long as the code face fits, for `--preset longpaths`'
             // `unstaged:crates/platitude-core/src/session/integration/support/fixtures/refs_join_snapshot.rs`.
             if (act === "diff-band-sweep") {
                 op.input("swept", () => {

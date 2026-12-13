@@ -33,11 +33,18 @@ Item {
     /// Whatever is laid over `ground` where this line stands (a row's hover wash). The mark's patch wears both
     /// layers, or it reads as a box around the `…`.
     property color groundOverlay: "transparent"
+    /// Where that overlay stands down the line, in the line's y: the whole line, or for words on a ground shorter than
+    /// their line box (a code ground, `NameRun`) that ground's band — the code face's line box is taller than its
+    /// ground by an amount of each OS's own (rules-refs/app-ui.md「コードの地は `CodeGround` 1 つ」), and an overlay the
+    /// line's height stands out of the ground as a tab over and under the `…`.
+    property real overlayTop: 0
+    property real overlayHeight: line.height
     /// A press on the words starts a selection here. Off only where a control stands over the words (the hash plate,
     /// the parent link); the selection is then driven in from beside (`SweepRoom`, `anchorFrom`).
     property bool grabbable: true
     /// Which end goes when the value is too wide: `"end"` (names, stamps — the head tells them apart), `"start"`, or
-    /// `"middle"` (paths told apart by both ends — `DiffPaneHeader`); the same choice as `CutName.cutAt`. A middle cut
+    /// `"middle"` (paths told apart by both ends — `DiffPaneHeader`'s, through `NameRun`); the same choice as
+    /// `CutName.cutAt`. A middle cut
     /// is held like `"start"`, with the head painted onto the mark's ground beside the `…`, so the copy stays whole.
     property string cutAt: "end"
 
@@ -92,6 +99,10 @@ Item {
     /// How wide the mark is, with a middle cut's head (`markInk`): what a holder that cuts the value back to a word of
     /// its own choosing leaves past that word (`CommitAuthorRow.dateHourRoom` / `dateDayRoom`).
     readonly property real markWidth: line.markInk
+    /// Where the words' advance ends, in the line's x: the value's own width, or cut at its head (or middle), the far
+    /// edge less `tailSlack`. What a code ground behind the words ends by (`NameRun`, `WordFace.groundEnd`). No answer
+    /// for a cut at the end, which ends on its mark: this reads past the line there.
+    readonly property real wordsEnd: field.x + ruler.implicitWidth
     /// What is selected right now, for a run that has no pointer to drag with.
     readonly property alias selected: field.selectedText
     /// A value a `SweepPad` walking a card can land a sweep on.
@@ -227,7 +238,9 @@ Item {
         height: line.height
         x: line.cutsHead ? 0 : line.markAt
         Rectangle {
-            anchors.fill: parent
+            y: line.overlayTop
+            width: parent.width
+            height: line.overlayHeight
             color: line.groundOverlay
         }
         // Both on the words' own baseline, not at the patch's middle: the two are half a pixel apart where the face's
