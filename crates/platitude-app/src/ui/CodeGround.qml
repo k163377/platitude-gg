@@ -33,8 +33,8 @@ Rectangle {
     /// The ground keeps a quarter of a gap under its word, not half of one. Most of a word's letters stand on the
     /// baseline, so a foot as deep as the top leaves the ground empty under the word (`fetch`), and the air under a
     /// descender looks wider than the same air over an ascender (`push`). Not read in a text (`linePitch`). Set for a
-    /// button's word: `ActionButtonLabel` (its ground and the phrase's chips, through `CodeChip.buttonWord`),
-    /// `StashActionsBand` and `AskBar`'s answer pills.
+    /// button's word — `ActionButtonLabel` (its ground and the phrase's chips, through `CodeChip.buttonWord`),
+    /// `StashActionsBand` and `AskBar`'s answer pills — and for a name on a line of its own (`NameRun`).
     property bool shortFoot: false
 
     // Its middle on the middle of the code face's ink, not of the word's line box: a family leaves more room over its

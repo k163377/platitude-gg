@@ -8,7 +8,7 @@ import platitude.ui
 // ground is laid (a chip, a chip a reader can drag over, a worktree's run, a menu's command and the name in a menu's
 // sentence, a line of words, a toolbar button, a stopped operation's way out) and at each size and weight a word is set
 // in there. Every one of them is a `CodeGround`; in a text of several lines it leaves half a gap to the next line's,
-// and under a button's word it keeps a quarter of a gap.
+// and under a button's word and a name's run it keeps a quarter of a gap.
 Control {
     id: root
     width: 760
@@ -261,19 +261,20 @@ Control {
             }
         }
 
-        /// A button's word stands on a ground whose top is a chip's and whose foot stands a quarter of a gap higher
-        /// (`CodeGround.shortFoot`) — the button's own word and the chips of its phrase alike. Read against the word's
-        /// baseline, at one size.
-        function test_a_buttons_ground_keeps_a_quarter_gap_under_its_word() {
+        /// A button's word and a name on a line of its own stand on a ground whose top is a chip's and whose foot
+        /// stands a quarter of a gap higher (`CodeGround.shortFoot`) — the button's own word, the chips of its phrase
+        /// and a name's run alike. Read against the word's baseline, at one size.
+        function test_a_short_foot_keeps_a_quarter_gap_under_its_word() {
             tryVerify(() => pushButton.width > 0 && phraseButton.width > 0 && chips.count === 3
-                            && chips.itemAt(0).width > 0)
+                            && chips.itemAt(0).width > 0 && homeRun.width > 0)
             const reach = ground => {
                 const baseline = ground.parent.mapToItem(root, Qt.point(0, ground.wordBaseline)).y
                 const top = ground.mapToItem(root, Qt.point(0, 0)).y
                 return { over: baseline - top, under: top + ground.height - baseline }
             }
             const chip = root.groundOf(chips.itemAt(0))
-            for (const [button, what] of [[pushButton, "a button's word"], [phraseButton, "a button's phrase"]]) {
+            for (const [button, what] of [[pushButton, "a button's word"], [phraseButton, "a button's phrase"],
+                                          [homeRun, "a name's run"]]) {
                 const ground = root.groundOf(button)
                 compare(ground.size, chip.size, what + ": one size")
                 fuzzyCompare(reach(ground).over, reach(chip).over, 0.5, what + ": the top over the baseline")

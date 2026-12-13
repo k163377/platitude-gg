@@ -55,6 +55,8 @@ Item {
         font.pixelSize: run.pixelSize
         font.weight: run.weight
     }
+    // A name on a line of its own stands as a button's word does (`CodeGround.shortFoot`): most names have no
+    // descender, and the whole foot hangs under them (the diff band's `notes.txt` at `fontLg`).
     CodeGround {
         id: nameGround
         visible: run.name !== ""
@@ -62,6 +64,7 @@ Item {
         width: WordFace.groundEnd(codeFace, run.name, run.nameEnd) - x
         wordBaseline: run.baselineOffset
         size: run.pixelSize
+        shortFoot: true
     }
     // A sign on the name (デザイン規約 §アイコンの席 の修飾): its box is the name's line, so the two stand on one
     // baseline, and its width the seat (`MarkSeat`), its ink in the seat's middle.
