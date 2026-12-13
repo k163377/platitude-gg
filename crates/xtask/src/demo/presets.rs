@@ -24,10 +24,6 @@ use super::scale::{
 use super::signing::{errsig, signed};
 use super::stack::{stack, stack_max};
 use super::tags::{manytags, tagonly, tagremotes, tags};
-use super::worktrees::{
-    carried, carried_clashing, carried_conflicted, carried_many, long_names, nested_worktree,
-    panel, tracked_elsewhere, worktree_detached, worktree_places, worktrees,
-};
 
 pub fn run(args: &[String]) -> Result<PathBuf, String> {
     let mut preset: Option<&str> = None;
@@ -132,6 +128,10 @@ pub(super) fn build(preset: &str, root: &Path, name: &str) -> Result<PathBuf, St
         made?;
         return Ok(repo.work);
     }
+    if let Some(made) = super::worktrees::build(preset, &mut repo) {
+        made?;
+        return Ok(repo.work);
+    }
     if let Some(made) = super::remote::build(preset, &mut repo) {
         made?;
         return Ok(repo.work);
@@ -210,17 +210,6 @@ pub(super) fn build(preset: &str, root: &Path, name: &str) -> Result<PathBuf, St
         "widechars" => widechars(&mut repo)?,
         "widelate" => widelate(&mut repo)?,
         "widelines" => widelines(&mut repo)?,
-        "worktrees" => worktrees(&mut repo)?,
-        "longnames" => long_names(&mut repo)?,
-        "panel" => panel(&mut repo)?,
-        "carried" => carried(&mut repo)?,
-        "carried-many" => carried_many(&mut repo)?,
-        "carried-clashing" => carried_clashing(&mut repo)?,
-        "carried-conflicted" => carried_conflicted(&mut repo)?,
-        "worktree-detached" => worktree_detached(&mut repo)?,
-        "nested-worktree" => nested_worktree(&mut repo)?,
-        "tracked-elsewhere" => tracked_elsewhere(&mut repo)?,
-        "worktree-places" => worktree_places(&mut repo)?,
         "pictures" => pictures(&mut repo)?,
         "bigpicture" => bigpicture(&mut repo)?,
         "empty" => {}

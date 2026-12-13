@@ -3,6 +3,26 @@
 
 use super::repo::{DemoRepo, file_url, output_of};
 
+/// Builds `preset` if it is one of this module's; `None` for the rest
+/// (`super::presets::build`).
+pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), String>> {
+    let made = match preset {
+        "worktrees" => worktrees(repo),
+        "longnames" => long_names(repo),
+        "panel" => panel(repo),
+        "carried" => carried(repo),
+        "carried-many" => carried_many(repo),
+        "carried-clashing" => carried_clashing(repo),
+        "carried-conflicted" => carried_conflicted(repo),
+        "worktree-detached" => worktree_detached(repo),
+        "nested-worktree" => nested_worktree(repo),
+        "tracked-elsewhere" => tracked_elsewhere(repo),
+        "worktree-places" => worktree_places(repo),
+        _ => return None,
+    };
+    Some(made)
+}
+
 /// Other worktrees with something uncommitted in them, so the rows
 /// they draw on the graph have something to say. Its own preset because
 /// `worktrees` keeps its worktrees clean: a carried row in the graph would
@@ -79,7 +99,7 @@ const CARRIED_MANY: usize = 40;
 /// `carried`, with `here` holding forty more untracked files, so the pane
 /// reading it overflows (`middle-hand carried`). Its own preset because
 /// `carried`'s verbs read its counts.
-pub(super) fn carried_many(repo: &mut DemoRepo) -> Result<(), String> {
+fn carried_many(repo: &mut DemoRepo) -> Result<(), String> {
     carried(repo)?;
     let here = repo.root.join("here");
     for n in 0..CARRIED_MANY {
@@ -94,7 +114,7 @@ pub(super) fn carried_many(repo: &mut DemoRepo) -> Result<(), String> {
 /// on the line this one just moved (`wip-landing-stopped`). A replay is
 /// refused over uncommitted work, so the tree starts clean and the stop's
 /// conflicts dirty it.
-pub(super) fn carried_clashing(repo: &mut DemoRepo) -> Result<(), String> {
+fn carried_clashing(repo: &mut DemoRepo) -> Result<(), String> {
     carried(repo)?;
     repo.commit(
         "docs/guide.md",
@@ -129,7 +149,7 @@ pub(super) fn carried_clashing(repo: &mut DemoRepo) -> Result<(), String> {
 /// to bring is not decided (`carried-menu here`, デザイン規約 §別の worktree
 /// を読む). The stop is proved by `MERGE_HEAD` in that worktree's own git
 /// directory, as `DemoRepo::git_expecting_stop` proves one here.
-pub(super) fn carried_conflicted(repo: &mut DemoRepo) -> Result<(), String> {
+fn carried_conflicted(repo: &mut DemoRepo) -> Result<(), String> {
     carried(repo)?;
     let here = repo.root.join("here");
     for (switch, way) in [
@@ -161,7 +181,7 @@ pub(super) fn carried_conflicted(repo: &mut DemoRepo) -> Result<(), String> {
 /// `feature/topic-a` is out in `topic`, and git refuses `switch` and
 /// `branch --delete` for a branch another worktree holds, so its BRANCHES
 /// row is the one the menu has to answer for.
-pub(super) fn worktrees(repo: &mut DemoRepo) -> Result<(), String> {
+fn worktrees(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",
         "# demo\n\nA repository with several worktrees.\n",
@@ -247,7 +267,7 @@ pub(super) fn worktrees(repo: &mut DemoRepo) -> Result<(), String> {
 /// holding that branch (デザイン規約 §左メニューの所作). No other preset
 /// holds a branch that tracks a remote in a second worktree. The commit made in the
 /// worktree gives the line a count; a branch level with its reading draws none.
-pub(super) fn tracked_elsewhere(repo: &mut DemoRepo) -> Result<(), String> {
+fn tracked_elsewhere(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",
         "# demo\n\nA branch read from a remote and held by another worktree.\n",
@@ -277,7 +297,7 @@ pub(super) fn tracked_elsewhere(repo: &mut DemoRepo) -> Result<(), String> {
 /// made in it, which is in the graph only because the walk names it
 /// (`session::walk::walk_command`) — `git log` reads only its own tree's
 /// HEAD. Small, so the one row with no ref is easy to find.
-pub(super) fn worktree_detached(repo: &mut DemoRepo) -> Result<(), String> {
+fn worktree_detached(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",
         "# demo\n\nOne worktree is off on its own.\n",
@@ -309,7 +329,7 @@ pub(super) fn worktree_detached(repo: &mut DemoRepo) -> Result<(), String> {
 /// And `fix/rebasing` is held by a worktree of its own stopped part-way
 /// through a rebase, which the list shows detached: git still refuses to
 /// check the branch out anywhere else (`is already used by worktree at`).
-pub(super) fn worktree_places(repo: &mut DemoRepo) -> Result<(), String> {
+fn worktree_places(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",
         "# demo\n\nA repository with places for new worktrees.\n",
@@ -360,7 +380,7 @@ pub const NESTED_WORKTREE: &str = "worktrees/nested";
 /// nesting is the point: for a sibling worktree the folder above it and
 /// the folder above the repository are the same, so a picker run could
 /// not say which it was pointed at (`open-picker worktree`).
-pub(super) fn nested_worktree(repo: &mut DemoRepo) -> Result<(), String> {
+fn nested_worktree(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",
         "# demo\n\nA repository whose worktree is kept below it.\n",
@@ -391,7 +411,7 @@ const LONG_BRANCH: &str = "release/2026-08-candidate-with-a-very-long-branch-nam
 /// branch an upstream, a remote that has moved on, and a worktree. The
 /// branch's own line is what the panel pays for (the upstream goes under
 /// it, `OpsPicker`), hence [`LONG_BRANCH`].
-pub(super) fn long_names(repo: &mut DemoRepo) -> Result<(), String> {
+fn long_names(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",
         "# demo\n\nEvery name in the panel, long.\n",
@@ -458,7 +478,7 @@ pub(super) fn long_names(repo: &mut DemoRepo) -> Result<(), String> {
 /// are set against the end of the panel's longer second line.
 /// `worktree-b`'s worktree is locked, so the worktrees' card has a row
 /// with a mark in its seat beside one without.
-pub(super) fn panel(repo: &mut DemoRepo) -> Result<(), String> {
+fn panel(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",
         "# demo\n\nA repository being worked in.\n",
