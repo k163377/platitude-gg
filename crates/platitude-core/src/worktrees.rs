@@ -38,7 +38,7 @@ pub struct WorktreeEntry {
     /// main one; the caller drops it for having no working tree.
     pub main: bool,
     /// The branch a rebase or bisect standing in this worktree is about,
-    /// and which of the two ([`kept_by_operation`]): listed `detached`, yet
+    /// and which of the two ([`kept_at`]): listed `detached`, yet
     /// git keeps the branch to this worktree as if it were checked out
     /// (`worktree add`, `switch` and `branch -d` elsewhere say `is already
     /// used by worktree at`) — and turns a rename of it down from any
@@ -51,6 +51,12 @@ pub struct WorktreeEntry {
     /// stays on the branch. `None` elsewhere. Net:
     /// `a_branch_a_stopped_rebase_or_bisect_holds_is_named_by_the_listing`.
     pub kept: Option<KeptBranch>,
+    /// An operation stands in this detached worktree: a merge, rebase, cherry-pick,
+    /// revert or bisect stopped there, read off its git directory's markers
+    /// ([`crate::opstate::detect_at`]). git takes no `switch` there meanwhile
+    /// (a bisect's moves the worktree off under it), so a road in makes no
+    /// branch there. `false` elsewhere, and for a worktree on a branch.
+    pub stopped: bool,
 }
 
 /// A branch an operation standing in a worktree keeps to it
@@ -123,6 +129,7 @@ pub fn parse_worktrees(bytes: &[u8]) -> Result<Vec<WorktreeEntry>, WorktreeParse
                 prunable: false,
                 prune_reason: String::new(),
                 kept: None,
+                stopped: false,
             });
             continue;
         }
@@ -182,15 +189,13 @@ pub async fn load(
         .iter_mut()
         .filter(|entry| entry.detached && !entry.bare && !entry.prunable)
     {
-        entry.kept = kept_by_operation(Path::new(&entry.path));
+        let Some(git_dir) = crate::repo::git_dir_of(Path::new(&entry.path)) else {
+            continue;
+        };
+        entry.kept = kept_at(&git_dir);
+        entry.stopped = crate::opstate::detect_at(&git_dir).any();
     }
     Ok(entries)
-}
-
-/// [`kept_at`] for the worktree at `path`. `None` also where its git
-/// directory cannot be found.
-fn kept_by_operation(path: &Path) -> Option<KeptBranch> {
-    kept_at(&crate::repo::git_dir_of(path)?)
 }
 
 /// The branch a rebase or bisect standing in the worktree whose own git

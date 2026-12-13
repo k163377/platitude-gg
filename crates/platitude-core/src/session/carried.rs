@@ -796,6 +796,7 @@ mod tests {
             prunable: false,
             prune_reason: String::new(),
             main,
+            stopped: false,
             kept: kept.map(|branch| crate::worktrees::KeptBranch {
                 branch: branch.to_string(),
                 by: crate::worktrees::Keeper::Rebase,

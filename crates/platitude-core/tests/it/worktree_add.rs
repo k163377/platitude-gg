@@ -357,6 +357,54 @@ async fn a_branch_a_stopped_rebase_or_bisect_holds_is_named_by_the_listing() {
     assert!(repo.git_ok(&["branch", "-m", "plain", "plain-renamed"]));
 }
 
+/// A worktree with a cherry-pick stopped in it on no branch: no branch is
+/// kept to it, yet something stands there, and git takes no `switch` until
+/// it is through — what keeps a road in from making a branch there
+/// (`WorktreeBranchFlow`). A detached one with nothing standing is not.
+#[tokio::test]
+async fn a_worktree_an_operation_stopped_in_on_no_branch_is_listed_stopped() {
+    let (mut repo, tip) = two_commits();
+    let picking = beside(&repo, "picking");
+    let loose = beside(&repo, "loose");
+    for worktree in [&picking, &loose] {
+        repo.git(&[
+            "worktree",
+            "add",
+            "--detach",
+            &worktree.to_string_lossy(),
+            "HEAD~1",
+        ]);
+    }
+    std::fs::write(picking.join("b.txt"), "here\n").expect("writing b.txt");
+    repo.git_in(&picking, &["add", "b.txt"]);
+    repo.git_in(&picking, &["commit", "-m", "b here"]);
+    let picked = repo.git_ok(&["-C", &picking.to_string_lossy(), "cherry-pick", &tip]);
+    assert!(!picked, "both sides add b.txt: the pick stops");
+    let (exec, cancel) = env();
+
+    let listed = worktrees::load(&exec, &repo.path, &cancel)
+        .await
+        .expect("a listing");
+    let stands = |leaf: &str| {
+        listed
+            .iter()
+            .find(|entry| entry.path.ends_with(leaf))
+            .map(|entry| (entry.detached, entry.kept.clone(), entry.stopped))
+    };
+    assert_eq!(stands("picking"), Some((true, None, true)));
+    assert_eq!(stands("loose"), Some((true, None, false)));
+    assert!(
+        !repo.git_ok(&[
+            "-C",
+            &picking.to_string_lossy(),
+            "switch",
+            "--create",
+            "picked"
+        ]),
+        "git takes no switch while the pick stands"
+    );
+}
+
 /// A worktree on a branch with no commits yet: git lists it on that branch
 /// with an all-zero `HEAD`, which names no object, so the listing gives it no
 /// commit — as it gives a bare entry none — and nothing downstream reads the

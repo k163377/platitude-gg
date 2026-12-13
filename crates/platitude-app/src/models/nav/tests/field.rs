@@ -448,6 +448,7 @@ fn the_short_sections_read_out_of_what_arrived() {
             prune_reason: String::new(),
             // A real listing always opens with the repository's own worktree.
             main: path.ends_with("repo"),
+            stopped: false,
             kept: None,
         }
     };
@@ -498,6 +499,7 @@ fn a_worktree_row_wears_the_state_of_its_checkout() {
                 String::new()
             },
             main: path.ends_with("home"),
+            stopped: false,
             kept: None,
         }
     };
@@ -730,6 +732,7 @@ fn the_worktree_holding_a_branch_answers_for_every_other_worktree() {
         prunable: false,
         prune_reason: String::new(),
         main: path.ends_with("repo"),
+        stopped: false,
         kept: None,
     };
     let mut model = section(
@@ -773,6 +776,7 @@ fn a_branch_a_stopped_rebase_holds_is_held_by_that_worktree() {
             prunable: false,
             prune_reason: String::new(),
             main: path.ends_with("repo"),
+            stopped: false,
             kept: kept.map(|(branch, by)| platitude_core::worktrees::KeptBranch {
                 branch: branch.to_string(),
                 by,

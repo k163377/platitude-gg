@@ -166,6 +166,7 @@ mod tests {
             prunable: false,
             prune_reason: String::new(),
             main: false,
+            stopped: false,
             kept: None,
         }
     }

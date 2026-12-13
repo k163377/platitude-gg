@@ -20,6 +20,7 @@ fn entry(path: &str, branch: Option<&str>, kept: Option<(&str, Keeper)>) -> Work
         prunable: false,
         prune_reason: String::new(),
         main: path.ends_with("repo"),
+        stopped: false,
         kept: kept.map(|(branch, by)| KeptBranch {
             branch: branch.to_string(),
             by,
