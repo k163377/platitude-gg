@@ -28,8 +28,9 @@ Item {
     property bool badged: false
     /// The kind over the cloud: taken here and on a remote at once.
     property bool paired: false
-    /// The pixel size of the words the mark heads: a lone mark is drawn to their letters, the box's middle their
-    /// capitals' middle (デザイン規約 §アイコンの席 の文頭記号) — the caller stands the box's middle there.
+    /// The pixel size of the words the mark heads: a lone mark is drawn to their letters, the box's middle the middle
+    /// of their capitals as drawn (デザイン規約 §アイコンの席 の文頭記号) — the caller stands the box there
+    /// (`WordFace.drawnCapitalTop`), as a hold mark heading words is stood.
     property real size: Theme.fontMd
     /// The pair's box: the kind at its top-left corner, the cloud at its bottom-right. As wide as the seat lets it be:
     /// the ink keeps a pixel or more of air to the row's edge and before the words (`RecoverPane`'s row, the box
@@ -53,7 +54,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         set: "lead"
         size: mark.size
-        wordBase: (Theme.iconSm + Theme.spaceXs) / 2 + WordFace.capitalMiddle(mark.size)
+        wordBase: (Theme.iconSm + Theme.spaceXs) / 2 + WordFace.drawnCapitalMiddle(mark.size)
         kind: mark.kind
         tint: mark.tint
         ShoulderBadge {

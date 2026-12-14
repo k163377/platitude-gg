@@ -6,6 +6,7 @@ import platitude.ui
 import platitude.ui.pixel
 import platitude.ui.face
 import platitude.ui.hover
+import platitude.ui.nav
 
 // The list the seat opens over the left menu's sections. The git commands' seat stays under it. One
 // entry is picked at a time, and what it would bring back is told over the graph (`RecoverBand`). **A rest on an entry
@@ -720,9 +721,9 @@ Rectangle {
             }
         }
     }
-    // One operation, in a left menu row's columns: its mark in the seat, the name and what was done to it where the
-    // names begin, when at the right edge. An inline component has its own ids, so the list's state comes in as
-    // properties.
+    // One operation, in a left menu row's columns (`NavColumns`, under the heading's caption as every list's rows): its
+    // mark in the seat, the name and what was done to it where the names begin, when at the right edge. An inline
+    // component has its own ids, so the list's state comes in as properties.
     component EntryRow: Rectangle {
         id: row
         /// The entry across reads, and where it stands in the whole list (`dayRows` …).
@@ -745,8 +746,8 @@ Rectangle {
         readonly property int lead: row.entry.listLead !== undefined ? row.entry.listLead : 0
         readonly property string doing: row.lead > 0 ? row.entry.listTitle.substring(row.lead).replace(/^\s+/, "") : ""
         readonly property int doingFrom: row.entry.listTitle.length - row.doing.length
-        /// What the time takes at a line's end: a word's step before it, the bar's gutter after it.
-        readonly property real timeRoom: Theme.spaceXs + whenLabel.implicitWidth + Theme.navBarGutter
+        /// What the time takes at a line's end: the step after a row's words before it, the row's edge after it.
+        readonly property real timeRoom: NavColumns.trailGap + whenLabel.implicitWidth + NavColumns.edge
         /// The line the time ends: the first while it fits there beside the name or the words, leaving the second line
         /// whole to what was done; else the second while it fits beside what was done; else a third of its own, so
         /// what was done is cut by nothing but the row's edge.
@@ -976,10 +977,9 @@ Rectangle {
         RecoverMark {
             id: entryMark
             // The box centred on the seat as `NameCell` centres its own, a pair's as a lone mark's.
-            x: Theme.spaceXs + (Theme.iconXs - entryMark.width) / 2
+            x: NavColumns.rowAt(0) + (NavColumns.seat - entryMark.width) / 2
             // The head of the row's words, on their capitals' middle (デザイン規約 §アイコンの席 の文頭記号).
-            y: Math.round(title.y + title.baselineOffset - WordFace.capitalMiddle(entryMark.size)
-                          - entryMark.height / 2)
+            y: WordFace.drawnCapitalTop(title.y + title.baselineOffset, entryMark.size, entryMark.height)
             size: title.pixelSize
             kind: row.entry.mark
             tint: row.entry.tint
@@ -993,9 +993,9 @@ Rectangle {
             id: title
             // Still laid out under the whole name, which is measured against it (`timeLine`).
             opacity: row.opened ? 0 : 1
-            x: Theme.spaceXs + Theme.iconXs + Theme.spaceXs
+            x: NavColumns.rowAt(0) + NavColumns.seat + NavColumns.seatGap
             y: row.lines === 1 ? 0 : Theme.spaceXs
-            width: (row.timeLine === 1 ? whenLabel.x - Theme.spaceXs : row.width - Theme.navBarGutter) - title.x
+            width: (row.timeLine === 1 ? whenLabel.x - NavColumns.trailGap : row.width - NavColumns.edge) - title.x
             height: row.lines === 1 ? Theme.rowHeight : Theme.fontMdLine
             text: row.lead > 0 ? row.entry.listTitle.substring(0, row.lead) : row.entry.listTitle
             marks: row.lead > 0 ? row.entry.listMarks.filter(mark => mark[0] < row.lead) : row.entry.listMarks
@@ -1015,7 +1015,8 @@ Rectangle {
             visible: row.lines > 1
             x: title.x
             y: Theme.spaceXs + Theme.fontMdLine + row.nameOver
-            width: (row.timeLine === 2 ? whenLabel.x - Theme.spaceXs : row.width - Theme.navBarGutter) - doingLine.x
+            width: (row.timeLine === 2 ? whenLabel.x - NavColumns.trailGap : row.width - NavColumns.edge)
+                   - doingLine.x
             height: Theme.fontSmLine
             text: row.doing
             marks: row.lead > 0 ? row.entry.listMarks.filter(mark => mark[0] >= row.doingFrom)
@@ -1065,9 +1066,9 @@ Rectangle {
             visible: factsSeat.active
             // Over the row's own hand (`rowMouse`): the lines sweep and answer their presses themselves.
             z: 2
-            x: 0
+            x: NavColumns.factsAt(0)
             y: row.openTop + row.nameOver + row.doingOver
-            width: row.width - Theme.navBarGutter + Theme.spaceXs
+            width: row.width - NavColumns.factsEdge - factsSeat.x
             height: factsSeat.item !== null ? factsSeat.item.implicitHeight : 0
             sourceComponent: NavRowFacts {
                 row: factsSeat.owner
@@ -1077,7 +1078,7 @@ Rectangle {
         PlainTextLabel {
             id: whenLabel
             anchors.right: parent.right
-            anchors.rightMargin: Theme.navBarGutter
+            anchors.rightMargin: NavColumns.edge
             // At its line's end as the row rests; open, at the foot (`openEnd`).
             y: row.opened && row.openEnd.x >= 0
                ? row.openEnd.y + (row.timeBelow ? Theme.fontSmLine : 0) - whenLabel.baselineOffset

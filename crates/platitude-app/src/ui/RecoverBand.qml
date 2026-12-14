@@ -234,9 +234,8 @@ Rectangle {
                                     Layout.preferredWidth: implicitWidth
                                     Layout.preferredHeight: implicitHeight
                                     Layout.alignment: Qt.AlignTop
-                                    Layout.topMargin: Math.round(partText.baselineOffset
-                                                                 - WordFace.capitalMiddle(partText.pixelSize)
-                                                                 - implicitHeight / 2)
+                                    Layout.topMargin: WordFace.drawnCapitalTop(partText.baselineOffset,
+                                                                               partText.pixelSize, implicitHeight)
                                     size: partText.pixelSize
                                     kind: partLine.modelData.mark
                                     tint: partLine.modelData.tint

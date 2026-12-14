@@ -399,6 +399,9 @@ Item {
             tryVerify(() => pane.entryList.count === first && !pane.rowKeep.busy, undefined, "the rows are in")
             pane.entryList.positionViewAtBeginning()
             pane.entryList.forceLayout()
+            // The folds take the rows' height at their column's next polish: a hand put down before it has the folds
+            // move under it, which the pane rightly tells as rows moved under the hand.
+            verify(waitForItemPolished(pane.entryList.parent.parent), "the folds are laid out round the rows")
         }
         /// The list scrolled `rows` rows down from its first row — its origin read laid out, which a layout owed moves.
         function scrollTo(rows) {
