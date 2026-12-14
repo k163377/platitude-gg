@@ -993,7 +993,7 @@ Rectangle {
             id: title
             // Still laid out under the whole name, which is measured against it (`timeLine`).
             opacity: row.opened ? 0 : 1
-            x: NavColumns.rowAt(0) + NavColumns.seat + NavColumns.seatGap
+            x: NavColumns.rowAt(0) + NavColumns.toWords
             y: row.lines === 1 ? 0 : Theme.spaceXs
             width: (row.timeLine === 1 ? whenLabel.x - NavColumns.trailGap : row.width - NavColumns.edge) - title.x
             height: row.lines === 1 ? Theme.rowHeight : Theme.fontMdLine

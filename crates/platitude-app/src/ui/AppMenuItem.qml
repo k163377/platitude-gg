@@ -209,27 +209,6 @@ MenuItem {
     /// (デザイン規約 §アイコンの席 の文頭記号). Read off the label, since the layout and an anchor round a half pixel
     /// apart.
     readonly property real wordsTop: menuItem.contentItem ? menuItem.contentItem.y + itemLabel.y : 0
-    /// Where the row's words end as drawn, in the row's x — the code name's where the row ends in one; else the
-    /// sentence's: the name ending it, the pieces of the words cut (`wordsCut`), or the words' own end; else the
-    /// command chip's word — and whether a code ground stands under that end (`WordShoulderMark.bare`): what the `!`
-    /// of dropped presses stands on the shoulder of.
-    readonly property var drawnEnd: {
-        const content = menuItem.contentItem
-        if (content === null)
-            return { x: 0, ground: false }
-        if (codeNameSeat.item !== null)
-            return { x: content.x + codeNameSeat.x + codeNameSeat.item.drawnWidth, ground: true }
-        if (menuItem.words === "")
-            return { x: content.x + codeChip.x + codeLabel.x + codeLabel.implicitWidth, ground: true }
-        if (wordsCut.item !== null)
-            return { x: wordsCut.x + wordsCut.item.inkWidth, ground: false }
-        const seats = menuItem.refSeats
-        const last = seats.length > 0 ? seats[seats.length - 1] : null
-        const ink = last !== null && last.at + 2 === menuItem.sentence.length ? menuItem.refInkOf(last.key) : null
-        if (ink !== null)
-            return { x: content.x + itemLabel.x + ink.lead + ink.shownRuler.advanceWidth, ground: true }
-        return { x: content.x + itemLabel.x + itemLabel.leftPadding + Math.ceil(itemLabel.contentWidth), ground: false }
-    }
     /// Where the row's words stand, in its layout — there with no words too: the command and a name set as code stand
     /// on it. Centred each on its own box, a code face's line box stands its baseline elsewhere (Cascadia Mono a pixel
     /// over Noto Sans JP at 14px on Windows).
@@ -453,7 +432,7 @@ MenuItem {
 
     // On a card that keeps the heading seat, every row's words start past it, marked or not (`NameCell`'s spacing).
     leftPadding: menuItem.headingSeat > 0 ? menuItem.padding + menuItem.headingSeat
-               : menuItem.seated && !menuItem.titled ? menuItem.seatX + NavColumns.seat + NavColumns.seatGap
+               : menuItem.seated && !menuItem.titled ? menuItem.seatX + NavColumns.toWords
                : menuItem.heads
                  ? (menuItem.leadSeat > 0 ? menuItem.padding + menuItem.leadSeat
                     : menuItem.padding + menuItem.headSeat + Theme.spaceXs)
@@ -736,15 +715,39 @@ MenuItem {
     // (`drawnEnd`) — over a chip's ground, as a toolbar button's stands on its word; on the line's top over words with
     // no chip — half a gap inside the menu's frame: held off its right line. Not off its top line: the paddings stand a
     // row at rest under it, and a row the card scrolls under it takes its `!` along, the list cutting both alike.
+    // Worked out by the mark, built only while it stands: on the row, every row of a card would pay for it.
     Loader {
         active: menuItem.alertShown
         sourceComponent: WordShoulderMark {
+            id: dropMark
+            /// Where the row's words end as drawn, in the row's x — the code name's where the row ends in one; else the
+            /// sentence's: the name ending it, the pieces of the words cut (`wordsCut`), or the words' own end; else
+            /// the command chip's word — and whether a code ground stands under that end (`WordShoulderMark.bare`).
+            readonly property var drawnEnd: {
+                const content = menuItem.contentItem
+                if (content === null)
+                    return { x: 0, ground: false }
+                if (codeNameSeat.item !== null)
+                    return { x: content.x + codeNameSeat.x + codeNameSeat.item.drawnWidth, ground: true }
+                if (menuItem.words === "")
+                    return { x: content.x + codeChip.x + codeLabel.x + codeLabel.implicitWidth, ground: true }
+                if (wordsCut.item !== null)
+                    return { x: wordsCut.x + wordsCut.item.inkWidth, ground: false }
+                const seats = menuItem.refSeats
+                const last = seats.length > 0 ? seats[seats.length - 1] : null
+                const ink = last !== null && last.at + 2 === menuItem.sentence.length
+                    ? menuItem.refInkOf(last.key) : null
+                if (ink !== null)
+                    return { x: content.x + itemLabel.x + ink.lead + ink.shownRuler.advanceWidth, ground: true }
+                return { x: content.x + itemLabel.x + itemLabel.leftPadding + Math.ceil(itemLabel.contentWidth),
+                         ground: false }
+            }
             tint: menuItem.overFill ? Theme.textOnAccent : Theme.warning
-            wordEnd: menuItem.drawnEnd.x
-            bare: !menuItem.drawnEnd.ground
+            wordEnd: dropMark.drawnEnd.x
+            bare: !dropMark.drawnEnd.ground
             wordBaseline: menuItem.wordsTop + itemLabel.baselineOffset
             size: itemLabel.font.pixelSize
-            lineTop: menuItem.drawnEnd.ground ? NaN : menuItem.wordsTop
+            lineTop: dropMark.drawnEnd.ground ? NaN : menuItem.wordsTop
             // The menu's right line's left, past its padding; none outside a menu.
             frameRight: menuItem.menu !== null ? menuItem.width + menuItem.menu.rightPadding - Theme.borderWidth
                                                : Number.POSITIVE_INFINITY
@@ -772,7 +775,7 @@ MenuItem {
     Loader {
         active: menuItem.heads && !menuItem.titled && menuItem.seated
         sourceComponent: NavIcon {
-            x: menuItem.seatX - (NavColumns.markBox - NavColumns.seat) / 2
+            x: menuItem.seatX - NavColumns.markHang
             y: menuItem.wordsTop
             set: "lead"
             size: itemLabel.font.pixelSize
