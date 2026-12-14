@@ -40,6 +40,7 @@
 | kotlin(refs 48,341 本)の素の git・ウォーム | `rev-parse --show-toplevel …` 23ms / `for-each-ref refs/remotes` 44ms / `stash list` 41ms / 全 refs の `for-each-ref` 0.88s / `status -uall` 1.15s / walk 0.14s(`--max-count` は 100 も 2000 も 15ms しか違わない = `session::log_limit` の「窓の広さは walk をほとんど動かさない」の裏) |
 | `session::model` の tag 込み walk | 最初の 1 バイトまで約 +1.7s(kotlin の 44k タグ、commit-graph 有り) |
 | `RefListPopup` の「測るためにもう 1 組並べる」案 | kotlin の最深行で 109ms(操作応答 100ms を単体で超える) |
+| `RefListPopup.recordsWidth`(作っていない行の幅を記録ごとに定規で測る) | 1 記録 約 0.025ms — 50 本 1〜2ms・200 本 5ms・1000 本 24ms(1 コミットの refs の本数に比例。`layOutRows` 全体はそれに 1ms ほど足す。両方を同じ run で、記録ごとに初回の呼び出しの中央値。offscreen の qmltest、Qt 6.12.1、台は同じ) |
 | `RepoPage` の plan range 読み | 浅い click で 27ms、実履歴の根で 1 秒超(kotlin) |
 | `RepoPage` の ref delete 後 | refs 読み 54ms → グラフ再構築の walk 1.3s(`busyCount` は前半だけ覆う) |
 
