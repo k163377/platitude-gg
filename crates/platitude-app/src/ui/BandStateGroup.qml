@@ -338,7 +338,7 @@ Item {
                 visible: stateGroup.stateWorktree !== null && stateGroup.stateWorktree.opAlso !== ""
                 tint: Theme.warning
                 Layout.alignment: Qt.AlignTop
-                Layout.topMargin: badgeMetrics.capMiddle - opDot.implicitHeight / 2
+                Layout.topMargin: badgeMetrics.capitalsTop(opDot.implicitHeight)
             }
             PlainTextLabel {
                 visible: stateGroup.stateWorktree !== null && stateGroup.stateWorktree.opAlso !== ""

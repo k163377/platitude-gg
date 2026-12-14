@@ -41,8 +41,8 @@ Item {
     /// capitals' ink — the line's descent is air no letter uses, and a line box centred leaves more air on top the
     /// larger the face's ascent: as much air over the cap height as under the baseline, the most of it that fits in the
     /// band's box step (`iconXl`, the `+`'s wash). Whole pixels, so the frame's lines stay sharp and the two airs come
-    /// out equal. The drawn dot between two words stands on the capitals' middle too (`capMiddle`). The capitals as the
-    /// face draws them, a whole pixel up (`WordFace.capitalsAt`), as every mark set by the capitals reads them.
+    /// out equal. The drawn dot between two words stands on the capitals' middle too (`capitalsTop`). The capitals as
+    /// the face draws them, a whole pixel up (`WordFace.capitalsAt`), as every mark set by the capitals reads them.
     readonly property int capRows: WordFace.capitalsAt(stateFont.font.pixelSize)
     readonly property int air: Math.floor((Theme.iconXl - 2 * Theme.borderWidth - metrics.capRows) / 2)
     readonly property int boxHeight: metrics.capRows + 2 * metrics.air + 2 * Theme.borderWidth
@@ -51,9 +51,11 @@ Item {
     /// Where a word's line goes in the box so its baseline lands on `wordBase`, for words laid out by a row (a row
     /// cannot be anchored by a baseline).
     readonly property real wordTop: metrics.wordBase - stateFont.ascent
-    /// Where the capitals' middle stands, down from the top of a word's line: the drawn dot between two words sits on
-    /// it (`DotMark`).
-    readonly property real capMiddle: stateFont.ascent - metrics.capRows / 2
+    /// Where a box `height` tall stands its top, down from the top of a word's line, to set its middle on the capitals'
+    /// middle as drawn (`WordFace.drawnCapitalTop`): the drawn dot between two words (`DotMark`).
+    function capitalsTop(height) {
+        return WordFace.drawnCapitalTop(metrics.wordBase, stateFont.font.pixelSize, height) - metrics.wordTop
+    }
 
     /// The narrowest a badge is drawn with words in it. Settled by `settleMinW`: `advanceWidth` is a method, so a
     /// binding on it holds the default font's answer (rules-refs/app-ui.md「`FontMetrics.advanceWidth()` も同じ側」).

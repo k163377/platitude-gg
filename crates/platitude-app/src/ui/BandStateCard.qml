@@ -189,7 +189,7 @@ AppCard {
                         visible: stateCard.opAlso !== ""
                         tint: Theme.warning
                         Layout.alignment: Qt.AlignTop
-                        Layout.topMargin: stateCard.box.capMiddle - opDot.implicitHeight / 2
+                        Layout.topMargin: stateCard.box.capitalsTop(opDot.implicitHeight)
                     }
                     PlainTextLabel {
                         visible: stateCard.opAlso !== ""
