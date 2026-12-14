@@ -26,7 +26,7 @@ Item {
     /// The baseline, in this item's y.
     property real base: mark.implicitHeight
     /// The words' face's own `…`, laid out alone: its advance is the mark's room, the dots spread in it. Nothing writes
-    /// it but the font, so a binding reads it (`WordFace.groundEndAtMark`).
+    /// it but the font, so a binding reads it (`WordFace.cutMarkEnd`).
     readonly property TextMetrics ruler: TextMetrics {
         font: mark.font
         text: WordFace.cutGlyph

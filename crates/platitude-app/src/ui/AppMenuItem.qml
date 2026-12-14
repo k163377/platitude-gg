@@ -209,6 +209,10 @@ MenuItem {
     /// (デザイン規約 §アイコンの席 の文頭記号). Read off the label, since the layout and an anchor round a half pixel
     /// apart.
     readonly property real wordsTop: menuItem.contentItem ? menuItem.contentItem.y + itemLabel.y : 0
+    /// Where the row's words stand, in its layout — there with no words too: the command and a name set as code stand
+    /// on it. Centred each on its own box, a code face's line box stands its baseline elsewhere (Cascadia Mono a pixel
+    /// over Noto Sans JP at 14px on Windows).
+    readonly property real wordsBase: itemLabel.y + itemLabel.baselineOffset
 
     /// The width this row asks of the menu's shared chip column: its chip's glyphs, even where the chip ends the row —
     /// the column has to clear the widest command (デザイン規約 §git 用語のコード表記).
@@ -463,24 +467,13 @@ MenuItem {
     /// (the far column, the worktree after the words) keeps the item's width in a cell rounded up —, and a sum rounded
     /// once comes up the fractions short, taken from what fills the rest: the words or the code name elide (a Linux
     /// font's `rebase --interactive` + `from here up` + its note, `worktree remove` + folder; `tst_menufit`).
-    readonly property real besideWords: (menuItem.code !== "" ? Math.ceil(codeChip.implicitWidth) + Theme.spaceSm : 0)
-                   // The code name is data: it bids at most the graph chip's characters and elides past it
-                   // (デザイン規約 §メニュー) — the name ceiling where it is the row's one name.
-                   + (codeNameSeat.item !== null
-                      ? menuItem.markWordGap
-                        + Math.ceil(codeNameSeat.item.markRoom
-                                    + Math.min(codeNameSeat.item.wantWidth - codeNameSeat.item.markRoom,
-                                               menuItem.textNames ? Math.ceil(codeCapRuler.advanceWidth)
-                                                                  : Math.ceil(codeBidRuler.advanceWidth))) : 0)
-                   + (menuItem.tag !== "" ? Math.ceil(noteLabel.implicitWidth) + Theme.spaceSm : 0)
-                   // Everything drawn after the words bids too, or the row that sets the menu's width cuts its own
-                   // name. Asked of what the row holds, not `visible`: a closed card's rows answer false, and the
-                   // card is measured before it opens.
-                   + (menuItem.sideName !== "" ? Math.ceil(menuItem.sideWidth) + Theme.spaceLg : 0)
-                   + (menuItem.tracked ? Math.ceil(trackSeat.implicitWidth) + Theme.spaceSm : 0)
-                   + (menuItem.badged ? Math.ceil(badgeSeat.implicitWidth) + Theme.spaceXs : 0)
-                   + (trailSeat.item !== null ? Math.ceil(trailSeat.item.cappedWidth) : 0)
-                   + menuItem.leftPadding + menuItem.rightPadding
+    ///
+    /// Each item bids beside its own layout (`bid`): its width and the step it stands off its neighbour, the step the
+    /// one its `Layout` margin takes — one number, so the bid and the row cannot part. Everything drawn after the words
+    /// bids too, or the row that sets the menu's width cuts its own name; each asks what the row holds, not `visible`:
+    /// a closed card's rows answer false, and the card is measured before it opens.
+    readonly property real besideWords: codeChip.bid + codeNameSeat.bid + noteLabel.bid + sideSeat.bid + trackSeat.bid
+                                        + badgeSeat.bid + trailSeat.bid + menuItem.leftPadding + menuItem.rightPadding
     font.pixelSize: Theme.fontMd
     // Everything the row says, its tag last as it is drawn: the tag is part of what the row runs (`note`) or costs
     // (`warning`).
@@ -730,7 +723,7 @@ MenuItem {
         }
     }
     // Presses just dropped under the hand (`alertShown`): a `!` off the end of the row's words — the code name's where
-    // it ends in one, else the sentence's as drawn (a cut one ends at the label's edge: `cutWords` draws it again),
+    // it ends in one, else the sentence's as drawn (a cut one ends at the label's edge: `wordsCut` draws it again),
     // else the chip's — as a toolbar button's follows its word.
     Loader {
         active: menuItem.alertShown
@@ -791,9 +784,12 @@ MenuItem {
         // x; its tint hangs outside the glyphs into the padding and the gap (デザイン規約 §git 用語のコード表記).
         Item {
             id: codeChip
+            /// The step to the words after it, and what the row bids for it (`besideWords`).
+            readonly property real step: Theme.spaceSm
+            readonly property real bid: menuItem.code !== "" ? Math.ceil(codeChip.implicitWidth) + codeChip.step : 0
             visible: menuItem.code !== ""
             // An invisible item leaves the layout margin and all, so the step on it goes with it.
-            Layout.rightMargin: Theme.spaceSm
+            Layout.rightMargin: codeChip.step
             implicitWidth: {
                 const own = codeLabel.implicitWidth
                 if (!menuItem.menu)
@@ -802,17 +798,13 @@ MenuItem {
                 return col !== undefined ? Math.max(col, own) : own
             }
             implicitHeight: codeLabel.implicitHeight
-            // On the word's own width in every row: the column's spare stays bare. Built on a row with a chip; the seat
-            // takes the ground's span and its top is the chip's, so the ground keeps the chip's coordinates.
+            // On the word's own width in every row: the column's spare stays bare. Built on a row with a chip; the
+            // loader stands at the chip's head, so the ground keeps the chip's coordinates.
             Loader {
                 active: menuItem.code !== ""
-                anchors.left: codeLabel.left
-                anchors.right: codeLabel.right
-                // Half a gap, no more: a chip after the hold mark would otherwise reach back against it and the two
-                // would read as one run of ink.
-                anchors.leftMargin: -Theme.spaceXs / 2
-                anchors.rightMargin: -Theme.spaceXs / 2
                 sourceComponent: CodeGround {
+                    wordStart: codeLabel.x
+                    wordEnd: codeLabel.x + codeLabel.width
                     // Height off the glyph size and place off the baseline, not the label: the mono line box differs
                     // per OS and stands taller than the UI-family sentence (デザイン規約 §git 用語のコード表記).
                     wordBaseline: codeLabel.y + codeLabel.baselineOffset
@@ -822,12 +814,10 @@ MenuItem {
             PlainTextLabel {
                 id: codeLabel
                 anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
+                y: menuItem.wordsBase - codeChip.y - codeLabel.baselineOffset
                 text: menuItem.code
-                font.family: Theme.monoFamily
-                // A mono space would split `push --delete` into two words on one ground (デザイン規約 §git 用語のコード表記).
-                font.wordSpacing: -Theme.spaceXs
-                font.pixelSize: menuItem.font.pixelSize
+                // A command's face: `push --delete` one word on one ground (`WordFace.commandFont`).
+                font: WordFace.commandFont(menuItem.font.pixelSize, Font.Normal)
                 color: menuItem.wordColor
             }
         }
@@ -855,27 +845,15 @@ MenuItem {
             // (user decision — ask before changing). The left menu's own folded headings and folder rows (∨) stay
             // `textSecondary`.
             font.weight: menuItem.titled ? Theme.fontWeightStrong : menuItem.font.weight
-            // Clear while the words are cut: the label keeps the whole words for every width read off it, and the cut
-            // is drawn over it with the cut mark (`cutWords`).
-            color: itemLabel.cutWords ? "transparent" : menuItem.wordColor
+            // Unseen while the words are cut: the label keeps the whole words for every width read off it, and the cut
+            // is drawn over it with the cut mark (`wordsCut`). By its opacity, not a clear colour: an emoji keeps its
+            // own colours whatever the text's, and would stand under the cut words a piece off its own.
+            color: menuItem.wordColor
+            opacity: itemLabel.cutWords ? 0 : 1
             /// Plain words wider than the label's room, cut: a name in its middle (`textNames`), words at their end.
             /// A row of `refWords` is never cut here: its names give way first (`refCuts`). The label's own
             /// `implicitWidth` is the whole words, whatever room it is given.
             readonly property bool cutWords: menuItem.refWords === "" && itemLabel.implicitWidth > itemLabel.width + 0.5
-            Loader {
-                active: itemLabel.cutWords
-                x: itemLabel.leftPadding
-                width: itemLabel.width - itemLabel.leftPadding - itemLabel.rightPadding
-                height: itemLabel.height
-                sourceComponent: CutName {
-                    closed: true
-                    cutAt: menuItem.textNames ? "middle" : "end"
-                    text: menuItem.words
-                    color: menuItem.wordColor
-                    pixelSize: itemLabel.font.pixelSize
-                    weight: itemLabel.font.weight
-                }
-            }
             TextMetrics {
                 id: refSpace
                 font: itemLabel.font
@@ -939,7 +917,7 @@ MenuItem {
                               ? menuItem.sentence.substring(menuItem.refSeats[0].at + 2, menuItem.refSeats[1].at)
                                 + menuItem.refSeats[1].room : ""
                     }
-                    /// The code face at the row's size (`WordFace.groundEnd`).
+                    /// The code face at the row's size, for where a name's ink ends (`CodeGround`).
                     FontMetrics {
                         id: codeFace
                         font.family: Theme.monoFamily
@@ -1007,34 +985,32 @@ MenuItem {
                         font: itemLabel.font
                         text: menuItem.sentence.replace("%1", menuItem.refRoom1).replace("%2", menuItem.refRoom2)
                     }
-                    // Each name's code ground: from the head of its mark's room, which holds the mark's air — or half a
-                    // gap before the name, behind no mark — to half a gap past its end (`WordFace.groundStart` /
-                    // `groundEnd`). Gone where the words are cut before the name.
+                    // Each name's code ground, off the name as the markup lays it: its room's head where it wears a
+                    // mark, and the cut mark where it was cut at its end (`CodeGround`). Gone where the words are cut
+                    // before the name.
                     CodeGround {
                         visible: menuItem.sentence.indexOf("%1") >= 0 && menuItem.refShown !== ""
                                  && menuItem.refLead1 < itemLabel.width - itemLabel.rightPadding
-                        x: menuItem.refMarkRoom > 0 ? menuItem.refLead1 - menuItem.refCell
-                                                    : WordFace.groundStart(menuItem.refLead1)
-                        width: (menuItem.refMarkRoom <= 0
-                                ? menuItem.refLead1 + menuItem.refShownWidth1 + Theme.spaceXs / 2
-                                : menuItem.refCutAt1 === menuItem.refShown.length - 1
-                                ? WordFace.groundEndAtMark(refCutMark1.x, refCutMark1.ruler)
-                                : WordFace.groundEnd(codeFace, menuItem.refShown,
-                                                     menuItem.refLead1 + menuItem.refShownWidth1)) - x
+                        wordStart: menuItem.refLead1
+                        wordEnd: menuItem.refLead1 + menuItem.refShownWidth1
+                        seatStart: menuItem.refMarkRoom > 0 ? menuItem.refLead1 - menuItem.refCell : NaN
+                        name: menuItem.refShown
+                        face: codeFace
+                        cutMarkAt: menuItem.refCutAt1 === menuItem.refShown.length - 1 ? refCutMark1.x : NaN
+                        cutRuler: refCutMark1.ruler
                         wordBaseline: itemLabel.baselineOffset
                         size: itemLabel.font.pixelSize
                     }
                     CodeGround {
                         visible: menuItem.sentence.indexOf("%2") >= 0 && menuItem.refShown2 !== ""
                                  && menuItem.refLead2 < itemLabel.width - itemLabel.rightPadding
-                        x: menuItem.refMarkRoom2 > 0 ? menuItem.refLead2 - menuItem.refCell
-                                                     : WordFace.groundStart(menuItem.refLead2)
-                        width: (menuItem.refMarkRoom2 <= 0
-                                ? menuItem.refLead2 + menuItem.refShownWidth2 + Theme.spaceXs / 2
-                                : menuItem.refCutAt2 === menuItem.refShown2.length - 1
-                                ? WordFace.groundEndAtMark(refCutMark2.x, refCutMark2.ruler)
-                                : WordFace.groundEnd(codeFace, menuItem.refShown2,
-                                                     menuItem.refLead2 + menuItem.refShownWidth2)) - x
+                        wordStart: menuItem.refLead2
+                        wordEnd: menuItem.refLead2 + menuItem.refShownWidth2
+                        seatStart: menuItem.refMarkRoom2 > 0 ? menuItem.refLead2 - menuItem.refCell : NaN
+                        name: menuItem.refShown2
+                        face: codeFace
+                        cutMarkAt: menuItem.refCutAt2 === menuItem.refShown2.length - 1 ? refCutMark2.x : NaN
+                        cutRuler: refCutMark2.ruler
                         wordBaseline: itemLabel.baselineOffset
                         size: itemLabel.font.pixelSize
                     }
@@ -1100,6 +1076,14 @@ MenuItem {
         // (`markWordGap`). Built on a row that ends in one.
         Loader {
             id: codeNameSeat
+            /// What the row bids for it (`besideWords`): its step, and the name as data — at most the graph chip's
+            /// characters, eliding past them (デザイン規約 §メニュー) — the name ceiling where it is the row's one name.
+            readonly property real bid: codeNameSeat.item !== null
+                ? menuItem.markWordGap
+                  + Math.ceil(codeNameSeat.item.markRoom
+                              + Math.min(codeNameSeat.item.wantWidth - codeNameSeat.item.markRoom,
+                                         menuItem.textNames ? Math.ceil(codeCapRuler.advanceWidth)
+                                                            : Math.ceil(codeBidRuler.advanceWidth))) : 0
             active: menuItem.codesName
             visible: menuItem.codesName
             Layout.fillWidth: menuItem.codesName
@@ -1110,6 +1094,10 @@ MenuItem {
                                  ? codeNameSeat.item.markRoom + Math.ceil(codeCapRuler.advanceWidth) : 0
             Layout.preferredHeight: codeNameSeat.implicitHeight
             sourceComponent: CodeChip {
+                id: codeNameChip
+                spells: "name"
+                // On the words' baseline (`wordsBase`), not centred on its own box.
+                y: menuItem.wordsBase - codeNameSeat.y - codeNameChip.baselineOffset
                 cutToWidth: true
                 word: menuItem.codeName
                 mark: menuItem.nameMark
@@ -1133,14 +1121,18 @@ MenuItem {
         // middle past it (`sideCut`). Built on a row that has one.
         Loader {
             id: sideSeat
+            /// The column's step off the words, and what the row bids for it (`besideWords`).
+            readonly property real step: Theme.spaceLg
+            readonly property real bid: menuItem.sideName !== "" ? Math.ceil(menuItem.sideWidth) + sideSeat.step : 0
             active: menuItem.sideName !== ""
             visible: menuItem.sideName !== ""
-            Layout.leftMargin: Theme.spaceLg
+            Layout.leftMargin: sideSeat.step
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: menuItem.sideWidth
             Layout.preferredHeight: sideSeat.implicitHeight
             sourceComponent: CodeChip {
                 id: sideChip
+                spells: "name"
                 /// The name ceiling in the chip's face (`sideWidth`).
                 readonly property real ceilingWidth: Math.ceil(sideCapRuler.advanceWidth)
                 cutToWidth: true
@@ -1160,9 +1152,12 @@ MenuItem {
         // count to say.
         Loader {
             id: trackSeat
+            /// The step off what stands before it, and what the row bids for it (`besideWords`).
+            readonly property real step: Theme.spaceSm
+            readonly property real bid: menuItem.tracked ? Math.ceil(trackSeat.implicitWidth) + trackSeat.step : 0
             active: menuItem.tracked
             visible: menuItem.tracked
-            Layout.leftMargin: Theme.spaceSm
+            Layout.leftMargin: trackSeat.step
             Layout.alignment: Qt.AlignVCenter
             sourceComponent: HeadTrack {
                 counts: menuItem.counts
@@ -1172,9 +1167,12 @@ MenuItem {
         // wears one.
         Loader {
             id: badgeSeat
+            /// The step off what stands before it, and what the row bids for it (`besideWords`).
+            readonly property real step: Theme.spaceXs
+            readonly property real bid: menuItem.badged ? Math.ceil(badgeSeat.implicitWidth) + badgeSeat.step : 0
             active: menuItem.badged
             visible: menuItem.badged
-            Layout.leftMargin: Theme.spaceXs
+            Layout.leftMargin: badgeSeat.step
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredHeight: Theme.iconSm
             sourceComponent: GoneBadge {
@@ -1188,6 +1186,8 @@ MenuItem {
         // folder's name (デザイン規約 §アイコンの席 の修飾). Built on a row that has one.
         Loader {
             id: trailSeat
+            /// What the row bids for it (`besideWords`): its run as capped, no step — the run holds its own.
+            readonly property real bid: trailSeat.item !== null ? Math.ceil(trailSeat.item.cappedWidth) : 0
             active: menuItem.trail !== ""
             visible: menuItem.trail !== ""
             Layout.preferredWidth: trailSeat.item !== null ? trailSeat.item.cappedWidth : 0
@@ -1199,14 +1199,35 @@ MenuItem {
         }
         PlainTextLabel {
             id: noteLabel
+            /// The row's own step, for the same reason the chip's is on the chip, and what the row bids for the note
+            /// (`besideWords`).
+            readonly property real step: Theme.spaceSm
+            readonly property real bid: menuItem.tag !== "" ? Math.ceil(noteLabel.implicitWidth) + noteLabel.step : 0
             visible: menuItem.tag !== ""
-            // The row's own step, for the same reason the chip's is on the chip.
-            Layout.leftMargin: Theme.spaceSm
+            Layout.leftMargin: noteLabel.step
             text: menuItem.tag
             verticalAlignment: Text.AlignVCenter
             rightPadding: menuItem.subMenu && menuItem.arrow ? menuItem.arrow.width + Theme.spaceXs : 0
             color: menuItem.noteColor
             font.pixelSize: Theme.fontSm
+        }
+    }
+    // The words cut over their label (`cutWords`), with the cut mark (`CutName`, closed up): beside the label, not in
+    // it, as the label's opacity would take them too.
+    Loader {
+        id: wordsCut
+        active: itemLabel.cutWords
+        x: menuItem.contentItem.x + itemLabel.x + itemLabel.leftPadding
+        y: menuItem.contentItem.y + itemLabel.y
+        width: itemLabel.width - itemLabel.leftPadding - itemLabel.rightPadding
+        height: itemLabel.height
+        sourceComponent: CutName {
+            closed: true
+            cutAt: menuItem.textNames ? "middle" : "end"
+            text: menuItem.words
+            color: menuItem.wordColor
+            pixelSize: itemLabel.font.pixelSize
+            weight: itemLabel.font.weight
         }
     }
 

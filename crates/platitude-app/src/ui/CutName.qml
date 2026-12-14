@@ -106,11 +106,14 @@ Item {
         probe.elideWidth = box
         probe.text = whole
         const elided = probe.elidedText
-        const at = WordFace.cutPoint(whole, elided)
+        // How much of the name it kept either side, its additions round the `…` not counted (`WordFace.cutOf`).
+        const kept = WordFace.cutOf(whole, elided)
+        // Where each character starts (`Clusters`): the steps below move a character at a time.
+        const bounds = Clusters.bounds(whole)
         const toEnd = cut.cutAt === "end"
         const toStart = cut.cutAt === "start"
-        let head = at >= 0 ? at : 0
-        let tail = !toEnd && at >= 0 ? elided.length - at - 1 : 0
+        let head = kept !== null ? kept.head : 0
+        let tail = !toEnd && kept !== null ? kept.tail : 0
         const room = box - cut.inkOf(WordFace.cutGlyph)
         let headInk = cut.inkOf(whole.substring(0, head))
         let tailInk = cut.inkOf(whole.substring(whole.length - tail))
@@ -119,10 +122,10 @@ Item {
         // at a time from the longer half until it fits; `tst_cutname.qml` walks the width a pixel at a time.
         while (headInk + tailInk > room && head + tail > 0) {
             if (head >= tail) {
-                head -= cut.stepBack(whole, head)
+                head -= cut.stepBack(bounds, head)
                 headInk = cut.inkOf(whole.substring(0, head))
             } else {
-                tail -= cut.stepOn(whole, whole.length - tail)
+                tail -= cut.stepOn(bounds, whole.length - tail)
                 tailInk = cut.inkOf(whole.substring(whole.length - tail))
             }
         }
@@ -133,7 +136,7 @@ Item {
         // measurement; what cutting costs is measuring the whole name (`measure`, and `probe`'s elide), not this loop.
         for (;;) {
             let grew = false
-            const back = toEnd ? 0 : cut.stepBack(whole, whole.length - tail)
+            const back = toEnd ? 0 : cut.stepBack(bounds, whole.length - tail)
             if (back > 0 && head + tail + back <= whole.length) {
                 const ink = cut.inkOf(whole.substring(whole.length - tail - back))
                 if (headInk + ink <= room) {
@@ -142,7 +145,7 @@ Item {
                     grew = true
                 }
             }
-            const on = toStart ? 0 : cut.stepOn(whole, head)
+            const on = toStart ? 0 : cut.stepOn(bounds, head)
             if (on > 0 && head + tail + on <= whole.length) {
                 const ink = cut.inkOf(whole.substring(0, head + on))
                 if (ink + tailInk <= room) {
@@ -167,27 +170,21 @@ Item {
         return probe.advanceWidth
     }
 
-    /// One character on from `at`, and one back — in code points so a surrogate pair is never halved, and past
-    /// anything with no advance of its own, so a combining accent stays with its letter.
-    function stepOn(s, at) {
-        let n = 0
-        while (at + n < s.length) {
-            const c = s.charCodeAt(at + n)
-            n += c >= 0xD800 && c <= 0xDBFF && at + n + 1 < s.length ? 2 : 1
-            if (cut.inkOf(s.substring(at, at + n)) > 0)
-                break
-        }
-        return n
+    /// How many code units the character from `at` on takes, and the one back from it: a cluster of the name
+    /// (`Clusters.bounds`, handed in as `bounds`), so a surrogate pair is never halved, an accent never parted from its
+    /// letter, nor a joined emoji or a flag split. 0 past either end.
+    function stepOn(bounds, at) {
+        const next = bounds.find(bound => bound > at)
+        return next === undefined ? 0 : next - at
     }
-    function stepBack(s, at) {
-        let n = 0
-        while (at - n > 0) {
-            const c = s.charCodeAt(at - n - 1)
-            n += c >= 0xDC00 && c <= 0xDFFF && at - n - 1 > 0 ? 2 : 1
-            if (cut.inkOf(s.substring(at - n, at)) > 0)
+    function stepBack(bounds, at) {
+        let back = at
+        for (const bound of bounds) {
+            if (bound >= at)
                 break
+            back = bound
         }
-        return n
+        return at - back
     }
 
     // Rounded up once here for every caller (rules-refs/app-ui.md「自然幅の上限は切り上げる」). A closed cut stands in for

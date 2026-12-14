@@ -1387,10 +1387,8 @@ QtObject {
         return Qt.colorEqual(prose, Theme.textSecondary) ? Theme.textSecondary : Theme.textPrimary
     }
     /// `name` as code in markup (デザイン規約 §ref の種別「文の中の名前」): the mono face, in `ink`. Its ground is drawn
-    /// under the words by whoever lays them out (`CardText`, `AppMenuItem`): from the head of its mark's seat to half a
-    /// gap past its last glyph's ink (`WordFace.groundEnd`; past the cut mark's last dot for a name cut at its end,
-    /// `groundEndAtMark`), or for a name with no mark, from half a gap before it to half a gap past its advance
-    /// (`WordFace.groundStart`).
+    /// under the words by whoever lays them out (`CardText`, `AppMenuItem`), a `CodeGround` handed where the name was
+    /// laid out — its mark's seat, its last glyph, the cut mark.
     /// A name cut by an elide gives `cut`, where its `…` stands (`WordFace.cutPoint`; -1 or none for a whole name):
     /// that glyph is drawn clear, keeping the room the elide kept for it, and the holder lays the cut mark over it, as
     /// wide as the glyph (`CutMark`) — a typed `…` takes the form the locale and the letters before it choose.

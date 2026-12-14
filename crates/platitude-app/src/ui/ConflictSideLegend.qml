@@ -46,6 +46,7 @@ RowLayout {
             // with the legend's words (§ref の種別「補足の行では名前も 1 段落とす」); the words standing in for one as
             // words.
             CodeChip {
+                spells: "name"
                 visible: side.modelData.branch
                 word: side.modelData.name
                 mark: "branch"

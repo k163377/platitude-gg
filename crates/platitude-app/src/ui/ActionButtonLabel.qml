@@ -34,6 +34,11 @@ Item {
     /// with no word in it.
     readonly property real inkWidth: btnLabel.headRun + btnLabel.flagRoom
     readonly property real headRun: headText.width
+    /// How far a command's ground reaches before its letters and past them (`CodeGround.hangBefore` / `hangAfter`);
+    /// nothing round plain words. What the button counts as the word's own air: the seat heading it
+    /// (`ActionButtonSeat.wordHang`) and the split of the frame's sides (`ActionButton.tailInk`).
+    readonly property real hangBefore: btnLabel.code ? ground.hangBefore : 0
+    readonly property real hangAfter: btnLabel.code ? ground.hangAfter : 0
     /// The button's own `fg`.
     property color tint: Theme.textPrimary
     /// The last go at this button's action failed.
@@ -43,10 +48,6 @@ Item {
     /// the cell sits in (`ActionButton.alertTopEdge`). A shoulder that would reach past either is pulled back in.
     property real alertCeiling: Number.NEGATIVE_INFINITY
     property real alertWall: Number.POSITIVE_INFINITY
-    /// The word the mark rides: where its letters end and where its ground starts. A word with no chip takes the mark
-    /// half a gap into its trailing bearing, the air a chip's ground stands in (`NameCell`'s mark likewise).
-    readonly property real alertWordEnd: btnLabel.inkWidth - (btnLabel.code ? 0 : Theme.spaceXs / 2)
-    readonly property real alertWordTop: ground.y
     property int fontSize: Theme.fontMd
 
     // The widest wording's ink and nothing else; the air to the frame is `ActionButton.slack`'s. A trailing gap added
@@ -147,7 +148,7 @@ Item {
         visible: false
         text: btnLabel.widestText
         font.family: btnLabel.widestCode ? Theme.monoFamily : Theme.uiFamily
-        font.wordSpacing: btnLabel.widestCode ? -Theme.spaceXs : 0
+        font.wordSpacing: btnLabel.widestCode ? WordFace.commandSpacing : 0
         font.pixelSize: btnLabel.fontSize
     }
     // `wantWidth`'s ruler.
@@ -158,7 +159,7 @@ Item {
         font.family: btnLabel.code ? Theme.monoFamily : Theme.uiFamily
         // The drawn weight, or the want is measured in a face the word is not set in (as `widest` above).
         font.weight: btnLabel.wordWeight
-        font.wordSpacing: btnLabel.code ? -Theme.spaceXs : 0
+        font.wordSpacing: btnLabel.code ? WordFace.commandSpacing : 0
         font.pixelSize: btnLabel.fontSize
     }
     // The plain word's line, which `lineBox` is a box for.
@@ -266,6 +267,19 @@ Item {
             readonly property string mateWord: qsTr("+%1").arg(btnLabel.phraseMates)
 
             spacing: Theme.spaceXs
+            // The plain words' baseline, each centred on the row as a word in the window's face is (`lineRef`): the
+            // command's chip and the ref's stand on it. Centred on their own boxes, a code face's line box stands its
+            // baseline elsewhere (Cascadia Mono a pixel over Noto Sans JP at 14px on Windows). Read off a box the
+            // anchors centre as they centre the words (`wordsLine`), not worked out: they stand a box whose height
+            // is odd on a whole pixel, half a pixel off the middle (`alignWhenCentered`).
+            baselineOffset: wordsLine.y + lineRef.baselineOffset
+            // The plain words' line as the row centres it, never shown (`baselineOffset`).
+            Item {
+                id: wordsLine
+                visible: false
+                height: lineRef.height
+                anchors.verticalCenter: parent.verticalCenter
+            }
             // Rulers for the cut mark (`CutMark`, the face's own `…`) and the whole `+N`: both are read to work out who
             // gives, so neither can be an item whose width that answer sets.
             TextMetrics {
@@ -285,9 +299,7 @@ Item {
             // where it is read (`giving`): an elide handed exactly the two glyphs' advance keeps the mark alone.
             TextMetrics {
                 id: headLeast
-                font.family: Theme.monoFamily
-                font.wordSpacing: -Theme.spaceXs
-                font.pixelSize: btnLabel.fontSize
+                font: WordFace.commandFont(btnLabel.fontSize, Font.Normal)
                 text: btnLabel.phraseHead.substring(0, 1) + WordFace.cutGlyph
             }
             // The hold mark is a letter of the phrase (デザイン規約 §アイコンの席 の名指し): as tall as the plain
@@ -298,7 +310,7 @@ Item {
                 id: phraseHoldSeat
                 visible: btnLabel.phraseHoldPresses > 0
                 width: MarkSeat.leadWidth(btnLabel.fontSize, phraseRow.spacing,
-                                          headChip.word !== "" && !btnLabel.alert ? Theme.spaceXs / 2 : 0)
+                                          headChip.word !== "" && !btnLabel.alert ? headChip.hangBefore : 0)
                 height: phraseHold.height
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: WordFace.drawnCapitalDrop(lineRef)
@@ -334,13 +346,14 @@ Item {
             // keeps it), unlike the corner's version (`BuildLine`) — accepted (user decision).
             CodeChip {
                 id: headChip
+                spells: "command"
                 word: btnLabel.phraseHead
                 tint: btnLabel.tint
                 size: btnLabel.fontSize
-                buttonWord: true
+                use: "button"
                 cap: phraseRow.headCap
                 cutAt: "end"
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.baseline: parent.baseline
             }
             // Invisible when empty: a `Row` charges a gap for a visible child of no width.
             PlainTextLabel {
@@ -378,13 +391,14 @@ Item {
             // the chip's own ground, so mark and name give way as one (`CodeChip.mark`).
             CodeChip {
                 id: tailWord
+                spells: "name"
                 word: btnLabel.phraseTail
                 tint: btnLabel.phraseTailTint
                 mark: btnLabel.phraseTailMark
                 size: btnLabel.fontSize
-                buttonWord: true
+                use: "button"
                 cap: phraseRow.tailCap
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.baseline: parent.baseline
             }
             Label {
                 id: byWord
@@ -523,8 +537,9 @@ Item {
         color: btnLabel.tint
         mono: btnLabel.code
         weight: btnLabel.wordWeight
-        // A chip's words close up by a gap (`CodeGround`): a mono space would stand the flag off as a second word.
-        wordSpacing: btnLabel.code ? -Theme.spaceXs : 0
+        // A command's words close up (`WordFace.commandSpacing`): a mono space would stand the flag off as a second
+        // word.
+        wordSpacing: btnLabel.code ? WordFace.commandSpacing : 0
         pixelSize: btnLabel.fontSize
     }
     // The flag: the mono space's air, a drawn rule per dash (the font's own dash is `borderWidth` thick) with a hair of
@@ -557,39 +572,37 @@ Item {
         PlainTextLabel {
             text: btnLabel.flagRest
             color: btnLabel.tint
-            font.family: Theme.monoFamily
-            font.pixelSize: btnLabel.fontSize
+            font: WordFace.commandFont(btnLabel.fontSize, Font.Normal)
         }
     }
-    // The chip, as wide as the ink rather than the shared box, hanging half a gap off either end
-    // (デザイン規約 §git 用語のコード表記).
+    // The chip, under the word and its drawn flag rather than the shared box (デザイン規約 §git 用語のコード表記).
     CodeGround {
         id: ground
         z: -1
         visible: btnLabel.code && !btnLabel.folded
-        x: -Theme.spaceXs / 2
-        width: btnLabel.inkWidth + Theme.spaceXs
+        wordStart: headText.x
+        wordEnd: headText.x + btnLabel.inkWidth
         // Off the word's step, not the mono line box, which differs per OS (@14px: Cascadia Mono 16, Noto Sans Mono
         // CJK JP 21; `CodeGround`).
         size: btnLabel.fontSize
         // The word's baseline, not the cell's middle: a word moved onto a baseline (`headText`) would leave its ground
         // behind.
         wordBaseline: headText.y + headText.baselineOffset
-        shortFoot: true
+        use: "button"
     }
-    // The failure mark, on the right shoulder of the word it is about: past the word's end, its ink half a gap over the
-    // word's ground — pulled back wherever that would reach the frame (デザイン規約 §git 用語のコード表記「`!` の席」).
-    // In a shared box (`TopBar.widestAction`) only the shorter words get slack: the word that set the box has no room
-    // for the `!` and would stand it against the frame.
-    NavIcon {
+    // The failure mark, on the right shoulder of the word it is about, pulled back wherever it would reach the frame
+    // (`WordShoulderMark`). In a shared box (`TopBar.widestAction`) only the shorter words get slack: the word that set
+    // the box has no room for the `!` and would stand it against the frame.
+    WordShoulderMark {
         id: alertMark
         // Folded, the seat wears it instead (`ActionButtonSeat.cornerAlert`); a phrase, at its left end (`phraseAlert`).
         visible: btnLabel.alert && !btnLabel.folded && !btnLabel.phrased
-        kind: "bang"
         tint: btnLabel.alertTone
-        width: Theme.iconSm
-        height: Theme.iconSm
-        x: Math.min(btnLabel.alertWordEnd + alertMark.inkRight, btnLabel.alertWall) - alertMark.inkRight
-        y: Math.max(btnLabel.alertWordTop - Theme.spaceXs / 2, btnLabel.alertCeiling) - alertMark.inkTop
+        wordEnd: headText.x + btnLabel.inkWidth
+        wordBaseline: headText.y + headText.baselineOffset
+        size: btnLabel.fontSize
+        bare: !btnLabel.code
+        ceiling: btnLabel.alertCeiling
+        wall: btnLabel.alertWall
     }
 }

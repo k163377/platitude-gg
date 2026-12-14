@@ -53,6 +53,7 @@ Rectangle {
     // dependency and stays on the default font (rules/app-ui.md).
     CodeChip {
         id: verbProbe
+        spells: "command"
         visible: false
         word: "reword"
         size: Theme.fontChip
@@ -86,6 +87,7 @@ Rectangle {
                 // the pane being its ceiling (§寸法「名前の天井」), and whole on the hover where cut.
                 CodeChip {
                     id: ontoChip
+                    spells: "name"
                     /// The whole name behind its mark, for the tip (`TipAsk.marksNow`).
                     readonly property var tipMarks: [[0, "branch", undefined, ontoChip.word.length]]
                     visible: !planPane.waiting && !planPane.planModel.root && planPane.planModel.ontoRef !== ""

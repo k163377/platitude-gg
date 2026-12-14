@@ -1,3 +1,4 @@
 module platitude.ui.face
 singleton WordFace 1.0 WordFace.qml
 singleton MarkSeat 1.0 MarkSeat.qml
+singleton Clusters 1.0 Clusters.qml

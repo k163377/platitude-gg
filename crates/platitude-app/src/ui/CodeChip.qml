@@ -14,6 +14,10 @@ Item {
 
     /// The command or the name, spelled the way git spells it — untranslated.
     property string word: ""
+    /// What the word is, said by every chip — never read off its mark or its use (`WordFace.codeFont`): `"command"`,
+    /// git's own words, closed up so a command and its flag read as one word (`push -f`); or `"name"`, a ref's, a
+    /// path's, a folder's, whose spaces are characters of the name, spelled as a heading and a sentence spell it.
+    required property string spells
     /// The word's ink; the ground is the same everywhere.
     property color tint: Theme.textPrimary
     /// The weight and size of the run this sits in, so the chip is not a different word in its sentence.
@@ -42,8 +46,12 @@ Item {
     /// field takes the press wherever it is drawn, so the button under it could not be pressed
     /// (`tests/qml/tst_hashplate.qml`). On only where the chip is the value (`SettingsAppPane`'s git version).
     property bool grabbable: false
-    /// The chip is a button's word: its ground keeps the short foot (`CodeGround.shortFoot`).
-    property bool buttonWord: false
+    /// What the chip's word is to its line (`CodeGround.use`): a word among words, or a button's word.
+    property string use: "inline"
+    /// How far the ground reaches before the chip's box: a word's half gap (`CodeGround.hangBefore`); none for a name
+    /// behind its mark, whose ground starts at the seat's head, the chip's own. What stands before the chip counts it
+    /// as the chip's air (a hold mark's seat: `AskBar`, `ActionButtonLabel`).
+    readonly property real hangBefore: -chipGround.x
 
     /// Where a word that will not fit gives way: `middle` — the tail tells two branch names apart — or `end`: a
     /// remote's name, whose head is the remote (デザイン規約 §寸法「upstream 名(remote-tracking 名)だけは末尾で切る」), a line cut at
@@ -56,39 +64,50 @@ Item {
     readonly property real wantWidth: chip.markRoom + wordLabel.implicitWidth
     /// The word as drawn: cut where it gave way.
     readonly property string shownWord: chip.cut ? wordShown.elidedText : chip.word
-    /// Where the cut word's `…` stands in `shownWord` (-1: whole). A cut is drawn in pieces: the code face's head and
-    /// tail round the cut mark, in the room the elide kept for that face's `…` (`CutPieces`, `CutMark`).
-    readonly property int markAt: chip.cut ? WordFace.cutPoint(chip.word, chip.shownWord) : -1
+    /// Where the cut word's `…` stands in `shownWord` and how much of the word it kept either side (`WordFace.cutOf`);
+    /// null for a whole word. A cut is drawn in pieces: the code face's head and tail round the cut mark, in the room
+    /// the elide kept for that face's `…` (`CutPieces`, `CutMark`) — and a cut whose `…` cannot be told is drawn as
+    /// the elide spelled it, in the same pieces' place: the word given way is never drawn by nothing.
+    readonly property var cutFound: chip.cut ? WordFace.cutOf(chip.word, chip.shownWord) : null
     /// What the chip draws: the mark's room and the word, in pieces where it was cut (`CutPieces`) — short of the
     /// width it was given where the cut drops a whole glyph, so what stands after it closes up to its ground
     /// (`CodeLine`).
-    readonly property real drawnWidth: chip.markRoom
-                                       + (chip.markAt >= 0 ? cutPieces.implicitWidth : wordLabel.paintedWidth)
+    readonly property real drawnWidth: chip.markRoom + (chip.cut && cutPieces.item !== null
+                                                        ? cutPieces.item.implicitWidth : wordLabel.paintedWidth)
+    /// The code face's own line at the chip's size, whatever the word holds: a line laid out with a face the code face
+    /// falls back to (Japanese, Hangul, an emoji) takes that face's ascent and descent, and a chip as tall as its word
+    /// stood its word and ground 2px lower than a Latin one's in a row standing them by their tops (12px). The word
+    /// stands on this line's baseline (`wordLabel`), its ink past the box where a fallback face's is.
+    readonly property real lineHeight: Math.ceil(wordFace.height - 1e-6)
 
     implicitWidth: chip.cap > 0 ? Math.min(chip.drawnWidth, chip.cap) : chip.markRoom + wordLabel.implicitWidth
-    implicitHeight: wordLabel.implicitHeight
+    implicitHeight: chip.lineHeight
     /// The word's, so a row can stand a sentence beside the chip on its baseline (`AskBar`, `OpExitCard`). The
     /// label's: a `grabbable` chip draws its word in a field instead, which stands its words by its own rule
     /// (`LineText`).
     baselineOffset: wordLabel.y + wordLabel.baselineOffset
 
+    // The word as drawn — behind the mark's seat, which starts at the chip's head, and to the cut mark where the word
+    // was cut at its end — and the ground works out its ends (`CodeGround`).
     CodeGround {
-        // A word alone: half a gap off either end of the drawn text, eating into the line's own air so the word starts
-        // where it would without the chip. A name behind its mark: from the seat's head, which holds the mark's air,
-        // to half a gap past the ink of the last glyph the name is drawn with — the `…` of a cut at the end
-        // (`WordFace.groundStart` / `groundEnd`).
-        x: chip.mark !== "" ? 0 : WordFace.groundStart(0)
-        width: (chip.mark === "" ? chip.drawnWidth + Theme.spaceXs / 2
-                : chip.markAt >= 0 && chip.markAt === chip.shownWord.length - 1
-                ? WordFace.groundEndAtMark(cutPieces.x + cutPieces.markX, cutPieces.markRuler)
-                : WordFace.groundEnd(wordFace, chip.shownWord, chip.drawnWidth)) - x
+        id: chipGround
+        wordStart: chip.markRoom
+        wordEnd: chip.drawnWidth
+        seatStart: chip.mark !== "" ? 0 : NaN
+        name: chip.shownWord
+        face: wordFace
+        // Where the cut mark is drawn: in pieces, or in the gap of a run laid out whole (`CutPieces.turnedGap`).
+        cutMarkAt: chip.cutFound !== null && chip.cutFound.tail === 0 && cutPieces.item !== null
+                   && (cutPieces.item.at >= 0 || cutPieces.item.turnedGap !== null)
+                   ? cutPieces.x + cutPieces.item.markX : NaN
+        cutRuler: cutPieces.item !== null ? cutPieces.item.markRuler : null
         // The baseline of the word as drawn: the field's where it draws the word (`grabbable`).
         wordBaseline: wordField.item !== null ? wordField.y + wordField.item.baselineOffset
                                           : wordLabel.y + wordLabel.baselineOffset
         size: chip.size
-        shortFoot: chip.buttonWord
+        use: chip.use
     }
-    /// The word's face, for where its ink ends (`WordFace.groundEnd`).
+    /// The word's face, for where its ink ends (`CodeGround`).
     FontMetrics {
         id: wordFace
         font: wordLabel.font
@@ -124,30 +143,32 @@ Item {
         visible: !chip.grabbable && !chip.cut
         anchors.left: parent.left
         anchors.leftMargin: chip.markRoom
-        anchors.verticalCenter: parent.verticalCenter
+        // On the code face's baseline in the chip's line (`implicitHeight`), that line in the chip's middle.
+        y: Math.round((chip.height - chip.lineHeight) / 2) + wordFace.ascent - wordLabel.baselineOffset
         // A word that will not fit gives way where `cutAt` says (`cut`, drawn by the pieces below).
         width: chip.cutToWidth ? Math.min(implicitWidth, chip.width - chip.markRoom)
              : chip.cap > 0 ? Math.min(implicitWidth, chip.cap - chip.markRoom) : implicitWidth
         text: chip.word
         color: chip.tint
-        font.family: Theme.monoFamily
-        // A mono space is wider than the air at the ground's ends, so a command and its flag would read as two words
-        // (デザイン規約 §git 用語のコード表記).
-        font.wordSpacing: -Theme.spaceXs
-        font.pixelSize: chip.size
-        font.weight: chip.weight
+        // The code face as the word spells it (`spells`): every ruler, cut and field below takes this font.
+        font: WordFace.codeFont(chip.spells, chip.size, chip.weight)
     }
     // The cut word, in pieces on the label's line: the head and tail in the code face, the cut mark between them.
-    CutPieces {
+    // Built only for a word that gave way: a chip stands on every plan row and menu row.
+    Loader {
         id: cutPieces
-        visible: !chip.grabbable && chip.markAt >= 0
+        active: !chip.grabbable && chip.cut
         x: wordLabel.x
         y: wordLabel.y
         height: wordLabel.height
-        whole: chip.word
-        text: chip.markAt >= 0 ? chip.shownWord : ""
-        color: chip.tint
-        font: wordLabel.font
+        sourceComponent: CutPieces {
+            height: cutPieces.height
+            wordBase: wordLabel.baselineOffset
+            whole: chip.word
+            text: chip.shownWord
+            color: chip.tint
+            font: wordLabel.font
+        }
     }
     /// Automation only: the word is in a field — a picture cannot say it (`settings-sweep`).
     readonly property bool grabbed: wordField.item !== null && wordField.item.grabs
@@ -169,7 +190,7 @@ Item {
             mono: true
             pixelSize: chip.size
             weight: chip.weight
-            wordSpacing: -Theme.spaceXs
+            wordSpacing: WordFace.codeSpacing(chip.spells)
             cutAt: "middle"
             // The chip's own ground, for the cut mark.
             ground: Theme.bgHover

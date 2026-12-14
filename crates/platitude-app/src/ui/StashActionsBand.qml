@@ -96,9 +96,10 @@ Rectangle {
             onClicked: band.applyRequested()
             contentItem: CodeChip {
                 id: applyChip
+                spells: "command"
                 word: applyButton.words
                 size: Theme.fontLg
-                buttonWord: true
+                use: "button"
                 transform: Translate { y: band.chipDrop }
                 // Down, the word takes the disabled colour (デザイン規約 §無効).
                 tint: band.held ? Theme.textMuted : Theme.textPrimary
@@ -117,9 +118,10 @@ Rectangle {
             onClicked: band.popRequested()
             contentItem: CodeChip {
                 id: popChip
+                spells: "command"
                 word: popButton.words
                 size: Theme.fontLg
-                buttonWord: true
+                use: "button"
                 transform: Translate { y: band.chipDrop }
                 // Down, the word takes the disabled colour (デザイン規約 §無効).
                 tint: band.held ? Theme.textMuted : Theme.textPrimary

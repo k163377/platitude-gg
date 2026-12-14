@@ -37,14 +37,15 @@ QtObject {
     }
     /// The air the face's `+` holds either side of its ink: a sign's room in a run of words.
     readonly property real signSide: (face.plusInk.advanceWidth / 1000 - face.plus.width) / 2
-    /// The code face large, in the two weights a name is set in, for where a glyph's ink ends and starts (`groundEnd`,
-    /// `nameAir`): a glyph's box comes back rounded out to whole pixels where the face is FreeType's (offscreen, and
-    /// Linux — `QFontEngineFT::boundingBox` takes FLOOR / CEIL: a `t` inked over 0.48..7.22 answers 0..8), up to a
-    /// pixel past the ink at a name's size; here the rounding is a thousandth. A real Windows window's DirectWrite
-    /// answers the design box. Offscreen also draws a ground's ends rounded out to whole pixels
-    /// (`QSGSoftwareInternalRectangleNode::setRect`, `toAlignedRect`) where a real window antialiases the fraction, so
-    /// a verify-ui / qmltest picture shows up to a pixel more air at either end: tests read a ground's ends off the
-    /// item's geometry and the ink off the picture (`tst_codenames.drawnInkEnd`).
+    /// The code face large, in the two weights a name is set in, for where a glyph's ink ends and starts (`inkEnd`,
+    /// `nameAir`) and how far a name's reaches over and under its baseline (`codeInkReach`): a glyph's box comes back
+    /// rounded out to whole pixels where the face is FreeType's (offscreen, and Linux — `QFontEngineFT::boundingBox`
+    /// takes FLOOR / CEIL: a `t` inked over 0.48..7.22 answers 0..8), up to a pixel past the ink at a name's size;
+    /// here the rounding is a thousandth. A real Windows window's DirectWrite answers the design box. Offscreen also
+    /// draws a ground's ends rounded out to whole pixels (`QSGSoftwareInternalRectangleNode::setRect`,
+    /// `toAlignedRect`) where a real window antialiases the fraction, so a verify-ui / qmltest picture shows up to a
+    /// pixel more air at either end: tests read a ground's ends off the item's geometry and the ink off the picture
+    /// (`inked.js` in the QML tests).
     readonly property FontMetrics codeLarge: FontMetrics {
         font.family: Theme.monoFamily
         font.pixelSize: 1000
@@ -54,18 +55,166 @@ QtObject {
         font.pixelSize: 1000
         font.weight: Theme.fontWeightStrong
     }
-    /// The code face's letters and digits and the `/` that cuts a name, large: how far a name's ink reaches over its
-    /// baseline and under it (`codeInkShare`). `f`, `j` and `/` the tallest and `y`, `g` and `j` the deepest, by face.
-    readonly property TextMetrics codeInk: TextMetrics {
-        font.family: Theme.monoFamily
-        font.pixelSize: 1000
-        text: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/"
+    /// What a name's ink is measured on (`codeInkReach`): the code face's letters and digits and the `/` that cuts a
+    /// name; the Japanese a name holds — kana, kanji with the tallest and the deepest strokes, one from past the basic
+    /// plane — and Hangul and an emoji, each in whatever face the code face falls back to for it on this machine
+    /// (Windows' Cascadia Mono has no Japanese; Ubuntu's Noto Sans Mono CJK JP has no emoji). `f`, `j` and `/` the
+    /// tallest of the letters and `y`, `g` and `j` the deepest, by face; a kanji or a Hangul syllable stands taller
+    /// than any of them. Not the marks over a capital (`É`) or the scripts set over and under their letters (Thai,
+    /// Devanagari): a ground standing over all of them would stand well over every other name.
+    readonly property string codeProbe: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/"
+                                        + "\u3042\u30A2\u306E\u65E5\u672C\u8A9E\u4E8B\u9B31\u845B\u5B50"
+                                        + "\u{2000B}\uD55C\u{1F680}"
+    /// How far that ink reaches over the baseline and under it, as `{ over, under }` in shares of the pixel size: over
+    /// both weights a name is set in, so a strong name's ground stands where a plain one's does. Measured large, as
+    /// the face is drawn unhinted: measured at a name's size, a rasteriser that answers a glyph's box rounded out to
+    /// whole pixels (FreeType's, offscreen and on Ubuntu) stands a 12px ground a pixel high, and the short foot under
+    /// its `g`. Each character alone — Qt joins the ink of runs set in different faces wrongly
+    /// (`QTextEngine::tightBoundingBox` takes the tallest run's height from the highest run's top: beside an emoji,
+    /// Cascadia Mono's descenders drop out). Read once here, the metrics' heights read so it follows their faces
+    /// (their methods take no dependency).
+    readonly property var codeInkReach: {
+        let top = 0
+        let bottom = 0
+        for (const metrics of [face.codeLarge, face.codeLargeStrong]) {
+            if (metrics.height <= 0)
+                continue
+            for (const glyph of face.codeProbe) {
+                const ink = metrics.tightBoundingRect(glyph)
+                top = Math.min(top, ink.y)
+                bottom = Math.max(bottom, ink.y + ink.height)
+            }
+        }
+        return { over: -top / 1000, under: bottom / 1000 }
     }
-    /// How far above the baseline the middle of that ink stands, in shares of the pixel size. Read once here: the
-    /// metrics lay the line out again at every read, and every code ground asks.
-    readonly property real codeInkShare: {
-        const ink = face.codeInk.tightBoundingRect
-        return -(ink.y + ink.height / 2) / 1000
+    /// The capitals with marks set over them and the letter with a mark hung under — `É`, `Å`, `Ö` the tallest of
+    /// Latin, `Ç` deeper than `g` in some faces (Noto Sans Mono CJK JP) — which a code ground holds over and under
+    /// the rest of a name's ink (`codeGroundReach`; user decision — ask before changing): marks a name is likely to
+    /// hold (`Écran`, `Åsa`, `Çağrı`).
+    readonly property string groundProbe: "\u00C9\u00C5\u00D6\u00C7"
+    /// How far a code ground holds ink over the baseline and under it, as `{ over, under }` in shares of the pixel
+    /// size: the name's ink (`codeInkReach`) and those marks' (`groundProbe`), each character alone and over both
+    /// weights, as `codeInkReach` reads its own. The same for every name set at a size, so grounds of one size stand
+    /// alike whatever each holds — read off one name's letters, two names side by side stood at two heights.
+    readonly property var codeGroundReach: {
+        let over = face.codeInkReach.over
+        let under = face.codeInkReach.under
+        for (const metrics of [face.codeLarge, face.codeLargeStrong]) {
+            if (metrics.height <= 0)
+                continue
+            for (const glyph of face.groundProbe) {
+                const ink = metrics.tightBoundingRect(glyph)
+                over = Math.max(over, -ink.y / 1000)
+                under = Math.max(under, (ink.y + ink.height) / 1000)
+            }
+        }
+        return { over: over, under: under }
+    }
+    /// The code face at each step a word is set in, in the two weights, for the ink as the rasteriser draws it there
+    /// (`codeGroundReachAt`): hinting stands an edge on a whole pixel, as much as a pixel off the outline the face is
+    /// measured large on, either way (FreeType — offscreen, Linux: `Ç`'s cedilla, outlined 2.8px under a 12px
+    /// baseline, inked 3.7px down; Noto Sans Mono CJK JP's `Å` 0.8px over its outline at 14px, 1.3px under it at
+    /// 16px). A glyph's box at its step comes back rounded out to whole pixels where the face is FreeType's
+    /// (`codeLarge`), so it holds the drawn ink; a real Windows window's DirectWrite answers the design box.
+    property list<FontMetrics> codeSteps: [
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontSm
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontSm
+            font.weight: Theme.fontWeightStrong
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontChip
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontChip
+            font.weight: Theme.fontWeightStrong
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontMd
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontMd
+            font.weight: Theme.fontWeightStrong
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontLg
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontLg
+            font.weight: Theme.fontWeightStrong
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontXl
+        },
+        FontMetrics {
+            font.family: Theme.monoFamily
+            font.pixelSize: Theme.fontXl
+            font.weight: Theme.fontWeightStrong
+        }
+    ]
+    /// The ink a ground holds as drawn at each of those steps, `{ over, under }` in pixels by pixel size: the same
+    /// characters as `codeGroundReach`, each alone, over both weights. Read once, the metrics' heights read so it
+    /// follows their faces.
+    readonly property var codeStepReach: {
+        const reach = {}
+        for (const metrics of face.codeSteps) {
+            if (metrics.height <= 0)
+                continue
+            const size = metrics.font.pixelSize
+            const held = reach[size] ?? { over: 0, under: 0 }
+            for (const glyph of face.codeProbe + face.groundProbe) {
+                const ink = metrics.tightBoundingRect(glyph)
+                held.over = Math.max(held.over, -ink.y)
+                held.under = Math.max(held.under, ink.y + ink.height)
+            }
+            reach[size] = held
+        }
+        return reach
+    }
+    /// How far a code ground holds ink over the baseline and under it at `size`, `{ over, under }` in pixels: the
+    /// outline's (`codeGroundReach`), and the ink as drawn where `size` is a step a word is set in (`codeStepReach`).
+    function codeGroundReachAt(size) {
+        const drawn = face.codeStepReach[size]
+        const over = face.codeGroundReach.over * size
+        const under = face.codeGroundReach.under * size
+        return drawn === undefined ? { over: over, under: under }
+                                   : { over: Math.max(over, drawn.over), under: Math.max(under, drawn.under) }
+    }
+    /// How much closer a command's words stand than the code face sets them (デザイン規約 §git 用語のコード表記「チップ
+    /// の中の語間は詰める」): a gap. A mono space is far wider than the air at a ground's ends, and `push -f`'s flag
+    /// would stand off `push` as a second word on one ground. Wherever a command's words are drawn or measured — a
+    /// ruler that sizes a box for one too, or the box comes out wider than the word (`ActionButtonLabel.widest`).
+    readonly property real commandSpacing: -Theme.spaceXs
+    /// The font a command's words are drawn and measured in: the code face at `size` and `weight`, its words closed up
+    /// (`commandSpacing`).
+    function commandFont(size, weight) {
+        return Qt.font({ family: Theme.monoFamily, pixelSize: size, weight: weight, wordSpacing: face.commandSpacing })
+    }
+    /// The font a name set as code is drawn and measured in: the code face at `size` and `weight`, its spaces the
+    /// face's own — a space in a path or a folder's name is one of its characters, not a gap between a command and its
+    /// flag, and a name is spelled alike in a chip, a heading (`NameRun`) and a sentence (`CardText`).
+    function nameFont(size, weight) {
+        return Qt.font({ family: Theme.monoFamily, pixelSize: size, weight: weight })
+    }
+    /// The font for a word set as code, by what it `spells` (`CodeChip.spells`): `"command"` — git's own words, a
+    /// command with its flags, the version git printed — or `"name"`, a ref's, a path's, a folder's.
+    function codeFont(spells, size, weight) {
+        return spells === "name" ? face.nameFont(size, weight) : face.commandFont(size, weight)
+    }
+    /// The word spacing of that font, for a part that sets its font's members one by one (`LineText.wordSpacing`).
+    function codeSpacing(spells) {
+        return spells === "name" ? 0 : face.commandSpacing
     }
     /// The window's face large in the same two weights, for where a name set in it starts its ink (`nameAir`).
     readonly property FontMetrics wordLarge: FontMetrics {
@@ -77,6 +226,87 @@ QtObject {
         font.pixelSize: 1000
         font.weight: Theme.fontWeightStrong
     }
+    /// A letter written right to left — Hebrew, Arabic and the scripts after them, their presentation forms, and the
+    /// historic ones past the first plane — by its first code unit: what turns a run round on the line
+    /// (`CardText.drawnSpan`) and what a name of them draws at its ends (`drawnLast`, `drawnFirst`).
+    readonly property var rightToLeft: /^[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\ud802\ud803\ud83a\ud83b]/
+    /// A space or a sign, which takes the side of the letters round it (`CardText.drawnSpan`, `drawnLast`,
+    /// `drawnFirst`).
+    readonly property var neutral: /^[\s\u00a0!-\/:-@\u005b-\u0060\u007b-~\u2000-\u206f\u3000-\u303f]/
+    /// What `name` draws at its right end, set in a line written left to right: its last character (its last cluster,
+    /// `Clusters`) — or, where it ends on letters written right to left (`rightToLeft`), that run's first letter. The
+    /// run reads from its first letter at its right, back over the signs, spaces and figures between its letters to
+    /// the last letter written left to right (Unicode's bidirectional algorithm: a sign between the two directions
+    /// takes the line's, and stands on the left-to-right side). Figures that end such a run are drawn inside it, at its
+    /// left (rules W7 and N1: `origin/גרסה-2` draws `2-הסרג`), so a name ending on them ends on the run's first letter
+    /// too. The letter is answered in the form it is drawn in, a zero width joiner after it where its word goes on
+    /// (`joinedAt`). What a name's ground ends past (`inkEnd`), asked of every marked ground: a name whose last
+    /// character is neither is answered off that character.
+    function drawnLast(name) {
+        const low = name.length > 1 && /[\uDC00-\uDFFF]/.test(name.charAt(name.length - 1))
+        const tail = name.substring(name.length - (low ? 2 : 1))
+        if (tail === "" || (!face.rightToLeft.test(tail) && !/[0-9]/.test(tail)))
+            return Clusters.last(name)
+        const chars = Array.from(name)
+        let k = chars.length - 1
+        while (k >= 0 && /[0-9]/.test(chars[k]))
+            k--
+        while (k >= 0 && face.neutral.test(chars[k]))
+            k--
+        if (k < 0 || !face.rightToLeft.test(chars[k]))
+            return Clusters.last(name)
+        let start = chars.length - 1
+        for (let i = chars.length - 1; i >= 0; i--) {
+            if (face.rightToLeft.test(chars[i]))
+                start = i
+            else if (!face.neutral.test(chars[i]) && !/[0-9]/.test(chars[i]))
+                break
+        }
+        let end = start
+        while (end < chars.length && face.rightToLeft.test(chars[end]))
+            end++
+        const word = chars.slice(start, end).join("")
+        const first = Clusters.first(word)
+        return first.length < word.length ? first + face.joinedAt : first
+    }
+    /// What `name` draws at its left end, set in a line written left to right: its first character (its first
+    /// cluster, `Clusters`) — or, where it opens on letters written right to left (`rightToLeft`), what that run draws
+    /// at its left. The run reads from its first letter over the signs, spaces and figures between its letters, to the
+    /// last of its letters and figures before a letter written left to right (a sign there takes the line's side, as
+    /// in `drawnLast`), and stands turned round: at its left its last letter, in the form it is drawn in — a zero width
+    /// joiner ahead of it where its word comes before it (`joinedAt`) —, or the figures closing it, which read left to
+    /// right, their first digit leftmost (rules W7 and N1: `גרסה-2/x` draws `2-הסרג/x`). What a mark seated in front of
+    /// the name stands off (`nameAir`).
+    function drawnFirst(name) {
+        const chars = Array.from(name)
+        if (chars.length === 0 || !face.rightToLeft.test(chars[0]))
+            return Clusters.first(name)
+        let end = 0
+        for (let i = 0; i < chars.length; i++) {
+            if (face.rightToLeft.test(chars[i]) || /[0-9]/.test(chars[i]))
+                end = i + 1
+            else if (!face.neutral.test(chars[i]))
+                break
+        }
+        if (/[0-9]/.test(chars[end - 1])) {
+            let k = end - 1
+            while (k > 0 && /[0-9]/.test(chars[k - 1]))
+                k--
+            return chars[k]
+        }
+        let start = end - 1
+        while (start > 0 && face.rightToLeft.test(chars[start - 1]))
+            start--
+        const word = chars.slice(start, end).join("")
+        const last = Clusters.last(word)
+        return last.length < word.length ? face.joinedAt + last : last
+    }
+    /// The zero width joiner set beside a letter read alone off a word written right to left (`drawnLast`,
+    /// `drawnFirst`), on the side its word goes on: the face draws the letter in the form it takes inside the word, as
+    /// Arabic letters join, and nothing of its own. A word read whole is no stand-in for the letter at its end:
+    /// measured whole, a word written right to left holds its first letter's air at its left, where its last letter is
+    /// drawn (on Cascadia Mono at 14px, `تطوير` and `ت` alike).
+    readonly property string joinedAt: "\u200d"
     /// The face's own `…`: what an elide puts in a cut, and the glyph the cut mark takes its room and its dots' reach
     /// from (`CutMark.ruler`) — measured, never drawn as a mark.
     readonly property string cutGlyph: "\u2026"
@@ -84,15 +314,36 @@ QtObject {
     /// place are one dot.
     readonly property real cutDotSize: Theme.borderWidth * 2
 
-    /// Where an elide put its `…` in `elided`, cut from `whole` — searched for, since a name may hold its own `…` (a
-    /// stash is named by its message): the first `…` with a real head and tail of the whole around it; -1 for none.
-    /// What a cut drawn in pieces splits the elide's answer at, to draw the cut mark in place of the face's glyph.
-    function cutPoint(whole, elided) {
+    /// Where an elide put its `…` in `elided`, cut from `whole`: `{ at, head, tail }` — the `…`'s place in `elided`,
+    /// and how many of `whole`'s characters were kept ahead of it and behind it — or null where `elided` holds no cut
+    /// of `whole`. Searched for, since a name may hold its own `…` (a stash is named by its message): the first `…`
+    /// with a head of the whole ahead of it and a tail behind. Qt's elide (`QTextEngine::elidedText`, v6.12.1) adds
+    /// to what it keeps, and the additions stay in `elided` as drawn: a zero-width joiner between the `…` and a kept
+    /// letter that joins across the cut, so an Arabic letter keeps the form it has inside the word; and, cutting at
+    /// an end, the cut part's direction controls (LRE–RLO, LRM, RLM, LRI–PDI) on the `…`'s far side. A joiner of the
+    /// name's own is never taken for one: the elide's is read off only where the name has none in that place.
+    function cutOf(whole, elided) {
+        const joiner = "\u200d"
+        const controls = /^[\u202a-\u202e\u200e\u200f\u2066-\u2069]*$/
         for (let i = elided.indexOf("\u2026"); i >= 0; i = elided.indexOf("\u2026", i + 1)) {
-            if (whole.startsWith(elided.substring(0, i)) && whole.endsWith(elided.substring(i + 1)))
-                return i
+            let ahead = elided.substring(0, i)
+            let behind = elided.substring(i + 1)
+            if (!whole.startsWith(ahead) && ahead.endsWith(joiner))
+                ahead = ahead.slice(0, -1)
+            if (!whole.endsWith(behind) && behind.startsWith(joiner))
+                behind = behind.slice(1)
+            const head = whole.startsWith(ahead) ? ahead.length : controls.test(ahead) ? 0 : -1
+            const tail = whole.endsWith(behind) ? behind.length : controls.test(behind) ? 0 : -1
+            if (head >= 0 && tail >= 0 && head + tail < whole.length)
+                return { at: i, head: head, tail: tail }
         }
-        return -1
+        return null
+    }
+    /// Where the `…` of a cut `elided` stands in it (`cutOf`); -1 for none. What a cut drawn in pieces splits the
+    /// elide's answer at, to draw the cut mark in place of the face's glyph.
+    function cutPoint(whole, elided) {
+        const cut = face.cutOf(whole, elided)
+        return cut !== null ? cut.at : -1
     }
     /// Where the cut mark's dot `i` (0–2) starts (`CutMark`), set by `ruler` — the words' face's own `…` laid out alone
     /// (`CutMark.ruler`) — for a mark set at `at` in a holder on whole pixels, in the holder's x: the three at an even
@@ -107,47 +358,37 @@ QtObject {
         return Math.floor(at + advance / 2 + (i - 1) * pitch - face.cutDotSize / 2)
     }
 
-    /// Where a code ground starts in front of a word or a name with no mark (デザイン規約 §git 用語のコード表記): half a
-    /// gap before its first glyph's `head` — the air it keeps after the last glyph too (`groundEnd`). A name behind its
-    /// mark starts its ground at the head of the mark's seat instead, with no overhang (user decision — ask before
-    /// changing): the seat is one letter of the run and holds the mark's air, and ground air laid over it widens the
-    /// chip's left inside, the more the thinner the mark. Measured from the seat, not the mark's ink, so a chip's outer
-    /// edge lines up whatever mark it carries — row heads row by row, a column's chips down the column: the mark stands
-    /// midway between the seat's head and the name's first ink, so ground-to-mark equals mark-to-name; from the ink,
-    /// each mark's leftover seat would move the start. Not rounded: a ground drawn to a whole pixel moves each end by
-    /// up to half a pixel, a different amount name by name.
-    function groundStart(head) {
-        return head - Theme.spaceXs / 2
-    }
-    /// …and where it ends: half a gap past the ink of the name's last glyph (user decision) — from the advance it would
-    /// change with every last letter; from the ink it never passes half a gap beyond the advance, as a command's chip,
-    /// and never reaches the next word. `advanceEnd` is where the name's
-    /// advance ends, laid out in `code`, the code face at the drawn size; the glyph's ink is the outline's, read off
-    /// the face large (`codeLarge`). Its font is read here so a binding calling this follows it (rules/app-ui.md
-    /// 「メソッドはバインディングが依存を取らない」).
-    function groundEnd(code, name, advanceEnd) {
+    /// Where the ink `name` draws at its right end ends, for a name whose advance ends at `advanceEnd`, laid out in
+    /// `code` — the code face at the drawn size: the drawn advance less the air the character's outline keeps after
+    /// its ink, read off the face large (`codeLarge`). The advance end itself for an empty name. Where a name behind
+    /// its mark ends its ground (`CodeGround`). What it draws there is `drawnLast`'s: a cluster — a letter with the
+    /// accent set on it, an emoji with its selector; an accent alone has no advance and inks past its own end — or the
+    /// first letter of a run written right to left, in the form it is drawn in. Its font is read here so a binding
+    /// calling this follows it (rules/app-ui.md「メソッドはバインディングが依存を取らない」).
+    function inkEnd(code, name, advanceEnd) {
         const font_ = code.font
-        const last = name.slice(-1)
+        const last = face.drawnLast(name)
         if (last === "")
-            return advanceEnd + Theme.spaceXs / 2
+            return advanceEnd
         const large = code.font.weight === Theme.fontWeightStrong ? face.codeLargeStrong : face.codeLarge
         const ink = large.tightBoundingRect(last)
-        const inkEnd = (ink.x + ink.width) * code.font.pixelSize / 1000
-        return advanceEnd - (code.advanceWidth(last) - inkEnd) + Theme.spaceXs / 2
+        const reach = (ink.x + ink.width) * code.font.pixelSize / 1000
+        return advanceEnd - (code.advanceWidth(last) - reach)
     }
-    /// …and where it ends behind a name cut at its end, whose last glyph is the cut mark (`CutMark`), set at `markX` by
-    /// `ruler` (`CutMark.ruler`, the name's face): half a gap past the last dot, as that mark draws it.
-    function groundEndAtMark(markX, ruler) {
-        return face.cutDotX(ruler, 2, markX) + face.cutDotSize + Theme.spaceXs / 2
+    /// Where the cut mark set at `markX` by `ruler` (`CutMark.ruler`, the name's face) ends its last dot, as that mark
+    /// draws it: where a name cut at its end ends its ink (`CodeGround`).
+    function cutMarkEnd(markX, ruler) {
+        return face.cutDotX(ruler, 2, markX) + face.cutDotSize
     }
-    /// The air `name`'s first glyph holds ahead of its ink, set in the font of `words` (what draws the name, or metrics
-    /// in its font): the outline read off the face large, as `groundEnd` reads the last glyph's — the code face's for
-    /// a name in the code face, the window's for any other, the faces the app sets names in. A mark seated in front of
-    /// the name stands in the middle between its seat's head and that ink (`NavIcon.nameAir`). Its font is read here so
-    /// a binding calling this follows it.
+    /// The air what `name` draws at its left end (`drawnFirst`: its first character, its first cluster — or, opening on
+    /// letters written right to left, what that run draws at its left) holds ahead of its ink, set in the font of
+    /// `words` (what draws the name, or metrics in its font): the outline read off the face large, as `inkEnd` reads
+    /// the right end's — the code face's for a name in the code face, the window's for any other, the faces the app
+    /// sets names in. A mark seated in front of the name stands in the middle between its seat's head and that ink
+    /// (`NavIcon.nameAir`). Its font is read here so a binding calling this follows it.
     function nameAir(words, name) {
         const font_ = words.font
-        const first = name.charAt(0)
+        const first = face.drawnFirst(name)
         if (first === "")
             return 0
         const strong = words.font.weight === Theme.fontWeightStrong
@@ -158,7 +399,8 @@ QtObject {
 
     /// `text` cut to fill `room`, each piece measured by `measure` (a string's width as the field lays it out) and the
     /// cut mark `markWidth` wide between them (`CutMark`, drawn by `CutPieces`): at its end, or in its middle, the head
-    /// given the odd letter — as many letters kept as the room holds, the mark included. The answer holds a `…` where
+    /// given the odd character — as many characters kept as the room holds, the mark included, each a cluster
+    /// (`Clusters`): never half of a surrogate pair, an accent apart from its letter. The answer holds a `…` where
     /// the mark goes (`cutPoint` finds it), so it reads as the cut value. Not Qt's own elide: its middle cut takes
     /// letters off both ends at once and stops up to two letters short, a gap before whatever stands at the room's
     /// edge (a combo's arrow). The measure is a `TextMetrics`'s, not a `FontMetrics.advanceWidth`, which answers the
@@ -168,13 +410,15 @@ QtObject {
     function cutToFit(measure, text, room, atEnd, markWidth) {
         if (text === "" || measure(text) <= room)
             return text
-        const fits = (head, tail) => head + tail < text.length
-            && measure(text.slice(0, head)) + markWidth + measure(text.slice(text.length - tail)) <= room
+        const at = Clusters.bounds(text)
+        const count = at.length - 1
+        const fits = (head, tail) => head + tail < count
+            && measure(text.slice(0, at[head])) + markWidth + measure(text.slice(at[count - tail])) <= room
         if (atEnd) {
             let kept = 0
             while (fits(kept + 1, 0))
                 kept++
-            return text.slice(0, kept) + "\u2026"
+            return text.slice(0, at[kept]) + "\u2026"
         }
         let head = 0
         let tail = 0
@@ -188,7 +432,7 @@ QtObject {
             else
                 break
         }
-        return text.slice(0, head) + "\u2026" + text.slice(text.length - tail)
+        return text.slice(0, at[head]) + "\u2026" + text.slice(at[count - tail])
     }
 
     function share(rect) {
@@ -207,10 +451,27 @@ QtObject {
     function capitalMiddle(size) {
         return face.capital * size / 2
     }
-    /// How far above the baseline the middle of the code face's ink stands, at `size` — where a code ground sets its
-    /// own (`CodeGround`).
-    function codeInkMiddle(size) {
-        return face.codeInkShare * size
+    /// Where the top of a code ground stands over a word, its baseline at `baseline`, at `size`: a quarter of a gap
+    /// over the tallest ink a ground holds (`codeGroundReachAt`), to a whole pixel — the top every use of the ground
+    /// keeps (`codeGroundFoot` is the foot's). What `CodeGround` stands on, and what a mark on the word's shoulder
+    /// stands over, chip or no chip (`WordShoulderMark`).
+    function codeGroundTop(baseline, size) {
+        return Math.round(baseline - face.codeGroundReachAt(size).over - Theme.spaceXs / 4)
+    }
+    /// Where the foot of a code ground stands under that word: `air` under the deepest ink a ground holds
+    /// (`codeGroundReachAt`), to a whole pixel (`CodeGround.footAir`).
+    function codeGroundFoot(baseline, size, air) {
+        return Math.round(baseline + face.codeGroundReachAt(size).under + air)
+    }
+    /// The least distance between the baselines of two lines that set names at `size`: a ground among words and
+    /// half a gap — what a text reserves for each of its lines as it lays them out (`CardText.namedMarkup`), so the
+    /// grounds of two lines stand whole, half a gap apart. A ground's edges are taken to whole pixels where its
+    /// baseline falls (`codeGroundTop`, `codeGroundFoot`), and a baseline between pixels (Noto Sans CJK JP's lines on
+    /// Ubuntu) can stand one a pixel taller than on a whole one: the ground's reach is taken up to a whole pixel
+    /// together, the most it takes wherever its baseline falls.
+    function codeLinePitch(size) {
+        const reach = face.codeGroundReachAt(size)
+        return Math.ceil(reach.over + Theme.spaceXs / 4 + reach.under + Theme.spaceXs / 2 - 1e-6) + Theme.spaceXs / 2
     }
     /// How far above the baseline the face's `+` has its middle, at `size` — where a sign drawn beside words, a dot
     /// included, sets its own (`DotMark.middle`).

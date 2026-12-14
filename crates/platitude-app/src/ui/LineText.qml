@@ -100,7 +100,7 @@ Item {
     /// its own choosing leaves past that word (`CommitAuthorRow.dateHourRoom` / `dateDayRoom`).
     readonly property real markWidth: line.markInk
     /// Where the words' advance ends, in the line's x: the value's own width, or cut at its head (or middle), the far
-    /// edge less `tailSlack`. What a code ground behind the words ends by (`NameRun`, `WordFace.groundEnd`). No answer
+    /// edge less `tailSlack`. What a code ground behind the words ends by (`NameRun`, `CodeGround.wordEnd`). No answer
     /// for a cut at the end, which ends on its mark: this reads past the line there.
     readonly property real wordsEnd: field.x + ruler.implicitWidth
     /// What is selected right now, for a run that has no pointer to drag with.

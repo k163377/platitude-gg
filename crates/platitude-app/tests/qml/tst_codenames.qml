@@ -4,10 +4,11 @@ import QtTest
 import platitude.ui
 import platitude.ui.face
 import platitude.ui.words
+import "inked.js" as Inked
 
 // Names set as code (デザイン規約 §ref の種別「文の中の名前」): a chip's ground starts at its mark's seat, which holds
 // the mark's air — so chips start on one x whatever their mark — and ends half a gap past the name's last glyph as
-// drawn (`WordFace.groundEnd`), where a command's runs half a gap off both ends of its word — in a chip, a menu's
+// drawn (`CodeGround`), where a command's runs half a gap off both ends of its word — in a chip, a menu's
 // column, a sentence and a `NameRun`; a menu's names start on one x and its marks stand on one upright axis whatever
 // their kind and however they are put in the row — a name behind its mark at the row's end, a name opening a sentence —
 // and a name held at its ceiling in a row with room to spare stays there. A `NameRun` is code behind its kind's colour;
@@ -33,21 +34,25 @@ Control {
         color: Theme.bgBase
         CodeChip {
             id: chip
+            spells: "name"
             x: 20
             anchors.verticalCenter: parent.verticalCenter
             word: "feature/login"
             mark: "branch"
         }
     }
-    // A chip per kind, and per letter with the most and the least air past its ink.
+    // A chip per kind, and per letter with the most and the least air past its ink — a gap apart, as a ground hangs
+    // its foot past its chip's line (`Inked.endOver` reads a neighbour's ground over its own as ink).
     Column {
         y: 200
         x: 20
+        spacing: Theme.spaceXs
         Repeater {
             id: kinds
             model: [["t", "tag"], ["v1.0", "tag"], ["origin/fix", "remote"], ["wt-j", "tree"], ["main", "home"],
                     ["hotfix/f", "branch"], ["topic_", "branch"]]
             CodeChip {
+                spells: "name"
                 required property var modelData
                 word: modelData[0]
                 mark: modelData[1]
@@ -57,6 +62,7 @@ Control {
     // A command's chip: where a chip's ground starts against its head.
     CodeChip {
         id: commandChip
+        spells: "command"
         x: 700
         y: 270
         word: "push"
@@ -147,6 +153,7 @@ Control {
     // A remote's name cut at its end: the `…` is the last ink the ground holds.
     CodeChip {
         id: cutEndChip
+        spells: "name"
         x: 1500
         y: 340
         width: 120
@@ -262,29 +269,16 @@ Control {
     function groundStart(item) {
         return root.groundOf(item).mapToItem(item, Qt.point(0, 0)).x
     }
-    /// Where a name's ink ends as drawn, in `item`'s x, read off `picture` — outside every metric the code reads: back
-    /// from `from` (an x on the ground past the ink) along the `band` of rows the name stands in, to the last column
-    /// whose brightest pixel stands over the ground, that column counted by how much of it the ink covers. The ground's
-    /// own edges are not read off it: offscreen, a rectangle is drawn out to whole pixels
-    /// (`QSGSoftwareInternalRectangleNode::setRect`), which a window does not do.
-    function drawnInkEnd(picture, item, from, band) {
-        const at = item.mapToItem(root, Qt.point(from, band.y))
-        const top = Math.round(at.y)
-        const bottom = Math.round(at.y + band.height)
-        const columns = []
-        for (let x = Math.floor(at.x); x > Math.floor(at.x) - 16; x--) {
-            let brightest = 0
-            for (let y = top; y < bottom; y++)
-                brightest = Math.max(brightest, picture.red(x, y))
-            columns.push([x, brightest])
-        }
-        const ground = columns[0][1]
-        const peak = Math.max(...columns.map(column => column[1]))
-        for (const [x, brightest] of columns) {
-            if (brightest > ground + 2)
-                return item.mapFromItem(root, Qt.point(x + (brightest - ground) / (peak - ground), 0)).x
-        }
-        return NaN
+    /// Where a name's ink ends as drawn over `ground`, in `item`'s x, read off `picture` along the `band` of `item`'s
+    /// rows the name stands in — outside every metric the code reads, and from past the ground's end
+    /// (`Inked.endOver`).
+    function drawnInkEnd(picture, item, ground, band) {
+        const at = ground.mapToItem(root, Qt.point(0, 0))
+        const rows = item.mapToItem(root, Qt.point(0, band.y))
+        const end = Inked.endOver(picture, root.Window.window.devicePixelRatio,
+                                { left: at.x, top: at.y, right: at.x + ground.width, bottom: at.y + ground.height },
+                                ground.color, Theme.bgBase, { top: rows.y, bottom: rows.y + band.height })
+        return item.mapFromItem(root, Qt.point(end, 0)).x
     }
     /// The air a chip's ground holds before its mark's ink (the mark's ink box, which `tst_iconink` holds to its
     /// pixels) and after its name's drawn ink.
@@ -294,7 +288,7 @@ Control {
         const word = root.find(chip, item => item.text === chip.word)
         const right = ground.x + ground.width
         return { before: mark.x + mark.inkLeft - ground.x,
-                 after: right - root.drawnInkEnd(picture, chip, right - 1, { y: word.y, height: word.height }) }
+                 after: right - root.drawnInkEnd(picture, chip, ground, { y: word.y, height: word.height }) }
     }
     /// The same for a sentence row's first name.
     function sentenceAir(row, picture) {
@@ -303,7 +297,7 @@ Control {
         const from = ground.mapToItem(row, Qt.point(0, 0)).x
         const right = from + ground.width
         return { before: mark.mapToItem(row, Qt.point(mark.inkLeft, 0)).x - from,
-                 after: right - root.drawnInkEnd(picture, row, right - 1, { y: 0, height: row.height }) }
+                 after: right - root.drawnInkEnd(picture, row, ground, { y: 0, height: row.height }) }
     }
     /// The same for a `NameRun`.
     function runAir(run, picture) {
@@ -311,7 +305,7 @@ Control {
         const mark = root.find(run, item => item.inkLeft !== undefined)
         const right = ground.x + ground.width
         return { before: mark.x + mark.inkLeft - ground.x,
-                 after: right - root.drawnInkEnd(picture, run, right - 1, { y: 0, height: run.height }) }
+                 after: right - root.drawnInkEnd(picture, run, ground, { y: 0, height: run.height }) }
     }
 
     TestCase {
@@ -378,7 +372,7 @@ Control {
             fuzzyCompare(root.groundOf(treeSentenceRow).x, sentenceMark.x, 0.5, "a menu row's sentence")
             const lineMark = markOf(treeHeading)
             verify(lineMark.inkLeft >= Theme.spaceXs / 2 + 1, "a narrow mark, well inside its seat")
-            fuzzyCompare(treeHeading.codeGrounds[0].x, lineMark.x, 0.5, "a line of words")
+            fuzzyCompare(root.groundOf(treeHeading).x, lineMark.x, 0.5, "a line of words")
         }
 
         /// A ref over there that is no branch is git's spelling all the same: a reason that names it sets it as code,

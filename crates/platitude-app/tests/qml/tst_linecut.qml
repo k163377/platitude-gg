@@ -30,6 +30,13 @@ Item {
         text: "fix: the 🐛🐛 in the parser 🐛 again"
         pixelSize: Theme.fontMd
     }
+    // Characters of several units each: an accent apart, a joined emoji, a flag, a kana and its voiced mark.
+    LineText {
+        id: clustered
+        y: 110
+        text: "fix: cafe\u0301 \u{1F468}\u200D\u{1F469}\u200D\u{1F467} and \u{1F1EF}\u{1F1F5} \u304B\u3099 again"
+        pixelSize: Theme.fontMd
+    }
     LineText {
         id: path
         y: 60
@@ -63,7 +70,8 @@ Item {
 
         function test_the_mark_starts_where_a_character_ends_data() {
             return [{ tag: "a stamp", line: stamp }, { tag: "a name", line: authorName },
-                    { tag: "characters of two units", line: subject }]
+                    { tag: "characters of two units", line: subject },
+                    { tag: "characters of several units", line: clustered }]
         }
         function test_the_mark_starts_where_a_character_ends(data) {
             const line = data.line

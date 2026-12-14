@@ -196,6 +196,7 @@ Item {
                 }
                 CodeChip {
                     id: chip
+                    spells: "name"
                     visible: piece.modelData.code && piece.room > 0
                     y: baseRef.baselineOffset - chip.baselineOffset
                     width: piece.room

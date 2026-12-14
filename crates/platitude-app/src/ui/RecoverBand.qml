@@ -151,11 +151,11 @@ Rectangle {
             /// What stands over and under the parts' lines however few they are, with the heading at `rows` lines: the
             /// band's margins, the date, and the line saying the press cannot be had.
             function aroundParts(rows) {
-                return 2 * Theme.spaceSm + rows * heading.lineHeight + Theme.spaceXs + whenLine.implicitHeight
+                return 2 * Theme.spaceSm + heading.linesHeight(rows) + Theme.spaceXs + whenLine.implicitHeight
                        + Theme.spaceXs + bandRow.reachRoom
             }
             /// The heading's lines: as many as still leave a line of the parts, one where they do not.
-            readonly property int headRows: band.ceiling >= band.leastOf(Theme.recoverBandHeadRows * heading.lineHeight,
+            readonly property int headRows: band.ceiling >= band.leastOf(heading.linesHeight(Theme.recoverBandHeadRows),
                                                                          whenLine.implicitHeight, band.partLine,
                                                                          bandRow.reachRoom)
                                             ? Theme.recoverBandHeadRows : 1

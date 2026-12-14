@@ -201,23 +201,22 @@ Item {
             Layout.bottomMargin: (opRow.firstBand - codeLabel.implicitHeight) / 2
             implicitWidth: Math.max(opRow.codeColW, codeLabel.implicitWidth)
             implicitHeight: codeLabel.implicitHeight
+            // As the menu chips sit (`CodeGround`): the way out stands on a menu row's lines.
             CodeGround {
-                anchors.left: codeLabel.left
-                anchors.right: codeLabel.right
-                // Half a gap of tint outside the glyphs, the way the menu chips sit: a whole one would reach back to
-                // the mark and the row would read as one run of ink.
-                anchors.leftMargin: -Theme.spaceXs / 2
-                anchors.rightMargin: -Theme.spaceXs / 2
+                wordStart: codeLabel.x
+                wordEnd: codeLabel.x + codeLabel.width
                 wordBaseline: codeLabel.y + codeLabel.baselineOffset
                 size: codeLabel.font.pixelSize
             }
+            // Beside the sentence, on its first line's baseline: centred on its own box, a code face's line box stands
+            // its baseline elsewhere (Cascadia Mono a pixel over Noto Sans JP at 14px on Windows). Over it, the seat's
+            // own line.
             PlainTextLabel {
                 id: codeLabel
                 anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
+                y: opRow.stacked ? 0 : rowLabel.y + rowLabel.baselineOffset - codeSeat.y - codeLabel.baselineOffset
                 text: opRow.code
-                font.family: Theme.monoFamily
-                font.pixelSize: Theme.fontMd
+                font: WordFace.commandFont(Theme.fontMd, Font.Normal)
                 color: opRow.wordColor
             }
         }

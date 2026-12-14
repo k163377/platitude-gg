@@ -50,9 +50,9 @@ Item {
     /// A row that names something rather than being a line of the file: the hunk's heading, or the commit each block
     /// is of (デザイン規約 §複数のコミットを選ぶ). It stands at the cell's left edge and is cut at its end (`bandCut`).
     required property bool banded
-    /// A heading wider than the cell: the label keeps the whole line, clear, for every width read off it, and the line
-    /// is drawn cut over it with the cut mark (`CutName`, closed up), from the markup back to its characters
-    /// (`plainOf`).
+    /// A heading wider than the cell: the label keeps the whole line, unseen (its opacity), for every width read off
+    /// it, and the line is drawn cut over it with the cut mark (`CutName`, closed up), from the markup back to its
+    /// characters (`plainOf`).
     readonly property bool bandCut: cell.banded && codeLine.implicitWidth > cell.width + 0.5
     /// The line's colour (`codeLine`).
     readonly property color ink: cell.fence ? Theme.textMuted
@@ -181,22 +181,27 @@ Item {
             font.pixelSize: cell.banded ? Theme.fontSm : Theme.fontCode
             // The whole colour of a line the theme said nothing about; a changed line stays `textPrimary` and a fence
             // drops to muted (`fence`). A row that is not a line of the file takes its kind's colour, never the
-            // syntax's. Clear under a cut heading, which is drawn over it (`bandCut`).
-            color: cell.bandCut ? "transparent" : cell.ink
-            Loader {
-                active: cell.bandCut
-                x: codeLine.leftPadding
-                width: cell.width - codeLine.leftPadding
-                height: cell.height
-                sourceComponent: CutName {
-                    closed: true
-                    cutAt: "end"
-                    text: cell.plainOf(codeLine.text)
-                    color: cell.ink
-                    mono: true
-                    pixelSize: codeLine.font.pixelSize
-                    weight: codeLine.font.weight
-                }
+            // syntax's. Unseen under a cut heading, which is drawn over it (`headingCut`) — by its opacity, not a
+            // clear colour: an emoji keeps its own colours whatever the text's.
+            color: cell.ink
+            opacity: cell.bandCut ? 0 : 1
+        }
+        // A cut heading over its line (`bandCut`), with the cut mark (`CutName`, closed up): beside the line, not in
+        // it, as the line's opacity would take it too.
+        Loader {
+            id: headingCut
+            active: cell.bandCut
+            x: codeLine.x + codeLine.leftPadding
+            width: cell.width - codeLine.leftPadding
+            height: cell.height
+            sourceComponent: CutName {
+                closed: true
+                cutAt: "end"
+                text: cell.plainOf(codeLine.text)
+                color: cell.ink
+                mono: true
+                pixelSize: codeLine.font.pixelSize
+                weight: codeLine.font.weight
             }
         }
         // git's `\ No newline at end of file` as a mark at the line's end (user decision — ask before changing;

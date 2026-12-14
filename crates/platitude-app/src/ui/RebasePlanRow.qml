@@ -123,6 +123,7 @@ Item {
             Layout.preferredWidth: planRow.list !== null ? planRow.list.verbColW : 0
             Layout.fillHeight: true
             CodeChip {
+                spells: "command"
                 word: planRow.action
                 size: Theme.fontChip
                 // The tint tells the verbs apart — a kind colour, not a warning, so `drop`'s red and `edit`'s yellow

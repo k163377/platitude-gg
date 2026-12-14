@@ -120,6 +120,7 @@ fn main() {
     qrc::embed!("ui/face/qmldir");
     qrc::embed!("ui/face/WordFace.qml");
     qrc::embed!("ui/face/MarkSeat.qml");
+    qrc::embed!("ui/face/Clusters.qml");
     qrc::embed!("ui/input/qmldir");
     qrc::embed!("ui/input/Hand.qml");
     qrc::embed!("ui/input/MiddleHand.qml");
@@ -401,6 +402,7 @@ fn main() {
     qrc::embed!("ui/WindowWaitRing.qml");
     qrc::embed!("ui/WipBucketPane.qml");
     qrc::embed!("ui/WipBucketHeader.qml");
+    qrc::embed!("ui/WordShoulderMark.qml");
     qrc::embed!("ui/WipCommitBlock.qml");
     qrc::embed!("ui/WipPane.qml");
     qrc::embed!("ui/WipTallyRow.qml");

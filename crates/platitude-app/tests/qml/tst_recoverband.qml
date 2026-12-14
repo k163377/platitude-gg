@@ -18,15 +18,28 @@ Item {
         when: "2026-11-07 01:02 (Yesterday)"
     }
 
+    // A line of the parts that sets a name, as the band keeps one at its least: the parts' face and size.
+    CardText {
+        id: namedLine
+        visible: false
+        width: 400
+        text: "main"
+        marks: [[0, "branch", Theme.textLink, 4]]
+        pixelSize: Theme.fontSm
+    }
     TestCase {
         name: "RecoverBand"
         when: windowShown
 
-        function entry(title, count, byPart) {
+        /// An entry of `count` parts; `named`, each part's restore half names the branch it brings back as.
+        function entry(title, count, byPart, named) {
             const parts = []
-            for (let i = 0; i < count; i++)
+            for (let i = 0; i < count; i++) {
+                const restore = "as stack/layer-" + i + "-pgg-restored"
                 parts.push({ mark: "branch", tint: Theme.accent, badged: false, text: (i + 1) + " commits",
-                             restore: "as stack/layer-" + i + "-pgg-restored", restoreMarks: [] })
+                             restore: restore,
+                             restoreMarks: named ? [[3, "branch", Theme.accent, restore.length - 3]] : [] })
+            }
             return { key: title, title: title, titleMarks: [], worktree: "", worktreeMark: "tree", parts: parts,
                      byPart: byPart }
         }
@@ -104,22 +117,43 @@ Item {
             const long = "Rebased " + "stack/layer-with-a-long-name, ".repeat(40)
             show(entry(long, 30, false), 800)
             const heading = under(band, item => item.lineHeight !== undefined && item.text === long)
-            tryVerify(() => overflowing() && heading.height === Theme.recoverBandHeadRows * heading.lineHeight)
+            tryVerify(() => overflowing() && heading.height === heading.linesHeight(Theme.recoverBandHeadRows))
             band.room = 0
             tryVerify(() => heading.height === heading.lineHeight, undefined, "the heading down to its first line")
             tryVerify(() => partsView().height > 0 && partsView().height < 2 * partWords().lineHeight,
                       undefined, "the parts down to a line: " + partsView().height)
             verify(partsView().ScrollBar.vertical.visible, "the rest a scroll away")
-            // The margins, the heading's line and the date's over the press standing on the middle of the parts' line:
-            // the face's numbers, whichever face this machine has.
-            const date = under(band, item => item.lineHeight !== undefined && item.text === band.when)
-            const least = 2 * Theme.spaceSm + heading.height + Theme.spaceXs + date.height + Theme.spaceXs
-                          + (Theme.controlHeight + date.lineHeight) / 2
-            tryVerify(() => Math.abs(band.height - least) <= 1,
-                      undefined, "the band at its least: " + band.height + " against " + least)
+            // At its least the band holds what it keeps and no more: the parts' line as tall as a line setting a name
+            // (`namedLine`, `RecoverBand.partLine`), whichever face this machine has, and the band's foot a margin
+            // under the lower of that line and the press standing on its middle.
+            const press = under(band, item => item.frameColor !== undefined && item.words !== undefined)
+            verify(press !== null, "the press")
+            const bottomOf = item => topOf(item) + item.height
+            verify(partsView().height >= namedLine.height - 0.5,
+                   "the parts' line as tall as a name's: " + partsView().height + " against " + namedLine.height)
+            const held = () => Math.max(bottomOf(partsView()), bottomOf(press)) + Theme.spaceSm
+            tryVerify(() => Math.abs(band.height - held()) <= 1,
+                      undefined, "the band at its least: " + band.height + " against " + held())
+            fuzzyCompare(middleOf(press), topOf(partsView()) + partsView().height / 2, 1,
+                         "the press on the middle of the parts' line")
             band.room = Theme.recoverBandMaxHeight
-            tryVerify(() => heading.height === Theme.recoverBandHeadRows * heading.lineHeight
+            tryVerify(() => heading.height === heading.linesHeight(Theme.recoverBandHeadRows)
                       && band.height === Theme.recoverBandMaxHeight, undefined, "all back as the room comes back")
+        }
+        /// What the band hands the page as its least (`leastHeight`, `PageLayout.panesLeastHeight`) is what it stands
+        /// at where it has nothing to give up — a part, a heading on one line — its heading and the part setting names:
+        /// the heading's line as the heading lays it out, the room kept over a line setting a name and under it
+        /// included (`CardText.lineHeight`).
+        function test_the_least_it_hands_the_page_is_what_it_stands_at() {
+            const shown = entry("Rebased stack/layer onto main", 1, false, true)
+            shown.titleMarks = [[8, "branch", Theme.accent, 11], [25, "branch", Theme.accent, 4]]
+            show(shown, 520)
+            const heading = under(band, item => item.lineHeight !== undefined && item.text === shown.title)
+            tryVerify(() => heading !== null && heading.codeGrounds.length === 2 && heading.lineCount === 1
+                            && partWords() !== null && partWords().codeGrounds.length === 1 && band.height > 0)
+            tryVerify(() => partsView().height > 0 && !band.travelling && band.height === band.ownHeight)
+            verify(Math.abs(band.leastHeight - band.height) <= 1,
+                   "the least handed to the page: " + band.leastHeight + " against " + band.height)
         }
         function test_the_heading_and_the_controls_stay_as_the_lines_scroll() {
             show(entry("Rebased thirty", 30, false), 800)
@@ -185,7 +219,7 @@ Item {
             const long = "Rebased " + "stack/layer-with-a-long-name, ".repeat(40)
             show(entry(long, 2, false), 800)
             const heading = under(band, item => item.lineHeight !== undefined && item.text === long)
-            tryVerify(() => heading.clipped && heading.height === Theme.recoverBandHeadRows * heading.lineHeight)
+            tryVerify(() => heading.clipped && heading.height === heading.linesHeight(Theme.recoverBandHeadRows))
             verify(band.height <= Theme.recoverBandMaxHeight)
         }
         function test_the_not_loaded_line_stays_out_of_the_scroll() {
@@ -246,21 +280,29 @@ Item {
             fuzzyCompare(press.mapToItem(band, Qt.point(press.leftPadding, 0)).x,
                          words.mapToItem(band, Qt.point(0, 0)).x, 1, "its word starts where theirs do")
         }
-        function test_a_parts_press_stands_on_its_words_baseline_on_one_line() {
-            show(entry("Reset main", 2, true), 800)
+        /// Words alone, and words setting a name, which keep room over their line and under it (`CardText.lineHeight`).
+        function test_a_parts_press_stands_on_its_words_baseline_on_one_line_data() {
+            return [{ tag: "words alone", named: false }, { tag: "words setting a name", named: true }]
+        }
+        function test_a_parts_press_stands_on_its_words_baseline_on_one_line(data) {
+            show(entry("Reset main", 2, true, data.named), 800)
             tryVerify(() => partWords().lineHeight > 0 && partPress() !== null && partPress().height > 0)
             compare(partWords().implicitHeight, partWords().lineHeight, "one line at this width")
             verify(Math.abs(topOf(partPress()) + partPress().baselineOffset
                             - topOf(partWords()) - partWords().baselineOffset) <= 1)
         }
-        function test_a_parts_press_stands_on_the_middle_of_words_that_wrap() {
-            show(entry("Reset main", 2, true), 336)
+        function test_a_parts_press_stands_on_the_middle_of_words_that_wrap_data() {
+            return [{ tag: "words alone", named: false }, { tag: "words setting a name", named: true }]
+        }
+        function test_a_parts_press_stands_on_the_middle_of_words_that_wrap(data) {
+            show(entry("Reset main", 2, true, data.named), 336)
             tryVerify(() => partWords().lineHeight > 0 && partWords().implicitHeight > partWords().lineHeight
                       && partPress() !== null && partPress().height > 0)
-            // Its word, not its box: a press's box hangs off its baseline.
+            // Its word, not its box: a press's box hangs off its baseline. The middle of the lines between the first
+            // laid line's baseline and the last's.
             const wordAt = topOf(partPress()) + partPress().baselineOffset
-            const linesAt = topOf(partWords()) + partWords().baselineOffset
-                            + (partWords().implicitHeight - partWords().lineHeight) / 2
+            const baselines = partWords().lineBaselines
+            const linesAt = topOf(partWords()) + (baselines[0] + baselines[baselines.length - 1]) / 2
             verify(Math.abs(wordAt - linesAt) <= 1, wordAt + " against " + linesAt)
         }
         function test_restore_all_stands_between_the_parts_presses() {

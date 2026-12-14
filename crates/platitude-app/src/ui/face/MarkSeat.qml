@@ -44,10 +44,10 @@ QtObject {
     readonly property real air: Math.max(WordFace.signSide, Metrics.markStem)
     /// The seat's `air` at `size`, to whole pixels: what a mark leading the words inside a frame gives back to the
     /// padding on the frame's side, which already parts it from the frame (デザイン規約 §余白「枠の中の先頭に立つ印」).
-    /// Taken off the seat's width and the mark's x by every such seat: a hold mark heading the words through
-    /// `leadWidth` / `leadX` (`ActionButtonSeat`, `AskBar`'s pill, `ActionButtonLabel`'s phrase), a mark before a name
-    /// as `frameAir` (`RefChip`, given back to `nameRoom` and to `GraphColumnMetrics.chipFurnitureW`; `SlimField`,
-    /// `AppCombo`'s `leadMark`). How the button splits what is left: `ActionButton.headInk`.
+    /// Taken off the seat's width and the mark's x by every such seat, through `leadCell` / `leadWidth` / `leadX`: a
+    /// hold mark heading the words (`ActionButtonSeat`, `AskBar`'s pill, `ActionButtonLabel`'s phrase), a mark before a
+    /// name (`RefChip`, and through it `GraphColumnMetrics`' floor; `SlimField`, `AppCombo`'s `leadMark`). How the
+    /// button splits what is left: `ActionButton.headInk`.
     function airAt(size) {
         return Math.round(markSeat.air * size)
     }

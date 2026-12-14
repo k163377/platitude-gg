@@ -344,7 +344,7 @@ Rectangle {
         color: bar.tone
     }
     // A line of the heading with a name on it, never shown: a name is set in git's face beside the words' and stands
-    // the line taller than words alone, so a field's own line moves with what it says (`CardText.lineHeight`). What a
+    // the line taller than words alone, so a field's own line moves with what it says (`CardText.laidLines`). What a
     // line stands at whatever the question says — the least the column and the window's floor keep — is read here
     // (`CardText.setLineHeight`).
     CardText {
@@ -360,6 +360,7 @@ Rectangle {
     // whatever word it holds, so the floor stands before any question has (`askBody`).
     CodeChip {
         id: chipRuler
+        spells: "command"
         visible: false
         weight: Theme.fontWeightStrong
     }
@@ -531,6 +532,7 @@ Rectangle {
                             // (rules-refs/app-ui.md「その組は自分だけの `RowLayout` に入れる」).
                             CodeChip {
                                 id: askCode
+                                spells: "command"
                                 Layout.alignment: Qt.AlignTop
                                 Layout.topMargin:
                                     Math.max(0, Math.round(askWord.baselineOffset - askCode.baselineOffset))
@@ -687,7 +689,7 @@ Rectangle {
                             id: acceptHoldSeat
                             visible: bar.armedPresses > 0
                             width: MarkSeat.leadWidth(acceptHold.size, acceptRow.spacing,
-                                                      bar.code !== "" ? Theme.spaceXs / 2 : 0)
+                                                      bar.code !== "" ? acceptCode.hangBefore : 0)
                             height: wordSeat.implicitHeight
                             HoldIcon {
                                 id: acceptHold
@@ -702,8 +704,8 @@ Rectangle {
                             }
                         }
                         // The chip or the word (`code` decides). Only the word takes room in the row: the `!` hangs off
-                        // the end of its advance into the pill's padding, as the toolbar sets the same pair (デザイン規約
-                        // §git 用語のコード表記).
+                        // the end of its advance into the pill's padding, where the toolbar sets it on its words
+                        // (`WordShoulderMark`).
                         Item {
                             id: wordSeat
                             /// The word's baseline, in this seat's y: what the hold mark heads.
@@ -714,10 +716,11 @@ Rectangle {
                             implicitHeight: bar.code !== "" ? acceptCode.implicitHeight : acceptWord.implicitHeight
                             CodeChip {
                                 id: acceptCode
+                                spells: "command"
                                 visible: bar.code !== ""
                                 word: bar.code
                                 tint: acceptPill.wordInk
-                                buttonWord: true
+                                use: "button"
                             }
                             PlainTextLabel {
                                 id: acceptWord
@@ -726,14 +729,12 @@ Rectangle {
                                 color: acceptPill.wordInk
                                 font.pixelSize: Theme.fontMd
                             }
-                            NavIcon {
+                            WordShoulderMark {
                                 visible: bar.alertShown
-                                kind: "bang"
                                 tint: acceptPill.overFill ? Theme.textOnAccent : Theme.warning
-                                width: Theme.iconSm
-                                height: Theme.iconSm
-                                x: wordSeat.implicitWidth
-                                y: -Theme.spaceXs
+                                wordEnd: wordSeat.implicitWidth
+                                wordBaseline: wordSeat.base
+                                bare: bar.code === ""
                             }
                         }
                     }

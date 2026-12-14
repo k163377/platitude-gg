@@ -122,6 +122,7 @@ Item {
     Component {
         id: chipOf
         CodeChip {
+            spells: "name"
             x: 8
             y: 8
             word: "issue"
@@ -226,6 +227,13 @@ Item {
         id: wordLarge
         font.family: Theme.uiFamily
         font.pixelSize: 1000
+    }
+    // Words in the code face, for a name's air read off them (`WordFace.nameAir`).
+    Text {
+        id: codeWords
+        visible: false
+        font.family: Theme.monoFamily
+        font.pixelSize: Theme.fontMd
     }
 
     TestCase {
@@ -473,6 +481,19 @@ Item {
             verify(air > 1, "`i` holds air ahead of its ink in the code face: " + air)
             fuzzyCompare(mark.nameAir, air, 0.01, data.tag + ": the name's air")
             part.visible = false
+        }
+        /// A name's air is its first character's as a reader counts it, read whole — a picture past the 16 bits, an
+        /// emoji with its variation selector — never its first code unit's: half a pair, or the plain sign.
+        function test_a_name_s_air_is_read_off_its_whole_first_character_data() {
+            return [{ tag: "a picture past the 16 bits", name: "\u{1F680}-ready", first: "\u{1F680}" },
+                    { tag: "an emoji with its variation selector", name: "\u263A\uFE0F/x", first: "\u263A\uFE0F" }]
+        }
+        function test_a_name_s_air_is_read_off_its_whole_first_character(data) {
+            const size = codeWords.font.pixelSize
+            const whole = codeLarge.tightBoundingRect(data.first).x * size / 1000
+            const unit = codeLarge.tightBoundingRect(data.name.charAt(0)).x * size / 1000
+            verify(Math.abs(whole - unit) > 0.05, "its first code unit alone holds another air: " + [whole, unit])
+            fuzzyCompare(WordFace.nameAir(codeWords, data.name), whole, 0.01, data.tag + ": the whole character's air")
         }
         /// …and so does every part whose name is set in the window's face: a graph's chip, the boxes that name a ref.
         function test_a_part_in_the_window_s_face_hands_its_mark_the_name_s_air_data() {

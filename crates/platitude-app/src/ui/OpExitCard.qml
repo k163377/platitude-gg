@@ -160,6 +160,7 @@ Rectangle {
             // The chip stands on the line's first row, on its baseline in whole pixels (as `AskBar`'s heading).
             CodeChip {
                 id: editChip
+                spells: "command"
                 word: "edit"
                 size: Theme.fontSm
                 tint: Theme.textSecondary

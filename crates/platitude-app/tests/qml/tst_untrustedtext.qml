@@ -11,7 +11,7 @@ Item {
 
     readonly property string payload: "<b>INJECTED</b>&amp;"
 
-    CodeChip { id: code; word: root.payload }
+    CodeChip { id: code; spells: "name"; word: root.payload }
     CutName { id: cut; y: 60; width: 900; height: 40; text: root.payload }
     RefChip {
         id: ref

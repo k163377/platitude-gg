@@ -454,6 +454,7 @@ ColumnLayout {
             visible: pane.gitPathChip !== "" || pane.gitPathWord !== ""
             CodeChip {
                 id: gitVersionChip
+                spells: "command"
                 visible: pane.gitPathChip !== ""
                 word: pane.gitPathChip
                 tint: pane.gitPathInk

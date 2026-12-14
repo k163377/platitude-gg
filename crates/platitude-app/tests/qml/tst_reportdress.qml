@@ -639,6 +639,7 @@ Item {
         /// Quoted whole (デザイン規約 §答えの要らない報せ). Both halves are the claim: `wordsCut` for the words, and
         /// the height, since a bar wrapping inside a height it never grew shows as much as one that elided.
         function test_a_long_line_wraps_and_the_bar_grows_by_it() {
+            failOnWarning(/TypeError|ReferenceError/)
             dress("worktree-locked", "", "topic", "")
             tryVerify(() => bar.settled)
             const oneLine = bar.openHeight
