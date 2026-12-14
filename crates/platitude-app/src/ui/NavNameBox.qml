@@ -71,15 +71,18 @@ SlimField {
     /// Whether the box is drawn out in the layer — whenever there is one, not only while editing: a reparent drops
     /// the keyboard.
     readonly property bool out: box.drawnIn !== null
+    /// Where that layer stands in the window: at its left edge for the left menu, a rail's width in for the folded
+    /// rail's peek (`SectionPeekPopup`). Read as the box is drawn out: a layer does not move while a name is typed.
+    readonly property real layerAt: box.drawnIn !== null ? box.drawnIn.mapToItem(null, 0, 0).x : 0
     parent: box.out ? box.drawnIn : box.seat
     visible: box.editing && (!box.out || box.rowInView)
     x: box.out ? box.rowsAt.x + box.seat.x : 0
     y: (box.out ? box.rowsAt.y + box.row.y : 0) + (box.row.height - box.height) / 2
-    // At least the seat, at most the window's edge less the cards' cap (デザイン規約 §メニュー). `x` is a window
-    // coordinate: the left menu begins at the window's left edge.
+    // At least the seat, at most the window's edge less the cards' cap (デザイン規約 §メニュー) — in the window's x: `x`
+    // is the layer's, which stands `layerAt` in.
     width: !box.out ? box.seat.width
          : Math.max(box.seat.width,
-                    Math.min(box.wantWidth, box.Window.width - box.x - Theme.spaceXxl))
+                    Math.min(box.wantWidth, box.Window.width - box.layerAt - box.x - Theme.spaceXxl))
     font.pixelSize: Theme.fontMd
     // A tag has a colour to say, and so does a worktree — a branch made out in another one, or a worktree's own folder
     // (that worktree's green, as the graph's box wears it — `GraphRowChips`); the others would read as the plain focus

@@ -205,6 +205,15 @@ Control {
         target: ledRow
         signalName: "activateRequested"
     }
+    // The layer the folded rail's peek draws its rename boxes in: its popup stands a rail's width in from the window's
+    // left (`SectionPeekPopup`).
+    Item {
+        id: peekLayer
+        x: Theme.railWidth
+        width: root.width - Theme.railWidth
+        height: root.height
+        z: 1
+    }
     // The layer a panel draws its rename boxes in, over the lists (`NavList.boxLayer`).
     Item {
         id: boxLayer
@@ -252,6 +261,7 @@ Control {
         function cleanup() {
             for (const row of [topRow, insideRow, ledRow, tagRow]) {
                 row.editKey = ""
+                row.editText = ""
                 row.boxLayer = null
                 const body = root.find(row, item => item.boxSeat !== undefined)
                 if (body !== null)
@@ -361,6 +371,27 @@ Control {
                 row.boxLayer = null
                 tryVerify(() => box() === null, undefined, what + ": the box goes")
             }
+        }
+
+        /// A box drawn out in a layer that stands in from the window's left — the folded rail's peek — stops short of
+        /// the window's right edge by the cards' cap, as one drawn in the left menu does.
+        function test_a_rename_box_in_a_layer_standing_in_stops_short_of_the_windows_edge() {
+            topRow.editText = "a-branch-name-long-enough-to-run-past-the-right-edge-of-the-window-the-test-is-drawn-in"
+            topRow.boxLayer = peekLayer
+            topRow.boxRowsAt = topRow.parent.mapToItem(peekLayer, Qt.point(0, 0))
+            topRow.boxRowsHeight = root.height
+            if (topRow.rowKey === "")
+                topRow.rowKey = "branch:" + topRow.full
+            topRow.editMode = "rename"
+            topRow.editKey = topRow.rowKey
+            const box = () => root.find(peekLayer, item => item.namesKind !== undefined && item.carried !== undefined)
+            tryVerify(() => box() !== null && box().visible && box().width > 0, undefined, "the box opens")
+            verify(box().wantWidth > root.width, "the name wants more than the window: " + box().wantWidth)
+            fuzzyCompare(root.across(box()).right, root.width - Theme.spaceXxl, 0.5,
+                         "the box stops the cards' cap short of the window's right edge")
+            topRow.editKey = ""
+            topRow.boxLayer = null
+            tryVerify(() => box() === null, undefined, "the box goes")
         }
 
         function test_the_lines_a_row_opens_begin_their_words_in_its_names_column() {
