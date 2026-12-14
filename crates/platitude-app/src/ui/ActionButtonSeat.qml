@@ -52,9 +52,6 @@ Item {
     /// That mark's width, read off the mark while it is built (`loneHold`) — whenever the seat can be seen without an
     /// icon, so wherever this places anything.
     readonly property real holdWidth: loneHold.item ? loneHold.item.width : 0
-    /// Where the word's capitals' middle stands, in the seat's y — the capitals as the face draws them
-    /// (`WordFace.drawnCapitalMiddle`): what a round mark (the hold mark, the ring) centres on.
-    readonly property real capitalsMiddle: seat.wordBase - WordFace.drawnCapitalMiddle(seat.wordSize)
 
     readonly property bool paired: seat.kind !== "" && seat.holdPresses > 0
     /// How much wider than one half the seat is (`implicitWidth`): the two halves' ink stands inside it.
@@ -134,7 +131,9 @@ Item {
             wordSize: seat.leads ? seat.wordSize : 0
             x: seat.leads && seat.kind === "" ? seat.holdX + Math.round((seat.holdWidth - width) / 2)
                                               : Math.round((seat.width - width) / 2)
-            y: seat.leads ? Math.round(seat.capitalsMiddle - height / 2) : Math.round((seat.height - height) / 2)
+            // On the word's capitals' middle, as the face draws them (`WordFace.drawnCapitalTop`).
+            y: seat.leads ? WordFace.drawnCapitalTop(seat.wordBase, seat.wordSize, height)
+                          : Math.round((seat.height - height) / 2)
             tint: seat.tint
             spinning: seat.busy
         }
@@ -161,7 +160,8 @@ Item {
         active: seat.holdPresses > 0 && !seat.paired
         sourceComponent: HoldIcon {
             x: seat.leads ? seat.holdX : 0
-            y: seat.leads ? Math.round(seat.capitalsMiddle - height / 2) : Math.round((seat.height - height) / 2)
+            y: seat.leads ? WordFace.drawnCapitalTop(seat.wordBase, seat.wordSize, height)
+                          : Math.round((seat.height - height) / 2)
             size: seat.wordSize
             progress: seat.holdProgress
             presses: seat.holdPresses

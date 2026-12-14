@@ -535,7 +535,7 @@ Control {
         /// The refusal's `!` stands on its word's right shoulder the same in the toolbar and in the question bar's pill
         /// (デザイン規約 §git 用語のコード表記「`!` の席」; `PublishFlow.publishUnsure`): over a command, its ink half a gap
         /// over the command's ground — pulled back to half a gap inside the frame where that would reach it, as in the
-        /// toolbar's 28px button, whose ground stands a pixel off it (`WordShoulderMark.ceiling`) — and as far past the
+        /// toolbar's 28px button, whose ground stands a pixel off it (`WordShoulderMark.frameTop`) — and as far past the
         /// ground's end; over words, at one height over their baseline and as far past their advance.
         function test_the_refusals_mark_stands_alike_on_a_button_and_a_pill() {
             alertAsk.open = true
@@ -549,7 +549,7 @@ Control {
                 return { top: at.y, over: at.y - root.box(ground).top, past: at.x - root.box(ground).right }
             }
             const toolbar = commandOf(alertPush)
-            const roof = root.box(alertPush).top + alertPush.alertTopEdge
+            const roof = root.box(alertPush).top + alertPush.innerTop + Theme.spaceXs / 2
             fuzzyCompare(toolbar.top, Math.max(toolbar.top - toolbar.over - Theme.spaceXs / 2, roof), 0.01,
                          "the toolbar's: half a gap over the ground, or half a gap inside the frame")
             const pill = commandOf(alertAsk.pill)

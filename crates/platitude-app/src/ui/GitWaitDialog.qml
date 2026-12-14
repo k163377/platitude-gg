@@ -117,9 +117,8 @@ AppDialog {
                     Layout.preferredWidth: waitRing.width
                     Layout.preferredHeight: waitRing.height
                     Layout.alignment: Qt.AlignTop
-                    Layout.topMargin: Math.round(waitWords.baselineOffset
-                                                 - WordFace.drawnCapitalMiddle(waitWords.pixelSize)
-                                                 - waitRing.height / 2)
+                    Layout.topMargin: WordFace.drawnCapitalTop(waitWords.baselineOffset, waitWords.pixelSize,
+                                                               waitRing.height)
                     spinning: gitWaitDialog.opened
                 }
                 CardText {

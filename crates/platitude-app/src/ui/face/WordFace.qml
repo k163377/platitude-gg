@@ -493,9 +493,16 @@ QtObject {
     function drawnCapitalMiddle(size) {
         return face.capitalsAt(size) / 2
     }
+    /// Where a box `height` tall stands its top to set its middle on the middle of the capitals as drawn
+    /// (`drawnCapitalMiddle`) of words of `size` whose baseline runs at `base`, to a whole pixel: where a hold mark or
+    /// a ring heading the words stands (デザイン規約 §アイコンの席「顔と回数押しの印」). The holder says only which
+    /// baseline and which seat.
+    function drawnCapitalTop(base, size, height) {
+        return Math.round(base - face.drawnCapitalMiddle(size) - height / 2)
+    }
     /// How far a box centred where `words`' box is centred moves its middle down to `drawnCapitalMiddle`.
     function drawnCapitalDrop(words) {
-        return Math.round(words.baselineOffset - face.drawnCapitalMiddle(words.font.pixelSize) - words.height / 2)
+        return face.drawnCapitalTop(words.baselineOffset, words.font.pixelSize, words.height)
     }
     /// The same to the face's `+`'s middle: where a sign that turns about its own middle (the ring) stands.
     function signDrop(words) {

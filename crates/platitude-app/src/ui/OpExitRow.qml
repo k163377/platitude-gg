@@ -145,9 +145,9 @@ Item {
     HoldIcon {
         id: holdMark
         x: Math.round((opRow.leadSeat - holdMark.width) / 2)
-        y: Math.round(opWords.y + (opRow.stacked ? codeSeat.y + codeLabel.y + codeLabel.baselineOffset
-                                                 : rowLabel.y + rowLabel.baselineOffset)
-                      - WordFace.drawnCapitalMiddle(holdMark.size) - holdMark.height / 2)
+        y: WordFace.drawnCapitalTop(opWords.y + (opRow.stacked ? codeSeat.y + codeLabel.y + codeLabel.baselineOffset
+                                                               : rowLabel.y + rowLabel.baselineOffset),
+                                    holdMark.size, holdMark.height)
         size: rowLabel.font.pixelSize
         progress: opRow.holdProgress
         presses: opRow.armedPresses

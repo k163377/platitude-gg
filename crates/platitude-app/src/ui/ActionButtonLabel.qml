@@ -44,10 +44,10 @@ Item {
     /// The last go at this button's action failed.
     property bool alert: false
     property color alertTone: btnLabel.tint
-    /// How high and how far right the mark's ink may stand, in this cell's coordinates: half a gap inside the frame
-    /// the cell sits in (`ActionButton.alertTopEdge`). A shoulder that would reach past either is pulled back in.
-    property real alertCeiling: Number.NEGATIVE_INFINITY
-    property real alertWall: Number.POSITIVE_INFINITY
+    /// The inner edges of the frame the cell sits in, in this cell's coordinates (`ActionButton.innerTop` /
+    /// `innerRight`): what the mark's ink keeps half a gap inside (`WordShoulderMark.frameTop` / `frameRight`).
+    property real alertFrameTop: Number.NEGATIVE_INFINITY
+    property real alertFrameRight: Number.POSITIVE_INFINITY
     property int fontSize: Theme.fontMd
 
     // The widest wording's ink and nothing else; the air to the frame is `ActionButton.slack`'s. A trailing gap added
@@ -602,7 +602,7 @@ Item {
         wordBaseline: headText.y + headText.baselineOffset
         size: btnLabel.fontSize
         bare: !btnLabel.code
-        ceiling: btnLabel.alertCeiling
-        wall: btnLabel.alertWall
+        frameTop: btnLabel.alertFrameTop
+        frameRight: btnLabel.alertFrameRight
     }
 }

@@ -366,10 +366,10 @@ HoverToolButton {
     /// `deep=`.
     readonly property real frameInset:
         actionBtn.folded ? Math.max(0, (actionBtn.height - actionBtn.foldedDepth) / 2) : 0
-    /// Half a gap inside the frame's top and right lines, in the button's coordinates: as far as a `!` on a word's
-    /// shoulder may reach (`ActionButtonLabel.alertCeiling`).
-    readonly property real alertTopEdge: actionBtn.frameInset + Theme.borderWidth + Theme.spaceXs / 2
-    readonly property real alertRightEdge: actionBtn.width - Theme.borderWidth - Theme.spaceXs / 2
+    /// The frame's inner edges — its top line's foot and its right line's left — in the button's coordinates: what a
+    /// `!` on a word's shoulder keeps half a gap inside (`WordShoulderMark.frameTop` / `frameRight`).
+    readonly property real innerTop: actionBtn.frameInset + Theme.borderWidth
+    readonly property real innerRight: actionBtn.width - Theme.borderWidth
     /// The fill inside the frame, for a button that has to read as a box laid on its ground (the operation panel's).
     /// Under the wash, so the hand still lights it.
     property color faceColor: "transparent"
@@ -540,8 +540,8 @@ HoverToolButton {
                     tint: actionBtn.fg
                     alert: actionBtn.alertShown
                     alertTone: actionBtn.alertInk
-                    alertCeiling: actionBtn.alertTopEdge - actionBtn.topPadding - shape.y - btnRow.y - btnLabel.y
-                    alertWall: actionBtn.alertRightEdge - actionBtn.leftPadding - shape.x - btnRow.x - btnLabel.x
+                    alertFrameTop: actionBtn.innerTop - actionBtn.topPadding - shape.y - btnRow.y - btnLabel.y
+                    alertFrameRight: actionBtn.innerRight - actionBtn.leftPadding - shape.x - btnRow.x - btnLabel.x
                     fontSize: actionBtn.font.pixelSize
                     phraseHead: actionBtn.phraseHead
                     phraseHoldPresses: actionBtn.armedPresses
@@ -645,10 +645,10 @@ HoverToolButton {
                         tint: actionBtn.fg
                         alert: actionBtn.alertShown
                         alertTone: actionBtn.alertInk
-                        alertCeiling: actionBtn.alertTopEdge - actionBtn.topPadding - shape.y - stackCol.y
-                                      - stackLabel.y
-                        alertWall: actionBtn.alertRightEdge - actionBtn.leftPadding - shape.x - stackCol.x
-                                   - stackLabel.x
+                        alertFrameTop: actionBtn.innerTop - actionBtn.topPadding - shape.y - stackCol.y
+                                       - stackLabel.y
+                        alertFrameRight: actionBtn.innerRight - actionBtn.leftPadding - shape.x - stackCol.x
+                                         - stackLabel.x
                         // A step under the band's: two lines in a two-line row, and the word is the half a reader
                         // already knows.
                         fontSize: Theme.fontSm

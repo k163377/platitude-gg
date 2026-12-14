@@ -120,7 +120,6 @@ MenuItem {
     property string refMark2: ""
     readonly property string refRoom2: menuItem.refMark2 === "" || menuItem.sentence.indexOf("%2") < 0 ? ""
                                        : menuItem.seatRoom
-    readonly property int refMarkRoom2: menuItem.refRoom2.length
     /// What the row says, shown and read out as written: the sentence with its names where the row has one, else what
     /// its maker gives — names and all, from any source. Qt's `text` never holds it: Qt reads that string as markup, a
     /// lone `&` marking the letter after it as the row's key (rules-refs/app-ui.md「名前の `&` はキーにならない」).
@@ -518,20 +517,26 @@ MenuItem {
     readonly property Item refRulers: refInk.item
     /// The sentence without its names, rooms and all.
     readonly property real refFixedWidth: menuItem.refRulers !== null ? menuItem.refRulers.fixed.advanceWidth : 0
+    /// The name the sentence seats at `%1` or `%2` (`key`), as drawn and measured (`refNameInk`): null for a seat the
+    /// sentence does not have, or on a row with no sentence.
+    function refInkOf(key) {
+        const rulers = menuItem.refRulers
+        return rulers === null ? null : key === 1 ? rulers.name1 : rulers.name2
+    }
     /// A name's width held under the name ceiling (`Theme.nameMaxChars`): a menu grows with its words, and its own
     /// ceiling (the window's edge) is far past where a name stops being read.
     function refHeld(which) {
-        if (menuItem.refRulers === null)
-            return 0
-        const whole = which === 1 ? menuItem.refRulers.whole1 : menuItem.refRulers.whole2
-        return Math.min(whole.advanceWidth, codeCapRuler.advanceWidth)
+        const ink = menuItem.refInkOf(which)
+        return ink === null ? 0 : Math.min(ink.whole.advanceWidth, codeCapRuler.advanceWidth)
     }
     /// How wide each name is cut to (-1: whole): held under the ceiling, then, where the room is short, the longer
     /// gives way first, down to an even share.
     readonly property var refCuts: {
-        const has1 = menuItem.sentence.indexOf("%1") >= 0
-        const has2 = menuItem.sentence.indexOf("%2") >= 0
-        if ((!has1 && !has2) || menuItem.refRulers === null)
+        const ink1 = menuItem.refInkOf(1)
+        const ink2 = menuItem.refInkOf(2)
+        const has1 = ink1 !== null
+        const has2 = ink2 !== null
+        if (!has1 && !has2)
             return [-1, -1]
         let w1 = has1 ? menuItem.refHeld(1) : 0
         let w2 = has2 ? menuItem.refHeld(2) : 0
@@ -552,41 +557,24 @@ MenuItem {
                 w2 = room / 2
             }
         }
-        return [has1 && w1 < menuItem.refRulers.whole1.advanceWidth ? w1 : -1,
-                has2 && w2 < menuItem.refRulers.whole2.advanceWidth ? w2 : -1]
+        return [has1 && w1 < ink1.whole.advanceWidth ? w1 : -1, has2 && w2 < ink2.whole.advanceWidth ? w2 : -1]
     }
-    readonly property string refShown: menuItem.refCuts[0] < 0 || menuItem.refRulers === null
-                                       ? menuItem.refName : menuItem.refRulers.cut1.elidedText
-    readonly property string refShown2: menuItem.refCuts[1] < 0 || menuItem.refRulers === null
-                                        ? menuItem.refName2 : menuItem.refRulers.cut2.elidedText
-    /// Where each cut name's `…` stands in it (-1: whole). The glyph is drawn clear (`Words.codeMarkup`) and the cut
-    /// mark laid over it in the glyph's face, so in its room (`refMarkX1` / `refMarkX2`).
-    readonly property int refCutAt1: menuItem.refCuts[0] < 0 ? -1
-                                     : WordFace.cutPoint(menuItem.refName, menuItem.refShown)
-    readonly property int refCutAt2: menuItem.refCuts[1] < 0 ? -1
-                                     : WordFace.cutPoint(menuItem.refName2, menuItem.refShown2)
-    readonly property real refShownWidth1: menuItem.refRulers === null ? 0 : menuItem.refRulers.shown1.advanceWidth
-    readonly property real refShownWidth2: menuItem.refRulers === null ? 0 : menuItem.refRulers.shown2.advanceWidth
-    /// Where a cut name's clear `…` starts as the row lays it, in the code face, from the name's head: the head's
-    /// advance as the name's own width is read (`refCutHead1` / `refCutHead2`).
-    readonly property real refMarkX1: menuItem.refRulers === null || menuItem.refCutAt1 < 0
-                                      ? 0 : menuItem.refRulers.cutHead1.advanceWidth
-    readonly property real refMarkX2: menuItem.refRulers === null || menuItem.refCutAt2 < 0
-                                      ? 0 : menuItem.refRulers.cutHead2.advanceWidth
+    /// Each name as drawn: whole, or as cut (`refCuts`).
+    readonly property string refShown: menuItem.refInkOf(1) !== null ? menuItem.refInkOf(1).shown : menuItem.refName
+    readonly property string refShown2: menuItem.refInkOf(2) !== null ? menuItem.refInkOf(2).shown : menuItem.refName2
     /// A name was cut: the hover gives the whole line back.
     readonly property bool refCut: menuItem.refCuts[0] >= 0 || menuItem.refCuts[1] >= 0
-    /// The sentence's name seats in its own order — a translation may put `%2` first: `{at, name, tint, room, key}`,
-    /// `room` the mark's (`refRoom1` / `refRoom2`).
+    /// The sentence's name seats in its own order — a translation may put `%2` first: `{at, name, tint, room, key,
+    /// cut}`, `room` the mark's (`refRoom1` / `refRoom2`), `cut` where the name's `…` stands in it (-1: whole).
     readonly property var refSeats: {
         const seats = []
-        const first = menuItem.sentence.indexOf("%1")
-        if (first >= 0)
-            seats.push({ at: first, name: menuItem.refShown, tint: menuItem.refColor, room: menuItem.refRoom1, key: 1,
-                         cut: menuItem.refCutAt1 })
-        const second = menuItem.sentence.indexOf("%2")
-        if (second >= 0)
-            seats.push({ at: second, name: menuItem.refShown2, tint: menuItem.refColor2, room: menuItem.refRoom2,
-                         key: 2, cut: menuItem.refCutAt2 })
+        for (const key of [1, 2]) {
+            const at = menuItem.sentence.indexOf("%" + key)
+            const ink = menuItem.refInkOf(key)
+            if (at < 0 || ink === null)
+                continue
+            seats.push({ at: at, name: ink.shown, tint: ink.color, room: ink.room, key: key, cut: ink.cutAt })
+        }
         return seats.sort((a, b) => a.at - b.at)
     }
     /// Those words as rich-text markup, in one label so the line measures and hovers like any row's: the words in the
@@ -608,8 +596,8 @@ MenuItem {
         return out + menuItem.inked(menuItem.sentence.substring(from))
     }
     /// Where each name begins in the label, its room before it: the words and rooms ahead of it in the row's face, a
-    /// name ahead of it in the code face — as the markup lays them (`refRulers`' `head` / `between`, `shown1` /
-    /// `shown2`). A name ahead measured in the row's face would set the second mark over that mono name.
+    /// name ahead of it in the code face — as the markup lays them (`refRulers`' `head` / `between`, the name's own
+    /// `shownRuler`). A name ahead measured in the row's face would set the second mark over that mono name.
     readonly property real refLead1: menuItem.leadOf(1)
     readonly property real refLead2: menuItem.leadOf(2)
     function leadOf(key) {
@@ -619,8 +607,9 @@ MenuItem {
         const seats = menuItem.refSeats
         if (seats.length === 0 || seats[0].key === key)
             return rulers.head.advanceWidth
-        const first = seats[0].key === 1 ? menuItem.refShownWidth1 : menuItem.refShownWidth2
-        return seats.length > 1 ? rulers.head.advanceWidth + first + rulers.between.advanceWidth : 0
+        const first = menuItem.refInkOf(seats[0].key)
+        return seats.length > 1 && first !== null
+               ? rulers.head.advanceWidth + first.shownRuler.advanceWidth + rulers.between.advanceWidth : 0
     }
     function inked(words) {
         return words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/ /g, "&nbsp;")
@@ -691,8 +680,7 @@ MenuItem {
             }
             // Centred on the seat, where the `!` and a heading's mark stand.
             x: Math.round((menuItem.leadSeat - rowHold.width) / 2)
-            y: Math.round(menuItem.wordsTop + itemLabel.baselineOffset - WordFace.drawnCapitalMiddle(rowHold.size)
-                          - rowHold.height / 2)
+            y: WordFace.drawnCapitalTop(menuItem.wordsTop + itemLabel.baselineOffset, rowHold.size, rowHold.height)
             size: itemLabel.font.pixelSize
             progress: menuItem.holdProgress
             presses: menuItem.armedPresses
@@ -888,19 +876,14 @@ MenuItem {
                 z: -1
                 active: menuItem.sentence !== ""
                 sourceComponent: Item {
-                    /// The rulers the row's readings take the sentence's measure with (`refRulers`).
+                    /// The rulers the row's readings take the sentence's measure with (`refRulers`), and each name the
+                    /// sentence seats (`refInkOf`).
                     readonly property TextMetrics head: refHead
                     readonly property TextMetrics between: refBetween
-                    readonly property TextMetrics whole1: refName1Whole
-                    readonly property TextMetrics whole2: refName2Whole
-                    readonly property TextMetrics cut1: refName1Ruler
-                    readonly property TextMetrics cut2: refName2Ruler
-                    readonly property TextMetrics shown1: refShown1Code
-                    readonly property TextMetrics shown2: refShown2Code
-                    readonly property TextMetrics cutHead1: refCutHead1
-                    readonly property TextMetrics cutHead2: refCutHead2
                     readonly property TextMetrics fixed: refFixedRuler
                     readonly property FontMetrics code: codeFace
+                    readonly property Item name1: refName1Seat.item
+                    readonly property Item name2: refName2Seat.item
                     /// The markup ahead of the names in the row's face (`leadOf`): the words and room before the first,
                     /// and the words and room between it and the second.
                     TextMetrics {
@@ -923,149 +906,122 @@ MenuItem {
                         font.family: Theme.monoFamily
                         font.pixelSize: itemLabel.font.pixelSize
                     }
-                    // The names in the code face: whole, as cut (`refCuts`), and as drawn (`leadOf`, the grounds); and
-                    // the sentence without them, rooms and all. **Whole and cut on two rulers**: a `TextMetrics` signals
-                    // one change for all it answers, so a cut read back off the ruler it writes reads its own answer and
-                    // loops.
-                    TextMetrics {
-                        id: refName1Whole
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refName
-                    }
-                    TextMetrics {
-                        id: refName2Whole
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refName2
-                    }
-                    TextMetrics {
-                        id: refName1Ruler
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refName
-                        elide: menuItem.refMark === "remote" ? Text.ElideRight : Text.ElideMiddle
-                        elideWidth: Math.max(0, menuItem.refCuts[0])
-                    }
-                    TextMetrics {
-                        id: refName2Ruler
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refName2
-                        elide: menuItem.refMark2 === "remote" ? Text.ElideRight : Text.ElideMiddle
-                        elideWidth: Math.max(0, menuItem.refCuts[1])
-                    }
-                    TextMetrics {
-                        id: refShown1Code
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refShown
-                    }
-                    TextMetrics {
-                        id: refShown2Code
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refShown2
-                    }
-                    // A cut name's head, ahead of its mark (`refMarkX1` / `refMarkX2`).
-                    TextMetrics {
-                        id: refCutHead1
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refCutAt1 >= 0 ? menuItem.refShown.substring(0, menuItem.refCutAt1) : ""
-                    }
-                    TextMetrics {
-                        id: refCutHead2
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
-                        text: menuItem.refCutAt2 >= 0 ? menuItem.refShown2.substring(0, menuItem.refCutAt2) : ""
-                    }
                     TextMetrics {
                         id: refFixedRuler
                         font: itemLabel.font
                         text: menuItem.sentence.replace("%1", menuItem.refRoom1).replace("%2", menuItem.refRoom2)
                     }
-                    // Each name's code ground, off the name as the markup lays it: its room's head where it wears a
-                    // mark, and the cut mark where it was cut at its end (`CodeGround`). Gone where the words are cut
-                    // before the name.
-                    CodeGround {
-                        visible: menuItem.sentence.indexOf("%1") >= 0 && menuItem.refShown !== ""
-                                 && menuItem.refLead1 < itemLabel.width - itemLabel.rightPadding
-                        wordStart: menuItem.refLead1
-                        wordEnd: menuItem.refLead1 + menuItem.refShownWidth1
-                        seatStart: menuItem.refMarkRoom > 0 ? menuItem.refLead1 - menuItem.refCell : NaN
-                        name: menuItem.refShown
-                        face: codeFace
-                        cutMarkAt: menuItem.refCutAt1 === menuItem.refShown.length - 1 ? refCutMark1.x : NaN
-                        cutRuler: refCutMark1.ruler
-                        wordBaseline: itemLabel.baselineOffset
-                        size: itemLabel.font.pixelSize
+                    // Each name, from one definition (`refNameInk`), built only for a seat the sentence has.
+                    Loader {
+                        id: refName1Seat
+                        /// The seat it fills: `%1`.
+                        readonly property int key: 1
+                        anchors.fill: parent
+                        active: menuItem.sentence.indexOf("%1") >= 0
+                        sourceComponent: refNameInk
                     }
-                    CodeGround {
-                        visible: menuItem.sentence.indexOf("%2") >= 0 && menuItem.refShown2 !== ""
-                                 && menuItem.refLead2 < itemLabel.width - itemLabel.rightPadding
-                        wordStart: menuItem.refLead2
-                        wordEnd: menuItem.refLead2 + menuItem.refShownWidth2
-                        seatStart: menuItem.refMarkRoom2 > 0 ? menuItem.refLead2 - menuItem.refCell : NaN
-                        name: menuItem.refShown2
-                        face: codeFace
-                        cutMarkAt: menuItem.refCutAt2 === menuItem.refShown2.length - 1 ? refCutMark2.x : NaN
-                        cutRuler: refCutMark2.ruler
-                        wordBaseline: itemLabel.baselineOffset
-                        size: itemLabel.font.pixelSize
+                    Loader {
+                        id: refName2Seat
+                        /// The seat it fills: `%2`.
+                        readonly property int key: 2
+                        anchors.fill: parent
+                        active: menuItem.sentence.indexOf("%2") >= 0
+                        sourceComponent: refNameInk
                     }
-                    // `refMark`, in the middle of the room the markup opened in front of the name: a sign on the name,
-                    // its box the words' line (デザイン規約 §アイコンの席 の修飾), so a card's marks share one upright
-                    // axis (§メニュー). Gone where the words are cut before the name.
-                    NavIcon {
-                        id: refMarkIcon
-                        visible: menuItem.refMarkRoom > 0
-                                 && menuItem.refLead1 < itemLabel.width - itemLabel.rightPadding
-                        x: Math.round(menuItem.refLead1 - menuItem.refCell)
-                        y: 0
-                        width: menuItem.refCell
-                        height: itemLabel.height
-                        set: "sign"
-                        size: itemLabel.font.pixelSize
-                        wordBase: itemLabel.baselineOffset
-                        nameAir: WordFace.nameAir(codeFace, menuItem.refShown)
-                        kind: menuItem.refMark !== "" ? menuItem.refMark : "branch"
-                        tint: refMarkIcon.inkBeside(menuItem.refColor)
-                    }
-                    NavIcon {
-                        id: refMarkIcon2
-                        visible: menuItem.refMarkRoom2 > 0
-                                 && menuItem.refLead2 < itemLabel.width - itemLabel.rightPadding
-                        x: Math.round(menuItem.refLead2 - menuItem.refCell)
-                        y: 0
-                        width: menuItem.refCell
-                        height: itemLabel.height
-                        set: "sign"
-                        size: itemLabel.font.pixelSize
-                        wordBase: itemLabel.baselineOffset
-                        nameAir: WordFace.nameAir(codeFace, menuItem.refShown2)
-                        kind: menuItem.refMark2 !== "" ? menuItem.refMark2 : "remote"
-                        tint: refMarkIcon2.inkBeside(menuItem.refColor2)
-                    }
-                    // A cut name's mark, over its clear `…` (`Words.codeMarkup`) in that glyph's face, so in its
-                    // room, on the row's baseline in the name's ink. Gone where the words are cut before the name.
-                    CutMark {
-                        id: refCutMark1
-                        visible: menuItem.refCutAt1 >= 0
-                                 && menuItem.refLead1 < itemLabel.width - itemLabel.rightPadding
-                        x: menuItem.refLead1 + menuItem.refMarkX1
-                        y: itemLabel.baselineOffset - baselineOffset
-                        font: codeFace.font
-                        color: menuItem.refColor
-                    }
-                    CutMark {
-                        id: refCutMark2
-                        visible: menuItem.refCutAt2 >= 0
-                                 && menuItem.refLead2 < itemLabel.width - itemLabel.rightPadding
-                        x: menuItem.refLead2 + menuItem.refMarkX2
-                        y: itemLabel.baselineOffset - baselineOffset
-                        font: codeFace.font
-                        color: menuItem.refColor2
+                    // One name the sentence seats, at its loader's `key`: in the code face whole, as cut (`refCuts`),
+                    // as drawn (`leadOf`, the ground) and a cut name's head (the cut mark's x) — **whole and cut on two
+                    // rulers**: a `TextMetrics` signals one change for all it answers, so a cut read back off the
+                    // ruler it writes reads its own answer and loops. Then its code ground, off the name as the markup
+                    // lays it: its room's head where it wears a mark, and the cut mark where it was cut at its end
+                    // (`CodeGround`); its mark, in the middle of the room the markup opened in front of it: a sign on
+                    // the name, its box the words' line (デザイン規約 §アイコンの席 の修飾), so a card's marks share one
+                    // upright axis (§メニュー); and a cut name's mark, over its clear `…` (`Words.codeMarkup`) in that
+                    // glyph's face, so in its room, on the row's baseline in the name's ink. In the name's own colour,
+                    // mark and cut — a remote's at its end. Its ground and marks go where the words are cut before it.
+                    Component {
+                        id: refNameInk
+                        Item {
+                            id: nameInk
+                            readonly property int key: nameInk.parent !== null ? nameInk.parent.key : 0
+                            readonly property string name: nameInk.key === 1 ? menuItem.refName : menuItem.refName2
+                            readonly property string mark: nameInk.key === 1 ? menuItem.refMark : menuItem.refMark2
+                            readonly property color color: nameInk.key === 1 ? menuItem.refColor : menuItem.refColor2
+                            /// The room the markup opens in front of the name for its mark (`refRoom1` / `refRoom2`).
+                            readonly property string room: nameInk.key === 1 ? menuItem.refRoom1 : menuItem.refRoom2
+                            /// The width it is cut to, -1 whole (`refCuts`); the name as drawn; where its `…` stands
+                            /// in that (-1: whole).
+                            readonly property real cutWidth: menuItem.refCuts[nameInk.key - 1]
+                            readonly property string shown: nameInk.cutWidth < 0 ? nameInk.name : cutRuler.elidedText
+                            readonly property int cutAt: nameInk.cutWidth < 0 ? -1
+                                                         : WordFace.cutPoint(nameInk.name, nameInk.shown)
+                            /// Where it begins in the label, its room before it (`leadOf`), and whether the label's
+                            /// room reaches it.
+                            readonly property real lead: menuItem.leadOf(nameInk.key)
+                            readonly property bool reached: nameInk.lead < itemLabel.width - itemLabel.rightPadding
+                            readonly property TextMetrics whole: wholeRuler
+                            readonly property TextMetrics shownRuler: shownCode
+                            anchors.fill: parent
+                            TextMetrics {
+                                id: wholeRuler
+                                font.family: Theme.monoFamily
+                                font.pixelSize: itemLabel.font.pixelSize
+                                text: nameInk.name
+                            }
+                            TextMetrics {
+                                id: cutRuler
+                                font.family: Theme.monoFamily
+                                font.pixelSize: itemLabel.font.pixelSize
+                                text: nameInk.name
+                                elide: nameInk.mark === "remote" ? Text.ElideRight : Text.ElideMiddle
+                                elideWidth: Math.max(0, nameInk.cutWidth)
+                            }
+                            TextMetrics {
+                                id: shownCode
+                                font.family: Theme.monoFamily
+                                font.pixelSize: itemLabel.font.pixelSize
+                                text: nameInk.shown
+                            }
+                            TextMetrics {
+                                id: cutHead
+                                font.family: Theme.monoFamily
+                                font.pixelSize: itemLabel.font.pixelSize
+                                text: nameInk.cutAt >= 0 ? nameInk.shown.substring(0, nameInk.cutAt) : ""
+                            }
+                            CodeGround {
+                                visible: nameInk.shown !== "" && nameInk.reached
+                                wordStart: nameInk.lead
+                                wordEnd: nameInk.lead + shownCode.advanceWidth
+                                seatStart: nameInk.room !== "" ? nameInk.lead - menuItem.refCell : NaN
+                                name: nameInk.shown
+                                face: codeFace
+                                cutMarkAt: nameInk.cutAt === nameInk.shown.length - 1 ? nameCutMark.x : NaN
+                                cutRuler: nameCutMark.ruler
+                                wordBaseline: itemLabel.baselineOffset
+                                size: itemLabel.font.pixelSize
+                            }
+                            NavIcon {
+                                id: nameMark
+                                visible: nameInk.room !== "" && nameInk.reached
+                                x: Math.round(nameInk.lead - menuItem.refCell)
+                                y: 0
+                                width: menuItem.refCell
+                                height: itemLabel.height
+                                set: "sign"
+                                size: itemLabel.font.pixelSize
+                                wordBase: itemLabel.baselineOffset
+                                nameAir: WordFace.nameAir(codeFace, nameInk.shown)
+                                kind: nameInk.mark !== "" ? nameInk.mark : "branch"
+                                tint: nameMark.inkBeside(nameInk.color)
+                            }
+                            CutMark {
+                                id: nameCutMark
+                                visible: nameInk.cutAt >= 0 && nameInk.reached
+                                x: nameInk.lead + (nameInk.cutAt >= 0 ? cutHead.advanceWidth : 0)
+                                y: itemLabel.baselineOffset - baselineOffset
+                                font: codeFace.font
+                                color: nameInk.color
+                            }
+                        }
                     }
                 }
             }

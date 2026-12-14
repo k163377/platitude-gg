@@ -694,8 +694,8 @@ Rectangle {
                             HoldIcon {
                                 id: acceptHold
                                 x: MarkSeat.leadX(acceptHold.size, acceptHold.width)
-                                y: Math.round(wordSeat.y + wordSeat.base - WordFace.drawnCapitalMiddle(acceptHold.size)
-                                              - acceptHold.height / 2)
+                                y: WordFace.drawnCapitalTop(wordSeat.y + wordSeat.base, acceptHold.size,
+                                                            acceptHold.height)
                                 size: Theme.fontMd
                                 progress: bar.holdProgress
                                 presses: bar.armedPresses
