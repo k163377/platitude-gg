@@ -73,43 +73,57 @@ Rectangle {
                 anchors.leftMargin: Theme.spaceMd
                 anchors.rightMargin: Theme.spaceMd
                 spacing: Theme.spaceSm
-                // Named from the press; the rest of the sentence arrives with the rows. The `…` says the phrase will
-                // be finished, not that something is in progress (規約 §進行中・回数押しの定数「文がまだ途中」).
-                Label {
-                    text: planPane.waiting ? qsTr("Rebasing…")
-                        : planPane.planModel.root ? qsTr("Rebasing back to the very first commit")
-                        : qsTr("Rebasing onto")
-                    font.pixelSize: Theme.fontMd
-                    color: Theme.textPrimary
-                }
-                // The base, its branch name first — as code behind the branch's mark (デザイン規約 §ref の種別
-                // 「文の中の名前」) — and the id only as the fallback. Cut in the middle to the room the head leaves it,
-                // the pane being its ceiling (§寸法「名前の天井」), and whole on the hover where cut.
-                CodeChip {
-                    id: ontoChip
-                    spells: "name"
-                    /// The whole name behind its mark, for the tip (`TipAsk.marksNow`).
-                    readonly property var tipMarks: [[0, "branch", undefined, ontoChip.word.length]]
-                    visible: !planPane.waiting && !planPane.planModel.root && planPane.planModel.ontoRef !== ""
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: ontoChip.wantWidth
-                    cutToWidth: true
-                    word: planPane.planModel.ontoRef
-                    mark: "branch"
-                    size: Theme.fontMd
-                    readonly property TipAsk ontoTip: TipAsk {
-                        target: ontoChip
-                        asked: ontoChip.cut && ontoHover.hovered
-                        words: ontoChip.word
+                // The sentence and its base on one baseline: a pair of different depth, in a row of its own centred
+                // in the head, hangs from the top, and the one whose word stands higher comes down
+                // (`WordFace.baselineDrop`; rules-refs/app-ui.md「`CardText` を語と同じ行に置く所は、ベースラインを
+                // 揃える」).
+                RowLayout {
+                    spacing: Theme.spaceSm
+                    // Named from the press; the rest of the sentence arrives with the rows. The `…` says the phrase
+                    // will be finished, not that something is in progress (規約 §進行中・回数押しの定数「文がまだ途
+                    // 中」).
+                    Label {
+                        id: planWords
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: ontoChip.visible
+                                          ? WordFace.baselineDrop(planWords.baselineOffset, ontoChip.baselineOffset) : 0
+                        text: planPane.waiting ? qsTr("Rebasing…")
+                            : planPane.planModel.root ? qsTr("Rebasing back to the very first commit")
+                            : qsTr("Rebasing onto")
+                        font.pixelSize: Theme.fontMd
+                        color: Theme.textPrimary
                     }
-                    HoverHandler { id: ontoHover }
-                }
-                PlainTextLabel {
-                    visible: !planPane.waiting && !planPane.planModel.root && planPane.planModel.ontoRef === ""
-                    text: planPane.planModel.ontoOid.substring(0, 8)
-                    font.family: Theme.monoFamily
-                    font.pixelSize: Theme.fontCode
-                    color: Theme.textSecondary
+                    // The base, its branch name first — as code behind the branch's mark (デザイン規約 §ref の種別
+                    // 「文の中の名前」) — and the id only as the fallback. Cut in the middle to the room the head leaves
+                    // it, the pane being its ceiling (§寸法「名前の天井」), and whole on the hover where cut.
+                    CodeChip {
+                        id: ontoChip
+                        spells: "name"
+                        /// The whole name behind its mark, for the tip (`TipAsk.marksNow`).
+                        readonly property var tipMarks: [[0, "branch", undefined, ontoChip.word.length]]
+                        visible: !planPane.waiting && !planPane.planModel.root && planPane.planModel.ontoRef !== ""
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: ontoChip.wantWidth
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: WordFace.baselineDrop(ontoChip.baselineOffset, planWords.baselineOffset)
+                        cutToWidth: true
+                        word: planPane.planModel.ontoRef
+                        mark: "branch"
+                        size: Theme.fontMd
+                        readonly property TipAsk ontoTip: TipAsk {
+                            target: ontoChip
+                            asked: ontoChip.cut && ontoHover.hovered
+                            words: ontoChip.word
+                        }
+                        HoverHandler { id: ontoHover }
+                    }
+                    PlainTextLabel {
+                        visible: !planPane.waiting && !planPane.planModel.root && planPane.planModel.ontoRef === ""
+                        text: planPane.planModel.ontoOid.substring(0, 8)
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Theme.fontCode
+                        color: Theme.textSecondary
+                    }
                 }
                 Item { Layout.fillWidth: true }
                 ActionButton {

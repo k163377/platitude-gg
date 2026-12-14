@@ -5,6 +5,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.face
 import platitude.ui.words
 
 // Commit-graph row: [branch/tag chips][lanes + identicon node][subject] — fixed-width label and graph columns keep
@@ -383,6 +384,12 @@ Item {
                 active: rowItem.carried
                 visible: rowItem.carried
                 sourceComponent: RowLayout {
+                    // On the words' baseline (rules-refs/app-ui.md「`CardText` を語と同じ行に置く所は、ベースラインを
+                    // 揃える」): the dash and the name hang from the top, the higher word coming down
+                    // (`WordFace.baselineDrop`), and the pair stands where the words' baseline puts it — read off the
+                    // words, as the layout centres the seat and the words each on its own box.
+                    y: Math.round(wordsCut.y + wordsCut.baselineOffset - carriedSeat.y)
+                       - Math.max(carriedDash.baselineOffset, carriedRun.baselineOffset)
                     spacing: Theme.spaceXs
                     /// The dash and the mark, for `carriedNameMax`.
                     readonly property real furnitureW:
@@ -394,7 +401,8 @@ Item {
                         text: "—"
                         font.pixelSize: Theme.fontMd
                         color: Theme.textSecondary
-                        Layout.alignment: Qt.AlignVCenter
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: WordFace.baselineDrop(carriedDash.baselineOffset, carriedRun.baselineOffset)
                     }
                     // As code behind its mark (`NameRun`), cut in the middle as this worktree's name is everywhere
                     // (規約 §別の worktree を読む), a step down with the words it follows (`Words.nameInk`; user
@@ -402,7 +410,8 @@ Item {
                     NameRun {
                         id: carriedRun
                         Layout.maximumWidth: carriedRun.markCell + rowItem.carriedNameMax
-                        Layout.alignment: Qt.AlignVCenter
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: WordFace.baselineDrop(carriedRun.baselineOffset, carriedDash.baselineOffset)
                         name: rowItem.carried ? rowItem.carriedRow.name : ""
                         // The repository's own worktree wears the house, as its WORKTREES row does
                         // (規約 §ref の種別「名前の印」).

@@ -3,6 +3,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.face
 import platitude.ui.words
 
 // The settings screen's `Application` category: what Platitude GG keeps in its own settings file (規約 §設定の画面).
@@ -461,12 +462,20 @@ ColumnLayout {
                 // The one chip in this window that is a value, not decoration — a field like every word in the column
                 // (`SettingsDialog`): its spelling is what a reader copies into a bug report.
                 grabbable: true
-                // On the first line — the tail may wrap to two.
+                // On the sentence's first line — the tail may wrap to two — both on one baseline: the two hang from
+                // the top and the one whose word stands higher comes down (`WordFace.baselineDrop`).
                 Layout.alignment: Qt.AlignTop
+                Layout.topMargin: gitVersionWords.visible
+                                  ? WordFace.baselineDrop(gitVersionChip.baselineOffset, gitVersionWords.baselineOffset)
+                                  : 0
             }
             CardText {
+                id: gitVersionWords
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
+                Layout.topMargin: gitVersionChip.visible
+                                  ? WordFace.baselineDrop(gitVersionWords.baselineOffset, gitVersionChip.baselineOffset)
+                                  : 0
                 visible: pane.gitPathWord !== ""
                 color: pane.gitPathInk
                 pixelSize: Theme.fontMd
