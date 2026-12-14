@@ -221,18 +221,18 @@ RowLayout {
                     color: nameCell.folder ? Theme.textSecondary : nameCell.tone
                 }
             }
-            // Built only on a marked row (the seat's rule). Half a gap back into the name's trailing bearing, so it
-            // reads as part of the word; its box on the line's top (the shoulder of a name in a row's line).
+            // On the name's right shoulder as drawn, a word with no chip in a row (`WordShoulderMark.lineTop`). Built
+            // only on a marked row (the seat's rule).
             Loader {
                 id: shoulderSeat
                 active: nameCell.marked
-                x: newName.inkWidth - Theme.spaceXs / 2
-                y: 0
-                sourceComponent: NavIcon {
-                    kind: "bang"
+                sourceComponent: WordShoulderMark {
                     tint: nameCell.markTint
-                    width: Theme.iconSm
-                    height: Theme.iconSm
+                    wordEnd: newName.inkWidth
+                    bare: true
+                    wordBaseline: newName.baselineOffset
+                    size: newName.pixelSize
+                    lineTop: 0
                 }
             }
         }
