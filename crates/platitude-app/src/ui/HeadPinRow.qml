@@ -37,14 +37,13 @@ import platitude.ui.nav
 // content (rules-refs/app-ui.md「Flickable(ListView 含む)に宣言した子は contentItem に養子入りする」).
 Rectangle {
     id: headPin
+    /// What its list sets ahead of the columns of its own (`NavColumns.leadOf`), as its rows: 0 for none.
+    property real leadRoom: 0
 
     required property var branchesModel
     /// The list's scroll position and height, which decide the edge this rides.
     required property real contentY
     required property real viewHeight
-    /// The list's margin and fold step (`NavList.rowInset` / `nestStep`), to align the name with the rows'.
-    required property int rowInset
-    required property int nestStep
 
     /// The rows' pointer stand-in, for this row (_PGG_AUTO_ACT=nav-open head): hover cannot be injected.
     property bool pointed: false
@@ -136,18 +135,21 @@ Rectangle {
         // Nested as its row is (`headDepth`: `main` at 0, a branch with a `/` one step in) — a fixed step would start
         // a name with no `/` in a column no row has. Seated under a fold, the closed folder's depth (and the name from
         // that folder down, `headShownName`); under a filter, 0 and the whole name.
-        anchors.leftMargin: headPin.rowInset + headPin.branchesModel.headDepth * headPin.nestStep
+        anchors.leftMargin: NavColumns.rowAt(headPin.branchesModel.headDepth, headPin.leadRoom)
         // The rows' own bar gutter, so the badges line up with theirs.
         anchors.rightMargin: Theme.navBarGutter
-        spacing: Theme.spaceXs
-        // The rows' mark slot, left empty so the name starts in their column (`NameCell.seatSize`).
+        // Each gap its column's own, as a row's: the seat's to the name, the name's to the measure and the badge
+        // (`NavColumns`).
+        spacing: 0
+        // The rows' mark slot, left empty so the name starts in their column (`NavColumns.seat`).
         Item {
-            Layout.preferredWidth: Theme.iconXs
+            Layout.preferredWidth: NavColumns.seat
             Layout.preferredHeight: Theme.iconXs
             Layout.alignment: Qt.AlignVCenter
         }
         CutName {
             id: pinName
+            Layout.leftMargin: NavColumns.seatGap
             Layout.fillWidth: true
             // The part of the name its folders do not say (`models::nav::view` の `head_shown`); whole under a filter.
             text: headPin.branchesModel.headShownName
@@ -177,6 +179,7 @@ Rectangle {
         HeadTrack {
             visible: !headPin.branchesModel.headCounts.level
             counts: headPin.branchesModel.headCounts
+            Layout.leftMargin: NavColumns.trailGap
             Layout.alignment: Qt.AlignVCenter
         }
         GoneBadge {
@@ -186,6 +189,7 @@ Rectangle {
             gone: headPin.goneUpstream
             size: pinName.pixelSize
             wordBase: pinName.y + pinName.baselineOffset - pinBadge.y
+            Layout.leftMargin: NavColumns.trailGap
             Layout.preferredHeight: Theme.iconSm
             Layout.alignment: Qt.AlignVCenter
         }
@@ -316,11 +320,11 @@ Rectangle {
         // Seated off the row height, as a row seats its lines (`NavItemDelegate`).
         anchors.top: parent.top
         anchors.topMargin: Theme.rowHeight + headPin.nameOverflow
-        // Wider by a gap each side, given back inside (`NavRowFacts.bandReach`).
+        // Wider than the row's columns either side, given back inside (`NavColumns.factsReach`).
         anchors.left: parent.left
-        anchors.leftMargin: headPin.rowInset + headPin.branchesModel.headDepth * headPin.nestStep - Theme.spaceXs
+        anchors.leftMargin: NavColumns.rowAt(headPin.branchesModel.headDepth, headPin.leadRoom) - NavColumns.factsReach
         anchors.right: parent.right
-        anchors.rightMargin: Theme.navBarGutter - Theme.spaceXs
+        anchors.rightMargin: Theme.navBarGutter - NavColumns.factsReach
         height: pinFacts.item ? pinFacts.item.implicitHeight : 0
         sourceComponent: NavRowFacts {
             row: headPin

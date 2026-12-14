@@ -209,8 +209,6 @@ ColumnLayout {
             worktreesModel: sections.worktreesModel
             contentY: branchList.contentY
             viewHeight: branchList.height
-            rowInset: branchList.rowInset
-            nestStep: branchList.nestStep
             // The room a row opened above the seat took, which the seat moved down by (`HeadPinRow.roomAbove`).
             roomAbove: branchList.openIndex >= 0 && branchList.openIndex <= headPin.underRow
                        ? branchList.openRoom : 0

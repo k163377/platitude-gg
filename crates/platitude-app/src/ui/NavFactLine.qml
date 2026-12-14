@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.nav
 
 // One line of what a sidebar row opens under itself: a mark in the row's mark column, the words beginning where its
 // name does, and — for a branch — how far it stands from what it is measured against (デザイン規約 §左メニューの所作).
@@ -48,7 +49,8 @@ RowLayout {
         return line.mapToItem(item, Qt.point(words.x + line.wordsWidth / 2, words.y + words.height / 2))
     }
 
-    spacing: Theme.spaceXs
+    // Each gap its column's own: the seat's to the words, the words' to the measure (`NavColumns`).
+    spacing: 0
 
     // A handler, not an area, so the block's sweep keeps its pointer
     // (rules-refs/app-ui.md「行の hover は `HoverHandler`」). On the line itself: on an item stacked over the others,
@@ -63,7 +65,7 @@ RowLayout {
     // (`NavRowBody.seated`): its lines' cloud stands under the name's head and the words one seat in.
     Item {
         id: seatBox
-        Layout.preferredWidth: Theme.iconXs
+        Layout.preferredWidth: NavColumns.seat
         Layout.preferredHeight: Theme.iconXs
         // Built only on the lines that wear one (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
         Loader {
@@ -88,6 +90,7 @@ RowLayout {
     // line, so centred beside the numbers they stand half of it high (3px on macOS).
     CardText {
         id: words
+        Layout.leftMargin: NavColumns.seatGap
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignBaseline
         text: line.text
@@ -101,6 +104,7 @@ RowLayout {
         active: line.counts !== undefined && !line.counts.level
         visible: trackSeat.active
         baselineOffset: trackSeat.item ? trackSeat.item.baselineOffset : 0
+        Layout.leftMargin: NavColumns.trailGap
         Layout.alignment: Qt.AlignBaseline
         sourceComponent: HeadTrack {
             counts: line.counts

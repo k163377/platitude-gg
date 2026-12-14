@@ -4,12 +4,15 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.nav
 import platitude.ui.hover
 
 // A changed-file row (commit file list): tree view shows indented, collapsible directory rows with leaf names;
 // path view shows flat full paths.
 Item {
     id: fileRow
+    /// What its list sets ahead of the columns of its own (`NavColumns.leadOf`); 0 for none.
+    property real leadRoom: 0
     required property var model
     /// Its place in the list's model, which follows its row as the model tells its inserts and removes — what a read's
     /// keeper brings the row back by (`RowKeep.land`).
@@ -108,10 +111,8 @@ Item {
     NameCell {
         id: nameCell
         anchors.fill: parent
-        // Where every list's rows begin and how far a fold steps them in (`NavList.rowInset` / `nestStep`, where the
-        // shape is decided): a file's name stands where a branch's does.
-        anchors.leftMargin: Theme.spaceXs + Theme.iconSm - Theme.iconXs
-                            + (fileRow.model.depth ?? 0) * Theme.iconSm / 2
+        // In the columns every list stands its rows in (`NavColumns`): a file's name stands where a branch's does.
+        anchors.leftMargin: NavColumns.rowAt(fileRow.model.depth ?? 0, fileRow.leadRoom)
         // The pane's scroll bar gutter — anything short stands an elided name's last glyph under the bar
         // (the sidebar row's right edge, `NavItemDelegate`).
         anchors.rightMargin: Theme.navBarGutter

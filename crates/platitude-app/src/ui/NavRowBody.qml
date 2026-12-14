@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.face
+import platitude.ui.nav
 
 // A sidebar row's ink, left to right: the name cell, the seat an open name box takes, and the right-aligned columns
 // (a worktree's branch, a branch's ahead/behind, the remote/PR badge, the push mark). The row (`NavItemDelegate`)
@@ -15,9 +16,11 @@ RowLayout {
     id: body
 
     required property Item row
-    /// Where the box stands while open. The box is drawn outside this layout (`NavNameBox`), so growing past the
-    /// seat does not push the row's columns.
-    readonly property alias boxSeat: boxSeat
+    /// Where the box stands while open: the name's column (`boxSlot`), so the box starts where the name does and the
+    /// gap after the name (`NavColumns.trailGap`) parts only what follows. The cell heads the row, so the slot's x is
+    /// the row's. The box is drawn outside this layout (`NavNameBox`), so growing past the seat does not push the
+    /// row's columns.
+    readonly property Item boxSeat: boxSlot
     /// Where this row draws its name (`CutName`) — what a caller measuring the column reads.
     readonly property Item nameInk: nameCell.nameInk
     /// The name in full, while the row has itself open: the field a drag takes it out of, and how far it hangs
@@ -51,15 +54,14 @@ RowLayout {
     /// (`MarkSeat`, デザイン規約 §アイコンの席 の名指し), one width down the rows.
     readonly property real stateSeat: MarkSeat.cell(nameCell.nameInk.pixelSize)
 
-    spacing: Theme.spaceXs
+    // The name and what stands after it on the row: the measure, the badges (`NavColumns.trailGap`).
+    spacing: NavColumns.trailGap
     // The seat and the name (`NameCell`, shared with the file lists). The seat stays open when empty, so names at one
     // depth begin in one column (`seated`).
     NameCell {
         id: nameCell
-        // Unseated and editing, the cell is empty but would still take the spacing and push the box right.
-        visible: body.seated || !body.row.editing
-        // While editing, the box seat takes the slack instead.
-        Layout.fillWidth: !body.row.editing
+        Layout.fillWidth: true
+        // While editing, the box takes the name's place (`boxSeat`).
         showName: !body.row.editing
         seated: body.seated
         // Open, the name shows whole in its place and wraps down (`NameCell.whole`) — the name this row draws, so the
@@ -110,9 +112,14 @@ RowLayout {
         // after the usual rest), which adds what the mark does not say; the diff pane says it in full.
         marked: body.row.kindHint === "file" && body.row.eol_mark
     }
+    // The name's column with the name out, for the box that stands in it (`boxSeat`): handed into the name cell, whose
+    // layout sets it after the seat where the name stood, and only while the name is out. Built here, on the rows a box
+    // opens on, not by the cell every file row draws its name in
+    // (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
     Item {
-        id: boxSeat
-        visible: body.row.editing
+        id: boxSlot
+        parent: nameCell
+        visible: !nameCell.showName
         Layout.fillWidth: true
         Layout.fillHeight: true
     }

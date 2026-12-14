@@ -134,6 +134,7 @@ fn main() {
     qrc::embed!("ui/still/Ink.qml");
     qrc::embed!("ui/still/Motion.qml");
     qrc::embed!("ui/nav/qmldir");
+    qrc::embed!("ui/nav/NavColumns.qml");
     qrc::embed!("ui/nav/NavFacts.qml");
     qrc::embed!("ui/bars/qmldir");
     qrc::embed!("ui/bars/BarTravel.qml");

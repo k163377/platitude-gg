@@ -126,7 +126,7 @@ Item {
     /// seat adds this much (`NavItemDelegate` / `HeadPinRow`) so a band's hover, press and paint are all inside this
     /// item: a band reaching past it by a handler's margin took the hover off the row's own line, and the row closed
     /// under the hand (`tst_openrowholdshand`).
-    readonly property real bandReach: Theme.spaceXs
+    readonly property real bandReach: NavColumns.factsReach
     /// Which line going somewhere has its band under a point of this item, or -1.
     function goingAt(position) {
         for (let i = 0; i < facts.lines.length; i++) {

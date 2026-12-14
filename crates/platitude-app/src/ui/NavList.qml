@@ -52,17 +52,6 @@ AppListView {
     /// Where this list stands in that layer: its top-left, before the rows scroll.
     readonly property point boxListAt: Qt.point((navList.parent ? navList.parent.x : 0) + navList.x,
                                                 (navList.parent ? navList.parent.y : 0) + navList.y)
-    /// Where a row's ink begins and how far each fold steps it in, so names begin in the column the section heading
-    /// sets its mark in: the band's seat is `iconSm`, a row's `iconXs` (6 in all). The stand-in reads these too.
-    /// One row shape for every list that folds (user decision — ask before changing): a commit's CHANGES, the WIP
-    /// buckets and another worktree's list take the same head, step, seat (`NameCell.seatSize`) and right edge
-    /// (`navBarGutter`, `NavItemDelegate`), so a file's name starts in a branch's column and folds by the same step.
-    readonly property int rowInset: Theme.spaceXs + Theme.iconSm - Theme.iconXs
-    /// A fold steps in to its chevron's middle (user decision): the chevron stands centred on the row's seat
-    /// (`NameCell`), its box hanging out of the seat by a pixel either side, so the mark box one depth down — the outer
-    /// edge of the air the mark keeps inside it — starts under that middle. The chevron's two sizes (a heading's is
-    /// `markHead` times) follow this place; they never move it.
-    readonly property int nestStep: Theme.iconSm / 2
 
     /// A row naming a commit was clicked: the commit, and the tag the row is or empty (`NavItemDelegate.refClicked`).
     signal refActivated(string oidHex, string tag)
@@ -518,8 +507,6 @@ AppListView {
         worktreesModel: navList.worktreesModel
         branchesModel: navList.branchesModel
         pushRemote: navList.pushRemote
-        rowInset: navList.rowInset
-        nestStep: navList.nestStep
         // `>= 0` first: a pooled delegate reports `index` -1, and every pooled row would grow by a seat.
         pinSeat: navList.pinSeatRow >= 0 && navList.pinSeatRow === row.index ? Theme.rowHeight : 0
         // So a scroll carries the box with its row.

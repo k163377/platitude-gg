@@ -1,2 +1,3 @@
 module platitude.ui.nav
+singleton NavColumns 1.0 NavColumns.qml
 singleton NavFacts 1.0 NavFacts.qml

@@ -14,6 +14,8 @@ import platitude.ui.words
 // owner's business — the row only reports it.
 Item {
     id: navRow
+    /// What its list sets ahead of the columns of its own (`NavColumns.leadOf`); 0 for none.
+    property real leadRoom: 0
     required property int index
     required property string name
     required property string full
@@ -67,11 +69,6 @@ Item {
     /// but not this: its menu offers to finish the mark, and a hover calling it origin would contradict it.
     readonly property bool holdsOrigin: navRow.isRemoteRow && navRow.fullName === navRow.originRemote
     property real listWidth: 200
-    /// Where this row's seat begins and how far each fold steps it in — one answer for every list
-    /// (`NavList.rowInset` / `nestStep`, where the shape is decided), so a file's name stands where a branch's does.
-    /// The sidebar hands its own down, which its stand-in row reads too (`HeadPinRow`).
-    property int rowInset: Theme.spaceXs + Theme.iconSm - Theme.iconXs
-    property int nestStep: Theme.iconSm / 2
     /// The layer an open name box is drawn in, and where this row's list sits in it (`NavList`): where its rows begin,
     /// scrolled, and the list's own top and height — so the box follows its row through a scroll. No layer: the box
     /// stays in its seat.
@@ -227,7 +224,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         height: Theme.rowHeight
-        anchors.leftMargin: navRow.rowInset + navRow.depth * navRow.nestStep
+        // In the columns every list stands its rows in (`NavColumns`), so a file's name stands where a branch's does.
+        anchors.leftMargin: NavColumns.rowAt(navRow.depth, navRow.leadRoom)
         // Stops at the gutter of the list's scroll bar, which is drawn over the row's right-aligned column
         // (デザイン規約 §QML 実装ルール の摘みの項). Not shaved to match the head's 6 (user decision — ask before
         // changing): at 6 a pixel of ground is left before the thumb, the form `navBarGutter` exists to avoid.
@@ -922,9 +920,9 @@ Item {
         // **Wider than the row's columns either side**, given back inside (`NavRowFacts.bandReach`): a line's band
         // reaches that far and has to be inside the item that is hovered and pressed.
         anchors.left: parent.left
-        anchors.leftMargin: navRow.rowInset + navRow.depth * navRow.nestStep - Theme.spaceXs
+        anchors.leftMargin: NavColumns.rowAt(navRow.depth, navRow.leadRoom) - NavColumns.factsReach
         anchors.right: parent.right
-        anchors.rightMargin: Theme.navBarGutter - Theme.spaceXs
+        anchors.rightMargin: Theme.navBarGutter - NavColumns.factsReach
         height: factsSeat.item ? factsSeat.item.implicitHeight : 0
         sourceComponent: NavRowFacts {
             row: navRow

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.nav
 
 // The mark and the name a list row opens with, shared by a commit's changed files (`FileRowDelegate`) and the working
 // tree's (`NavItemDelegate`, which draws the ref rows too), down to the seat the names start after. What a click
@@ -45,7 +46,7 @@ RowLayout {
     property string seatMark: ""
     property color seatTint: Theme.textSecondary
     /// Whether the name is in the row at all; the seat stays, so a box opening over the name (`NavItemDelegate`'s
-    /// rename) moves no other column. The owner's `Layout.fillWidth` follows this, so the slack goes to the box.
+    /// rename) moves no other column — the box takes the name's place (`NavRowBody.boxSeat`).
     property bool showName: true
     /// The same name in full, drawn over the cut one in its own place while the row is open (`NavRowFacts`) — the cut
     /// two-label `CutName` swapped for a grabbable, wrapping `CardText`, in the row's own colour and weight; empty
@@ -72,7 +73,7 @@ RowLayout {
     /// One width for every list, so a name stands as far from its mark in the file lists as in the sidebar; measured
     /// per row, the padlock and the fold arrow would step the names in and out; per list, the same chevron would stand
     /// off its name by a different gap in one list (`tests/qml/tst_foldstep.qml`).
-    readonly property int seatSize: Theme.iconXs
+    readonly property int seatSize: NavColumns.seat
     /// Where the name itself is drawn — the lines a row opens read their voice off it, and it knows whether the name
     /// was cut (`NavRowFacts`, rules/app-ui.md「測って押し出す値は、元のプロパティを自分で読み直す関数にする」).
     readonly property Item nameInk: newName
@@ -83,7 +84,7 @@ RowLayout {
     /// §アイコンの席 の文頭記号).
     readonly property real seatBase: nameCell.nameBase - markSeat.y
 
-    spacing: Theme.spaceXs
+    spacing: NavColumns.seatGap
 
     // The seat every row opens with. Each mark in it is built only on the rows that wear it
     // (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」), and every one is the head of the row's words: centred

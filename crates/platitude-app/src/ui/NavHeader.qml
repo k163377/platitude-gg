@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.pixel
 import platitude.ui.face
+import platitude.ui.nav
 import platitude.ui.words
 
 // Fixed sidebar section header: fold arrow, tinted icon, caption and count, plus the one control that section
@@ -17,6 +18,8 @@ import platitude.ui.words
 // answers nothing — and the `+` stays, in the section's colour: no remote is when it is needed most.
 Rectangle {
     id: header
+    /// What the list this heads sets ahead of the columns of its own (`NavColumns.leadOf`); 0 for none.
+    property real leadRoom: 0
     property string caption
     /// The section's mark after the chevron; "" for none.
     property string iconKind: "branch"
@@ -96,9 +99,10 @@ Rectangle {
     }
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: Theme.spaceXs
+        // In the columns the rows under it stand in (`NavColumns`): its mark's seat ends where theirs does.
+        anchors.leftMargin: NavColumns.headFrom(header.leadRoom)
         anchors.rightMargin: Theme.spaceXs
-        spacing: Theme.spaceXs
+        spacing: NavColumns.seatGap
         // The heading's marks, a step over its capitals and on their middle (デザイン規約 §アイコンの席 の文頭記号の
         // 見出し): each box is the caption's line. The chevron in an `iconSm` seat grows a step over a row's fold arrow
         // (`NameCell`) and the caption does not move — the two ranks of fold arrow differ by the scale they are drawn
@@ -109,7 +113,7 @@ Rectangle {
         // The row's (`NameCell.foldSeat`) is an `iconSm` box drawn `set: "lead"`; both are one `NavIcon`.
         Item {
             visible: header.foldable
-            Layout.preferredWidth: Theme.iconSm
+            Layout.preferredWidth: NavColumns.headSeat
             Layout.preferredHeight: captionLabel.implicitHeight
             NavIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
