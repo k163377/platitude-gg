@@ -361,16 +361,16 @@ AppDialog {
                         }
                         // The category holding an unsaved identity (user decision — ask before changing): the rail is
                         // the one column always showing both, and a reader in the other category sees neither of the
-                        // other two marks (`escapeOut`). On the word's right shoulder, as `NameCell` seats a file's
-                        // mark (規約 §git 用語のコード表記「`!` の席」).
-                        NavIcon {
+                        // other two marks (`escapeOut`). On the word's right shoulder, a word with no chip in a column
+                        // of words (`WordShoulderMark.lineTop`).
+                        WordShoulderMark {
                             id: categoryBang
-                            x: categoryWord.x + categoryWord.implicitWidth - Theme.spaceXs / 2
-                            y: categoryWord.y
-                            width: Theme.iconSm
-                            height: Theme.iconSm
-                            kind: "bang"
                             tint: Theme.warning
+                            wordEnd: categoryWord.x + categoryWord.implicitWidth
+                            bare: true
+                            wordBaseline: categoryWord.y + categoryWord.baselineOffset
+                            size: categoryWord.font.pixelSize
+                            lineTop: categoryWord.y
                             visible: categoryRow.modelData.key === "git"
                                      && settingsDialog.unsavedIdentities > 0
                         }
