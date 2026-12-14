@@ -101,7 +101,7 @@ RowLayout {
             active: nameCell.folder
             anchors.horizontalCenter: parent.horizontalCenter
             sourceComponent: NavIcon {
-                width: Theme.iconSm
+                width: NavColumns.markBox
                 height: markSeat.height
                 kind: "chevron"
                 set: "lead"
@@ -115,7 +115,7 @@ RowLayout {
             active: !nameCell.folder && nameCell.showChange
             anchors.horizontalCenter: parent.horizontalCenter
             sourceComponent: ChangeIcon {
-                width: Theme.iconSm
+                width: NavColumns.markBox
                 height: markSeat.height
                 set: "lead"
                 size: newName.pixelSize
@@ -128,7 +128,7 @@ RowLayout {
             active: nameCell.seatMark !== ""
             anchors.horizontalCenter: parent.horizontalCenter
             sourceComponent: NavIcon {
-                width: Theme.iconSm
+                width: NavColumns.markBox
                 height: markSeat.height
                 set: "lead"
                 size: newName.pixelSize

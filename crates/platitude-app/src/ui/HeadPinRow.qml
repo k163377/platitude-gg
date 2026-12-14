@@ -136,8 +136,8 @@ Rectangle {
         // a name with no `/` in a column no row has. Seated under a fold, the closed folder's depth (and the name from
         // that folder down, `headShownName`); under a filter, 0 and the whole name.
         anchors.leftMargin: NavColumns.rowAt(headPin.branchesModel.headDepth, headPin.leadRoom)
-        // The rows' own bar gutter, so the badges line up with theirs.
-        anchors.rightMargin: Theme.navBarGutter
+        // The rows' own edge, so the badges line up with theirs.
+        anchors.rightMargin: NavColumns.edge
         // Each gap its column's own, as a row's: the seat's to the name, the name's to the measure and the badge
         // (`NavColumns`).
         spacing: 0
@@ -322,9 +322,9 @@ Rectangle {
         anchors.topMargin: Theme.rowHeight + headPin.nameOverflow
         // Wider than the row's columns either side, given back inside (`NavColumns.factsReach`).
         anchors.left: parent.left
-        anchors.leftMargin: NavColumns.rowAt(headPin.branchesModel.headDepth, headPin.leadRoom) - NavColumns.factsReach
+        anchors.leftMargin: NavColumns.factsAt(headPin.branchesModel.headDepth, headPin.leadRoom)
         anchors.right: parent.right
-        anchors.rightMargin: Theme.navBarGutter - NavColumns.factsReach
+        anchors.rightMargin: NavColumns.factsEdge
         height: pinFacts.item ? pinFacts.item.implicitHeight : 0
         sourceComponent: NavRowFacts {
             row: headPin

@@ -226,10 +226,8 @@ Item {
         height: Theme.rowHeight
         // In the columns every list stands its rows in (`NavColumns`), so a file's name stands where a branch's does.
         anchors.leftMargin: NavColumns.rowAt(navRow.depth, navRow.leadRoom)
-        // Stops at the gutter of the list's scroll bar, which is drawn over the row's right-aligned column
-        // (デザイン規約 §QML 実装ルール の摘みの項). Not shaved to match the head's 6 (user decision — ask before
-        // changing): at 6 a pixel of ground is left before the thumb, the form `navBarGutter` exists to avoid.
-        anchors.rightMargin: Theme.navBarGutter
+        // Stops at the gutter of the list's scroll bar (`NavColumns.edge`).
+        anchors.rightMargin: NavColumns.edge
         row: navRow
     }
     // The name box, drawn outside the list: it reparents itself (`NavNameBox.parent`), the loader only owns it.
@@ -920,9 +918,9 @@ Item {
         // **Wider than the row's columns either side**, given back inside (`NavRowFacts.bandReach`): a line's band
         // reaches that far and has to be inside the item that is hovered and pressed.
         anchors.left: parent.left
-        anchors.leftMargin: NavColumns.rowAt(navRow.depth, navRow.leadRoom) - NavColumns.factsReach
+        anchors.leftMargin: NavColumns.factsAt(navRow.depth, navRow.leadRoom)
         anchors.right: parent.right
-        anchors.rightMargin: Theme.navBarGutter - NavColumns.factsReach
+        anchors.rightMargin: NavColumns.factsEdge
         height: factsSeat.item ? factsSeat.item.implicitHeight : 0
         sourceComponent: NavRowFacts {
             row: navRow

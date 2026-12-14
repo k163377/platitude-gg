@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.face
+import platitude.ui.nav
 import platitude.ui.words
 
 // One AppMenu row: as wide as its own words, eliding only where the menu has run out of window (デザイン規約 §メニュー).
@@ -452,7 +453,7 @@ MenuItem {
 
     // On a card that keeps the heading seat, every row's words start past it, marked or not (`NameCell`'s spacing).
     leftPadding: menuItem.headingSeat > 0 ? menuItem.padding + menuItem.headingSeat
-               : menuItem.seated && !menuItem.titled ? menuItem.seatX + Theme.iconXs + Theme.spaceXs
+               : menuItem.seated && !menuItem.titled ? menuItem.seatX + NavColumns.seat + NavColumns.seatGap
                : menuItem.heads
                  ? (menuItem.leadSeat > 0 ? menuItem.padding + menuItem.leadSeat
                     : menuItem.padding + menuItem.headSeat + Theme.spaceXs)
@@ -766,17 +767,17 @@ MenuItem {
         }
     }
     // A mark about the row (`headed: false`), in the left menu's seat and drawn the way that seat draws it
-    // (`NameCell`), centred on the seat in an `iconSm` box, at the row words' scale on their capitals' middle
+    // (`NameCell`), centred on the seat in its mark box, at the row words' scale on their capitals' middle
     // (`set: "lead"`, 規約 §アイコンの席 の ①). A heading's mark is `headMarkSeat`'s, not this one.
     Loader {
         active: menuItem.heads && !menuItem.titled && menuItem.seated
         sourceComponent: NavIcon {
-            x: menuItem.seatX - (Theme.iconSm - Theme.iconXs) / 2
+            x: menuItem.seatX - (NavColumns.markBox - NavColumns.seat) / 2
             y: menuItem.wordsTop
             set: "lead"
             size: itemLabel.font.pixelSize
             wordBase: itemLabel.baselineOffset
-            width: Theme.iconSm
+            width: NavColumns.markBox
             height: itemLabel.height
             kind: menuItem.heads ? menuItem.markKind : "branch"
             tint: menuItem.greyed ? Theme.textMuted : menuItem.markTint

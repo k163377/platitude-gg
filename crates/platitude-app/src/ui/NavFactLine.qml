@@ -74,15 +74,15 @@ RowLayout {
             anchors.horizontalCenter: parent.horizontalCenter
             // The head of the line's words (デザイン規約 §アイコンの席 の文頭記号): drawn to their letters, against
             // their baseline — a step above the box's foot, for a stem that runs past it.
-            y: Math.round(words.y + words.baselineOffset - seatBox.y) - Theme.iconSm
+            y: Math.round(words.y + words.baselineOffset - seatBox.y) - NavColumns.markBox
             sourceComponent: NavIcon {
                 kind: line.mark
                 set: "lead"
                 size: words.pixelSize
-                wordBase: Theme.iconSm
+                wordBase: NavColumns.markBox
                 tint: line.markTint
-                width: Theme.iconSm
-                height: Theme.iconSm + Theme.spaceXs
+                width: NavColumns.markBox
+                height: NavColumns.markBox + Theme.spaceXs
             }
         }
     }

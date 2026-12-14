@@ -227,7 +227,7 @@ Rectangle {
     /// What the [`mate`] line spends beside its words: the frame's sides, a row's seat and gap (`NavColumns`, as the
     /// panel's lines), and `track` where the measure rides this line.
     function mateLineSpent(track) {
-        return chip.sides + NavColumns.seat + NavColumns.seatGap + track
+        return chip.sides + NavColumns.toWords + track
     }
     /// What a measure `width` wide takes on its line: a step off the words before it, and itself; none for none.
     function trackRoomOf(width) {
@@ -492,7 +492,7 @@ Rectangle {
                 size: mateText.font.pixelSize
                 wordBase: mateText.baselineOffset
                 tint: chip.mate ? chip.mate.markTint : Theme.textSecondary
-                width: Theme.iconSm
+                width: NavColumns.markBox
                 height: parent.height
             }
         }

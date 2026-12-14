@@ -32,7 +32,9 @@ Rectangle {
     /// What the fold was left at; what is on show is `showsRows`.
     property bool expanded: true
     /// Whether this section can be closed from here — false on the one the folded rail opens beside itself, which is
-    /// all that is on screen.
+    /// all that is on screen. Its chevron goes with its seat: a seat kept for a fold there is none of reads wrong
+    /// (user decision — ask before changing). Its mark and caption stand a seat left of an open heading's, and the rows
+    /// under it, in the left menu's columns, do not begin under its mark.
     property bool foldable: true
     property bool showTagToggle: false
     property bool tagsShown: true
@@ -98,6 +100,7 @@ Rectangle {
         visible: headerHover.hovered && header.takesClick
     }
     RowLayout {
+        id: headRow
         anchors.fill: parent
         // In the columns the rows under it stand in (`NavColumns`): its mark's seat ends where theirs does.
         anchors.leftMargin: NavColumns.headFrom(header.leadRoom)
@@ -223,8 +226,9 @@ Rectangle {
     }
     MouseArea {
         anchors.fill: parent
-        // Leave the control at the end of the band clickable.
-        anchors.rightMargin: (header.showTagToggle && !header.empty) || header.showAddRemote ? Theme.spaceXl : 0
+        // Leave the tool at the end of the band its own: the press stops where the tool's seat begins.
+        anchors.rightMargin: tagEye.visible ? header.width - headRow.x - tagEye.x
+                           : addRemoteButton.visible ? header.width - headRow.x - addRemoteButton.x : 0
         enabled: header.takesClick
         onClicked: header.tap()
     }

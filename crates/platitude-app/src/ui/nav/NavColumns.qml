@@ -3,17 +3,21 @@ pragma Singleton
 import QtQuick
 import platitude.ui
 
-// The columns every list that folds stands its rows in (user decision — ask before changing): a section heading's
-// mark seat at the pane's inset, a row's mark seat ending where the heading's does, and the words a seat's gap past
-// either — so a row's name begins in the column the heading's caption begins in, a file's name where a branch's does —
-// and each fold a step in. A commit's CHANGES, the WIP buckets, another worktree's list and the sidebar take the same
-// head, step and seat. Every part that stands in them reads them here: the heading (`NavHeader`), the rows
-// (`NavItemDelegate`, `FileRowDelegate`, their seat `NameCell`), the pinned row (`HeadPinRow`), and the lines a row
-// opens (`NavRowFacts`, `NavFactLine`); the name box takes the row's own seat (`NavNameBox`), and a graph chip's
-// second line a row's seat and gap (`RefChip.mateRow`), as the lines a row opens do. A column every list sets before
-// these is one more term in `headAt` and `inset`; one list's own — a press column ahead of its rows alone — is that
-// list's lead (`leadOf`), which moves its heading and rows and no other list's. Either way the column's width and its
-// gap are taken once: a mark that carries its own air into a row whose inset keeps its own pays that air twice.
+// The columns every list that folds stands its rows in (user decision — ask before changing): a section heading's mark
+// seat at the pane's inset, a row's mark seat ending where the heading's does, and the words a seat's gap past either —
+// so a row's name begins in the column the heading's own mark begins in (its caption, on a heading with no mark), a
+// file's name where a branch's does — and each fold a step in, every row stopping at one right edge. A commit's
+// CHANGES, the WIP buckets, another worktree's list and the sidebar take the same head, step, seat and edge. Every part
+// that stands in them reads them here: the heading (`NavHeader`), the rows (`NavItemDelegate`, `FileRowDelegate`, their
+// body `NavRowBody` and seat `NameCell`), the pinned row (`HeadPinRow`), the lines a row opens (`NavRowFacts`,
+// `NavFactLine`) and the discard log's rows (`RecoverPane`); the name box takes the row's own seat (`NavNameBox`), a
+// graph chip's second line a row's seat and gap (`RefChip.mateRow`), as the lines a row opens do, and a menu that keeps
+// the left menu's seat on its rows the seat, its mark box and its gap (`AppMenuItem.seated`). A heading that cannot
+// fold drops its chevron's seat (`NavHeader.foldable`, user decision): the rows under it do not begin under its mark. A
+// column every list sets before these is one more term in `headAt` and `inset`; one list's own — a press column ahead
+// of its rows alone — is that list's lead (`leadOf`), which moves its heading and rows and no other list's. Either way
+// the column's width and its gap are taken once: a mark that carries its own air into a row whose inset keeps its own
+// pays that air twice.
 QtObject {
     id: columns
 
@@ -25,8 +29,16 @@ QtObject {
     /// A row's mark seat, one width for every list (`NameCell.seatSize`): a name stands as far from its mark in the
     /// file lists as in the sidebar (`tests/qml/tst_foldstep.qml`).
     readonly property int seat: Theme.iconXs
+    /// The box every mark a seat holds is drawn in — a fold's chevron, a change's kind, a row's state, the head of a
+    /// line a row opens — centred on the seat (`seat`), so its ink stands a little past the seat either side. The
+    /// marks are drawn to the words' letters (`set: "lead"`), whatever the box.
+    readonly property int markBox: Theme.iconSm
     /// From a mark's seat to the words after it, the heading's and a row's alike.
     readonly property int seatGap: Theme.spaceXs
+    /// From where a seat starts to the words after it: the seat and its gap.
+    readonly property int toWords: columns.seat + columns.seatGap
+    /// How far a mark's box (`markBox`) stands out of its seat on either side, centred on it.
+    readonly property real markHang: (columns.markBox - columns.seat) / 2
     /// From a row's words to what stands after them on their line — the measure, a badge: a row's, the pinned row's
     /// and an opened line's alike.
     readonly property int trailGap: Theme.spaceXs
@@ -36,10 +48,16 @@ QtObject {
     /// row's seat (`NameCell`), its box hanging out of the seat by a pixel either side, so the mark box one depth down
     /// — the outer edge of the air the mark keeps inside it — starts under that middle. The chevron's two sizes (a
     /// heading's is `markHead` times) follow this place; they never move it.
-    readonly property int step: Theme.iconSm / 2
+    readonly property int step: columns.markBox / 2
     /// How far the lines a row opens reach past the row's columns either side: the band's room round their mark and
     /// their measure, given back inside (`NavRowFacts`) so the band's hover, press and paint are the item's own.
     readonly property int factsReach: Theme.spaceXs
+    /// Where every row stops on its right: at the gutter of the list's scroll bar, which is drawn over the row's
+    /// right-aligned column (デザイン規約 §QML 実装ルール の摘みの項). Not shaved to match the head's 6 (user decision —
+    /// ask before changing): at 6 a pixel of ground is left before the thumb, the form `navBarGutter` exists to avoid.
+    readonly property int edge: Theme.navBarGutter
+    /// Where the lines a row opens stop on their right: past the row's edge by their reach (`factsReach`).
+    readonly property int factsEdge: columns.edge - columns.factsReach
 
     /// What a list that sets a column of its own ahead of these moves its heading and rows by (`headFrom`, `rowAt`):
     /// the column's `width` and a seat gap, less the `air` the column's mark keeps inside it on that side — counted
@@ -55,5 +73,9 @@ QtObject {
     /// Where a row's seat begins at `depth`, behind its list's lead (`leadOf`; none unless handed).
     function rowAt(depth, lead = 0) {
         return columns.inset + lead + depth * columns.step
+    }
+    /// Where the lines a row at `depth` opens begin: ahead of the row's seat by their reach (`factsReach`).
+    function factsAt(depth, lead = 0) {
+        return columns.rowAt(depth, lead) - columns.factsReach
     }
 }

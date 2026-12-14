@@ -114,8 +114,8 @@ Item {
         // In the columns every list stands its rows in (`NavColumns`): a file's name stands where a branch's does.
         anchors.leftMargin: NavColumns.rowAt(fileRow.model.depth ?? 0, fileRow.leadRoom)
         // The pane's scroll bar gutter — anything short stands an elided name's last glyph under the bar
-        // (the sidebar row's right edge, `NavItemDelegate`).
-        anchors.rightMargin: Theme.navBarGutter
+        // (`NavColumns.edge`, the sidebar row's own).
+        anchors.rightMargin: NavColumns.edge
         folder: fileRow.isFolder
         folded: fileRow.isFolded
         change: fileRow.changeText
