@@ -244,6 +244,38 @@ Control {
             verify(ink.bottom > line, "on the last line's shoulder, not the first's: " + ink.bottom + " under " + line)
         }
 
+        /// …and where the words run on to their column's end, the `!` still keeps half a gap inside the card's frame:
+        /// a sentence on one line, the card narrowed a pixel at a time to the width it fills its line at, the `!`'s
+        /// nearest to the frame.
+        function test_a_stopped_operations_mark_keeps_inside_the_frame_where_the_words_fill_their_line() {
+            const text = exitRow.text
+            const wide = exitCard.width
+            try {
+                exitRow.text = "Leave this commit out"
+                const sentence = root.find(exitRow, item => item.text === exitRow.text && item.lineCount !== undefined)
+                tryVerify(() => exitRow.width > 0 && sentence.lineCount === 1, undefined, "the sentence on one line")
+                spoil(exitRow, () => { exitRow.holdPresses = Metrics.holdPressesPlain + 3 })
+                const mark = root.find(exitRow, root.isBang)
+                const gaps = []
+                for (let width = wide; width > wide - 120; width--) {
+                    exitCard.width = width
+                    verify(waitForItemPolished(exitColumn), "the card laid out at " + width)
+                    gaps.push(sentence.width - exitRow.lastLineEnd)
+                    if (sentence.lineCount === 1 && sentence.width - exitRow.lastLineEnd < 1)
+                        break
+                }
+                verify(sentence.lineCount === 1 && sentence.width - exitRow.lastLineEnd < 1,
+                       "a width the words fill their line at: " + gaps.map(gap => gap.toFixed(1)).join(" "))
+                const ink = inkOf(mark, exitCard)
+                verify(ink.right <= root.box(exitCard).right - Theme.borderWidth - Theme.spaceXs / 2 + slack(),
+                       "half a gap inside the card's frame, at " + exitCard.width)
+                verify(ink.under <= 24, "nothing of the sentence under the `!`'s ink, a step of " + ink.under)
+            } finally {
+                exitCard.width = wide
+                exitRow.text = text
+            }
+        }
+
         /// A row the card scrolls under its top edge takes its `!` along, cut by the list as the row is — never held at
         /// the edge over the rows that follow.
         function test_a_scrolled_rows_mark_goes_with_its_row() {
@@ -302,6 +334,9 @@ Control {
                 end: name.mapToItem(root, Qt.point(name.implicitWidth, 0)).x
             })
             const all = JSON.stringify([inMenu, wrapped, listed])
+            // Alike is not enough: the three could stand alike off the line's top. The file's box is on its line's top.
+            fuzzyCompare(root.find(fileRow, root.isBang).mapToItem(root, Qt.point(0, 0)).y,
+                         name.mapToItem(root, Qt.point(0, 0)).y, 0.5, "a file's mark's box on its name's line top")
             fuzzyCompare(wrapped.rise, inMenu.rise, 2 * slack(), "as high over the baseline: " + all)
             fuzzyCompare(listed.rise, inMenu.rise, 2 * slack(), "a file's as high: " + all)
             fuzzyCompare(wrapped.gap, inMenu.gap, 2 * slack(), "as far past the words' end: " + all)

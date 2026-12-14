@@ -37,7 +37,8 @@ Control {
         readonly property var headCounts: ({ "ahead": 0, "behind": 0, "level": true })
         readonly property bool headHasRemote: false
         readonly property bool headHasPr: false
-        function readingOf(name) { return undefined }
+        // The pinned row reads its branch's upstream off this model, its rows off the section's.
+        function readingOf(name) { return root.sections.readingOf(name) }
         function countsOf(name) { return { "ahead": 0, "behind": 0, "level": true } }
         function oidOfName(name) { return "" }
     }
@@ -198,6 +199,13 @@ Control {
             listWidth: 300
             height: Theme.rowHeight
             leadRoom: root.lead
+            rowKey: "branch:main"
+            opensFacts: true
+            sectionModel: root.sections
+            branchesModel: root.branches
+            worktreesModel: root.worktrees
+            paneHand: hand
+            openKey: root.openRow.openKey
         }
     }
     SignalSpy {
@@ -225,8 +233,27 @@ Control {
         y: 380
         width: 300
         branchesModel: root.branches
+        worktreesModel: root.worktrees
+        paneHand: hand
         contentY: 0
         viewHeight: 200
+    }
+    // What the pinned row opens its lines through, cut down to what it reads (`SidebarRowGestures`) around the panel's
+    // open row: handed over only while a check opens them.
+    QtObject {
+        id: pinGestures
+        property string activeKey: ""
+        property string editKey: ""
+        property bool menuOpen: false
+        readonly property string openKey: root.openRow.openKey
+        function openFacts(key, at, row, now, model, name) {
+            root.openRow.openFacts(key, at, row, now, model, name)
+        }
+        function closeFacts(key, now) {
+            root.openRow.closeFacts(key, now)
+        }
+        function followLine(key, oid) {
+        }
     }
 
     /// The first item under `item` the test holds true of, or null.
@@ -319,12 +346,19 @@ Control {
             compare(ledRowLeads.count, 1, "the double-click led")
         }
 
-        /// A commit's file rows stand their names in the column a branch's name stands in, at either depth.
+        /// A commit's file rows stand their names in the column a branch's name stands in, at either depth, and behind
+        /// a lead column of its list's own.
         function test_a_file_rows_name_begins_in_the_branch_names_column() {
-            compare(nameLeft(changedList.itemAtIndex(0), "b.rs"), nameLeft(topRow, "main"),
-                    "at the top")
+            const file = changedList.itemAtIndex(0)
+            compare(nameLeft(file, "b.rs"), nameLeft(topRow, "main"), "at the top")
             compare(nameLeft(changedList.itemAtIndex(1), "a.rs"), nameLeft(insideRow, "topic-a"),
                     "one folder down")
+            try {
+                file.leadRoom = root.lead
+                compare(nameLeft(file, "b.rs"), nameLeft(ledRow, "main"), "behind a lead column")
+            } finally {
+                file.leadRoom = 0
+            }
         }
 
         /// The pinned current branch stands its name in its row's column, at whatever depth the row stands.
@@ -335,8 +369,31 @@ Control {
             root.branches.headDepth = 1
             compare(nameLeft(pin, "topic-a"), nameLeft(insideRow, "topic-a"), "one folder down")
         }
+        /// …and behind a lead column of its list's own, its name where its rows' names stand behind it, and the lines
+        /// it opens beginning their words there.
+        function test_the_pinned_row_behind_a_lead_column_stands_its_name_and_lines_in_its_rows_column() {
+            tryVerify(() => pin.visible && pin.width > 0, undefined, "the pinned row stands")
+            root.branches.headDepth = 0
+            try {
+                pin.leadRoom = root.lead
+                compare(nameLeft(pin, "feature/topic-a"), nameLeft(ledRow, "main"), "its name behind the lead")
+                pin.gestures = pinGestures
+                pin.opensFacts = true
+                pin.askFacts(0, true)
+                tryVerify(() => pin.openFactsItem() !== null && pin.openFactsItem().height > 0, undefined,
+                          "the pinned row's lines stand")
+                const line = root.find(pin.openFactsItem(), item => item.wordsMiddle !== undefined && item.visible)
+                verify(line !== null, "the pinned row opens a line")
+                fuzzyCompare(line.wordsMiddle(root).x - line.wordsWidth / 2, nameLeft(pin, "feature/topic-a"), 0.01,
+                             "its lines' words begin where its name does")
+            } finally {
+                pin.dropFacts()
+                pin.opensFacts = false
+                pin.gestures = null
+                pin.leadRoom = 0
+            }
+        }
 
-        /// The lines a row opens begin their words where the row's name begins, their mark in the row's seat.
         /// A row typed into opens its rename box where its name begins — with a lead column or none, at a depth, with
         /// no mark seat, in the row and in a layer over the list — and the gap after the name moves none of it: that
         /// gap parts only what follows the name (`NavColumns.trailGap`). The box keeps its own inner padding.
@@ -394,13 +451,19 @@ Control {
             tryVerify(() => box() === null, undefined, "the box goes")
         }
 
-        function test_the_lines_a_row_opens_begin_their_words_in_its_names_column() {
-            root.openRow.openFacts(insideRow.rowKey, 0, insideRow, true)
-            tryVerify(() => insideRow.factsItem !== null && insideRow.factsItem.height > 0, undefined,
+        /// The lines a row opens begin their words where the row's name begins, their mark in the row's seat — a folder
+        /// down, and behind a lead column of its list's own.
+        function test_the_lines_a_row_opens_begin_their_words_in_its_names_column_data() {
+            return [{ tag: "a row a folder down", row: insideRow, name: "topic-a" },
+                    { tag: "a row behind a lead column", row: ledRow, name: "main" }]
+        }
+        function test_the_lines_a_row_opens_begin_their_words_in_its_names_column(data) {
+            root.openRow.openFacts(data.row.rowKey, 0, data.row, true)
+            tryVerify(() => data.row.factsItem !== null && data.row.factsItem.height > 0, undefined,
                       "the row's lines stand")
-            const line = root.find(insideRow.factsItem, item => item.wordsMiddle !== undefined && item.visible)
+            const line = root.find(data.row.factsItem, item => item.wordsMiddle !== undefined && item.visible)
             verify(line !== null, "the row opens a line")
-            fuzzyCompare(line.wordsMiddle(root).x - line.wordsWidth / 2, nameLeft(insideRow, "topic-a"), 0.01,
+            fuzzyCompare(line.wordsMiddle(root).x - line.wordsWidth / 2, nameLeft(data.row, data.name), 0.01,
                          "the line's words begin where the row's name does")
         }
     }
