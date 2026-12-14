@@ -456,6 +456,27 @@ pub enum SessionEvent {
         /// true, or it latches the interim (app-ui.md §UI 自動化).
         settled: bool,
     },
+    /// The whole new side of the diff just sent, which its gaps open onto
+    /// (`reveal`) — checked against every line the diff shows of it. Behind
+    /// the rows, for every diff something can be opened in
+    /// (`reveal::opens`), so the reader can wait for it: where the colours
+    /// read the file it goes at once, otherwise after a read of its own;
+    /// `None` where that side cannot be read or says otherwise. Not for a
+    /// diff another read has passed meanwhile — that read answers instead,
+    /// and where it fails, nothing comes.
+    DiffSource {
+        target: DiffTarget,
+        source: Option<Arc<crate::reveal::Source>>,
+    },
+    /// The colours of lines opened in a gap ([`RepoSession::colour_opened`]),
+    /// by their numbers in `source` — which source they were read against,
+    /// so lines of an older one are told apart. One answer per ask, none of
+    /// its lines where the colouring failed.
+    OpenedColoured {
+        target: DiffTarget,
+        source: Arc<crate::reveal::Source>,
+        lines: Vec<(u32, crate::highlight::LineColors)>,
+    },
     /// A background refresh/query failed (op is a stable identifier).
     OpFailed {
         op: &'static str,

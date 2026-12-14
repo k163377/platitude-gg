@@ -291,6 +291,14 @@ impl RepoSession {
                     marks,
                     embedded,
                 });
+                let source: Option<Arc<str>> = source.map(Arc::from);
+                self.offer_source(
+                    workdir,
+                    target.clone(),
+                    Arc::clone(&patches),
+                    source.clone(),
+                    (epoch, cancel),
+                );
                 self.paint_diff(target, patches, source, epoch);
                 DiffReadOutcome::Sent
             }
@@ -335,7 +343,7 @@ impl RepoSession {
         self: &Arc<Self>,
         target: DiffTarget,
         patches: Arc<Vec<FilePatch>>,
-        source: Option<String>,
+        source: Option<Arc<str>>,
         epoch: u64,
     ) {
         let s = Arc::clone(self);
@@ -407,6 +415,70 @@ impl RepoSession {
                 target,
                 colors,
                 settled: true,
+            });
+        });
+    }
+
+    /// Sends the side a diff's gaps open onto ([`SessionEvent::DiffSource`])
+    /// behind its rows, where a gap can be opened at all
+    /// (`reveal::opens`): the text the colours were read against where they
+    /// read one, otherwise read now — off the rows' path, so a diff whose
+    /// language says nothing does not wait for its file.
+    fn offer_source(
+        self: &Arc<Self>,
+        workdir: PathBuf,
+        target: DiffTarget,
+        patches: Arc<Vec<FilePatch>>,
+        read: Option<Arc<str>>,
+        (epoch, cancel): (u64, CancellationToken),
+    ) {
+        if !crate::reveal::opens(&patches) {
+            return;
+        }
+        let s = Arc::clone(self);
+        self.runtime.spawn(async move {
+            let text = match read {
+                Some(text) => Some(text),
+                None => preview::source_text(&s.executor, &workdir, &target, &cancel)
+                    .await
+                    .map(Arc::from),
+            };
+            let source = text
+                .map(crate::reveal::Source::new)
+                .filter(|source| source.agrees(&patches))
+                .map(Arc::new);
+            // A read passed meanwhile sends its own.
+            if !s.diff_is_current(epoch) {
+                return;
+            }
+            s.sink.event(SessionEvent::DiffSource { target, source });
+        });
+    }
+
+    /// Works out the colours of `lines` of `source` opened in a gap of
+    /// `target`'s diff and sends them ([`SessionEvent::OpenedColoured`]). On
+    /// a blocking thread, as the diff's own colours are ([`Self::paint_diff`]).
+    pub fn colour_opened(
+        self: &Arc<Self>,
+        target: DiffTarget,
+        source: Arc<crate::reveal::Source>,
+        lines: Vec<u32>,
+    ) {
+        let s = Arc::clone(self);
+        self.runtime.spawn(async move {
+            let path = preview::target_path(&target).to_string();
+            let read = Arc::clone(&source);
+            let colours =
+                tokio::task::spawn_blocking(move || crate::reveal::colours(&path, &read, &lines))
+                    .await;
+            let lines = colours.unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "opened lines' colours failed; they stay plain");
+                Vec::new()
+            });
+            s.sink.event(SessionEvent::OpenedColoured {
+                target,
+                source,
+                lines,
             });
         });
     }
