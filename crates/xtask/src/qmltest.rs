@@ -38,6 +38,10 @@ use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 #[cfg(test)]
 mod tests;
+mod thrown;
+mod whose;
+
+use whose::{Whose, file_name};
 
 pub(crate) static QMLTEST: command::Command = command::Command {
     id: "qmltest.run",
@@ -242,7 +246,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// where the run first broke; its cause is the record's to pursue
 /// (internal-docs/P3-確認事項.md §開発環境(QtTest の run)).
 fn all_together(setup: &Setup, tests: &[String], runs: &Mutex<Vec<Ran>>) -> Result<(), String> {
-    let said = match runner(setup, TESTS, TOGETHER_LOG, runs) {
+    let said = match runner(
+        setup,
+        TESTS,
+        TOGETHER_LOG,
+        &Whose::cases(setup.root, tests),
+        runs,
+    ) {
         // A run that stopped part-way leaves the rest unmentioned, which a
         // count of failures reads as a pass ([`unfinished_in`]).
         Ok(text) => match short_of(setup.root, tests, &text) {
@@ -414,10 +424,12 @@ fn outcomes(root: &Path, tests: &[String], text: &str) -> Vec<(String, Came)> {
             continue;
         };
         first[at].get_or_insert(n);
-        // A loop QML said under a case is that case's red ([`runner`]), and so is a menu row with no part.
+        // A loop QML said under a case is that case's red ([`runner`]), and so are a menu row with no part
+        // and a throw.
         if line.starts_with("FAIL!")
             || crate::verify::loops::refused(line).is_some()
             || crate::verify::gaps::in_line(line).is_some()
+            || thrown::refused(line, Some(&file_name(&tests[at]))).is_some()
         {
             failed[at].get_or_insert(line);
         }
@@ -646,7 +658,13 @@ fn stubs_in(root: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 fn run_one(setup: &Setup, test: &str, runs: &Mutex<Vec<Ran>>) -> Result<(), String> {
-    let text = runner(setup, test, &log_of(test), runs)?;
+    let text = runner(
+        setup,
+        test,
+        &log_of(test),
+        &Whose::One(file_name(test)),
+        runs,
+    )?;
     // A file whose case never became true runs nothing and exits green.
     short_of(setup.root, std::slice::from_ref(&test.to_string()), &text)?;
     let totals = text
@@ -704,10 +722,18 @@ fn given(cmd: &mut Command, setup: &Setup) {
 /// under [`QUIET`] and [`WHOLE`], writing `log` in the staging directory and
 /// answering with it; its stderr goes beside it ([`stderr_of`]). The
 /// verdict is the exit code, the `FAIL!` lines — a logger that could not
-/// be written leaves a green exit with nothing behind it — and the binding
-/// and polish loops either holds ([`judged`]). Whatever it comes to goes
-/// into `runs`.
-fn runner(setup: &Setup, input: &str, log: &str, runs: &Mutex<Vec<Ran>>) -> Result<String, String> {
+/// be written leaves a green exit with nothing behind it — and what
+/// [`judged`] reads past them: the binding and polish loops either holds,
+/// the rows a menu had no part for, and what QML threw, laid at the test
+/// that stands under it as `whose` tells. Whatever it comes to goes into
+/// `runs`.
+fn runner(
+    setup: &Setup,
+    input: &str,
+    log: &str,
+    whose: &Whose,
+    runs: &Mutex<Vec<Ran>>,
+) -> Result<String, String> {
     let ended = |ran: Ran| {
         runs.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -788,7 +814,7 @@ fn runner(setup: &Setup, input: &str, log: &str, runs: &Mutex<Vec<Ran>>) -> Resu
     ran.ended = status.to_string();
     ended(ran);
     let text = std::fs::read_to_string(setup.root.join(&at)).unwrap_or_default();
-    judged(input, status, text, &err, &at, &err_at)
+    judged(input, whose, status, text, &err, &at, &err_at)
 }
 
 /// The stderr kept beside `log` ([`runner`]).
@@ -823,11 +849,13 @@ fn tail_of(err: &[String]) -> String {
 /// What a runner that exited `status` comes to, its log `text` (at `at`)
 /// and its stderr `err` (at `err_at`) read: the log's own red when the
 /// exit or a `FAIL!` line says one, else the loops either holds
-/// (`verify::loops`) and the rows a menu had no part for (`verify::gaps`)
-/// — which no case's verdict carries, and which a test that asked for one
-/// with `ignoreWarning` never sees logged.
+/// (`verify::loops`), the rows a menu had no part for (`verify::gaps`)
+/// and what QML threw ([`thrown`]) — which no case's verdict
+/// carries, and which a test that asked for one with `ignoreWarning` never
+/// sees logged.
 fn judged(
     input: &str,
+    whose: &Whose,
     status: std::process::ExitStatus,
     text: String,
     err: &[String],
@@ -852,7 +880,15 @@ fn judged(
         .map(|met| format!("  loop: {met}\n    first said: {}", met.first))
         .collect();
     let gaps = crate::verify::gaps::met(text.lines().chain(err.iter().map(String::as_str)));
-    if looped.is_empty() && gaps.is_empty() {
+    let thrown = thrown::met(whose.of(&text, err));
+    for met in thrown.iter().filter(|met| met.allowed.is_some()) {
+        println!("qmltest: threw in {input}: {met}");
+    }
+    let thrown: Vec<_> = thrown
+        .into_iter()
+        .filter(|met| met.allowed.is_none())
+        .collect();
+    if looped.is_empty() && gaps.is_empty() && thrown.is_empty() {
         return Ok(text);
     }
     let mut why: Vec<String> = Vec::new();
@@ -873,6 +909,13 @@ fn judged(
             named.join("\n"),
             crate::verify::gaps::MEANING
         ));
+    }
+    if !thrown.is_empty() {
+        let named: Vec<String> = thrown
+            .iter()
+            .map(|met| format!("  threw: {met}\n    first said: {}", met.first))
+            .collect();
+        why.push(format!("{}\n  {}", named.join("\n"), thrown::MEANING));
     }
     Err(format!("{} (log: {at}, stderr: {err_at})", why.join("\n")))
 }

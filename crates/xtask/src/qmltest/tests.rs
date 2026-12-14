@@ -1,10 +1,10 @@
 //! `qmltest`'s own tests, in a file of their own (structure.md §分割).
 
 use super::{
-    Came, FAILED, KEPT, LITTER_AGE, MANIFEST, Manifest, Ran, Setup, TESTS, beyond_the_newest,
-    case_names, copy_module, environment, failed_root, first_break, in_the_files_order, judged,
-    keep, litter, manifest, outcomes, reported_paths, run_each, short_of, sweep, tests_in,
-    together_verdict, unfinished_in,
+    Came, FAILED, KEPT, LITTER_AGE, MANIFEST, Manifest, Ran, Setup, TESTS, Whose,
+    beyond_the_newest, case_names, copy_module, environment, failed_root, first_break,
+    in_the_files_order, judged, keep, litter, manifest, outcomes, reported_paths, run_each,
+    short_of, sweep, tests_in, together_verdict, unfinished_in,
 };
 use crate::yard::Yard;
 use std::ffi::OsString;
@@ -132,6 +132,7 @@ fn a_red_runner_says_the_last_of_its_stderr() {
     let err: Vec<String> = (0..25).map(|n| format!("line {n}")).collect();
     let why = judged(
         "t.qml",
+        &Whose::One("t.qml".to_string()),
         exit_status(1),
         String::new(),
         &err,
@@ -148,6 +149,7 @@ fn a_red_runner_says_the_last_of_its_stderr() {
     );
     let quiet = judged(
         "t.qml",
+        &Whose::One("t.qml".to_string()),
         exit_status(1),
         String::new(),
         &[],
@@ -333,7 +335,8 @@ fn a_log_says_each_file_in_the_order_it_names_them() {
 }
 
 /// A loop QML said under a case is that case's red though every case
-/// passed (`verify::loops`); any other warning is not.
+/// passed (`verify::loops`); a warning that is neither a loop nor a throw
+/// (`thrown`) is not.
 #[test]
 fn a_loop_said_under_a_case_is_its_files_red() {
     let root = crate::tree::workspace_root();
@@ -352,11 +355,149 @@ fn a_loop_said_under_a_case_is_its_files_red() {
     );
     let quiet = log.replace(
         looped,
-        "QWARN  : qmltestrunner::NavFacts::test_x() qrc:/x.qml:1: TypeError: no",
+        "QWARN  : qmltestrunner::NavFacts::test_x() qrc:/x.qml:1: Unable to assign [undefined] to int",
     );
     assert_eq!(
         outcomes(&root, std::slice::from_ref(&test), &quiet),
         vec![(test, Came::Green)]
+    );
+}
+
+/// A throw allowed for one test stands where that test said it and is a
+/// red where another did (`thrown::ALLOWED`), in a file's own process: on
+/// its stderr and in its log.
+#[test]
+fn an_allowed_throw_stands_in_its_own_test_alone() {
+    let status = exit_status(0);
+    let green = "PASS   : qmltestrunner::DiffPress::cleanupTestCase()\nTotals: 1 passed\n";
+    let throw = "file:///w/import/platitude/ui/DiffLineCell.qml:9: TypeError: Cannot call method \
+                 'rectsOf' of undefined"
+        .to_string();
+    let own = Whose::One("tst_diffpress.qml".to_string());
+    let stands = judged(
+        "tst_diffpress.qml",
+        &own,
+        status,
+        green.to_string(),
+        std::slice::from_ref(&throw),
+        "l.txt",
+        "l.stderr.txt",
+    );
+    assert_eq!(stands, Ok(green.to_string()));
+    // Said under a case in the log, as a throw mostly is: the file's own process's.
+    let logged = format!("QWARN  : qmltestrunner::DiffPress::test_a() {throw}\n{green}");
+    assert_eq!(
+        judged(
+            "tst_diffpress.qml",
+            &own,
+            status,
+            logged.clone(),
+            &[],
+            "l.txt",
+            "l.stderr.txt"
+        ),
+        Ok(logged.clone())
+    );
+    let why = judged(
+        "tst_other.qml",
+        &Whose::One("tst_other.qml".to_string()),
+        status,
+        logged,
+        &[],
+        "l.txt",
+        "l.stderr.txt",
+    )
+    .expect_err("another test's throw in its log");
+    assert!(why.contains("threw: DiffLineCell.qml"), "{why}");
+    let other = Whose::One("tst_other.qml".to_string());
+    let why = judged(
+        "tst_other.qml",
+        &other,
+        status,
+        green.to_string(),
+        &[throw],
+        "l.txt",
+        "l.stderr.txt",
+    )
+    .expect_err("another test's throw");
+    assert!(why.contains("threw: DiffLineCell.qml"), "{why}");
+}
+
+/// In one process for every file, a throw allowed for one test stands where
+/// that test said it — under its case, or while its items were built — and
+/// is a red under another file's case or built for another file.
+#[test]
+fn an_allowed_throw_stands_in_its_own_test_alone_in_one_process() {
+    let status = exit_status(0);
+    let root = crate::tree::workspace_root();
+    let hover = format!("{TESTS}/tst_graphhover.qml");
+    let navfacts = format!("{TESTS}/tst_navfacts.qml");
+    let carried = "file:///C:/w/import/platitude/ui/GraphRowDelegate.qml:9: TypeError: Property \
+                   'carriedAt' of object QQmlListModel(0x1c8) is not a function";
+    let log = format!(
+        "PASS   : qmltestrunner::GraphHover::initTestCase()\n\
+         QWARN  : qmltestrunner::GraphHover::test_x() {carried}\n\
+         PASS   : qmltestrunner::GraphHover::cleanupTestCase()\n\
+         PASS   : qmltestrunner::NavFacts::initTestCase()\n\
+         QWARN  : qmltestrunner::NavFacts::test_x() {carried}\n\
+         PASS   : qmltestrunner::NavFacts::cleanupTestCase()\n"
+    );
+    // Said while a file's items were built, under no case: the file the log names next.
+    let together = Whose::cases(&root, &[hover.clone(), navfacts.clone()]);
+    let built = |before: &str| {
+        format!(
+            "QWARN  : qmltestrunner::UnknownTestFunc() {carried}\n\
+             PASS   : qmltestrunner::{before}::initTestCase()\n\
+             PASS   : qmltestrunner::{before}::cleanupTestCase()\nTotals: 2 passed\n"
+        )
+    };
+    let in_its_own = built("GraphHover");
+    assert_eq!(
+        judged(
+            TESTS,
+            &together,
+            status,
+            in_its_own.clone(),
+            &[],
+            "l.txt",
+            "e.txt"
+        ),
+        Ok(in_its_own)
+    );
+    let why = judged(
+        TESTS,
+        &together,
+        status,
+        built("NavFacts"),
+        &[],
+        "l.txt",
+        "e.txt",
+    )
+    .expect_err("built for another file");
+    assert!(why.contains("threw: GraphRowDelegate.qml"), "{why}");
+    // Under a case in one process for every file: the file whose case it is.
+    let navfacts_said = format!("QWARN  : qmltestrunner::NavFacts::test_x() {carried}\n");
+    let hover_said = log.replace(&navfacts_said, "");
+    assert_eq!(
+        judged(
+            TESTS,
+            &together,
+            status,
+            hover_said.clone(),
+            &[],
+            "l.txt",
+            "e.txt"
+        ),
+        Ok(hover_said)
+    );
+    let why = judged(TESTS, &together, status, log.clone(), &[], "l.txt", "e.txt")
+        .expect_err("under another file's case");
+    assert!(why.contains("in tst_navfacts.qml"), "{why}");
+    let came = outcomes(&root, &[hover.clone(), navfacts.clone()], &log);
+    assert_eq!(came[0], (hover, Came::Green), "{came:?}");
+    assert!(
+        matches!(&came[1], (test, Came::Red(line)) if *test == navfacts && line.contains("NavFacts")),
+        "{came:?}"
     );
 }
 
@@ -371,6 +512,7 @@ fn a_loop_in_the_log_or_on_stderr_turns_a_green_runner_red() {
         .to_string();
     let quiet = judged(
         "t.qml",
+        &Whose::One("t.qml".to_string()),
         status,
         log.to_string(),
         &[],
@@ -380,6 +522,7 @@ fn a_loop_in_the_log_or_on_stderr_turns_a_green_runner_red() {
     assert_eq!(quiet, Ok(log.to_string()));
     let why = judged(
         "t.qml",
+        &Whose::One("t.qml".to_string()),
         status,
         log.to_string(),
         &[
@@ -399,10 +542,30 @@ fn a_loop_in_the_log_or_on_stderr_turns_a_green_runner_red() {
         "{log}QWARN  : qmltestrunner::NavFacts::test_x() qrc:/a/B.qml:9:1: QML ListView: \
          possible QQuickItem::polish() loop\n"
     );
-    assert!(judged("t.qml", status, logged, &[], "l.txt", "l.stderr.txt").is_err());
+    assert!(
+        judged(
+            "t.qml",
+            &Whose::One("t.qml".to_string()),
+            status,
+            logged,
+            &[],
+            "l.txt",
+            "l.stderr.txt"
+        )
+        .is_err()
+    );
     // A log that fails says the failure, not the loop.
     let failed = format!("{log}FAIL!  : qmltestrunner::NavFacts::test_x() no\n");
-    let why = judged("t.qml", status, failed, &[], "l.txt", "l.stderr.txt").expect_err("a FAIL!");
+    let why = judged(
+        "t.qml",
+        &Whose::One("t.qml".to_string()),
+        status,
+        failed,
+        &[],
+        "l.txt",
+        "l.stderr.txt",
+    )
+    .expect_err("a FAIL!");
     assert!(why.starts_with("qmltestrunner exited"), "{why}");
 }
 
@@ -429,6 +592,7 @@ fn a_menu_row_with_no_part_is_a_red_like_a_loop() {
         "PASS   : qmltestrunner::MenuDrawnOffTheAnswer::cleanupTestCase()\nTotals: 1 passed\n";
     let why = judged(
         "t.qml",
+        &Whose::One("t.qml".to_string()),
         status,
         green.to_string(),
         &[
