@@ -129,11 +129,10 @@ Item {
         id: lineHover
         enabled: line.tips && line.cutAt === "middle"
     }
-    /// The least of a name a cut at the end still says: a glyph of it and the mark (`floor`).
-    TextMetrics {
-        id: cutFloor
+    /// The names' face, for the least of a name a cut at the end still says (`floor`).
+    FontMetrics {
+        id: cutFace
         font: WordFace.nameFont(line.pixelSize, Font.Normal)
-        text: "x" + WordFace.cutGlyph
     }
     // The words' line and baseline in this box, for the chips to stand on and a row's mark to be set against.
     CutName {
@@ -170,8 +169,14 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property real natural: piece.modelData.code ? chip.wantWidth : words.implicitWidth
-                /// The least room a name cut at the end is drawn in: its mark's and a glyph with the cut mark.
-                readonly property real floor: piece.modelData.code ? chip.markRoom + cutFloor.advanceWidth : 0
+                /// The least room a name cut at the end is drawn in: its mark's, its own first glyph with the cut
+                /// mark — a kanji or a kana is a full width, the code face's `x` half of it — and a pixel more: an
+                /// elide handed exactly the two glyphs' advance keeps the mark alone (`ActionButtonLabel`'s
+                /// `headLeast`). Read at the line's size (`cutFace`).
+                readonly property real floor: piece.modelData.code && line.pixelSize > 0
+                    ? chip.markRoom + Math.ceil(cutFace.advanceWidth(Clusters.first(piece.modelData.text)
+                                                                     + WordFace.cutGlyph)) + 1
+                    : 0
                 /// What it asks for, no further than what is left of the column at this piece — nothing once the edge
                 /// is passed. Kept in the row even then (a `Row` leaves a hidden child where it was): what it draws
                 /// goes instead.
