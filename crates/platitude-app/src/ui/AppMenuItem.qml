@@ -208,6 +208,27 @@ MenuItem {
     /// (デザイン規約 §アイコンの席 の文頭記号). Read off the label, since the layout and an anchor round a half pixel
     /// apart.
     readonly property real wordsTop: menuItem.contentItem ? menuItem.contentItem.y + itemLabel.y : 0
+    /// Where the row's words end as drawn, in the row's x — the code name's where the row ends in one; else the
+    /// sentence's: the name ending it, the pieces of the words cut (`wordsCut`), or the words' own end; else the
+    /// command chip's word — and whether a code ground stands under that end (`WordShoulderMark.bare`): what the `!`
+    /// of dropped presses stands on the shoulder of.
+    readonly property var drawnEnd: {
+        const content = menuItem.contentItem
+        if (content === null)
+            return { x: 0, ground: false }
+        if (codeNameSeat.item !== null)
+            return { x: content.x + codeNameSeat.x + codeNameSeat.item.drawnWidth, ground: true }
+        if (menuItem.words === "")
+            return { x: content.x + codeChip.x + codeLabel.x + codeLabel.implicitWidth, ground: true }
+        if (wordsCut.item !== null)
+            return { x: wordsCut.x + wordsCut.item.inkWidth, ground: false }
+        const seats = menuItem.refSeats
+        const last = seats.length > 0 ? seats[seats.length - 1] : null
+        const ink = last !== null && last.at + 2 === menuItem.sentence.length ? menuItem.refInkOf(last.key) : null
+        if (ink !== null)
+            return { x: content.x + itemLabel.x + ink.lead + ink.shownRuler.advanceWidth, ground: true }
+        return { x: content.x + itemLabel.x + itemLabel.leftPadding + Math.ceil(itemLabel.contentWidth), ground: false }
+    }
     /// Where the row's words stand, in its layout — there with no words too: the command and a name set as code stand
     /// on it. Centred each on its own box, a code face's line box stands its baseline elsewhere (Cascadia Mono a pixel
     /// over Noto Sans JP at 14px on Windows).
@@ -710,24 +731,22 @@ MenuItem {
             visible: menuItem.armedPresses <= 0 && !menuItem.blocked
         }
     }
-    // Presses just dropped under the hand (`alertShown`): a `!` off the end of the row's words — the code name's where
-    // it ends in one, else the sentence's as drawn (a cut one ends at the label's edge: `wordsCut` draws it again),
-    // else the chip's — as a toolbar button's follows its word.
+    // Presses just dropped under the hand (`alertShown`): a `!` on the right shoulder of the row's words as drawn
+    // (`drawnEnd`) — over a chip's ground, as a toolbar button's stands on its word; on the line's top over words with
+    // no chip — half a gap inside the menu's frame: held off its right line. Not off its top line: the paddings stand a
+    // row at rest under it, and a row the card scrolls under it takes its `!` along, the list cutting both alike.
     Loader {
         active: menuItem.alertShown
-        sourceComponent: NavIcon {
-            readonly property real wordsEnd: codeNameSeat.item !== null
-                ? codeNameSeat.x + Math.min(codeNameSeat.width, codeNameSeat.item.implicitWidth)
-                : menuItem.words !== ""
-                ? itemLabel.x + Math.min(itemLabel.width - itemLabel.rightPadding,
-                                         itemLabel.leftPadding + Math.ceil(itemLabel.contentWidth))
-                : codeChip.x + Math.ceil(codeLabel.implicitWidth)
-            x: menuItem.contentItem.x + wordsEnd
-            y: menuItem.wordsTop - Theme.spaceXs
-            kind: "bang"
+        sourceComponent: WordShoulderMark {
             tint: menuItem.overFill ? Theme.textOnAccent : Theme.warning
-            width: Theme.iconSm
-            height: Theme.iconSm
+            wordEnd: menuItem.drawnEnd.x
+            bare: !menuItem.drawnEnd.ground
+            wordBaseline: menuItem.wordsTop + itemLabel.baselineOffset
+            size: itemLabel.font.pixelSize
+            lineTop: menuItem.drawnEnd.ground ? NaN : menuItem.wordsTop
+            // The menu's right line's left, past its padding; none outside a menu.
+            frameRight: menuItem.menu !== null ? menuItem.width + menuItem.menu.rightPadding - Theme.borderWidth
+                                               : Number.POSITIVE_INFINITY
         }
     }
     // A heading's mark, its box at `markX`: a step over the heading's capitals.

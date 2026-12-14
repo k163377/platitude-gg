@@ -193,6 +193,11 @@ RowLayout {
         CutName {
             id: newName
             Layout.fillWidth: true
+            // A marked name keeps clear at the column's end what of its `!`'s ink stands past the half gap the mark
+            // takes back into the name's bearing: a name reaching the end is cut that much sooner, so the ink stands
+            // inside the column and off the name's last letters; a name with room to spare stays as it is.
+            Layout.rightMargin: shoulderSeat.item !== null
+                                ? Math.max(0, Math.ceil(shoulderSeat.item.inkRight - Theme.spaceXs / 2)) : 0
             text: nameCell.name
             pixelSize: Theme.fontMd
             weight: nameCell.weight
@@ -216,13 +221,12 @@ RowLayout {
                     color: nameCell.folder ? Theme.textSecondary : nameCell.tone
                 }
             }
-            // Built only on a marked row (the seat's rule).
+            // Built only on a marked row (the seat's rule). Half a gap back into the name's trailing bearing, so it
+            // reads as part of the word; its box on the line's top (the shoulder of a name in a row's line).
             Loader {
+                id: shoulderSeat
                 active: nameCell.marked
-                // Half a gap back into the name's trailing bearing, so it reads as part of the word; clamped to the
-                // column's edge when the name is cut.
-                x: Math.min(newName.inkWidth - Theme.spaceXs / 2,
-                            newName.width - Theme.iconSm)
+                x: newName.inkWidth - Theme.spaceXs / 2
                 y: 0
                 sourceComponent: NavIcon {
                     kind: "bang"

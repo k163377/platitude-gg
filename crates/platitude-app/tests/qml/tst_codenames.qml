@@ -13,10 +13,12 @@ import "inked.js" as Inked
 // their kind and however they are put in the row — a name behind its mark at the row's end, a name opening a sentence —
 // and a name held at its ceiling in a row with room to spare stays there. A `NameRun` is code behind its kind's colour;
 // the conflict legend says the branch stood on in its own. A ref no kind's mark fits is code with nothing in front.
+// The window twice the parts' reach: at a scale, `grabImage` holds the window's top-left share alone (it cuts the
+// window's picture at the root's size in the picture's own pixels), so every part stands in the top-left half.
 Control {
     id: root
-    width: 1800
-    height: 440
+    width: 3600
+    height: 1040
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     // Dark, as the window's grounds are: the name's ink is read off the picture against it.
@@ -130,6 +132,32 @@ Control {
         refName: "wt-j"
         refTint: Theme.textPrimary
         refMark: "tree"
+    }
+    // A sentence that seats its second name first, as a translation may.
+    AppMenuItem {
+        id: reversedRow
+        x: 1000
+        y: 440
+        width: 500
+        refSentence: "%2 takes %1"
+        refName: "v1.0"
+        refTint: Theme.textPrimary
+        refMark: "tag"
+        refName2: "origin"
+        refMark2: "remote"
+    }
+    // Two names too long for their room, each cut its own way: a branch in the middle, a remote at its end.
+    AppMenuItem {
+        id: bothCutRow
+        x: 1000
+        y: 480
+        width: 420
+        refSentence: "%1 from %2"
+        refName: root.farName
+        refTint: Theme.textPrimary
+        refMark: "branch"
+        refName2: "upstream/" + root.farName
+        refMark2: "remote"
     }
     CardText {
         id: treeHeading
@@ -498,6 +526,51 @@ Control {
             const theirs = root.find(legend, item => item.word === "topic" && item.mark !== undefined)
             verify(Qt.colorEqual(ours.tint, Theme.textLink), "ours is stood on")
             verify(Qt.colorEqual(theirs.tint, Theme.textSecondary), "theirs is not: a step down with the legend")
+        }
+
+        /// Each name a sentence seats — one, two, the second seated first as a translation may, each cut its own way
+        /// — stands where the words put it, read off what is drawn: its ground holds its ink from its mark's seat to
+        /// half a gap past its last glyph or its cut, its mark and its cut stand on the words' baseline, and the names
+        /// come in the sentence's order.
+        function test_each_name_a_sentence_seats_stands_where_its_words_put_it() {
+            const rows = [[treeSentenceRow, "one name"], [sentenceRow, "two names"],
+                          [reversedRow, "the second seated first"], [bothCutRow, "two names cut"]]
+            tryVerify(() => rows.every(([row]) => row.width > 0 && row.refSeats.length > 0
+                                                  && root.find(row, item => item.inkLeft !== undefined) !== null),
+                      undefined, "the rows laid out")
+            tryVerify(() => bothCutRow.refCut, undefined, "the long names cut")
+            const picture = grabImage(root)
+            for (const [row, what] of rows) {
+                const words = root.find(row, item => item.text === row.refWords && item.textFormat === Text.RichText)
+                const baseline = words.mapToItem(root, Qt.point(0, words.baselineOffset)).y
+                const starts = []
+                for (const seat of row.refSeats) {
+                    const name = root.find(row, item => item.shownRuler !== undefined && item.key === seat.key)
+                    const said = what + ", %" + seat.key
+                    verify(name !== null, said + ": built")
+                    const ground = root.groundOf(name)
+                    const mark = root.find(name, item => item.inkLeft !== undefined && item.visible)
+                    verify(ground !== null && mark !== null, said + ": a ground and a mark")
+                    const from = ground.mapToItem(row, Qt.point(0, 0)).x
+                    holdsInk({ before: mark.mapToItem(row, Qt.point(mark.inkLeft, 0)).x - from,
+                               after: from + ground.width
+                                      - root.drawnInkEnd(picture, row, ground, { y: 0, height: row.height }) },
+                             row.font.pixelSize, said)
+                    fuzzyCompare(mark.mapToItem(root, Qt.point(0, mark.wordBase)).y, baseline, 0.01,
+                                 said + ": the mark on the words' baseline")
+                    const cut = root.find(name, item => item.ruler !== undefined && item.visible)
+                    compare(cut !== null, row.refCuts[seat.key - 1] >= 0, said + ": a cut mark where cut")
+                    if (cut !== null)
+                        fuzzyCompare(cut.mapToItem(root, Qt.point(0, cut.baselineOffset)).y, baseline, 0.01,
+                                     said + ": the cut on the words' baseline")
+                    starts.push([row.refSentence.indexOf("%" + seat.key), from])
+                }
+                const drawn = starts.map(start => start[1])
+                const told = starts.slice().sort((a, b) => a[0] - b[0]).map(start => start[1])
+                compare(drawn, told, what + ": the names in the sentence's order")
+                verify(drawn.every((at, i) => i === 0 || at > drawn[i - 1]), what + ": left to right")
+            }
+            compare(reversedRow.refSeats.map(seat => seat.key), [2, 1], "the second name seated first")
         }
 
         function test_a_menus_names_start_on_one_x() {

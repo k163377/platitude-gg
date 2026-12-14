@@ -533,38 +533,54 @@ Control {
         }
 
         /// The refusal's `!` stands on its word's right shoulder the same in the toolbar and in the question bar's pill
-        /// (デザイン規約 §git 用語のコード表記「`!` の席」; `PublishFlow.publishUnsure`): over a command, its ink half a gap
-        /// over the command's ground — pulled back to half a gap inside the frame where that would reach it, as in the
-        /// toolbar's 28px button, whose ground stands a pixel off it (`WordShoulderMark.frameTop`) — and as far past the
-        /// ground's end; over words, at one height over their baseline and as far past their advance.
+        /// (デザイン規約 §git 用語のコード表記「`!` の席」; `PublishFlow.publishUnsure`): its ink half a gap over the
+        /// ground the word stands on — a command's, or the one words with no chip would stand on
+        /// (`WordFace.codeGroundTop`) — or half a gap inside the frame wherever the frame stands nearer: the frame wins
+        /// (`WordShoulderMark.frameTop`). Read against each frame as drawn — the toolbar's 28px button and the pill —,
+        /// and as far past the word's end on both.
         function test_the_refusals_mark_stands_alike_on_a_button_and_a_pill() {
             alertAsk.open = true
             alertWordAsk.open = true
             tryVerify(() => alertAsk.settled && alertWordAsk.settled && alertPush.width > 0 && alertResume.width > 0)
+            const half = Theme.spaceXs / 2
             const bangOf = host => root.find(host, item => item.kind === "bang" && item.visible)
-            const ink = bang => bang.mapToItem(root, Qt.point(bang.inkLeft, bang.inkTop))
-            const commandOf = host => {
-                const ground = root.find(host, root.isGround)
-                const at = ink(bangOf(host))
-                return { top: at.y, over: at.y - root.box(ground).top, past: at.x - root.box(ground).right }
+            const inkOf = host => {
+                const bang = bangOf(host)
+                const at = bang.mapToItem(root, Qt.point(bang.inkLeft, bang.inkTop))
+                return { left: at.x, top: at.y, right: bang.mapToItem(root, Qt.point(bang.inkRight, 0)).x }
             }
-            const toolbar = commandOf(alertPush)
-            const roof = root.box(alertPush).top + alertPush.innerTop + Theme.spaceXs / 2
-            fuzzyCompare(toolbar.top, Math.max(toolbar.top - toolbar.over - Theme.spaceXs / 2, roof), 0.01,
-                         "the toolbar's: half a gap over the ground, or half a gap inside the frame")
-            const pill = commandOf(alertAsk.pill)
-            fuzzyCompare(pill.over, -Theme.spaceXs / 2, 0.01, "the pill's: half a gap over the ground")
-            fuzzyCompare(pill.past, toolbar.past, 0.01, "as far past the ground's end")
-            const wordsOf = (host, word) => {
+            // A frame's inner edges, as drawn: the toolbar's lines inside its cell (`innerTop`), the pill's its own.
+            const frameOf = host => host.innerTop !== undefined
+                ? { top: root.box(host).top + host.innerTop, right: root.box(host).left + host.innerRight }
+                : { top: root.box(host).top + Theme.borderWidth, right: root.box(host).right - Theme.borderWidth }
+            const placed = (host, groundTop, end, what) => {
+                const ink = inkOf(host)
+                const frame = frameOf(host)
+                const clear = ink.top - frame.top
+                verify(clear >= half - 0.01, what + ": half a gap inside the frame's top, " + clear.toFixed(2))
+                fuzzyCompare(ink.top, Math.max(groundTop - half, frame.top + half), 0.01,
+                             what + ": half a gap over the ground or inside the frame, the frame winning — "
+                             + (groundTop - ink.top).toFixed(2) + " over the ground, " + clear.toFixed(2)
+                             + " under the frame")
+                verify(ink.right <= frame.right - half + 0.01,
+                       what + ": half a gap inside the frame's right, " + (frame.right - ink.right).toFixed(2))
+                return ink.left - end
+            }
+            const commandOf = (host, frame, what) => {
+                const ground = root.box(root.find(host, root.isGround))
+                return placed(frame, ground.top, ground.right, what)
+            }
+            const toolbar = commandOf(alertPush, alertPush, "the toolbar's command")
+            const pill = commandOf(alertAsk.pill, alertAsk.pill, "the pill's command")
+            fuzzyCompare(pill, toolbar, 0.01, "as far past the ground's end")
+            const wordsOf = (host, frame, word, what) => {
                 const label = root.find(host, item => item.text === word && item.visible && item.baselineOffset > 0)
-                const at = ink(bangOf(host))
                 const end = label.mapToItem(root, Qt.point(label.implicitWidth, label.baselineOffset))
-                return { over: end.y - at.y, past: at.x - end.x }
+                return placed(frame, WordFace.codeGroundTop(end.y, label.font.pixelSize), end.x, what)
             }
-            const words = wordsOf(alertResume, "Resume")
-            const pillWords = wordsOf(alertWordAsk.pill, "Resume")
-            fuzzyCompare(pillWords.over, words.over, 0.01, "the pill's over its words as the toolbar's")
-            fuzzyCompare(pillWords.past, words.past, 0.01, "as far past their advance")
+            const words = wordsOf(alertResume, alertResume, "Resume", "the toolbar's words")
+            const pillWords = wordsOf(alertWordAsk.pill, alertWordAsk.pill, "Resume", "the pill's words")
+            fuzzyCompare(pillWords, words, 0.01, "as far past their advance")
         }
 
         /// A menu row's hold mark stands in the card's head seat (`AppMenu.leadSeat`), apart from the words: the

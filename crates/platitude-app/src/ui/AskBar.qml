@@ -729,12 +729,16 @@ Rectangle {
                                 color: acceptPill.wordInk
                                 font.pixelSize: Theme.fontMd
                             }
+                            // Half a gap inside the pill's frame, as the toolbar's inside its button's: the frame's
+                            // inner edges, in this seat's coordinates.
                             WordShoulderMark {
                                 visible: bar.alertShown
                                 tint: acceptPill.overFill ? Theme.textOnAccent : Theme.warning
                                 wordEnd: wordSeat.implicitWidth
                                 wordBaseline: wordSeat.base
                                 bare: bar.code === ""
+                                frameTop: Theme.borderWidth - acceptRow.y - wordSeat.y
+                                frameRight: acceptPill.width - Theme.borderWidth - acceptRow.x - wordSeat.x
                             }
                         }
                     }

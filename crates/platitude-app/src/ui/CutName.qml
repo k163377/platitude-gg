@@ -57,9 +57,13 @@ Item {
     property string headText: ""
     property string tailText: ""
     property bool cutting: false
-    /// Where the ink ends — the whole column once there is a cut in the name, the name's own width while there is not.
-    /// What a mark on the name's shoulder is placed against.
-    readonly property real inkWidth: cut.cutting ? cut.width : headLabel.implicitWidth
+    /// Where the ink ends: the name's own width while it is whole; cut, the column's edge — a cut not closed up pins its
+    /// last piece there, as a cut at the start always does — and, closed up, the end of its pieces, short of the edge
+    /// by what no glyph fills. What a mark on the name's shoulder is placed against.
+    readonly property real inkWidth: !cut.cutting ? headLabel.implicitWidth
+        : cut.closed && cut.cutAt !== "start"
+        ? markLabel.x + markLabel.implicitWidth + (cut.cutAt === "middle" ? tailLabel.implicitWidth : 0)
+        : cut.width
     /// The cut mark's width (`CutMark`): the least a holder hands a name it lets cut, so the cut still says so.
     readonly property real markWidth: markLabel.implicitWidth
 

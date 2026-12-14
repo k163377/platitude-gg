@@ -113,6 +113,30 @@ Control {
             paneHand: hand
             openKey: root.openRow.openKey
         }
+        // A tag, whose list keeps no mark seat (`NavRowBody.seated`).
+        NavItemDelegate {
+            id: tagRow
+            index: 2
+            name: "v1.0"
+            full: "v1.0"
+            oid_hex: ""
+            change: ""
+            bucket: ""
+            orig_path: ""
+            orig_name: ""
+            is_head: false
+            has_remote: false
+            only_remote: false
+            has_pr: false
+            depth: 0
+            folder: false
+            eol_mark: false
+            counts: ({ "ahead": 0, "behind": 0, "level": true })
+            kindHint: "tag"
+            rowKey: "tag:v1.0"
+            listWidth: 300
+            height: Theme.rowHeight
+        }
     }
     // A commit's changed files (`DetailsPane.fileList`): a file at the top, a file one folder down.
     ListModel {
@@ -181,6 +205,12 @@ Control {
         target: ledRow
         signalName: "activateRequested"
     }
+    // The layer a panel draws its rename boxes in, over the lists (`NavList.boxLayer`).
+    Item {
+        id: boxLayer
+        anchors.fill: parent
+        z: 1
+    }
     HeadPinRow {
         id: pin
         y: 380
@@ -216,6 +246,17 @@ Control {
             const name = root.find(part, item => item.text === text && item.visible && item.width > 0)
             verify(name !== null, "the part draws " + text)
             return root.across(name).left
+        }
+
+        /// A check that fails half way leaves no row typed into, nor its gap widened, for the next.
+        function cleanup() {
+            for (const row of [topRow, insideRow, ledRow, tagRow]) {
+                row.editKey = ""
+                row.boxLayer = null
+                const body = root.find(row, item => item.boxSeat !== undefined)
+                if (body !== null)
+                    body.spacing = Qt.binding(() => NavColumns.trailGap)
+            }
         }
 
         function initTestCase() {
@@ -286,6 +327,42 @@ Control {
         }
 
         /// The lines a row opens begin their words where the row's name begins, their mark in the row's seat.
+        /// A row typed into opens its rename box where its name begins — with a lead column or none, at a depth, with
+        /// no mark seat, in the row and in a layer over the list — and the gap after the name moves none of it: that
+        /// gap parts only what follows the name (`NavColumns.trailGap`). The box keeps its own inner padding.
+        function test_a_rows_rename_box_opens_where_its_name_begins() {
+            for (const [row, layer, what] of [[topRow, null, "a row"], [insideRow, null, "a row a folder down"],
+                                              [ledRow, null, "a row behind a lead column"],
+                                              [tagRow, null, "a row with no mark seat"],
+                                              [topRow, boxLayer, "a row's box in the layer"],
+                                              [ledRow, boxLayer, "a lead column's row's box in the layer"],
+                                              [tagRow, boxLayer, "an unseated row's box in the layer"]]) {
+                const left = nameLeft(row, row.name)
+                row.boxLayer = layer
+                if (layer !== null) {
+                    row.boxRowsAt = row.parent.mapToItem(layer, Qt.point(0, 0))
+                    row.boxRowsHeight = root.height
+                }
+                if (row.rowKey === "")
+                    row.rowKey = "branch:" + row.full
+                row.editMode = "rename"
+                row.editKey = row.rowKey
+                const box = () => root.find(layer !== null ? layer : row,
+                                            item => item.namesKind !== undefined && item.carried !== undefined)
+                tryVerify(() => box() !== null && box().visible && box().width > 0, undefined, what + ": the box opens")
+                compare(root.across(box()).left, left, what + ": where the name began")
+                verify(box().leftPadding >= Theme.spaceXs, what + ": the box keeps its own inner padding")
+                const body = root.find(row, item => item.boxSeat !== undefined)
+                body.spacing = NavColumns.trailGap + 3
+                verify(waitForItemPolished(body), what + ": the row laid out again")
+                compare(root.across(box()).left, left, what + ": the gap after the name moves none of it")
+                body.spacing = Qt.binding(() => NavColumns.trailGap)
+                row.editKey = ""
+                row.boxLayer = null
+                tryVerify(() => box() === null, undefined, what + ": the box goes")
+            }
+        }
+
         function test_the_lines_a_row_opens_begin_their_words_in_its_names_column() {
             root.openRow.openFacts(insideRow.rowKey, 0, insideRow, true)
             tryVerify(() => insideRow.factsItem !== null && insideRow.factsItem.height > 0, undefined,

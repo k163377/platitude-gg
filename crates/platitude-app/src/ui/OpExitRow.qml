@@ -163,17 +163,18 @@ Item {
         tint: opRow.wordColor
         spinning: holdDrive.loading
     }
-    // Presses just dropped under the hand (`alertShown`): a `!` off the end of the row's words — the sentence's last
-    // line, wherever it wraps — as a toolbar button's follows its word; inside the row, over a line that runs to its
-    // edge.
-    NavIcon {
+    // Presses just dropped under the hand (`alertShown`): a `!` on the right shoulder of the sentence's last line,
+    // wherever it wraps — words with no chip, so on that line's top (`WordShoulderMark.lineTop`) — half a gap inside the
+    // card's frame, which stands the bleed past the row (`fillBleed`).
+    WordShoulderMark {
         visible: opRow.alertShown
-        kind: "bang"
         tint: opRow.lifted ? Theme.textOnAccent : Theme.warning
-        width: Theme.iconSm
-        height: Theme.iconSm
-        x: Math.min(opRow.width - width, opWords.x + rowLabel.x + Math.ceil(opRow.lastLineEnd))
-        y: opWords.y + rowLabel.y + opRow.lastLineTop - Theme.spaceXs
+        wordEnd: opWords.x + rowLabel.x + Math.ceil(opRow.lastLineEnd)
+        wordBaseline: opWords.y + rowLabel.y + opRow.lastLineTop + rowLabel.baselineOffset
+        size: rowLabel.font.pixelSize
+        bare: true
+        lineTop: opWords.y + rowLabel.y + opRow.lastLineTop
+        frameRight: opRow.width + opRow.fillBleed
     }
 
     // `AppMenuItem`'s padding, so the card's rows and a menu's read alike. Hung from the top with the first line
