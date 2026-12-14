@@ -2,12 +2,13 @@ import QtQuick
 import QtTest
 import platitude.ui
 
-// The depth a button written on two lines asks of whoever holds it to one (`TopBar.actionDepth`, the panel's right
-// end). Under a UI face whose two lines are shallower than the word over the mark (macOS) this
-// figure is the frame's depth, and no desk here has such a face — so the figure is held to the layout it stands for.
+// A button written on two lines, as the panel's right end lays them out: the depth it asks of whoever holds it to one
+// (`TopBar.actionDepth`), and where its word stands in the box the set shares. Under a UI face whose two lines are
+// shallower than the word over the mark (macOS) the depth is the frame's, and no desk here has such a face — so the
+// figure is held to the layout it stands for.
 Item {
     id: root
-    width: 400
+    width: 600
     height: 200
     /// The overwrite's colours here, apart from every other the button draws.
     readonly property color ink: "red"
@@ -51,6 +52,51 @@ Item {
         faceColor: root.face
         height: stackDepth
     }
+    // Shorter commands in the box the set's longest wording sets (`TopBar.widestAction`): a command's, and words'.
+    PanelButton {
+        id: sharedPush
+        x: 200
+        y: 100
+        kind: "push"
+        words: "push"
+        widestText: "push -f"
+        code: true
+        widestCode: true
+        height: stackDepth
+    }
+    PanelButton {
+        id: sharedFetch
+        x: 300
+        y: 100
+        kind: "fetch"
+        words: "fetch"
+        widestText: "push -f"
+        code: true
+        widestCode: true
+        height: stackDepth
+    }
+    PanelButton {
+        id: pushInWords
+        x: 400
+        y: 100
+        kind: "push"
+        words: "push"
+        widestText: "Resume all"
+        code: true
+        height: stackDepth
+    }
+
+    /// The first item under `item` the test holds true of, or null.
+    function find(item, holds) {
+        for (const child of item.children) {
+            if (holds(child))
+                return child
+            const found = root.find(child, holds)
+            if (found)
+                return found
+        }
+        return null
+    }
 
     TestCase {
         name: "ActionStack"
@@ -90,6 +136,25 @@ Item {
             const line = forced.height - Theme.borderWidth - 1
             for (let x = Theme.radiusSm + Theme.borderWidth; x < forced.width - Theme.radiusSm - Theme.borderWidth; ++x)
                 verify(Qt.colorEqual(shot.pixel(x, line), root.face), "ink over the frame's line at x=" + x)
+        }
+
+        /// A shorter command in the shared box stands in the middle of its frame: its ground on a whole pixel, the
+        /// leading side taking the whole pixels of its half and the trailing side the rest — an odd pixel, and the
+        /// fraction of a frame as wide as a fractional wording — where the `!` stands. Placed in the room the split
+        /// leaves (`ActionButton.headAir`), which takes the ground's hang off one end only, it stood a pixel left.
+        function test_a_shorter_command_stands_in_the_middle_of_the_shared_box() {
+            for (const button of [sharedPush, sharedFetch, pushInWords]) {
+                const said = button.words + " in the box of " + button.widestText
+                tryVerify(() => button.slack > 0, undefined, said + ": room to spare")
+                const ground = root.find(button, item => item.reach !== undefined && item.footAir !== undefined
+                                                         && item.visible)
+                verify(ground !== null, said + ": the command's ground is drawn")
+                const left = ground.mapToItem(button, 0, 0).x
+                const right = button.width - (left + ground.width)
+                compare(left % 1, 0, said + ": the ground starts on a whole pixel")
+                verify(right - left >= 0 && right - left < 2,
+                       said + ": the frame's air either side of the ground: " + left + " left, " + right + " right")
+            }
         }
     }
 }

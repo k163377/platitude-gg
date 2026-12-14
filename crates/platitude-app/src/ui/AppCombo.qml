@@ -79,8 +79,6 @@ ComboBox {
     /// over, selected or pressed (デザイン規約 §ref の種別「名前の印」): the cloud of a remote, the branch of a branch's
     /// name. Empty for none.
     property string leadMark: ""
-    /// The mark's seat's air on the frame's side, given back as the plain box gives it (`SlimField.frameAir`).
-    readonly property real frameAir: combo.leadMark !== "" ? MarkSeat.airAt(combo.font.pixelSize) : 0
 
     /// The value; `editText` follows it. A model arriving snaps `currentIndex` to the first row and drags the text
     /// along, so the text is held here and put back once the swap settles. Only a person moves it — a picked row, or
@@ -106,6 +104,10 @@ ComboBox {
         }
     }
 
+    /// A list row's air either side of its word (`AppMenuItem.padding`, デザイン規約 §選ぶ欄と打つ欄), not the style's
+    /// wider one: what the rows stand their words in, and what the list's width counts (`rowsWidth`).
+    readonly property real rowAir: Theme.spaceXs
+
     /// The width the list needs for its widest row, whole: the word, the push mark and its step where the row wears
     /// it, the row's air and the card's. Its inputs are arguments, so a binding calling it follows them
     /// (rules/app-ui.md「メソッドはバインディングが依存を取らない」), and the ruler is handed the rows' face here —
@@ -121,7 +123,7 @@ ComboBox {
             const mark = word !== "" && word === marked ? MarkSeat.cell(font_.pixelSize) + step : 0
             widest = Math.max(widest, rowFace.advanceWidth(word) + mark)
         }
-        return Math.ceil(widest) + 1 + 4 * Theme.spaceXs
+        return Math.ceil(widest) + 1 + 2 * (combo.rowAir + list.padding)
     }
     /// Seats the list as it opens: under the field's left edge, spreading right, or under its right edge, spreading
     /// left — by which half of `spreadWithin` the field stands in — and held inside that item.
@@ -190,8 +192,9 @@ ComboBox {
         color: combo.idleCut || combo.shownCut ? "transparent" : combo.enabled ? Theme.textPrimary : Theme.textMuted
         font: combo.font
         // The plain boxes' inset (`SlimField`), which this field stands beside in the question bar — and the kind's
-        // mark after it, a sign on the value (`leadMark`), its seat's air on the frame's side given back (`frameAir`).
-        leftPadding: Theme.spaceXs + (combo.leadMark !== "" ? leadIcon.wordCell - combo.frameAir : 0)
+        // mark after it, a sign on the value (`leadMark`), in the seat it takes leading the frame
+        // (`MarkSeat.leadCell`).
+        leftPadding: Theme.spaceXs + (combo.leadMark !== "" ? MarkSeat.leadCell(input.font.pixelSize) : 0)
         // Stops the word short of the arrow: the control gives way only by the indicator's width, and the arrow's seat
         // stands its step from the frame (`seat`, `spaceXs`) further in, while a `TextInput` does not elide —
         // unstopped, a long name runs under the arrow. The word ends `spaceXs` short of the arrow's ink, as the ink
@@ -242,13 +245,16 @@ ComboBox {
             whole: combo.wanted
             text: combo.cutValue
             color: combo.enabled ? Theme.textPrimary : Theme.textMuted
+            // The field's wash where it has one: picking only, the value under the pieces is the cut itself, drawn
+            // where they are drawn.
+            ground: combo.pickOnly ? "transparent" : Theme.bgBase
             font: input.font
         }
         // In the inset, on the value's line: drawn, not written, so the value starts after it and none of it is text.
         NavIcon {
             id: leadIcon
             visible: combo.leadMark !== ""
-            x: Theme.spaceXs - combo.frameAir
+            x: Theme.spaceXs + MarkSeat.leadX(leadIcon.size, leadIcon.width)
             y: 0
             width: leadIcon.wordCell
             height: input.height
@@ -434,10 +440,8 @@ ComboBox {
         width: combo.popup.availableWidth
         height: Theme.rowHeight + row.lead
         topPadding: row.lead
-        // A menu row's air either side of its word (`AppMenuItem.padding`, デザイン規約 §選ぶ欄と打つ欄), not the
-        // style's wider one.
-        leftPadding: Theme.spaceXs
-        rightPadding: Theme.spaceXs
+        leftPadding: combo.rowAir
+        rightPadding: combo.rowAir
         highlighted: combo.highlightedIndex === row.index
         // Said: Qt would name the row after its `text`, which holds no words (rules-refs/app-ui.md「ボタンは名前を持つ」).
         Accessible.name: row.modelData

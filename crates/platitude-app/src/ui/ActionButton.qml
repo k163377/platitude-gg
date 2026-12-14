@@ -214,7 +214,9 @@ HoverToolButton {
     /// pixel wider than the seat at each end.
     readonly property real headInk: actionBtn.lineSeat && actionBtn.lineSeat.visible
                                     ? (actionBtn.lineSeat.implicitWidth - actionBtn.lineSeat.step) / 2 : 0
-    readonly property real tailInk: actionBtn.code ? Theme.spaceXs / 2 : 0
+    // Off the word the widths are measured from, as `headInk` is off its seat: the drawn label lives in the shape's
+    // component, whose ids this root cannot see.
+    readonly property real tailInk: actionBtn.lineWord ? actionBtn.lineWord.hangAfter : 0
     /// The last press landed, raised at once: the answer is decided here, and the work starts under the full fill.
     signal held()
     /// The floor after it has passed (`HoldDriver.landed`). For an owner whose answer takes this button off the
@@ -434,7 +436,8 @@ HoverToolButton {
     // fractional wording makes the button a pixel wider than its box, and the odd pixel lands by the `alert` mark.
     //
     // Only a button with slack (a shared box or the frame's floor) reads the ink off its ends: on one sized to its
-    // content that would move every button in the app.
+    // content that would move every button in the app. Stacked, a command stands on the frame's middle itself, its
+    // ground hanging alike either side (`stackCol`); this sets only the room around it.
     readonly property real headAir:
         actionBtn.folded ? 0
         : (actionBtn.wordBox > 0 || actionBtn.floorSlack > 0)
@@ -514,7 +517,7 @@ HoverToolButton {
                     // Beside its word, the head of it (デザイン規約 §アイコンの席 の文頭記号); folded, it stands alone.
                     wordSize: actionBtn.folded || btnLabel.phrased || btnLabel.head === "" ? 0 : btnLabel.fontSize
                     wordBase: btnLabel.y + btnLabel.headBase - seat.y
-                    wordHang: btnLabel.code ? Theme.spaceXs / 2 : 0
+                    wordHang: btnLabel.hangBefore
                     wordStep: btnRow.spacing
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -600,11 +603,26 @@ HoverToolButton {
                     folded: actionBtn.folded
                     fontSize: actionBtn.font.pixelSize
                 }
+                // Where the middle of the room the split leaves puts the column: anchors stand a centred item of an odd
+                // width on a whole pixel, not a half (`alignWhenCentered`), which a computed half would not.
+                Item {
+                    id: roomMiddle
+                    width: stackCol.width
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
                 ColumnLayout {
                     id: stackCol
                     // Centred, not filling the cell: a layout shares extra room out between its cells, and each
-                    // button would draw its mark at a height of its own.
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    // button would draw its mark at a height of its own. A command centres on the frame, not on the
+                    // room the split leaves (`headAir`): alone on its line, its ground hangs alike either side, so the
+                    // column's box is its ink, and the split — which takes the hang off the tail alone — set it up to
+                    // a pixel left. The leading side takes the whole pixels of its half and the trailing side the
+                    // rest, as the split gives it to the `!`. Plain words stand in the middle of the room, their ink
+                    // not their box; folded, the lone mark does, as the ☰ at the band's other end does (the two ends
+                    // are built alike).
+                    x: actionBtn.code && !actionBtn.folded
+                       ? Math.floor((actionBtn.width - stackCol.width) / 2) - actionBtn.leftPadding
+                       : roomMiddle.x
                     anchors.verticalCenter: parent.verticalCenter
                     // No spacing: the word's descent and the seat's step over its ink are already air between the
                     // lines, and more puts the mark further from the word than the word is from the frame — the three

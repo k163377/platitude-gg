@@ -38,7 +38,7 @@ Item {
     property real wordSize: 0
     /// Where that word's baseline runs, in the seat's y.
     property real wordBase: 0
-    /// How far that word's ground reaches before its letters: a code word's chip hangs half a step (`CodeChip`).
+    /// How far that word's ground reaches before its letters (`ActionButtonLabel.hangBefore`).
     property real wordHang: 0
     /// The row's step between the seat and that word, which a hold mark's seat gives back: the seat's own air is what
     /// parts the mark from the word (デザイン規約 §アイコンの席「字の中の席」).

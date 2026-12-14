@@ -23,9 +23,6 @@ TextField {
     /// The kind of name the box takes, as a mark at its left edge that is no part of what is typed
     /// (`AppCombo.leadMark`, デザイン規約 §ref の種別「名前の印」). Empty for none.
     property string leadMark: ""
-    /// The mark's seat's air on the frame's side, given back: the inset already parts the mark from the frame
-    /// (`MarkSeat.airAt`, デザイン規約 §余白「枠の中の先頭に立つ印」).
-    readonly property real frameAir: slim.leadMark !== "" ? MarkSeat.airAt(slim.font.pixelSize) : 0
     /// The room the words have between the insets.
     readonly property real room: slim.width - slim.leftPadding - slim.rightPadding
     /// A name too long for the box, with nobody typing in it, is shown cut — in its middle, a remote's at its end —
@@ -68,8 +65,10 @@ TextField {
     // The style's own colour, clear while the cut stands in for it (`idleCut`).
     color: slim.idleCut ? "transparent" : slim.palette.text
     // Every box in the app holds its words `spaceXs` off its frame on both sides — the pane's own inset, which the
-    // message frames also stand their text on (デザイン規約 §余白) — and the kind's mark after it (`leadMark`).
-    leftPadding: Theme.spaceXs + (slim.leadMark !== "" ? leadIcon.wordCell - slim.frameAir : 0)
+    // message frames also stand their text on (デザイン規約 §余白) — and the kind's mark after it (`leadMark`), in the
+    // seat it takes leading the frame: the inset already parts it from the frame (`MarkSeat.leadCell`, §余白「枠の中の
+    // 先頭に立つ印」).
+    leftPadding: Theme.spaceXs + (slim.leadMark !== "" ? MarkSeat.leadCell(slim.font.pixelSize) : 0)
     rightPadding: Theme.spaceXs
     topPadding: 0
     bottomPadding: 0
@@ -124,13 +123,14 @@ TextField {
         whole: slim.text
         text: slim.cutText
         color: slim.palette.text
+        ground: Theme.bgBase
         font: slim.font
     }
     // In the inset, on the words' line: drawn, not typed.
     NavIcon {
         id: leadIcon
         visible: slim.leadMark !== ""
-        x: Theme.spaceXs - slim.frameAir
+        x: Theme.spaceXs + MarkSeat.leadX(leadIcon.size, leadIcon.width)
         y: slim.topPadding
         width: leadIcon.wordCell
         height: slim.height - slim.topPadding - slim.bottomPadding
