@@ -18,7 +18,7 @@
 //!   the baseline follows it down; it may not grow.
 //! * **neither** — the backstop applies as written.
 //!
-//! Twelve other questions of how the tree is divided are counted here too:
+//! Fourteen other questions of how the tree is divided are counted here too:
 //! the product's QML may not name a harness type ([`modules`]), a
 //! singleton past the tokens stands in a module of its own that only its
 //! readers import ([`singletons`]), the app's
@@ -36,8 +36,10 @@
 //! where a sweep reaches them ([`throwaway`]), and a right-click menu's
 //! rows and reasons travel in core's words alone, each reason said in a
 //! sentence of its own ([`menu_words`]), the page asks the doors by the
-//! words the tab spells them in ([`door_words`]), and a relation the types
-//! hold is spelled in text by its one file alone ([`confined`]).
+//! words the tab spells them in ([`door_words`]), a relation the types
+//! hold is spelled in text by its one file alone ([`confined`]), and a
+//! placement a part works out is not written again by the parts that use
+//! it ([`placements`]).
 //!
 //! The fn half of the same § is left to clippy's `too_many_lines`.
 
@@ -49,6 +51,7 @@ pub(crate) mod keys;
 pub(crate) mod labels;
 mod menu_words;
 mod modules;
+mod placements;
 mod popups;
 mod relied_messages;
 pub(crate) mod singletons;
@@ -110,6 +113,7 @@ const DOORS_OUT_OF_STEP: &str = "door word(s) out of step — the QML's with the
     `door_of`: a word it has no door for waits on every write out (`structure::door_words`)";
 const SPELLINGS_STRAYED: &str = "line(s) spelling a relation's text outside the one file that \
     builds it (`structure::confined`)";
+const PLACEMENTS_AGAIN: &str = "line(s) writing again a placement a part works out";
 const WORDS_OUT_OF_STEP: &str = "menu word(s) out of step — the QML's with core's, a row's with \
     what the row keeps, the drawer's warning with `verify::gaps`: a reason with no sentence greys \
     its row with nothing said, a warning compared with a word core never gives lets its press go \
@@ -180,6 +184,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let (stray_words, menu_files) = menu_words::check(&root)?;
     let (stray_spellings, confined_files) = confined::check(&root)?;
     let (stray_doors, door_files) = door_words::check(&root)?;
+    let (placed_again, placement_files) = placements::check(&root)?;
     let kinds = [
         (crossed.len() + looked_up.len(), SHIPPED_LACKS.to_string()),
         (out_of_step.len(), IMPORTS_OUT_OF_STEP.to_string()),
@@ -199,6 +204,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
         (stray_words.len(), WORDS_OUT_OF_STEP.to_string()),
         (stray_spellings.len(), SPELLINGS_STRAYED.to_string()),
         (stray_doors.len(), DOORS_OUT_OF_STEP.to_string()),
+        (
+            placed_again.len(),
+            format!("{PLACEMENTS_AGAIN} ({})", placements::RULE),
+        ),
     ];
     failures.extend(crossed);
     failures.extend(out_of_step);
@@ -213,6 +222,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     failures.extend(stray_words);
     failures.extend(stray_spellings);
     failures.extend(stray_doors);
+    failures.extend(placed_again);
 
     for failure in &failures {
         println!("structure: {failure}");
@@ -235,7 +245,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
              {tooling_files} tooling files standing their throwaway trees where a sweep reads, \
              {menu_files} product files asking the menus in core's words, \
              {confined_files} product files leaving each relation's spelling to its one file, \
-             {door_files} QML files asking the doors in the tab's words \
+             {door_files} QML files asking the doors in the tab's words, \
+             {placement_files} product files leaving each part's placement to the part \
              — PASS",
             counted.len(),
             comment_share(physical, code),
