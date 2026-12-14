@@ -54,6 +54,8 @@ QtObject {
         + labelMinChars * chipLetterInk.advanceWidth)
     /// The fan of sheets behind the card, asked of the stack itself (its own arithmetic). Draws nothing.
     readonly property RefChipStack chipFan: RefChipStack {}
+    /// The stack's front card, asked what it spends beside a name as it lays one out (`RefChip.furnitureFor`, `sides`).
+    readonly property RefChip chipCard: metrics.chipFan.chipItem
     /// The `+N` count (`RefChip`) at the widest the floor prices it: two digits, where real repositories stop. Measured
     /// off a `Label` — metrics come out a few pixels tight, and a tight floor still elides
     /// (`GraphRowChips.placeholderW`). Draws nothing; the family is named as in `chipFont`. A deeper count is not
@@ -63,20 +65,13 @@ QtObject {
         font.family: Theme.uiFamily
         font.pixelSize: Theme.fontSm
     }
-    /// The seat a mark round a chip's name takes, at the chip's letters (`MarkSeat`): the padlock's, the tree's or the
-    /// house's before the name (`RefChip.markCell`), the cloud's or the pull request's after it (`RefChip.badgeCell`)
-    /// — one width whatever the mark, priced as `RefChip` seats it. What each mark's ink reaches (`NavIcon.reaches`)
-    /// stays out of here.
-    readonly property real chipMarkSeat: MarkSeat.cell(Theme.fontChip)
-    /// Everything a chip spends on what is not the name: fan, count with its half gap (`RefChip`'s row spacing), the
-    /// two marks' seats, plus the frame's padding either side, less the seat's air the mark before the name gives back
-    /// on the frame's side (`RefChip.frameAir`). Every mark counts though it comes and goes — the column must fit the
-    /// worst-dressed chip: a branch a locked worktree holds, on a remote too, with other refs on its commit. Neither
-    /// `--preset worktrees` nor `basic` has one; build a throwaway repository and shoot it with `--repo`.
-    readonly property real chipFurnitureW: chipFan.fanMaxW
-        + chipCountInk.implicitWidth + Theme.spaceXs / 2
-        + 2 * chipMarkSeat
-        + 2 * Theme.spaceXs - MarkSeat.airAt(Theme.fontChip)
+    /// Everything a chip spends on what is not the name: the fan, and what the card spends beside the name as it lays
+    /// one out — both marks' seats, the count with its half gap, the frame's padding (`RefChip.furnitureFor`,
+    /// `sides`). Every mark counts though it comes and goes — the column must fit the worst-dressed chip: a branch a
+    /// locked worktree holds, on a remote too, with other refs on its commit. Neither `--preset worktrees` nor `basic`
+    /// has one; build a throwaway repository and shoot it with `--repo`.
+    readonly property real chipFurnitureW: chipFan.fanMaxW + chipCard.sides
+        + chipCard.furnitureFor(true, true, chipCountInk.implicitWidth)
     /// A character of the current branch's name, set strong (`RefChip`): the widest a pushed branch's name is drawn.
     readonly property TextMetrics chipStrongLetterInk: TextMetrics {
         font.family: Theme.uiFamily
@@ -90,7 +85,7 @@ QtObject {
     /// more), plus the frame's padding and the `spaceSm` `GraphRowChips` keeps in front of the chip. Whole pixels up,
     /// so the last character is never a fraction short.
     readonly property real labelColW: Math.ceil(Metrics.labelColChars * chipStrongLetterInk.advanceWidth)
-                                      + chipMarkSeat + 2 * Theme.spaceXs + Theme.spaceSm
+                                      + chipCard.furnitureFor(false, true, 0) + chipCard.sides + Theme.spaceSm
     // The chip column's floor — name, furniture, and the `spaceSm` `GraphRowChips` keeps in front of the chip; move
     // any of those and this moves too — and its ceiling, where the next two columns can still say something. The
     // floor stays under `labelColW` (`tst_refstack.qml` pins it): the automatic `labelW` is not clamped to it, so a

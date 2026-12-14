@@ -164,7 +164,7 @@ AppCard {
                 border.color: Theme.warning
                 border.width: Theme.borderWidth
                 radius: Theme.radiusSm
-                implicitHeight: stateCard.box.depth
+                implicitHeight: stateCard.box.boxHeight
                 implicitWidth: opLabel.implicitWidth + 2 * Theme.spaceXs
                 Layout.preferredWidth: stateCard.badgeRun
                 Layout.alignment: Qt.AlignTop
@@ -225,7 +225,7 @@ AppCard {
                 id: conflictBadge
                 color: Theme.danger
                 radius: Theme.radiusSm
-                implicitHeight: stateCard.box.depth
+                implicitHeight: stateCard.box.boxHeight
                 implicitWidth: conflictLabel.implicitWidth + 2 * Theme.spaceXs
                 Layout.preferredWidth: stateCard.badgeRun
                 Layout.alignment: Qt.AlignTop
@@ -264,7 +264,7 @@ AppCard {
                 border.color: Theme.warning
                 border.width: Theme.borderWidth
                 radius: Theme.radiusSm
-                implicitHeight: stateCard.box.depth
+                implicitHeight: stateCard.box.boxHeight
                 implicitWidth: identityLabel.implicitWidth + 2 * Theme.spaceXs
                 Layout.preferredWidth: stateCard.badgeRun
                 Layout.alignment: Qt.AlignTop
@@ -320,7 +320,7 @@ AppCard {
                 border.color: Theme.danger
                 border.width: Theme.borderWidth
                 radius: Theme.radiusSm
-                implicitHeight: stateCard.box.depth
+                implicitHeight: stateCard.box.boxHeight
                 implicitWidth: staleLabel.implicitWidth + 2 * Theme.spaceXs
                 Layout.preferredWidth: stateCard.badgeRun
                 Layout.alignment: Qt.AlignTop
@@ -364,7 +364,7 @@ AppCard {
                 border.color: Theme.warning
                 border.width: Theme.borderWidth
                 radius: Theme.radiusSm
-                implicitHeight: stateCard.box.depth
+                implicitHeight: stateCard.box.boxHeight
                 implicitWidth: lfsLabel.implicitWidth + 2 * Theme.spaceXs
                 Layout.preferredWidth: stateCard.badgeRun
                 Layout.alignment: Qt.AlignTop
@@ -408,7 +408,7 @@ AppCard {
                 border.color: Theme.warning
                 border.width: Theme.borderWidth
                 radius: Theme.radiusSm
-                implicitHeight: stateCard.box.depth
+                implicitHeight: stateCard.box.boxHeight
                 implicitWidth: oldGitLabel.implicitWidth + 2 * Theme.spaceXs
                 Layout.preferredWidth: stateCard.badgeRun
                 Layout.alignment: Qt.AlignTop

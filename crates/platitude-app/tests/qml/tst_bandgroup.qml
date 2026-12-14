@@ -385,7 +385,7 @@ Control {
                 group.cellFolded = endCell
                 const frame = markFrame()
                 verify(frame !== null, "the folded mark draws its frame (end cell: " + endCell + ")")
-                compare(frame.height, witness.depth, "a badge's depth (end cell: " + endCell + ")")
+                compare(frame.height, witness.boxHeight, "a badge's box height (end cell: " + endCell + ")")
                 compare(frame.mapToItem(group, Qt.point(0, 0)).y, standing,
                         "where the badges stood (end cell: " + endCell + ")")
                 verify(frame.height < group.height, "clear of the band's edges")

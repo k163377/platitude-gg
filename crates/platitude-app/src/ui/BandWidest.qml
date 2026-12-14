@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.face
 
 // The band's shared button box, measured: the four wordings that cover all seven states, each drawn invisibly as a
 // button draws it; the band hands the widest to all three (`TopBar.widestAction`). `stash` never wins but is measured,
@@ -18,7 +19,7 @@ Item {
         visible: false
         property bool code: false
         font.family: code ? Theme.monoFamily : Theme.uiFamily
-        font.wordSpacing: code ? -Theme.spaceXs : 0
+        font.wordSpacing: code ? WordFace.commandSpacing : 0
         font.pixelSize: Theme.fontMd
     }
     Widest {

@@ -15,8 +15,10 @@ import platitude.ui.input
 // and subjects only while the hand rests, and stops the menus' `spaceXxl` short of the edge (`RowHoverHost`).
 // **Names are whole and wrap**, one frame per row: nothing can hover over what hover opened (規約 §hover のツールチップ).
 // **At most the page tall, scrolling inside** (user decision — ask before changing): one commit can carry more names
-// than a page seats, and a row card's answer (capping at the room) does not serve here — so the width is measured
-// over the rows the page can seat (`layOutRows`). It opens at once, as an expansion does (規約 §hover のツールチップ
+// than a page seats, and a row card's answer (capping at the room) does not serve here — so its width is worked out
+// off every record and its height off the rows the page seats as laid out (`layOutRows`). It opens at once, as an
+// expansion does
+// (規約 §hover のツールチップ
 // 「展開は即時に開く」); the line under a name is a note inside it, with no second wait. It closes when the hand is on
 // neither it nor the chip column; its ground, frame and rows are a menu's (規約 §メニュー).
 //
@@ -78,7 +80,7 @@ AppCard {
         refList.measuring ? refList.listRoom
                           : Math.min(rows.rowsHeight + 2 * refList.padding, refList.listRoom)
     /// True only during [`layOutRows`]: the list is handed the whole page so it builds every row the page could seat
-    /// — the set the card is measured over.
+    /// — the rows whose heights the card is measured by.
     property bool measuring: false
     /// A chip's margin above and below within its row; a wrapped chip keeps it and grows the row.
     readonly property real chipInset:
@@ -218,19 +220,30 @@ AppCard {
     /// records. **Qt works out what is hovered from pointer events, not geometry**: a card that grows after it appears
     /// cannot tell that the hand walking down off the chip is already inside it, and closes under it.
     ///
-    /// It measures the rows the list is about to show (user decision — ask before changing: a recycling list cannot
-    /// answer for rows it has not built, so the width is that of the rows the page seats as the card opens; the card
-    /// is given the page for this call): a second set laid
+    /// It measures the rows the list is about to show, and the rows it has not built off their records (user decision
+    /// — ask before changing: a recycling list cannot answer for rows it has not built, so they are measured by one
+    /// ruler of each part they draw, `recordsWidth`; the card is given the page for this call): a second set laid
     /// out just to measure — a `Column` + `Repeater` beside the list — is over the operation budget alone on
-    /// `--preset stack`'s row 3, 42 refs (ci/baseline/code-costs-windows-x64.md). The answers are written into plain
-    /// properties (`rowsWidth` / `rowsHeight`), never bound. A card that
-    /// does not fit is measured over the rows in view, and a longer name below the fold wraps, as any name too long
-    /// for the card does (see the top). Rows past the fold count a plain row each for the
+    /// `--preset stack`'s row 3, 42 refs; the rulers cost in proportion to the commit's names, inside the budget at a
+    /// thousand (ci/baseline/code-costs-windows-x64.md). The answers are written into plain
+    /// properties (`rowsWidth` / `rowsHeight`), never bound. Rows past the fold count a plain row each for the
     /// height — they can only be taller, so such a card is already at its cap.
+    ///
+    /// A row past the fold can need more than every row in view — a longer name, and more beside it: the mark's seat,
+    /// the cloud, the measure, the remote at the row's end. Measured over the rows in view alone, such a row's name
+    /// would get the room of the short names above it, less what stands beside it: cut to nothing, under its measure.
+    /// So the width is every record's row with its words on one line, no wider than the page (`recordsWidth`), and a
+    /// row whose page is short of its floor takes it all the same: its words wrap to a character a line, never under
+    /// the measure. **The width first, then the heights**: each row is laid out to the room it will be shown in
+    /// (`chipRoom`), so what is measured is what stands — measured in the page and shown in its floor, a row too
+    /// narrow for its words wrapped twice and stood taller than it was counted. The far gap the bar takes when it
+    /// comes out is outside the rows' room, so the heights do not wait on it. The owner seats and measures an open
+    /// card again as its names change under it (`RowHoverHost.seatRefList`), the records, their mates and the page
+    /// all handed over first.
     function layOutRows() {
         refList.measuring = true
+        rows.laidWidth = refList.recordsWidth()
         rowsList.forceLayout()
-        let widest = 0
         let stacked = 0
         let seen = 0
         for (let i = 0; i < refList.records.length; i++) {
@@ -238,20 +251,80 @@ AppCard {
             if (!row)
                 break
             // Laid out before it is read: the first row is built before the room is set, and the chip's positioner
-            // answers a pass late (`RefChip.layOutNow`) — read unasked, the name is cut at the column's width, and
-            // where it is the widest row the card opens at the column's width and cuts the name in its own frame
+            // answers a pass late (`RefChip.layOutNow`) — read unasked, the name is cut at the column's width
             // (`tst_refstack.qml`'s `RefChipRoom` holds the chip's half).
             row.layOutNow()
-            widest = Math.max(widest, row.implicitWidth)
             stacked += row.height
             seen = i + 1
         }
         rows.rowsHeight = stacked + Math.max(0, refList.records.length - seen) * Theme.rowHeight
-        // Height before width: whether the bar comes out sets a row's far gap, which is part of the width.
         rows.rightInset = rows.rowsHeight + 2 * refList.padding > refList.listRoom
                             ? Theme.navBarGutter : Theme.spaceXs
-        rows.rowsWidth = widest + rows.rightInset
+        rows.rowsWidth = rows.laidWidth + rows.rightInset
         refList.measuring = false
+    }
+    /// The widest row over every record, built or not, worked out off the records (`layOutRows`): the row's side, the
+    /// chip's frame for its name and its mate's words on a line each (`RefChip.frameFor`) — no wider than the page
+    /// leaves it, no narrower than its floor — and the remote at its end.
+    function recordsWidth() {
+        let widest = 0
+        for (let i = 0; i < refList.records.length; i++) {
+            const record = refList.records[i]
+            const mate = i < refList.mates.length ? refList.mates[i] : null
+            const counts = mate !== null && mate !== undefined && mate.counts !== undefined && !mate.counts.level
+                           ? mate.counts : null
+            const track = counts !== null ? trackRuler.widthFor(counts, figures => {
+                figuresRuler.text = figures
+                return figuresRuler.implicitWidth
+            }) : 0
+            let whose = 0
+            if (record.remote !== undefined && record.remote !== "") {
+                whoseRuler.text = record.remote
+                whose = Math.min(whoseRuler.implicitWidth, refList.chipRoom / 3) + Theme.spaceSm
+            }
+            nameRuler.font.weight = record.isHead ? Theme.fontWeightStrong : Font.Normal
+            nameRuler.text = record.name
+            mateRuler.text = mate ? mate.text : ""
+            const frame = Math.max(Math.min(chipRuler.frameFor(record, mate ?? null, track, nameRuler.implicitWidth,
+                                                               mateRuler.implicitWidth),
+                                            refList.chipRoom - whose),
+                                   chipRuler.leastWidthFor(record, mate ?? null, track))
+            widest = Math.max(widest, Theme.spaceXs + frame + whose)
+        }
+        return widest
+    }
+
+    // One of each part a row draws, never shown, for the rows not built (`recordsWidth`): the chip's terms, its name
+    // and its mate line's words, the measure's cell and its figures, and the remote, as their labels lay them out.
+    RefChip {
+        id: chipRuler
+        visible: false
+    }
+    HeadTrack {
+        id: trackRuler
+        visible: false
+        counts: undefined
+    }
+    PlainTextLabel {
+        id: figuresRuler
+        visible: false
+        font.pixelSize: Theme.fontSm
+    }
+    PlainTextLabel {
+        id: nameRuler
+        visible: false
+        font.pixelSize: Theme.fontChip
+    }
+    PlainTextLabel {
+        id: mateRuler
+        visible: false
+        font.pixelSize: Theme.fontSm
+    }
+    CutName {
+        id: whoseRuler
+        visible: false
+        closed: true
+        pixelSize: Theme.fontSm
     }
 
     contentItem: Item {
@@ -262,9 +335,11 @@ AppCard {
         }
 
         /// The widest row (every row is laid out to it) and the rows' stacked height, set once by [`layOutRows`]. Not
-        /// bindings: a recycling list's built rows change as it scrolls, and the card would breathe.
+        /// bindings: a recycling list's built rows change as it scrolls, and the card would breathe. `laidWidth` is
+        /// the widest row's own, set first, the far gap not counted: what each row is laid out to (`chipRoom`).
         property real rowsWidth: 0
         property real rowsHeight: 0
+        property real laidWidth: 0
         /// What a row keeps between its far end and the frame, set with the width: the bar's trough (`navBarGutter`,
         /// where the rows' ink stops) when a bar comes out, else `spaceXs`. The wash still runs to the frame, the bar
         /// standing over it.
@@ -331,15 +406,13 @@ AppCard {
                 readonly property var mate:
                     refRow.index >= 0 && refRow.index < refList.mates.length
                         ? refList.mates[refRow.index] : null
-                /// What is left for the chip: the page while the card is measured, the card once it has a width. A row
-                /// scrolled up after measuring was never read, and asking for the page it would be cut by the frame;
-                /// held to the card, it wraps.
-                readonly property real chipRoom: {
-                    const page = refList.chipRoom - refRow.whoseRoom
-                    if (refList.measuring)
-                        return page
-                    return Math.min(page, rows.width - rows.rightInset - Theme.spaceXs - refRow.whoseRoom)
-                }
+                /// What is left for the chip: the page, or the chip's floor where the page is short of it, within the
+                /// widest row (`laidWidth`) — the same while the card is measured and once it stands (`layOutRows`).
+                /// A row scrolled up after measuring was never read, and needs no reading: the widest row is worked out
+                /// off every record (`recordsWidth`).
+                readonly property real chipRoom: Math.min(Math.max(refList.chipRoom - refRow.whoseRoom,
+                                                                   rowChip.ownLeastWidth()),
+                                                          rows.laidWidth - Theme.spaceXs - refRow.whoseRoom)
 
                 // The row is the band and owns the air around its chip, so the wash covers the whole target
                 // (規約 §QML 実装ルール「端に接しないものは判定と塗りを一致させる」).

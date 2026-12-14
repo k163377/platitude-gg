@@ -25,7 +25,7 @@ Rectangle {
 
     implicitWidth: badge.naturalW
     width: Math.min(badge.naturalW, badge.cap)
-    height: badge.box.depth
+    height: badge.box.boxHeight
     radius: Theme.radiusSm
     color: badge.filled ? Theme.danger : badge.pressable && badgeHover.hovered ? Theme.bgHover : "transparent"
     border.color: badge.filled ? "transparent" : badge.tint

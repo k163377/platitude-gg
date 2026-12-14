@@ -44,7 +44,7 @@ Item {
     /// out equal. The drawn dot between two words stands on the capitals' middle too (`capMiddle`).
     readonly property int capRows: Math.round(stateFont.capitalHeight)
     readonly property int air: Math.floor((Theme.iconXl - 2 * Theme.borderWidth - metrics.capRows) / 2)
-    readonly property int depth: metrics.capRows + 2 * metrics.air + 2 * Theme.borderWidth
+    readonly property int boxHeight: metrics.capRows + 2 * metrics.air + 2 * Theme.borderWidth
     /// Where the words' baseline stands, down from the box's top.
     readonly property int wordBase: Theme.borderWidth + metrics.air + metrics.capRows
     /// Where a word's line goes in the box so its baseline lands on `wordBase`, for words laid out by a row (a row
