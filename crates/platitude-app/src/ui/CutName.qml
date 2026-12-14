@@ -57,9 +57,9 @@ Item {
     property string headText: ""
     property string tailText: ""
     property bool cutting: false
-    /// Where the ink ends: the name's own width while it is whole; cut, the column's edge — a cut not closed up pins its
-    /// last piece there, as a cut at the start always does — and, closed up, the end of its pieces, short of the edge
-    /// by what no glyph fills. What a mark on the name's shoulder is placed against.
+    /// Where the ink ends: the name's own width while it is whole; cut, the column's edge — a cut not closed up pins
+    /// its last piece there, as a cut at the start always does — and, closed up, the end of its pieces, short of the
+    /// edge by what no glyph fills. What a mark on the name's shoulder is placed against.
     readonly property real inkWidth: !cut.cutting ? headLabel.implicitWidth
         : cut.closed && cut.cutAt !== "start"
         ? markLabel.x + markLabel.implicitWidth + (cut.cutAt === "middle" ? tailLabel.implicitWidth : 0)
@@ -224,11 +224,14 @@ Item {
     // pass boxes taller than the line on purpose — `CarriedPane`'s name seat, `DiffPaneHeader`, `CloneDialog`'s framed
     // field — where the name alone would float up off the heading beside it and off a tree mark set by it. Checked by
     // `carried-stand topic --preset carried`, `carried-read <name> --preset carried`, `clone-dialog` (a modal box:
-    // overlay.png).
+    // overlay.png). The head against the left edge whatever the name's first letter: a label left to its own choice
+    // sets a name opening on letters written right to left against the right edge, off the column every name starts
+    // in.
     PlainTextLabel {
         id: headLabel
         visible: cut.inked
         anchors.fill: parent
+        horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         text: cut.headText
         color: cut.color
