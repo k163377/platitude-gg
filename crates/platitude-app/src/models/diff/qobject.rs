@@ -18,6 +18,10 @@ impl DiffModel {
     qproperty!("commitBands", Member = commit_bands, Notify = changed);
     qproperty!("split", Member = split, Notify = changed);
     qproperty!("title", Member = title, Notify = changed);
+    qproperty!("tallyPlus", Member = tally_plus, Notify = changed);
+    qproperty!("tallyMinus", Member = tally_minus, Notify = changed);
+    qproperty!("tallyPlusCut", Member = tally_plus_cut, Notify = changed);
+    qproperty!("tallyMinusCut", Member = tally_minus_cut, Notify = changed);
     qproperty!("isBinary", Member = is_binary, Notify = changed);
     qproperty!("isNewFile", Member = is_new_file, Notify = changed);
     qproperty!("wholeWhy", Member = whole_why, Notify = changed);
@@ -40,6 +44,13 @@ impl DiffModel {
     qproperty!("unread", Member = unread, Notify = changed);
     qproperty!("carriedAt", Member = current_at, Notify = changed);
     qproperty!("coloured", Member = coloured, Notify = changed);
+    // Whether the gaps' openers and the opened lines' colours have all come
+    // (`opened`): nothing is drawn from it — a headless run waits on it
+    // (`DiffPane.diffSettled`), as on `coloured`.
+    qproperty!("gapsSettled", Read = gaps_settled_now, Notify = changed);
+    fn gaps_settled_now(&self) -> bool {
+        self.gaps_settled()
+    }
     qproperty!("previewKind", Member = preview_kind, Notify = changed);
     qproperty!("previewOldUrl", Member = preview_old_url, Notify = changed);
     qproperty!("previewNewUrl", Member = preview_new_url, Notify = changed);
@@ -366,6 +377,27 @@ impl DiffModel {
         self.drawn_from = self.asks + 1;
         self.waiting();
         self.changed();
+    }
+
+    /// Opens the lines hidden over hunk `hunk` — after the last hunk for a
+    /// negative one — `way` (`down` / `up`, as the row's `opens` names
+    /// them), laying them in where they stand (`opened`). Answers
+    /// whether any came in.
+    #[qslot]
+    fn open_gap(&mut self, hunk: i32, way: String) -> bool {
+        let opened = self.open_gap_at(hunk, &way);
+        if opened {
+            self.changed();
+        }
+        opened
+    }
+
+    /// How many lines the gap over hunk `hunk` (after the last hunk for a
+    /// negative one) still hides, -1 where none stands there — what
+    /// `gap-up` / `gap-down` say is left after their press.
+    #[qslot]
+    fn gap_hidden(&self, hunk: i32) -> i32 {
+        self.hidden_over(hunk)
     }
 
     /// Whether a press of `hunk` (or of its `line`, read as

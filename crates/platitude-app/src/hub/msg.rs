@@ -696,6 +696,20 @@ pub enum DiffMsg {
     /// The diff of `target` could not be read: the pane stops waiting
     /// (git's words are on the tab's error surface).
     Unread { target: DiffTarget },
+    /// The side the diff's gaps open onto
+    /// (`SessionEvent::DiffSource`), behind its rows.
+    Source {
+        target: DiffTarget,
+        /// `None` where that side cannot be read or says otherwise.
+        source: Option<Arc<platitude_core::reveal::Source>>,
+    },
+    /// The colours of lines opened in a gap, by their numbers in `source`
+    /// (`SessionEvent::OpenedColoured`).
+    OpenedColoured {
+        target: DiffTarget,
+        source: Arc<platitude_core::reveal::Source>,
+        lines: Vec<(u32, platitude_core::highlight::LineColors)>,
+    },
 }
 
 impl DiffMsg {
@@ -703,6 +717,8 @@ impl DiffMsg {
         match self {
             DiffMsg::Loaded { target, .. }
             | DiffMsg::Coloured { target, .. }
+            | DiffMsg::Source { target, .. }
+            | DiffMsg::OpenedColoured { target, .. }
             | DiffMsg::Unread { target } => target,
         }
     }

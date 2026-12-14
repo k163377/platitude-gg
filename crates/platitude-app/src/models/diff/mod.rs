@@ -11,7 +11,7 @@ use qtbridge::{QListModel, QListModelBase, QModelItem, QObjectHolder, qobject};
 
 use crate::encode::{
     Candidates, DiffRow, Ended, Fields, LineMarks, Marks, One, Optional, Record, Runs, SplitRow,
-    TextEnd, diff_key, field, flatten_patches, human_size, is_combined, is_new_file,
+    TextEnd, diff_key, field, flatten_opened, human_size, is_combined, is_new_file,
     is_unmerged_only, mode_change, pair_rows, source_byte, source_char, spelled_place,
     spelled_ranges, whole_only_why, widest_lines,
 };
@@ -26,6 +26,7 @@ use super::{
 mod ahead;
 mod drain;
 mod find;
+mod opened;
 mod qobject;
 mod rows;
 mod selection;
@@ -247,6 +248,15 @@ pub struct DiffModel {
     /// Whether the rows are laid out side by side (`encode::pair_rows`).
     split: bool,
     title: String,
+    /// How many lines the rows on screen add and remove, `+x` and `-y`,
+    /// whole and cut to thousands (`encode::Tally::words`): what the band
+    /// says after the path (`DiffPaneHeader`). Counted off what the rows lay
+    /// out — the parts drawn ahead over the read while they stand — and laid
+    /// with them, so it never counts what the pane does not show.
+    tally_plus: String,
+    tally_minus: String,
+    tally_plus_cut: String,
+    tally_minus_cut: String,
     is_binary: bool,
     /// The file has no old side (`encode::is_new_file`).
     is_new_file: bool,
@@ -344,7 +354,7 @@ pub struct DiffModel {
     /// (`relay_rows`); plain until they arrive.
     shown_colors: platitude_core::highlight::DiffColors,
     /// Whether a picture stands in for the diff on screen — the other half
-    /// of what `flatten_patches` is told.
+    /// of what `flatten_opened` is told.
     shown_has_preview: bool,
     /// The fingerprint `shown` was read with, kept past the next ask (which
     /// empties `fingerprint`): the parts pressed on it are looked up by it.
@@ -357,6 +367,28 @@ pub struct DiffModel {
     /// what a row's place is a place in (`laid_patches`); `None` with no
     /// part standing.
     laid: Option<Arc<platitude_core::parts::After>>,
+    /// The side the open file's gaps open onto (`DiffMsg::Source`), held
+    /// while it says what the read on screen says (`opened`).
+    source: Option<Arc<platitude_core::reveal::Source>>,
+    /// The diff `source` came with: what its opened lines' colours are asked
+    /// under.
+    source_target: Option<DiffTarget>,
+    /// The lines opened in the gaps, as lines of `source` — kept over a
+    /// re-read of the same file, let go with it.
+    revealed: platitude_core::reveal::Revealed,
+    /// The colours read for opened lines by their numbers in `source`, and
+    /// the lines asked for — an answer that says nothing is an answer.
+    opened_colours: std::collections::HashMap<u32, platitude_core::highlight::LineColors>,
+    opened_asked: std::collections::HashSet<u32>,
+    /// A read something can be opened in is on screen and its side has not
+    /// come (`DiffMsg::Source` answers every such read), and how many asks
+    /// for opened lines' colours are out — what `gapsSettled` waits on.
+    source_pending: bool,
+    opened_pending: i32,
+    /// The opened lines as the rows on screen lay them, and the patches a
+    /// row's place is a place in with them (`display_patches`); `None` where
+    /// nothing can be opened.
+    opened: Option<Arc<opened::Layout>>,
     /// How many reads of this window's tree the pane has asked for — each
     /// numbered, so the answer to one is told from an earlier one landing
     /// late (`ops::StageAhead::diff_asked`).

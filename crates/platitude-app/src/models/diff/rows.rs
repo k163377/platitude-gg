@@ -21,6 +21,7 @@ impl DiffModel {
             None,
             self.split,
             self.laid.as_deref(),
+            self.opening(&self.opened_colours).as_ref(),
         );
         if painted.len() != self.lines.len() {
             // Cannot happen (same patches), but rewriting by position is
@@ -84,6 +85,7 @@ impl DiffModel {
     /// The keys of the rows on screen (`row_keys`), as laid out — the parts
     /// in them too.
     pub(super) fn keys_on_screen(&self) -> Option<Vec<u64>> {
+        let plain = std::collections::HashMap::new();
         (!self.lines.is_empty())
             .then_some(self.shown.as_ref())
             .flatten()
@@ -93,6 +95,7 @@ impl DiffModel {
                     !self.shown_has_preview,
                     self.split,
                     self.laid.as_deref(),
+                    self.opening(&plain).as_ref(),
                 )
             })
     }
@@ -166,6 +169,7 @@ impl DiffModel {
         if before.is_none() {
             self.reset();
         }
+        self.plan_opened();
         let rows = line_items(
             &patches,
             !self.shown_has_preview,
@@ -173,6 +177,7 @@ impl DiffModel {
             Some(&self.shown_marks),
             self.split,
             self.laid.as_deref(),
+            self.opening(&self.opened_colours).as_ref(),
         );
         // Both sides: the two columns share one gutter width.
         self.widest_no = rows
@@ -181,12 +186,19 @@ impl DiffModel {
             .max()
             .unwrap_or(0);
         // From the patches: a coloured row's markup length is not its
-        // drawn length.
-        self.widest_lines = widest_lines(&patches, colors);
+        // drawn length. The opened lines count too: they are rows.
+        self.widest_lines = match self.opened.as_deref().and_then(|o| o.patches.as_deref()) {
+            Some(opened) => widest_lines(opened, colors),
+            None => widest_lines(&patches, colors),
+        };
         self.rows_gen = self.rows_gen.wrapping_add(1);
+        let tally = crate::encode::Tally::of_patches(self.laid_patches().unwrap_or(&patches));
+        (self.tally_plus, self.tally_minus) = tally.words(false);
+        (self.tally_plus_cut, self.tally_minus_cut) = tally.words(true);
         self.commit_bands = patches.iter().filter(|p| !p.from_commit.is_empty()).count() as i32;
         match before {
             Some(before) => {
+                let plain = std::collections::HashMap::new();
                 let edit = edit_between(
                     before,
                     &row_keys(
@@ -194,6 +206,7 @@ impl DiffModel {
                         !self.shown_has_preview,
                         self.split,
                         self.laid.as_deref(),
+                        self.opening(&plain).as_ref(),
                     ),
                 );
                 self.edit_notified(&edit, rows);
@@ -202,6 +215,7 @@ impl DiffModel {
         }
         // A query standing over the old rows stands over these.
         self.refind();
+        self.ask_opened_colours();
         if crate::harness::memprobe::enabled() {
             crate::harness::memprobe::note("diff-lines", self.tab_id, &self.lines);
         }
@@ -229,6 +243,19 @@ impl DiffModel {
         self.loading = false;
         self.unread = true;
         self.requested_at = None;
+        self.source_given_up();
+    }
+
+    /// The band says no count: no rows stand to count.
+    fn forget_tally(&mut self) {
+        for words in [
+            &mut self.tally_plus,
+            &mut self.tally_minus,
+            &mut self.tally_plus_cut,
+            &mut self.tally_minus_cut,
+        ] {
+            words.clear();
+        }
     }
 
     /// Nothing of a file left in the pane, nothing waited for.
@@ -237,6 +264,7 @@ impl DiffModel {
         self.widest_no = 0;
         self.widest_lines = Candidates::default();
         self.title = String::new();
+        self.forget_tally();
         self.is_binary = false;
         self.is_new_file = false;
         self.whole_why = String::new();
@@ -262,6 +290,7 @@ impl DiffModel {
         crate::hub::diff_drawn(self.tab_id, None, None, 0);
         self.shown_marks = Default::default();
         self.shown_colors = Default::default();
+        self.forget_opened();
         self.apply_endings(None);
         // Lets go of the pictures held for it: no next read is coming.
         self.apply_preview(None);
@@ -323,6 +352,7 @@ impl DiffModel {
         if !same_file {
             // Kept while the rows stay: the pane offers what the rows on
             // screen are.
+            self.forget_tally();
             self.is_new_file = false;
             self.whole_why = String::new();
             self.mode_from = String::new();
@@ -335,6 +365,7 @@ impl DiffModel {
             self.widest_lines = Candidates::default();
             self.forget_selection();
             self.shown_marks = Default::default();
+            self.forget_opened();
             self.apply_preview(None);
             self.reset();
         }
@@ -449,11 +480,9 @@ pub(super) fn line_items(
     marks: Option<&platitude_core::intraline::IntraMarks>,
     split: bool,
     laid: Option<&platitude_core::parts::After>,
+    opened: Option<&crate::encode::Opened>,
 ) -> Vec<DiffLineItem> {
-    let rows = match laid {
-        Some(laid) => crate::encode::flatten_after(laid, binary_note, colors, marks),
-        None => flatten_patches(patches, binary_note, colors, marks),
-    };
+    let rows = flatten_opened(patches, laid, binary_note, colors, marks, opened);
     if split {
         pair_rows(rows).into_iter().map(split_item).collect()
     } else {
@@ -463,22 +492,18 @@ pub(super) fn line_items(
 
 /// One key per row [`line_items`] lays out of these patches — what a re-read
 /// of the same file keeps a row by (`DiffModel::lay_out_kept`): its kind and
-/// its line as git printed it, and for a hunk's header its heading alone, the
-/// numbers moving with every line above. The colours and the marks laid
-/// over a line come and go on their own.
+/// its line as git printed it — a hunk's heading draws no line, so its kind
+/// alone, whatever its counts. The colours and the marks laid over a line
+/// (a heading's counts among them) come and go on their own.
 pub(super) fn row_keys(
     patches: &[FilePatch],
     binary_note: bool,
     split: bool,
     laid: Option<&platitude_core::parts::After>,
+    opened: Option<&crate::encode::Opened>,
 ) -> Vec<u64> {
     fn said(row: &DiffRow) -> (&'static str, &str) {
-        let text = if row.kind == "hunk" {
-            row.text.splitn(3, "@@").nth(2).unwrap_or("")
-        } else {
-            row.text.as_str()
-        };
-        (row.kind, text)
+        (row.kind, row.text.as_str())
     }
     fn key_of(parts: impl std::hash::Hash) -> u64 {
         use std::hash::Hasher;
@@ -486,10 +511,14 @@ pub(super) fn row_keys(
         parts.hash(&mut key);
         key.finish()
     }
-    let rows = match laid {
-        Some(laid) => crate::encode::flatten_after(laid, binary_note, &Default::default(), None),
-        None => flatten_patches(patches, binary_note, &Default::default(), None),
-    };
+    let rows = flatten_opened(
+        patches,
+        laid,
+        binary_note,
+        &Default::default(),
+        None,
+        opened,
+    );
     if split {
         pair_rows(rows)
             .iter()
@@ -635,6 +664,60 @@ mod tests {
         assert!(!DiffModel::default().waits_over(0), "no wait stands");
     }
 
+    /// The band's tally is laid with the rows it counts and goes with them:
+    /// a pane with no file says none.
+    #[test]
+    fn the_band_counts_the_lines_the_rows_add_and_remove_and_goes_with_them() {
+        let mut model = DiffModel {
+            shown: Some(std::sync::Arc::new(parse_patch(LINE_ABOVE.as_bytes()))),
+            ..DiffModel::default()
+        };
+        model.lay_out_rows(&Default::default());
+        assert_eq!(
+            (model.tally_plus.as_str(), model.tally_minus.as_str()),
+            ("+2", "-1")
+        );
+        model.blank();
+        assert_eq!(
+            (model.tally_plus.as_str(), model.tally_minus.as_str()),
+            ("", "")
+        );
+    }
+
+    /// While parts drawn ahead stand over the read, the band counts the
+    /// rows they lay out, as the headings do — not the read under them.
+    #[test]
+    fn the_band_counts_the_parts_drawn_ahead_over_the_read() {
+        let read = parse_patch(LINE_ABOVE.as_bytes());
+        let staged_out = platitude_core::parts::Part {
+            hunk: 0,
+            line: Some(0),
+            moves: platitude_core::parts::Moves::Old,
+        };
+        let mut model = DiffModel {
+            laid: Some(std::sync::Arc::new(platitude_core::parts::after(
+                &read,
+                &[staged_out],
+            ))),
+            shown: Some(std::sync::Arc::new(read)),
+            ..DiffModel::default()
+        };
+        model.lay_out_rows(&Default::default());
+        let heading = model
+            .lines
+            .iter()
+            .find(|row| row.kind == "hunk")
+            .expect("a heading");
+        assert_eq!(
+            (model.tally_plus.as_str(), model.tally_minus.as_str()),
+            (
+                heading.marks.own.plus.as_str(),
+                heading.marks.own.minus.as_str()
+            )
+        );
+        assert_eq!(model.tally_plus, "+1", "the line staged out is not counted");
+    }
+
     /// The read of the side rows were relabelled as failing: none of them
     /// stays, as they were never that side's — the pane says the read failed
     /// over nothing, and stops waiting.
@@ -688,7 +771,7 @@ mod tests {
 
     /// How a re-read moved the rows, by the keys the model keeps them by.
     fn edit(before: &str, after: &str, split: bool) -> crate::models::notify::Edit {
-        let keys = |patch: &str| row_keys(&parse_patch(patch.as_bytes()), true, split, None);
+        let keys = |patch: &str| row_keys(&parse_patch(patch.as_bytes()), true, split, None, None);
         edit_between(&keys(before), &keys(after))
     }
 
@@ -782,18 +865,19 @@ mod tests {
             for (before, after) in pairs {
                 let was = parse_patch(before.as_bytes());
                 let mut model = DiffModel {
-                    lines: line_items(&was, true, &Default::default(), None, split, None),
+                    lines: line_items(&was, true, &Default::default(), None, split, None, None),
                     split,
                     ..DiffModel::default()
                 };
                 model.shown = Some(std::sync::Arc::new(parse_patch(after.as_bytes())));
-                model.lay_out_kept(&row_keys(&was, true, split, None));
+                model.lay_out_kept(&row_keys(&was, true, split, None, None));
                 let fresh = line_items(
                     &parse_patch(after.as_bytes()),
                     true,
                     &Default::default(),
                     None,
                     split,
+                    None,
                     None,
                 );
                 assert_eq!(

@@ -3,7 +3,8 @@
 use platitude_core::Oid;
 use platitude_core::highlight::DiffColors;
 use platitude_core::intraline::IntraMarks;
-use platitude_core::parse::diff::{DiffLineKind, DiffLineLocation, FilePatch};
+use platitude_core::parse::diff::{DiffHunk, DiffLineKind, DiffLineLocation, FilePatch};
+use platitude_core::reveal::{self, Gap, Way};
 
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
@@ -14,8 +15,9 @@ use super::wire::{Fields, Record, field, optional_record};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DiffRow {
     /// `hunk` / `ctx` / `add` / `del` / `meta` / `commit` / `mode` (a
-    /// commit's mode change, under its band) — and `""` for the empty side
-    /// of a split row.
+    /// commit's mode change, under its band) / `gap` (a footer under a
+    /// hunk's lines or an empty heading over lines opened up, `gap_rows`) —
+    /// and `""` for the empty side of a split row.
     pub kind: &'static str,
     /// -1 when the side has no line number.
     pub old_no: i32,
@@ -56,6 +58,23 @@ pub struct DiffRow {
     /// `"- "`), empty on every ordinary row. Which side a line came from
     /// is here only: git paints both sides the same green.
     pub markers: String,
+    /// On a row at a gap — a hunk's heading, the footer under a hunk's
+    /// lines, an empty heading over lines opened up (`gap_rows`) — the way a
+    /// press on its opener opens the lines hidden there (`down` or `up`, one
+    /// a row), and the hunk the gap stands over (-1 after the last). Empty
+    /// where the row opens nothing, and `over` is then read by nothing.
+    pub opens: &'static str,
+    pub over: i32,
+    /// Whether a hairline closes this band along its bottom edge: a footer
+    /// with a heading under it (a hunk's, an empty one) — two bands on one
+    /// ground read as one (`rule_last`, user decision — ask before
+    /// changing).
+    pub ruled: bool,
+    /// On a hunk's heading, `+x` and `-y`: how many lines the hunk adds and
+    /// removes (`Tally::words`), all the heading says (`LineTally`); empty
+    /// on every other row.
+    pub plus: String,
+    pub minus: String,
 }
 
 /// One line's marks as the row reads them. `side` is `ours` / `theirs` /
@@ -72,6 +91,14 @@ pub struct LineMarks {
     /// Here, not roles of their own: `DiffLineItem` has all 15 of its roles.
     pub found: crate::encode::markup::Runs,
     pub found_now: crate::encode::markup::Runs,
+    /// The row's gap opener (`DiffRow::opens` / `over`), the hairline
+    /// under its band (`DiffRow::ruled`), and a heading's counts
+    /// (`DiffRow::plus` / `minus`).
+    pub opens: String,
+    pub over: i32,
+    pub ruled: bool,
+    pub plus: String,
+    pub minus: String,
 }
 
 impl LineMarks {
@@ -82,12 +109,22 @@ impl LineMarks {
             side: platitude_core::parse::diff::side_of_markers(&row.markers).to_string(),
             found: Default::default(),
             found_now: Default::default(),
+            opens: row.opens.to_string(),
+            over: row.over,
+            ruled: row.ruled,
+            plus: row.plus.clone(),
+            minus: row.minus.clone(),
         }
     }
 
     fn heap_bytes(&self) -> usize {
         use platitude_core::mem::Footprint;
-        self.side.heap_bytes() + self.found.heap_bytes() + self.found_now.heap_bytes()
+        self.side.heap_bytes()
+            + self.found.heap_bytes()
+            + self.found_now.heap_bytes()
+            + self.opens.heap_bytes()
+            + self.plus.heap_bytes()
+            + self.minus.heap_bytes()
     }
 }
 
@@ -99,6 +136,11 @@ impl Record for LineMarks {
             .put("side", &self.side)
             .put("found", &self.found)
             .put("foundNow", &self.found_now)
+            .put("opens", &self.opens)
+            .put("over", &self.over)
+            .put("ruled", &self.ruled)
+            .put("plus", &self.plus)
+            .put("minus", &self.minus)
             .done()
     }
 
@@ -109,6 +151,11 @@ impl Record for LineMarks {
             side: field(map, "side")?,
             found: field(map, "found")?,
             found_now: field(map, "foundNow")?,
+            opens: field(map, "opens")?,
+            over: field(map, "over")?,
+            ruled: field(map, "ruled")?,
+            plus: field(map, "plus")?,
+            minus: field(map, "minus")?,
         })
     }
 }
@@ -223,7 +270,7 @@ fn is_type_change(patches: &[FilePatch]) -> bool {
 /// The mode the file changes from and to, where its patch says — for the
 /// line over the rows (no part of the patch carries it,
 /// `platitude_core::patch`). `None` on a reading of several commits'
-/// patches: each says its own under its band (`flatten_patches`).
+/// patches: each says its own under its band (`flatten_opened`).
 pub fn mode_change(patches: &[FilePatch]) -> Option<&(String, String)> {
     if patches.iter().any(|p| !p.from_commit.is_empty()) {
         return None;
@@ -262,7 +309,70 @@ fn spanning(kind: &'static str, text: &str, patch: i32) -> DiffRow {
         line: -1,
         patch,
         markers: String::new(),
+        opens: "",
+        ruled: false,
+        over: -1,
+        plus: String::new(),
+        minus: String::new(),
     }
+}
+
+/// The lines opened in the gaps of a one-patch diff as the rows lay them
+/// (`platitude_core::reveal::plan`): the plan, where its hunks are numbered
+/// from in the patches the rows address (past the diff's own), and the
+/// colours read for them, by their numbers in the source — a line not read
+/// yet goes out plain. `awaiting`: the side the gaps open onto is still to
+/// come, and the plan knows no gap yet — a footer holds the place of each
+/// one between two hunks (`flatten_from`).
+pub struct Opened<'a> {
+    pub plan: &'a platitude_core::reveal::Plan,
+    pub first_hunk: usize,
+    pub colours: &'a std::collections::HashMap<u32, platitude_core::highlight::LineColors>,
+    pub awaiting: bool,
+}
+
+impl Opened<'_> {
+    /// The rows of opened hunk `at` of the plan: context, under the patch's
+    /// first place, each addressed past the diff's own hunks.
+    fn rows(&self, at: usize, rows: &mut Vec<DiffRow>) {
+        let Some(hunk) = self.plan.hunks.get(at) else {
+            return;
+        };
+        let hunk_no = i32::try_from(self.first_hunk + at).unwrap_or(-1);
+        for (line_index, line) in hunk.lines.iter().enumerate() {
+            let read = self
+                .plan
+                .source_no(at, line_index)
+                .and_then(|no| self.colours.get(&no));
+            let spans = read.map_or(&[][..], |read| read.spans.as_slice());
+            rows.push(DiffRow {
+                kind: "ctx",
+                old_no: line.old_no.map_or(-1, |n| n as i32),
+                new_no: line.new_no.map_or(-1, |n| n as i32),
+                text: styled(&line.text, spans),
+                fence: read.is_some_and(|read| read.fence),
+                hunk: hunk_no,
+                line: i32::try_from(line_index).unwrap_or(-1),
+                patch: 0,
+                ..DiffRow::default()
+            });
+        }
+    }
+}
+
+/// A way as the row spells it (`DiffRow::opens`).
+fn way_word(way: Way) -> &'static str {
+    match way {
+        Way::Down => "down",
+        Way::Up => "up",
+    }
+}
+
+/// The opener the heading of the hunk under `gap` holds: up, while nothing
+/// is open over it — once anything is, the heading opens no more, and the
+/// empty heading over the lines opened holds it (`gap_rows`).
+fn heading_way(gap: &Gap) -> Option<Way> {
+    (gap.bottom.is_none() && gap.ways.contains(&Way::Up)).then_some(Way::Up)
 }
 
 /// A stacked patch's band: its commit as the chosen list beside it names
@@ -275,46 +385,91 @@ fn commit_band(from_commit: &str) -> String {
     }
 }
 
-/// Flattens parsed patches into rows (hunk headers inline).
-/// `binary_note` adds the "(binary file)" row — off where a preview
-/// covers the file. `marks` is `None` on the colour repaint, which keeps
-/// every row's `emph`.
+/// Flattens parsed patches into rows (hunk headers inline), with no part
+/// pressed on them and nothing opened in their gaps — the tests' reading of
+/// a read alone.
+#[cfg(test)]
 pub fn flatten_patches(
     patches: &[FilePatch],
     binary_note: bool,
     colors: &DiffColors,
     marks: Option<&IntraMarks>,
 ) -> Vec<DiffRow> {
-    flatten_from(patches, binary_note, colors, marks, &|at| {
-        Some(platitude_core::parts::Origin { at, turned: false })
-    })
+    flatten_opened(patches, None, binary_note, colors, marks, None)
 }
 
-/// [`flatten_patches`] for a diff laid out with parts pressed on it
-/// (`platitude_core::parts::after`): the rows are its own — their places
-/// are where a press on them lands — and each line's colours and in-line
-/// marks are the line's in the read it came from. A line a part turned into
+/// Flattens parsed patches into rows (hunk headers inline): the read, or —
+/// where parts are pressed on it (`after`, `platitude_core::parts::after`)
+/// — the diff laid out with them, whose rows are its own (their places are
+/// where a press on them lands) while each line's colours and in-line marks
+/// are the line's in the read it came from. A line a part turned into
 /// context has no in-line mark: there is nothing beside it to differ from.
+/// The lines opened in the gaps are laid among the hunks (`opened`).
+/// `binary_note` adds the "(binary file)" row — off where a preview covers
+/// the file. `marks` is `None` on the colour repaint, which keeps every
+/// row's `emph`.
+pub fn flatten_opened(
+    patches: &[FilePatch],
+    after: Option<&platitude_core::parts::After>,
+    binary_note: bool,
+    colors: &DiffColors,
+    marks: Option<&IntraMarks>,
+    opened: Option<&Opened>,
+) -> Vec<DiffRow> {
+    match after {
+        Some(after) => flatten_from(
+            &after.patches,
+            binary_note,
+            colors,
+            marks,
+            &|at| after.origin(at),
+            opened,
+        ),
+        None => flatten_from(
+            patches,
+            binary_note,
+            colors,
+            marks,
+            &|at| Some(platitude_core::parts::Origin { at, turned: false }),
+            opened,
+        ),
+    }
+}
+
+/// The rows of a diff laid out with parts pressed on it, nothing opened in
+/// its gaps — the tests' reading of `flatten_opened` with `after`.
+#[cfg(test)]
 pub fn flatten_after(
     after: &platitude_core::parts::After,
     binary_note: bool,
     colors: &DiffColors,
     marks: Option<&IntraMarks>,
 ) -> Vec<DiffRow> {
-    flatten_from(&after.patches, binary_note, colors, marks, &|at| {
-        after.origin(at)
-    })
+    flatten_opened(&[], Some(after), binary_note, colors, marks, None)
 }
 
 /// The flattening, with each line's colours and marks read where `origin`
-/// says the line came from.
+/// says the line came from, and the lines opened in the gaps of a one-patch
+/// diff laid outside the hunks they were opened from (`gap_rows`): a hunk's
+/// heading stays on its lines whatever is open.
+///
+/// While the side the gaps open onto is still to come (`Opened::awaiting`),
+/// a footer with no opener yet holds the place of each one between two
+/// hunks that the read says will open down (`reveal::opens_down_between`):
+/// the side is read after the rows, so its coming moves no line under the
+/// reader (`DiffModel::lay_out_kept`). After the last hunk only the side says
+/// whether anything is left out, and that footer comes with it, under every
+/// row. Where the side does not come after all, the held places go
+/// (`DiffModel::source_came`).
 fn flatten_from(
     patches: &[FilePatch],
     binary_note: bool,
     colors: &DiffColors,
     marks: Option<&IntraMarks>,
     origin: &dyn Fn(DiffLineLocation) -> Option<platitude_core::parts::Origin>,
+    opened: Option<&Opened>,
 ) -> Vec<DiffRow> {
+    let opened = opened.filter(|_| patches.len() == 1);
     let mut rows = Vec::new();
     // The hunks of the patches above, which this patch's count on from
     // (`DiffRow::hunk`) — every patch's, rows or none, as core counts them.
@@ -351,19 +506,14 @@ fn flatten_from(
         for (hunk_index, hunk) in patch.hunks.iter().enumerate() {
             let hunk_no = i32::try_from(first_hunk + hunk_index).unwrap_or(-1);
             let patch_no = i32::try_from(patch_index).unwrap_or(-1);
-            rows.push(DiffRow {
-                kind: "hunk",
-                old_no: -1,
-                new_no: -1,
-                text: hunk_header_markup(hunk),
-                emph: Runs::default(),
-                fence: false,
-                no_newline: false,
-                hunk: hunk_no,
-                line: -1,
-                patch: patch_no,
-                markers: String::new(),
-            });
+            let above = hunk_index.checked_sub(1).and_then(|at| patch.hunks.get(at));
+            heading_rows(
+                opened,
+                above,
+                (hunk_index, hunk),
+                (hunk_no, patch_no),
+                &mut rows,
+            );
             for (line_index, line) in hunk.lines.iter().enumerate() {
                 // The note rides the row above (`DiffRow::no_newline`);
                 // after a hunk header there is none, and none is invented.
@@ -410,11 +560,113 @@ fn flatten_from(
                     line: i32::try_from(line_index).unwrap_or(-1),
                     patch: patch_no,
                     markers: line.markers.clone(),
+                    ..DiffRow::default()
                 });
             }
         }
+        if let Some((opened, gap)) = opened.and_then(|o| o.plan.tail().map(|gap| (o, gap))) {
+            let patch_no = i32::try_from(patch_index).unwrap_or(-1);
+            gap_rows(opened, gap, -1, patch_no, &mut rows);
+        }
     }
     rows
+}
+
+/// What stands over hunk `hunk` (its index in the patch, and the hunk), under
+/// hunk `above` — the rows its gap lays (`gap_rows`), or the footer that
+/// holds the place of one while the side is awaited — and its heading,
+/// opening up while nothing is open over it (`heading_way`). `nos`: the
+/// hunk's and the patch's numbers as the rows carry them.
+fn heading_rows(
+    opened: Option<&Opened>,
+    above: Option<&DiffHunk>,
+    (at, hunk): (usize, &DiffHunk),
+    (hunk_no, patch_no): (i32, i32),
+    rows: &mut Vec<DiffRow>,
+) {
+    let gap = opened.and_then(|o| o.plan.over(at).map(|gap| (o, gap)));
+    match gap {
+        Some((opened, gap)) => gap_rows(opened, gap, hunk_no, patch_no, rows),
+        None if opened.is_some_and(|o| o.awaiting)
+            && above.is_some_and(|above| reveal::opens_down_between(above, hunk)) =>
+        {
+            rows.push(gap_row(None, hunk_no, patch_no));
+        }
+        None => {}
+    }
+    let way = gap.and_then(|(_, gap)| heading_way(gap));
+    rule_last(rows);
+    // The heading says how many lines the hunk adds and removes, and no
+    // more: git's ranges and its function context are lines of the file,
+    // which open where they stand (user decision — ask before changing).
+    let (plus, minus) = super::Tally::of_hunk(hunk).words(false);
+    rows.push(DiffRow {
+        kind: "hunk",
+        old_no: -1,
+        new_no: -1,
+        plus,
+        minus,
+        hunk: hunk_no,
+        line: -1,
+        patch: patch_no,
+        opens: way.map_or("", way_word),
+        over: hunk_no,
+        ..DiffRow::default()
+    });
+}
+
+/// The rows of `gap`, over the heading of hunk `over` (-1: after the last
+/// hunk), each hunk opening outward from its own two ends (user decision —
+/// ask before changing): the lines opened down from the hunk over the gap,
+/// then its footer under them while more can open down — the footer goes
+/// on down with what it opens, and none stands once nothing is left; then
+/// an empty heading while more can open up, and the lines opened up into
+/// the hunk under the gap, whose own heading follows (`flatten_from`) and
+/// opens up while nothing is open over it (`heading_way`). So what a press
+/// brings in never comes between a hunk's heading and its lines, and a gap
+/// open whole is its lines alone between the two hunks.
+fn gap_rows(opened: &Opened, gap: &Gap, over: i32, patch: i32, rows: &mut Vec<DiffRow>) {
+    if let Some(at) = gap.top {
+        opened.rows(at, rows);
+    }
+    if gap.ways.contains(&Way::Down) {
+        rows.push(gap_row(Some(Way::Down), over, patch));
+    }
+    if let Some(at) = gap.bottom {
+        if gap.ways.contains(&Way::Up) {
+            rule_last(rows);
+            rows.push(gap_row(Some(Way::Up), over, patch));
+        }
+        opened.rows(at, rows);
+    }
+}
+
+/// A heading (a hunk's, an empty one) is about to go under the last row:
+/// where that row is a footer, a hairline closes it (`DiffRow::ruled`), so
+/// the end of one hunk does not read as one band with the start of the
+/// next.
+fn rule_last(rows: &mut [DiffRow]) {
+    if let Some(last) = rows.last_mut().filter(|row| row.kind == "gap") {
+        last.ruled = true;
+    }
+}
+
+/// A band of a gap's own — a hunk's footer, an empty heading — holding its
+/// `way` opener, or none while the side is awaited. Not part of a hunk: it
+/// names none, so no hand on it aims one.
+fn gap_row(way: Option<Way>, over: i32, patch: i32) -> DiffRow {
+    DiffRow {
+        kind: "gap",
+        old_no: -1,
+        new_no: -1,
+        text: styled("", &[]),
+        hunk: -1,
+        line: -1,
+        patch,
+        opens: way.map_or("", way_word),
+        over,
+        ..DiffRow::default()
+    }
 }
 
 /// One row of a diff read side by side (the app's `DiffRowDelegate`).
@@ -423,8 +675,9 @@ fn flatten_from(
 /// the pairing the in-line emphasis was worked out by
 /// (`platitude_core::intraline::hunk_marks`), so the two cannot disagree;
 /// the longer run's tail stands alone, and a context line stands on both
-/// sides. Rows that are not lines (hunk headings, a commit's band, the
-/// binary note) keep the left, have no right, and are drawn full width.
+/// sides. Rows that are not lines (hunk headings, a gap's own bands, a
+/// commit's band, the binary note) keep the left, have no right, and are
+/// drawn full width.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SplitRow {
     /// The old side, or `kind == ""` for nothing there.
@@ -488,30 +741,4 @@ fn right_only(add: DiffRow) -> SplitRow {
         },
         right: Some(add),
     }
-}
-
-/// A hunk's header row's text as [`flatten_patches`] lays it — its numbers
-/// and its heading; the lines are not read.
-fn hunk_header_markup(hunk: &platitude_core::parse::diff::DiffHunk) -> String {
-    let heading = if hunk.heading.is_empty() {
-        String::new()
-    } else {
-        format!(" {}", hunk.heading)
-    };
-    styled(&hunk_header(hunk, &heading), &[])
-}
-
-/// The `@@` line as git writes it: one range per old side, and a run of
-/// `@` one longer than that count on both ends.
-fn hunk_header(hunk: &platitude_core::parse::diff::DiffHunk, heading: &str) -> String {
-    let ats = "@".repeat(hunk.extra_old.len() + 2);
-    let mut out = format!("{ats} -{},{}", hunk.old_start, hunk.old_count);
-    for (start, count) in &hunk.extra_old {
-        out.push_str(&format!(" -{start},{count}"));
-    }
-    out.push_str(&format!(
-        " +{},{} {ats}{heading}",
-        hunk.new_start, hunk.new_count
-    ));
-    out
 }

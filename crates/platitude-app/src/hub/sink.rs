@@ -475,6 +475,20 @@ impl SessionSink for BridgeSink {
             SessionEvent::DiffUnread { target } => {
                 self.feeds.diff.push(DiffMsg::Unread { target });
             }
+            SessionEvent::DiffSource { target, source } => {
+                self.feeds.diff.push(DiffMsg::Source { target, source });
+            }
+            SessionEvent::OpenedColoured {
+                target,
+                source,
+                lines,
+            } => {
+                self.feeds.diff.push(DiffMsg::OpenedColoured {
+                    target,
+                    source,
+                    lines,
+                });
+            }
             SessionEvent::CommandStarted {
                 id,
                 display,

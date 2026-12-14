@@ -53,7 +53,7 @@ impl DiffModel {
     /// The source line (the file's own bytes) column `side` of row `row`
     /// draws.
     pub(super) fn source_line(&self, side: i32, row: usize) -> Option<&str> {
-        let patches = self.laid_patches()?;
+        let patches = self.display_patches()?;
         let location = self.lines.get(row)?.location(side, patches)?;
         Some(&location.line_in(patches)?.text)
     }

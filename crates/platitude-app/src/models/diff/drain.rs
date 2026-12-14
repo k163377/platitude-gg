@@ -47,13 +47,7 @@ impl DiffModel {
                             "diff request round trip"
                         );
                     }
-                    self.is_binary = patches.iter().any(|p| p.is_binary);
-                    self.is_new_file = is_new_file(&patches);
-                    self.whole_why = whole_only_why(&patches).to_string();
-                    (self.mode_from, self.mode_to) =
-                        mode_change(&patches).cloned().unwrap_or_default();
-                    self.is_combined = is_combined(&patches);
-                    self.unmerged = is_unmerged_only(&patches);
+                    self.take_file_facts(&patches);
                     self.embedded = embedded.is_some();
                     self.embedded_sha8 = match embedded {
                         Some(platitude_core::details::Embedded::On(oid)) => oid.short_hex(8),
@@ -66,6 +60,9 @@ impl DiffModel {
                     // from, before that is replaced.
                     let before = self.keys_on_screen();
                     self.shown_has_preview = preview.is_some();
+                    // The gaps stay open over a read the side held still
+                    // says; one it does not wait for the read's own side.
+                    self.read_came(&patches);
                     self.shown = Some(Arc::clone(&patches));
                     self.shown_print = Some(fingerprint);
                     self.shown_asked = answers;
@@ -105,6 +102,9 @@ impl DiffModel {
                 // shows (the last rows for a file read again) and says the
                 // read failed; git's words are in the command log.
                 DiffMsg::Unread { .. } => self.went_unread(),
+                msg @ (DiffMsg::Source { .. } | DiffMsg::OpenedColoured { .. }) => {
+                    self.gap_came(msg)
+                }
             }
         }
         self.changed();
@@ -117,5 +117,16 @@ impl DiffModel {
                 "diff rows applied"
             );
         }
+    }
+
+    /// What a read says of its file as a whole: binary, new, read whole only
+    /// and why, its mode change, combined, unmerged.
+    fn take_file_facts(&mut self, patches: &[FilePatch]) {
+        self.is_binary = patches.iter().any(|p| p.is_binary);
+        self.is_new_file = is_new_file(patches);
+        self.whole_why = whole_only_why(patches).to_string();
+        (self.mode_from, self.mode_to) = mode_change(patches).cloned().unwrap_or_default();
+        self.is_combined = is_combined(patches);
+        self.unmerged = is_unmerged_only(patches);
     }
 }

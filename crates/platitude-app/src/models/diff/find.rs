@@ -62,8 +62,15 @@ impl DiffModel {
 
     /// The standing query searched again over the rows that stand now — on
     /// the rows being laid out again (another file, one column or two) as
-    /// on a new query. A place that no longer exists is given up.
+    /// on a new query. The hit stood on stays stood on where it is found
+    /// again, under whatever ordinal (lines opened in a gap over it bring
+    /// hits ahead of it — opened lines are filed after the read's own, so a
+    /// line of the read keeps its id); otherwise its ordinal stands, and a
+    /// place that no longer exists is given up.
     pub(super) fn refind(&mut self) {
+        let stood = usize::try_from(self.find_at - 1)
+            .ok()
+            .and_then(|at| self.find_hits.get(at).cloned());
         self.find_hits.clear();
         self.find_error.clear();
         self.find_searching = false;
@@ -71,7 +78,7 @@ impl DiffModel {
             Ok(None) => {}
             Ok(Some(query)) => {
                 self.find_searching = true;
-                if let Some(patches) = self.laid_patches() {
+                if let Some(patches) = self.display_patches() {
                     self.find_hits = textfind::hits_in(&query, patches);
                 }
             }
@@ -85,6 +92,17 @@ impl DiffModel {
             self.find_at = 0;
         }
         let places = self.places();
+        // In the order they stand down the page: the read files lines
+        // opened over or between its hunks after its own hunks
+        // (`plan_opened`), so the order of their ids is not the rows'.
+        // Stable, so the hits on one row keep theirs.
+        self.find_hits
+            .sort_by_key(|hit| first_row(hit, &places).unwrap_or(usize::MAX));
+        if let Some(at) =
+            stood.and_then(|stood| self.find_hits.iter().position(|hit| *hit == stood))
+        {
+            self.find_at = i32::try_from(at + 1).unwrap_or(0);
+        }
         self.lay_found(&places);
     }
 
@@ -132,7 +150,7 @@ impl DiffModel {
     /// filed under the id of the line each draws (`DiffLineItem::location`
     /// says which line, [`LineIds`] its id).
     fn places(&self) -> Places {
-        let Some(patches) = self.laid_patches() else {
+        let Some(patches) = self.display_patches() else {
             return Places::new();
         };
         let ids = LineIds::of(patches);

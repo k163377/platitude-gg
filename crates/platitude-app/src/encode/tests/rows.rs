@@ -50,11 +50,7 @@ fn a_row_is_markup_whether_or_not_the_theme_had_anything_to_say() {
     let said: Vec<&str> = rows.iter().map(|r| r.text.as_str()).collect();
     assert_eq!(
         said,
-        [
-            "@@&nbsp;-1,2&nbsp;+1,2&nbsp;@@&nbsp;&lt;heading&gt;",
-            "a&nbsp;&nbsp;&nbsp;b&nbsp;&amp;&nbsp;&lt;c&gt;",
-            "kept",
-        ]
+        ["", "a&nbsp;&nbsp;&nbsp;b&nbsp;&amp;&nbsp;&lt;c&gt;", "kept",]
     );
 }
 
@@ -75,10 +71,13 @@ fn flatten_produces_hunk_headers_and_numbers() {
         None,
     );
     assert_eq!(rows[0].kind, "hunk");
-    assert!(
-        rows[0]
-            .text
-            .contains("@@&nbsp;-1,2&nbsp;+1,2&nbsp;@@&nbsp;heading")
+    // git's `@@` line — its ranges and its function context — is not
+    // drawn: the lines round a hunk open where they stand. The heading says
+    // how many lines the hunk adds and removes, and no more.
+    assert_eq!(rows[0].text, "");
+    assert_eq!(
+        (rows[0].plus.as_str(), rows[0].minus.as_str()),
+        ("+1", "-1")
     );
     assert_eq!(rows[1].kind, "ctx");
     assert_eq!((rows[1].old_no, rows[1].new_no), (1, 1));
@@ -342,9 +341,10 @@ fn a_combined_diff_flattens_with_its_marker_columns() {
         None,
     );
     assert_eq!(rows[0].kind, "hunk");
+    assert_eq!(rows[0].text, "");
     assert_eq!(
-        rows[0].text,
-        "@@@&nbsp;-1,3&nbsp;-1,3&nbsp;+1,7&nbsp;@@@&nbsp;heading"
+        (rows[0].plus.as_str(), rows[0].minus.as_str()),
+        ("+5", "-0")
     );
     assert_eq!(rows[0].markers, "", "a heading has no side of its own");
 
@@ -410,7 +410,10 @@ fn a_unified_hunk_heading_is_unchanged_by_the_combined_form() {
         &DiffColors::default(),
         None,
     );
-    assert_eq!(rows[0].text, "@@&nbsp;-1,2&nbsp;+1,2&nbsp;@@");
+    assert_eq!(
+        (rows[0].plus.as_str(), rows[0].minus.as_str()),
+        ("+1", "-1")
+    );
     assert!(rows.iter().all(|r| r.markers.is_empty()));
 }
 
@@ -602,13 +605,7 @@ fn the_pairing_reads_runs_the_way_the_emphasis_does() {
         .collect();
     assert_eq!(
         texts,
-        [
-            ("@@&nbsp;-1,3&nbsp;+1,4&nbsp;@@", ""),
-            ("a", "A"),
-            ("b", "B"),
-            ("c", "c"),
-            ("", "d"),
-        ]
+        [("", ""), ("a", "A"), ("b", "B"), ("c", "c"), ("", "d"),]
     );
 }
 
@@ -626,6 +623,11 @@ fn the_marks_round_trip_with_and_without_a_right_side() {
         side: "ours".into(),
         found: Runs::new(vec![Run { from: 1, len: 2 }, Run { from: 6, len: 1 }]),
         found_now: Runs::new(vec![Run { from: 6, len: 1 }]),
+        opens: "down".into(),
+        over: 3,
+        ruled: true,
+        plus: "+12".into(),
+        minus: "-4".into(),
     };
     let pair = LineMarks {
         fence: false,
@@ -633,6 +635,11 @@ fn the_marks_round_trip_with_and_without_a_right_side() {
         side: String::new(),
         found: Runs::new(vec![Run { from: 0, len: 3 }]),
         found_now: Runs::default(),
+        opens: String::new(),
+        over: -1,
+        ruled: false,
+        plus: String::new(),
+        minus: String::new(),
     };
     let both = Marks {
         own: own.clone(),

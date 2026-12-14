@@ -44,7 +44,7 @@ pub(super) fn model(patch: &str, coloured: bool) -> DiffModel {
         Default::default()
     };
     DiffModel {
-        lines: super::super::rows::line_items(&patches, true, &colors, None, false, None),
+        lines: super::super::rows::line_items(&patches, true, &colors, None, false, None, None),
         shown: Some(Arc::new(patches)),
         ..DiffModel::default()
     }
@@ -369,7 +369,7 @@ pub(super) fn split_model(patch: &str) -> DiffModel {
     let colors = platitude_core::highlight::colors(&patches, None);
     DiffModel {
         split: true,
-        lines: super::super::rows::line_items(&patches, true, &colors, None, true, None),
+        lines: super::super::rows::line_items(&patches, true, &colors, None, true, None, None),
         shown: Some(Arc::new(patches)),
         ..DiffModel::default()
     }

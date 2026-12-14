@@ -22,6 +22,7 @@ mod remote;
 mod routing;
 mod rows;
 mod select;
+mod tally;
 mod text_end;
 mod tree;
 mod wire;
@@ -52,10 +53,13 @@ pub use pressed::{RowMoved, space_word};
 pub use push::PushRecord;
 pub use routing::{KeyedFile, Routing, Run, file_key, file_of_key};
 pub use rows::{
-    DiffRow, LineMarks, Marks, SplitRow, flatten_after, flatten_patches, is_combined, is_new_file,
+    DiffRow, LineMarks, Marks, Opened, SplitRow, flatten_opened, is_combined, is_new_file,
     is_unmerged_only, mode_change, pair_rows, whole_only_why,
 };
+#[cfg(test)]
+pub use rows::{flatten_after, flatten_patches};
 pub use select::{PartAt, diff_key};
+pub use tally::Tally;
 pub use text_end::{Ended, TextEnd};
 pub use tree::{Reading, Standing, TreeReading};
 pub(crate) use wire::{
