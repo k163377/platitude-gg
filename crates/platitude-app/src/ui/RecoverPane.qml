@@ -368,7 +368,9 @@ Rectangle {
             SpinnerIcon {
                 id: rereadRing
                 wordSize: bandToggle.captionSize
-                transform: Translate { y: Math.round(bandToggle.captionSignMiddle - bandToggle.height / 2) }
+                transform: Translate {
+                    y: WordFace.signTop(bandToggle.captionBase, bandToggle.captionSize, bandToggle.height)
+                }
                 // A word's step after the caption: the toggle ends a step past it already, so the row's own step is
                 // taken back.
                 Layout.leftMargin: -Theme.spaceXs

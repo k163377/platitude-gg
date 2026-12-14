@@ -212,6 +212,16 @@ QtObject {
     function codeFont(spells, size, weight) {
         return spells === "name" ? face.nameFont(size, weight) : face.commandFont(size, weight)
     }
+    /// Where a name of mark `kind` gives way when it will not fit (デザイン規約 §寸法「upstream 名(remote-tracking
+    /// 名)だけは末尾で切る」): a remote's at its end, keeping its head, the remote; every other name in the middle —
+    /// the tail tells two branch names apart (`feature/…-a` / `feature/…-b`). `CodeChip.cutAt`'s way by its own mark.
+    function nameCutAt(kind) {
+        return kind === "remote" ? "end" : "middle"
+    }
+    /// The same as the elide a name drawn inside rich text is cut with (`CardText`, `AppMenuItem`'s names).
+    function nameElide(kind) {
+        return face.nameCutAt(kind) === "end" ? Qt.ElideRight : Qt.ElideMiddle
+    }
     /// The word spacing of that font, for a part that sets its font's members one by one (`LineText.wordSpacing`).
     function codeSpacing(spells) {
         return spells === "name" ? 0 : face.commandSpacing
@@ -310,8 +320,9 @@ QtObject {
     /// The face's own `…`: what an elide puts in a cut, and the glyph the cut mark takes its room and its dots' reach
     /// from (`CutMark.ruler`) — measured, never drawn as a mark.
     readonly property string cutGlyph: "\u2026"
-    /// The cut mark's dots (`CutMark`): the drawn middle dot's (`DotMark`), so the two marks drawn in a character's
-    /// place are one dot.
+    /// The dot every mark drawn in a character's place is made of — the middle dot (`DotMark`) and the cut mark's
+    /// (`CutMark`), so the two are one dot: twice the hairline the drawn flag dash takes (`ActionButtonLabel`'s flag),
+    /// as a round mark of one pixel would disappear beside 12px text.
     readonly property real cutDotSize: Theme.borderWidth * 2
 
     /// Where an elide put its `…` in `elided`, cut from `whole`: `{ at, head, tail }` — the `…`'s place in `elided`,
@@ -451,15 +462,28 @@ QtObject {
     function capitalMiddle(size) {
         return face.capital * size / 2
     }
-    /// Where the top of a code ground stands over a word, its baseline at `baseline`, at `size`: a quarter of a gap
-    /// over the tallest ink a ground holds (`codeGroundReachAt`), to a whole pixel — the top every use of the ground
-    /// keeps (`codeGroundFoot` is the foot's). What `CodeGround` stands on, and what a mark on the word's shoulder
-    /// stands over, chip or no chip (`WordShoulderMark`).
+    /// The air a code ground keeps over the tallest ink it holds: a quarter of a gap, every use of the ground alike.
+    readonly property real codeGroundHeadAir: Theme.spaceXs / 4
+    /// The air a code ground keeps under the deepest ink it holds, by its use (`CodeGround.use`): half a gap under a
+    /// word among words (`inline`); a quarter of a gap under a button's word and a name alone. Most of a word's letters
+    /// stand on the baseline, so under a word standing by itself — a button's, big in its frame; a name on its own
+    /// line — a foot as deep as a word's among words leaves the ground empty under it (`fetch`, the diff band's
+    /// `notes.txt` at `fontLg`), and the air under a descender looks wider than the same air over an ascender
+    /// (`push`). Never none: a foot taken off the step stood a 12px `fly/jog`'s descenders on the ground's edge.
+    function codeGroundFootAir(use) {
+        return use === "inline" ? Theme.spaceXs / 2 : Theme.spaceXs / 4
+    }
+    /// How far apart the grounds of two lines of words stand: half a gap (`codeLinePitch`, `CardText.bandAt`).
+    readonly property real codeGroundsApart: Theme.spaceXs / 2
+    /// Where the top of a code ground stands over a word, its baseline at `baseline`, at `size`: its head's air
+    /// (`codeGroundHeadAir`) over the tallest ink a ground holds (`codeGroundReachAt`), to a whole pixel. What
+    /// `CodeGround` stands on, and what a mark on the word's shoulder stands over, chip or no chip
+    /// (`WordShoulderMark`).
     function codeGroundTop(baseline, size) {
-        return Math.round(baseline - face.codeGroundReachAt(size).over - Theme.spaceXs / 4)
+        return Math.round(baseline - face.codeGroundReachAt(size).over - face.codeGroundHeadAir)
     }
     /// Where the foot of a code ground stands under that word: `air` under the deepest ink a ground holds
-    /// (`codeGroundReachAt`), to a whole pixel (`CodeGround.footAir`).
+    /// (`codeGroundReachAt`), to a whole pixel — the foot's air of its use (`codeGroundFootAir`).
     function codeGroundFoot(baseline, size, air) {
         return Math.round(baseline + face.codeGroundReachAt(size).under + air)
     }
@@ -471,7 +495,15 @@ QtObject {
     /// together, the most it takes wherever its baseline falls.
     function codeLinePitch(size) {
         const reach = face.codeGroundReachAt(size)
-        return Math.ceil(reach.over + Theme.spaceXs / 4 + reach.under + Theme.spaceXs / 2 - 1e-6) + Theme.spaceXs / 2
+        return Math.ceil(reach.over + face.codeGroundHeadAir + reach.under + face.codeGroundFootAir("inline") - 1e-6)
+               + face.codeGroundsApart
+    }
+    /// How far a part set at a row's top beside another comes down so the two stand their words on one baseline, given
+    /// each one's baseline: the other's less its own, to a whole pixel — none where its own is the lower, as that one
+    /// stays at the top and the other comes down instead (rules-refs/app-ui.md「深さの違う組」). Parts of one size and
+    /// one depth stand on `Qt.AlignBaseline` instead.
+    function baselineDrop(own, other) {
+        return Math.max(0, Math.round(other - own))
     }
     /// How far above the baseline the face's `+` has its middle, at `size` — where a sign drawn beside words, a dot
     /// included, sets its own (`DotMark.middle`).
@@ -504,8 +536,14 @@ QtObject {
     function drawnCapitalDrop(words) {
         return face.drawnCapitalTop(words.baselineOffset, words.font.pixelSize, words.height)
     }
-    /// The same to the face's `+`'s middle: where a sign that turns about its own middle (the ring) stands.
+    /// Where a box `height` tall stands its top to set its middle on the face's own `+`'s middle (`signMiddle`) of
+    /// words of `size` whose baseline runs at `base`, to a whole pixel: where a sign that turns about its own middle (a
+    /// ring after the words) stands. The holder says only which baseline and which box.
+    function signTop(base, size, height) {
+        return Math.round(base - face.signMiddle(size) - height / 2)
+    }
+    /// How far a box centred where `words`' box is centred moves its middle down to their `+`'s middle (`signTop`).
     function signDrop(words) {
-        return Math.round(words.baselineOffset - face.signMiddle(words.font.pixelSize) - words.height / 2)
+        return face.signTop(words.baselineOffset, words.font.pixelSize, words.height)
     }
 }

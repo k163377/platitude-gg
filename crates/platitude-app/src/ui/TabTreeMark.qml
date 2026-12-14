@@ -61,8 +61,7 @@ Item {
 
     TextMetrics {
         id: capRuler
-        font.family: Theme.monoFamily
-        font.pixelSize: nameRun.pixelSize
+        font: WordFace.nameFont(nameRun.pixelSize, Font.Normal)
         text: "n".repeat(Theme.nameMaxChars)
     }
     // The same reading a tab's floor is taken from (`TabMetrics.titleMinChars`).

@@ -449,7 +449,7 @@ MenuItem {
     /// the heading mark's seat (`headSeat`).
     readonly property real markX: menuItem.leadSeat > 0 || headMarkSeat.item === null
                                   ? (menuItem.leadSeat - Theme.iconMd) / 2
-                                  : menuItem.padding - Math.round((Theme.iconMd - headMarkSeat.item.inkAcross) / 2)
+                                  : menuItem.padding - headMarkSeat.item.inkLeft
 
     // On a card that keeps the heading seat, every row's words start past it, marked or not (`NameCell`'s spacing).
     leftPadding: menuItem.headingSeat > 0 ? menuItem.padding + menuItem.headingSeat
@@ -876,16 +876,14 @@ MenuItem {
             }
             TextMetrics {
                 id: codeCapRuler
-                font.family: Theme.monoFamily
-                font.pixelSize: itemLabel.font.pixelSize
+                font: WordFace.nameFont(itemLabel.font.pixelSize, Font.Normal)
                 text: menuItem.sentence !== "" || menuItem.codesName ? "n".repeat(Theme.nameMaxChars) : ""
             }
             // A name's bid beside words: as many characters as the graph's chip keeps (`Metrics.labelColChars`), in
             // the code face the names are set in.
             TextMetrics {
                 id: codeBidRuler
-                font.family: Theme.monoFamily
-                font.pixelSize: itemLabel.font.pixelSize
+                font: WordFace.nameFont(itemLabel.font.pixelSize, Font.Normal)
                 text: !menuItem.growsForText || menuItem.codesName ? "n".repeat(Metrics.labelColChars) : ""
             }
             // The names' rulers, marks and code grounds, built on a row whose words hold a name (`sentence`). Under
@@ -923,8 +921,7 @@ MenuItem {
                     /// The code face at the row's size, for where a name's ink ends (`CodeGround`).
                     FontMetrics {
                         id: codeFace
-                        font.family: Theme.monoFamily
-                        font.pixelSize: itemLabel.font.pixelSize
+                        font: WordFace.nameFont(itemLabel.font.pixelSize, Font.Normal)
                     }
                     TextMetrics {
                         id: refFixedRuler
@@ -983,28 +980,24 @@ MenuItem {
                             anchors.fill: parent
                             TextMetrics {
                                 id: wholeRuler
-                                font.family: Theme.monoFamily
-                                font.pixelSize: itemLabel.font.pixelSize
+                                font: WordFace.nameFont(itemLabel.font.pixelSize, Font.Normal)
                                 text: nameInk.name
                             }
                             TextMetrics {
                                 id: cutRuler
-                                font.family: Theme.monoFamily
-                                font.pixelSize: itemLabel.font.pixelSize
+                                font: WordFace.nameFont(itemLabel.font.pixelSize, Font.Normal)
                                 text: nameInk.name
-                                elide: nameInk.mark === "remote" ? Text.ElideRight : Text.ElideMiddle
+                                elide: WordFace.nameElide(nameInk.mark)
                                 elideWidth: Math.max(0, nameInk.cutWidth)
                             }
                             TextMetrics {
                                 id: shownCode
-                                font.family: Theme.monoFamily
-                                font.pixelSize: itemLabel.font.pixelSize
+                                font: WordFace.nameFont(itemLabel.font.pixelSize, Font.Normal)
                                 text: nameInk.shown
                             }
                             TextMetrics {
                                 id: cutHead
-                                font.family: Theme.monoFamily
-                                font.pixelSize: itemLabel.font.pixelSize
+                                font: WordFace.nameFont(itemLabel.font.pixelSize, Font.Normal)
                                 text: nameInk.cutAt >= 0 ? nameInk.shown.substring(0, nameInk.cutAt) : ""
                             }
                             CodeGround {
@@ -1078,7 +1071,6 @@ MenuItem {
                 word: menuItem.codeName
                 mark: menuItem.nameMark
                 markCell: menuItem.refCell
-                cutAt: menuItem.nameMark === "remote" ? "end" : "middle"
                 size: menuItem.font.pixelSize
                 tint: menuItem.codeNameColor
             }
@@ -1118,8 +1110,7 @@ MenuItem {
                 tint: Words.nameInk(menuItem.greyed ? menuItem.wordColor : Theme.textSecondary)
                 TextMetrics {
                     id: sideCapRuler
-                    font.family: Theme.monoFamily
-                    font.pixelSize: sideChip.size
+                    font: WordFace.nameFont(sideChip.size, Font.Normal)
                     text: "n".repeat(Theme.nameMaxChars)
                 }
             }

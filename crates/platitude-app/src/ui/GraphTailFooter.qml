@@ -152,8 +152,7 @@ Item {
         id: tailWait
         // A word's step after the words, as every ring after words (デザイン規約 §アイコンの席 の修飾).
         x: tailMessage.x + tailMessage.leftPadding + tailMessage.contentWidth + Theme.spaceXs
-        y: Math.round(tailMessage.y + tailMessage.baselineOffset - WordFace.signMiddle(tailMessage.font.pixelSize)
-                      - tailWait.height / 2)
+        y: WordFace.signTop(tailMessage.y + tailMessage.baselineOffset, tailMessage.font.pixelSize, tailWait.height)
         wordSize: tailMessage.font.pixelSize
         spinning: tail.graphModel.growing
     }

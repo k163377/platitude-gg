@@ -41,8 +41,9 @@ Item {
     /// capitals' ink — the line's descent is air no letter uses, and a line box centred leaves more air on top the
     /// larger the face's ascent: as much air over the cap height as under the baseline, the most of it that fits in the
     /// band's box step (`iconXl`, the `+`'s wash). Whole pixels, so the frame's lines stay sharp and the two airs come
-    /// out equal. The drawn dot between two words stands on the capitals' middle too (`capMiddle`).
-    readonly property int capRows: Math.round(stateFont.capitalHeight)
+    /// out equal. The drawn dot between two words stands on the capitals' middle too (`capMiddle`). The capitals as the
+    /// face draws them, a whole pixel up (`WordFace.capitalsAt`), as every mark set by the capitals reads them.
+    readonly property int capRows: WordFace.capitalsAt(stateFont.font.pixelSize)
     readonly property int air: Math.floor((Theme.iconXl - 2 * Theme.borderWidth - metrics.capRows) / 2)
     readonly property int boxHeight: metrics.capRows + 2 * metrics.air + 2 * Theme.borderWidth
     /// Where the words' baseline stands, down from the box's top.

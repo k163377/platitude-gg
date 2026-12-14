@@ -41,10 +41,11 @@ Item {
     property bool stacked: false
     /// Beside the chip, the sentence would break inside a word: its widest word is wider than the room the chip, the
     /// note and the gaps leave it. Read off the row's own width, so it does not move with `stacked`. The chip and the
-    /// note in whole pixels, as the layout hands them out (`AppMenuItem.besideWords`).
-    readonly property bool breaksBeside: opRow.width - 2 * Theme.spaceXs - opRow.leadSeat
-        - Math.ceil(Math.max(opRow.codeColW, codeLabel.implicitWidth)) - Theme.spaceSm
-        - (opRow.note !== "" ? Math.ceil(noteLabel.implicitWidth) + Theme.spaceSm : 0)
+    /// note in whole pixels, as the layout hands them out (`AppMenuItem.besideWords`); the margins and the gaps the
+    /// grid's own (`opWords`).
+    readonly property bool breaksBeside: opWords.width
+        - Math.ceil(Math.max(opRow.codeColW, codeLabel.implicitWidth)) - opWords.columnSpacing
+        - (opRow.note !== "" ? Math.ceil(noteLabel.implicitWidth) + opWords.columnSpacing : 0)
         < Math.ceil(widestWord.contentWidth)
     /// How far the words are pushed in to leave room for the mark — the same on every row, confirmed or not.
     property real leadSeat: 0

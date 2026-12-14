@@ -93,6 +93,9 @@ Rectangle {
     readonly property bool bare: opExitCard.worktree.opMerging
 
     visible: opExitCard.worktree.opStanding
+    /// How far a row's fill reaches past the row into the card's side padding (`OpExitRow.fillBleed`): the column's
+    /// margin (`opExitCol`) less the frame, so the fill meets the frame's inside.
+    readonly property real rowBleed: Theme.spaceXs - Theme.borderWidth
     implicitHeight: opExitCol.implicitHeight + (opExitCard.bare ? 0 : 2 * Theme.spaceXs)
     color: opExitCard.bare ? "transparent" : Theme.bgBase
     radius: Theme.radiusMd
@@ -104,6 +107,10 @@ Rectangle {
         // Bare, the button lines up with the commit button above.
         anchors.margins: opExitCard.bare ? 0 : Theme.spaceXs
         spacing: 0
+        // The heading and the `edit` line open at the card's inner edge, a seat left of the rows' words (`leadSeat`):
+        // the rows a press runs stand their words after that seat, and the lines that only say something stand out of
+        // it, so the step tells what can be pressed from what cannot (user decision, while the card keeps its frame and
+        // rows as they are — ask before changing).
         RowLayout {
             visible: !opExitCard.bare
             Layout.fillWidth: true
@@ -123,7 +130,8 @@ Rectangle {
                 visible: opExitCard.worktree.opAlso !== ""
                 tint: Theme.warning
                 Layout.preferredHeight: opName.implicitHeight
-                middle: opName.baselineOffset - WordFace.signMiddle(opName.font.pixelSize)
+                size: opName.font.pixelSize
+                wordBase: opName.baselineOffset
             }
             PlainTextLabel {
                 visible: opExitCard.worktree.opAlso !== ""
@@ -150,7 +158,8 @@ Rectangle {
         // say why it stands — and `--skip` below is a hold again, since it takes that commit out
         // (`offers::skip_is_free`). Told by git's own mark (`integrate::rebase_standing`, read only while
         // the status says rebasing), never by the progress counts: only rebase writes those, so a stepping cherry-pick
-        // would read as a merge. Headless: `rebase-edit-stop --preset plan`.
+        // would read as a merge. Headless: `rebase-edit-stop --preset plan`. It opens where the heading does, out of
+        // the rows' seat (above).
         RowLayout {
             visible: opExitCard.worktree.opEditing
             Layout.fillWidth: true
@@ -165,7 +174,7 @@ Rectangle {
                 size: Theme.fontSm
                 tint: Theme.textSecondary
                 Layout.alignment: Qt.AlignTop
-                Layout.topMargin: Math.max(0, Math.round(editWords.baselineOffset - editChip.baselineOffset))
+                Layout.topMargin: WordFace.baselineDrop(editChip.baselineOffset, editWords.baselineOffset)
             }
             // **Wrapped, never cut** (user decision — ask before changing): the second half is what to do, and a cut
             // takes exactly that. The words are where it stopped and the one move wanted, nothing else (user decision
@@ -177,7 +186,7 @@ Rectangle {
                 id: editWords
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                Layout.topMargin: Math.max(0, Math.round(editChip.baselineOffset - editWords.baselineOffset))
+                Layout.topMargin: WordFace.baselineDrop(editWords.baselineOffset, editChip.baselineOffset)
                 text: opExitCard.worktree.opEditOid !== ""
                       ? qsTr("Stopped at %1 — amend it above")
                             .arg(opExitCard.worktree.opEditOid.substring(0, 8))
@@ -193,7 +202,7 @@ Rectangle {
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
             leadSeat: opExitCard.leadSeat
-            fillBleed: Theme.spaceXs - Theme.borderWidth
+            fillBleed: opExitCard.rowBleed
             waiting: opExitCard.commandOut
             code: "--continue"
             text: qsTr("Carry on with what is staged")
@@ -212,7 +221,7 @@ Rectangle {
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
             leadSeat: opExitCard.leadSeat
-            fillBleed: Theme.spaceXs - Theme.borderWidth
+            fillBleed: opExitCard.rowBleed
             waiting: opExitCard.commandOut
             code: "--skip"
             text: qsTr("Leave this commit out")
@@ -238,7 +247,7 @@ Rectangle {
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
             leadSeat: opExitCard.leadSeat
-            fillBleed: Theme.spaceXs - Theme.borderWidth
+            fillBleed: opExitCard.rowBleed
             waiting: opExitCard.commandOut
             code: "--quit"
             text: qsTr("Stop stepping, keep the tree")
@@ -254,7 +263,7 @@ Rectangle {
             codeColW: opExitCard.codeColW
             stacked: opExitCard.stacked
             leadSeat: opExitCard.leadSeat
-            fillBleed: Theme.spaceXs - Theme.borderWidth
+            fillBleed: opExitCard.rowBleed
             waiting: opExitCard.commandOut
             code: "--abort"
             text: qsTr("Undo it all and go back")

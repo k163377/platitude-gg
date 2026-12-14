@@ -314,8 +314,8 @@ Rectangle {
                             pixelSize: Theme.fontSm
                             Layout.alignment: Qt.AlignTop
                             Layout.topMargin: band.canWalkFurther && !reachRow.pressUnder
-                                              ? Math.max(0, Math.round(walkFurther.baselineOffset
-                                                                       - reachWords.baselineOffset))
+                                              ? WordFace.baselineDrop(reachWords.baselineOffset,
+                                                                      walkFurther.baselineOffset)
                                               : 0
                         }
                         // Beside the words, the press's own height on their baseline. Under them, a line of theirs: the
@@ -333,8 +333,8 @@ Rectangle {
                             Layout.preferredHeight: reachRow.pressUnder ? reachWords.implicitHeight
                                                                         : walkFurther.implicitHeight
                             Layout.topMargin: reachRow.pressUnder
-                                              ? 0 : Math.max(0, Math.round(reachWords.baselineOffset
-                                                                           - walkFurther.baselineOffset))
+                                              ? 0 : WordFace.baselineDrop(walkFurther.baselineOffset,
+                                                                          reachWords.baselineOffset)
                             Layout.leftMargin: reachRow.pressUnder ? -walkFurther.leftPadding : 0
                             HoverToolButton {
                                 id: walkFurther

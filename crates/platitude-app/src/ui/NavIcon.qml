@@ -108,7 +108,7 @@ InkCanvas {
         const sign = icon.set === "sign" && !icon.lettered
         const capitals = WordFace.capitalsAt(icon.size)
         return { height: capitals * step,
-                 middle: sign ? (WordFace.plus.y + WordFace.plus.height / 2) * icon.size : -capitals / 2,
+                 middle: sign ? -WordFace.signMiddle(icon.size) : -WordFace.drawnCapitalMiddle(icon.size),
                  sign: sign }
     }
     /// The line: the stroke given, or for a set mark the words' stem. Not `line`, as `wordCell` is not `cell`: an

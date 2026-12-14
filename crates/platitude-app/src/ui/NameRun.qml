@@ -56,9 +56,7 @@ Item {
     /// The code face at the run's size, for where the name's ink ends (`CodeGround`).
     FontMetrics {
         id: codeFace
-        font.family: Theme.monoFamily
-        font.pixelSize: run.pixelSize
-        font.weight: run.weight
+        font: WordFace.nameFont(run.pixelSize, run.weight)
     }
     // A name on a line of its own stands as a button's word does, on the short foot (`CodeGround.use`): most names
     // have no descender, and the whole foot hangs under them (the diff band's `notes.txt` at `fontLg`).

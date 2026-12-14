@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.face
 import platitude.ui.words
 
 // The band's state badges, opened out (`BandStateGroup`): one row per badge, in its own shape — the badge's frame and
@@ -92,7 +93,7 @@ AppCard {
     /// capitals, not round a line — and by half the leading a field files under its line: 1px on the Windows desk,
     /// 2–3px on a Mac (`badges-hover`'s `level=`).
     function sentenceTop(line) {
-        return Math.max(0, Math.round(stateCard.box.wordBase - line.baselineOffset))
+        return WordFace.baselineDrop(line.baselineOffset, stateCard.box.wordBase)
     }
 
     /// Automation: whether the readings above are of the settled card. A `ColumnLayout` settles on polish, so a row

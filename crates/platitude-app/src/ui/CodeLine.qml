@@ -132,8 +132,7 @@ Item {
     /// The least of a name a cut at the end still says: a glyph of it and the mark (`floor`).
     TextMetrics {
         id: cutFloor
-        font.family: Theme.monoFamily
-        font.pixelSize: line.pixelSize
+        font: WordFace.nameFont(line.pixelSize, Font.Normal)
         text: "x" + WordFace.cutGlyph
     }
     // The words' line and baseline in this box, for the chips to stand on and a row's mark to be set against.
@@ -201,9 +200,9 @@ Item {
                     y: baseRef.baselineOffset - chip.baselineOffset
                     width: piece.room
                     cutToWidth: true
-                    // A remote-tracking name keeps its head, the remote (規約 §寸法「upstream 名(remote-tracking 名)だけは
-                    // 末尾で切る」), told by the piece's mark kind.
-                    cutAt: line.cutAt === "middle" && piece.modelData.kind !== "remote" ? "middle" : "end"
+                    // A line cut in its names cuts each its mark's way (`WordFace.nameCutAt`); one cut at its end,
+                    // at the end.
+                    cutAt: line.cutAt === "middle" ? WordFace.nameCutAt(piece.modelData.kind) : "end"
                     word: piece.modelData.code ? piece.modelData.text : ""
                     mark: piece.modelData.kind
                     size: line.pixelSize

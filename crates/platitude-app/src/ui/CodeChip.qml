@@ -7,8 +7,9 @@ import platitude.ui.face
 // の種別「文の中の名前」): the spelling in mono, on a faint ground hanging half a gap off either end so the word keeps
 // its place in the line — a name behind its kind's mark on the same ground.
 //
-// The toolbar's fetch / push and the menu rows draw their own: each carries machinery this has no business in (a box
-// for the longest wording of a pair, a drawn rule per dash, a column shared across a menu).
+// The toolbar's fetch / push draw their own: each carries machinery this has no business in (a box for the longest
+// wording of a pair, a drawn rule per dash). A menu's rows and a stopped operation's draw their command on the row's
+// words' baseline, in the column their rows share (`AppMenuItem`, `OpExitRow`).
 Item {
     id: chip
 
@@ -53,10 +54,10 @@ Item {
     /// as the chip's air (a hold mark's seat: `AskBar`, `ActionButtonLabel`).
     readonly property real hangBefore: -chipGround.x
 
-    /// Where a word that will not fit gives way: `middle` — the tail tells two branch names apart — or `end`: a
-    /// remote's name, whose head is the remote (デザイン規約 §寸法「upstream 名(remote-tracking 名)だけは末尾で切る」), a line cut at
-    /// the end (`CodeLine`), or a phrase's command (`ActionButtonLabel`'s head chip), whose head is the git verb.
-    property string cutAt: "middle"
+    /// Where a word that will not fit gives way: its mark's way (`WordFace.nameCutAt` — a remote's name at its end,
+    /// any other in the middle), or `end` where the caller says so: a line cut at the end (`CodeLine`), or a phrase's
+    /// command (`ActionButtonLabel`'s head chip), whose head is the git verb.
+    property string cutAt: WordFace.nameCutAt(chip.mark)
     /// Whether the word gave way (`cap`, `cutToWidth`): the hover gives it back.
     readonly property bool cut: wordLabel.width + 0.5 < wordLabel.implicitWidth
     /// What the whole word would take, cap or no cap — what a caller sharing out room asks for, since `implicitWidth`

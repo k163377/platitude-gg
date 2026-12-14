@@ -70,7 +70,7 @@ HoverToolButton {
                 wipe(c)
                 c.strokeStyle = tone
                 c.fillStyle = tone
-                c.lineWidth = 1.5
+                c.lineWidth = Metrics.iconStroke
                 c.lineJoin = "round"
                 c.lineCap = "round"
                 c.beginPath()

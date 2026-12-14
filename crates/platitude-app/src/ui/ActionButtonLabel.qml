@@ -195,8 +195,8 @@ Item {
             // mark, the `!` and the note (`%n already pushed`: a count and set words, nothing to grow). The command's
             // chip is cut at its end, as words are; the ref in the middle, since branch names differ at the tail
             // (`feature/…-a` / `feature/…-b`), down to a floor (`Theme.buttonMinWidth`): elided past it a branch name
-            // says nothing. A remote-tracking name is to be cut at the end, keeping its remote — no phrase shows one
-            // today, and the ref's chip keeps `CodeChip.cutAt`'s default (`middle`), so a phrase that adds one sets it.
+            // says nothing — a remote-tracking name at its end, keeping its remote, as the ref's chip takes its cut
+            // from its mark (`CodeChip.cutAt`).
             // Nothing is cut before the phrase has taken the frame's whole width.
             /// The parts that never give, each with its following gap — per part, since a `Row` charges a gap only for
             /// a visible child.

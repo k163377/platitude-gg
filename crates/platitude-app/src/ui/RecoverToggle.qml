@@ -32,11 +32,10 @@ Rectangle {
     /// Where the mark stands and the name begins: a section's row without the fold arrow's column.
     readonly property real markX: Theme.spaceXs
     readonly property real captionX: toggle.markX + Theme.iconMd + Theme.spaceXs
-    /// The caption's pixel size, and where its own `+` has its middle in the toggle's y: what a sign after the
-    /// caption is drawn to and stands on (`RecoverPane`'s ring).
+    /// The caption's pixel size, and where its baseline runs in the toggle's y: what a sign after the caption is drawn
+    /// to and stands on (`RecoverPane`'s ring, `WordFace.signTop`).
     readonly property real captionSize: recoverName.font.pixelSize
-    readonly property real captionSignMiddle: recoverName.y + recoverName.baselineOffset
-                                              - WordFace.signMiddle(recoverName.font.pixelSize)
+    readonly property real captionBase: recoverName.y + recoverName.baselineOffset
 
     visible: toggle.curPage !== null
     // No count beside the name: it would grow with the record and take the band's room from the name.

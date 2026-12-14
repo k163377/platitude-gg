@@ -4,7 +4,6 @@ import QtQuick.Layouts
 import QtQuick.Window
 import platitude.ui
 import platitude.ui.pixel
-import platitude.ui.face
 
 // One side (Before / After) of the diff pane's image preview; a side with no `sizeText` collapses. What a side is
 // shown from and what it costs: `platitude_core::preview` and the app's `preview_images`. Headless:
@@ -96,7 +95,8 @@ ColumnLayout {
         DotMark {
             tint: Theme.textSecondary
             Layout.preferredHeight: captionWord.implicitHeight
-            middle: captionWord.baselineOffset - WordFace.signMiddle(captionWord.font.pixelSize)
+            size: captionWord.font.pixelSize
+            wordBase: captionWord.baselineOffset
         }
         CutName {
             closed: true

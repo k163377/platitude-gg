@@ -299,8 +299,8 @@ Rectangle {
     /// The heading's one line with the code chip on it, the two on one baseline (`headingRow`), whatever the question
     /// says: a chip's height is its face's, and the line's is read off a line that sets a name (`lineRuler`).
     readonly property real chipLine: Math.max(
-        lineRuler.setLineHeight + Math.max(0, Math.round(chipRuler.baselineOffset - lineRuler.baselineOffset)),
-        chipRuler.implicitHeight + Math.max(0, Math.round(lineRuler.baselineOffset - chipRuler.baselineOffset)))
+        lineRuler.setLineHeight + WordFace.baselineDrop(lineRuler.baselineOffset, chipRuler.baselineOffset),
+        chipRuler.implicitHeight + WordFace.baselineDrop(chipRuler.baselineOffset, lineRuler.baselineOffset))
     /// The least the window's floor keeps for a question, whichever stands: a line of its words with a chip on it, a
     /// form's row of boxes (`controlHeight`, as every form's are) and the pill on a line of its own under them, as the
     /// graph at its least stands it (`PageLayout.panesMinHeight`).
@@ -463,14 +463,14 @@ Rectangle {
                 /// words' where `headingRow` stands them (a chip standing deeper drops them to its baseline); the
                 /// pill's is its word's in the middle of the pill.
                 readonly property real headingBase: askWord.baselineOffset
-                    + (bar.code === "" ? 0 : Math.max(0, Math.round(askCode.baselineOffset - askWord.baselineOffset)))
+                    + (bar.code === "" ? 0 : WordFace.baselineDrop(askWord.baselineOffset, askCode.baselineOffset))
                 readonly property real pillBase: acceptRow.y + wordSeat.y + wordSeat.base
                 /// On one row the two stand on one baseline (rules-refs/app-ui.md「`CardText` を語と同じ行に置く所は、 ベースラインを揃える」):
                 /// both hang from the top and the one whose word stands higher drops by the difference, in whole
                 /// pixels. One value each, which the ✕ reads too, so nothing on the row reads another item's place.
                 readonly property real rowHeadingY:
-                    Math.max(0, Math.round(askColumns.pillBase - askColumns.headingBase))
-                readonly property real rowPillY: Math.max(0, Math.round(askColumns.headingBase - askColumns.pillBase))
+                    WordFace.baselineDrop(askColumns.headingBase, askColumns.pillBase)
+                readonly property real rowPillY: WordFace.baselineDrop(askColumns.pillBase, askColumns.headingBase)
                 /// That row's height: down to the heading's foot or the pill's, whichever is lower.
                 readonly property real rowHeight: Math.max(askColumns.rowHeadingY + headingRow.implicitHeight,
                                                            askColumns.rowPillY + acceptPill.height)
@@ -535,7 +535,7 @@ Rectangle {
                                 spells: "command"
                                 Layout.alignment: Qt.AlignTop
                                 Layout.topMargin:
-                                    Math.max(0, Math.round(askWord.baselineOffset - askCode.baselineOffset))
+                                    WordFace.baselineDrop(askCode.baselineOffset, askWord.baselineOffset)
                                 visible: bar.code !== ""
                                 word: bar.code
                                 tint: bar.tone
@@ -560,7 +560,7 @@ Rectangle {
                                 // The other half, **only where a chip stands**: an invisible chip still has a baseline,
                                 // and read unguarded it would drop every question git has no one word for.
                                 Layout.topMargin: bar.code === ""
-                                    ? 0 : Math.max(0, Math.round(askCode.baselineOffset - askWord.baselineOffset))
+                                    ? 0 : WordFace.baselineDrop(askWord.baselineOffset, askCode.baselineOffset)
                             }
                         }
                         // **Hidden when empty**, not merely empty: an empty `CardText` still stands a line high, a

@@ -8,8 +8,9 @@ import platitude.ui.face
 // step) — not its line box, which the code face makes different on every OS, nor the ink of the name it is under:
 // grounds of one size stand alike whatever they hold.
 //
-// **The one ground, and every decision of its shape**: `ActionButtonLabel` / `CodeChip` / `AppMenuItem` /
-// `OpExitRow`'s command grounds and `CardText` / `AppMenuItem` / `NameRun`'s name grounds. A caller says what it drew —
+// **The one ground, and every decision of its shape**: `ActionButtonLabel` / `AppMenuItem` / `OpExitRow`'s command
+// grounds, `CardText` / `AppMenuItem` / `NameRun`'s name grounds, and `CodeChip`'s, a command's or a name's (every chip
+// a line of names, a legend, a menu's name or a plan's onto draws). A caller says what it drew —
 // where the word's advance starts and ends on the line (`wordStart` / `wordEnd`), the head of the mark's seat a name
 // stands behind (`seatStart`), the name's last glyph and its face, the cut mark a name cut at its end ends on, whether
 // the name goes on to the next line, its baseline, size and use — and the ground works out where it starts and ends,
@@ -82,13 +83,9 @@ Rectangle {
     ///   - `"alone"` — a name on a line of its own: `NameRun`'s — a tab's, a band's, a pane's heading, the uncommitted
     ///     row's
     property string use: "inline"
-    /// How far the ground reaches under the deepest ink it holds (`WordFace.codeGroundFoot`): half a gap under a word
-    /// among words; a quarter of a gap under a button's word and a name alone. Most of a word's letters stand on the
-    /// baseline, so under a word standing by itself — a button's, big in its frame; a name on its own line — a foot as
-    /// deep as a word's among words leaves the ground empty under it (`fetch`, the diff band's `notes.txt` at
-    /// `fontLg`), and the air under a descender looks wider than the same air over an ascender (`push`). Never none:
-    /// a foot taken off the step stood a 12px `fly/jog`'s descenders on the ground's edge.
-    readonly property real footAir: ground.use === "inline" ? Theme.spaceXs / 2 : Theme.spaceXs / 4
+    /// How far the ground reaches under the deepest ink it holds (`WordFace.codeGroundFoot`), by its use
+    /// (`WordFace.codeGroundFootAir`).
+    readonly property real footAir: WordFace.codeGroundFootAir(ground.use)
 
     /// The ground ends half a gap past the word's advance: anywhere but behind a mark, and on the lines of a wrapped
     /// name but its last.
@@ -128,7 +125,8 @@ Rectangle {
     // does not pick up a `.ttc`), so a real Windows line pitch is not in a headless picture.
     height: isNaN(ground.bandTop)
             ? WordFace.codeGroundFoot(ground.wordBaseline, ground.size, ground.footAir) - ground.y
-            : Math.max(Math.min(WordFace.codeGroundFoot(ground.wordBaseline, ground.size, Theme.spaceXs / 2),
+            : Math.max(Math.min(WordFace.codeGroundFoot(ground.wordBaseline, ground.size,
+                                                        WordFace.codeGroundFootAir("inline")),
                                 Math.floor(ground.bandBottom)),
                        isNaN(ground.inkBottom) ? -Infinity : Math.ceil(ground.inkBottom)) - ground.y
     radius: Theme.radiusSm

@@ -42,8 +42,9 @@ Item {
     /// The whole field underlined in its own colour (`NavFactLine.goes`). The font's rule, not a drawn line: the field
     /// wraps, and a line at the foot of the box would underline the last line alone.
     property bool underline: false
-    /// Spelled in git's own family (規約 §git 用語のコード表記) — the gate's path to the git executable. A bool, since a
-    /// family handed in by a caller would skip the per-OS fallback Theme resolves (規約 §QML 実装ルール).
+    /// Spelled in git's own family (規約 §git 用語のコード表記) — the startup gate's line naming the settings directory
+    /// the running build holds (`StartupGate`). A bool, since a family handed in by a caller would skip the per-OS
+    /// fallback Theme resolves (規約 §QML 実装ルール).
     property bool mono: false
     /// Centred where a screen's whole content is the sentence (`NoticeLine`); left wherever a card stacks lines.
     property int horizontalAlignment: Text.AlignLeft
@@ -98,7 +99,7 @@ Item {
             const length = mark[3] > 0 ? mark[3] : 0
             const name = cardText.text.substr(mark[0], length)
             const shown = cardText.holdsNames && length > 0 && face_ !== null && codeFace.advanceWidth(name) > cap
-                          ? codeFace.elidedText(name, mark[1] === "remote" ? Qt.ElideRight : Qt.ElideMiddle, cap)
+                          ? codeFace.elidedText(name, WordFace.nameElide(mark[1]), cap)
                           : name
             line += cardText.text.substring(from, mark[0]) + shown
             moved.push([mark[0] + shift, mark[1], mark[2], length > 0 ? shown.length : mark[3]])
@@ -218,7 +219,8 @@ Item {
     /// baseline — the room this part keeps under the field's last line where the words set a name (`setsName`), and
     /// under the last line a cap keeps. The face's height read so it follows the face.
     readonly property real nameFootRoom: cardText.setsName && codeFace.height > 0
-        ? Math.max(0, Math.ceil(WordFace.codeGroundFoot(0, cardText.pixelSize, Theme.spaceXs / 2) - codeFace.descent))
+        ? Math.max(0, Math.ceil(WordFace.codeGroundFoot(0, cardText.pixelSize, WordFace.codeGroundFootAir("inline"))
+                                - codeFace.descent))
         : 0
     /// Where the line as drawn first says `place` outside its names; -1 for nowhere.
     readonly property int placeAt: {
@@ -511,9 +513,10 @@ Item {
         const above = known && i > 0 ? base[i - 1] : own - height
         const below = known && i + 1 < base.length ? base[i + 1] : own + height
         const ink = known && i < cardText.lineInks.length ? cardText.lineInks[i] : { over: 0, under: 0 }
-        return { top: known && i === 0 ? field.y : cardText.groundsMiddle(above, own) + Theme.spaceXs / 4,
+        const apart = WordFace.codeGroundsApart / 2
+        return { top: known && i === 0 ? field.y : cardText.groundsMiddle(above, own) + apart,
                  bottom: known && i + 1 === base.length ? field.y + field.contentHeight + cardText.nameFootRoom
-                                                        : cardText.groundsMiddle(own, below) - Theme.spaceXs / 4,
+                                                        : cardText.groundsMiddle(own, below) - apart,
                  inkTop: own - ink.over, inkBottom: own + ink.under }
     }
     /// The middle of the gap between the grounds of two lines, on the baselines `upper` and `lower`: between the one's
@@ -521,7 +524,7 @@ Item {
     /// (`WordFace.codeGroundTop`) — taken off the baselines alone, a baseline between pixels (Ubuntu's) set the band's
     /// edge a fraction past the ground's and cut it a pixel.
     function groundsMiddle(upper, lower) {
-        return (WordFace.codeGroundFoot(upper, cardText.pixelSize, Theme.spaceXs / 2)
+        return (WordFace.codeGroundFoot(upper, cardText.pixelSize, WordFace.codeGroundFootAir("inline"))
                 + WordFace.codeGroundTop(lower, cardText.pixelSize)) / 2
     }
     /// One line of these words, unwrapped: it holds still whatever width the field is laid out at — for an owner that
@@ -787,9 +790,7 @@ Item {
     /// The face the names are set in (`Words.codeMarkup`), at the line's size and weight.
     FontMetrics {
         id: codeFace
-        font.family: Theme.monoFamily
-        font.pixelSize: cardText.pixelSize
-        font.weight: cardText.weight
+        font: WordFace.nameFont(cardText.pixelSize, cardText.weight)
     }
     /// That face's own `…`, the ruler a cut name's mark is set by (`CutMark.ruler`): for where the name's ground ends.
     TextMetrics {
