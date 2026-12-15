@@ -219,7 +219,7 @@ Item {
                                 + " branch=" + worktree.branch })
         }
         /// Through the page's own opener, the one a file row's press goes to; the stack is the shot, so its rows are
-        /// waited for. `bands=` is the claim; the picture is read for the order band, `@@`, lines, band, `@@`, lines.
+        /// waited for. `bands=` is the claim; the picture is read for the order band, heading, lines, band, heading, lines.
         function stacked() {
             const op = chosenRowTimer
             if (op.at("start")) {
@@ -229,7 +229,7 @@ Item {
                 })
                 return
             }
-            // Each band's own mode change is a row of its own (`encode::flatten_patches`), worded by the pane:
+            // Each band's own mode change is a row of its own (`encode::flatten_opened`), worded by the pane:
             // `modes=` counts them, `mode=` is the first as the row puts it. The stack is a few rows, read off their
             // delegates — so once every one is built, which comes a beat after the rows.
             op.complete({

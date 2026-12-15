@@ -213,6 +213,93 @@ pub(super) fn manyhunks(repo: &mut DemoRepo) -> Result<(), String> {
     Ok(())
 }
 
+/// How long `gaps`' file is, and the two lines it changes: git's three
+/// lines of context leave 37 hidden over the first hunk, 43 between the
+/// two and 26 after the last — more than one press opens (the app's
+/// `reveal::STEP`, 20) in each, so every opener a gap can show stands.
+const GAPS_LINES: usize = 120;
+const GAPS_CHANGED: [usize; 2] = [41, 91];
+
+/// One unstaged `.rs` file changed in two places far apart, so its diff
+/// has a gap over, between and after its hunks (`gap-up`, `gap-down`), and
+/// the lines opened in them take colours.
+pub(super) fn gaps(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.commit(
+        "README.md",
+        "# demo\n\nTwo changes far apart in one file.\n",
+        "docs: start the readme",
+    )?;
+    repo.commit("src/flow.rs", &flow(false), "feat: write the flow down")?;
+    repo.write("src/flow.rs", &flow(true))?;
+    Ok(())
+}
+
+/// `digits`' files: each one's last line and the lines it changes, so its
+/// diff's line numbers run 1, 2, 3 and 4 digits wide. Past one digit, the
+/// shape is `gaps`' — hidden lines over, between and after the hunks, more
+/// than one press opens in each (27 / 23 / 35): one digit holds two lines
+/// hidden at most, either side of one hunk.
+const DIGITS_FILES: [(&str, usize, [usize; 2]); 4] = [
+    ("src/d1.rs", 9, [5, 5]),
+    ("src/d2.rs", 99, [31, 61]),
+    ("src/d3.rs", 199, [131, 161]),
+    ("src/d4.rs", 1099, [1031, 1061]),
+];
+
+/// Four unstaged `.rs` files whose diffs' line numbers run 1, 2, 3 and 4
+/// digits wide, each with gaps to open: the gutter, the gap openers in it
+/// and the hunk heading after them, at every width a number takes.
+pub(super) fn digits(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.commit(
+        "README.md",
+        "# demo\n\nOne change set at four widths of line number.\n",
+        "docs: start the readme",
+    )?;
+    for (path, last, changed) in DIGITS_FILES {
+        repo.commit(
+            path,
+            &numbered_steps(last, &changed, false),
+            "feat: write the steps down",
+        )?;
+    }
+    for (path, last, changed) in DIGITS_FILES {
+        repo.write(path, &numbered_steps(last, &changed, true))?;
+    }
+    Ok(())
+}
+
+/// Lines 1 to `last`, one step a line, the `changed` ones rewritten when
+/// `changed_now`.
+fn numbered_steps(last: usize, changed: &[usize], changed_now: bool) -> String {
+    let mut out = String::new();
+    for no in 1..=last {
+        let op = if changed_now && changed.contains(&no) {
+            "*"
+        } else {
+            "+"
+        };
+        out.push_str(&format!(
+            "pub fn step_{no:04}(load: u32) -> u32 {{ load {op} {no} }}\n"
+        ));
+    }
+    out
+}
+
+fn flow(changed: bool) -> String {
+    let mut out = String::from("//! The flow, one step a line.\n\n");
+    for no in 3..=GAPS_LINES {
+        let op = if changed && GAPS_CHANGED.contains(&no) {
+            "*"
+        } else {
+            "+"
+        };
+        out.push_str(&format!(
+            "pub fn step_{no:03}(load: u32) -> u32 {{ load {op} {no} }}\n"
+        ));
+    }
+    out
+}
+
 /// How wide the lines of `widelines` run: past any pane at any window
 /// size.
 const WIDE_COLUMNS: usize = 400;

@@ -29,11 +29,15 @@ Item {
     // colour-place: a reader scrolled before the colours land. They rewrite every row (`DiffModel::repaint_rows`),
     // which must cost neither the place nor the width. `held=`: rows are markup either way (`markup::styled`), so the
     // colour tags are neither drawn nor measured and `rows_gen` does not move — a row measured in another format reads
-    // its `<font …>` tags as letters, and a reading counted as new drops every filed width.
+    // its `<font …>` tags as letters, and a reading counted as new drops every filed width. Read row by row
+    // (`DiffReach.seen`): every row filed before the colours files the same width after them, in the same reading. Not
+    // the widest of them: the cache buffer's rows are built a frame at a time after the viewport's and file theirs on
+    // their own time, so a wider line just under the viewport would read as the colours' doing.
     //
-    // The reach before the colours is witnessed: as the scroll left it (`scrolled`) — a small diff can be coloured
-    // within one look, and a row that answered `firstChangedLine` is already built and measured — and once the rows
-    // the scroll brought in stood across a polish pass (`looked`), null where the colours came first.
+    // The scroll waits for the side the gaps open onto as well (`DiffModel.gapsSettled`): it lays the rows again, a
+    // reading of its own. The reach before the colours is witnessed: as the scroll left it (`scrolled`) — a small diff
+    // can be coloured within one look, and a row that answered `firstChangedLine` is already built and measured — and
+    // once the rows the scroll brought in stood across a polish pass (`looked`), null where the colours came first.
     //
     // The real run is `src/steps.rs --preset coloured`. A `.txt` is painted in the plain colour alone, which tries no
     // theme's runs; the bare run is the default preset's four-row diff, where `held=` says no more than that four rows
@@ -53,18 +57,21 @@ Item {
         function reading() {
             return page.diffShown && page.diffKey === GitFacts.fileKey("unstaged", Harness.autoActArg)
         }
-        /// Both halves of the reach as they stand.
+        /// Both halves of the reach as they stand, and what each row filed in which reading.
         function reach() {
-            return { "measured": diffPane.codeMeasured, "drawn": diffPane.codeDrawn }
+            return { "measured": diffPane.codeMeasured, "drawn": diffPane.codeDrawn,
+                     "rows": Object.assign({}, diffPane.reachTally.seen), "gen": diffPane.diffModel.rowsGen }
         }
         /// The reach as the colours left it, against the reading before them.
         function line() {
             const op = colourPlaceTimer
             const looked = op.witnessed("looked")
             const was = looked !== null ? looked : op.witnessed("scrolled")
-            const held = was.drawn > 0
+            const now = diffPane.reachTally.seen
+            const filed = Object.keys(was.rows)
+            const held = filed.length > 0 && diffPane.diffModel.rowsGen === was.gen
+                    && filed.every(row => now[row] === was.rows[row])
                     && Math.round(diffPane.codeMeasured) === Math.round(was.measured)
-                    && Math.round(diffPane.codeDrawn) === Math.round(was.drawn)
             return "colour_place coloured=" + diffPane.diffModel.coloured
                    + " at=" + Math.round(diffPane.view.contentY)
                    + " held=" + held
@@ -90,7 +97,8 @@ Item {
             }
             if (op.at("opened")) {
                 // Scroll as soon as the rows are there, before the colours.
-                if (!Awaited.all("colour_place", { "rows": diffPane.firstChangedLine(0) >= 0 }))
+                if (!Awaited.all("colour_place", { "rows": diffPane.firstChangedLine(0) >= 0,
+                                                   "side": diffPane.diffModel.gapsSettled }))
                     return
                 op.input("scrolled", () => {
                     diffPane.scrollTo(driver.readY)

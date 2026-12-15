@@ -19,7 +19,8 @@ use super::lfs::{lfs, lfs_conflict};
 use super::pictures::{bigpicture, pictures};
 use super::repo::DemoRepo;
 use super::scale::{
-    coloured, edges, long, longpaths, manyhunks, spread, widechars, widelate, widelines,
+    coloured, digits, edges, gaps, long, longpaths, manyhunks, spread, widechars, widelate,
+    widelines,
 };
 use super::signing::{errsig, signed};
 use super::stack::{stack, stack_max};
@@ -207,6 +208,8 @@ pub(super) fn build(preset: &str, root: &Path, name: &str) -> Result<PathBuf, St
         "longpaths" => longpaths(&mut repo)?,
         "coloured" => coloured(&mut repo)?,
         "manyhunks" => manyhunks(&mut repo)?,
+        "gaps" => gaps(&mut repo)?,
+        "digits" => digits(&mut repo)?,
         "widechars" => widechars(&mut repo)?,
         "widelate" => widelate(&mut repo)?,
         "widelines" => widelines(&mut repo)?,

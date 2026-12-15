@@ -331,6 +331,13 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         manyhunks one unstaged file with 20 hunks in it: more diff than
                   window, which is the only shape that has a reading
                   place to keep through a rebuild (keep-place)
+        gaps      one unstaged .rs file changed in two places far apart:
+                  a gap over, between and after its hunks, each holding
+                  more than one press opens (gap-up, gap-down)
+        digits    four unstaged .rs files whose diffs' line numbers run 1,
+                  2, 3 and 4 digits wide (src/d1.rs .. src/d4.rs), each
+                  with gaps: the gutter and its gap openers at every width
+                  (diff-file src/d3.rs)
         coloured  one unstaged .rs file of 1,200 lines: the only shape in
                   which the colours arrive after the rows and rewrite
                   every one of them, so the only one that says what that

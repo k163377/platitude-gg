@@ -362,6 +362,37 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "hunk_tools level=true caption=true stage=true fits=true",
     },
+    // A press on a gap's opener (the app's `DiffGapOpener`): the lines come
+    // in outside the hunk pressed from, twenty a press where more are
+    // hidden. Up, an empty heading stands over them and opens on
+    // (`opened=` counts it); down, the footer goes on under them. On gaps'
+    // `src/flow.rs`, 37 hidden over the first hunk open up to 17, and 43
+    // between the two open down from the first hunk's footer to 23. On
+    // manyhunks' `notes.txt` the five over the first hunk fit one press:
+    // all of them, and no empty heading.
+    Verb {
+        name: "gap-up",
+        when: &[(
+            Arg::WithPreset("manyhunks"),
+            "gap_open way=up pressed=true opened=5 left=0",
+        )],
+        plain: "gap_open way=up pressed=true opened=21 left=17",
+    },
+    Verb {
+        name: "gap-down",
+        when: &[],
+        plain: "gap_open way=down pressed=true opened=20 left=23",
+    },
+    // A hand on the first heading's opener (`DiffGapOpener`) on gaps'
+    // `src/flow.rs`: the wash is up and the heading's count awake, its field
+    // a gap past the wash (`spaceXs`) and on the baseline of the heading's
+    // `Discard hunk`, and a selection of it takes the two counts as they
+    // read.
+    Verb {
+        name: "gap-hover",
+        when: &[],
+        plain: "gap_hover lit=true awake=true apart=4 level=0 copied=+1 -1",
+    },
     // The text picked out of the rows. All four drag the same stretch,
     // from the head of the first line past the first removed one, so
     // `new=true removed=1` is the fixture saying the selection reached
@@ -538,9 +569,9 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // The colours landing behind the rows, and the two things they leave
     // whole. `at=` is `scrollTo`'s number read back after the swap — 400
-    // or the reader lost their place. `held=` is the diff's reach before
-    // and after the colours: the rows are markup either way, so the two
-    // must agree (`DiffReach`).
+    // or the reader lost their place. `held=` is every row's width before
+    // and after the colours: the rows are markup either way, so each must
+    // agree, in the same reading (`DiffReach`).
     Verb {
         name: "colour-place",
         when: &[],

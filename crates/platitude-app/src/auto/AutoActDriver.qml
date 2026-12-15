@@ -874,6 +874,7 @@ Item {
     AutoActFindVerbs { id: findVerbs; driver: driver }
     AutoActDiffVerbs { id: diffVerbs; driver: driver }
     AutoActSplitVerbs { id: splitVerbs; driver: driver }
+    AutoActGapVerbs { id: gapVerbs; driver: driver }
     AutoActColourVerbs { id: colourVerbs; driver: driver }
     AutoActDiffFindVerbs { id: diffFindVerbs; driver: driver }
     AutoActDiffRunVerbs { id: diffRunVerbs; driver: driver }
@@ -928,6 +929,7 @@ Item {
             || findVerbs.run(act, arg)
             || diffVerbs.run(act, arg)
             || splitVerbs.run(act, arg)
+            || gapVerbs.run(act, arg)
             || colourVerbs.run(act, arg)
             || diffFindVerbs.run(act, arg)
             || diffRunVerbs.run(act, arg)

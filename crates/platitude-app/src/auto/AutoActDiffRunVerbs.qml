@@ -43,6 +43,8 @@ Item {
     // file is on both sides, and the pane waits blank (`pressed_blank=`, `pressed_waiting=`). Each press after the
     // first moves on from the one before without waiting it out, said out loud (`AutoActDriver.letWriteGo`). Either
     // way the run ends on the staged side's own read: the whole change, marks live (`landed=`, `same=`, `open=`).
+    // Both counts are read once the read's side has come (`DiffModel.gapsSettled`): it brings the footer after the
+    // last hunk, a row of its own.
     PageStage {
         id: hunkRunTimer
         name: "hunk_run"
@@ -90,7 +92,8 @@ Item {
             if (op.at("opened")) {
                 if (!Awaited.all("hunk_run_open", { "open": page.diffKey === GitFacts.fileKey("unstaged", op.file),
                                                     "rows": diffPane.view.count > 0,
-                                                    "settled": !page.diffSettling }))
+                                                    "settled": !page.diffSettling,
+                                                    "side": diffPane.diffModel.gapsSettled }))
                     return
                 op.witness("rows0", diffPane.view.count)
                 op.input("pressed", () => {
@@ -119,7 +122,7 @@ Item {
             op.complete({
                 "name": "hunk_run_landed",
                 "when": () => ({ "written": runs.wroteAndSettled(), "rows": diffPane.view.count > 0,
-                                 "page": PageSettled.settled(page) }),
+                                 "side": diffPane.diffModel.gapsSettled, "page": PageSettled.settled(page) }),
                 "report": () => "hunk_run form=" + Harness.autoActArg
                                 + " " + op.witnessed("landing")
                                 + " landed=" + page.diffKey

@@ -416,7 +416,7 @@ Item {
                 escapeTimer.start()
                 return
             }
-            // A heading's own row is line -1 (`flatten_patches`). Its words are judged once the row is built
+            // A heading's own row is line -1 (`flatten_opened`). Its words are judged once the row is built
             // (`AutoActDriver.headingBarrier`).
             if (act === "hunk-tools") {
                 op.input("tools", () => {
@@ -716,7 +716,9 @@ Item {
             const rows = diffPane.view.count
             if (op.at("start")) {
                 const line = diffPane.firstChangedLine(0)
-                if (!Awaited.all("line_back_line", { "line": line >= 0 }))
+                // The counts are read once each read's side has come (`DiffModel.gapsSettled`): it brings the footer
+                // after the last hunk, a row of its own.
+                if (!Awaited.all("line_back_line", { "line": line >= 0, "side": diffPane.diffModel.gapsSettled }))
                     return
                 op.input("line_staged", () => {
                     const went = driver.pressWrite("stage-line", () => {
@@ -729,6 +731,7 @@ Item {
             }
             if (op.at("line_staged")) {
                 if (!Awaited.all("line_back_shrunk", { "written": acts.wroteAndSettled(),
+                                                       "side": diffPane.diffModel.gapsSettled,
                                                        "shrunk": rows < op.witnessed("rows0") }))
                     return
                 // The file list's own `−` path.
@@ -743,6 +746,7 @@ Item {
             }
             if (op.at("path_unstaged")) {
                 if (!Awaited.all("line_back_back", { "written": acts.wroteAndSettled(),
+                                                     "side": diffPane.diffModel.gapsSettled,
                                                      "back": rows === op.witnessed("rows0") }))
                     return
                 op.input("path_staged", () => {

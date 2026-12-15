@@ -95,7 +95,7 @@ QtObject {
                 "stage-hunk", "stage-line", "discard-hunk", "discard-hunk-go",
                 "diff-file", "conflict-sides", "diff-tick", "line-tools", "hunk-tools",
                 "diff-select", "diff-copy", "diff-menu", "diff-copy-removed", "diff-word", "diff-sweep",
-                "diff-band-sweep", "diff-bar", "diff-blank", "diff-escape",
+                "diff-band-sweep", "diff-bar", "diff-blank", "diff-escape", "gap-up", "gap-down", "gap-hover",
                 "diff-split", "split-tools", "split-copy",
                 "diff-find", "diff-find-step", "diff-find-lines", "diff-find-options", "diff-find-split",
                 "diff-find-drop", "diff-find-keep", "diff-find-close", "diff-find-seed", "diff-find-long",
