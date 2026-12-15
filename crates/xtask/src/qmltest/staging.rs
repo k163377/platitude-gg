@@ -20,11 +20,8 @@ const APP_MODULE: &str = "platitude";
 /// mistake it is.
 const APP_STUB_TYPE: &str = "NotTheApplication.qml";
 /// Stand-ins for the module's singletons, one file each, staged into the
-/// module: what the row delegates read as they are built (`GitFacts` —
-/// argument-only facts, whose rules Rust tests), and what the harness's
-/// machinery reads (`Harness` — the run's name, and the lines it says,
-/// kept for a test to read back; `PerfProbe` — a clock). Nothing of the
-/// models.
+/// module: those a part or the harness's machinery reads in a test, and
+/// none of the models. What each answers heads its file.
 const STUBS: &str = "crates/platitude-app/tests/qml/stubs";
 
 /// This run's own staging directory, named after the process and

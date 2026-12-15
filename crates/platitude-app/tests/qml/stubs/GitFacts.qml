@@ -3,10 +3,9 @@ pragma Singleton
 import QtQuick
 
 // Stands in for the app's `GitFacts` under `qmltestrunner`, which registers no Rust type (`cargo xtask qmltest` stages
-// it into the `platitude` module): only the argument-only facts the graph and its row delegates, the discard log's
-// filter, the leave question and a remote's menu read, so a real `GraphList`, `GraphRowDelegate`, `RefListPopup`,
-// `RecoverPane`, `LeaveFlow` or `RemoteRowMenu` can stand in a test at all. The rules are Rust's
-// (`models::facts`, `encode`, tested there); a test that leans on an answer here is testing this stand-in, not the app.
+// it into the `platitude` module): the argument-only facts, and of those only the ones read by a part some test stands,
+// so that the part can stand there at all. The rules are Rust's (`models::facts`, `encode`, tested there); a test that
+// leans on an answer here is testing this stand-in, not the app.
 QtObject {
     /// `encode::chips_shown`: the chips less the ones `gone` names by key, a held mark gone with its worktree
     /// taken off. `gone` is left undefined by a stand-in view with no model behind it.
