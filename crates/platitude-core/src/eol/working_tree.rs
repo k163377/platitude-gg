@@ -14,21 +14,52 @@ use super::Eol;
 /// bytes (ci/baseline/code-costs-windows-x64.md).
 const SAMPLE_MAX_BYTES: u64 = 1 << 20;
 
-/// Every untracked, non-ignored file and what its bytes look like, in one
-/// spawn instead of a patch per file. For a new file the shape is the whole
+/// How many bytes of paths one git is handed by name: Windows starts no
+/// process whose command line passes 32767 characters, and a name costs its
+/// pathspec's prefix besides (`lfs::filtered` cuts its `check-attr` the same
+/// way).
+const NAMED_BYTES: usize = 24_000;
+
+/// `paths` as the pathspecs that name them to one git, or `None` where one
+/// command line does not hold them all ([`NAMED_BYTES`]): the read is then
+/// of the whole tree, its caller keeping what it asked about.
+///
+/// What a read of the working tree is handed where a status read has listed
+/// the files it is about: named, git goes to those files alone, where the
+/// same read with no name looks at every file of the tree — `ls-files
+/// --others` walks its directories, a `diff` against the index stats each
+/// tracked file (ci/baseline/code-costs-windows-x64.md).
+pub fn by_name(paths: &[&str]) -> Option<Vec<String>> {
+    let named: Vec<String> = paths.iter().map(|p| literal_pathspec(p)).collect();
+    let bytes: usize = named.iter().map(|p| p.len() + 1).sum();
+    (bytes <= NAMED_BYTES).then_some(named)
+}
+
+/// What the bytes of the untracked files `paths` look like, in one spawn
+/// instead of a patch per file. For a new file the shape is the whole
 /// answer, except [`Shape::Mixed`], whose line count only the patch gives.
+///
+/// `paths` are the untracked files a status read listed ([`by_name`]), so
+/// none listed is nothing to ask and no spawn.
 pub async fn untracked_shapes(
     executor: &GitExecutor,
     workdir: &Path,
+    paths: &[&str],
     cancel: &CancellationToken,
 ) -> Result<Vec<(String, Shape)>, GitError> {
-    let cmd = GitCommand::new().cwd(workdir).args([
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut cmd = GitCommand::new().cwd(workdir).args([
         "ls-files",
         "--eol",
         "-z",
         "--others",
         "--exclude-standard",
     ]);
+    if let Some(named) = by_name(paths) {
+        cmd = cmd.arg("--").args(named);
+    }
     let out = executor.run(cmd, cancel).await?;
     Ok(working_tree_shapes(&out.stdout))
 }

@@ -159,8 +159,11 @@ status)は錠ありで 1 度だけ行い、その後は製品条件で測る。
   れる(8 worktree なら 9 本)
 - **verify-ui の run が持つのは別の時間**: あちらは `GIT_CONFIG_NOSYSTEM=1` で system の gitconfig を読まない環境なの
   で、**同じ worktree の status が 6.1–6.9s**(同じ日・同じ機械・ `carried-read` を `--repo <corpus>` で撃った 2 run の全
-  status。8 worktree の pass は 25–26s)。この機械の system config は `core.fscache = true` を持つが、**どの設定がこの差
-  かの切り分けはしていない**
+  status。8 worktree の pass は 25–26s)。**差は `core.fscache`**(Git for Windows が system の gitconfig に `true` で置
+  く): 合成コーパスの `--shared` の複製(worktree 1 つ)で、素の同じ `status` が 0.61–0.62s、`-c core.fscache=false` を足
+  すと 3.37–3.43s、`GIT_CONFIG_NOSYSTEM=1` で 3.54s。unstaged の `diff` も 0.45s 対 1.65s。**テストの executor も system
+  を読まない**(.claude/rules/core.md「外部設定は executor 単位で隔離する」)ので、core の統合テストで量った lstat の重い
+  読み (`status`・`diff`)は製品より長く出る
 
 ## 再実行
 

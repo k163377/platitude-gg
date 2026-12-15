@@ -30,37 +30,11 @@ pub enum Ruling {
 /// fix here (P3-確認事項 §core).
 const ATTR_BATCH: usize = 200;
 
-/// What git's settings say about one path.
-pub async fn ruling(
-    executor: &GitExecutor,
-    workdir: &Path,
-    path: &str,
-    cancel: &CancellationToken,
-) -> Result<Ruling, GitError> {
-    let one = [path.to_string()];
-    Ok(rulings(executor, workdir, &one, cancel)
-        .await?
-        .into_iter()
-        .next()
-        .unwrap_or(Ruling::Open))
-}
-
-/// [`ruling`] for many paths: one `config` read for the repository and one
-/// `check-attr` per batch.
-pub async fn rulings(
-    executor: &GitExecutor,
-    workdir: &Path,
-    paths: &[String],
-    cancel: &CancellationToken,
-) -> Result<Vec<Ruling>, GitError> {
-    let converting = normalises(executor, workdir, cancel).await?;
-    rulings_given(executor, workdir, paths, converting, cancel).await
-}
-
-/// [`rulings`] for a caller that already knows whether git normalises —
-/// a property of the configuration a session reads once
+/// What git's settings say about each of `paths`, in their order, one
+/// `check-attr` per batch. `converting` is [`normalises`]'s answer, a
+/// property of the configuration a session reads once
 /// (`RepoSession::normalising`).
-pub async fn rulings_given(
+pub async fn rulings(
     executor: &GitExecutor,
     workdir: &Path,
     paths: &[String],

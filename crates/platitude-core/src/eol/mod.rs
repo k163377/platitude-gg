@@ -46,11 +46,11 @@ mod working_tree;
 #[cfg(test)]
 mod tests;
 
-pub use attrs::{Ruling, normalises, ruling, rulings, rulings_given};
+pub use attrs::{Ruling, normalises, rulings};
 pub use notice::{Notice, settle};
 pub use read::{Sighting, read, read_one};
-pub use sample::{baseline, cache_key};
-pub use working_tree::{Shape, untracked_patch, untracked_shapes, working_tree_shapes};
+pub use sample::{Index, baseline, cache_key};
+pub use working_tree::{Shape, by_name, untracked_patch, untracked_shapes, working_tree_shapes};
 
 /// A line terminator this module can name.
 ///

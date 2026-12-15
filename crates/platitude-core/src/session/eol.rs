@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::eol;
+use crate::status::StatusItem;
 
 impl RepoSession {
     /// What is known about a path's line endings before the patch is read.
@@ -31,7 +32,7 @@ impl RepoSession {
         };
         let one = [path.clone()];
         let ruling = match self.normalising(workdir, &self.root_cancel).await {
-            Ok(converting) => eol::rulings_given(&self.executor, workdir, &one, converting, cancel)
+            Ok(converting) => eol::rulings(&self.executor, workdir, &one, converting, cancel)
                 .await
                 .map(|mut r| r.pop().unwrap_or(eol::Ruling::Open)),
             Err(e) => Err(e),
@@ -41,7 +42,11 @@ impl RepoSession {
             Ok(eol::Ruling::Normalised) => EndingContext::Open(None),
             Ok(eol::Ruling::Open) if historical => EndingContext::Open(None),
             Ok(eol::Ruling::Open) => {
-                EndingContext::Open(self.eol_baseline(workdir, path, &self.root_cancel).await)
+                let index = eol::Index::default();
+                EndingContext::Open(
+                    self.eol_baseline(workdir, path, &index, &self.root_cancel)
+                        .await,
+                )
             }
             // Not knowing is silence: the diff beside it is the thing
             // that was asked for.
@@ -168,18 +173,21 @@ impl RepoSession {
     }
 
     /// The cached baseline for a path's (directory, extension), sampling it
-    /// the first time anything in that pair is looked at.
+    /// the first time anything in that pair is looked at. For a path the
+    /// caller has ruled [`eol::Ruling::Open`], with the caller's pass for
+    /// `index` ([`eol::baseline`]).
     async fn eol_baseline(
         &self,
         workdir: &Path,
         path: &str,
+        index: &eol::Index,
         cancel: &CancellationToken,
     ) -> Option<eol::Baseline> {
         let key = eol::cache_key(path);
         if let Some(hit) = relock(&self.eol_baselines).get(&key).cloned() {
             return hit;
         }
-        let fresh = eol::baseline(&self.executor, workdir, path, cancel)
+        let fresh = eol::baseline(&self.executor, workdir, path, index, cancel)
             .await
             .unwrap_or_default();
         {
@@ -214,9 +222,12 @@ impl RepoSession {
 
     /// Which pending files have something to say about their line endings.
     ///
-    /// Three reads for the whole tree: the two pending diffs (sized by the
-    /// change) and one `ls-files --eol` for untracked files, whose column
-    /// answers without a patch — except for a mixed new file.
+    /// Up to three reads side by side, each only where the status lists
+    /// something on its side: the two pending diffs (sized by the change)
+    /// and one `ls-files --eol` for the untracked files, whose column
+    /// answers without a patch — except for a mixed new file. Then the
+    /// baselines the estimated readings need, one (directory, extension)
+    /// beside another.
     ///
     /// A follow read (`session::asks`): a reading one of whose reads
     /// failed is kept stale, so the next status read reads it again
@@ -262,7 +273,7 @@ impl RepoSession {
             .collect();
         let converting = self.normalising(workdir, cancel).await;
         missed |= missed_by(&converting);
-        let rulings = eol::rulings_given(
+        let rulings = eol::rulings(
             &self.executor,
             workdir,
             &paths,
@@ -280,25 +291,24 @@ impl RepoSession {
         let ruled: std::collections::HashMap<&str, eol::Ruling> =
             paths.iter().map(String::as_str).zip(rulings).collect();
 
+        let baselines = self
+            .sampled_baselines(workdir, &readings, &ruled, cancel)
+            .await;
+
         let mut marks = Vec::new();
-        for ((path, staged), reading) in readings {
+        for ((path, staged), reading) in &readings {
             let Some(ruling) = ruled.get(path.as_str()).copied() else {
                 continue;
             };
             if ruling == eol::Ruling::NotText {
                 continue;
             }
-            let baseline = match ruling {
-                eol::Ruling::NotText | eol::Ruling::Normalised => None,
-                // Only the two estimated cases pay for a sample.
-                eol::Ruling::Open if reading.is_exact() => None,
-                eol::Ruling::Open => self.eol_baseline(workdir, &path, cancel).await,
-            };
-            if let Some(notice) = eol::settle(reading, baseline.as_ref()) {
+            let baseline = baselines.get(path.as_str()).and_then(Option::as_ref);
+            if let Some(notice) = eol::settle(*reading, baseline) {
                 marks.push(EolMark {
-                    path,
+                    path: path.clone(),
                     notice,
-                    staged,
+                    staged: *staged,
                 });
             }
         }
@@ -313,15 +323,42 @@ impl RepoSession {
         status: &WorktreeStatus,
         cancel: &CancellationToken,
     ) -> (Readings, bool) {
-        let run = |args: &[&'static str]| {
-            let cmd = GitCommand::new().cwd(workdir).args(args.to_vec());
+        // Each read is of what the status listed on its side, and none where
+        // it listed nothing there. A conflict is the working tree's alone:
+        // of a path with no merged entry the index's diff prints no patch.
+        let tree_side = names_of(status.unstaged().chain(status.conflicted()));
+        let index_side = status.staged().next().is_some();
+        let new_files = names_of(status.untracked());
+        // git's text conversion stays out (`eol::untracked_patch`).
+        let diff = |cached: bool, named: Option<Vec<String>>| {
+            let mut cmd = GitCommand::new().cwd(workdir).arg("diff");
+            if cached {
+                cmd = cmd.arg("--cached");
+            }
+            cmd = cmd.args(["--no-ext-diff", "--no-textconv"]);
+            if let Some(named) = named {
+                cmd = cmd.arg("--").args(named);
+            }
             self.executor.run(cmd, cancel)
         };
-        // git's text conversion stays out (`eol::untracked_patch`).
+        // The working tree's side by name (`eol::by_name`). The index's is
+        // read whole: it reads no file of the tree.
         let (unstaged, staged, untracked) = tokio::join!(
-            run(&["diff", "--no-ext-diff", "--no-textconv"]),
-            run(&["diff", "--cached", "--no-ext-diff", "--no-textconv"]),
-            eol::untracked_shapes(&self.executor, workdir, cancel),
+            async {
+                if tree_side.is_empty() {
+                    return Ok(Vec::new());
+                }
+                diff(false, eol::by_name(&tree_side))
+                    .await
+                    .map(|out| out.stdout)
+            },
+            async {
+                if !index_side {
+                    return Ok(Vec::new());
+                }
+                diff(true, None).await.map(|out| out.stdout)
+            },
+            eol::untracked_shapes(&self.executor, workdir, &new_files, cancel),
         );
         let mut missed = missed_by(&unstaged) || missed_by(&staged) || missed_by(&untracked);
 
@@ -330,13 +367,13 @@ impl RepoSession {
         // side's, which a commit now would record, and the working tree's,
         // which the next `git add` would. Only the index goes into a commit.
         let mut readings = Readings::new();
-        if let Ok(out) = unstaged {
-            for seen in eol::read(&out.stdout) {
+        if let Ok(patch) = unstaged {
+            for seen in eol::read(&patch) {
                 readings.insert((seen.path, false), seen.reading);
             }
         }
-        if let Ok(out) = staged {
-            for seen in eol::read(&out.stdout) {
+        if let Ok(patch) = staged {
+            for seen in eol::read(&patch) {
                 readings.insert((seen.path, true), seen.reading);
             }
         }
@@ -371,6 +408,47 @@ impl RepoSession {
         readings.retain(|_, reading| *reading != eol::Reading::Quiet);
         (readings, missed)
     }
+
+    /// The baseline of every reading that needs one, by path.
+    async fn sampled_baselines<'a>(
+        &self,
+        workdir: &Path,
+        readings: &'a Readings,
+        ruled: &std::collections::HashMap<&str, eol::Ruling>,
+        cancel: &CancellationToken,
+    ) -> std::collections::HashMap<&'a str, Option<eol::Baseline>> {
+        // Only the two estimated cases pay for a sample. The paths of one
+        // (directory, extension) are sampled in their order — the first
+        // one's answer is the pair's, kept for the rest (`eol_baseline`) —
+        // and one pair beside another: each is a few processes of its own,
+        // and a change spread over many directories would wait for them all
+        // in a row.
+        let mut asked: BTreeMap<(String, String), Vec<&str>> = BTreeMap::new();
+        for ((path, _), reading) in readings {
+            if ruled.get(path.as_str()) == Some(&eol::Ruling::Open) && !reading.is_exact() {
+                let pair = asked.entry(eol::cache_key(path)).or_default();
+                if !pair.contains(&path.as_str()) {
+                    pair.push(path);
+                }
+            }
+        }
+        let index = &eol::Index::default();
+        let sampled = side_by_side(
+            asked
+                .values()
+                .map(|pair| async move {
+                    let mut found = Vec::with_capacity(pair.len());
+                    for path in pair {
+                        let baseline = self.eol_baseline(workdir, path, index, cancel).await;
+                        found.push((*path, baseline));
+                    }
+                    found
+                })
+                .collect(),
+        )
+        .await;
+        sampled.into_iter().flatten().collect()
+    }
 }
 
 /// A pending file's reading by its path and its side (`true` the index's).
@@ -380,4 +458,45 @@ type Readings = BTreeMap<(String, bool), eol::Reading>;
 /// about the tree.
 fn missed_by<T>(read: &Result<T, GitError>) -> bool {
     read.as_ref().is_err_and(|e| !e.is_cancelled())
+}
+
+/// The paths that name `items` to git, a rename by both of its names: by
+/// the new one alone git prints the whole file as added.
+fn names_of<'a>(items: impl Iterator<Item = &'a StatusItem>) -> Vec<&'a str> {
+    items
+        .flat_map(|item| {
+            let old = match item {
+                StatusItem::Tracked { orig_path, .. } => orig_path.as_deref(),
+                StatusItem::Unmerged { .. } | StatusItem::Untracked { .. } => None,
+            };
+            std::iter::once(item.path()).chain(old)
+        })
+        .collect()
+}
+
+/// Every one of `asked` under way at once, their answers in the order
+/// asked. How many run is the executor's to say (`process::Slots`).
+async fn side_by_side<T>(asked: Vec<impl Future<Output = T>>) -> Vec<T> {
+    let mut running: Vec<_> = asked.into_iter().map(|ask| (Box::pin(ask), None)).collect();
+    std::future::poll_fn(|cx| {
+        let mut waiting = false;
+        for (ask, answer) in &mut running {
+            if answer.is_none() {
+                match ask.as_mut().poll(cx) {
+                    std::task::Poll::Ready(found) => *answer = Some(found),
+                    std::task::Poll::Pending => waiting = true,
+                }
+            }
+        }
+        if waiting {
+            return std::task::Poll::Pending;
+        }
+        std::task::Poll::Ready(
+            running
+                .iter_mut()
+                .filter_map(|(_, answer)| answer.take())
+                .collect(),
+        )
+    })
+    .await
 }

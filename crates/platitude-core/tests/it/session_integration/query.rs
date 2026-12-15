@@ -597,6 +597,318 @@ async fn a_failing_textconv_leaves_the_marks_to_the_bytes() {
     session.close_and_wait().await;
 }
 
+/// The marks of a status read, once it carries `count` of them.
+async fn marks_of(sink: &CaptureSink, count: usize) -> Vec<platitude_core::session::EolMark> {
+    sink.wait_for("the pending files marked", |events| {
+        events.iter().rev().find_map(|e| match e {
+            SessionEvent::StatusLoaded { eol_marks, .. } if eol_marks.len() == count => {
+                Some(eol_marks.iter().cloned().collect::<Vec<_>>())
+            }
+            _ => None,
+        })
+    })
+    .await
+}
+
+/// The marks' two diffs among the commands from event `from` on; a new
+/// file's patch is read with `--no-index`.
+fn pending_diffs(sink: &CaptureSink, from: usize) -> Vec<String> {
+    sink.commands_since(from)
+        .into_iter()
+        .filter(|c| c.contains("--no-ext-diff --no-textconv") && !c.contains("--no-index"))
+        .collect()
+}
+
+/// A tree with no new file is not walked for one: the read of untracked
+/// files is of the ones the status listed, and with none listed git is not
+/// asked — `ls-files --others` goes through every directory of the tree.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tree_with_no_new_file_is_not_walked_for_one() {
+    use platitude_core::eol::{Eol, Notice};
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "one\ntwo\n", "root");
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    session.set_recording(Recording::WithBackground);
+
+    repo.write_file("f.txt", "one\r\ntwo\r\n");
+    poll_landed(&session).await;
+    let marks = marks_of(&sink, 1).await;
+    assert_eq!(
+        marks[0].notice,
+        Notice::Flipped {
+            from: Eol::Lf,
+            to: Eol::Crlf
+        }
+    );
+    let walked: Vec<String> = sink
+        .commands_since(0)
+        .into_iter()
+        .filter(|c| c.contains("--others"))
+        .collect();
+    assert_eq!(
+        walked,
+        Vec::<String>::new(),
+        "no file is new, so none is asked about"
+    );
+    session.close_and_wait().await;
+}
+
+/// A new file is asked about by name, so git goes to it alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_file_is_asked_about_by_name() {
+    use platitude_core::eol::{Eol, Notice};
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "one\ntwo\n", "root");
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    session.set_recording(Recording::WithBackground);
+
+    repo.write_file("deep/new file.txt", "a\r\nb\nc\n");
+    poll_landed(&session).await;
+    let marks = marks_of(&sink, 1).await;
+    assert_eq!(
+        (marks[0].path.as_str(), &marks[0].notice),
+        (
+            "deep/new file.txt",
+            &Notice::Mixed {
+                lines: 1,
+                added: Eol::Crlf,
+                file: Eol::Lf
+            }
+        )
+    );
+    let asked: Vec<String> = sink
+        .commands_since(0)
+        .into_iter()
+        .filter(|c| c.contains("--others"))
+        .collect();
+    assert!(
+        !asked.is_empty() && asked.iter().all(|c| c.contains("deep/new file.txt")),
+        "the new file is named to the read: {asked:?}"
+    );
+    session.close_and_wait().await;
+}
+
+/// Each pending diff is read only where the status lists a change on its
+/// side: the working tree's by name — unnamed, git stats every tracked
+/// file — and the index's not at all while nothing is staged.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_pending_diff_is_read_only_where_the_status_lists_a_change() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("deep/f one.txt", "one\ntwo\n", "root");
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    session.set_recording(Recording::WithBackground);
+
+    repo.write_file("deep/f one.txt", "one\r\ntwo\r\n");
+    poll_landed(&session).await;
+    let marks = marks_of(&sink, 1).await;
+    assert!(!marks[0].staged, "the tree's side: {marks:?}");
+    let tree = pending_diffs(&sink, 0);
+    assert!(
+        !tree.is_empty()
+            && tree
+                .iter()
+                .all(|c| !c.contains("--cached") && c.contains("deep/f one.txt")),
+        "the working tree's side alone, by name: {tree:?}"
+    );
+
+    let from = sink.events.lock().unwrap().len();
+    repo.git(&["add", "--", "deep/f one.txt"]);
+    poll_landed(&session).await;
+    sink.wait_for("the mark on the index's side", |events| {
+        events.iter().rev().find_map(|e| match e {
+            SessionEvent::StatusLoaded { eol_marks, .. }
+                if eol_marks.len() == 1 && eol_marks[0].staged =>
+            {
+                Some(())
+            }
+            _ => None,
+        })
+    })
+    .await;
+    let index = pending_diffs(&sink, from);
+    assert!(
+        !index.is_empty() && index.iter().all(|c| c.contains("--cached")),
+        "the index's side alone: {index:?}"
+    );
+    session.close_and_wait().await;
+}
+
+/// A file renamed in the working tree and added in intent alone (`git add
+/// -N`) is one rename to git, both of its names handed to the read: by the
+/// new one alone its lines are all a new file's, warned about against its
+/// neighbours though not one of them changed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rename_in_the_working_tree_is_not_read_as_a_new_file() {
+    let mut repo = TestRepo::init();
+    for n in 0..3 {
+        repo.write_file(&format!("{n}.txt"), "one\ntwo\n");
+    }
+    repo.write_file("old.txt", "x\r\ny\r\nz\r\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-m", "the neighbours"]);
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+
+    std::fs::rename(repo.path.join("old.txt"), repo.path.join("new.txt")).expect("rename");
+    repo.git(&["add", "--intent-to-add", "--", "new.txt"]);
+    poll_landed(&session).await;
+    let marks = sink
+        .wait_for("the rename listed", |events| {
+            events.iter().rev().find_map(|e| match e {
+                SessionEvent::StatusLoaded {
+                    status, eol_marks, ..
+                } if status.items.iter().any(|item| item.path() == "new.txt") => {
+                    Some(Arc::clone(eol_marks))
+                }
+                _ => None,
+            })
+        })
+        .await;
+    assert!(marks.is_empty(), "no line of the file changed: {marks:?}");
+    session.close_and_wait().await;
+}
+
+/// A conflict stands on the working tree's side alone: git prints a patch
+/// of its own for the file one side deleted, and of a path without a merged
+/// entry the index's diff says only that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conflict_is_read_on_the_working_trees_side_alone() {
+    use platitude_core::eol::{Eol, Notice};
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "one\ntwo\n", "root");
+    repo.git(&["switch", "-c", "other"]);
+    repo.git(&["rm", "--", "f.txt"]);
+    repo.git(&["commit", "-m", "the file deleted"]);
+    repo.git(&["switch", "main"]);
+    repo.commit_file("f.txt", "one\ntwo\nthree\n", "the file changed");
+    repo.git_expect_failure(&["merge", "other"]);
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    session.set_recording(Recording::WithBackground);
+
+    repo.write_file("f.txt", "one\r\ntwo\r\nthree\r\n");
+    poll_landed(&session).await;
+    let marks = marks_of(&sink, 1).await;
+    assert_eq!(
+        (&marks[0].notice, marks[0].staged),
+        (
+            &Notice::Flipped {
+                from: Eol::Lf,
+                to: Eol::Crlf
+            },
+            false
+        )
+    );
+    assert_eq!(
+        pending_diffs(&sink, 0)
+            .into_iter()
+            .filter(|c| c.contains("--cached"))
+            .collect::<Vec<_>>(),
+        Vec::<String>::new(),
+        "nothing is staged, so the index's side is not read"
+    );
+    session.close_and_wait().await;
+}
+
+/// The baselines behind a status read ask git only for the neighbours: what
+/// git's settings and the paths' attributes decide was read for the whole
+/// pass, and a pass over files in several directories lists the index once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_baselines_of_one_read_ask_the_settings_once() {
+    use platitude_core::eol::{Eol, Notice};
+    let mut repo = TestRepo::init();
+    for dir in ["a", "b"] {
+        for n in 0..3 {
+            repo.write_file(&format!("{dir}/{n}.txt"), "one\ntwo\n");
+        }
+    }
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-m", "the neighbours"]);
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    session.set_recording(Recording::WithBackground);
+
+    repo.write_file("a/new.txt", "x\r\ny\r\n");
+    repo.write_file("b/new.txt", "x\r\ny\r\n");
+    poll_landed(&session).await;
+    let marks = marks_of(&sink, 2).await;
+    for mark in &marks {
+        assert!(
+            matches!(&mark.notice, Notice::NewFile { eol: Eol::Crlf, .. }),
+            "a new file against its neighbours: {mark:?}"
+        );
+    }
+    let commands = sink.commands_since(0);
+    let count = |what: &str| commands.iter().filter(|c| c.contains(what)).count();
+    assert_eq!(
+        count("--others"),
+        1,
+        "the one poll is one pass of marks: {commands:?}"
+    );
+    assert_eq!(
+        count("check-attr -z text eol"),
+        1,
+        "the attributes are read for the pass, not again per baseline: {commands:?}"
+    );
+    assert_eq!(
+        count("autocrlf"),
+        1,
+        "the setting is the session's one read: {commands:?}"
+    );
+    // Three neighbours are fewer than a baseline may read, so each pair
+    // widens to the whole index — the same list for both.
+    assert_eq!(
+        commands
+            .iter()
+            .filter(|c| c.ends_with("ls-files -z"))
+            .count(),
+        1,
+        "the index is listed once for the pass: {commands:?}"
+    );
+    session.close_and_wait().await;
+}
+
+/// A new file whose ending git decides is not measured against its
+/// neighbours: what goes into the index cannot disagree with them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_file_git_decides_the_ending_of_goes_unmarked() {
+    let mut repo = TestRepo::init();
+    repo.write_file(".gitattributes", "decided/* text\n");
+    for dir in ["decided", "open"] {
+        for n in 0..3 {
+            repo.write_file(&format!("{dir}/{n}.txt"), "one\ntwo\n");
+        }
+    }
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-m", "the neighbours"]);
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+
+    repo.write_file("decided/new.txt", "x\r\ny\r\n");
+    repo.write_file("open/new.txt", "x\r\ny\r\n");
+    poll_landed(&session).await;
+    let marked = sink
+        .wait_for("the new files listed", |events| {
+            events.iter().rev().find_map(|e| match e {
+                SessionEvent::StatusLoaded {
+                    status, eol_marks, ..
+                } if status.untracked().count() == 2 => Some(
+                    eol_marks
+                        .iter()
+                        .map(|mark| mark.path.clone())
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+        })
+        .await;
+    assert_eq!(marked, ["open/new.txt"]);
+    session.close_and_wait().await;
+}
+
 /// The line-ending setting written into this repository's own file
 /// reaches the notices by the poll. The settings screen writes it outside
 /// the session (`models::line_endings`), like `git config core.autocrlf` in

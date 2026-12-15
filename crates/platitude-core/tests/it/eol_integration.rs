@@ -13,16 +13,21 @@ use platitude_core::eol::{self, Baseline, Eol, Reading, Ruling, Scope};
 
 async fn baseline(repo: &TestRepo, path: &str) -> Option<Baseline> {
     let (executor, cancel) = env();
-    eol::baseline(&executor, &repo.path, path, &cancel)
+    eol::baseline(&executor, &repo.path, path, &eol::Index::default(), &cancel)
         .await
         .expect("resolve baseline")
 }
 
 async fn ruling(repo: &TestRepo, path: &str) -> Ruling {
     let (executor, cancel) = env();
-    eol::ruling(&executor, &repo.path, path, &cancel)
+    let converting = eol::normalises(&executor, &repo.path, &cancel)
         .await
-        .expect("resolve ruling")
+        .expect("read the setting");
+    let one = [path.to_string()];
+    let ruled = eol::rulings(&executor, &repo.path, &one, converting, &cancel)
+        .await
+        .expect("resolve ruling");
+    ruled[0]
 }
 
 // --------------------------------------------------------------- baselines
@@ -68,27 +73,21 @@ async fn a_neighbour_that_cannot_vote_is_replaced_rather_than_counted() {
     );
 }
 
+// ----------------------------------------------------------------- rulings
+
 #[tokio::test]
-async fn git_deciding_the_endings_itself_skips_the_sample() {
-    let mut repo = TestRepo::init_autocrlf();
-    for name in ["a.kt", "b.kt", "c.kt", "d.kt"] {
-        repo.commit_file(&format!("src/{name}"), "fun x() {}\n", "code");
-    }
+async fn autocrlf_decides_the_ending_of_a_new_file() {
+    let repo = TestRepo::init_autocrlf();
     // `autocrlf=true` normalises every new file on the way in, so there is
     // nothing for a new file to disagree with.
     assert_eq!(ruling(&repo, "src/new.kt").await, Ruling::Normalised);
-    assert_eq!(baseline(&repo, "src/new.kt").await, None);
 }
 
 #[tokio::test]
-async fn attributes_that_settle_the_ending_skip_the_sample_too() {
+async fn attributes_decide_the_ending_of_the_paths_they_match() {
     let mut repo = TestRepo::init();
     repo.commit_file(".gitattributes", "*.kt text eol=lf\n", "attributes");
-    for name in ["a.kt", "b.kt", "c.kt", "d.kt"] {
-        repo.commit_file(&format!("src/{name}"), "fun x() {}\n", "code");
-    }
     assert_eq!(ruling(&repo, "src/new.kt").await, Ruling::Normalised);
-    assert_eq!(baseline(&repo, "src/new.kt").await, None);
     assert_eq!(ruling(&repo, "src/new.md").await, Ruling::Open);
 }
 
@@ -100,7 +99,6 @@ async fn a_path_marked_as_not_text_is_left_alone() {
     repo.commit_file(".gitattributes", "*.bin -text\n", "attributes");
     repo.commit_file("blob.bin", "content\n", "data");
     assert_eq!(ruling(&repo, "blob.bin").await, Ruling::NotText);
-    assert_eq!(baseline(&repo, "blob.bin").await, None);
 }
 
 /// That git still prints the patch shapes the unit tests beside

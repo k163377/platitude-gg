@@ -7,7 +7,6 @@ use tokio_util::sync::CancellationToken;
 use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor, literal_pathspec};
 
-use super::attrs::{Ruling, ruling};
 use super::scan::Tally;
 use super::working_tree::{readable, working_tree_endings};
 use super::{Baseline, Eol, Scope};
@@ -18,26 +17,38 @@ const SAMPLES: usize = 3;
 /// be unusable are replaced, but not forever.
 const READS: usize = 9;
 
+/// The index's paths, listed at most once for the baselines sampled against
+/// one value of this: a pass over many pending files widens most of them to
+/// the whole index, which is the same list for each.
+#[derive(Default)]
+pub struct Index(tokio::sync::OnceCell<Vec<String>>);
+
+impl Index {
+    async fn paths(
+        &self,
+        executor: &GitExecutor,
+        workdir: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<&[String], GitError> {
+        self.0
+            .get_or_try_init(|| list(executor, workdir, None, cancel))
+            .await
+            .map(Vec::as_slice)
+    }
+}
+
 /// What the files around `path` look like, or `None` — nothing is shown —
-/// wherever the app has no basis for naming a house style: git decides the
-/// endings, too few readable neighbours, or no majority.
+/// wherever the app has no basis for naming a house style: too few readable
+/// neighbours, or no majority.
+///
+/// For a path git leaves open ([`super::Ruling::Open`]), which the caller
+/// has asked: a status read rules every pending path in one spawn. `index`
+/// is one value for all the baselines of one pass.
 pub async fn baseline(
     executor: &GitExecutor,
     workdir: &Path,
     path: &str,
-    cancel: &CancellationToken,
-) -> Result<Option<Baseline>, GitError> {
-    match ruling(executor, workdir, path, cancel).await? {
-        Ruling::NotText | Ruling::Normalised => Ok(None),
-        Ruling::Open => sample(executor, workdir, path, cancel).await,
-    }
-}
-
-/// A majority ending sampled from neighbouring files, or `None`.
-async fn sample(
-    executor: &GitExecutor,
-    workdir: &Path,
-    path: &str,
+    index: &Index,
     cancel: &CancellationToken,
 ) -> Result<Option<Baseline>, GitError> {
     let (dir, ext) = split_dir_ext(path);
@@ -58,7 +69,7 @@ async fn sample(
         widen(
             path,
             ext,
-            &list(executor, workdir, None, cancel).await?,
+            index.paths(executor, workdir, cancel).await?,
             &mut picked,
         );
     }
