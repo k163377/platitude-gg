@@ -85,6 +85,7 @@ QML が行を読むたびに組む値と、QML から読み戻す値(§メモリ
 |---|---|
 | `highlight::patch::LEX_LINE_BUDGET` = 5,000 | lexer は約 16,000 行/秒(release、このリポジトリのソース)= 約 300ms |
 | `highlight::patch::QUICK_LINE_BUDGET` = 1,000 | 同じ速度で約 60ms |
+| `vendor/tree-sitter-highlight`(同じバイトで外側の層から開く直しを入れた同梱)| 同梱の前後(`cd27c7fab` と `81136d800`)を実窓の ABBA(perf-windows-x64.md §ケース の 3 ケース × 10 周、各側 6 run の p50 の中央)で撃って、色が付くまで 103.3 → 102.5ms・78.1 → 77.8ms・61.5 → 61.2ms — 動かない |
 | 予算を置かない読み | 2 万行の全書き換えで 1.2s |
 | `DiffColoured` を行と一緒に送る案 | 6,000 行の Rust で 951ms(同じテキストを「何も言えない名前」で読ませると 3ms)= 操作応答の 100ms の外 |
 | `models::diff` の行の作り直し | 6,000 行で 2ms(色が届いた時に全行を組み直せる根拠) |
