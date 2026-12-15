@@ -8,6 +8,14 @@ import platitude.ui.face
 // field would hand over `Yuki Tana…`. The whole value stays in the field and a mark on the ground says it was cut
 // (デザイン規約 §hover のツールチップ「切ったのは見えている量であって、持ち帰れる量ではない」); a cut line is read in full
 // in the card its row opens.
+//
+// A value holding a letter written right to left and cut at its end is clipped from the edge its line ends at — the
+// left one for a value read from the right — as far as `CutName` hides one (`Bidi.hiddenEnd`). A middle or a start
+// cut of it cannot be made by clipping: its last letter can be drawn anywhere on the line, and what a clip leaves at
+// an edge is the head of a word whose end is the value's (a path opening in Hebrew keeps its file's name in the middle
+// of the line). Such a value too wide for the line is cut as a name drawn in pieces is (`CutName`), the field holding
+// it as that part lays it out — whole, its `…` under the mark (`Bidi.turnedLine`) — and a selection of it is read back
+// off the value (`taken`): across the `…`, what the cut left out with it.
 Item {
     id: line
 
@@ -49,12 +57,23 @@ Item {
     property string cutAt: "end"
 
     /// The value is wider than the line — what `Text.truncated` says on a Label, and what a headless run reads.
-    readonly property bool clipped: Math.ceil(ruler.implicitWidth) > line.width + 0.5
+    readonly property bool clipped: line.tooWide && (turnedCut.item === null || turnedCut.item.cutting)
+    readonly property bool tooWide: Math.ceil(ruler.implicitWidth) > line.width + 0.5
     /// The cut is taken from the head (or the middle): the words are held against the far edge, the mark at the near
     /// one.
     readonly property bool cutsHead: (line.cutAt === "start" || line.cutAt === "middle") && line.clipped
+                                     && line.turned === null
+    /// The value as cut and laid out whole, where it is too wide, holds a letter written right to left and is cut in
+    /// its middle or at its start (`Bidi.turnedLine`); null for any other.
+    readonly property var turned: turnedCut.item !== null ? turnedCut.item.turned : null
+    /// What an end cut hides of a value holding such a letter (`Bidi.hiddenEnd`), in the words' own x; null for any
+    /// other. The words are held back from the line's left edge where that is the side hidden (`hiddenLeft`).
+    readonly property var hidden: line.cutAt === "end" && line.clipped && Bidi.rightToLeft.test(line.text)
+        ? Bidi.hiddenEnd(field.font, line.text, Clusters.bounds(line.text), Math.max(0, line.width - line.markInk),
+                         Bidi.fieldLeftToRight(line.text)) : null
+    readonly property bool hiddenLeft: line.hidden !== null && !line.hidden.onward
     /// A middle cut's head, drawn ahead of the mark on its patch: split where `Text.ElideMiddle` would at this width.
-    readonly property string markHead: line.cutAt === "middle" && line.clipped
+    readonly property string markHead: line.cutAt === "middle" && line.clipped && line.turned === null
                                        ? line.headOf(middleRuler.elidedText) : ""
     /// What the patch holds: the cut mark (`CutMark`), behind a middle cut's head.
     readonly property real markInk: (line.markHead !== "" ? markHeadLabel.implicitWidth : 0) + cutMark.implicitWidth
@@ -64,6 +83,10 @@ Item {
     /// Held, with `tailSlack`, by `tests/qml/tst_linecut.qml`.
     readonly property real markAt: {
         const room = Math.max(0, line.width - line.markInk)
+        if (line.turned !== null)
+            return line.turned.left
+        if (line.hidden !== null)
+            return line.hiddenLeft ? 0 : line.hidden.left
         if (!line.clipped || line.cutsHead || field.text === "" || field.contentWidth <= 0)
             return room
         // Asked on the line's first row: below the line a field answers with its last character.
@@ -100,11 +123,13 @@ Item {
     /// its own choosing leaves past that word (`CommitAuthorRow.dateHourRoom` / `dateDayRoom`).
     readonly property real markWidth: line.markInk
     /// Where the words' advance ends, in the line's x: the value's own width, or cut at its head (or middle), the far
-    /// edge less `tailSlack`. What a code ground behind the words ends by (`NameRun`, `CodeGround.wordEnd`). No answer
-    /// for a cut at the end, which ends on its mark: this reads past the line there.
-    readonly property real wordsEnd: field.x + ruler.implicitWidth
-    /// What is selected right now, for a run that has no pointer to drag with.
-    readonly property alias selected: field.selectedText
+    /// edge less `tailSlack`, or the end of the line a value that turns is laid out in. What a code ground behind the
+    /// words ends by (`NameRun`, `CodeGround.wordEnd`). No answer for a cut at the end, which ends on its mark: this
+    /// reads past the line there.
+    readonly property real wordsEnd: line.turned !== null ? line.turned.width : field.x + ruler.implicitWidth
+    /// What is selected right now: what a copy takes, and what a run with no pointer to drag with reads.
+    readonly property string selected: line.turned === null ? field.selectedText
+        : line.text.substring(line.taken(field.selectionStart), line.taken(field.selectionEnd))
     /// A value a `SweepPad` walking a card can land a sweep on.
     readonly property bool sweepable: true
     /// The keyboard is here, which `Ctrl+C` needs and a selection alone does not say.
@@ -123,6 +148,15 @@ Item {
     }
     function deselect() {
         field.deselect()
+    }
+    /// The place in the value of the place `at` in the field, where it holds the value as cut (`turned`): counted from
+    /// the value's start up to the `…`, and from its end past it.
+    function taken(at) {
+        const cut = turnedCut.item
+        return at <= line.turned.at
+            ? Math.max(0, Math.min(cut.headText.length, at - line.turned.rim))
+            : line.text.length - Math.max(0, Math.min(cut.tailText.length,
+                                                      field.length - line.turned.rim - at))
     }
     /// The head of the value as `elided` cuts it (`WordFace.cutPoint`); empty for no cut.
     function headOf(elided) {
@@ -190,20 +224,49 @@ Item {
         elideWidth: line.width
         text: line.cutAt === "middle" ? line.text : ""
     }
+    // How a value that turns is cut, worked out and never drawn. Built only for one too wide for the line, and for a
+    // line with some width: in none a name is neither cut nor drawn (`CutName`), and the field would draw all of it.
+    Loader {
+        id: turnedCut
+        active: line.tooWide && line.width > 0 && line.cutAt !== "end" && line.markup === ""
+                && Bidi.rightToLeft.test(line.text)
+        width: line.width
+        sourceComponent: CutName {
+            inked: false
+            closed: true
+            text: line.text
+            cutAt: line.cutAt
+            mono: line.mono
+            pixelSize: line.pixelSize
+            weight: line.weight
+            wordSpacing: line.wordSpacing
+        }
+    }
+    // Built only while the field holds less than the value: its own copy would carry the cut out.
+    Loader {
+        id: copier
+        active: line.turned !== null
+        sourceComponent: ClipboardHelper {}
+    }
 
     TextEdit {
         id: field
         // Cutting the head: as wide as the words, held against the far edge less what stands the first character past
-        // the mark whole (`tailSlack`); the item clips what hangs off.
-        width: line.cutsHead ? Math.max(line.width, Math.ceil(ruler.implicitWidth)) : line.width
-        x: line.cutsHead ? line.width - field.width - line.tailSlack : 0
+        // the mark whole (`tailSlack`); the item clips what hangs off. Hiding the left of a value read from the right:
+        // what stays of it straight after the mark.
+        width: line.cutsHead || line.hiddenLeft ? Math.max(line.width, Math.ceil(ruler.implicitWidth)) : line.width
+        x: line.cutsHead ? line.width - field.width - line.tailSlack
+         : line.hiddenLeft ? line.markInk - line.hidden.right : 0
         // The line in the middle of the box, where a `Label` of the same face stands. A field files the face's leading
         // under its line (Hiragino Sans: 7px at `fontMd`), so beside a label the words stand half of it high, and an
         // underline at the box's foot hangs all of it under them. Whole pixels; nothing where the face has no leading,
         // and nothing for a `markup` line, whose ruler is rich text and carries the leading as the field does.
         y: Math.floor((field.implicitHeight - ruler.implicitHeight) / 2)
         height: line.height
-        text: line.markup !== "" ? line.markup : line.text
+        // Against the left edge whatever the first letter: left to its own choice the field sets a value opening on a
+        // letter written right to left against the right one, off the edge every value starts at.
+        horizontalAlignment: TextEdit.AlignLeft
+        text: line.markup !== "" ? line.markup : line.turned !== null ? line.turned.text : line.text
         // Pinned: `AutoText` guesses, and a branch called `<b>` would vanish. `markup` is escaped by the caller that
         // built it.
         textFormat: line.markup !== "" ? TextEdit.RichText : TextEdit.PlainText
@@ -227,14 +290,21 @@ Item {
         selectedTextColor: Theme.textOnAccent
         padding: 0
         textMargin: 0
+        Keys.onPressed: event => {
+            if (copier.item && event.matches(StandardKey.Copy) && field.selectedText !== "") {
+                copier.item.copy(line.selected)
+                event.accepted = true
+            }
+        }
     }
 
     // The cut mark, on an opaque patch over the glyphs it cuts, at the end the cut was taken from (the shape `CardText`
-    // draws for its height cap). An end cut's patch runs from the last whole character to the line's end (`markAt`).
+    // draws for its height cap). An end cut's patch runs from the last whole character to the line's end (`markAt`);
+    // at the line's left edge, and over the `…` of a value that turns, it is as wide as that glyph.
     Rectangle {
         visible: line.clipped
         color: line.ground
-        width: line.cutsHead ? line.markInk : line.width - line.markAt
+        width: line.cutsHead || line.hiddenLeft || line.turned !== null ? line.markInk : line.width - line.markAt
         height: line.height
         x: line.cutsHead ? 0 : line.markAt
         Rectangle {

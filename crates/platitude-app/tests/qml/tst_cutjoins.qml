@@ -9,9 +9,8 @@ import platitude.ui.face
 // the part cut away past the `…` (`QTextEngine::elidedText`, v6.12.1). Swept a pixel at a time over Qt's own elides;
 // a name's own joiner — an emoji's — is never taken for the elide's. Read as an exact head and tail of the name, the
 // joiner left the `…` untold: a held phrase given 280px for `feature/تطوير/إضافة-مرحلة/أخرى` drew its chip's ground
-// alone, the word and its pieces both hidden. A cut still untold is drawn as the elide spelled it (`CutPieces`), and
-// so is one holding a letter written right to left: pieces side by side would put its run's halves in the wrong
-// order.
+// alone, the word and its pieces both hidden. A cut still untold is drawn as the elide spelled it (`CutPieces`). How
+// a cut holding a letter written right to left is drawn is `tst_cutbidi.qml`'s.
 Control {
     id: root
     width: 760
@@ -158,8 +157,8 @@ Control {
             compare(WordFace.cutPoint("wip… on main and more", "wip… on…"), 7, "the cut's `…`, not the name's")
         }
 
-        /// The held phrase's Arabic branch, cut to its room and told, is drawn whole as the elide spelled it: the
-        /// chip's word in ink over its ground, no wider than it was given.
+        /// The held phrase's Arabic branch, cut to its room and told, is drawn: the chip's word in ink over its ground,
+        /// no wider than it was given, either side of the cut mark.
         function test_the_cut_branch_is_drawn() {
             const chip = root.find(heldPhrase, item => item.word === root.arabicBranch && item.markRoom !== undefined)
             verify(chip !== null, "the phrase's branch chip")
@@ -180,16 +179,9 @@ Control {
             }
             verify(inked > 40, "the word's ink stands over its ground: " + inked + " bright pixels")
             verify(chip.cutFound !== null && chip.cutFound.at >= 0, "its `…` told: " + JSON.stringify(chip.shownWord))
-            compare(pieces.at, -1, "laid out whole, its Arabic run in the field's own order")
-            verify(root.find(pieces, item => item.text === chip.shownWord && item.visible) !== null,
-                   "the elide's answer laid out in one label")
-            // The cut mark in the face's `…`'s place, read off the picture: with the mark taken away, no ink stands
-            // where the run set its `…` — the value is drawn either side of it, not over it —, and with the mark drawn,
-            // the mark's dots stand there (no cut mark is the face's — `CutMark`).
-            const gap = pieces.turnedGap
-            verify(gap !== null && gap.right - gap.left > 1, "the face's `…` found in the run: " + JSON.stringify(gap))
-            const mark = root.find(pieces, item => item.ruler !== undefined && item.visible)
-            verify(mark !== null, "the cut mark drawn")
+            // The cut mark in the `…`'s place, read off the picture: with the mark taken away no ink stands there.
+            const mark = root.find(pieces, item => item instanceof CutMark)
+            verify(mark !== null && mark.visible, "the cut mark drawn")
             const inkAt = (picture, left, right) => {
                 let count = 0
                 for (let x = Math.ceil((at.x + left) * s); x < Math.floor((at.x + right) * s); x++) {
@@ -200,13 +192,14 @@ Control {
                 }
                 return count
             }
-            mark.visible = false
+            const ends = mark.x + mark.implicitWidth
+            mark.opacity = 0
             const bare = grabImage(root)
-            mark.visible = true
-            compare(inkAt(bare, gap.left + 0.5, gap.right - 0.5), 0, "no ink where the run set its `…`")
-            verify(inkAt(bare, 0, gap.left) > 0 && inkAt(bare, gap.right, pieces.implicitWidth) > 0,
+            mark.opacity = 1
+            compare(inkAt(bare, mark.x + 0.5, ends - 0.5), 0, "no letter under the mark")
+            verify(inkAt(bare, 0, mark.x) > 0 && inkAt(bare, ends, pieces.implicitWidth) > 0,
                    "the value drawn either side of it")
-            verify(inkAt(grabImage(root), gap.left, gap.right) > 0, "the cut mark's dots there")
+            verify(inkAt(grabImage(root), mark.x, ends) > 0, "the cut mark's dots there")
         }
 
         /// A name that gives way keeps its letters where they stood: the cut's head, its mark and its tail stand on

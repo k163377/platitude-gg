@@ -24,7 +24,7 @@ Item {
     /// The name's colour: plain, or the line's where that line cannot be pressed (`Words.nameInk`).
     property color color: Theme.textPrimary
     /// The name in a field the reader can take away (規約 §右のペインの字は掴める) instead of drawn in pieces: cut in its
-    /// middle by clipping, the whole name kept for a copy (`LineText`). The mark stays outside the field, so a copy is
+    /// middle there, the whole name kept for a copy (`LineText`). The mark stays outside the field, so a copy is
     /// the name alone (§アイコンの席「コピーに印は写さない」).
     property bool grabbable: false
     /// The colour under the run, which the field's cut mark stands on with the code ground over it (`LineText.ground`).

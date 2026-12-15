@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.face
 
-// A name's ground where its letters are drawn, whichever way they are written (`CardText.drawnSpan`): Arabic and
+// A name's ground where its letters are drawn, whichever way they are written (`CardText.nameSpan`): Arabic and
 // Hebrew runs inside a name stand right to left, a name of them wraps, and a sentence opening with one is still the
 // window's English, set left to right (`CardText.namedMarkup`). Read off the picture: every ground has the name's ink
 // on it and none across either end — a ground cut short through the letters has ink at its edge — and each mark
@@ -13,7 +14,7 @@ import platitude.ui
 Control {
     id: root
     width: 520
-    height: 560
+    height: 860
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     background: Rectangle {
@@ -38,7 +39,19 @@ Control {
                                                                       undefined, 4]] },
         { tag: "a long Arabic name over three lines", width: 150, text: "Delete " + root.longName + " now?",
           marks: [[7, "branch", undefined, root.longName.length]] },
+        { tag: "figures after Hebrew", width: 420, text: "dev is on fix/תיקון-123",
+          marks: [[0, "branch", undefined, 3], [10, "branch", undefined, 13]] },
+        { tag: "figures after Arabic", width: 420, text: "dev is on fix/تطوير-123",
+          marks: [[0, "branch", undefined, 3], [10, "branch", undefined, 13]] },
+        { tag: "a date after Hebrew, the name first", width: 420, text: "תיקון-2026-12-15 was moved",
+          marks: [[0, "branch", undefined, 16]] },
+        { tag: "a count after a Hebrew name", width: 420, text: "Move תיקון 12 commits on",
+          marks: [[5, "branch", undefined, 5]] },
+        { tag: "two Hebrew names in a list", width: 420, text: "Moved גרסה-חדשה , תיקון here",
+          marks: [[6, "branch", undefined, 9], [18, "tag", undefined, 5]] },
     ]
+    readonly property string walkedName: "fix/תיקון-הממשק-הראשי-2026-12-15"
+    readonly property string walkedSecond: "גרסה-حديثة-12"
 
     Column {
         x: 10
@@ -54,6 +67,28 @@ Control {
                 marks: modelData.marks
             }
         }
+    }
+
+    // Two names in one sentence, walked a pixel of width at a time: every way the line can break inside them.
+    CardText {
+        id: walked
+        x: 10
+        y: 600
+        text: "Move " + root.walkedName + " onto " + root.walkedSecond + " 3 times"
+        marks: [[5, "branch", undefined, root.walkedName.length],
+                [11 + root.walkedName.length, "tag", undefined, root.walkedSecond.length]]
+    }
+    // A name of spaces, with no letter written right to left.
+    CardText {
+        id: spaced
+        x: 260
+        y: 600
+        text: "Move My Long Folder/Inner Notes/Read Me First.md onto it"
+        marks: [[5, "file", undefined, 43]]
+    }
+    FontMetrics {
+        id: code
+        font: WordFace.nameFont(Theme.fontMd, Font.Normal)
     }
 
     /// Every item under `item` the test holds true of, in the tree's order.
@@ -91,7 +126,7 @@ Control {
 
         function initTestCase() {
             tryVerify(() => cards.count === root.cases.length
-                            && cards.itemAt(cards.count - 1).codeGrounds.length > 2)
+                            && root.cases.every((c, i) => cards.itemAt(i).codeGrounds.length >= c.marks.length))
         }
 
         /// Each ground holds its piece of the name: ink on it, none across its ends; a piece per line the name takes.
@@ -99,15 +134,56 @@ Control {
             return root.cases.map((c, i) => ({ tag: c.tag, at: i }))
         }
         function test_each_ground_holds_its_letters(data) {
-            const card = cards.itemAt(data.at)
+            checkGrounds(cards.itemAt(data.at), root.cases[data.at].marks, "")
+        }
+        /// …and at every width the line breaks at inside its names, whichever edge the lines stand to.
+        function test_each_ground_holds_its_letters_wherever_the_line_breaks_data() {
+            return [{ tag: "to the left", align: Text.AlignLeft }, { tag: "centred", align: Text.AlignHCenter },
+                    { tag: "to the right", align: Text.AlignRight }]
+        }
+        function test_each_ground_holds_its_letters_wherever_the_line_breaks(data) {
+            walked.horizontalAlignment = data.align
+            const broken = {}
+            for (let width = 70; width < 230; width++) {
+                walked.width = width
+                checkGrounds(walked, walked.marks, "at " + width + ", ")
+                broken[walked.codeGrounds.length] = true
+            }
+            verify(Object.keys(broken).length > 2, "in several ways: " + Object.keys(broken))
+        }
+        /// A name with no such letter that a line breaks at a space of: its ground there ends where the field answers
+        /// that space, not at an advance measured apart.
+        function test_a_piece_ends_at_the_space_its_line_breaks_at() {
+            let broken = 0
+            for (let width = 70; width < 200; width++) {
+                spaced.width = width
+                const pieces = spaced.codeGrounds
+                let at = spaced.nameSpans[0][0]
+                for (const piece of pieces) {
+                    at += piece.last.length
+                    if (piece.goesOn && spaced.roomedText.charAt(at) === " ") {
+                        fuzzyCompare(piece.end, spaced.charRect(at).x, 0.001, "at " + width + ": " + piece.last)
+                        broken++
+                    }
+                    while (spaced.roomedText.charAt(at) === " ")
+                        at++
+                }
+            }
+            verify(broken > 50, "broken at a space " + broken + " times")
+        }
+        function checkGrounds(card, marks, said) {
             const picture = grabImage(root)
             const grounds = root.findAll(card, item => item.wordBaseline !== undefined && item.visible)
-            compare(grounds.length, card.codeGrounds.length, "a ground per piece of a name")
+            compare(grounds.length, card.codeGrounds.length, said + "a ground per piece of a name")
+            // Together as wide as the names are: a ground ended between two letters has no ink at its edge either.
+            const wide = marks.reduce((sum, mark) => sum + code.advanceWidth(card.text.substr(mark[0], mark[3])), 0)
+            const held = card.codeGrounds.reduce((sum, piece) => sum + piece.end - piece.start, 0)
+            verify(Math.abs(held - wide) <= 2 * grounds.length,
+                   said + "grounds of " + held.toFixed(1) + " under names of " + wide.toFixed(1))
             for (const ground of grounds) {
                 const b = root.box(ground)
-                const where = "the ground at " + b.left.toFixed(1) + "–" + b.right.toFixed(1) + ", " + b.top
-                verify(b.right - b.left > Theme.fontMd, where + ": wider than a letter")
-                verify(root.inkIn(picture, b) > 20, where + ": the name's letters on it")
+                const where = said + "the ground at " + b.left.toFixed(1) + "–" + b.right.toFixed(1) + ", " + b.top
+                verify(root.inkIn(picture, b) > 10, where + ": the name's letters on it")
                 compare(root.inkIn(picture, { left: b.left, right: b.left + 1.5, top: b.top, bottom: b.bottom }), 0,
                         where + ": no ink across its head")
                 compare(root.inkIn(picture, { left: b.right - 1.5, right: b.right, top: b.top, bottom: b.bottom }), 0,
@@ -145,9 +221,20 @@ Control {
             const card = cards.itemAt(3)
             compare(card.codeGrounds.length, 1, "the name in one piece")
             const name = card.codeGrounds[0]
-            const has = card.charRect(card.seatRoom.length + 7 + 1)
+            const has = card.charRect(card.nameSpans[0][1] + 2)
             verify(has.x > name.end, "`has` at " + has.x + " right of the name ending at " + name.end)
             verify(name.seat < 1, "the name's room at the line's head: " + name.seat)
+        }
+
+        /// What stands after a name written right to left stands right of it: a count, a second such name, the words.
+        function test_what_follows_a_name_stands_right_of_it() {
+            const counted = cards.itemAt(root.cases.findIndex(c => c.tag === "a count after a Hebrew name"))
+            verify(counted.charRect(counted.nameSpans[0][1] + 2).x >= counted.codeGrounds[0].end, "the count")
+            const listed = cards.itemAt(root.cases.findIndex(c => c.tag === "two Hebrew names in a list"))
+            const [first, second] = listed.codeGrounds
+            verify(first.end < second.seat, "the second name's mark past the first name: " + first.end + ", "
+                   + second.seat)
+            verify(second.end < listed.charRect(listed.nameSpans[1][1] + 2).x, "the words past the second")
         }
     }
 }

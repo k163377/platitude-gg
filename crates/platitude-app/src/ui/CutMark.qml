@@ -25,6 +25,11 @@ Item {
     property color color: Theme.textPrimary
     /// The baseline, in this item's y.
     property real base: mark.implicitHeight
+    /// Where the item the mark stands in starts in the holder on whole pixels, for one standing between pixels there (a
+    /// chip's pieces behind a seat as a sentence lays it out, `CutPieces.origin`): the dots stand on that holder's
+    /// pixels, where a ground that ends on them works them out (`WordFace.cutMarkEnd`).
+    property real origin: 0
+    readonly property real stand: mark.origin + mark.x
     /// The words' face's own `…`, laid out alone: its advance is the mark's room, the dots spread in it. Nothing writes
     /// it but the font, so a binding reads it (`WordFace.cutMarkEnd`).
     readonly property TextMetrics ruler: TextMetrics {
@@ -37,7 +42,7 @@ Item {
     baselineOffset: mark.base
 
     Rectangle {
-        x: WordFace.cutDotX(mark.ruler, 0, mark.x) - mark.x
+        x: WordFace.cutDotX(mark.ruler, 0, mark.stand) - mark.stand
         y: Math.round(mark.base) - height
         width: WordFace.cutDotSize
         height: width
@@ -45,7 +50,7 @@ Item {
         color: mark.color
     }
     Rectangle {
-        x: WordFace.cutDotX(mark.ruler, 1, mark.x) - mark.x
+        x: WordFace.cutDotX(mark.ruler, 1, mark.stand) - mark.stand
         y: Math.round(mark.base) - height
         width: WordFace.cutDotSize
         height: width
@@ -53,7 +58,7 @@ Item {
         color: mark.color
     }
     Rectangle {
-        x: WordFace.cutDotX(mark.ruler, 2, mark.x) - mark.x
+        x: WordFace.cutDotX(mark.ruler, 2, mark.stand) - mark.stand
         y: Math.round(mark.base) - height
         width: WordFace.cutDotSize
         height: width

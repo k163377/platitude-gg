@@ -364,6 +364,8 @@ Control {
                     "Hebrew: the run's first letter, its word going on")
             compare(WordFace.drawnLast("origin/\u05D2\u05E8\u05E1\u05D4-2"), "\u05D2\u200D",
                     "a figure after Hebrew: drawn at the run's left")
+            compare(WordFace.drawnLast("origin/\u05D2\u05E8\u05E1\u05D4-2026-12-15"), "\u05D2\u200D",
+                    "a date after Hebrew: the same")
             compare(WordFace.drawnLast("origin/\u05D2\u05E8\u05E1\u05D4."), ".", "a sign after Hebrew: the line's side")
             compare(WordFace.drawnLast("fix/\u05D2"), "\u05D2", "a word of one letter: the letter alone")
         }

@@ -220,7 +220,7 @@ Control {
             const markAt = mark.mapToItem(body, 0, mark.baselineOffset)
             verify(markAt.y > topOf(3) && markAt.y < topOf(4),
                    "the mark's baseline on the fourth line: " + markAt.y + " in " + topOf(3) + "–" + topOf(4))
-            fuzzyCompare(mark.mapToItem(body, mark.width, 0).x, body.width, 1, "at the line's end")
+            fuzzyCompare(mark.mapToItem(body, 0, 0).x, 0, 1, "at the end of a line of Arabic, its left")
             commitCard.close()
             tryCompare(commitCard, "visible", false)
         }

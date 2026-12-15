@@ -19,6 +19,13 @@ import platitude.ui.face
 // pieces closed up — the mark straight after the head, the tail straight after the mark — and the leftover past them.
 // A cut at its start (`cutAt: "start"`) keeps its tail against the right edge, the mark straight before it.
 //
+// A text holding a letter written right to left is laid out whole with its `…`, on the line it stands on uncut, and
+// drawn either side of it (`Bidi.turnedLine`), so its letters keep the order they have there: what stands left of
+// the mark against the left edge, what stands right of it against the right — one opening on such a letter reads from
+// the right, its head there and its tail at the left. Cut at its end, the line is hidden from the edge it ends at
+// (`Bidi.hiddenEnd`), as a browser cuts one: a sentence of them ends on a mark at the left edge, and a name of the
+// other way of writing in it keeps the letters that stand next to what is read before it.
+//
 // The name in full stays the row's hover (規約 §hover のツールチップ).
 Item {
     id: cut
@@ -52,18 +59,23 @@ Item {
     property bool inked: true
 
     /// The two halves that are drawn, and whether the mark stands between them — `cutting` is how a caller asks
-    /// whether the name was cut (`Text.truncated` means nothing here). Written by `relayout()`: a binding that writes
-    /// to the ruler it reads would retrigger itself forever.
+    /// whether the name was cut (`Text.truncated` means nothing here). A line hidden from its end (`Bidi.hiddenEnd`)
+    /// has no halves: the head holds all of it. Written by `relayout()`: a binding that writes to the ruler it reads
+    /// would retrigger itself forever.
     property string headText: ""
     property string tailText: ""
     property bool cutting: false
+    /// The cut text as laid out whole, where it holds a letter written right to left (`Bidi.turnedLine`,
+    /// `Bidi.hiddenEnd`); null for any other, drawn in its two halves. Written with them.
+    property var turned: null
+    /// What stands left of the mark, and right of it.
+    readonly property real leftInk: cut.turned !== null ? cut.turned.left : headLabel.implicitWidth
+    readonly property real rightInk: cut.turned !== null ? cut.turned.width - cut.turned.right : tailLabel.implicitWidth
     /// Where the ink ends: the name's own width while it is whole; cut, the column's edge — a cut not closed up pins
     /// its last piece there, as a cut at the start always does — and, closed up, the end of its pieces, short of the
     /// edge by what no glyph fills. What a mark on the name's shoulder is placed against.
     readonly property real inkWidth: !cut.cutting ? headLabel.implicitWidth
-        : cut.closed && cut.cutAt !== "start"
-        ? markLabel.x + markLabel.implicitWidth + (cut.cutAt === "middle" ? tailLabel.implicitWidth : 0)
-        : cut.width
+        : cut.closed && cut.cutAt !== "start" ? markLabel.x + markLabel.implicitWidth + cut.rightInk : cut.width
     /// The cut mark's width (`CutMark`): the least a holder hands a name it lets cut, so the cut still says so.
     readonly property real markWidth: markLabel.implicitWidth
 
@@ -88,21 +100,23 @@ Item {
         // No name or no column yet (a delegate is built before layout): the anchored labels would otherwise draw the
         // whole name over the row's neighbours.
         if (whole === "" || box <= 0) {
-            cut.headText = ""
-            cut.tailText = ""
-            cut.cutting = false
+            cut.drawCut("", "", false)
             return
         }
         if (measure.advanceWidth <= box && !cut.more) {
-            cut.headText = whole
-            cut.tailText = ""
-            cut.cutting = false
+            cut.drawCut(whole, "", false)
             return
         }
         if (cut.more && measure.advanceWidth + cut.inkOf(WordFace.cutGlyph) <= box) {
-            cut.headText = whole
-            cut.tailText = ""
-            cut.cutting = true
+            cut.drawCut(whole, "", true)
+            return
+        }
+        const room = box - cut.inkOf(WordFace.cutGlyph)
+        // Where each character starts (`Clusters`): a cut falls between two, and the steps below move one at a time.
+        const bounds = Clusters.bounds(whole)
+        const turns = Bidi.rightToLeft.test(whole)
+        if (cut.cutAt === "end" && turns) {
+            cut.drawCut(whole, "", true, Bidi.hiddenEnd(headLabel.font, whole, bounds, room, Bidi.leftToRight(whole)))
             return
         }
         // Start from the elide's answer: it breaks only where text may break (never inside a surrogate pair or a
@@ -112,25 +126,27 @@ Item {
         const elided = probe.elidedText
         // How much of the name it kept either side, its additions round the `…` not counted (`WordFace.cutOf`).
         const kept = WordFace.cutOf(whole, elided)
-        // Where each character starts (`Clusters`): the steps below move a character at a time.
-        const bounds = Clusters.bounds(whole)
         const toEnd = cut.cutAt === "end"
         const toStart = cut.cutAt === "start"
         let head = kept !== null ? kept.head : 0
         let tail = !toEnd && kept !== null ? kept.tail : 0
-        const room = box - cut.inkOf(WordFace.cutGlyph)
-        let headInk = cut.inkOf(whole.substring(0, head))
-        let tailInk = cut.inkOf(whole.substring(whole.length - tail))
+        // A piece in the forms its letters take inside the name, as it is drawn (`Bidi.joinedPart`) — asked only of a
+        // name that can hold such a letter: this runs at every width a column is dragged through.
+        const part = (from, to) => turns ? Bidi.joinedPart(whole, from, to) : whole.substring(from, to)
+        const headTo = to => cut.inkOf(part(0, to))
+        const tailOf = count => cut.inkOf(part(whole.length - count, whole.length))
+        let headInk = headTo(head)
+        let tailInk = tailOf(tail)
         // …which can run past the column (a middle cut of a small face, by a few pixels — `fontSm`, the WORKTREES rows'
         // branch column, `NavRowBody.branchSeat`): the tail would then be drawn over the mark. Taken back a character
         // at a time from the longer half until it fits; `tst_cutname.qml` walks the width a pixel at a time.
         while (headInk + tailInk > room && head + tail > 0) {
             if (head >= tail) {
                 head -= cut.stepBack(bounds, head)
-                headInk = cut.inkOf(whole.substring(0, head))
+                headInk = headTo(head)
             } else {
                 tail -= cut.stepOn(bounds, whole.length - tail)
-                tailInk = cut.inkOf(whole.substring(whole.length - tail))
+                tailInk = tailOf(tail)
             }
         }
         // Fill the column, the tail first: a generated name is told apart by its end
@@ -142,7 +158,7 @@ Item {
             let grew = false
             const back = toEnd ? 0 : cut.stepBack(bounds, whole.length - tail)
             if (back > 0 && head + tail + back <= whole.length) {
-                const ink = cut.inkOf(whole.substring(whole.length - tail - back))
+                const ink = tailOf(tail + back)
                 if (headInk + ink <= room) {
                     tail += back
                     tailInk = ink
@@ -151,7 +167,7 @@ Item {
             }
             const on = toStart ? 0 : cut.stepOn(bounds, head)
             if (on > 0 && head + tail + on <= whole.length) {
-                const ink = cut.inkOf(whole.substring(0, head + on))
+                const ink = headTo(head + on)
                 if (ink + tailInk <= room) {
                     head += on
                     headInk = ink
@@ -162,9 +178,24 @@ Item {
                 break
         }
         // No space beside the mark: a cut landing on a word's edge would read as a gap beside the `…`.
-        cut.headText = whole.substring(0, head).replace(/\s+$/, "")
-        cut.tailText = tail > 0 ? whole.substring(whole.length - tail).replace(/^\s+/, "") : ""
-        cut.cutting = true
+        cut.drawCut(whole.substring(0, head).replace(/\s+$/, ""),
+                    tail > 0 ? whole.substring(whole.length - tail).replace(/^\s+/, "") : "", true)
+    }
+    /// Hands the pieces the cut was worked out to: the two halves, whether the mark stands between them, and the whole
+    /// line they make where a letter in the name is written right to left — `hidden` the one worked out already.
+    function drawCut(head, tail, cutting, hidden) {
+        const whole = cut.text
+        let turned = hidden ?? null
+        if (turned === null && cutting && Bidi.rightToLeft.test(whole)) {
+            const ahead = Bidi.joinedPart(whole, 0, head.length)
+            turned = Bidi.turnedLine(headLabel.font, ahead + WordFace.cutGlyph
+                                         + Bidi.joinedPart(whole, whole.length - tail.length, whole.length),
+                                         ahead.length, Bidi.leftToRight(whole))
+        }
+        cut.headText = head
+        cut.tailText = tail
+        cut.turned = turned
+        cut.cutting = cutting
     }
 
     /// The advance of a piece of the name. Only `advanceWidth` equals the labels' `implicitWidth`; TextMetrics' other
@@ -224,16 +255,21 @@ Item {
     // pass boxes taller than the line on purpose — `CarriedPane`'s name seat, `DiffPaneHeader`, `CloneDialog`'s framed
     // field — where the name alone would float up off the heading beside it and off a tree mark set by it. Checked by
     // `carried-stand topic --preset carried`, `carried-read <name> --preset carried`, `clone-dialog` (a modal box:
-    // overlay.png). The head against the left edge whatever the name's first letter: a label left to its own choice
-    // sets a name opening on letters written right to left against the right edge, off the column every name starts
-    // in.
+    // overlay.png). The head is what is centred, and the tail and the mark stand on its baseline: centred each on its
+    // own line box, a head of Japanese stood a pixel off its Latin tail. The head against the left edge whatever the
+    // name's first letter: a label left to its own choice sets a name opening on letters written right to left against
+    // the right edge, off the column every name starts in. Where the text is laid out whole (`turned`), each label
+    // holds the whole of it and shows its own side of the `…`.
     PlainTextLabel {
         id: headLabel
         visible: cut.inked
-        anchors.fill: parent
+        x: cut.turned !== null && cut.cutAt === "start" ? markLabel.x - cut.leftInk : 0
+        width: cut.turned !== null ? cut.leftInk : cut.width
+        height: cut.height
+        clip: cut.turned !== null
         horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
-        text: cut.headText
+        text: cut.turned !== null ? cut.turned.text : cut.headText
         color: cut.color
         font.family: cut.mono ? Theme.monoFamily : Theme.uiFamily
         font.pixelSize: cut.pixelSize
@@ -243,15 +279,16 @@ Item {
         // The family arrives with the window and the size with the caller; either changes what fits.
         onFontChanged: cut.relayout()
     }
-    // Against the right edge; straight after the mark where a middle cut is closed up.
+    // Against the right edge; straight after the mark where the cut is closed up.
     PlainTextLabel {
         id: tailLabel
-        anchors.fill: parent
-        anchors.leftMargin: cut.closed && cut.cutAt === "middle" ? markLabel.x + markLabel.implicitWidth : 0
-        horizontalAlignment: cut.closed && cut.cutAt === "middle" ? Text.AlignLeft : Text.AlignRight
-        verticalAlignment: Text.AlignVCenter
-        visible: cut.inked && cut.tailText !== ""
-        text: cut.tailText
+        x: cut.closed && cut.cutAt !== "start" ? markLabel.x + markLabel.implicitWidth : cut.width - cut.rightInk
+        y: headLabel.y + headLabel.baselineOffset - tailLabel.baselineOffset
+        width: cut.rightInk
+        clip: cut.turned !== null
+        horizontalAlignment: Text.AlignRight
+        visible: cut.inked && cut.cutting && cut.rightInk >= 0.5
+        text: cut.turned !== null ? cut.turned.text : cut.tailText
         color: cut.color
         font: headLabel.font
     }
@@ -263,12 +300,12 @@ Item {
         color: cut.color
         font: headLabel.font
         // In the middle of the cut, the sub-character leftover split either side of the mark, and never left of the
-        // head's end (a hair-wide measure would draw the mark over it). A cut at the end pins it to the right edge, a
-        // cut at the start sets it straight before the tail, and closed up it stands straight after the head.
-        x: cut.cutAt === "start" ? cut.width - tailLabel.implicitWidth - markLabel.implicitWidth
-           : cut.closed ? headLabel.implicitWidth
-           : cut.cutAt === "end" ? cut.width - markLabel.implicitWidth
-           : Math.max(headLabel.implicitWidth,
-                      (headLabel.implicitWidth + cut.width - tailLabel.implicitWidth - markLabel.implicitWidth) / 2)
+        // head's end (a hair-wide measure would draw the mark over it). A cut at the end pins it to the edge the
+        // sentence ends at — the right one, or the left for one read from the right —, a cut at the start sets it
+        // straight before the tail, and closed up it stands straight after what stands left of it.
+        x: cut.cutAt === "start" ? cut.width - cut.rightInk - markLabel.implicitWidth
+           : cut.closed ? cut.leftInk
+           : cut.cutAt === "end" ? (cut.turned === null || cut.turned.onward ? cut.width - markLabel.implicitWidth : 0)
+           : Math.max(cut.leftInk, (cut.leftInk + cut.width - cut.rightInk - markLabel.implicitWidth) / 2)
     }
 }

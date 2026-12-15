@@ -97,10 +97,10 @@ Item {
         seatStart: chip.mark !== "" ? 0 : NaN
         name: chip.shownWord
         face: wordFace
-        // Where the cut mark is drawn: in pieces, or in the gap of a run laid out whole (`CutPieces.turnedGap`).
+        // Where the cut mark is drawn, where nothing of the word stands right of it: a word on a line set right to left
+        // is cut at its left.
         cutMarkAt: chip.cutFound !== null && chip.cutFound.tail === 0 && cutPieces.item !== null
-                   && (cutPieces.item.at >= 0 || cutPieces.item.turnedGap !== null)
-                   ? cutPieces.x + cutPieces.item.markX : NaN
+                   && cutPieces.item.endsOnMark ? cutPieces.x + cutPieces.item.markX : NaN
         cutRuler: cutPieces.item !== null ? cutPieces.item.markRuler : null
         // The baseline of the word as drawn: the field's where it draws the word (`grabbable`).
         wordBaseline: wordField.item !== null ? wordField.y + wordField.item.baselineOffset
@@ -164,6 +164,7 @@ Item {
         height: wordLabel.height
         sourceComponent: CutPieces {
             height: cutPieces.height
+            origin: cutPieces.x
             wordBase: wordLabel.baselineOffset
             whole: chip.word
             text: chip.shownWord

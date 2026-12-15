@@ -121,6 +121,8 @@ fn main() {
     qrc::embed!("ui/face/WordFace.qml");
     qrc::embed!("ui/face/MarkSeat.qml");
     qrc::embed!("ui/face/Clusters.qml");
+    qrc::embed!("ui/face/Bidi.qml");
+    qrc::embed!("ui/face/TurnedRuler.qml");
     qrc::embed!("ui/input/qmldir");
     qrc::embed!("ui/input/Hand.qml");
     qrc::embed!("ui/input/MiddleHand.qml");

@@ -236,66 +236,57 @@ QtObject {
         font.pixelSize: 1000
         font.weight: Theme.fontWeightStrong
     }
-    /// A letter written right to left — Hebrew, Arabic and the scripts after them, their presentation forms, and the
-    /// historic ones past the first plane — by its first code unit: what turns a run round on the line
-    /// (`CardText.drawnSpan`) and what a name of them draws at its ends (`drawnLast`, `drawnFirst`).
-    readonly property var rightToLeft: /^[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\ud802\ud803\ud83a\ud83b]/
-    /// A space or a sign, which takes the side of the letters round it (`CardText.drawnSpan`, `drawnLast`,
-    /// `drawnFirst`).
-    readonly property var neutral: /^[\s\u00a0!-\/:-@\u005b-\u0060\u007b-~\u2000-\u206f\u3000-\u303f]/
     /// What `name` draws at its right end, set in a line written left to right: its last character (its last cluster,
-    /// `Clusters`) — or, where it ends on letters written right to left (`rightToLeft`), that run's first letter. The
-    /// run reads from its first letter at its right, back over the signs, spaces and figures between its letters to
-    /// the last letter written left to right (Unicode's bidirectional algorithm: a sign between the two directions
-    /// takes the line's, and stands on the left-to-right side). Figures that end such a run are drawn inside it, at its
-    /// left (rules W7 and N1: `origin/גרסה-2` draws `2-הסרג`), so a name ending on them ends on the run's first letter
-    /// too. The letter is answered in the form it is drawn in, a zero width joiner after it where its word goes on
-    /// (`joinedAt`). What a name's ground ends past (`inkEnd`), asked of every marked ground: a name whose last
-    /// character is neither is answered off that character.
+    /// `Clusters`) — or, where it ends on letters written right to left (`Bidi.rightToLeft`), that run's first
+    /// letter. The run reads from its first letter at its right, back over the signs, spaces and figures between its
+    /// letters to the last letter written left to right (Unicode's bidirectional algorithm: a sign between the two
+    /// directions takes the line's, and stands on the left-to-right side). Figures that end such a run, the signs
+    /// between them included, are drawn inside it, at its left (rules W7 and N1: `origin/גרסה-2` draws `2-הסרג`), so a
+    /// name ending on them ends on the run's first letter too. The letter is answered in the form it is drawn in, a
+    /// zero width joiner after it where its word goes on (`Bidi.joiner`). What a name's ground ends past (`inkEnd`),
+    /// asked of every marked ground: a name whose last character is neither is answered off that character.
     function drawnLast(name) {
         const low = name.length > 1 && /[\uDC00-\uDFFF]/.test(name.charAt(name.length - 1))
         const tail = name.substring(name.length - (low ? 2 : 1))
-        if (tail === "" || (!face.rightToLeft.test(tail) && !/[0-9]/.test(tail)))
+        if (tail === "" || (!Bidi.rightToLeft.test(tail) && !/[0-9]/.test(tail)))
             return Clusters.last(name)
         const chars = Array.from(name)
         let k = chars.length - 1
-        while (k >= 0 && /[0-9]/.test(chars[k]))
+        while (k >= 0 && (/[0-9]/.test(chars[k]) || Bidi.neutral.test(chars[k])))
             k--
-        while (k >= 0 && face.neutral.test(chars[k]))
-            k--
-        if (k < 0 || !face.rightToLeft.test(chars[k]))
+        if (k < 0 || !Bidi.rightToLeft.test(chars[k]))
             return Clusters.last(name)
         let start = chars.length - 1
         for (let i = chars.length - 1; i >= 0; i--) {
-            if (face.rightToLeft.test(chars[i]))
+            if (Bidi.rightToLeft.test(chars[i]))
                 start = i
-            else if (!face.neutral.test(chars[i]) && !/[0-9]/.test(chars[i]))
+            else if (!Bidi.neutral.test(chars[i]) && !/[0-9]/.test(chars[i]))
                 break
         }
         let end = start
-        while (end < chars.length && face.rightToLeft.test(chars[end]))
+        while (end < chars.length && Bidi.rightToLeft.test(chars[end]))
             end++
         const word = chars.slice(start, end).join("")
         const first = Clusters.first(word)
-        return first.length < word.length ? first + face.joinedAt : first
+        return first.length < word.length ? first + Bidi.joiner : first
     }
     /// What `name` draws at its left end, set in a line written left to right: its first character (its first
-    /// cluster, `Clusters`) — or, where it opens on letters written right to left (`rightToLeft`), what that run draws
-    /// at its left. The run reads from its first letter over the signs, spaces and figures between its letters, to the
-    /// last of its letters and figures before a letter written left to right (a sign there takes the line's side, as
-    /// in `drawnLast`), and stands turned round: at its left its last letter, in the form it is drawn in — a zero width
-    /// joiner ahead of it where its word comes before it (`joinedAt`) —, or the figures closing it, which read left to
-    /// right, their first digit leftmost (rules W7 and N1: `גרסה-2/x` draws `2-הסרג/x`). What a mark seated in front of
-    /// the name stands off (`nameAir`).
+    /// cluster, `Clusters`) — or, where it opens on letters written right to left (`Bidi.rightToLeft`), what that run
+    /// draws at its left. The run reads from its first letter over the signs, spaces and figures between its letters,
+    /// to the last of its letters and figures before a letter written left to right (a sign there takes the line's
+    /// side, as in `drawnLast`), and stands turned round: at its left its last letter, in the form it is drawn in — a
+    /// zero width joiner ahead of it where its word comes before it (`Bidi.joiner`) —, or the figures closing it, which
+    /// read left to right, their first digit leftmost (rules W7 and N1: `גרסה-2/x` draws `2-הסרג/x`). What a mark
+    /// seated in front of the name stands off (`nameAir`).
     function drawnFirst(name) {
         const chars = Array.from(name)
-        if (chars.length === 0 || !face.rightToLeft.test(chars[0]))
+        if (chars.length === 0 || !Bidi.rightToLeft.test(chars[0]))
             return Clusters.first(name)
         let end = 0
         for (let i = 0; i < chars.length; i++) {
-            if (face.rightToLeft.test(chars[i]) || /[0-9]/.test(chars[i]))
+            if (Bidi.rightToLeft.test(chars[i]) || /[0-9]/.test(chars[i]))
                 end = i + 1
-            else if (!face.neutral.test(chars[i]))
+            else if (!Bidi.neutral.test(chars[i]))
                 break
         }
         if (/[0-9]/.test(chars[end - 1])) {
@@ -305,18 +296,12 @@ QtObject {
             return chars[k]
         }
         let start = end - 1
-        while (start > 0 && face.rightToLeft.test(chars[start - 1]))
+        while (start > 0 && Bidi.rightToLeft.test(chars[start - 1]))
             start--
         const word = chars.slice(start, end).join("")
         const last = Clusters.last(word)
-        return last.length < word.length ? face.joinedAt + last : last
+        return last.length < word.length ? Bidi.joiner + last : last
     }
-    /// The zero width joiner set beside a letter read alone off a word written right to left (`drawnLast`,
-    /// `drawnFirst`), on the side its word goes on: the face draws the letter in the form it takes inside the word, as
-    /// Arabic letters join, and nothing of its own. A word read whole is no stand-in for the letter at its end:
-    /// measured whole, a word written right to left holds its first letter's air at its left, where its last letter is
-    /// drawn (on Cascadia Mono at 14px, `تطوير` and `ت` alike).
-    readonly property string joinedAt: "\u200d"
     /// The face's own `…`: what an elide puts in a cut, and the glyph the cut mark takes its room and its dots' reach
     /// from (`CutMark.ruler`) — measured, never drawn as a mark.
     readonly property string cutGlyph: "\u2026"
