@@ -1,4 +1,9 @@
-use super::{Came, first_break, run_each, together_verdict};
+use super::{
+    Came, Setup, TESTS, TOGETHER_LOG, all_together, first_break, log_of, run_each, run_one,
+    together_verdict,
+};
+use crate::yard::Yard;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -136,4 +141,133 @@ fn files_side_by_side_run_once_each_and_fail_in_their_own_order() {
     // No more runners than files, and none for no files.
     assert!(run_each(&tests[..1], 8, |_| Ok(())).is_ok());
     assert!(run_each(&[], 8, |_| Err("nothing to run".to_string())).is_ok());
+}
+
+/// A failed `compare` says its two values in Latin-1 on every OS
+/// (`QuickTestResult::compare`, v6.12.1): the red of the file's own process
+/// and of the one process say the failure past the letter no UTF-8 spells.
+#[test]
+fn a_failure_is_said_though_its_log_is_not_utf8() {
+    let stood = Stood::new(
+        "qmltest-compared",
+        b"PASS   : qmltestrunner::Probe::initTestCase()\n\
+          FAIL!  : qmltestrunner::Probe::test_name() the name\n\
+          \x20  Actual   (): cafe\n\
+          \x20  Expected (): caf\xe9\n\
+          PASS   : qmltestrunner::Probe::cleanupTestCase()\n\
+          Totals: 2 passed, 1 failed\n",
+        1,
+    );
+    let failed = "FAIL!  : qmltestrunner::Probe::test_name() the name";
+    let why = stood.alone().expect_err("a failed compare");
+    assert!(
+        why.starts_with("qmltestrunner exited")
+            && why.contains(failed)
+            && why.contains("Expected (): caf\u{fffd}"),
+        "{why}"
+    );
+    let why = stood.together().expect_err("a failed compare");
+    assert!(
+        why.contains(&format!("tst_probe.qml, the first file, failed: {failed}")),
+        "{why}"
+    );
+}
+
+/// What Qt logs is in the machine's 8-bit code page (`qPrintable`), CP932
+/// here: a file that passed is green past it, its finished cases read.
+#[test]
+fn a_passed_file_is_green_though_its_log_is_not_utf8() {
+    let stood = Stood::new(
+        "qmltest-warned",
+        b"PASS   : qmltestrunner::Probe::initTestCase()\n\
+          QWARN  : qmltestrunner::Probe::test_name() qml: \x93\xfa\x96\x7b\x8c\xea\n\
+          PASS   : qmltestrunner::Probe::cleanupTestCase()\n\
+          Totals: 3 passed, 0 failed\n",
+        0,
+    );
+    assert_eq!(stood.alone(), Ok(()));
+    assert_eq!(stood.together(), Ok(()));
+}
+
+/// A tree with one QtTest file in it, and what a program standing in for
+/// `qmltestrunner` leaves as its log (`said.txt`) and exits with.
+struct Stood {
+    root: Yard,
+    test: String,
+    code: u8,
+}
+
+impl Stood {
+    const WORK: &str = "target/qmltest/4242";
+
+    fn new(name: &str, said: &[u8], code: u8) -> Stood {
+        let root = Yard::new(name);
+        let test = format!("{TESTS}/tst_probe.qml");
+        for dir in [TESTS, Self::WORK] {
+            std::fs::create_dir_all(root.join(dir)).expect("the tree");
+        }
+        std::fs::write(root.join(&test), "TestCase {\n    name: \"Probe\"\n}\n")
+            .expect("the test file");
+        std::fs::write(root.join("said.txt"), said).expect("what the runner says");
+        Stood { root, test, code }
+    }
+
+    /// The file in a process of its own.
+    fn alone(&self) -> Result<(), String> {
+        self.over(&log_of(&self.test), |setup| {
+            run_one(setup, &self.test, &Mutex::default())
+        })
+    }
+
+    /// Every file in one process.
+    fn together(&self) -> Result<(), String> {
+        self.over(TOGETHER_LOG, |setup| {
+            all_together(setup, std::slice::from_ref(&self.test), &Mutex::default())
+        })
+    }
+
+    /// `run`, its runner leaving `log` in the staging directory.
+    fn over(
+        &self,
+        log: &str,
+        run: impl FnOnce(&Setup) -> Result<(), String>,
+    ) -> Result<(), String> {
+        run(&Setup {
+            root: &self.root,
+            work: Self::WORK,
+            import: &self.root.join("import"),
+            path: &std::env::var_os("PATH").unwrap_or_default(),
+            runner: &stand_in(&self.root, &format!("{}/{log}", Self::WORK), self.code),
+        })
+    }
+}
+
+/// A program that copies `said.txt` to `at`, both under `root`, which it
+/// runs in, and exits `code`.
+#[cfg(windows)]
+fn stand_in(root: &Path, at: &str, code: u8) -> PathBuf {
+    let program = root.join("runner.cmd");
+    let at = at.replace('/', "\\");
+    std::fs::write(
+        &program,
+        format!("@copy /b /y said.txt {at} >nul\r\n@exit /b {code}\r\n"),
+    )
+    .expect("the stand-in");
+    program
+}
+
+/// Written by a shell of its own: a file this process wrote may still be
+/// open in a child another test is starting, and no one can run a file open
+/// for writing (`ETXTBSY`).
+#[cfg(unix)]
+fn stand_in(root: &Path, at: &str, code: u8) -> PathBuf {
+    let wrote = std::process::Command::new("sh")
+        .args(["-c", "printf %s \"$1\" > runner.sh && chmod +x runner.sh"])
+        .arg("sh")
+        .arg(format!("#!/bin/sh\ncp said.txt {at}\nexit {code}\n"))
+        .current_dir(root)
+        .status()
+        .expect("sh");
+    assert!(wrote.success(), "{wrote}");
+    root.join("runner.sh")
 }

@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use super::log::read_log;
 use super::thrown;
 use super::whose::Whose;
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
@@ -172,7 +173,7 @@ pub(super) fn runner(
     let err = said();
     ran.ended = status.to_string();
     ended(ran);
-    let text = std::fs::read_to_string(setup.root.join(&at)).unwrap_or_default();
+    let text = read_log(&setup.root.join(&at));
     judged(input, whose, status, text, &err, &at, &err_at)
 }
 

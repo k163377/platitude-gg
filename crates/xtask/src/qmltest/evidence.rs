@@ -8,7 +8,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::files::TESTS;
-use super::log::{Came, outcomes};
+use super::log::{Came, outcomes, read_log};
 use super::runner::{Ran, Setup, given};
 use super::staging::WORK;
 
@@ -167,7 +167,7 @@ fn gather(setup: &Setup, tests: &[String], runs: &[Ran], run: &str) -> Manifest 
     let work = setup.root.join(setup.work);
     let logs: Vec<String> = runs
         .iter()
-        .map(|ran| std::fs::read_to_string(work.join(&ran.log)).unwrap_or_default())
+        .map(|ran| read_log(&work.join(&ran.log)))
         .collect();
     let files = match runs.iter().position(|ran| ran.input == TESTS) {
         // One process over the directory: its one log speaks for every file.

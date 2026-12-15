@@ -8,16 +8,17 @@ use std::path::Path;
 use std::time::Duration;
 
 /// A red run's staging directory goes under [`FAILED`] whole, its log
-/// beside a manifest that says how its runner ended; of the kept runs,
-/// the sweep leaves the newest.
+/// beside a manifest that says how its runner ended and, in whatever bytes
+/// the log holds, what it says of the file; of the kept runs, the sweep
+/// leaves the newest.
 #[test]
 fn a_red_run_is_kept_with_its_manifest_and_only_the_newest_stand() {
     let root = Yard::new("qmltest-kept");
     let work = "target/qmltest/4242";
     let staged = root.join(work);
     std::fs::create_dir_all(staged.join("import").join("platitude")).expect("a staged tree");
-    let log = "Config: Using QtTest library 6.12.0\n\
-               FAIL!  : qmltestrunner::tst_x::compile() Cannot install element 'X'\n";
+    let log = b"Config: Using QtTest library 6.12.0\n\
+                FAIL!  : qmltestrunner::tst_x::compile() Cannot install element 'X\xe9'\n";
     std::fs::write(staged.join("tst_x.txt"), log).expect("the runner's log");
     let import = staged.join("import");
     let path = OsString::new();
@@ -38,10 +39,7 @@ fn a_red_run_is_kept_with_its_manifest_and_only_the_newest_stand() {
     let group = root.join(failed_root()).join(FAILED).join("suite");
     assert_eq!(dir, group.join("1793102832-4242"));
     assert!(!staged.exists(), "moved, not copied");
-    assert_eq!(
-        std::fs::read_to_string(dir.join("tst_x.txt")).expect("the log"),
-        log
-    );
+    assert_eq!(std::fs::read(dir.join("tst_x.txt")).expect("the log"), log);
     assert!(dir.join("import").join("platitude").is_dir(), "the tree");
     let said = std::fs::read_to_string(dir.join(MANIFEST)).expect("the manifest");
     for part in [

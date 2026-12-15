@@ -7,6 +7,16 @@ use super::files::case_names;
 use super::thrown;
 use super::whose::file_name;
 
+/// The log a runner left at `path`, empty where it left none. It is in no
+/// one encoding: a failure's words are UTF-8, the two values of a `compare`
+/// Latin-1 (`QuickTestResult`, v6.12.1), and what Qt logged is in the
+/// machine's 8-bit code page (`qPrintable`). So the bytes that are no UTF-8
+/// are replaced: one such letter would have a strict read answer as if
+/// nothing were written.
+pub(super) fn read_log(path: &Path) -> String {
+    String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).into_owned()
+}
+
 /// The cases the log does not answer for, as the words a red run comes
 /// back with.
 pub(super) fn short_of(root: &Path, tests: &[String], text: &str) -> Result<(), String> {
