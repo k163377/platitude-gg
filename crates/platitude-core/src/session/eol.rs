@@ -247,62 +247,7 @@ impl RepoSession {
         status: &WorktreeStatus,
         cancel: &CancellationToken,
     ) -> (Vec<EolMark>, bool) {
-        let run = |args: &[&'static str]| {
-            let cmd = GitCommand::new().cwd(workdir).args(args.to_vec());
-            self.executor.run(cmd, cancel)
-        };
-        // git's text conversion stays out (`eol::untracked_patch`).
-        let (unstaged, staged, untracked) = tokio::join!(
-            run(&["diff", "--no-ext-diff", "--no-textconv"]),
-            run(&["diff", "--cached", "--no-ext-diff", "--no-textconv"]),
-            eol::untracked_shapes(&self.executor, workdir, cancel),
-        );
-        let mut missed = missed_by(&unstaged) || missed_by(&staged) || missed_by(&untracked);
-
-        // One reading per row: a path changed on both sides has a row in
-        // each bucket, each with a change of its own to say — the index
-        // side's, which a commit now would record, and the working tree's,
-        // which the next `git add` would. Only the index goes into a commit.
-        let mut readings: BTreeMap<(String, bool), eol::Reading> = BTreeMap::new();
-        if let Ok(out) = unstaged {
-            for seen in eol::read(&out.stdout) {
-                readings.insert((seen.path, false), seen.reading);
-            }
-        }
-        if let Ok(out) = staged {
-            for seen in eol::read(&out.stdout) {
-                readings.insert((seen.path, true), seen.reading);
-            }
-        }
-        // Only paths status reports: one the patch header C-quotes has no
-        // row, and goes unmarked.
-        let pending: std::collections::HashSet<&str> =
-            status.items.iter().map(|i| i.path()).collect();
-        readings.retain(|(path, _), _| pending.contains(path.as_str()));
-
-        for (path, shape) in untracked.unwrap_or_default() {
-            if !pending.contains(path.as_str()) {
-                continue;
-            }
-            // Untracked: nothing in the index yet, so it speaks of the next
-            // `git add`.
-            match shape {
-                eol::Shape::Uniform(eol) => {
-                    readings.insert((path, false), eol::Reading::NewFile { eol });
-                }
-                // The one shape the column cannot finish: the sentence
-                // counts lines, and only the patch has them.
-                eol::Shape::Mixed => {
-                    let raw = eol::untracked_patch(&self.executor, workdir, &path, cancel).await;
-                    missed |= missed_by(&raw);
-                    if let Ok(raw) = raw {
-                        readings.insert((path, false), eol::read_one(&raw));
-                    }
-                }
-                eol::Shape::Nothing => {}
-            }
-        }
-        readings.retain(|_, reading| *reading != eol::Reading::Quiet);
+        let (readings, mut missed) = self.pending_readings(workdir, status, cancel).await;
         if readings.is_empty() {
             return (Vec::new(), missed);
         }
@@ -359,7 +304,77 @@ impl RepoSession {
         }
         (marks, missed)
     }
+
+    /// What each pending file's bytes say, by path and side, the quiet ones
+    /// left out — and whether a read behind them failed.
+    async fn pending_readings(
+        &self,
+        workdir: &Path,
+        status: &WorktreeStatus,
+        cancel: &CancellationToken,
+    ) -> (Readings, bool) {
+        let run = |args: &[&'static str]| {
+            let cmd = GitCommand::new().cwd(workdir).args(args.to_vec());
+            self.executor.run(cmd, cancel)
+        };
+        // git's text conversion stays out (`eol::untracked_patch`).
+        let (unstaged, staged, untracked) = tokio::join!(
+            run(&["diff", "--no-ext-diff", "--no-textconv"]),
+            run(&["diff", "--cached", "--no-ext-diff", "--no-textconv"]),
+            eol::untracked_shapes(&self.executor, workdir, cancel),
+        );
+        let mut missed = missed_by(&unstaged) || missed_by(&staged) || missed_by(&untracked);
+
+        // One reading per row: a path changed on both sides has a row in
+        // each bucket, each with a change of its own to say — the index
+        // side's, which a commit now would record, and the working tree's,
+        // which the next `git add` would. Only the index goes into a commit.
+        let mut readings = Readings::new();
+        if let Ok(out) = unstaged {
+            for seen in eol::read(&out.stdout) {
+                readings.insert((seen.path, false), seen.reading);
+            }
+        }
+        if let Ok(out) = staged {
+            for seen in eol::read(&out.stdout) {
+                readings.insert((seen.path, true), seen.reading);
+            }
+        }
+        // Only paths status reports: one the patch header C-quotes has no
+        // row, and goes unmarked.
+        let pending: std::collections::HashSet<&str> =
+            status.items.iter().map(|i| i.path()).collect();
+        readings.retain(|(path, _), _| pending.contains(path.as_str()));
+
+        for (path, shape) in untracked.unwrap_or_default() {
+            if !pending.contains(path.as_str()) {
+                continue;
+            }
+            // Untracked: nothing in the index yet, so it speaks of the next
+            // `git add`.
+            match shape {
+                eol::Shape::Uniform(eol) => {
+                    readings.insert((path, false), eol::Reading::NewFile { eol });
+                }
+                // The one shape the column cannot finish: the sentence
+                // counts lines, and only the patch has them.
+                eol::Shape::Mixed => {
+                    let raw = eol::untracked_patch(&self.executor, workdir, &path, cancel).await;
+                    missed |= missed_by(&raw);
+                    if let Ok(raw) = raw {
+                        readings.insert((path, false), eol::read_one(&raw));
+                    }
+                }
+                eol::Shape::Nothing => {}
+            }
+        }
+        readings.retain(|_, reading| *reading != eol::Reading::Quiet);
+        (readings, missed)
+    }
 }
+
+/// A pending file's reading by its path and its side (`true` the index's).
+type Readings = BTreeMap<(String, bool), eol::Reading>;
 
 /// A read that failed for a reason of git's: a cancelled one says nothing
 /// about the tree.
