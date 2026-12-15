@@ -28,6 +28,7 @@ ChangeIcon 1.0 ChangeIcon.qml
 ClipboardHelper 1.0 ClipboardHelper.qml
 CloneDialog 1.0 CloneDialog.qml
 CloseToolButton 1.0 CloseToolButton.qml
+MarkToolButton 1.0 MarkToolButton.qml
 BandFetchButton 1.0 BandFetchButton.qml
 BandPushButton 1.0 BandPushButton.qml
 BandRule 1.0 BandRule.qml

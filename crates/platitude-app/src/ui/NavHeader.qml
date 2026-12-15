@@ -178,22 +178,15 @@ Rectangle {
         // Whether the graph draws tags — an eye, since a flag would read as a tag itself (and `⚑` is not in the UI
         // font: a different shape on each OS) — what it switches is whether to look, so the layers' eye. On and off
         // told apart by the tint (§暗く落とした段) and by the shape (`eye-off`): an icon's size does not read as a state.
-        HoverToolButton {
+        // The band end's one seat (`MarkToolButton`), as the `+` beside it.
+        MarkToolButton {
             id: tagEye
             // Gone at zero tags, as on the folded rail's TAGS cell.
             visible: header.showTagToggle && !header.empty
             checkable: true
             checked: header.tagsShown
-            // The band end's one seat: the mark a step down in the `iconLg` seat, as the `+` beside it
-            // (デザイン規約 §アイコンの席「④ の席」). The flat eye would show no difference at full size; the rule is
-            // the step's, so both marks keep it.
-            padding: (Theme.iconLg - Theme.iconMd) / 2
-            implicitWidth: Theme.iconLg
-            implicitHeight: Theme.iconLg
-            contentItem: NavIcon {
-                kind: header.tagsShown ? "eye" : "eye-off"
-                tint: header.tagsShown ? Theme.refTag : Theme.refTagDim
-            }
+            mark: header.tagsShown ? "eye" : "eye-off"
+            tone: header.tagsShown ? Theme.refTag : Theme.refTagDim
             // One name whatever it shows: Qt reads a checkable button as a box, ticked while the tags are drawn — a
             // name that turned with it would say the state twice over. The tip says what a press does now.
             Accessible.name: qsTr("Show tags in the graph")
@@ -202,21 +195,12 @@ Rectangle {
         }
         // Writing a remote down, in the eye's seat. It keeps the section's tint on an empty band: it is the one thing
         // there that can be pressed (規約 §無効). Headless: `nav-add-remote`.
-        HoverToolButton {
+        MarkToolButton {
             id: addRemoteButton
             visible: header.showAddRemote
             enabled: !header.addHeld
-            // The usual icon-button seat, the mark a step down on the band's `iconMd` grid (デザイン規約 §寸法) — on the
-            // full `iconLg` grid the cross outweighs every other `+`. Written as padding: a `Control` stretches its
-            // `contentItem`, so a width on the icon is overwritten.
-            padding: (Theme.iconLg - Theme.iconMd) / 2
-            implicitWidth: Theme.iconLg
-            implicitHeight: Theme.iconLg
-            contentItem: NavIcon {
-                kind: "plus"
-                // Coloured here: an own `contentItem` does not go through the palette (規約 §無効).
-                tint: header.addHeld ? Theme.textMuted : header.iconTint
-            }
+            mark: "plus"
+            tone: header.addHeld ? Theme.textMuted : header.iconTint
             // The dialog it opens is named by the `…`, the way the chooser's own row names it (デザイン規約 §回数押し の語彙).
             // Held, it says nothing on hover, as the folded rail's `+` (`NavRail`'s `addTip`; 規約 §無効).
             Accessible.name: Words.addRemote

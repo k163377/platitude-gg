@@ -349,6 +349,7 @@ fn main() {
     qrc::embed!("ui/RepoPageStack.qml");
     qrc::embed!("ui/CloneDialog.qml");
     qrc::embed!("ui/CloseToolButton.qml");
+    qrc::embed!("ui/MarkToolButton.qml");
     qrc::embed!("ui/RowHand.qml");
     qrc::embed!("ui/RowKeep.qml");
     qrc::embed!("ui/RowHoverHost.qml");

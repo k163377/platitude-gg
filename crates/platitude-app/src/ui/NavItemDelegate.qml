@@ -695,17 +695,14 @@ Item {
             navRow.reclick.drop()
         navRow.activateRequested()
     }
-    HoverToolButton {
+    // The row end's seat (`MarkToolButton`), as the sidebar band's `+`.
+    MarkToolButton {
         id: stageButton
         visible: navRow.showStage && !navRow.folder && (navRow.pointed || navRow.stagePeer)
         anchors.right: parent.right
         anchors.rightMargin: Theme.spaceXs
         // The row's own line, not a row grown by open facts: the mark sits alike in both lists.
         anchors.verticalCenter: rowLayout.verticalCenter
-        // The mark a step down in the `iconLg` seat, as the sidebar band's `+` (デザイン規約 §アイコンの席「④ の席」).
-        padding: (Theme.iconLg - Theme.iconMd) / 2
-        implicitWidth: Theme.iconLg
-        implicitHeight: Theme.iconLg
         // Told to the list, so the rows that go with this one put their marks out too.
         onHoveredChanged: navRow.stageHovered(
             navRow.bucket, navRow.full !== "" ? navRow.full : navRow.name,
@@ -719,11 +716,8 @@ Item {
                                                       : qsTr("Stage file")
         tip: navRow.stageOpen ? stageButton.Accessible.name : ""
         onClicked: navRow.stageClicked(navRow.bucket, navRow.full !== "" ? navRow.full : navRow.name)
-        contentItem: NavIcon {
-            kind: navRow.bucket === "staged" ? "minus" : "plus"
-            tint: !navRow.stageOpen ? Theme.textMuted
-                  : navRow.bucket === "staged" ? Theme.minusFg : Theme.plusFg
-        }
+        mark: navRow.bucket === "staged" ? "minus" : "plus"
+        tone: !navRow.stageOpen ? Theme.textMuted : navRow.bucket === "staged" ? Theme.minusFg : Theme.plusFg
     }
     /// Whether this row's list opens a row's facts under it, and which row is open there — handed down because
     /// delegates are recycled (`SidebarRowGestures.openKey`).
