@@ -390,10 +390,11 @@ fn fast_import<T>(
         .map_err(|e| format!("failed to spawn git fast-import: {e}"))?;
     let drain = child.stderr.take().map(|mut pipe| {
         std::thread::spawn(move || {
-            let mut said = String::new();
-            match std::io::Read::read_to_string(&mut pipe, &mut said) {
-                // A pipe that broke mid-message still keeps what arrived.
-                Ok(_) | Err(_) => said,
+            let mut said = Vec::new();
+            match std::io::Read::read_to_end(&mut pipe, &mut said) {
+                // A pipe that broke mid-message still keeps what arrived,
+                // and git quotes a line it refuses as it came, UTF-8 or not.
+                Ok(_) | Err(_) => String::from_utf8_lossy(&said).into_owned(),
             }
         })
     });
@@ -429,7 +430,7 @@ fn fast_import<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{partial_owner, partial_path};
+    use super::{fast_import, partial_owner, partial_path};
 
     /// The name a build writes and the name the sweep reads have to be
     /// one name, or an abandoned build is never found — and only that
@@ -456,5 +457,16 @@ mod tests {
                 "{other}"
             );
         }
+    }
+
+    /// A stream git refuses is told by git's own words, which quote the
+    /// line it refused as it came: cut inside a letter, it is no UTF-8.
+    #[test]
+    fn a_refused_stream_is_told_in_gits_words_whatever_bytes_they_quote() {
+        let dir = crate::yard::Yard::new("corpus-refused");
+        crate::corpus::git(&dir, &["init", "--quiet"]).expect("a repository");
+        let why = fast_import(&dir, &[], |out| out.write_all(b"\xe3\x81 cut\n"))
+            .expect_err("a command git does not know");
+        assert!(why.contains(" cut"), "{why}");
     }
 }
