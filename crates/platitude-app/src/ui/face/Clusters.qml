@@ -229,10 +229,15 @@ QtObject {
         // How far a pictograph's run has come: 1 the pictograph and its extends, 2 those and a joiner (GB11).
         let picture = 0
         let regional = 0
+        // Most of what is asked is ASCII, asked again at every width its column is dragged through: a printable ASCII
+        // character is of no class, read without the table, and between two of no class every rule answers a break
+        // (GB999), so the rules are not asked.
+        const other = clusters.other
         for (let i = 0; i < text.length;) {
             const point = text.codePointAt(i)
-            const kind = clusters.classOf(point)
-            if (before >= 0 && clusters.breaks(before, kind, picture === 2, regional % 2 === 1)) {
+            const kind = point >= 0x20 && point < 0x7F ? other : clusters.classOf(point)
+            if (before >= 0 && (before === other && kind === other
+                                || clusters.breaks(before, kind, picture === 2, regional % 2 === 1))) {
                 at.push(i)
                 if (at.length > ends)
                     return at

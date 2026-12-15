@@ -42,6 +42,7 @@
 | `session::model` の tag 込み walk | 最初の 1 バイトまで約 +1.7s(kotlin の 44k タグ、commit-graph 有り) |
 | `RefListPopup` の「測るためにもう 1 組並べる」案 | kotlin の最深行で 109ms(操作応答 100ms を単体で超える) |
 | `RefListPopup.recordsWidth`(作っていない行の幅を記録ごとに定規で測る) | 1 記録 約 0.025ms — 50 本 1〜2ms・200 本 5ms・1000 本 24ms(1 コミットの refs の本数に比例。`layOutRows` 全体はそれに 1ms ほど足す。両方を同じ run で、記録ごとに初回の呼び出しの中央値。offscreen の qmltest、Qt 6.12.1、台は同じ) |
+| `Clusters.bounds`(名前の文字の境目。`CutName` は列の幅が変わるたびに訊く) | 窓無しの `qml.exe`(Qt 6.12.1)で、表を引いて規則に訊く 1 字 約 1µs — 108 字の件名 104µs・82 字のパス 80µs・かな混じり 39 字 38µs。**印字できる ASCII は表を引かず、分類の無い 2 字の間は規則に訊かない**形で 15µs・12µs・13µs。答えは同じ(全分類から引いた乱数の文字列 16 万問で差 0)。実窓(合成コーパス)で左メニューとグラフの仕切りをドラッグした GUI スレッドは 461–526–662ms/s → 245–445–484ms/s(交互に各 6 回、毎秒 61 歩)、ホイールは動かない(195–234 対 217–240ms/s)|
 | `RepoPage` の plan range 読み | 浅い click で 27ms、実履歴の根で 1 秒超(kotlin) |
 | `RepoPage` の ref delete 後 | refs 読み 54ms → グラフ再構築の walk 1.3s(`busyCount` は前半だけ覆う) |
 
