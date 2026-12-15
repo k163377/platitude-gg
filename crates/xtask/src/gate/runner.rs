@@ -690,6 +690,14 @@ mod tests {
         )
         .expect("a log");
         assert!(app_did_not_build(&log));
+        // A line in CP932 beside it, as PowerShell writes one on a Japanese
+        // Windows.
+        std::fs::write(
+            &log,
+            b"Get-Item : \x83\x70\x83\x58\nerror: could not compile `platitude-app`\n",
+        )
+        .expect("a log");
+        assert!(app_did_not_build(&log));
         std::fs::write(
             &log,
             "building (release, automation)…\nFAIL: wip in 2.1s (exit 1)\n",

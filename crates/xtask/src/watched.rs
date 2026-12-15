@@ -36,7 +36,7 @@ pub(crate) fn print_shots(side: &str, log: &Path) {
 
 /// The end of a step's log, for a failure that has to say why in place.
 pub(crate) fn log_tail(log: &Path) -> String {
-    tail_of(&std::fs::read_to_string(log).unwrap_or_default())
+    tail_of(&log_text(log))
 }
 
 /// The last lines of a step's output, as [`log_tail`] reads them.
@@ -139,7 +139,7 @@ pub(crate) fn run_step(
 
 #[cfg(test)]
 mod tests {
-    use super::{Stepped, run_step};
+    use super::{Stepped, log_tail, run_step};
     use crate::budget::{Ask, Pool, Rank};
     use crate::yard::Yard;
 
@@ -158,6 +158,23 @@ mod tests {
             &["sh", "-c", "echo ready; sleep 600"]
         };
         line.iter().map(|word| (*word).to_string()).collect()
+    }
+
+    /// A red is told by the end of its log, whatever else stands in it: here
+    /// a line as PowerShell writes it on a Japanese Windows, in CP932.
+    #[test]
+    fn a_line_that_is_no_utf8_leaves_the_tail_readable() {
+        let dir = Yard::new("watched-tail");
+        let log = dir.join("step.log");
+        std::fs::write(
+            &log,
+            b"Get-Item : \x83\x70\x83\x58\nerror: the step's own reason\n",
+        )
+        .expect("a log");
+        let tail = log_tail(&log);
+        assert!(tail.starts_with("Get-Item : "), "{tail}");
+        assert!(tail.ends_with("\nerror: the step's own reason"), "{tail}");
+        assert_eq!(log_tail(&dir.join("never-written.log")), "");
     }
 
     /// Stopped only once the step says it is running, so `Stopped` is a

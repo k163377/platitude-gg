@@ -237,11 +237,30 @@ fn halted(ground: &Ground<'_>, id: &str, weight: u32, waited: Duration, ran: Dur
 /// step can split its wall clock — a verb's is build, fixture and window
 /// (`verify::run::say_what_it_spent`).
 fn spent_in(log: &Path) -> String {
-    let Ok(text) = std::fs::read_to_string(log) else {
-        return String::new();
-    };
-    text.lines()
+    crate::subprocess::log_text(log)
+        .lines()
         .find(|line| line.starts_with("spent "))
         .map(|line| line.trim_prefix("spent ").to_string())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spent_in;
+
+    /// The ledger keeps where a verb's time went whatever else its log
+    /// holds: here a line in CP932, as PowerShell writes it on a Japanese
+    /// Windows.
+    #[test]
+    fn what_a_step_spent_is_read_past_a_line_that_is_no_utf8() {
+        let dir = crate::yard::Yard::new("gate-spent");
+        let log = dir.join("host-08.log");
+        std::fs::write(
+            &log,
+            b"Get-Item : \x83\x70\x83\x58\nspent fixture=1ms build=2ms\nPASS\n",
+        )
+        .expect("a log");
+        assert_eq!(spent_in(&log), "fixture=1ms build=2ms");
+        assert_eq!(spent_in(&dir.join("host-99.log")), "");
+    }
 }
