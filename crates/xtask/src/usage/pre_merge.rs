@@ -136,9 +136,9 @@ pub(super) const ENTRIES: &str =
       not to grow; any other file that crosses the backstop fails. The
       other half of that § — fn 100 lines — is clippy's too_many_lines,
       raised to warn in the workspace lints, and an existing long function
-      carries #[expect(clippy::too_many_lines)] until it is cut up. Nine
-      more checks of how the tree is divided run here too; the list heads
-      crates/xtask/src/structure/mod.rs.
+      carries #[expect(clippy::too_many_lines)] until it is cut up. The
+      other checks of how the tree is divided run here too; their list
+      heads crates/xtask/src/structure/mod.rs.
 
   waits
       No test takes a stretch of clock for an answer, and no verb of this
