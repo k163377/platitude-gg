@@ -138,7 +138,7 @@ pub(super) const ENTRIES: &str =
       raised to warn in the workspace lints, and an existing long function
       carries #[expect(clippy::too_many_lines)] until it is cut up. Nine
       more checks of how the tree is divided run here too; the list heads
-      crates/xtask/src/structure.rs.
+      crates/xtask/src/structure/mod.rs.
 
   waits
       No test takes a stretch of clock for an answer, and no verb of this

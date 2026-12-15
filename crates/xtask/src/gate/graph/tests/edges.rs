@@ -456,7 +456,7 @@ fn a_file_read_as_it_stands_hands_the_harness_data_alone() {
     let harness = ["verify", "demo"].map(|part| format!("crates/{}/src/{part}/", "xtask"));
     for changed in [
         format!("ci/{}/Dockerfile", "linux"),
-        format!("crates/{}/src/structure.rs", "xtask"),
+        format!("crates/{}/src/structure/run.rs", "xtask"),
     ] {
         let reach = g.reach(std::slice::from_ref(&changed));
         let in_harness: Vec<(&String, &Carried)> = reach
