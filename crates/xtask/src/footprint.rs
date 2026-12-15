@@ -16,6 +16,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use crate::command::{self, Permission, Where};
+use crate::subprocess::log_text;
 
 pub(crate) static FOOTPRINT: command::Command = command::Command {
     id: "footprint.watch",
@@ -313,7 +314,7 @@ const VM_KEYS: [&str; 10] = [
 
 /// First, extremes and last for every column, out of both files.
 fn summarise(kept: &Path) {
-    let host = std::fs::read_to_string(kept.join("host.csv")).unwrap_or_default();
+    let host = log_text(&kept.join("host.csv"));
     let mut columns: Vec<(String, Vec<i64>)> = Vec::new();
     let mut lines = host.lines();
     if let Some(header) = lines.next() {
@@ -328,7 +329,8 @@ fn summarise(kept: &Path) {
             }
         }
     }
-    let vm = std::fs::read_to_string(kept.join("vm.txt")).unwrap_or_default();
+    // A `comm` is cut at 15 bytes, inside a letter too.
+    let vm = log_text(&kept.join("vm.txt"));
     for key in VM_KEYS {
         let taken: Vec<i64> = vm
             .lines()
@@ -357,7 +359,7 @@ fn summarise(kept: &Path) {
         );
     }
     containers(&vm);
-    events(&std::fs::read_to_string(kept.join("events.txt")).unwrap_or_default());
+    events(&log_text(&kept.join("events.txt")));
     stalls(&vm);
     readers(&vm);
 }
