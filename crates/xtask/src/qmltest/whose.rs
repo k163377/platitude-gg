@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::{case_names, spoken_for};
+use super::files::case_names;
+use super::log::spoken_for;
 
 /// Which test a line of a run speaks for, by file name (`tst_navfacts.qml`):
 /// what an allowed throw stands in (`thrown::ALLOWED`). Every line

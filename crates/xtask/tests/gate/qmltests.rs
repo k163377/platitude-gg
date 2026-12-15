@@ -29,7 +29,7 @@ fn with_the_qml_runner(name: &str) -> (Sandbox, String) {
             "mod demo;\nmod entry;\nmod startup;\nmod linux;\nmod qmltest;\nmod qt;\nmod seats;\nmod verify;\nfn main() {}\n",
         ),
         (
-            "crates/xtask/src/qmltest.rs",
+            "crates/xtask/src/qmltest/mod.rs",
             "use crate::qt;\nconst TESTS: &str = \"crates/platitude-app/tests/qml\";\n\
              const UI: &str = \"crates/platitude-app/src/ui\";\n\
              pub fn run() { let _ = (TESTS, UI); }\n",
@@ -146,7 +146,7 @@ fn handed() -> Vec<Boundary> {
 fn built_and_run_under() -> Vec<Boundary> {
     vec![
         (
-            "crates/xtask/src/qmltest.rs",
+            "crates/xtask/src/qmltest/mod.rs",
             "use crate::qt;\nconst TESTS: &str = \"crates/platitude-app/tests/qml\";\n\
              const UI: &str = \"crates/platitude-app/src/ui\";\n\
              pub fn run() { let _ = (TESTS, UI, \"-platform\"); }\n"

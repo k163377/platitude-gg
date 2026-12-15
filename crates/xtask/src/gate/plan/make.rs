@@ -78,7 +78,7 @@ pub(super) const CARGO: [&str; 5] = [
 /// The QML test runner's module, whose closure as built is what a run of
 /// it is (`steps::qmltest_reads`), with the binary's entry that hands the
 /// run to it (`steps::xtask_main`).
-pub(super) const QMLTEST: &str = "crates/xtask/src/qmltest.rs";
+pub(super) const QMLTEST: &str = "crates/xtask/src/qmltest/mod.rs";
 /// The markdown this tree reads as rules (`crate::docs`).
 pub(super) const DOCS: [&str; 4] = [
     "internal-docs",

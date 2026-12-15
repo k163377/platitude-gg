@@ -412,7 +412,7 @@ fn a_qtest_file_owes_the_qml_runner_and_nothing_the_app_is_built_for() {
     // a change to the runner.
     sb.write(
         &sb.seat,
-        "crates/xtask/src/qmltest.rs",
+        "crates/xtask/src/qmltest/mod.rs",
         "pub fn run() { let _ = 1; }\n",
     );
     sb.commit_all(&sb.seat, "fix(xtask): stage it differently", &[]);
@@ -809,7 +809,7 @@ fn a_qtest_change_reaches_the_harness_as_data_and_owes_no_verb() {
     );
     sb.write(
         &sb.seat,
-        "crates/xtask/src/qmltest.rs",
+        "crates/xtask/src/qmltest/mod.rs",
         "pub fn run() -> &'static str { \"crates/platitude-app/tests/qml\" }\n\
          #[cfg(test)]\nmod tests {\n    #[test]\n    fn q() { assert!(!super::run().is_empty()) }\n}\n",
     );

@@ -620,7 +620,7 @@ const SEED: &[(&str, &str)] = &[
         "crates/xtask/src/seats.rs",
         "#[cfg(test)]\nmod tests {\n    #[test]\n    fn x() {}\n}\n",
     ),
-    ("crates/xtask/src/qmltest.rs", "pub fn run() {}\n"),
+    ("crates/xtask/src/qmltest/mod.rs", "pub fn run() {}\n"),
     // The harness's Rust half: the fixtures a run stands on and the
     // judgment it is held to, which every verify step reads.
     ("crates/xtask/src/demo/mod.rs", "pub fn build() {}\n"),

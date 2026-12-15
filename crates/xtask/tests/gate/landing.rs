@@ -210,7 +210,7 @@ fn land_steps_out_of_the_build_slot_the_gate_builds_into() {
     // runner in the slot no longer matches.
     sb.write(
         &sb.repo,
-        "crates/xtask/src/qmltest.rs",
+        "crates/xtask/src/qmltest/mod.rs",
         "pub fn run() { let _ = 15; }\n",
     );
     sb.commit_all(
@@ -291,7 +291,7 @@ fn land_refuses_a_seat_its_gate_is_running_in_and_moves_nothing() {
     let sb = Sandbox::new("busy-seat");
     sb.write(
         &sb.repo,
-        "crates/xtask/src/qmltest.rs",
+        "crates/xtask/src/qmltest/mod.rs",
         "pub fn run() { let _ = 17; }\n",
     );
     sb.commit_all(
