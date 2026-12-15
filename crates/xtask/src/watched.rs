@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use crate::subprocess::log_text;
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 /// How long a step may say nothing before it is killed and named: the long
@@ -22,8 +23,7 @@ pub(crate) const STEP_CEILING: Duration = Duration::from_secs(90 * 60);
 /// Echoes where a verify-ui's PNGs landed: a green run still needs them
 /// looked at (verify-ui skill).
 pub(crate) fn print_shots(side: &str, log: &Path) {
-    let text = String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).into_owned();
-    for line in text.lines() {
+    for line in log_text(log).lines() {
         let line = line.trim();
         if line.starts_with("shot: ")
             || line.starts_with("screenshot: ")

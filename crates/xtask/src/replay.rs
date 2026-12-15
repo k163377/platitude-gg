@@ -334,10 +334,9 @@ fn run_line(ground: &Ground<'_>, index: usize, line: &str, build: bool) -> Resul
         if let Err(why) = &outcome {
             println!("     {why}");
         }
-        // The whole log, lossily: the sentence
-        // that says the build went red can stand above the tail, and one
-        // localized byte in a linker line would otherwise blank all of it.
-        let said = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
+        // The whole log: the sentence that says the build went red can
+        // stand above the tail.
+        let said = crate::subprocess::log_text(&log);
         unbuilt = build && build_went_red(&said);
         for said in crate::watched::tail_of(&said).lines() {
             println!("     {said}");

@@ -17,6 +17,15 @@ pub(crate) fn run_captured(
         .map_err(|e| format!("failed to spawn {display}: {e}"))
 }
 
+/// What the log at `path` holds, empty where nothing was left there. A
+/// program writes in the encoding it likes, and a log takes several: on
+/// Windows `cmd` and PowerShell write the console's code page between
+/// cargo's lines of UTF-8. So the bytes that are no UTF-8 are replaced: one
+/// such letter would have a strict read answer as if nothing were written.
+pub(crate) fn log_text(path: &Path) -> String {
+    String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).into_owned()
+}
+
 /// What a bounded diagnostic came back with.
 #[derive(Debug)]
 pub(crate) enum Answer {
@@ -169,10 +178,7 @@ fn run_bounded(
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let stdout = said
-                    .and_then(|path| std::fs::read(path).ok())
-                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                    .unwrap_or_default();
+                let stdout = said.map(log_text).unwrap_or_default();
                 return Answer::Ended { status, stdout };
             }
             Ok(None) => {}

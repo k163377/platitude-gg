@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use crate::subprocess::{Answer, Stdin, bounded_apart};
+use crate::subprocess::{Answer, Stdin, bounded_apart, log_text};
 
 /// What this host's engine is called, in what this crate says.
 pub(crate) const NAME: &str = if cfg!(windows) { "wslc" } else { "docker" };
@@ -228,9 +228,7 @@ fn put(command: Command, ceiling: Duration, said: &Path, stdin: Stdin) -> Put {
     let since = std::time::Instant::now();
     let answer = bounded_apart(&line, command, ceiling, said, &refused, stdin);
     let stood = since.elapsed().as_secs_f32();
-    let on_stderr = std::fs::read(&refused)
-        .map(|bytes| String::from_utf8_lossy(&bytes).trim().to_string())
-        .unwrap_or_default();
+    let on_stderr = log_text(&refused).trim().to_string();
     let _ = std::fs::remove_file(&refused);
     account_of(answer, &line, &at, stood, ceiling, on_stderr)
 }

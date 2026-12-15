@@ -9,9 +9,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use super::log::read_log;
 use super::thrown;
 use super::whose::Whose;
+use crate::subprocess::log_text;
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 /// Silence is a failure bound, never a success condition. Activity in a file's log renews it.
@@ -173,7 +173,7 @@ pub(super) fn runner(
     let err = said();
     ran.ended = status.to_string();
     ended(ran);
-    let text = read_log(&setup.root.join(&at));
+    let text = log_text(&setup.root.join(&at));
     judged(input, whose, status, text, &err, &at, &err_at)
 }
 

@@ -13,10 +13,11 @@ use std::time::SystemTime;
 
 use super::evidence::{run_name, sweep, with_evidence};
 use super::files::{TESTS, chosen, tests_in};
-use super::log::{Came, outcomes, read_log, short_of};
+use super::log::{Came, outcomes, short_of};
 use super::runner::{Ran, Setup, compiled_qml_place, runner, runner_on};
 use super::staging::{stage, work_rel};
 use super::whose::{Whose, file_name};
+use crate::subprocess::log_text;
 
 /// The most runners that stand side by side ([`at_once`]). The gate's
 /// budget weighs the step as light whatever this is
@@ -134,7 +135,7 @@ fn all_together(setup: &Setup, tests: &[String], runs: &Mutex<Vec<Ran>>) -> Resu
         Err(why) => why,
     };
     // The log on disk, not `said`: a killed run's words are the kill.
-    let log = read_log(&setup.root.join(setup.work).join(TOGETHER_LOG));
+    let log = log_text(&setup.root.join(setup.work).join(TOGETHER_LOG));
     Err(together_verdict(&said, &outcomes(setup.root, tests, &log)))
 }
 

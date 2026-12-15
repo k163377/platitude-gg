@@ -8,9 +8,10 @@ use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::files::TESTS;
-use super::log::{Came, outcomes, read_log};
+use super::log::{Came, outcomes};
 use super::runner::{Ran, Setup, given};
 use super::staging::WORK;
+use crate::subprocess::log_text;
 
 /// The Linux side's failed runs, bind-mounted to the host at the same
 /// relative path (`linux::qmltest_mount`) so their evidence is read where
@@ -167,7 +168,7 @@ fn gather(setup: &Setup, tests: &[String], runs: &[Ran], run: &str) -> Manifest 
     let work = setup.root.join(setup.work);
     let logs: Vec<String> = runs
         .iter()
-        .map(|ran| read_log(&work.join(&ran.log)))
+        .map(|ran| log_text(&work.join(&ran.log)))
         .collect();
     let files = match runs.iter().position(|ran| ran.input == TESTS) {
         // One process over the directory: its one log speaks for every file.
