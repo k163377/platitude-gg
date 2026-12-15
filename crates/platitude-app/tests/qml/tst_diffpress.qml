@@ -28,8 +28,10 @@ Item {
         index: 0
         rowsGen: 1
         emph: []
-        marks: ({ own: { fence: false, noNewline: false, side: "", found: [], foundNow: [] },
-                  pair: { fence: false, noNewline: false, side: "", found: [], foundNow: [] } })
+        marks: ({ own: { fence: false, noNewline: false, side: "", found: [], foundNow: [], opens: "", over: -1,
+                         ruled: false, plus: "", minus: "" },
+                  pair: { fence: false, noNewline: false, side: "", found: [], foundNow: [], opens: "", over: -1,
+                          ruled: false, plus: "", minus: "" } })
         sel: undefined
         hunk: 0
         line: -1
@@ -49,6 +51,7 @@ Item {
         busy: false
         discardUnrecorded: false
         numberW: 24
+        // The line numbers' frame as `DiffTextMetrics` lays it for these numbers; no row here opens a gap.
         sidesTold: false
         oursColor: "red"
         theirsColor: "blue"
@@ -61,7 +64,9 @@ Item {
     DiffRow {
         id: heading
         kind: "hunk"
-        text: "@@ -1,3 +1,4 @@"
+        marks: ({ own: { fence: false, noNewline: false, side: "", found: [], foundNow: [], opens: "", over: 0,
+                         ruled: false, plus: "+1", minus: "-0" },
+                  pair: null })
     }
     DiffRow {
         id: added
@@ -209,7 +214,8 @@ Item {
             const right = discard.mapToItem(heading, discard.width, discard.height / 2)
             verify(heading.overPress(Qt.point(right.x + Theme.spaceXs + 4, right.y)), "Stage hunk")
             verify(!heading.overPress(Qt.point(right.x + Theme.spaceXs / 2, right.y)), "the gap between the words")
-            verify(!heading.overPress(Qt.point(20, Theme.rowHeight / 2)), "git's @@ line")
+            verify(!heading.overPress(Qt.point(2 * (Theme.spaceXs + heading.numberW) + heading.seatW + 8,
+                                                Theme.rowHeight / 2)), "the heading's count")
         }
         function test_line_press_is_its_mark() {
             verify(added.overPress(markAt(added, 0)), "the mark")

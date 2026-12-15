@@ -206,6 +206,7 @@ fn main() {
     qrc::embed!("ui/DetailsPane.qml");
     qrc::embed!("ui/LineRuler.qml");
     qrc::embed!("ui/LineText.qml");
+    qrc::embed!("ui/LineTally.qml");
     qrc::embed!("ui/SweepRoom.qml");
     qrc::embed!("ui/SweepPad.qml");
     qrc::embed!("ui/SweepBand.qml");
@@ -217,6 +218,7 @@ fn main() {
     qrc::embed!("ui/DiffCodeScroll.qml");
     qrc::embed!("ui/DiffFileNotices.qml");
     qrc::embed!("ui/DiffFindBar.qml");
+    qrc::embed!("ui/DiffGapOpener.qml");
     qrc::embed!("ui/DiffPane.qml");
     qrc::embed!("ui/DiffPaneHeader.qml");
     qrc::embed!("ui/DiffReach.qml");
@@ -610,6 +612,7 @@ fn embed_harness_qml() {
     qrc::embed!("auto/AutoActStepVerbs.qml");
     qrc::embed!("auto/AutoActKeyMenuVerbs.qml");
     qrc::embed!("auto/AutoActSplitVerbs.qml");
+    qrc::embed!("auto/AutoActGapVerbs.qml");
     qrc::embed!("auto/AutoActColourVerbs.qml");
     qrc::embed!("auto/AutoActSwitchVerbs.qml");
     qrc::embed!("auto/AutoActTipVerbs.qml");

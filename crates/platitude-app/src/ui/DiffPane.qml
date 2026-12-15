@@ -419,6 +419,26 @@ Rectangle {
         }
         return -1
     }
+    /// Automation: the first row standing at a gap whose opener opens it `way` (`down` / `up`), or -1 (`gap-up` /
+    /// `gap-down`).
+    function gapRow(way) {
+        for (let i = 0; i < diffList.count; i++) {
+            const row = diffList.itemAtIndex(i)
+            if (row && row.gapped && row.opens === way)
+                return i
+        }
+        return -1
+    }
+    /// Automation: presses row `row`'s opener through its own `clicked`, the handler a hand's press runs
+    /// (verify-ui「注入はハンドラ本体そのものへ入れる」), where it opens `way`; says whether there was one to press.
+    function pressGapOpener(row, way) {
+        const item = diffList.itemAtIndex(row)
+        const opener = item ? item.gapOpener(way) : null
+        if (!opener)
+            return false
+        opener.clicked()
+        return true
+    }
     /// Automation: the first row read across — a removed line with the added one that replaced it on its right — or
     /// -1 (`diff-split`).
     function firstPairedRow() {
@@ -478,8 +498,10 @@ Rectangle {
         const m = diffPane.diffModel
         if (m.loading)
             return false
+        // The gaps' openers come behind the rows, and the colours of lines opened in them behind the press
+        // (`DiffModel.gapsSettled`).
         if (diffList.count > 0)
-            return m.coloured
+            return m.coloured && m.gapsSettled
         // `embedded` never becomes rows: git will not open a nested repository, so the pane shows a line about it
         // (`DiffFileNotices`); nor does a read of headers alone, nor a conflict with one side left (git prints no
         // patch, and the pane says what each side did), nor a read git could not make (the pane says so). Each one left
@@ -528,6 +550,10 @@ Rectangle {
             id: paneHeader
             Layout.fillWidth: true
             title: diffPane.diffModel.title
+            tallyPlus: diffPane.diffModel.tallyPlus
+            tallyMinus: diffPane.diffModel.tallyMinus
+            tallyPlusCut: diffPane.diffModel.tallyPlusCut
+            tallyMinusCut: diffPane.diffModel.tallyMinusCut
             fromWorktree: diffPane.fromWorktree
             staged: diffPane.staged
             conflicted: diffPane.conflicted
@@ -707,6 +733,8 @@ Rectangle {
                 onLineStageRequested: (hunk, line) => diffPane.stageLine(hunk, line)
                 onDiscardRequested: hunk => diffPane.discardHunkRequested(hunk)
                 onStageHunkRequested: hunk => diffPane.stageSelectionRequested(hunk, -1)
+                // No read and no write: the lines come in where they stand (`DiffModel.openGap`).
+                onGapOpenRequested: (hunk, way) => diffPane.diffModel.openGap(hunk, way)
             }
         }
     }

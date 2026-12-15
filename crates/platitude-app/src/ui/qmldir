@@ -66,6 +66,7 @@ DescriptionBox 1.0 DescriptionBox.qml
 DetailsPane 1.0 DetailsPane.qml
 LineRuler 1.0 LineRuler.qml
 LineText 1.0 LineText.qml
+LineTally 1.0 LineTally.qml
 SweepRoom 1.0 SweepRoom.qml
 SweepPad 1.0 SweepPad.qml
 SweepBand 1.0 SweepBand.qml
@@ -80,6 +81,7 @@ DetailsMessageBlock 1.0 DetailsMessageBlock.qml
 DiffCodeScroll 1.0 DiffCodeScroll.qml
 DiffFileNotices 1.0 DiffFileNotices.qml
 DiffFindBar 1.0 DiffFindBar.qml
+DiffGapOpener 1.0 DiffGapOpener.qml
 DiffPane 1.0 DiffPane.qml
 DiffPaneHeader 1.0 DiffPaneHeader.qml
 DiffRowDelegate 1.0 DiffRowDelegate.qml

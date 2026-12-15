@@ -9,7 +9,8 @@ import platitude.ui
 //
 // A drag starts anywhere in the code column that no press belongs to — the ground under a short file's last row too,
 // a sweep from there running on as the last row: nowhere in the frame does a press do nothing. Two exceptions only: a
-// hunk heading (its press is its two words', `takesPress`) and the gutter (numbers and the `+`, outside the column).
+// hunk heading (its presses are its two words' and its count's own field, `takesPress`) and the gutter (numbers and
+// the `+`, outside the column).
 // A drag takes the new side, unchanged and added lines; a removed line is taken whole from the menu (`DiffRowMenu`) —
 // as one column; as two, the column pressed is the file. A drag near the frame's edge sends the diff after it (rows up
 // and down, text sideways) the way a browser sends a selection (`TextPick`'s edge), along the one path each already
@@ -178,8 +179,9 @@ TextPick {
         const foot = item.mapToItem(null, Qt.point(0, item.height))
         return Qt.point(pick.mapToItem(null, Qt.point(Math.max(start, Math.min(x, right)), 0)).x, foot.y)
     }
-    /// Not a hunk heading: the press there belongs to its two words (デザイン規約 §diff の中身をコピーする;
-    /// `diff-sweep`'s `ours=false`) — the one place in the frame besides the gutters the body's grip leaves.
+    /// Not a hunk heading: the press there belongs to its two words, and its count is a field of its own
+    /// (`LineTally`; デザイン規約 §diff の中身をコピーする; `diff-sweep`'s `ours=false`) — the one place in the frame
+    /// besides the gutters the body's grip leaves.
     function takesPress(row) {
         const item = pick.view.itemAtIndex(row)
         return !!item && item.kind !== "hunk"

@@ -9,8 +9,8 @@ import platitude.ui.words
 // row in one column, one per side in two (`DiffRowDelegate`). The cell cuts at its sides only (`SideClip` — the
 // washes run from line to line, and a clipper cut at the row's edges drops a seam's pixel) and the line travels
 // sideways under it: a line runs to its end and is sent to be read — a `…` for its tail would pass "cannot be read"
-// off as "read to the end". Only a heading elides (デザイン規約 §diff を横へ送る): it is the pane's own words, giving
-// its right edge to its two buttons. **The line's own `x` moves, never the list's `contentX`**: the `ListView` keeps
+// off as "read to the end". Only a commit's band elides (デザイン規約 §diff を横へ送る): it is the pane's own words,
+// cut at the cell's end. **The line's own `x` moves, never the list's `contentX`**: the `ListView` keeps
 // its own `contentWidth`, and the two would fight over it.
 Item {
     id: cell
@@ -47,8 +47,9 @@ Item {
     /// Places the washes by laying this line out (`LineRuler`) — the same ruler presses are read against
     /// (`DiffTextSelect`).
     required property var ruler
-    /// A row that names something rather than being a line of the file: the hunk's heading, or the commit each block
-    /// is of (デザイン規約 §複数のコミットを選ぶ). It stands at the cell's left edge and is cut at its end (`bandCut`).
+    /// A row that names something rather than being a line of the file: the hunk's heading (which draws no line here —
+    /// its count is `LineTally`), a band of a gap's own, or the commit each block is of (デザイン規約 §複数のコミットを
+    /// 選ぶ). It stands at the cell's left edge and is cut at its end (`bandCut`).
     required property bool banded
     /// A heading wider than the cell: the label keeps the whole line, unseen (its opacity), for every width read off
     /// it, and the line is drawn cut over it with the cut mark (`CutName`, closed up), from the markup back to its
@@ -56,7 +57,6 @@ Item {
     readonly property bool bandCut: cell.banded && codeLine.implicitWidth > cell.width + 0.5
     /// The line's colour (`codeLine`).
     readonly property color ink: cell.fence ? Theme.textMuted
-                                 : cell.kind === "hunk" ? Theme.diffHunkHeaderFg
                                  : cell.kind === "commit" ? Theme.textSecondary
                                  : cell.kind === "meta" ? Theme.textMuted
                                  : Theme.textPrimary
@@ -165,9 +165,10 @@ Item {
             width: cell.banded ? cell.width : implicitWidth
             height: cell.height
             verticalAlignment: Text.AlignVCenter
-            // A heading starts at the row's left edge (`spaceXs`), not past the number columns, which are empty on it
-            // (user decision — ask before changing): indented, the pane's own words would line up with the file's lines
-            // across a groove that says nothing. The file's lines start right of the columns.
+            // A commit's band starts at the row's left edge (`spaceXs`), not past the number columns, which close on
+            // it (user decision — ask before changing): indented, the pane's own words would line up with the file's
+            // lines across a groove that says nothing. A hunk's heading and a gap's own bands draw no line here (the
+            // heading's count is `LineTally`). The file's lines start right of the columns.
             leftPadding: cell.banded ? Theme.spaceXs : 0
             // A commit's mode change under its band (one per commit when several are read stacked, so each mode reads
             // as its commit's) carries the two modes alone; the words are the pane's (`Words.modeLine`).
@@ -176,8 +177,8 @@ Item {
             textFormat: Text.StyledText
             font.family: Theme.monoFamily
             font.bold: cell.codeBold
-            // `fontCode` for source (デザイン規約 §タイポグラフィ); a heading is smaller, or its `@@` line runs under the
-            // row's two buttons.
+            // `fontCode` for source; a commit's band — its short hash and subject — is reading metadata, `fontSm`
+            // (デザイン規約 §タイポグラフィ).
             font.pixelSize: cell.banded ? Theme.fontSm : Theme.fontCode
             // The whole colour of a line the theme said nothing about; a changed line stays `textPrimary` and a fence
             // drops to muted (`fence`). A row that is not a line of the file takes its kind's colour, never the
@@ -216,7 +217,7 @@ Item {
         // 規約 §状態). It travels with the code (規約 §diff を横へ送る): it names the line's end, so it is out of view
         // when that is. The words are the hover's (`No newline at end of file`, 規約 §hover のツールチップ). Built
         // only on the line that has it (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」). Never selected or
-        // copied: the note is folded onto its line (`encode::flatten_patches`) and is no row. Headless: `diff-file` on
+        // copied: the note is folded onto its line (`encode::flatten_opened`) and is no row. Headless: `diff-file` on
         // `--preset eol`'s `unstaged:src/bare.kt` — old side without a final newline, new side CRLF, the one shape
         // whose note stands between the `-` and the `+`.
         Loader {

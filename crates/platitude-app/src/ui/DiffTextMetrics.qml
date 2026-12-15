@@ -20,14 +20,17 @@ Item {
     /// Numbers are right-aligned, so a fixed-width column piles the digits a line lacks up on the number's left and one
     /// row shows several gaps; cut to the numbers, edge to old number and new number to code are both `spaceXs` (user
     /// decision — ask before changing). **Counted per diff**: per row the column wobbles down the page, and held to
-    /// the widest of every diff a short file carries five digits of air. Measured with a never-drawn Label:
+    /// the widest of every diff a short file carries five digits of air. **Never narrower than two digits** (user
+    /// decision — ask before changing): one digit's column is too narrow a frame for the gap opener's mark. Measured
+    /// with a never-drawn Label:
     /// `TextMetrics` reports a few pixels tighter than the Label the number is set in. Whole pixels — the columns and
     /// the code are laid out from this one number.
     readonly property int numberW: Math.ceil(numberMeasure.implicitWidth)
     PlainTextLabel {
         id: numberMeasure
         visible: false
-        text: metrics.diffModel.widestNo
+        // Every digit of the code face is one advance: the narrowest two digits measure as wide as any.
+        text: Math.max(metrics.diffModel.widestNo, 10)
         font.family: Theme.monoFamily
         font.pixelSize: Theme.fontSm
     }

@@ -258,6 +258,8 @@ InkCanvas {
         case "no":
         case "no-entry": return [[2.5, 8, 1], [13.5, 8, 1], [8, 2.5, 1], [8, 13.5, 1]]
         case "search": return [[2.8, 7, 1], [7, 2.8, 1], [13.2, 13.2, 1]]
+        case "open-up": return [[4.5, 6, 1], [8, 2.5, 1], [11.5, 6, 1], [3.5, 13.5, 1], [12.5, 13.5, 1]]
+        case "open-down": return [[3.5, 2.5, 1], [12.5, 2.5, 1], [4.5, 10, 1], [8, 13.5, 1], [11.5, 10, 1]]
         default: return []
         }
     }
@@ -597,6 +599,27 @@ InkCanvas {
             ctx.moveTo(6 * s, 4 * s)
             ctx.lineTo(10 * s, 8 * s)
             ctx.lineTo(6 * s, 12 * s)
+            ctx.stroke()
+        } else if (icon.kind === "open-up" || icon.kind === "open-down") {
+            // A diff's gap opener (`DiffGapOpener`): the bar is the row the press stands on — a heading or an empty
+            // one, under the lines `open-up` brings; a footer or an empty one, over those `open-down` brings — and the
+            // arrow points the way the lines come in. Drawn to its box and standing alone in the line numbers' frame
+            // (デザイン規約 §アイコンの席 の ④), 2.5 to 13.5 of the grid tall. The arrow's shaft stops short of the bar,
+            // so the two read apart.
+            const up = icon.kind === "open-up"
+            const bar = up ? 13.5 : 2.5
+            const tip = up ? 2.5 : 13.5
+            const arms = up ? 6 : 10
+            const shaftEnd = up ? 9.5 : 6.5
+            ctx.lineJoin = "round"
+            ctx.beginPath()
+            ctx.moveTo(4.5 * s, arms * s)
+            ctx.lineTo(8 * s, tip * s)
+            ctx.lineTo(11.5 * s, arms * s)
+            ctx.moveTo(8 * s, tip * s)
+            ctx.lineTo(8 * s, shaftEnd * s)
+            ctx.moveTo(3.5 * s, bar * s)
+            ctx.lineTo(12.5 * s, bar * s)
             ctx.stroke()
         } else if (icon.kind === "chevrons") {
             // Drawn, not a guillemet: that sits on the lowercase band and centres low in the button.

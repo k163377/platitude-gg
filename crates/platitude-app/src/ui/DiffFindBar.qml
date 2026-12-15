@@ -14,8 +14,7 @@ import platitude.ui.words
 // the new-line mark at its right end (VS Code's place; IntelliJ's is outside the box); the count, the arrows and the
 // `✕` keep to the strip's right end. One grade under the band's own tools throughout (user decision — ask before
 // changing): seats `iconLg` with `iconSm` marks, the `✕`'s grade; words in the box's `fontMd`, as IntelliJ and VS Code
-// count in their box's size. The box starts `spaceXs` in from the pane's edge, the column a hunk heading's `@@` starts
-// in.
+// count in their box's size. The box starts `spaceXs` in from the pane's edge.
 //
 // Keys: Enter / Shift+Enter step to the next / previous hit, round at the ends (the find box of Chrome, Firefox,
 // VS Code, IntelliJ, Sublime Text and Zed alike); Ctrl+Enter breaks the line (VS Code, Zed, Sublime Text; IntelliJ's is
@@ -138,7 +137,7 @@ Rectangle {
     RowLayout {
         id: findRow
         anchors.fill: parent
-        // The box's frame stands where a hunk heading's words start (`spaceXs` in from the pane's edge).
+        // The box's frame stands where the line numbers start (`spaceXs` in from the pane's edge).
         anchors.leftMargin: Theme.spaceXs
         anchors.rightMargin: Theme.spaceXs
         spacing: Theme.spaceSm

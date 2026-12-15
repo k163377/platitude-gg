@@ -7,8 +7,8 @@ import platitude.ui
 import platitude.ui.hover
 
 // One row of the diff: as one column, two numbers with the mark's seat between them and the line; side by side, each
-// side's number, seat and line either side of a hairline. A row that is not a line spans both: hunk headings, a
-// commit's band, the binary note.
+// side's number, seat and line either side of a hairline. A row that is not a line spans both: hunk headings, a gap's
+// own bands, a commit's band, the binary note.
 // Which number column a line's number stands in is what tells added from removed where colour cannot (type 2 colour
 // blindness merges the two grounds — `Theme.diffAddedBg`): keep the old and new numbers in columns of their own.
 //
@@ -47,8 +47,9 @@ Rectangle {
     /// Where what changed inside this row falls in the line — runs of layout places (`[{ from, len }, …]`), empty
     /// for nothing (`encode::DiffRow.emph`).
     required property var emph
-    /// The line's small facts under `own` — `{fence, noNewline, side, found, foundNow}` — and, on a split row with
-    /// a line on the right, that line's under `pair` (`encode::Marks`).
+    /// The line's small facts under `own` — `{fence, noNewline, side, found, foundNow}`, a row at a gap's
+    /// `{opens, over, ruled}` and a heading's `{plus, minus}` — and, on a split row with a line on the right, that
+    /// line's under `pair` (`encode::Marks`).
     required property var marks
     /// Where the reader's selection falls on this row (`DiffLineItem.sel` — `{whole, runs}`): the whole line, or
     /// runs like `emph` on a row a drag cuts through. `undefined` wherever the plain `Copy` does not take — what is
@@ -67,7 +68,7 @@ Rectangle {
     required property real rowWidth
     /// How far the file's text has been sent sideways (`DiffCodeScroll.offset`); the gutter and the hunk headings
     /// stay put (デザイン規約 §diff を横へ送る): a gutter that travels takes the `+` out of reach (no staging one line
-    /// while reading a long one), and an `@@` slid off leaves nothing saying which hunk is being read.
+    /// while reading a long one), and a heading slid off leaves nothing saying which hunk is being read.
     required property real codeX
     /// One measured column of the mono font (`DiffTextMetrics.charW`) — only the wash on an empty line needs it.
     required property real charW
@@ -113,9 +114,22 @@ Rectangle {
     signal lineStageRequested(int hunk, int line)
     signal discardRequested(int hunk)
     signal stageHunkRequested(int hunk)
+    /// A press on the opener of the lines hidden at this row (`DiffGapOpener`): the gap over hunk `hunk`, or after the
+    /// last hunk for -1.
+    signal gapOpenRequested(int hunk, string way)
 
     // Automation: the hunk's discard, `null` on every row without hunk tools (`hunkTools`).
     readonly property var discardButton: hunkTools.item ? hunkTools.item.discardButton : null
+    /// …and this row's gap opener where it opens `way`, `null` where it does not.
+    function gapOpener(way) {
+        const opener = oneBody.item ? oneBody.item.opener : null
+        return opener && opener.way === way ? opener : null
+    }
+    /// …and the heading's count (`LineTally`), `null` on a row that is no heading.
+    function headCount() {
+        const body = oneBody.item
+        return body ? body.headCount : null
+    }
     /// …and how far apart the heading's two words stand, -1 on a row that is no heading.
     function hunkWordsApart() {
         return hunkTools.item ? hunkTools.item.wordsApart() : -1
@@ -149,13 +163,18 @@ Rectangle {
     // hunk heading's words, which need the room.
     height: Theme.rowHeight
     onRowsGenChanged: diffRow.tellWidth()
+    onBandedChanged: diffRow.tellWidth()
     /// Says what this row was laid out at. Guarded: a reading can turn over while the row is still being built,
     /// before its parts exist. **Read off the cells, not off a binding over them** — from a cell's own
     /// `onInkWidthChanged` such a binding (`inkWidth: codeRoom.inkWidth`) is still one value behind, and a deep row's
-    /// width is filed under the row reused next.
+    /// width is filed under the row reused next. A band (a heading, a footer) files nothing of its own: 0, over what it
+    /// filed on the way in — a line's delegate reused for a heading takes the heading's words before its kind, and
+    /// would leave their width filed as a line's.
     function tellWidth() {
-        if (diffRow.banded)
+        if (diffRow.banded) {
+            diffRow.rowDrawn(diffRow.index, 0)
             return
+        }
         if (diffRow.twoColumns) {
             const body = splitBody.item
             if (body)
@@ -175,8 +194,23 @@ Rectangle {
         return body ? body.inkRightIn(frame) : 0
     }
     /// A heading: a hunk's, or — where several commits' patches of one file stand one after another — the commit a
-    /// block is of (デザイン規約 §複数のコミットを選ぶ). No number, no seat; it spans the row either way it is read.
-    readonly property bool banded: diffRow.kind === "hunk" || diffRow.kind === "commit"
+    /// block is of (デザイン規約 §複数のコミットを選ぶ) — or a band of a gap's own: a hunk's footer, or an empty
+    /// heading over lines opened up (`gap`, `encode::gap_rows`). No number; it spans the row either way it is read.
+    readonly property bool banded: diffRow.kind === "hunk" || diffRow.kind === "commit" || diffRow.kind === "gap"
+    /// A row standing at a gap of the file (a hunk's heading, a band of the gap's own): its gutter holds the gap's
+    /// opener, and its words start where the file's lines do (デザイン規約 §diff の省略を開く). Side by side the
+    /// gutter is the left column's.
+    readonly property bool gapped: diffRow.kind === "hunk" || diffRow.kind === "gap"
+    /// The opener on this row: the way it opens, and the hunk the gap stands over, -1 after the last
+    /// (`encode::DiffRow::opens` / `over`).
+    readonly property string opens: diffRow.ownMarks.opens
+    readonly property int gapOver: diffRow.ownMarks.over
+    /// A footer with a heading under it, which a hairline closes (`encode::DiffRow::ruled`).
+    readonly property bool ruled: diffRow.ownMarks.ruled
+    /// On a hunk's heading, `+x` and `-y`: how many lines the hunk adds and removes — all the heading says
+    /// (`LineTally`).
+    readonly property string headPlus: diffRow.ownMarks.plus
+    readonly property string headMinus: diffRow.ownMarks.minus
     /// Side by side, and a line of the file — a band, the binary note (`meta`) or a commit's mode change (`mode`) has
     /// no side and spans the row.
     readonly property bool twoColumns: diffRow.split && !diffRow.banded && diffRow.kind !== "meta"
@@ -234,7 +268,7 @@ Rectangle {
     function groundOf(kind) {
         return kind === "add" ? Theme.diffAddedBg
              : kind === "del" ? Theme.diffRemovedBg
-             : kind === "hunk" ? Theme.diffHunkHeaderBg
+             : kind === "hunk" || kind === "gap" ? Theme.diffHunkHeaderBg
              // The window's band ground (`PaneHeader`): the hunk's own would make a commit and its hunks read as one
              // kind of row.
              : kind === "commit" ? Theme.bgElevated
@@ -280,9 +314,10 @@ Rectangle {
                                             && diffRow.hoverHunk === diffRow.hunk
     readonly property bool lineAimed: diffRow.pressLit && diffRow.underPointer
     readonly property bool pairAimed: diffRow.pressLit && diffRow.pairUnderPointer
-    /// The mark's seat between the numbers, none on a heading (`DiffTextMetrics.seatW`, デザイン規約 §diff の中のステージ).
-    readonly property int stageSeatW: diffRow.banded ? 0 : diffRow.seatW
-    /// The right edge a hunk heading gives up to its two words — git's `@@` line would otherwise run under them.
+    /// The mark's seat between the numbers, none on a commit's band (`DiffTextMetrics.seatW`, デザイン規約 §diff の中の
+    /// ステージ) — held on a row at a gap, whose gutter is the lines'.
+    readonly property int stageSeatW: diffRow.kind === "commit" ? 0 : diffRow.seatW
+    /// The right edge a hunk heading gives up to its two words — a band's words would otherwise run under them.
     readonly property real toolsRoom: hunkTools.item ? hunkTools.width + Theme.spaceSm * 2 : 0
 
     // ---- one column ----------------------------------------------------------------------------------------------
@@ -298,6 +333,10 @@ Rectangle {
             function inkRightIn(frame) { return codeRoom.inkRightIn(frame) }
             readonly property bool markShown: markSeat.item ? markSeat.item.visible : false
             function overPress(point) { return markSeat.item !== null && diffRow.hits(markSeat.item, point) }
+            /// The gap's opener, `null` on a row with none, and the heading's count, `null` on a row that is no
+            /// heading.
+            readonly property var opener: openerSeat.item
+            readonly property var headCount: headCountSeat.item ? headCountSeat.item.count : null
 
             // Which side of a conflict this line came from, in that branch's graph colour — git paints both sides
             // the same green.
@@ -316,8 +355,9 @@ Rectangle {
                 PlainTextLabel {
                     id: oldNoCol
                     // No padding toward the seat, which carries the whole gap between the numbers. Both columns
-                    // close on a heading, which takes the row from its left edge.
-                    width: diffRow.banded ? 0 : Theme.spaceXs + diffRow.numberW
+                    // close on a commit's band, which takes the row from its left edge; a row at a gap keeps them
+                    // for its openers.
+                    width: diffRow.kind === "commit" ? 0 : Theme.spaceXs + diffRow.numberW
                     leftPadding: Theme.spaceXs
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
@@ -334,7 +374,9 @@ Rectangle {
                     height: parent.height
                 }
                 PlainTextLabel {
-                    width: diffRow.banded ? 0 : diffRow.numberW + Theme.spaceXs
+                    // Side by side, a row at a gap spans both columns and its gutter is the left one's.
+                    width: diffRow.kind === "commit" || (diffRow.split && diffRow.gapped)
+                           ? 0 : diffRow.numberW + Theme.spaceXs
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     text: diffRow.new_no >= 0 ? diffRow.new_no : ""
@@ -345,10 +387,26 @@ Rectangle {
                     font.pixelSize: Theme.fontSm
                 }
             }
+            // The opener of the lines hidden at this row, on the left line numbers: its mark stands in their column on
+            // every row that holds one.
+            Loader {
+                id: openerSeat
+                active: diffRow.gapped && diffRow.opens !== ""
+                // The frame as the row lays it, the left column's side by side (`DiffTextMetrics.gutterW`).
+                width: gutter.width
+                height: parent.height
+                z: 2
+                sourceComponent: DiffGapOpener {
+                    width: openerSeat.width
+                    height: openerSeat.height
+                    way: diffRow.opens
+                    onClicked: diffRow.gapOpenRequested(diffRow.gapOver, diffRow.opens)
+                }
+            }
             DiffLineCell {
                 id: codeRoom
                 x: gutter.width
-                width: Math.max(0, diffRow.rowWidth - gutter.width - diffRow.toolsRoom)
+                width: Math.max(0, diffRow.rowWidth - codeRoom.x - diffRow.toolsRoom)
                 height: parent.height
                 text: diffRow.text
                 kind: diffRow.kind
@@ -365,6 +423,43 @@ Rectangle {
                 banded: diffRow.banded
                 // Again whenever the fallback resolves and the width moves; the first time is `onLoaded`.
                 onInkWidthChanged: diffRow.tellWidth()
+            }
+            // A hunk's heading says how many lines the hunk adds and removes and no more (user decision — ask before
+            // changing): past the line numbers' frame — the opener's wash — by a gap, about what parts its two words
+            // (user decision — ask before changing), at the size of the row's buttons' words (`fontMd`) and on their
+            // baseline, so the three stand on one line. In their colours only in the pointer's hunk — at rest in the
+            // heading's own ink (user decision — ask before changing; デザイン規約 §diff の中のステージ). It wakes
+            // with the hand that reads the hunk (`inPointedHunk`), where the two words wake only when they take a
+            // press (`wordsAwake`): a count answers reading, not a press. A field the reader drags over and copies
+            // (`LineTally`): the body's hand leaves a heading's presses (`DiffTextSelect.takesPress`). Built only on a
+            // heading.
+            Loader {
+                id: headCountSeat
+                active: diffRow.kind === "hunk"
+                x: codeRoom.x + Theme.spaceXs
+                height: parent.height
+                sourceComponent: Item {
+                    readonly property alias count: headCount
+                    implicitWidth: headCount.implicitWidth
+                    // The line the buttons' words stand on, centred in the row as a word in the window's face is,
+                    // never shown: the count's box holds its face's leading, and centred on its own it would stand
+                    // off them (rules-refs/app-ui.md「`CardText` を語と同じ行に置く所は、ベースラインを揃える」).
+                    PlainTextLabel {
+                        id: headLine
+                        visible: false
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: headCount.text
+                        font.pixelSize: headCount.pixelSize
+                    }
+                    LineTally {
+                        id: headCount
+                        y: Math.round(headLine.y + headLine.baselineOffset - headCount.baselineOffset)
+                        plus: diffRow.headPlus
+                        minus: diffRow.headMinus
+                        awake: diffRow.inPointedHunk
+                        sleepInk: Theme.diffHunkHeaderFg
+                    }
+                }
             }
             // The wash under a hand on a press (`pressLit`): over the line, under the mark, as `HoverToolButton`'s
             // wash lies under its words — laid over the mark it would read as the ink lighting up.
@@ -602,9 +697,9 @@ Rectangle {
                 words: qsTr("Discard hunk")
                 // Asleep until the pointer is in this hunk (`wordsAwake`, デザイン規約 §diff の中のステージ), the
                 // press mark with it — the one grey hold mark (§回数押しの色): headings repeat once per hunk and must
-                // not read louder than the file's one `Stage file`, so from `@@` to the mark the heading is one grey
-                // line (user decision — ask before changing). Its shape still says it takes several. That grey has no
-                // hue to step down, so off it falls to §無効's `textMuted` (`HoldIcon.ink`).
+                // not read louder than the file's one `Stage file`, so at rest its words, the mark and the heading's
+                // `+x -y` are grey (user decision — ask before changing; `LineTally`). Its shape still says it takes
+                // several. That grey has no hue to step down, so off it falls to §無効's `textMuted` (`HoldIcon.ink`).
                 tone: diffRow.wordsAwake ? discardHunkButton.discardTone : Theme.textSecondary
                 holdHue: discardHunkButton.tone
                 holdTone: discardHunkButton.discardTone
@@ -618,12 +713,11 @@ Rectangle {
                 premise: diffRow.rowsGen + ":" + diffRow.hunk
                 onHeld: diffRow.discardRequested(diffRow.hunk)
             }
-            // The file rows' `+` / `−` colours, only in the pointer's hunk; at rest `textSecondary`, the `@@` line's
-            // own (`diffHunkHeaderFg` is the same value), never a `*Dim` — dimmed words read as disabled
-            // (デザイン規約 §diff の中のステージ). Both words at a button's own `fontMd`, over the `@@` line's `fontSm`
-            // (`DiffLineCell`): the band's heading over them stands at `fontLg` (`DiffPaneHeader`), so the pane's
-            // name stays the larger type. All lit, the 2–4 words of the hunks would outshout the one word that stages
-            // the file.
+            // The file rows' `+` / `−` colours, only in the pointer's hunk; at rest `textSecondary`, never a `*Dim` —
+            // dimmed words read as disabled (デザイン規約 §diff の中のステージ). Both words at a button's own `fontMd`,
+            // as the heading's count (`LineTally`): the band's heading over them stands at `fontLg` (`DiffPaneHeader`),
+            // so the pane's name stays the larger type. All lit, the 2–4 words of the hunks would outshout the one word
+            // that stages the file.
             ActionButton {
                 id: stageHunkButton
                 implicitHeight: toolsRow.seat
@@ -640,4 +734,11 @@ Rectangle {
     }
     // No per-line discard: a bare `×` has no words to say what it takes (デザイン規約 §回数押し「回数押しの的は文字を持つ」).
     // One line goes by staging the hunk's other lines, then discarding the hunk.
+
+    // A footer closes with the bands' hairline where a heading stands under it: the two share a ground and would read
+    // as one band (デザイン規約 §diff の省略を開く). Over the opener, whose wash would cover the edge.
+    BandRule {
+        visible: diffRow.ruled
+        z: 3
+    }
 }

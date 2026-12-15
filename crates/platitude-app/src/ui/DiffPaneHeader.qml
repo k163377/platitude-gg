@@ -13,6 +13,12 @@ Rectangle {
 
     /// What the pane is showing; empty when nothing is open.
     required property string title
+    /// How many lines the rows add and remove, `+x` and `-y`, whole and cut to thousands (`DiffModel.tallyPlus` /
+    /// `tallyMinus` / `tallyPlusCut` / `tallyMinusCut`), said after the path (`LineTally`).
+    required property string tallyPlus
+    required property string tallyMinus
+    required property string tallyPlusCut
+    required property string tallyMinusCut
     /// Whether the shown diff is a worktree file (stageable), which side it is, whether git stopped on it, and
     /// whether a write is running (`DiffPane`).
     required property bool fromWorktree
@@ -22,8 +28,8 @@ Rectangle {
     required property bool writable
     /// The worktree the file belongs to, where it is not this window's — said after the path, which leads
     /// (デザイン規約 §別の worktree を読む; user decision — ask before changing): the band is there for the path, and the
-    /// worktree follows in the phrase it has everywhere: `DIFF <file mark><path> — <mark><name>`. One space between
-    /// caption and path (user decision: `DIFF` is the band's name, the path its content); the dash heading the
+    /// worktree follows in the phrase it has everywhere: `DIFF <file mark><path> +x -y — <mark><name>`. One space
+    /// between caption and path (user decision: `DIFF` is the band's name, the path its content); the dash heading the
     /// worktree's phrase is the band's only separator.
     required property string worktreeName
     /// That worktree is the repository's own: the name wears the house (規約 §ref の種別「名前の印」).
@@ -47,6 +53,17 @@ Rectangle {
     /// with it on their one baseline. Read off the caption's row, which stands in the band's middle.
     readonly property real capsLift: -WordFace.capitalDropOf(captionWord.y + captionWord.baselineOffset,
                                                              captionWord.font.pixelSize, captionRow.height)
+    /// Whether the tally says its counts cut to thousands: where the whole phrase, the tally whole, is wider than the
+    /// room the band's end trio leaves it — the path would be cut first (user decision — ask before changing). Read
+    /// off what each part would take whole (`implicitWidth`) and the trio's place, neither of which the choice moves.
+    readonly property bool tallyCut: header.phraseWhole > viewToggle.x - 2 * headerRow.spacing
+    /// What the phrase takes with nothing in it cut: caption, path and the whole tally, and the worktree's dash and
+    /// name at the most its seat gives it.
+    readonly property real phraseWhole: captionWord.implicitWidth + captionRow.spacing + titleRun.implicitWidth
+                                        + (tallyWhole.shown ? captionRow.spacing + tallyWhole.implicitWidth : 0)
+                                        + (header.worktreeName === "" ? 0
+                                           : captionRow.spacing + worktreeDash.implicitWidth + phraseRow.spacing
+                                             + Math.min(worktreeRun.implicitWidth, header.width / 4))
     /// The caption's baseline in the band's row, lifted: where the band's other words stand.
     readonly property real captionBase: phraseRow.y + captionRow.y + captionWord.y + captionWord.baselineOffset
                                         + header.capsLift
@@ -74,6 +91,14 @@ Rectangle {
 
     implicitHeight: Theme.headerHeight
     color: Theme.bgElevated
+    // The tally as it stands whole, never drawn: what `phraseWhole` counts whichever form is shown.
+    LineTally {
+        id: tallyWhole
+        visible: false
+        plus: header.tallyPlus
+        minus: header.tallyMinus
+        pixelSize: Theme.fontLg
+    }
     // The row under it can be a hunk heading of the same colour (デザイン規約 §diff の中のステージ).
     BandRule { z: 1 }
     // The band's air hands presses to the path (規約 §右のペインの字は掴める). Under the row, so the buttons keep
@@ -135,9 +160,22 @@ Rectangle {
                     color: Words.nameInk(Theme.textSecondary)
                     ground: Theme.bgElevated
                 }
+                // What the rows add and remove, after the path it counts, as each hunk's heading says its own
+                // (`LineTally`): at the band's size, not a name's weight, in a field of its own the reader copies from
+                // as from the path. Never cut: where the whole would cut the path it says its thousands (`tallyCut`),
+                // and the path cuts past that.
+                LineTally {
+                    id: tallyWords
+                    Layout.alignment: Qt.AlignBaseline
+                    visible: tallyWords.shown
+                    plus: header.tallyCut ? header.tallyPlusCut : header.tallyPlus
+                    minus: header.tallyCut ? header.tallyMinusCut : header.tallyMinus
+                    pixelSize: Theme.fontLg
+                }
                 // Whose file: a dash, then the mark and the name, as everywhere a worktree is named (デザイン規約
                 // §別の worktree を読む). Outside the field, so a copied path stays a path.
                 Label {
+                    id: worktreeDash
                     Layout.alignment: Qt.AlignBaseline
                     visible: header.worktreeName !== ""
                     text: "—"
@@ -150,6 +188,7 @@ Rectangle {
             // seat and not lifted with the caption, as the carried band's name (`CarriedPane`): centred, it stands on
             // the lifted caption's baseline (Windows headless, `carried-read topic --preset carried`).
             NameRun {
+                id: worktreeRun
                 visible: header.worktreeName !== ""
                 Layout.preferredHeight: Theme.rowHeight
                 Layout.maximumWidth: header.width / 4

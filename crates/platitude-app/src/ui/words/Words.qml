@@ -1343,7 +1343,7 @@ QtObject {
         return qsTr("File mode changed · %1 → %2").arg(Words.modeSide(from)).arg(Words.modeSide(to))
     }
     /// The same off a row of a reading of several commits, which carries the two modes as git prints them, a colon
-    /// apart (`encode::flatten_patches`).
+    /// apart (`encode::flatten_opened`).
     function modeLineOf(pair) {
         const sides = pair.split(":")
         return sides.length === 2 ? Words.modeLine(sides[0], sides[1]) : pair
