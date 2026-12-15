@@ -144,27 +144,31 @@ fn build() -> Result<std::path::PathBuf, String> {
         .stderr(file);
     let built = make.status().map_err(|e| format!("make: {e}"))?;
     if !built.success() {
-        // A parallel build ends in every job's `Error 1`; what broke is
-        // what the compiler said before them, past make's own lines and
-        // the quiet build's `    CC x.o`.
-        let said = std::fs::read_to_string(&log).unwrap_or_default();
-        let first: Vec<&str> = said
-            .lines()
-            .filter(|line| {
-                let quiet = line.split_whitespace().next().is_some_and(|word| {
-                    word.len() <= 6 && word.chars().all(|c| c.is_ascii_uppercase())
-                });
-                !line.starts_with("make") && !quiet
-            })
-            .take(40)
-            .collect();
         return Err(format!(
             "git's master did not build ({}):\n{}",
             log.display(),
-            first.join("\n")
+            what_broke(&log)
         ));
     }
     Ok(installed.join("bin"))
+}
+
+/// What broke a build, off its log: a parallel build ends in every job's
+/// `Error 1`, so it is the first the compiler said, past make's own lines
+/// and the quiet build's `    CC x.o`.
+fn what_broke(log: &Path) -> String {
+    let said = crate::subprocess::log_text(log);
+    let first: Vec<&str> = said
+        .lines()
+        .filter(|line| {
+            let quiet = line.split_whitespace().next().is_some_and(|word| {
+                word.len() <= 6 && word.chars().all(|c| c.is_ascii_uppercase())
+            });
+            !line.starts_with("make") && !quiet
+        })
+        .take(40)
+        .collect();
+    first.join("\n")
 }
 
 fn succeed(mut command: Command, what: &str) -> Result<String, String> {
@@ -181,7 +185,7 @@ fn succeed(mut command: Command, what: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::unrun;
+    use super::{unrun, what_broke};
 
     /// A name the binary does not hold is selected by nothing and passes
     /// the run all the same — here, the full name with its inner module
@@ -202,6 +206,24 @@ mod tests {
                 said
             ),
             ["rebase::a_dirty_tree_stops", "carried_apply::a_change_here"]
+        );
+    }
+
+    /// The compiler quotes the line it stopped at as the source has it,
+    /// here with a name in Latin-1.
+    #[test]
+    fn what_broke_is_the_compilers_own_words_whatever_bytes_they_hold() {
+        let dir = crate::yard::Yard::new("master-broke");
+        let log = dir.join("build.log");
+        std::fs::write(
+            &log,
+            b"    CC a.o\na.c:3:1: error: expected ';'\n    3 | /* Andr\xe9 */\n\
+              make: *** [Makefile:9: a.o] Error 1\n",
+        )
+        .expect("a log");
+        assert_eq!(
+            what_broke(&log),
+            "a.c:3:1: error: expected ';'\n    3 | /* Andr\u{fffd} */"
         );
     }
 }
