@@ -574,7 +574,7 @@ MenuItem {
             const ink = menuItem.refInkOf(key)
             if (at < 0 || ink === null)
                 continue
-            seats.push({ at: at, name: ink.shown, tint: ink.color, room: ink.room, key: key, cut: ink.cutAt })
+            seats.push({ at: at, name: ink.laid.text, tint: ink.color, room: ink.room, key: key, cut: ink.laid.at })
         }
         return seats.sort((a, b) => a.at - b.at)
     }
@@ -847,6 +847,9 @@ MenuItem {
             // Pinned: rows carry text nobody here chose (a branch called `<b>`), and AutoText guesses at markup. The
             // one markup line is `refWords`, escaped on the way in.
             textFormat: menuItem.refWords !== "" ? Text.RichText : Text.PlainText
+            // The row's words start at its words' column whatever letter they open with, a name's written right to left
+            // included.
+            horizontalAlignment: Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
             // Clear of the card's arrow (`arrow`) at the right edge (the note, when there is one, sits last instead).
             rightPadding: !noteLabel.visible && menuItem.subMenu && menuItem.arrow
@@ -974,6 +977,13 @@ MenuItem {
                             readonly property string shown: nameInk.cutWidth < 0 ? nameInk.name : cutRuler.elidedText
                             readonly property int cutAt: nameInk.cutWidth < 0 ? -1
                                                          : WordFace.cutPoint(nameInk.name, nameInk.shown)
+                            /// The name as the markup holds it, and where its `…` stands in that and from the name's
+                            /// left edge: one holding a letter written right to left between the marks that part it
+                            /// from the words round it — the row's words are read from the left, whatever letter the
+                            /// name opens with — and cut in a run of its own direction (`Bidi.turnedLine`).
+                            readonly property var laid: Bidi.rightToLeft.test(nameInk.shown)
+                                ? Bidi.turnedLine(cutHead.font, nameInk.shown, nameInk.cutAt, true)
+                                : { text: nameInk.shown, at: nameInk.cutAt, left: cutHead.advanceWidth }
                             /// Where it begins in the label, its room before it (`leadOf`), and whether the label's
                             /// room reaches it.
                             readonly property real lead: menuItem.leadOf(nameInk.key)
@@ -1032,7 +1042,7 @@ MenuItem {
                             CutMark {
                                 id: nameCutMark
                                 visible: nameInk.cutAt >= 0 && nameInk.reached
-                                x: nameInk.lead + (nameInk.cutAt >= 0 ? cutHead.advanceWidth : 0)
+                                x: nameInk.lead + (nameInk.cutAt >= 0 ? nameInk.laid.left : 0)
                                 y: itemLabel.baselineOffset - baselineOffset
                                 font: codeFace.font
                                 color: nameInk.color
