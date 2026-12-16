@@ -56,6 +56,10 @@ pub(super) struct Outcome {
     /// The rows a menu was handed and has no part for (`super::gaps`),
     /// each as the drawer named them: a red whatever else the run said.
     pub(super) gaps: Vec<String>,
+    /// What QML threw (`super::thrown`): a red whatever else the run said.
+    /// None is allowed here — a throw stands only in a test that stands a
+    /// part without what it reads, and the app has all of it.
+    pub(super) thrown: Vec<super::thrown::Met>,
 }
 
 impl Outcome {
@@ -73,6 +77,7 @@ impl Outcome {
             && self.stored_path_kept.is_none_or(|kept| kept)
             && !self.looped()
             && self.gaps.is_empty()
+            && self.thrown.is_empty()
     }
 
     /// Whether QML said a loop nothing allows.
@@ -149,6 +154,7 @@ pub(super) fn judge(
         stored_path_kept: super::seed::stored_path_kept(&opts.verb, &opts.arg, config_dir),
         loops: super::loops::met(every_line.iter().map(String::as_str)),
         gaps: super::gaps::met(every_line.iter().map(String::as_str)),
+        thrown: super::thrown::met(every_line.iter().map(|line| (line.as_str(), None))),
     }
 }
 
@@ -290,6 +296,12 @@ pub(super) fn announce(
     if !outcome.gaps.is_empty() {
         println!("  {}", super::gaps::MEANING);
     }
+    for met in &outcome.thrown {
+        println!("  threw: {met}\n    first said: {}", met.first);
+    }
+    if !outcome.thrown.is_empty() {
+        println!("  {}", super::thrown::MEANING);
+    }
     if passed {
         Ok(())
     } else {
@@ -388,6 +400,7 @@ mod tests {
         stored_path_kept: None,
         loops: Vec::new(),
         gaps: Vec::new(),
+        thrown: Vec::new(),
     };
 
     /// A loop QML said is a red however well the run went otherwise, and
@@ -442,6 +455,36 @@ mod tests {
         };
         assert!(!gapped.passed());
         assert!(WELL.passed());
+    }
+
+    /// What QML threw is a red however well the run went otherwise
+    /// (`super::super::thrown`), the throw a test is allowed among them.
+    #[test]
+    fn a_throw_fails_the_run() {
+        let opts = super::super::options::parse(&["wip".to_string()]).expect("a line");
+        let dir = crate::yard::Yard::new("verify-thrown");
+        let allowed = &super::super::thrown::ALLOWED[0];
+        let said = super::super::child::Ran {
+            err_lines: vec![
+                "qrc:/qt/qml/platitude/ui/CodeChip.qml:12: TypeError: x".to_string(),
+                format!(
+                    "qrc:/qt/qml/platitude/ui/{}:1: {}",
+                    allowed.file, allowed.said
+                ),
+            ],
+            ..ran(false, Some(0))
+        };
+        let outcome = super::judge(&opts, &said, &dir, &dir, "r1", None);
+        assert_eq!(outcome.thrown.len(), 2, "{outcome:?}");
+        for met in outcome.thrown {
+            assert!(
+                !Outcome {
+                    thrown: vec![met],
+                    ..WELL
+                }
+                .passed()
+            );
+        }
     }
 
     /// The picture is of another state than the one the verb completed on

@@ -1,12 +1,14 @@
-//! A JavaScript exception QML said, read off a `qmltestrunner`'s log and
-//! stderr (`crate::qmltest`). A red whatever the case came to.
+//! A JavaScript exception QML said, read off a verify-ui run's lines
+//! (`super::outcome`) and a `qmltestrunner`'s log and stderr
+//! (`crate::qmltest`). Either is a red whatever else the run or the case
+//! came to.
 //!
 //! An exception thrown in a binding or a handler ends that evaluation and
 //! nothing else: the engine says it as a warning and carries on, the
-//! property keeping whatever it held — so neither the exit nor a case's
-//! verdict shows it, and a case whose own checks read past the property
-//! goes green over it. A case that throws on purpose asks for the warning
-//! with `ignoreWarning`, which takes it out of the log.
+//! property keeping whatever it held — so neither the exit, a case's
+//! verdict nor the picture shows it, and a case whose own checks read past
+//! the property goes green over it. A case that throws on purpose asks for
+//! the warning with `ignoreWarning`, which takes it out of the log.
 //!
 //! The engine places the throw where it was thrown: `<url>:<line>:
 //! <name>: <words>` (`QV4::ExecutionEngine::throwError`, v6.12.0). It is
@@ -247,11 +249,11 @@ pub(crate) fn met<'a>(lines: impl IntoIterator<Item = (&'a str, Option<String>)>
 }
 
 /// What a red for an exception means, said after the exceptions it names.
-pub(crate) const MEANING: &str = "QML threw (qmltest::thrown): a binding or a handler stopped at \
-     the throw and the engine carried on, the property keeping what it held, so neither the exit \
-     nor the case's own checks show it — a red until nothing throws, until the case that \
-     throws on purpose asks for the warning with ignoreWarning, or until qmltest::thrown::ALLOWED \
-     names it with its reason.";
+pub(crate) const MEANING: &str = "QML threw (verify::thrown): a binding or a handler stopped at \
+     the throw and the engine carried on, the property keeping what it held, so neither the exit, \
+     a case's own checks nor the picture shows it — a red until nothing throws. A QtTest case \
+     that throws on purpose asks for the warning with ignoreWarning; one whose stand lacks what \
+     the part reads is named, with its reason, in verify::thrown::ALLOWED.";
 
 #[cfg(test)]
 mod tests {

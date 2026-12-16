@@ -82,9 +82,9 @@ run は置き換わる** — **残したい比較は別ラベルか 1 run 複数
 **判定には書き込みの失敗も入る** — `write failed` が 1 行でもあれば FAIL(撮れた PNG は「届かなかった状態」のも
 の)。**`--allow-write-failure` を付けてよいのは「その拒否がこの動詞の見せ物である」時だけ**(対象動詞の全列挙は
 `cargo xtask` の USAGE が正)。引数の渡し忘れも同じ行に出る(`delete-branch-refused` を引数なしで撃つと
-`git branch --delete -- ''` が拒まれ、`not merged` の絵は撮れていない)。**QML のループの警告も判定に入る** —
-`Binding loop detected` / `possible QQuickItem::polish() loop` が run の行に出れば FAIL(qmltest も同じ。正本は 反映前テ
-ストの機械化.md §QML のループ)。
+`git branch --delete -- ''` が拒まれ、`not merged` の絵は撮れていない)。**QML のループの警告と例外も判定に入る** —
+`Binding loop detected` / `possible QQuickItem::polish() loop` か、QML が投げた例外(`TypeError` 等)が run の行に出れば
+FAIL(qmltest も同じ。正本は 反映前テストの機械化.md §QML のループ・§QML の例外)。
 
 ## 起動 fast path(「rebase して起動」等、起動だけの要求)
 
