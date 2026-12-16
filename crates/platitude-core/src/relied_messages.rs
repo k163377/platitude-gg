@@ -60,6 +60,13 @@ impl Words {
     pub(crate) fn is(self, said: &str) -> bool {
         said == self.0
     }
+
+    /// Whether a line git wrote starts with them, its indent counted: git
+    /// sets file names in by a tab, and a commit's subject always follows
+    /// words of git's own on its line.
+    pub(crate) fn opens_a_line_of(self, said: &str) -> bool {
+        said.lines().any(|line| line.starts_with(self.0))
+    }
 }
 
 /// A message the product relies on: the forms that say it.
@@ -90,6 +97,12 @@ impl Relied {
             true => form.found_in_any_case(said),
             false => form.found_in(said),
         })
+    }
+
+    /// Whether a line git wrote starts with any of its forms
+    /// ([`Words::opens_a_line_of`]).
+    pub(crate) fn opens_a_line_of(self, said: &str) -> bool {
+        self.forms.iter().any(|form| form.opens_a_line_of(said))
     }
 }
 
@@ -249,21 +262,38 @@ pub(crate) const REBASE_DIRT: Relied = Relied::any_case(&[UNSTAGED_CHANGES, UNCO
 /// - witness: `integrate_integration::refused::a_squash_its_prepare_commit_msg_hook_turns_down_is_put_back_and_reported`
 pub(crate) const PREPARE_HOOK_FAILED: Words = Words("'prepare-commit-msg' hook failed");
 
-// ---- A pick or a revert that left nothing to record (`integrate::pick`, read lower-cased)
+// ---- A pick or a revert that left nothing to record (`integrate::pick`, at the start of a line)
 
 /// cherry-pick weighs `--allow-empty` before writing, and stops in words
-/// of its own.
+/// of its own, on stderr.
 ///
 /// - git: `builtin/commit.c` `The previous cherry-pick is now empty`
 /// - witness: `integrate_integration::pick_revert::the_commits_around_an_empty_pick_still_land`
-pub(crate) const PICK_NOW_EMPTY: Words = Words("the previous cherry-pick is now empty");
+pub(crate) const PICK_NOW_EMPTY: Words = Words("The previous cherry-pick is now empty");
 
-/// A revert's `git commit` refusing an empty commit — on stdout, with
-/// stderr empty.
+/// A revert's `git commit` refusing an empty commit over a tree that holds
+/// nothing else — on stdout, with stderr empty, as the two after it.
 ///
 /// - git: `wt-status.c` `nothing to commit`
 /// - witness: `integrate_integration::pick_revert::the_commits_around_an_empty_revert_still_land`
 pub(crate) const NOTHING_TO_COMMIT: Words = Words("nothing to commit");
+
+/// The same where the tree holds untracked files and no changes.
+///
+/// - git: `wt-status.c` `nothing added to commit but`
+/// - witness: `integrate_integration::pick_revert::the_commits_around_an_empty_revert_still_land`
+pub(crate) const NOTHING_ADDED: Words = Words("nothing added to commit");
+
+/// The same where the tree holds changes not staged.
+///
+/// - git: `wt-status.c` `no changes added to`
+/// - witness: `integrate_integration::pick_revert::the_commits_around_an_empty_revert_still_land`
+pub(crate) const NO_CHANGES_ADDED: Words = Words("no changes added to commit");
+
+/// A revert that records nothing, whatever else the tree holds. git's
+/// advice follows in brackets, or nothing under `advice.statusHints=false`.
+pub(crate) const REVERT_EMPTY: Relied =
+    Relied::any(&[NOTHING_TO_COMMIT, NOTHING_ADDED, NO_CHANGES_ADDED]);
 
 // ---- Signing (`commit::signing_failed`)
 

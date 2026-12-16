@@ -115,50 +115,139 @@ async fn the_commits_around_an_empty_pick_still_land() {
     nothing_in_progress(&repo).await;
 }
 
+/// What else a tree holds as a revert runs, in no commit's way: git's
+/// words for the empty commit are another sentence for each.
+const IN_NOBODYS_WAY: [(&str, &str); 3] = [
+    ("", "a clean tree"),
+    ("?? new.txt", "an untracked file"),
+    (" M other.txt", "an unstaged change"),
+];
+
+/// A commit taken back by hand already, and one after it that still
+/// stands: the two ids.
+fn taken_back_by_hand(repo: &mut TestRepo) -> [String; 2] {
+    repo.commit_file("f.txt", "one\n", "root");
+    repo.commit_file("other.txt", "other\n", "a file of its own");
+    let added = repo.commit_file_id("f.txt", "one\ntwo\n", "adds the line");
+    repo.commit_file("f.txt", "one\n", "takes it back by hand");
+    let keeps = repo.commit_file_id("k.txt", "keep\n", "adds k");
+    [added, keeps]
+}
+
+/// Puts one of [`IN_NOBODYS_WAY`] into the tree.
+fn leave_about(repo: &TestRepo, status: &str) {
+    if let Some((_, file)) = status.rsplit_once(' ') {
+        repo.write_file(file, "being typed\n");
+    }
+}
+
 /// A single revert with nothing to undo stops before the sequencer: git
 /// refuses the commit, in `git commit`'s words on stdout with stderr empty,
 /// and nothing is left to skip.
 #[tokio::test]
 async fn a_revert_with_nothing_left_to_undo_lands_as_nothing() {
-    let mut repo = TestRepo::init();
-    repo.commit_file("f.txt", "one\n", "root");
-    let added = repo.commit_file_id("f.txt", "one\ntwo\n", "adds the line");
-    repo.commit_file("f.txt", "one\n", "takes it back by hand");
-    let before = repo.git(&["rev-parse", "HEAD"]);
-    let (exec, cancel) = env();
+    for (status, tree) in IN_NOBODYS_WAY {
+        let mut repo = TestRepo::init();
+        let [added, _] = taken_back_by_hand(&mut repo);
+        leave_about(&repo, status);
+        let before = repo.git(&["rev-parse", "HEAD"]);
+        let (exec, cancel) = env();
 
-    integrate::revert(&exec, &repo.path, &[added], &cancel)
-        .await
-        .expect("a revert with nothing in it is not a failure");
-    assert_eq!(
-        repo.git(&["rev-parse", "HEAD"]),
-        before,
-        "no commit written"
-    );
-    nothing_in_progress(&repo).await;
-    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+        assert_eq!(
+            integrate::revert(&exec, &repo.path, &[added], &cancel)
+                .await
+                .unwrap_or_else(|err| panic!("no failure over {tree}: {err}")),
+            Landing::Done,
+            "{tree}"
+        );
+        assert_eq!(
+            repo.git(&["rev-parse", "HEAD"]),
+            before,
+            "no commit written over {tree}"
+        );
+        nothing_in_progress(&repo).await;
+        assert_eq!(status_of(&mut repo), status, "{tree} is as it was");
+    }
 }
 
 /// Several reverts go through the sequencer, where an empty one stops it
-/// with the state standing — walked past like the pick, from another message.
+/// with the state standing — walked past like the pick, from other messages —
+/// and what the tree held besides stays.
 #[tokio::test]
 async fn the_commits_around_an_empty_revert_still_land() {
-    let mut repo = TestRepo::init();
-    repo.commit_file("f.txt", "one\n", "root");
-    let added = repo.commit_file_id("f.txt", "one\ntwo\n", "adds the line");
-    repo.commit_file("f.txt", "one\n", "takes it back by hand");
-    let keeps = repo.commit_file_id("k.txt", "keep\n", "adds k");
-    let (exec, cancel) = env();
+    for (status, tree) in IN_NOBODYS_WAY {
+        let mut repo = TestRepo::init();
+        let [added, keeps] = taken_back_by_hand(&mut repo);
+        leave_about(&repo, status);
+        let (exec, cancel) = env();
 
-    integrate::revert(&exec, &repo.path, &[added, keeps], &cancel)
-        .await
-        .expect("revert");
+        assert_eq!(
+            integrate::revert(&exec, &repo.path, &[added, keeps], &cancel)
+                .await
+                .unwrap_or_else(|err| panic!("no failure over {tree}: {err}")),
+            Landing::Done,
+            "{tree}"
+        );
+        assert_eq!(
+            repo.git(&["log", "-1", "--format=%s"]),
+            r#"Revert "adds k""#,
+            "{tree}"
+        );
+        assert!(!repo.path.join("k.txt").exists(), "{tree}");
+        nothing_in_progress(&repo).await;
+        assert_eq!(status_of(&mut repo), status, "{tree} is as it was");
+    }
+}
+
+/// `status --porcelain` with its leading column, which [`TestRepo::git`]
+/// trims away.
+fn status_of(repo: &mut TestRepo) -> String {
+    String::from_utf8_lossy(&repo.git_raw(&["status", "--porcelain"]))
+        .trim_end()
+        .to_string()
+}
+
+/// git prints the subject of the commit it stopped on beside its own words:
+/// a conflict over one that holds the empty stop's sentence is a conflict
+/// all the same, and nothing is skipped for it.
+#[tokio::test]
+async fn a_subject_in_gits_words_does_not_skip_a_conflict() {
+    let picking = "The previous cherry-pick is now empty, possibly due to conflict resolution.";
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "base\n", "root");
+    repo.git(&["checkout", "-b", "side"]);
+    let picked = repo.commit_file_id("f.txt", "side\n", picking);
+    repo.git(&["checkout", "main"]);
+    repo.commit_file("f.txt", "main\n", "main change");
+    let (exec, cancel) = env();
     assert_eq!(
-        repo.git(&["log", "-1", "--format=%s"]),
-        r#"Revert "adds k""#
+        integrate::cherry_pick(&exec, &repo.path, &[picked], &cancel)
+            .await
+            .expect("a conflict is an answer"),
+        Landing::Stopped
     );
-    assert!(!repo.path.join("k.txt").exists());
-    nothing_in_progress(&repo).await;
+    assert_eq!(current_op(&repo).await, Some(InProgress::CherryPick));
+    assert_eq!(status_of(&mut repo), "UU f.txt", "the conflict is there");
+
+    for reverting in [
+        "nothing to commit, working tree clean",
+        "nothing added to commit but untracked files present",
+        "no changes added to commit",
+    ] {
+        let mut repo = TestRepo::init();
+        repo.commit_file("f.txt", "one\n", "root");
+        let added = repo.commit_file_id("f.txt", "one\ntwo\n", reverting);
+        repo.commit_file("f.txt", "one\nrewritten\n", "says it another way");
+        assert_eq!(
+            integrate::revert(&exec, &repo.path, &[added], &cancel)
+                .await
+                .expect("a conflict is an answer"),
+            Landing::Stopped,
+            "{reverting}"
+        );
+        assert_eq!(current_op(&repo).await, Some(InProgress::Revert));
+        assert_eq!(status_of(&mut repo), "UU f.txt", "{reverting}");
+    }
 }
 
 /// [`conflicting_branches`], and the commit a pick of `side` replays.

@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{InProgress, Landing, opstate};
 use crate::error::GitError;
-use crate::process::{GitCommand, GitExecutor};
+use crate::process::{GitCommand, GitExecutor, GitOutput};
 use crate::relied_messages;
 
 /// `git cherry-pick <revs>`.
@@ -88,11 +88,11 @@ async fn skip_past_empty_commits(
     revs: usize,
     cancel: &CancellationToken,
 ) -> Result<Landing, GitError> {
-    let mut outcome = executor.run(first, cancel).await.map(drop);
+    let mut command = first.describe();
+    let mut out = executor.run_unchecked(first, cancel).await?;
     for _ in 0..revs {
-        match &outcome {
-            Err(error) if left_nothing_to_record(op, error) => {}
-            _ => return landed(executor, workdir, op, outcome, cancel).await,
+        if !left_nothing_to_record(op, &out) {
+            break;
         }
         // Nothing standing = nothing to skip; `--skip` would exit 128 ("no
         // revert in progress") as a red log row.
@@ -103,9 +103,10 @@ async fn skip_past_empty_commits(
             .cwd(workdir)
             .args([op.command(), "--skip"])
             .answers_by_code(1);
-        outcome = executor.run(skip, cancel).await.map(drop);
+        command = skip.describe();
+        out = executor.run_unchecked(skip, cancel).await?;
     }
-    landed(executor, workdir, op, outcome, cancel).await
+    landed(executor, workdir, op, command, &out, cancel).await
 }
 
 /// Where the sequence came to rest: done, stopped on a conflict, or failed
@@ -124,13 +125,19 @@ async fn landed(
     executor: &GitExecutor,
     workdir: &Path,
     op: InProgress,
-    outcome: Result<(), GitError>,
+    command: String,
+    out: &GitOutput,
     cancel: &CancellationToken,
 ) -> Result<Landing, GitError> {
-    let Err(error) = outcome else {
+    if out.code == 0 {
         return Ok(Landing::Done);
+    }
+    let error = GitError::Failed {
+        command,
+        code: out.code,
+        stderr: out.failure_message(),
     };
-    if !matches!(error, GitError::Failed { code: 1, .. }) {
+    if out.code != 1 {
         return Err(error);
     }
     // The operation standing has to be this one: a rebase stopped on a
@@ -173,85 +180,142 @@ async fn still_stepping(
 ///
 /// Reads human-facing output under the exception `rebase::work_is_in_the_way`
 /// takes (`LC_ALL=C` wording). Anything unrecognised is `false` and travels
-/// on as a failure: a reworded message costs only the walk past.
-fn left_nothing_to_record(op: InProgress, error: &GitError) -> bool {
-    let GitError::Failed { stderr, .. } = error else {
+/// on as a failure: a reworded message costs only the walk past. A conflict
+/// taken for this one would cost the commit, skipped with its conflict
+/// unseen, and both end with 1 — so the words count only at the start of a
+/// line, where neither a subject (`error: could not apply <id>... <subject>`)
+/// nor a file's name (set in by a tab) ever stands, and only on the stream
+/// git writes them to.
+fn left_nothing_to_record(op: InProgress, out: &GitOutput) -> bool {
+    if out.code != 1 {
         return false;
-    };
-    // cherry-pick weighs `--allow-empty` before writing, so it stops in
-    // words of its own.
-    if op == InProgress::CherryPick && relied_messages::PICK_NOW_EMPTY.found_in_any_case(stderr) {
-        return true;
     }
-    // revert never reaches that message: `git commit` refuses the commit on
-    // stdout with stderr empty, and `GitOutput::failure_message` passes
-    // stdout through here. Every other revert stop writes to stderr.
-    op == InProgress::Revert && relied_messages::NOTHING_TO_COMMIT.found_in_any_case(stderr)
+    match op {
+        // cherry-pick weighs `--allow-empty` before writing, so it stops in
+        // words of its own.
+        InProgress::CherryPick => {
+            relied_messages::PICK_NOW_EMPTY.opens_a_line_of(&out.stderr_utf8())
+        }
+        // revert never reaches that message: `git commit` refuses the commit,
+        // and says so on stdout under the status it prints there. Read there
+        // and not off `failure_message`: an earlier commit's hook may have
+        // written to stderr.
+        InProgress::Revert => relied_messages::REVERT_EMPTY.opens_a_line_of(&out.stdout_utf8()),
+        InProgress::Merge | InProgress::Rebase => false,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn stopped(text: &str) -> GitError {
-        GitError::Failed {
-            command: "git".to_string(),
+    /// git's end with 1, with `stdout` and `stderr` as it wrote them.
+    fn ended(stdout: &str, stderr: &str) -> GitOutput {
+        GitOutput {
             code: 1,
-            stderr: text.to_string(),
+            stdout: stdout.into(),
+            stderr: stderr.into(),
+            ..GitOutput::default()
         }
     }
 
-    /// Word for word as git writes them; `integrate_integration` runs both
-    /// for real.
+    const PICK_EMPTY: &str = "The previous cherry-pick is now empty, possibly due to \
+         conflict resolution.\nIf you wish to commit it anyway, use:\n\n    \
+         git commit --allow-empty\n\nOtherwise, please use 'git cherry-pick --skip'\n";
+
+    /// Word for word as git writes them, with its advice and without
+    /// (`advice.statusHints=false`); `integrate_integration` runs them for
+    /// real.
     #[test]
-    fn the_two_stops_that_mean_the_branch_has_it_already() {
+    fn the_stops_that_mean_the_branch_has_it_already() {
+        let status = "On branch main\nnothing to commit, working tree clean\n";
         assert!(left_nothing_to_record(
             InProgress::CherryPick,
-            &stopped(
-                "The previous cherry-pick is now empty, possibly due to \
-                 conflict resolution.\nIf you wish to commit it anyway, use:\n\n    \
-                 git commit --allow-empty\n\nOtherwise, please use \
-                 'git cherry-pick --skip'"
-            )
+            &ended(status, PICK_EMPTY)
         ));
-        assert!(left_nothing_to_record(
-            InProgress::Revert,
-            &stopped("On branch main\nnothing to commit, working tree clean")
-        ));
+        for said in [
+            "nothing to commit, working tree clean",
+            "nothing to commit (use -u to show untracked files)",
+            "nothing to commit",
+            "nothing added to commit but untracked files present (use \"git add\" to track)",
+            "nothing added to commit but untracked files present",
+            "no changes added to commit (use \"git add\" and/or \"git commit -a\")",
+            "no changes added to commit",
+        ] {
+            let stdout = format!("On branch main\nUntracked files:\n\tnew.txt\n\n{said}\n");
+            assert!(
+                left_nothing_to_record(InProgress::Revert, &ended(&stdout, "")),
+                "{said}"
+            );
+            assert!(
+                left_nothing_to_record(InProgress::Revert, &ended(&stdout, "a hook's words\n")),
+                "an earlier commit's hook takes nothing from it: {said}"
+            );
+        }
     }
 
     /// The bare commit refusal is a revert's alone — a cherry-pick reaching
     /// it was stopped by something unknown, which travels on.
     #[test]
     fn a_command_does_not_walk_past_another_ones_stop() {
-        assert!(!left_nothing_to_record(
-            InProgress::Revert,
-            &stopped("The previous cherry-pick is now empty, possibly due to conflict resolution.")
-        ));
-        assert!(!left_nothing_to_record(
-            InProgress::CherryPick,
-            &stopped("On branch main\nnothing to commit, working tree clean")
-        ));
-        assert!(!left_nothing_to_record(
-            InProgress::CherryPick,
-            &stopped("")
-        ));
+        let status = "On branch main\nnothing to commit, working tree clean\n";
+        for (op, out) in [
+            (InProgress::Revert, ended("", PICK_EMPTY)),
+            (InProgress::CherryPick, ended(status, "")),
+            (InProgress::CherryPick, ended("", "")),
+            (InProgress::Revert, ended("", "")),
+        ] {
+            assert!(!left_nothing_to_record(op, &out), "{op:?}: {out:?}");
+        }
     }
 
-    /// A conflict is a stop with work left in it, and a name git does
-    /// not know is a plain failure. Both belong on screen.
+    /// A conflict is a stop with work left in it, and a name git does not
+    /// know is a plain failure: both belong on screen, whatever words the
+    /// commit's subject or a file's name is made of, and with any code but
+    /// the empty stop's.
     #[test]
-    fn a_conflicted_stop_is_not_an_empty_one() {
-        assert!(!left_nothing_to_record(
-            InProgress::CherryPick,
-            &stopped(
-                "error: could not apply 36726c1... c3\n\
-                 hint: Resolve all conflicts manually"
-            )
-        ));
-        assert!(!left_nothing_to_record(
-            InProgress::CherryPick,
-            &stopped("fatal: bad revision 'nope'")
-        ));
+    fn a_stop_with_something_to_say_is_not_an_empty_one() {
+        for (op, out) in [
+            (
+                InProgress::CherryPick,
+                ended(
+                    "CONFLICT (content): Merge conflict in f.txt\n",
+                    "error: could not apply 36726c1... The previous cherry-pick is now empty\n\
+                     hint: After resolving the conflicts, mark them with\n",
+                ),
+            ),
+            (
+                InProgress::CherryPick,
+                ended(
+                    "",
+                    "error: The following untracked working tree files would be overwritten by \
+                     merge:\n\tThe previous cherry-pick is now empty\n",
+                ),
+            ),
+            (
+                InProgress::Revert,
+                ended(
+                    "[main 36726c1] nothing to commit\n\
+                     CONFLICT (content): Merge conflict in no changes added to commit\n",
+                    "error: could not revert 36726c1... nothing to commit, working tree clean\n",
+                ),
+            ),
+            (
+                InProgress::CherryPick,
+                GitOutput {
+                    code: 128,
+                    ..ended("", "fatal: bad revision 'nope'\n")
+                },
+            ),
+            (
+                InProgress::CherryPick,
+                GitOutput {
+                    code: 128,
+                    ..ended("", PICK_EMPTY)
+                },
+            ),
+        ] {
+            assert!(!left_nothing_to_record(op, &out), "{op:?}: {out:?}");
+        }
     }
 }

@@ -6,11 +6,11 @@ read	gfw	v2.43.0.windows.1 v2.43.4.windows.1 v2.44.0.windows.1 v2.44.1.windows.1
 read	apple	Git-155
 read	ubuntu	noble-updates
 read	openssh	V_8_0_P1 V_8_1_P1 V_8_2_P1 V_8_3_P1 V_8_4_P1 V_8_5_P1 V_8_6_P1 V_8_7_P1 V_8_8_P1 V_8_9_P1 V_9_0_P1 V_9_1_P1 V_9_2_P1 V_9_3_P1 V_9_3_P2 V_9_4_P1 V_9_5_P1 V_9_6_P1 V_9_7_P1 V_9_8_P1 V_9_9_P1 V_9_9_P2 V_10_0_P1 V_10_0_P2 V_10_1_P1 V_10_2_P1 V_10_3_P1 V_10_4_P1 V_10_5_P1 V_10_6_P1 V_10_6_P2 master
-head	upstream	master	566b6997dd4710b625c0882cf10a7443bf52d183	
-head	gfw	main	4f7f9950d5686de068a2e5a2b0b8a40e88b2fc91	
+head	upstream	master	2b8f67cf026274450a444a363100d33b45040298	
+head	gfw	main	38d485b819b005fcfc5c9ce664961c6dd3088a02	
 head	apple	Git-155	6b2f9bfe72d6d4b5c9bcc1c2d0236c026d321cba	2.50.1
 head	ubuntu	noble-updates	d7a675729ee7b10bff2808df5fbc9f8693cae8a0	2.43.0-1ubuntu7.3
-head	openssh	master	7eb0ba1cbe23449ea2c52d8117f214a571b3af0c	
+head	openssh	master	ae209de2347a3ff6b9450bb129b0caf55568a3b6	
 
 form	LOCK_FILE_TAKEN	.lock': File exists
 source	git	lockfile.c	Unable to create '%s
@@ -143,7 +143,7 @@ source	git	sequencer.c	'prepare-commit-msg' hook failed
 era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
 held	sequencer.c	error: "'prepare-commit-msg' hook failed"
 
-form	PICK_NOW_EMPTY	the previous cherry-pick is now empty
+form	PICK_NOW_EMPTY	The previous cherry-pick is now empty
 source	git	builtin/commit.c	The previous cherry-pick is now empty
 era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
 held	builtin/commit.c	"The previous cherry-pick is now empty, possibly due to conflict resolution.\\n"
@@ -156,6 +156,18 @@ held	wt-status.c	fprintf: "nothing to commit\\n"
 held	wt-status.c	fprintf: "nothing to commit (use -u to "
 held	wt-status.c	fprintf: "nothing to commit\\n"
 held	wt-status.c	fprintf: "nothing to commit, working tree "
+
+form	NOTHING_ADDED	nothing added to commit
+source	git	wt-status.c	nothing added to commit but
+era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
+held	wt-status.c	fprintf: "nothing added to commit but "
+held	wt-status.c	fprintf: "nothing added to commit but "
+
+form	NO_CHANGES_ADDED	no changes added to commit
+source	git	wt-status.c	no changes added to
+era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
+held	wt-status.c	fprintf: "no changes added to commit "
+held	wt-status.c	fprintf: "no changes added to "
 
 form	GPG_UNSIGNED	gpg failed to sign the data
 source	git	gpg-interface.c	gpg failed to sign the data
