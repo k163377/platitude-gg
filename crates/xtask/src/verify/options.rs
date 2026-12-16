@@ -444,7 +444,7 @@ fn name_the_verb(opts: &mut Options, positional: &[&str]) -> Result<(), String> 
         return Err(format!(
             "window-fill {} needs --screen <W>x<H> against the window's floor (960x420 for log, \
              560x700 or 720x700 for narrow, 600x700 for narrow-back, 700x700 for narrow-open, \
-             820x700 for narrow-right, 720x700 for narrow-diff, 700x700 for narrow-open-diff, 820x700 for \
+             860x700 for narrow-right, 720x700 for narrow-diff, 700x700 for narrow-open-diff, 860x700 for \
              narrow-right-diff)",
             opts.arg
         ));

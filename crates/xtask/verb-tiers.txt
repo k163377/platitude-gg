@@ -77,12 +77,12 @@ fonts	tab-widths short	-	cut= reads the tabs' measured widths
 fonts	window-fill log --screen 960x420	-	under= inside= order= read the log and the panes against the floor the fonts set
 fonts	window-fill narrow --screen 560x700	-	under= inside= folded= read the three panes against the width floor the fonts set
 fonts	window-fill narrow --screen 720x700	-	folded= rightMin= read the room a fold frees against the width floor the fonts set
-fonts	window-fill narrow-diff --screen 720x700	-	fromMin= rightKept= read the right pane across a diff's fold against the width floor the fonts set
+fonts	window-fill narrow-diff --screen 720x700	-	openBefore= fromMin= rightKept= read the right pane across a diff's fold against the width floor the fonts set
 fonts	window-fill narrow-open-diff --screen 700x700	-	fromMin= rightKept= read the right pane across a diff's fold against the width floor the fonts set
-fonts	window-fill narrow-right-diff --screen 820x700	-	fromMin= rightKept= read the right pane across a diff's fold against the width floor the fonts set
+fonts	window-fill narrow-right-diff --screen 860x700	-	openBefore= fromMin= rightKept= read the right pane across a diff's fold against the width floor the fonts set
 fonts	window-fill fold-drag	-	clickKept= widened= kept= floored= gave= read the right pane dragged under a diff's fold against the width floor the fonts set
 fonts	window-fill narrow-back --screen 600x700	-	folded= width= rightBack= rightSaved= read the list and the right pane against the width floor the fonts set
-fonts	window-fill narrow-right --screen 820x700	-	under= folded= read the right pane against the width floor the fonts set
+fonts	window-fill narrow-right --screen 860x700	-	under= folded= read the right pane against the width floor the fonts set
 fonts	window-fill narrow-open --screen 700x700	-	inside= held= read the open list and the middle against the width floor the fonts set
 fonts	wip-grow-squeeze	-	keeps= reads the description's laid-out height
 

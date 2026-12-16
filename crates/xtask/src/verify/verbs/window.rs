@@ -41,17 +41,18 @@ pub(super) const TABLE: &[Verb] = &[
     // (`fromMin=true`), which a fold handing the room back would leave.
     // `narrow-open-diff` asks it over the list held open,
     // `narrow-right-diff` over the open list a little over the floor,
-    // where the right pane stands squeezed beside it. `fold-drag`: no
-    // screen — a window just over its floor and a diff's fold, the right
-    // pane beside it under the reader's width (`squeezed=true`), its bar
-    // pressed as a hand's press comes: let go unmoved, the reader's width
-    // stands (`clickKept=true`); dragged to the middle's floor it widens
-    // (`widened=true`) and stays there let go (`kept=true`); the window
-    // narrowed to its floor then takes the pane in, not the middle
-    // (`floored=true gave=true`); the diff's fold is not handed to the
-    // next tab (`carried=false`) until the window has no room for the
-    // list either (`roomCarried=true`), and its width goes with the fold
-    // (`dropped=true`).
+    // where the right pane stands squeezed beside it; `openBefore=` is the
+    // list as the diff was asked, which a floor grown past the screen
+    // folds. `fold-drag`: no screen — a window just over its floor and a
+    // diff's fold, the right pane beside it under the reader's width
+    // (`squeezed=true`), its bar pressed as a hand's press comes: let go
+    // unmoved, the reader's width stands (`clickKept=true`); dragged to
+    // the middle's floor it widens (`widened=true`) and stays there let go
+    // (`kept=true`); the window narrowed to its floor then takes the pane
+    // in, not the middle (`floored=true gave=true`); the diff's fold is
+    // not handed to the next tab (`carried=false`) until the window has no
+    // room for the list either (`roomCarried=true`), and its width goes
+    // with the fold (`dropped=true`).
     Verb {
         name: "window-fill",
         when: &[
@@ -76,15 +77,15 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::Is("narrow-diff"),
-                "diff=true fromMin=true rightKept=true",
+                "diff=true openBefore=false fromMin=true rightKept=true",
             ),
             (
                 Arg::Is("narrow-open-diff"),
-                "diff=true fromMin=true rightKept=true",
+                "diff=true openBefore=true fromMin=true rightKept=true",
             ),
             (
                 Arg::Is("narrow-right-diff"),
-                "diff=true fromMin=true rightKept=true",
+                "diff=true openBefore=true fromMin=true rightKept=true",
             ),
             (
                 Arg::Is("fold-drag"),

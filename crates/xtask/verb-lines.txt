@@ -1070,10 +1070,10 @@ window-fill narrow --screen 560x700	ChangeIcon GraphRowChips GraphRowDelegate Na
 window-fill narrow --screen 720x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
 window-fill narrow-diff --screen 720x700	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody TabItemDelegate
 window-fill narrow-open-diff --screen 700x700	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody TabItemDelegate
-window-fill narrow-right-diff --screen 820x700	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody TabItemDelegate
+window-fill narrow-right-diff --screen 860x700	ChangeIcon DiffLineCell DiffRowDelegate DiffStageMark NameCell NavItemDelegate NavRowBody TabItemDelegate
 window-fill narrow-back --screen 600x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
 window-fill narrow-open --screen 700x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
-window-fill narrow-right --screen 820x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
+window-fill narrow-right --screen 860x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
 window-floor	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 window-floor --preset rebase-conflict	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 window-floor fold	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

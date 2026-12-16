@@ -41,12 +41,14 @@ Item {
     // next page and the next start is the reader's width too (`PageLayout.reportLayout`, read back at once as
     // `AppBackend.startDetailsWidth`).
     // `narrow-right`: a `--screen` a little over the window's floor: the right pane gives way down to its floor before
-    // the list folds (`PageLayout.rightFloorWidth`), so the list still stands open. `narrow-diff`: `narrow`'s window,
-    // then a file's diff opened — its fold is the diff's, not the reader's, so the right pane keeps the width it had
-    // (`PageLayout.foldedForOther`; `rightKept=`, off the width read as the diff was asked, which is the pane's floor
-    // — `fromMin=`, the width a fold that handed the room back would move it from). `narrow-open-diff` asks the same
-    // over `narrow-open`'s list held open, `narrow-right-diff` over `narrow-right`'s window, where the right pane
-    // stands squeezed beside the open list.
+    // the list folds (`PageLayout.rightFloorWidth`), so the list still stands open. One screen for every OS: over the
+    // floor the widest face sets, and short of the narrowest's plus what the list gives way, past which the right pane
+    // stands wider than its floor. `narrow-diff`: `narrow`'s window, then a file's diff opened — its fold is the
+    // diff's, not the reader's, so the right pane keeps the width it had (`PageLayout.foldedForOther`; `rightKept=`,
+    // off the width read as the diff was asked, which is the pane's floor — `fromMin=`, the width a fold that handed
+    // the room back would move it from). `narrow-open-diff` asks the same over `narrow-open`'s list held open,
+    // `narrow-right-diff` over `narrow-right`'s window, where the right pane stands squeezed beside the open list.
+    // `openBefore=` is the list as the diff was asked: folded for the room already, the diff's fold moves nothing.
     WindowStage {
         id: fillActTimer
         name: "window_fill"
@@ -59,8 +61,10 @@ Item {
              : Harness.autoActArg === "narrow-back" ? ["squeezed", "maximized", "filled", "windowed", "widened"]
              : ["maximized", "filled", "windowed"]
         running: Harness.autoAct === "window-fill" && Harness.autoActArg !== "fold-drag"
-        /// The diff the `-diff` forms open, the right pane's width read as it is asked (`rightKept=`, `fromMin=`).
+        /// The diff the `-diff` forms open, the list and the right pane's width read as it is asked (`openBefore=`;
+        /// `rightKept=`, `fromMin=`).
         function openDiff() {
+            fillActTimer.witness("openBefore", !window.curPage.pageSidebar.collapsed)
             fillActTimer.witness("rightBefore", acts.widthReading().rightW)
             window.curPage.openDiff("unstaged", "docs/guide.md", "")
         }
@@ -175,6 +179,7 @@ Item {
                               "when": () => ({ "diff": window.curPage.diffShown,
                                                "rows": window.curPage.pageDiff.diffSettled() }),
                               "report": () => acts.fillLine() + " diff=" + window.curPage.diffShown
+                                              + " openBefore=" + op.witnessed("openBefore")
                                               + " fromMin=" + (Math.abs(op.witnessed("rightBefore")
                                                                         - window.curPage.pageLayout.rightFloorWidth)
                                                                < 1)
