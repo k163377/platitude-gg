@@ -524,10 +524,13 @@ async fn a_conflict_a_recorded_resolution_settles_is_a_landing() {
     }
 }
 
-/// A name that is no UTF-8 (Unix keeps a file's bytes as they are): the
-/// file standing under it is found by those bytes, not a lossy reading of
-/// them that names no file — left as it is, and the rest lands.
-#[cfg(unix)]
+/// A name that is no UTF-8: the file standing under it is found by its
+/// bytes, not a lossy reading of them that names no file — left as it is,
+/// and the rest lands.
+///
+/// Linux only: it keeps a file's bytes as they are, where macOS's file
+/// system takes no such name (`EILSEQ`) and no file stands under one.
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_whose_name_is_no_utf8_is_found_in_the_way() {
     use std::os::unix::ffi::OsStrExt;
@@ -565,8 +568,9 @@ async fn a_file_whose_name_is_no_utf8_is_found_in_the_way() {
 /// …and the same name added to the entry, as the push the app makes takes
 /// an untracked file in (`stash::Untracked::Added`): it goes in apart all
 /// the same — free, it lands untracked, where git's own apply would stage
-/// it; taken, it is left out and told, and the rest lands.
-#[cfg(unix)]
+/// it; taken, it is left out and told, and the rest lands. Linux only, as
+/// the one above.
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_file_whose_name_is_no_utf8_goes_in_apart() {
     use std::os::unix::ffi::OsStrExt;
