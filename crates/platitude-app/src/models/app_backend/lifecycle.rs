@@ -48,15 +48,17 @@ impl AppBackend {
         }
     }
 
-    /// Asks one candidate git for its version, without touching the git
-    /// this run is already on (`version::probe` builds its own executor).
+    /// Asks one candidate git for its version, without touching the git in
+    /// force (`version::probe` builds its own executor); the answer is
+    /// [`Self::take_git_answer`]'s.
     pub(super) fn begin_git_path_check(&mut self, path: String) {
         self.git_path_state = "checking".into();
         self.git_path_version.clear();
         self.git_path_error.clear();
-        // Withdraw the offer until this path answers: a kept offer could be
-        // held over a path nobody has asked.
-        self.settle_restart_offer();
+        // Another is asked, so the one waiting is no longer the choice.
+        self.git_waiting = None;
+        self.git_path_ask += 1;
+        let ask = self.git_path_ask;
         self.git_path_changed();
         let feed = Arc::clone(&self.check_feed);
         let spawned = Hub::with(|hub| {
@@ -64,27 +66,29 @@ impl AppBackend {
                 return false;
             };
             // An empty box means the git `PATH` resolves, as the run found it.
-            let wanted = if path.is_empty() {
+            let program = if path.is_empty() {
                 hub.path_git().to_path_buf()
             } else {
-                std::path::PathBuf::from(&path)
+                std::path::PathBuf::from(path)
             };
             let in_use = std::path::PathBuf::from(hub.executor().program());
             handle.spawn(async move {
                 let cancel = tokio_util::sync::CancellationToken::new();
-                let probe = version::probe(&wanted, &cancel).await;
+                let probe = version::probe(&program, &cancel).await;
                 // Blocking: the compare reads the filesystem, and a path on
                 // a server that is not answering blocks as long as it does.
-                let names_the_run = tokio::task::spawn_blocking(move || {
-                    platitude_core::process::same_program(&wanted, &in_use)
+                let asked = program.clone();
+                let in_force = tokio::task::spawn_blocking(move || {
+                    platitude_core::process::same_program(&asked, &in_use)
                 })
                 .await
                 .unwrap_or(false);
-                feed.push(AppMsg::GitPathProbed {
-                    path,
+                feed.push(AppMsg::GitPathProbed(GitAnswer {
+                    ask,
+                    program,
                     probe,
-                    names_the_run,
-                });
+                    in_force,
+                }));
             });
             true
         })
@@ -168,6 +172,7 @@ impl AppBackend {
         let mut check_identity = false;
         let mut wrote = false;
         let mut probed = false;
+        let mut replaced = false;
         for msg in self.check_feed.drain() {
             match msg {
                 AppMsg::Stop => {
@@ -199,32 +204,12 @@ impl AppBackend {
                     self.identity_state = "error".into();
                     self.identity_error = message;
                 }
-                AppMsg::GitPathProbed {
-                    path,
-                    probe,
-                    names_the_run,
-                } => {
-                    // Stale: the box moved on, and its own answer is coming.
-                    if path != self.git_path {
+                AppMsg::GitPathProbed(answer) => {
+                    let Some(another) = self.take_git_answer(answer) else {
                         continue;
-                    }
+                    };
                     probed = true;
-                    self.git_path_names_the_run = names_the_run;
-                    self.git_path_version = probe.version().to_string();
-                    self.git_path_error.clear();
-                    self.git_path_state = match probe {
-                        version::Probe::Supported(_) => "ok",
-                        version::Probe::Old(_) => "old",
-                        version::Probe::Missing => "missing",
-                        version::Probe::Failed { message } => {
-                            self.git_path_error = message;
-                            "failed"
-                        }
-                    }
-                    .into();
-                    // The answer is what offers the restart, an old git's
-                    // too (`SettingsAppPane.gitButtonTone`).
-                    self.settle_restart_offer();
+                    replaced |= another;
                 }
                 AppMsg::IdentitySaved(written) => {
                     self.finish_identity(written);
@@ -245,5 +230,29 @@ impl AppBackend {
         }
         self.git_state_changed();
         self.identity_changed();
+        if replaced {
+            self.tell_git_replaced();
+        }
+    }
+
+    /// The settings screen closed: the open repositories read
+    /// `rebase.updateRefs` again (`Hub::reread_update_refs`), and the git
+    /// chosen there comes into force.
+    pub(super) fn close_settings(&mut self) {
+        Hub::with(|hub| hub.reread_update_refs());
+        if self.leave_settings() {
+            self.git_path_changed();
+            self.git_state_changed();
+            self.tell_git_replaced();
+        }
+    }
+
+    /// What was read with the git before is asked again: the identity here,
+    /// as behind the start's own answer — what git's system-wide files say is
+    /// each install's —, and the tab in front by whoever hears `gitReplaced`.
+    fn tell_git_replaced(&mut self) {
+        self.start_identity_check();
+        self.identity_changed();
+        self.git_replaced();
     }
 }

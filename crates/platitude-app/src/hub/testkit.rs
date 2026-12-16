@@ -20,7 +20,6 @@ pub(super) fn bare(next_tab_id: i32) -> Hub {
         ),
         executor: GitExecutor::new(&path_git),
         path_git,
-        restart_wanted: false,
         tabs: HashMap::new(),
         next_tab_id,
         parked_writes: Vec::new(),

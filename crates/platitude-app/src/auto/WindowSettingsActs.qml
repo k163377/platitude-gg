@@ -105,6 +105,15 @@ Item {
         if (Harness.autoAct === "settings-tools" || Harness.autoAct === "settings-tools-loading")
             toolsTimer.note(acts.toolLine())
     }
+    /// How often the tab in front has been opened again (`TabsModel.stoodWorktree`): a page answers settled on both
+    /// sides of it.
+    property int reopened: 0
+    Connections {
+        target: acts.settingsDialog.tabsModel
+        function onStoodWorktree() {
+            acts.reopened += 1
+        }
+    }
     function fitLine() {
         return "settings_fit reach="
                + (settingsDialog.chaptersContent <= settingsDialog.chaptersView || settingsDialog.chaptersBarShown)
@@ -216,13 +225,14 @@ Item {
     // argument: `in-use`, `other` (below), and `stored-missing` — a stored git this machine lacks, a state the app
     // cannot make, so the seed is the whole run (`verify::seed`) and nothing reaches this page's argument. That screen
     // shows the stored path in `/` (it is seeded in the OS's separators), says `Nothing to run at that path.` in red,
-    // and `inUse=` names the `PATH` git it fell back to. `other` raises `Restart to apply` (a hold, `warning`; `danger`
-    // under `--other-git 2.30.0`) with the warning line, and disables the other chapters and the rail's `Git` row.
+    // and `inUse=` is the version of the `PATH` git it fell back to. `other` picks the second git the run was staged
+    // with (`--other-git`), which waits for the way out (`settings-git-leave` takes it); `undo` picks it too, then
+    // presses `Undo`, and `undo-tip` rests the hand on that button for its tip.
     //
     // The placeholder's characters are judged by `named=` / `native=` alone: a Windows window under a Japanese locale
     // draws `\` with the `¥` glyph, headless draws `\`. No row claims a version (the container runs the minimum, a desk
     // the newest); a picture of an old git brings one in (`--old-git 2.30.0` for the resting box,
-    // `other --other-git 2.30.0` for the red offer).
+    // `other --other-git 2.30.0` for one picked).
     //
     // A path with nothing at its end is spelled without `git` in it: the seat's hook reads `git` in a cargo line as a
     // git command and denies it (`"C:/tools/portable-2.50/no-such.exe"` on Windows, which the container reads as a
@@ -236,8 +246,13 @@ Item {
     WindowStage {
         id: gitPathTimer
         name: "git_path"
-        /// The screen opened, the path put in (with no argument, nothing is), then the write the way out makes.
-        order: ["opened", "picked", "applied"]
+        /// The screen opened, the path put in (with no argument, nothing is), the hand on `Undo`
+        /// (`undo` presses it, `undo-tip` rests there), then the write the way out makes.
+        order: gitPathTimer.reaches ? ["opened", "picked", "undo", "applied"] : ["opened", "picked", "applied"]
+        readonly property bool points: Harness.autoActArg === "undo-tip"
+        readonly property bool reaches: gitPathTimer.points || Harness.autoActArg === "undo"
+        /// The git last asked has answered.
+        readonly property bool answered: AppBackend.gitPathState !== "" && AppBackend.gitPathState !== "checking"
         running: Harness.autoAct === "settings-git-path"
         onTriggered: {
             if (gitPathTimer.at("start")) {
@@ -245,13 +260,13 @@ Item {
                 return
             }
             if (gitPathTimer.at("opened")) {
-                // `in-use`: the git already running, the one path that does not offer a restart. `other`: the second
-                // git the run was staged with (`--other-git`), which does — on either OS, without naming a path. Each
-                // as the chooser answers it: a URL of the whole path (`Harness.fileUrl`).
+                // `in-use`: the git already in force, by its path. The rest: the second one (`--other-git`),
+                // without naming a path on either OS. Each as the chooser answers it: a URL of the whole path
+                // (`Harness.fileUrl`).
                 gitPathTimer.input("picked", () => {
                     if (Harness.autoActArg === "in-use")
-                        acts.appPane.autoPickGitPath(Harness.fileUrl(AppBackend.gitPathInUse))
-                    else if (Harness.autoActArg === "other")
+                        acts.appPane.autoPickGitPath(Harness.fileUrl(AppBackend.gitOnPath))
+                    else if (Harness.autoActArg === "other" || gitPathTimer.reaches)
                         acts.appPane.autoPickGitPath(Harness.fileUrl(Harness.otherGit))
                     else if (Harness.autoActArg !== "")
                         acts.appPane.autoPickGitPath(Harness.fileUrl(Harness.autoActArg))
@@ -259,9 +274,16 @@ Item {
                 return
             }
             // The screen asks as it opens, so an answer is coming either way; after a pick, this is the later ask's.
-            if (gitPathTimer.at("picked")) {
+            if (gitPathTimer.at("picked") && gitPathTimer.reaches) {
+                if (Awaited.all("git_path_waits", { "waits": AppBackend.gitPathWaits }))
+                    gitPathTimer.input("undo", () => gitPathTimer.points ? acts.appPane.autoPointGitUndo()
+                                                                        : acts.appPane.autoPressGitUndo())
+                return
+            }
+            if (gitPathTimer.at("picked") || gitPathTimer.at("undo")) {
                 if (!Awaited.all("git_path_answered", {
-                    "state": AppBackend.gitPathState !== "" && AppBackend.gitPathState !== "checking",
+                    "state": gitPathTimer.answered,
+                    "told": !gitPathTimer.points || acts.appPane.autoGitUndoTold,
                     "page": PageSettled.settledUnder(window) }))
                     return
                 // The write the way out makes, with the screen still up for the picture: the file a seeded run
@@ -382,9 +404,9 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=settings-git-leave: the way out taken over a git waiting to be applied (`--other-git`), and
-    // turned down. A screen that stayed frames like one nobody asked to close, so the line says the way out was taken,
-    // the screen is still up, and the offer is what holds it.
+    // _PGG_AUTO_ACT=settings-git-leave: another git picked (`--other-git`), then the way out taken. The screen closes at
+    // the first press and the tab behind it opens again on that git; the line says both, since a window behind a closed
+    // screen frames alike on any git.
     WindowStage {
         id: gitLeaveTimer
         name: "git_leave"
@@ -400,23 +422,19 @@ Item {
                 gitLeaveTimer.input("picked", () => acts.appPane.autoPickGitPath(Harness.fileUrl(Harness.otherGit)))
                 return
             }
-            // The offer arrives a subprocess after the pick.
+            // The answer arrives a subprocess after the pick.
             if (gitLeaveTimer.at("picked")) {
-                if (!Awaited.all("git_leave_offered", { "offer": AppBackend.gitPathOffersRestart }))
-                    return
-                gitLeaveTimer.input("left", () => settingsDialog.escapeOut())
+                if (Awaited.all("git_leave_answered", { "waits": AppBackend.gitPathWaits }))
+                    gitLeaveTimer.input("left", () => settingsDialog.escapeOut())
                 return
             }
-            // The way out either asks about the path or has closed the screen — the offer still standing.
+            // The tab opens again a turn after the way out, so the page is settled on both sides of it.
             gitLeaveTimer.complete({
-                "name": "git_leave_asked",
-                "when": () => ({ "offer": AppBackend.gitPathOffersRestart,
-                                 "asked": settingsDialog.askingGitPath || !settingsDialog.opened,
+                "name": "git_leave_left",
+                "when": () => ({ "shut": !settingsDialog.visible, "reopened": acts.reopened > 0,
                                  "page": PageSettled.windowSettled(window) }),
-                "report": () => ["settings_git_leave offers=" + AppBackend.gitPathOffersRestart
-                                 + " armed=" + settingsDialog.askingGitPath
-                                 + " unsaved=" + settingsDialog.unsavedIdentities
-                                 + " open=" + settingsDialog.opened,
+                "report": () => ["settings_git_leave open=" + settingsDialog.opened + " reopened=" + acts.reopened
+                                 + " runs=" + (AppBackend.gitVersion === AppBackend.gitPathVersion),
                                  "git_path " + acts.appPane.gitPathTally()] })
         }
     }

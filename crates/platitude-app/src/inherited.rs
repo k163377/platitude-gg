@@ -15,7 +15,7 @@
 //! So before anything is started, every handle this process holds is made
 //! non-inheritable. The standard handles stay usable, and a child meant to
 //! share them still gets them: std hands `Stdio::inherit` over as a
-//! duplicate made inheritable for that one spawn (`start_again`).
+//! duplicate made inheritable for that one spawn.
 //!
 //! What this process opens later stays as its opener made it. Measured on
 //! Windows 11: `AttachConsole` to cargo's console adds two handles, neither

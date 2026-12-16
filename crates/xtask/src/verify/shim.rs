@@ -16,9 +16,9 @@ pub(super) fn real_git(path: &std::ffi::OsStr) -> Result<PathBuf, String> {
 }
 
 /// Stands a second git (the copy `--old-git` uses) beside the pictures,
-/// off PATH, and returns where it is. The settings' git chapter grows its
-/// button only for a git that answers and is not the one running, and no
-/// path names a second install on both a desk and a container.
+/// off PATH, and returns where it is: the settings' git chapter is about
+/// another git coming into force, and no path names a second install on
+/// both a desk and a container.
 pub(super) fn stage_other_git(shot_dir: &std::path::Path) -> Result<PathBuf, String> {
     let dir = shot_dir.join("gitother");
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;

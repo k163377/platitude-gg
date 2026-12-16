@@ -69,7 +69,8 @@ impl TabsModel {
     pub(super) fn leaving_worktree(&mut self);
 
     /// The other side of `leaving_worktree`: the tab in front now stands in
-    /// `worktree`, the one asked for, and its session is opening. Once per
+    /// `worktree`, the one asked for — the one it left, where the tab was
+    /// opened again (`TabsModel::reopen`) — and its session is opening. Once per
     /// stand, a stand begun under another included (`RepoTab.standing` stays
     /// up across the two).
     #[qsignal]
@@ -215,6 +216,13 @@ impl TabsModel {
     #[qslot]
     fn follow_worktree(&mut self, tab_id: i32, path: String) {
         self.follow_tab_worktree(tab_id, path);
+    }
+
+    /// Another git is in force (`AppBackend.gitReplaced`): the tab in front
+    /// is opened again on it (`TabsModel::reopen`).
+    #[qslot]
+    fn reopen_front(&mut self) {
+        self.reopen();
     }
 
     /// The road off the tab in front was held while git is at the writes

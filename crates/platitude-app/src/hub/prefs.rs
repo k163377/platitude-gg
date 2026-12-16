@@ -117,9 +117,8 @@ impl Hub {
     }
 
     /// Records which git to run; empty is `PATH`'s. Saved, not put in
-    /// force: swapping the executor mid-run would leave open tabs on the
-    /// old binary and new ones on the new. The next start reads it
-    /// (`resolve_git`).
+    /// force: only a git that answers is, as the settings screen closes
+    /// (`AppBackend::leave_settings`), and the file keeps one that does not.
     pub fn set_git_path(&mut self, path: String) {
         if self.settings.defaults.git_path == path {
             return;

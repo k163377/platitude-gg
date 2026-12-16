@@ -108,24 +108,13 @@ ColumnLayout {
     readonly property string gitPathChip:
         AppBackend.gitPathState === "ok" || AppBackend.gitPathState === "old"
         ? "git " + AppBackend.gitPathVersion : ""
-    /// What the git at the path said, as one sentence — empty where the chip says it all. The words live here
-    /// (rules-refs/app-ui.md「Rust に文言を置かない」); `version::Probe` sends which answer it was. The two `missing`
-    /// sentences differ: an empty box means the git on PATH, a written path is a file that is not there — mixing them
-    /// sends the reader to fix the wrong thing. A git that ran and is not git is given git's or the OS's own words.
+    /// What the git at the path said, as one sentence — empty where the chip says it all. The version chip is its
+    /// subject (user decision): a chip floating alone over a paragraph reads as an unfinished lead-in. The words live
+    /// here (rules-refs/app-ui.md「Rust に文言を置かない」); `version::Probe` sends which answer it was. The two
+    /// `missing` sentences differ: an empty box means the git on PATH, a written path is a file that is not there —
+    /// mixing them sends the reader to fix the wrong thing. A git that ran and is not git is given git's or the OS's
+    /// own words.
     readonly property string gitPathWord: {
-        // The warning stands only while a restart is offered (user decision — ask before changing): standing always,
-        // it would warn about the git running now. The version chip is its subject (user decision): a chip floating
-        // alone over a paragraph reads as an unfinished lead-in. Two whole wordings rather than a joined-on clause,
-        // each saying only how things stand and what to do — with the exit shut, a press is what the reader needs.
-        // It is `Application`'s one warning-coloured sentence and does not compete with `GLOBAL`'s
-        // (`SettingsGitPane`): that one rewrites things outside this window, this one has the window go away once.
-        // Not dropped a step (`fontMd`): a warning is no footnote.
-        if (AppBackend.gitPathOffersRestart) {
-            return AppBackend.gitPathState === "old"
-                 ? qsTr("is older than the %1 this app is built for — restart to use it anyway.")
-                   .arg(AppBackend.minimumGit)
-                 : qsTr("is not running yet — restart to switch to it.")
-        }
         switch (AppBackend.gitPathState) {
         case "checking":
             return qsTr("Asking for the version…")
@@ -143,11 +132,9 @@ ColumnLayout {
         }
         return ""
     }
-    /// `warning` while a restart is offered or git is old; `danger` where git did not answer; otherwise the help
-    /// text's ink — a version that came back is ordinary (規約 §状態).
+    /// `warning` where git is old, and not dropped a step (`fontMd`): a warning is no footnote. `danger` where git did
+    /// not answer; otherwise the help text's ink — a version that came back is ordinary (規約 §状態).
     readonly property color gitPathInk: {
-        if (AppBackend.gitPathOffersRestart)
-            return Theme.warning
         switch (AppBackend.gitPathState) {
         case "old":
             return Theme.warning
@@ -158,50 +145,30 @@ ColumnLayout {
         return Theme.textSecondary
     }
 
-    /// Whether the button stands, frozen for the presses under way: the
-    /// offer moves on git's clock and could take the button away between presses; frozen, the presses finish and
-    /// `restart_now` decides whether they still mean anything. The `Binding` below keeps it live and lets go while
-    /// presses are under way (`RestoreNone` is the freeze).
-    property bool gitButtonRestarts: AppBackend.gitPathOffersRestart
-    /// `warning` for a git that answers, `danger` where it is below the supported minimum — the button alone goes
-    /// red (user decision — ask before changing); the line stays `warning`, being old a fact about the git. `danger`
-    /// means stopped or failed, or discarding work at hand (規約 §状態); a press that moves to an unsupported version is
-    /// taken as a third case — what it lands on answers, but on a version this app does not vouch for.
-    readonly property color gitButtonTone:
-        AppBackend.gitPathState === "old" ? Theme.danger : Theme.warning
-    /// A press is under way: the pointer's `down`, or the keyboard's climbing fill (`HoldDriver.pressKey`).
-    readonly property bool gitButtonPressing: gitButton.down || gitButton.holdProgress > 0
-    Binding {
-        target: pane
-        property: "gitButtonRestarts"
-        value: AppBackend.gitPathOffersRestart
-        when: !pane.gitButtonPressing
-        restoreMode: Binding.RestoreNone
-    }
-
     /// The git box's state in one reading — shown, stored, and what the binary said — none of it readable off a
     /// picture. Automation-only, the same exposure as `GraphPane.view` (rules-refs/app-ui.md).
     function gitPathTally() {
-        // The six flags stay together, ahead of `state=`: each verb-table row claims a run of them as one substring
+        // The flags stay together, ahead of `state=`: each verb-table row claims a run of them as one substring
         // (`verify::verbs`). `named` is a placeholder there at all — `native` alone passes an empty one. `native` is a
         // backslash (Windows' own separator) in what the box shows, its value or its placeholder (規約 §パスの区切り).
-        // `answered` folds `ok` and `old` so the supported minimum and the newest git read alike.
+        // `answered` folds `ok` and `old` so the supported minimum and the newest git read alike. `runs` is the window
+        // naming the version the box's git answered, `waits` that git coming into force on the way out, `undo` the
+        // button that takes the change back standing, `told` its tip out.
         return "shown=" + gitPathField.text + " stored=" + AppBackend.gitPath
              + " named=" + (gitPathField.placeholder !== "")
              + " native=" + (gitPathField.text.includes("\\") || gitPathField.placeholder.includes("\\"))
              + " answered=" + (AppBackend.gitPathState === "ok" || AppBackend.gitPathState === "old")
-             + " offers=" + AppBackend.gitPathOffersRestart
-             + " held=" + pane.gitButtonRestarts
-             + " restart=" + AppBackend.restartWanted
+             + " runs=" + (AppBackend.gitVersion === AppBackend.gitPathVersion)
+             + " waits=" + AppBackend.gitPathWaits
+             + " undo=" + gitUndo.visible
+             + " told=" + pane.autoGitUndoTold
              + " state=" + AppBackend.gitPathState
              + " version=" + AppBackend.gitPathVersion
-             + " inUse=" + AppBackend.gitPathInUse
+             + " inUse=" + AppBackend.gitVersion
     }
-    /// Opens the chooser beside a git — on a machine with several, the nearest useful start: the box's path, or with
-    /// the box empty the git this run spawns.
+    /// Opens the chooser beside a git — on a machine with several, the nearest useful start: the one the box names.
     function openGitPicker() {
-        const near = GitFacts.folderUrlOf(gitPathField.text !== "" ? gitPathField.text
-                                                                  : AppBackend.gitPathInUse)
+        const near = GitFacts.folderUrlOf(gitPathField.text !== "" ? gitPathField.text : gitPathField.placeholder)
         if (near !== "")
             gitPicker.currentFolder = near
         gitPicker.open()
@@ -212,12 +179,34 @@ ColumnLayout {
         gitPathField.text = GitFacts.pickedPath(url)
         pane.applyGitPath()
     }
+    /// What the git box held as the screen opened, which the way out has not changed yet: where `Undo` puts it back
+    /// (user decision — ask before changing). The path it held is nothing a reader remembers, and an empty box cannot
+    /// be chosen again.
+    property string gitPathOpened: ""
+    /// The same, as the box showed it: an empty one names the git on PATH.
+    readonly property string gitPathBefore: pane.gitPathOpened !== "" ? pane.gitPathOpened : AppBackend.gitOnPath
+    /// Where `Undo` goes, which its one word has no room for (user decision).
+    function undoSentence(path) {
+        return qsTr("Goes back to the previous git — %1").arg(path)
+    }
+    function undoGitPath() {
+        gitPathField.text = pane.gitPathOpened
+        pane.applyGitPath()
+    }
     /// Answers in the chooser's place, through its door (`url` from `Harness.fileUrl`): the box spells a path only as
     /// the chooser's answer reads — a bare path would photograph a box spelled with `\` on Windows. Writing
     /// `AppBackend.gitPath` straight would pass with the wiring cut (app-ui.md §UI 自動化).
     function autoPickGitPath(url) {
         pane.takeGitPick(url)
     }
+    function autoPressGitUndo() {
+        gitUndo.click()
+    }
+    /// The hand over that button, and whether its tip is out with the path it goes back to.
+    function autoPointGitUndo() {
+        gitUndo.pointedAt = true
+    }
+    readonly property bool autoGitUndoTold: gitUndo.tipShown && gitUndo.tip.endsWith(pane.gitPathBefore)
 
     /// The count's box, typed the way a hand leaves a box: the text, then the edit finished. Empty is the default.
     function autoTypeProcesses(concurrency) {
@@ -299,6 +288,7 @@ ColumnLayout {
         wholeHistoryBox.checked = AppBackend.initialCommits === 0
         commitsField.text = AppBackend.initialCommits > 0 ? String(AppBackend.initialCommits) : ""
         gitPathField.text = AppBackend.gitPath
+        pane.gitPathOpened = AppBackend.gitPath
         // One `git --version` for the path shown, on every opening: the file on disk can change with nobody retyping.
         // A path that does not answer is said in red under the box, in words the reader can act on — at startup it
         // only fell back to PATH's git (`hub::life::resolve_git`), since this screen lies past the startup gate.
@@ -367,10 +357,9 @@ ColumnLayout {
     function applyGitPath() {
         AppBackend.setGitPath(gitPathField.text)
     }
-    /// Writes every field, for the way out of the screen. The git path is only written — putting it in force is the
-    /// button's errand (`AppBackend.applyGitPathNow`): closing a settings screen must not restart the window. The one
-    /// writer of an emptied number box whose validator has a floor (`Initial commits`, the fetch's `Interval`, …):
-    /// empty is Intermediate there, so Qt sends no `editingFinished` on Enter or on focus out.
+    /// Writes every field, for the way out of the screen. The one writer of an emptied number box whose validator has a
+    /// floor (`Initial commits`, the fetch's `Interval`, …): empty is Intermediate there, so Qt sends no
+    /// `editingFinished` on Enter or on focus out.
     function applyFields() {
         pane.applyFetch()
         pane.applyRefreshBounds()
@@ -391,9 +380,12 @@ ColumnLayout {
     // Which git this app runs (user decision — ask before changing): on a machine with several, the reader picks the
     // one. One box and, under it, what the binary at that path answered. First, because every other chapter decides
     // how often and how much to ask, and this one whom all of it is asked of. Global only: no repository overrides it
-    // yet (P3-確認事項 §app). A run settles its git once, at start (`hub::life::resolve_git`). Order (user decision):
-    // help → box and button → the version line (the warning, while a restart is offered) → what a restart costs.
-    // Headless: `settings-git-path` / `settings-git-leave`.
+    // yet (P3-確認事項 §app). Order (user decision): help → box → the version line → what closing does, `Undo` beside
+    // the two. Headless: `settings-git-path` / `settings-git-leave`.
+    //
+    // A git that answers comes into force as the screen closes, an old one too, and the tab in front is opened again
+    // on it (`AppBackend::leave_settings`, `TabsModel::reopen`): no press to apply, no restart, nothing held meanwhile
+    // (user decision — ask before changing).
     SettingsSection {
         caption: qsTr("GIT EXECUTABLE")
         HelpText {
@@ -402,94 +394,90 @@ ColumnLayout {
             // the box, so no `Test` button (IntelliJ has one).
             text: qsTr("Path to the git executable this app runs, in every repository. Empty is the one found on PATH, which the box names.")
         }
-        RowLayout {
+        // The box is the chooser (user decision — ask before changing) — a typed path one letter wrong names a binary
+        // that is not there. It keeps a typing box's ground (user decision), the one exception to §選ぶ欄と打つ欄: bare
+        // among grounded boxes it reads as disabled.
+        // Full width: a path has no fixed length (デザイン規約 §レイアウト初期値).
+        FormField {
+            id: gitPathField
             Layout.fillWidth: true
-            spacing: Theme.spaceSm
-            // The box is the chooser (user decision — ask before changing) — a typed path one letter wrong names a
-            // binary that is not there. It keeps a typing box's ground (user decision), the one exception to
-            // §選ぶ欄と打つ欄: bare among grounded boxes it reads as disabled.
-            // Full width: a path has no fixed length (デザイン規約 §レイアウト初期値).
-            FormField {
-                id: gitPathField
-                Layout.fillWidth: true
-                choosing: true
-                // The git this run spawns (`Hub::git_program`), given as the resolved path itself: "the git on PATH"
-                // is nowhere a reader can look, and this chapter exists because a machine has several, so it must
-                // name the one running. With no git named that is the first on PATH — Git for Windows' launcher on a
-                // stock install. Spelled with `/` where it comes in (規約 §パスの区切り).
-                placeholder: AppBackend.gitPathInUse
-                onPicking: pane.openGitPicker()
-            }
-            // One session runs one git: swapped mid-run, open tabs would be on the old one and new tabs on the new, and
-            // the window could not say which answered — so a chosen git takes the window restarting itself (user
-            // decision — ask before changing), and only on this press: leaving the screen only writes the path. The
-            // one button puts a git in force, standing only while there is one to put — choosing is the box's errand.
-            // `warning` frame and words, held: the press costs the window, so even the words wear the warning
-            // (§回数押し's "the colour is the frame's and the mark's" is about badges). The hold →
-            // `applyGitPathNow` → `restartWanted` → `Main`'s `root.close()` → `main::start_again`. No headless verb
-            // can drive the hold — the window closes before a picture; the real window's check is P5-確認事項
-            // §実測済み.
-            ActionButton {
-                id: gitButton
-                visible: pane.gitButtonRestarts
-                implicitHeight: Theme.controlHeight
-                words: qsTr("Restart to apply")
-                tone: pane.gitButtonTone
-                // Framed beside a framed box (rules-refs/app-ui.md「肯定側のボタンは枠で名乗り」), in the word's
-                // colour to say the press costs something.
-                frameColor: pane.gitButtonTone
-                holdPresses: Metrics.holdPressesWarned
-                activeFocusOnTab: true
-                onHeld: AppBackend.applyGitPathNow()
-            }
+            choosing: true
+            // The git an empty box means (`Hub::path_git`), given as the resolved path itself: "the git on PATH" is
+            // nowhere a reader can look. It is the first on PATH — Git for Windows' launcher on a stock install.
+            // Spelled with `/` where it comes in (規約 §パスの区切り).
+            placeholder: AppBackend.gitOnPath
+            onPicking: pane.openGitPicker()
         }
-        // What the git at that path said (`version::Probe`), below the box: the explanation above, what is true now
-        // below (`SettingsSection`) — right under the box, so the short answer about the path comes before the long
-        // sentence about what applying costs. The version wears the chip (規約 §git 用語のコード表記) — a bare
-        // lowercase `git` opening a line reads as a typo. One line beside the chip: a chip cannot flow inside wrapping
-        // text (rich text would drop 同 §'s decision), so a longer sentence would hang its second line off the
-        // chip's right edge; anything more goes below.
+        // `Undo` stands in the middle of the lines it is about, as a notice's `OK` does (`NoticeBar`): what the change
+        // comes to, and the way back from it (user decision — ask before changing).
         RowLayout {
             Layout.fillWidth: true
-            spacing: Theme.spaceXs
+            spacing: Theme.spaceMd
             visible: pane.gitPathChip !== "" || pane.gitPathWord !== ""
-            CodeChip {
-                id: gitVersionChip
-                spells: "command"
-                visible: pane.gitPathChip !== ""
-                word: pane.gitPathChip
-                tint: pane.gitPathInk
-                // The one chip in this window that is a value, not decoration — a field like every word in the column
-                // (`SettingsDialog`): its spelling is what a reader copies into a bug report.
-                grabbable: true
-                // On the sentence's first line — the tail may wrap to two — both on one baseline: the two hang from
-                // the top and the one whose word stands higher comes down (`WordFace.baselineDrop`).
-                Layout.alignment: Qt.AlignTop
-                Layout.topMargin: gitVersionWords.visible
-                                  ? WordFace.baselineDrop(gitVersionChip.baselineOffset, gitVersionWords.baselineOffset)
-                                  : 0
-            }
-            CardText {
-                id: gitVersionWords
+            ColumnLayout {
                 Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                Layout.topMargin: gitVersionChip.visible
-                                  ? WordFace.baselineDrop(gitVersionWords.baselineOffset, gitVersionChip.baselineOffset)
-                                  : 0
-                visible: pane.gitPathWord !== ""
-                color: pane.gitPathInk
-                pixelSize: Theme.fontMd
-                text: pane.gitPathWord
+                spacing: Theme.spaceXs
+                // What the git at that path said (`version::Probe`), below the box: the explanation above, what is
+                // true now below (`SettingsSection`). The version wears the chip (規約 §git 用語のコード表記) — a bare
+                // lowercase `git` opening a line reads as a typo. One line beside the chip: a chip cannot flow inside
+                // wrapping text (rich text would drop 同 §'s decision), so a longer sentence would hang its second line
+                // off the chip's right edge.
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceXs
+                    CodeChip {
+                        id: gitVersionChip
+                        spells: "command"
+                        visible: pane.gitPathChip !== ""
+                        word: pane.gitPathChip
+                        tint: pane.gitPathInk
+                        // The one chip in this window that is a value, not decoration — a field like every word in
+                        // the column (`SettingsDialog`): its spelling is what a reader copies into a bug report.
+                        grabbable: true
+                        // On the sentence's first line — the tail may wrap to two — both on one baseline: the two
+                        // hang from the top and the one whose word stands higher comes down (`WordFace.baselineDrop`).
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: gitVersionWords.visible
+                                          ? WordFace.baselineDrop(gitVersionChip.baselineOffset,
+                                                                  gitVersionWords.baselineOffset) : 0
+                    }
+                    CardText {
+                        id: gitVersionWords
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: gitVersionChip.visible
+                                          ? WordFace.baselineDrop(gitVersionWords.baselineOffset,
+                                                                  gitVersionChip.baselineOffset) : 0
+                        visible: pane.gitPathWord !== ""
+                        color: pane.gitPathInk
+                        pixelSize: Theme.fontMd
+                        text: pane.gitPathWord
+                    }
+                }
+                // What the way out does with the choice above, and why, while there is one it has to take (user
+                // decision — ask before changing): the tab in front is read again from the start. With no tab open
+                // nothing is read again, and nothing is said.
+                CardText {
+                    Layout.fillWidth: true
+                    visible: AppBackend.gitPathWaits && pane.curPage !== null
+                    color: Theme.warning
+                    pixelSize: Theme.fontMd
+                    text: qsTr("When you close the settings, the current tab reloads to use this git.")
+                }
             }
-        }
-        // What a restart costs (nothing), kept off the chip's one-sentence line: the one thing a reader asked to
-        // restart with the exit shut wants to know. Comes and goes with the button.
-        CardText {
-            Layout.fillWidth: true
-            visible: AppBackend.gitPathOffersRestart
-            color: Theme.warning
-            pixelSize: Theme.fontMd
-            text: qsTr("The window comes back with the same repositories open.")
+            ActionButton {
+                id: gitUndo
+                Layout.alignment: Qt.AlignVCenter
+                implicitHeight: Theme.controlHeight
+                visible: AppBackend.gitPath !== pane.gitPathOpened
+                words: qsTr("Undo")
+                tip: pane.undoSentence(pane.gitPathBefore)
+                readonly property var tipMarks: Words.marksOf(pane.undoSentence, [[pane.gitPathBefore, "file"]])
+                // A plain frame in a form (rules-refs/app-ui.md「肯定側のボタンは枠で名乗り」).
+                frameColor: Theme.borderDefault
+                activeFocusOnTab: true
+                onActivated: pane.undoGitPath()
+            }
         }
 
         FileDialog {
@@ -502,11 +490,7 @@ ColumnLayout {
         }
     }
 
-    // The rest of the category is held while a git waits to be applied (user decision — ask before changing,
-    // `SettingsDialog.askingGitPath`): work set now would go with the window being replaced. `enabled` takes the
-    // chapter's words to the disabled step with its boxes (§無効).
     SettingsSection {
-        enabled: !AppBackend.gitPathOffersRestart
         caption: qsTr("AUTOMATIC FETCH")
         HelpText {
             text: qsTr("Runs git fetch --prune on every open repository, at most once per interval. Empty means off; %1 minutes is the longest interval.")
@@ -547,7 +531,6 @@ ColumnLayout {
     // interval kept for a return to `Fixed`. Headless: `settings-refresh <floor>:<ceiling>:<reading>:<first>:<second>`
     // / `settings-refresh-leave` (each pair puts back only its own boxes).
     SettingsSection {
-        enabled: !AppBackend.gitPathOffersRestart
         caption: qsTr("REFRESH")
         HelpText {
             text: qsTr("Applies to all repositories. Automatic intervals adapt to how long refreshes take. Shorter intervals update sooner but use more resources.")
@@ -674,7 +657,6 @@ ColumnLayout {
     // (`Hub::set_git_concurrency`); empty is this machine's default (`process::default_concurrency`). Headless:
     // `settings-processes <n>`.
     SettingsSection {
-        enabled: !AppBackend.gitPathOffersRestart
         caption: qsTr("GIT PROCESSES")
         HelpText {
             text: qsTr("The number of git commands that may run in parallel, across all repositories. If set to 1, background refreshes and everything else run in sequence, so actions wait longer. The maximum is %1.")
@@ -710,7 +692,6 @@ ColumnLayout {
     // `session::log_limit`): the `Initial commits` box and, under it, the `Load the whole history` box (user decision
     // — ask before changing). How the rest loads in steps is 規約 §グラフ・インタラクション定数「読み込み窓の切れ目」.
     SettingsSection {
-        enabled: !AppBackend.gitPathOffersRestart
         caption: qsTr("COMMIT GRAPH")
         HelpText {
             text: qsTr("How much history a graph opens with. The rest is loaded from the row at the bottom of it, a quarter of this at a time — with the whole history there is no such row. %1 is the smallest window.")
@@ -757,7 +738,6 @@ ColumnLayout {
     // picture is written the moment it is picked: this chapter has no Save. The list is a table — face, name, address,
     // `Remove` — whose name column is shared, so every address starts on one x (`AvatarAssignRow`).
     SettingsSection {
-        enabled: !AppBackend.gitPathOffersRestart
         caption: qsTr("AVATARS")
         HelpText {
             text: qsTr("An avatar for anyone whose commits you read. The list offers this repository's authors. Nothing is fetched: it comes from one of your own files, copied in beside these settings.")

@@ -100,19 +100,20 @@ pub(super) const TABLE: &[Verb] = &[
     // No argument: box and store empty (a fresh settings directory), and
     // the git on `PATH` answered. Which version is never claimed — the
     // container runs the minimum, a desk the newest, and `--old-git` hands
-    // a run an old one (the `in-use` run included, for the offered shape
-    // over a git below the minimum); every row claims its run of flags.
+    // a run an old one; every row claims its run of flags.
     //
-    // `in-use` picks the git already running: that box offers nothing.
-    // `other` picks the second git (`--other-git`) and gets the button.
-    // Both go in as the chooser answers (`autoPickGitPath`). `offers=` is
-    // the rule the press is guarded by; `held=` the frozen copy the button
-    // was drawn from — `Restart to apply` over a `holdPresses` of zero
-    // would fall through under a hand.
+    // `in-use` picks the git already in force, `other` the second one
+    // (`--other-git`): both go in as the chooser answers
+    // (`autoPickGitPath`). With the screen up the second one only waits for
+    // the way out (`runs=false waits=true`; `settings-git-leave` takes it),
+    // and `undo` picks it and presses `Undo`, which leaves what the bare
+    // verb leaves. `undo=` is that button standing: for a box changed
+    // since the screen opened, so not for `stored-missing`.
+    // `undo-tip` rests the hand on it: `told=` is its tip out, ending on the
+    // path it goes back to — for a box that was empty, `PATH`'s git.
     //
     // A path with nothing at its end must be refused as *missing*, not as
-    // "it ran and said something else"; `offers=false` keeps the loud
-    // button away.
+    // "it ran and said something else", and waits for nothing.
     //
     // Every row says `named=true native=false`: the box has a placeholder,
     // and no backslash in its value or that placeholder, on Windows too —
@@ -125,18 +126,30 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[
             (
                 Arg::Is(""),
-                "git_path shown= stored= named=true native=false answered=true offers=false held=false restart=false",
+                "git_path shown= stored= named=true native=false answered=true runs=true waits=false undo=false told=false",
+            ),
+            (
+                Arg::Is("undo"),
+                "git_path shown= stored= named=true native=false answered=true runs=true waits=false undo=false told=false",
             ),
             (
                 Arg::Is("in-use"),
-                "named=true native=false answered=true offers=false held=false restart=false",
+                "named=true native=false answered=true runs=true waits=false undo=true told=false",
             ),
             (
                 Arg::Is("other"),
-                "named=true native=false answered=true offers=true held=true restart=false",
+                "named=true native=false answered=true runs=false waits=true undo=true told=false",
+            ),
+            (
+                Arg::Is("undo-tip"),
+                "named=true native=false answered=true runs=false waits=true undo=true told=true",
+            ),
+            (
+                Arg::Is("stored-missing"),
+                "named=true native=false answered=false runs=false waits=false undo=false told=false state=missing",
             ),
         ],
-        plain: "named=true native=false answered=false offers=false held=false restart=false state=missing",
+        plain: "named=true native=false answered=false runs=false waits=false undo=true told=false state=missing",
     },
     // The process chapter's box, typed and read back off the store. With
     // no argument the box is emptied: the default count is the machine's
@@ -218,13 +231,13 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "settings_narrow stage=column|lead|rail|lane",
     },
-    // The way out taken over a git waiting to be applied: the screen
-    // still stands with its mark turned, and what holds it must be the
-    // offer — an unsaved identity holds the screen the same way.
+    // The way out taken once another git is picked: the first press closes
+    // the screen, the window names that git's version, and the tab in front
+    // opens again, once, on it.
     Verb {
         name: "settings-git-leave",
         when: &[],
-        plain: "settings_git_leave offers=true armed=true unsaved=0 open=true",
+        plain: "settings_git_leave open=false reopened=1 runs=true",
     },
     // The rail between the two categories, which no other verb travels
     // (the rest name a category before the screen is up); both halves of

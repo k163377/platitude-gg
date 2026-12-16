@@ -16,10 +16,11 @@
 //! * the writes given up on in the wait to leave
 //!   (`RepoSession::abandon_asked_writes`), from that press on — the close
 //!   only follows it, and a local write git is running answers in between;
-//! * the tab stood in another worktree, which closes the session too. The
-//!   page stays there, but says nothing of what landed in the worktree left:
-//!   its seat is not lit either, and the discard log — one for the whole
-//!   repository — lists what went when it is opened.
+//! * the tab stood in another worktree, or opened again in its own on
+//!   another git, which closes the session too. The page stays there, but
+//!   says nothing of what landed behind the session left: its seat is not
+//!   lit either, and the discard log — one for the whole repository — lists
+//!   what went when it is opened.
 //!
 //! A road off the tab that still waits for the writes has not left it: one
 //! of them failing keeps the page. It waits for git's answer and not for

@@ -141,7 +141,8 @@ fn gits_for<'a>(
     // watchdog for a path never staged. Any version at or above
     // the supported minimum; if the minimum passes it, the shots turn red.
     let asks_for_one = opts.verb == "settings-git-leave"
-        || (opts.verb == "settings-git-path" && opts.arg == "other");
+        || (opts.verb == "settings-git-path"
+            && matches!(opts.arg.as_str(), "other" | "undo" | "undo-tip"));
     let other = match (opts.other_git.as_str(), asks_for_one) {
         ("", true) => "2.55.0",
         (asked, _) => asked,

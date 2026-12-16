@@ -223,13 +223,14 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           (add:3600000:until=writes-joining).
         --other-git <ver> stand a second git beside the pictures, answering
                           <ver>, and tell the app where it is — a git that
-                          answers and is *not* the one the run is on, which
-                          is the one state the settings screen's git
-                          chapter grows a button for and the one no path
-                          names on both a desk and a container. Takes the
+                          answers and is *not* the one the run is on, for
+                          the settings screen's git chapter to put in
+                          force, which no path names on both a desk and a
+                          container. Takes the
                           place of --old-git and --no-lfs, and
                           the runs about it (settings-git-leave,
-                          settings-git-path other) imply one.
+                          settings-git-path other / undo /
+                          undo-tip) imply one.
         --screen <W>x<H>  stand the offscreen platform's one screen at this
                           size instead of its 800x800: a work area under
                           the window's floor, which a maximise lays the

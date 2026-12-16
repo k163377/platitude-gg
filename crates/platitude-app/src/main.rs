@@ -89,7 +89,7 @@ fn main() {
     };
     // Sole use of the settings files for the whole run: two processes
     // writing one `state.toml` overwrite each other's tabs and window shape.
-    let (store, held_elsewhere, lock) = claim_store(Build {
+    let (store, held_elsewhere, _lock) = claim_store(Build {
         tree: &tree,
         debug: cfg!(debug_assertions),
         // From the harness: a build without one is never driven, so a stray
@@ -454,8 +454,6 @@ fn main() {
     let code = app.pin_mut().exec();
 
     harness::station(harness::Station::LeftEventLoop);
-    // Read first: shutting the hub down consumes it.
-    let restart = Hub::with(|hub| hub.restart_wanted()).unwrap_or(false);
     Hub::shutdown();
     harness::station(harness::Station::HubDown);
     // The preview's decoders run Qt's image readers on threads of their
@@ -472,47 +470,11 @@ fn main() {
     drop(engine);
     qtbridge::collect_garbage();
     drop(app);
-    if restart {
-        // The lock goes first: `std::process::exit` runs no destructor, so
-        // the successor would be turned away as "already running"
-        // (`claim_store`).
-        drop(lock);
-        start_again();
-    }
     // Last: a hang in the libraries' detach after `exit` has nothing left
     // running to report it, so only this station names the step
     // (`harness::deadline`).
     harness::station(harness::Station::Exiting);
     std::process::exit(code);
-}
-
-/// Starts this same build again, with the same arguments, and leaves it
-/// running — how a setting read once at startup (which git to spawn) takes
-/// effect. Called after the window and the files are let go of (`main`).
-/// A failure is only logged: no window is left to say it on.
-fn start_again() {
-    // Undriven runs only: the successor would inherit the run's automation
-    // environment, replay the verb, hold the run's settings directory and
-    // outlive the parent that was supposed to bound it. Every `_PGG_*`
-    // knob counts (`settings::Env::automated`), verify-ui's `--other-git`
-    // shim variables included: a real-window check of the restart needs a
-    // second git that exists on the machine.
-    if crate::harness::knobs().automated {
-        tracing::info!("a restart was asked for; a driven run does not start one");
-        return;
-    }
-    let binary = match std::env::current_exe() {
-        Ok(binary) => binary,
-        Err(error) => {
-            tracing::error!(%error, "cannot start again: this build has no path");
-            return;
-        }
-    };
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    match std::process::Command::new(&binary).args(&args).spawn() {
-        Ok(child) => tracing::info!(pid = child.id(), path = ?binary, "started again"),
-        Err(error) => tracing::error!(%error, path = ?binary, "could not start again"),
-    }
 }
 
 /// The store this run may use, the directory it was refused if it was, and

@@ -53,7 +53,7 @@ pub fn path_leaf(path: &str) -> &str {
 /// folder's row), the settings directory the OS names
 /// (`main::claim_store` → `heldElsewhere`), and the settings screen's two
 /// git path values (`app_backend::start` — `git_path`, a file a person
-/// may have written, and `git_path_in_use`, the git being run). Readers
+/// may have written, and `git_on_path`, the git `PATH` names). Readers
 /// keep `Path::components()`, which takes both separators on Windows; a
 /// name is joined with `/` in one place (`tab_name::name_at`).
 ///

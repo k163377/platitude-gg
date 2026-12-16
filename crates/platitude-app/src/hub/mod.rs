@@ -150,20 +150,15 @@ struct Parked {
 /// Application-wide state living on the Qt main thread.
 pub struct Hub {
     runtime: Option<tokio::runtime::Runtime>,
-    /// Every session's git, settled once for the run (`resolve_git`): the
-    /// binary it spawns is the one the settings screen shows as in use
-    /// (`Hub::git_program`).
+    /// The git in force: the one the run started on (`resolve_git`) until
+    /// another is chosen (`Hub::put_git_in_force`). Cloned into each session
+    /// as it opens and each command as it is asked, so a change reaches what
+    /// comes after it.
     executor: GitExecutor,
     /// The git a bare `git` names in this run (`process::path_git`), walked
     /// once at install whether or not the settings name another: the run
-    /// falls back to it, and the settings screen measures an emptied box
-    /// against it.
+    /// falls back to it, and an empty box in the settings is it.
     path_git: PathBuf,
-    /// A different git was chosen, so this run is to be replaced by one on
-    /// it. Read by `main` after the window is gone — the only moment a
-    /// successor can start without the two fighting over the settings
-    /// files.
-    restart_wanted: bool,
     tabs: HashMap<i32, Tab>,
     next_tab_id: i32,
     /// Write loops of sessions released or closed mid-write, which run on

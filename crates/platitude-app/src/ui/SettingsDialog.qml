@@ -142,8 +142,9 @@ AppDialog {
         settingsDialog.applyFields()
         settingsDialog.prefillName = ""
         settingsDialog.prefillEmail = ""
-        // The moment a setting changed outside the app is read again (rebase.updateRefs, which decides the drop's hold
-        // — `RepoSession::reread_update_refs`); nothing watches for it otherwise.
+        // The moment a chosen git comes into force (`AppBackend::leave_settings`), and a setting changed outside the
+        // app is read again (rebase.updateRefs, which decides the drop's hold — `RepoSession::reread_update_refs`);
+        // nothing watches for it otherwise.
         AppBackend.settingsClosed()
     }
     // Each category writes its own, so a field finished in one never queues a `git config` for the other.
@@ -185,26 +186,6 @@ AppDialog {
     /// A way out over an unsaved identity was turned down once: the mark is armed and the next press goes through.
     property bool askingLeave: false
 
-    /// A way out over a git waiting to be applied was turned down. Unlike [`askingLeave`] it never lets a press
-    /// through; it falls with the offer. While the offer stands the screen holds on until it is answered (user
-    /// decision — ask before changing): the identity holds an edit the reader may mean to drop, this a path already
-    /// written, and leaving with the window's git and the setting apart is the very state that chapter exists to
-    /// prevent.
-    property bool askingGitPath: false
-    onOpenedChanged: if (!settingsDialog.opened) settingsDialog.askingGitPath = false
-    Connections {
-        target: AppBackend
-        function onGitPathChanged() {
-            if (!AppBackend.gitPathOffersRestart)
-                settingsDialog.askingGitPath = false
-        }
-    }
-
-    /// Sends the chapters to the git box, the first chapter of its category (`SettingsAppPane`).
-    function showGitPath() {
-        chapters.contentY = 0
-    }
-
     /// The way out for both the `✕` and Escape — one function so they cannot come apart. Over an unsaved identity
     /// the first press shows the chapter (user decision — ask before changing): the category moves to `Git`, the
     /// chapters scroll to it and the `✕` arms — asked where the thing is (規約 §可否・警告の出し場所). The second press
@@ -213,14 +194,6 @@ AppDialog {
     /// (user decision): `IdentityFields`' `Not given to git yet.` over its Save, the `✕` in `warning`
     /// (`SettingsHeader`) and the `!` on its category's rail row.
     function escapeOut() {
-        // A chosen git holds the screen shut on every press (`askingGitPath`): the category moves to `Application`,
-        // the chapter comes to the head and the `✕` arms. The way back is the box.
-        if (AppBackend.gitPathOffersRestart) {
-            settingsDialog.category = "app"
-            settingsDialog.askingGitPath = true
-            settingsDialog.showGitPath()
-            return
-        }
         if (settingsDialog.unsavedIdentities > 0 && !settingsDialog.askingLeave) {
             settingsDialog.category = "git"
             settingsDialog.askingLeave = true
@@ -273,7 +246,7 @@ AppDialog {
             word: settingsDialog.categoryWord
             categoryIcon: settingsDialog.categoryIcon
             unsaved: settingsDialog.unsavedIdentities > 0
-            armed: settingsDialog.askingLeave || settingsDialog.askingGitPath
+            armed: settingsDialog.askingLeave
             onClosed: settingsDialog.escapeOut()
         }
         Rectangle {
@@ -312,15 +285,8 @@ AppDialog {
                         id: categoryRow
                         required property var modelData
                         readonly property bool current: settingsDialog.category === categoryRow.modelData.key
-                        /// A git waiting to be applied locks the other category (user decision — ask before
-                        /// changing): with the exit already shut, offering other settings would offer the settings of a
-                        /// window about to be replaced. The current row stays live — greying it would grey the very
-                        /// thing being read.
-                        enabled: categoryRow.current || !AppBackend.gitPathOffersRestart
                         /// What a press on this row does — the handler and automation both come through here.
                         function tap() {
-                            if (!categoryRow.enabled)
-                                return
                             settingsDialog.category = categoryRow.modelData.key
                         }
                         Layout.fillWidth: true
@@ -345,7 +311,7 @@ AppDialog {
                             size: categoryWord.font.pixelSize
                             wordBase: categoryWord.baselineOffset
                             kind: categoryRow.modelData.icon
-                            tint: categoryRow.enabled ? Theme.textPrimary : Theme.textMuted
+                            tint: Theme.textPrimary
                         }
                         PlainTextLabel {
                             id: categoryWord
@@ -355,9 +321,8 @@ AppDialog {
                             text: categoryRow.modelData.word
                             font.pixelSize: Theme.fontMd
                             // `textPrimary` selected or not — the wash says which is showing; dimming the other
-                            // would darken the one a press goes to (§無効「選ばれていない側は自分の Dim」). Muted only
-                            // when the row cannot be pressed.
-                            color: categoryRow.enabled ? Theme.textPrimary : Theme.textMuted
+                            // would darken the one a press goes to (§無効「選ばれていない側は自分の Dim」).
+                            color: Theme.textPrimary
                         }
                         // The category holding an unsaved identity (user decision — ask before changing): the rail is
                         // the one column always showing both, and a reader in the other category sees neither of the

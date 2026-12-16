@@ -320,6 +320,8 @@ impl Hub {
     /// Stands a tab in another worktree of the repository it shows:
     /// the same tab id, pointed at `path` and read again from there
     /// (`TabsModel::switch_worktree`). Answers whether the tab is this hub's.
+    /// The worktree it stands in already will do for `path`: the tab is opened
+    /// again where it is (`TabsModel::reopen`).
     ///
     /// Keeping the id keeps the page (`RepoPageStack`): the new session's
     /// first walk replaces the graph in one go ([`FirstPass::Swapped`]),
@@ -357,11 +359,7 @@ impl Hub {
         if standing {
             self.open_session(id, FirstPass::Swapped);
         }
-        tracing::info!(
-            tab = id,
-            standing,
-            "repository tab stood in another worktree"
-        );
+        tracing::info!(tab = id, standing, "repository tab stood again");
         true
     }
 
@@ -377,6 +375,7 @@ impl Hub {
             return;
         };
         let executor = self.executor.clone();
+        let git = self.git_program();
         let Some(tab) = self.tabs.get_mut(&id) else {
             return;
         };
@@ -434,6 +433,7 @@ impl Hub {
         }
         tracing::info!(
             tab = id,
+            git,
             auto_fetch_minutes = applied.auto_fetch_minutes,
             network_timeout_secs = applied.network_timeout_secs,
             initial_commits = applied.initial_commits.unwrap_or(0),
@@ -1267,6 +1267,19 @@ mod tests {
             "the graph's message is the page's to read"
         );
         assert_eq!(feeds.stash.depth(), 0, "the other worktree's read is not");
+    }
+
+    /// A git put in force is spawned by every command asked after it, which
+    /// waits in the slots the ones before it wait in: the limit is the
+    /// machine's, not a git's.
+    #[test]
+    fn a_git_put_in_force_waits_in_the_same_slots() {
+        let mut hub = bare(1_100);
+        let before = hub.executor();
+        let other = PathBuf::from("elsewhere").join("git");
+        hub.put_git_in_force(&other);
+        assert_eq!(hub.executor().program(), other.as_os_str());
+        assert!(Arc::ptr_eq(before.slots(), hub.executor().slots()));
     }
 
     /// A row's path is a directory where the disk says so — a gitlink's

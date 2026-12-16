@@ -56,22 +56,25 @@ enum AppMsg {
     IdentityUnknown {
         message: String,
     },
-    /// One candidate git's answer. `path` is what was asked, so a stale
-    /// answer can be dropped.
-    GitPathProbed {
-        path: String,
-        probe: version::Probe,
-        /// Whether the git asked is the binary this run spawns, whatever
-        /// the spelling (`process::same_program`). The restart offer is
-        /// judged by binary (user decision — ask before changing): an empty
-        /// box is the git `PATH` resolves, and choosing the running one again
-        /// withdraws the offer — separators and Windows case say nothing
-        /// about which program it is.
-        names_the_run: bool,
-    },
+    /// The settings box's git answered.
+    GitPathProbed(GitAnswer),
     /// The readback and verdict travel together: a drain between two
     /// messages would expose `ready` before `unsaved` and dismiss the gate.
     IdentitySaved(Result<platitude_core::identity::IdentityWrite, String>),
+}
+
+/// What the git the settings box names said of itself.
+struct GitAnswer {
+    /// Which ask this answers (`AppBackend::git_path_ask`).
+    ask: u64,
+    /// The binary asked: the box's path, or `PATH`'s git for an empty one.
+    program: std::path::PathBuf,
+    probe: version::Probe,
+    /// Whether that is the binary in force, whatever the spelling
+    /// (`process::same_program`): an empty box is the git `PATH` resolves,
+    /// and separators and Windows case say nothing about which program a
+    /// path is.
+    in_force: bool,
 }
 
 pub struct AppBackend {
@@ -149,6 +152,17 @@ pub struct AppBackend {
     /// for whichever one `PATH` resolves. Application-wide: it is about
     /// the machine.
     git_path: String,
+    /// Numbers the asks of [`Self::git_path`]'s git, so that only the last
+    /// one's answer is taken. A git put in force moves what
+    /// [`GitAnswer::in_force`] was read against, and an answer to an ask
+    /// from before it would open the tab in front again for nothing.
+    git_path_ask: u64,
+    /// The chosen git, having answered and not in force yet: the settings
+    /// screen's way out puts it there (`AppBackend::leave_settings`).
+    git_waiting: Option<GitAnswer>,
+    /// The settings screen is up. A git that answers with it gone has no way
+    /// out to wait for.
+    settings_open: bool,
     /// What the git at [`Self::git_path`] last answered: "checking" while
     /// asked, then "ok" / "old" / "missing" / "failed" ([`version::Probe`]).
     /// The sentences are the screen's.
@@ -157,21 +171,9 @@ pub struct AppBackend {
     git_path_version: String,
     /// git's or the OS's own words for a probe that failed, passed through.
     git_path_error: String,
-    /// The box holds a git this run is not on, and that git answered. The
-    /// one spelling of the rule: the button, its warning and the press's
-    /// guard all read it, so they cannot disagree.
-    git_path_offers_restart: bool,
-    /// The last answer's word on whether the box names the running git
-    /// (`AppMsg::GitPathProbed::names_the_run`). Valid only beside the
-    /// state that answer set: a box rewritten since is "checking" again.
-    git_path_names_the_run: bool,
-    /// The window is to close and come back on the chosen git. Read by
-    /// `Main.qml`, whose close is the one road out.
-    restart_wanted: bool,
-    /// Where the git this run spawns is — what the box shows behind an
-    /// empty value, with the screen's separators. Constant: the binary is
-    /// settled for the run (`Hub::git_program`).
-    git_path_in_use: String,
+    /// Where the git an empty box means is (`Hub::path_git`) — what the box
+    /// shows behind an empty value, with the screen's separators.
+    git_on_path: String,
     /// Assigned pictures (`Assignment`). Only the settings list reads it,
     /// and it is a handful of rows.
     avatars: Assignments,

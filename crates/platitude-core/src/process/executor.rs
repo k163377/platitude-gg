@@ -185,9 +185,9 @@ impl std::fmt::Debug for GitExecutor {
 
 impl GitExecutor {
     /// Spawns the git `program` names, as given: a path, or a bare name the
-    /// spawn resolves. Which git a run is on is its caller's to settle
-    /// once — `PATH`'s is [`super::program::path_git`] — so every handle
-    /// names one explicitly.
+    /// spawn resolves. Which git that is is its caller's to settle —
+    /// `PATH`'s is [`super::program::path_git`] — so every handle names one
+    /// explicitly.
     pub fn new(program: impl Into<OsString>) -> Self {
         Self {
             program: Arc::new(program.into()),

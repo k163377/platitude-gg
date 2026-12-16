@@ -184,19 +184,17 @@ impl AppBackend {
         Member = git_path_error,
         Notify = git_path_changed
     );
-    qproperty!("gitPathInUse", Member = git_path_in_use, Constant);
+    qproperty!("gitOnPath", Member = git_on_path, Constant);
+    // A git that answered waits for the settings screen's way out to come into
+    // force (`AppBackend::leave_settings`).
     qproperty!(
-        "gitPathOffersRestart",
-        Member = git_path_offers_restart,
+        "gitPathWaits",
+        Read = git_path_waits,
         Notify = git_path_changed
     );
-    // The window closes on this; `main` starts the successor only once the
-    // window is gone and the settings files are let go of.
-    qproperty!(
-        "restartWanted",
-        Member = restart_wanted,
-        Notify = git_path_changed
-    );
+    fn git_path_waits(&self) -> bool {
+        self.git_waiting.is_some()
+    }
     // Through a getter: a value QML wrote would not reach Rust (encode::tests::wire_qml).
     qproperty!("avatars", Read = avatars, Notify = avatars_changed);
     fn avatars(&self) -> &Assignments {
@@ -251,11 +249,10 @@ impl AppBackend {
         Hub::with(|hub| hub.abandon_writes());
     }
 
-    /// The settings screen closed: the open repositories read
-    /// `rebase.updateRefs` again (`Hub::reread_update_refs`).
+    /// The settings screen closed (`AppBackend::close_settings`).
     #[qslot]
-    fn settings_closed(&self) {
-        Hub::with(|hub| hub.reread_update_refs());
+    fn settings_closed(&mut self) {
+        self.close_settings();
     }
 
     #[qsignal]
@@ -274,6 +271,12 @@ impl AppBackend {
     /// line under the box reads them together.
     #[qsignal]
     pub(super) fn git_path_changed(&mut self);
+
+    /// Another git is in force (`Hub::put_git_in_force`), so the tab in front
+    /// is to be opened again (`TabsModel::reopen`). Its page calls back in
+    /// here, so the listener waits a turn (`Main.qml`).
+    #[qsignal]
+    pub(super) fn git_replaced(&mut self);
 
     /// An assignment was made or taken away. The graph rows, the details
     /// card and the settings list re-read on this: the repository did not
@@ -340,13 +343,6 @@ impl AppBackend {
     #[qslot]
     fn open_git_path_screen(&mut self) {
         self.begin_git_path_screen();
-    }
-
-    /// The restart button was pressed through: raises `restartWanted`, unless
-    /// nothing was on offer (`AppBackend::restart_now`).
-    #[qslot]
-    fn apply_git_path_now(&mut self) {
-        self.restart_now();
     }
 
     /// Asks Windows not to round the window's corners; a no-op elsewhere.

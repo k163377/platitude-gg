@@ -278,6 +278,34 @@ impl TabsModel {
         self.ask_front();
     }
 
+    /// Opens the tab in front again where it stands, on a session of its
+    /// own: a session runs the git it was opened with, and another is in
+    /// force (`Hub::put_git_in_force`). The tabs off the front hold no
+    /// session, and open on that git as they come forward.
+    ///
+    /// The road of a worktree moved to (`Hub::restand_tab`), so the page stays
+    /// and gives up what it gives up there — a worktree's diff on show, a
+    /// rebase plan under way — while the words in the commit editor are filed
+    /// and put back, the worktree being the same. A write git is at runs on to
+    /// its end, and the page still says what it answers (`hub::tabs::LeftWrites`).
+    /// The band stays where the reader has it: nobody asked to be shown a tab.
+    pub(super) fn reopen(&mut self) {
+        let Some((tab_id, worktree)) = self
+            .items
+            .iter()
+            .find(|tab| self.current_tab == Some(tab.tab_id))
+            .map(|tab| (tab.tab_id, tab.worktree_path.clone()))
+        else {
+            return;
+        };
+        self.leaving_worktree();
+        if Hub::with(|hub| hub.restand_tab(tab_id, std::path::PathBuf::from(&worktree)))
+            == Some(true)
+        {
+            self.stood_worktree(worktree);
+        }
+    }
+
     /// Stands the tab holding `tab_id` back in the repository's own
     /// worktree, because the linked one would not open — gone, or no longer
     /// a repository (user decision — ask before changing). A tab names the

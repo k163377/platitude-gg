@@ -27,7 +27,6 @@ impl Hub {
                 runtime: Some(runtime),
                 executor,
                 path_git,
-                restart_wanted: false,
                 tabs: HashMap::new(),
                 next_tab_id: 0,
                 parked_writes: Vec::new(),
@@ -135,40 +134,39 @@ impl Hub {
         saves::executor_for(&self.executor)
     }
 
-    /// Where the git this run spawns is — what the settings screen shows
-    /// behind an empty box. Read off the executor, so it cannot name a
+    /// Where the git in force is. Read off the executor, so it cannot name a
     /// binary other than the one spawned.
     pub fn git_program(&self) -> String {
         self.executor.program().to_string_lossy().into_owned()
     }
 
-    /// The git an empty box means: what the next start would spawn with
-    /// no path set, as this run found it at install.
+    /// The git an empty box in the settings means, and what that box shows:
+    /// the one a bare `git` names, as this run found it at install.
     pub fn path_git(&self) -> &std::path::Path {
         &self.path_git
     }
 
-    /// Marks this run for replacement by one on the newly chosen git.
-    /// Never unset: the settings file is already written, and a window
-    /// left on the old binary would disagree with its own settings screen.
-    pub fn want_restart(&mut self) {
-        self.restart_wanted = true;
-    }
-
-    pub fn restart_wanted(&self) -> bool {
-        self.restart_wanted
+    /// Puts `program` in force: every session opened and every command asked
+    /// from here on spawns it, in the same slots. What already holds a handle
+    /// keeps the git it holds — a write runs to its end on the git it began
+    /// on — and the one session standing, the front tab's, is opened again
+    /// for it (`TabsModel::reopen`).
+    pub fn put_git_in_force(&mut self, program: &std::path::Path) {
+        let slots = Arc::clone(self.executor.slots());
+        self.executor = GitExecutor::new(program).scheduled(slots);
+        tracing::info!(program = %program.display(), "git chosen in the settings");
     }
 }
 
-/// Which git this run spawns — the settings' `git_path`, or `path_git`
-/// where it is empty — settled once before the hub exists, so nothing can
-/// hold a handle to a different one (`Hub::executor` is cloned by every
-/// session). The one line saying which is logged here.
+/// Which git the run starts on — the settings' `git_path`, or `path_git`
+/// where it is empty. A git chosen later takes its place
+/// ([`Hub::put_git_in_force`]).
 ///
 /// A named git that does not answer falls back to `PATH`'s (gitの扱い.md
 /// §対応範囲): obeying it would put the window behind the missing-git
 /// gate, which has no way to the settings box that could fix the path. The
-/// box says why in red each time the screen opens (`SettingsAppPane.load`).
+/// box says why in red each time the screen opens (`SettingsAppPane.load`),
+/// and the first opening it answers at puts it in force on the way out.
 fn resolve_git(
     runtime: &tokio::runtime::Runtime,
     git_path: &str,

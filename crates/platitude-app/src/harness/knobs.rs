@@ -33,9 +33,8 @@ pub(crate) struct Knobs {
     /// Windows' backslashes made forward: QML takes it as a URL.
     pub shot_dir: String,
     /// `_PGG_OTHER_GIT` — a second git staged beside the pictures and
-    /// deliberately **not** on PATH (`--other-git`): the settings screen
-    /// grows a button only for a git that answers and is not the one
-    /// running.
+    /// deliberately **not** on PATH (`--other-git`), for the settings
+    /// screen to put in force.
     pub other_git: String,
     /// `_PGG_AUTO_WATCHDOG_MS` — the deadline that keeps a broken causal run
     /// bounded.

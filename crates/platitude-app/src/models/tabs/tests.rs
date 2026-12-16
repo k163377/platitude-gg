@@ -2,7 +2,11 @@
 //! move it (`TabsModel::carry` / `close` / `set_current_index`): read off
 //! the tab, so carrying and closing rows renumbers nothing it holds.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use super::{TabItem, TabsModel};
+use crate::hub::{Draft, Hub, from_session, testkit};
 
 /// A strip of the tabs `ids`, in that order, with `front` in front.
 fn strip(ids: &[i32], front: Option<i32>) -> TabsModel {
@@ -126,4 +130,47 @@ fn a_row_put_in_front_brings_its_tab_and_none_takes_it_away() {
     assert_eq!(model.current_tab, None);
     assert_eq!(model.current_index, -1);
     assert_eq!(flags(&model), [false, false, false]);
+}
+
+/// Another git in force: the tab in front is opened again where it stands —
+/// on a session of its own, the words typed there kept — and a tab off the
+/// front, which holds none, is left to open on it as it comes forward.
+#[test]
+fn reopening_gives_the_tab_in_front_a_session_of_its_own_where_it_stands() {
+    let front = testkit::installed_tab();
+    testkit::open_installed_tab(front);
+    let off = Hub::with(|hub| hub.reserve_tab(PathBuf::from("off"), PathBuf::from("off")))
+        .flatten()
+        .expect("a tab");
+    let mut model = TabsModel::default();
+    for (id, path) in [(off, "off"), (front, "repo")] {
+        model
+            .items
+            .push(TabItem::standing(id, path.into(), path.into(), path.into()));
+    }
+    model.current_tab = Some(front);
+    model.settle_current();
+    let typed = Draft {
+        subject: "half a message".into(),
+        ..Draft::default()
+    };
+    Hub::with(|hub| hub.hold_draft(front, typed.clone()));
+    let session = |tab| from_session(tab, Arc::clone);
+    let before = session(front).expect("a session");
+
+    model.reopen();
+
+    let after = session(front).expect("a session");
+    assert!(!Arc::ptr_eq(&before, &after), "opened again");
+    assert!(session(off).is_none(), "nobody is reading it");
+    assert_eq!(Hub::with(|hub| hub.draft(front)), Some(typed));
+    assert_eq!(model.current_tab, Some(front));
+}
+
+/// No tab, no session to open again.
+#[test]
+fn reopening_a_window_with_no_tab_does_nothing() {
+    let mut model = strip(&[], None);
+    model.reopen();
+    assert_eq!(model.current_tab, None);
 }
