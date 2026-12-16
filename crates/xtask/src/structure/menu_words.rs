@@ -22,7 +22,8 @@
 //! somewhere.
 //!
 //! A menu is drawn off core's answer (`MenuLines`): each row of the type is
-//! declared once, as an `AppMenuItem` naming its kind (`word: "<row>"`),
+//! declared once, as an `AppMenuItem` — or a part that is one
+//! (`HideMenuItem`) — naming its kind (`word: "<row>"`),
 //! each card as an `AppMenu` naming its card (`Card::word`). So a kind is
 //! core's, every row and card core has has a part to draw it, and what the
 //! answer decides stays the answer's: a row of the type writes none of
@@ -183,8 +184,9 @@ fn drawn_out_of_step(files: &[(String, Code)], rows: &[String], cards: &[String]
     let mut failures = Vec::new();
     let mut declared = Vec::new();
     let mut drawn_types = Vec::new();
+    let parts = row_parts(files);
     for (shown, code) in files {
-        for kind in code.kinds() {
+        for kind in code.kinds(&parts) {
             let (known, what, writes) = if kind.card {
                 (cards, "card", &[DRAWN_CARD][..])
             } else {
@@ -247,18 +249,24 @@ fn drawn_out_of_step(files: &[(String, Code)], rows: &[String], cards: &[String]
     failures
 }
 
-/// Every row over the product's files that writes what the row keeps for
-/// itself: an `AppMenuItem`, or a part that is one (a file whose own root
-/// is an `AppMenuItem`, `BranchPushRow`), wherever it is declared.
-fn rows_writing_their_own(files: &[(String, Code)]) -> Vec<String> {
-    let parts: Vec<String> = files
+/// The types that are rows themselves: each file whose own root is an
+/// `AppMenuItem` (`BranchPushRow`).
+fn row_parts(files: &[(String, Code)]) -> Vec<String> {
+    files
         .iter()
         .filter(|(_, code)| code.root_type().as_deref() == Some(ROW_TYPE))
         .filter_map(|(shown, _)| {
             let stem = shown.rsplit('/').next()?.strip_suffix(".qml")?;
             Some(stem.to_string())
         })
-        .collect();
+        .collect()
+}
+
+/// Every row over the product's files that writes what the row keeps for
+/// itself: an `AppMenuItem`, or a part that is one, wherever it is
+/// declared.
+fn rows_writing_their_own(files: &[(String, Code)]) -> Vec<String> {
+    let parts = row_parts(files);
     let mut failures = Vec::new();
     for (shown, code) in files {
         let row = |ty: &str| ty == ROW_TYPE || parts.iter().any(|part| part == ty);
@@ -659,14 +667,15 @@ impl Code {
             .filter(|word| !word.is_empty())
     }
 
-    /// Every row and card of the type the file declares.
-    fn kinds(&self) -> Vec<Kind> {
+    /// Every row and card of the type the file declares, `parts` being the
+    /// types that are rows themselves ([`row_parts`]).
+    fn kinds(&self, parts: &[String]) -> Vec<Kind> {
         let first = (0..self.bare.len()).find(|&i| self.bare[i] == '{');
         let mut kinds = Vec::new();
         for open in (0..self.bare.len()).filter(|&i| self.bare[i] == '{') {
             let Some(ty) = self
                 .type_before(open)
-                .filter(|ty| ty == ROW_TYPE || ty == CARD_TYPE)
+                .filter(|ty| ty == ROW_TYPE || ty == CARD_TYPE || parts.contains(ty))
             else {
                 continue;
             };
@@ -825,6 +834,29 @@ mod tests {
                 ("ui/Menu.qml:2:", "`BranchPushRow`"),
                 ("menu/row.rs:", "`pull`"),
             ],
+        );
+    }
+
+    /// A part that is a row leaves its kind to where it stands
+    /// (`HideMenuItem`, a row of five kinds): each place names one, held to
+    /// core and to what the answer decides like any row's.
+    #[test]
+    fn a_part_named_where_it_stands_is_the_row_it_names() {
+        let part = "AppMenuItem {\n    words: \"Hide\"\n}\n";
+        let menu = "AppMenu {\n    HideMenuItem {\n        word: \"hide-tag\"\n    }\n    \
+                    HideMenuItem {\n        word: \"hide-tga\"\n        offered: true\n    }\n}\n";
+        assert_eq!(
+            drawn(
+                &[("HideMenuItem.qml", part), ("Menu.qml", menu)],
+                &["hide-tag"],
+                &[]
+            ),
+            [
+                "crates/platitude-app/src/ui/Menu.qml:5: names the row `hide-tga`, which core has \
+                 none of (crates/platitude-core/src/menu/row.rs)",
+                "crates/platitude-app/src/ui/Menu.qml:5: the row `hide-tga` writes `offered`, \
+                 which the answer decides (`MenuLines` draws it)",
+            ]
         );
     }
 
