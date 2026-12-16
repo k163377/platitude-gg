@@ -525,7 +525,7 @@ QtObject {
         case "ssh-key":
             return qsTr("The remote did not accept this machine's SSH key")
         case "host-key":
-            return qsTr("SSH has not met this remote's host key yet — connect once from a terminal")
+            return qsTr("SSH could not verify the remote's host key")
         default: return ""
         }
     }

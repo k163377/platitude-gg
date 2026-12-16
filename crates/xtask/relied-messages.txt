@@ -396,7 +396,7 @@ source	openssh	sshconnect2.c	Permission denied (%s)
 era	openssh V_8_0_P1..master
 held	sshconnect2.c	fatal: "%s@%s: Permission denied (%s)."
 
-form	HOST_KEY_UNKNOWN	Host key verification failed
+form	HOST_KEY_UNVERIFIED	Host key verification failed
 source	openssh	sshconnect2.c	Host key verification failed
 era	openssh V_8_0_P1..master
 held	sshconnect2.c	fatal: "Host key verification failed."

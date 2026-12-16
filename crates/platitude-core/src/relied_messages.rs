@@ -630,9 +630,9 @@ pub(crate) const CREDENTIALS_UNSENT: Relied =
 /// - witness: none — it takes an SSH server
 pub(crate) const SSH_KEY_REFUSED: Words = Words("Permission denied (publickey");
 
-/// The server's host key is not in `known_hosts`, and there is no terminal
-/// to ask on.
+/// The server's host key did not pass: not in `known_hosts` with no
+/// terminal to ask on, another than the one held there, or revoked.
 ///
 /// - openssh: `sshconnect2.c` `Host key verification failed`
 /// - witness: none — it takes an SSH server
-pub(crate) const HOST_KEY_UNKNOWN: Words = Words("Host key verification failed");
+pub(crate) const HOST_KEY_UNVERIFIED: Words = Words("Host key verification failed");

@@ -22,8 +22,12 @@ pub enum Unreached {
     /// `Permission denied (publickey)`, which git repeats as the remote's
     /// words.
     SshKey,
-    /// SSH, and the server's host key is not in `known_hosts`: OpenSSH asks
-    /// on a terminal and, with none, says `Host key verification failed`.
+    /// SSH, and OpenSSH could not verify the server's host key: `Host key
+    /// verification failed`, its last word on a key `known_hosts` does not
+    /// hold (it asks on a terminal, and there is none), one that differs
+    /// from the key it holds, and a revoked one alike. Which of them it was
+    /// is in the lines above it, under the row in the log, and is not told
+    /// apart (user decision — ask before changing).
     HostKey,
 }
 
@@ -47,7 +51,7 @@ pub fn unreached(said: &str) -> Option<Unreached> {
         Some(Unreached::Credentials)
     } else if relied_messages::SSH_KEY_REFUSED.found_in(said) {
         Some(Unreached::SshKey)
-    } else if relied_messages::HOST_KEY_UNKNOWN.found_in(said) {
+    } else if relied_messages::HOST_KEY_UNVERIFIED.found_in(said) {
         Some(Unreached::HostKey)
     } else {
         None
