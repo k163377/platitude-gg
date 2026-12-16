@@ -473,9 +473,15 @@ HoverToolButton {
         // Only the shape drawn is built: built both, every button would hold the other's word and seat unseen. Each
         // answers the same four: `lineWord` / `lineSeat`, the line the widths are measured off, and `shownWord` /
         // `shownSeat`, what is drawn.
+        //
+        // At its own depth about the cell's middle, where the cell is shallower: a button held to `controlHeight` leaves
+        // between its paddings less than a line of words, and a layout given less than its line hangs it from the top.
         Loader {
             id: shape
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            height: Math.max(parent.height, shape.implicitHeight)
             sourceComponent: actionBtn.stacked ? stackShape : lineShape
         }
 
