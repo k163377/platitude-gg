@@ -207,10 +207,20 @@ QtObject {
     function nameFont(size, weight) {
         return Qt.font({ family: Theme.monoFamily, pixelSize: size, weight: weight })
     }
-    /// The font for a word set as code, by what it `spells` (`CodeChip.spells`): `"command"` — git's own words, a
-    /// command with its flags, the version git printed — or `"name"`, a ref's, a path's, a folder's.
+    /// Whether a word set as code has its words closed up (`commandSpacing`), by what it `spells` (`CodeChip.spells`):
+    /// `"command"` — git's own words, a command with its flags, the version git printed — does, and `"name"`, a ref's,
+    /// a path's, a folder's, does not. Any other value throws: read as either of the two, a misspelled one would set a
+    /// path with its spaces closed up and nothing would say so, where a throw turns the run that meets it red.
+    function closesUp(spells) {
+        if (spells === "command")
+            return true
+        if (spells === "name")
+            return false
+        throw new Error("a code word spells \"command\" or \"name\", not \"" + spells + "\"")
+    }
+    /// The font for a word set as code, by what it `spells` (`closesUp`).
     function codeFont(spells, size, weight) {
-        return spells === "name" ? face.nameFont(size, weight) : face.commandFont(size, weight)
+        return face.closesUp(spells) ? face.commandFont(size, weight) : face.nameFont(size, weight)
     }
     /// Where a name of mark `kind` gives way when it will not fit (デザイン規約 §寸法「upstream 名(remote-tracking
     /// 名)だけは末尾で切る」): a remote's at its end, keeping its head, the remote; every other name in the middle —
@@ -224,7 +234,7 @@ QtObject {
     }
     /// The word spacing of that font, for a part that sets its font's members one by one (`LineText.wordSpacing`).
     function codeSpacing(spells) {
-        return spells === "name" ? 0 : face.commandSpacing
+        return face.closesUp(spells) ? face.commandSpacing : 0
     }
     /// The window's face large in the same two weights, for where a name set in it starts its ink (`nameAir`).
     readonly property FontMetrics wordLarge: FontMetrics {
@@ -455,8 +465,13 @@ QtObject {
     /// line — a foot as deep as a word's among words leaves the ground empty under it (`fetch`, the diff band's
     /// `notes.txt` at `fontLg`), and the air under a descender looks wider than the same air over an ascender
     /// (`push`). Never none: a foot taken off the step stood a 12px `fly/jog`'s descenders on the ground's edge.
+    /// Any other use throws, as an unknown spelling does (`closesUp`).
     function codeGroundFootAir(use) {
-        return use === "inline" ? Theme.spaceXs / 2 : Theme.spaceXs / 4
+        if (use === "inline")
+            return Theme.spaceXs / 2
+        if (use === "button" || use === "alone")
+            return Theme.spaceXs / 4
+        throw new Error("a code ground's use is \"inline\", \"button\" or \"alone\", not \"" + use + "\"")
     }
     /// How far apart the grounds of two lines of words stand: half a gap (`codeLinePitch`, `CardText.bandAt`).
     readonly property real codeGroundsApart: Theme.spaceXs / 2

@@ -2,12 +2,14 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.face
 
 // A word set as code is spelled by what it is, never by the part that draws it, its mark or its ground
 // (`CodeChip.spells`, `WordFace.codeFont`): a command's words close up, so `push -f` reads as one word; a name keeps
 // its spaces, characters of the name — as wide in a chip as in a heading (`NameRun`) and in a sentence (`CardText`),
 // at a step and a weight. And a chip measures, cuts and draws its word in one font: as wide as its word wants, it
-// holds it whole; a pixel short, it cuts.
+// holds it whole; a pixel short, it cuts. What a word spells and what its ground is used as are each one of a few
+// values, and any other throws.
 Control {
     id: root
     width: 900
@@ -80,6 +82,49 @@ Control {
         }
     }
 
+    Component {
+        id: misspelledChip
+        CodeChip {
+            spells: "nmae"
+            word: root.spaced
+        }
+    }
+    Component {
+        id: misspelledField
+        CodeChip {
+            spells: "nmae"
+            word: root.spaced
+            grabbable: true
+        }
+    }
+    Component {
+        id: misusedChip
+        CodeChip {
+            spells: "name"
+            word: root.spaced
+            use: "inlnie"
+        }
+    }
+    Component {
+        id: misusedGround
+        CodeGround {
+            wordStart: 0
+            wordEnd: 40
+            wordBaseline: 20
+            use: "inlnie"
+        }
+    }
+
+    /// Whether `read` throws.
+    function throwsOn(read) {
+        try {
+            read()
+        } catch (error) {
+            return true
+        }
+        return false
+    }
+
     TestCase {
         name: "CodeSpelling"
         when: windowShown
@@ -116,6 +161,42 @@ Control {
             verify(!cutChip.cut, "whole at the width it asks for, " + cutChip.width.toFixed(2))
             cutChip.width = Math.floor(cutChip.wantWidth) - 1
             verify(cutChip.cut, "cut a pixel short of it, " + cutChip.width.toFixed(2))
+        }
+
+        /// Each spelling is answered with its own spacing, and each use with its own foot.
+        function test_every_spelling_and_every_use_is_answered() {
+            compare(WordFace.codeSpacing("command"), WordFace.commandSpacing)
+            compare(WordFace.codeSpacing("name"), 0)
+            compare(WordFace.codeFont("command", Theme.fontMd, Font.Normal).wordSpacing, WordFace.commandSpacing)
+            compare(WordFace.codeFont("name", Theme.fontMd, Font.Normal).wordSpacing, 0)
+            compare(WordFace.codeGroundFootAir("inline"), Theme.spaceXs / 2)
+            compare(WordFace.codeGroundFootAir("button"), Theme.spaceXs / 4)
+            compare(WordFace.codeGroundFootAir("alone"), Theme.spaceXs / 4)
+        }
+
+        /// Any other value is refused by every reader.
+        function test_a_spelling_or_a_use_nothing_knows_throws() {
+            for (const wrong of ["nmae", "Name", "", undefined]) {
+                verify(root.throwsOn(() => WordFace.codeFont(wrong, Theme.fontMd, Font.Normal)), "a font for " + wrong)
+                verify(root.throwsOn(() => WordFace.codeSpacing(wrong)), "a spacing for " + wrong)
+                verify(root.throwsOn(() => WordFace.codeGroundFootAir(wrong)), "a foot for " + wrong)
+            }
+        }
+
+        /// And a part handed one says so as it is built: the throw the engine reports is what turns a run red
+        /// (`verify::thrown`). One is asked for per reader: the label's font, a field's spacing, a ground's foot.
+        function test_a_part_handed_a_misspelled_value_says_so_data() {
+            return [
+                { tag: "a chip's spelling", part: misspelledChip, times: 1 },
+                { tag: "a grabbable chip's spelling", part: misspelledField, times: 2 },
+                { tag: "a chip's use", part: misusedChip, times: 1 },
+                { tag: "a ground's use", part: misusedGround, times: 1 }
+            ]
+        }
+        function test_a_part_handed_a_misspelled_value_says_so(row) {
+            for (let i = 0; i < row.times; i++)
+                ignoreWarning(/WordFace\.qml:\d+: Error: /)
+            verify(createTemporaryObject(row.part, root) !== null)
         }
     }
 }
