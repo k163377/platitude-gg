@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::files::case_names;
-use super::thrown;
 use super::whose::file_name;
+use crate::verify::thrown;
 
 /// The cases the log does not answer for, as the words a red run comes
 /// back with.

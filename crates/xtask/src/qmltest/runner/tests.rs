@@ -38,7 +38,7 @@ fn a_red_runner_says_the_last_of_its_stderr() {
 }
 
 /// A throw allowed for one test stands where that test said it and is a
-/// red where another did (`thrown::ALLOWED`), in a file's own process: on
+/// red where another did (`verify::thrown::ALLOWED`), in a file's own process: on
 /// its stderr and in its log.
 #[test]
 fn an_allowed_throw_stands_in_its_own_test_alone() {

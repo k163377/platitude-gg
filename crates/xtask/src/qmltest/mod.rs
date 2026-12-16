@@ -9,7 +9,6 @@ mod log;
 mod run;
 mod runner;
 mod staging;
-mod thrown;
 mod whose;
 
 pub(crate) use evidence::LINUX_EVIDENCE;

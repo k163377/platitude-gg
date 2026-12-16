@@ -1,5 +1,5 @@
 //! Which test a line of a qmltest run speaks for (`Whose`): what an allowed
-//! throw stands in (`thrown::ALLOWED`).
+//! throw stands in (`verify::thrown::ALLOWED`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -8,7 +8,7 @@ use super::files::case_names;
 use super::log::spoken_for;
 
 /// Which test a line of a run speaks for, by file name (`tst_navfacts.qml`):
-/// what an allowed throw stands in (`thrown::ALLOWED`). Every line
+/// what an allowed throw stands in (`verify::thrown::ALLOWED`). Every line
 /// of a file's own process is that file's. In one process for every file
 /// (`--together`), a line is the file's whose case it speaks for
 /// ([`spoken_for`]); one said between two files' cases speaks for no case

@@ -9,9 +9,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use super::thrown;
 use super::whose::Whose;
 use crate::subprocess::log_text;
+use crate::verify::thrown;
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 /// Silence is a failure bound, never a success condition. Activity in a file's log renews it.
@@ -210,7 +210,7 @@ fn tail_of(err: &[String]) -> String {
 /// and its stderr `err` (at `err_at`) read: the log's own red when the
 /// exit or a `FAIL!` line says one, else the loops either holds
 /// (`verify::loops`), the rows a menu had no part for (`verify::gaps`)
-/// and what QML threw ([`thrown`]) — which no case's verdict
+/// and what QML threw (`verify::thrown`) — which no case's verdict
 /// carries, and which a test that asked for one with `ignoreWarning` never
 /// sees logged.
 fn judged(
