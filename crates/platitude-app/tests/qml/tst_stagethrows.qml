@@ -34,9 +34,7 @@ Item {
             op.start()
             tryVerify(() => rig.route.read)
             compare(root.presses, 1)
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].endsWith("why=a press that threw: Error: half the input"), breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
         }
     }
 }

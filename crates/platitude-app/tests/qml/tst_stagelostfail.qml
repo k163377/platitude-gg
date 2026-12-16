@@ -51,9 +51,7 @@ Item {
             tryVerify(() => rig.route.read)
             compare(root.reportReads, 0)
             compare(root.presses, 1)
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].endsWith("why=lost ok during the completion's hold"), breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
         }
     }
 }

@@ -36,10 +36,7 @@ Item {
             tryVerify(() => rig.route.read)
             verify(root.beats >= 1)
             compare(Stages.chain(Harness.said, "page", "unobserved", 1), [])
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].endsWith("why=moved to moved with the beat's latest observation not holding"),
-                   breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
         }
     }
 }

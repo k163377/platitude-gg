@@ -536,7 +536,10 @@ mod periodic {
         )
         .await
         .expect_err("an empty name is refused");
-        assert!(err.to_string().contains("must not be empty"), "{err}");
+        assert!(
+            matches!(err, platitude_core::GitError::Rejected { .. }),
+            "{err}"
+        );
     }
 
     /// The errand this exists for: another address for this project, under

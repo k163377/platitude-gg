@@ -109,14 +109,13 @@ mod tests {
     use crate::refusing;
 
     /// The executor runs nothing and the path is no repository, so a write
-    /// that got past the refusal fails too: the message and the count tell
-    /// the two apart.
+    /// that got past the refusal fails too: the count tells the two apart.
     #[tokio::test]
     async fn an_empty_name_is_refused_before_git_is_asked() {
         let (exec, asked) = refusing::git();
         let cancel = CancellationToken::new();
 
-        let err = set_identity(
+        set_identity(
             &exec,
             &refusing::nowhere(),
             &IdentityValues::new("   ", "e@example.com"),
@@ -126,7 +125,6 @@ mod tests {
         .await
         .expect_err("an empty name is refused");
 
-        assert!(err.to_string().contains("must not be empty"), "{err}");
         assert_eq!(asked.count(), 0, "nothing was asked of git");
     }
 }

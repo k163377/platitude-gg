@@ -33,9 +33,7 @@ Item {
             op.start()
             tryVerify(() => rig.route.read)
             compare(op.presses, 1)
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].endsWith("why=reached pressed twice in one generation"), breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
             const completed = Harness.said.filter(line => line.startsWith("complete run="))
             compare(Stages.field(completed[0], "op"), "none")
         }

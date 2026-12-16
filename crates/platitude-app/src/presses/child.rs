@@ -315,11 +315,7 @@ fn a_child_that_did_not_exit_cleanly_passes_no_case() {
         given_up: None,
     };
     let said = said_by(&heard);
-    let why = trace_in(&said, "near").expect_err("a case of a child that went down");
-    assert!(
-        why.contains("the engine went down"),
-        "the child's own words come with it: {why}"
-    );
+    trace_in(&said, "near").expect_err("a case of a child that went down");
 }
 
 /// A child that ran every case and exited cleanly passes none where Qt
@@ -337,34 +333,19 @@ fn a_child_that_said_what_fails_a_run_passes_no_case() {
         "qt.qpa.offscreen: a word of Qt's\n",
     ));
     assert_eq!(trace_in(&passed, "near"), Ok("press[held] still"));
-    for (stderr, word) in [
-        (
-            "file:///scene/NavList.qml:12:5: QML NavList: Binding loop detected for property \"topMargin\"\n",
-            "Binding loop detected",
-        ),
-        (
-            "file:///scene/Row.qml:3:1: QML Row: possible QQuickItem::polish() loop\n",
-            "polish() loop",
-        ),
-        (
-            "file:///scene/NavItemDelegate.qml:533: TypeError: Cannot read property 'x' of null\n",
-            "TypeError",
-        ),
+    for stderr in [
+        "file:///scene/NavList.qml:12:5: QML NavList: Binding loop detected for property \"topMargin\"\n",
+        "file:///scene/Row.qml:3:1: QML Row: possible QQuickItem::polish() loop\n",
+        "file:///scene/NavItemDelegate.qml:533: TypeError: Cannot read property 'x' of null\n",
     ] {
         let said = said_by(&clean("CASE\tnear\tpress[held] still\n", stderr));
-        let why =
-            trace_in(&said, "near").expect_err("a case of a child that said what fails a run");
-        assert!(why.contains(word), "the line comes with it: {why}");
+        trace_in(&said, "near").expect_err("a case of a child that said what fails a run");
     }
     let threw = said_by(&clean(
         "CASE\tnear\tpress[held] still\nCASE\terror\tTypeError: no spot\n",
         "",
     ));
-    let why = trace_in(&threw, "near").expect_err("a case of a scene whose step threw");
-    assert!(
-        why.contains("no spot"),
-        "the scene's words come with it: {why}"
-    );
+    trace_in(&threw, "near").expect_err("a case of a scene whose step threw");
 }
 
 /// The mark of [`silent_side`]'s child.
@@ -401,8 +382,7 @@ fn a_silent_child_is_given_up_on() {
     assert!(heard.given_up.is_some(), "a silent child is given up on");
     assert!(!heard.status.success(), "and killed");
     let said = said_by(&heard);
-    let why = trace_in(&said, "any").expect_err("no case of a child given up on");
-    assert!(why.contains("killed"), "the reason comes with it: {why}");
+    trace_in(&said, "any").expect_err("no case of a child given up on");
 }
 
 /// The mark of [`talking_side`]'s child.

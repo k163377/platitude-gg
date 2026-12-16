@@ -32,7 +32,10 @@ async fn mergetool_refuses_when_no_tool_is_configured() {
     let err = conflict::mergetool(&exec, &repo.path, &["f.txt".into()], &cancel)
         .await
         .expect_err("nothing to launch");
-    assert!(err.to_string().contains("merge.guitool"), "{err}");
+    assert!(
+        matches!(err, platitude_core::GitError::Rejected { .. }),
+        "{err}"
+    );
 
     // Nothing ran: git would have guessed a tool, asked on the closed
     // stdin, and failed the file.

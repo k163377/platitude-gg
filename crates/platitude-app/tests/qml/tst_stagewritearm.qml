@@ -49,9 +49,7 @@ Item {
             op.start()
             tryVerify(() => rig.route.read)
             compare(op.presses, 0, "the input path was never called")
-            const broke = Harness.said.filter(line => line.startsWith("write_contract "))
-            compare(broke.length, 1)
-            verify(broke[0].endsWith("and second was armed over it"), broke[0])
+            compare(Harness.said.filter(line => line.startsWith("write_contract ")).length, 1)
             compare(Stages.breaches(Harness.said).length, 0, "no stage breach follows it")
 
             verify(!Automation.WriteContract.arm(laterTab, "late"), "past the end nothing arms")

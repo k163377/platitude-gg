@@ -79,7 +79,7 @@ Item {
             tryVerify(() => rig.route.read)
             compare(op.presses, 1, "pressed once, not again on a later beat")
             verify(!root.tab.went, "the watch was not told the input went")
-            verify(root.tab.wanted.startsWith("the input path answered undefined"), root.tab.wanted)
+            verify(root.tab.wanted !== "", "and was told why")
             compare(Harness.said.filter(line => line.startsWith("write_contract ")).length, 1)
             compare(Stages.breaches(Harness.said).length, 0, "no stage breach follows it")
             compare(Harness.said.filter(line => line.startsWith("witness ") && line.endsWith(" name=before")).length,

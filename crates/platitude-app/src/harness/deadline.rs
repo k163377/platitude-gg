@@ -720,11 +720,14 @@ mod tests {
             "the loop never reported anything",
             "app.png",
         );
-        assert_eq!(
-            wedged,
-            "wedged in `joining the writes in flight` for 10.2s, 135.2s into the run (pid 4242); \
-             the loop never reported anything; pictures: app.png"
+        // The limit and its station open the account: `wedge-check` reads them.
+        assert!(
+            wedged.starts_with("wedged in `joining the writes in flight`"),
+            "{wedged}"
         );
+        for held in ["10.2s", "135.2s", "4242", "app.png"] {
+            assert!(wedged.contains(held), "{held}: {wedged}");
+        }
         let out_of_time = account(
             &ended(Limit::OutOfTime, Duration::from_millis(132_100)),
             now,
@@ -732,12 +735,11 @@ mod tests {
             "the loop never reported anything",
             "-",
         );
-        assert_eq!(
-            out_of_time,
-            "out of time in `joining the writes in flight` after 3.1s: reached past the ceiling, \
-             stood less than the grace, 135.2s into the run (pid 4242); the loop never reported \
-             anything; pictures: -"
+        assert!(
+            out_of_time.starts_with("out of time in `joining the writes in flight`"),
+            "{out_of_time}"
         );
+        assert!(out_of_time.contains("3.1s"), "{out_of_time}");
     }
 
     #[test]

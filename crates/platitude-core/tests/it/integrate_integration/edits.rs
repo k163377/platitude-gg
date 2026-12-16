@@ -77,11 +77,11 @@ async fn the_shallow_edge_is_read_as_an_edge_and_only_an_edit_that_reaches_it_is
     let err = sequencer::plan_edit(&exec, &clone, oid(&held[0]), sequencer::Edit::Drop, &cancel)
         .await
         .expect_err("the edge has no parent this clone can name");
-    assert!(
-        err.to_string().contains("the commit below the range"),
+    assert_eq!(
+        err.report().map(|report| report.kind),
+        Some(ReportKind::RewriteUnfetchedBase),
         "{err}"
     );
-    assert!(err.report().is_some(), "{err}");
 
     let err = sequencer::plan_edit(
         &exec,
@@ -92,8 +92,9 @@ async fn the_shallow_edge_is_read_as_an_edge_and_only_an_edit_that_reaches_it_is
     )
     .await
     .expect_err("the range bottoms out at the edge");
-    assert!(
-        err.to_string().contains("the commit below the range"),
+    assert_eq!(
+        err.report().map(|report| report.kind),
+        Some(ReportKind::RewriteUnfetchedBase),
         "{err}"
     );
 
@@ -206,10 +207,11 @@ async fn the_range_read_is_this_branchs_history_and_not_another() {
     )
     .await
     .expect_err("not in this history");
-    assert!(err.to_string().contains("not in the history"), "{err}");
-    // The sentence alone passes either way: `#[error("{message}")]` reads
-    // the same if the kind regresses to one that opens the log.
-    assert!(err.report().is_some(), "{err}");
+    assert_eq!(
+        err.report().map(|report| report.kind),
+        Some(ReportKind::RewriteOffBranch),
+        "{err}"
+    );
 
     let plan = sequencer::plan_edit(
         &exec,

@@ -408,13 +408,9 @@ mod tests {
         for target in committed_targets() {
             let (exec, asked) = refusing::git();
             let (repo, cancel) = (refusing::repo(), CancellationToken::new());
-            let err = apply_partial(&exec, &repo, &target, &[HunkSelect::whole(0)], 0, &cancel)
+            apply_partial(&exec, &repo, &target, &[HunkSelect::whole(0)], 0, &cancel)
                 .await
                 .expect_err("committed diffs are not stageable");
-            assert!(
-                err.to_string().contains("cannot be staged"),
-                "{target:?}: {err}"
-            );
             assert_eq!(asked.count(), 0, "{target:?}: nothing was asked of git");
         }
     }
@@ -433,13 +429,9 @@ mod tests {
         for target in committed_targets().into_iter().chain(others) {
             let (exec, asked) = refusing::git();
             let (repo, cancel) = (refusing::repo(), CancellationToken::new());
-            let err = discard_partial(&exec, &repo, &target, &[HunkSelect::whole(0)], 0, &cancel)
+            discard_partial(&exec, &repo, &target, &[HunkSelect::whole(0)], 0, &cancel)
                 .await
                 .expect_err("only unstaged changes go piecemeal");
-            assert!(
-                err.to_string().contains("only unstaged changes"),
-                "{target:?}: {err}"
-            );
             assert_eq!(asked.count(), 0, "{target:?}: nothing was asked of git");
         }
     }

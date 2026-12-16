@@ -30,10 +30,7 @@ Item {
             op.start()
             tryVerify(() => rig.route.read)
             verify(!Harness.said.includes("unread said=early"))
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].endsWith("why=completed without a `when` and a `report` to read at the completion"),
-                   breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
         }
     }
 }

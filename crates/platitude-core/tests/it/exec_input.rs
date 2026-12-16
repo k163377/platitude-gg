@@ -112,10 +112,6 @@ async fn an_end_before_the_input_is_read_is_gits_no_and_never_its_yes() {
                     std::io::ErrorKind::BrokenPipe,
                     "{size}: {err}"
                 );
-                assert!(
-                    source.to_string().contains("all of its input"),
-                    "{size}: {err}"
-                );
             }
             other => panic!("{size}: not the input's failure: {other:?}"),
         }

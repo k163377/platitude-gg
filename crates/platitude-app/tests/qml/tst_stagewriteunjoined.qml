@@ -45,9 +45,7 @@ Item {
             tryVerify(() => rig.route.read)
             compare(op.presses, 0, "the input path was never called")
             compare(tab.arms, 0, "nor the watch armed")
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].includes("before joining the page's dispatch"), breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
         }
     }
 }

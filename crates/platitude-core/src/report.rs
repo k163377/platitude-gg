@@ -1398,10 +1398,9 @@ mod tests {
         let report = err.report().expect("a report");
         assert_eq!(report.kind, ReportKind::RewriteOffBranch);
         assert!(report.fact.is_empty());
-        assert_eq!(
-            err.to_string(),
-            "c74dfaf is not in the history of the current branch",
-            "the log holds the sentence and nothing about a command"
+        assert!(
+            !err.to_string().contains("git "),
+            "the log holds a sentence and nothing about a command: {err}"
         );
     }
 

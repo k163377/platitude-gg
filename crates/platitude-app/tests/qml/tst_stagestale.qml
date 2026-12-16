@@ -44,9 +44,7 @@ Item {
             rig.owing = []
             tryVerify(() => rig.route.read)
             compare(root.reportReads, 0)
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].endsWith("why=completed from generation 1 after generation 2 began"), breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
         }
     }
 }

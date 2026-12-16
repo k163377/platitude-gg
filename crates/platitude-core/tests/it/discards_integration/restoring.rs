@@ -197,7 +197,10 @@ async fn work_goes_back_into_its_worktree_where_it_stands_now() {
     let refused = discards::restore(&executor, &repo.path, &gone, &cancel)
         .await
         .expect_err("nowhere to go");
-    assert!(refused.to_string().contains("is gone"), "{refused}");
+    assert!(
+        matches!(refused, platitude_core::GitError::Rejected { .. }),
+        "refused before git: {refused}"
+    );
 }
 
 /// The main worktree is named apart from every linked one — one in a

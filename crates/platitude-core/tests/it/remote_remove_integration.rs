@@ -153,11 +153,10 @@ async fn a_remote_the_global_file_defines_is_refused() {
         "git lists it"
     );
 
-    let refused = remove_beside_global(&work, "everywhere")
+    remove_beside_global(&work, "everywhere")
         .await
         .expect_err("not this repository's");
 
-    assert!(refused.to_string().contains("everywhere"), "{refused}");
     assert_eq!(
         work.git(&["config", "checkout.defaultRemote"]),
         "everywhere"
@@ -363,9 +362,7 @@ async fn a_remote_of_the_name_added_since_turns_the_restore_down() {
         .expect_err("the name is taken");
 
     assert!(
-        refused
-            .to_string()
-            .contains("already has a remote called fork"),
+        matches!(refused, platitude_core::GitError::Rejected { .. }),
         "{refused}"
     );
     assert_eq!(

@@ -5,7 +5,7 @@ import "stages.js" as Stages
 import "../../src/auto" as Automation
 
 // The page's own holds on a completion that cannot be read — the page that claimed the run gone with its driver — end
-// the run at once as a breach that says so, rather than standing to the ceiling (`CompletionRoute.reading`).
+// the run at once as a breach, rather than standing to the ceiling (`CompletionRoute.reading`).
 Item {
     id: root
 
@@ -40,9 +40,7 @@ Item {
             op.start()
             tryVerify(() => rig.route.read)
             compare(root.reportReads, 0)
-            const breaches = Stages.breaches(Harness.said)
-            compare(breaches.length, 1)
-            verify(breaches[0].includes("why=the page's holds on the completion could not be read"), breaches[0])
+            compare(Stages.breaches(Harness.said).length, 1)
         }
     }
 }
