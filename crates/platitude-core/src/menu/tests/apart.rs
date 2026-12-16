@@ -123,7 +123,8 @@ fn the_origin_mark_greys_on_the_remote_both_keys_name() {
         [
             (Row::RemoteUrl, Can::Yes),
             (Row::MarkOrigin, Can::Yes),
-            (Row::RemoveRemote, Can::Yes)
+            (Row::RemoveRemote, Can::Yes),
+            (Row::HideRemote, Can::Yes)
         ]
     );
     assert_eq!(
@@ -131,7 +132,8 @@ fn the_origin_mark_greys_on_the_remote_both_keys_name() {
         [
             (Row::RemoteUrl, Can::Yes),
             (Row::MarkOrigin, Can::No(Why::AlreadyOrigin)),
-            (Row::RemoveRemote, Can::Yes)
+            (Row::RemoveRemote, Can::Yes),
+            (Row::HideRemote, Can::Yes)
         ]
     );
 }

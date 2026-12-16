@@ -39,6 +39,7 @@ impl NavSectionModel {
                     Role::Folder => Value::Flag(item.folder),
                     // A folder is measured against no upstream.
                     Role::Counts => Value::Counts(platitude_core::AheadBehind::default()),
+                    Role::GraphEye => Value::Said(self.graph_eye(&item.full, item.folder)),
                 };
             }
             Row::Shown { of, depth, from } => (of, depth, from),
@@ -183,6 +184,83 @@ impl NavSectionModel {
                 Entry::Local(branch) | Entry::Remote(branch) => branch.counts,
                 _ => platitude_core::AheadBehind::default(),
             }),
+            Role::GraphEye => Value::Said(self.graph_eye(of.known_as().as_str(), false)),
         }
+    }
+
+    /// The section's key among the rules (`platitude_core::hiding`); `None`
+    /// on a list of files, which no rule is about.
+    pub(super) fn graph_section(&self) -> Option<&'static str> {
+        use platitude_core::hiding;
+        match self.section.as_str() {
+            "branches" => Some(hiding::BRANCHES),
+            "remotes" => Some(hiding::REMOTES),
+            "worktrees" => Some(hiding::WORKTREES),
+            "stashes" => Some(hiding::STASHES),
+            "tags" => Some(hiding::TAGS),
+            _ => None,
+        }
+    }
+
+    /// The key a rule on `name` goes by — the name its row goes by
+    /// (`NavItemDelegate.fullName`), whether the row is drawn or not. A
+    /// folder's is its path in the tree with a slash after it, a remote's
+    /// own row being the folder of its branches; the section's own, the
+    /// heading's, is the folder with no name. `None` for no name otherwise.
+    pub(super) fn graph_key(&self, name: &str, folder: bool) -> Option<String> {
+        let section = self.graph_section()?;
+        match (name.is_empty(), folder) {
+            (true, true) => Some(section.to_string()),
+            (true, false) => None,
+            (false, true) => Some(format!("{section}{name}/")),
+            (false, false) if section == platitude_core::hiding::WORKTREES => Some(format!(
+                "{section}{}",
+                platitude_core::session::same_path_key(name)
+            )),
+            (false, false) => Some(format!("{section}{name}")),
+        }
+    }
+
+    /// Every key this section has a row for, filtered and folded ones too —
+    /// a remote with no branch listed by its own row's
+    /// (`with_branchless_remotes`).
+    pub(super) fn graph_keys(&self) -> impl Iterator<Item = String> {
+        let branchless = self.branchless_remotes().into_iter();
+        (0..self.all.len())
+            .filter_map(|at| self.all.entry(at))
+            .filter_map(|of| self.graph_key(of.known_as().as_str(), false))
+            .chain(branchless.filter_map(|name| self.graph_key(name, true)))
+    }
+
+    /// The key a click on `name`'s row puts on the graph past the rules
+    /// (`RepoSession::show_hidden`); `None` where nothing it stands on is
+    /// hidden. A worktree on a hidden branch went off the graph with the
+    /// branch, so that is what brings it back — by the rules as they stand
+    /// (`hub::hiding`): the ones these rows are drawn by come with their own
+    /// listing, which a branch's rename is not.
+    pub(super) fn hidden_key(&self, name: &str) -> Option<String> {
+        let hiding = crate::hub::hiding_of(self.tab_id);
+        let held = (0..self.all.len()).find_map(|at| match self.all.entry(at) {
+            Some(Entry::Worktree { entry, .. }) if entry.path == name => entry.branch.as_deref(),
+            _ => None,
+        });
+        let branch = held.map(|branch| format!("{}{branch}", platitude_core::hiding::BRANCHES));
+        branch
+            .into_iter()
+            .chain(self.graph_key(name, false))
+            .find(|key| hiding.hides(key))
+    }
+
+    /// What [`Role::GraphEye`] says of `name`, the row drawn or not.
+    pub(super) fn graph_eye(&self, name: &str, folder: bool) -> &'static str {
+        if self.graph_section().is_none() || (name.is_empty() && !folder) {
+            return "";
+        }
+        // Nothing hidden, as in most repositories: no key is spelled per row.
+        let hidden = !self.hiding.is_empty()
+            && self
+                .graph_key(name, folder)
+                .is_some_and(|key| self.hiding.hides(&key));
+        if hidden { "hidden" } else { "shown" }
     }
 }

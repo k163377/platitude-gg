@@ -80,8 +80,8 @@ Item {
     signal recordChosen(string oidHex, int atRow)
     signal recordMenuAsked(string oidHex, var chip)
     /// The name a stacked row opens under itself was pressed: the reader is going to the commit it stands on
-    /// (`RefListPopup.followed`).
-    signal mateFollowed(string oidHex)
+    /// (`RefListPopup.followed`). `to` is its row in the left menu (`NavFacts.place`).
+    signal mateFollowed(var to)
     /// The note under a cut message was pressed in the row's card: the row's click, made from inside the card — the
     /// whole message is in the pane (デザイン規約 §hover のツールチップ).
     signal messageAsked(string oidHex, int atRow)
@@ -506,7 +506,7 @@ Item {
             // graph moving under the still hand is the hand's to notice (`HandWatch.rowsMoved`).
             onFollowed: to => {
                 host.graphPane.hushRowClicks()
-                host.mateFollowed(to.oid)
+                host.mateFollowed(to)
             }
         }
     }

@@ -26,8 +26,8 @@ import platitude.ui.words
 Item {
     id: facts
 
-    /// The row this belongs to — where a press that took no words goes (`NavItemDelegate.rowPressed`), and where a
-    /// press in a line's band is handed (`followFact`).
+    /// The row this belongs to — where a press that took no words goes (`NavItemDelegate.rowPressed`), where a press in
+    /// a line's band is handed (`followFact`), and what the panel takes for the open row (`OpenRowSeat.tipOut`).
     property Item row: null
     /// The lines to draw, in reading order (`NavFacts.lines`). Each is `{mark, markTint, text, tone, counts,
     /// note, to, withAbove}` — `to` is where a press on it takes the graph, null where it goes nowhere of its own

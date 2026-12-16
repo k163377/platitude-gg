@@ -219,10 +219,29 @@ fn a_row_its_own_facts_grey_says_those_under_any_write() {
     assert_eq!(at(&menu, Row::DeleteBranch), greyed(Why::OnThisBranch));
 }
 
-/// Every row but a plan's relies on something a write can change, so a
-/// write nobody described holds it back; a plan's rows edit only the todo.
+/// Whether `row` writes nothing in the repository: a plan's rows edit only
+/// the todo, and what the graph draws is the application's.
+fn writes_nothing(row: Row) -> bool {
+    matches!(
+        row,
+        Row::StepPick
+            | Row::StepReword
+            | Row::StepEdit
+            | Row::StepSquash
+            | Row::StepFixup
+            | Row::StepDrop
+            | Row::HideBranch
+            | Row::HideWorktree
+            | Row::HideTag
+            | Row::HideStash
+            | Row::HideRemote
+    )
+}
+
+/// Every row that writes relies on something a write can change, so a write
+/// nobody described holds it back.
 #[test]
-fn every_row_relies_on_something_but_a_plans() {
+fn every_row_that_writes_relies_on_something() {
     let tree = on_main();
     let subject = tracked("x", "origin/x", &tree);
     let facts = Facts::of_subject(&subject);
@@ -243,22 +262,12 @@ fn every_row_relies_on_something_but_a_plans() {
         let Some(class) = Class::on(on) else { continue };
         for row in class.rows() {
             let relies = !reliance(row, on).is_nothing();
-            let step = matches!(on, On::Step(_));
-            assert_eq!(relies, !step, "{row:?} on {on:?}");
+            assert_eq!(relies, !writes_nothing(row), "{row:?} on {on:?}");
         }
     }
     for row in Row::ALL {
         let relies = !reliance(*row, &ons[0]).is_nothing();
-        let plan = matches!(
-            row,
-            Row::StepPick
-                | Row::StepReword
-                | Row::StepEdit
-                | Row::StepSquash
-                | Row::StepFixup
-                | Row::StepDrop
-        );
-        assert_eq!(relies, !plan, "{row:?}");
+        assert_eq!(relies, !writes_nothing(*row), "{row:?}");
     }
 }
 

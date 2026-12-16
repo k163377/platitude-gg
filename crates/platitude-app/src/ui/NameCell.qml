@@ -38,11 +38,11 @@ RowLayout {
     /// A mark on the name's shoulder (`ActionButton.alert`'s kind), outside the layout so nothing in the row moves.
     property bool marked: false
     property color markTint: Theme.warning
-    /// A `NavIcon.kind` for the seat that is not a change code: a locked worktree's padlock, a gone folder's bang, the
-    /// WORKTREES mark on a branch another worktree has out. Only one of fold arrow, change code and this ever draws.
-    /// At the fold arrow's scale, in its column between fold arrows: drawn at the heading's step, a mark a rank
-    /// stronger than the fold arrow would stand inside the nesting. Centred on the capitals' middle (`seatBase`), not
-    /// on the box top or the row's middle, where each mark would stand at its own height against the name.
+    /// A `NavIcon.kind` for the seat that is not a change code: the WORKTREES mark on a branch another worktree has
+    /// out. Only one of fold arrow, change code and this ever draws. At the fold arrow's scale, in its column between
+    /// fold arrows: drawn at the heading's step, a mark a rank stronger than the fold arrow would stand inside the
+    /// nesting. Centred on the capitals' middle (`seatBase`), not on the box top or the row's middle, where each mark
+    /// would stand at its own height against the name.
     property string seatMark: ""
     property color seatTint: Theme.textSecondary
     /// Whether the name is in the row at all; the seat stays, so a box opening over the name (`NavItemDelegate`'s
@@ -64,14 +64,14 @@ RowLayout {
     /// Automation: the turn the fold arrow is drawn at, -1 without one. Read off the icon itself, so a run cannot go
     /// green with the arrow unwired.
     readonly property real foldTurn: foldSeat.item ? foldSeat.item.turn : -1
-    /// How wide the slot every row opens with is (user decision — ask before changing; デザイン規約 §アイコンの席 の文頭記号).
-    /// The fold arrow, the padlock, the `!`, the `tree` state and the change codes are
-    /// all drawn to the name's letters (`set: "lead"`) at one scale and centred across the seat; the widest, the
-    /// filled house (12.32 squares), comes out a little wider than it at `fontMd` in a face with tall capitals (Noto
-    /// Sans JP). The seat is the column the marks centre on, not a frame: a mark's ink may run a little past it.
+    /// How wide the slot every row opens with is (user decision — ask before changing; デザイン規約 §アイコンの席 の文頭記号). The fold
+    /// arrow, the `tree` and house of a branch held elsewhere and the change codes are all drawn to the name's letters
+    /// (`set: "lead"`) at one scale and centred across the seat; the widest, the filled house (12.32 squares), comes
+    /// out a little wider than it at `fontMd` in a face with tall capitals (Noto Sans JP). The seat is the column the
+    /// marks centre on, not a frame: a mark's ink may run a little past it.
     ///
     /// One width for every list, so a name stands as far from its mark in the file lists as in the sidebar; measured
-    /// per row, the padlock and the fold arrow would step the names in and out; per list, the same chevron would stand
+    /// per row, the house and the fold arrow would step the names in and out; per list, the same chevron would stand
     /// off its name by a different gap in one list (`tests/qml/tst_foldstep.qml`).
     readonly property int seatSize: NavColumns.seat
     /// Where the name itself is drawn — the lines a row opens read their voice off it, and it knows whether the name

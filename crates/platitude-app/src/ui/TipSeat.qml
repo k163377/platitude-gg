@@ -161,8 +161,11 @@ Item {
     /// target it came off — the box follows its words again, and the hand walking back onto the row is on its target.
     function takeBack(ask, row) {
         if (machine.target === heldAsk && ask !== heldAsk && ask.said === heldAsk.words
-                && Tips.within(ask.target, row))
+                && Tips.within(ask.target, row)) {
+            // An ask made with the row stood again has not risen, so it knows no seat of its own yet.
+            ask.seat = seat
             machine.retarget(ask)
+        }
     }
     readonly property TipAsk heldAsk: TipAsk {
         id: heldAsk

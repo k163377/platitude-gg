@@ -37,6 +37,8 @@ pub struct RepoSession {
     pub(super) info: Mutex<Option<RepoInfo>>,
     pub(super) shared: Arc<Mutex<Shared>>,
     pub(super) log_options: Mutex<LogOptions>,
+    /// What the graph leaves out ([`crate::hiding`]; `session::hidden`).
+    pub(super) rules: RuleBook,
     /// Numbers installs, for ordering only; ownership is `log_run`'s
     /// (`RepoSession::take_pass`).
     pub(super) log_gen: AtomicU64,
@@ -114,8 +116,9 @@ pub struct RepoSession {
     /// name the merge tool even with nothing conflicted. Cleared by that
     /// read, so the common case does not pay the spawns on every poll.
     pub(super) merge_tool_wanted: std::sync::atomic::AtomicBool,
-    /// What the reader put on the graph beyond what the refs draw ([`Shown`]).
-    pub(super) shown: Shown,
+    /// The discard log's picked entry, put on the graph beyond what the refs
+    /// draw (`session::shown_discard`); `None` while nothing is picked.
+    pub(super) shown_discard: Mutex<Option<Arc<ShownDiscard>>>,
     /// What the reads of who a commit is by keep between them
     /// (`session::author`).
     pub(super) authorship: Mutex<super::author::Authorship>,
@@ -287,13 +290,12 @@ pub struct RepoSession {
     /// missing (実装計画 §7).
     pub(super) network_timeout: Mutex<std::time::Duration>,
     /// What the remotes last advertised under `refs/tags/`, merged into
-    /// the shape the joins read. Empty until a fetch has been through:
-    /// asking costs the network, so it rides the one command the user
-    /// already meant to spend it on. Shared because every refs read wants
-    /// it and none of them changes it.
-    pub(super) remote_tag_index: Mutex<Arc<RemoteTagIndex>>,
-    /// Bumped whenever the index above became different readings, so the
-    /// join key can cover it without walking the entries.
+    /// the shape the joins read, and which of them have said. Empty until a
+    /// fetch has been through: asking costs the network, so it rides the one
+    /// command the user already meant to spend it on.
+    pub(super) remote_tags_heard: Mutex<super::remote_tags::HeardTags>,
+    /// Bumped whenever those became different readings, so the join key can
+    /// cover them without walking the entries.
     pub(super) remote_tag_gen: AtomicU64,
     /// The branches other worktrees have checked out, as the last
     /// worktree read left them. Read by the ref joins so the sidebar rows
@@ -354,20 +356,6 @@ pub struct RepoSession {
     /// with a working tree or without one — what tells `workdir()`'s
     /// *not yet* from *never* ([`RepoSession::workdir_when_open`]).
     pub(super) opened: tokio::sync::watch::Sender<bool>,
-}
-
-/// What the reader put on the graph beyond what the refs draw — each a
-/// start more for the walk (`walk::WalkInputs::named_tips`), the screen
-/// brought to it by `session::shown`.
-#[derive(Default)]
-pub(super) struct Shown {
-    /// The discard log's picked entry (`session::shown_discard`); `None`
-    /// while nothing is picked.
-    pub(super) discard: Mutex<Option<Arc<ShownDiscard>>>,
-    /// The one tag a click put on a graph that draws none
-    /// (`session::shown_tag`); `None` while there is none, and always while
-    /// the graph draws every tag.
-    pub(super) tag: Mutex<Option<crate::Name>>,
 }
 
 /// What kept [`RepoSession::close_and_wait`] from answering that the
@@ -578,7 +566,7 @@ impl RepoSession {
         *self.lock_shared() = Shared::default();
         *relock(&self.last_snapshot) = None;
         *relock(&self.lex_cache) = None;
-        *relock(&self.remote_tag_index) = Arc::new(RemoteTagIndex::default());
+        *relock(&self.remote_tags_heard) = super::remote_tags::HeardTags::default();
         *relock(&self.eol_baselines) = HashMap::new();
     }
 

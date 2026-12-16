@@ -248,7 +248,7 @@ Rectangle {
     /// row (`rowPressed`), so no click on the row follows inside the interval.
     function followFact(to) {
         if (headPin.gestures !== null)
-            headPin.gestures.followLine(headPin.factsKey, to.oid)
+            headPin.gestures.followLine(headPin.factsKey, to)
     }
     function gatherFacts() {
         const branch = headPin.branchesModel.headName

@@ -133,8 +133,7 @@ impl Tab {
         // Rows a delete took off wait for the next session's lists, and
         // the lists' drawn readings are dropped: the answer that would have
         // put them down is this session's, kept out by the retired sink,
-        // and the readings carry this session's stamps
-        // (`ops::StandIn::session_gone`).
+        // and so are the readings (`ops::StandIn::session_gone`).
         self.stand_in.session_gone();
         // The same for the file rows a stage moved: no answer of this
         // session's is coming, and the next one's status is the truth
@@ -374,6 +373,7 @@ impl Hub {
         let Some(handle) = self.runtime_handle() else {
             return;
         };
+        let book = self.rule_book(id).unwrap_or_default();
         let executor = self.executor.clone();
         let git = self.git_program();
         let Some(tab) = self.tabs.get_mut(&id) else {
@@ -408,9 +408,13 @@ impl Hub {
         let finished = tab.outs.borrow().finished();
         let sink = Arc::new(BridgeSink::new(feeds, run, finished));
         let hooks = crate::harness::pass_hooks();
+        // The word of a press the lists have not heard yet went with the
+        // queues above.
+        tab.tell_turned();
         let session = match first_pass {
             FirstPass::Streamed => {
-                RepoSession::open(executor, handle, path, Arc::clone(&sink) as _, hooks)
+                let sink = Arc::clone(&sink) as _;
+                RepoSession::open(executor, handle, path, sink, hooks, book)
             }
             FirstPass::Swapped => RepoSession::open_standing_in(
                 executor,
@@ -418,13 +422,11 @@ impl Hub {
                 path,
                 Arc::clone(&sink) as _,
                 hooks,
+                book,
                 drawn,
             ),
         };
         apply_repo_settings(&session, &applied);
-        // The saved tags flag, here because the page's restoring
-        // `setTagsShown` runs before this session exists.
-        session.set_include_tags(self.state.layout.tags_shown);
         // After the settings: they are its permission (`fetch_on_open`).
         session.fetch_on_open();
         if let Some(tab) = self.tabs.get_mut(&id) {

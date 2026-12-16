@@ -81,9 +81,10 @@ pub(super) struct Pending {
 }
 
 impl Pending {
-    /// A ref going, where the snapshot has it on a commit the graph draws.
-    fn take_ref(&mut self, full: String, tip: Option<Oid>) {
-        if let Some(tip) = tip {
+    /// A ref going, where the snapshot has it on a commit and the graph
+    /// draws it there.
+    fn take_ref(&mut self, full: String, tip: Option<Oid>, showing: &Showing) {
+        if let Some(tip) = tip.filter(|_| showing.draws(&full)) {
             self.refs.push(full);
             self.tips.push(tip);
         }
@@ -161,32 +162,49 @@ pub(super) struct Holders {
     pub(super) detached: Vec<(String, Oid)>,
     /// The discard log's picked entry's tips (`session::shown_discard`).
     pub(super) shown_tips: Vec<Oid>,
-    /// Which tags the graph walks: one it does not starts no walk.
-    pub(super) tags: TagsDrawn,
+    /// What the graph draws: what it does not starts no walk.
+    pub(super) showing: Showing,
 }
 
 impl Holders {
+    /// The commits the walk starts from for what `key` names
+    /// (`crate::hiding`): where `labels` puts a ref, a stash's own, and
+    /// where a worktree on no branch stands.
+    pub(super) fn tips_of(&self, labels: &LabelIndex, key: &str) -> Vec<Oid> {
+        let mut tips = labels.tips_of(key);
+        tips.extend(crate::hiding::stash_of(key));
+        if let Some(tree) = key.strip_prefix(crate::hiding::WORKTREES) {
+            let stands = self.detached.iter().filter(|(path, _)| path == tree);
+            tips.extend(stands.map(|(_, at)| *at));
+        }
+        tips
+    }
+
     /// Whether anything but what is `going` stands on `oid`: a name the walk
     /// starts from, HEAD, a stash, a merge's other side or a worktree on no
-    /// branch — the walk's own starting points (`walk::walk_command`).
+    /// branch — the walk's own starting points (`WalkInputs::starts`).
     /// `stash` is whether the row is a stash entry's own.
     pub(super) fn hold(&self, oid: &Oid, stash: bool, labels: &LabelIndex, going: &Going) -> bool {
-        (stash && !going.stashes.contains(oid))
+        (stash && !going.stashes.contains(oid) && self.showing.draws_stash(oid))
             || self.head_tip.as_ref() == Some(oid)
             || self.incoming.contains(oid)
-            || self
-                .detached
-                .iter()
-                .any(|(path, at)| at == oid && !going.worktrees.contains(path.as_str()))
+            || self.detached.iter().any(|(path, at)| {
+                at == oid
+                    && !going.worktrees.contains(path.as_str())
+                    && self.showing.draws_worktree(path)
+            })
             || self.shown_tips.contains(oid)
             || labels
-                .labels_of(oid, &self.tags)
+                .labels_of(oid, &self.showing)
                 .iter()
                 .any(|label| self.label_holds(label, &going.refs))
     }
 
     fn label_holds(&self, label: &RefLabel, leaving: &HashSet<&str>) -> bool {
         let stays = |full: String| !leaving.contains(full.as_str());
+        // A remote the rules hide holds nothing, though the chip it folds
+        // into is drawn.
+        let remote_stays = |full: String| self.showing.draws(&full) && stays(full);
         match label.kind {
             LabelKind::Head => true,
             // Said by `detached`, which knows the worktree by where it is: the
@@ -197,7 +215,7 @@ impl Holders {
             // that is not folded holds the row by its own chip as well.
             LabelKind::LocalBranch => {
                 stays(format!("refs/heads/{}", label.text))
-                    || self.level_remote(&label.text).is_some_and(stays)
+                    || self.level_remote(&label.text).is_some_and(remote_stays)
             }
             LabelKind::RemoteBranch => stays(TrackingRef::listed(&label.text).into_string()),
             // A tag only a remote has is no starting point of the walk.
@@ -219,15 +237,15 @@ impl Holders {
 impl RepoSession {
     /// The names a delete takes away, resolved against what is on screen —
     /// the refs snapshot, the worktree listing, the stash listing; `None`
-    /// where none of them stands on anything the graph draws — a tag the
-    /// graph does not walk, a worktree with a branch out, or a name the
-    /// listing no longer has.
+    /// where none of them stands on anything the graph draws — a name the
+    /// rules hide, a worktree with a branch out, or a name the listing no
+    /// longer has.
     ///
     /// Binary searches and short lists only: this runs on the press.
     pub(super) fn resolve_leaving(&self, names: &[LeavingRef<'_>]) -> Option<Pending> {
         let published = self.published_snapshot();
         let snapshot = published.as_deref();
-        let tags = self.tags_drawn();
+        let showing = self.showing();
         let mut pending = Pending {
             refs: Vec::new(),
             worktrees: Vec::new(),
@@ -238,20 +256,20 @@ impl RepoSession {
             match *name {
                 LeavingRef::Branch(branch) => {
                     let tip = snapshot.and_then(|s| s.local_named(branch));
-                    pending.take_ref(format!("refs/heads/{branch}"), tip.map(|item| item.oid));
+                    let full = format!("refs/heads/{branch}");
+                    pending.take_ref(full, tip.map(|item| item.oid), &showing);
                 }
                 LeavingRef::Remote(short) => {
                     let tip = snapshot.and_then(|s| s.remote_named(short));
-                    pending.take_ref(
-                        remote::TrackingRef::listed(short).into_string(),
-                        tip.map(|item| item.oid),
-                    );
+                    let full = remote::TrackingRef::listed(short).into_string();
+                    pending.take_ref(full, tip.map(|item| item.oid), &showing);
                 }
                 LeavingRef::Tag(tag) => {
                     let tip = snapshot
                         .and_then(|s| s.tag_named(tag))
-                        .filter(|item| tags.draws(tag) && item.here);
-                    pending.take_ref(format!("refs/tags/{tag}"), tip.map(|item| item.oid));
+                        .filter(|item| item.here);
+                    let full = format!("refs/tags/{tag}");
+                    pending.take_ref(full, tip.map(|item| item.oid), &showing);
                 }
                 // Off the listing as git gave it: the holds have already let
                 // it go (`RepoSession::note_worktrees_going`).
@@ -263,13 +281,13 @@ impl RepoSession {
                         .filter(|w| !w.bare && w.branch.is_none())
                         .find(|w| same_path_key(&w.path) == key)
                         .and_then(|w| Oid::from_hex_str(w.head_hex.as_deref()?.trim()).ok());
-                    if let Some(tip) = tip {
+                    if let Some(tip) = tip.filter(|_| showing.draws_worktree(&key)) {
                         pending.tips.push(tip);
                         pending.worktrees.push(key);
                     }
                 }
                 LeavingRef::Stash(oid) => {
-                    if relock(&self.stash_listings).lists(oid) {
+                    if showing.draws_stash(&oid) && relock(&self.stash_listings).lists(oid) {
                         pending.tips.push(oid);
                         pending.stashes.push(oid);
                     }
@@ -361,7 +379,7 @@ impl RepoSession {
                 .map(|worktree| (worktree.path.clone(), worktree.oid))
                 .collect(),
             shown_tips: self.shown_tips(),
-            tags: self.tags_drawn(),
+            showing: self.showing(),
         }
     }
 

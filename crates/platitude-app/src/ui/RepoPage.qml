@@ -147,14 +147,16 @@ FocusScope {
     /// Bumped each time something a menu's rows stand on has been read again and moved: what the menus read of the
     /// worktree (`WorktreeModel.readingRevision`), a list's rows (`NavSectionModel.changed`, said as they move and as a
     /// fold or the filter shows them otherwise — a stand that finds nothing moved writes nothing), a graph pass
-    /// (`GraphModel.finishCount`). A menu standing follows it while nothing runs — its rows stand again on
-    /// the tree as it is, keeping their shape (`MenuLines.moved`; デザイン規約 §メニュー); under a command it waits on
-    /// `treeAtAsk`, and follows as that goes.
+    /// (`GraphModel.finishCount`) and the commits only a hidden branch reaches (`GraphModel.undrawnRevision`). A menu
+    /// standing follows it while nothing runs — its rows stand again on the tree as it is, keeping their shape
+    /// (`MenuLines.moved`; デザイン規約 §メニュー); under a command it waits on `treeAtAsk`, and follows as that goes.
     property int menuReadRevision: 0
     readonly property int menuReadingSeen: worktree.readingRevision
     onMenuReadingSeenChanged: page.menuReadRevision++
     readonly property int menuWalkSeen: graphModel.finishCount
     onMenuWalkSeenChanged: page.menuReadRevision++
+    readonly property int menuUndrawnSeen: graphModel.undrawnRevision
+    onMenuUndrawnSeenChanged: page.menuReadRevision++
     Connections {
         target: branchesModel
         function onChanged() {
@@ -278,8 +280,14 @@ FocusScope {
     /// as it now is (`LeaveFlow`); the presses that leave it put the question down themselves (`activateRow`,
     /// `jumpToRef`). This window's or another worktree's (`readKey`).
     readonly property bool wipShown: page.readKey !== undefined && page.readKey.kind !== "commit"
-    /// The selected row's stash, by its commit (`GraphModel.stashRefOf`); "" where the row is no stash.
+    /// The stash entry the commit on show is, by its commit (`stashOf`); "" where it is none.
     property string selectedStashRef: ""
+    /// The stash entry the commit `oidHex` is, by its commit, or "": as its row says, and off the STASHES list where
+    /// the graph has no row for it — one the rules hide, read ahead of the walk that draws it (`followSidebarRef`), or
+    /// one past the graph's window.
+    function stashOf(oidHex) {
+        return graphModel.rowOf(oidHex) >= 0 ? graphModel.stashRefOf(oidHex) : stashesModel.oidOfFull(oidHex)
+    }
     /// Reads `key` (`readKey`; undefined for nothing until a landing is taken). **What the pane was about is let go of
     /// here and nowhere else**: a worktree being read stops handing the pane its list the moment the pane is about
     /// anything else, whichever road it left by.
@@ -1399,6 +1407,7 @@ FocusScope {
             treeAtAsk: page.treeAtAsk
             repoTab: repoTab
             githubLinks: githubLinks
+            remotesModel: remotesModel
             onUrlRequested: name => publishFlow.startEditRemote(name)
             onCopyRequested: text => clipboard.copy(text)
         }
@@ -1933,6 +1942,7 @@ FocusScope {
         branchesModel: branchesModel
         tagsModel: tagsModel
         remotesModel: remotesModel
+        stashesModel: stashesModel
         githubLinks: githubLinks
         // Null until the menu is first raised; the one function that reads it is the door that raises it.
         menu: commitMenuSeat.item
@@ -1967,6 +1977,9 @@ FocusScope {
             heldHome: commitMenuState.menuHeldHome
             pullRuns: commitMenuState.menuPullRuns
             pullUpstream: commitMenuState.menuPullUpstream
+            stashHides: commitMenuState.menuStashHides
+            stashName: commitMenuState.menuStashName
+            onGraphRequested: (kind, name) => commitMenuState.menuFacts.toggleGraph(kind, name)
             hardResetNotCopied: commitMenuState.menuHardResetNotCopied
             // git's answers to the branch's plain delete, live while the menu stands (`RefBranchMenu`).
             refusedDelete: repoTab.branchDeleteRefused
@@ -2200,7 +2213,7 @@ FocusScope {
         }
         onRecordMenuAsked: (oidHex, chip) => page.openRowMenu(oidHex, chip, true)
         // The line under a card's name: the same jump its left-panel row makes.
-        onMateFollowed: oidHex => page.jumpToRef(oidHex)
+        onMateFollowed: to => page.followSidebarRef(to.oid, sidebarPane.rowGestures.hiddenKeyAt(to))
     }
     // The list a menu was raised on went — the rows moved under it: the menu, a row of that list's, has nothing left
     // to stand on and goes with it (as `CommitRowMenu.withdraw` takes a menu off a commit that is gone).
@@ -2996,6 +3009,7 @@ FocusScope {
         branchesModel: branchesModel
         remotesModel: remotesModel
         tagsModel: tagsModel
+        stashesModel: stashesModel
     }
     /// The discard log's words (`RecoverEntries`) — its times included, which the band over the graph writes too.
     readonly property RecoverEntries recoverWords: RecoverEntries {
@@ -3447,8 +3461,8 @@ FocusScope {
         page.recoverLanding = ""
         page.recoverReach = []
         page.owedDiscards = page.recoverOpen
-        // The shown tag was that session's too: the arriving one draws none, and has no row to bring the graph to.
-        page.tagLanding = ""
+        // What a click showed was that session's too: the arriving one has no row to bring the graph to.
+        page.hiddenLanding = ""
         // What the models hold of that worktree, each by its own rule (the `restand` slots).
         repoTab.restand()
         graphModel.restand()
@@ -4023,7 +4037,7 @@ FocusScope {
             return
         // A commit is nobody's worktree, so the pane stops being about one (`readRow`).
         page.readRow(GitFacts.commitKey(oidHex))
-        page.selectedStashRef = graphModel.stashRefOf(oidHex)
+        page.selectedStashRef = page.stashOf(oidHex)
         detailsModel.request(oidHex)
         page.askSignature(oidHex)
         page.closeDiff()
@@ -4102,9 +4116,9 @@ FocusScope {
                     if (row >= 0) {
                         page.selectedRow = row
                         graphPane.placeAfterPass(row)
-                        if (page.tagLanding === page.selectedOid) {
-                            // The row the clicked tag's walk put on (`followSidebarRef`).
-                            page.tagLanding = ""
+                        if (page.hiddenLanding === page.selectedOid) {
+                            // The row the walk for what was clicked put on (`followSidebarRef`).
+                            page.hiddenLanding = ""
                             graphPane.jumpToRow(row)
                         } else if (resetHappened) {
                             graphPane.anchorSoon()
@@ -4322,7 +4336,7 @@ FocusScope {
                     // from — the folded list's open section stays under its own rows' menu alone.
                     menuDoor: page.menuDoor
                     onFoldRequested: collapse => page.foldByHand(collapse)
-                    onRefActivated: (oidHex, tag) => page.followSidebarRef(oidHex, tag)
+                    onRefActivated: (oidHex, hiddenKey) => page.followSidebarRef(oidHex, hiddenKey)
                     onRefMenuRequested: (kind, name, full, oidHex, aim, area) =>
                         page.openRefMenu(kind, name, full, oidHex, area, aim)
                     onRemoteMenuRequested: (name, area) => page.openRemoteMenu(name, area)
@@ -4804,22 +4818,21 @@ FocusScope {
     /// What is drawn — the one badge's own `shown` (`RefusalBadge`, on why not its `visible`).
     readonly property bool refusalShown: splitWatch.shown
 
-    /// A left-menu row's click, to the commit it names (`SidebarPane.refActivated`). While the graph shows no tags, a
-    /// TAGS row's click puts that one tag on it — its chip, and the commits only it reaches, as every tag is drawn with
-    /// the eye open — **for as long as the history stays on what it brought**: its commit, or one only it reaches (a
-    /// row that would go from under the click were the tag taken off). Landing anywhere else — another row of the left
-    /// menu, the graph, the arrows, a search — takes it off, as does the eye whichever way it turns
-    /// (`RepoSession::show_tag` / `reading_at`). Not back on a return to the commit by another road: the click put it
-    /// there. Headless: `nav-jump tag:<row>:hidden --preset tagonly`, `nav-jump tag:0:hidden:away --preset tagonly`.
-    function followSidebarRef(oidHex, tag) {
-        const hidden = !repoTab.tagsShown
-        if (hidden)
-            repoTab.showTag(tag)
+    /// A left-menu row's click, to the commit it names (`SidebarPane.refActivated`). A hidden row's click puts what it
+    /// names on the graph past the rules (`hiddenKey`, `NavSectionModel.hiddenKeyOf`) — its chip, and the commits only
+    /// it reaches — **for as long as the history stays on what it brought**: its commit, or one only it reaches (a row
+    /// that would go from under the click were it taken off). Landing anywhere else — another row of the left menu, the
+    /// graph, the arrows, a search — takes it off, as does a press on an eye over it: its own, its folder's, its
+    /// section's (`RepoSession::show_hidden` / `reading_at` / `toggle_hiding`). Not back on a return to the commit by
+    /// another road: the click put it there. Headless: `nav-jump tag:<row>:hidden --preset tagonly`,
+    /// `nav-jump tag:0:hidden:away --preset tagonly`.
+    function followSidebarRef(oidHex, hiddenKey) {
+        repoTab.showHidden(hiddenKey)
         page.jumpToRef(oidHex)
         // After the jump, which drops any landing still owed.
-        page.tagLanding = hidden && tag !== "" && graphModel.rowOf(oidHex) < 0 ? oidHex : ""
+        page.hiddenLanding = hiddenKey !== "" && graphModel.rowOf(oidHex) < 0 ? oidHex : ""
     }
-    /// Where the history is, told to the session, which keeps or takes off the shown tag (`followSidebarRef`). A turn
+    /// Where the history is, told to the session, which keeps or takes off what was shown (`followSidebarRef`). A turn
     /// later — a landing can come mid-drain (a restore's answer, `onRecoverRestoresChanged`), and the tab called back
     /// inside its own news would be borrowed twice (rules/app-ui.md §Qt Bridges・QML の不変条件).
     onSelectedOidChanged: tellReadingLater.restart()
@@ -4827,15 +4840,15 @@ FocusScope {
         id: tellReadingLater
         onTriggered: repoTab.readingAt(page.selectedOid)
     }
-    /// A commit only the clicked tag reaches has no row until the walk that takes the tag lands
+    /// A commit only what was clicked reaches has no row until the walk that takes it lands
     /// (`followSidebarRef`): the commit is selected and read at once, and the graph is brought to it when its row comes
     /// (`onStatsChanged`). Dropped by the next landing and by the hand doing anything first (`Hand.acted`) — so a
     /// commit past the graph's window, which that walk does not draw, takes no press of `Load more` as its cue.
-    property string tagLanding: ""
+    property string hiddenLanding: ""
     Connections {
         target: Hand
         function onActed() {
-            page.tagLanding = ""
+            page.hiddenLanding = ""
         }
     }
 
@@ -4871,7 +4884,7 @@ FocusScope {
         // commit (`readRow`).
         page.selectedRow = row
         page.readRow(GitFacts.commitKey(oidHex))
-        page.selectedStashRef = graphModel.stashRefOf(oidHex)
+        page.selectedStashRef = page.stashOf(oidHex)
         detailsModel.request(oidHex)
         page.askSignature(oidHex)
         page.closeDiff()

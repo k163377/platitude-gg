@@ -3,10 +3,10 @@ import platitude
 import platitude.ui
 import platitude.ui.words
 
-// Everything a worktree answers for, behind the worktree's mark: making one (デザイン規約 §worktree を作る — the two
-// making rows live in this nested card, a user decision: ask before changing) and taking it away (デザイン規約
-// §左メニューの所作 の削除の表). One card, carried like `RefBranchMenu` by both menus — the sidebar's ref menu and the
-// graph row's (デザイン規約 §メニュー の入れ子).
+// Everything a worktree answers for, behind the worktree's mark: making one (デザイン規約 §worktree を作る — the two making rows
+// live in this nested card, a user decision: ask before changing), whether the graph draws it, and taking it away
+// (デザイン規約 §左メニューの所作 の削除の表). One card, carried like `RefBranchMenu` by both menus — the sidebar's ref menu and the graph
+// row's (デザイン規約 §メニュー の入れ子).
 //
 // Making and removing share this card though the tab moves to a worktree it makes, and the card is nested, not on the
 // first level: `worktree remove` is used less often than a branch delete (user decision — ask before changing). The two
@@ -35,6 +35,7 @@ AppMenu {
     readonly property alias worktreeHereItem: refWorktreeHereItem
     readonly property alias worktreeAddItem: refWorktreeAddItem
     readonly property alias removeWorktreeItem: refWorktreeRemoveItem
+    readonly property alias graphItem: refGraphItem
 
     /// A new branch on the row's commit, out in a worktree of its own: the page opens the name box where the menu
     /// was raised (`RepoPage.startWorktreeAt`).
@@ -44,12 +45,20 @@ AppMenu {
     /// `name` the folder.
     signal worktreeAddRequested(string mode, string branch, string start, string follows, string path, string name)
     signal removeRequested(string path, string name, string holds)
+    /// The worktree taken off the graph, or put back on it (`RefMenuFacts.toggleGraph`), by its path.
+    signal graphRequested(string kind, string name)
 
     readonly property QtObject state: QtObject {
         id: state
         property string path: ""
         property string name: ""
         property string holds: ""
+        /// The name its row goes by and that name's mark: the repository's own by the branch it has out, behind the
+        /// house (デザイン規約 §ref の種別), any other by its folder.
+        property string called: ""
+        property string mark: "tree"
+        /// The rules hide it from the graph (`RefMenuFacts.stand`).
+        property bool hides: false
         /// What `git worktree lock --reason` was given, empty for none.
         property string lockReason: ""
         /// The making side (`standOn`): the commit a new worktree starts on, how the row's own branch goes out
@@ -84,6 +93,10 @@ AppMenu {
         state.path = worktree === undefined ? "" : worktree.full
         state.name = worktree === undefined ? "" : worktree.name
         state.holds = worktree === undefined ? "" : worktree.branch
+        const home = worktree !== undefined && worktree.change === "MAIN"
+        state.called = home && state.holds !== "" ? state.holds : state.name
+        state.mark = home ? "home" : "tree"
+        state.hides = facts.treeHides === true
         state.lockReason = worktree === undefined ? "" : worktree.reason
         state.oid = facts.oid
         state.checkout = menu.worktreeAdd
@@ -158,5 +171,13 @@ AppMenu {
             refWorktreeRemoveItem.closeMenu()
             worktreeMenu.removeRequested(state.path, state.name, state.holds)
         }
+    }
+    HideMenuItem {
+        id: refGraphItem
+        word: "hide-worktree"
+        refName: state.called
+        refMark: state.mark
+        hides: state.hides
+        onTriggered: worktreeMenu.graphRequested("worktree", state.path)
     }
 }

@@ -69,8 +69,7 @@ impl platitude_core::mem::Footprint for NavItem {
 pub const FOLDED: &str = "FOLDED";
 
 /// What a worktree row puts in the same slot: the state of the checkout,
-/// drawn by `NameCell.seatMark` in the seat a folder's arrow and a file's
-/// change letter share.
+/// drawn by `NavStateMark` ahead of the row.
 ///
 /// Locked wins over prunable when git reports both: the lock is what
 /// somebody chose, so it is the one a reader can act on. Its words (the
@@ -86,8 +85,8 @@ pub const PRUNABLE: &str = "PRUNABLE";
 /// `worktree lock` on it, and `worktree prune` looks only at linked worktrees.
 pub const MAIN: &str = "MAIN";
 /// What a **branch** row puts in the slot: another worktree has it
-/// checked out, so no move can land here (`BranchItem::held_elsewhere`) —
-/// the question the WORKTREES rows' marks answer, so it shares their seat.
+/// checked out, so no move can land here (`BranchItem::held_elsewhere`).
+/// Drawn in the seat a folder's arrow shares (`NameCell.seatMark`).
 pub const HELD: &str = "HELD";
 
 pub(super) fn fold_state(expanded: bool) -> String {

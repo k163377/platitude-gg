@@ -37,6 +37,7 @@ struct Opening {
     recording: Recording,
     first_pass: FirstPass,
     drawn: Option<DrawnGraph>,
+    rules: RuleBook,
 }
 
 impl RepoSession {
@@ -44,13 +45,15 @@ impl RepoSession {
     /// The command log keeps only what the user asks for
     /// ([`RepoSession::open_recording`] keeps the opening's own reads too).
     /// `pass_hooks` lets the outside into the graph passes ([`PassHooks`]);
-    /// `None` for a session nobody drives.
+    /// `None` for a session nobody drives. `rules` is the repository's book,
+    /// one for all its sessions ([`RuleBook`]).
     pub fn open(
         executor: GitExecutor,
         runtime: tokio::runtime::Handle,
         path: PathBuf,
         sink: Arc<dyn SessionSink>,
         pass_hooks: Option<Arc<dyn PassHooks>>,
+        rules: RuleBook,
     ) -> Arc<Self> {
         Self::open_recording(
             executor,
@@ -58,6 +61,7 @@ impl RepoSession {
             path,
             sink,
             pass_hooks,
+            rules,
             Recording::UserOnly,
         )
     }
@@ -72,6 +76,7 @@ impl RepoSession {
         path: PathBuf,
         sink: Arc<dyn SessionSink>,
         pass_hooks: Option<Arc<dyn PassHooks>>,
+        rules: RuleBook,
         drawn: Option<DrawnGraph>,
     ) -> Arc<Self> {
         Self::open_as(
@@ -84,6 +89,7 @@ impl RepoSession {
                 recording: Recording::UserOnly,
                 first_pass: FirstPass::Swapped,
                 drawn,
+                rules,
             },
         )
     }
@@ -112,6 +118,7 @@ impl RepoSession {
         path: PathBuf,
         sink: Arc<dyn SessionSink>,
         pass_hooks: Option<Arc<dyn PassHooks>>,
+        rules: RuleBook,
         recording: Recording,
     ) -> Arc<Self> {
         Self::open_as(
@@ -124,6 +131,7 @@ impl RepoSession {
                 recording,
                 first_pass: FirstPass::Streamed,
                 drawn: None,
+                rules,
             },
         )
     }
@@ -164,6 +172,7 @@ impl RepoSession {
             info: Mutex::new(None),
             shared: Arc::new(Mutex::new(shared)),
             log_options: Mutex::new(LogOptions::default()),
+            rules: opening.rules.opened_on(),
             log_gen: AtomicU64::new(passes),
             diff_epoch: DiffEpoch::default(),
             rereads: Rereads::default(),
@@ -180,7 +189,7 @@ impl RepoSession {
             graph_silent: std::sync::atomic::AtomicBool::new(false),
             standing: Standing::default(),
             merge_tool_wanted: std::sync::atomic::AtomicBool::new(false),
-            shown: super::repo_session::Shown::default(),
+            shown_discard: Mutex::default(),
             authorship: Mutex::default(),
             carried_pane: super::carried::Pane::default(),
             eol_baselines: Mutex::new(HashMap::new()),
@@ -223,7 +232,7 @@ impl RepoSession {
             released: std::sync::atomic::AtomicBool::new(false),
             network_timeout: Mutex::new(remote::DEFAULT_NETWORK_TIMEOUT),
             config_stamp: Mutex::new(None),
-            remote_tag_index: Mutex::new(Arc::new(RemoteTagIndex::default())),
+            remote_tags_heard: Mutex::default(),
             remote_tag_gen: AtomicU64::new(0),
             worktree_holders: Mutex::new(Arc::new(super::joins::WorktreeHolders::default())),
             worktrees_listed: Mutex::new(Arc::new(Vec::new())),

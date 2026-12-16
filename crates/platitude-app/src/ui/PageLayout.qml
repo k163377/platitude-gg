@@ -60,7 +60,6 @@ QtObject {
         layout.sidebarPane.expTags = AppBackend.startSection("tags")
         if (layout.page.blank)
             return
-        layout.repoTab.setTagsShown(AppBackend.startTagsShown())
         // Through the page: the choice also holds for another worktree's lists, which the page hands the pane.
         layout.page.setWipTreeView(AppBackend.startWipTree())
         layout.detailsModel.setTreeView(AppBackend.startDetailsTree())
@@ -367,7 +366,6 @@ QtObject {
         // With the reader's fold the discard log owes given back (`RepoPage.keptCollapsed`).
         AppBackend.saveLayoutFlags(layout.page.keptCollapsed,
                                    layout.page.commandsOpen,
-                                   layout.repoTab.tagsShown,
                                    layout.unstagedModel.treeView,
                                    layout.detailsModel.treeView,
                                    layout.diffModel.split)

@@ -125,6 +125,10 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `log`: `-z`, `-1`, `-r`, `-p`, `--name-status`, `--date-order`,
 ///   `--branches`, `--remotes`,
 ///   `--tags`, `--max-count=`, `--ignore-missing`, `--reverse`,
+///   `--exclude=` (applies to the next `--branches` / `--remotes` /
+///   `--tags` by the short name there, and is spent by it —
+///   rev-list-options.txt, included by git-log.txt in v2.43.0; its `*`
+///   crossing `/` is pinned by `session_integration::hidden`),
 ///   `--format=`, `--end-of-options`, `--walk-reflogs`, `--date=unix`
 ///   (2.9), `--shortstat`, `--diff-merges=first-parent` (2.31),
 ///   `--no-walk[=unsorted]`, `--no-ext-diff`, `--find-renames`,
@@ -187,12 +191,15 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `restore`: `--ours`, `--theirs`, `--staged`, `--worktree` (combined).
 /// - `rev-list`: `--count`, `--merges`, `--not`, `--remotes`,
 ///   `--max-count=`, `--branches`, `--exclude=`, `--glob=`,
-///   `--ignore-missing`, `--parents`, `--tags`, `--no-walk`; `--stdin`
-///   (`log`'s too — rev-list-options.txt v2.43.0, outside the
-///   `git-rev-list` block): commits one a line, `^<commit>` for what to
-///   leave out, a `--not` on the command line binding no line of it and
-///   no id there weighed against the ref names (v2.43.0 `revision.c`
-///   `read_revisions_from_stdin`).
+///   `--ignore-missing`, `--parents`, `--tags`, `--no-walk`,
+///   `--date-order`; `--stdin` (`log`'s too — rev-list-options.txt
+///   v2.43.0, outside the `git-rev-list` block): commits one a line,
+///   `^<commit>` for what to leave out, a `--not` on the command line
+///   binding no line of it and no id there weighed against the ref names;
+///   and, a line each from 2.42 on, the options that name revisions —
+///   `--branches`, `--remotes`, `--tags`, `--exclude=`, `--glob=`, `--not`
+///   (v2.43.0 `revision.c` `read_revisions_from_stdin`;
+///   `session::hidden::WalkStarts`, `session::undrawn`).
 /// - `rev-parse`: `--verify`, `-q` / `--quiet`, `--git-path`,
 ///   `--path-format=absolute` (2.31), `--show-toplevel`,
 ///   `--absolute-git-dir`, `--show-object-format`, `--symbolic-full-name`,

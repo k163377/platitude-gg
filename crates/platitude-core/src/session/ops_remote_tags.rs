@@ -13,6 +13,7 @@
 //! (`RepoSession::catch_up_remote_tags`, off the write queue) and on a
 //! fetch's way out; the poll never reads it.
 
+use super::remote_tags::{HeardTags, Reading};
 use super::*;
 
 /// What one pass over the remotes' tags established.
@@ -74,7 +75,7 @@ impl RepoSession {
         };
         let mut answered: Vec<crate::Name> = Vec::new();
         let mut unread: Vec<String> = Vec::new();
-        let mut fresh: Vec<(crate::Name, Oid, bool, crate::Name)> = Vec::new();
+        let mut fresh: Vec<Reading> = Vec::new();
         for r in &remotes {
             if only.is_some_and(|wanted| wanted != r.name) {
                 continue;
@@ -96,60 +97,42 @@ impl RepoSession {
                 }
             }
         }
+        let kept = |remote: &str| {
+            remotes.iter().any(|r| r.name == remote) && !answered.iter().any(|a| a == remote)
+        };
         RemoteTagsRead {
-            moved: self.remerge_remote_tags(&remotes, &answered, fresh),
+            moved: self.hear_remote_tags(kept, &answered, &fresh),
             unread,
         }
-    }
-
-    /// Rebuilds the index with `fresh` in place of what `answered` said
-    /// last, and says whether that changed anything. The only place the
-    /// index is built. What it keeps comes out of the index itself, so the
-    /// readings are held once ([`RemoteTagIndex::readings`]).
-    ///
-    /// Built in line, not on a task of its own: it runs once per fetch, so
-    /// there is nothing to keep off any other path.
-    fn remerge_remote_tags(
-        &self,
-        configured: &[remote::Remote],
-        answered: &[crate::Name],
-        fresh: Vec<(crate::Name, Oid, bool, crate::Name)>,
-    ) -> bool {
-        let current = self.remote_tag_index();
-        let kept = current.readings().filter(|(_, _, _, remote)| {
-            configured.iter().any(|r| r.name == remote.as_str())
-                && !answered.iter().any(|a| a == remote)
-        });
-        let index = RemoteTagIndex::build(kept.chain(fresh.iter().cloned()));
-        let mut slot = relock(&self.remote_tag_index);
-        if **slot == index || !self.keeps_what_it_reads() {
-            return false;
-        }
-        *slot = Arc::new(index);
-        self.remote_tag_gen.fetch_add(1, Ordering::SeqCst);
-        true
     }
 
     /// Drops what `remote` was last heard to carry under `refs/tags/`: its
     /// URL was set again, so that answer was another repository's. Read
     /// again with the next fetch of it, or the catch-up.
     pub(super) fn forget_remote_tags(&self, remote: &str) {
-        let current = self.remote_tag_index();
-        let index = RemoteTagIndex::build(
-            current
-                .readings()
-                .filter(|(_, _, _, carrier)| carrier.as_str() != remote),
-        );
-        let mut slot = relock(&self.remote_tag_index);
-        if **slot == index {
-            return;
+        self.hear_remote_tags(|said| said != remote, &[], &[]);
+    }
+
+    /// [`HeardTags::hear`] for this session, the joins told where it moved.
+    ///
+    /// Built in line, not on a task of its own: it runs once per fetch, so
+    /// there is nothing to keep off any other path.
+    fn hear_remote_tags(
+        &self,
+        kept: impl Fn(&str) -> bool,
+        answered: &[crate::Name],
+        fresh: &[Reading],
+    ) -> bool {
+        let open = || self.keeps_what_it_reads();
+        let moved = HeardTags::hear(&self.remote_tags_heard, open, kept, answered, fresh);
+        if moved {
+            self.remote_tag_gen.fetch_add(1, Ordering::SeqCst);
         }
-        *slot = Arc::new(index);
-        self.remote_tag_gen.fetch_add(1, Ordering::SeqCst);
+        moved
     }
 
     /// The per-remote answers merged into the index the join reads.
     pub(super) fn remote_tag_index(&self) -> Arc<RemoteTagIndex> {
-        Arc::clone(&relock(&self.remote_tag_index))
+        Arc::clone(&relock(&self.remote_tags_heard).index)
     }
 }

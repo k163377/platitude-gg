@@ -2,9 +2,9 @@ import QtQuick
 import platitude.ui
 import platitude.ui.words
 
-// Everything a tag's name answers for, behind the tag's mark: made here, sent, deleted on either side
-// (デザイン規約 §メニュー の入れ子). One card, two entrances like `RefBranchMenu`: the graph row's menu and the
-// sidebar's ref menu both carry it and stand it with `standOn`.
+// Everything a tag's name answers for, behind the tag's mark: made here, sent, drawn on the graph, deleted on either
+// side (デザイン規約 §メニュー の入れ子). One card, two entrances like `RefBranchMenu`: the graph row's menu and the sidebar's ref
+// menu both carry it and stand it with `standOn`.
 //
 // Nested, not on the first level: sending and deleting a tag are rare (user decision — ask before changing).
 // `Create tag here…` lives here while `Create branch here…` stands on the first level (user decision): a branch is a
@@ -36,10 +36,13 @@ AppMenu {
     /// the rows are offered only where the remote's copy stands there too.
     signal deleteRemoteTagRequested(string remote, string tag, bool rowGoes, string expect)
     signal deleteTagEverywhereRequested(string remote, string tag, string expect, string oidHex)
+    /// The tag taken off the graph, or put back on it (`RefMenuFacts.toggleGraph`).
+    signal graphRequested(string kind, string name)
 
     /// The automation's handles into these rows, passed on through `RefRowMenu`.
     readonly property alias tagHereItem: refTagHereItem
     readonly property alias pushTagItem: refPushTagItem
+    readonly property alias graphItem: refGraphItem
     readonly property alias deleteTagItem: refTagDeleteItem
     readonly property alias deleteRemoteTagItem: refRemoteTagDeleteItem
     readonly property alias deleteTagBothItem: refBothTagDeleteItem
@@ -52,6 +55,8 @@ AppMenu {
         property string kind: ""
         property string refId: ""
         property string refOid: ""
+        /// The rules hide it from the graph (`RefMenuFacts.stand`).
+        property bool hides: false
         /// The commit the tag here points at now, the one a push sends: what the push row's presses lean on
         /// (`premise`). Empty where only a remote has the name.
         property string tagAt: ""
@@ -114,6 +119,7 @@ AppMenu {
         state.kind = kind
         state.refId = full
         state.refOid = oidHex
+        state.hides = tagged && facts.hides === true
         state.tagAt = tagged ? facts.tagAt : ""
         state.pushMoved = pushMoved
         state.pushRemote = pushMoved ? state.pushRemote : pushRemote
@@ -249,5 +255,13 @@ AppMenu {
             refBothTagDeleteItem.closeMenu()
             tagMenu.deleteTagEverywhereRequested(state.reach, state.refId, state.refOid, state.tagAt)
         }
+    }
+    HideMenuItem {
+        id: refGraphItem
+        word: "hide-tag"
+        refName: state.refId
+        refMark: "tag"
+        hides: state.hides
+        onTriggered: tagMenu.graphRequested(state.kind, state.refId)
     }
 }

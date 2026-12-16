@@ -703,7 +703,7 @@ impl RepoSession {
             if listed.lay {
                 self.relay_screen();
             }
-            RefreshOutcome::Unchanged
+            self.draw_moved_rules().await
         };
         // Given back without taking what is owed: the caller takes it
         // through `take_the_read_owed`, which keeps out of a running write.

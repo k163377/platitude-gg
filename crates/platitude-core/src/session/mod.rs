@@ -72,6 +72,7 @@ mod foretold;
 mod graph_refresh;
 mod head_reach;
 mod heap;
+mod hidden;
 mod joins;
 mod latest;
 mod leaving;
@@ -102,7 +103,7 @@ mod repo_session;
 mod rows;
 mod shown;
 mod shown_discard;
-mod shown_tag;
+mod shown_hidden;
 mod snapshot;
 mod standing;
 mod stash_landing;
@@ -110,6 +111,7 @@ mod stash_round;
 mod state;
 #[cfg(test)]
 mod tests;
+mod undrawn;
 mod walk;
 mod write;
 mod write_order;
@@ -130,11 +132,14 @@ use graph_refresh::GraphPasses;
 pub use graph_refresh::{
     RefreshOutcome, RefreshTask, RemoteTagRefreshOutcome, RemoteTagRefreshTask,
 };
+pub use hidden::RuleBook;
+use hidden::Showing;
 pub use joins::same_path_key;
 use latest::Latest;
 use leaving::Leaving;
+use model::Beside;
 pub use model::{CommitNode, LabelKind, LogOptions, LogRow, RefLabel, RelaidRow, RowNode, Whose};
-pub(crate) use model::{HeadMarks, LabelIndex, TagsDrawn};
+pub(crate) use model::{HeadMarks, LabelIndex};
 pub use open::{DrawnGraph, FirstPass};
 pub use pace::{
     OWN_CEILING, OWN_FLOOR, OWN_REST, PACE_MAX_SECS, PACE_MIN_SECS, PaceBounds, PaceSecs,
@@ -160,6 +165,7 @@ use state::{
     Abandoned, AutoFetch, ConfigStamp, Derived, EndingContext, Footer, OpenFetchState, Operation,
     Reread, Shared, StashListings, StashRead, WorktreeRead, WriteRequest,
 };
+pub use undrawn::Undrawn;
 /// The integration tests' mock of [`walk_silence`] (mry builds it into
 /// debug builds only); the function is public so they can lock it.
 #[cfg(debug_assertions)]

@@ -146,9 +146,11 @@ fn a_refs_menu_is_answered_whole_for_one_stand() {
             "delete-both",
             "set-upstream",
             "unset-upstream",
+            "hide-branch",
             "worktree-here",
             "worktree-add",
             "remove-worktree",
+            "hide-worktree",
             "tag-here",
         ]
     );
@@ -486,7 +488,7 @@ fn a_remote_menu_greys_the_mark_on_the_marked_remote() {
     };
     assert_eq!(
         menu(true, "origin", "").words(),
-        ["remote-url", "mark-origin", "remove-remote"]
+        ["remote-url", "mark-origin", "remove-remote", "hide-remote"]
     );
     assert_eq!(
         greyed(&menu(true, "origin", "origin")),

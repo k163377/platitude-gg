@@ -205,7 +205,6 @@ mod tests {
                 graph_labels_width: 190,
                 graph_lanes_width: 300,
                 commands_height: 200,
-                tags_shown: false,
                 wip_tree: false,
                 details_tree: true,
                 diff_split: true,
@@ -221,6 +220,7 @@ mod tests {
                 tabs: vec![stood_in("C:/a"), stood_in("C:/b")],
                 active: 1,
             },
+            hiding: hiding_in("C:/a"),
         };
 
         store.save_settings(&settings).expect("save settings");
@@ -279,8 +279,18 @@ mod tests {
                 ],
                 active: 1,
             },
+            hiding: hiding_in(r"C:\Users\me\platitude-gg"),
         };
         insta::assert_snapshot!("state_file", state.to_table().to_string());
+    }
+
+    /// One repository hiding a remote's folder and a tag.
+    fn hiding_in(repo: &str) -> crate::settings::HidingState {
+        let keys = ["refs/remotes/origin/dependabot/", "refs/tags/nightly"];
+        let rules = crate::hiding::Hiding::from_keys(keys);
+        let mut hiding = crate::settings::HidingState::default();
+        hiding.set(repo, std::sync::Arc::new(rules));
+        hiding
     }
 
     #[test]

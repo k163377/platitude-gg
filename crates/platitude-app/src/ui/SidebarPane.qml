@@ -49,8 +49,8 @@ Rectangle {
     /// The seat goes while the list is up, whose band takes its place (`RecoverPane`).
     property var recoverPage: null
 
-    /// A row naming a commit was clicked: the commit, and the tag the row is or empty (`NavItemDelegate.refClicked`).
-    signal refActivated(string oidHex, string tag)
+    /// A row's click, to the commit it names, with what keeps that off the graph or empty (`NavList.refActivated`).
+    signal refActivated(string oidHex, string hiddenKey)
     /// Right-click on a row. `kind` is the section it came from, `name` what the row shows and `full` what git knows
     /// it by; `area` is the surface the row is on — the list (`sidebar`) or the folded rail's open section (`peek`).
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim, string area)
@@ -375,7 +375,7 @@ Rectangle {
         paneHand: paneHand
         onSectionToggled: kind => sidebar.toggleSection(kind)
         onFoldRequested: collapse => sidebar.foldRequested(collapse)
-        onRefActivated: (oidHex, tag) => sidebar.refActivated(oidHex, tag)
+        onRefActivated: (oidHex, hiddenKey) => sidebar.refActivated(oidHex, hiddenKey)
         onRefMenuRequested: (kind, name, full, oidHex, aim) =>
             sidebar.refMenuRequested(kind, name, full, oidHex, aim, "sidebar")
         onRemoteMenuRequested: name => sidebar.remoteMenuRequested(name, "sidebar")
@@ -396,7 +396,6 @@ Rectangle {
         worktreesModel: sidebar.worktreesModel
         stashesModel: sidebar.stashesModel
         tagsModel: sidebar.tagsModel
-        tagsShown: sidebar.repoTab.tagsShown
         openKind: sidebar.peekSection !== null && sidebar.peekSection.visible ? sidebar.peekKind : ""
         onPeekRequested: (kind, top) => sidebar.openPeek(kind, top)
         onPeekLeft: kind => sidebar.leavePeek(kind)
@@ -492,7 +491,7 @@ Rectangle {
             pinned: (sidebar.menuDoor !== null && sidebar.menuDoor.area === "peek"
                      && sidebar.menuDoor.key.startsWith(peek.kind + ":"))
                     || sidebar.editKey !== ""
-            onRefActivated: (oidHex, tag) => sidebar.refActivated(oidHex, tag)
+            onRefActivated: (oidHex, hiddenKey) => sidebar.refActivated(oidHex, hiddenKey)
             onRefMenuRequested: (kind, name, full, oidHex, aim) =>
                 sidebar.refMenuRequested(kind, name, full, oidHex, aim, "peek")
             onRemoteMenuRequested: name => sidebar.remoteMenuRequested(name, "peek")

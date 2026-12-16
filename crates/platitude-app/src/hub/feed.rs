@@ -201,6 +201,10 @@ pub struct Feeds {
     pub carried_nav: Arc<Feed<CarriedStatusMsg>>,
     pub stash: Arc<Feed<super::StashList>>,
     pub worktrees: Arc<Feed<super::WorktreeList>>,
+    /// The word that a press has turned what the repository keeps off its
+    /// graph (`hub::hiding`), for the eyes of each sidebar section: one
+    /// consumer each, in the order of `platitude_core::hiding::SECTIONS`.
+    pub hiding: [Arc<Feed<()>>; platitude_core::hiding::SECTIONS.len()],
     pub details: Arc<Feed<DetailsMsg>>,
     pub diff: Arc<Feed<DiffMsg>>,
     pub commands: Arc<Feed<CommandMsg>>,
@@ -250,7 +254,7 @@ impl Feeds {
     /// walks below and the depth report ([`crate::hub::Hub::feed_depths`])
     /// iterate. A feed left out is a queue that goes on holding a
     /// repository nobody is reading.
-    pub fn each(&self) -> [(&'static str, &dyn FeedOps); 17] {
+    pub fn each(&self) -> [(&'static str, &dyn FeedOps); 22] {
         [
             (TAB, &*self.tab),
             (GRAPH, &*self.graph),
@@ -264,6 +268,11 @@ impl Feeds {
             ("carried-nav", &*self.carried_nav),
             ("stash", &*self.stash),
             ("worktrees", &*self.worktrees),
+            ("hiding-branches", &*self.hiding[0]),
+            ("hiding-remotes", &*self.hiding[1]),
+            ("hiding-worktrees", &*self.hiding[2]),
+            ("hiding-stashes", &*self.hiding[3]),
+            ("hiding-tags", &*self.hiding[4]),
             ("details", &*self.details),
             ("diff", &*self.diff),
             (COMMANDS, &*self.commands),

@@ -121,6 +121,15 @@ pub(super) enum Role {
     /// the section tells `changed()` only when rows move, so a binding
     /// over a slot would never be weighed again.
     Counts,
+    /// Whether the rules hide this row's thing from the graph
+    /// (`platitude_core::hiding`): `shown`, `hidden`, or empty on a file,
+    /// which no rule is about. What the row's eye says (`NavEye`), and so
+    /// the rule on that thing alone: the branch HEAD is on can be `hidden`
+    /// and drawn all the same, and a worktree `shown` whose branch, hidden,
+    /// took its commit off the graph. Past `NavItem` as `Counts` is: a
+    /// folder row is answered from the section's rules, not a field it
+    /// carries.
+    GraphEye,
 }
 
 impl Role {
@@ -128,7 +137,7 @@ impl Role {
     ///
     /// No upstream role: no delegate asks for it, and the menus that do
     /// read it by name (`reading_of` / `card_of`).
-    pub(super) const ALL: [Self; 16] = [
+    pub(super) const ALL: [Self; 17] = [
         Self::Name,
         Self::Full,
         Self::OidHex,
@@ -145,6 +154,7 @@ impl Role {
         Self::Depth,
         Self::Folder,
         Self::Counts,
+        Self::GraphEye,
     ];
 
     pub(super) fn of(role: i32) -> Option<Self> {
@@ -173,6 +183,7 @@ impl Role {
             Self::Depth => "depth",
             Self::Folder => "folder",
             Self::Counts => "counts",
+            Self::GraphEye => "graph_eye",
         }
     }
 }

@@ -50,14 +50,6 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "perf_complete selection=first details=true diff=true graph=true scrolled=true",
     },
-    // The eye at the end of the TAGS band. `there=` is the named tag's
-    // commit, held against `shown=`: off takes the commits only a tag
-    // reaches out of the walk, and pressing again brings them back.
-    Verb {
-        name: "tags-eye",
-        when: &[(Arg::Ends(":back"), "tags_eye shown=true there=true")],
-        plain: "tags_eye shown=false there=false",
-    },
     // Committing what is staged over a tree that keeps the rest — the one
     // shape where the uncommitted row survives its own commit. `moved=` is
     // HEAD; `wipRow=true` is the row drawn again above where it went (a
@@ -273,10 +265,13 @@ pub(super) const TABLE: &[Verb] = &[
     // (`upstream-unset`), the BRANCH card's `Unset upstream` row — no chip
     // to fall back on — greys and keeps its words without the name. The
     // worktree whose WORKTREES row raised the menu taken off its branch
-    // (`worktree-moved`), only the row on that worktree stays live
+    // (`worktree-moved`), only the rows on that worktree stay live
     // (`live=`, `card=`): every other row was the branch's, which the row
     // no longer has out. That worktree removed (`worktree-removed`), no
     // row does: the branch is still there, but what was clicked is gone.
+    // A branch the rules hide moved outside (`hidden-moved`), no row of the
+    // graph changes, and the menu still follows what only that branch
+    // reaches: its `rebase` warned, and no longer does (`warning=`).
     Verb {
         name: "menu-follow",
         when: &[
@@ -327,7 +322,13 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Is("worktree-moved"),
                 "menu_follow form=worktree-moved open=true same=true \
                  withdrawn=Createbranchhere…,switch,merge,rebase,push,branch-D named=main tip=again \
-                 live=WORKTREE card=worktreeremove links=false",
+                 live=WORKTREE card=worktreeremove,Hidetopic \
+                 links=false",
+            ),
+            (
+                Arg::Is("hidden-moved"),
+                "menu_follow form=hidden-moved open=true same=true withdrawn=none \
+                 named=main warning=true,false",
             ),
             (
                 Arg::Is("worktree-removed"),

@@ -119,8 +119,8 @@ Item {
             // With no row named, the row under HEAD's: most of this menu is about a commit the branch is not on, and
             // the rows above HEAD belong to whatever else the graph is showing. A row named is a branch's or a remote
             // branch's commit (`autoActOid`). The BRANCH card's own case is HEAD's row aimed at the branch the tree is
-            // on: the card holds a local branch's upstream rows, and a remote-tracking chip — what the row under HEAD
-            // often draws — has no card (`RefBranchMenu.applies`).
+            // on: most of the card is a local branch's upstream rows, which a remote-tracking chip's — what the row
+            // under HEAD often draws — has none of.
             let menuOid = arg === "" ? "" : driver.autoActOid(arg)
             if (menuOid === "" && act === "branch-card") {
                 page.openRowMenu(worktree.headOid, { "kind": "branch", "name": worktree.branch })

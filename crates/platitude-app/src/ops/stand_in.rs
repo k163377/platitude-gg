@@ -351,10 +351,9 @@ impl StandIn {
     /// out a worktree still being removed (`platitude_core`'s
     /// `session::removals`), and has what a cancelled or refused write left.
     ///
-    /// The numbers go: a new session counts its reads from zero
-    /// (`session::Standing`), so a stamp kept from the last one would answer
-    /// for a delete no listing has been read for. Every delete's rows wait as
-    /// one, on any reading of the next session.
+    /// What the lists have drawn goes too ([`Applied`]): read by the gone
+    /// session, it answers for none of these rows. Every delete's wait as one,
+    /// on any reading of the next session.
     pub fn session_gone(&mut self) {
         let rows: Vec<(Row, String)> = std::mem::take(&mut self.deletes)
             .into_iter()
@@ -369,7 +368,7 @@ impl StandIn {
             id: CARRIED,
             rows,
             landed: true,
-            // Any reading of the next session: its stamps start at 1.
+            // Any reading there is, with those drawn before gone above.
             reads_from: 1,
         });
         self.reshow();

@@ -37,6 +37,9 @@ Item {
     property string pointedEolPath: ""
     /// How far a local branch stands from its upstream as of the last fetch; level on every other row (`HeadTrack`).
     required property var counts
+    /// Whether the graph draws this row's thing: `shown`, `hidden`, or empty on a file, which no rule is about
+    /// (`models::nav::role::Role::GraphEye`) — what the eye at the row's head says (`NavEye`).
+    required property string graph_eye
     /// The hand arrived at a row carrying the mark (`on`), or left it — the hand walking off, or the row's path
     /// changing under it (a recycled delegate). The path is the one that asked (`eolAskFor`); which list the row
     /// stands in is the list's to add (`WipBucketPane.section`) — the same path in the other list is another row,
@@ -47,7 +50,7 @@ Item {
     property int pointedTipRow: -1
     /// Whether the row is lit: the hand on it (`handOn`), or its own tip or menu standing — the hand walked into them
     /// (デザイン規約 §左メニューの所作).
-    readonly property bool pointed: navRow.handOn || navRow.factsTipOut || navRow.factsMenuOut
+    readonly property bool pointed: navRow.handOn || navRow.eyeTipOut || navRow.factsTipOut || navRow.factsMenuOut
     /// That menu was raised on the panel's open row (`SidebarRowGestures.menuOnOpenRow`) — held by the gestures, since
     /// the delegate showing that row may be another by the time it goes.
     property bool menuOnOpenRow: false
@@ -99,6 +102,18 @@ Item {
     /// Automation: the stage mark as drawn, for a run to read whether it takes a press (`stage-held`,
     /// `stage-refused`) — the wiring from `stageOpen` down, which the pane's own answer cannot show.
     readonly property alias stageMark: stageButton
+    /// The row's thing is off the graph. Not where the reader stands — the branch HEAD is on, the worktree this window
+    /// shows: hidden, the graph draws it all the same (`platitude_core::hiding`).
+    readonly property bool offGraph: navRow.graph_eye === "hidden" && !navRow.is_head
+    /// Off the graph the row is drawn a step down whole (`NavRowBody`), until the hand comes and lights it with its eye
+    /// (user decision — ask before changing).
+    readonly property bool dimmed: navRow.offGraph && !navRow.underHand
+    /// The row is the one being read: the hand is on it, or the headless stand-in for one (`tipPointedAt`), or it
+    /// stands open — wherever the hand is, dark, its open lines would read as belonging to nothing.
+    readonly property bool underHand: navRow.pointed || navRow.tipPointedAt || navRow.factsOpen
+    /// The eye at the row's head (`NavEye`); null while it is not out (a hidden row's state stands for it at rest,
+    /// `NavStateMark`).
+    readonly property var graphEye: eyeSeat.item
     /// What each side of a conflict is called. **The two swap over during a rebase**, so they come from the model
     /// (`WorktreeModel.sideOurs` / `sideTheirs`); empty where git left nothing to name a side by.
     property string sideOurs: ""
@@ -144,12 +159,14 @@ Item {
     /// the same pair).
     readonly property bool litNow: chosenBox.visible
 
-    /// A row naming a commit was clicked: that commit, and the tag the row is — empty on every other row
-    /// (`RepoPage.followSidebarRef`).
-    signal refClicked(string oidHex, string tag)
+    /// A row naming a commit was clicked: that commit, and the row's own name (`fullName`).
+    signal refClicked(string oidHex, string name)
     /// A worktree file row was clicked. `modifiers` carries Ctrl and Shift, which choose several rows.
     signal fileClicked(string bucket, string path, string origPath, int modifiers)
     signal folderClicked(string key)
+    /// The eye at the row's head was pressed: turn this row's thing, or the folder with everything in it, the other way
+    /// on the graph (`NavSectionModel.toggleGraph`). `name` is the row's own (`fullName`).
+    signal graphToggled(string name, bool folder)
     signal stageClicked(string bucket, string path)
     /// The pointer arrived at (or left) this row's stage affordance.
     signal stageHovered(string bucket, string path, bool on)
@@ -211,8 +228,8 @@ Item {
         anchors.bottomMargin: navRow.pinSeat
         color: Theme.bgHover
         // The stand-in lights it too, so a picture of a row with no tip still shows where the pointer was
-        // (`tipPointedAt`). **An open row stays lit**: dark, its open lines would read as belonging to nothing.
-        visible: navRow.pointed || navRow.tipPointedAt || navRow.factsOpen
+        // (`tipPointedAt`).
+        visible: navRow.underHand
     }
     // Nothing asks a question about a row in this list: what a row takes away is pressed through on the menu row that
     // names it (デザイン規約 §回数押し).
@@ -360,6 +377,7 @@ Item {
     ListView.onReused: {
         navRow.pooled = false
         navRow.forgetHand()
+        navRow.eyeTipOut = false
     }
     /// The hand is on this row's open lines (`NavRowFacts.pointed`). **Read as the row's own hover**: the lines are a
     /// hover-taking sibling stacked over `rowGround` and take the pointer off its handler (rules-refs/app-ui.md
@@ -371,6 +389,14 @@ Item {
     /// row being read**: the tip is a popup that takes the pointer, and closing the row then would take the tip's
     /// target away (デザイン規約 §hover のツールチップ).
     readonly property bool factsTipOut: factsSeat.item ? factsSeat.item.tipShown : false
+    /// The box on this row's eye is standing: the row is still the one being read, as with its lines' — and a shown
+    /// row's eye, which the box hangs off, is out only while it is. Told by the eye as the box comes out, rather than
+    /// read off it, which would bind the eye's being there to itself; and let go of a turn after the box went
+    /// (`eyeTipLeft`): what the row asks for from then on (`eyeSpeaks`) would be lost on the seat while it is putting
+    /// the box down (`HoverSeat.drop`).
+    property bool eyeTipOut: false
+    signal eyeTipLeft()
+    onEyeTipLeft: navRow.eyeTipOut = navRow.graphEye !== null && navRow.graphEye.tipShown
     /// Whether the menu standing was raised on this row while open (`rowPressed`). **The row is still the one being
     /// read**, as with its tip: the menu takes the pointer off the row, and the row reading that as the hand gone would
     /// shrink from under the menu about it (デザイン規約 §左メニューの所作). Once the menu goes, the hand decides again.
@@ -450,8 +476,7 @@ Item {
             // (`SidebarRowGestures.activateRow`; nowhere to go on the worktree this tab stands in). A worktree with
             // no commit yet names none and answers a click with nothing. A worktree standing where no ref reaches
             // lands too: its commit is handed to the walk (`session::walk`).
-            navRow.refClicked(navRow.oid_hex,
-                              navRow.kindHint === "tag" ? (navRow.full !== "" ? navRow.full : navRow.name) : "")
+            navRow.refClicked(navRow.oid_hex, navRow.fullName)
         }
     }
     // Which row the hand is on, for a row no panel's hand covers (one standing on its own) — a handler, since a
@@ -490,9 +515,13 @@ Item {
     }
     // The row's facts are asked for as the hand arrives and let go as it leaves: the panel's seat counts the rest and
     // the beat, and holds them while the row's own tip or menu stands (`SidebarRowGestures.openSeat`). They are
-    // **inside** the row, so the hand walking down into them has not left it (`syncHand`).
-    onStillPointedChanged: {
-        if (navRow.stillPointed)
+    // **inside** the row, so the hand walking down into them has not left it (`syncHand`). A hand on the eye asks for
+    // what the eye does instead (`NavEye.tip`; 規約 §hover のツールチップ「1 つのポインタが開けるものは 1 つ」), and opens no
+    // row — but an open one it has not left.
+    onStillPointedChanged: navRow.tellFacts()
+    onEyePointedChanged: navRow.tellFacts()
+    function tellFacts() {
+        if (navRow.stillPointed && (!navRow.eyePointed || navRow.factsOpen))
             navRow.askFacts(navRow.paneHand !== null ? navRow.paneHand.at : rowHover.point.scenePosition)
         else if (navRow.expands)
             // A row that slid out from under the hand lets go at once, with no beat (規約 §hover のツールチップ「的が
@@ -524,6 +553,56 @@ Item {
         onCanceled: navRow.lineReleased()
         onClicked: mouse => navRow.lineClicked(mouse.button, mouse.modifiers)
         onDoubleClicked: mouse => navRow.rowDoubled(mouse.button)
+    }
+    /// Whether the eye is out: the row is hidden, or shown and under the hand — but for a shown row whose name is being
+    /// typed.
+    readonly property bool eyeOut: navRow.graph_eye === "hidden"
+                                   || (navRow.graph_eye === "shown" && navRow.underHand && !navRow.editing)
+    /// Whether the column of eyes holds the row's state (`NavStateMark`, which says a hidden row itself): always but
+    /// with the eye out under the hand, which has the frame to itself.
+    readonly property bool stateOut: rowLayout.stateMark !== "" && !(navRow.eyeOut && navRow.underHand)
+    Loader {
+        active: navRow.stateOut
+        sourceComponent: NavStateMark {
+            kind: rowLayout.stateMark
+            tint: rowLayout.stateTint
+            hidden: navRow.graph_eye === "hidden"
+            y: rowLayout.y
+            height: rowLayout.height
+            wordSize: rowLayout.nameInk.pixelSize
+            wordBase: rowLayout.nameLine
+        }
+    }
+    // Over the press area, which would take its press. Built only while it is out: on most rows there is none
+    // (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
+    Loader {
+        id: eyeSeat
+        active: navRow.eyeOut && !navRow.stateOut
+        sourceComponent: NavEye {
+            id: rowEye
+            kind: navRow.kindHint
+            says: navRow.graph_eye
+            handNear: navRow.underHand
+            // As the row's menu names it (`HideMenuItem`): a remote by its name, though its row is its branches'
+            // folder.
+            folder: navRow.folder && !navRow.isRemoteRow
+            name: rowEye.folder ? navRow.fullName + "/"
+                : navRow.kindHint === "stash" || navRow.kindHint === "worktree" ? navRow.shownName : navRow.fullName
+            nameMark: rowEye.folder ? Words.unmarked
+                    : navRow.kindHint !== "worktree" ? navRow.kindHint : rowLayout.homeWorktree ? "home" : "tree"
+            onClicked: navRow.graphToggled(navRow.fullName, navRow.folder)
+            // Not beside an open name box, which the row belongs to.
+            asksTip: navRow.eyePointed && !navRow.editing
+            onTipShownChanged: {
+                if (rowEye.tipShown)
+                    navRow.eyeTipOut = true
+                else
+                    Qt.callLater(navRow.eyeTipLeft)
+            }
+            y: rowLayout.y + Math.round((rowLayout.height - rowEye.height) / 2)
+            wordSize: rowLayout.nameInk.pixelSize
+            wordBase: rowLayout.y + rowLayout.nameLine - rowEye.y
+        }
     }
     /// The name as the open row shows it, and what a drag over it came away with — null and empty while the row
     /// is closed (`NameCell.whole`). What `nav-drag-open` reads — not the lines' `SweepPad`: the name is not in the
@@ -730,9 +809,9 @@ Item {
     /// A line of those facts going somewhere of its own was pressed: the graph goes to the commit it names
     /// (`NavFacts.place`), and this row — the one the press was in — is the one last clicked
     /// (`SidebarRowGestures.followLine`), by `press`, the press the line's click is made of (`clickPress`).
-    signal factsFollowed(string key, string oidHex, var press)
+    signal factsFollowed(string key, var to, var press)
     function followFact(to) {
-        navRow.factsFollowed(navRow.rowKey, to.oid, navRow.clickPress())
+        navRow.factsFollowed(navRow.rowKey, to, navRow.clickPress())
     }
     /// Where this row's answers come off: its own section's model (`readingOf`) and the worktrees' section
     /// (`worktreeHolding`), the only one holding the worktrees.
@@ -812,6 +891,18 @@ Item {
     /// The row's own tip is up (the output side, for the tests). The window seat's answer, so false through the rest:
     /// what the row wants said is `hoverText`, which `nav-tip` reads for its `wants=`.
     readonly property bool tipShown: rowTip.shown
+    /// The hand is on the eye at the row's head: the hand on the row, or the eye's headless stand-in. The eye's own
+    /// hover alone is not it — a hidden row's eye has one through the stand-in over the row (`AppListView.shieldAt`),
+    /// and Qt takes it off a pooled row in its own time, when the leave would shut the row standing rebuilt in another
+    /// delegate.
+    readonly property bool eyePointed: navRow.graphEye !== null && navRow.graphEye.lit
+                                       && (navRow.stillPointed || navRow.graphEye.pointedAt)
+    /// The eye has the word and nothing else of the row asks for a box: the hand is on it, or its box is out. The way
+    /// from the eye to the name in that box goes over the row's own name, and an ask made there would take the box
+    /// down ahead of the hand (規約 §hover のツールチップ「隣の的へは箱を下ろしてから移る」). It asks once the box is gone.
+    /// By the eye's own hover, ahead of `eyePointed`: that follows the row's hand too, and the row asking as its hand
+    /// hears the move would take the window's one box off the eye asking in the same move.
+    readonly property bool eyeSpeaks: navRow.graphEye !== null && navRow.graphEye.lit || navRow.eyeTipOut
     /// A file row's path in the box, as code behind the file's mark — a folder row's behind the folder (デザイン規約
     /// §ref の種別「ファイルの名前の印」); read by the box off its target (`TipAsk.marksNow`).
     readonly property var tipMarks: navRow.kindHint === "file" && navRow.hoverText !== ""
@@ -822,7 +913,8 @@ Item {
         // Behind a standing menu the window's seat holds the box down (`TipSeat`'s machine, `HoverSeat.blockedBy`,
         // デザイン規約 §メニュー), not this ask: an ask that fell for the menu reads as the hand leaving the row, and the
         // box would come back under the still hand the moment the menu went.
-        asked: (navRow.stillPointed || navRow.tipPointedAt) && !navRow.editing && navRow.hoverText !== ""
+        asked: (navRow.stillPointed || navRow.tipPointedAt) && !navRow.editing && !navRow.eyeSpeaks
+               && navRow.hoverText !== ""
         words: navRow.hoverText
         // Out of the list, never over the rows either side: the left panel has no room on its left, so its box goes
         // right, and the right panel's to its left.
@@ -926,12 +1018,13 @@ Item {
             // for it. Both roads write the same ask, so the box stays up as the hand crosses into the lines. Not once
             // the row slides out from under the hand (`slid`). **The run's stand-in counts too** (`tipPointedAt`): a
             // hand there would ask, and without it no window run reaches this road — so `nav-open worktree:*` pictures
-            // the box, and its report waits for the supplement (`NavProbe.factsSays`).
-            rowPointed: (navRow.handOn && !navRow.slid) || navRow.tipPointedAt
+            // the box, and its report waits for the supplement (`NavProbe.factsSays`). Not while the eye has the word
+            // (`eyeSpeaks`).
+            rowPointed: (navRow.stillPointed || navRow.tipPointedAt) && !navRow.eyeSpeaks
             // Why the row's own name wears the warning, said on a rest on that name alone: the lines under it keep
             // notes of their own. `rowHover` hears only the row's own line — the lines take the pointer off it.
             nameNote: navRow.factsNameNote
-            nameRested: rowHover.hovered
+            nameRested: rowHover.hovered && !navRow.eyeSpeaks
         }
     }
 }

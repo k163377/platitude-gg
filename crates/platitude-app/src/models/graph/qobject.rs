@@ -29,6 +29,11 @@ impl GraphModel {
     qproperty!("windowStep", Member = window_step, Notify = stats_changed);
     qproperty!("growing", Member = growing, Notify = stats_changed);
     qproperty!("finishCount", Member = finish_count, Notify = stats_changed);
+    qproperty!(
+        "undrawnRevision",
+        Member = undrawn_revision,
+        Notify = stats_changed
+    );
     qproperty!("wipRow", Member = wip_row, Notify = stats_changed);
     qproperty!("resetCount", Member = reset_count, Notify = stats_changed);
     // How many loaded rows the find bar's line is in. A property because a
@@ -420,17 +425,15 @@ impl GraphModel {
     /// published history" warnings read. Off the row's walk mark
     /// (`session::published`), so a menu has it in its opening frame; a
     /// `git rev-list` would land after the card and move its edge under the
-    /// hand (デザイン規約 §メニュー). False for a commit no row carries —
-    /// a menu only opens on a row.
+    /// hand (デザイン規約 §メニュー). A hidden branch's commit has no row and
+    /// says so all the same (`GraphModel::asked_rows`), as every question
+    /// below; false for one past the window.
     #[qslot]
     fn published_at(&self, oid_hex: String) -> bool {
-        let Some(oid) = crate::encode::oid_arg(&oid_hex) else {
-            return false;
-        };
-        self.row_at(&oid).is_some_and(|row| self.published_row(row))
+        crate::encode::oid_arg(&oid_hex).is_some_and(|oid| self.published(&oid))
     }
 
-    /// Which remotes already have this commit, off the rows on screen
+    /// Which remotes already have this commit, off the walk's rows
     /// (`publish::holders`) — what a link to its page on a remote is
     /// offered on, so the menu has it in its opening frame. `tips` are the
     /// commits remote-tracking branches stand on, each with the remote it
@@ -450,7 +453,7 @@ impl GraphModel {
                 ))
             })
             .collect();
-        let held = platitude_core::publish::holders(self.walked_rows(), oid, &tips);
+        let held = platitude_core::publish::holders(self.asked_rows(), oid, &tips);
         (0..64).filter(|at| held & (1u64 << at) != 0).collect()
     }
 
@@ -470,11 +473,11 @@ impl GraphModel {
         ) else {
             return false;
         };
-        platitude_core::publish::range_rewrites_published(self.walked_rows(), head, onto)
+        platitude_core::publish::range_rewrites_published(self.asked_rows(), head, onto)
     }
 
     /// Whether `branch --delete` would go through for the branch whose
-    /// tip is `tip_hex`, off the drawn rows: `yes` / `no`, or empty where
+    /// tip is `tip_hex`, off the walk's rows: `yes` / `no`, or empty where
     /// the window cannot say — the menu then asks git
     /// (`RepoTab.checkBranchDelete`). Measured from git's reference
     /// (`publish::delete_reference`): `upstream_hex` where the listing
@@ -506,7 +509,7 @@ impl GraphModel {
 
     /// How the branch HEAD is on has the commit `oid_hex` — whether HEAD's
     /// commit `head_hex` reaches it, and down a straight line or past a
-    /// merge —, off the drawn rows: `menu::History`'s word, or empty where
+    /// merge —, off the walk's rows: `menu::History`'s word, or empty where
     /// the window cannot say, which git answers at the press. What greys a
     /// graph row's rewrites, and any row's merge and rebase of a commit the
     /// branch has already (`GitFacts.menuOn`).
@@ -518,7 +521,7 @@ impl GraphModel {
         ) else {
             return String::new();
         };
-        self.drawn_history(oid, head)
+        self.asked_history(oid, head)
             .map_or("", platitude_core::menu::History::word)
             .to_string()
     }

@@ -49,6 +49,11 @@ Item {
     AppMenu {
         id: top
         // Declared out of drawing order on purpose: the answer orders them.
+        HideMenuItem {
+            word: "hide-stash"
+            refName: "On main: later"
+            refMark: "stash"
+        }
         AppMenuItem {
             id: mergeRow
             code: "merge"
@@ -251,6 +256,18 @@ Item {
                     "the RESET card's title in its seat beside merge, the row outside the type last")
             compare(shown(cardOf("tag")), "tag-here | delete-tag", "a card is drawn by its own groups")
             compare(shown(cardOf("reset")), "reset-soft")
+        }
+
+        /// What the graph draws stands at the foot, under the rows outside the type too, however often the menu is
+        /// raised.
+        function test_the_row_of_what_the_graph_draws_stands_last() {
+            const rows = { "branch-here": "", "delete-branch": "", "hide-stash": "" }
+            for (let raised = 0; raised < 2; raised++) {
+                standOn(rows)
+                compare(shown(top), "branch-here | delete-branch | Copy path | hide-stash")
+            }
+            standOn({ "branch-here": "" })
+            compare(shown(top), "branch-here | Copy path", "gone with its divider")
         }
 
         function test_a_row_the_answer_has_not_is_not_on_offer() {

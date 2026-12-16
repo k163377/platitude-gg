@@ -782,6 +782,7 @@ Window {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 260
             height: Theme.rowHeight
             paneHand: navHand
@@ -809,6 +810,7 @@ Window {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 260
             height: Theme.rowHeight
             paneHand: navHand
@@ -835,6 +837,7 @@ Window {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 260
             height: Theme.rowHeight
             paneHand: navHand
@@ -870,6 +873,7 @@ Window {
         folder: false
         eol_mark: false
         counts: ({ "ahead": 0, "behind": 0, "level": true })
+        graph_eye: ""
         listWidth: 260
         paneHand: navHand
         kindHint: "branch"
@@ -932,6 +936,7 @@ Window {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 260
             paneHand: navHand
             kindHint: "branch"
@@ -969,6 +974,7 @@ Window {
         folder: false
         eol_mark: false
         counts: ({ "ahead": 0, "behind": 0, "level": true })
+        graph_eye: ""
         listWidth: 260
         paneHand: navHand
         kindHint: "branch"

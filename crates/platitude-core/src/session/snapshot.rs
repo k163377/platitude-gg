@@ -111,6 +111,30 @@ pub struct BranchUpstreamFacts {
 }
 
 impl RefsSnapshot {
+    /// The refs this repository holds in `section` (`crate::hiding`): each by
+    /// its full name, with the commit it stands on.
+    pub(super) fn held_in(
+        &self,
+        section: &str,
+    ) -> Box<dyn Iterator<Item = (std::borrow::Cow<'_, str>, Oid)> + '_> {
+        use crate::hiding::{BRANCHES, REMOTES, TAGS};
+        use std::borrow::Cow;
+        let branches = match section {
+            BRANCHES => &self.locals,
+            REMOTES => &self.remotes,
+            _ => {
+                let here = self.tags.iter().filter(|tag| tag.here);
+                let named = |tag: &TagItem| Cow::Owned(format!("{TAGS}{}", tag.short));
+                return Box::new(here.map(move |tag| (named(tag), tag.oid)));
+            }
+        };
+        Box::new(
+            branches
+                .iter()
+                .map(|item| (Cow::Borrowed(item.full.as_str()), item.oid)),
+        )
+    }
+
     /// The local branch called `short`, by binary search over the sorted
     /// list.
     pub fn local_named(&self, short: &str) -> Option<&BranchItem> {

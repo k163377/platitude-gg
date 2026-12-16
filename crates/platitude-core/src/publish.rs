@@ -9,8 +9,9 @@
 //! fresh as the last fetch.
 //!
 //! [`state_of`] asks git (a process away); [`range_rewrites_published`],
-//! [`reaches`] and [`holders`] read the rows the walk already drew
-//! (`session::published`), in the frame a menu opens in
+//! [`reaches`] and [`holders`] read rows already walked — the graph's
+//! (`session::published`), and ahead of them what only a hidden branch
+//! reaches (`session::Undrawn`) —, in the frame a menu opens in
 //! (デザイン規約 §行が読む答えはどこから来るか).
 
 use std::collections::{HashMap, HashSet};
@@ -48,9 +49,10 @@ pub fn only(rev: &str) -> String {
     format!("{rev}^!")
 }
 
-/// One walked row (`session::LogRow`): parents as the walk sifted them
-/// (a stash keeps its first parent only, the WIP row has none — the leash
-/// drawn to it is no parent), and the walk's published mark.
+/// One walked row (a `session::LogRow`, or one of `session::Undrawn`):
+/// parents as the walk sifted them (a stash keeps its first parent only,
+/// the WIP row has none — the leash drawn to it is no parent), and the
+/// walk's published mark.
 #[derive(Debug, Clone, Copy)]
 pub struct WalkedRow<'a> {
     pub oid: Oid,
@@ -60,7 +62,7 @@ pub struct WalkedRow<'a> {
 
 /// Whether `onto..head` holds a commit some remote already has — the
 /// `rewrites pushed commits` note on a `rebase` row, answered off rows
-/// already on screen.
+/// already walked.
 ///
 /// `rows` must be in walk order, **children before every parent**
 /// (`--date-order`), so one pass settles each row and the first hit can

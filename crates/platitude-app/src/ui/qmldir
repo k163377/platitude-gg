@@ -133,6 +133,7 @@ HeadTrack 1.0 HeadTrack.qml
 HelpText 1.0 HelpText.qml
 HoldDriver 1.0 HoldDriver.qml
 HoldFill 1.0 HoldFill.qml
+HideMenuItem 1.0 HideMenuItem.qml
 HoldIcon 1.0 HoldIcon.qml
 HoverSeat 1.0 HoverSeat.qml
 HoverToolButton 1.0 HoverToolButton.qml
@@ -151,6 +152,7 @@ MessageEditor 1.0 MessageEditor.qml
 MiddleAutoScroll 1.0 MiddleAutoScroll.qml
 NameCell 1.0 NameCell.qml
 NameRun 1.0 NameRun.qml
+NavEye 1.0 NavEye.qml
 NavFactLine 1.0 NavFactLine.qml
 NavHeader 1.0 NavHeader.qml
 NavIcon 1.0 NavIcon.qml
@@ -161,6 +163,7 @@ NavRail 1.0 NavRail.qml
 NavRowBody 1.0 NavRowBody.qml
 NavRowFacts 1.0 NavRowFacts.qml
 NavSections 1.0 NavSections.qml
+NavStateMark 1.0 NavStateMark.qml
 NoticeBar 1.0 NoticeBar.qml
 NoticeButton 1.0 NoticeButton.qml
 NoticeLine 1.0 NoticeLine.qml

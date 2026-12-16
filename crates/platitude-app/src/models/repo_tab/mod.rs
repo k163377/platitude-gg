@@ -75,7 +75,6 @@ pub struct RepoTab {
     /// Whether `last_error` is fetch news — only that line is taken down
     /// by a later fetch that lands.
     last_error_from_fetch: bool,
-    tags_shown: bool,
     /// The writes started that git has not answered (`unshown`, as the sink
     /// noted the answers, `ops::Finished`) — a fetch nobody pressed
     /// aside —, and the stand (`standing`). A copy for the binding, read

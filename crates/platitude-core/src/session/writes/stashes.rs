@@ -16,6 +16,7 @@ use super::super::leaving::LeavingRef;
 use super::super::stash_landing::{Landed, apply_entry};
 use super::*;
 use crate::discards;
+use crate::hiding::STASHES;
 
 /// A write to the stash list.
 pub enum StashWrite {
@@ -66,14 +67,23 @@ fn popping(oid: Oid) -> Footprint {
 impl StashWrite {
     pub(super) fn plan(self, s: &Arc<RepoSession>) -> Planned {
         match self {
-            Self::Rename { oid, message } => Planned::new(
-                OperationKind::Stash,
-                AfterWrite::Graph,
-                Footprint::of([Scope::StashEntry(oid)]),
-                task(move |exec, repo, cancel| async move {
-                    stash::rename(&exec, &repo.workdir, oid, &message, &cancel).await
-                }),
-            ),
+            Self::Rename { oid, message } => {
+                let s = Arc::clone(s);
+                Planned::new(
+                    OperationKind::Stash,
+                    AfterWrite::Graph,
+                    Footprint::of([Scope::StashEntry(oid)]),
+                    task(move |exec, repo, cancel| async move {
+                        let key = |oid: Oid| format!("{STASHES}{}", oid.to_hex());
+                        let renamed = async {
+                            stash::rename(&exec, &repo.workdir, oid, &message, &cancel)
+                                .await
+                                .map(key)
+                        };
+                        s.rules.renaming(key(oid), renamed).await
+                    }),
+                )
+            }
             Self::Push {
                 message,
                 options,

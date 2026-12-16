@@ -528,6 +528,7 @@ impl Class {
                 on_graph,
             }) => {
                 add(Part::Position, true);
+                add(Part::Branch, true);
                 add(Part::LocalBranch, true);
                 add(Part::Checkout, true);
                 let elsewhere = stand != Stand::Here;
@@ -547,12 +548,14 @@ impl Class {
                 add(Part::Pulled, read || pulled_here);
                 add(Part::RemoteBranch, read);
                 add(Part::BranchAndReading, read);
+                add(Part::Worktree, worktree.is_some());
                 add(Part::OtherWorktree, worktree == Some(WorktreeKind::Other));
                 on_graph.then_some(stand.moves())
             }
             Self::Remote(RemoteClass { stand, on_graph }) => {
                 add(Part::Position, true);
                 add(Part::Elsewhere, true);
+                add(Part::Branch, true);
                 add(Part::RemoteBranch, true);
                 add(Part::Checkout, true);
                 let moves = stand != RemoteStand::Still;
@@ -567,14 +570,11 @@ impl Class {
             }) => {
                 add(Part::Position, true);
                 add(Part::IntoHere, moves);
-                add(
-                    Part::TagHere,
-                    matches!(sides, TagSides::Here | TagSides::Both),
-                );
-                add(
-                    Part::TagFar,
-                    matches!(sides, TagSides::Remote | TagSides::Both),
-                );
+                add(Part::Tag, true);
+                let here = matches!(sides, TagSides::Here | TagSides::Both);
+                let far = matches!(sides, TagSides::Remote | TagSides::Both);
+                add(Part::TagHere, here);
+                add(Part::TagFar, far);
                 add(Part::TagBoth, sides == TagSides::Both);
                 on_graph.then_some(moves)
             }
@@ -591,6 +591,7 @@ impl Class {
                 add(Part::Position, true);
                 add(Part::Elsewhere, !here);
                 add(Part::IntoHere, moves && !here);
+                add(Part::Worktree, true);
                 add(Part::OtherWorktree, kind == WorktreeKind::Other);
                 on_graph.then_some(moves)
             }

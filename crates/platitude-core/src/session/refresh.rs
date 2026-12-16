@@ -85,7 +85,7 @@ impl RepoSession {
         };
         // Stamped before git is spawned: the stamp orders when the
         // repository was looked at (`Standing`).
-        let looked = self.standing.stamp();
+        let looked = Standing::stamp();
         let cancel = self.root_cancel.clone();
         let refs = refs::load(&self.executor, &workdir, &cancel).await;
         // Only detached and unborn have no marked ref in the listing and
@@ -99,7 +99,9 @@ impl RepoSession {
         let remotes_repeated = self.remotes.peek(|_| ()).is_some();
         // No remotes, or a failed read of them, is no reason to lose the
         // refs.
-        let remotes = self.remotes(&workdir, &cancel).await.unwrap_or_default();
+        let remotes = self.remotes(&workdir, &cancel).await;
+        let remotes_read = remotes.is_ok();
+        let remotes = remotes.unwrap_or_default();
         match (refs, head) {
             (Ok(refs), Ok(head)) => {
                 let keys = refs_keys(&refs, &head);
@@ -150,7 +152,12 @@ impl RepoSession {
                 // nothing has told it. Too late for the two walks `open`
                 // starts; it saves every rebuild after.
                 self.record_head_from_refs(looked, &refs, &head);
-                let remote_tags = self.remote_tag_index();
+                let remote_tags = {
+                    let heard = relock(&self.remote_tags_heard);
+                    let whole = remotes_read && heard.whole(&remotes.list);
+                    self.refs_listed(looked, &refs, &renamed, (&heard.index, whole));
+                    Arc::clone(&heard.index)
+                };
                 let key = keys.walk;
                 let previous = relock(&self.refs_key).replace(key);
                 // Not where the push counts could not be read: the snapshot
@@ -398,10 +405,11 @@ impl RepoSession {
             .run(|| async {
                 // Stamped before git is spawned, as in the refs pass
                 // (`Standing::stamp`).
-                let looked = self.standing.stamp();
+                let looked = Standing::stamp();
                 let cancel = self.root_cancel.clone();
                 match stash::load(&self.executor, &workdir, &cancel).await {
                     Ok(stashes) => {
+                        self.stashes_listed(looked, &stashes);
                         let list = Arc::new(stashes);
                         let (listing, moved) = relock(&self.stash_listings).record(&list);
                         self.sink.event(SessionEvent::StashesLoaded {
@@ -456,10 +464,11 @@ impl RepoSession {
             .worktrees_read
             .run(|| async {
                 // Stamped before git is spawned, as the stashes are.
-                let looked = self.standing.stamp();
+                let looked = Standing::stamp();
                 let cancel = self.root_cancel.clone();
                 match crate::worktrees::load(&self.executor, &workdir, &cancel).await {
                     Ok(listed) => {
+                        self.trees_listed(looked, &listed);
                         let worktrees = super::removals::left_out(listed.clone(), self);
                         let redraw = self.note_worktree_heads(&worktrees, &workdir);
                         // The holds only from a listing no write has ended

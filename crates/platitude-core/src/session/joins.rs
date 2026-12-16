@@ -35,7 +35,7 @@ pub struct WorktreeHolders {
     pub branches: std::collections::HashMap<String, bool>,
     /// The worktrees standing on no branch. These carry their commit, since
     /// only the worktree listing names it — which is also why the walk is
-    /// told about them (`walk_command`).
+    /// told about them (`WalkInputs::starts`).
     pub detached: Vec<DetachedCheckout>,
 }
 
@@ -140,6 +140,24 @@ impl<'a> RefJoins<'a> {
     fn detached(&self) -> &[DetachedCheckout] {
         &self.held.detached
     }
+
+    fn beside(&self, refs: &[RefEntry]) -> Beside {
+        let folded = refs
+            .iter()
+            .filter(|r| r.kind == RefNamespace::LocalBranch)
+            .filter_map(|local| {
+                let remote = self.remotes.folded_counterpart(local)?;
+                Some((local.short.clone(), remote.short.clone()))
+            })
+            .collect();
+        let trees = self.detached().iter();
+        Beside {
+            folded,
+            trees: trees
+                .map(|tree| (tree.oid, tree.name.clone(), tree.path.clone()))
+                .collect(),
+        }
+    }
 }
 
 /// Builds the per-commit label chips from a refs listing and what the
@@ -157,6 +175,9 @@ impl<'a> RefJoins<'a> {
 /// listing's `%(HEAD)`: a listing that marks no ref (a HEAD on no branch,
 /// or a branch with no commits) is told its HEAD by a second process, which
 /// may have seen HEAD move since.
+///
+/// Every chip there is, hidden or not: what a row wears is cut as it is
+/// drawn ([`LabelIndex::labels_of`]).
 pub(super) fn build_label_map(
     refs: &[RefEntry],
     head: &HeadState,
@@ -249,7 +270,7 @@ pub(super) fn build_label_map(
             },
         ));
     }
-    LabelIndex::marked_from(pairs, head)
+    LabelIndex::marked_from(pairs, head, joins.beside(refs))
 }
 
 /// Fingerprint of which paths status reported, in which state — not
@@ -614,7 +635,7 @@ pub(super) struct WorktreeNews {
     /// The marks and the chips: something a worktree holds moved.
     pub(super) joins: bool,
     /// A worktree standing on no branch moved; those commits are in the graph
-    /// only because the walk names them (`walk_command`).
+    /// only because the walk names them (`WalkInputs::starts`).
     pub(super) walk: bool,
 }
 

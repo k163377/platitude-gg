@@ -183,7 +183,7 @@ pub(super) fn lay_walked(
     head_tip: Option<Oid>,
     gone: &HashSet<Oid>,
     labels: &LabelIndex,
-    tags: &TagsDrawn,
+    showing: &Showing,
 ) -> Laid {
     let mut laying = Laying::new(standing, head_tip);
     let mut laid = Laid::default();
@@ -198,7 +198,7 @@ pub(super) fn lay_walked(
         for worktree_row in worktree_rows {
             laid.made(worktree_row);
         }
-        let chips = labels.labels_of(&row.oid, tags).into_owned();
+        let chips = labels.labels_of(&row.oid, showing).into_owned();
         laid.prints
             .push(RowPrint::laid(row.content, &lanes, &chips));
         if !chips.is_empty() {
@@ -355,7 +355,20 @@ impl RepoSession {
     /// [`Self::standing_rows`] for why one can be left out. Reads, asks for
     /// nothing.
     pub(super) fn drawable_readings(&self) -> Arc<Vec<Carried>> {
-        drawable(self.carried(), &Arc::clone(&relock(&self.worktree_heads)))
+        self.unhidden(drawable(
+            self.carried(),
+            &Arc::clone(&relock(&self.worktree_heads)),
+        ))
+    }
+
+    /// `readings` less the worktrees the rules hide (`crate::hiding`).
+    fn unhidden(&self, readings: Arc<Vec<Carried>>) -> Arc<Vec<Carried>> {
+        let showing = self.showing();
+        let draws = |row: &Carried| showing.draws_worktree(&same_path_key(&row.path));
+        if readings.iter().all(draws) {
+            return readings;
+        }
+        Arc::new(readings.iter().filter(|row| draws(row)).cloned().collect())
     }
 
     /// [`Self::drawable_readings`], asking again for the ones left out. The
@@ -370,7 +383,7 @@ impl RepoSession {
         if current.len() != readings.len() {
             self.read_worktrees_behind(&readings, &current);
         }
-        current
+        self.unhidden(current)
     }
 
     /// Asks again for the readings the listing has moved past: due at once
@@ -468,7 +481,7 @@ impl RepoSession {
                 holders.head_tip,
                 &gone,
                 &shared.label_map,
-                &holders.tags,
+                &holders.showing,
             );
             // Both, as a pass compares them (`run_swap_pass`): the walk behind
             // a landed delete then finds this picture its own.

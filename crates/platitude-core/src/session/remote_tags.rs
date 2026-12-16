@@ -27,6 +27,68 @@ pub struct RemoteTagIndex {
     entries: Vec<RemoteTagEntry>,
 }
 
+/// What the remotes have said of their tags since the session opened.
+#[derive(Default)]
+pub(super) struct HeardTags {
+    /// Shared because every refs read wants it and none of them changes it.
+    pub(super) index: Arc<RemoteTagIndex>,
+    /// The remotes whose word that is. One that carries no tag leaves no
+    /// reading in the index, and has said so all the same.
+    pub(super) from: Vec<crate::Name>,
+}
+
+impl HeardTags {
+    /// Whether every one of `remotes` has said: only then is a tag neither
+    /// here nor in the index a tag nobody has.
+    pub(super) fn whole(&self, remotes: &[crate::remote::Remote]) -> bool {
+        remotes
+            .iter()
+            .all(|remote| self.from.iter().any(|said| *said == remote.name))
+    }
+
+    /// Takes in what `answered` said just now, `fresh`, beside the word of
+    /// the remotes `kept` names, and says whether what they carry moved. What
+    /// is kept comes out of the index itself, so the readings are held once
+    /// ([`RemoteTagIndex::readings`]). `open` is asked under the lock: closed,
+    /// nothing is taken in ([`RepoSession::keeps_what_it_reads`]).
+    ///
+    /// Sorted off the lock, which every refs read takes, and again where
+    /// another answer got in meanwhile (the catch-up over every remote, the
+    /// fetch of one): built on what stood before it, this one would take that
+    /// remote's tags out and leave it among those that have said.
+    pub(super) fn hear(
+        heard: &Mutex<Self>,
+        open: impl Fn() -> bool,
+        kept: impl Fn(&str) -> bool,
+        answered: &[crate::Name],
+        fresh: &[Reading],
+    ) -> bool {
+        loop {
+            let stood = Arc::clone(&relock(heard).index);
+            let rest = stood.readings().filter(|(.., remote)| kept(remote));
+            let index = RemoteTagIndex::build(rest.chain(fresh.iter().cloned()));
+            let mut heard = relock(heard);
+            if !open() {
+                return false;
+            }
+            if !Arc::ptr_eq(&heard.index, &stood) {
+                continue;
+            }
+            heard.from.retain(|said| kept(said));
+            heard.from.extend_from_slice(answered);
+            if *heard.index == index {
+                return false;
+            }
+            heard.index = Arc::new(index);
+            return true;
+        }
+    }
+}
+
+/// A tag as one remote carries it: its name, the commit it stands on,
+/// whether it is an annotated one, and the remote.
+pub type Reading = (crate::Name, Oid, bool, crate::Name);
+
 /// One tag name standing on one commit, as the remotes told it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RemoteTagEntry {
@@ -85,7 +147,7 @@ impl RemoteTagIndex {
     ///
     /// The only constructor; public so a snapshot can be built on nothing
     /// but this index (`models::nav::testkit`).
-    pub fn build(readings: impl Iterator<Item = (crate::Name, Oid, bool, crate::Name)>) -> Self {
+    pub fn build(readings: impl Iterator<Item = Reading>) -> Self {
         let mut entries: Vec<RemoteTagEntry> = Vec::new();
         for (name, commit, annotated, remote) in readings {
             entries.push(RemoteTagEntry {
@@ -117,9 +179,7 @@ impl RemoteTagIndex {
     /// readings rebuilds from this instead of keeping a per-remote copy of
     /// every name beside it (ci/baseline/code-costs-windows-x64.md
     /// §メモリの形).
-    pub(crate) fn readings(
-        &self,
-    ) -> impl Iterator<Item = (crate::Name, Oid, bool, crate::Name)> + '_ {
+    pub(crate) fn readings(&self) -> impl Iterator<Item = Reading> + '_ {
         self.entries.iter().flat_map(|e| {
             e.remotes
                 .iter()
@@ -314,6 +374,36 @@ mod tests {
 
     fn oid(byte: u8) -> Oid {
         Oid::from_hex_str(&format!("{byte:02x}").repeat(20)).expect("valid sha")
+    }
+
+    /// An answer that gets in while another is being sorted keeps its place
+    /// in the index, as among those that have said.
+    #[test]
+    fn an_answer_got_in_while_another_was_sorted_is_kept() {
+        let heard = Mutex::new(HeardTags::default());
+        let from = |remote: &str| crate::Name::from(remote);
+        let hear = |remote: &str, meanwhile: &dyn Fn()| {
+            let fresh = [(from("v1"), oid(7), false, from(remote))];
+            // Asked of the readings as they are sorted.
+            let kept = |said: &str| {
+                meanwhile();
+                said != remote
+            };
+            HeardTags::hear(&heard, || true, kept, &[from(remote)], &fresh)
+        };
+        assert!(hear("up", &|| {}));
+        let once = std::cell::Cell::new(true);
+        let overlapped = || {
+            if once.replace(false) {
+                assert!(hear("mirror", &|| {}));
+            }
+        };
+        hear("up", &overlapped);
+        let heard = heard.into_inner().expect("the tags");
+        let mut said: Vec<_> = heard.index.readings().map(|(.., remote)| remote).collect();
+        said.sort();
+        assert_eq!(said, ["mirror", "up"]);
+        assert_eq!(heard.from.len(), 2);
     }
 
     /// Pins the per-remote `annotated` (`Carrier`): with one flag per

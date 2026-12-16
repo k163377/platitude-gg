@@ -297,8 +297,8 @@ fn tracked_elsewhere(repo: &mut DemoRepo) -> Result<(), String> {
 
 /// A worktree standing where no ref reaches: detached, with a commit
 /// made in it, which is in the graph only because the walk names it
-/// (`session::walk::walk_command`) — `git log` reads only its own tree's
-/// HEAD. Small, so the one row with no ref is easy to find.
+/// (`session::walk::WalkInputs::starts`) — `git log` reads only its own
+/// tree's HEAD. Small, so the one row with no ref is easy to find.
 fn worktree_detached(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit(
         "README.md",

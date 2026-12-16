@@ -645,7 +645,6 @@ Rectangle {
             id: head
             Layout.fillWidth: true
             caption: section.host.words !== null ? section.host.words.bucketCaption(section.fold) : ""
-            iconKind: ""
             count: section.host.foldCounts[section.fold] !== undefined ? section.host.foldCounts[section.fold] : 0
             // The first fold is read by then; the ones past it are what the log is still reading.
             reading: section.host.restUnread && section.host.words !== null

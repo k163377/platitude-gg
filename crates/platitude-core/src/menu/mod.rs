@@ -14,8 +14,9 @@
 //! - **Where a row stands is its kind's** ([`Row::place`]), the same in
 //!   every menu that has it.
 //!
-//! Every menu row that acts on the repository is here, one entrance for
-//! every subject ([`lines`] over [`On`]). Rows that only read what is on
+//! Every menu row that acts on the repository, or on what the graph draws
+//! of it (`crate::hiding`), is here, one entrance for every subject
+//! ([`lines`] over [`On`]). Rows that only read what is on
 //! screen (copying a path or a line, the GITHUB card) and the tables of a
 //! text box and of the window's ☰ stay with the parts that hold their
 //! facts, under the same rule. The table of every class's rows is a

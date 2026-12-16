@@ -5,8 +5,11 @@ use crate::support::TestRepo;
 use crate::support::session::{open_unawaited, pass_of};
 use platitude_core::session::{LabelKind, RefreshOutcome, SessionEvent};
 
+/// A restart over a settled baseline, where nothing can take the log token
+/// from its two passes: the fast tag-less one lands whole, then the
+/// tag-inclusive one is swapped in.
 #[tokio::test(flavor = "multi_thread")]
-async fn tag_only_commits_follow_the_include_tags_option() {
+async fn a_restart_paints_before_it_walks_the_tags() {
     let mut repo = TestRepo::init();
     repo.commit_file("f.txt", "0\n", "base");
     // A commit reachable only through a tag (detached, then back to main).
@@ -14,44 +17,10 @@ async fn tag_only_commits_follow_the_include_tags_option() {
     repo.commit_file("g.txt", "t\n", "tag only work");
     repo.git(&["tag", "islet"]);
     repo.git(&["checkout", "main"]);
-    // And a tag on main: the walk keeps its commit either way, so its chip
-    // is what the option alone answers for.
-    repo.git(&["tag", "onmain"]);
 
     let (sink, session) = open_unawaited(&repo);
-
-    // Tags are walked by default: two rows. A pass that beats the refs read
-    // lands bare and the chips catch up as a `LabelsChanged` diff onto the
-    // same generation, so what is drawn is the union (`drawn_at`).
     let base = sink.opened_graph(&session, 2).await;
-    let drawn = drawn_at(&sink.events.lock().unwrap(), base.generation);
-    assert!(
-        drawn.contains(&LabelKind::Tag),
-        "the tags are drawn while they are in the graph: {drawn:?}"
-    );
-
-    session.set_include_tags(false);
-    let off = sink.pass_after("the tag-less graph", base.generation).await;
-    assert_eq!(off.total, 1, "the tag-only commit left the walk");
-    // The row main holds keeps its branch chip and loses its tag: out of the
-    // walk is not out of the graph.
-    {
-        let left = drawn_at(&sink.events.lock().unwrap(), off.generation);
-        assert!(
-            left.contains(&LabelKind::LocalBranch),
-            "the branch is still drawn: {left:?}"
-        );
-        assert!(
-            !left.contains(&LabelKind::Tag),
-            "no tag is drawn with the tags out of the graph: {left:?}"
-        );
-    }
-
-    // Two-phase streaming after a settled baseline: nothing can take the log
-    // token from the toggle's two passes, so the fast tag-less pass must
-    // land whole before the tag-inclusive swap.
-    let base = sink.opened_graph(&session, 1).await;
-    session.set_include_tags(true);
+    session.restart_log();
     let swap = sink
         .wait_for("the tag-inclusive swap", move |evs| {
             evs.iter()
@@ -75,40 +44,6 @@ async fn tag_only_commits_follow_the_include_tags_option() {
     );
 
     session.close_and_wait().await;
-}
-
-fn chips_of(rows: &[platitude_core::session::LogRow]) -> Vec<LabelKind> {
-    rows.iter()
-        .filter_map(platitude_core::session::LogRow::commit)
-        .flat_map(|commit| commit.labels.iter().map(|label| label.kind))
-        .collect()
-}
-
-/// Every chip drawn onto the pass `generation`: the rows as they landed,
-/// plus the `LabelsChanged` diffs that caught up with them afterwards.
-fn drawn_at(events: &[SessionEvent], generation: u64) -> Vec<LabelKind> {
-    events
-        .iter()
-        .flat_map(|e| match e {
-            SessionEvent::LogChunk {
-                generation: g,
-                rows,
-            }
-            | SessionEvent::LogReplaced {
-                generation: g,
-                rows,
-                ..
-            } if *g == generation => chips_of(rows),
-            SessionEvent::LabelsChanged {
-                generation: g,
-                rows,
-            } if *g == generation => rows
-                .iter()
-                .flat_map(|(_, labels)| labels.iter().map(|label| label.kind))
-                .collect(),
-            _ => Vec::new(),
-        })
-        .collect()
 }
 
 /// A rebuild draws only chips the session has already read. The refs read

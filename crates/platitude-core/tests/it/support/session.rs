@@ -5,9 +5,10 @@ use std::sync::{Arc, Mutex};
 
 use crate::support::wait::bounded;
 use crate::support::{Patience, TestRepo};
+use platitude_core::hiding::Hiding;
 use platitude_core::session::{
-    Carried, FollowUp, LogRow, PassHooks, PassStep, RelaidRow, RepoSession, RowNode, SessionEvent,
-    SessionSink, Whose,
+    Carried, FollowUp, LogRow, PassHooks, PassStep, RelaidRow, RepoSession, RowNode, RuleBook,
+    SessionEvent, SessionSink, Whose,
 };
 use platitude_core::{GitError, OperationId, OperationKind};
 
@@ -633,15 +634,38 @@ pub async fn opened(repo: &TestRepo) -> (Arc<CaptureSink>, TestSession) {
 /// [`opened`] without the wait — for a test whose first assertion is about
 /// an event before, or instead of, `Opened`.
 pub fn open_unawaited(repo: &TestRepo) -> (Arc<CaptureSink>, TestSession) {
-    start(&repo.path, crate::support::exec::isolated(), None)
+    open_by(&repo.path, &RuleBook::default())
+}
+
+/// [`open_unawaited`] on a worktree of a repository with a book of rules, as
+/// a tab opens one: every session on it is handed the one book.
+pub fn open_by(path: &std::path::Path, rules: &RuleBook) -> (Arc<CaptureSink>, TestSession) {
+    start(path, crate::support::exec::isolated(), None, rules.clone())
+}
+
+/// [`open_by`] a book that hides `hidden`, the book in hand.
+pub fn open_hiding(repo: &TestRepo, hidden: &[&str]) -> (Arc<CaptureSink>, TestSession, RuleBook) {
+    let hiding = Hiding::from_keys(hidden.iter().copied());
+    let rules = RuleBook::new(Arc::new(hiding));
+    let (sink, session) = open_by(&repo.path, &rules);
+    (sink, session, rules)
 }
 
 /// [`open_unawaited`], with the doors into its graph passes in hand — for
 /// the tests that end a pass from inside it.
 pub fn open_with_doors(repo: &TestRepo) -> (Arc<CaptureSink>, TestSession, Arc<PassDoors>) {
+    open_with_doors_by(repo, &RuleBook::default())
+}
+
+/// [`open_with_doors`] on a repository with a book of rules.
+pub fn open_with_doors_by(
+    repo: &TestRepo,
+    rules: &RuleBook,
+) -> (Arc<CaptureSink>, TestSession, Arc<PassDoors>) {
     let doors = Arc::new(PassDoors::default());
     let hooks: Arc<dyn PassHooks> = Arc::clone(&doors) as _;
-    let (sink, session) = start(&repo.path, crate::support::exec::isolated(), Some(hooks));
+    let exec = crate::support::exec::isolated();
+    let (sink, session) = start(&repo.path, exec, Some(hooks), rules.clone());
     (sink, session, doors)
 }
 
@@ -652,7 +676,7 @@ pub async fn opened_with(
     repo: &TestRepo,
     exec: platitude_core::process::GitExecutor,
 ) -> (Arc<CaptureSink>, TestSession) {
-    let (sink, session) = start(&repo.path, exec, None);
+    let (sink, session) = start(&repo.path, exec, None, RuleBook::default());
     sink.wait_for("Opened", |evs| {
         evs.iter()
             .any(|e| matches!(e, SessionEvent::Opened { .. }))
@@ -665,7 +689,8 @@ pub async fn opened_with(
 /// [`opened`] on another worktree of a repository — a linked
 /// worktree at `path` — as a tab opened there is.
 pub async fn opened_at(path: &std::path::Path) -> (Arc<CaptureSink>, TestSession) {
-    let (sink, session) = start(path, crate::support::exec::isolated(), None);
+    let exec = crate::support::exec::isolated();
+    let (sink, session) = start(path, exec, None, RuleBook::default());
     sink.wait_for("Opened", |evs| {
         evs.iter()
             .any(|e| matches!(e, SessionEvent::Opened { .. }))
@@ -689,6 +714,7 @@ fn start(
     path: &std::path::Path,
     exec: platitude_core::process::GitExecutor,
     doors: Option<Arc<dyn PassHooks>>,
+    rules: RuleBook,
 ) -> (Arc<CaptureSink>, TestSession) {
     let sink = CaptureSink::over(path);
     let session = RepoSession::open(
@@ -697,6 +723,7 @@ fn start(
         path.to_path_buf(),
         sink.clone(),
         doors,
+        rules,
     );
     (sink, TestSession::new(session))
 }

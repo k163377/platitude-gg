@@ -6,27 +6,7 @@ use super::super::*;
 use platitude_core::menu::Placing;
 use platitude_core::offers::Leads;
 use platitude_core::remote::Owning;
-use platitude_core::worktrees::{Keeper, KeptBranch, WorktreeEntry};
-
-fn entry(path: &str, branch: Option<&str>, kept: Option<(&str, Keeper)>) -> WorktreeEntry {
-    WorktreeEntry {
-        path: path.to_string(),
-        branch: branch.map(str::to_string),
-        head_hex: None,
-        bare: false,
-        detached: branch.is_none(),
-        locked: false,
-        lock_reason: String::new(),
-        prunable: false,
-        prune_reason: String::new(),
-        main: path.ends_with("repo"),
-        stopped: false,
-        kept: kept.map(|(branch, by)| KeptBranch {
-            branch: branch.to_string(),
-            by,
-        }),
-    }
-}
+use platitude_core::worktrees::{Keeper, WorktreeEntry};
 
 /// The window stands in the repository's own worktree, stopped part-way
 /// through a rebase of `main`; another worktree has `topic` out, and one
@@ -36,9 +16,9 @@ fn worktrees() -> NavSectionModel {
         "worktrees",
         Source::Worktrees {
             list: vec![
-                entry("C:/work/repo", None, Some(("main", Keeper::Rebase))),
-                entry("C:/work/other", Some("topic"), None),
-                entry("C:/work/loose", None, None),
+                worktree_entry("C:/work/repo", None, Some(("main", Keeper::Rebase))),
+                worktree_entry("C:/work/other", Some("topic"), None),
+                worktree_entry("C:/work/loose", None, None),
             ],
             current: "c:/work/repo".to_string(),
         },
@@ -241,14 +221,14 @@ fn a_rows_lead_says_why_a_new_worktree_has_nowhere_to_go() {
             .row_lead("branch", "topic", "topic", Owning::Nobody, "", "")
             .placing
     };
-    let linked = entry("C:/work/wt", Some("main"), None);
+    let linked = worktree_entry("C:/work/wt", Some("main"), None);
     assert_eq!(
         placing(vec![linked], "c:/work/wt"),
         Placing::Nowhere(Nowhere::Bare)
     );
     let at_root = WorktreeEntry {
         main: true,
-        ..entry("C:/", Some("main"), None)
+        ..worktree_entry("C:/", Some("main"), None)
     };
     assert_eq!(
         placing(vec![at_root], "c:/"),
@@ -256,7 +236,7 @@ fn a_rows_lead_says_why_a_new_worktree_has_nowhere_to_go() {
     );
     assert_eq!(
         placing(
-            vec![entry("C:/work/repo", Some("main"), None)],
+            vec![worktree_entry("C:/work/repo", Some("main"), None)],
             "c:/work/repo"
         ),
         Placing::Beside { taken: false }

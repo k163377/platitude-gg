@@ -624,7 +624,6 @@ impl WorktreeModel {
         self.status_marks = Arc::default();
         self.status_looked = 0;
         self.op_state = platitude_core::opstate::OpState::default();
-        // Each session counts its stamps from the start.
         self.badge_looked = 0;
         // Before the hub lets the old session go (`TabsModel::stand_at`):
         // the hub keeps where HEAD was drawn for the writes still out there.

@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use platitude_core::Oid;
 use platitude_core::find::Query;
-use platitude_core::session::{LogRow, RelaidRow, RowNode, Whose};
+use platitude_core::session::{LogRow, RelaidRow, RowNode, Undrawn, Whose};
 use qtbridge::{QListModel, QListModelBase, QModelItem, QObjectHolder, qobject};
 
 use crate::encode::{Chips, Lanes, Listed, One, Optional};
@@ -48,6 +48,12 @@ pub struct GraphModel {
     /// spliced into a rebuilt graph keeps the answer for whatever stood at
     /// its index before.
     carried_revision: i32,
+    /// The commits only a hidden branch reaches, which have no row: what the
+    /// questions asked of the rows read ahead of them (`marks::asked_rows`).
+    undrawn: Arc<Undrawn>,
+    /// Moves as `undrawn` does. A menu standing follows it: a pass can read
+    /// those commits anew and leave every row as it was.
+    undrawn_revision: i32,
     /// Every drawn commit by its id, in id order, for a binary search per
     /// ask (`marks::row_at`). Kept in step with `marks` at the same places.
     /// A row of uncommitted work names no object and is not in it.

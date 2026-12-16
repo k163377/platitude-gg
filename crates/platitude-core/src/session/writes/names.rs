@@ -4,6 +4,7 @@
 use super::super::leaving::LeavingRef;
 use super::*;
 use crate::discards;
+use crate::hiding::{BRANCHES, TAGS};
 
 /// A write to a branch's or a tag's name here.
 pub enum NameWrite {
@@ -88,24 +89,33 @@ impl NameWrite {
                     branch::unset_upstream(&exec, &repo.workdir, &branch, &cancel).await
                 }),
             ),
-            Self::RenameBranch { from, to, force } => Planned::new(
-                OperationKind::Branch,
-                AfterWrite::Graph,
-                // Both names, where each stands and what each is set to, the
-                // worktree that has it out, and HEAD's own. No file or index:
-                // a rename moves names alone.
-                Footprint::of([
-                    Scope::BranchTip(from.clone()),
-                    Scope::BranchConfig(from.clone()),
-                    Scope::BranchTip(to.clone()),
-                    Scope::BranchConfig(to.clone()),
-                    Scope::Worktrees,
-                    Scope::Head,
-                ]),
-                task(move |exec, repo, cancel| async move {
-                    branch::rename(&exec, &repo.workdir, &from, &to, force, &cancel).await
-                }),
-            ),
+            Self::RenameBranch { from, to, force } => {
+                let s = Arc::clone(s);
+                Planned::new(
+                    OperationKind::Branch,
+                    AfterWrite::Graph,
+                    // Both names, where each stands and what each is set to, the
+                    // worktree that has it out, and HEAD's own. No file or index:
+                    // a rename moves names alone.
+                    Footprint::of([
+                        Scope::BranchTip(from.clone()),
+                        Scope::BranchConfig(from.clone()),
+                        Scope::BranchTip(to.clone()),
+                        Scope::BranchConfig(to.clone()),
+                        Scope::Worktrees,
+                        Scope::Head,
+                    ]),
+                    task(move |exec, repo, cancel| async move {
+                        let renamed = async {
+                            branch::rename(&exec, &repo.workdir, &from, &to, force, &cancel)
+                                .await?;
+                            Ok(format!("{BRANCHES}{to}"))
+                        };
+                        let from = format!("{BRANCHES}{from}");
+                        s.rules.renaming(from, renamed).await
+                    }),
+                )
+            }
             Self::CreateTag { name, at } => Planned::new(
                 OperationKind::Tag,
                 AfterWrite::Graph,
@@ -122,11 +132,11 @@ impl NameWrite {
                     AfterWrite::Graph,
                     Footprint::of([Scope::Tag(from.clone()), Scope::Tag(to.clone())]),
                     task(move |exec, repo, cancel| async move {
-                        tag::rename(&exec, &repo.workdir, &from, &to, &cancel).await?;
-                        // Before the reads behind the write: its walk starts
-                        // from the tag under the name the refs read gives it.
-                        s.shown_tag_renamed(&from, &to);
-                        Ok(())
+                        let renamed = async {
+                            tag::rename(&exec, &repo.workdir, &from, &to, &cancel).await?;
+                            Ok(format!("{TAGS}{to}"))
+                        };
+                        s.rules.renaming(format!("{TAGS}{from}"), renamed).await
                     }),
                 )
             }
@@ -217,11 +227,10 @@ fn delete_tag(s: &Arc<RepoSession>, name: String, at: Oid) -> Planned {
         AfterWrite::Name { status: false },
         footprint,
         task(move |exec, repo, cancel| async move {
-            let here = format!("refs/tags/{name}");
+            let here = format!("{TAGS}{name}");
             let before = discards::tag_before(&exec, &repo.workdir, &name, &here, &cancel).await?;
             held::holds_to(&exec, &repo, &here, at, &cancel).await?;
             tag::delete(&exec, &repo.workdir, &name, &cancel).await?;
-            s.shown_tag_deleted(&name);
             if let Some(before) = before {
                 let written = discards::record_tag_delete(
                     &exec,

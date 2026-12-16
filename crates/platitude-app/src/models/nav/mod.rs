@@ -374,10 +374,7 @@ pub struct NavSectionModel {
     refs_loaded: bool,
     /// A file list's: when the status its rows are drawn from looked at the
     /// tree (`session::Standing::stamp`), which the stage presses out are
-    /// drawn over against (`hub::status_picture`). A session's own count:
-    /// the tab stood in another worktree counts from the start again, and
-    /// this holds the old session's number until the new one's first status
-    /// lands.
+    /// drawn over against (`hub::status_picture`).
     status_looked: u64,
     /// File sections of this window's tree: the status as git last reported
     /// it, while the rows on screen are drawn with stage presses still out
@@ -407,6 +404,12 @@ pub struct NavSectionModel {
     /// Explicit folder open/close choices (key = folder path); anything
     /// absent uses the section default.
     folder_overrides: HashMap<String, bool>,
+    /// What the repository keeps off its graph, as these rows are drawn
+    /// ([`NavSectionModel::take_hiding`]) — what each one's eye reads
+    /// (`Role::GraphEye`). Not on a list of files; shared with the hub, not
+    /// copied.
+    hiding: Arc<platitude_core::hiding::Hiding>,
+    hiding_feed: Option<Arc<Feed<()>>>,
     /// The snapshot this section last built its rows from. A poll tick
     /// that found nothing moved republishes the same `Arc`, so pointer
     /// equality is the whole check.

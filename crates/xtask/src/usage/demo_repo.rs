@@ -278,7 +278,7 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         tagonly   a commit no branch reaches, held by v1.1-kept alone, with
                   v1.0 on the trunk beside it: the only shape where taking
                   the tags out of the graph takes a row with them
-                  (tags-eye)
+                  (nav-eye tag:head)
         stack     every colour a chip column stacks, three rows a shape
         stack-max detached HEAD on the deepest row there is: all six,
                   three rows of them and the marker on the newest

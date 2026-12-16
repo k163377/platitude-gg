@@ -17,7 +17,7 @@ use platitude_core::discards;
 use platitude_core::process::CommandEnd;
 use platitude_core::report::{ReportKind, WriteReport};
 use platitude_core::session::{ElsewhereWrite, TreeWrite};
-use platitude_core::session::{RepoSession, SessionEvent};
+use platitude_core::session::{RepoSession, RuleBook, SessionEvent};
 
 /// `main` with one five-line file, and a linked worktree `side` on a branch
 /// of its own at the same commit.
@@ -632,6 +632,7 @@ async fn open_on(sink: &Arc<CaptureSink>, path: &Path, count: usize) -> TestSess
         path.to_path_buf(),
         sink.clone(),
         None,
+        RuleBook::default(),
     );
     sink.wait_for("Opened", |evs| {
         (evs.iter()

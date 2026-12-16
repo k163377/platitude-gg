@@ -6,6 +6,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.input
+import platitude.ui.nav
 
 // One sidebar section's scrolling list under its fixed NavHeader.
 AppListView {
@@ -53,8 +54,9 @@ AppListView {
     readonly property point boxListAt: Qt.point((navList.parent ? navList.parent.x : 0) + navList.x,
                                                 (navList.parent ? navList.parent.y : 0) + navList.y)
 
-    /// A row naming a commit was clicked: the commit, and the tag the row is or empty (`NavItemDelegate.refClicked`).
-    signal refActivated(string oidHex, string tag)
+    /// A row's click, to the commit it names (`NavItemDelegate.ordinaryClick`), with what keeps that off the graph
+    /// (`NavSectionModel.hiddenKeyOf`), empty where nothing does.
+    signal refActivated(string oidHex, string hiddenKey)
     signal fileActivated(string bucket, string path, string origPath)
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim)
     /// Right-click on the row a remote itself stands on.
@@ -266,6 +268,32 @@ AppListView {
         row.leftClick(Qt.NoModifier)
         return true
     }
+    /// Smoke hooks (_PGG_AUTO_ACT=nav-eye): the eye at one row's head — what it says (`graph_eye`), whether it is out,
+    /// and a press on it through its own handler. The press is false where the row is not built or its eye is not out
+    /// (a shown row's comes out under the hand), so a run does not count the miss as a press.
+    function rowEye(index) {
+        const row = navList.itemAtIndex(index)
+        return row ? row.graph_eye : ""
+    }
+    function rowEyeOut(index) {
+        const row = navList.itemAtIndex(index)
+        return !!row && row.graphEye !== null
+    }
+    function pressRowEye(index) {
+        const row = navList.itemAtIndex(index)
+        if (!row || row.graphEye === null)
+            return false
+        row.graphEye.clicked()
+        return true
+    }
+    /// The hand's stand-in on that eye itself (`HoverToolButton.pointedAt`), the one on its row already there.
+    function pointRowEye(index, on) {
+        const row = navList.itemAtIndex(index)
+        if (!row || row.graphEye === null)
+            return false
+        row.graphEye.pointedAt = on
+        return true
+    }
     /// Smoke hook (_PGG_AUTO_ACT=worktree-menu): a right-click on a row, through the row's own press
     /// (`NavItemDelegate.rowPressed`), so the menu it opens is routed the way a hand's is. False as `clickRow`.
     function rightClickRow(index) {
@@ -385,6 +413,12 @@ AppListView {
         const row = navList.itemAtIndex(index)
         return row ? row.name : ""
     }
+    /// The whole name a row goes by, its folders in it, as its chip says it (_PGG_AUTO_ACT=nav-jump). Empty on an
+    /// unbuilt row.
+    function rowFullNameAt(index) {
+        const row = navList.itemAtIndex(index)
+        return row ? row.fullName : ""
+    }
     /// What that row draws as its name (_PGG_AUTO_ACT=rebase-edit-stop) — the main worktree's row draws its branch in
     /// place of `name` where it has one (`NavRowBody.shownName`). Empty on an unbuilt row.
     function rowShownNameAt(index) {
@@ -501,6 +535,8 @@ AppListView {
     delegate: NavItemDelegate {
         id: row
         listWidth: navList.width
+        // Behind the column of eyes, as its heading (`NavHeader.leadRoom`).
+        leadRoom: NavColumns.eyeLead
         opensFacts: navList.offersFacts
         openKey: navList.gestures ? navList.gestures.openKey : ""
         sectionModel: navList.sectionModel
@@ -536,9 +572,11 @@ AppListView {
         editRefusedWhy: navList.gestures ? navList.gestures.editRefusedWhy : ""
         editRefusedMark: navList.gestures ? navList.gestures.editRefusedMark : ""
         editRefusedMarks: navList.gestures ? navList.gestures.editRefusedMarks : []
-        onRefClicked: (oidHex, tag) => navList.refActivated(oidHex, tag)
+        onRefClicked: (oidHex, name) =>
+            navList.refActivated(oidHex, navList.sectionModel.hiddenKeyOf(name))
         onFileClicked: (bucket, path, origPath) => navList.fileActivated(bucket, path, origPath)
         onFolderClicked: key => navList.sectionModel.toggleFolder(key)
+        onGraphToggled: (name, folder) => navList.sectionModel.toggleGraph(name, folder)
         onRefMenuRequested: (name, full, oidHex, aim) =>
             navList.refMenuRequested(navList.kindHint, name, full, oidHex, aim)
         onRemoteMenuRequested: name => navList.remoteMenuRequested(name)
@@ -556,9 +594,9 @@ AppListView {
             else
                 navList.gestures.closeFacts(row.rowKey, now)
         }
-        onFactsFollowed: (key, oidHex, press) => {
+        onFactsFollowed: (key, to, press) => {
             if (navList.gestures)
-                navList.gestures.followLine(key, oidHex, press)
+                navList.gestures.followLine(key, to, press)
             navList.takeKeyboard()
         }
         onActivateRequested: {

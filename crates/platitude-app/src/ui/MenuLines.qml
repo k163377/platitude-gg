@@ -15,7 +15,8 @@ import platitude.ui
 // each row says: a row gone from the answer greys where it stands (`AppMenuItem.withdrawn`), one come stays out until
 // the menu is raised again (デザイン規約 §メニュー). The rows are the menu's own and are never made anew — moved
 // (`Menu.moveItem`), not rebuilt —, so a press under way and the held shape keep. Rows outside the type (`Copy path`,
-// the GITHUB card) name no kind and stand after the drawn ones, in the order declared.
+// the GITHUB card) name no kind and stand after the drawn ones, in the order declared — over the one group at the foot,
+// what the graph draws (`menu::Group::Graph`).
 //
 // It also says what the menu stands under and when a standing menu stands again, one rule for every opener. **A row
 // waits only for a write out that may change what it reads** (core's `menu::decide` against each write's footprint —
@@ -292,7 +293,8 @@ QtObject {
         }
     }
     /// The level's drawn rows and cards in the answer's order at its head, a divider wherever the group changes; the
-    /// rest — rows the answer has not, and what stands outside the type — after them as they were.
+    /// rest — rows the answer has not, and what stands outside the type — after them as they were; and the row of what
+    /// the graph draws at the foot, under all of it, behind a divider of its own.
     function arrange(level, entries) {
         for (let i = level.count - 1; i >= 0; i--) {
             const item = level.itemAt(i)
@@ -300,8 +302,8 @@ QtObject {
                 level.removeItem(item)
         }
         const groups = []
-        for (let e = 0; e < entries.length; e++) {
-            const entry = entries[e]
+        let feet = 0
+        for (const entry of entries) {
             let from = -1
             for (let i = groups.length; i < level.count && from < 0; i++) {
                 const item = level.itemAt(i)
@@ -312,6 +314,12 @@ QtObject {
             // A row this level has no part for stands nowhere; `drawLevel` named it.
             if (from < 0)
                 continue
+            if (entry.group === "graph") {
+                if (from !== level.count - 1)
+                    level.moveItem(from, level.count - 1)
+                feet++
+                continue
+            }
             if (from !== groups.length)
                 level.moveItem(from, groups.length)
             groups.push(entry.group)
@@ -319,6 +327,8 @@ QtObject {
         // Made under the menu's face, an item every menu has, then moved into the list by `insertItem`; `removeItem` above
         // destroys it. Made under the menu itself, which is no item, it stands out of the scene and Qt warns; made under
         // the menu's list, it does not divide (`tst_menulines`).
+        if (feet > 0)
+            level.insertItem(level.count - feet, dividerPart.createObject(level.background, { "inMenu": level }))
         for (let at = groups.length - 1; at > 0; at--) {
             if (groups[at] !== groups[at - 1])
                 level.insertItem(at, dividerPart.createObject(level.background, { "inMenu": level }))

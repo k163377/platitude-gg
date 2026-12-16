@@ -28,13 +28,16 @@ use crate::oid::Oid;
 /// before it went in ([`crate::report::stash_not_renamed`]), and the old
 /// one staying beside it after ([`crate::report::half_renamed`]), named by
 /// the label it had, as the screen names an entry.
+///
+/// Answers the entry's commit now: an entry is its commit, so a renamed one
+/// is another.
 pub async fn rename(
     executor: &GitExecutor,
     workdir: &Path,
     oid: Oid,
     message: &str,
     cancel: &CancellationToken,
-) -> Result<(), GitError> {
+) -> Result<Oid, GitError> {
     let was = super::place(executor, workdir, oid, cancel).await?.message;
     let entry = read_entry(executor, workdir, oid, cancel)
         .await
@@ -58,27 +61,28 @@ pub async fn rename(
         )
         .await
         .map_err(crate::report::stash_not_renamed)?;
-    let stored = out.stdout_utf8().trim().to_string();
-    if stored.is_empty() {
+    let Ok(stored) = Oid::from_hex_str(out.stdout_utf8().trim()) else {
         return Err(GitError::Rejected {
             message: "git wrote no commit for the renamed stash".to_string(),
         });
-    }
+    };
     // No separator: `stash store` takes one commit and no pathspec.
-    let store = GitCommand::new()
-        .cwd(workdir)
-        .args(["stash", "store", "-m", message, &stored]);
+    let store =
+        GitCommand::new()
+            .cwd(workdir)
+            .args(["stash", "store", "-m", message, &stored.to_hex()]);
     executor
         .run(store, cancel)
         .await
         .map_err(crate::report::stash_not_renamed)?;
 
     let Some(old) = super::find(executor, workdir, oid, cancel).await? else {
-        return Ok(());
+        return Ok(stored);
     };
     super::drop(executor, workdir, &old, cancel)
         .await
-        .map_err(|failed| crate::report::half_renamed(&was, failed))
+        .map_err(|failed| crate::report::half_renamed(&was, failed))?;
+    Ok(stored)
 }
 
 struct StashCommit {

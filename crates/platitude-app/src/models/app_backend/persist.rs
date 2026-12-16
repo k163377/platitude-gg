@@ -294,7 +294,6 @@ impl AppBackend {
         &mut self,
         sidebar_collapsed: bool,
         commands_shown: bool,
-        tags_shown: bool,
         wip_tree: bool,
         details_tree: bool,
         diff_split: bool,
@@ -303,7 +302,6 @@ impl AppBackend {
         Hub::with(|hub| {
             let mut layout = hub.state().layout;
             layout.sidebar_collapsed = sidebar_collapsed;
-            layout.tags_shown = tags_shown;
             layout.wip_tree = wip_tree;
             layout.details_tree = details_tree;
             layout.diff_split = diff_split;

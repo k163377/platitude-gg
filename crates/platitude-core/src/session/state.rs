@@ -252,6 +252,10 @@ pub(super) struct Shared {
     /// drawing; reset with it, since both are one pass's state over one
     /// window (`session::published::PublishMarks`).
     pub(super) publish_marks: PublishMarks,
+    /// The commits only a hidden branch reaches, as read beside the last walk
+    /// to land — and as the consumer was told
+    /// ([`super::SessionEvent::UndrawnRead`]).
+    pub(super) undrawn: std::sync::Arc<super::Undrawn>,
     /// The graph the consumer is on, which `builder`, `applied` and
     /// `sent_rows` speak in. Not `log_gen`, the counter that hands the
     /// numbers out: a pass takes one under this lock as it installs (a
@@ -288,6 +292,26 @@ pub(super) struct Shared {
 }
 
 impl Shared {
+    /// Empties the graph for a stream numbered `generation` to fill, walked
+    /// for `drawn_for` and laid from `readings`. No footer stands until that
+    /// walk ends, so a rebuild landing in between finds none to compare
+    /// against.
+    pub(super) fn empty_for_stream(
+        &mut self,
+        generation: u64,
+        drawn_for: shown::ShownNow,
+        readings: std::sync::Arc<Vec<super::Carried>>,
+    ) {
+        self.builder = GraphBuilder::new();
+        self.generation = generation;
+        self.applied.clear();
+        self.sent_rows.clear();
+        self.sent_footer = None;
+        self.walked.clear();
+        self.walked.drawn_for = drawn_for;
+        self.laid_readings = readings;
+    }
+
     /// Whether the consumer already shows `rows` under `footer` — rows and
     /// footer both: rows alone would call a widened window the same
     /// picture and leave the truncation notice standing — a rebuild that

@@ -25,41 +25,6 @@ impl RepoSession {
         *self.lock_log_options()
     }
 
-    /// Which tags the graph is drawing — what every row's chips are cut
-    /// against (`LabelIndex::labels_of`). Read from the session, not the
-    /// pass's `LogOptions`: a restart's fast pass walks without tags, and
-    /// cutting to it would blink every tag off for that pass.
-    pub(super) fn tags_drawn(&self) -> TagsDrawn {
-        if self.lock_log_options().include_tags {
-            return TagsDrawn::All;
-        }
-        match self.shown_tag() {
-            Some(tag) => TagsDrawn::One(tag),
-            None => TagsDrawn::None,
-        }
-    }
-
-    /// Toggles tags in the graph walk and restarts the stream. Shut, the
-    /// graph draws no tag: the one a click put up goes too
-    /// (`session::shown_tag`).
-    pub fn set_include_tags(self: &Arc<Self>, include_tags: bool) {
-        {
-            let mut options = self.lock_log_options();
-            if options.include_tags == include_tags {
-                return;
-            }
-            options.include_tags = include_tags;
-        }
-        // Opened, the shown tag stays a start of the walk: the restart's
-        // first pass walks no tag, and the commits it brought would leave
-        // from under the history read on one. Drawn among every tag, it
-        // goes once the history leaves it or the eye shuts.
-        if !include_tags {
-            self.forget_shown_tag();
-        }
-        self.restart_log();
-    }
-
     /// Changes the graph window size (`None` = full history) and restarts.
     /// Also resets the tail's step (`log_window_step`), which growing the
     /// window leaves alone — the one place the step is decided. A direct
@@ -253,15 +218,16 @@ impl RepoSession {
         }
     }
 
-    /// Restarts the log → graph stream. With tags enabled this runs two
-    /// passes: a tag-less one that paints at once, then a tag-inclusive
-    /// rebuild swapped in without a flicker — `--tags` makes git set up a
-    /// frontier over every tag before the first row, which the first pass
-    /// does not wait for.
+    /// Restarts the log → graph stream, in two passes: one that paints at
+    /// once, then a rebuild swapped in without a flicker, with what the first
+    /// does not wait for — the tags, `--tags` making git set up a frontier
+    /// over every one before the first row, and the commits only the hidden
+    /// branches reach (`session::undrawn`). With neither left for it, the
+    /// tags hidden whole (`crate::hiding::TAGS`), the first is the one pass.
     ///
-    /// Reset-and-stream is for open, Reload, the tags toggle and a window
-    /// size change only; background triggers go through `refresh_log`,
-    /// which stays silent when the picture is the same.
+    /// Reset-and-stream is for open, Reload and a window size change only;
+    /// background triggers go through `refresh_log`, which stays silent when
+    /// the picture is the same.
     ///
     /// A walk this cancels sends neither `LogFinished` nor `LogFailed`: a
     /// later `refresh_log` replaces it with `LogReplaced` (rightly), so a
@@ -270,9 +236,9 @@ impl RepoSession {
     /// While a tab opens, the fast pass may never land: a rebuild that
     /// overtakes it swallows it without a word. A test asserts only its
     /// order there (before the swap, if it lands) and pins its presence and
-    /// row count on a toggle after a settled baseline, where nothing can
+    /// row count on a restart after a settled baseline, where nothing can
     /// take the log token from the two passes
-    /// (`session_integration::window::tag_only_commits_follow_the_include_tags_option`).
+    /// (`session_integration::window::a_restart_paints_before_it_walks_the_tags`).
     pub fn restart_log(self: &Arc<Self>) {
         let Some(workdir) = self.workdir() else {
             return;
@@ -288,27 +254,22 @@ impl RepoSession {
                 answer.answer(RefreshOutcome::Cancelled);
                 return;
             };
+            let reads = s.pass_reads(&workdir, &token).await.ok();
+            let whole = reads.as_ref().is_some_and(|PassReads { tips, inputs }| {
+                inputs.showing().hiding.hides(crate::hiding::TAGS)
+                    && s.undrawn_held(inputs, options, tips, true).is_some()
+            });
             // The last pass answers for the ask — or the first walk to go
             // silent (`PassAnswer`).
-            let outcome = if options.include_tags {
-                let fast = LogOptions {
-                    include_tags: false,
-                    ..options
-                };
-                let reads = s.pass_reads(&workdir, &token).await.ok();
-                match s
-                    .run_direct_pass(&workdir, fast, &token, reads.clone(), &answer)
-                    .await
-                {
-                    RefreshOutcome::Changed => {
-                        s.run_swap_pass(&workdir, options, &token, reads, &answer)
-                            .await
-                    }
-                    stopped => stopped,
+            let outcome = match s
+                .run_direct_pass(&workdir, options, whole, &token, reads.clone(), &answer)
+                .await
+            {
+                RefreshOutcome::Changed if !whole => {
+                    s.run_swap_pass(&workdir, options, &token, reads, &answer)
+                        .await
                 }
-            } else {
-                s.run_direct_pass(&workdir, options, &token, None, &answer)
-                    .await
+                stopped => stopped,
             };
             answer.answer(outcome);
         });
@@ -351,13 +312,15 @@ impl RepoSession {
         (PassStart { token, lap, answer }, task)
     }
 
-    /// Streams one pass straight to the UI (chunked, resets the graph).
+    /// Streams one pass straight to the UI (chunked, resets the graph), with
+    /// `tags` or leaving them to the pass behind it ([`Self::restart_log`]).
     /// `Changed` where the stream reached the consumer; otherwise
     /// `Cancelled` (taken over) or `Failed`.
     async fn run_direct_pass(
         self: &Arc<Self>,
         workdir: &std::path::Path,
         options: LogOptions,
+        tags: bool,
         cancel: &CancellationToken,
         reads: Option<PassReads>,
         answer: &PassAnswer,
@@ -369,6 +332,8 @@ impl RepoSession {
         // Before the lock, because reading them can go to git.
         let (tips, inputs) = self.reads_for(reads, workdir, cancel).await;
         let walked_for = inputs.as_ref().map(WalkInputs::walked_for);
+        let undrawn = inputs.as_ref().ok();
+        let undrawn = undrawn.and_then(|inputs| self.undrawn_held(inputs, options, &tips, tags));
         let generation = {
             // Reset and announce under one lock: every reader of row
             // numbers in `shared` sends under the same lock, so no message
@@ -391,19 +356,14 @@ impl RepoSession {
             // stream numbered below the graph on screen is one the
             // consumer refuses.
             let generation = self.log_gen.fetch_add(1, Ordering::SeqCst) + 1;
-            shared.builder = GraphBuilder::new();
-            // Seeded first, so every emitted row already carries the
-            // answer the menus read off it.
-            shared.publish_marks = PublishMarks::new(tips);
-            shared.generation = generation;
-            shared.applied.clear();
-            shared.sent_rows.clear();
-            shared.walked.clear();
-            shared.walked.drawn_for = walked_for.unwrap_or_default();
-            shared.laid_readings = Arc::clone(&readings);
-            // No footer until the walk ends, so a rebuild landing in
-            // between finds none to compare against.
-            shared.sent_footer = None;
+            let drawn_for = walked_for.unwrap_or_default();
+            shared.empty_for_stream(generation, drawn_for, Arc::clone(&readings));
+            if let Some(undrawn) = &undrawn {
+                self.settle_undrawn(&mut shared, undrawn);
+            }
+            // Ahead of the first row, so every emitted one already carries
+            // the answer the menus read off it.
+            shared.publish_marks = PublishMarks::new(tips).below(&shared.undrawn);
             self.sink.event(SessionEvent::LogStarted { generation });
             // The stale graph has just been cleared.
             self.tell_graph_stale(false);
@@ -423,6 +383,7 @@ impl RepoSession {
                 let laying = StreamLaying {
                     generation,
                     readings: &readings,
+                    tags,
                 };
                 self.stream_log(workdir, laying, options, cancel, inputs, answer)
                     .await
@@ -433,8 +394,9 @@ impl RepoSession {
                 // HEAD's published mark goes to the record before the
                 // consumer hears the pass is over — only from the stream
                 // the consumer is on; a superseded one's rows were refused
-                // (`emit_rows`).
-                if self.lock_shared().generation == generation {
+                // (`emit_rows`), and only with every mark in: the one HEAD
+                // has could be among those the pass behind this one reads.
+                if undrawn.is_some() && self.lock_shared().generation == generation {
                     self.settle_head_published(totals.head, totals.head_published);
                 }
                 let footer = Footer {
@@ -550,32 +512,48 @@ impl RepoSession {
             .as_ref()
             .map(WalkInputs::walked_for)
             .unwrap_or_default();
-        let mut marks = PublishMarks::new(tips);
+        let beside = inputs.as_ref().ok().cloned();
         let mut rows: Vec<LogRow> = Vec::new();
         // What the synthetic rows are about to be laid from, so the
         // publish below can tell whether it moved while the walk ran
         // (`session::relay`).
         let laid_from = self.standing_rows();
 
-        let result = self
-            .walk_off_screen(
-                workdir,
-                options,
-                cancel,
-                Building {
-                    builder: &mut builder,
-                    marks: &mut marks,
-                    out: &mut rows,
-                },
-                inputs,
-                answer,
-            )
-            .await;
+        // Beside the walk, not ahead of it: neither waits for the other, and
+        // the rows are marked once both are in.
+        let undrawn = async {
+            let beside = beside.as_ref()?;
+            self.read_undrawn(beside, options, &tips, workdir, cancel)
+                .await
+        };
+        let walk = self.walk_off_screen(
+            workdir,
+            options,
+            cancel,
+            Building {
+                builder: &mut builder,
+                out: &mut rows,
+            },
+            inputs,
+            answer,
+        );
+        let (result, undrawn) = tokio::join!(walk, undrawn);
+        // Not told, what was read before marks the rows: older, where none
+        // would let a rewrite of what a remote has go unwarned. HEAD's own
+        // mark is git's to say then.
+        let marked_whole = undrawn.is_some();
+        let undrawn = undrawn.unwrap_or_else(|| Arc::clone(&self.lock_shared().undrawn));
+        let mut marks = PublishMarks::new(tips).below(&undrawn);
         let walked = match result {
-            Ok(totals) => {
+            Ok(mut totals) => {
+                for row in &mut rows {
+                    marks.mark_row(row);
+                    totals.note_row(row);
+                }
                 // HEAD's mark goes to the record even if the picture turns
                 // out unchanged.
-                self.settle_head_published(totals.head, totals.head_published);
+                let published = totals.head_published.filter(|_| marked_whole);
+                self.settle_head_published(totals.head, published);
                 totals.walked
             }
             Err(error) => {
@@ -599,6 +577,7 @@ impl RepoSession {
                 rows,
                 builder,
                 marks,
+                undrawn,
                 walked,
                 laid_from,
                 started,
@@ -631,6 +610,7 @@ impl RepoSession {
             mut rows,
             mut builder,
             marks,
+            undrawn,
             walked,
             laid_from,
             started,
@@ -641,7 +621,7 @@ impl RepoSession {
         record.drawn_for = drawn_for;
         let standing = self.lay_again_if_moved(&mut rows, &mut builder, &laid_from);
         let holders = self.holders();
-        let tags = self.tags_drawn();
+        let showing = self.showing();
         let outcome = {
             let Some(mut shared) = self.store_shared() else {
                 return RefreshOutcome::Cancelled;
@@ -663,7 +643,7 @@ impl RepoSession {
             );
             let total = rows.len() as u32;
             let elapsed_ms = started.elapsed().as_millis() as u64;
-            let applied = wear_chips(&mut rows, &shared.label_map, &tags);
+            let applied = wear_chips(&mut rows, &shared.label_map, &showing);
             let walk_footer = Footer {
                 walked,
                 // See run_direct_pass: the walk is what decides
@@ -680,6 +660,7 @@ impl RepoSession {
             let unchanged = !self.holds_back_the_worktree_row() && shared.shows(&rows, footer);
             shared.builder = builder;
             shared.publish_marks = marks;
+            self.settle_undrawn(&mut shared, &undrawn);
             shared.applied = applied;
             shared.walked = record;
             shared.laid_readings =
@@ -811,6 +792,8 @@ struct OffScreen {
     rows: Vec<LogRow>,
     builder: GraphBuilder,
     marks: PublishMarks,
+    /// What was read beside it (`session::undrawn`).
+    undrawn: Arc<Undrawn>,
     /// How many commits the walk read.
     walked: u32,
     /// What the synthetic rows were laid from as the walk began.
@@ -825,7 +808,7 @@ struct OffScreen {
 fn wear_chips(
     rows: &mut [LogRow],
     labels: &LabelIndex,
-    tags: &TagsDrawn,
+    showing: &Showing,
 ) -> HashMap<u32, Vec<RefLabel>> {
     let mut applied = HashMap::new();
     for row in rows {
@@ -833,7 +816,7 @@ fn wear_chips(
         let Some(commit) = row.commit_mut() else {
             continue;
         };
-        let chips = labels.labels_of(&commit.oid, tags);
+        let chips = labels.labels_of(&commit.oid, showing);
         if !chips.is_empty() {
             commit.labels = chips.to_vec();
             applied.insert(at, chips.to_vec());

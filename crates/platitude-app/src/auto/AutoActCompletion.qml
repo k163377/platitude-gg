@@ -184,7 +184,7 @@ QtObject {
                 // names the new folder.
                 "worktree-rename-box", "worktree-rename",
                 "nav-add-remote", "push-default", "push-target", "push-hover", "remote-menu", "remote-url",
-                "publish-remotes-marked", "tags-eye",
+                "publish-remotes-marked", "nav-eye", "nav-eye-hover", "nav-eye-menu",
                 "remote-refused", "chip-menu", "chip-menu-current",
                 // The menu read once git has answered the delete: the write barrier would end the run on the answer.
                 "delete-branch", "delete-branch-refused", "delete-branch-chip",

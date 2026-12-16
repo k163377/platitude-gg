@@ -46,8 +46,8 @@ pub(super) struct LogTotals {
     /// commits yet.
     pub(super) head: Option<Oid>,
     /// Whether a remote already has that commit, as the walk marked its
-    /// row (`session::published`); `None` where the window stopped short
-    /// of it, the one case asked of git (`RepoSession::settle_head_published`).
+    /// row (`session::published`); `None` where the window stopped short of
+    /// it, and git is asked (`RepoSession::settle_head_published`).
     pub(super) head_published: Option<bool>,
 }
 
@@ -73,13 +73,8 @@ impl StreamItem {
     /// The one place a row is built from a sifted entry, so the streaming
     /// pass, the buffered pass and the chunk emitter cannot draw a stash
     /// row three ways.
-    pub(super) fn row(
-        &self,
-        pool: &crate::model::StrPool,
-        builder: &mut GraphBuilder,
-        marks: &mut PublishMarks,
-    ) -> LogRow {
-        make_row(self, pool, builder, marks)
+    pub(super) fn row(&self, pool: &crate::model::StrPool, builder: &mut GraphBuilder) -> LogRow {
+        make_row(self, pool, builder)
     }
 }
 
@@ -172,19 +167,12 @@ impl<'a> Sifter<'a> {
     }
 }
 
-/// Labels are the caller's to attach. A stash row and a provisional one
-/// draw their edges dashed.
-fn make_row(
-    item: &StreamItem,
-    pool: &crate::model::StrPool,
-    builder: &mut GraphBuilder,
-    marks: &mut PublishMarks,
-) -> LogRow {
+/// Labels are the caller's to attach, and so is the published mark, carried
+/// down the rows in walk order (`PublishMarks::mark_row`). A stash row and a
+/// provisional one draw their edges dashed.
+fn make_row(item: &StreamItem, pool: &crate::model::StrPool, builder: &mut GraphBuilder) -> LogRow {
     let commit = &item.meta;
     let g = builder.push_with_edge_style(commit, item.stash_ref.is_some() || item.provisional);
-    // Asked here, where the parents are: the mark is carried down the walk
-    // from the rows a remote branch stands on (`session::published`).
-    let published = marks.mark(commit);
     LogRow {
         row: g.row,
         node_lane: g.node_lane,
@@ -209,8 +197,7 @@ fn make_row(
             body: commit.body.to_string(),
             labels: Vec::new(),
             stash_ref: item.stash_ref.clone().unwrap_or_default(),
-            // No remote carries a stash, whatever its base.
-            published: published && item.stash_ref.is_none(),
+            published: false,
             // Sifted, so a stash carries the one edge it draws (`sift_batch`).
             parents: commit.parents.clone(),
             provisional: item.provisional,

@@ -61,8 +61,9 @@ RowLayout {
     }
 
     // The row's own seat, to the pixel (`NameCell.seatSize`, the mark centred on it), so the words begin
-    // where the row's name does; sized by the mark instead, they land right of it. A TAGS row has no seat
-    // (`NavRowBody.seated`): its lines' cloud stands under the name's head and the words one seat in.
+    // where the row's name does; sized by the mark instead, they land right of it. A TAGS or
+    // WORKTREES row has no seat (`NavRowBody.seated`): its lines' marks stand under the name's head and the words one
+    // seat in.
     Item {
         id: seatBox
         Layout.preferredWidth: NavColumns.seat

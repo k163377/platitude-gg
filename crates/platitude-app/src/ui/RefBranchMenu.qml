@@ -2,11 +2,11 @@ import QtQuick
 import platitude
 import platitude.ui
 
-// The BRANCH card: the branch's upstream set and taken off (デザイン規約 §メニュー の入れ子). The rows a branch is used
-// through often — sent to its remote (`BranchPushRow`) and the delete table, local / remote / both
-// (`BranchDeleteRow` / `BranchRemoteDeleteRow` / `BranchBothDeleteRow`) — stand on the level above, reading this
-// card's answers (`state`) (規約 §メニュー「第 1 階層か入れ子かは、使う頻度で決める」). Every entrance
-// carries this card nested, so those answers are in hand as the menu opens, whether or not the card is ever opened.
+// The BRANCH card: the branch's upstream set and taken off, and whether the graph draws it (デザイン規約 §メニュー の入れ子). The
+// rows a branch is used through often — sent to its remote (`BranchPushRow`) and the delete table, local / remote /
+// both (`BranchDeleteRow` / `BranchRemoteDeleteRow` / `BranchBothDeleteRow`) — stand on the level above, reading this
+// card's answers (`state`) (規約 §メニュー「第 1 階層か入れ子かは、使う頻度で決める」). Every entrance carries this card nested, so those answers
+// are in hand as the menu opens, whether or not the card is ever opened.
 //
 // The delete table is a fixed table (user decision — ask before changing): a row that cannot be done right now stays,
 // greyed. The current branch, and a branch another worktree holds, keep their local and both rows greyed
@@ -17,12 +17,11 @@ import platitude.ui
 // **One card, two entrances** (`RefRowMenu` / `CommitMenuState`), so both offer the same thing, letter for letter (user
 // decision — ask before changing) — one part both menus carry, standing on its own answers, leaves no room to wire one
 // entrance and forget the other; the first-level push and delete rows are carried the same way. Only a local
-// branch's class has its rows (`applies`, which `MenuLines` writes): the sidebar row itself, or on a graph row the name
-// its chip draws. A remote branch's class has no upstream rows, so it has no BRANCH title row; its delete is a row of
-// the first-level table. **It reads no model and runs no write**: the entrance reads the facts (`RefMenuFacts`),
-// `standOn` stands the card on them as the menu opens and as it stands again, and the card and the rows on it signal
-// what was pressed (rules/app-ui.md の「配線」).
-// Standing on plain values is what lets `tests/qml/tst_branchcard.qml` drive the real card, the only place the
+// branch's class has its upstream rows (`MenuLines` writes which stand): the sidebar row itself, or on a graph row the
+// name its chip draws. A remote branch's has the graph's row alone; its delete is a row of the first-level table. **It
+// reads no model and runs no write**: the entrance reads the facts (`RefMenuFacts`), `standOn` stands the card on them
+// as the menu opens and as it stands again, and the card and the rows on it signal what was pressed (rules/app-ui.md
+// の「配線」). Standing on plain values is what lets `tests/qml/tst_branchcard.qml` drive the real card, the only place the
 // sentences are checked (see `holderLeaf`).
 AppMenu {
     id: branchCard
@@ -37,8 +36,7 @@ AppMenu {
     property string checkedMerged: ""
 
     /// The branch this card is about, set by `standOn`. `kind` is `branch` or `remote` — the delete table on the
-    /// level above stands on either —, empty on a row that names no branch. Only a local branch has the card's own
-    /// rows (`applies`).
+    /// level above stands on either —, empty on a row that names no branch.
     readonly property alias kind: state.kind
     readonly property alias refId: state.refId
     readonly property alias refName: state.refName
@@ -85,6 +83,8 @@ AppMenu {
     signal upstreamRequested(string branch, string counterpart, bool unsettable)
     /// The upstream taken off (`RepoTab.unsetUpstream`), for the carrying menu, which holds the tab.
     signal unsetUpstreamRequested(string branch)
+    /// The branch taken off the graph, or put back on it (`RefMenuFacts.toggleGraph`).
+    signal graphRequested(string kind, string name)
     /// The branch sent where its marks and upstream say (`RepoTab.pushNamed`): `force` `""` or `"lease"`, `expect` the
     /// commit the card showed the far side on — the lease's pin, as the slot names it. Where it goes the tab decides
     /// off the branches the sidebar drew (`hub::branch_push_spec`).
@@ -103,6 +103,7 @@ AppMenu {
     /// The automation's handles into these rows, passed on by the carrying menu.
     readonly property alias upstreamItem: refUpstreamItem
     readonly property alias unsetUpstreamItem: refUnsetUpstreamItem
+    readonly property alias graphItem: refGraphItem
     /// The push row's standing word (`state.push`), empty where the row has no seat — for the automation's report.
     readonly property string pushState: state.push !== undefined ? state.push.state : ""
 
@@ -115,6 +116,8 @@ AppMenu {
         property string refId: ""
         property string refName: ""
         property string refOid: ""
+        /// The rules hide it from the graph (`RefMenuFacts.stand`).
+        property bool hides: false
         property string remoteCounterpart: ""
         /// The remotes that fetch into the reading the row reaches over there, by name, and the ref over there its one
         /// remote fetches it from — what the deletes over there's reasons name (`NavSectionModel.fetchedBy` /
@@ -173,8 +176,8 @@ AppMenu {
     /// `remoteCounterpart` the reading a local branch speaks for and `remoteCounterpartOid` its commit, `upstream` the
     /// one it is configured with, a gone one too); `menu` core's answer for the rows (`GitFacts.menuOn` — the rows
     /// there are and why each greys, `lines`, and `upstreamWhere`, where that upstream stands); `merged` what the
-    /// drawn rows say about the plain delete (`yes` / `no`, empty for a tip or a reference older than the window,
-    /// whose answer only git has), and `push` what the push row stands on
+    /// commits read for the graph say about the plain delete (`yes` / `no`, empty for a tip or a reference older than
+    /// the window, whose answer only git has), and `push` what the push row stands on
     /// (`NavSectionModel.branchPushFacts`, the record `state.push` holds). Every `facts` a branch card stands on
     /// carries all of them, a QML test's hand-built ones too: they are written below as they come, and the unset row
     /// stands on `upstream` / `upstreamWhere`.
@@ -251,6 +254,7 @@ AppMenu {
         state.refName = name
         state.refId = full
         state.refOid = ownLease ? state.refOid : oidHex
+        state.hides = facts.hides === true
         state.holderLeaf = facts.lead.called
         state.holderHome = facts.lead.home
         state.fetchers = facts.fetchers === undefined ? [] : facts.fetchers
@@ -349,5 +353,13 @@ AppMenu {
             refUnsetUpstreamItem.closeMenu()
             branchCard.unsetUpstreamRequested(state.refId)
         }
+    }
+    HideMenuItem {
+        id: refGraphItem
+        word: "hide-branch"
+        refName: state.refId
+        refMark: state.kind === "remote" ? "remote" : "branch"
+        hides: state.hides
+        onTriggered: branchCard.graphRequested(state.kind, state.refId)
     }
 }

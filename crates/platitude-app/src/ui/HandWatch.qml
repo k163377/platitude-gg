@@ -99,9 +99,10 @@ HoverHandler {
             watch.shifts++
         watch.disturbed = false
     }
-    /// The view put itself back over the rows it was showing after a reread (`GraphList.keepingRows`): nothing moved
-    /// under the hand and nothing hung off the rows goes, but other delegates stand under it now, and they read the
-    /// hand again (`shifts`) — the row under it asks for what stands, as the one there before did.
+    /// A reread moved no row under the hand: the view put itself back over the rows it was showing
+    /// (`GraphList.keepingRows`), or the hand is on none (`RowKeep.weigh`). Nothing hung off the rows goes, but other
+    /// delegates may stand there now, and the sections elsewhere: they read the hand again (`shifts`) — the row under
+    /// it asks for what stands, as the one there before did.
     function rowsKept() {
         if (watch.present)
             watch.shifts++

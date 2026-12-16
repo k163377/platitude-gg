@@ -45,6 +45,7 @@ Item {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: rows.width
             height: Theme.rowHeight + (rows.firstOpen ? Theme.rowHeight * 3 : 0)
             paneHand: hand
@@ -68,6 +69,7 @@ Item {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: rows.width
             height: Theme.rowHeight
             paneHand: hand

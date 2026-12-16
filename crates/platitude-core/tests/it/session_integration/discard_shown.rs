@@ -10,11 +10,13 @@ use std::sync::Arc;
 use crate::support::TestRepo;
 use crate::support::graph::replay_screen;
 use crate::support::oid;
-use crate::support::session::{CaptureSink, open_unawaited};
+use crate::support::session::{CaptureSink, open_unawaited, open_with_doors, poll_landed};
 use platitude_core::Oid;
 use platitude_core::discards::{self, CopyOf, CopyOperation, Stands};
 use platitude_core::graph::SegmentKind;
-use platitude_core::session::{LogRow, Recording, RepoSession, SessionEvent, ShownDiscard};
+use platitude_core::session::{
+    LogRow, PassStep, Recording, RepoSession, SessionEvent, ShownDiscard,
+};
 
 fn subjects(rows: &std::collections::BTreeMap<u32, LogRow>) -> Vec<String> {
     rows.values()
@@ -374,6 +376,25 @@ async fn an_entry_drawing_a_row_otherwise_walks() {
         .collect();
     assert_eq!(drawn, [(oid(&r.c2), false), (oid(&r.c1), false)]);
 
+    session.close_and_wait().await;
+}
+
+/// … and walked for once: where that fails, the polls after it leave it be.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_entry_whose_walk_failed_is_not_walked_for_by_every_poll() {
+    let r = reset_away();
+    let (sink, session, doors) = open_with_doors(&r.repo);
+    sink.opened_graph(&session, 1).await;
+    r.reset_shown(&sink, &session).await;
+
+    doors.fail_every_pass(PassStep::Swapping);
+    session.show_discard(Some(entry(&[&r.c2], &[])));
+    passes_ended(&session).await;
+    let failed = || sink.count(|e| matches!(e, SessionEvent::OpFailed { op, .. } if *op == "log"));
+    assert_eq!(failed(), 1);
+    poll_landed(&session).await;
+    passes_ended(&session).await;
+    assert_eq!(failed(), 1);
     session.close_and_wait().await;
 }
 

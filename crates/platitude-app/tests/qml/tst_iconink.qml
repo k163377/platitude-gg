@@ -32,8 +32,8 @@ Item {
         readonly property var kinds: ["branch", "remote", "tag", "stash", "tree", "pen", "plus", "minus", "arrow",
             "fetch", "push", "spinner", "history", "copyicon", "bang", "hier", "list", "pr", "check", "lock", "home",
             "folder", "file", "chevron", "chevrons", "terminal", "menu", "close", "gear", "window-minimize",
-            "window-maximize", "window-restore", "app-window", "unified", "split", "eye", "eye-off", "no", "no-entry",
-            "search", "github", "open-up", "open-down"]
+            "window-maximize", "window-restore", "app-window", "unified", "split", "eye", "eye-off", "slash", "no",
+            "no-entry", "search", "github", "open-up", "open-down"]
         /// Four times the grid, so a pixel's antialiasing is a quarter of one at the grid's own size: at the window's
         /// sizes a thin end — a round cap, a point — leaves less than a pixel of ink at the edge, and the reading leans.
         readonly property int large: Theme.iconMd * 4
@@ -145,6 +145,24 @@ Item {
             fuzzyCompare(mark.inkRight, ink[2], 1, data.tag + ": reports its right edge")
             fuzzyCompare(mark.inkTop, ink[1], 1, data.tag + ": reports its top edge")
             fuzzyCompare(mark.inkTop + mark.inkHeight, ink[3], 1, data.tag + ": reports its bottom edge")
+        }
+
+        /// Struck through, a mark wears a line from corner to corner and stands where it stood.
+        function test_a_struck_mark_wears_its_line_and_does_not_move() {
+            // A line of the grid's own share of the box, so a pixel on it is covered whole.
+            const at = { kind: "plus", width: large, height: large, stroke: 4 * Metrics.iconStroke,
+                         x: root.gap, y: root.gap }
+            const mark = createTemporaryObject(markOf, root, at)
+            tryVerify(() => mark.inked)
+            const corner = () => {
+                const c = grabImage(root).pixel(mark.x + 3 * mark.unit, mark.y + 13 * mark.unit)
+                return 1 - (c.r + c.g + c.b) / 3
+            }
+            const was = [mark.inkLeft, mark.inkRight, mark.inkTop]
+            verify(corner() < 0.1, "nothing in the corner of a `+`")
+            mark.struck = true
+            tryVerify(() => corner() > 0.9, undefined, "the line's end")
+            compare([mark.inkLeft, mark.inkRight, mark.inkTop], was)
         }
 
         function test_at_the_window_s_sizes_too_data() {

@@ -9,6 +9,15 @@ impl NavSectionModel {
         let Some(Some(feeds)) = Hub::with(|hub| hub.feeds(tab_id)) else {
             return;
         };
+        let place = self.graph_section().and_then(|section| {
+            let mut sections = platitude_core::hiding::SECTIONS.iter();
+            sections.position(|of| *of == section)
+        });
+        if let Some(feed) = place.and_then(|at| feeds.hiding.get(at)) {
+            let consumer = crate::hub::Wake::drain(self, Self::drain);
+            self.hiding_feed = Some(attached(feed, consumer));
+            self.take_hiding();
+        }
         let consumer = crate::hub::Wake::drain(self, Self::drain);
         match self.section.as_str() {
             "branches" => self.refs_feed = Some(attached(&feeds.refs_branches, consumer)),

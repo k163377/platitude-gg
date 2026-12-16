@@ -16,6 +16,7 @@ pub mod error;
 pub mod find;
 pub mod footprint;
 pub mod graph;
+pub mod hiding;
 pub mod highlight;
 pub mod identity;
 pub mod integrate;

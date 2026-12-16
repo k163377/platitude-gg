@@ -14,7 +14,7 @@ QtObject {
     id: links
 
     required property RepoTab repoTab
-    /// Which remotes have a commit is read off the rows on screen (`GraphModel.remotesHolding`).
+    /// Which remotes have a commit is read off the walk's rows (`GraphModel.remotesHolding`).
     required property GraphModel graphModel
     /// Where each remote's branches stand, and which a remote has by name.
     required property NavSectionModel remotesModel
@@ -33,7 +33,7 @@ QtObject {
         }
         return hubs
     }
-    /// Which of `hubs` already have commit `oidHex`, read off the rows on screen (`GraphModel.remotesHolding`).
+    /// Which of `hubs` already have commit `oidHex`, read off the walk's rows (`GraphModel.remotesHolding`).
     function holding(hubs, oidHex) {
         // The row's own mark first: a commit no remote has asks for no tips and no walk.
         if (!links.graphModel.publishedAt(oidHex))

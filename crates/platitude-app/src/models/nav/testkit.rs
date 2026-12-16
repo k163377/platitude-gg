@@ -149,6 +149,33 @@ pub(super) fn carried(
     Arc::new(snapshot)
 }
 
+/// A worktree at `path` on `branch`, or on none — there with the branch an
+/// operation stopped in it goes back to (`kept`). One whose path ends in
+/// `repo` is the repository's own.
+pub(super) fn worktree_entry(
+    path: &str,
+    branch: Option<&str>,
+    kept: Option<(&str, platitude_core::worktrees::Keeper)>,
+) -> platitude_core::worktrees::WorktreeEntry {
+    platitude_core::worktrees::WorktreeEntry {
+        path: path.to_string(),
+        branch: branch.map(str::to_string),
+        head_hex: None,
+        bare: false,
+        detached: branch.is_none(),
+        locked: false,
+        lock_reason: String::new(),
+        prunable: false,
+        prune_reason: String::new(),
+        main: path.ends_with("repo"),
+        stopped: false,
+        kept: kept.map(|(branch, by)| platitude_core::worktrees::KeptBranch {
+            branch: branch.to_string(),
+            by,
+        }),
+    }
+}
+
 pub(super) fn section(kind: &str, all: Source) -> NavSectionModel {
     NavSectionModel {
         section: kind.to_string(),

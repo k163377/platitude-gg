@@ -221,7 +221,7 @@ QtObject {
     }
     /// The one state a mark cannot name: a folder git can no longer find (`!` names nothing). A lock's padlock says it
     /// all — its reason is the locker's words, not this panel's (デザイン規約 §左メニューの所作). Read off `change`, the
-    /// slot the row's lead mark is drawn from (`NavRowBody.seatMark`), so the mark and the line cannot disagree.
+    /// slot the row's lead mark is drawn from (`NavRowBody.stateMark`), so the mark and the line cannot disagree.
     function stateLine(a) {
         return a.state !== "PRUNABLE" ? null
              : { "mark": "", "markTint": Theme.warning, "text": qsTr("Folder is gone"),

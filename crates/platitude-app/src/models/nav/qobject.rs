@@ -22,6 +22,7 @@ impl NavSectionModel {
     qproperty!("headShownName", Member = head_shown, Notify = changed);
     qproperty!("headUnderRow", Member = head_under_row, Notify = changed);
     qproperty!("headDepth", Member = head_depth, Notify = changed);
+    qproperty!("graphEye", Read = section_graph_eye, Notify = changed);
     qproperty!("refsLoaded", Member = refs_loaded, Notify = changed);
     qproperty!("refsRevision", Member = refs_revision, Notify = refs_moved);
     qproperty!("carriedAt", Member = carried_at, Notify = changed);
@@ -59,6 +60,11 @@ impl NavSectionModel {
     // `head_counts` as one record (`encode::counts`), built as it is read.
     fn head_counts_record(&self) -> One<platitude_core::AheadBehind> {
         One::new(self.head_counts)
+    }
+
+    // What the eye of the section says, hidden whole or not.
+    fn section_graph_eye(&self) -> String {
+        self.graph_eye("", true).to_string()
     }
 
     /// Names the row the pointer is on, so its line-ending sentence can be
@@ -255,6 +261,32 @@ impl NavSectionModel {
         self.flip_folder(key);
         self.reshape();
         self.changed();
+    }
+
+    /// Turns what `name` goes by — a row (`NavItemDelegate.fullName`), a
+    /// folder with everything in it, or with no name the whole section — the
+    /// other way on the graph (`hub::toggle_hiding`). The rows are drawn
+    /// again at the hub's word of it, as every other list's are.
+    #[qslot]
+    fn toggle_graph(&mut self, name: String, folder: bool) {
+        if let Some(key) = self.graph_key(&name, folder) {
+            let listed: Vec<String> = self.graph_keys().collect();
+            crate::hub::toggle_hiding(self.tab_id, &key, &listed);
+        }
+    }
+
+    /// What the eye of `name` says ([`Role::GraphEye`]), the names as in
+    /// `toggle_graph` — for a menu raised on it wherever it is drawn, a
+    /// graph chip, which has no eye, included.
+    #[qslot]
+    fn graph_eye_of(&self, name: String, folder: bool) -> String {
+        self.graph_eye(&name, folder).to_string()
+    }
+
+    /// `NavSectionModel::hidden_key` of the row `name`; empty for none.
+    #[qslot]
+    fn hidden_key_of(&self, name: String) -> String {
+        self.hidden_key(&name).unwrap_or_default()
     }
 
     /// Switches the worktree list between tree and flat-path display.

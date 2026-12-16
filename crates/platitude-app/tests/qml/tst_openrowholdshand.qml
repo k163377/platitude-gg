@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
+import platitude.ui.hover
+import platitude.ui.nav
 import "turn.js" as Turn
 
 // A row with its lines open is one row, lines included: a hand walking down into them has not left it, so the row
@@ -72,6 +74,11 @@ Item {
             id: hand
         }
     }
+    // The window's tooltip, as `Main` keeps it.
+    TipSeat {
+        host: root
+        hand: hand
+    }
 
     Component {
         id: rowMaker
@@ -93,6 +100,7 @@ Item {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             kindHint: "branch"
             rowKey: "branch:feature/topic-a"
             listWidth: panel.width
@@ -223,6 +231,30 @@ Item {
 
             menu.close()
             tryCompare(row, "factsOpen", false, undefined, "once the menu goes, the hand off the row closes it")
+        }
+
+        /// The box on the open row's eye is the row's own, as one on its lines: the hand reading it is off the row,
+        /// which stays open under it — closing, it would move the rows and take the box along.
+        function test_the_hand_in_the_box_on_its_eye_holds_the_open_row() {
+            const row = testCase.row
+            row.y = 80
+            row.graph_eye = "shown"
+            row.leadRoom = NavColumns.eyeLead
+            mouseMove(row, panel.width / 2, Theme.rowHeight / 2)
+            tryCompare(row, "factsOpen", true, undefined, "the row opens under the hand")
+            mouseMove(row, NavColumns.eyeMiddle, Theme.rowHeight / 2)
+            const box = Tips.box
+            tryVerify(() => box.visible && box.text === "Hide feature/topic-a", undefined, "on the eye")
+            tryVerify(() => box.width === box.implicitWidth, undefined, "the box takes its words' size")
+            const words = box.contentItem
+            const into = words.mapToItem(panel, words.width / 2, words.height / 2)
+            mouseMove(panel, into.x, into.y)
+            tryVerify(() => words.pointed, undefined, "the hand is on the words")
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
+            verify(box.visible)
+            compare(row.factsOpen, true, "the row stays open")
+            mouseMove(panel, panel.width - 2, panel.height - 2)
+            tryVerify(() => !box.visible && !row.factsOpen, undefined, "and closes once the hand is out of it")
         }
 
         /// A read that moved the open row from under the still hand further than the list could take back

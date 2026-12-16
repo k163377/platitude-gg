@@ -10,7 +10,7 @@ import platitude.ui.words
 //   `words` alone is nothing on a chip's row and the end of the line on the rest;
 // - a phrase button its whole phrase, in the order the label draws it;
 // - a mark the name written where it is placed, held while it cannot be pressed and its tip is gone, its key apart
-//   from the name as its tip spells both; a checkable mark one name whatever it shows;
+//   from the name as its tip spells both; an eye the press it takes now;
 // - a file row's stage mark the name its bucket gives it, whether it can be pressed or not;
 // - a combo's rows their words.
 Item {
@@ -106,6 +106,7 @@ Item {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 260
             height: Theme.rowHeight
             kindHint: "file"
@@ -127,14 +128,16 @@ Item {
             id: tagsBand
             width: 260
             height: Theme.rowHeight
+            kind: "tag"
             caption: "TAGS"
             count: 3
-            showTagToggle: true
+            eye: "shown"
         }
         NavHeader {
             id: remotesBand
             width: 260
             height: Theme.rowHeight
+            kind: "remote"
             caption: "REMOTES"
             showAddRemote: true
         }
@@ -150,7 +153,7 @@ Item {
             fileRow.stageOpen = true
             fileRow.bucket = "unstaged"
             combo.popup.close()
-            tagsBand.tagsShown = true
+            tagsBand.eye = "shown"
             remotesBand.addHeld = false
         }
 
@@ -169,12 +172,12 @@ Item {
 
         function test_a_bands_marks_keep_their_names() {
             const eye = bandMark(tagsBand)
-            verify(eye !== null && eye.checkable, "the eye, a box to a screen reader")
-            compare(eye.Accessible.name, "Show tags in the graph")
-            compare(eye.tip, "Hide tags in the graph")
-            tagsBand.tagsShown = false
-            compare(eye.Accessible.name, "Show tags in the graph", "one name whatever it shows")
-            compare(eye.tip, "Show tags in the graph")
+            verify(eye !== null)
+            compare(eye.Accessible.name, Words.eyePress(false, eye.kind, "", false), "the press it takes now")
+            compare(eye.tip, eye.Accessible.name)
+            tagsBand.eye = "hidden"
+            compare(eye.Accessible.name, Words.eyePress(true, eye.kind, "", false))
+            compare(eye.tip, eye.Accessible.name)
             const add = bandMark(remotesBand)
             verify(add !== null)
             compare(add.Accessible.name, Words.addRemote)
@@ -184,12 +187,9 @@ Item {
             compare(add.Accessible.name, Words.addRemote, "the name held")
         }
 
-        /// The row's own mark: the one button the row stands at its end.
+        /// The row's own stage mark.
         function stageMark() {
-            for (const item of fileRow.children)
-                if (item instanceof T.AbstractButton)
-                    return item
-            return null
+            return fileRow.stageMark
         }
         /// What each button under `item` says, by its name: its description and its tip.
         function saidUnder(item, said) {

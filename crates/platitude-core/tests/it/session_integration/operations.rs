@@ -476,7 +476,7 @@ async fn staged_with_doors() -> (TestRepo, Arc<CaptureSink>, TestSession, Arc<Pa
 /// over from inside it, on that pass's own task — so the pass displaced is
 /// exactly the one running. `take_over` asks for the newer graph, and
 /// whatever it leaves at the doors is left before the ask.
-fn taken_over_from_inside(
+pub(super) fn taken_over_from_inside(
     doors: &Arc<PassDoors>,
     session: &Arc<RepoSession>,
     at: PassStep,

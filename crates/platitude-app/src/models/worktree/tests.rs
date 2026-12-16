@@ -623,15 +623,6 @@ fn the_status_after_the_write_ends_the_badge() {
     assert_eq!((model.op_step, model.op_steps), (0, 0));
 }
 
-#[test]
-fn a_new_worktree_counts_its_stamps_from_the_start() {
-    let mut model = WorktreeModel::default();
-    ticked(&mut model, 50, 3, 10);
-    model.forget_the_worktree();
-    ticked(&mut model, 1, 2, 4);
-    assert_eq!((model.op_step, model.op_steps), (2, 4));
-}
-
 /// A status naming the stopped operation's two sides.
 fn with_sides(msg: StateMsg, ours: &str, theirs: &str) -> StateMsg {
     let StateMsg::Status(mut status) = msg else {

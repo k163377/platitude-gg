@@ -93,6 +93,11 @@ pub enum SessionEvent {
         walked: u32,
         truncated: bool,
     },
+    /// The commits only a hidden branch reaches (`session::undrawn`), for the
+    /// questions asked of the rows; sent when they were read anew.
+    UndrawnRead {
+        undrawn: Arc<Undrawn>,
+    },
     /// Labels of already-delivered rows changed. `generation` names the
     /// graph the row numbers index; a consumer showing another graph
     /// drops them.

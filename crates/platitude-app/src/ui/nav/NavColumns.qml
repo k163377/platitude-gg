@@ -14,10 +14,10 @@ import platitude.ui
 // graph chip's second line a row's seat and gap (`RefChip.mateRow`), as the lines a row opens do, and a menu that keeps
 // the left menu's seat on its rows the seat, its mark box and its gap (`AppMenuItem.seated`). A heading that cannot
 // fold drops its chevron's seat (`NavHeader.foldable`, user decision): the rows under it do not begin under its mark. A
-// column every list sets before these is one more term in `headAt` and `inset`; one list's own — a press column ahead
-// of its rows alone — is that list's lead (`leadOf`), which moves its heading and rows and no other list's. Either way
-// the column's width and its gap are taken once: a mark that carries its own air into a row whose inset keeps its own
-// pays that air twice.
+// column every list sets before these is one more term in `headAt` and `inset`; one list's own — the left menu's eyes,
+// ahead of its headings and rows (`eyeLead`) — is that list's lead (`leadOf`), which moves its heading and rows and no
+// other list's. Either way the column's width and its gap are taken once: a mark that carries its own air into a row
+// whose inset keeps its own pays that air twice.
 QtObject {
     id: columns
 
@@ -60,12 +60,38 @@ QtObject {
     readonly property int factsEdge: columns.edge - columns.factsReach
 
     /// What a list that sets a column of its own ahead of these moves its heading and rows by (`headFrom`, `rowAt`):
-    /// the column's `width` and a seat gap, less the `air` the column's mark keeps inside it on that side — counted
-    /// toward the gap, not paid on top of it (デザイン規約 §余白「印が自分で持っている余白は、隣の詰めに数える」). The
+    /// the column's `width` and a seat gap, less the `air` the two marks either side of that gap keep inside their own
+    /// boxes — counted toward it, not paid on top (デザイン規約 §余白「印が自分で持っている余白は、隣の詰めに数える」). The
     /// column stands at `headAt`, where the pane's inset is paid once. Every other list hands 0 and stands still.
     function leadOf(width, air) {
         return width + Math.max(0, columns.seatGap - air)
     }
+    /// The left menu's column of eyes (`NavEye`; a worktree's state shares it, `NavStateMark`), ahead of its headings
+    /// and rows: as wide as a heading's eye is drawn, its ink from the pane's inset on. Every mark in it, whatever its
+    /// size, stands on the one line down the column's middle (`eyeMiddle`, `NavIcon.onAxis`; user decision — ask before
+    /// changing): the eye takes a state's place under the hand, and ended on one line instead, the two stand apart.
+    readonly property NavIcon headEye: NavIcon {
+        visible: false
+        kind: "eye"
+        width: Theme.iconMd
+        height: Theme.iconMd
+    }
+    /// The heading's chevron as `NavHeader` draws it, open — the widest it stands.
+    readonly property NavIcon headChevron: NavIcon {
+        visible: false
+        kind: "chevron"
+        set: "head"
+        size: Theme.fontMd
+        turn: 90
+        width: Theme.iconMd
+        height: Theme.iconMd
+    }
+    /// That middle, on a whole pixel — where a heading's eye, an even box, stands its own.
+    readonly property int eyeMiddle: Math.round(columns.headAt + columns.headEye.inkAcross / 2)
+    /// What that column moves the left menu's headings and rows by (`leadOf`): the chevron's ink a seat gap past the
+    /// eyes', to a whole pixel.
+    readonly property int eyeLead: Math.round(columns.leadOf(
+        columns.headEye.inkAcross, columns.headChevron.inkLeft - (columns.headChevron.width - columns.headSeat) / 2))
     /// Where a heading's mark seat starts, behind its list's lead (`leadOf`).
     function headFrom(lead) {
         return columns.headAt + lead

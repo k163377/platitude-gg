@@ -177,7 +177,7 @@ pub(super) fn manytags(repo: &mut DemoRepo) -> Result<(), String> {
 }
 
 /// A commit no branch reaches, held by a tag alone: the one shape where
-/// hiding tags from the graph takes a row with them (`tags-eye`). A tag a
+/// hiding tags from the graph takes a row with them (`nav-eye tag:head`). A tag a
 /// branch also reaches keeps its row, and a picture of that looks exactly
 /// like a toggle that never answered.
 ///

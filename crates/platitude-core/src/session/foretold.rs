@@ -160,9 +160,9 @@ pub(super) struct StatusTold {
     last: Option<Told>,
     /// The end of the last write that can have moved a status's rows: a
     /// status that looked before it does not say what that write left
-    /// staged, and nothing follows from it. This session's own count at
-    /// their end (`Fence::reads_from`); one another session landed where
-    /// this one reads counts from when this one hears of it
+    /// staged, and nothing follows from it. As of its end
+    /// (`Fence::reads_from`); one another session landed where this one
+    /// reads counts from when this one hears of it
     /// ([`StatusTold::landed_elsewhere`]). Only such writes count — a fetch
     /// that brought nothing reads no tree behind itself, and held against it
     /// the status told last would be behind until the next tick came round.
@@ -245,7 +245,7 @@ impl RepoSession {
     /// (`RepoSession::read_again`): the status told last is behind it
     /// ([`StatusTold::landed_elsewhere`]), stamped now.
     pub(super) fn rows_moved_elsewhere(&self) {
-        let at = self.standing.stamp();
+        let at = Standing::stamp();
         relock(&self.status_told).landed_elsewhere(at);
     }
 

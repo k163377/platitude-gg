@@ -5,8 +5,8 @@ import platitude
 import platitude.ui
 
 /// The sidebar's own verbs: a row's click, double-click and second click, folding and peeking at a section (and the
-/// diff that folds the list), the current branch's stand-in, filtering, closing, the `+` that adds a remote, the tags'
-/// eye, and the doors held under a replay. A worktree's card is `AutoActWorktreeVerbs`'.
+/// diff that folds the list), the current branch's stand-in, filtering, closing, the `+` that adds a remote, and the
+/// doors held under a replay. A worktree's card is `AutoActWorktreeVerbs`', the eyes `AutoActNavEyeVerbs`'.
 // `Item` because `QtObject` has no default property to hold the timers below.
 Item {
     id: acts
@@ -57,11 +57,13 @@ Item {
             // whose subject is its going wait for it (`peekGoneWanted`) — finished on the rail's answer, the run
             // frames it standing.
             //
-            // `nav-fold no-tags` takes the tags off the graph first, for the rail without the TAGS flag — through
-            // `setTagsShown` itself, not the eye's press, which is `tags-eye`'s. The rail's pictures are four:
-            // `nav-fold` and `nav-fold no-tags`, each on `basic` and on `--preset empty`.
-            if (arg === "no-tags")
-                repoTab.setTagsShown(false)
+            // `nav-fold hidden` takes the branches and the tags off the graph first, for the rail's cells of a section
+            // hidden whole — through the model, not the eyes' presses, which are `nav-eye`'s. The rail's pictures are
+            // three: `nav-fold` on `basic` and on `--preset empty`, and `nav-fold hidden`.
+            if (arg === "hidden") {
+                branchesModel.toggleGraph("", true)
+                tagsModel.toggleGraph("", true)
+            }
             page.foldByHand(true)
             if (act === "nav-peek")
                 navProbe.peekAt(arg)
@@ -115,18 +117,9 @@ Item {
             navProbe.peekAt(section)
             peekOpenTimer.want = row === "" ? 0 : Number(row)
             peekOpenTimer.start()
-        } else if (act === "tags-eye") {
-            // The eye pressed at the TAGS band. The argument names the tag whose commit is the subject; `<tag>:back`
-            // presses again so the round trip is read whole.
-            const backing = arg.endsWith(":back")
-            const tagName = backing ? arg.substring(0, arg.length - ":back".length) : arg
-            tagEyeTimer.oid = tagsModel.oidOfName(tagName)
-            tagEyeTimer.back = backing
-            tagEyeTimer.order = backing ? ["hidden", "shown"] : ["hidden"]
-            tagEyeTimer.start()
         } else if (act === "nav-jump") {
             // One click on a row of the left panel (デザイン規約 §左メニューの所作), put in at the row's own `leftClick`
-            // (`NavList.clickRow`) so the routing tested is the delegate's. `…:hidden` shuts the TAGS eye first.
+            // (`NavList.clickRow`) so the routing tested is the delegate's. `…:hidden` hides the row's section first.
             jumpTimer.order = (acts.argHidden ? ["hidden"] : []).concat(["clicked"], acts.argAway ? ["away"] : [])
             jumpTimer.start()
         } else if (act === "nav-reclick" || act === "nav-reclick-away") {
@@ -494,6 +487,7 @@ Item {
                    // The counts clear of their marks, and where their ink fell in the cells, for a run that came
                    // out false — with the face's own numbers the rail seated them by (`NavProbe.countsInk`), which
                    // a run on a machine with no desk (macOS) cannot be asked for again.
+                   + " struck=" + navProbe.struckCells()
                    + " counts=" + counts.clear
                    + " ink=" + counts.top.toFixed(1) + ":" + counts.bottom.toFixed(1)
                    + " face=" + counts.face
@@ -604,65 +598,6 @@ Item {
                + " switchrow=" + refSwitchItem.blocked
                + " why=" + (refSwitchItem.blockedWhy !== "")
     }
-    // _PGG_AUTO_ACT=tags-eye: the eye moves the walk, so the answer is the named tag's commit's row (a tag whose
-    // commit a branch also reaches keeps its row, and frames like a switch that did nothing). The eye takes every tag
-    // off the graph, walk and chips; the left menu's TAGS stays — the way back. So the argument must be a tag only it
-    // reaches: `--preset tagonly`'s `v1.1-kept`, the one such commit (its `v1.0` is on the trunk, and a run on it
-    // waits at the first stage until the watchdog).
-    //
-    // The graph is emptied before it is rebuilt, so the row is read only after `finishCount` moves. Tags back on
-    // lands twice, tag-less first (`RepoSession::restart_log`), and the row being back tells the second pass. The
-    // press waits for the row too, at the start alone: the page is current after the tag-less pass
-    // (rules-refs/app-ui.md「動詞の前提条件は入力を出す枝で読む」).
-    PageStage {
-        id: tagEyeTimer
-        name: "tag_eye"
-        /// The named tag's commit, and whether the eye is pressed again to bring the tags back.
-        property string oid: ""
-        property bool back: false
-        /// Whether the graph has finished a pass since the eye was pressed as `stage` — the passes as it was pressed
-        /// are witnessed in that press (`GraphModel.finishCount`).
-        function passed(stage) {
-            return graphModel.finishCount !== tagEyeTimer.witnessed(stage + "_passes")
-        }
-        /// The row gone after the first press; back, after the second.
-        function landed() {
-            const there = graphModel.rowOf(tagEyeTimer.oid) >= 0
-            return tagEyeTimer.back ? { "passed": tagEyeTimer.passed("shown"), "there": there }
-                                    : { "passed": tagEyeTimer.passed("hidden"), "gone": !there }
-        }
-        onTriggered: {
-            const op = tagEyeTimer
-            const there = graphModel.rowOf(op.oid) >= 0
-            if (op.at("start")) {
-                if (!Awaited.all("tag_eye_there", { "there": there }))
-                    return
-                op.input("hidden", () => {
-                    op.witness("hidden_passes", graphModel.finishCount)
-                    navProbe.tapTagEye()
-                })
-                return
-            }
-            if (op.at("hidden") && op.back) {
-                if (!Awaited.all("tag_eye_gone", { "passed": op.passed("hidden"), "gone": !there }))
-                    return
-                op.input("shown", () => {
-                    op.witness("shown_passes", graphModel.finishCount)
-                    navProbe.tapTagEye()
-                })
-                return
-            }
-            // `shown=` is the switch's own answer: a press that never reached the band photographs a real state.
-            op.complete({
-                "name": op.back ? "tag_eye_back" : "tag_eye_gone",
-                "when": () => op.landed(),
-                "report": () => "tags_eye shown=" + repoTab.tagsShown
-                                + " there=" + (graphModel.rowOf(op.oid) >= 0)
-                                + " tag=" + Harness.autoActArg
-                                + " rows=" + graphModel.rowTotal
-                                + " tags=" + tagsModel.total })
-        }
-    }
     /// The argument of `nav-jump` and the reclicks, `<section>[:<row>[:…]]`, the row 0 by default — a section
     /// folding names into folders has no row to rename at its top (on `basic`, BRANCHES takes `branch:1` =
     /// `feature/topic-a`). The reclicks take a `<fold>` third: a REMOTES root folder they open first, a remote's rows
@@ -677,8 +612,8 @@ Item {
         const parts = Harness.autoActArg.split(":")
         return parts.length < 3 ? "" : parts[2]
     }
-    /// `nav-jump`'s flags past `<section>:<row>`: `hidden` shuts the TAGS eye before the click, `away` clicks another
-    /// commit's graph row after it (`jumpTimer`).
+    /// `nav-jump`'s flags past `<section>:<row>`: `hidden` hides the section by its heading's eye before the click,
+    /// `away` clicks another commit's graph row after it (`jumpTimer`).
     readonly property var argFlags: Harness.autoActArg.split(":").slice(2)
     readonly property bool argHidden: acts.argFlags.indexOf("hidden") >= 0
     readonly property bool argAway: acts.argFlags.indexOf("away") >= 0
@@ -691,16 +626,20 @@ Item {
     // marker). A target commit off the graph ends at once on `same=false lit=false at=-1` — FAIL, picture kept; a
     // folder row or a bare entry's row names no commit and waits out the watchdog.
     //
-    // `tag:<row>:hidden` (`--preset tagonly`) shuts the TAGS eye first by its own press, and clicks once the graph has
-    // walked without the tags: the clicked tag alone comes back (`RepoPage.followSidebarRef`). `tags=` is every tag
-    // chip on the graph, which is that one tag and no other, and `eye=false` says the eye stayed shut. `tag:0:hidden` is
-    // `v1.1-kept`, whose commit only the tag reaches — the row comes with the walk that takes the tag, and the graph is
-    // brought to it; `tag:1:hidden` is `v1.0` on the trunk, a row already there that gets its chip back. `mark=` is the
-    // clicked row's mark (`NavList.rowMarkAt`): `here` while the history is on its commit.
+    // `…:hidden` hides the row's whole section first, by its heading's eye, and clicks once the graph has been drawn
+    // without it: the clicked one alone comes back (`RepoPage.followSidebarRef`). `chips=` is every chip of the
+    // section's kind on the graph but the one HEAD is on, which no rule takes off — that one name and no other —, and
+    // `eye=hidden` says the section stayed hidden. `tag:0:hidden --preset tagonly` is `v1.1-kept`, whose commit only
+    // the tag reaches — the row comes with the walk that takes the tag, and the graph is brought to it;
+    // `tag:1:hidden` is `v1.0` on the trunk, a row already there that gets its chip back, as `branch:1:hidden` on
+    // `basic` is. `stash:0:hidden` is an entry whose row only the walk behind the click draws: `chips=` names the
+    // entries with a row, a stash wearing no chip, and `band=` is the details pane's band on it, read off the list as
+    // the click lands (`RepoPage.stashOf`). `mark=` is the clicked row's mark (`NavList.rowMarkAt`): `here` while the
+    // history is on its commit.
     //
     // `…:away` then clicks the row of another commit nearest under it (`awayRow`): the history leaves the row's
     // commit. `left=` says it did, `lit=` that row lit, `mark=away` the clicked row's mark dimmed
-    // (`NavItemDelegate.markHere`); with `hidden`, `tags=` empty is the clicked tag gone with it, and `at=-1` on
+    // (`NavItemDelegate.markHere`); with `hidden`, `chips=` empty is what was clicked gone with it, and `at=-1` on
     // `tag:0:hidden:away` the commit only that tag reached gone too (`RepoSession::reading_at`). A tag bringing more
     // than its own commit keeps itself on the rows it brought, so the row under it is one of them and the run waits
     // out its watchdog — none of `tagonly`'s.
@@ -712,8 +651,8 @@ Item {
         /// delegate asked afterwards can show another row's name). A commit the walk never reached is an answer: the
         /// page had settled before the click (`PageSettled`), so the row will not arrive, and waiting for it would end
         /// at the watchdog with no picture left. Not so another worktree's HEAD: the walk that draws it follows the
-        /// worktrees' listing, which the settle does not wait for, nor the commit of a tag clicked with the tags off
-        /// the graph, which the walk that takes the tag draws — with the tag's chip, waited for too. A row the model
+        /// worktrees' listing, which the settle does not wait for, nor the commit of a row clicked while hidden, which
+        /// the walk that takes it draws — with its chip, waited for too. A row the model
         /// has but the view has not laid out yet is waited for.
         function landed() {
             const want = jumpTimer.witnessed("want")
@@ -722,18 +661,29 @@ Item {
                      "selected": page.selectedOid === want,
                      "card": driver.cardSettled,
                      "row": landing >= 0 || (acts.argKind !== "worktree" && !acts.argHidden),
-                     "chip": !acts.argHidden || jumpTimer.tagsAt(landing).indexOf(jumpTimer.witnessed("name")) >= 0,
+                     "chip": !acts.argHidden || jumpTimer.chipsAt(landing).indexOf(jumpTimer.witnessed("name")) >= 0,
                      "laid": landing < 0 || !!graphPane.view.itemAtIndex(landing) }
         }
-        /// The tag chips the graph's row `row` wears (none off the graph).
-        function tagsAt(row) {
-            return row < 0 ? [] : graphModel.labelsAt(row).filter(chip => chip.kind === "tag").map(chip => chip.name)
+        /// The chips of the section's kind the graph's row `row` wears (none off the graph), HEAD's aside; for
+        /// STASHES the entry the row is, by what its row of the left panel is known by.
+        function chipsAt(row) {
+            if (row < 0)
+                return []
+            if (acts.argKind === "stash")
+                return [graphModel.stashRefOf(graphModel.oidAt(row))].filter(entry => entry !== "")
+            return graphModel.labelsAt(row).filter(chip => chip.kind === acts.argKind && !chip.isHead)
+                                           .map(chip => chip.name)
         }
-        /// Every tag chip on the graph, in row order.
-        function tagsDrawn() {
+        /// Every one of them as the report names it, an entry by its title.
+        function chipsSaid() {
+            return jumpTimer.chipsDrawn().map(name => acts.argKind !== "stash" ? name
+                : stashesModel.nameOfFull(name).replace(/ /g, "")).join(",")
+        }
+        /// Every one of them on the graph, in row order.
+        function chipsDrawn() {
             let names = []
             for (let row = 0; row < graphModel.rowTotal; row++)
-                names = names.concat(jumpTimer.tagsAt(row))
+                names = names.concat(jumpTimer.chipsAt(row))
             return names
         }
         /// The laid-out row of another commit nearest under the clicked row's, else over it; -1 while there is none.
@@ -754,19 +704,19 @@ Item {
             }
             return -1
         }
-        /// The history on the commit the graph's click sent it to, its row lit, and with `hidden` no tag left.
+        /// The history on the commit the graph's click sent it to, its row lit, and with `hidden` no chip left.
         function wentAway() {
             const away = jumpTimer.witnessed("away")
             const at = graphModel.rowOf(away)
             return { "selected": page.selectedOid === away,
                      "card": driver.cardSettled,
-                     "bare": !acts.argHidden || jumpTimer.tagsDrawn().length === 0,
+                     "bare": !acts.argHidden || jumpTimer.chipsDrawn().length === 0,
                      "laid": at >= 0 && !!graphPane.view.itemAtIndex(at) }
         }
         /// The click itself, with what the row named as it was pressed.
         function clickRow(list) {
             const oid = list.rowOidAt(acts.argRow)
-            const name = list.rowNameAt(acts.argRow)
+            const name = list.rowFullNameAt(acts.argRow)
             if (!list.clickRow(acts.argRow))
                 return false
             jumpTimer.witness("want", oid)
@@ -781,21 +731,18 @@ Item {
                                                    "row": !!list && list.rowOidAt(acts.argRow) !== "" }))
                     return
                 if (acts.argHidden) {
-                    op.input("hidden", () => {
-                        op.witness("hidden_passes", graphModel.finishCount)
-                        navProbe.tapTagEye()
-                    })
+                    op.input("hidden", () => navProbe.pressHeadEye(acts.argKind))
                     return
                 }
                 op.input("clicked", () => op.clickRow(list))
                 return
             }
             if (op.at("hidden")) {
-                // The tag-less walk landed, and nothing else is out (`PageSettled`): the click's own walk is the next.
-                if (!Awaited.all("nav_jump_hidden", { "shut": !repoTab.tagsShown,
-                                                      "passed": graphModel.finishCount !== op.witnessed("hidden_passes"),
+                // The graph is drawn without them, and nothing else is out (`PageSettled`): the click's own walk is the
+                // next.
+                if (!Awaited.all("nav_jump_hidden", { "shut": navProbe.headEye(acts.argKind) === "hidden",
                                                       "settled": PageSettled.settled(page),
-                                                      "bare": op.tagsDrawn().length === 0 }))
+                                                      "bare": op.chipsDrawn().length === 0 }))
                     return
                 op.input("clicked", () => op.clickRow(list))
                 return
@@ -826,8 +773,8 @@ Item {
                                + " marked=" + (sidebarPane.activeKey !== "")
                                + " mark=" + navProbe.listOf(acts.argKind).rowMarkAt(acts.argRow)
                                + " wip=" + page.wipShown
-                               + " eye=" + repoTab.tagsShown
-                               + " tags=" + op.tagsDrawn().join(",")
+                               + " eye=" + navProbe.headEye(acts.argKind)
+                               + " chips=" + op.chipsSaid()
                                + " at=" + graphModel.rowOf(op.witnessed("want"))
                                + " name=" + navProbe.listOf(acts.argKind).rowNameAt(acts.argRow)
                     } })
@@ -849,9 +796,10 @@ Item {
                            + " marked=" + (sidebarPane.activeKey !== "")
                            // A jump puts the history up whatever was being read (`RepoPage.jumpToRef`).
                            + " wip=" + page.wipShown
-                           + " eye=" + repoTab.tagsShown
-                           + " tags=" + op.tagsDrawn().join(",")
+                           + " eye=" + navProbe.headEye(acts.argKind)
+                           + " chips=" + op.chipsSaid()
                            + " mark=" + navProbe.listOf(acts.argKind).rowMarkAt(acts.argRow)
+                           + " band=" + (page.selectedStashRef === want)
                            + " at=" + at
                            + " name=" + navProbe.listOf(acts.argKind).rowNameAt(acts.argRow)
                 } })

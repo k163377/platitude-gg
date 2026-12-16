@@ -5,14 +5,15 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::super::leaving::{Going, Holders, doomed, footer_without};
-use super::super::model::{LabelIndex, TagsDrawn};
+use super::super::model::LabelIndex;
 use super::super::relay::Standing;
 use super::super::relay::{Walked, lay_walked};
 use super::super::{
     BranchItem, CommitNode, Footer, LabelKind, LogRow, RefLabel, RefsSnapshot, RelaidRow, RowNode,
-    RowPrint, Whose,
+    RowPrint, Showing, Whose,
 };
 use crate::graph::GraphBuilder;
+use crate::hiding::Hiding;
 use crate::oid::Oid;
 
 fn oid(n: u8) -> Oid {
@@ -158,7 +159,8 @@ fn branch(short: &str, upstream: &str, drifted: bool) -> BranchItem {
     }
 }
 
-fn holders(locals: Vec<BranchItem>, tags: bool) -> Holders {
+/// What stands, the graph hiding `keys`.
+fn holders(locals: Vec<BranchItem>, keys: &[&str]) -> Holders {
     Holders {
         snapshot: Some(Arc::new(RefsSnapshot {
             locals,
@@ -168,10 +170,9 @@ fn holders(locals: Vec<BranchItem>, tags: bool) -> Holders {
         incoming: Vec::new(),
         detached: Vec::new(),
         shown_tips: Vec::new(),
-        tags: if tags {
-            TagsDrawn::All
-        } else {
-            TagsDrawn::None
+        showing: Showing {
+            hiding: Arc::new(Hiding::from_keys(keys.iter().copied())),
+            shown: None,
         },
     }
 }
@@ -196,7 +197,7 @@ fn an_upstream_on_the_same_commit_holds_until_it_goes_too() {
             ..label("topic", LabelKind::LocalBranch)
         }]
     };
-    let folded = holders(vec![branch("topic", "origin/topic", false)], true);
+    let folded = holders(vec![branch("topic", "origin/topic", false)], &[]);
     assert!(held(&folded, chip(), &["refs/heads/topic"]));
     assert!(
         !held(
@@ -206,8 +207,17 @@ fn an_upstream_on_the_same_commit_holds_until_it_goes_too() {
         ),
         "Delete both takes both"
     );
+    let alone = holders(
+        vec![branch("topic", "origin/topic", false)],
+        &["refs/remotes/origin/"],
+    );
+    assert!(held(&alone, chip(), &[]));
+    assert!(
+        !held(&alone, chip(), &["refs/heads/topic"]),
+        "the upstream is hidden: the walk does not start from it"
+    );
     // Drifted, the remote branch is a chip on a row of its own.
-    let drifted = holders(vec![branch("topic", "origin/topic", true)], true);
+    let drifted = holders(vec![branch("topic", "origin/topic", true)], &[]);
     assert!(!held(&drifted, chip(), &["refs/heads/topic"]));
     assert!(held(
         &drifted,
@@ -220,7 +230,7 @@ fn an_upstream_on_the_same_commit_holds_until_it_goes_too() {
 /// graph walks tags at all.
 #[test]
 fn a_tag_holds_only_where_the_walk_starts_from_it() {
-    let shown = holders(Vec::new(), true);
+    let shown = holders(Vec::new(), &[]);
     assert!(held(&shown, vec![label("v1", LabelKind::Tag)], &[]));
     assert!(!held(
         &shown,
@@ -234,17 +244,15 @@ fn a_tag_holds_only_where_the_walk_starts_from_it() {
     assert!(!held(&shown, vec![theirs], &[]), "a tag only a remote has");
     assert!(
         !held(
-            &holders(Vec::new(), false),
+            &holders(Vec::new(), &["refs/tags/"]),
             vec![label("v1", LabelKind::Tag)],
             &[]
         ),
         "the tags are not walked"
     );
-    // The one tag a click put on a graph of none is walked from.
-    let one = Holders {
-        tags: TagsDrawn::One("v1".into()),
-        ..holders(Vec::new(), false)
-    };
+    // The one hidden tag a click put on the graph is walked from.
+    let mut one = holders(Vec::new(), &["refs/tags/"]);
+    one.showing.shown = Some("refs/tags/v1".into());
     assert!(held(&one, vec![label("v1", LabelKind::Tag)], &[]));
     assert!(!held(
         &one,
@@ -257,30 +265,44 @@ fn a_tag_holds_only_where_the_walk_starts_from_it() {
     );
 }
 
+/// A stash and a worktree on no branch start the walk only where the rules
+/// leave them on the graph.
+#[test]
+fn a_hidden_stash_or_worktree_holds_nothing() {
+    let none = LabelIndex::default();
+    let nothing = Going::default();
+    let shut = Holders {
+        detached: vec![("c:/work/spike".to_string(), oid(5))],
+        ..holders(Vec::new(), &["stashes/", "worktrees/c:/work/spike"])
+    };
+    assert!(!shut.hold(&oid(5), false, &none, &nothing));
+    assert!(!shut.hold(&oid(5), true, &none, &nothing));
+}
+
 #[test]
 fn head_a_stash_a_merge_side_and_a_worktree_hold_what_they_stand_on() {
     let none = LabelIndex::default();
     let nothing = Going::default();
-    let plain = holders(Vec::new(), true);
+    let plain = holders(Vec::new(), &[]);
     assert!(!plain.hold(&oid(5), false, &none, &nothing));
     assert!(plain.hold(&oid(5), true, &none, &nothing), "a stash");
     assert!(held(&plain, vec![label("HEAD", LabelKind::Head)], &[]));
     for standing in [
         Holders {
             head_tip: Some(oid(5)),
-            ..holders(Vec::new(), true)
+            ..holders(Vec::new(), &[])
         },
         Holders {
             incoming: vec![oid(5)],
-            ..holders(Vec::new(), true)
+            ..holders(Vec::new(), &[])
         },
         Holders {
             detached: vec![("c:/work/spike".to_string(), oid(5))],
-            ..holders(Vec::new(), true)
+            ..holders(Vec::new(), &[])
         },
         Holders {
             shown_tips: vec![oid(5)],
-            ..holders(Vec::new(), true)
+            ..holders(Vec::new(), &[])
         },
     ] {
         assert!(standing.hold(&oid(5), false, &none, &nothing));
@@ -298,7 +320,7 @@ fn a_worktree_going_lets_go_of_its_commit_and_another_on_it_holds_on() {
     };
     let alone = Holders {
         detached: vec![("c:/work/spike".to_string(), oid(5))],
-        ..holders(Vec::new(), true)
+        ..holders(Vec::new(), &[])
     };
     assert!(!alone.hold(&oid(5), false, &none, &going));
     let beside = Holders {
@@ -306,12 +328,12 @@ fn a_worktree_going_lets_go_of_its_commit_and_another_on_it_holds_on() {
             ("c:/work/spike".to_string(), oid(5)),
             ("c:/other/spike".to_string(), oid(5)),
         ],
-        ..holders(Vec::new(), true)
+        ..holders(Vec::new(), &[])
     };
     assert!(beside.hold(&oid(5), false, &none, &going));
     assert!(
         !held(
-            &holders(Vec::new(), true),
+            &holders(Vec::new(), &[]),
             vec![label("spike", LabelKind::Worktree)],
             &[]
         ),
@@ -327,7 +349,7 @@ fn a_stash_going_lets_go_of_its_row() {
         stashes: [oid(7)].into(),
         ..Going::default()
     };
-    let plain = holders(Vec::new(), true);
+    let plain = holders(Vec::new(), &[]);
     assert!(!plain.hold(&oid(7), true, &none, &going));
     assert!(plain.hold(&oid(6), true, &none, &going));
 }
@@ -342,7 +364,7 @@ fn a_stash_dropped_takes_its_row_and_what_only_it_reached() {
         stashes: [oid(7)].into(),
         ..Going::default()
     };
-    let plain = holders(Vec::new(), true);
+    let plain = holders(Vec::new(), &[]);
     let labels = LabelIndex::default();
     let named = |names: &[u8]| -> Vec<u8> {
         let named: HashSet<Oid> = names.iter().map(|n| oid(*n)).collect();
@@ -401,7 +423,7 @@ fn what_stays_is_laid_as_if_the_commits_had_never_been_walked() {
         None,
         &gone,
         &LabelIndex::default(),
-        &TagsDrawn::All,
+        &Showing::default(),
     );
 
     let fresh = walk(&[(3, &[2], false), (2, &[1], false), (1, &[], false)]);
@@ -450,7 +472,7 @@ fn nothing_going_lays_out_the_walk_itself() {
         None,
         &HashSet::new(),
         &LabelIndex::default(),
-        &TagsDrawn::All,
+        &Showing::default(),
     );
     assert_eq!(
         laid.prints,
@@ -472,7 +494,7 @@ fn the_uncommitted_row_is_made_again_on_top() {
         Some(oid(3)),
         &[oid(5), oid(4)].into(),
         &LabelIndex::default(),
-        &TagsDrawn::All,
+        &Showing::default(),
     );
     assert!(
         matches!(&laid.rows[0], RelaidRow::Made(row) if row.node == RowNode::Worktree(Whose::Here)),

@@ -52,6 +52,7 @@ Item {
             folder: true
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 200
             height: Theme.rowHeight
             kindHint: "file"
@@ -74,6 +75,7 @@ Item {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 200
             height: Theme.rowHeight
             kindHint: "file"
@@ -96,6 +98,7 @@ Item {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 200
             height: Theme.rowHeight
             kindHint: "file"
@@ -124,6 +127,7 @@ Item {
             folder: true
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 200
             height: Theme.rowHeight
         }
@@ -145,6 +149,7 @@ Item {
             folder: true
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             listWidth: 200
             height: Theme.rowHeight
         }

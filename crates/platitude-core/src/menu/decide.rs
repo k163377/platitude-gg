@@ -145,6 +145,10 @@ fn untied(row: Row) -> Reliance {
         | Row::StepSquash
         | Row::StepFixup
         | Row::StepDrop => none,
+        // What the graph draws is no state of the repository's.
+        Row::HideBranch | Row::HideWorktree | Row::HideTag | Row::HideStash | Row::HideRemote => {
+            none
+        }
         Row::RemoteUrl | Row::MarkOrigin => none.on(Scope::Remotes),
         // The press takes the rows of the remote's branches
         // (`RemoteWrite::RemoveRemote`), which a fetch or a push may add to.
@@ -278,7 +282,8 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
             ])
         }
         // No class of a ref or a graph row has these: `Class::of` makes no
-        // carried row's, files', step's or remote's class.
+        // carried row's, files', step's or remote's class — or what the
+        // graph draws, which none of them says anything about.
         Row::ApplyChanges
         | Row::KeepOurs
         | Row::TakeTheirs
@@ -293,7 +298,12 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
         | Row::StepDrop
         | Row::RemoteUrl
         | Row::MarkOrigin
-        | Row::RemoveRemote => {
+        | Row::RemoveRemote
+        | Row::HideBranch
+        | Row::HideWorktree
+        | Row::HideTag
+        | Row::HideStash
+        | Row::HideRemote => {
             r.beside(untied(row));
             Can::Yes
         }

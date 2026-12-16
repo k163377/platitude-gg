@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import platitude.ui
 import platitude.ui.hover
+import platitude.ui.nav
 import "turn.js" as Turn
 
 // The reader moving the list under a still hand (デザイン規約 §左メニューの所作, §hover のツールチップ「的が手の下で
@@ -155,14 +156,14 @@ Item {
                     "name": name, "full": name, "oid_hex": "", "change": "", "bucket": "", "orig_path": "",
                     "orig_name": "", "is_head": false, "has_remote": false, "only_remote": false, "has_pr": false,
                     "depth": 0, "folder": i === testCase.folderRow, "eol_mark": false,
-                    "counts": { "ahead": 0, "behind": 0, "level": true }
+                    "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": ""
                 })
                 // A worktree's row is named by its folder and carries the branch it holds in `bucket` (`NavFacts`).
                 worktrees.append({
                     "name": "w" + name, "full": "w" + name, "oid_hex": "", "change": "", "bucket": name,
                     "orig_path": "", "orig_name": "", "is_head": false, "has_remote": false, "only_remote": false,
                     "has_pr": false, "depth": 0, "folder": false, "eol_mark": false,
-                    "counts": { "ahead": 0, "behind": 0, "level": true }
+                    "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": ""
                 })
             }
         }
@@ -314,6 +315,22 @@ Item {
             mouseMove(panel, testCase.handX + 1, Theme.rowHeight / 2)
             tryCompare(gestures, "openKey", list.keyOf(list.sectionModel.get(0).full, ""), undefined,
                        "with the stand-in gone, the hand's move is on the row")
+        }
+
+        /// …nor on its eye, which a hidden row has out with no hand there: the stand-in takes the press, so the eye
+        /// under it does not say what one would do.
+        function test_an_eye_under_the_stand_in_says_nothing() {
+            rows.setProperty(0, "graph_eye", "hidden")
+            list.shield = cover
+            cover.visible = true
+            mouseMove(panel, NavColumns.eyeMiddle, Theme.rowHeight / 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
+            verify(!list.rowWashLit(0), "nor is the row lit")
+            cover.visible = false
+            mouseMove(panel, NavColumns.eyeMiddle + 1, Theme.rowHeight / 2)
+            tryVerify(() => Tips.box.visible && Tips.box.text.startsWith("Show "), undefined,
+                      "with the stand-in gone, the hand's move is on the eye")
+            rows.setProperty(0, "graph_eye", "")
         }
 
         /// A row that says its path in a tip (a folder) drops the tip the same way.

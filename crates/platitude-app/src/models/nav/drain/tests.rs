@@ -142,3 +142,68 @@ fn the_reading_a_list_takes_is_what_lets_a_landed_press_go() {
     );
     assert!(!unstaged.holds("unstaged", "c.txt"));
 }
+
+/// The section `name` of a tab's sidebar, wired as `attach` wires it.
+fn attached_section(tab: i32, name: &str) -> NavSectionModel {
+    let feeds = crate::hub::Hub::with(|hub| hub.feeds(tab)).flatten();
+    let feeds = feeds.expect("the tab's feeds");
+    let mut model = section(name, Source::default());
+    model.tab_id = tab;
+    let hiding = match name {
+        "tags" => {
+            model.refs_feed = Some(Arc::clone(&feeds.refs_tags));
+            &feeds.hiding[4]
+        }
+        _ => {
+            model.stash_feed = Some(Arc::clone(&feeds.stash));
+            &feeds.hiding[3]
+        }
+    };
+    model.hiding_feed = Some(Arc::clone(hiding));
+    model.drain();
+    model
+}
+
+/// The session moves the rules ahead of the listing that shows why
+/// (`session::hidden`): a tag git has renamed is hidden by its new name
+/// while the section still has the old one. A section takes them with the
+/// listing of its own rows, whatever list comes before it.
+#[test]
+fn a_section_takes_the_rules_with_its_own_listing() {
+    let tab = crate::hub::testkit::installed_tab();
+    crate::hub::testkit::open_installed_tab(tab);
+    let mut stashes = attached_section(tab, "stashes");
+    let mut tags = attached_section(tab, "tags");
+    let hides = |model: &NavSectionModel| model.hiding.hides("refs/tags/new");
+
+    crate::hub::with_session(tab, |session| session.toggle_hiding("refs/tags/new", []));
+    let feeds = crate::hub::Hub::with(|hub| hub.feeds(tab)).flatten();
+    let feeds = feeds.expect("the tab's feeds");
+    feeds.stash.push(crate::hub::StashList {
+        entries: Vec::new(),
+        looked: 1,
+    });
+    stashes.drain();
+    tags.drain();
+    assert!(hides(&stashes) && !hides(&tags));
+    feeds.refs_tags.push(crate::hub::RefsMsg::Snapshot {
+        snapshot: Arc::default(),
+        looked: 2,
+    });
+    tags.drain();
+    assert!(hides(&tags));
+}
+
+/// A press on an eye is every list's to hear, with no listing to come.
+#[test]
+fn a_press_on_an_eye_reaches_every_section() {
+    let tab = crate::hub::testkit::installed_tab();
+    crate::hub::testkit::open_installed_tab(tab);
+    let mut stashes = attached_section(tab, "stashes");
+    let mut tags = attached_section(tab, "tags");
+    crate::hub::toggle_hiding(tab, "refs/tags/v1", &[]);
+    for list in [&mut stashes, &mut tags] {
+        list.drain();
+        assert!(list.hiding.hides("refs/tags/v1"));
+    }
+}

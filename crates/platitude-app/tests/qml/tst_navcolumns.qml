@@ -62,7 +62,10 @@ Control {
             id: heading
             width: 300
             height: Theme.rowHeight
+            kind: "branch"
             caption: "BRANCHES"
+            // A list with no column of its own, as the rows under it here.
+            leadRoom: 0
         }
         NavItemDelegate {
             id: topRow
@@ -82,6 +85,7 @@ Control {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             kindHint: "branch"
             listWidth: 300
             height: Theme.rowHeight
@@ -104,6 +108,7 @@ Control {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             kindHint: "branch"
             rowKey: "branch:feature/topic-a"
             listWidth: 300
@@ -133,6 +138,7 @@ Control {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             kindHint: "tag"
             rowKey: "tag:v1.0"
             listWidth: 300
@@ -195,6 +201,7 @@ Control {
             folder: false
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
             kindHint: "branch"
             listWidth: 300
             height: Theme.rowHeight
@@ -252,7 +259,7 @@ Control {
         function closeFacts(key, now) {
             root.openRow.closeFacts(key, now)
         }
-        function followLine(key, oid) {
+        function followLine(key, to) {
         }
     }
 
@@ -304,7 +311,7 @@ Control {
         /// mark does: the names stand in the column the heading opens with its mark.
         function test_a_rows_seat_and_name_stand_in_the_headings_columns() {
             const chevron = root.find(heading, item => item.kind === "chevron" && item.visible)
-            const mark = root.find(heading, item => item.kind === heading.iconKind && item.visible)
+            const mark = root.find(heading, item => item.kind === NavKinds.of(heading.kind).icon && item.visible)
             verify(chevron !== null && mark !== null, "the heading draws its chevron and its mark")
             const cell = root.find(topRow, item => item.seatSize !== undefined)
             const seat = cell.children.find(item => item.visible && item.width === cell.seatSize)

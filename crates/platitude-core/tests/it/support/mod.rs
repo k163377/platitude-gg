@@ -12,6 +12,7 @@ pub mod integrate;
 pub mod push;
 pub mod remote;
 pub mod repo;
+pub mod screen;
 pub mod seen;
 pub mod session;
 pub mod stage;

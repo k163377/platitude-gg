@@ -236,10 +236,19 @@ QtObject {
     /// (`NavList.keyOf`) — the row the press was in — becomes the one last clicked (`bgSelected`) but arms nothing — a
     /// line was pressed, not the row's name; pressing that row's name afterwards is an ordinary second click, spaced
     /// from `press`, the press the line's click is made of (`ReclickGesture.land`).
-    function followLine(key, oidHex, press) {
+    function followLine(key, to, press) {
         gestures.noteClick(key)
         gestures.reclick.land(key, press)
-        gestures.host.refActivated(oidHex, "")
+        gestures.host.refActivated(to.oid, gestures.hiddenKeyAt(to))
+    }
+    /// What keeps the row `to` goes to (`NavFacts.place`) off the graph, as that row's own click says it
+    /// (`NavList.refActivated`).
+    function hiddenKeyAt(to) {
+        const cut = to.key.indexOf(":")
+        const kind = to.key.slice(0, cut)
+        const section = kind === "remote" ? gestures.remotesModel
+                      : kind === "worktree" ? gestures.worktreesModel : gestures.branchesModel
+        return section.hiddenKeyOf(to.key.slice(cut + 1))
     }
     /// The rows this gesture was made on have gone (the folded rail's peek closed): the memory and the wait go with
     /// them, or the next visit's first click comes up as a second one (the three teardowns: `reclick` above).

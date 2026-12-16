@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.nav
 import platitude.ui.words
 
 // The sidebar folded to its spine: one cell per section, its icon over its count — the mark says what, the number
@@ -22,8 +23,6 @@ Rectangle {
     required property var worktreesModel
     required property var stashesModel
     required property var tagsModel
-    /// Whether the graph shows tags — folded, the rail is the only place that says so.
-    required property bool tagsShown
 
     /// The section open beside the rail; its cell keeps the hover wash.
     property string openKind: ""
@@ -43,25 +42,6 @@ Rectangle {
     /// The empty REMOTES cell was clicked: add the first remote (the open band's `+`, NavHeader).
     signal addRemoteRequested()
 
-    // The sections in the order the open sidebar stacks them, wearing the tints their headers wear (NavHeader).
-    readonly property var sections: [
-        { kind: "branch", icon: "branch", tint: Theme.accent },
-        { kind: "remote", icon: "remote", tint: Theme.textSecondary },
-        { kind: "worktree", icon: "tree", tint: Theme.success },
-        { kind: "stash", icon: "stash", tint: Theme.textSecondary },
-        { kind: "tag", icon: "tag", tint: Theme.refTag }
-    ]
-
-    /// A section's icon and tint, for the section opened beside the rail. An unknown kind gets the first — the
-    /// caller's binding outlives the choice.
-    function sectionOf(kind) {
-        for (let i = 0; i < rail.sections.length; i++) {
-            if (rail.sections[i].kind === kind)
-                return rail.sections[i]
-        }
-        return rail.sections[0]
-    }
-
     function modelOf(kind) {
         return kind === "branch" ? rail.branchesModel
              : kind === "remote" ? rail.remotesModel
@@ -70,8 +50,8 @@ Rectangle {
     }
 
     /// A section's row count, 0 without a model: closing a tab takes the models down before this rail, and its
-    /// bindings would throw on null. WORKTREES is never 0 (git lists the main checkout too); TAGS counts every tag
-    /// whatever the graph shows (`tagsModel.total` is a feed apart from the walk), so the eye shuts nothing.
+    /// bindings would throw on null. WORKTREES is never 0 (git lists the main checkout too), and a section off the
+    /// graph counts what it lists all the same.
     function countOf(kind) {
         const section = rail.modelOf(kind)
         return section ? section.total : 0
@@ -82,6 +62,12 @@ Rectangle {
     function holdsOf(kind) {
         const section = rail.modelOf(kind)
         return section ? section.holds : 0
+    }
+
+    /// What a section's eye says (`NavSectionModel.graphEye`); "" without a model, as `countOf`.
+    function eyeOf(kind) {
+        const section = rail.modelOf(kind)
+        return section ? section.graphEye : ""
     }
 
     /// A cell's whole answer to arrival, leaving and a click. The handlers call only these, so the smoke hooks
@@ -157,7 +143,7 @@ Rectangle {
     }
     /// The fold block and every cell. The rail is not clipped, so a pane shorter than this draws the last cells over
     /// what lies under it (`SidebarPane.floorHeight`).
-    readonly property int wholeHeight: Theme.headerHeight + rail.sections.length * rail.cellHeight + rail.tailRoom
+    readonly property int wholeHeight: Theme.headerHeight + NavKinds.all.length * rail.cellHeight + rail.tailRoom
 
     /// Automation-only, like `GraphPane.view` (rules-refs/app-ui.md): the cells, each handing over its mark and its
     /// count (_PGG_AUTO_ACT=nav-fold).
@@ -165,8 +151,8 @@ Rectangle {
 
     /// Where a section's cell sits, for the smoke hooks.
     function topOf(kind) {
-        for (let i = 0; i < rail.sections.length; i++) {
-            if (rail.sections[i].kind === kind)
+        for (let i = 0; i < NavKinds.all.length; i++) {
+            if (NavKinds.all[i].kind === kind)
                 return Theme.headerHeight + i * rail.cellHeight
         }
         return Theme.headerHeight
@@ -193,16 +179,15 @@ Rectangle {
 
         Repeater {
             id: cells
-            model: rail.sections
+            model: NavKinds.all
             delegate: Rectangle {
                 id: cell
                 required property var modelData
                 required property int index
                 readonly property int sectionCount: rail.countOf(cell.modelData.kind)
                 readonly property bool open: rail.openKind === cell.modelData.kind
-                // Only tags can be kept out of the graph.
-                readonly property bool taggable: cell.modelData.kind === "tag"
-                readonly property bool offGraph: cell.taggable && !rail.tagsShown
+                /// The section is off the graph whole — folded, the rail is the only place that says so.
+                readonly property bool offGraph: !cell.empty && rail.eyeOf(cell.modelData.kind) === "hidden"
                 /// Nothing to open: the cell keeps its place (a zero is worth counting) and goes unavailable
                 /// (規約 §無効).
                 readonly property bool empty: rail.holdsOf(cell.modelData.kind) === 0
@@ -215,7 +200,7 @@ Rectangle {
                 readonly property alias autoCount: countLabel
 
                 width: Theme.railWidth
-                height: rail.cellHeight + (cell.index === rail.sections.length - 1 ? rail.tailRoom : 0)
+                height: rail.cellHeight + (cell.index === NavKinds.all.length - 1 ? rail.tailRoom : 0)
                 // The open section's cell keeps the wash, to say which cell opened it. An empty cell does not wash
                 // unless it can be pressed (規約 §無効).
                 color: (cellHover.hovered && (!cell.empty || cell.addLive)) || cell.open
@@ -237,26 +222,22 @@ Rectangle {
                     kind: cell.modelData.icon
                     // Off the graph drops a step (デザイン規約 §暗く落とした段). Empty is unavailable, so grey —
                     // REMOTES included; its `+` keeps its colour.
-                    tint: cell.empty ? Theme.textMuted : cell.offGraph ? Theme.refTagDim : cell.modelData.tint
+                    tint: cell.empty ? Theme.textMuted : cell.offGraph ? cell.modelData.dim : cell.modelData.tint
                     // The cell's remainder above the number (`iconXl` = 40 less the `fontSm` line; デザイン規約 §寸法),
                     // with no padding around the box: the box already holds `(iconXl − the mark's step) / 2` of air
                     // (§余白), and a `spaceXs` outside it would take that room twice and shrink the one ink a wordless
                     // cell has.
                     width: Theme.iconXl
                     height: Theme.iconXl
-                    // The TAGS header's eye (NavHeader) on the shoulder, in both states — struck through when off —
-                    // since a badge in one state only reads as absent in the other. Not on an empty section (規約 §無効).
-                    // A `spaceXs` in and up from the corner (`ShoulderBadge`): half out of the corner as drawn plain,
-                    // it stands at the cell's right edge with all the air on one side; centred on the corner, half
-                    // of it would sit in the cell above, beside another section's count. Both badges share the
-                    // corner — one moved alone would make two corners.
-                    ShoulderBadge {
-                        visible: cell.taggable && !cell.empty
-                        kind: rail.tagsShown ? "eye" : "eye-off"
-                        tint: sectionIcon.tint
-                    }
-                    // The band's `+` (NavHeader), while the section is empty, in the eye's seat; it keeps the section's
-                    // colour over the greyed mark (規約 §無効).
+                    // Struck through whole while the section is off the graph (user decision — ask before changing),
+                    // the heading's struck eye (`NavHeader`) in one mark: the eye leads the heading, and a cell has no
+                    // room ahead of its mark. Nothing on a section the graph draws: every one can be taken off, and a
+                    // mark on each would mark nothing.
+                    struck: cell.offGraph
+                    // The band's `+` (NavHeader), while the section is empty; it keeps the section's colour over the
+                    // greyed mark (規約 §無効). A `spaceXs` in and up from the corner (`ShoulderBadge`): half out of
+                    // the corner as drawn plain, it stands at the cell's right edge with all the air on one side;
+                    // centred on the corner, half of it would sit in the cell above, beside another section's count.
                     ShoulderBadge {
                         visible: cell.addable
                         kind: "plus"

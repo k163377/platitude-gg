@@ -66,12 +66,12 @@ QtObject {
         return { "name": name.trim(), "email": email.trim() }
     }
     /// `menu::lines` through `remoteMenu`: where the remote is, the origin mark, greyed on the remote the keys already
-    /// name, and the remote taken away; every row greyed while the tab opens.
-    /// `under`: the writes the menu stands under, as footprint words (`RepoTab.menuUnder`). Every row relies on the
-    /// remotes and the removal on the remote branches too (`menu::decide`), so a footprint naming what a row relies on
-    /// — or everything — has it wait, after the mark's own reason (`menu::lines`).
+    /// name, the graph's row, and the remote taken away; every row greyed while the tab opens.
+    /// `under`: the writes the menu stands under, as footprint words (`RepoTab.menuUnder`). Every row but the graph's
+    /// relies on the remotes and the removal on the remote branches too (`menu::decide`), so a footprint naming what a
+    /// row relies on — or everything — has it wait, after the mark's own reason (`menu::lines`).
     function remoteMenu(open, remote, markedOrigin, under) {
-        const rows = ["remote-url", "mark-origin", "remove-remote"]
+        const rows = ["remote-url", "mark-origin", "hide-remote", "remove-remote"]
         if (!open)
             return seated({ "rows": rows, "whys": rows.map(() => "opening") })
         const marked = remote !== "" && remote === markedOrigin
@@ -80,7 +80,8 @@ QtObject {
         const listed = settings
             || words.some(word => word === "tracking" || word === "published" || word.startsWith("tracking:"))
         const running = settings ? "running" : ""
-        return seated({ "rows": rows, "whys": [running, marked ? "already-origin" : running, listed ? "running" : ""] })
+        return seated({ "rows": rows, "whys": [running, marked ? "already-origin" : running, "",
+                                                 listed ? "running" : ""] })
     }
     /// Each row's seat, as `encode::MenuAnswer` carries it (`menu::Row::place`): its first-level group, its card and
     /// the card's group, and whether it acts on the worktree itself (`menu::Row::on_worktree`) — in core's drawing
@@ -110,14 +111,17 @@ QtObject {
         "drop-stash": ["delete", "", "", false],
         "set-upstream": ["branch-card", "branch", "upstream", false],
         "unset-upstream": ["branch-card", "branch", "upstream", false],
+        "hide-branch": ["branch-card", "branch", "graph", false],
         "worktree-here": ["worktree-card", "worktree", "make", false],
         "worktree-add": ["worktree-card", "worktree", "make", false],
         "remove-worktree": ["worktree-card", "worktree", "delete", true],
+        "hide-worktree": ["worktree-card", "worktree", "graph", true],
         "tag-here": ["tag-card", "tag", "make", false],
         "push-tag": ["tag-card", "tag", "send", false],
         "delete-tag": ["tag-card", "tag", "delete", false],
         "delete-remote-tag": ["tag-card", "tag", "delete", false],
         "delete-tag-both": ["tag-card", "tag", "delete", false],
+        "hide-tag": ["tag-card", "tag", "graph", false],
         "keep-ours": ["resolve", "", "", false],
         "take-theirs": ["resolve", "", "", false],
         "merge-tool": ["resolve", "", "", false],
@@ -131,7 +135,9 @@ QtObject {
         "step-drop": ["leave", "", "", false],
         "remote-url": ["configure", "", "", false],
         "mark-origin": ["configure", "", "", false],
-        "remove-remote": ["remove", "", "", false]
+        "remove-remote": ["remove", "", "", false],
+        "hide-stash": ["graph", "", "", false],
+        "hide-remote": ["graph", "", "", false]
     })
     /// A hand-built answer (`rows` / `whys`, in any order, `warns` by row, and any other field) as core's comes: its
     /// `lines` in drawing order, each with its seat and what its press takes beyond its words

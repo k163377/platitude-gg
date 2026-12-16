@@ -27,12 +27,19 @@
 //! answer carries ([`Standing::fence`]); the feed outlives the session,
 //! so a count restarting at 1 would leave a landing armed by a closed
 //! session waiting on a number the new one takes a lifetime to reach.
+//! So do the stamps: the rules on what is hidden are one for every session
+//! on a repository (`hidden::RuleBook`), and a listing in one is weighed
+//! against a rename in another.
 
 use super::*;
 
 /// Numbers every report of HEAD this process sends, in acceptance order —
 /// process-wide (module doc).
 static NEXT_HEAD_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Hands out the stamps the reads and the fences are ordered by —
+/// process-wide (module doc).
+static STAMPS: AtomicU64 = AtomicU64::new(0);
 
 /// What the refs listing last saw of the branch tip — the listing's part
 /// of the reachability question, which the setting and the walk finish
@@ -76,9 +83,8 @@ pub(super) struct HeadPublished {
     pub(super) published: bool,
 }
 
+#[derive(Default)]
 pub(super) struct Standing {
-    /// Hands out the stamps the reads and the fence are ordered by.
-    stamps: AtomicU64,
     inner: Mutex<Inner>,
 }
 
@@ -130,7 +136,7 @@ struct Inner {
     seq: u64,
     /// The (commit, refs listing) the off-window question was last put to
     /// git for (`RepoSession::settle_head_published`); only the refs
-    /// moving can change the answer.
+    /// moving can change the answer. `None` once a walk has said it.
     published_ask: Option<(Oid, u64)>,
     hold: Option<HeadHold>,
     /// Whether anything besides the branch HEAD is on reaches its tip, as
@@ -168,26 +174,17 @@ pub(super) struct KeptPush {
     pub(super) upstream: Option<String>,
 }
 
-impl Default for Standing {
-    fn default() -> Self {
-        Self {
-            stamps: AtomicU64::new(0),
-            inner: Mutex::new(Inner::default()),
-        }
-    }
-}
-
 impl Standing {
     /// A stamp for a read about to start: taken before git is spawned, so
     /// it orders when the repository was looked at.
-    pub(super) fn stamp(&self) -> u64 {
-        self.stamps.fetch_add(1, Ordering::SeqCst) + 1
+    pub(super) fn stamp() -> u64 {
+        STAMPS.fetch_add(1, Ordering::SeqCst) + 1
     }
 
     /// A write has ended: only reads begun after it speak for the
     /// repository, and the next to report is [`HeadOffer::Settled`].
     pub(super) fn fence(&self) -> Fence {
-        let at = self.stamp();
+        let at = Self::stamp();
         let mut inner = self.lock();
         inner.fence = at;
         inner.fenced = true;
@@ -285,6 +282,11 @@ impl Standing {
     /// `refs`, answering whether it is a new one (`Inner::published_ask`).
     pub(super) fn claim_published_ask(&self, oid: Oid, refs: u64) -> bool {
         self.lock().published_ask.replace((oid, refs)) != Some((oid, refs))
+    }
+
+    /// A walk has answered the question: put again, it is a new one.
+    pub(super) fn forget_published_ask(&self) {
+        self.lock().published_ask = None;
     }
 
     /// Records whether the tree is dirty, answering whether that flipped.
@@ -389,12 +391,12 @@ mod tests {
     fn the_first_report_moves_head_and_the_same_one_again_says_nothing() {
         let standing = Standing::default();
         assert_eq!(standing.head(), None);
-        let first = standing.stamp();
+        let first = Standing::stamp();
         assert!(matches!(
             standing.offer_head(first, &on("main", 1)),
             HeadOffer::Moved { .. }
         ));
-        let again = standing.stamp();
+        let again = Standing::stamp();
         assert_eq!(standing.offer_head(again, &on("main", 1)), HeadOffer::Same);
         assert_eq!(standing.head(), Some(on("main", 1)));
     }
@@ -405,8 +407,8 @@ mod tests {
     #[test]
     fn a_read_that_looked_earlier_is_stale_once_a_later_one_has_reported() {
         let standing = Standing::default();
-        let earlier = standing.stamp();
-        let later = standing.stamp();
+        let earlier = Standing::stamp();
+        let later = Standing::stamp();
         assert!(matches!(
             standing.offer_head(later, &on("main", 2)),
             HeadOffer::Moved { .. }
@@ -431,8 +433,8 @@ mod tests {
     #[test]
     fn a_read_overtaken_on_the_same_head_is_not_stale() {
         let standing = Standing::default();
-        let earlier = standing.stamp();
-        let later = standing.stamp();
+        let earlier = Standing::stamp();
+        let later = Standing::stamp();
         number(standing.offer_head(later, &on("main", 1)));
         assert_eq!(
             standing.offer_head(earlier, &on("main", 1)),
@@ -458,9 +460,9 @@ mod tests {
     #[test]
     fn a_write_fences_off_the_reads_that_began_before_it_ended() {
         let standing = Standing::default();
-        let before = standing.stamp();
+        let before = Standing::stamp();
         let first = number(standing.offer_head(before, &on("main", 1)));
-        let polling = standing.stamp();
+        let polling = Standing::stamp();
         let owed = standing.fence().head_seq;
         assert!(
             owed > first,
@@ -477,7 +479,7 @@ mod tests {
             "a stale look moves nothing"
         );
 
-        let settling = standing.stamp();
+        let settling = Standing::stamp();
         assert!(standing.current(settling));
         let settled = standing.offer_head(settling, &on("main", 1));
         assert!(
@@ -493,7 +495,7 @@ mod tests {
             number(settled),
             "a status read now stands beside that report"
         );
-        let quiet = standing.stamp();
+        let quiet = Standing::stamp();
         assert_eq!(standing.offer_head(quiet, &on("main", 1)), HeadOffer::Same);
         assert_eq!(
             standing.head_seq(),
@@ -506,9 +508,9 @@ mod tests {
     #[test]
     fn a_listing_that_looked_before_the_write_ended_is_below_the_fence() {
         let standing = Standing::default();
-        let in_flight = standing.stamp();
+        let in_flight = Standing::stamp();
         let fence = standing.fence();
-        let afterwards = standing.stamp();
+        let afterwards = Standing::stamp();
         assert!(
             in_flight < fence.reads_from,
             "a read that began before the write ended cannot speak for what it left"
@@ -522,14 +524,14 @@ mod tests {
     #[test]
     fn a_report_after_a_write_that_moved_head_is_a_move_not_a_settling() {
         let standing = Standing::default();
-        let at = standing.stamp();
+        let at = Standing::stamp();
         let first = number(standing.offer_head(at, &on("main", 1)));
         let owed = standing.fence().head_seq;
-        let at = standing.stamp();
+        let at = Standing::stamp();
         let moved = standing.offer_head(at, &on("main", 2));
         assert!(matches!(moved, HeadOffer::Moved { .. }));
         assert!(number(moved) >= owed && number(moved) > first);
-        let at = standing.stamp();
+        let at = Standing::stamp();
         assert_eq!(standing.offer_head(at, &on("main", 2)), HeadOffer::Same);
     }
 
@@ -540,11 +542,11 @@ mod tests {
     fn the_numbers_run_across_records() {
         let one = Standing::default();
         let two = Standing::default();
-        let a = number(one.offer_head(one.stamp(), &on("main", 1)));
-        let b = number(two.offer_head(two.stamp(), &on("main", 1)));
+        let a = number(one.offer_head(Standing::stamp(), &on("main", 1)));
+        let b = number(two.offer_head(Standing::stamp(), &on("main", 1)));
         assert!(b > a);
         let owed = one.fence().head_seq;
-        let c = number(two.offer_head(two.stamp(), &on("main", 2)));
+        let c = number(two.offer_head(Standing::stamp(), &on("main", 2)));
         assert!(
             c >= owed,
             "a report of the other record after the fence is numbered above it too"
@@ -554,14 +556,14 @@ mod tests {
     #[test]
     fn a_move_takes_the_published_answer_with_it() {
         let standing = Standing::default();
-        standing.offer_head(standing.stamp(), &on("main", 1));
+        standing.offer_head(Standing::stamp(), &on("main", 1));
         let sent = HeadPublished {
             oid: on("main", 1).oid,
             published: true,
         };
         assert!(standing.offer_published(sent));
         assert!(!standing.offer_published(sent));
-        standing.offer_head(standing.stamp(), &on("main", 2));
+        standing.offer_head(Standing::stamp(), &on("main", 2));
         assert_eq!(standing.published(), None);
         let next = HeadPublished {
             oid: on("main", 2).oid,
@@ -584,6 +586,8 @@ mod tests {
             standing.claim_published_ask(oid, 7),
             "and moved again — a different listing than the one last asked under"
         );
+        standing.forget_published_ask();
+        assert!(standing.claim_published_ask(oid, 7), "answered since");
     }
 
     #[test]

@@ -918,7 +918,7 @@ Rectangle {
                             codeName: worktreeRow.homeWorktree && worktreeRow.branch !== "" ? worktreeRow.branch
                                                                                             : worktreeRow.modelData.name
                             textNames: true
-                            // …wearing that row's own mark and colours (`NavRowBody.seatMark` / `seatTint`). A mark
+                            // …wearing that row's own mark and colours (`NavRowBody.stateMark` / `stateTint`). A mark
                             // about the row is not a heading.
                             headed: false
                             markKind: worktreeRow.change === "LOCKED" ? "lock"

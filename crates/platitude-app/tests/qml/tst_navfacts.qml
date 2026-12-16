@@ -113,7 +113,7 @@ Item {
     /// (`openRow`): the row's own line and its lines both draw a measure, and a walk over an open row finds two.
     function rowOf(fields) {
         const all = { "name": "", "full": "", "bucket": "", "change": "", "orig_path": "",
-                      "folder": false, "counts": root.pair(0, 0), "pushRemote": "" }
+                      "folder": false, "counts": root.pair(0, 0), "graph_eye": "", "pushRemote": "" }
         for (const key in fields)
             all[key] = fields[key]
         const row = rowMaker.createObject(root, all)

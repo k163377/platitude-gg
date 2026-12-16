@@ -526,11 +526,6 @@ impl AppBackend {
     }
 
     #[qslot]
-    fn start_tags_shown(&self) -> bool {
-        with_flag(|l| l.tags_shown)
-    }
-
-    #[qslot]
     fn start_wip_tree(&self) -> bool {
         with_flag(|l| l.wip_tree)
     }
@@ -587,7 +582,6 @@ impl AppBackend {
         &mut self,
         sidebar_collapsed: bool,
         commands_shown: bool,
-        tags_shown: bool,
         wip_tree: bool,
         details_tree: bool,
         diff_split: bool,
@@ -595,7 +589,6 @@ impl AppBackend {
         self.write_layout_flags(
             sidebar_collapsed,
             commands_shown,
-            tags_shown,
             wip_tree,
             details_tree,
             diff_split,

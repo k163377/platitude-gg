@@ -5,14 +5,9 @@ use std::borrow::Cow;
 
 use super::*;
 
-/// What the log stream walks.
-///
-/// Tags are shown by default (product decision); on tag-heavy repositories
-/// they dominate the walk's frontier setup, which is why the toggle exists
-/// (ci/baseline/code-costs-windows-x64.md §git のプロセス代).
+/// How much of the history the log stream walks.
 #[derive(Debug, Clone, Copy)]
 pub struct LogOptions {
-    pub include_tags: bool,
     /// `None` walks the full history.
     pub limit: Option<u32>,
     /// What one press of the graph's tail adds to `limit`. Held rather than
@@ -24,34 +19,8 @@ pub struct LogOptions {
 impl Default for LogOptions {
     fn default() -> Self {
         Self {
-            include_tags: true,
             limit: Some(DEFAULT_LOG_LIMIT),
             step: log_window_step(DEFAULT_LOG_LIMIT),
-        }
-    }
-}
-
-/// Which tags the graph draws — their chips, and the commits only they
-/// reach.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum TagsDrawn {
-    /// The TAGS eye open: the walk takes `--tags`.
-    All,
-    /// The eye shut.
-    None,
-    /// The eye shut, and a click on this tag's row put it on the graph
-    /// (`RepoSession::show_tag`): drawn as every tag is with the eye open,
-    /// it alone.
-    One(crate::Name),
-}
-
-impl TagsDrawn {
-    /// Whether the tag named `name` is drawn.
-    pub(crate) fn draws(&self, name: &str) -> bool {
-        match self {
-            Self::All => true,
-            Self::None => false,
-            Self::One(one) => one.as_str() == name,
         }
     }
 }
@@ -68,9 +37,6 @@ pub enum LabelKind {
     /// the folder name alone: it names only what it holds, and that a
     /// worktree stands here is all it says (user decision — ask before
     /// changing).
-    ///
-    /// Before `Tag`: the tags must stay the tail of a commit's run for the
-    /// TAGS eye's cut ([`LabelIndex::cut`]).
     Worktree,
     Tag,
 }
@@ -122,6 +88,20 @@ pub(crate) struct LabelIndex {
     labels: Vec<RefLabel>,
     /// The HEAD the chips are marked by ([`Self::marked_by`]).
     marks: HeadMarks,
+    /// What the chips do not say of themselves, for a cut to read.
+    beside: Beside,
+}
+
+/// What the rules are asked about and no chip names.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct Beside {
+    /// The remote branch each local branch's chip stands for as well
+    /// (`RemoteBranches::folded_into_local`), both by short name, sorted by
+    /// the local: hidden, the local's chip leaves the remote's to stand.
+    pub(crate) folded: Vec<(crate::Name, crate::Name)>,
+    /// Where the worktree of each `Worktree` chip is (`same_path_key`), by
+    /// the commit and the folder's name the chip says.
+    pub(crate) trees: Vec<(Oid, crate::Name, String)>,
 }
 
 /// Where a HEAD puts its marks on the chips: on its branch's chip, or —
@@ -162,13 +142,70 @@ impl RefLabel {
             main: false,
         }
     }
+
+    /// A remote branch's, by its short name.
+    pub(crate) fn remote_branch(text: crate::Name) -> Self {
+        Self {
+            text,
+            kind: LabelKind::RemoteBranch,
+            here: false,
+            is_head: false,
+            ..Self::detached_head()
+        }
+    }
+
+    /// The ref the chip names, by its full name; `None` on the two chips
+    /// that name none.
+    pub(crate) fn refname(&self) -> Option<String> {
+        self.kind
+            .section()
+            .map(|section| format!("{section}{}", self.text))
+    }
+
+    /// Whether the chip names the ref `full`.
+    pub(crate) fn names(&self, full: &str) -> bool {
+        self.kind
+            .section()
+            .and_then(|section| full.strip_prefix(section))
+            == Some(self.text.as_str())
+    }
+
+    /// Whether the walk starts from what the chip names: not from a tag only
+    /// a remote has.
+    fn starts(&self) -> bool {
+        self.kind != LabelKind::Tag || self.here
+    }
+
+    /// The order a commit's chips are drawn in: the current branch (or the
+    /// detached HEAD marker) first, then by kind, then by name.
+    fn place(&self) -> (bool, LabelKind, &str) {
+        (!self.is_head, self.kind, self.text.as_str())
+    }
+}
+
+impl LabelKind {
+    /// The namespace the chip's name is short for.
+    fn section(self) -> Option<&'static str> {
+        match self {
+            Self::LocalBranch => Some(crate::hiding::BRANCHES),
+            Self::RemoteBranch => Some(crate::hiding::REMOTES),
+            Self::Tag => Some(crate::hiding::TAGS),
+            Self::Head | Self::Worktree => None,
+        }
+    }
 }
 
 impl LabelIndex {
     /// [`Self::from_pairs`] for chips whose HEAD marks `head` put.
-    pub(crate) fn marked_from(pairs: Vec<(Oid, RefLabel)>, head: &HeadState) -> Self {
+    pub(crate) fn marked_from(
+        pairs: Vec<(Oid, RefLabel)>,
+        head: &HeadState,
+        mut beside: Beside,
+    ) -> Self {
+        beside.folded.sort();
         Self {
             marks: HeadMarks::of(head),
+            beside,
             ..Self::from_pairs(pairs)
         }
     }
@@ -204,24 +241,20 @@ impl LabelIndex {
         }
         Self {
             marks,
+            beside: self.beside.clone(),
             ..Self::from_pairs(pairs)
         }
     }
 
     /// Sorts loose `(commit, chip)` pairs into the run, each commit's chips
-    /// in the order the row draws them: the current branch (or the detached
-    /// HEAD marker) first, then by `LabelKind` — locals, remotes, worktree
-    /// markers, tags. Sorted here once: the chip's one name, its unfolded
-    /// card and its tooltip all list in this order.
+    /// in the order the row draws them ([`RefLabel::place`]). Sorted here
+    /// once: the chip's one name, its unfolded card and its tooltip all list
+    /// in this order.
     pub(crate) fn from_pairs(mut pairs: Vec<(Oid, RefLabel)>) -> Self {
         pairs.sort_by(|(left_oid, left), (right_oid, right)| {
-            left_oid.cmp(right_oid).then_with(|| {
-                (!left.is_head, left.kind, left.text.as_str()).cmp(&(
-                    !right.is_head,
-                    right.kind,
-                    right.text.as_str(),
-                ))
-            })
+            left_oid
+                .cmp(right_oid)
+                .then_with(|| left.place().cmp(&right.place()))
         });
         let mut commits: Vec<(Oid, u32, u32)> = Vec::new();
         let mut labels: Vec<RefLabel> = Vec::with_capacity(pairs.len());
@@ -237,66 +270,73 @@ impl LabelIndex {
             commits,
             labels,
             marks: HeadMarks::default(),
+            beside: Beside::default(),
         }
     }
 
-    /// The chips on one commit, less the tags the graph does not draw
-    /// (`tags`): with the TAGS band's eye shut, a tag's chip goes too, even
-    /// on a commit a branch reaches.
-    pub(crate) fn labels_of(&self, oid: &Oid, tags: &TagsDrawn) -> Cow<'_, [RefLabel]> {
+    /// The chips on one commit, less what the graph does not draw
+    /// (`showing`): a hidden ref's chip goes whatever row it stands on.
+    pub(crate) fn labels_of(&self, oid: &Oid, showing: &Showing) -> Cow<'_, [RefLabel]> {
         let Ok(at) = self.commits.binary_search_by(|(c, _, _)| c.cmp(oid)) else {
             return Cow::Borrowed(&[]);
         };
         match self.commits.get(at) {
-            Some((_, first, count)) => Self::cut(self.run(*first, *count), tags),
+            Some((_, first, count)) => self.cut(oid, self.run(*first, *count), showing),
             None => Cow::Borrowed(&[]),
         }
     }
 
-    /// Every commit carrying chips, in commit order. A commit whose only
-    /// chips were cut tags is left out — readers take absence as "no
-    /// chips".
+    /// Every commit carrying chips, in commit order. A commit whose chips
+    /// were all cut is left out — readers take absence as "no chips".
     pub(crate) fn commits<'a>(
         &'a self,
-        tags: &'a TagsDrawn,
+        showing: &'a Showing,
     ) -> impl Iterator<Item = (Oid, Cow<'a, [RefLabel]>)> {
         self.commits.iter().filter_map(move |(oid, first, count)| {
-            let run = Self::cut(self.run(*first, *count), tags);
+            let run = self.cut(oid, self.run(*first, *count), showing);
             (!run.is_empty()).then_some((*oid, run))
         })
     }
 
-    /// The commits the tag named `name` stands on in this repository — not
-    /// a remote's reading of it, which `--tags` does not walk either.
-    /// Scans every chip (so do the two below): asked once a walk or a tag
-    /// put on or off, for the one tag drawn on a graph of none
-    /// ([`TagsDrawn::One`]).
-    pub(crate) fn tag_commits(&self, name: &str) -> Vec<Oid> {
-        self.tag_chip_commits(|tag| tag.here && tag.text.as_str() == name)
+    /// The commits the walk starts from for the ref `full` — not a remote's
+    /// reading of a tag, which `--tags` does not walk either. Scans every
+    /// chip (so do the two below): asked once a walk or a thing put on or
+    /// off, for the one hidden ref drawn (`session::shown_hidden`).
+    pub(crate) fn tips_of(&self, full: &str) -> Vec<Oid> {
+        self.commits_where(|_, label| {
+            (label.starts() && label.names(full)) || self.folds(label, full)
+        })
     }
 
-    /// The commits wearing a chip of the tag named `name`, this
-    /// repository's or a remote's reading — every place the one tag drawn
-    /// shows ([`TagsDrawn::One`] draws both).
-    pub(crate) fn tag_worn_on(&self, name: &str) -> Vec<Oid> {
-        self.tag_chip_commits(|tag| tag.text.as_str() == name)
+    /// The commits wearing a chip that names the ref `full`, this
+    /// repository's or a remote's reading.
+    pub(crate) fn worn_on(&self, full: &str) -> Vec<Oid> {
+        self.commits_where(|_, label| label.names(full) || self.folds(label, full))
     }
 
-    /// The commits a tag of this repository stands on that `tags` does not
-    /// draw — where a walk that started from one no longer does
-    /// (`RepoSession::draw_shown`).
-    pub(crate) fn undrawn_tag_commits(&self, tags: &TagsDrawn) -> Vec<Oid> {
-        self.tag_chip_commits(|tag| tag.here && !tags.draws(tag.text.as_str()))
+    /// The commits something the walk would start from stands on that
+    /// `showing` does not draw — where a walk that started from it no longer
+    /// does (`RepoSession::draw_shown`).
+    pub(crate) fn undrawn_tips(&self, showing: &Showing) -> Vec<Oid> {
+        if showing.draws_all() {
+            return Vec::new();
+        }
+        self.commits_where(|oid, label| {
+            (label.starts() && !self.draws(oid, label, showing))
+                || self
+                    .folded(label)
+                    .is_some_and(|remote| !draws_remote(showing, remote))
+        })
     }
 
-    /// The commits wearing a tag chip `which` takes.
-    fn tag_chip_commits(&self, which: impl Fn(&RefLabel) -> bool) -> Vec<Oid> {
+    /// The commits wearing a chip `which` takes.
+    fn commits_where(&self, which: impl Fn(&Oid, &RefLabel) -> bool) -> Vec<Oid> {
         self.commits
             .iter()
-            .filter(|(_, first, count)| {
+            .filter(|(oid, first, count)| {
                 self.run(*first, *count)
                     .iter()
-                    .any(|label| label.kind == LabelKind::Tag && which(label))
+                    .any(|label| which(oid, label))
             })
             .map(|(oid, _, _)| *oid)
             .collect()
@@ -308,34 +348,65 @@ impl LabelIndex {
             .unwrap_or_default()
     }
 
-    /// One commit's chips with the tags not drawn taken off the end — a
-    /// shorter slice, since `from_pairs` sorts `Tag`, the last kind, to the
-    /// tail. A copy only where the one tag drawn stands among others on
-    /// the commit.
-    fn cut<'a>(run: &'a [RefLabel], tags: &TagsDrawn) -> Cow<'a, [RefLabel]> {
-        if *tags == TagsDrawn::All {
+    /// One commit's chips less the ones not drawn: the run itself where all
+    /// are, a copy where some went. A remote branch whose local went stands
+    /// on its own: hiding one name does not take the other off the row.
+    fn cut<'a>(&'a self, oid: &Oid, run: &'a [RefLabel], showing: &Showing) -> Cow<'a, [RefLabel]> {
+        if showing.draws_all() || run.iter().all(|label| self.draws(oid, label, showing)) {
             return Cow::Borrowed(run);
         }
-        let kept = run
+        let mut kept: Vec<RefLabel> = run
             .iter()
-            .take_while(|label| label.kind != LabelKind::Tag)
-            .count();
-        let (rest, cut) = run.split_at(kept);
-        debug_assert!(
-            cut.iter().all(|label| label.kind == LabelKind::Tag),
-            "from_pairs leaves a commit's tags at the tail of its run"
-        );
-        let drawn = |label: &&RefLabel| tags.draws(label.text.as_str());
-        match cut.iter().filter(drawn).count() {
-            0 => Cow::Borrowed(rest),
-            all if all == cut.len() => Cow::Borrowed(run),
-            _ => Cow::Owned(
-                rest.iter()
-                    .chain(cut.iter().filter(drawn))
-                    .cloned()
-                    .collect(),
-            ),
+            .filter_map(|label| {
+                if self.draws(oid, label, showing) {
+                    return Some(label.clone());
+                }
+                self.folded(label)
+                    .filter(|remote| draws_remote(showing, remote))
+                    .map(|remote| RefLabel::remote_branch(remote.clone()))
+            })
+            .collect();
+        kept.sort_by(|left, right| left.place().cmp(&right.place()));
+        Cow::Owned(kept)
+    }
+
+    /// Whether the graph draws the chip `label` on `oid`: where the reader
+    /// stands, whatever the rules say (`crate::hiding`). A worktree's chip
+    /// says its folder's name alone, so of two there called alike either one
+    /// drawn keeps it.
+    fn draws(&self, oid: &Oid, label: &RefLabel, showing: &Showing) -> bool {
+        if label.is_head {
+            return true;
         }
+        match label.refname() {
+            Some(full) => showing.draws(&full),
+            None => self
+                .beside
+                .trees
+                .iter()
+                .filter(|(at, name, _)| at == oid && *name == label.text)
+                .map(|(_, _, path)| showing.draws_worktree(path))
+                .reduce(|one, other| one || other)
+                .unwrap_or(true),
+        }
+    }
+
+    /// The remote branch the local branch's chip `label` stands for as well.
+    fn folded(&self, label: &RefLabel) -> Option<&crate::Name> {
+        if label.kind != LabelKind::LocalBranch {
+            return None;
+        }
+        let folded = &self.beside.folded;
+        let at = folded
+            .binary_search_by(|(local, _)| local.cmp(&label.text))
+            .ok()?;
+        folded.get(at).map(|(_, remote)| remote)
+    }
+
+    /// Whether that remote branch is the ref `full`.
+    fn folds(&self, label: &RefLabel, full: &str) -> bool {
+        full.strip_prefix(crate::hiding::REMOTES)
+            .is_some_and(|short| self.folded(label).is_some_and(|remote| remote == short))
     }
 
     /// Commits carrying chips.
@@ -344,11 +415,28 @@ impl LabelIndex {
     }
 }
 
+/// Whether `showing` draws the remote branch listed as `short`.
+fn draws_remote(showing: &Showing, short: &str) -> bool {
+    showing.draws(&format!("{}{short}", crate::hiding::REMOTES))
+}
+
 impl crate::mem::Footprint for LabelIndex {
     fn heap_bytes(&self) -> usize {
         self.commits.capacity() * size_of::<(Oid, u32, u32)>()
             + self.labels.heap_bytes()
             + self.marks.branch.as_ref().map_or(0, String::capacity)
+            + self.beside.heap_bytes()
+    }
+}
+
+impl crate::mem::Footprint for Beside {
+    fn heap_bytes(&self) -> usize {
+        let names = self.trees.iter();
+        self.folded.heap_bytes()
+            + self.trees.capacity() * size_of::<(Oid, crate::Name, String)>()
+            + names
+                .map(|(_, name, path)| name.heap_bytes() + path.heap_bytes())
+                .sum::<usize>()
     }
 }
 

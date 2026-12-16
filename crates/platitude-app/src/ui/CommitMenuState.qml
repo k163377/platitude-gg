@@ -32,6 +32,7 @@ QtObject {
     required property NavSectionModel branchesModel
     required property NavSectionModel tagsModel
     required property NavSectionModel remotesModel
+    required property NavSectionModel stashesModel
     /// What the GITHUB card at the foot stands on.
     required property GitHubLinks githubLinks
     /// The menu these answers are handed to, and the one this opens.
@@ -46,6 +47,7 @@ QtObject {
         branchesModel: menuState.branchesModel
         remotesModel: menuState.remotesModel
         tagsModel: menuState.tagsModel
+        stashesModel: menuState.stashesModel
     }
 
     property string menuOid: ""
@@ -87,6 +89,10 @@ QtObject {
     property bool menuHardResetNotCopied: false
     /// The operation stopped in that reading, which the rows greyed for it name (`AppMenu.opName`).
     property string menuOpName: ""
+    /// The rules hide the stash the menu stands on from the graph (`RefMenuFacts.stand`).
+    property bool menuStashHides: false
+    /// That stash's message, which the row hiding it names (`HideMenuItem`).
+    property string menuStashName: ""
 
     /// The menu on another worktree's uncommitted row (デザイン規約 §別の worktree を読む), at `path` as the row names
     /// it — read off the tree as `openRowMenu` reads it, its rows waiting for the writes out that meet them as every
@@ -196,8 +202,11 @@ QtObject {
         // No running write is asked about: the rows it may change wait for it (`MenuLines.under`), so the menu has one
         // shape whenever it is opened. A stash's row is the stash's, as its left row is.
         if (menuState.menuStashRef !== "") {
-            lines.answer = menuFacts.stand("graph", "stash", menuState.menuStashRef, oidHex, menuState.tree, "",
-                                           oidHex, undefined, lines.under()).menu
+            const stash = menuFacts.stand("graph", "stash", menuState.menuStashRef, oidHex, menuState.tree, "",
+                                          oidHex, undefined, lines.under())
+            lines.answer = stash.menu
+            menuState.menuStashHides = stash.hides
+            menuState.menuStashName = menuState.stashesModel.nameOfFull(menuState.menuStashRef)
             return null
         }
         menuState.menuPublished = menuState.graphModel.publishedAt(oidHex)

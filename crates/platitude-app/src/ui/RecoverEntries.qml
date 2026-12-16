@@ -53,7 +53,7 @@ QtObject {
                                             : { name: folder, mark: "tree" }
     }
 
-    /// A mark wears the tint the left menu gives its kind (`NavRail.sections`); uncommitted work wears the deleted
+    /// A mark wears the tint the left menu gives its kind (`NavKinds`); uncommitted work wears the deleted
     /// file's red of the right panel's lists (`ChangeIcon`), being thrown away. A remote's tag drops a step, as a
     /// chip's does for a tag this repository does not hold (`RefChip.kindColourFor`).
     function tintOf(mark, theirs) {

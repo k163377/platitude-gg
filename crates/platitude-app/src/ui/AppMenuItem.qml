@@ -147,9 +147,9 @@ MenuItem {
     property string markKind: ""
     property color markTint: Theme.textSecondary
     readonly property bool heads: menuItem.markKind !== ""
-    /// Whether that mark makes this row a heading. False for a mark about the row itself (a worktree's padlock, the
-    /// house, the tree — the marks `NavRowBody.seatMark` gives): dressed as a heading it reads as a title with nothing
-    /// under.
+    /// Whether that mark makes this row a heading. False for a mark about the row itself — the house or the tree of a
+    /// branch another worktree has out (`NavRowBody.seatMark`), a worktree's own state (`NavRowBody.stateMark`) —:
+    /// dressed as a heading it reads as a title with nothing under.
     property bool headed: true
     readonly property bool titled: menuItem.heads && menuItem.headed
     /// Whether this row's menu keeps the left menu's seat on every row (`AppMenu.seatWorn`), so every name on the card

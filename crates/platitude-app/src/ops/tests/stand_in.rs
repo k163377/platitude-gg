@@ -339,15 +339,15 @@ fn letting_the_session_go_keeps_the_rows_until_the_next_session_lists() {
     // An answer under the gone session's id is not one this can hear.
     gone.answered(OURS, true, FENCE);
     assert_eq!(gone.rows().worktree, ["C:/work/topic"]);
-    // The next session's first readings, stamped from 1.
-    gone.listing_applied(Row::Worktree, 1);
+    // The next session's first readings.
+    gone.listing_applied(Row::Worktree, AFTERWARDS);
     gone.look_again();
     assert_eq!(
         gone.rows().worktree,
         ["C:/work/topic"],
         "the chip is still the refs' to say"
     );
-    gone.listing_applied(Row::Branch, 1);
+    gone.listing_applied(Row::Branch, AFTERWARDS);
     gone.look_again();
     assert_eq!(gone.rows(), &Rows::default());
 }
@@ -382,26 +382,16 @@ fn a_press_after_the_session_went_waits_beside_the_carried_rows() {
     assert_eq!(gone.rows(), &Rows::default());
 }
 
-// A long session leaves a high stamp behind, and a fresh one counts its
-// reads from the start.
+/// The rows carried over wait for a reading of the next session: what the
+/// lists drew under the one before is no word on them.
 #[test]
 fn a_reading_drawn_under_the_session_before_answers_for_nothing() {
-    let mut gone = StandIn::default();
-    every_list_drew(&mut gone, 100);
+    let mut gone = branch_asked();
+    every_list_drew(&mut gone, IN_FLIGHT);
     gone.session_gone();
-
-    // The tab is opened again, and a delete pressed in it.
-    gone.asked(&[(Row::Branch, "feature/x")], Some(OURS));
-    gone.answered(OURS, false, 3);
-    every_list_drew(&mut gone, 0);
-    assert_eq!(
-        gone.rows().branch,
-        ["feature/x"],
-        "nothing this session read has reached the sidebar yet"
-    );
-
-    // …and the new session's own listing is what puts it down.
-    every_list_drew(&mut gone, 4);
+    gone.look_again();
+    assert_eq!(gone.rows().branch, ["feature/x"]);
+    every_list_drew(&mut gone, AFTERWARDS);
     assert_eq!(gone.rows(), &Rows::default());
 }
 

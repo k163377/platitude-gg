@@ -18,7 +18,7 @@ Item {
         kind: "tag"
         ShoulderBadge {
             id: onLarge
-            kind: "eye"
+            kind: "plus"
         }
     }
     NavIcon {
@@ -38,7 +38,7 @@ Item {
         name: "ShoulderBadge"
 
         function test_half_the_mark_it_sits_on() {
-            compare(onLarge.width, Theme.iconXl / 2, "the folded rail's TAGS eye: 12 on 24")
+            compare(onLarge.width, Theme.iconXl / 2, "the folded rail's `+`: 12 on 24")
             compare(onLarge.height, onLarge.width)
         }
 

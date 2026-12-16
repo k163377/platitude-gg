@@ -31,8 +31,8 @@ Item {
     /// Moves each time what the rows stand on has been read again and moved (`RepoPage.menuReadRevision`): a menu
     /// standing follows it (`MenuLines.moved`).
     property int readRevision: 0
-    /// What the rows and cards stand on, read through `menuFacts`; the `rebase` row's warning off the drawn rows
-    /// (`rebasePublished`), and a branch renamed with the menu up followed off the branches (`standAgain`).
+    /// What the rows and cards stand on, read through `menuFacts`; the `rebase` row's warning off the commits read for
+    /// the graph (`rebasePublished`), and a branch renamed with the menu up followed off the branches (`standAgain`).
     required property GraphModel graphModel
     required property NavSectionModel branchesModel
     required property NavSectionModel worktreesModel
@@ -91,10 +91,14 @@ Item {
     property string pullUpstream: ""
 
     // ---- bringing two lines of history together --------------------
-    /// Whether a rebase onto this row would rewrite a commit a remote has (`<ref>..HEAD`), read off the drawn rows
-    /// (`GraphModel.rebaseRewritesPublished`): a `git rev-list` would land after the card and widen it under the hand
-    /// (規約 §行が読む答えはどこから来るか).
+    /// Whether a rebase onto this row would rewrite a commit a remote has (`<ref>..HEAD`), read off the commits read
+    /// for the graph (`GraphModel.rebaseRewritesPublished`): a `git rev-list` would land after the card and widen it
+    /// under the hand (規約 §行が読む答えはどこから来るか).
     property bool rebasePublished: false
+
+    /// The rules hide what the menu stands on from the graph (`RefMenuFacts.stand`): a stash's row reads it here, its
+    /// menu having no card.
+    property bool hides: false
 
     /// On screen, and finished opening — asked by the folded list and the chip's stacked list. Plain properties:
     /// `visible` read from another file comes back stale (`RefusalBadge`).
@@ -120,6 +124,7 @@ Item {
     readonly property alias pullItem: refPullItem
     readonly property alias mergeItem: refMergeItem
     readonly property alias rebaseItem: refRebaseItem
+    readonly property alias stashGraphItem: refStashGraphItem
     /// The cards the rows used rarely hang behind; a run photographing one opens it first (`AppMenu.openSub`).
     readonly property alias branchCard: branchMenu
     readonly property alias worktreeCard: worktreeMenu
@@ -135,6 +140,7 @@ Item {
         branchesModel: refRowMenu.branchesModel
         remotesModel: refRowMenu.remotesModel
         tagsModel: refRowMenu.tagsModel
+        stashesModel: refRowMenu.stashesModel
     }
 
     /// What the page answers for: moving the worktree, the delete git may still refuse, and the stash drop that two
@@ -278,6 +284,7 @@ Item {
         // Core's type (`menu::lines`), asked once per stand: the rows and the cards read the answer, not the models.
         const facts = menuFacts.stand("listed", kind, full, oidHex, refRowMenu.tree, refRowMenu.openedAim, oidHex,
                                       worktreePath, lines.under())
+        refRowMenu.hides = facts.hides
         branchMenu.standOn(kind, name, full, oidHex, facts, again)
         tagMenu.standOn(kind, full, oidHex, facts, again)
         worktreeMenu.standOn(facts)
@@ -445,6 +452,14 @@ Item {
                 refRowMenu.dropStashRequested(refRowMenu.refOid)
             }
         }
+        HideMenuItem {
+            id: refStashGraphItem
+            word: "hide-stash"
+            refName: refRowMenu.kind === "stash" ? refRowMenu.refName : ""
+            refMark: "stash"
+            hides: refRowMenu.hides
+            onTriggered: menuFacts.toggleGraph("stash", refRowMenu.refOid)
+        }
         // The same card the graph row's menu carries.
         RefBranchMenu {
             id: branchMenu
@@ -469,6 +484,7 @@ Item {
                 refRowMenu.repoTab.deleteRemoteBranch(remoteRef, expect)
             onDeleteEverywhereRequested: (branch, remoteRef, forced, expect, oidHex) =>
                 refRowMenu.repoTab.deleteBranchEverywhere(branch, remoteRef, forced, expect, oidHex)
+            onGraphRequested: (kind, name) => menuFacts.toggleGraph(kind, name)
         }
         // A worktree made off this row, and the one this row names or leads to (デザイン規約 §メニュー の入れ子). The
         // same card the graph row's menu carries.
@@ -480,6 +496,7 @@ Item {
             onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
                 refRowMenu.worktreeAddRequested(mode, branch, start, follows, path, name)
             onRemoveRequested: (path, name, holds) => refRowMenu.removeWorktreeRequested(path, name, holds)
+            onGraphRequested: (kind, name) => menuFacts.toggleGraph(kind, name)
         }
         // The same card the graph row's menu carries.
         RefTagMenu {
@@ -493,6 +510,7 @@ Item {
                 refRowMenu.repoTab.deleteRemoteTag(remote, tag, rowGoes, expect)
             onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
                 refRowMenu.repoTab.deleteTagEverywhere(remote, tag, expect, oidHex)
+            onGraphRequested: (kind, name) => menuFacts.toggleGraph(kind, name)
         }
         AppMenuSeparator {}
         // The same card the graph row's menu carries, last for the same reason: it leaves the window

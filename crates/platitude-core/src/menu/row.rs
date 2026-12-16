@@ -85,6 +85,11 @@ rows! {
     /// against nothing. Configuration as [`Self::SetUpstream`] is, and it
     /// needs no remote — an upstream may be a branch here.
     UnsetUpstream,
+    /// The branch taken off the graph, or put back on it (`crate::hiding`) —
+    /// a remote's too, and the one door on a graph chip, which wears no eye.
+    /// It names the branch, as the delete rows do, and nothing greys it: the
+    /// graph goes on drawing the branch HEAD is on whatever it says.
+    HideBranch,
     /// `Create worktree here…`: a new branch on the row's commit, out in a
     /// new worktree. Nothing in this worktree is touched, so it is the one
     /// way to start on another branch while an operation is stopped here.
@@ -97,6 +102,8 @@ rows! {
     WorktreeAdd,
     /// `worktree remove`.
     RemoveWorktree,
+    /// A worktree off the graph, or back on it, as [`Self::HideBranch`].
+    HideWorktree,
     /// `Create tag here…`.
     TagHere,
     /// A tag's `push` to the remote this repository pushes to. The working
@@ -112,6 +119,8 @@ rows! {
     DeleteRemoteTag,
     /// A tag here and over there, together.
     DeleteTagBoth,
+    /// A tag off the graph, or back on it, as [`Self::HideBranch`].
+    HideTag,
     /// `Keep <ours>'s version`: the chosen conflicted files settled on the
     /// side HEAD brought (`git restore --ours`, then `git add`), named by
     /// branch (デザイン規約 §conflict の ours / theirs).
@@ -153,6 +162,11 @@ rows! {
     /// there touched (`remote::remove`) — a plain delete, held twice
     /// (デザイン規約 §回数押しの色).
     RemoveRemote,
+    /// A stash entry off the graph, or back on it, as [`Self::HideBranch`].
+    HideStash,
+    /// Every branch of the remote off the graph, or back on it, as
+    /// [`Self::HideBranch`].
+    HideRemote,
 }
 
 /// The kinds of element a subject is made of. Every row belongs to the one
@@ -196,6 +210,8 @@ pub enum Part {
     /// own goes out through the toolbar, where its counts are
     /// (デザイン規約 §リモートへ送る).
     Sent,
+    /// The branch the row names, here or a remote's.
+    Branch,
     LocalBranch,
     /// A remote branch: the row's own, or the one a local branch reads.
     RemoteBranch,
@@ -205,9 +221,13 @@ pub enum Part {
     Upstream,
     /// A branch to take out in a new worktree.
     Checkout,
+    /// A worktree: named by the row, or holding its branch.
+    Worktree,
     /// A worktree other than the repository's own, which git never removes
     /// (`is a main working tree`).
     OtherWorktree,
+    /// The tag the row names, wherever it stands.
+    Tag,
     /// A tag this repository holds: a tag only a remote has is neither sent
     /// nor left to `tag --delete`.
     TagHere,
@@ -277,10 +297,15 @@ pub enum Group {
     /// Where a remote is and whether it is the origin, one group (user
     /// decision — ask before changing).
     Configure,
-    /// What takes the remote itself away: last, apart from
-    /// [`Self::Configure`], as the delete rows stand last of the rows used
-    /// often on a ref's menu.
+    /// What takes the remote itself away: apart from [`Self::Configure`], as
+    /// the delete rows stand last of the rows used often on a ref's menu.
     Remove,
+    /// Whether the graph draws what the menu is opened on, where no card of
+    /// its kind holds the row: at the menu's foot, under what stands outside
+    /// the type too (user decision — ask before changing). It changes what
+    /// is shown; every row over it acts on the repository or hands a page of
+    /// it out.
+    Graph,
 }
 
 /// The cards the rows used rarely hang behind.
@@ -289,9 +314,9 @@ pub enum Card {
     /// `reset` and where it takes the branch, the command named once on the
     /// title (`reset main here`).
     Reset,
-    /// The upstream set and taken off. The push and the delete table, used
-    /// often, stand on the first level (user decision — ask before
-    /// changing).
+    /// The upstream set and taken off, and whether the graph draws the
+    /// branch. The push and the delete table, used often, stand on the first
+    /// level (user decision — ask before changing).
     Branch,
     /// A worktree made and taken away: its making rows live here (user
     /// decision — ask before changing).
@@ -313,6 +338,10 @@ pub enum CardGroup {
     Send,
     Upstream,
     Delete,
+    /// Whether the graph draws what the card is about: in the card, which
+    /// is used rarely, and named there — at its foot, as [`Group::Graph`]
+    /// (user decision — ask before changing).
+    Graph,
 }
 
 /// Where a row stands: a group of the first level, or a group of a card.
@@ -376,6 +405,7 @@ impl Group {
             Self::Leave => "leave",
             Self::Configure => "configure",
             Self::Remove => "remove",
+            Self::Graph => "graph",
         }
     }
 }
@@ -403,6 +433,7 @@ impl CardGroup {
             Self::Send => "send",
             Self::Upstream => "upstream",
             Self::Delete => "delete",
+            Self::Graph => "graph",
         }
     }
 }
@@ -435,11 +466,14 @@ impl Row {
             Self::DropStash => "drop-stash",
             Self::SetUpstream => "set-upstream",
             Self::UnsetUpstream => "unset-upstream",
+            Self::HideBranch => "hide-branch",
             Self::WorktreeHere => "worktree-here",
             Self::WorktreeAdd => "worktree-add",
+            Self::HideWorktree => "hide-worktree",
             Self::RemoveWorktree => "remove-worktree",
             Self::TagHere => "tag-here",
             Self::PushTag => "push-tag",
+            Self::HideTag => "hide-tag",
             Self::DeleteTag => "delete-tag",
             Self::DeleteRemoteTag => "delete-remote-tag",
             Self::DeleteTagBoth => "delete-tag-both",
@@ -456,6 +490,8 @@ impl Row {
             Self::StepDrop => "step-drop",
             Self::RemoteUrl => "remote-url",
             Self::MarkOrigin => "mark-origin",
+            Self::HideStash => "hide-stash",
+            Self::HideRemote => "hide-remote",
             Self::RemoveRemote => "remove-remote",
         }
     }
@@ -465,7 +501,7 @@ impl Row {
     /// once the worktree has another branch out than the menu was raised on
     /// (`RefRowMenu.standOn`).
     pub const fn on_worktree(self) -> bool {
-        matches!(self.part(), Part::OtherWorktree)
+        matches!(self.part(), Part::Worktree | Part::OtherWorktree)
     }
 
     /// The part the row belongs to.
@@ -481,22 +517,27 @@ impl Row {
             Self::ResetSoft | Self::ResetMixed | Self::ResetHard => Part::MovedTo,
             Self::Pull => Part::Pulled,
             Self::Push => Part::Sent,
+            Self::HideBranch => Part::Branch,
             Self::DeleteBranch | Self::SetUpstream => Part::LocalBranch,
             Self::DeleteRemoteBranch => Part::RemoteBranch,
             Self::DeleteBoth => Part::BranchAndReading,
             Self::UnsetUpstream => Part::Upstream,
             Self::WorktreeAdd => Part::Checkout,
+            Self::HideWorktree => Part::Worktree,
             Self::RemoveWorktree => Part::OtherWorktree,
+            Self::HideTag => Part::Tag,
             Self::PushTag | Self::DeleteTag => Part::TagHere,
             Self::DeleteRemoteTag => Part::TagFar,
             Self::DeleteTagBoth => Part::TagBoth,
-            Self::ApplyStash | Self::PopStash | Self::DropStash => Part::Stash,
+            Self::ApplyStash | Self::PopStash | Self::DropStash | Self::HideStash => Part::Stash,
             Self::KeepOurs | Self::TakeTheirs | Self::MergeTool => Part::Conflicted,
             Self::StashFiles => Part::Changes,
             Self::Discard => Part::Restorable,
             Self::StepPick | Self::StepReword | Self::StepEdit | Self::StepDrop => Part::Step,
             Self::StepSquash | Self::StepFixup => Part::Fold,
-            Self::RemoteUrl | Self::MarkOrigin | Self::RemoveRemote => Part::RemoteConfig,
+            Self::RemoteUrl | Self::MarkOrigin | Self::HideRemote | Self::RemoveRemote => {
+                Part::RemoteConfig
+            }
         }
     }
 
@@ -519,10 +560,13 @@ impl Row {
                 Place::Top(Group::Delete)
             }
             Self::SetUpstream | Self::UnsetUpstream => Place::In(Card::Branch, CardGroup::Upstream),
+            Self::HideBranch => Place::In(Card::Branch, CardGroup::Graph),
             Self::WorktreeHere | Self::WorktreeAdd => Place::In(Card::Worktree, CardGroup::Make),
+            Self::HideWorktree => Place::In(Card::Worktree, CardGroup::Graph),
             Self::RemoveWorktree => Place::In(Card::Worktree, CardGroup::Delete),
             Self::TagHere => Place::In(Card::Tag, CardGroup::Make),
             Self::PushTag => Place::In(Card::Tag, CardGroup::Send),
+            Self::HideTag => Place::In(Card::Tag, CardGroup::Graph),
             Self::DeleteTag | Self::DeleteRemoteTag | Self::DeleteTagBoth => {
                 Place::In(Card::Tag, CardGroup::Delete)
             }
@@ -532,6 +576,7 @@ impl Row {
             Self::StepSquash | Self::StepFixup => Place::Top(Group::Fold),
             Self::StepDrop => Place::Top(Group::Leave),
             Self::RemoteUrl | Self::MarkOrigin => Place::Top(Group::Configure),
+            Self::HideStash | Self::HideRemote => Place::Top(Group::Graph),
             Self::RemoveRemote => Place::Top(Group::Remove),
         }
     }

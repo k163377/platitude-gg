@@ -11,15 +11,14 @@ use std::collections::HashSet;
 
 use tokio_util::sync::CancellationToken;
 
-use super::{RepoSession, relock};
-use crate::model::CommitMeta;
+use super::{LogRow, RepoSession, Undrawn, relock};
 use crate::oid::Oid;
 
 /// The commits remote-tracking branches point at, sorted for lookup.
 ///
 /// Built once per pass and searched per row: the walk runs across awaits
 /// and cannot hold the label index's lock (internal-docs/性能.md §設計規則).
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Hash)]
 pub(super) struct RemoteTips {
     oids: Vec<Oid>,
 }
@@ -57,8 +56,10 @@ impl crate::mem::Footprint for RemoteTips {
 /// **Exact for every row the walk emits**: `--date-order` never emits a
 /// parent before all its children (the stash sifting in `rows.rs` rests
 /// on the same), so the rows are a topological prefix — a remote tip a
-/// row is behind was emitted earlier, inside the window, and every child
-/// that could mark a row has been through here when it is emitted.
+/// row is behind was emitted earlier, inside the window, or is a hidden
+/// branch's, whose marks went in ahead of the rows ([`Self::below`]), and
+/// every child that could mark a row has been through here when it is
+/// emitted.
 #[derive(Debug, Default)]
 pub(super) struct PublishMarks {
     tips: RemoteTips,
@@ -76,6 +77,17 @@ impl PublishMarks {
         }
     }
 
+    /// The marks of a walk whose rows stand under `undrawn` (`session::undrawn`).
+    pub(super) fn below(mut self, undrawn: &Undrawn) -> Self {
+        self.pending.extend(undrawn.seeds());
+        self
+    }
+
+    /// The commits still waited for, the rows read having ended.
+    pub(super) fn waiting(self) -> Vec<Oid> {
+        self.pending.into_iter().collect()
+    }
+
     /// Commit ids being held — the count beside its bytes, the way the
     /// graph builder reports its own.
     pub(super) fn tracked_oids(&self) -> usize {
@@ -88,15 +100,24 @@ impl PublishMarks {
     /// **Asked exactly once per commit, in walk order**; nothing goes back
     /// to fix an earlier answer — the prefix property above makes that
     /// sound.
-    pub(super) fn mark(&mut self, commit: &CommitMeta) -> bool {
+    pub(super) fn mark(&mut self, oid: &Oid, parents: &[Oid]) -> bool {
         if self.tips.is_empty() {
             return false;
         }
-        let published = self.pending.remove(&commit.oid) || self.tips.holds(&commit.oid);
+        let published = self.pending.remove(oid) || self.tips.holds(oid);
         if published {
-            self.pending.extend(commit.parents.iter().copied());
+            self.pending.extend(parents.iter().copied());
         }
         published
+    }
+
+    /// Marks a walked row ([`Self::mark`]). No remote carries a stash,
+    /// whatever its base.
+    pub(super) fn mark_row(&mut self, row: &mut LogRow) {
+        if let Some(commit) = row.commit_mut() {
+            let published = self.mark(&commit.oid, &commit.parents);
+            commit.published = published && commit.stash_ref.is_empty();
+        }
     }
 }
 
@@ -151,36 +172,28 @@ mod tests {
         Oid::from_hex_str(&hex).unwrap()
     }
 
-    fn commit(id: u8, parents: &[u8]) -> CommitMeta {
-        CommitMeta {
-            oid: oid(id),
-            parents: parents.iter().map(|p| oid(*p)).collect(),
-            author: 0,
-            author_email: 0,
-            co_authors: Box::new([]),
-            body: "".into(),
-            time: 1_700_000_000 + i64::from(id),
-            subject: format!("commit {id:02x}").into_boxed_str(),
-        }
+    fn mark(marks: &mut PublishMarks, id: u8, parents: &[u8]) -> bool {
+        let parents: Vec<Oid> = parents.iter().map(|p| oid(*p)).collect();
+        marks.mark(&oid(id), &parents)
     }
 
     #[test]
     fn a_remote_tip_and_everything_behind_it_is_published() {
         let mut marks = PublishMarks::new(RemoteTips::new(vec![oid(3)]));
         // Walk order: children before parents.
-        assert!(!marks.mark(&commit(1, &[2])), "above the tip");
-        assert!(!marks.mark(&commit(2, &[3])), "above the tip");
-        assert!(marks.mark(&commit(3, &[4])), "the tip itself");
-        assert!(marks.mark(&commit(4, &[5])), "behind the tip");
-        assert!(marks.mark(&commit(5, &[])), "behind the tip");
+        assert!(!mark(&mut marks, 1, &[2]), "above the tip");
+        assert!(!mark(&mut marks, 2, &[3]), "above the tip");
+        assert!(mark(&mut marks, 3, &[4]), "the tip itself");
+        assert!(mark(&mut marks, 4, &[5]), "behind the tip");
+        assert!(mark(&mut marks, 5, &[]), "behind the tip");
     }
 
     #[test]
     fn a_merge_publishes_both_of_its_sides() {
         let mut marks = PublishMarks::new(RemoteTips::new(vec![oid(1)]));
-        assert!(marks.mark(&commit(1, &[2, 3])));
-        assert!(marks.mark(&commit(2, &[])), "first parent");
-        assert!(marks.mark(&commit(3, &[])), "second parent");
+        assert!(mark(&mut marks, 1, &[2, 3]));
+        assert!(mark(&mut marks, 2, &[]), "first parent");
+        assert!(mark(&mut marks, 3, &[]), "second parent");
     }
 
     #[test]
@@ -188,18 +201,18 @@ mod tests {
         let mut marks = PublishMarks::new(RemoteTips::new(vec![oid(2)]));
         // 1 is a local commit on top of the remote's tip; 9 is a local
         // branch of its own that no remote points into.
-        assert!(!marks.mark(&commit(1, &[2])));
-        assert!(!marks.mark(&commit(9, &[8])));
-        assert!(marks.mark(&commit(2, &[3])));
-        assert!(marks.mark(&commit(3, &[])));
-        assert!(!marks.mark(&commit(8, &[])));
+        assert!(!mark(&mut marks, 1, &[2]));
+        assert!(!mark(&mut marks, 9, &[8]));
+        assert!(mark(&mut marks, 2, &[3]));
+        assert!(mark(&mut marks, 3, &[]));
+        assert!(!mark(&mut marks, 8, &[]));
     }
 
     #[test]
     fn without_remotes_nothing_is_published() {
         let mut marks = PublishMarks::new(RemoteTips::default());
-        assert!(!marks.mark(&commit(1, &[2])));
-        assert!(!marks.mark(&commit(2, &[])));
+        assert!(!mark(&mut marks, 1, &[2]));
+        assert!(!mark(&mut marks, 2, &[]));
     }
 
     #[test]

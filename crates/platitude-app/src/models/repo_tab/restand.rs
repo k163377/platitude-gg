@@ -8,9 +8,9 @@ impl RepoTab {
     ///
     /// What stays is what the repository answered, which a linked worktree
     /// answers the same: who this tab is and what it is called, identity
-    /// and signing settings, remotes, merge tools, the eye on the tags and
-    /// a commit's signature. Everything else goes, and a field added to
-    /// this model belongs here — it is the worktree's, or an answer the
+    /// and signing settings, remotes, merge tools and a commit's
+    /// signature. Everything else goes, and a field added to this model
+    /// belongs here — it is the worktree's, or an answer the
     /// retired sink never delivers (`Hub::let_go_of_session`; of a write it
     /// ran on, a refusal comes, and a branch's push's landing —
     /// `TabMsg::LeftAnswered`). The hub's ledgers of the session's writes go

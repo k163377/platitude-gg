@@ -103,6 +103,13 @@ impl NavSectionModel {
             crate::hub::listing_applied(self.tab_id, &self.section, list.looked);
             arrived |= self.take(Source::Stashes(list.entries));
         }
+        // The session brings the rules to what it lists ahead of saying it,
+        // a listing that moved nothing on screen included.
+        let listed = settled || worktrees_arrived || stashes_arrived;
+        let turned = self.hiding_feed.clone();
+        if turned.is_some_and(|feed| !feed.drain().is_empty()) || listed {
+            arrived |= self.take_hiding();
+        }
         if arrived {
             self.show_arrival();
         }
@@ -121,6 +128,15 @@ impl NavSectionModel {
         if crate::harness::memprobe::enabled() {
             self.note_footprint();
         }
+    }
+
+    /// Draws the rows by what the repository hides now (`hub::hiding`).
+    /// Answers whether that moved.
+    pub(super) fn take_hiding(&mut self) -> bool {
+        let rules = crate::hub::hiding_of(self.tab_id);
+        let moved = self.hiding != rules;
+        self.hiding = rules;
+        moved
     }
 
     /// The newest status of this window's tree, for a bucket list: noted as

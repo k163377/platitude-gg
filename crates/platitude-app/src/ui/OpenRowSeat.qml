@@ -20,11 +20,11 @@ QtObject {
     /// Which row has its facts open, by its key (`NavList.keyOf`). **Written by the seat alone** (`seat`).
     property string openKey: ""
     /// The open row's seat (`HoverSeat`): the rest before a row opens, the beat after the hand leaves it, what holds
-    /// it (a menu raised on it, the tip its lines put out) and what closes it (a name box, a menu raised elsewhere, a
-    /// held scroll bar, the rows moving under a still hand). No card: the row grows in place, so the opening is
-    /// `openKey` itself. A row that comes under a still hand is refused until the hand moves and the rest runs again
-    /// (`HandWatch.stillHeld`): an open row is taller, so the rows below move, and opening whatever lands under a still
-    /// pointer would have rows trading places (デザイン規約 §左メニューの所作).
+    /// it (a menu raised on it, the tip its lines or its eye put out) and what closes it (a name box, a menu raised
+    /// elsewhere, a held scroll bar, the rows moving under a still hand). No card: the row grows in place, so the
+    /// opening is `openKey` itself. A row that comes under a still hand is refused until the hand moves and the rest
+    /// runs again (`HandWatch.stillHeld`): an open row is taller, so the rows below move, and opening whatever lands
+    /// under a still pointer would have rows trading places (デザイン規約 §左メニューの所作).
     /// **A held bar folds the row the moment it is grabbed** (`HoverSeat.barHeld`), and an ask while it is held is
     /// refused (`barBlocks`). Left to the row, which reads hover again only when the hand moves, it would close after
     /// the drag: the scroll the opening sent would stay unreturned (the drag moved the list, so it is the reader's —
@@ -96,11 +96,14 @@ QtObject {
         else
             openRow.seat.unpoint(key)
     }
-    /// The tip the open row's lines put out is standing (`NavRowFacts` → `TipAsk`): the hand reading it is off the
-    /// row, which stays open under it (規約 §hover のツールチップ「hover が出した字は選べて、コピーできる」).
-    readonly property bool tipOut:
-        Tips.current !== null && openRow.host !== null && openRow.host.openFactsItem !== undefined
-        && Tips.shownIn(openRow.host.openFactsItem())
+    /// The tip the open row put out is standing, its lines' (`NavRowFacts`) or its eye's (`NavEye`): the hand reading
+    /// it is off the row, which stays open under it (規約 §hover のツールチップ「hover が出した字は選べて、コピーできる」).
+    readonly property bool tipOut: {
+        if (Tips.current === null || openRow.host === null || openRow.host.openFactsItem === undefined)
+            return false
+        const lines = openRow.host.openFactsItem()
+        return lines !== null && Tips.shownIn(lines.row)
+    }
     onTipOutChanged: openRow.seat.hold("tip", openRow.tipOut)
 
     /// A menu raised on the open row — its own line or its lines — keeps it open: it is about that row, which the

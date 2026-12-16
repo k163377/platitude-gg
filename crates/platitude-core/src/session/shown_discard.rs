@@ -9,10 +9,10 @@
 //!
 //! The entry goes when the reader puts it down in the log
 //! (`RepoPage.pickRecover`), not as the history is read elsewhere — unlike
-//! the shown tag (`RepoSession::reading_at`): a row it alone brought goes
-//! from under a selection on it (`followVanishedCommit`). Put on or taken
-//! off, the screen follows without a walk where the rows stand as they are
-//! (`session::shown`).
+//! what a click showed (`RepoSession::reading_at`): a row it alone brought
+//! goes from under a selection on it (`followVanishedCommit`). Put on or
+//! taken off, the screen follows without a walk where the rows stand as they
+//! are (`session::shown`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -71,7 +71,7 @@ impl RepoSession {
     pub fn show_discard(self: &Arc<Self>, shown: Option<ShownDiscard>) {
         let tip = shown.as_ref().and_then(|shown| shown.tips.first().copied());
         {
-            let mut standing = relock(&self.shown.discard);
+            let mut standing = relock(&self.shown_discard);
             if standing.is_none() && shown.is_none() {
                 return;
             }
@@ -99,7 +99,7 @@ impl RepoSession {
 
     /// The entry on the graph, for a pass to take with it.
     pub(super) fn shown_discard(&self) -> Option<Arc<ShownDiscard>> {
-        relock(&self.shown.discard).clone()
+        relock(&self.shown_discard).clone()
     }
 
     /// The tips the picked entry adds to the walk, none while nothing is

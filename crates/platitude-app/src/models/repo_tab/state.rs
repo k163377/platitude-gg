@@ -18,10 +18,6 @@ impl Default for RepoTab {
             last_error: String::new(),
             last_error_why: String::new(),
             last_error_from_fetch: false,
-            // Placeholder: the page's restore writes the saved flag
-            // (`PageLayout.applySavedLayout`) and the session reads the
-            // same one at open (`Hub::ensure_open`).
-            tags_shown: true,
             busy_count: 0,
             busy_op: String::new(),
             settled: std::collections::VecDeque::new(),

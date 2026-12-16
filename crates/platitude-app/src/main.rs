@@ -138,6 +138,7 @@ fn main() {
     qrc::embed!("ui/nav/qmldir");
     qrc::embed!("ui/nav/NavColumns.qml");
     qrc::embed!("ui/nav/NavFacts.qml");
+    qrc::embed!("ui/nav/NavKinds.qml");
     qrc::embed!("ui/bars/qmldir");
     qrc::embed!("ui/bars/BarTravel.qml");
     qrc::embed!("ui/pixel/qmldir");
@@ -271,6 +272,7 @@ fn main() {
     qrc::embed!("ui/HelpText.qml");
     qrc::embed!("ui/HoldDriver.qml");
     qrc::embed!("ui/HoldFill.qml");
+    qrc::embed!("ui/HideMenuItem.qml");
     qrc::embed!("ui/HoldIcon.qml");
     qrc::embed!("ui/HoverSeat.qml");
     qrc::embed!("ui/HoverToolButton.qml");
@@ -289,6 +291,7 @@ fn main() {
     qrc::embed!("ui/MiddleAutoScroll.qml");
     qrc::embed!("ui/NameCell.qml");
     qrc::embed!("ui/NameRun.qml");
+    qrc::embed!("ui/NavEye.qml");
     qrc::embed!("ui/NavFactLine.qml");
     qrc::embed!("ui/NavHeader.qml");
     qrc::embed!("ui/NavIcon.qml");
@@ -299,6 +302,7 @@ fn main() {
     qrc::embed!("ui/NavRowBody.qml");
     qrc::embed!("ui/NavRowFacts.qml");
     qrc::embed!("ui/NavSections.qml");
+    qrc::embed!("ui/NavStateMark.qml");
     qrc::embed!("ui/NoticeBar.qml");
     qrc::embed!("ui/NoticeButton.qml");
     qrc::embed!("ui/NoticeLine.qml");
@@ -563,6 +567,7 @@ fn embed_harness_qml() {
     qrc::embed!("auto/AutoActHistoryVerbs.qml");
     qrc::embed!("auto/AutoActLandings.qml");
     qrc::embed!("auto/AutoActNavBoxVerbs.qml");
+    qrc::embed!("auto/AutoActNavEyeVerbs.qml");
     qrc::embed!("auto/AutoActNavOpenVerbs.qml");
     qrc::embed!("auto/AutoActNavVerbs.qml");
     qrc::embed!("auto/AutoActPaneVerbs.qml");

@@ -48,13 +48,14 @@ Item {
             root.asked = "delete-remote " + remote + " " + tag + " " + rowGoes + " " + expect
         onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
             root.asked = "delete-both " + tag + " " + remote + " " + expect + " " + oidHex
+        onGraphRequested: (kind, name) => root.asked = "graph " + kind + " " + name
     }
     }
 
     /// The card on core's answer `menu`, the tag's record as `NavSectionModel.tagMenu` answers for a name `origin`
     /// carries: the deletes reach it, and a drift holds them back. `over` replaces any of the record's fields, or
-    /// `tagAt`. `again`: why the menu stands again with the card up (`RefTagMenu.standOn`'s — `follow` / `wait`), none
-    /// as it is raised.
+    /// `tagAt` and `hides`. `again`: why the menu stands again with the card up (`RefTagMenu.standOn`'s — `follow` /
+    /// `wait`), none as it is raised.
     function standOn(menu, drift, rowGoes, over, again) {
         root.asked = ""
         const tag = {
@@ -67,8 +68,8 @@ Item {
         }
         const facts = { "card": tag, "menu": menu, "tagAt": "abc123" }
         for (const key in (over || {})) {
-            if (key === "tagAt")
-                facts.tagAt = over[key]
+            if (key === "tagAt" || key === "hides")
+                facts[key] = over[key]
             else
                 tag[key] = over[key]
         }
@@ -245,6 +246,18 @@ Item {
             root.standOn(root.both, "", false, { "tagAt": "f00d42" })
             card.deleteTagBothItem.held()
             compare(root.asked, "delete-both v1.0 origin abc123 f00d42")
+        }
+
+        /// The graph's row names the tag behind its mark, and says which way its press turns it.
+        function test_the_graphs_row_names_the_tag_and_turns_it_the_other_way() {
+            const menu = root.linesOf(["tag-here", "hide-tag", "delete-tag"])
+            root.standOn(menu, "", false)
+            compare(card.graphItem.words, "Hide v1.0")
+            compare(card.graphItem.refMark, "tag")
+            card.graphItem.triggered()
+            compare(root.asked, "graph tag v1.0")
+            root.standOn(menu, "", false, { "hides": true })
+            compare(card.graphItem.words, "Show v1.0")
         }
 
         /// The push stays pinned to the remote and the reading the menu went up with: the name over there moved since

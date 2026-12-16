@@ -50,13 +50,4 @@ impl RepoTab {
         let consumer = crate::hub::Wake::drain(self, Self::drain);
         self.feed = crate::hub::attach_feed(tab_id, |f| &f.tab, consumer);
     }
-
-    pub(super) fn write_tags_shown(&mut self, shown: bool) {
-        if self.tags_shown == shown {
-            return;
-        }
-        self.tags_shown = shown;
-        self.changed();
-        self.with_session(|s| s.set_include_tags(shown));
-    }
 }

@@ -688,6 +688,7 @@ fn remove_worktree(s: Arc<RepoSession>, path: String, name: String) -> Planned {
 }
 
 fn move_worktree(s: Arc<RepoSession>, from: String, to: String, name: String) -> Planned {
+    let key = |path: &str| format!("{}{}", crate::hiding::WORKTREES, same_path_key(path));
     let standing = s
         .workdir()
         .is_some_and(|here| same_path_key(&here.to_string_lossy()) == same_path_key(&from));
@@ -696,6 +697,14 @@ fn move_worktree(s: Arc<RepoSession>, from: String, to: String, name: String) ->
         AfterWrite::Worktrees,
         Footprint::everything(),
         task(move |exec, repo, cancel| async move {
+            let rename = async |there: &Path| {
+                let moved = async {
+                    crate::worktrees::move_to(&exec, there, &from, &to, &name, &cancel)
+                        .await
+                        .map(|()| key(&to))
+                };
+                s.rules.renaming(key(&from), moved).await
+            };
             if !standing {
                 // No read of the other worktrees runs while one is moved: a
                 // `status` standing in the folder is what Windows refuses the
@@ -703,9 +712,7 @@ fn move_worktree(s: Arc<RepoSession>, from: String, to: String, name: String) ->
                 // for meanwhile waits for the move and runs after it, a paced
                 // one is planned again by its pace.
                 let reads = s.carried_pass.hold().await;
-                let moved =
-                    crate::worktrees::move_to(&exec, &repo.workdir, &from, &to, &name, &cancel)
-                        .await;
+                let moved = rename(&repo.workdir).await;
                 if let Some(turn) = reads {
                     s.run_carried_owed(turn);
                 }
@@ -727,7 +734,7 @@ fn move_worktree(s: Arc<RepoSession>, from: String, to: String, name: String) ->
                     message: "the repository's own directory is not known".to_string(),
                 });
             };
-            crate::worktrees::move_to(&exec, common, &from, &to, &name, &cancel).await
+            rename(common).await
         }),
     )
 }

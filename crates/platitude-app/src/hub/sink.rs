@@ -267,6 +267,9 @@ impl SessionSink for BridgeSink {
                 walked,
                 truncated,
             }),
+            SessionEvent::UndrawnRead { undrawn } => {
+                self.feeds.graph.push(GraphMsg::Undrawn(undrawn));
+            }
             SessionEvent::LabelsChanged { generation, rows } => {
                 self.feeds.graph.push(GraphMsg::Labels { generation, rows });
             }

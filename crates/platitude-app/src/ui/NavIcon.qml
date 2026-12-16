@@ -11,6 +11,12 @@ InkCanvas {
     /// Line weight of a mark drawn to its box (`set` empty — ④ and ⑤ of デザイン規約 §アイコンの席): the coordinates
     /// scale with the size and this does not. A mark set beside words ignores it and draws the words' stem (`pen`).
     property real stroke: Metrics.iconStroke
+    /// Struck through from corner to corner: what the mark stands for is off the graph (`NavRail`'s cells). A line of
+    /// the mark's own weight as tall and as wide as the tallest mark (`branch`), so on every kind it runs out past the
+    /// drawing and reads as laid over it. The drawing is cut back either side of it by three quarters of that weight:
+    /// with less the two run together, with more `branch`, whose rings it crosses, is past knowing. The ink's box
+    /// (`inkBox`) is the drawing's alone: struck, a mark stands where it stood.
+    property bool struck: false
     /// Where each kind's ink can reach, in the 16-grid as it is drawn below: `[x, y, reach]`, `reach` being how many
     /// half lines the ink runs past the point in every direction — 0 on a filled edge, 1 on a round end or a stroked
     /// edge, √2 on a mitred corner turned 45° (`tag`, `pen`). The ink is the box round these, and every mark is drawn
@@ -51,6 +57,10 @@ InkCanvas {
     /// with the first letter by up to a pixel, and in a column of names the marks' axes may not line up — the names'
     /// heads do.
     property real nameAir: 0
+    /// A set mark drawn on the very middle of its box across, rather than with its ink's head on a whole pixel: for one
+    /// of a column whose marks share one middle line whatever their sizes (`NavColumns.eyeMiddle`), where the rounding
+    /// stands them up to half a pixel either side of it.
+    property bool onAxis: false
     /// Quarter turns, clockwise, of a set mark's drawing — not `rotation`, which would turn its place against the
     /// words with it.
     property int turn: 0
@@ -81,7 +91,7 @@ InkCanvas {
     /// The air a character's stand-in keeps off the words either side of its ink: the face's own room round a `+` and a
     /// stem more, so it stands off them by a hair (`wordCell`).
     readonly property real wordAir: icon.set === "" ? 0 : WordFace.signSide * icon.size + icon.pen
-    /// The tint the left menu gives a name mark's kind (`NavRail.sections`): what the mark says, in the colour it says
+    /// The tint the left menu gives a name mark's kind (`NavKinds`): what the mark says, in the colour it says
     /// it in everywhere else.
     readonly property color kindTint: icon.kind === "branch" ? Theme.accent
                                     : icon.kind === "tag" ? Theme.refTag
@@ -134,7 +144,8 @@ InkCanvas {
             return 0
         if (icon.set === "")
             return 8 - (icon.inkBox[0] + icon.inkBox[2]) / 2
-        return Math.round((icon.width + icon.nameAir - icon.inkAcross) / 2) / icon.unit - icon.inkBox[0]
+        const head = (icon.width + icon.nameAir - icon.inkAcross) / 2
+        return (icon.onAxis ? head : Math.round(head)) / icon.unit - icon.inkBox[0]
     }
     readonly property real shiftY: {
         if (!icon.centred)
@@ -255,6 +266,7 @@ InkCanvas {
         // The lens's two curves meet at a mitred point at each end.
         case "eye": return [[2.5, 8, 1.36], [13.5, 8, 1.36], [8, 5, 1], [8, 11, 1]]
         case "eye-off": return [[2.5, 8, 1.36], [13.5, 8, 1.36], [3, 13, 1], [13, 3, 1]]
+        case "slash": return [[1.5, 14.5, 1], [14.5, 1.5, 1]]
         case "no":
         case "no-entry": return [[2.5, 8, 1], [13.5, 8, 1], [8, 2.5, 1], [8, 13.5, 1]]
         case "search": return [[2.8, 7, 1], [7, 2.8, 1], [13.2, 13.2, 1]]
@@ -302,6 +314,21 @@ InkCanvas {
     onShiftXChanged: requestPaint()
     onShiftYChanged: requestPaint()
     onUnitChanged: requestPaint()
+    onStruckChanged: requestPaint()
+    /// The line of a struck mark (`struck`), over the drawing as painted.
+    function strike(ctx) {
+        // Across the box, whatever way the drawing was moved or turned in it.
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.beginPath()
+        ctx.moveTo(1.5 * icon.unit, 14.5 * icon.unit)
+        ctx.lineTo(14.5 * icon.unit, 1.5 * icon.unit)
+        ctx.globalCompositeOperation = "destination-out"
+        ctx.lineWidth = 2.5 * icon.pen
+        ctx.stroke()
+        ctx.globalCompositeOperation = "source-over"
+        ctx.lineWidth = icon.pen
+        ctx.stroke()
+    }
     onPaint: {
         const ctx = getContext("2d")
         const s = icon.unit
@@ -546,9 +573,9 @@ InkCanvas {
             // 11 × 11.4 with a 37% roof; beside words (`grown`) 1.12× about the centre, 12.32 × 12.76 (user decision:
             // in a bold-14 chip it gives the mark the cloud's air either side; the tag grows the same). A mark drawn
             // in a box — a folded rail's cell, the discard record's pair — stays 11 × 11.4 (user decision: the growth
-            // matches air inside a letter's seat, and a box has none; the 1.12× diamond would hit the eye on the rail's
-            // TAGS cell). The exception is this kind alone: filling another mark needs the same measuring and a
-            // decision. The apex keeps the miter join: rounded, the slopes close into a dome.
+            // matches air inside a letter's seat, and a box has none). The exception is this kind alone: filling
+            // another mark needs the same measuring and a decision. The apex keeps the miter join: rounded, the slopes
+            // close into a dome.
             const h = icon.grown
                       ? [1.84, 6.32, 1.62, 14.16, 14.38, 6.77, 9.23, 9.46] : [2.5, 6.5, 2.3, 13.5, 13.7, 6.9, 9.1, 9.3]
             ctx.beginPath()
@@ -740,7 +767,7 @@ InkCanvas {
             ctx.quadraticCurveTo(8 * s, 14 * s, 2.5 * s, 8 * s)
             ctx.closePath()
             ctx.stroke()
-            // Half the lens, so the two still read apart once the mark is worn small on the rail.
+            // Half the lens, so the two still read apart once the mark is worn small, on a row.
             ctx.beginPath()
             ctx.arc(8 * s, 8 * s, 1.5 * s, 0, 2 * Math.PI)
             ctx.fill()
@@ -751,6 +778,12 @@ InkCanvas {
                 ctx.lineTo(13 * s, 3 * s)
                 ctx.stroke()
             }
+        } else if (icon.kind === "slash") {
+            // A `/` between two marks sharing one frame (`NavStateMark`).
+            ctx.beginPath()
+            ctx.moveTo(1.5 * s, 14.5 * s)
+            ctx.lineTo(14.5 * s, 1.5 * s)
+            ctx.stroke()
         } else if (icon.kind === "no") {
             // The refusal badge worn beside the platform's own cursor (`RefusalBadge`).
             ctx.beginPath()
@@ -780,5 +813,7 @@ InkCanvas {
             ctx.lineTo(13.2 * s, 13.2 * s)
             ctx.stroke()
         }
+        if (icon.struck)
+            icon.strike(ctx)
     }
 }

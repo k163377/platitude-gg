@@ -66,6 +66,26 @@ QtObject {
     /// (デザイン規約 §worktree を作る).
     readonly property string createWorktreeHere: qsTr("Create worktree here…")
 
+    /// A thing taken off the graph, or put back on it (`platitude_core::hiding`), as a menu's row (`HideMenuItem`) and
+    /// the left menu's eye (`NavEye`) both say it: the name of a branch, a tag, a worktree, a remote or a stash goes at
+    /// `%1`.
+    readonly property string hideNamed: qsTr("Hide %1")
+    readonly property string showNamed: qsTr("Show %1")
+    /// What a press of that eye does, `hidden` the way what it stands ahead of is now: a section by its `kind` where
+    /// `name` is empty, a `folder` with everything in it, else the one thing.
+    function eyePress(hidden, kind, name, folder) {
+        if (name !== "")
+            return folder ? (hidden ? qsTr("Show all in %1") : qsTr("Hide all in %1")).arg(name)
+                          : (hidden ? Words.showNamed : Words.hideNamed).arg(name)
+        switch (kind) {
+        case "remote": return hidden ? qsTr("Show all remote branches") : qsTr("Hide all remote branches")
+        case "worktree": return hidden ? qsTr("Show all worktrees") : qsTr("Hide all worktrees")
+        case "stash": return hidden ? qsTr("Show all stashes") : qsTr("Hide all stashes")
+        case "tag": return hidden ? qsTr("Show all tags") : qsTr("Hide all tags")
+        default: return hidden ? qsTr("Show all branches") : qsTr("Hide all branches")
+        }
+    }
+
     /// A name box's refusal of a name git's rules turn down — a branch's (`GitFacts.validBranchName`) or a tag's
     /// (`GitFacts.validTagName`), in the graph's box, the left menu's and the new worktree's alike.
     readonly property string notAName: qsTr("git will not take this as a name")

@@ -381,13 +381,14 @@ pub(super) const TABLE: &[Verb] = &[
     // A remote's own menu: `greyed=` because the marked remote's mark row
     // stands greyed, which its picture alone tells from a live one only by
     // shade; `open=true` since an unopened menu photographs as the sidebar.
+    // `rows=4`: the URL, the mark, `remote remove` and `Hide`.
     Verb {
         name: "remote-menu",
         when: &[(
             Arg::Ends(":marked"),
-            "remote_menu open=true rows=3 greyed=1",
+            "remote_menu open=true rows=4 greyed=1",
         )],
-        plain: "remote_menu open=true rows=3 greyed=0",
+        plain: "remote_menu open=true rows=4 greyed=0",
     },
     // A remote taken away from its own menu: `gone=` the name left the
     // configured remotes, `rows=0` none of its rows is listed behind the

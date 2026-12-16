@@ -321,7 +321,6 @@ fn state(scene: &Scene) -> String {
         ("graph_lanes_width", "-1"),
         ("sidebar_collapsed", "false"),
         ("sidebar_width", "260"),
-        ("tags_shown", "true"),
         ("wip_tree", "true"),
     ]
     .into_iter()

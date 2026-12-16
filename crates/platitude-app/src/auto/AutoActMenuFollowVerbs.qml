@@ -82,21 +82,28 @@ Item {
     // show to the ones the menu went up with, through every form: nothing comes or goes under the hand.
     // `menu-follow worktree-moved` (`--preset worktrees`): the left menu on the WORKTREES row `topic` — the menu of
     // `feature/topic-a`, the branch it has out — and that worktree taken off its branch outside (`git switch
-    // --detach` there): only the row on the worktree itself, the WORKTREE card's `worktree remove`, still acts on
-    // what was clicked, and every other greys where it stands (`RefRowMenu.standOn`). `live=` is the rows on show
-    // that can still be chosen, title rows' included — a card's title greys over a card of grey rows
-    // (`AppMenuItem.cardOut`), the WORKTREE card's stays live over its one live row —, `card=` that card's own,
+    // --detach` there): only the rows on the worktree itself, the WORKTREE card's `worktree remove` and the one that
+    // hides it, still act on what was clicked, and every other greys where it stands (`RefRowMenu.standOn`). `live=`
+    // is the rows on show that can still be chosen, title rows' included — a card's title greys over a card of grey
+    // rows (`AppMenuItem.cardOut`), the WORKTREE card's stays live over its two —, `card=` that card's own,
     // `links=` whether the GITHUB card's links still apply (`GitHubMenu.stillApplies` — told on a repository with
     // no GitHub remote too, where none is drawn).
     // `menu-follow worktree-removed`: the same menu, and that worktree removed outside (`git worktree remove`): the
     // branch is still there, but what was clicked is gone, so no row acts on it — the WORKTREE card's greys too.
+    // `menu-follow hidden-moved`: the left menu on `feature/topic-a`, hidden from the graph by its eye — the remote's
+    // by its own —, and moved outside onto a commit over HEAD (`git update-ref`): no drawn row changes, and the
+    // `rebase` row's warning goes once the commits only the hidden branch reaches were read again
+    // (`GraphModel.undrawnRevision`) — `warning=` the row's as the menu went up, and now.
     PageStage {
         id: followTimer
         name: "menu_follow"
         order: ["raised", "changed"]
         /// `rename`, `detach`, `detach-ref`, `renamed`, `renamed-ref`, `dirty`, `written`, `remote-moved`,
-        /// `far-moved`, `upstream-moved`, `upstream-unset`, `worktree-moved` or `worktree-removed`, as above.
+        /// `far-moved`, `upstream-moved`, `upstream-unset`, `worktree-moved`, `worktree-removed` or `hidden-moved`, as
+        /// above.
         property string form: "rename"
+        /// The branch that form hides and moves.
+        readonly property string hiddenName: "feature/topic-a"
         /// The form whose change is the window's own write.
         readonly property bool writes: followTimer.form === "written"
         /// The forms that reach over there, on `--preset others-behind`.
@@ -112,6 +119,7 @@ Item {
         readonly property bool renames: followTimer.form === "renamed" || followTimer.form === "renamed-ref"
         /// The forms raised from the left menu.
         readonly property bool leftMenu: followTimer.form === "detach-ref" || followTimer.form === "renamed-ref"
+                                         || followTimer.form === "hidden-moved"
                                          || followTimer.overThere || followTimer.worktreeLeaves
         /// The forms over there that move the reading itself.
         readonly property bool movesReading: followTimer.form === "remote-moved" || followTimer.form === "far-moved"
@@ -161,6 +169,22 @@ Item {
         /// False while the row has no delegate to answer. The `dirty` form opens the `reset` card too. The forms over
         /// there raise the left menu on `feature/mine`, or on its reading's own row with that remote's fold opened.
         function raise() {
+            if (followTimer.form === "hidden-moved") {
+                const name = followTimer.hiddenName
+                const at = acts.branchesModel.oidOfName(name)
+                if (at === "")
+                    return false
+                const shown = [[acts.branchesModel, name], [acts.remotesModel, "origin/" + name]]
+                    .filter(([section, full]) => section.graphEyeOf(full, false) !== "hidden")
+                shown.forEach(([section, full]) => section.toggleGraph(full, false))
+                if (shown.length > 0 || acts.graphModel.rowOf(at) >= 0
+                    || !acts.page.openRefMenu("branch", name, name, at, true))
+                    return false
+                followTimer.witness("rows", followTimer.level.offeredRows)
+                followTimer.witness("oid", at)
+                followTimer.witness("warned", acts.refRowMenu.rebaseItem.tag !== "")
+                return true
+            }
             if (followTimer.worktreeLeaves) {
                 const path = followTimer.worktreePath()
                 const head = path === "" ? "" : acts.worktreesModel.headOfWorktree(path)
@@ -215,6 +239,12 @@ Item {
                 })
             }
             const repo = acts.repoTab.repoPath
+            if (followTimer.form === "hidden-moved") {
+                const made = Harness.runGit(repo, ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "more"].join("\n"))
+                const ref = "refs/heads/" + followTimer.hiddenName
+                return made.startsWith("0 ")
+                       && Harness.runGit(repo, ["update-ref", ref, made.slice(2).trim()].join("\n")).startsWith("0 ")
+            }
             if (followTimer.form === "worktree-moved")
                 return Harness.runGit(followTimer.worktreePath(), ["switch", "-q", "--detach"].join("\n"))
                               .startsWith("0 ")
@@ -237,6 +267,14 @@ Item {
         }
         /// The tree read again with the change in it, and the menu standing on that reading.
         function followed() {
+            if (followTimer.form === "hidden-moved") {
+                const at = acts.branchesModel.oidOfName(followTimer.hiddenName)
+                // `historyOf` is empty for a commit not read: the menu stood again once for the branch's move, and is
+                // to again for what was read of it.
+                return at !== followTimer.witnessed("oid") && followTimer.stoodAgain()
+                       && acts.graphModel.historyOf(at, acts.worktree.headOid) !== ""
+                       && !acts.refRowMenu.lines.followDue
+            }
             if (followTimer.form === "worktree-moved") {
                 const moved = acts.worktreesModel.worktreeFacts(followTimer.worktreePath())
                 return moved !== undefined && moved.branch === "" && followTimer.stoodAgain()
@@ -317,6 +355,9 @@ Item {
                       : "")
                    + (followTimer.form === "dirty"
                       ? " warning=" + (acts.hardResetItem.tag !== "") + " width=" + followTimer.widthMoved()
+                      : "")
+                   + (followTimer.form === "hidden-moved"
+                      ? " warning=" + followTimer.witnessed("warned") + "," + (acts.refRowMenu.rebaseItem.tag !== "")
                       : "")
                    + (followTimer.worktreeLeaves
                       ? " live=" + followTimer.live(level) + " card=" + followTimer.live(acts.refWorktreeCard)

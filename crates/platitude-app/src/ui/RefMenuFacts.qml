@@ -26,6 +26,25 @@ QtObject {
     /// Where the tag here points (`tagAt`).
     required property NavSectionModel tagsModel
 
+    /// The entries, where a stash's rule is kept (`hides`).
+    required property NavSectionModel stashesModel
+
+    /// The left-menu section listing things of `kind`, where the graph's rules on them are kept and pressed.
+    function sectionOf(kind) {
+        return kind === "branch" ? refMenuFacts.branchesModel
+             : kind === "remote" ? refMenuFacts.remotesModel
+             : kind === "worktree" ? refMenuFacts.worktreesModel
+             : kind === "stash" ? refMenuFacts.stashesModel : refMenuFacts.tagsModel
+    }
+    /// Whether the rules hide the thing `name` of `kind` from the graph, as its left row's eye says it
+    /// (`NavSectionModel.graphEyeOf`), and the press on a menu's row that turns it the other way (`HideMenuItem`).
+    function hides(kind, name) {
+        return name !== "" && refMenuFacts.sectionOf(kind).graphEyeOf(name, false) === "hidden"
+    }
+    function toggleGraph(kind, name) {
+        refMenuFacts.sectionOf(kind).toggleGraph(name, false)
+    }
+
     /// Reads the row `full` of `kind` on the commit `oidHex` off `tree` — the reading the menu stands on, handed to
     /// `GitFacts` as it is — as the menu opens and each time it stands again, never by a binding. `seen` is which row
     /// was right-clicked, by core's word (`menu::Seen::from_word`): `listed` for a row of the left pane, `graph` for a
@@ -44,8 +63,11 @@ QtObject {
     /// - `card`: the record the row's card stands on, the kind picking it in core (`NavSectionModel.cardOf`) — a
     ///   branch's upstream on a branch's or a remote branch's row, a tag's menu on a tag's, `undefined` on any other;
     /// - `oid`, `push`, `merged`: the row's commit, and the BRANCH card's push row (`NavSectionModel.branchPushFacts`,
-    ///   which core's answer reads too) and plain delete off the drawn rows (`GraphModel.branchDeleteMerged`);
-    /// - `tagAt`: the commit the tag here points at now (`RefTagMenu`).
+    ///   which core's answer reads too) and plain delete off the commits read for the graph
+    ///   (`GraphModel.branchDeleteMerged`);
+    /// - `tagAt`: the commit the tag here points at now (`RefTagMenu`);
+    /// - `hides`, `treeHides`: whether the rules hide the row's own thing, and the WORKTREE card's worktree, from the
+    ///   graph (`HideMenuItem`).
     /// `under` is what the writes the menu stands under may change (`MenuLines.under`).
     function stand(seen, kind, full, oidHex, tree, aim, branchAt, worktreePath, under) {
         const lead = refMenuFacts.leadOf(kind, full, worktreePath === undefined ? "" : worktreePath)
@@ -54,8 +76,8 @@ QtObject {
         const push = kind === "branch"
                      ? refMenuFacts.branchesModel.branchPushFacts(full, refMenuFacts.repoTab.defaultRemote, open, tree)
                      : undefined
-        // How the branch HEAD is on has the row's commit, off the drawn rows: a graph row's rewrites grey off it, and
-        // any row's merge and rebase of a commit the branch has already (`menu::History`).
+        // How the branch HEAD is on has the row's commit, off the commits read for the graph: a graph row's rewrites
+        // grey off it, and any row's merge and rebase of a commit the branch has already (`menu::History`).
         const history = open ? refMenuFacts.graphModel.historyOf(oidHex, tree.headOid) : ""
         const menu = GitFacts.menuOn(seen, oidHex, history, open, tree, lead, card, refMenuFacts.landsListed(lead),
                                      push, under === undefined ? [] : under)
@@ -68,6 +90,8 @@ QtObject {
             "merged": !open || kind !== "branch" ? ""
                       : refMenuFacts.graphModel.branchDeleteMerged(branchAt, card.upstreamOid, tree.headOid),
             "tagAt": kind === "tag" ? refMenuFacts.tagsModel.oidOfName(full) : "",
+            "hides": refMenuFacts.hides(kind, full),
+            "treeHides": lead.card !== undefined && refMenuFacts.hides("worktree", lead.card.full),
             "fetchers": refMenuFacts.overThere(kind).fetchedBy(kind, full),
             "source": refMenuFacts.overThere(kind).fetchedFrom(kind, full)
         }

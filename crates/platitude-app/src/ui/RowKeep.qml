@@ -136,9 +136,12 @@ QtObject {
         keep.layOut()
         if (!keep.noted) {
             Tips.settleParked(false)
-            // The hand was on no row: one there now came with the read.
+            // The hand was on no row: one there now came with the read. On none still, whatever else weighs itself
+            // against the hand — a heading, by its section (`NavHeader.handNear`) — reads it again.
             if (hand.known && keep.rowUnder(hand.at) !== null)
                 hand.rowsMoved(true)
+            else
+                hand.rowsKept()
             return
         }
         const row = keep.row

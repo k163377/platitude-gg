@@ -21,11 +21,14 @@ use std::time::Duration;
 use crate::support::TestRepo;
 use crate::support::oid;
 use crate::support::remote::far_tag;
-use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
+use crate::support::session::{
+    CaptureSink, TestSession, opened, poll_landed, write_answer, write_settled,
+};
+use platitude_core::hiding::{Hiding, TAGS};
 use platitude_core::remote;
-use platitude_core::session::{FarTagWrite, RemoteWrite};
+use platitude_core::session::{FarTagWrite, NameWrite, RemoteWrite};
 use platitude_core::session::{
-    LabelKind, Recording, RefLabel, RefsSnapshot, RemoteTagRefreshOutcome, RepoSession,
+    LabelKind, Recording, RefLabel, RefsSnapshot, RemoteTagRefreshOutcome, RepoSession, RuleBook,
     SessionEvent, SessionSink, TagItem,
 };
 use tokio_util::sync::CancellationToken;
@@ -603,6 +606,11 @@ async fn snapshot_after_the_fetch(sink: &CaptureSink) -> RefsSnapshot {
 /// Opens the session and waits for `Opened`: a write queued before it is
 /// dropped for having no repository to run in.
 async fn opened_recording(work: &TestRepo) -> (Arc<CaptureSink>, TestSession) {
+    opened_recording_by(work, RuleBook::default()).await
+}
+
+/// [`opened_recording`] by the repository's book of rules.
+async fn opened_recording_by(work: &TestRepo, rules: RuleBook) -> (Arc<CaptureSink>, TestSession) {
     let sink = CaptureSink::new();
     // Recording from creation: baselines count the opening's own walks,
     // spawned the moment the path is accepted, so a flag set afterwards
@@ -613,6 +621,7 @@ async fn opened_recording(work: &TestRepo) -> (Arc<CaptureSink>, TestSession) {
         work.path.clone(),
         Arc::clone(&sink) as Arc<dyn SessionSink>,
         None,
+        rules,
         Recording::WithBackground,
     );
     sink.wait_for("Opened", |evs| {
@@ -844,7 +853,7 @@ async fn with_the_interval_off_nothing_reaches_the_network_unasked() {
 async fn tags_out_of_the_walk_are_not_worth_a_round_trip() {
     let (_bare, work, _root, _head) = tag_scenario();
     let (_sink, session) = opened_recording(&work).await;
-    session.set_include_tags(false);
+    session.toggle_hiding(TAGS, []);
     session.set_auto_fetch(Some(Duration::from_secs(600)));
 
     assert!(
@@ -861,6 +870,55 @@ async fn tags_out_of_the_walk_are_not_worth_a_round_trip() {
         RemoteTagRefreshOutcome::Hidden,
         "the eager catch-up explicitly declines tags that cannot be shown"
     );
+    session.close_and_wait().await;
+}
+
+/// A hidden tag only a remote has keeps its rule while a remote has not said
+/// what it carries — at every opening, and for good with automatic fetching
+/// off —, and loses it once neither this repository nor any remote has it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_tag_only_a_remote_has_keeps_its_rule_until_the_remotes_have_said() {
+    let (mut bare, work, _root, _head) = tag_scenario();
+    let hidden = ["refs/tags/v-nowhere", "refs/tags/v-remote"];
+    let rules = RuleBook::new(Arc::new(Hiding::from_keys(hidden)));
+    let (sink, session) = opened_recording_by(&work, rules.clone()).await;
+    sink.opening_settled(&session).await;
+    poll_landed(&session).await;
+    assert_eq!(*rules.hiding(), Hiding::from_keys(hidden), "nobody said");
+
+    session.set_auto_fetch(Some(Duration::from_secs(600)));
+    asked_past_busy(&session).await;
+    poll_landed(&session).await;
+    let over_there = Hiding::from_keys(["refs/tags/v-remote"]);
+    assert_eq!(*rules.hiding(), over_there, "origin has the one alone");
+
+    bare.git(&["tag", "-d", "v-remote"]);
+    asked_past_busy(&session).await;
+    poll_landed(&session).await;
+    assert!(rules.hiding().is_empty(), "and now nobody has it");
+    session.close_and_wait().await;
+}
+
+/// A hidden tag renamed here is two names where a remote carries the old
+/// one, and neither comes onto the graph.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_tag_renamed_here_stays_hidden_by_the_name_a_remote_has() {
+    let (_bare, work, _root, _head) = tag_scenario();
+    let rules = RuleBook::new(Arc::new(Hiding::from_keys(["refs/tags/v-both"])));
+    let (sink, session) = opened_recording_by(&work, rules.clone()).await;
+    session.set_auto_fetch(Some(Duration::from_secs(600)));
+    asked_past_busy(&session).await;
+    tags_loaded(&sink, some_tag_has_a_remote).await;
+
+    let asked = session.submit(NameWrite::RenameTag {
+        from: "v-both".into(),
+        to: "v-new".into(),
+    });
+    let id = asked.expect("accepted").id;
+    assert_eq!(write_answer(&sink, id).await, None, "git renamed it");
+    write_settled(&sink, id).await;
+    let both = Hiding::from_keys(["refs/tags/v-both", "refs/tags/v-new"]);
+    assert_eq!(*rules.hiding(), both);
     session.close_and_wait().await;
 }
 

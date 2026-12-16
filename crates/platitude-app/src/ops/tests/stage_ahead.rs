@@ -733,36 +733,31 @@ fn a_whole_bucket_press_holds_every_row_and_the_bucket_buttons() {
     );
 }
 
-/// The next session's first status is the truth, and its stamps count from
-/// the start: nothing drawn or out is carried over.
+/// The next session's first status is the truth: a press still out is not
+/// carried over.
 #[test]
 fn a_gone_session_takes_everything_with_it() {
     let (mut ahead, base) = staged_a();
-    every_reader_drew(&mut ahead, AFTERWARDS);
+    assert!(ahead.unseen());
     ahead.session_gone();
     assert!(!ahead.unseen());
-    assert_eq!(drawn(&mut ahead, 1, &base), base.items);
-    ahead.asked(Side::Stage, paths(&["a.txt"]), Some(1));
-    ahead.answered(1, false, 2);
-    ahead.drawn(Reader::Unstaged, 2);
-    assert!(ahead.unseen(), "the old stamps are not the new session's");
+    assert_eq!(drawn(&mut ahead, AFTERWARDS, &base), base.items);
 }
 
-/// Within a session a reader's statuses only grow, but one of a session gone
-/// can land after the next has started counting from the start: the last
-/// status drawn is what a press is measured against, not the largest.
+/// One of a session gone can land after one that looked later: the status a
+/// reader drew last is what a press is measured against, not the newest.
 #[test]
 fn a_reader_counts_from_the_status_it_drew_last() {
-    let mut ahead = StageAhead::default();
-    ahead.session_gone();
-    every_reader_drew(&mut ahead, AFTERWARDS);
-    every_reader_drew(&mut ahead, 1);
-    ahead.asked(Side::Stage, paths(&["a.txt"]), Some(1));
-    ahead.answered(1, false, 2);
-    assert!(
-        ahead.unseen(),
-        "no reader has drawn the new session's status after the write"
-    );
+    let (mut ahead, _) = staged_a();
+    ahead.answered(OURS, false, FENCE);
+    ahead.drawn(Reader::Unstaged, AFTERWARDS);
+    ahead.drawn(Reader::Unstaged, IN_FLIGHT);
+    for reader in [Reader::Conflicts, Reader::Staged, Reader::Counts] {
+        ahead.drawn(reader, AFTERWARDS);
+    }
+    assert!(ahead.unseen(), "the list shows one from before the write");
+    ahead.drawn(Reader::Unstaged, AFTERWARDS);
+    assert!(!ahead.unseen());
 }
 
 /// Unstaging a gitlink's staged commit is git's to draw too.

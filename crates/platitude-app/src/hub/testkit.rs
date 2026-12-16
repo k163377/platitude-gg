@@ -23,6 +23,7 @@ pub(super) fn bare(next_tab_id: i32) -> Hub {
         tabs: HashMap::new(),
         next_tab_id,
         parked_writes: Vec::new(),
+        rule_books: HashMap::new(),
         saves: saves::Saves::default(),
         store: Store::ephemeral(),
         settings: Settings::default(),

@@ -210,8 +210,8 @@ async fn an_independent_history_sits_where_its_date_puts_it() {
 
 /// A commit made in a detached worktree: `git log` reads only its own
 /// tree's HEAD and no ref points here, so the row exists only because the
-/// worktree read names it (`note_worktree_holders` → `walk_command`), and
-/// its chip is all that says whose it is (デザイン規約 §ref の種別).
+/// worktree read names it (`note_worktree_holders` → `WalkInputs::starts`),
+/// and its chip is all that says whose it is (デザイン規約 §ref の種別).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_commit_only_a_detached_worktree_holds_is_a_row_with_its_own_chip() {
     let mut repo = TestRepo::init();

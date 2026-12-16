@@ -45,7 +45,7 @@ AppCard {
     property HandWatch paneHand: null
     readonly property alias hover: peekHover
 
-    signal refActivated(string oidHex, string tag)
+    signal refActivated(string oidHex, string hiddenKey)
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim)
     /// Right-click on the row a remote itself stands on — the same menu the open list raises.
     signal remoteMenuRequested(string name)
@@ -233,18 +233,18 @@ AppCard {
                     peek.paneHand.stir(peekHover.point.scenePosition)
             }
         }
-        // The section's own band (the tags eye, the remote `+`) without the fold arrow: there is nothing to fold away
+        // The section's own band (its eye, the remote `+`) without the fold arrow: there is nothing to fold away
         // to here, and a mark that stands has to do something: one that answers nothing looks broken.
         NavHeader {
             caption: peek.caption
-            iconKind: peek.rail.sectionOf(peek.kind).icon
-            iconTint: peek.rail.sectionOf(peek.kind).tint
+            kind: peek.kind
             count: peek.sectionModel ? peek.sectionModel.total : 0
             holds: peek.sectionModel ? peek.sectionModel.holds : 0
             foldable: false
-            showTagToggle: peek.kind === "tag"
-            tagsShown: peek.repoTab.tagsShown
-            onTagsToggled: shown => peek.repoTab.setTagsShown(shown)
+            eye: peek.sectionModel ? peek.sectionModel.graphEye : ""
+            paneHand: peek.paneHand
+            rows: peekList
+            onGraphToggled: peek.sectionModel.toggleGraph("", true)
             showAddRemote: peek.kind === "remote"
             addHeld: peek.addHeld
             onAddRemoteRequested: peek.addRemoteRequested()
@@ -270,7 +270,7 @@ AppCard {
             remoteNames: peek.repoTab.remoteNames
             markedRemote: peek.repoTab.pushDefault
             originRemote: peek.repoTab.markedOrigin
-            onRefActivated: (oidHex, tag) => peek.refActivated(oidHex, tag)
+            onRefActivated: (oidHex, hiddenKey) => peek.refActivated(oidHex, hiddenKey)
             // The page notes where the menu was raised before it comes up, so the hold (`pinned`) is there as it does.
             onRefMenuRequested: (kind, name, full, oidHex, aim) => peek.refMenuRequested(kind, name, full, oidHex, aim)
             onRemoteMenuRequested: name => peek.remoteMenuRequested(name)

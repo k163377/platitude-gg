@@ -30,6 +30,7 @@ impl Hub {
                 tabs: HashMap::new(),
                 next_tab_id: 0,
                 parked_writes: Vec::new(),
+                rule_books: HashMap::new(),
                 saves: saves::Saves::default(),
                 store,
                 settings,
@@ -94,6 +95,8 @@ impl Hub {
                         }
                     }
                 });
+                // What a rename among them moved; the first does not wait on git.
+                hub.flush_state();
                 // For a person reading a `quit-save-held` run's log: the run itself is
                 // judged by its gitconfig (`xtask::verify::shim::held_save_landed`).
                 crate::harness::said(&format!("writes_joined saves={saves_joined}"));

@@ -204,10 +204,15 @@ fn the_discard_logs_entry_has_only_what_adds() {
 /// (`apply` / `pop`) or dropped. A stash write waits on the queue alone: no
 /// operation greys it.
 #[test]
-fn a_stash_has_its_apply_pop_and_drop_on_the_graph_too() {
+fn a_stash_has_its_rows_on_the_graph_too() {
     let tree = on_main();
     let menu = said(&on_graph(row(STASH, "stash@{0}", &tree)));
-    let rows = [Row::ApplyStash, Row::PopStash, Row::DropStash];
+    let rows = [
+        Row::ApplyStash,
+        Row::PopStash,
+        Row::DropStash,
+        Row::HideStash,
+    ];
     assert_eq!(menu.keys().copied().collect::<Vec<_>>(), rows);
     let rebasing = TreeStanding::detached().standing("REBASE 1/3");
     let menu = said(&on_graph(row(STASH, "stash@{0}", &rebasing)));

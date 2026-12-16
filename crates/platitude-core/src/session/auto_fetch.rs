@@ -338,7 +338,7 @@ impl RepoSession {
         if !self.auto_fetch_is_on() {
             return RemoteTagRefreshTask::ready(RemoteTagRefreshOutcome::Disabled);
         }
-        if !self.log_options().include_tags {
+        if self.rules.hiding().hides(crate::hiding::TAGS) {
             return RemoteTagRefreshTask::ready(RemoteTagRefreshOutcome::Hidden);
         }
         // Dropped: the read in flight asks the same remotes the same

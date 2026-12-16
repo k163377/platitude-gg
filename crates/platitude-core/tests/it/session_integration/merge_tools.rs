@@ -11,7 +11,7 @@
 //! [`periodic`].
 
 use platitude_core::conflict;
-use platitude_core::session::{RepoSession, SessionEvent};
+use platitude_core::session::{RepoSession, RuleBook, SessionEvent};
 
 use crate::support::session::{CaptureSink, TestSession};
 use crate::support::{exec, repo::TestRepo};
@@ -74,6 +74,7 @@ async fn a_session_whose_open_failed_answers_the_merge_tool_ask() {
         plain.path().to_path_buf(),
         sink.clone(),
         None,
+        RuleBook::default(),
     ));
     session.ask_merge_tools();
 
@@ -103,6 +104,7 @@ async fn an_ask_inside_the_opening_names_the_configured_tool_first() {
         repo.path.clone(),
         sink.clone(),
         None,
+        RuleBook::default(),
     ));
     // Before anything is awaited: the opening is still out, so this is
     // the ask the screen makes while `workdir()` is `None`.
@@ -129,6 +131,7 @@ async fn an_ask_made_after_the_opening_gave_up_is_answered() {
         plain.path().to_path_buf(),
         sink.clone(),
         None,
+        RuleBook::default(),
     ));
     the_opening_gave_up(&sink).await;
     session.ask_merge_tools();
@@ -156,6 +159,7 @@ async fn a_session_closed_inside_its_opening_answers_every_ask() {
         repo.path.clone(),
         sink.clone(),
         None,
+        RuleBook::default(),
     ));
     // Before anything is awaited: cancelled short of a working tree, and
     // silent about it.
@@ -196,6 +200,7 @@ mod periodic {
             repo.path.clone(),
             sink.clone(),
             None,
+            RuleBook::default(),
         ));
         // Inside the opening, as above.
         session.ask_merge_tools();

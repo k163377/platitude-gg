@@ -199,15 +199,32 @@ impl GraphModel {
             .collect()
     }
 
-    /// The drawn commits as the range questions read them, in walk order.
-    pub(super) fn walked_rows(&self) -> impl Iterator<Item = WalkedRow<'_>> {
-        self.marks.iter().enumerate().filter_map(|(row, mark)| {
+    /// The commits the range questions read, in walk order: the ones only a
+    /// hidden branch reaches (`session::Undrawn`), and then the drawn ones —
+    /// so a hidden branch answers as a drawn one does.
+    pub(super) fn asked_rows(&self) -> impl Iterator<Item = WalkedRow<'_>> {
+        let drawn = self.marks.iter().enumerate().filter_map(|(row, mark)| {
             Some(WalkedRow {
                 oid: mark.oid?,
                 parents: self.parents_of(row),
                 published: mark.published,
             })
-        })
+        });
+        self.undrawn.rows().chain(drawn)
+    }
+
+    /// Whether `oid` is one of them.
+    fn asks_of(&self, oid: &Oid) -> bool {
+        self.row_at(oid).is_some() || self.undrawn.row_of(oid).is_some()
+    }
+
+    /// Whether a remote already has `oid`; false for a commit that is none
+    /// of them.
+    pub(super) fn published(&self, oid: &Oid) -> bool {
+        match self.row_at(oid) {
+            Some(row) => self.published_row(row),
+            None => self.undrawn.row_of(oid).is_some_and(|row| row.published),
+        }
     }
 
     /// The key of the row at `row`; `None` past the rows.
@@ -264,29 +281,29 @@ impl GraphModel {
         self.row_at(&oid)
     }
 
-    /// Whether `from` reaches `to` off the drawn rows, or `None` where the
-    /// window cannot say. Both ends must be drawn; the index checks that
-    /// first, so an end older than the window (git's to answer then) costs
-    /// no walk.
+    /// Whether `from` reaches `to` off the rows asked ([`Self::asked_rows`]),
+    /// or `None` where the window cannot say. Both ends must be among them,
+    /// checked first, so an end older than the window (git's to answer then)
+    /// costs no walk.
     pub(super) fn reaches_between(&self, from: Oid, to: Oid) -> Option<bool> {
-        if from != to && (self.row_at(&from).is_none() || self.row_at(&to).is_none()) {
+        if from != to && !(self.asks_of(&from) && self.asks_of(&to)) {
             return None;
         }
-        platitude_core::publish::reaches(self.walked_rows(), from, to)
+        platitude_core::publish::reaches(self.asked_rows(), from, to)
     }
 
     /// How the branch HEAD is on has `oid` — whether HEAD's commit `head`
     /// reaches it, and down a straight line of first parents or past a
-    /// merge —, off the drawn rows; `None` where they cannot say
+    /// merge —, off the rows asked; `None` where they cannot say
     /// (`GraphModel.historyOf`). Reached, the line is always told
     /// (`publish::straight_down`); a line the window cut would read as past
     /// a merge, which greys no rebase.
-    pub(super) fn drawn_history(&self, oid: Oid, head: Oid) -> Option<History> {
+    pub(super) fn asked_history(&self, oid: Oid, head: Oid) -> Option<History> {
         if !self.reaches_between(head, oid)? {
             return Some(History::Off);
         }
         let straight =
-            platitude_core::publish::straight_down(self.walked_rows(), head, oid).unwrap_or(false);
+            platitude_core::publish::straight_down(self.asked_rows(), head, oid).unwrap_or(false);
         Some(if straight {
             History::Straight
         } else {
@@ -383,13 +400,37 @@ mod tests {
         model.index.sort();
 
         let straight = Some(History::Straight);
-        assert_eq!(model.drawn_history(oid(2), oid(3)), straight);
-        assert_eq!(model.drawn_history(oid(1), oid(3)), straight);
-        assert_eq!(model.drawn_history(oid(3), oid(3)), straight, "HEAD's own");
+        assert_eq!(model.asked_history(oid(2), oid(3)), straight);
+        assert_eq!(model.asked_history(oid(1), oid(3)), straight);
+        assert_eq!(model.asked_history(oid(3), oid(3)), straight, "HEAD's own");
         let off = Some(History::Off);
-        assert_eq!(model.drawn_history(oid(4), oid(3)), off, "4 forked off 1");
-        assert_eq!(model.drawn_history(oid(3), oid(4)), off, "nor is 3 in 4's");
-        assert_eq!(model.drawn_history(oid(9), oid(3)), None, "not drawn");
+        assert_eq!(model.asked_history(oid(4), oid(3)), off, "4 forked off 1");
+        assert_eq!(model.asked_history(oid(3), oid(4)), off, "nor is 3 in 4's");
+        assert_eq!(model.asked_history(oid(9), oid(3)), None, "not drawn");
+    }
+
+    /// 4 on a hidden branch forked off 2, which no row draws: it answers off
+    /// the rows all the same, not as a commit past the window.
+    #[test]
+    fn a_hidden_branchs_commit_is_asked_about_as_a_drawn_one() {
+        let mut model = GraphModel::default();
+        model.push_mark(commit(oid(3), &[oid(2)]));
+        model.push_mark(commit(oid(2), &[oid(1)]));
+        model.push_mark(commit(oid(1), &[]));
+        model.index.sort();
+        assert_eq!(model.reaches_between(oid(4), oid(2)), None);
+
+        let mut undrawn = Undrawn::default();
+        undrawn.push(&WalkedRow {
+            oid: oid(4),
+            parents: &[oid(2)],
+            published: true,
+        });
+        model.undrawn = Arc::new(undrawn);
+        assert_eq!(model.reaches_between(oid(4), oid(2)), Some(true));
+        assert_eq!(model.reaches_between(oid(3), oid(4)), Some(false));
+        assert_eq!(model.asked_history(oid(4), oid(3)), Some(History::Off));
+        assert!(model.published(&oid(4)) && !model.published(&oid(3)));
     }
 
     /// HEAD at 6 on a merge 5 of 3 and 4: the merge is down a straight
@@ -405,11 +446,11 @@ mod tests {
         model.push_mark(commit(oid(1), &[]));
         model.index.sort();
 
-        assert_eq!(model.drawn_history(oid(5), oid(6)), Some(History::Straight));
+        assert_eq!(model.asked_history(oid(5), oid(6)), Some(History::Straight));
         let past = Some(History::PastMerge);
-        assert_eq!(model.drawn_history(oid(3), oid(6)), past, "its first side");
-        assert_eq!(model.drawn_history(oid(4), oid(6)), past, "its other side");
-        assert_eq!(model.drawn_history(oid(1), oid(6)), past);
+        assert_eq!(model.asked_history(oid(3), oid(6)), past, "its first side");
+        assert_eq!(model.asked_history(oid(4), oid(6)), past, "its other side");
+        assert_eq!(model.asked_history(oid(1), oid(6)), past);
     }
 
     /// The same four rows, listed as a choice would list them.

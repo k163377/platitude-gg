@@ -497,6 +497,10 @@ pub enum GraphMsg {
     Silent {
         silent: bool,
     },
+    /// The commits only a hidden branch reaches (see
+    /// [`SessionEvent::UndrawnRead`]). No generation, as `Stale`: the rows
+    /// may draw as they did.
+    Undrawn(Arc<Undrawn>),
     /// The graph stands with the discard log's entry — its walk landed, or
     /// none was needed (see [`SessionEvent::DiscardWalked`]): the entry's
     /// first tip, full hex, empty for an entry taken off.

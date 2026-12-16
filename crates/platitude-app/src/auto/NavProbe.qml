@@ -66,9 +66,17 @@ QtObject {
     function tapAddRemote() {
         probe.headOf("remote").addRemoteRequested()
     }
-    /// _PGG_AUTO_ACT=tags-eye: press the eye at the end of the TAGS band (`NavHeader.tapTags`).
-    function tapTagEye() {
-        probe.headOf("tag").tapTags()
+    /// _PGG_AUTO_ACT=nav-eye / nav-jump `…:hidden`: the eye of a section's heading — what it says
+    /// (`NavHeader.eye`), and a press on it, false where none is out (an empty section).
+    function headEye(kind) {
+        return probe.headOf(kind).eye
+    }
+    function pressHeadEye(kind) {
+        const head = probe.headOf(kind)
+        if (!head.sectionEye.visible)
+            return false
+        head.sectionEye.clicked()
+        return true
     }
     /// _PGG_AUTO_ACT=nav-close: where a section's header band came to rest, and where the ground under the last
     /// section begins.
@@ -123,6 +131,18 @@ QtObject {
         return { clear: clear, top: top, bottom: bottom, face: face }
     }
 
+    /// _PGG_AUTO_ACT=nav-fold: the sections whose mark the rail draws struck through (`NavIcon.struck`), by kind.
+    function struckCells() {
+        const cells = probe.rail.autoCells
+        const struck = []
+        for (let i = 0; i < cells.count; i++) {
+            const cell = cells.itemAt(i)
+            if (cell !== null && cell.autoMark.struck)
+                struck.push(cell.modelData.kind)
+        }
+        return struck.join(",")
+    }
+
     /// _PGG_AUTO_ACT=nav-tip: rest the pointer on one section's row, through the same `pointedTipRow` the file lists
     /// carry.
     function listOf(kind) {
@@ -132,6 +152,25 @@ QtObject {
         const list = probe.listOf(kind)
         if (list)
             list.pointedTipRow = row
+    }
+    /// _PGG_AUTO_ACT=nav-eye: the eye at the head of one section's row (`NavList.rowEye` / `rowEyeOut` /
+    /// `pressRowEye` / `pointRowEye`). The hand is the tip's stand-in (`pointTipAt`): a shown row puts its eye out
+    /// under it.
+    function rowEye(kind, row) {
+        const list = probe.listOf(kind)
+        return list ? list.rowEye(row) : ""
+    }
+    function rowEyeOut(kind, row) {
+        const list = probe.listOf(kind)
+        return !!list && list.rowEyeOut(row)
+    }
+    function pressRowEye(kind, row) {
+        const list = probe.listOf(kind)
+        return !!list && list.pressRowEye(row)
+    }
+    function pointRowEye(kind, row, on) {
+        const list = probe.listOf(kind)
+        return !!list && list.pointRowEye(row, on)
     }
     /// _PGG_AUTO_ACT=nav-open-foot / nav-open-then: where one section's list stands. A run reads it before the hand
     /// arrives, so the give-back is judged against its own reading and not the list's note of it.

@@ -42,7 +42,6 @@ impl RepoTab {
     qproperty!("errorPath", Member = error_path, Notify = changed);
     qproperty!("lastError", Member = last_error, Notify = changed);
     qproperty!("lastErrorWhy", Member = last_error_why, Notify = changed);
-    qproperty!("tagsShown", Member = tags_shown, Notify = changed);
     qproperty!("busyCount", Member = busy_count, Notify = changed);
     // A write of the session standing is out (`ops::Outs::any_open`):
     // asked for, running, or answered with the reads behind it not yet
@@ -1536,27 +1535,17 @@ impl RepoTab {
         self.look_up_signature(oid_hex)
     }
 
-    /// Shows/hides tags in the graph walk (restarts the stream). Hidden
-    /// means every tag off the graph: the rows only a tag reaches and the
-    /// chips of tags on rows a branch reaches too — a chip left standing
-    /// reads as the switch not working. The sidebar's TAGS list stays, or
-    /// the way back would go with it.
+    /// Puts the hidden thing `key` names (`NavSectionModel.hiddenKeyOf`) on
+    /// the graph — its chip, and the commits only it reaches — or takes the
+    /// one there off (empty). Nothing for what is not hidden
+    /// (`RepoSession::show_hidden`).
     #[qslot]
-    fn set_tags_shown(&mut self, shown: bool) {
-        self.write_tags_shown(shown)
+    fn show_hidden(&mut self, key: String) {
+        self.with_session(|s| s.show_hidden((!key.is_empty()).then_some(key.as_str())));
     }
 
-    /// Puts the tag named `tag` on a graph that shows none — its chip, and
-    /// the commits only it reaches — or takes the one there off (empty).
-    /// Nothing while tags are shown, and the eye's toggle takes it off
-    /// (`RepoSession::show_tag`).
-    #[qslot]
-    fn show_tag(&mut self, tag: String) {
-        self.with_session(|s| s.show_tag((!tag.is_empty()).then_some(tag.as_str())));
-    }
-
-    /// The history landed on the commit `oid_hex` (empty: on none). The
-    /// tag `show_tag` put up stays on its commit and those only it brings,
+    /// The history landed on the commit `oid_hex` (empty: on none). What
+    /// `show_hidden` put up stays on its commit and those only it brings,
     /// and goes anywhere else (`RepoSession::reading_at`).
     #[qslot]
     fn reading_at(&mut self, oid_hex: String) {

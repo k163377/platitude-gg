@@ -15,8 +15,8 @@ use platitude_core::parse::diff::FilePatch;
 use platitude_core::preview::FilePreview;
 use platitude_core::process::{CommandEnd, GitExecutor};
 use platitude_core::session::{
-    DrawnGraph, FirstPass, LogRow, RefLabel, RefsSnapshot, RelaidRow, RepoSession, SessionEvent,
-    SessionSink,
+    DrawnGraph, FirstPass, LogRow, RefLabel, RefsSnapshot, RelaidRow, RepoSession, RuleBook,
+    SessionEvent, SessionSink, Undrawn,
 };
 use platitude_core::settings::{Settings, State, Store};
 use platitude_core::stash::StashEntry;
@@ -26,6 +26,7 @@ use qtbridge::QmlObject;
 
 mod ask;
 mod feed;
+mod hiding;
 mod life;
 mod msg;
 mod prefs;
@@ -40,6 +41,7 @@ mod tests;
 pub(crate) use ask::gate_held;
 pub use ask::{Gate, ask, ask_pressed, outs_of, prune_closed};
 pub use feed::{Feed, Feeds, Wake, attach_feed, attached};
+pub use hiding::{hiding_of, toggle_hiding};
 pub use msg::{
     CarriedStatusMsg, CloneMsg, CommandMsg, DetailsMsg, DiffMsg, GraphMsg, HeadMsg, OpProgressMsg,
     OpenMsg, PlanMsg, RefsMsg, StashList, StateMsg, StatusMsg, TabMsg, WorktreeList,
@@ -165,6 +167,9 @@ pub struct Hub {
     /// (`RepoSession::close`) — how the quit gate and the shutdown still
     /// see them. Pruned where read (`Hub::writes_settled`).
     parked_writes: Vec<Parked>,
+    /// What each repository opened in this run keeps off its graph, by its
+    /// own worktree as the state names one (`hub::hiding`).
+    rule_books: HashMap<String, RuleBook>,
     /// Configuration writes asked for outside any session, held until git
     /// answers and seen by the quit gate and the shutdown like
     /// `parked_writes` (`hub::saves`).

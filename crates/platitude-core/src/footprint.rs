@@ -105,7 +105,7 @@ pub enum Scope {
     /// write names the tags it sends or deletes, on the remote it reaches;
     /// a tag's row reads the tag on every remote (who carries it). The read
     /// behind such a write takes that remote's whole listing again
-    /// (`session::remerge_remote_tags`), so another tag's reading may move
+    /// (`RepoSession::read_remote_tags`), so another tag's reading may move
     /// with it — as any change made outside does: a row on that tag follows
     /// the read, and a press on what moved is refused rather than sent (a
     /// delete or an overwrite is leased to what the row showed; git turns

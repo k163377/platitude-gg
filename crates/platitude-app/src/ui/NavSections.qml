@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
+import platitude.ui.nav
 import platitude.ui.pixel
 
 // The open sidebar as one column: the filter band, the five sections (a header band over a list scrolling inside its
@@ -75,10 +76,10 @@ ColumnLayout {
     /// A section's header band took a click; the pane flips the flag.
     signal sectionToggled(string kind)
     signal foldRequested(bool collapse)
-    /// A row's single click, to the commit it names, with the tag the row is or empty
-    /// (`NavItemDelegate.ordinaryClick`). **Each section's list is wired to it below by hand**: a section added without
-    /// its `onRefActivated` answers a click with nothing.
-    signal refActivated(string oidHex, string tag)
+    /// A row's single click, to the commit it names, with what it is hidden by or empty (`NavList.refActivated`).
+    /// **Each section's list is wired to it below by hand**: a section added without its `onRefActivated` answers a
+    /// click with nothing.
+    signal refActivated(string oidHex, string hiddenKey)
     signal refMenuRequested(string kind, string name, string full, string oidHex, string aim)
     signal remoteMenuRequested(string name)
     signal addRemoteRequested()
@@ -162,11 +163,14 @@ ColumnLayout {
     NavHeader {
         id: branchHead
         caption: qsTr("BRANCHES")
-        iconKind: "branch"
-        iconTint: Theme.accent
+        kind: "branch"
         count: sections.branchesModel.total
         expanded: sections.expBranches || refFilter.text !== ""
         onToggled: sections.sectionToggled("branch")
+        eye: sections.branchesModel.graphEye
+        paneHand: sections.paneHand
+        rows: branchList
+        onGraphToggled: sections.branchesModel.toggleGraph("", true)
     }
     NavList {
         id: branchList
@@ -189,7 +193,7 @@ ColumnLayout {
         topMargin: headPin.seated && !headPin.seatedUnder && sections.branchesModel.shownRows > 0 ? Theme.rowHeight : 0
         pinSeatRow: headPin.seatedUnder ? headPin.underRow : -1
         Layout.verticalStretchFactor: sections.sectionPull
-        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
+        onRefActivated: (oidHex, hiddenKey) => sections.refActivated(oidHex, hiddenKey)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
 
         HeadPinRow {
@@ -197,6 +201,7 @@ ColumnLayout {
             // Kept off the scrolling content (rules-refs/app-ui.md「Flickable(ListView 含む)に宣言した子は
             // contentItem に養子入りする」).
             parent: branchList
+            leadRoom: NavColumns.eyeLead
             pointed: sections.headPinPointed
                      || (branchList.pointedTipRow >= 0
                          && branchList.pointedTipRow === sections.branchesModel.headRow)
@@ -220,12 +225,15 @@ ColumnLayout {
     NavHeader {
         id: remoteHead
         caption: qsTr("REMOTES")
-        iconKind: "remote"
-        iconTint: Theme.textSecondary
+        kind: "remote"
         count: sections.remotesModel.total
         holds: sections.remotesModel.holds
         expanded: sections.expRemotes || refFilter.text !== ""
         onToggled: sections.sectionToggled("remote")
+        eye: sections.remotesModel.graphEye
+        paneHand: sections.paneHand
+        rows: remoteList
+        onGraphToggled: sections.remotesModel.toggleGraph("", true)
         // The only band with a way to make its own rows, and whose control outlives the section going unavailable
         // (デザイン規約 §左メニューの所作).
         showAddRemote: true
@@ -248,7 +256,7 @@ ColumnLayout {
         markedRemote: sections.repoTab.pushDefault
         originRemote: sections.repoTab.markedOrigin
         Layout.verticalStretchFactor: sections.sectionPull
-        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
+        onRefActivated: (oidHex, hiddenKey) => sections.refActivated(oidHex, hiddenKey)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
         onRemoteMenuRequested: name => sections.remoteMenuRequested(name)
     }
@@ -256,11 +264,14 @@ ColumnLayout {
     NavHeader {
         id: worktreeHead
         caption: qsTr("WORKTREES")
-        iconKind: "tree"
-        iconTint: Theme.success
+        kind: "worktree"
         count: sections.worktreesModel.total
         expanded: sections.expWorktree || refFilter.text !== ""
         onToggled: sections.sectionToggled("worktree")
+        eye: sections.worktreesModel.graphEye
+        paneHand: sections.paneHand
+        rows: worktreeList
+        onGraphToggled: sections.worktreesModel.toggleGraph("", true)
     }
     NavList {
         id: worktreeList
@@ -274,18 +285,21 @@ ColumnLayout {
         offersFacts: true
         branchesModel: sections.branchesModel
         Layout.verticalStretchFactor: sections.sectionPull
-        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
+        onRefActivated: (oidHex, hiddenKey) => sections.refActivated(oidHex, hiddenKey)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
     }
 
     NavHeader {
         id: stashHead
         caption: qsTr("STASHES")
-        iconKind: "stash"
-        iconTint: Theme.textSecondary
+        kind: "stash"
         count: sections.stashesModel.total
         expanded: sections.expStashes || refFilter.text !== ""
         onToggled: sections.sectionToggled("stash")
+        eye: sections.stashesModel.graphEye
+        paneHand: sections.paneHand
+        rows: stashList
+        onGraphToggled: sections.stashesModel.toggleGraph("", true)
     }
     NavList {
         id: stashList
@@ -298,21 +312,21 @@ ColumnLayout {
         offersFacts: true
         Layout.verticalStretchFactor: sections.sectionPull
         // A stash is a commit: clicking shows its stashed changes in the details pane.
-        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
+        onRefActivated: (oidHex, hiddenKey) => sections.refActivated(oidHex, hiddenKey)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
     }
 
     NavHeader {
         id: tagHead
         caption: qsTr("TAGS")
-        iconKind: "tag"
-        iconTint: Theme.refTag
+        kind: "tag"
         count: sections.tagsModel.total
         expanded: sections.expTags || refFilter.text !== ""
         onToggled: sections.sectionToggled("tag")
-        showTagToggle: true
-        tagsShown: sections.repoTab.tagsShown
-        onTagsToggled: shown => sections.repoTab.setTagsShown(shown)
+        eye: sections.tagsModel.graphEye
+        paneHand: sections.paneHand
+        rows: tagList
+        onGraphToggled: sections.tagsModel.toggleGraph("", true)
     }
     NavList {
         id: tagList
@@ -330,7 +344,7 @@ ColumnLayout {
         // lays out (`WindowPixels.reach`). Not otherwise: capped at its rows, it ends where they do, and the ground
         // under it takes the column's foot.
         Layout.bottomMargin: sections.shortOfHeight ? WindowPixels.reach(tagList) : 0
-        onRefActivated: (oidHex, tag) => sections.refActivated(oidHex, tag)
+        onRefActivated: (oidHex, hiddenKey) => sections.refActivated(oidHex, hiddenKey)
         onRefMenuRequested: (kind, name, full, oidHex, aim) => sections.refMenuRequested(kind, name, full, oidHex, aim)
     }
 

@@ -35,13 +35,14 @@ fn a_branch_the_tab_is_not_on_has_every_row_of_a_branch_live() {
         Row::DeleteBoth,
         Row::SetUpstream,
         Row::UnsetUpstream,
+        Row::HideBranch,
         Row::WorktreeHere,
         Row::WorktreeAdd,
         Row::TagHere,
     ] {
         assert_eq!(at(&menu, row), LIVE, "{row:?}");
     }
-    assert_eq!(menu.len(), 14, "and no other: {menu:?}");
+    assert_eq!(menu.len(), 15, "and no other: {menu:?}");
 }
 
 #[test]
@@ -418,12 +419,17 @@ fn a_stopped_operation_holds_no_tag_back() {
 /// shows the row chosen, not always the one right-clicked (デザイン規約
 /// §メニュー).
 #[test]
-fn a_stash_is_applied_popped_or_dropped() {
+fn a_stash_is_applied_popped_dropped_or_hidden() {
     let tree = on_main();
     let menu = said(&row(STASH, "stash@{0}", &tree));
     assert_eq!(
         menu.keys().copied().collect::<Vec<_>>(),
-        [Row::ApplyStash, Row::PopStash, Row::DropStash]
+        [
+            Row::ApplyStash,
+            Row::PopStash,
+            Row::DropStash,
+            Row::HideStash
+        ]
     );
 }
 
@@ -452,7 +458,7 @@ fn a_tab_not_open_greys_every_row_under_one_reason() {
         ..row(BRANCH, "feat", &tree)
     };
     let menu = said(&closed);
-    assert_eq!(menu.len(), 14);
+    assert_eq!(menu.len(), 15);
     assert!(
         menu.values().all(|&can| can == Can::No(Why::Opening)),
         "{menu:?}"
@@ -496,6 +502,9 @@ fn a_worktrees_row_leads_to_it_and_removes_it() {
     let shown = said(&other(true, false));
     assert_eq!(at(&shown, Row::Reach), None);
     assert_eq!(at(&shown, Row::RemoveWorktree), greyed(Why::ShownHere));
+    // Hidden as from the eye on its row, which the graph draws past while the
+    // tab stands there.
+    assert_eq!(at(&shown, Row::HideWorktree), LIVE);
     assert_eq!(
         at(&said(&other(true, true)), Row::RemoveWorktree),
         greyed(Why::Locked)
@@ -510,19 +519,21 @@ fn a_worktrees_row_leads_to_it_and_removes_it() {
         ..row(WORKTREE, "/w/repo", &blocked)
     });
     assert_eq!(at(&own, Row::RemoveWorktree), None);
+    assert_eq!(at(&own, Row::HideWorktree), LIVE);
 }
 
-/// What acts on a worktree itself, whatever branch it has out: its removal
-/// alone — what a worktree's row still offers once the worktree has another
-/// branch out than its menu was raised on (`RefRowMenu.standOn`).
+/// What acts on a worktree itself, whatever branch it has out: its removal,
+/// and whether the graph draws it — what a worktree's row still offers once
+/// the worktree has another branch out than its menu was raised on
+/// (`RefRowMenu.standOn`).
 #[test]
-fn only_a_worktrees_removal_acts_on_the_worktree_itself() {
+fn a_worktrees_own_rows_act_on_the_worktree_itself() {
     let on_worktree: Vec<Row> = Row::ALL
         .iter()
         .copied()
         .filter(|row| row.on_worktree())
         .collect();
-    assert_eq!(on_worktree, [Row::RemoveWorktree]);
+    assert_eq!(on_worktree, [Row::RemoveWorktree, Row::HideWorktree]);
 }
 
 /// The worktree a menu was raised on has left its branch where it has gone,

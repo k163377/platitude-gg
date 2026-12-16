@@ -39,6 +39,10 @@ Item {
     /// its name then the worktree's path — and empty on a row that draws neither (デザイン規約 §グラフ行の右クリック).
     property string targetKind: ""
     property string targetName: ""
+    /// The message of the stash the menu stands on, as its left row shows it (`CommitMenuState.menuStashName`).
+    property string stashName: ""
+    /// The rules hide the stash the menu stands on (`CommitMenuState.menuStashHides`): drawn for a click on its row.
+    property bool stashHides: false
     /// The branch every one of these rows makes its sentence about (規約 §履歴を合流させる): the one the worktree
     /// holds, off the tree as it is (`WorktreeModel.movedBranch`).
     required property string branch
@@ -134,6 +138,8 @@ Item {
     signal carriedApplyRequested(string path)
     /// A link on its way to the clipboard (`GitHubMenu`); the page owns the clipboard.
     signal copyRequested(string text)
+    /// What a row names, taken off the graph or put back on it (`RefMenuFacts.toggleGraph`).
+    signal graphRequested(string kind, string name)
     /// The menu went away — and the stacked list it may have been standing on is the pointer's to answer for again.
     signal dismissed()
 
@@ -162,6 +168,7 @@ Item {
     readonly property alias dropItem: dropCommitItem
     readonly property alias rebaseInteractiveItem: rebaseInteractiveCommitItem
     readonly property alias stashDropItem: stashDeleteItem
+    readonly property alias stashGraphItem: stashHideItem
     readonly property alias resetSubmenu: resetMenu
     readonly property alias hardResetRow: hardResetItem
     /// The three cards the rows used rarely hang behind (`AppMenu.openSub`).
@@ -266,6 +273,14 @@ Item {
                 stashDeleteItem.closeMenu()
                 rowMenu.dropStashRequested(rowMenu.oid)
             }
+        }
+        HideMenuItem {
+            id: stashHideItem
+            word: "hide-stash"
+            refName: rowMenu.stashName
+            refMark: "stash"
+            hides: rowMenu.stashHides
+            onTriggered: rowMenu.graphRequested("stash", rowMenu.oid)
         }
     }
 
@@ -564,6 +579,7 @@ Item {
             onDeleteRemoteRequested: (remoteRef, expect) => rowMenu.deleteRemoteRequested(remoteRef, expect)
             onDeleteEverywhereRequested: (branch, remoteRef, forced, expect, oidHex) =>
                 rowMenu.deleteEverywhereRequested(branch, remoteRef, forced, expect, oidHex)
+            onGraphRequested: (kind, name) => rowMenu.graphRequested(kind, name)
         }
         // The same WORKTREE card as the sidebar's (デザイン規約 §メニュー の入れ子).
         RefWorktreeMenu {
@@ -574,6 +590,7 @@ Item {
             onWorktreeAddRequested: (mode, branch, start, follows, path, name) =>
                 rowMenu.worktreeAddRequested(mode, branch, start, follows, path, name)
             onRemoveRequested: (path, name, holds) => rowMenu.removeWorktreeRequested(path, name, holds)
+            onGraphRequested: (kind, name) => rowMenu.graphRequested(kind, name)
         }
         // The same TAG card as the sidebar's (デザイン規約 §メニュー).
         RefTagMenu {
@@ -587,6 +604,7 @@ Item {
                 rowMenu.deleteRemoteTagRequested(remote, tag, rowGoes, expect)
             onDeleteTagEverywhereRequested: (remote, tag, expect, oidHex) =>
                 rowMenu.deleteTagEverywhereRequested(remote, tag, expect, oidHex)
+            onGraphRequested: (kind, name) => rowMenu.graphRequested(kind, name)
         }
         AppMenuSeparator {}
         // GitHub's pages for this commit and the name the chip draws, last: they leave the window, every card above

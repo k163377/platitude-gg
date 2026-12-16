@@ -9,10 +9,14 @@
 
 use std::sync::Arc;
 
-use crate::support::oid;
+use crate::support::graph::replay_screen;
 use crate::support::remote::{far, row};
-use crate::support::session::{opened, pass_of, write_answer, write_settled};
-use crate::support::{TestRepo, barrier_filter, barrier_hook};
+use crate::support::session::{
+    CaptureSink, open_by, open_hiding, opened, pass_of, poll_landed, write_answer, write_settled,
+};
+use crate::support::wait::bounded;
+use crate::support::{TestRepo, barrier_filter, barrier_hook, oid};
+use platitude_core::hiding::{Hiding, WORKTREES};
 use platitude_core::session::{NameWrite, RemoteWrite, TreeWrite};
 use platitude_core::session::{RefreshOutcome, RepoSession, SessionEvent};
 
@@ -718,7 +722,10 @@ async fn a_worktree_being_removed_is_out_of_a_reopened_tab_s_listing_until_git_a
         .expect("the removal was accepted");
     closing.close();
 
-    let (reopened_sink, reopened) = opened(&repo).await;
+    // Hidden, it keeps its rule through a listing it is left out of.
+    let key = platitude_core::session::same_path_key(&listed);
+    let key = format!("{WORKTREES}{key}");
+    let (reopened_sink, reopened, rules) = open_hiding(&repo, &[&key]);
     let opening = reopened_sink
         .wait_for("the reopened tab's first worktree listing", |evs| {
             evs.iter().find_map(|e| match e {
@@ -738,6 +745,8 @@ async fn a_worktree_being_removed_is_out_of_a_reopened_tab_s_listing_until_git_a
         "the commit landed"
     );
     assert!(!opening, "the worktree being removed was listed");
+    let kept = Hiding::from_keys([key.as_str()]);
+    assert_eq!(*rules.hiding(), kept, "left out is not gone");
     assert!(
         write_answer(&closing_sink, removal).await.is_some(),
         "git kept the worktree for its untracked work"
@@ -755,6 +764,129 @@ async fn a_worktree_being_removed_is_out_of_a_reopened_tab_s_listing_until_git_a
 
     reopened.close_and_wait().await;
     closing.close_and_wait().await;
+}
+
+/// A rename a closed tab let run on lands in the session it was asked of,
+/// and the rule on what it renamed goes along for the one opened meanwhile:
+/// they have one book.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rename_a_closed_tab_let_run_on_takes_its_rule_along() {
+    let (mut repo, release) = held_at_the_first_commit();
+    repo.git(&["tag", "t-old"]);
+    let (closing_sink, closing, rules) = open_hiding(&repo, &["refs/tags/t-old"]);
+    closing_sink.opening_settled(&closing).await;
+    let commit = closing
+        .submit(TreeWrite::Commit {
+            head: crate::support::seen::head(&closing),
+            message: "held by the hook".into(),
+            options: platitude_core::commit::CommitOptions::default(),
+        })
+        .map(|asked| asked.id)
+        .expect("the commit was accepted");
+    // Queued behind the held commit: what the close lets run on.
+    let rename = closing
+        .submit(NameWrite::RenameTag {
+            from: "t-old".into(),
+            to: "t-new".into(),
+        })
+        .map(|asked| asked.id)
+        .expect("the rename was accepted");
+    closing.close();
+
+    let (sink, reopened) = open_by(&repo.path, &rules);
+    sink.opening_settled(&reopened).await;
+    std::fs::write(&release, b"go").expect("release the hook");
+    assert_eq!(write_answer(&closing_sink, commit).await, None);
+    let renamed = closing_sink
+        .wait_for("the rename's answer", |evs| {
+            evs.iter().find_map(|e| match e {
+                SessionEvent::WriteFinished {
+                    id,
+                    error: None,
+                    reads_from,
+                    ..
+                } if *id == rename => Some(*reads_from),
+                _ => None,
+            })
+        })
+        .await;
+    // The news of it has the reopened tab list again.
+    sink.wait_for("a listing that looked behind the rename", |evs| {
+        evs.iter()
+            .any(|e| matches!(e, SessionEvent::RefsLoaded { looked, .. } if *looked >= renamed))
+            .then_some(())
+    })
+    .await;
+    assert_eq!(*rules.hiding(), Hiding::from_keys(["refs/tags/t-new"]));
+    reopened.close_and_wait().await;
+    closing.close_and_wait().await;
+}
+
+/// A listing that looks inside a rename — the old name off, git still at it
+/// — lets go of nothing: the rule goes along at the answer. Made in another
+/// worktree, whose reads no write of this one holds up, and whose graph then
+/// draws the tag by the name nothing hides yet: its next read finds the refs
+/// where they were, and takes it off all the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listing_from_inside_a_rename_leaves_the_rule_on_it() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("root.txt", "0\n", "root");
+    let aside = repo.commit_file_id("aside.txt", "0\n", "tagged, and on no branch");
+    repo.git(&["tag", "t-old"]);
+    repo.git(&["reset", "--hard", "HEAD~1"]);
+    let there = repo.path.with_file_name("beside");
+    repo.git(&["worktree", "add", "--detach", &there.to_string_lossy()]);
+    let release = repo.path.join("hook-release");
+    // The second half is held, the old name gone already.
+    let in_the_delete = "gone=\n\
+                         while read -r _ _ ref; do\n\
+                         [ \"$ref\" = refs/tags/t-old ] && gone=1\n\
+                         done\n\
+                         [ \"$1\" = committed ] && [ -n \"$gone\" ] || exit 0\n";
+    let hook = format!("{in_the_delete}{}", barrier_hook(&release));
+    repo.write_hook("reference-transaction", &hook);
+    let (sink, session, rules) = open_hiding(&repo, &["refs/tags/t-old"]);
+    sink.opening_settled(&session).await;
+    let (beside_sink, beside) = open_by(&there, &rules);
+    beside_sink.opening_settled(&beside).await;
+
+    let rename = session
+        .submit(NameWrite::RenameTag {
+            from: "t-old".into(),
+            to: "t-new".into(),
+        })
+        .map(|asked| asked.id)
+        .expect("the rename was accepted");
+    let lists_the_old = |sink: &CaptureSink| {
+        let events = sink.events.lock().expect("the events");
+        let listed = events.iter().rev().find_map(|e| match e {
+            SessionEvent::RefsLoaded { snapshot, .. } => Some(Arc::clone(snapshot)),
+            _ => None,
+        });
+        let listed = listed.expect("the opening's");
+        listed.tags.iter().any(|tag| tag.short == "t-old")
+    };
+    let draws_it = |sink: &CaptureSink| {
+        let rows = replay_screen(&sink.events.lock().expect("the events"));
+        rows.values().any(|row| row.oid_hex == aside)
+    };
+    assert!(!draws_it(&beside_sink));
+    let inside = async {
+        while lists_the_old(&beside_sink) {
+            poll_landed(&beside).await;
+        }
+    };
+    bounded("a listing without the old name", inside).await;
+    assert_eq!(*rules.hiding(), Hiding::from_keys(["refs/tags/t-old"]));
+    assert!(draws_it(&beside_sink), "by the new name");
+
+    std::fs::write(&release, b"go").expect("release the hook");
+    assert_eq!(write_answer(&sink, rename).await, None);
+    assert!(rules.hiding().hides("refs/tags/t-new"));
+    poll_landed(&beside).await;
+    assert!(!draws_it(&beside_sink));
+    beside.close_and_wait().await;
+    session.close_and_wait().await;
 }
 
 /// A tab stood in another worktree of the repository is on a write order

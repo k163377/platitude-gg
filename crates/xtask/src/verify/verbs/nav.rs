@@ -746,18 +746,21 @@ pub(super) const TABLE: &[Verb] = &[
     // row named, `lit=` the light on it; `wip=false` because the history
     // must be the face on screen. `at=` / `name=` are the repository's
     // numbers and stay out of the claim.
-    // With the TAGS eye shut, a TAGS row's click puts that one tag back on
-    // the graph and leaves the eye shut: `tags=` is every tag chip drawn.
-    // `v1.1-kept`'s commit only the tag reaches, so its row is the walk's
-    // too; `v1.0` stands on the trunk, a row there all along. `…:away`
-    // clicks another commit's graph row after: the clicked row's mark
-    // dims, and the tag goes — with the row only it reached (`at=-1`).
+    // With its section hidden, a row's click puts that one thing back on
+    // the graph and leaves the section hidden: `chips=` is every chip of the
+    // kind drawn, HEAD's aside. `v1.1-kept`'s commit only the tag reaches,
+    // so its row is the walk's too; `v1.0` and `feature/topic-a` stand on
+    // rows there all along. `…:away` clicks another commit's graph row
+    // after: the clicked row's mark dims, and the chip goes — with the row
+    // only it reached (`at=-1`). A stash wears no chip: `chips=` is the
+    // entries with a row, and `band=` the details pane standing on it as
+    // an entry, though it had no row when it was clicked.
     Verb {
         name: "nav-jump",
         when: &[
             (
                 Arg::IsOn("tag:0:hidden:away", "tagonly"),
-                "left=true lit=true marked=true mark=away wip=false eye=false tags= at=-1",
+                "left=true lit=true marked=true mark=away wip=false eye=hidden chips= at=-1",
             ),
             (
                 Arg::Ends(":away"),
@@ -765,11 +768,21 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::IsOn("tag:0:hidden", "tagonly"),
-                "same=true lit=true marked=true wip=false eye=false tags=v1.1-kept mark=here",
+                "same=true lit=true marked=true wip=false eye=hidden chips=v1.1-kept mark=here",
             ),
             (
                 Arg::IsOn("tag:1:hidden", "tagonly"),
-                "same=true lit=true marked=true wip=false eye=false tags=v1.0 mark=here",
+                "same=true lit=true marked=true wip=false eye=hidden chips=v1.0 mark=here",
+            ),
+            (
+                Arg::Is("branch:1:hidden"),
+                "same=true lit=true marked=true wip=false eye=hidden \
+                 chips=feature/topic-a mark=here",
+            ),
+            (
+                Arg::Is("stash:0:hidden"),
+                "same=true lit=true marked=true wip=false eye=hidden \
+                 chips=Onmain:experimentonthelibrary mark=here band=true",
             ),
         ],
         plain: "same=true lit=true marked=true wip=false",
@@ -1063,10 +1076,83 @@ pub(super) const TABLE: &[Verb] = &[
     // each one says: under its mark's box and centred in the room below
     // it. A count that climbed into the mark frames as a smudge under it.
     // `ink=` is where the ink fell, for a run that came out false.
+    // `struck=`: the sections whose mark is struck through, off the graph
+    // whole.
     Verb {
         name: "nav-fold",
-        when: &[],
-        plain: "counts=true",
+        when: &[(Arg::Is("hidden"), "struck=branch,tag counts=true")],
+        plain: "struck= counts=true",
+    },
+    // The left menu's eyes, pressed in turn. `eyes=` is what each says once
+    // the graph by the last rules has settled, `gone=` the rows the graph
+    // had lost after each press: on `basic` the `origin` row hides the one
+    // commit only `origin/feature/remote-only` reaches, and a hidden branch
+    // whose commits its remote still reaches loses its chip and no row. The
+    // folder pressed, then its branch: the branch shown again ends the
+    // folder as a whole. On `tagonly` the TAGS heading's takes the commit
+    // only a tag reaches, and brings it back.
+    Verb {
+        name: "nav-eye",
+        when: &[
+            (Arg::Is("remote:0"), "nav_eye eyes=hidden gone=1"),
+            (
+                Arg::Is("branch:0,branch:1"),
+                "nav_eye eyes=shown,shown gone=0,0",
+            ),
+            (
+                Arg::IsOn("tag:head,tag:head", "tagonly"),
+                "nav_eye eyes=shown,shown gone=1,0",
+            ),
+        ],
+        plain: "nav_eye eyes=hidden gone=0",
+    },
+    // The same rules pressed through a menu's row, at each entrance: `row=`
+    // is the row's words as pressed, naming what it hides, `eye=` what that
+    // thing's eye says after. On `basic` `origin/feature/remote-only` and the
+    // `origin` row each take the one commit only that branch reaches, and the
+    // stash its own row; the `feature/topic-a` chip takes its chip and no
+    // row, as the worktree `detached` does, on a commit `main` has.
+    Verb {
+        name: "nav-eye-menu",
+        when: &[
+            (
+                Arg::Is("chip:feature/topic-a"),
+                "nav_eye_menu row=Hide_feature/topic-a eye=hidden gone=0",
+            ),
+            (
+                Arg::Is("remote:origin"),
+                "nav_eye_menu row=Hide_origin eye=hidden gone=1",
+            ),
+            (
+                Arg::Is("ref:origin/feature/remote-only"),
+                "nav_eye_menu row=Hide_origin/feature/remote-only eye=hidden gone=1",
+            ),
+            (
+                Arg::Is("stash:0"),
+                "nav_eye_menu row=Hide_On_main:_experiment_on_the_library eye=hidden gone=1",
+            ),
+            (
+                Arg::Is("stash-row:0"),
+                "nav_eye_menu row=Hide_On_main:_experiment_on_the_library eye=hidden gone=1",
+            ),
+            (
+                Arg::Is("worktree:detached"),
+                "nav_eye_menu row=Hide_detached eye=hidden gone=0",
+            ),
+        ],
+        plain: "nav_eye_menu row=Hide_feature/topic-a open=true",
+    },
+    // A shown row's eye comes out under the hand, a heading's lights, and
+    // each says it is shown. The hand on the eye itself is told what a press
+    // does (`tip=`), against the eye with no gap between (`flush=`), and the
+    // row does not open for it (`open=`).
+    Verb {
+        name: "nav-eye-hover",
+        when: &[(
+            Arg::Is("branch:1:eye"),
+            "nav_eye_hover eye=shown out=true tip=Hide_feature/topic-a flush=true open=false",
+        )],
+        plain: "nav_eye_hover eye=shown out=true",
     },
     // The same opening inside the folded rail's popup: `peek=true` is the
     // popup surviving the rows under it moving. Neither half proves

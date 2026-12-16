@@ -245,9 +245,11 @@ impl RepoSession {
     /// already has that commit — into the record, and sends it if it
     /// moved. `head` is the commit the pass walked from (`None` when
     /// unborn); `walked` is the mark on its row (exact —
-    /// `session::published`), or `None` where the window stopped short of
-    /// HEAD: a detached HEAD more than a window's worth of commits back.
-    /// Only then is git asked, one read at a time (`latest.head_published`).
+    /// `session::published`), or `None` where it has none to go by: the
+    /// window stopped short of HEAD — a detached one more than a window's
+    /// worth of commits back —, or what the hidden branches reach could not
+    /// be read (`session::undrawn`). Only then is git asked, one read at a
+    /// time (`latest.head_published`).
     pub(super) fn settle_head_published(self: &Arc<Self>, head: Option<Oid>, walked: Option<bool>) {
         // Once the record has moved past the HEAD this pass walked from,
         // the walk the move started answers instead.
@@ -256,22 +258,19 @@ impl RepoSession {
         {
             return;
         }
-        let Some(oid) = head else {
+        let Some(oid) = head.filter(|_| walked.is_none()) else {
+            // What git was asked for a pass before this one it may have looked
+            // at before the refs moved, and would answer after it.
+            self.standing.forget_published_ask();
+            drop(self.latest.head_published.begin(&self.root_cancel));
             self.publish_head_published(HeadPublished {
-                oid: None,
-                published: false,
+                oid: head,
+                published: walked.unwrap_or_default(),
             });
             return;
         };
-        if let Some(published) = walked {
-            self.publish_head_published(HeadPublished {
-                oid: Some(oid),
-                published,
-            });
-            return;
-        }
-        // Once per commit per refs listing: only a push or fetch, which
-        // moves the listing, can change the answer.
+        // Once per commit per refs listing, until a walk says it: only a
+        // push or fetch, which moves the listing, can change the answer.
         let refs = (*relock(&self.refs_key)).unwrap_or_default();
         if !self.standing.claim_published_ask(oid, refs) {
             return;
@@ -286,15 +285,13 @@ impl RepoSession {
             };
             let range = publish::only(&oid.to_hex());
             match publish::state_of(&s.exec_background, &workdir, &range, &cancel).await {
+                // A later pass has said it since, or asked anew.
+                _ if cancel.is_cancelled() => {}
                 Ok(state) => s.publish_head_published(HeadPublished {
                     oid: Some(oid),
                     published: state.rewrites_published(),
                 }),
-                Err(e) => {
-                    if !e.is_cancelled() {
-                        tracing::warn!(error = %e, "could not tell whether a remote has HEAD");
-                    }
-                }
+                Err(e) => tracing::warn!(error = %e, "could not tell whether a remote has HEAD"),
             }
         });
     }

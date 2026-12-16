@@ -93,7 +93,7 @@ impl RepoSession {
         let Some(git_dir) = self.git_dir() else {
             return;
         };
-        let looked = self.standing.stamp();
+        let looked = Standing::stamp();
         self.sink.event(SessionEvent::OpProgress {
             op_state: opstate::detect_at(&git_dir),
             progress: integrate::rebase_progress(&git_dir),
@@ -275,7 +275,7 @@ impl RepoSession {
         };
         let (workdir, git_dir) = (info.workdir, info.git_dir);
         // Stamped before git is spawned, as in the refs read (`Standing`).
-        let looked = self.standing.stamp();
+        let looked = Standing::stamp();
         let cancel = self.root_cancel.clone();
         let status = status::load(&self.executor, &workdir, &cancel).await;
         match status {

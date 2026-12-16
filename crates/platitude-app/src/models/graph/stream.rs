@@ -1,10 +1,10 @@
 //! The walk's answers as they arrive — one function per kind of message
 //! the feed carries — and what the footer is left saying.
 //!
-//! Every arm but `Head`, `Stale` and `DiscardWalked` (matched by its tip)
-//! reads `generation` first and drops what an older stream is still
-//! saying: a chunk of a graph this model no longer shows is rows of other
-//! commits.
+//! Every arm but `Head`, `Stale`, `Silent`, `Undrawn` and `DiscardWalked`
+//! (matched by its tip) reads `generation` first and drops what an older
+//! stream is still saying: a chunk of a graph this model no longer shows is
+//! rows of other commits.
 
 use super::*;
 
@@ -27,6 +27,12 @@ impl GraphModel {
                     changed |= self.head_oid != head.oid;
                     self.head_oid = head.oid;
                     continue;
+                }
+                // No row draws them: a menu asks of them as it stands
+                // (`marks.rs`).
+                GraphMsg::Undrawn(undrawn) => {
+                    self.undrawn = undrawn;
+                    self.undrawn_revision += 1;
                 }
                 GraphMsg::Started { generation } => self.start_walk(generation),
                 GraphMsg::Chunk { generation, rows } => self.take_chunk(generation, &rows),

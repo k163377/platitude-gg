@@ -7,23 +7,24 @@ import platitude.ui.face
 import platitude.ui.nav
 import platitude.ui.words
 
-// Fixed sidebar section header: fold arrow, tinted icon, caption and count, plus the one control that section
-// carries at the end of the band — the tags-in-graph eye, or the `+` that writes a remote down. One at most: a
-// section's settings are reached from the settings.
+// Fixed sidebar section header: the eye that takes the section off the graph (`NavEye`), fold arrow, tinted icon,
+// caption and count, and at the end of the band the `+` that writes a remote down. No more: a section's settings are
+// reached from the settings.
 //
 // A section with no rows keeps its band, counting zero, unavailable (規約 §無効): chevron, mark and words go to
 // `textMuted`, the ground stays, the hover passes through, and the chevron stays turned shut. Its fold is left as it
 // was (`showsRows`): going from one repository to another, a section is there or not, and a fold rewritten while
-// empty would open differently back where it has rows. At zero the eye goes — a switch with nothing to take away
-// answers nothing — and the `+` stays, in the section's colour: no remote is when it is needed most.
+// empty would open differently back where it has rows. At zero the eye goes and the `+` stays, in the section's colour:
+// no remote is when it is needed most.
 Rectangle {
     id: header
-    /// What the list this heads sets ahead of the columns of its own (`NavColumns.leadOf`); 0 for none.
-    property real leadRoom: 0
+    /// What the list this heads sets ahead of the columns of its own (`NavColumns.leadOf`): the left menu's eyes, on a
+    /// band of one of its kinds.
+    property real leadRoom: header.kind === "" ? 0 : NavColumns.eyeLead
     property string caption
-    /// The section's mark after the chevron; "" for none.
-    property string iconKind: "branch"
-    property color iconTint: Theme.textSecondary
+    /// Which section it heads (`NavKinds`), whose mark and colour it wears; "" for a band with no kind of its own (the
+    /// discard log's folds, `RecoverPane`), which wears no mark.
+    property string kind: ""
     property int count: 0
     /// The section is still being read and what it holds is not known: a ring turns where the count will stand, and
     /// the band is live — it is not the band of a section known to hold nothing, and its fold can be turned before
@@ -36,8 +37,13 @@ Rectangle {
     /// (user decision — ask before changing). Its mark and caption stand a seat left of an open heading's, and the rows
     /// under it, in the left menu's columns, do not begin under its mark.
     property bool foldable: true
-    property bool showTagToggle: false
-    property bool tagsShown: true
+    /// What the section's eye says (`NavSectionModel.graphEye`); "" for a band with none.
+    property string eye: ""
+    /// The panel's hand, and the rows this heads: the eye lights while the hand is on either (`handNear`).
+    property HandWatch paneHand: null
+    property Item rows: null
+    /// The hand's stand-in (_PGG_AUTO_ACT=nav-eye-hover): hover cannot be injected.
+    property bool pointed: false
     /// The `+` that writes a remote down. Live at zero, unlike the rest of an empty band: a repository with no remote
     /// is where it is needed.
     property bool showAddRemote: false
@@ -45,7 +51,8 @@ Rectangle {
     /// Greyed, not hidden (規約 §無効).
     property bool addHeld: false
     signal toggled()
-    signal tagsToggled(bool shown)
+    /// The eye was pressed: turn the section the other way on the graph (`NavSectionModel.toggleGraph`).
+    signal graphToggled()
     signal addRemoteRequested()
 
     /// What the section holds beside the count, which may count less: REMOTES counts branches, and a remote with
@@ -59,6 +66,22 @@ Rectangle {
     readonly property bool showsRows: header.expanded && !header.empty
     /// Whether the band answers a click — for the pointer and the smoke hook alike (`tap`).
     readonly property bool takesClick: header.foldable && !header.empty
+    /// Whether the section is off the graph (`NavItemDelegate.offGraph`).
+    readonly property bool offGraph: header.eye === "hidden" && !header.empty
+    /// How strong the heading's marks and words are drawn: off the graph a step down whole, the chevron too, until the
+    /// hand comes and lights them with the eye (user decision — ask before changing). Not the `+`: it adds a remote
+    /// whatever the graph draws.
+    readonly property real inkFade: header.offGraph && !header.handNear ? Metrics.dimFade : 1
+    /// The hand is on the band or on the rows under it. By place, as the rows read it (`HandWatch`), and as often:
+    /// **`shifts` is touched on purpose**, a read that moved the sections under a still hand moving no place of it.
+    readonly property bool handNear: {
+        if (header.paneHand === null || !header.paneHand.known)
+            return header.pointed
+        header.paneHand.shifts
+        const at = header.mapFromItem(null, header.paneHand.at)
+        const foot = header.height + (header.rows !== null && header.rows.visible ? header.rows.height : 0)
+        return header.pointed || (at.x >= 0 && at.x < header.width && at.y >= 0 && at.y < foot)
+    }
     /// How far the caption moves up to stand its capitals on the band's middle (`WordFace.capitalDrop`); its marks
     /// follow it.
     readonly property real capsLift: -WordFace.capitalDrop(captionLabel)
@@ -75,20 +98,14 @@ Rectangle {
             header.toggled()
     }
 
-    /// The eye pressed (_PGG_AUTO_ACT=tags-eye), through the button's own wiring: `toggle()` flips the tick without
-    /// raising `toggled`, so both are called. Refused where there is no eye to press (zero tags).
-    function tapTags() {
-        if (header.showTagToggle && !header.empty) {
-            tagEye.toggle()
-            tagEye.toggled()
-        }
-    }
+    /// Automation: the eye as drawn, and its own press (`NavProbe.pressHeadEye`).
+    readonly property alias sectionEye: sectionEye
 
     Layout.fillWidth: true
     implicitHeight: Theme.rowHeight
     color: Theme.bgElevated
     transform: headerMove
-    // A HoverHandler: it also fires over the tag toggle, so the row highlight covers the header's full clickable
+    // A HoverHandler: it also fires over the band's tools, so the row highlight covers the header's full clickable
     // surface.
     HoverHandler {
         id: headerHover
@@ -116,6 +133,7 @@ Rectangle {
         // The row's (`NameCell.foldSeat`) is an `iconSm` box drawn `set: "lead"`; both are one `NavIcon`.
         Item {
             visible: header.foldable
+            opacity: header.inkFade
             Layout.preferredWidth: NavColumns.headSeat
             Layout.preferredHeight: captionLabel.implicitHeight
             NavIcon {
@@ -133,10 +151,11 @@ Rectangle {
         // None for a band with no kind of its own (the discard log's folds, `RecoverPane`): the caption stands
         // after the chevron.
         NavIcon {
-            visible: header.iconKind !== ""
-            kind: header.iconKind
+            visible: header.kind !== ""
+            kind: NavKinds.of(header.kind).icon
+            opacity: header.inkFade
             // Unavailable greys the mark with the words (規約 §無効); `*Dim` would say something about the kind.
-            tint: header.empty ? Theme.textMuted : header.iconTint
+            tint: header.empty ? Theme.textMuted : NavKinds.of(header.kind).tint
             set: "head"
             size: captionLabel.font.pixelSize
             wordBase: captionLabel.baselineOffset + header.capsLift
@@ -151,6 +170,7 @@ Rectangle {
             id: captionLabel
             transform: Translate { y: header.capsLift }
             text: header.caption
+            opacity: header.inkFade
             color: header.empty ? Theme.textMuted : Theme.textSecondary
             font.pixelSize: Theme.fontMd
             font.weight: Theme.fontWeightStrong
@@ -161,6 +181,7 @@ Rectangle {
             visible: !header.reading
             transform: Translate { y: header.capsLift }
             text: "(" + header.count + ")"
+            opacity: header.inkFade
             color: Theme.textMuted
             font.pixelSize: Theme.fontMd
         }
@@ -175,32 +196,14 @@ Rectangle {
             Layout.preferredHeight: readRing.height
         }
         Item { Layout.fillWidth: true }
-        // Whether the graph draws tags — an eye, since a flag would read as a tag itself (and `⚑` is not in the UI
-        // font: a different shape on each OS) — what it switches is whether to look, so the layers' eye. On and off
-        // told apart by the tint (§暗く落とした段) and by the shape (`eye-off`): an icon's size does not read as a state.
-        // The band end's one seat (`MarkToolButton`), as the `+` beside it.
-        MarkToolButton {
-            id: tagEye
-            // Gone at zero tags, as on the folded rail's TAGS cell.
-            visible: header.showTagToggle && !header.empty
-            checkable: true
-            checked: header.tagsShown
-            mark: header.tagsShown ? "eye" : "eye-off"
-            tone: header.tagsShown ? Theme.refTag : Theme.refTagDim
-            // One name whatever it shows: Qt reads a checkable button as a box, ticked while the tags are drawn — a
-            // name that turned with it would say the state twice over. The tip says what a press does now.
-            Accessible.name: qsTr("Show tags in the graph")
-            tip: header.tagsShown ? qsTr("Hide tags in the graph") : qsTr("Show tags in the graph")
-            onToggled: header.tagsToggled(checked)
-        }
-        // Writing a remote down, in the eye's seat. It keeps the section's tint on an empty band: it is the one thing
-        // there that can be pressed (規約 §無効). Headless: `nav-add-remote`.
+        // Writing a remote down. It keeps the section's tint on an empty band: it is the one thing there that can be
+        // pressed (規約 §無効). Headless: `nav-add-remote`.
         MarkToolButton {
             id: addRemoteButton
             visible: header.showAddRemote
             enabled: !header.addHeld
             mark: "plus"
-            tone: header.addHeld ? Theme.textMuted : header.iconTint
+            tone: header.addHeld ? Theme.textMuted : NavKinds.of(header.kind).tint
             // The dialog it opens is named by the `…`, the way the chooser's own row names it (デザイン規約 §回数押し の語彙).
             // Held, it says nothing on hover, as the folded rail's `+` (`NavRail`'s `addTip`; 規約 §無効).
             Accessible.name: Words.addRemote
@@ -210,10 +213,20 @@ Rectangle {
     }
     MouseArea {
         anchors.fill: parent
-        // Leave the tool at the end of the band its own: the press stops where the tool's seat begins.
-        anchors.rightMargin: tagEye.visible ? header.width - headRow.x - tagEye.x
-                           : addRemoteButton.visible ? header.width - headRow.x - addRemoteButton.x : 0
+        // Leave the tool at the end of the band its own: the press stops where its seat begins.
+        anchors.rightMargin: addRemoteButton.visible ? header.width - headRow.x - addRemoteButton.x : 0
         enabled: header.takesClick
         onClicked: header.tap()
+    }
+    // Over the band's press, which would take its own. Gone on an empty band, as on the folded rail's cells: a switch
+    // with nothing to take away answers nothing.
+    NavEye {
+        id: sectionEye
+        anchors.verticalCenter: parent.verticalCenter
+        visible: header.eye !== "" && !header.empty
+        kind: header.kind
+        says: header.eye
+        handNear: header.handNear
+        onClicked: header.graphToggled()
     }
 }

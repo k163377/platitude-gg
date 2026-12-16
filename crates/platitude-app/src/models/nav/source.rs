@@ -524,6 +524,14 @@ impl<'a> Entry<'a> {
             Self::File { item, .. } => Value::Said(item.path()),
         }
     }
+
+    /// The name the row goes by, drawn or not (`NavItemDelegate.fullName`).
+    pub(super) fn known_as(self) -> Value<'a> {
+        match self.full() {
+            full if full.as_str().is_empty() => Value::Said(self.name()),
+            full => full,
+        }
+    }
 }
 
 /// The last segment of a worktree path, cut where the platform ends a

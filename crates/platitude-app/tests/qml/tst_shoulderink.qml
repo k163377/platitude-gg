@@ -112,6 +112,7 @@ Control {
                 folder: false
                 eol_mark: true
                 counts: ({ "ahead": 0, "behind": 0, "level": true })
+                graph_eye: ""
                 kindHint: "file"
                 listWidth: 236
                 height: Theme.rowHeight

@@ -4,6 +4,9 @@ expression: state.to_table().to_string()
 ---
 version = 1
 
+[hiding]
+"C:/Users/me/platitude-gg" = ["refs/remotes/origin/dependabot/", "refs/tags/nightly"]
+
 [layout]
 commands_height = 280
 details_tree = true
@@ -13,7 +16,6 @@ graph_labels_width = -1
 graph_lanes_width = -1
 sidebar_collapsed = false
 sidebar_width = 260
-tags_shown = true
 wip_tree = true
 
 [layout.sections]

@@ -358,17 +358,16 @@ impl StagePress {
 ///
 /// Held by the hub per tab (`hub::stage_ahead`), not on the page: the four
 /// status readers and the open diff are models of their own, each drawing
-/// in its own drain, and each asks here as it draws. Reset with the session (`Hub::release_tab` /
-/// `Hub::restand_tab`): the next session's status is the truth, and its
-/// stamps count from the start.
+/// in its own drain, and each asks here as it draws. Reset with the session
+/// (`Hub::release_tab` / `Hub::restand_tab`): the next session's status is
+/// the truth.
 #[derive(Debug, Default)]
 pub struct StageAhead {
     /// In the order they were pressed — the order the queue runs them in.
     presses: Vec<StagePress>,
-    /// The status each reader drew last ([`Reader::seat`]). The last, not the
-    /// largest: within a session a reader's statuses only grow, and one of a
-    /// session gone that lands after [`Self::session_gone`] must not stand
-    /// over the next session's stamps, which count from the start.
+    /// The status each reader drew last ([`Reader::seat`]): what it shows now,
+    /// though it may have drawn one that looked later before it — a session
+    /// gone can have one still on its way.
     drawn: [u64; 4],
     /// Whether each path asked is a directory on disk — a gitlink, in a
     /// tracked row — asked once per path while presses are out (`moved`).

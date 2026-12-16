@@ -17,6 +17,8 @@ Item {
     required property var repoTab
     /// What the GITHUB card at the foot stands on (`GitHubLinks.ofRemote`).
     required property var githubLinks
+    /// The REMOTES section, where the graph's rules on this remote's branches are kept (`NavSectionModel.graphEyeOf`).
+    required property var remotesModel
 
     /// Why both rows are out while the write doors are held (`RepoPage.doorsHeldWhy`): configuration, but still a
     /// write (`AppMenu.heldReason`).
@@ -24,6 +26,8 @@ Item {
 
     /// The remote the menu stands on.
     property string remote: ""
+    /// The rules hide this remote's branches from the graph, as the row's eye says it (`HideMenuItem`).
+    property bool hides: false
     /// The rows and why each is greyed, read as the menu opens and as it stands again (デザイン規約 §メニュー), drawn
     /// into the menu — and when it stands again: on what the rows read (`standsOn`), outside too (`follow`;
     /// デザイン規約 §メニュー「今の内容」). A remote taken away leaves the menu nothing to act on.
@@ -45,6 +49,8 @@ Item {
     readonly property alias githubCard: githubMenu
     /// The `remote remove` row, for automation's presses (`remove-remote`).
     readonly property alias removeRemoteItem: removeItem
+    /// The row that hides or shows the remote's branches (`nav-eye-menu`).
+    readonly property alias graphItem: graphItem
     readonly property alias opened: menu.opened
     /// Whether the menu is up, for the pane that holds still under it.
     readonly property bool showing: menu.opened
@@ -72,6 +78,7 @@ Item {
         return menu.offer()
     }
     function standOn() {
+        remoteRowMenu.hides = remoteRowMenu.remotesModel.graphEyeOf(remoteRowMenu.remote, true) === "hidden"
         remoteRowMenu.lines.answer = GitFacts.remoteMenu(remoteRowMenu.repoTab.state === "open",
                                                          remoteRowMenu.remote, remoteRowMenu.repoTab.markedOrigin,
                                                          remoteRowMenu.lines.under())
@@ -99,7 +106,7 @@ Item {
         // A plain delete, as `worktree remove`: two presses in the plain ink (デザイン規約 §回数押しの色) — it takes
         // this repository's settings and its copies of the remote's branches, nothing over there; the discard log
         // brings the settings back with what named the remote, and the fetch after them the branches
-        // (`discards::removed_remote`). Its own group, last (core's `menu::Group::Remove`). The remote's rows leave
+        // (`discards::removed_remote`). Its own group (core's `menu::Group::Remove`). The remote's rows leave
         // the sidebar and the graph at the press (`RemoteWrite::RemoveRemote`), the menu with them (`lines`).
         AppMenuItem {
             id: removeItem
@@ -119,10 +126,20 @@ Item {
             }
         }
         AppMenuSeparator {}
-        // The remote's repository on GitHub, last: it leaves the window (デザイン規約 §GitHub のページへのリンク).
+        // The remote's repository on GitHub, under every row that acts here: it leaves the window (デザイン規約 §GitHub
+        // のページへのリンク).
         GitHubMenu {
             id: githubMenu
             onCopyRequested: text => remoteRowMenu.copyRequested(text)
+        }
+        // The remote's own row is the folder of its branches (`platitude_core::hiding`).
+        HideMenuItem {
+            id: graphItem
+            word: "hide-remote"
+            refName: remoteRowMenu.remote
+            refMark: "remote"
+            hides: remoteRowMenu.hides
+            onTriggered: remoteRowMenu.remotesModel.toggleGraph(remoteRowMenu.remote, true)
         }
     }
 }
