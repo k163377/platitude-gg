@@ -526,6 +526,7 @@ impl SessionSink for BridgeSink {
                     code,
                     note,
                     answered: matches!(end, CommandEnd::Answered(_)),
+                    stopped: end == CommandEnd::Cancelled,
                     waited_ms: waited_ms as i64,
                     elapsed_ms: elapsed_ms as i64,
                     message,

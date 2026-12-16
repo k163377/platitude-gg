@@ -22,10 +22,41 @@ fn finished(id: u64, code: i32) -> CommandMsg {
         code: Some(code),
         note: String::new(),
         answered: false,
+        stopped: false,
         waited_ms: 0,
         elapsed_ms: 5,
         message: String::new(),
     }
+}
+
+/// A command stopped from this end — a read for the page under way as the tab
+/// was stood in another worktree — is no failure: its row says it was stopped,
+/// and the mark stays as it was, red from a failure before it or quiet.
+#[test]
+fn a_command_stopped_from_here_leaves_the_mark_as_it_was() {
+    let stopped = |id| CommandMsg::Finished {
+        run: 1,
+        id,
+        code: None,
+        note: "cancelled".to_string(),
+        answered: false,
+        stopped: true,
+        waited_ms: 0,
+        elapsed_ms: 5,
+        message: String::new(),
+    };
+    let mut log = CommandsModel::default();
+    log.take_in(vec![started(1, 7), stopped(1)]);
+    assert!(!log.failed, "git said no to nothing");
+    assert_eq!(log.rows[0].result, "cancelled");
+    assert!(!log.running, "and nothing is out");
+    log.take_in(vec![
+        started(2, 8),
+        finished(2, 1),
+        started(3, 9),
+        stopped(3),
+    ]);
+    assert!(log.failed, "a failure before it stands");
 }
 
 /// The row first: the report quiets the mark and finds the row to point at.

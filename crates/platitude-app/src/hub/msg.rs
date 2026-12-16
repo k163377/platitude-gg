@@ -539,6 +539,11 @@ pub enum CommandMsg {
         /// The code is an answer this command was asked for, so the row
         /// is not a failure however it exited.
         answered: bool,
+        /// Stopped from this end: git said no to nothing, so the mark stays
+        /// as it was. The one a page can still hear of is a read for the
+        /// page under way as the tab was stood in another worktree
+        /// (`session::page_reads` in core) — its log stays on screen.
+        stopped: bool,
         /// Time spent waiting for a slot before the spawn — the
         /// application's, shown apart from git's
         /// (`platitude_core::process::Slots`).

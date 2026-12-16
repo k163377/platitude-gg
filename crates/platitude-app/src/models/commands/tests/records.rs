@@ -22,6 +22,7 @@ fn finished(id: u64, code: i32) -> CommandMsg {
         code: Some(code),
         note: String::new(),
         answered: false,
+        stopped: false,
         waited_ms: 0,
         elapsed_ms: 5,
         message: String::new(),

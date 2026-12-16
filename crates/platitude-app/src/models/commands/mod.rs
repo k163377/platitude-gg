@@ -496,6 +496,7 @@ impl CommandsModel {
                     code,
                     note,
                     answered,
+                    stopped,
                     waited_ms,
                     elapsed_ms,
                     message,
@@ -537,7 +538,9 @@ impl CommandsModel {
                     // can outlive the write that started it.
                     self.running = self.rows.iter().any(|r| r.status == "running");
                     touched = true;
-                    self.mark_outcome(index, ok);
+                    if !stopped {
+                        self.mark_outcome(index, ok);
+                    }
                 }
                 CommandMsg::Settled { operation } => {
                     self.receipts.push_back(operation);
