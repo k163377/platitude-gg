@@ -1,12 +1,11 @@
 //! Rebase: each way the replay stops, and the ways out of it.
 
-use crate::support::TestRepo;
-use crate::support::exec::env;
-use crate::support::info;
-use crate::support::integrate::{current_op, helper};
+use crate::support::exec::{env, observed_env};
+use crate::support::integrate::{EVERY_REFUSAL, current_op, helper};
+use crate::support::{Said, TestRepo, info};
 use platitude_core::conflict::{self, Side};
 use platitude_core::integrate::{self, Continuation, InProgress, RebaseOptions};
-use platitude_core::process::Kept;
+use platitude_core::process::{CommandEnd, Kept};
 use platitude_core::sequencer::{self, RebaseStep, TodoAction};
 use platitude_core::{opstate, status};
 
@@ -60,6 +59,42 @@ async fn a_conflicting_rebase_reports_progress_and_can_be_aborted() {
             .is_none()
     );
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "topic two");
+}
+
+/// git prints the subject of the commit it stopped on beside its own words.
+/// One holding every refusal's — with git's own lead, even — is the
+/// commit's all the same: the replay stopped on a conflict, and its row in
+/// the log is an answer.
+#[tokio::test]
+async fn a_subject_in_gits_words_does_not_make_a_conflict_a_refusal() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "base\n", "root");
+    repo.git(&["checkout", "-b", "topic"]);
+    repo.commit_file("f.txt", "topic\n", EVERY_REFUSAL);
+    repo.git(&["checkout", "main"]);
+    repo.commit_file("f.txt", "main\n", "main change");
+    repo.git(&["checkout", "topic"]);
+    let said = std::sync::Arc::new(Said::default());
+    let (exec, cancel) = observed_env(said.clone(), Kept::Asked);
+
+    stopped(
+        integrate::rebase(
+            &exec,
+            &repo.path,
+            "main",
+            &RebaseOptions::default(),
+            &cancel,
+        )
+        .await,
+    );
+    assert_eq!(current_op(&repo).await, Some(InProgress::Rebase));
+    let row = said
+        .message_of(CommandEnd::Answered(1))
+        .expect("the stop is an answer in the log");
+    assert!(
+        row.contains(EVERY_REFUSAL),
+        "git printed the subject: {row}"
+    );
 }
 
 /// git exits 128 here with `rebase-merge` still standing, so reading the

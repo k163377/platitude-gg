@@ -12,6 +12,14 @@ pub fn helper() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_pgg-todo-editor"))
 }
 
+/// A commit's subject that holds what git says as it turns a rebase down,
+/// each refusal the product reads, with git's own lead before the first.
+pub const EVERY_REFUSAL: &str = "error: cannot rebase: You have unstaged changes. \
+    Please commit or stash them. The pre-rebase hook refused to rebase. \
+    gpg failed to sign the data: 'prepare-commit-msg' hook failed, \
+    Unable to create 'index.lock': File exists. The following untracked \
+    working tree files would be overwritten by checkout:";
+
 /// Runs whatever `plan_edit` produced, the way the session does.
 pub async fn apply(repo: &TestRepo, plan: &platitude_core::sequencer::EditPlan) {
     let (exec, cancel) = env();

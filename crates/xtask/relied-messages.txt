@@ -121,27 +121,27 @@ era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu
 held	unpack-trees.c	"The following untracked working tree files would be overwritten by checkout:\\n%%s"
 held	unpack-trees.c	"The following untracked working tree files would be overwritten by checkout:\\n%%s"
 
-form	REBASE_OVER_CHANGES	cannot rebase:
-source	git	wt-status.c	cannot %s:
-era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
-held	wt-status.c	error: "cannot %s: You have unstaged changes."
-held	wt-status.c	error: "cannot %s: Your index contains uncommitted changes."
-
-form	UNSTAGED_CHANGES	unstaged changes
+form	REBASE_OVER_UNSTAGED	cannot rebase: You have unstaged changes
 source	git	wt-status.c	You have unstaged changes
 era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
 held	wt-status.c	error: "cannot %s: You have unstaged changes."
 
-form	UNCOMMITTED_CHANGES	uncommitted changes
-source	git	wt-status.c	contains uncommitted changes
+form	REBASE_OVER_STAGED	cannot rebase: Your index contains uncommitted changes
+source	git	wt-status.c	Your index contains uncommitted changes
 era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
 held	wt-status.c	error: "additionally, your index contains uncommitted changes."
 held	wt-status.c	error: "cannot %s: Your index contains uncommitted changes."
 
-form	PREPARE_HOOK_FAILED	'prepare-commit-msg' hook failed
-source	git	sequencer.c	'prepare-commit-msg' hook failed
+form	COMMIT_OR_STASH	Please commit or stash them
+source	git	builtin/rebase.c	Please commit or stash them
 era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
-held	sequencer.c	error: "'prepare-commit-msg' hook failed"
+held	builtin/rebase.c	"Please commit or stash them."
+
+form	COMMIT_UNAPPLIED	could not apply 
+source	git	sequencer.c	could not apply %s...
+era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
+held	sequencer.c	"could not apply %s... %s"
+held	sequencer.c	fprintf_ln: "Could not apply %s... %.*s"
 
 form	PICK_NOW_EMPTY	The previous cherry-pick is now empty
 source	git	builtin/commit.c	The previous cherry-pick is now empty
@@ -274,6 +274,11 @@ source	git	wrapper.c	unable to access '%s'
 era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
 held	wrapper.c	warning_errno: "unable to access '%s'"
 held	wrapper.c	die_errno: "unable to access '%s'"
+
+form	ERROR_LEAD	error: 
+source	git	usage.c	_("error: ")
+era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
+held	usage.c	vreportf: "error: "
 
 form	FATAL_LEAD	fatal: 
 source	git	usage.c	_("fatal: ")

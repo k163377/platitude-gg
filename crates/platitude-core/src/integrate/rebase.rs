@@ -77,11 +77,19 @@ pub async fn rebase(
 /// checkout would overwrite (unpack-trees' words, then `could not detach
 /// HEAD`; exit 1, nothing moved), a lock another git held. A stop's words
 /// are the reader's to read on the band; these are what the log has to
-/// show.
+/// show. Read off git's own diagnostics, as [`landed`] reads them
+/// (`relied_messages::diagnostics`): a stop prints the subject of the commit
+/// it stopped on, which may hold any of these words.
 pub(crate) fn turned_down(said: &str) -> bool {
-    relied_messages::PRE_REBASE_REFUSED.found_in(said)
-        || relied_messages::UNTRACKED_IN_THE_WAY.found_in(said)
-        || crate::report::lock_taken(said)
+    relied_messages::PRE_REBASE_REFUSED.diagnosed_in(said)
+        || relied_messages::UNTRACKED_IN_THE_WAY.diagnosed_in(said)
+        || lock_named(said)
+}
+
+/// Whether a rebase met another git's lock ([`crate::report::lock_taken`]),
+/// the lock named in a diagnostic of git's own.
+pub(crate) fn lock_named(said: &str) -> bool {
+    relied_messages::LOCK_TAKEN.diagnosed_in(said) && crate::report::lock_taken(said)
 }
 
 /// Sorts a rebase's result into [`RebaseOutcome`], shared by the plain
@@ -135,7 +143,7 @@ pub(crate) async fn landed(
             stderr,
         }));
     }
-    if relied_messages::PRE_REBASE_REFUSED.found_in(&stderr) {
+    if relied_messages::PRE_REBASE_REFUSED.diagnosed_in(&stderr) {
         return Err(crate::report::rewrite_refused(
             crate::report::ReportKind::RewritePreRebase,
             command,
@@ -167,11 +175,16 @@ pub(crate) async fn landed(
 /// check, identical for plain and interactive rebases. Untracked files are
 /// not in the way, so nothing is stashed for them.
 ///
+/// The check's words alone are not enough: git runs it again after each
+/// `exec` line, and stops there in the same words with the rebase standing —
+/// a reword whose `pre-commit` hook wrote over a file. Only the one before
+/// anything moved goes on to say `commit or stash them`.
+///
 /// Anything unrecognised is `false` and travels on as an ordinary error:
 /// a reworded message costs the retry only.
 fn work_is_in_the_way(said: &str) -> bool {
-    relied_messages::REBASE_OVER_CHANGES.found_in_any_case(said)
-        && relied_messages::REBASE_DIRT.found_in(said)
+    relied_messages::REBASE_OVER_CHANGES.diagnosed_in(said)
+        && relied_messages::COMMIT_OR_STASH.diagnosed_in(said)
 }
 
 /// Why a standing rebase is standing: an `edit` stop leaves the tree as
@@ -305,6 +318,11 @@ mod tests {
             "error: cannot rebase: Your index contains uncommitted changes.\n\
              error: Please commit or stash them."
         ));
+        assert!(work_is_in_the_way(
+            "error: cannot rebase: You have unstaged changes.\n\
+             error: additionally, your index contains uncommitted changes.\n\
+             error: Please commit or stash them."
+        ));
     }
 
     /// Anything else is an ordinary failure: a stash would not help, and
@@ -322,6 +340,57 @@ mod tests {
             "error: cannot rebase onto multiple branches"
         ));
         assert!(!work_is_in_the_way(""));
+        // After an `exec` line that left the tree dirty, the rebase standing.
+        assert!(!work_is_in_the_way(
+            "Rebasing (1/2)\rRebasing (2/2)\rExecuting: git commit --amend\n\
+             error: cannot rebase: You have unstaged changes.\n\
+             warning: execution succeeded: git commit --amend\n\
+             but left changes to the index and/or the working tree.\n\
+             Commit or stash your changes, and then run"
+        ));
+    }
+
+    /// What turns a rebase down, as each release writes it and wherever it
+    /// lands: after the progress, which ends in a CR alone, and after a
+    /// hook's words with no newline to end them.
+    #[test]
+    fn a_rebase_turned_down_is_told_by_gits_own_diagnostics() {
+        for said in [
+            "fatal: The pre-rebase hook refused to rebase.",
+            "error: The pre-rebase hook refused to rebase.",
+            "no rebases on mainerror: The pre-rebase hook refused to rebase.",
+            "error: The following untracked working tree files would be overwritten by \
+             checkout:\n\told.txt\nAborting\nerror: could not detach HEAD",
+            "error: Unable to create 'C:/t/.git/index.lock': File exists.",
+            "Rebasing (1/1)\rfatal: cannot lock ref 'HEAD': Unable to create \
+             '/t/.git/HEAD.lock': File exists.",
+            "error: update_ref failed for ref 'HEAD': cannot lock references",
+        ] {
+            assert!(turned_down(said), "{said}");
+        }
+    }
+
+    /// The subject of the commit a replay stopped on stands on two of git's
+    /// lines, whatever words it is made of.
+    #[test]
+    fn a_stop_is_not_turned_down_by_its_commits_subject() {
+        for subject in [
+            "The pre-rebase hook refused to rebase.",
+            "error: The pre-rebase hook refused to rebase.",
+            "untracked working tree files would be overwritten by checkout",
+            "Unable to create '.git/index.lock': File exists.",
+            "fatal: cannot lock references",
+            "cannot rebase: You have unstaged changes. Please commit or stash them.",
+            "error: cannot rebase: You have unstaged changes. Please commit or stash them.",
+        ] {
+            let said = format!(
+                "Rebasing (1/1)\rerror: could not apply 590489f... {subject}\n\
+                 hint: Resolve all conflicts manually, mark them as resolved with\n\
+                 Could not apply 590489f... # {subject}"
+            );
+            assert!(!turned_down(&said), "{said}");
+            assert!(!work_is_in_the_way(&said), "{said}");
+        }
     }
 
     #[test]

@@ -169,9 +169,11 @@ pub(crate) const COMMIT_HOOKS: [&str; 3] = ["pre-commit", "prepare-commit-msg", 
 /// signature, whose program's failure git passes on as that program's words
 /// alone (`sign_buffer_ssh`) — the program (`-Y sign`) ended non-zero in its
 /// trace. git's own `failed to write commit object` is no evidence: it says
-/// the same when the object cannot be written.
+/// the same when the object cannot be written. The words count in git's own
+/// diagnostics alone (`relied_messages::diagnostics`): a replay
+/// (`sequencer::run`) prints the subject of the commit it stopped on too.
 pub(crate) fn signing_failed(said: &str, trace: &crate::process::Trace) -> bool {
-    crate::relied_messages::SIGNING_FAILED.found_in(said) || trace.ssh_signer_failed()
+    crate::relied_messages::SIGNING_FAILED.diagnosed_in(said) || trace.ssh_signer_failed()
 }
 
 /// Which of the outside's refusals a failed `git commit` was, as far as git

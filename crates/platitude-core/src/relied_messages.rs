@@ -26,6 +26,13 @@
 //! A form added or changed here is checked against those releases before
 //! the gate takes it (`cargo xtask relied-messages audit`).
 //!
+//! What git prints holds words that are none of its own — a commit's
+//! subject, a file's name, the reason of a lock — and one of them may be
+//! made of these. Where that would cost a step nobody asked for, the
+//! classifier asks for the place too: the start of a line
+//! (`opens_a_line_of`), one of git's own diagnostics (`diagnosed_in`, for a
+//! command that replays commits), or the line whole.
+//!
 //! Two kinds: a form ([`Words`]) is one line's words, what the sources are
 //! held to; a message ([`Relied`]) is the forms that each say it, any one of
 //! them found being it. No reading branches on the version of the git that
@@ -67,6 +74,32 @@ impl Words {
     pub(crate) fn opens_a_line_of(self, said: &str) -> bool {
         said.lines().any(|line| line.starts_with(self.0))
     }
+
+    /// Whether git said them in a diagnostic of its own ([`diagnostics`]).
+    pub(crate) fn diagnosed_in(self, said: &str) -> bool {
+        diagnostics(said).any(|line| self.found_in(line))
+    }
+}
+
+/// The lines git wrote as diagnostics of its own, of what a command that
+/// replays commits said: each carrying `error: ` or `fatal: `, less the one
+/// that quotes a commit ([`COMMIT_UNAPPLIED`] — the sequencer sets a subject
+/// on no other, the minimum to `master`). So a conflict over a commit whose
+/// subject holds a refusal's words is not read as the refusal.
+///
+/// A line ends at a CR too: a replay's progress (`Rebasing (1/3)`) ends in
+/// one alone, with git's next words right after it. The lead is looked for
+/// anywhere on the line, since a hook that ends its words without a newline
+/// leaves git's on the same line.
+///
+/// Not told apart: a hook that writes git's own line word for word (user
+/// decision — ask before changing), and a subject that holds a whole
+/// diagnostic, lead and all, after a CR of its own or on a line that is none
+/// (`dropping … -- patch contents already upstream`, the `hint:` quoting
+/// the todo) — too contrived to pay for.
+fn diagnostics(said: &str) -> impl Iterator<Item = &str> {
+    said.split(['\n', '\r'])
+        .filter(|line| DIAGNOSTIC_LEAD.found_in(line) && !COMMIT_UNAPPLIED.found_in_any_case(line))
 }
 
 /// A message the product relies on: the forms that say it.
@@ -103,6 +136,11 @@ impl Relied {
     /// ([`Words::opens_a_line_of`]).
     pub(crate) fn opens_a_line_of(self, said: &str) -> bool {
         self.forms.iter().any(|form| form.opens_a_line_of(said))
+    }
+
+    /// Whether git said it in a diagnostic of its own ([`diagnostics`]).
+    pub(crate) fn diagnosed_in(self, said: &str) -> bool {
+        diagnostics(said).any(|line| self.found_in(line))
     }
 }
 
@@ -232,35 +270,43 @@ pub(crate) const PRE_REBASE_REFUSED: Words = Words("The pre-rebase hook refused 
 pub(crate) const UNTRACKED_IN_THE_WAY: Words =
     Words("untracked working tree files would be overwritten by checkout");
 
-/// The head of git's clean-tree check for a rebase (read lower-cased);
-/// [`UNSTAGED_CHANGES`] or [`UNCOMMITTED_CHANGES`] follows it.
-///
-/// - git: `wt-status.c` `cannot %s:`
-/// - witness: `integrate_integration::rebase::periodic::a_dirty_tree_stops_a_plain_rebase_before_it_touches_anything`
-/// - witness: `integrate_integration::standing_op::periodic::a_rebase_under_a_standing_operation_is_refused_as_a_dirty_tree`
-pub(crate) const REBASE_OVER_CHANGES: Words = Words("cannot rebase:");
-
-/// The working tree's half of the clean-tree check (read lower-cased).
+/// The working tree's half of git's clean-tree check for a rebase. Where
+/// both halves are dirty it stands for both, the index's on a line of its
+/// own after it.
 ///
 /// - git: `wt-status.c` `You have unstaged changes`
 /// - witness: `integrate_integration::rebase::periodic::a_dirty_tree_stops_a_plain_rebase_before_it_touches_anything`
-pub(crate) const UNSTAGED_CHANGES: Words = Words("unstaged changes");
+pub(crate) const REBASE_OVER_UNSTAGED: Words = Words("cannot rebase: You have unstaged changes");
 
-/// The index's half of the clean-tree check (read lower-cased).
+/// The index's half of the clean-tree check, the working tree clean.
 ///
-/// - git: `wt-status.c` `contains uncommitted changes`
+/// - git: `wt-status.c` `Your index contains uncommitted changes`
 /// - witness: `integrate_integration::standing_op::periodic::a_rebase_under_a_standing_operation_is_refused_as_a_dirty_tree`
-pub(crate) const UNCOMMITTED_CHANGES: Words = Words("uncommitted changes");
+pub(crate) const REBASE_OVER_STAGED: Words =
+    Words("cannot rebase: Your index contains uncommitted changes");
 
-/// Either half of the clean-tree check, after [`REBASE_OVER_CHANGES`].
-pub(crate) const REBASE_DIRT: Relied = Relied::any_case(&[UNSTAGED_CHANGES, UNCOMMITTED_CHANGES]);
+/// Either half of the clean-tree check. git runs it twice: before a rebase
+/// touches anything, where [`COMMIT_OR_STASH`] follows, and after each `exec`
+/// line, with the rebase standing.
+pub(crate) const REBASE_OVER_CHANGES: Relied =
+    Relied::any(&[REBASE_OVER_UNSTAGED, REBASE_OVER_STAGED]);
 
-/// A pick's `prepare-commit-msg` hook said no, inside the rebase's own
-/// process.
+/// The advice under the clean-tree check a rebase starts with, and under
+/// that one alone.
 ///
-/// - git: `sequencer.c` `'prepare-commit-msg' hook failed`
-/// - witness: `integrate_integration::refused::a_squash_its_prepare_commit_msg_hook_turns_down_is_put_back_and_reported`
-pub(crate) const PREPARE_HOOK_FAILED: Words = Words("'prepare-commit-msg' hook failed");
+/// - git: `builtin/rebase.c` `Please commit or stash them`
+/// - witness: `integrate_integration::rebase::periodic::a_dirty_tree_stops_a_plain_rebase_before_it_touches_anything`
+pub(crate) const COMMIT_OR_STASH: Words = Words("Please commit or stash them");
+
+/// A commit the replay could not apply, its subject after its id: on an
+/// `error:` from the pick, and again, capital first, as the rebase stops
+/// (read in either case). The words after it are the commit's, not git's
+/// ([`diagnostics`]).
+///
+/// - git: `sequencer.c` `could not apply %s...`
+/// - witness: `integrate_integration::rebase::a_subject_in_gits_words_does_not_make_a_conflict_a_refusal`
+/// - witness: `integrate_integration::refused::a_subject_in_gits_words_does_not_put_a_conflicting_plan_back`
+pub(crate) const COMMIT_UNAPPLIED: Words = Words("could not apply ");
 
 // ---- A pick or a revert that left nothing to record (`integrate::pick`, at the start of a line)
 
@@ -300,7 +346,7 @@ pub(crate) const REVERT_EMPTY: Relied =
 /// gpg or gpgsm gave no signature.
 ///
 /// - git: `gpg-interface.c` `gpg failed to sign the data`
-/// - witness: none — it takes a gpg that fails
+/// - witness: `integrate_integration::refused::a_replay_gpg_would_not_sign_is_put_back_and_reported`
 pub(crate) const GPG_UNSIGNED: Words = Words("gpg failed to sign the data");
 
 /// ssh signing with no key set where the program asks for one.
@@ -428,11 +474,20 @@ pub(crate) const CONFIG_UNREAD: Words =
 /// - witness: `config_unread::a_read_runs_once_more_and_a_write_does_not`
 pub(crate) const FILE_UNOPENED: Words = Words("unable to access '");
 
+/// What opens a line git failed with, whether or not it went on.
+///
+/// - git: `usage.c` `_("error: ")`
+/// - witness: `integrate_integration::refused::a_replay_another_gits_lock_stops_is_put_back_and_reported`
+pub(crate) const ERROR_LEAD: Words = Words("error: ");
+
 /// What opens a line git died with.
 ///
 /// - git: `usage.c` `_("fatal: ")`
 /// - witness: `config_unread::an_opening_over_a_configuration_git_cannot_open_names_it`
 pub(crate) const FATAL_LEAD: Words = Words("fatal: ");
+
+/// What opens a diagnostic ([`diagnostics`]).
+pub(crate) const DIAGNOSTIC_LEAD: Relied = Relied::any(&[ERROR_LEAD, FATAL_LEAD]);
 
 /// What opens a line git warned with and went on after.
 ///

@@ -343,6 +343,68 @@ async fn a_replay_that_stops_part_way_leaves_the_work_in_the_stash() {
     session.close_and_wait().await;
 }
 
+/// A reword whose `pre-commit` hook writes over a file stops under its `exec`
+/// with the tree dirty, in the words git refuses a rebase over changes with
+/// before it begins. It is a stop, not one more refusal: none is reported,
+/// nothing is stashed for what the hook wrote, and the work stashed for the
+/// rewrite is not put back over it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reword_its_hook_left_changes_under_is_a_stop_with_the_work_still_stashed() {
+    install_todo_editor();
+    for (work, route) in [
+        (false, vec!["rebase --interactive"]),
+        (
+            true,
+            vec!["rebase --interactive", "stash push", "rebase --interactive"],
+        ),
+    ] {
+        let mut repo = TestRepo::init();
+        repo.commit_file("base.txt", "base\n", "root");
+        let target = repo.commit_file_id("file.txt", "one\n", "wip");
+        repo.commit_file("last.txt", "last\n", "last");
+        repo.write_hook("pre-commit", "echo formatted >> file.txt\n");
+        if work {
+            repo.write_file("base.txt", "uncommitted\n");
+        }
+
+        let (sink, session) = opened(&repo).await;
+        session
+            .submit(HistoryWrite::Reword {
+                oid: oid(&target),
+                message: "a better subject\n".into(),
+                head: repo.head_seen(),
+            })
+            .expect("accepted");
+        assert_eq!(
+            write_result(&sink, OperationKind::Reword).await,
+            None,
+            "a stop is no failed write, work={work}"
+        );
+        assert!(
+            write_stopped(&sink, OperationKind::Reword),
+            "the stop is told, work={work}"
+        );
+        assert_eq!(rewrite_route(&sink), route, "work={work}");
+        assert!(stopped_part_way(&repo), "the rebase stands, work={work}");
+        assert_eq!(
+            repo.git(&["log", "-1", "--format=%s"]),
+            "a better subject",
+            "the reword itself is made, work={work}"
+        );
+        assert_eq!(
+            repo.git(&["stash", "list"]).lines().count(),
+            usize::from(work),
+            "the work waits in its entry, work={work}"
+        );
+        assert_eq!(
+            repo.git(&["diff", "--name-only"]),
+            "file.txt",
+            "the tree holds what the hook wrote alone, work={work}"
+        );
+        session.close_and_wait().await;
+    }
+}
+
 /// Whether the carry has begun — the one delivery that lands between the
 /// two spawns of a replay that was refused over a dirty tree.
 fn reached_the_stash(event: &SessionEvent) -> bool {

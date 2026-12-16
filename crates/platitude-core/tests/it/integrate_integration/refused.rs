@@ -7,11 +7,11 @@
 use std::sync::Arc;
 
 use crate::support::exec::{isolated_global, observed_env};
-use crate::support::integrate::{current_op, helper};
+use crate::support::integrate::{EVERY_REFUSAL, current_op, helper};
 use crate::support::{Said, TestRepo, info, oid};
 use platitude_core::GitError;
 use platitude_core::ReportKind;
-use platitude_core::integrate::{self, RebaseOptions};
+use platitude_core::integrate::{self, InProgress, RebaseOptions, RebaseOutcome};
 use platitude_core::process::{CommandEnd, Kept};
 use platitude_core::sequencer;
 
@@ -40,13 +40,26 @@ fn three_commits() -> (TestRepo, String) {
     (repo, middle)
 }
 
-/// Runs the plan for `edit` on `target`, watched.
+/// Runs the plan for `edit` on `target`, watched, which something here
+/// turns down.
 async fn run_plan(
     repo: &TestRepo,
     target: &str,
     edit: sequencer::Edit,
     said: &Arc<Said>,
 ) -> GitError {
+    outcome_of_plan(repo, target, edit, said)
+        .await
+        .expect_err("something here says no")
+}
+
+/// Runs the plan for `edit` on `target`, watched.
+async fn outcome_of_plan(
+    repo: &TestRepo,
+    target: &str,
+    edit: sequencer::Edit,
+    said: &Arc<Said>,
+) -> Result<RebaseOutcome, GitError> {
     let (exec, cancel) = observed_env(said.clone(), Kept::Asked);
     let plan = sequencer::plan_edit(&exec, &repo.path, oid(target), edit, &cancel)
         .await
@@ -61,7 +74,69 @@ async fn run_plan(
         &cancel,
     )
     .await
-    .expect_err("something here says no")
+}
+
+/// The plan stopped and was left where it stopped, for the band to carry,
+/// and its row in the log is an answer.
+async fn left_on_the_band(repo: &TestRepo, outcome: Result<RebaseOutcome, GitError>, said: &Said) {
+    assert!(
+        matches!(outcome, Ok(RebaseOutcome::Stopped)),
+        "a stop is an answer: {outcome:?}"
+    );
+    assert_eq!(
+        current_op(repo).await,
+        Some(InProgress::Rebase),
+        "nobody put it back"
+    );
+    assert!(
+        said.message_of(CommandEnd::Answered(1)).is_some(),
+        "the stop is an answer in the log: {:?}",
+        said.0.lock().unwrap()
+    );
+}
+
+/// A conflict over a commit whose subject holds every refusal's words is
+/// the reader's to settle: git prints the subject beside its own words, and
+/// a plan is put back for a refusal alone.
+#[tokio::test]
+async fn a_subject_in_gits_words_does_not_put_a_conflicting_plan_back() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "one\n", "root");
+    let middle = repo.commit_file_id("f.txt", "two\n", "middle");
+    repo.commit_file("f.txt", "three\n", EVERY_REFUSAL);
+
+    let said = Arc::new(Said::default());
+    let outcome = outcome_of_plan(&repo, &middle, sequencer::Edit::Drop, &said).await;
+    left_on_the_band(&repo, outcome, &said).await;
+    assert_eq!(
+        repo.git(&["diff", "--name-only", "--diff-filter=U"]),
+        "f.txt",
+        "the conflict is there"
+    );
+}
+
+/// A commit hook that writes over a file and says yes leaves the tree dirty
+/// under the reword's `exec`, where git stops in the words of the check a
+/// rebase starts with. The rebase stands: no stash gets past it.
+#[tokio::test]
+async fn a_reword_whose_hook_leaves_changes_is_a_stop() {
+    let (mut repo, middle) = three_commits();
+    repo.write_hook("pre-commit", "echo formatted >> b.txt\n");
+
+    let said = Arc::new(Said::default());
+    let edit = sequencer::Edit::Reword("a better subject\n".into());
+    let outcome = outcome_of_plan(&repo, &middle, edit, &said).await;
+    left_on_the_band(&repo, outcome, &said).await;
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]),
+        "a better subject",
+        "the reword itself landed"
+    );
+    assert_eq!(
+        repo.git(&["diff", "--name-only"]),
+        "b.txt",
+        "what the hook wrote is there"
+    );
 }
 
 #[tokio::test]
@@ -72,7 +147,8 @@ async fn a_pre_rebase_hook_that_says_no_is_a_report() {
     repo.git(&["switch", "-c", "base", "HEAD~2"]);
     repo.commit_file("x.txt", "elsewhere\n", "base moves on");
     repo.git(&["switch", "main"]);
-    repo.write_hook("pre-rebase", "echo \"no rebases on main\" >&2\nexit 1\n");
+    // No newline after its words: git's own follow them on the same line.
+    repo.write_hook("pre-rebase", "printf 'no rebases on main' >&2\nexit 1\n");
     let before = repo.git(&["rev-parse", "HEAD"]);
 
     let said = Arc::new(Said::default());
@@ -135,6 +211,41 @@ async fn a_replay_that_could_not_sign_is_put_back_and_reported() {
         failed_row(&said).contains("failed to write commit object"),
         "git's words are under the failed row"
     );
+}
+
+/// The same where gpg is the program, and gives no signature. Any program
+/// git can run stands in for it.
+#[tokio::test]
+async fn a_replay_gpg_would_not_sign_is_put_back_and_reported() {
+    let (mut repo, middle) = three_commits();
+    repo.write_hook("gpg", "echo 'gpg: no secret key' >&2\nexit 2\n");
+    let gpg = repo.path.join(".git/hooks/gpg");
+    repo.git(&["config", "gpg.program", &gpg.to_string_lossy()]);
+    repo.git(&["config", "user.signingkey", "nobody"]);
+    repo.git(&["config", "commit.gpgsign", "true"]);
+    let before = repo.git(&["rev-parse", "HEAD"]);
+
+    let said = Arc::new(Said::default());
+    let err = run_plan(&repo, &middle, sequencer::Edit::Drop, &said).await;
+    assert_eq!(kind_of(&err), Some(ReportKind::RewriteUnsigned), "{err}");
+    assert_eq!(current_op(&repo).await, None, "put back, nothing standing");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), before, "where it began");
+}
+
+/// A pick remade turned down by `prepare-commit-msg`, the one hook it
+/// runs — in the rebase's own process, not a `git commit` under it.
+#[tokio::test]
+async fn a_pick_its_prepare_commit_msg_hook_turns_down_is_put_back_and_reported() {
+    let (mut repo, middle) = three_commits();
+    repo.write_hook("prepare-commit-msg", "exit 1\n");
+    let before = repo.git(&["rev-parse", "HEAD"]);
+
+    let said = Arc::new(Said::default());
+    let err = run_plan(&repo, &middle, sequencer::Edit::Drop, &said).await;
+    assert_eq!(kind_of(&err), Some(ReportKind::RewriteCommitHook), "{err}");
+    assert_eq!(current_op(&repo).await, None, "put back, nothing standing");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), before, "where it began");
+    failed_row(&said);
 }
 
 /// A reword's new message turned down by the `commit-msg` hook — the

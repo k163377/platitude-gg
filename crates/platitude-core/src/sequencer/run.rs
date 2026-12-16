@@ -214,29 +214,33 @@ fn not_a_stop(said: &str, trace: &Trace) -> bool {
 /// is put back and reported (デザイン規約 §答えの要らない報せ), where a
 /// conflict, an `edit` stop or a pick left empty is the reader's to carry
 /// on (a refusal left on the band would have no words of its own on
-/// screen). Only what git
-/// said or recorded names it. A commit hook that ended non-zero first — on
-/// a pick, in git's words; on a reword's `exec` or a squash's last commit,
-/// a `git commit` of its own, whose no git adds no words to
-/// (builtin/commit.c), in its trace: a hook's own output lands among git's
-/// words, a lock's or a signer's words with it, and git makes no more of
-/// that commit after its hook said no. Then a commit git could not sign
+/// screen).
+///
+/// Only what git said or recorded names it. A commit hook that ended
+/// non-zero first, by git's trace: of a reword's `exec` or a squash's last
+/// commit — a `git commit` of its own — git adds no words to the hook's no
+/// (builtin/commit.c), and a hook's own output lands among git's words, a
+/// lock's or a signer's words with it; git makes no more of that commit
+/// after its hook said no. Then a commit git could not sign
 /// ([`crate::commit::signing_failed`]), a lock it named, untracked files
-/// its first checkout would overwrite. A stop git gives no cause for is
+/// its first checkout would overwrite — each in a diagnostic of git's own,
+/// never in the subject git prints of the commit it stopped on
+/// (`relied_messages::diagnostics`). A stop git gives no cause for is
 /// left as git left it, for the band to carry.
 ///
 /// The last stops the replay before it begins, with nothing to put back —
-/// as a lock does where it is met at the first checkout.
+/// as a lock does where it is met at the first checkout. A lock git met and
+/// went on without (`packed-refs.lock`, as it clears the refs of a step) is
+/// not told from one that stopped it: a conflict under one is put back as
+/// locked, which another press settles.
 fn refused_by(said: &str, trace: &Trace) -> Option<report::ReportKind> {
-    if crate::relied_messages::PREPARE_HOOK_FAILED.found_in(said)
-        || trace.hook_failed(&crate::commit::COMMIT_HOOKS)
-    {
+    if trace.hook_failed(&crate::commit::COMMIT_HOOKS) {
         Some(report::ReportKind::RewriteCommitHook)
     } else if crate::commit::signing_failed(said, trace) {
         Some(report::ReportKind::RewriteUnsigned)
-    } else if crate::report::lock_taken(said) {
+    } else if crate::integrate::lock_named(said) {
         Some(report::ReportKind::RewriteLocked)
-    } else if crate::relied_messages::UNTRACKED_IN_THE_WAY.found_in(said) {
+    } else if crate::relied_messages::UNTRACKED_IN_THE_WAY.diagnosed_in(said) {
         Some(report::ReportKind::RewriteUntrackedInTheWay)
     } else {
         None
@@ -356,21 +360,32 @@ mod tests {
     }
 
     /// Which refusal each set of words is — and the stops that are none.
-    /// What only git's trace tells (a hook on a squash's last commit, an ssh
-    /// signer) is pinned against real git in `integrate_integration::refused`.
+    /// What only git's trace tells (a commit hook, an ssh signer) is pinned
+    /// against real git in `integrate_integration::refused`.
     #[test]
     fn a_refused_replay_is_told_by_what_said_no() {
         let untraced = Trace::default();
         let kind = |said: &str| refused_by(said, &untraced);
         assert_eq!(
-            kind("error: 'prepare-commit-msg' hook failed\nCould not apply 5ecd2e3... c"),
-            Some(ReportKind::RewriteCommitHook)
-        );
-        assert_eq!(
             kind(
                 "error: gpg failed to sign the data:\n[GNUPG:] NO_SECKEY\nerror: failed to write commit object"
             ),
             Some(ReportKind::RewriteUnsigned)
+        );
+        assert_eq!(
+            kind(
+                "Rebasing (1/1)\rerror: gpg failed to sign the data\nCould not apply 5ecd2e3... c"
+            ),
+            Some(ReportKind::RewriteUnsigned),
+            "Git for Windows ends the line there up to 2.46"
+        );
+        assert_eq!(
+            kind(
+                "Rebasing (1/1)\rfatal: either user.signingkey or gpg.ssh.defaultKeyCommand \
+                 needs to be configured"
+            ),
+            Some(ReportKind::RewriteUnsigned),
+            "right after the progress, which ends in a CR alone"
         );
         assert_eq!(
             kind("prep says no\nCould not apply 246838c... # c\n"),
@@ -402,8 +417,22 @@ mod tests {
             kind("error: could not apply 5ecd2e3... c\nCould not apply 5ecd2e3... c"),
             None
         );
+        for subject in [
+            "error: gpg failed to sign the data",
+            "user.signingKey needs to be set for ssh signing",
+            "Unable to create '.git/index.lock': File exists.",
+            "'prepare-commit-msg' hook failed",
+            "untracked working tree files would be overwritten by checkout",
+        ] {
+            let said = format!(
+                "Rebasing (1/1)\rerror: could not apply 5ecd2e3... {subject}\n\
+                 Could not apply 5ecd2e3... # {subject}"
+            );
+            assert_eq!(kind(&said), None, "the commit's own words: {said}");
+            assert!(!not_a_stop(&said, &untraced), "{said}");
+        }
         assert!(not_a_stop(
-            "Unable to create 'C:/t/.git/index.lock': File exists.",
+            "error: Unable to create 'C:/t/.git/index.lock': File exists.",
             &untraced
         ));
         assert!(!not_a_stop(
