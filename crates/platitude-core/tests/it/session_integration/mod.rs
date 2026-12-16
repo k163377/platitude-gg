@@ -32,6 +32,7 @@ mod identity_shown;
 mod merge_tools;
 mod operations;
 mod paced;
+mod page_reads;
 mod part_burst;
 mod pass_watch;
 mod pictures;

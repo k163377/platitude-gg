@@ -6,7 +6,7 @@ use super::super::build::{leave_operation, move_carrying, move_held};
 use super::super::discard_record::{copy_for_reset, copy_of_choices, copy_of_partial};
 use super::super::leaving::LeavingRef;
 use super::super::ops_tree::moved_by;
-use super::super::page_reads::{ask_to_follow, tell_what_it_wrote_over};
+use super::super::page_reads::PageRead;
 use super::*;
 use crate::discards;
 use crate::worktrees::WorktreeOn;
@@ -422,14 +422,13 @@ fn commit(s: Arc<RepoSession>, message: String, options: CommitOptions, seen: He
             };
             head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
             let before = if options.amend {
-                s.moving_off(&exec, &repo, &["HEAD".to_string()], &cancel)
-                    .await?
+                s.moving_off(&exec, &repo, &["HEAD".to_string()]).await?
             } else {
                 Vec::new()
             };
             commit::commit(&exec, &repo, &message, options, &cancel).await?;
             s.note_index_committed();
-            s.tell_if_left(&exec, &repo, &before, &cancel).await;
+            s.owe_page(PageRead::LeftBehind(before));
             Ok(())
         }),
     )
@@ -448,10 +447,9 @@ fn checkout(s: Arc<RepoSession>, target: CheckoutTarget, leaving: bool) -> Plann
             }
             // Read after the operation is put down: what it had made so far
             // is no part of the log (`discards`).
-            let moved = moved_by(&exec, &repo, &target, &cancel).await?;
-            let before = s.moving_off(&exec, &repo, &moved.revs, &cancel).await?;
+            let before = s.moving_off_by(&exec, &repo, &target, &cancel).await?;
             move_carrying(&exec, &repo, &target, &cancel).await?;
-            s.tell_if_left(&exec, &repo, &before, &cancel).await;
+            s.owe_page(PageRead::LeftBehind(before));
             if let CheckoutTarget::Create { local, reading, .. } = &target {
                 s.track_landed(&exec, &repo, local, reading, &cancel)
                     .await?;
@@ -467,7 +465,7 @@ impl RepoSession {
     /// configuration decides, taken once nothing is left for it to undo.
     /// Turned down — no one remote fetches the reading —, the branch stays
     /// as it landed, with no upstream, and the page is told whose the
-    /// reading is as the remotes read now.
+    /// reading is ([`PageRead::NotTracked`]).
     pub(in crate::session) async fn track_landed(
         &self,
         exec: &GitExecutor,
@@ -481,17 +479,9 @@ impl RepoSession {
         {
             return Ok(());
         }
-        let remotes = self.remotes(&repo.workdir, cancel).await?;
-        let owners = crate::remote::Owners::of_remotes(&remotes.list);
-        self.sink.event(SessionEvent::NotTracking {
+        self.owe_page(PageRead::NotTracked {
             local: local.to_string(),
             reading: reading.clone(),
-            owning: owners.owning(reading.short()),
-            fetchers: owners
-                .fetchers(reading.short())
-                .into_iter()
-                .map(str::to_string)
-                .collect(),
         });
         Ok(())
     }
@@ -556,9 +546,7 @@ fn checkout_moving_branch(
                     start: onto.to_hex(),
                 };
                 let moved = moved_by(&exec, &repo, &target, &cancel).await?;
-                let before = session
-                    .moving_off(&exec, &repo, &moved.revs, &cancel)
-                    .await?;
+                let before = session.moving_off(&exec, &repo, &moved.revs).await?;
                 let on_head = moved.on.as_deref() == Some(own.as_str());
                 if on_head {
                     // The branch HEAD stands on: one switch moves the files
@@ -572,15 +560,22 @@ fn checkout_moving_branch(
                     under += 1;
                     continue;
                 }
-                session.tell_if_left(&exec, &repo, &before, &cancel).await;
+                session.owe_page(PageRead::LeftBehind(before));
                 // Beyond the tip the answer was shown, or the one read where
                 // none was asked for.
-                let shown = MoveSeen {
+                let seen = MoveSeen {
                     tip: agreed.map_or(tip, |shown| shown.tip),
                     onto,
                 };
-                tell_what_it_wrote_over(&session, &exec, &repo, &local, shown, &cancel).await;
-                ask_to_follow(&session, &exec, &repo, &local, &start, onto, &cancel).await;
+                session.owe_page(PageRead::WroteOver {
+                    local: local.clone(),
+                    seen,
+                });
+                session.owe_page(PageRead::StartMovedOn {
+                    local,
+                    start,
+                    landed: onto,
+                });
                 return Ok(());
             }
         }),
@@ -600,13 +595,11 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
                 branch::ResetMode::Hard => copy_for_reset(&exec, &repo, &rev, &cancel).await?,
                 _ => None,
             };
-            let before = s
-                .moving_off(&exec, &repo, &["HEAD".to_string()], &cancel)
-                .await?;
+            let before = s.moving_off(&exec, &repo, &["HEAD".to_string()]).await?;
             let done = branch::reset(&exec, &repo.workdir, &rev, mode, &cancel).await;
             let done = s.record_copied(&exec, &repo, copied, done, &cancel).await;
             if done.is_ok() {
-                s.tell_if_left(&exec, &repo, &before, &cancel).await;
+                s.owe_page(PageRead::LeftBehind(before));
             }
             done
         }),

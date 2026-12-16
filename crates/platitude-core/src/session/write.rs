@@ -5,9 +5,11 @@
 //! **Three boundaries, one id.** *Accepted* when [`RepoSession::submit`]
 //! hands its id back (synchronously, so queue order is the
 //! order the UI asked in; a closed session hands back nothing). git's
-//! answer is [`SessionEvent::WriteFinished`], before anything is read
-//! again. *Settled* is [`SessionEvent::WriteSettled`], once reads that
-//! looked after the write have published what it invalidated — where the
+//! answer is [`SessionEvent::WriteFinished`], before anything the write
+//! invalidated is read again; what the page is told of the write itself is
+//! read just ahead of it (`session::page_reads`). *Settled* is
+//! [`SessionEvent::WriteSettled`], once reads that looked after the write
+//! have published what it invalidated — where the
 //! tree, the refs or a listing behind it did not land, at the next poll
 //! whose reads do (`graph_refresh::Unseen`); a walk that did not land is
 //! named in it. Every event and every git command under the
@@ -47,8 +49,9 @@
 //!   new session is on the tree's list from before `Opened`
 //!   (`join_write_order`) — the last reading any session holds is taken
 //!   after the last write on that tree;
-//! * the reads behind a write are the writing session's own, and a closed
-//!   session makes none — the next holder of the tree reads what it left.
+//! * the reads behind a write are the writing session's own, and none is
+//!   made for a page that has been left (`session::page_reads` says when) —
+//!   the next holder of the tree reads what it left.
 
 use super::graph_refresh::Unseen;
 use super::refresh::Listed;
@@ -169,9 +172,9 @@ impl RepoSession {
     /// is waiting that the burst takes ([`Burst::takes`]). One it does not take
     /// stays first in line.
     fn next_of_the_burst(&self, burst: &Burst, line: &mut Line) -> Option<WriteRequest> {
-        // A closed session reads nothing behind its writes: each settles
-        // as it answers, and the tree's next holder is told of each.
-        if self.root_cancel.is_cancelled() {
+        // Nothing is read behind a write whose page has been left: each
+        // settles as it answers, and the tree's next holder is told of each.
+        if burst.page.is_cancelled() {
             return None;
         }
         let next = line.asked_now()?;
@@ -186,11 +189,12 @@ impl RepoSession {
     /// of them settled — every one behind reads that looked after it, with
     /// the reads that did not land named under each.
     async fn settle(self: &Arc<Self>, mut burst: Burst) {
-        // A session closed mid-write reads nothing behind it: the reads
-        // would publish into a page that has gone, through a retired sink
-        // (`Hub::release_tab`). The next session holding the tree reads
-        // what the write left (`session::write_order`).
-        let failed = if self.root_cancel.is_cancelled() || burst.owed == ReadsOwed::default() {
+        // Nothing is read behind a write whose page was left while it ran
+        // (`session::page_reads`): the reads would publish into a page that
+        // has gone, through a retired sink (`Hub::release_tab`). The next
+        // session holding the tree reads what the write left
+        // (`session::write_order`).
+        let failed = if burst.page.is_cancelled() || burst.owed == ReadsOwed::default() {
             Vec::new()
         } else {
             let (failed, walked_from) = self.settle_after(&burst).await;
@@ -276,11 +280,12 @@ impl RepoSession {
         }
     }
 
-    /// git has answered a write, or it never ran: the quit gate stops
-    /// counting it (`asked_writes`; an unasked fetch is never counted). The
-    /// reads behind it are left out on purpose — a close stops them, so a
-    /// quit has nothing of theirs to wait for, and a walk gone silent would
-    /// hold the window for good.
+    /// git has answered a write, or it never ran: the leave and quit gates
+    /// stop counting it (`asked_writes`; an unasked fetch is never counted).
+    /// The reads behind it are left out on purpose, those for the page
+    /// (`session::page_reads`) among them — a close stops them, so a quit has
+    /// nothing of theirs to wait for, and a walk gone silent would hold the
+    /// window for good.
     fn git_answered(&self, lane: Lane) {
         if lane.asked() {
             self.asked_writes.fetch_sub(1, Ordering::SeqCst);
@@ -309,16 +314,41 @@ impl RepoSession {
         burst.answered(held, None, false);
     }
 
-    /// The token an asked network write runs on — the session's give-up's
-    /// child (`abandon_asked_writes`) —, or `None` for an asked write given up
-    /// on while it waited its turn. Both are read under one lock, so a
-    /// give-up landing after this still cancels the token.
-    fn give_up_token(&self, lane: Lane, generation: u64) -> Option<CancellationToken> {
-        let abandoned = relock(&self.abandoned);
+    /// What a write whose turn has come runs on, or `None` for an asked one
+    /// given up on while it waited (`abandon_asked_writes`). Made under one
+    /// lock with the generation read, so a give-up landing after this still
+    /// cancels both.
+    fn tokens_for(&self, lane: Lane, generation: u64) -> Option<Tokens> {
+        let mut abandoned = relock(&self.abandoned);
         if lane.asked() && abandoned.generation != generation {
             return None;
         }
-        Some(abandoned.token.child_token())
+        abandoned.page = self.root_cancel.child_token();
+        Some(Tokens {
+            give_up: abandoned.token.child_token(),
+            page: abandoned.page.clone(),
+        })
+    }
+
+    /// The lane decides the supervision (`Lane`): a local write runs
+    /// unbudgeted on a token nothing cancels, even through a close; an
+    /// asked network write keeps the stock budget on a token a close
+    /// does not cancel — only a give-up does; an unasked fetch dies with
+    /// the session, on its own handle (`Kept::UnaskedUnlessItFails`), and
+    /// never raises the panel by being a row.
+    fn supervision(
+        &self,
+        lane: Lane,
+        give_up: CancellationToken,
+    ) -> (GitExecutor, CancellationToken) {
+        match lane {
+            Lane::UnaskedFetch => (self.exec_unasked_fetch.clone(), self.root_cancel.clone()),
+            Lane::Remote => (self.exec_user.clone(), give_up),
+            Lane::Local => (
+                self.exec_user.clone().without_stock_timeouts(),
+                CancellationToken::new(),
+            ),
+        }
     }
 
     /// Runs one write to git's answer and puts it on `burst`, with what it
@@ -358,7 +388,7 @@ impl RepoSession {
             self.answer_unrun(held, footprint, error, burst);
             return;
         };
-        let Some(give_up) = self.give_up_token(lane, generation) else {
+        let Some(Tokens { give_up, page }) = self.tokens_for(lane, generation) else {
             tracing::debug!(?operation, "write given up before it ran");
             let error = GitError::Cancelled {
                 command: format!("{kind:?}"),
@@ -371,23 +401,11 @@ impl RepoSession {
             kind,
             footprint,
         });
-        // The lane decides the supervision (`Lane`): a local write runs
-        // unbudgeted on a token nothing cancels, even through a close; an
-        // asked network write keeps the stock budget on a token a close
-        // does not cancel — only a give-up does; an unasked fetch dies with
-        // the session, on its own handle (`Kept::UnaskedUnlessItFails`), and
-        // never raises the panel by being a row.
-        let (exec, cancel) = match lane {
-            Lane::UnaskedFetch => (self.exec_unasked_fetch.clone(), self.root_cancel.clone()),
-            Lane::Remote => (self.exec_user.clone(), give_up),
-            Lane::Local => (
-                self.exec_user.clone().without_stock_timeouts(),
-                CancellationToken::new(),
-            ),
-        };
+        let (exec, cancel) = self.supervision(lane, give_up);
         // Every command the task spawns names the write it runs under, so
         // a compound write is several rows under one id in the log.
-        let result = run(exec.under(id), info, cancel).await;
+        let exec = exec.under(id);
+        let result = run(exec.clone(), info.clone(), cancel).await;
         // A write that found as it ran that it moved what HEAD is measured
         // against owes the status a read (`RepoSession::owe_status`).
         let after = if self.status_owed.swap(false, Ordering::SeqCst) {
@@ -398,12 +416,22 @@ impl RepoSession {
         // An unasked fetch is cancelled by the session closing, an asked
         // network write by a give-up; nothing is read behind either.
         let cancelled = result.as_ref().is_err_and(GitError::is_cancelled);
+        // The gates let a landed write go here, ahead of what is read for
+        // the page: a road off it waits for git's answer and for no read. A
+        // failure drops the road and keeps the page, which is to say why:
+        // the gates hear of that one with the answer, behind those reads.
+        let failed = lane.asked() && result.is_err() && !cancelled;
+        if !failed {
+            self.git_answered(lane);
+        }
+        self.read_for_the_page(&exec, &info, &page).await;
         // Counted ahead of the answer, so a gate that finds nothing pending
         // finds the failure too (`asked_writes_failed`).
-        if lane.asked() && result.is_err() && !cancelled {
+        if failed {
             self.asked_writes_failed.fetch_add(1, Ordering::SeqCst);
+            self.git_answered(lane);
         }
-        self.git_answered(lane);
+        burst.page = page;
         if !cancelled {
             self.note_unread(after);
         }
@@ -457,7 +485,7 @@ impl RepoSession {
         // Behind the answer, ahead of every read: a write that committed the
         // index tells the status it left (`session::foretold`).
         let moved_rows = ReadsOwed::of(after).tree == TreeRead::Always;
-        let told = self.tell_what_it_left(id, landed, moved_rows, &fence);
+        let told = self.tell_what_it_left(id, landed, moved_rows, &fence, &burst.page);
         self.forget_what_it_reached(after);
         burst.answered(held, Some((after, walk)), told);
     }
@@ -847,6 +875,14 @@ struct Ahead {
     landed: bool,
 }
 
+/// What one write runs on (`RepoSession::tokens_for`).
+struct Tokens {
+    /// An asked network write's git: a give-up cancels it, a close does not.
+    give_up: CancellationToken,
+    /// What is read for the page it was asked on (`Abandoned::page`).
+    page: CancellationToken,
+}
+
 /// A write git has answered, its turn in the trees it wrote still held
 /// (`WriteRequest::place`, `WriteRequest::into`).
 struct Held {
@@ -870,6 +906,9 @@ struct Released {
 struct Burst {
     writes: Vec<Operation>,
     owed: ReadsOwed,
+    /// The page the last of them git ran was asked on: the reads behind the
+    /// burst are for it (`Abandoned::page`).
+    page: CancellationToken,
     /// When the first of them answered: since when the screen has been
     /// behind the repository.
     since: Option<tokio::time::Instant>,

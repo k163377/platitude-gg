@@ -164,14 +164,7 @@ fn is_refs_spawn(event: &SessionEvent) -> bool {
 /// Every read the opening started is over, and the reads from here on are
 /// in the command log.
 async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) {
-    sink.opening_settled(session).await;
-    bounded(
-        "the opening's other worktrees",
-        session.wait_for_carried_pass(),
-    )
-    .await;
-    bounded("the opening's reads", session.wait_for_snapshot_reads()).await;
-    bounded("the opening's graph", session.wait_for_graph_passes()).await;
+    crate::support::session::quiet(sink, session).await;
     session.set_recording(Recording::WithBackground);
 }
 

@@ -81,7 +81,7 @@ async fn pressed_with(
         .expect("the session is open");
     let (error, reported) = answered(&sink, id).await;
     session.close_and_wait().await;
-    // Told inside the write's task, ahead of its answer.
+    // Told ahead of the write's answer (`session::page_reads`).
     let told = sink.events.lock().unwrap()[from..]
         .iter()
         .find_map(|e| match e {

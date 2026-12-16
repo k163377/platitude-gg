@@ -28,6 +28,24 @@ impl RepoSession {
     }
 }
 
+impl RepoSession {
+    /// [`Self::moving_off`] for a switch to `target`: where it starts from is
+    /// read for that alone, so neither is once the page has been left.
+    pub(super) async fn moving_off_by(
+        &self,
+        exec: &GitExecutor,
+        repo: &RepoInfo,
+        target: &CheckoutTarget,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<Oid>, GitError> {
+        if self.page_left() {
+            return Ok(Vec::new());
+        }
+        let moved = moved_by(exec, repo, target, cancel).await?;
+        self.moving_off(exec, repo, &moved.revs).await
+    }
+}
+
 /// What a move starts from ([`moved_by`]).
 pub(super) struct MovedBy {
     /// What the move can leave behind, the revs [`RepoSession::moving_off`]

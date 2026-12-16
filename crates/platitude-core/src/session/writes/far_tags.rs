@@ -2,13 +2,13 @@
 //! replacing or taking away one tag (reading it is
 //! `session::ops_remote_tags`).
 //!
-//! **The badge is re-read inside the write**: what a remote carries under
-//! `refs/tags/` has no local record, so the refs refresh after it would not
-//! notice. Inside, as in `RepoSession::fetch_and_read_tags`: the press has
-//! already agreed to reach the network. A refused push moved nothing and
-//! reads nothing — except one refused for a lease the remote has left
-//! ([`crate::ReportKind::is_outdated`]), which reads again to show where the
-//! name went, as a branch's catch-up fetch does ([`tags_moved`]).
+//! **The badge is re-read ahead of the write's answer**
+//! ([`PageRead::FarTags`]): what a remote carries under `refs/tags/` has no
+//! local record, so the refs refresh after it would not notice, and the
+//! press has already agreed to reach the network. A refused push moved
+//! nothing and reads nothing — except one refused for a lease the remote has
+//! left ([`crate::ReportKind::is_outdated`]), which reads again to show
+//! where the name went, as a branch's catch-up fetch does ([`tags_moved`]).
 //!
 //! **The refresh comes after the task returns**: `AfterWrite::Graph` reads
 //! the refs then, and asking for one inside would be a second pass over
@@ -16,6 +16,7 @@
 
 use super::super::discard_record::{held_before, record_token};
 use super::super::leaving::LeavingRef;
+use super::super::page_reads::PageRead;
 use super::*;
 use crate::discards::{self, TagBefore};
 use std::time::Duration;
@@ -100,8 +101,9 @@ fn push(
             let result =
                 remote::push_tag(&exec, &repo.workdir, &target, expect, timeout, &cancel).await;
             if tags_moved(&result) {
-                s.read_remote_tags(&exec, &repo.workdir, Some(&target.remote), timeout, &cancel)
-                    .await;
+                s.owe_page(PageRead::FarTags {
+                    remote: Some(target.remote.clone()),
+                });
             }
             // A leased push overwrote what the remote held, as the lease read
             // it: that goes on the discard record (`discards::record`).
@@ -131,8 +133,9 @@ fn delete(
                 remote::delete_remote_tag(&exec, &repo.workdir, &target, expect, timeout, &cancel)
                     .await;
             if tags_moved(&result) {
-                s.read_remote_tags(&exec, &repo.workdir, Some(&target.remote), timeout, &cancel)
-                    .await;
+                s.owe_page(PageRead::FarTags {
+                    remote: Some(target.remote.clone()),
+                });
             }
             let held = result?;
             let keep = record_token();
@@ -170,8 +173,9 @@ fn replace(
             )
             .await;
             if tags_moved(&result) {
-                s.read_remote_tags(&exec, &repo.workdir, Some(&old.remote), timeout, &cancel)
-                    .await;
+                s.owe_page(PageRead::FarTags {
+                    remote: Some(old.remote.clone()),
+                });
             }
             let held = result?;
             let keep = record_token();
@@ -221,8 +225,9 @@ fn delete_everywhere(
                 Ok(())
             };
             if tags_moved(&remote_half) {
-                s.read_remote_tags(&exec, &repo.workdir, Some(&target.remote), timeout, &cancel)
-                    .await;
+                s.owe_page(PageRead::FarTags {
+                    remote: Some(target.remote.clone()),
+                });
             }
             // What went: the remote's name as the lease read it, and the one
             // here with it.

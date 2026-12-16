@@ -265,6 +265,9 @@ pub struct RepoSession {
     /// The write running now owes the status a read behind it
     /// ([`RepoSession::owe_status`]); taken down as its answer is read.
     pub(super) status_owed: std::sync::atomic::AtomicBool,
+    /// The reads the write running now leaves for its page
+    /// ([`RepoSession::owe_page`]); taken as git has answered it.
+    pub(super) page_owed: Mutex<Vec<super::page_reads::PageRead>>,
     pub(super) unread_refs: std::sync::atomic::AtomicBool,
     /// The deletes out now, whose commits the graph stands in for
     /// (`session::leaving`). The session's own, not the graph's record: a
@@ -601,11 +604,14 @@ impl RepoSession {
     /// changing): one still queued answers as cancelled without running,
     /// and a network one git is running is cancelled. A local one git is
     /// running runs to its end: stopped part way it would leave the
-    /// repository half-written (a lock left behind, a rebase half done).
-    /// Writes accepted afterwards run as asked.
+    /// repository half-written (a lock left behind, a rebase half done) — and
+    /// nothing is read behind it: the page is as good as left
+    /// (`session::page_reads`), and the poll tells one that stays after all.
+    /// Writes accepted afterwards run as asked, and are read behind.
     pub fn abandon_asked_writes(&self) {
         let mut abandoned = relock(&self.abandoned);
         abandoned.generation += 1;
+        abandoned.page.cancel();
         abandoned.token.cancel();
         abandoned.token = CancellationToken::new();
     }

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{
-    CaptureSink, open_with_doors, opened, scenario, write_answer, write_settled,
+    CaptureSink, open_with_doors, opened, quiet, scenario, write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_filter, barrier_hook};
@@ -46,20 +46,6 @@ fn rooted(loose: &[&str]) -> (TestRepo, std::path::PathBuf) {
     repo.commit_file("root.txt", "0\n", "root");
     let release = held_at_a_commit(&mut repo, loose);
     (repo, release)
-}
-
-/// Every read the opening started is over; answers where the events of what
-/// follows start.
-async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) -> usize {
-    sink.opening_settled(session).await;
-    bounded(
-        "the opening's other worktrees",
-        session.wait_for_carried_pass(),
-    )
-    .await;
-    bounded("the opening's reads", session.wait_for_snapshot_reads()).await;
-    bounded("the opening's graph", session.wait_for_graph_passes()).await;
-    sink.events.lock().unwrap().len()
 }
 
 fn held_commit(session: &Arc<RepoSession>) -> OperationId {

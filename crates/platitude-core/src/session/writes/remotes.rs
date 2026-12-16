@@ -8,6 +8,7 @@ use std::time::Duration;
 use super::super::build::{Integrate, integrate_carrying};
 use super::super::discard_record::{record_token, remote_tip};
 use super::super::leaving::LeavingRef;
+use super::super::page_reads::PageRead;
 use super::*;
 use crate::discards;
 
@@ -207,8 +208,10 @@ impl RemoteWrite {
                 AfterWrite::Refs,
                 fetch_footprint(),
                 task(move |exec, repo, cancel| async move {
-                    s.fetch_and_read_tags(&exec, &repo.workdir, remote.as_deref(), timeout, &cancel)
-                        .await
+                    let only = remote.as_deref();
+                    remote::fetch(&exec, &repo.workdir, only, timeout, &cancel).await?;
+                    s.owe_page(PageRead::FarTags { remote });
+                    Ok(())
                 }),
             ),
             Self::Pull { head } => pull(s, timeout, head),

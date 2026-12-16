@@ -288,16 +288,17 @@ impl RepoSession {
     /// same asks for no second one; the amend in view is asked about the
     /// index and HEAD as told ([`Self::authorship_status`]).
     ///
-    /// Nothing is told by a closed session: its page is gone and its sink
-    /// retired, as for the reads behind its writes (`write::settle`).
+    /// Nothing is told where the `page` the write was asked on has been left,
+    /// as nothing is read behind it (`write::settle`).
     pub(super) fn tell_what_it_left(
         self: &Arc<Self>,
         id: OperationId,
         landed: bool,
         moved_rows: bool,
         fence: &Fence,
+        page: &CancellationToken,
     ) -> bool {
-        let open = !self.root_cancel.is_cancelled();
+        let open = !page.is_cancelled();
         let left = {
             let mut kept = relock(&self.status_told);
             // Taken whatever the answer: the note is this write's alone.

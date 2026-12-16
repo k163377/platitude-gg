@@ -583,7 +583,8 @@ impl Hub {
     /// finish — local, or over the network (`RepoSession::close`), so
     /// [`Hub::writes_settled`] and
     /// [`Hub::shutdown`] still see it. Call after the close: no new write
-    /// can start then, so zero pending means the queue is done.
+    /// can start then, so zero pending means git has nothing left to write:
+    /// a read the loop still holds ends with the close.
     ///
     /// Only the waiting is the hub's: a reopened session queues behind
     /// this write through the worktree's order

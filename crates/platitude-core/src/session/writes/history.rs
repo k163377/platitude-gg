@@ -13,7 +13,7 @@ use super::super::build::{
 };
 use super::super::discard_record::{rebase_began_on, stopped_rebase_tips};
 use super::super::ops_integrate::head;
-use super::super::page_reads::{merge_took, ref_after, row_moved};
+use super::super::page_reads::PageRead;
 use super::head::{Asked, Holds, head_stands};
 use super::*;
 
@@ -26,7 +26,7 @@ pub enum HistoryWrite {
     /// composed on instead (`ReportKind::RewriteTipMoved`). Of the row's
     /// commit, whatever its ref did since — by the ref's name while it
     /// stands there, by the commit's id once it has left —, told once it
-    /// landed where the two part (`merge_target`, `row_moved`).
+    /// landed where the two part (`merge_target`, `PageRead::MergedRow`).
     Merge {
         on: integrate::Pressed,
         options: integrate::MergeOptions,
@@ -236,7 +236,7 @@ fn replaying(kind: OperationKind, task: Task) -> Planned {
 /// commit, or is not in this clone (a tag only a remote carries), the row's
 /// commit goes in by its id — no name holds it —, titled as git titles a
 /// merge of the ref by name (`integrate::merge`). Where the ref stands once
-/// it landed is read then ([`row_moved`]).
+/// it landed is read then ([`PageRead::MergedRow`]).
 pub(in crate::session) async fn merge_target(
     exec: &GitExecutor,
     repo: &RepoInfo,
@@ -269,9 +269,7 @@ pub(in crate::session) async fn merge_target(
 
 /// A merge of the row pressed ([`merge_target`]), told once it landed where
 /// it took the row's commit and the row's ref stands elsewhere
-/// ([`row_moved`]). Not where git read the name on another commit
-/// than the row's, in the stretch between the read here and its own: that
-/// merge took the ref as it stands, and nothing points elsewhere.
+/// ([`PageRead::MergedRow`]).
 fn merge(
     session: Arc<RepoSession>,
     on: integrate::Pressed,
@@ -288,12 +286,7 @@ fn merge(
             };
             let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
             session.note_landing(landing);
-            if let Some(now) = ref_after(&exec, &repo, &on, &cancel).await
-                && let Some(moved) = row_moved(false, &on, now)
-                && merge_took(&exec, &repo, on.oid, landing, &cancel).await
-            {
-                session.sink.event(moved);
-            }
+            session.owe_page(PageRead::MergedRow { on, landing });
             Ok(())
         }),
     )
@@ -301,7 +294,7 @@ fn merge(
 
 /// A rebase onto the row's commit, handed to git as the commit — no name
 /// for git to read again — and told once it landed where the row's ref
-/// stands elsewhere ([`row_moved`]).
+/// stands elsewhere ([`PageRead::RebasedRow`]).
 fn rebase(
     session: Arc<RepoSession>,
     onto: integrate::Pressed,
@@ -314,7 +307,7 @@ fn rebase(
             head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Rebase, &cancel).await?;
             let upstream = onto.oid.to_hex();
             let before = session.tips_before(&exec, &repo, &cancel).await?;
-            let head = session.moving_off(&exec, &repo, &head(), &cancel).await?;
+            let head = session.moving_off(&exec, &repo, &head()).await?;
             let rewrite = Rewrite::Onto {
                 upstream: &upstream,
                 options: &options,
@@ -324,12 +317,8 @@ fn rebase(
             session
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
-            session.tell_if_left(&exec, &repo, &head, &cancel).await;
-            if let Some(now) = ref_after(&exec, &repo, &onto, &cancel).await
-                && let Some(moved) = row_moved(true, &onto, now)
-            {
-                session.sink.event(moved);
-            }
+            session.owe_page(PageRead::LeftBehind(head));
+            session.owe_page(PageRead::RebasedRow { onto });
             Ok(())
         }),
     )
@@ -350,7 +339,7 @@ fn rebase_interactive(
                 return Err(report::rewrite_while_standing(standing_name(&state)));
             }
             let before = session.tips_before(&exec, &repo, &cancel).await?;
-            let head = session.moving_off(&exec, &repo, &head(), &cancel).await?;
+            let head = session.moving_off(&exec, &repo, &head()).await?;
             let replay = Replay::of(&upstream, &steps, options, expect_head)?;
             let landing =
                 rewrite_carrying(&exec, &repo, &Rewrite::Replay(&replay), &cancel).await?;
@@ -358,7 +347,7 @@ fn rebase_interactive(
             session
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
-            session.tell_if_left(&exec, &repo, &head, &cancel).await;
+            session.owe_page(PageRead::LeftBehind(head));
             Ok(())
         }),
     )
@@ -381,7 +370,7 @@ fn reword(session: Arc<RepoSession>, oid: Oid, message: String, seen: HeadSeen) 
                 };
                 commit::commit(&exec, &repo, &message, options, &cancel).await?;
                 session.note_index_committed();
-                session.tell_if_left(&exec, &repo, &[head], &cancel).await;
+                session.owe_page(PageRead::LeftBehind(vec![head]));
                 return Ok(());
             }
             let edit = sequencer::Edit::Reword(message);
@@ -415,8 +404,7 @@ fn resolve(
             session
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
-            let began: Vec<Oid> = began.into_iter().collect();
-            session.tell_if_left(&exec, &repo, &began, &cancel).await;
+            session.owe_page(PageRead::LeftBehind(began.into_iter().collect()));
             Ok(())
         }),
     )

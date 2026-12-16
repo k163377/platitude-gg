@@ -759,6 +759,20 @@ impl PassHooks for PassDoors {
     }
 }
 
+/// Waits until every read the opening started is over; answers where the
+/// events of what follows start.
+pub async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) -> usize {
+    sink.opening_settled(session).await;
+    bounded(
+        "the opening's other worktrees",
+        session.wait_for_carried_pass(),
+    )
+    .await;
+    bounded("the opening's reads", session.wait_for_snapshot_reads()).await;
+    bounded("the opening's graph", session.wait_for_graph_passes()).await;
+    sink.events.lock().unwrap().len()
+}
+
 /// A logged command's words after `git` and after the configuration pins a
 /// builder put first (`-c key=value`), so a test reads the subcommand
 /// (`rebase --interactive …`) rather than a pin.

@@ -140,9 +140,7 @@ impl RepoSession {
         // The pass number comes with a kept graph: a counter starting over
         // would have this session's first pass refused as already seen
         // (`GraphModel::take_chunk`).
-        let shared = opening
-            .drawn
-            .map_or_else(Shared::default, |carried| carried.0);
+        let shared = opening.drawn.map_or_else(Shared::default, |drawn| drawn.0);
         let passes = shared.generation;
         let (write_tx, write_rx) = tokio::sync::mpsc::unbounded_channel();
         let commands = Arc::new(CommandFeed::new(Arc::clone(&sink), opening.recording));
@@ -218,6 +216,7 @@ impl RepoSession {
             accepting: Mutex::new(()),
             unread_tree: std::sync::atomic::AtomicBool::new(false),
             status_owed: std::sync::atomic::AtomicBool::new(false),
+            page_owed: Mutex::default(),
             unread_refs: std::sync::atomic::AtomicBool::new(false),
             leaving: Mutex::new(Vec::new()),
             walk_landed: std::sync::atomic::AtomicU64::new(0),

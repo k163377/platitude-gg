@@ -78,23 +78,6 @@ impl RepoSession {
         done
     }
 
-    /// The commits a write is about to move off, for [`Self::tell_if_left`]:
-    /// what each of `revs` names now (`HEAD`, a branch moved from under
-    /// another's HEAD) — none for a name that names no commit.
-    pub(super) async fn moving_off(
-        &self,
-        exec: &GitExecutor,
-        repo: &RepoInfo,
-        revs: &[String],
-        cancel: &CancellationToken,
-    ) -> Result<Vec<Oid>, GitError> {
-        let mut found = Vec::new();
-        for rev in revs {
-            found.extend(discards::commit_of(exec, &repo.workdir, rev, cancel).await?);
-        }
-        Ok(found)
-    }
-
     /// Every branch's tip before a write that rebases, for
     /// [`Self::record_rebase_group`] — read whatever the screen asked: the
     /// user's own `rebase.updateRefs` moves branches together as

@@ -217,13 +217,20 @@ pub(super) struct WriteRequest {
 }
 
 /// The asked writes a session gave up on (`RepoSession::abandon_asked_writes`):
-/// each give-up starts a generation, and cancels the token an asked network
-/// write runs on — a child of the one standing when it started — before a
-/// fresh one takes its place.
+/// each give-up starts a generation, and cancels both tokens — the one an
+/// asked network write runs on before a fresh one takes its place.
 #[derive(Default)]
 pub(super) struct Abandoned {
     pub(super) generation: u64,
-    pub(super) token: tokio_util::sync::CancellationToken,
+    /// What an asked network write runs on, as a child of the one standing
+    /// when its turn came. A close does not reach it.
+    pub(super) token: CancellationToken,
+    /// The page the write being served was asked on: what is read for it
+    /// runs on this (`session::page_reads`). A child of the session's own
+    /// token, so a close ends it too, and made anew as each write's turn
+    /// comes (`RepoSession::tokens_for`), so a give-up ends it for the write
+    /// it found running and for none accepted since.
+    pub(super) page: CancellationToken,
 }
 
 /// What a pass reported under its graph: how far the walk got, and

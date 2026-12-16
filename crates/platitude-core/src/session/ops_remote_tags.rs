@@ -1,6 +1,7 @@
 //! What each remote carries under `refs/tags/`: reading it. The writes that
 //! move it — sending, replacing or taking away one tag — are
-//! `writes::FarTagWrite`, which read it again on their way out.
+//! `writes::FarTagWrite`, which have it read again ahead of their answer
+//! (`PageRead::FarTags`).
 //!
 //! Apart from [`super::ops_remote`] because a tag's whereabouts on a
 //! remote has to be asked for outright (every other sidebar row reads
@@ -28,8 +29,9 @@ pub(super) struct RemoteTagsRead {
 impl RepoSession {
     /// The fetch, and then where the remotes keep their tags: a fetched
     /// tag lands in `refs/tags/` beside the local ones, and afterwards
-    /// nothing local tells them apart. The second round trip belongs here
-    /// — the user has already agreed to reach the network.
+    /// nothing local tells them apart. For the fetches nobody asked for,
+    /// which end with the session whole; an asked one runs on past a close
+    /// and leaves the second round trip to the queue (`PageRead::FarTags`).
     pub(super) async fn fetch_and_read_tags(
         self: &Arc<Self>,
         exec: &GitExecutor,

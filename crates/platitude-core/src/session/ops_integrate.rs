@@ -3,6 +3,7 @@
 //! them: an interactive rebase's plan, the merge tools to offer.
 
 use super::build::run_plan;
+use super::page_reads::PageRead;
 use super::*;
 
 /// Numbers every plan ask this process makes, so an answer can say which
@@ -129,11 +130,11 @@ impl RepoSession {
         cancel: &CancellationToken,
     ) -> Result<(), GitError> {
         let before = self.tips_before(exec, repo, cancel).await?;
-        let head = self.moving_off(exec, repo, &head(), cancel).await?;
+        let head = self.moving_off(exec, repo, &head()).await?;
         let landing = run_plan(exec, repo, plan, cancel).await?;
         self.note_landing(landing);
         self.record_rebase_group(exec, repo, before, cancel).await;
-        self.tell_if_left(exec, repo, &head, cancel).await;
+        self.owe_page(PageRead::LeftBehind(head));
         Ok(())
     }
 
