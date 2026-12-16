@@ -399,8 +399,8 @@ async fn a_lock_over_the_read_of_the_index_applies_nothing() {
 /// Another git holds the index's lock over git's own apply: git turns it
 /// down — it cannot refresh and write the index first — and nothing is
 /// applied. The report names the lock where git did, else it says only
-/// that git turned it down, its words being the log's: 2.55 says it could
-/// not write the index, the minimum (2.43) says nothing at that step.
+/// that git turned it down, its words being the log's
+/// (`report::carried_refused` on which versions name it).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_lock_over_gits_apply_is_reported_as_gits_refusal() {
     let (mut repo, side) = two_trees();
@@ -420,9 +420,14 @@ async fn a_lock_over_gits_apply_is_reported_as_gits_refusal() {
     session.close_and_wait().await;
 
     let error = error.expect("turned down");
+    // git's words, past a code that moves with the version ([`a_failed_row`]).
     let said = error
-        .split_once("exited with code 1: ")
-        .map_or("", |(_, said)| said);
+        .split_once(" exited with code ")
+        .and_then(|(_, ended)| ended.split_once(": "))
+        .map(|(_, said)| said)
+        .expect("a code, then git's words");
+    // What `relied_messages::INDEX_UNWRITTEN` names this test the witness
+    // of; nothing at all is 2.43.0's and 2.43.1's answer.
     assert!(
         said.is_empty() || said.contains("could not write index"),
         "{error}"
@@ -433,7 +438,8 @@ async fn a_lock_over_gits_apply_is_reported_as_gits_refusal() {
         Some(match named {
             true => ReportKind::CarriedLocked,
             false => ReportKind::CarriedRefused,
-        })
+        }),
+        "{error}"
     );
     assert!(
         lines.iter().any(|line| line.starts_with("git stash apply")),

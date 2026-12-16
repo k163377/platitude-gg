@@ -152,7 +152,7 @@ pub(crate) const WORKTREE_LOCKED: Words = Words("cannot remove a locked working 
 // ---- Another worktree's work applied here (`session::carried_apply`, `report::carried_refused`)
 
 /// `stash apply` could not refresh and write the index: another git's lock,
-/// which git does not name there, or unmerged entries here.
+/// which git names on a line of its own from 2.51, or unmerged entries here.
 ///
 /// - git: `builtin/stash.c` `could not write index`
 /// - witness: `carried_apply::a_lock_over_gits_apply_is_reported_as_gits_refusal`
