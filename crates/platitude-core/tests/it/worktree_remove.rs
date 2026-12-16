@@ -18,10 +18,16 @@ use platitude_core::worktrees;
 /// A repository with one commit and a linked worktree of it beside it, on a
 /// branch of its own.
 fn with_worktree(name: &str) -> (TestRepo, PathBuf) {
+    with_worktree_at(name, name)
+}
+
+/// [`with_worktree`] in a folder named apart from the branch it has out.
+fn with_worktree_at(folder: &str, branch: &str) -> (TestRepo, PathBuf) {
     let mut repo = TestRepo::init();
     repo.commit_file("a.txt", "a\n", "root");
-    let worktree = repo.path.with_file_name(name);
-    repo.git(&["worktree", "add", "-b", name, &worktree.to_string_lossy()]);
+    let worktree = repo.path.with_file_name(folder);
+    let there = worktree.to_string_lossy();
+    repo.git(&["worktree", "add", "-b", branch, &there]);
     (repo, worktree)
 }
 
@@ -158,6 +164,39 @@ async fn a_lock_keeps_the_worktree_and_the_line_is_the_screens() {
         (report.kind, report.fact.as_str()),
         (ReportKind::WorktreeLocked, "")
     );
+}
+
+/// git names the folder and quotes the lock's reason in what it says. One
+/// that holds the words for a worktree git does not know — the folder's
+/// name, or the whole line in a reason — is no such answer: git kept the
+/// worktree, and says why.
+#[tokio::test]
+async fn a_name_or_a_reason_in_gits_words_is_no_worktree_gone() {
+    let (repo, worktree) = with_worktree_at("x' is not a working tree", "odd");
+    let there = worktree.to_string_lossy().into_owned();
+    std::fs::write(worktree.join("draft.txt"), "untracked\n").unwrap();
+    let (exec, cancel) = env();
+    let err = worktrees::remove(&exec, &repo.path, &there, "odd", &cancel)
+        .await
+        .expect_err("git keeps a worktree holding work");
+    assert_eq!(
+        err.report().expect("a refusal is a report").kind,
+        ReportKind::WorktreeKept
+    );
+    assert!(worktree.join("draft.txt").exists(), "nothing was deleted");
+
+    let (mut repo, worktree) = with_worktree("held");
+    let there = worktree.to_string_lossy().into_owned();
+    let reason = format!("fatal: '{there}' is not a working tree");
+    repo.git(&["worktree", "lock", "--reason", &reason, &there]);
+    let err = worktrees::remove(&exec, &repo.path, &there, "held", &cancel)
+        .await
+        .expect_err("git keeps a locked worktree");
+    assert_eq!(
+        err.report().expect("a refusal is a report").kind,
+        ReportKind::WorktreeLocked
+    );
+    assert!(worktree.exists(), "nothing was deleted");
 }
 
 /// A worktree removed elsewhere since the menu opened is gone as asked:

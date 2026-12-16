@@ -418,7 +418,7 @@ pub async fn remove(
         return Ok(());
     }
     let said = out.stderr_utf8();
-    if out.code == 128 && relied_messages::NOT_A_WORKTREE.found_in(&said) {
+    if out.code == 128 && names_no_worktree(&said, path) {
         return Ok(());
     }
     Err(crate::report::worktree_not_removed(
@@ -427,6 +427,22 @@ pub async fn remove(
         &out,
         relied_messages::WORKTREE_LOCKED.found_in(&said),
     ))
+}
+
+/// Whether git said it knows no worktree at `path`, the one it was handed:
+/// a line of its own, whole. git writes a folder's name and a lock's reason
+/// into its other refusals, where either may hold these words, and a
+/// refusal taken for this answer would report a worktree still standing as
+/// gone.
+///
+/// git spells the path as it was handed it, but for a control character
+/// (`?`, usage.c) and, on macOS, a decomposed letter (composed,
+/// `precompose_argv_prefix`): such a path reads as a refusal, the safe side.
+fn names_no_worktree(said: &str, path: &str) -> bool {
+    let lead = relied_messages::FATAL_LEAD.text();
+    let words = relied_messages::NOT_A_WORKTREE.text();
+    let whole = format!("{lead}'{path}{words}");
+    said.lines().any(|line| line == whole)
 }
 
 /// Where the worktree at `from` goes when its folder is renamed `name`:

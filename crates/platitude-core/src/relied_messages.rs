@@ -188,7 +188,9 @@ pub(crate) const WORKTREE_UNCLEAN: Words = Words("contains modified or untracked
 /// - witness: `worktree_add::a_place_still_listed_is_a_report_and_says_what_it_left`
 pub(crate) const WORKTREE_PLACE_LISTED: Words = Words("is a missing but ");
 
-/// A path git lists no worktree at: removed elsewhere already.
+/// A path git lists no worktree at: removed elsewhere already. The whole
+/// line is [`FATAL_LEAD`], the path it was handed in quotes, and these
+/// (`worktrees::names_no_worktree`).
 ///
 /// - git: `builtin/worktree.c` `is not a working tree`
 /// - witness: `worktree_remove::a_worktree_already_gone_is_removed_as_asked`
