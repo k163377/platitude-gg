@@ -2,8 +2,12 @@
 //! launch, what is installed to choose from, and the launch itself. A
 //! built-in conflict editor is out of scope (実装計画.md §1 スコープ外「内蔵conflictエディタ」).
 
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
 use crate::config;
@@ -95,10 +99,23 @@ pub async fn configured_tool(
     Ok(None)
 }
 
-/// [`available_tools`]' answer, read once per process: what is installed
-/// does not change while the app is open, and the read takes seconds.
+/// [`available_tools`]' answer, read once per git: what is installed does
+/// not change while the app is open, and the read takes seconds — but each
+/// git lists the tools it knows, and the app can change gits.
 /// Errors are not stored, so a timed-out read can be tried again.
-static INSTALLED: tokio::sync::OnceCell<Vec<String>> = tokio::sync::OnceCell::const_new();
+static INSTALLED: Mutex<BTreeMap<OsString, Arc<OnceCell<Vec<String>>>>> =
+    Mutex::new(BTreeMap::new());
+
+/// Where the answer of the git at `program` stands, or is to.
+fn installed_by(program: &OsStr) -> Arc<OnceCell<Vec<String>>> {
+    Arc::clone(
+        INSTALLED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(program.to_os_string())
+            .or_default(),
+    )
+}
 
 /// Merge tools git found installed and this app can launch. User-defined
 /// tools are [`user_defined_tools`]'s.
@@ -125,7 +142,8 @@ pub async fn available_tools(
     workdir: &Path,
     cancel: &CancellationToken,
 ) -> Result<Vec<String>, GitError> {
-    let names = INSTALLED
+    let read = installed_by(executor.program());
+    let names = read
         .get_or_try_init(|| async {
             let cmd = GitCommand::new()
                 .cwd(workdir)
@@ -242,7 +260,7 @@ pub async fn set_merge_tool(
 mod tests {
     use std::path::Path;
 
-    use super::mergetool_command;
+    use super::{installed_by, mergetool_command};
 
     /// The launch names the tool `--gui` resolved, asks no question on the
     /// closed stdin and keeps the tool's scratch out of the working tree.
@@ -261,5 +279,16 @@ mod tests {
             described.contains("mergetool --gui --no-prompt --tool=pgguitool --"),
             "{described}"
         );
+    }
+
+    /// Two gits list different tools, so one git's answer is never shown as
+    /// another's, and each is read once.
+    #[test]
+    fn each_git_keeps_its_own_list_of_tools() {
+        let one = installed_by("tool-list/one".as_ref());
+        let same = installed_by("tool-list/one".as_ref());
+        let other = installed_by("tool-list/other".as_ref());
+        assert!(std::sync::Arc::ptr_eq(&one, &same));
+        assert!(!std::sync::Arc::ptr_eq(&one, &other));
     }
 }
