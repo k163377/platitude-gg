@@ -23,20 +23,23 @@ fn the_first_red_ends_what_the_other_side_is_running() {
         ],
     );
     assert!(!ok, "{text}");
-    assert!(
-        text.contains("stopped at the first red (test platitude-core 1)"),
-        "{text}"
-    );
-    assert!(
-        !text.contains("side's ledger"),
-        "every step answered for:\n{text}"
-    );
     let ledger = sb.ledger(&sb.seat);
+    assert!(
+        ledger
+            .iter()
+            .any(|(_, id, outcome)| id == "test platitude-core 1" && outcome == "FAIL"),
+        "{ledger:?}"
+    );
     assert!(
         ledger.iter().any(|(side, id, outcome)| side == "linux"
             && id == "test platitude-core 1 linux"
             && outcome == "halted"),
         "the held step was ended, not failed and not passed: {ledger:?}"
+    );
+    let plan = sb.gate_ok(&sb.seat, &["--dry-run"]);
+    assert!(
+        plan.contains(&format!("steps ({}):", ledger.len())),
+        "every planned step has a row: {ledger:?}\n{plan}"
     );
     let first = sb.ran();
     assert!(
@@ -60,13 +63,18 @@ fn a_red_always_step_starts_neither_side() {
         &[("PGGDEV_GATE_FAKE_FAIL", "fmt")],
     );
     assert!(!ok, "{text}");
-    assert!(text.contains("stopped at the first red (fmt)"), "{text}");
     let ran = sb.ran();
     assert!(
         ran.iter().all(|id| ALWAYS.contains(&id.as_str())),
         "nothing past the always-steps ran: {ran:?}"
     );
     let ledger = sb.ledger(&sb.seat);
+    assert!(
+        ledger
+            .iter()
+            .any(|(_, id, outcome)| id == "fmt" && outcome == "FAIL"),
+        "{ledger:?}"
+    );
     let linux: Vec<_> = ledger
         .iter()
         .filter(|(side, _, _)| side == "linux")

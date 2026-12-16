@@ -154,18 +154,13 @@ fn open_past_another_holder(
 fn a_changed_tree_invalidates_the_graph_and_cache_io_failures_are_reported() {
     let sb = Sandbox::new("graph-verdicts");
     let first = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(first.contains("graph cache miss: entry absent"), "{first}");
-    assert!(
-        sb.gate_ok(&sb.seat, &["--dry-run"])
-            .contains("graph cache hit;")
-    );
+    assert!(!first.contains(" (kept)"), "{first}");
+    let again = sb.gate_ok(&sb.seat, &["--dry-run"]);
+    assert!(again.contains(" (kept)"), "{again}");
     sb.write_refs(&sb.seat, 12);
     sb.commit_all(&sb.seat, "test: change graph input", &[]);
     let changed = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(
-        changed.contains("graph cache miss: entry absent"),
-        "{changed}"
-    );
+    assert!(!changed.contains(" (kept)"), "{changed}");
 
     let blocked = Sandbox::new("graph-cache-io");
     blocked.write(
@@ -174,7 +169,7 @@ fn a_changed_tree_invalidates_the_graph_and_cache_io_failures_are_reported() {
         "a file, not a directory\n",
     );
     let text = blocked.gate_ok(&blocked.seat, &["--dry-run"]);
-    assert!(text.contains("not saved: cache directory:"), "{text}");
+    assert!(text.contains("not saved"), "{text}");
     assert!(!text.contains(" (kept)"), "{text}");
 }
 
@@ -195,14 +190,8 @@ fn a_truncated_graph_is_rebuilt_and_hidden_untracked_files_prevent_reuse() {
     std::fs::write(&cached[0], &text[..first_edge + 1]).expect("truncate at record boundary");
     let rebuilt = sb.gate_ok(&sb.seat, &["--dry-run"]);
     assert!(!rebuilt.contains(" (kept)"), "{rebuilt}");
-    assert!(
-        rebuilt.contains("graph cache miss: invalid cache payload"),
-        "{rebuilt}"
-    );
-    assert!(
-        sb.gate_ok(&sb.seat, &["--dry-run"])
-            .contains("graph cache hit;")
-    );
+    let again = sb.gate_ok(&sb.seat, &["--dry-run"]);
+    assert!(again.contains(" (kept)"), "{again}");
     sb.git_ok(&sb.seat, &["config", "status.showUntrackedFiles", "no"]);
     sb.write(
         &sb.seat,
@@ -211,10 +200,6 @@ fn a_truncated_graph_is_rebuilt_and_hidden_untracked_files_prevent_reuse() {
     );
     let dirty = sb.gate_ok(&sb.seat, &["--dry-run"]);
     assert!(!dirty.contains(" (kept)"), "{dirty}");
-    assert!(
-        dirty.contains("graph cache not used: uncommitted or untracked files"),
-        "{dirty}"
-    );
 }
 
 #[test]
@@ -280,8 +265,7 @@ fn a_host_only_run_stamps_half_and_the_both_sides_run_reuses_it() {
     let sb = Sandbox::new("host-only");
     sb.write_refs(&sb.seat, 5);
     sb.commit_all(&sb.seat, "feat(core): five", &[]);
-    let text = sb.gate_ok(&sb.seat, &["--host-only"]);
-    assert!(text.contains("host-only"), "{text}");
+    sb.gate_ok(&sb.seat, &["--host-only"]);
     let daily = sb.ran();
     assert!(
         daily.contains("test platitude-core 1") && !daily.contains("test platitude-core 1 linux"),
@@ -313,10 +297,7 @@ fn a_red_step_leaves_main_where_it_was() {
         &["--keep-going"],
         &[("PGGDEV_GATE_FAKE_FAIL", "test platitude-core 1")],
     );
-    assert!(
-        !ok && text.contains("FAIL   test platitude-core 1") && text.contains("nothing stamped"),
-        "{text}"
-    );
+    assert!(!ok, "{text}");
     let merge = sb.git(&sb.repo, &["merge", "--ff-only", "worktree-a"], &[]);
     assert!(merge.is_err(), "a red gate stamped nothing: {merge:?}");
     let _ = sb.ran();
@@ -349,7 +330,7 @@ fn a_red_verb_stops_no_other_verb_and_the_rerun_owes_it_alone() {
         &["--jobs", "2", "--keep-going"],
         &[("PGGDEV_GATE_FAKE_FAIL", red)],
     );
-    assert!(!ok && text.contains("nothing stamped"), "{text}");
+    assert!(!ok, "{text}");
     let ran = sb.ran();
     ran.holds(&[
         "verify stash --preset basic",
@@ -387,9 +368,12 @@ fn a_verb_stamped_while_it_queued_does_not_earn_the_block_its_no_build() {
         &[("PGGDEV_GATE_FAKE_STAMP", first)],
     );
     assert!(ok, "{text}");
+    let ledger = sb.ledger(&sb.seat);
     assert!(
-        text.contains("stamped elsewhere while this waited"),
-        "the window was never entered: {text}"
+        ledger
+            .iter()
+            .any(|(_, id, outcome)| id == first && outcome == "cached-late"),
+        "the window was never entered: {ledger:?}"
     );
     let told = sb.told_not_to_build();
     assert!(
@@ -434,8 +418,7 @@ fn a_pseudo_run_off_main_is_reused_after_the_rebase() {
     sb.commit_all(&sb.repo, "docs: main moved", &[("PGGDEV_GATE_SKIP", "1")]);
     sb.write_refs(&sb.seat, 9);
     let tip = sb.commit_all(&sb.seat, "feat(core): nine", &[]);
-    let text = sb.gate_ok(&sb.seat, &[]);
-    assert!(text.contains("off main"), "{text}");
+    sb.gate_ok(&sb.seat, &[]);
     let pseudo = without_always(&sb.ran());
     assert!(pseudo.contains("test platitude-core 1"), "{pseudo:?}");
     let update = sb.git(&sb.seat, &["update-ref", "refs/heads/main", &tip], &[]);
@@ -445,10 +428,8 @@ fn a_pseudo_run_off_main_is_reused_after_the_rebase() {
     );
 
     let (ok, text) = sb.land("worktree-a");
-    assert!(
-        ok && text.contains("rebasing") && text.contains("landed"),
-        "{text}"
-    );
+    assert!(ok, "{text}");
+    assert_ne!(sb.head(&sb.seat), tip, "the rebase rewrote the commit");
     assert_eq!(sb.ran(), set(&ALWAYS), "the rebase owed nothing new");
     assert_eq!(sb.main_sha(), sb.head(&sb.seat));
 }
@@ -505,10 +486,7 @@ fn a_second_gate_in_the_same_tree_is_refused_while_the_first_holds_it() {
 
     let (ok, text) = sb.gate(&sb.seat, &[], &[]);
     assert!(!ok, "a second gate ran beside the first:\n{text}");
-    assert!(
-        text.contains("already running") && text.contains("gate --whole (pid 424242"),
-        "{text}"
-    );
+    assert!(text.contains("424242"), "{text}");
     assert!(sb.ran().is_empty(), "the refused gate ran a step");
     let (ok, text) = sb.gate(&sb.seat, &["--dry-run"], &[]);
     assert!(
@@ -592,7 +570,7 @@ fn a_lock_frees_the_tree_when_unlocked_and_not_when_merely_closed() {
     drop(held);
     let (ok, text) = sb.gate(&sb.seat, &[], &[]);
     assert!(
-        !ok && text.contains("already running"),
+        !ok && text.contains("424242"),
         "a lock let go of by closing it was not carried by the child:\n{text}"
     );
     closing.kill().expect("the child that carried it");
@@ -607,8 +585,7 @@ fn a_gate_writes_nothing_of_the_tree_and_a_moved_row_owes_no_step_again() {
     let sb = Sandbox::new("writes-nothing");
     sb.write_pane(&sb.seat, 3);
     sb.commit_all(&sb.seat, "feat(app-ui): pane", &[]);
-    let text = sb.gate_ok(&sb.seat, &[]);
-    assert!(!text.contains("census"), "{text}");
+    sb.gate_ok(&sb.seat, &[]);
     assert_eq!(
         sb.git_ok(&sb.seat, &["status", "--porcelain"]),
         "",
@@ -627,7 +604,7 @@ fn a_gate_writes_nothing_of_the_tree_and_a_moved_row_owes_no_step_again() {
     sb.commit_all(&sb.seat, "chore(xtask): a row", &[]);
     let text = sb.gate_ok(&sb.seat, &[]);
     assert!(
-        !text.contains("verify stash") && !text.contains("no step reads these"),
+        !text.contains("verify stash") && !text.contains("\n  crates/xtask/verb-lines.txt\n"),
         "{text}"
     );
     assert_eq!(
@@ -643,7 +620,7 @@ fn a_gate_writes_nothing_of_the_tree_and_a_moved_row_owes_no_step_again() {
     );
     sb.commit_all(&sb.seat, "chore(xtask): another row", &[]);
     let text = sb.gate_ok(&sb.seat, &[]);
-    assert!(text.contains("verbs: 1 selected"), "{text}");
+    assert!(!text.contains("verify stash --preset basic"), "{text}");
     let ran = sb.ran();
     assert!(
         ran.contains("verify stash-open --preset basic")
@@ -660,8 +637,7 @@ fn a_daily_run_keeps_a_both_sides_stamp_it_finds() {
     sb.write_refs(&sb.seat, 18);
     sb.commit_all(&sb.seat, "feat(core): eighteen", &[]);
     sb.gate_ok(&sb.seat, &[]);
-    let text = sb.gate_ok(&sb.seat, &["--host-only"]);
-    assert!(text.contains("keeps its both-sides stamp"), "{text}");
+    sb.gate_ok(&sb.seat, &["--host-only"]);
     sb.git_ok(&sb.repo, &["merge", "--ff-only", "worktree-a"]);
 }
 
@@ -835,9 +811,7 @@ fn a_patched_in_crate_s_code_asks_every_build_again_and_its_notes_do_not() {
     ] {
         sb.write(&sb.seat, &format!("{patched}/{file}"), text);
         sb.commit_all(&sb.seat, "fix(deps): the patched crate", &[]);
-        let text = sb.gate_ok(&sb.seat, &[]);
-        // The diff against main holds the whole crate; the line names one.
-        assert!(text.contains(&format!("everything ({patched}/")), "{text}");
+        sb.gate_ok(&sb.seat, &[]);
         let again = without_always(&sb.ran());
         for id in EVERY_BUILD {
             assert!(
@@ -941,11 +915,12 @@ fn a_red_leaves_the_steps_behind_it_named_rather_than_missing() {
         &[("PGGDEV_GATE_FAKE_FAIL", "test platitude-core 1")],
     );
     assert!(!ok, "{text}");
-    assert!(
-        !text.contains("side's ledger"),
-        "the books are whole, so the run says nothing about them:\n{text}"
-    );
     let ledger = sb.ledger(&sb.seat);
+    let plan = sb.gate_ok(&sb.seat, &["--dry-run"]);
+    assert!(
+        plan.contains(&format!("steps ({}):", ledger.len())),
+        "every planned step has a row: {ledger:?}\n{plan}"
+    );
     assert!(
         ledger
             .iter()

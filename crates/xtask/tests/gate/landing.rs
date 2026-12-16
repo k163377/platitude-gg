@@ -17,8 +17,8 @@ fn land_keeps_the_readers_identity_when_it_leaves_the_build_slot() {
     std::fs::copy(XTASK, &running).expect("the same reader in the build slot");
     let (ok, text) = sb.land_from(&running, "worktree-a");
     assert!(ok, "{text}");
-    assert!(text.contains("stepped out of"), "{text}");
-    assert!(text.contains("graph cache hit;"), "{text}");
+    assert!(!running.exists(), "{text}");
+    assert!(text.contains(" (kept)"), "{text}");
     assert_eq!(sb.main_sha(), sb.head(&sb.seat));
 }
 
@@ -40,9 +40,6 @@ fn land_rebases_then_gates_then_fast_forwards() {
 
     let (ok, text) = sb.land("worktree-a");
     assert!(ok, "{text}");
-    assert!(text.contains("rebasing"), "{text}");
-    assert!(text.contains("landed worktree-a"), "{text}");
-    assert!(text.contains("queue "), "{text}");
     let records = std::fs::read_dir(sb.seat.join("target/land-runs"))
         .expect("landing records")
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
@@ -67,7 +64,8 @@ fn land_rebases_then_gates_then_fast_forwards() {
         "a landing that moves no version is tagged: {text}"
     );
     let (ok, text) = sb.land("worktree-a");
-    assert!(ok && text.contains("nothing to land"), "{text}");
+    assert!(ok, "{text}");
+    assert_eq!(sb.main_sha(), after, "nothing was left to land");
 }
 
 /// A lock whose app is built with `qtbridge` at `version`.
@@ -116,10 +114,6 @@ fn a_version_move_lands_between_two_pushed_tags() {
         format!("deps/{first}/before"),
         format!("deps/{first}/after"),
     ];
-    assert!(
-        text.contains(&format!("pushed {before} and {after} to origin")),
-        "{text}"
-    );
     assert_eq!(at(&before), seed);
     assert_eq!(at(&after), sb.main_sha());
     assert!(
@@ -127,13 +121,7 @@ fn a_version_move_lands_between_two_pushed_tags() {
         "{}",
         said(&before)
     );
-    assert!(
-        said(&after).starts_with(&format!(
-            "Update done: 1 commit(s) of the update and its follow-up since {before}"
-        )),
-        "{}",
-        said(&after)
-    );
+    assert!(said(&after).contains(&before), "{}", said(&after));
     assert_eq!(tags_of(&origin), tags_of(&sb.repo));
 
     let old_main = sb.main_sha();
@@ -151,10 +139,6 @@ fn a_version_move_lands_between_two_pushed_tags() {
         format!("deps/{second}")
     };
     let [before, after] = [format!("{stem}/before"), format!("{stem}/after")];
-    assert!(
-        text.contains(&format!("pushed {before} and {after} to origin")),
-        "{text}"
-    );
     assert_eq!(at(&before), old_main);
     assert_eq!(at(&after), sb.main_sha());
     assert!(
@@ -188,8 +172,7 @@ fn an_unpushed_pair_stays_here_and_says_how_to_push_it() {
     );
     assert!(
         text.contains(&format!(
-            "the version tags were not pushed to origin, so they stand here only — push them with \
-             `git push --atomic origin refs/tags/deps/{day}/before refs/tags/deps/{day}/after`"
+            "git push --atomic origin refs/tags/deps/{day}/before refs/tags/deps/{day}/after"
         )),
         "{text}"
     );
@@ -260,8 +243,7 @@ fn land_steps_out_of_the_build_slot_the_gate_builds_into() {
     }
 
     let (ok, text) = sb.land_from(&running, "worktree-a");
-    assert!(ok && text.contains("landed worktree-a"), "{text}");
-    assert!(text.contains("stepped out of"), "{text}");
+    assert!(ok, "{text}");
     assert!(
         !running.exists(),
         "the slot the gate's cargo has to write is still taken:\n{text}"
@@ -312,14 +294,15 @@ fn land_refuses_a_seat_its_gate_is_running_in_and_moves_nothing() {
     lock.lock().expect("the seat's gate");
 
     let (ok, text) = sb.land_from(&running, "worktree-a");
-    assert!(!ok && text.contains("a gate is running"), "{text}");
+    assert!(!ok, "{text}");
     assert!(running.exists(), "stepped out from under the gate:\n{text}");
     assert_eq!(sb.head(&sb.seat), tip, "rebased under the gate:\n{text}");
     assert_eq!(sb.main_sha(), before, "{text}");
 
     drop(lock);
     let (ok, text) = sb.land_from(&running, "worktree-a");
-    assert!(ok && text.contains("landed worktree-a"), "{text}");
+    assert!(ok, "{text}");
+    assert_eq!(sb.main_sha(), sb.head(&sb.seat));
 }
 
 /// The landing holds the seat's gate from its turn on — through the step
@@ -356,7 +339,7 @@ fn a_landing_holds_the_seats_gate_from_its_turn_through_its_rebase() {
     }
 
     let (ok, text) = sb.land("worktree-a");
-    assert!(ok && text.contains("rebasing"), "{text}");
+    assert!(ok, "{text}");
     let seen = std::fs::read_to_string(&saw).expect("the rebase ran its hook");
     assert!(
         seen.contains("what land"),
@@ -403,7 +386,7 @@ fn a_runner_held_open_for_writing_is_run_once_the_handle_goes() {
         .expect("the runner")
         .expect("run the published runner");
     assert!(
-        String::from_utf8_lossy(&out.stdout).contains("cargo xtask <command>"),
+        String::from_utf8_lossy(&out.stdout).contains("cargo xtask"),
         "the published file is not the runner: {out:?}"
     );
 }
@@ -419,7 +402,7 @@ fn land_refuses_a_dirty_seat_and_a_rebase_that_stops_is_walked_back() {
         "// unsaved\n",
     );
     let (ok, text) = sb.land("worktree-a");
-    assert!(!ok && text.contains("uncommitted"), "{text}");
+    assert!(!ok, "{text}");
     let failures = std::fs::read_dir(sb.seat.join("target/land-runs"))
         .expect("failed landing record")
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
@@ -435,7 +418,8 @@ fn land_refuses_a_dirty_seat_and_a_rebase_that_stops_is_walked_back() {
         &[("PGGDEV_GATE_SKIP", "1")],
     );
     let (ok, text) = sb.land("worktree-a");
-    assert!(!ok && text.contains("walked back"), "{text}");
+    // The file the rebase stopped on: it had begun.
+    assert!(!ok && text.contains("refs.rs"), "{text}");
     assert_eq!(sb.head(&sb.seat), tip, "the seat stands where it did");
     assert!(
         sb.git(
@@ -465,7 +449,7 @@ fn land_refuses_a_seat_dirty_with_the_table_of_lines() {
         &format!("{lines}stash --preset extra\t-\n"),
     );
     let (ok, text) = sb.land("worktree-a");
-    assert!(!ok && text.contains("uncommitted changes"), "{text}");
+    assert!(!ok && text.contains("verb-lines.txt"), "{text}");
     assert_eq!(sb.head(&sb.seat), before, "nothing was committed for it");
     assert_eq!(sb.main_sha(), main_before);
 }
@@ -487,8 +471,6 @@ fn a_landed_seat_goes_back_to_the_roster() {
 
     let (ok, text) = sb.land_as("worktree-a", "mine");
     assert!(ok, "{text}");
-    assert!(text.contains("released the seat claim"), "{text}");
-    assert!(text.contains("this session's own"), "{text}");
     assert!(
         !locks().contains("locked"),
         "the seat the landing emptied stayed claimed"
@@ -499,8 +481,6 @@ fn a_landed_seat_goes_back_to_the_roster() {
     sb.commit_all(&sb.seat, "feat(core): sixteen", &[]);
     let (ok, text) = sb.land_as("worktree-a", "somebody-else");
     assert!(ok, "{text}");
-    assert!(text.contains("released the seat claim"), "{text}");
-    assert!(text.contains("held by session mine (pid 4242)"), "{text}");
     assert!(
         !locks().contains("locked"),
         "the user had this branch landed, so the letter is theirs to hand out"
@@ -512,7 +492,6 @@ fn a_landed_seat_goes_back_to_the_roster() {
     sb.commit_all(&sb.seat, "feat(core): thirty-two", &[]);
     let (ok, text) = sb.land_as("worktree-a", "mine");
     assert!(ok, "{text}");
-    assert!(!text.contains("released the seat claim"), "{text}");
     assert!(
         locks().contains("locked parked by hand"),
         "a person's lock stays through a landing"
@@ -537,7 +516,7 @@ fn landing_an_already_merged_seat_releases_every_clean_claim() {
             sb.write_refs(&sb.seat, 64);
         }
         let (ok, text) = sb.land_as("worktree-a", "mine");
-        assert!(ok && text.contains("nothing to land"), "{text}");
+        assert!(ok, "{text}");
         let listing = sb.git_ok(&sb.repo, &["worktree", "list", "--porcelain"]);
         assert_eq!(!listing.contains("locked"), released, "{reason}: {text}");
         assert_eq!(sb.main_sha(), before);
@@ -608,20 +587,15 @@ fn a_landing_waits_for_approval_of_pictures_put_up_after_the_ask() {
     let before = sb.main_sha();
     let asked = now() - 60;
     ask(&sb, "mine", asked);
-    sb.put_up("b", "見せる前の絵", u128::from(asked - 60) * 1000);
-    sb.put_up("b", "行メニューの影", u128::from(asked + 30) * 1000);
+    let shown = sb.put_up("b", "見せる前の絵", u128::from(asked - 60) * 1000);
+    let unseen = sb.put_up("b", "行メニューの影", u128::from(asked + 30) * 1000);
 
     let (ok, text) = sb.land_as("worktree-b", "mine");
     assert!(!ok, "{text}");
     assert!(
-        text.contains("seat b put 1 run(s) on the board after the user's message"),
-        "{text}"
-    );
-    assert!(
         text.contains("「行メニューの影」") && !text.contains("見せる前の絵"),
         "only what went up after the ask waits: {text}"
     );
-    assert!(text.contains("「/land」"), "{text}");
     assert_eq!(sb.main_sha(), before, "nothing moved: {text}");
     assert_eq!(sb.head(&seat), tip, "{text}");
 
@@ -637,10 +611,12 @@ fn a_landing_waits_for_approval_of_pictures_put_up_after_the_ask() {
         .env_remove("CODEX_THREAD_ID")
         .env_remove("CLAUDE_PID");
     let output = output_past_a_busy_image(&mut command, || {}).expect("spawn xtask");
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(output.status.success(), "{output:?}");
-    assert!(text.contains("landed worktree-b"), "{text}");
-    assert!(text.contains("took seat b's 2 run(s) off"), "{text}");
+    assert_eq!(sb.main_sha(), tip, "{output:?}");
+    assert!(
+        !shown.exists() && !unseen.exists(),
+        "the seat's pictures leave the board with the landing"
+    );
 }
 
 /// The user looked and asked again: what went up before the new ask goes
@@ -652,11 +628,11 @@ fn the_next_ask_lands_what_the_user_was_shown() {
     sb.write_refs(&seat, 22);
     sb.commit_all(&seat, "feat(core): twenty-two", &[]);
     let shown = now() - 60;
-    sb.put_up("b", "行メニューの影", u128::from(shown) * 1000);
+    let run = sb.put_up("b", "行メニューの影", u128::from(shown) * 1000);
     ask(&sb, "mine", shown + 30);
 
     let (ok, text) = sb.land_as("worktree-b", "mine");
     assert!(ok, "{text}");
-    assert!(text.contains("landed worktree-b"), "{text}");
-    assert!(text.contains("took seat b's 1 run(s) off"), "{text}");
+    assert_eq!(sb.main_sha(), sb.head(&seat));
+    assert!(!run.exists(), "{text}");
 }

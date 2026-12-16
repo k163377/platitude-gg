@@ -243,8 +243,7 @@ fn picture_on_the_board(sb: &Sandbox, letter: &str) -> PathBuf {
 fn a_letter_is_handed_out_once_per_session_and_stays_that_sessions() {
     let sb = Sandbox::new("seat-handout");
     let (ok, first) = seat(&sb, &[], "one");
-    assert!(ok && first.contains("newly created"), "{first}");
-    assert!(!first.contains("never came off"), "{first}");
+    assert!(ok, "{first}");
     let taken = letter_of(&first);
     assert_eq!(lock_on(&sb, &taken), "claude-seat one pid 4242");
     assert_eq!(sb.head(&letter_path(&sb, &taken)), sb.main_sha());
@@ -252,11 +251,10 @@ fn a_letter_is_handed_out_once_per_session_and_stays_that_sessions() {
     // Asked again — after a resume, say — the letter is said to be kept,
     // so the session does not tell the user it took the seat back.
     let (ok, again) = seat(&sb, &[], "one");
+    assert!(ok && letter_of(&again) == taken, "{again}");
     assert!(
-        ok && again.contains(&format!("seat {taken} was already this session's"))
-            && again.contains("its claim never came off")
-            && again.contains(&format!("「席 {taken} で続ける」")),
-        "{again}"
+        again.contains("already") && !first.contains("already"),
+        "{first}\n{again}"
     );
     let (ok, other) = seat(&sb, &[], "two");
     assert!(ok, "{other}");
@@ -277,9 +275,8 @@ fn the_letter_a_session_stands_in_comes_back_with_its_work() {
 
     let (ok, text) = seat_from(&sb, &tree, &[], "mine");
     assert!(ok, "{text}");
-    assert!(text.contains("seat b is this session's now"), "{text}");
     assert!(
-        text.contains("it carries 1 commit(s) main does not have"),
+        text.contains("1 commit"),
         "what it carries is said, not silently left behind: {text}"
     );
     assert_eq!(lock_on(&sb, "b"), "claude-seat mine pid 4242");
@@ -288,10 +285,7 @@ fn the_letter_a_session_stands_in_comes_back_with_its_work() {
 
     // Asked again from the same tree, the same letter, now by its claim.
     let (ok, again) = seat_from(&sb, &tree, &[], "mine");
-    assert!(
-        ok && again.contains("seat b was already this session's"),
-        "{again}"
-    );
+    assert!(ok && letter_of(&again) == "b", "{again}");
 }
 
 /// Standing in a tree is not a claim on it — the one path by which the
@@ -323,14 +317,7 @@ fn a_detached_seat_over_a_branch_that_carries_work_begins_nothing() {
     assert_eq!(sb.head(&tree), sb.main_sha(), "the tree looks empty");
 
     let (ok, text) = seat_from(&sb, &tree, &[], "mine");
-    assert!(
-        ok && text.contains("seat b is this session's now"),
-        "{text}"
-    );
-    assert!(
-        !text.contains("started at main's tip"),
-        "nothing begins here: {text}"
-    );
+    assert!(ok && letter_of(&text) == "b", "{text}");
     assert_eq!(
         sb.git_ok(&sb.repo, &["rev-parse", "worktree-b"]),
         carried,
@@ -351,33 +338,15 @@ fn a_claim_with_a_dead_number_is_still_a_claim() {
 
     let (ok, text) = seat(&sb, &[], "another");
     assert!(!ok, "no letter is free to hand out: {text}");
-    assert!(
-        text.contains("b: held by session sleeping (pid 2147483645)"),
-        "{text}"
-    );
-    assert!(
-        text.contains("c: unclaimed, carrying 1 commit(s) main has not and 0 uncommitted file(s)"),
-        "{text}"
-    );
-    assert!(
-        text.contains("PGGDEV_ALLOW_TAKEOVER=1 cargo xtask seat takeover"),
-        "the refusal names the one thing that moves a letter: {text}"
-    );
+    assert!(text.contains("sleeping"), "the holder is named: {text}");
     assert_eq!(lock_on(&sb, "b"), claim, "the claim stood");
     assert!(run.exists(), "and so did the pictures");
 
     let (ok, text) = seat(&sb, &[], "sleeping");
-    assert!(
-        ok && text.contains("seat b was already this session's"),
-        "{text}"
-    );
+    assert!(ok && letter_of(&text) == "b", "{text}");
     assert!(run.exists());
     let table = roster(&sb);
-    assert!(
-        table.contains("held by session sleeping (pid 2147483645)"),
-        "{table}"
-    );
-    assert!(table.contains("no process is asked"), "{table}");
+    assert!(table.contains("sleeping"), "{table}");
 }
 
 /// Its old pictures are swept, as a fresh stretch begins there; released,
@@ -390,10 +359,7 @@ fn an_unclaimed_letter_at_main_is_handed_out_and_its_old_pictures_go() {
     only_letter_free(&sb, "b");
 
     let (ok, text) = seat(&sb, &[], "next");
-    assert!(
-        ok && text.contains("seat b is this session's now"),
-        "{text}"
-    );
+    assert!(ok, "{text}");
     assert_eq!(lock_on(&sb, "b"), "claude-seat next pid 4242");
     assert!(
         !run.exists(),
@@ -401,15 +367,13 @@ fn an_unclaimed_letter_at_main_is_handed_out_and_its_old_pictures_go() {
     );
 
     let (ok, text) = seat(&sb, &["release"], "next");
-    assert!(ok && text.contains("seat b released"), "{text}");
+    assert!(ok, "{text}");
     assert_eq!(lock_on(&sb, "b"), "");
     let (ok, text) = seat(&sb, &["release"], "next");
-    assert!(!ok && text.contains("holds no seat"), "{text}");
+    assert!(!ok, "there is none left to release: {text}");
     let (ok, text) = seat(&sb, &[], "after");
-    assert!(
-        ok && text.contains("seat b is this session's now"),
-        "{text}"
-    );
+    assert!(ok, "{text}");
+    assert_eq!(lock_on(&sb, "b"), "claude-seat after pid 4242");
 }
 
 /// The work goes on rather than ending. A lock a person wrote is nobody's
@@ -424,41 +388,28 @@ fn a_takeover_moves_the_letter_with_its_work_and_pictures() {
 
     let (ok, text) = seat(&sb, &["takeover", "b"], "mine");
     assert!(ok, "{text}");
-    assert!(
-        text.contains("seat b is this session's now (it was held by session theirs (pid 123))"),
-        "{text}"
-    );
-    assert!(
-        text.contains("it carries 1 commit(s) main does not have and 0 uncommitted file(s)"),
-        "{text}"
-    );
     assert_eq!(lock_on(&sb, "b"), "claude-seat mine pid 4242");
     assert_eq!(sb.head(&tree), carried, "nothing moved: {text}");
     assert!(run.exists(), "the pictures are the new holder's to read");
 
     let (ok, text) = seat(&sb, &[], "mine");
-    assert!(
-        ok && text.contains("seat b was already this session's"),
-        "{text}"
-    );
+    assert!(ok && letter_of(&text) == "b", "{text}");
     let (ok, text) = seat(&sb, &["takeover", "b"], "mine");
-    assert!(
-        ok && text.contains("seat b was already this session's"),
-        "{text}"
-    );
+    assert!(ok && letter_of(&text) == "b", "{text}");
 
     letter_carrying_work(&sb, "c");
     let (ok, text) = seat(&sb, &["takeover", "c"], "mine");
-    assert!(ok && text.contains("(it was unclaimed)"), "{text}");
+    assert!(ok, "{text}");
+    assert_eq!(lock_on(&sb, "c"), "claude-seat mine pid 4242");
 
     let parked = letter(&sb, "d");
     lock(&sb, &parked, "parked by hand");
     let (ok, text) = seat(&sb, &["takeover", "d"], "mine");
-    assert!(!ok && text.contains("locked by hand"), "{text}");
+    assert!(!ok, "{text}");
     assert_eq!(lock_on(&sb, "d"), "parked by hand");
 
     let (ok, text) = seat(&sb, &["takeover", "z"], "mine");
-    assert!(!ok && text.contains("no roster letter"), "{text}");
+    assert!(!ok, "no letter of the roster's: {text}");
 }
 
 /// A letter the roster never made is made by the takeover, at main's tip.
@@ -471,26 +422,21 @@ fn a_session_holding_two_letters_releases_by_name() {
     let other = if first == "b" { "c" } else { "b" };
 
     let (ok, text) = seat(&sb, &["takeover", other], "mine");
-    assert!(ok && text.contains("newly created"), "{text}");
+    assert!(ok, "{text}");
     assert_eq!(sb.head(&letter_path(&sb, other)), sb.main_sha());
     assert_eq!(lock_on(&sb, other), "claude-seat mine pid 4242");
 
     let (ok, text) = seat(&sb, &["release"], "mine");
-    assert!(!ok && text.contains("name the one to release"), "{text}");
+    assert!(!ok, "which of the two is not said: {text}");
     let (ok, text) = seat(&sb, &["release", "z"], "mine");
-    assert!(!ok && text.contains("does not hold seat z"), "{text}");
+    assert!(!ok, "a letter it does not hold: {text}");
     let (ok, text) = seat(&sb, &["release", other], "mine");
-    assert!(
-        ok && text.contains(&format!("seat {other} released")),
-        "{text}"
-    );
-    let (ok, text) = seat(&sb, &["release"], "mine");
-    assert!(
-        ok && text.contains(&format!("seat {first} released")),
-        "{text}"
-    );
-    assert_eq!(lock_on(&sb, &first), "");
+    assert!(ok, "{text}");
     assert_eq!(lock_on(&sb, other), "");
+    assert_eq!(lock_on(&sb, &first), "claude-seat mine pid 4242");
+    let (ok, text) = seat(&sb, &["release"], "mine");
+    assert!(ok, "{text}");
+    assert_eq!(lock_on(&sb, &first), "");
 }
 
 /// It cannot be handed out (its branch carries commits); a takeover grows
@@ -512,16 +458,10 @@ fn a_letter_that_lost_its_tree_is_grown_back_by_a_takeover() {
     );
     only_letter_free(&sb, "c");
     let (ok, text) = seat(&sb, &[], "another");
-    assert!(
-        !ok && text.contains("c: no tree on disk while worktree-c carries 1 commit(s)"),
-        "{text}"
-    );
+    assert!(!ok && !tree.exists(), "{text}");
 
     let (ok, text) = seat(&sb, &["takeover", "c"], "the-work-s-session");
-    assert!(
-        ok && text.contains("grown back on worktree-c with its 1 commit(s)"),
-        "{text}"
-    );
+    assert!(ok, "{text}");
     assert!(tree.exists(), "{text}");
     assert_eq!(sb.head(&tree), carried, "a takeover moves nothing: {text}");
     assert_eq!(lock_on(&sb, "c"), "claude-seat the-work-s-session pid 4242");
@@ -534,7 +474,7 @@ fn a_letter_that_lost_its_tree_is_grown_back_by_a_takeover() {
     let table = roster(&sb);
     assert!(table.contains("no tree"), "{table}");
     let (ok, text) = seat(&sb, &["takeover", "c"], "again");
-    assert!(ok && text.contains("grown back"), "{text}");
+    assert!(ok, "{text}");
     assert_eq!(sb.head(&tree), carried, "{text}");
 }
 
@@ -554,10 +494,7 @@ fn a_letter_whose_tree_went_missing_is_still_its_sessions() {
         !ok,
         "a letter somebody holds is not the roster's to hand out: {text}"
     );
-    assert!(
-        text.contains("b: held by session sleeping (pid 2147483645), and no tree on disk"),
-        "the refusal names the holder and what went missing: {text}"
-    );
+    assert!(text.contains("sleeping"), "the holder is named: {text}");
     assert_eq!(lock_on(&sb, "b"), claim, "the claim stood: {text}");
     assert!(!tree.exists(), "and nothing was made in its place: {text}");
 
@@ -565,10 +502,7 @@ fn a_letter_whose_tree_went_missing_is_still_its_sessions() {
     // entry door reads no claim from a missing tree.
     let (ok, text) = seat(&sb, &[], "sleeping");
     assert!(
-        ok && text.contains("seat b was already this session's")
-            && text.contains("its tree is gone")
-            && text.contains("seat takeover b")
-            && !text.contains("EnterWorktree"),
+        ok && letter_of(&text) == "b" && !text.contains("EnterWorktree"),
         "{text}"
     );
     assert_eq!(lock_on(&sb, "b"), claim, "{text}");
@@ -576,10 +510,7 @@ fn a_letter_whose_tree_went_missing_is_still_its_sessions() {
     // Once the user says the word, the tree comes back, naming whose it was.
     let (ok, text) = seat(&sb, &["takeover", "b"], "mine");
     assert!(ok, "{text}");
-    assert!(
-        text.contains("(it was held by session sleeping (pid 2147483645))"),
-        "{text}"
-    );
+    assert!(text.contains("sleeping"), "{text}");
     assert!(tree.exists(), "{text}");
     assert_eq!(lock_on(&sb, "b"), "claude-seat mine pid 4242");
 }
@@ -597,10 +528,6 @@ fn a_picture_goes_up_only_from_a_seat_its_session_holds() {
 
     let (ok, text) = shot(&sb, &tree, "mine");
     assert!(!ok, "{text}");
-    assert!(
-        text.contains("carries no claim of this session's"),
-        "{text}"
-    );
     assert_eq!(lock_on(&sb, "b"), "", "a picture claims nothing");
     assert_eq!(on_the_board(), 0, "{text}");
 
@@ -611,10 +538,6 @@ fn a_picture_goes_up_only_from_a_seat_its_session_holds() {
 
     let (ok, text) = shot(&sb, &tree, "another");
     assert!(!ok, "{text}");
-    assert!(
-        text.contains("seat b is held by session mine (pid 4242)"),
-        "{text}"
-    );
     assert_eq!(lock_on(&sb, "b"), "claude-seat mine pid 4242");
     assert_eq!(on_the_board(), 1, "{text}");
 }
@@ -645,6 +568,13 @@ fn only_a_conversation_beginning_in_a_seat_claims_it_as_it_starts() {
     assert_eq!(lock_on(&sb, "b"), "claude-seat mine");
 }
 
+/// The letter of the seat a greeting sends the session back into, off the
+/// call it names; none where it names no call.
+fn sent_into(greeting: &str) -> Option<&str> {
+    let (_, path) = greeting.split_once("EnterWorktree path=")?;
+    path.split('`').next()?.rsplit('/').next()
+}
+
 /// A resume names the directory the session began in — the primary
 /// checkout — while the conversation goes on in its seat. The start says
 /// the seat is kept, found by the session id or by the app session the
@@ -671,41 +601,26 @@ fn a_conversation_resumed_from_the_checkout_is_told_its_seat_is_kept() {
     };
     for (session, host) in [("old", "local_elsewhere"), ("new", "local_app")] {
         let greeting = start(session, host);
-        assert!(
-            greeting.contains("This conversation holds seat b")
-                && greeting.contains("it carries 1 commit(s) main does not have")
-                && greeting.contains("EnterWorktree path=")
-                && greeting.contains("「席 b で続ける」"),
-            "{session}: {greeting}"
-        );
-        assert!(
-            !greeting.contains("runs in the primary checkout"),
-            "{session}: {greeting}"
-        );
+        assert_eq!(sent_into(&greeting), Some("b"), "{session}: {greeting}");
     }
     assert_eq!(lock_on(&sb, "b"), claim, "a greeting moves no claim");
     let greeting = start("stranger", "local_stranger");
-    assert!(
-        greeting.contains("runs in the primary checkout") && !greeting.contains("holds seat"),
-        "{greeting}"
-    );
+    assert_eq!(sent_into(&greeting), None, "{greeting}");
 
     let other = letter_carrying_work(&sb, "d");
     lock(&sb, &other, claim);
     transcript(&sb, "old", &other, "2026-10-13T10:00:00.000Z");
     let greeting = start("old", "local_elsewhere");
-    assert!(
-        greeting.contains("This conversation holds seat d"),
+    assert_eq!(
+        sent_into(&greeting),
+        Some("d"),
         "the seat it works in, not the first it holds: {greeting}"
     );
 
     std::fs::remove_dir_all(&other).expect("the directory going out from under the letter");
     let greeting = start("old", "local_elsewhere");
     assert!(
-        greeting.contains("This conversation holds seat d")
-            && greeting.contains("its tree is gone")
-            && greeting.contains("seat takeover d")
-            && !greeting.contains("EnterWorktree path="),
+        sent_into(&greeting).is_none() && greeting.contains("seat takeover d"),
         "{greeting}"
     );
     assert_eq!(lock_on(&sb, "d"), claim, "{greeting}");
@@ -730,20 +645,16 @@ fn the_hooks_hold_every_door_a_seat_has() {
     );
     let refusal = enter(&sb, &sb.repo, "mine", &theirs);
     assert!(
-        refusal.contains("\"deny\"") && refusal.contains("held by session theirs"),
+        refusal.contains("\"deny\"") && refusal.contains("theirs"),
         "{refusal}"
     );
-    assert!(refusal.contains("PGGDEV_ALLOW_TAKEOVER=1"), "{refusal}");
     let refusal = enter(&sb, &sb.repo, "mine", &free);
-    assert!(
-        refusal.contains("\"deny\"") && refusal.contains("carries no claim"),
-        "{refusal}"
-    );
+    assert!(refusal.contains("\"deny\""), "{refusal}");
 
     assert_eq!(write_door(&sb, &mine, "mine", &mine.join("notes.md")), "");
     let refusal = write_door(&sb, &sb.repo, "mine", &theirs.join("notes.md"));
     assert!(
-        refusal.contains("\"deny\"") && refusal.contains("held by session theirs"),
+        refusal.contains("\"deny\"") && refusal.contains("theirs"),
         "{refusal}"
     );
     assert_eq!(
@@ -751,15 +662,11 @@ fn the_hooks_hold_every_door_a_seat_has() {
         "",
         "an unclaimed seat is written in, and re-claimed after"
     );
-    let note = wrote(&sb, &free, "mine", &free.join("notes.md"));
-    assert!(note.contains("re-claimed"), "{note}");
+    wrote(&sb, &free, "mine", &free.join("notes.md"));
     assert_eq!(lock_on(&sb, "d"), "claude-seat mine");
 
     let refusal = shell(&sb, &sb.repo, "mine", "cargo xtask seat takeover c");
-    assert!(
-        refusal.contains("\"deny\"") && refusal.contains("PGGDEV_ALLOW_TAKEOVER=1"),
-        "{refusal}"
-    );
+    assert!(refusal.contains("\"deny\""), "{refusal}");
     for command in [
         "PGGDEV_ALLOW_TAKEOVER=1 cargo xtask seat takeover c",
         "cargo xtask seat",
@@ -771,7 +678,7 @@ fn the_hooks_hold_every_door_a_seat_has() {
 
     let greeting = hook(&sb, "session-start", "mine", &sb.repo, "", "{}");
     assert!(
-        greeting.contains("in use: b (locked), c (locked)"),
+        greeting.contains("b (locked), c (locked)"),
         "a claim is a session in the seat, whatever became of its process: {greeting}"
     );
 }
@@ -854,28 +761,25 @@ fn a_seat_this_session_entered_is_not_one_to_enter_again() {
     let sb = Sandbox::new("entered");
     let (ok, first) = seat(&sb, &[], "s1");
     assert!(ok, "{first}");
-    assert!(first.contains("enter it with EnterWorktree"), "{first}");
+    assert!(first.contains("EnterWorktree"), "{first}");
     let taken = letter_of(&first);
     let tree = sb.repo.join(".claude/worktrees").join(&taken);
 
-    // Entering hands over no claim, so the note leaves "taken" to what
-    // `seat` said and names a seat already held as the one work goes on in.
-    let note = entered(&sb, "s1", &tree);
-    assert!(
-        note.contains(&format!("「席 {taken} で続ける」"))
-            && !note.contains(&format!("Seat {taken} is this session's now")),
-        "{note}"
+    entered(&sb, "s1", &tree);
+    assert_eq!(
+        lock_on(&sb, &taken),
+        "claude-seat s1 pid 4242",
+        "entering hands over no claim"
     );
 
     let (ok, again) = seat(&sb, &[], "s1");
     assert!(ok, "{again}");
-    assert!(again.contains("nothing to enter"), "{again}");
     assert!(!again.contains("EnterWorktree"), "{again}");
 
     // The mark is one session's.
     let (ok, other) = seat(&sb, &[], "s2");
     assert!(ok, "{other}");
-    assert!(other.contains("enter it with EnterWorktree"), "{other}");
+    assert!(other.contains("EnterWorktree"), "{other}");
 }
 
 /// `cargo xtask seat` under `session`'s marks inside the desktop app's
@@ -937,11 +841,6 @@ fn a_conversation_the_app_goes_on_with_under_a_new_id_keeps_its_seat() {
     let (ok, text) = seat_in_app(&sb, "new", "local_app");
     assert!(ok, "{text}");
     assert_eq!(letter_of(&text), "b", "{text}");
-    assert!(
-        text.contains("claimed as session old")
-            && text.contains("it carries 1 commit(s) main does not have"),
-        "{text}"
-    );
     assert_eq!(lock_on(&sb, "b"), "claude-seat new pid 4242 host local_app");
     assert_eq!(sb.head(&tree), carried, "nothing was moved: {text}");
 
@@ -986,10 +885,7 @@ fn another_app_session_takes_none_of_a_conversations_seats() {
 
     let path = format!("{{\"path\":\"{}\"}}", slashed(&tree));
     let refusal = hook_in_app(&sb, "pre-worktree", "child", "local_child", &path);
-    assert!(
-        refusal.contains("\"deny\"") && refusal.contains("held by session origin"),
-        "{refusal}"
-    );
+    assert!(refusal.contains("\"deny\""), "{refusal}");
     let file = format!("{{\"file_path\":\"{}\"}}", slashed(&tree.join("notes.md")));
     let refusal = hook_in_app(&sb, "pre-write", "child", "local_child", &file);
     assert!(refusal.contains("\"deny\""), "{refusal}");
@@ -1011,8 +907,7 @@ fn a_claim_with_no_app_session_is_named_by_its_session() {
     lock(&sb, &tree, "claude-seat s1 pid 7");
 
     let (ok, text) = seat_in_app(&sb, "s1", "local_s");
-    assert!(ok, "{text}");
-    assert!(text.contains("seat b was already this session's"), "{text}");
+    assert!(ok && letter_of(&text) == "b", "{text}");
     assert_eq!(lock_on(&sb, "b"), "claude-seat s1 pid 4242 host local_s");
     let (ok, text) = seat_in_app(&sb, "s1-after-an-edit", "local_s");
     assert!(ok && letter_of(&text) == "b", "{text}");

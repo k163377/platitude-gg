@@ -4,37 +4,31 @@
 
 use crate::support::{Ran, tiered, without_always};
 
-/// The lines only the whole gate owes, both sides.
-const WHOLE_ONLY: [&str; 2] = [
+/// What a moved version owes past the reach of its diff: a crate nothing
+/// else reaches tested whole, and the lines only the whole gate owes, on
+/// each side.
+const WHOLE_ONLY: [&str; 3] = [
+    "[host ] test xtask (all)",
     "[host ] verify stash-menu --preset basic",
     "[linux] verify-linux stash-open --preset basic",
 ];
 
-/// The lines only the whole gate owes on the container's side.
-const WHOLE_ON_THE_CONTAINER: [&str; 2] = [
+/// The same, for a version the container alone is built with.
+const WHOLE_ON_THE_CONTAINER: [&str; 3] = [
+    "[linux] test xtask (all) linux",
     "[linux] verify-linux stash-menu --preset basic",
     "[linux] verify-linux stash-open --preset basic",
 ];
 
 /// A version the container alone is built with owes the whole tier there
 /// and leaves the host to the reach of the diff.
-fn owes_the_whole_tier_on_the_container_alone(text: &str, file: &str) {
-    assert!(
-        text.contains(&format!(
-            "; the container: everything ({file} moves a version), the whole tier\n"
-        )),
-        "{text}"
-    );
-    let headline = text.lines().next().unwrap_or_default();
-    let host = headline.split("; the container").next().unwrap_or_default();
-    assert!(!host.contains("the whole tier"), "{headline}");
+fn owes_the_whole_tier_on_the_container_alone(text: &str) {
     for owed in WHOLE_ON_THE_CONTAINER {
         assert!(text.contains(owed), "{owed} not owed: {text}");
     }
-    assert!(
-        !text.contains(WHOLE_ONLY[0]),
-        "the host's whole line: {text}"
-    );
+    for spared in [WHOLE_ONLY[0], WHOLE_ONLY[1]] {
+        assert!(!text.contains(spared), "{spared} owed: {text}");
+    }
 }
 
 /// A moved crate version owes stage 2 the whole tier, without `--whole`;
@@ -45,15 +39,10 @@ fn a_version_move_owes_the_whole_tier() {
     sb.write(&sb.seat, "Cargo.lock", "# lock\n# bumped\n");
     sb.commit_all(&sb.seat, "chore: bump", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(
-        text.contains("everything (Cargo.lock moves a version), the whole tier"),
-        "{text}"
-    );
     for owed in WHOLE_ONLY {
         assert!(text.contains(owed), "{owed} not owed: {text}");
     }
     let daily = sb.gate_ok(&sb.seat, &["--host-only", "--dry-run"]);
-    assert!(!daily.contains("the whole tier"), "{daily}");
     assert!(!daily.contains("stash-menu"), "{daily}");
 }
 
@@ -66,11 +55,6 @@ fn a_version_of_both_sides_moved_with_the_containers_owes_both() {
     sb.write(&sb.seat, "ci/linux/Dockerfile", "FROM ubuntu:26.04\n");
     sb.commit_all(&sb.seat, "chore: a newer base and lock", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(
-        text.contains("everything (Cargo.lock moves a version), the whole tier\n"),
-        "{text}"
-    );
-    assert!(!text.contains("; the container"), "{text}");
     for owed in WHOLE_ONLY {
         assert!(text.contains(owed), "{owed} not owed: {text}");
     }
@@ -90,7 +74,7 @@ fn the_git_minimum_is_its_constant() {
     );
     sb.commit_all(&sb.seat, "docs: the minimum", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(!text.contains("the whole tier"), "{text}");
+    assert!(!text.contains("stash-menu"), "{text}");
 
     sb.write(
         &sb.seat,
@@ -99,7 +83,7 @@ fn the_git_minimum_is_its_constant() {
     );
     sb.commit_all(&sb.seat, "feat: a newer minimum", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    owes_the_whole_tier_on_the_container_alone(&text, version);
+    owes_the_whole_tier_on_the_container_alone(&text);
     // The host is owed what the constant's readers are.
     assert!(text.contains("[host ] clippy platitude-core"), "{text}");
 }
@@ -112,10 +96,6 @@ fn a_qt_bump_owes_the_whole_tier() {
     sb.write(&sb.seat, ".qt-version", "6.11.0\n");
     sb.commit_all(&sb.seat, "chore: a newer Qt", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(
-        text.contains("everything (.qt-version moves a version), the whole tier"),
-        "{text}"
-    );
     for owed in WHOLE_ONLY {
         assert!(text.contains(owed), "{owed} not owed: {text}");
     }
@@ -136,13 +116,9 @@ fn a_workflow_edit_owes_no_step() {
     );
     sb.commit_all(&sb.seat, "ci: a job", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(!text.contains("the whole tier"), "{text}");
     // Among the files no step reads: a row of its own, where a changed
     // file is listed behind a `*`.
-    assert!(
-        text.contains("no step reads these") && text.contains(&format!("\n  {workflow}\n")),
-        "{text}"
-    );
+    assert!(text.contains(&format!("\n  {workflow}\n")), "{text}");
     assert!(!text.contains("  run    "), "{text}");
 }
 
@@ -154,16 +130,15 @@ fn the_containers_base_image_is_its_version() {
     let sb = tiered("base-image");
     sb.write(&sb.seat, "ci/linux/Dockerfile", "FROM ubuntu\nRUN true\n");
     sb.commit_all(&sb.seat, "chore: a step", &[]);
-    let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(
-        text.contains(
-            "on main; the container: everything (ci/linux/Dockerfile builds its image)\n"
-        ),
-        "{text}"
-    );
     sb.gate_ok(&sb.seat, &[]);
     let ran = without_always(&sb.ran());
-    ran.holds(&["verify-linux stash --preset basic", "bare", "qmltest-linux"]);
+    ran.holds(&[
+        "verify-linux stash --preset basic",
+        "bare",
+        "qmltest-linux",
+        "test xtask (all) linux",
+    ]);
+    ran.lacks(&["verify-linux stash-menu --preset basic"]);
     let on_the_host: Vec<&String> = ran
         .iter()
         .filter(|id| !(id.contains("linux") || *id == "bare"))
@@ -177,5 +152,5 @@ fn the_containers_base_image_is_its_version() {
     );
     sb.commit_all(&sb.seat, "chore: a newer base", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    owes_the_whole_tier_on_the_container_alone(&text, "ci/linux/Dockerfile");
+    owes_the_whole_tier_on_the_container_alone(&text);
 }

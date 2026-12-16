@@ -113,7 +113,7 @@ fn an_embedded_file_owes_what_embeds_it_and_taken_out_the_builds_that_name_it() 
     std::fs::remove_file(sb.seat.join("crates/platitude-app/assets/notes.txt")).expect("rm");
     let unnoted = sb.commit_all(&sb.seat, "refactor(app): no notes", &[]);
     let text = sb.gate_ok(&sb.seat, &["--main", &renamed, "--dry-run"]);
-    assert!(!text.contains("everything"), "{text}");
+    assert!(!text.contains("clippy xtask"), "{text}");
     sb.gate_ok(&sb.seat, &["--main", &renamed]);
     let ran = without_always(&sb.ran());
     ran.holds(&["clippy platitude-app", "clippy-linux platitude-app"]);

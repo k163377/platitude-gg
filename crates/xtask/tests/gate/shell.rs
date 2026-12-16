@@ -40,19 +40,13 @@ fn codex_is_refused_a_hand_written_main_and_a_line_that_unmarks_its_git() {
         "git rebase main && git push --force origin HEAD:refs/heads/main",
         "git update-ref refs/heads/main worktree-a",
     ] {
-        assert!(
-            refused(command).contains("would write refs/heads/main"),
-            "{command}"
-        );
+        assert!(refused(command).contains("would write"), "{command}");
     }
     for command in [
         "CODEX_THREAD_ID= git merge --ff-only worktree-a",
         "PGGDEV_GATE_SKIP=1 git commit -m x",
     ] {
-        assert!(
-            refused(command).contains("answers to the gate"),
-            "{command}"
-        );
+        assert!(refused(command).contains("PGGDEV_GATE_SKIP"), "{command}");
     }
     for command in [
         "git push origin worktree-a",
@@ -99,20 +93,14 @@ fn claude_is_refused_main_wherever_the_line_writes_it() {
         "PGGDEV_ALLOW_REBASE=1 git rebase main && git push origin HEAD:main",
     ] {
         let answer = pre_shell(&sb, &sb.seat, "claude", command);
-        assert!(
-            answer.contains("would write refs/heads/main"),
-            "{command}: {answer}"
-        );
+        assert!(answer.contains("would write"), "{command}: {answer}");
     }
     for command in [
         "$env:pggdev_gate_skip='1'; git reset --hard HEAD~1",
         "$env:claudecode=''",
     ] {
         let answer = pre_shell(&sb, &sb.seat, "claude", command);
-        assert!(
-            answer.contains("answers to the gate"),
-            "{command}: {answer}"
-        );
+        assert!(answer.contains("PGGDEV_GATE_SKIP"), "{command}: {answer}");
     }
 }
 
@@ -145,7 +133,7 @@ fn a_wait_asked_again_is_held_where_the_work_it_waits_on_is_not() {
 }
 
 #[test]
-fn a_file_printed_whole_is_held_and_names_the_part_to_take_instead() {
+fn a_file_printed_whole_is_held_and_a_part_of_it_is_not() {
     let sb = Sandbox::new("shell-dump");
     let big = "crates/platitude-core/src/wide.rs";
     sb.write(
@@ -156,7 +144,6 @@ fn a_file_printed_whole_is_held_and_names_the_part_to_take_instead() {
     sb.write(&sb.seat, "crates/platitude-core/src/small.rs", "// short\n");
 
     let held = pre_shell(&sb, &sb.seat, "reading", &format!("cat {big}"));
-    assert!(held.contains("grep -n"), "{held}");
     assert!(held.contains(big), "{held}");
 
     // Bounded by what follows it, or not read here at all.

@@ -102,6 +102,14 @@ fn recorded(sb: &Sandbox, branch: &str) -> bool {
         .exists()
 }
 
+/// What the ledger says of who made `branch`: the session, and the word a
+/// start or a landing writes beside it; empty where none is written down.
+fn record_of(sb: &Sandbox, branch: &str) -> String {
+    let record = sb.repo.join(".git/pgg-gate/made/refs/heads").join(branch);
+    let text = std::fs::read_to_string(record).unwrap_or_default();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Holds the tree in use the way the system sees a session in it, for as
 /// long as the value lives: on Windows a file open in it (the directory
 /// will not be renamed), elsewhere a process standing in it.
@@ -208,28 +216,21 @@ fn a_landing_clears_the_trees_its_session_made_and_no_others() {
     assert!(ok, "{text}");
 
     let trees = listed(&sb);
-    for (gone, line) in [
-        (&spent, "took away worktree spent-tree (claude/spent-tree)"),
-        (
-            &went_away,
-            "took away worktree vanished-tree (claude/vanished-tree)",
-        ),
-    ] {
+    for gone in [&spent, &went_away] {
         let name = gone.file_name().expect("a name").to_string_lossy();
         assert!(!gone.exists() && !trees.contains(name.as_ref()), "{text}");
-        assert!(text.contains(line), "{line}: {text}");
     }
     for (tree, why) in [
-        ("dirty-tree", "1 uncommitted file(s)"),
-        ("ahead-tree", "1 commit(s) main does not hold"),
-        ("locked-tree", "it is locked (parked by hand)"),
-        ("busy-tree", "works in it"),
-        ("vanished-work", "1 commit(s) main does not hold"),
+        ("dirty-tree", "uncommitted"),
+        ("ahead-tree", "1 commit"),
+        ("locked-tree", "parked by hand"),
+        ("busy-tree", "works"),
+        ("vanished-work", "1 commit"),
     ] {
         assert!(trees.contains(tree), "{tree}: {trees}");
         let line = swept(&text)
             .into_iter()
-            .find(|line| line.contains(&format!("kept worktree {tree} ")))
+            .find(|line| line.contains(tree))
             .unwrap_or_else(|| panic!("{tree} named as kept: {text}"));
         assert!(line.contains(why), "{why}: {line}");
     }
@@ -298,17 +299,25 @@ fn a_landing_clears_the_branches_its_session_made_and_no_others() {
     .expect("the rewrite");
     branch_by(&sb, "their-mark", "main", Some("theirs"));
     branch_by(&sb, "users-own", "main", None);
+    let spent = ["claude/gone-tree", "keep/mid", "keep/pre-reorg"]
+        .map(|name| (name, sb.git_ok(&sb.repo, &["rev-parse", name])));
     // Main moves on, so the landing rebases what it lands.
     sb.write(&sb.repo, "internal-docs/notes.md", "# notes\n\nmoved\n");
     sb.commit_all(&sb.repo, "docs: main moved", &[("PGGDEV_GATE_SKIP", "1")]);
 
     let (ok, text) = sb.land_as("worktree-a", "mine");
-    assert!(ok && text.contains("rebasing"), "{text}");
+    assert!(ok, "{text}");
 
     let left = branches(&sb);
-    for gone in ["claude/gone-tree", "keep/mid", "keep/pre-reorg"] {
+    for (gone, was) in spent {
         assert!(!left.iter().any(|branch| branch == gone), "{gone}: {text}");
         assert!(!recorded(&sb, gone), "the record goes with {gone}");
+        assert!(
+            swept(&text)
+                .iter()
+                .any(|line| line.contains(gone) && line.contains(&was[..10])),
+            "{gone} is named with the commit it stood at: {text}"
+        );
     }
     for stays in [
         "main",
@@ -320,19 +329,10 @@ fn a_landing_clears_the_branches_its_session_made_and_no_others() {
     ] {
         assert!(left.iter().any(|branch| branch == stays), "{stays}: {text}");
     }
-    let went = swept(&text)
-        .into_iter()
-        .find(|line| line.contains("took away branch(es)"))
-        .unwrap_or_else(|| panic!("branches taken away: {text}"));
-    for gone in [
-        "claude/gone-tree (was ",
-        "keep/mid (was ",
-        "keep/pre-reorg (was ",
-    ] {
-        assert!(went.contains(gone), "{gone}: {went}");
-    }
     assert!(
-        text.contains("keep/own-work (1 commit(s) main does not hold)"),
+        swept(&text)
+            .iter()
+            .any(|line| line.contains("keep/own-work")),
         "{text}"
     );
     for other in ["their-mark", "users-own"] {
@@ -358,13 +358,21 @@ fn a_landing_clears_the_tree_its_session_started_in() {
     let theirs = app_tree(&sb, "their-start");
     let pooled = app_tree(&sb, "pooled-tree");
     let plain = tree_by(&sb, "plain-tree", None);
-    for (tree, who) in [(&started, "mine"), (&busy, "mine"), (&theirs, "theirs")] {
+    for (name, tree, who) in [
+        ("started-tree", &started, "mine"),
+        ("busy-start", &busy, "mine"),
+        ("their-start", &theirs, "theirs"),
+    ] {
         let said = start_in(&sb, tree, who);
-        assert!(said.contains("written down as this session's"), "{said}");
+        assert_eq!(
+            record_of(&sb, &format!("claude/{name}")),
+            format!("{who} started-in"),
+            "{said}"
+        );
     }
     let said = start_in(&sb, &plain, "mine");
     assert!(
-        said.contains("outside the seat roster") && !said.contains("written down"),
+        !recorded(&sb, "claude/plain-tree"),
         "a tree the app did not make is nobody's start: {said}"
     );
     let unjudged = ["their-start", "pooled-tree", "plain-tree"];
@@ -389,32 +397,23 @@ fn a_landing_clears_the_tree_its_session_started_in() {
     let held = InUse::hold(&busy);
     let (ok, text) = sb.land_as("worktree-a", "mine");
     assert!(ok, "{text}");
-    assert!(
-        text.contains("took away worktree started-tree (claude/started-tree)") && !started.exists(),
-        "{text}"
-    );
+    assert!(!started.exists(), "{text}");
     assert!(
         !branches(&sb).contains(&"claude/started-tree".to_string())
             && !recorded(&sb, "claude/started-tree"),
         "the branch and its record go with the tree: {text}"
     );
-    assert!(
-        text.contains("kept worktree busy-start (claude/busy-start) — ")
-            && text.contains("works in it"),
-        "{text}"
-    );
-    assert!(
-        text.contains("left claude/busy-start to whichever landing comes next"),
-        "{text}"
-    );
-    assert!(
-        busy.exists() && recorded(&sb, "claude/busy-start"),
+    assert!(busy.exists(), "{text}");
+    assert_eq!(
+        record_of(&sb, "claude/busy-start"),
+        "mine left-behind",
         "{text}"
     );
     stay(&text);
     let said = start_in(&sb, &busy, "mine");
-    assert!(
-        said.contains("written down as this session's"),
+    assert_eq!(
+        record_of(&sb, "claude/busy-start"),
+        "mine left-behind",
         "a resume: {said}"
     );
 
@@ -424,10 +423,7 @@ fn a_landing_clears_the_tree_its_session_started_in() {
     drop(held);
     assert!(ok, "{text}");
     assert!(
-        text.contains(
-            "still standing, left behind by earlier landings — their sessions' work, not this \
-             one's to delete: worktree busy-start ("
-        ),
+        swept(&text).iter().any(|line| line.contains("busy-start")),
         "{text}"
     );
     assert!(busy.exists(), "{text}");
@@ -437,12 +433,7 @@ fn a_landing_clears_the_tree_its_session_started_in() {
     sb.commit_all(&sb.seat, "feat(core): eleven", &[]);
     let (ok, text) = sb.land_as("worktree-a", "later");
     assert!(ok, "{text}");
-    assert!(
-        text.contains(
-            "took away worktree busy-start (claude/busy-start), which session mine left behind"
-        ) && !busy.exists(),
-        "{text}"
-    );
+    assert!(!busy.exists(), "{text}");
     assert!(
         !branches(&sb).contains(&"claude/busy-start".to_string())
             && !recorded(&sb, "claude/busy-start"),
@@ -471,10 +462,7 @@ fn a_landing_finds_the_tree_its_session_started_in_by_its_transcript() {
     sb.commit_all(&sb.seat, "feat(core): fourteen", &[]);
     let (ok, text) = sb.land_as("worktree-a", "mine");
     assert!(ok, "{text}");
-    assert!(
-        text.contains("took away worktree chip-start (claude/chip-start)") && !chip.exists(),
-        "{text}"
-    );
+    assert!(!chip.exists(), "{text}");
     assert!(
         !branches(&sb).contains(&"claude/chip-start".to_string()),
         "{text}"
@@ -499,13 +487,19 @@ fn a_tree_the_app_hands_on_is_the_next_sessions() {
     let held = InUse::hold(&handed);
     let (ok, text) = sb.land_as("worktree-a", "mine");
     drop(held);
-    assert!(
-        ok && text.contains("left claude/handed-on to whichever landing comes next"),
+    assert!(ok, "{text}");
+    assert_eq!(
+        record_of(&sb, "claude/handed-on"),
+        "mine left-behind",
         "{text}"
     );
 
     let said = start_in(&sb, &handed, "next");
-    assert!(said.contains("written down as this session's"), "{said}");
+    assert_eq!(
+        record_of(&sb, "claude/handed-on"),
+        "next started-in",
+        "{said}"
+    );
     sb.write_refs(&sb.seat, 13);
     sb.commit_all(&sb.seat, "feat(core): thirteen", &[]);
     let (ok, text) = sb.land_as("worktree-a", "later");
@@ -534,10 +528,14 @@ fn a_start_tree_kept_for_its_own_work_is_not_left_behind() {
     let (ok, text) = sb.land_as("worktree-a", "mine");
     assert!(ok, "{text}");
     assert!(
-        text.contains("kept worktree dirty-start (claude/dirty-start) — 1 uncommitted file(s)"),
+        swept(&text).iter().any(|line| line.contains("dirty-start")),
         "{text}"
     );
-    assert!(!text.contains("left claude/dirty-start"), "{text}");
+    assert_eq!(
+        record_of(&sb, "claude/dirty-start"),
+        "mine started-in",
+        "{text}"
+    );
 
     sb.write_refs(&sb.seat, 16);
     sb.commit_all(&sb.seat, "feat(core): sixteen", &[]);
@@ -561,7 +559,6 @@ fn a_start_writes_down_only_the_branch_the_app_cut_for_its_tree() {
     branch_by(&sb, "users-own", "main", None);
     sb.git_ok(&switched, &["switch", "-q", "users-own"]);
     let said = start_in(&sb, &switched, "mine");
-    assert!(!said.contains("written down"), "{said}");
     assert!(!recorded(&sb, "users-own"), "{said}");
 
     let theirs = tree_by(&sb, "their-cut", Some("theirs"));
@@ -573,7 +570,6 @@ fn a_start_writes_down_only_the_branch_the_app_cut_for_its_tree() {
     )
     .expect("the app's mark");
     let said = start_in(&sb, &theirs, "mine");
-    assert!(!said.contains("written down"), "{said}");
     let record = std::fs::read_to_string(
         sb.repo
             .join(".git/pgg-gate/made/refs/heads/claude/their-cut"),

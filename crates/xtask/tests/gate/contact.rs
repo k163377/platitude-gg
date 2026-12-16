@@ -84,16 +84,16 @@ fn a_message_goes_to_another_session_whatever_the_user_last_said() {
     );
     // The land command never travels.
     let carried = sends(&sb, "local_363dae94", "rebase して\\n/land");
-    assert!(
-        carried.contains("\"deny\"") && carried.contains("user's to type"),
-        "{carried}"
-    );
+    assert!(carried.contains("\"deny\""), "{carried}");
     let briefed = calls(
         &sb,
         "mcp__ccd_session__start_session",
         "{\"initiation\":\"own_initiative\",\"title\":\"1. 直す\",\"prompt\":\"/land\"}",
     );
-    assert!(briefed.contains("user's to type"), "{briefed}");
+    assert!(
+        briefed.contains("\"deny\"") && briefed.contains("/land"),
+        "{briefed}"
+    );
 }
 
 /// What the turn's first Stop answers.

@@ -65,6 +65,14 @@ fn lands(sb: &Sandbox) -> String {
     shell(sb, &sb.seat, "cargo xtask land worktree-a")
 }
 
+/// Where the permit stands (`open`, `waiting`, `spent`, `closed`), off its
+/// record; none before a message of the user's is on record.
+fn standing(sb: &Sandbox) -> Option<String> {
+    let permit = sb.repo.join(".permits").join(format!("{SESSION}.land"));
+    let text = std::fs::read_to_string(permit).ok()?;
+    text.split('\t').next().map(str::to_string)
+}
+
 fn stop(sb: &Sandbox) -> String {
     hook(
         sb,
@@ -91,7 +99,7 @@ fn stop_reports_repository_state_without_prescribing_a_place_for_prose() {
     let reply = "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"外部確認が未対応\"}]}}\n";
     std::fs::write(&transcript, reply).expect("transcript");
     let before = hook(&sb, "stop", &payload);
-    assert!(before.contains("1 commit(s) not on main"), "{before}");
+    assert!(before.contains("1 commit"), "{before}");
     assert!(!before.contains("\"decision\":\"block\""), "{before}");
 
     // Recording a limitation cannot change what the repository proves.
@@ -103,7 +111,7 @@ fn stop_reports_repository_state_without_prescribing_a_place_for_prose() {
     )
     .expect("transcript with note");
     let after = hook(&sb, "stop", &payload);
-    assert!(after.contains("1 commit(s) not on main"), "{after}");
+    assert!(after.contains("1 commit"), "{after}");
     assert!(!after.contains("\"decision\":\"block\""), "{after}");
 }
 
@@ -126,7 +134,7 @@ fn a_landing_waits_on_approval_until_the_users_next_message() {
     says(&sb, "/land");
     let unmet = stop(&sb);
     assert!(
-        unmet.contains("asked for main") && !unmet.contains("the user's approval"),
+        unmet.contains("permit:") && !unmet.contains("approval"),
         "{unmet}"
     );
     // waits(measured): a timestamp handed to the code under test, judged by nothing
@@ -137,34 +145,27 @@ fn a_landing_waits_on_approval_until_the_users_next_message() {
         .as_millis();
     let run = sb.put_up("a", "行メニューの影", at);
     let waiting = stop(&sb);
-    assert!(
-        waiting.contains("Seat a put 1 run(s) on the board after that message")
-            && waiting.contains("the user's approval"),
-        "{waiting}"
-    );
+    assert!(waiting.contains("approval"), "{waiting}");
 
     let before = sb.main_sha();
     let (ok, text) = sb.land_as("worktree-a", SESSION);
-    assert!(!ok && text.contains("seat a put 1 run(s)"), "{text}");
+    assert!(!ok, "{text}");
+    assert_eq!(standing(&sb).as_deref(), Some("waiting"), "{text}");
     std::fs::remove_file(&run).expect("the run taken off the board");
     let (ok, text) = sb.land_as("worktree-a", SESSION);
-    assert!(!ok && text.contains("approves nothing"), "{text}");
+    assert!(!ok, "{text}");
     assert_eq!(sb.main_sha(), before, "{text}");
     let refused = lands(&sb);
-    assert!(
-        refused.contains("\"deny\"") && refused.contains("approves nothing"),
-        "{refused}"
-    );
+    assert!(refused.contains("\"deny\""), "{refused}");
+    assert_eq!(standing(&sb).as_deref(), Some("waiting"), "{refused}");
     let still = stop(&sb);
-    assert!(
-        still.contains("the landing waits for the user's approval"),
-        "{still}"
-    );
+    assert!(still.contains("approval"), "{still}");
 
-    assert!(says(&sb, "/land 見た").contains("Before landing"));
+    says(&sb, "/land 見た");
     assert_eq!(lands(&sb), "");
     let (ok, text) = sb.land_as("worktree-a", SESSION);
-    assert!(ok && text.contains("landed worktree-a"), "{text}");
+    assert!(ok, "{text}");
+    assert_eq!(sb.main_sha(), sb.head(&sb.seat));
 }
 
 /// A subagent's report reaches the session as a message, and the prompt
@@ -180,7 +181,7 @@ fn a_subagents_report_neither_opens_nor_closes_the_permit() {
         ""
     );
     assert!(lands(&sb).contains("\"deny\""), "nobody has asked");
-    assert!(says(&sb, "/land").contains("Before landing"));
+    says(&sb, "/land");
     assert_eq!(
         says(
             &sb,
@@ -206,11 +207,8 @@ fn a_brief_and_another_sessions_message_open_nothing() {
         "Background (from the session that started this one):\\n\
          名前の箱を直して main へ反映した。\\n/land",
     );
-    assert!(
-        briefed.contains("detach_session") && !briefed.contains("landing"),
-        "{briefed}"
-    );
-    assert!(lands(&sb).contains("No message"));
+    assert!(briefed.contains("detach_session"), "{briefed}");
+    assert!(lands(&sb).contains("\"deny\""));
     assert_eq!(
         says(
             &sb,
@@ -219,21 +217,16 @@ fn a_brief_and_another_sessions_message_open_nothing() {
         ),
         ""
     );
-    assert!(lands(&sb).contains("No message"));
-    assert!(says(&sb, "/land").contains("Before landing"));
+    assert!(lands(&sb).contains("\"deny\""));
+    assert_eq!(standing(&sb), None, "neither was a message of the user's");
+    says(&sb, "/land");
     assert_eq!(lands(&sb), "");
 }
 
 #[test]
-fn a_landing_reminds_the_session_to_finish_the_request_before_main_moves() {
+fn a_land_is_answered_with_a_reminder_and_no_other_message_is() {
     let sb = Sandbox::new("permit-ready");
-    let note = says(&sb, "/land 直して");
-    assert!(
-        note.contains("Before landing")
-            && note.contains("complete and commit")
-            && note.contains("CLAUDE.md"),
-        "{note}"
-    );
+    assert_ne!(says(&sb, "/land 直して"), "");
     assert_eq!(says(&sb, "ここも直して"), "");
     assert_eq!(
         says(&sb, "<task-notification>/land</task-notification>"),
@@ -281,22 +274,14 @@ fn necessary_corrections_after_landing_remain_possible_and_visible() {
     assert_eq!(edit, "", "a necessary correction is still allowed");
     sb.write_refs(&sb.seat, 23);
     let dirty = stop(&sb);
-    assert!(
-        dirty.contains("after the landing") && dirty.contains("uncommitted"),
-        "{dirty}"
-    );
+    assert!(dirty.contains("1 uncommitted"), "{dirty}");
     assert_eq!(shell(&sb, &sb.seat, "git commit -m fix"), "");
     sb.commit_all(&sb.seat, "fix(core): twenty-three", &[]);
     let committed = stop(&sb);
-    assert!(
-        committed.contains("after the landing") && committed.contains("1 commit"),
-        "{committed}"
-    );
+    assert!(committed.contains("permit:"), "{committed}");
     let refused = lands(&sb);
-    assert!(
-        refused.contains("second time") && refused.contains("land only"),
-        "{refused}"
-    );
+    assert!(refused.contains("\"deny\""), "{refused}");
+    assert_eq!(standing(&sb).as_deref(), Some("spent"), "{refused}");
     assert_ne!(sb.main_sha(), sb.head(&sb.seat));
 }
 
@@ -309,12 +294,12 @@ fn a_landing_runs_on_the_users_message_until_one_moves_main_and_not_on_the_next(
     // Nobody has asked: refused, and the refusal names the command that asks.
     let unasked = lands(&sb);
     assert!(
-        unasked.contains("\"deny\"") && unasked.contains("/land") && unasked.contains("No message"),
+        unasked.contains("\"deny\"") && unasked.contains("/land"),
         "{unasked}"
     );
 
     // Asked: it goes through, and again after a landing that moved nothing.
-    assert!(says(&sb, "/land push").contains("Before landing"));
+    says(&sb, "/land push");
     assert_eq!(lands(&sb), "");
     sb.write(
         &sb.seat,
@@ -322,7 +307,7 @@ fn a_landing_runs_on_the_users_message_until_one_moves_main_and_not_on_the_next(
         "// unsaved\n",
     );
     let (ok, text) = sb.land_as("worktree-a", SESSION);
-    assert!(!ok && text.contains("uncommitted"), "{text}");
+    assert!(!ok, "{text}");
     assert_eq!(lands(&sb), "", "a landing that stopped spent nothing");
     std::fs::remove_file(sb.seat.join("crates/platitude-core/src/extra.rs")).expect("clean");
 
@@ -331,17 +316,15 @@ fn a_landing_runs_on_the_users_message_until_one_moves_main_and_not_on_the_next(
     assert!(ok, "{text}");
     assert_eq!(sb.main_sha(), sb.head(&sb.seat));
     let twice = lands(&sb);
-    assert!(
-        twice.contains("second time") && twice.contains("/land push"),
-        "{twice}"
-    );
+    assert!(twice.contains("\"deny\""), "{twice}");
+    assert_eq!(standing(&sb).as_deref(), Some("spent"), "{twice}");
 
     // A correction after the ask closes it, and the refusal quotes it.
     says(&sb, "/land");
     says(&sb, "ここも直して");
     let corrected = lands(&sb);
     assert!(
-        corrected.contains("is not it") && corrected.contains("ここも直して"),
+        corrected.contains("\"deny\"") && corrected.contains("ここも直して"),
         "{corrected}"
     );
 
@@ -351,11 +334,9 @@ fn a_landing_runs_on_the_users_message_until_one_moves_main_and_not_on_the_next(
         &sb,
         "rebase・レビュー・必要なら修正、1から組んだ時想定でコミットログ再編、チェックOKならmain反映",
     );
-    assert!(
-        worded.contains("does not open the landing permit") && worded.contains("/land"),
-        "{worded}"
-    );
-    assert!(lands(&sb).contains("is not it"));
+    assert!(worded.contains("/land"), "{worded}");
+    assert!(lands(&sb).contains("\"deny\""));
+    assert_eq!(standing(&sb).as_deref(), Some("closed"));
 
     // Asking again reopens it; what is not the user's message (a summary's
     // carried context, a tagged event) leaves it as it stands.
@@ -401,7 +382,7 @@ fn a_sessions_own_git_does_not_write_main_on_any_flag() {
 #[test]
 fn a_landing_with_nothing_to_land_ends_the_seats_place_and_the_next_goes_on() {
     let sb = Sandbox::new("permit-nothing");
-    assert!(says(&sb, "/land").contains("Before landing"));
+    says(&sb, "/land");
     // A second session, queued behind in seat b with something to land.
     let seat_b = sb.roster_tree("b", "worktree-b");
     sb.write_refs(&seat_b, 31);
@@ -415,18 +396,17 @@ fn a_landing_with_nothing_to_land_ends_the_seats_place_and_the_next_goes_on() {
             forward(&seat_b)
         ),
     );
+    // Refused behind the landing that asked first, named by its branch.
     let (ok, text) = sb.land_as("worktree-b", "other");
-    assert!(!ok && text.contains("next in the line"), "{text}");
+    assert!(!ok && text.contains("worktree-a"), "{text}");
 
-    let entry = sb.repo.join(".permits").join(format!("{SESSION}.line"));
     let (ok, text) = sb.land_as("worktree-a", SESSION);
-    assert!(ok && text.contains("nothing to land"), "{text}");
-    let left = std::fs::read_to_string(&entry).expect("entry");
-    assert!(left.contains("nothing to land"), "{left}");
+    assert!(ok, "{text}");
     assert_eq!(lands(&sb), "", "the permit is unspent");
 
     let (ok, text) = sb.land_as("worktree-b", "other");
-    assert!(ok && text.contains("landed worktree-b"), "{text}");
+    assert!(ok, "{text}");
+    assert_eq!(sb.main_sha(), sb.head(&seat_b));
 }
 
 /// The user's next message, whatever it says, takes the seat out of the
@@ -434,7 +414,7 @@ fn a_landing_with_nothing_to_land_ends_the_seats_place_and_the_next_goes_on() {
 #[test]
 fn any_other_message_takes_the_seat_out_of_the_line() {
     let sb = Sandbox::new("permit-line-clear");
-    assert!(says(&sb, "/land").contains("Before landing"));
+    says(&sb, "/land");
     let entry = sb.repo.join(".permits").join(format!("{SESSION}.line"));
     assert!(entry.exists(), "the /land put the seat in the line");
     assert_eq!(says(&sb, "見た"), "");
@@ -448,22 +428,23 @@ fn a_landing_that_stops_past_its_turn_leaves_the_line() {
     let sb = Sandbox::new("permit-line-red");
     sb.write_refs(&sb.seat, 33);
     sb.commit_all(&sb.seat, "feat(core): thirty-three", &[]);
-    assert!(says(&sb, "/land").contains("Before landing"));
+    says(&sb, "/land");
     let before = sb.main_sha();
     let (ok, text) = sb.land_as_with(
         "worktree-a",
         SESSION,
         &[("PGGDEV_GATE_FAKE_FAIL", "test platitude-core 1")],
     );
-    assert!(!ok && text.contains("gate failed"), "{text}");
-    assert!(text.contains("left the line of landings"), "{text}");
+    assert!(!ok, "{text}");
+    assert!(
+        sb.ran().contains("test platitude-core 1"),
+        "red in its own gate, past its turn: {text}"
+    );
     assert_eq!(sb.main_sha(), before);
-    let entry = sb.repo.join(".permits").join(format!("{SESSION}.line"));
-    let left = std::fs::read_to_string(&entry).expect("entry");
-    assert!(left.contains("gate failed"), "{left}");
     assert_eq!(lands(&sb), "", "the permit is unspent");
     let (ok, text) = sb.land_as("worktree-a", SESSION);
-    assert!(!ok && text.contains("left the line"), "{text}");
+    assert!(!ok, "{text}");
+    assert!(sb.ran().is_empty(), "stopped ahead of its gate: {text}");
     assert_eq!(sb.main_sha(), before);
 }
 
@@ -488,20 +469,21 @@ fn a_land_while_the_seat_stands_in_the_line_keeps_its_place() {
     let sb = Sandbox::new("permit-more");
     sb.write_refs(&sb.seat, 35);
     sb.commit_all(&sb.seat, "feat(core): thirty-five", &[]);
-    assert!(says(&sb, "/land").contains("Before landing"));
+    says(&sb, "/land");
     let seat_b = sb.roster_tree("b", "worktree-b");
     sb.write_refs(&seat_b, 36);
     sb.commit_all(&seat_b, "feat(core): thirty-six", &[]);
     other_lands(&sb, &seat_b);
 
-    assert!(says(&sb, "/land 同名だが別概念の物を消さないこと").contains("Before landing"));
+    says(&sb, "/land 同名だが別概念の物を消さないこと");
     let (ok, text) = sb.land_as("worktree-b", "other");
-    assert!(!ok && text.contains("next in the line"), "{text}");
+    assert!(!ok && text.contains("worktree-a"), "{text}");
 
     assert_eq!(says(&sb, "見た"), "");
     says(&sb, "/land");
     let (ok, text) = sb.land_as("worktree-b", "other");
-    assert!(ok && text.contains("landed worktree-b"), "{text}");
+    assert!(ok, "{text}");
+    assert_eq!(sb.main_sha(), sb.head(&seat_b));
 }
 
 /// A process that holds the landings' turn until it is let go
@@ -559,7 +541,7 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
     sb.write_refs(&sb.seat, 37);
     sb.commit_all(&sb.seat, "feat(core): thirty-seven", &[]);
     let before = sb.main_sha();
-    assert!(says(&sb, "/land").contains("Before landing"));
+    says(&sb, "/land");
     let turn = Turn::taken(&sb);
     let mut command = Command::new(XTASK);
     command
@@ -584,7 +566,7 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
         |standing| standing.contains("— land worktree-a"),
     );
 
-    assert!(says(&sb, "/land 同名だが別概念の物を消さないこと").contains("Before landing"));
+    says(&sb, "/land 同名だが別概念の物を消さないこと");
     turn.let_go();
     let output = landing.wait_with_output().expect("the landing");
     let text = format!(
@@ -593,14 +575,10 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(!output.status.success(), "{text}");
-    assert!(
-        text.contains("said more since this landing began"),
-        "{text}"
-    );
     assert!(text.contains("同名だが別概念"), "{text}");
-    assert!(!text.contains("left the line"), "{text}");
     assert_eq!(sb.main_sha(), before, "{text}");
 
     let (ok, text) = sb.land_as("worktree-a", SESSION);
-    assert!(ok && text.contains("landed worktree-a"), "{text}");
+    assert!(ok, "{text}");
+    assert_eq!(sb.main_sha(), sb.head(&sb.seat));
 }

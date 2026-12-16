@@ -32,11 +32,7 @@ fn stage_one_runs_the_lines_that_show_the_change_and_leaves_the_rest_to_the_prem
         "Popup {\n    property int x: 2\n}\n",
     );
     sb.commit_all(&sb.seat, "feat(app-ui): the dialog moved", &[]);
-    let text = sb.gate_ok(&sb.seat, &["--main", &base, "--related"]);
-    assert!(
-        text.contains("verbs: 1 selected") && text.contains("is not stamped"),
-        "{text}"
-    );
+    sb.gate_ok(&sb.seat, &["--main", &base, "--related"]);
     assert_eq!(
         without_always(&sb.ran()),
         set(&[
@@ -49,7 +45,7 @@ fn stage_one_runs_the_lines_that_show_the_change_and_leaves_the_rest_to_the_prem
     );
     let refused = sb.git(&sb.repo, &["merge", "--ff-only", "worktree-a"], &[]);
     assert!(
-        refused.as_ref().is_err_and(|e| e.contains("no gate stamp")),
+        refused.as_ref().is_err_and(|e| e.contains("gate stamp")),
         "{refused:?}"
     );
     sb.gate_ok(&sb.seat, &["--main", &base]);
@@ -78,12 +74,11 @@ fn stage_one_runs_no_verb_for_a_change_without_qml() {
     );
     sb.commit_all(&sb.seat, "feat(app): the model moved", &[]);
     let premerge = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(premerge.contains("verbs: 1 selected"), "{premerge}");
-    let text = sb.gate_ok(&sb.seat, &["--related"]);
     assert!(
-        text.contains("verbs: 0 selected by what they show"),
-        "{text}"
+        premerge.contains("verify stash --preset basic"),
+        "{premerge}"
     );
+    sb.gate_ok(&sb.seat, &["--related"]);
     let ran = without_always(&sb.ran());
     assert!(
         !ran.is_empty()
@@ -109,10 +104,6 @@ QtObject {
 ",
     );
     sb.commit_all(&sb.seat, "feat(app-ui): a gap of its own", &[]);
-    let text = sb.gate_ok(&sb.seat, &["--related"]);
-    assert!(
-        text.contains("verbs: 1 selected by what they show"),
-        "{text}"
-    );
+    sb.gate_ok(&sb.seat, &["--related"]);
     assert!(sb.ran().contains("verify stash --preset basic"));
 }

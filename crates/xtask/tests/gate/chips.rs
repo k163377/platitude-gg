@@ -63,13 +63,13 @@ fn a_chip_is_refused_over_the_work_the_seat_is_already_holding() {
     // columns goes wrong — git's answer arrives trimmed.
     sb.write_refs(&sb.seat, 1);
     let refused = pre_chip(&sb, &sb.seat, core);
-    assert!(refused.contains("already has open"), "{refused}");
+    assert!(refused.contains("\"deny\""), "{refused}");
 
     // Committed: the branch carries it until it lands, so the chip's
     // session would still start from a main without it.
     sb.commit_all(&sb.seat, "feat(core): refs", &[]);
     let carried = pre_chip(&sb, &sb.seat, core);
-    assert!(carried.contains("already has open"), "{carried}");
+    assert!(carried.contains("\"deny\""), "{carried}");
 
     // The primary checkout, on main, holds nothing.
     assert_eq!(
@@ -110,7 +110,7 @@ fn a_chip_holds_its_number_until_it_is_withdrawn() {
 
     assert_eq!(sb.hook("post-tool", &first("PostToolUse", PROPOSED)), "");
     let taken = sb.hook("pre-tool", &second);
-    assert!(taken.contains("already the live chip '1. 直す'"), "{taken}");
+    assert!(taken.contains("Priority 1"), "{taken}");
     for initiation in ["offer", "user_asked"] {
         let not_a_chip = proposal(&sb.repo, "PreToolUse", initiation, "1. 別の直し", more, "");
         assert_eq!(sb.hook("pre-tool", &not_a_chip), "", "{initiation}");

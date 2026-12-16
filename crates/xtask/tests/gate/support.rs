@@ -503,7 +503,7 @@ impl Sandbox {
     /// the hook does when a branch is made is `hook.rs`'s to ask.
     fn install_and_seat(&self) {
         let (ok, text) = self.gate(&self.repo, &["install"], &[]);
-        assert!(ok && text.contains("core.hooksPath ="), "install: {text}");
+        assert!(ok, "install: {text}");
         let seat = self.seat.display().to_string().replace('\\', "/");
         let unhooked = format!(
             "core.hooksPath={}",

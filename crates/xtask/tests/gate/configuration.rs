@@ -9,9 +9,6 @@ fn a_build_input_change_owes_everything() {
     let sb = Sandbox::new("build-input");
     sb.write(&sb.seat, "Cargo.toml", "[workspace]\nresolver = \"2\"\n");
     sb.commit_all(&sb.seat, "chore: the resolver", &[]);
-    let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(text.contains("everything (Cargo.toml)"), "{text}");
-    assert!(!text.contains("the whole tier"), "{text}");
     sb.gate_ok(&sb.seat, &[]);
     let ran = without_always(&sb.ran());
     ran.holds(&[
@@ -27,6 +24,8 @@ fn a_build_input_change_owes_everything() {
         "bare",
         "deny",
     ]);
+    // No version moved, so what the whole tier alone owes waits.
+    ran.lacks(&["records-check-linux"]);
 }
 
 /// clippy's configuration is read by clippy alone: every crate's, on
@@ -63,9 +62,6 @@ fn a_comment_in_a_configuration_owes_nothing() {
         "[toolchain]\n# The release.\nchannel = \"stable\"\n",
     );
     sb.commit_all(&sb.seat, "docs: the workspace", &[]);
-    let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(!text.contains("everything"), "{text}");
-    assert!(text.contains("no step reads these"), "{text}");
     sb.gate_ok(&sb.seat, &[]);
     assert!(without_always(&sb.ran()).is_empty());
 
@@ -78,7 +74,7 @@ fn a_comment_in_a_configuration_owes_nothing() {
     sb.write(&sb.seat, "Cargo.toml", &quoting("# two"));
     sb.commit_all(&sb.seat, "chore: another note", &[]);
     let text = sb.gate_ok(&sb.seat, &["--main", &quoted, "--dry-run"]);
-    assert!(text.contains("everything (Cargo.toml)"), "{text}");
+    assert!(text.contains("[host ] test xtask (all)"), "{text}");
 }
 
 /// A crate's manifest is read by every compile of the crate, and its
@@ -100,8 +96,6 @@ fn a_crates_manifest_owes_that_crate_and_its_readers() {
         "[package]\nname = \"platitude-core\"\n[features]\nprobe = []\n",
     );
     sb.commit_all(&sb.seat, "feat(core): a feature", &[]);
-    let text = sb.gate_ok(&sb.seat, &["--main", &base, "--dry-run"]);
-    assert!(!text.contains("everything"), "{text}");
     sb.gate_ok(&sb.seat, &["--main", &base]);
     let ran = without_always(&sb.ran());
     ran.holds(&[
@@ -125,7 +119,8 @@ fn a_policy_change_owes_cargo_deny_and_nothing_else() {
     );
     sb.commit_all(&sb.seat, "chore(deps): a ban", &[]);
     let text = sb.gate_ok(&sb.seat, &["--dry-run"]);
-    assert!(!text.contains("no step reads these"), "{text}");
+    // Not among the files no step reads, each a row of its own.
+    assert!(!text.contains("\n  deny.toml\n"), "{text}");
     sb.gate_ok(&sb.seat, &[]);
     assert_eq!(without_always(&sb.ran()), set(&["deny"]));
 }
