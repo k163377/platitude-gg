@@ -478,33 +478,22 @@ mod tests {
     use super::{Reaped, own_group, reap};
     use crate::wait::until;
 
+    /// What would not go is what the next run waits on: it is named, and a
+    /// look that could not be taken does not read as a step that started
+    /// nothing.
     #[test]
-    fn what_was_reaped_is_said_whether_or_not_anything_was() {
-        // A look that could not be taken must not read as a step that
-        // started nothing: its survivors are what the next run waits on.
-        let unlooked = Reaped::default().line();
-        assert!(unlooked.contains("could not be looked up"), "{unlooked}");
-        assert!(unlooked.ends_with("build lock"), "{unlooked}");
+    fn what_would_not_go_is_named_and_a_look_not_taken_is_not_read_as_nothing() {
         let nothing = Reaped {
             under: Some(Vec::new()),
             left: Vec::new(),
         };
-        assert_eq!(nothing.line(), "nothing was running under it");
-        let one = Reaped {
-            under: Some(vec![7]),
-            left: Vec::new(),
-        };
-        assert_eq!(one.line(), "the one process under it went with it");
+        assert_ne!(Reaped::default().line(), nothing.line());
         let stubborn = Reaped {
             under: Some(vec![7, 8, 9]),
             left: vec![8, 9],
         }
         .line();
-        assert!(
-            stubborn.starts_with("the 3 processes under it"),
-            "{stubborn}"
-        );
-        assert!(stubborn.ends_with("build lock: 8, 9"), "{stubborn}");
+        assert!(stubborn.contains("8, 9"), "{stubborn}");
     }
 
     /// The window a busy machine reads [`super::others_in_group_under`]

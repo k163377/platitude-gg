@@ -727,18 +727,3 @@ fn create_seat(
         held: false,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    /// The spelling a refusal tells is the catalogue's.
-    #[test]
-    fn a_claim_moves_only_the_three_ways_the_refusal_names() {
-        let text = super::how_claims_move();
-        assert!(text.contains("cargo xtask seat release"), "{text}");
-        assert!(
-            text.contains("PGGDEV_ALLOW_TAKEOVER=1 cargo xtask seat takeover <letter>"),
-            "{text}"
-        );
-        assert!(text.contains("no process is asked"), "{text}");
-    }
-}

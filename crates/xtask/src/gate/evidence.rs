@@ -343,7 +343,7 @@ mod tests {
             Duration::from_secs(1),
             &dir.join("asked.txt"),
         );
-        assert!(why.contains("could not be started"), "{why}");
+        assert!(why.contains("a missing program"), "{why}");
     }
 
     #[test]
@@ -397,7 +397,7 @@ mod tests {
         )
         .expect("kept")
         .expect("a line to say");
-        assert!(note.contains("undetermined"), "{note}");
+        assert!(note.contains("failed/1789397704-55500"), "{note}");
         let beside = logs
             .join("failed")
             .join("1789397704-55500")

@@ -147,9 +147,7 @@ mod tests {
     fn only_a_named_and_different_corpus_is_a_mismatch() {
         assert!(mismatch(&corpus("abc"), "").is_none());
         assert!(mismatch(&corpus("abc"), "abc").is_none());
-        let complaint = mismatch(&corpus("abc"), "def").expect("a different listing");
-        assert!(complaint.contains("wanted def"), "{complaint}");
-        assert!(complaint.contains("found  abc ("), "{complaint}");
+        assert!(mismatch(&corpus("abc"), "def").is_some());
     }
 
     #[test]

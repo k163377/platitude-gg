@@ -773,6 +773,19 @@ mod tests {
         drawn_out_of_step(&files, &words(rows), &words(cards))
     }
 
+    /// The failures are `wanted`'s and no other, in its order: each names a
+    /// place and what is wrong there.
+    #[track_caller]
+    fn assert_named(failures: &[String], wanted: &[(&str, &str)]) {
+        assert_eq!(failures.len(), wanted.len(), "{failures:#?}");
+        for (failure, (place, name)) in failures.iter().zip(wanted) {
+            assert!(
+                failure.contains(place) && failure.contains(name),
+                "{place} {name}: {failures:#?}"
+            );
+        }
+    }
+
     /// A row of the type is drawn off the answer: it writes nothing the
     /// answer decides, and no divider is declared above it — one above what
     /// stands outside the type is the menu's own.
@@ -782,18 +795,14 @@ mod tests {
                     doable: false\n        onTriggered: push()\n    }\n    AppMenuSeparator {}\n    AppMenuItem {\n        \
                     word: \"pull\"\n    }\n    AppMenuSeparator {}\n    GitHubMenu {}\n    AppMenu {\n        \
                     word: \"tag\"\n        applies: false\n    }\n}\n";
-        assert_eq!(
-            drawn(&[("Menu.qml", menu)], &["push", "pull"], &["tag"]),
-            [
-                "crates/platitude-app/src/ui/Menu.qml:2: the row `push` writes `offered`, which the answer \
-                 decides (`MenuLines` draws it)",
-                "crates/platitude-app/src/ui/Menu.qml:2: the row `push` writes `doable`, which the answer \
-                 decides (`MenuLines` draws it)",
-                "crates/platitude-app/src/ui/Menu.qml:14: the card `tag` writes `applies`, which the answer \
-                 decides (`MenuLines` draws it)",
-                "crates/platitude-app/src/ui/Menu.qml:8: a divider declared above `AppMenuItem`, which the type \
-                 draws — the answer parts its rows where the group changes (`MenuLines`)",
-            ]
+        assert_named(
+            &drawn(&[("Menu.qml", menu)], &["push", "pull"], &["tag"]),
+            &[
+                ("ui/Menu.qml:2:", "`offered`"),
+                ("ui/Menu.qml:2:", "`doable`"),
+                ("ui/Menu.qml:14:", "`applies`"),
+                ("ui/Menu.qml:8:", "`AppMenuItem`"),
+            ],
         );
     }
 
@@ -805,20 +814,17 @@ mod tests {
         let part = "import QtQuick\n\n// A row.\nAppMenuItem {\n    word: \"push\"\n}\n";
         let menu = "AppMenu {\n    AppMenuSeparator {}\n    BranchPushRow {}\n    CodeChip {\n        word: \"edit\"\n    \
                     }\n    AppMenuItem {\n        word: \"pusj\"\n    }\n}\n";
-        assert_eq!(
-            drawn(
+        assert_named(
+            &drawn(
                 &[("BranchPushRow.qml", part), ("Menu.qml", menu)],
                 &["push", "pull"],
-                &[]
+                &[],
             ),
-            [
-                "crates/platitude-app/src/ui/Menu.qml:7: names the row `pusj`, which core has none of \
-                 (crates/platitude-core/src/menu/row.rs)",
-                "crates/platitude-app/src/ui/Menu.qml:2: a divider declared above `BranchPushRow`, which the type \
-                 draws — the answer parts its rows where the group changes (`MenuLines`)",
-                "crates/platitude-core/src/menu/row.rs: core's row `pull` has no part in crates/platitude-app/src/ui \
-                 — no menu could draw it (an `AppMenuItem` naming `word: \"pull\"`)",
-            ]
+            &[
+                ("ui/Menu.qml:7:", "`pusj`"),
+                ("ui/Menu.qml:2:", "`BranchPushRow`"),
+                ("menu/row.rs:", "`pull`"),
+            ],
         );
     }
 
@@ -836,16 +842,12 @@ mod tests {
             .iter()
             .map(|(name, text)| ((*name).to_string(), Code::of(text)))
             .collect();
-        assert_eq!(
-            rows_writing_their_own(&files),
-            [
-                "crates/platitude-app/src/ui/Menu.qml:3: a row (`BranchPushRow`) writes `enabled`, which the row \
-                 keeps for itself — off while it is off show; a row that cannot be done now says `doable: false` \
-                 (`AppMenuItem.doable`)",
-                "crates/platitude-app/src/ui/Menu.qml:7: a row (`AppMenuItem`) writes `enabled`, which the row \
-                 keeps for itself — off while it is off show; a row that cannot be done now says `doable: false` \
-                 (`AppMenuItem.doable`)",
-            ]
+        assert_named(
+            &rows_writing_their_own(&files),
+            &[
+                ("ui/Menu.qml:3:", "`BranchPushRow`"),
+                ("ui/Menu.qml:7:", "`AppMenuItem`"),
+            ],
         );
     }
 
@@ -882,17 +884,12 @@ mod tests {
         let whys = ["opening".to_string(), "held".to_string()];
         let files = [(WORDS.to_string(), Code::of(words))];
         let failures = sentences_out_of_step(&files, &whys).expect("the function is there");
-        assert_eq!(failures.len(), 2, "{failures:?}");
-        assert!(
-            failures[0].contains("no sentence for `held`"),
-            "{failures:?}"
-        );
-        assert!(failures[1].contains("says `gone`"), "{failures:?}");
+        assert_named(&failures, &[(WORDS, "`held`"), (WORDS, "`gone`")]);
 
         let elsewhere = [("Other.qml".to_string(), Code::of(words))];
         let failures = sentences_out_of_step(&elsewhere, &whys).expect("nothing to read");
         assert_eq!(failures.len(), 1, "{failures:?}");
-        assert!(failures[0].contains("not read"), "{failures:?}");
+        assert!(failures[0].contains(WORDS), "{failures:?}");
     }
 
     #[test]
@@ -951,16 +948,12 @@ mod tests {
                     word: \"reset\"\n        warning: resetItem.warn === \"uncommitted\" ? \"too\" : \"\"\n    }\n}\n";
         let files = [("Menu.qml".to_string(), Code::of(menu))];
         let warns = ["only-holder".to_string(), "uncommitted".to_string()];
-        assert_eq!(
-            warnings_out_of_step(&files, &warns),
-            [
-                "crates/platitude-app/src/ui/Menu.qml:4: compares a row's warning with `only-holdr`, which core \
-                 never gives (crates/platitude-core/src/menu/line.rs `Warn::word`) — the press it holds back \
-                 would go as an unwarned one",
-                "crates/platitude-core/src/menu/line.rs: core's warning `only-holder` is compared with by no row \
-                 in crates/platitude-app/src/ui — the press it is given for would go as an unwarned one \
-                 (`Warn::word`)",
-            ]
+        assert_named(
+            &warnings_out_of_step(&files, &warns),
+            &[
+                ("ui/Menu.qml:4:", "`only-holdr`"),
+                ("menu/line.rs:", "`only-holder`"),
+            ],
         );
     }
 }

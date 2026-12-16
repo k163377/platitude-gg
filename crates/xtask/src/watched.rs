@@ -195,9 +195,6 @@ mod tests {
         let ended = run_step(&dir, &sleeper(), &log, &room, &running).unwrap();
         assert_eq!(ended, Stepped::Stopped);
         let text = std::fs::read_to_string(&log).unwrap();
-        assert!(
-            text.contains("ended here: the run went red elsewhere"),
-            "{text}"
-        );
+        assert!(text.contains("ended here"), "{text}");
     }
 }

@@ -341,20 +341,15 @@ mod tests {
         let stray = qml_notes(&at("ui/words/Stray.qml")).expect("notes");
         assert_eq!(stray.len(), 2, "{stray:?}");
         assert!(
-            stray[0].contains("src/ui/words/qmldir and main.rs"),
+            stray[0].contains("ui/words/qmldir") && stray[0].contains("qrc::embed!"),
             "{stray:?}"
         );
-        assert!(
-            stray[1].contains(
-                "ui/words/Stray.qml is not declared by the module's qmldir — a singleton is \
-                 declared there"
-            ),
-            "{stray:?}"
-        );
+        assert!(stray[1].contains("ui/words/Stray.qml"), "{stray:?}");
         let reader = qml_notes(&at("ui/Reader.qml")).expect("notes");
         assert!(
-            reader.iter().any(|note| note
-                .contains("ui/Reader.qml:2: reads Words without importing platitude.ui.words")),
+            reader
+                .iter()
+                .any(|note| note.contains("ui/Reader.qml:2:") && note.contains("Words")),
             "{reader:?}"
         );
     }

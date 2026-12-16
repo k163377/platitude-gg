@@ -347,15 +347,14 @@ mod tests {
         let wordless = format!("{TABLE}host\tpush-lease-far\t-\tthe far side\n");
         let said = Tiers::parse(&wordless).complaints(&lines);
         assert!(
-            said.len() == 1 && said[0].contains("starts with `git:`"),
+            said.len() == 1 && said[0].contains("push-lease-far"),
             "{said:?}"
         );
         for tier in ["host", "fonts"] {
             let leaning = format!("{TABLE}{tier}\tpush-lease-far\tpush-lease\tgit: the far side\n");
             let said = Tiers::parse(&leaning).complaints(&lines);
             assert!(
-                said.len() == 1
-                    && said[0].contains(&format!("is a {tier} row and leans on nothing")),
+                said.len() == 1 && said[0].contains("push-lease-far"),
                 "{tier}: {said:?}"
             );
         }
@@ -392,7 +391,7 @@ mod tests {
             ],
         );
         assert!(
-            back.len() == 1 && back[0].contains("is registered"),
+            back.len() == 1 && back[0].contains("discard-file b.txt"),
             "{back:?}"
         );
         let moved = said(
@@ -405,17 +404,17 @@ mod tests {
             ],
         );
         assert!(
-            moved.len() == 1 && moved[0].contains("keep one of them before the merge"),
+            moved.len() == 1 && moved[0].contains("file-menu b.txt"),
             "{moved:?}"
         );
         let chained = said("twin\ta\tb\tsame\ntwin\tb\tc\tsame\n", &["c"]);
         assert!(
-            chained.iter().any(|c| c.contains("no twin itself")),
+            chained.len() == 1 && chained[0].contains("\"a\""),
             "{chained:?}"
         );
         let unread = said("whole\tonly two fields\n", &[]);
         assert!(
-            unread.iter().any(|c| c.contains("four fields")),
+            unread.len() == 1 && unread[0].contains("row 1"),
             "{unread:?}"
         );
         // A row spelled with a word the table no longer has is no row of
@@ -424,7 +423,7 @@ mod tests {
             let row = format!("{word}\tfile-menu b.txt\tstash\tpicture: the menu\n");
             let unknown = said(&row, &["file-menu b.txt", "stash"]);
             assert!(
-                unknown.iter().any(|c| c.contains("no tier")),
+                unknown.len() == 1 && unknown[0].contains("row 1"),
                 "{word}: {unknown:?}"
             );
         }
@@ -444,7 +443,7 @@ mod tests {
         for kind in ["git", "picture", "other"] {
             let bare = said(&format!("whole\tpush\t-\t{kind}: git answers"));
             assert!(
-                bare.len() == 1 && bare[0].contains("names no pre-merge line"),
+                bare.len() == 1 && bare[0].contains("\"push\""),
                 "{kind}: {bare:?}"
             );
         }
@@ -454,7 +453,7 @@ mod tests {
         }
         let unsorted = said("whole\tpush\tdiscard-many-go c.txt\tbecause");
         assert!(
-            unsorted.len() == 1 && unsorted[0].contains("starts with one of"),
+            unsorted.len() == 1 && unsorted[0].contains("\"push\""),
             "{unsorted:?}"
         );
     }
@@ -482,14 +481,11 @@ mod tests {
         let said = super::FILE;
 
         let gone = Tiers::load(&root).err().expect("no table");
-        assert!(gone.contains(said) && gone.contains("os error 2"), "{gone}");
+        assert!(gone.contains(said), "{gone}");
 
         std::fs::write(&path, b"fonts\tstash --preset basic\t-\t\xff\n").expect("bytes");
         let not_text = Tiers::load(&root).err().expect("not text");
-        assert!(
-            not_text.contains(said) && not_text.contains("UTF-8"),
-            "{not_text}"
-        );
+        assert!(not_text.contains(said) && not_text != gone, "{not_text}");
 
         std::fs::remove_file(&path).expect("rm");
         std::fs::create_dir(&path).expect("a directory in its place");

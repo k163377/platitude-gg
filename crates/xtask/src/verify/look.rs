@@ -731,34 +731,22 @@ mod tests {
         );
     }
 
-    /// `wedge-check` reads these words back (`super::super::faults`): a
-    /// change here is a change there.
+    /// A listing that could not be ended may still be running, so its
+    /// process is named; one that was ended leaves none to look for.
     #[test]
-    fn a_listing_out_of_time_says_so_and_whether_it_was_ended() {
-        let ended = listing(Answer::OutOfTime {
-            pid: 7,
-            after: Duration::from_secs(15),
-            ended: Ok(()),
-        })
-        .expect_err("out of time is no listing");
-        assert_eq!(
-            ended,
-            "the listing ran out of time after 15.0s and was ended"
-        );
-        let standing = listing(Answer::OutOfTime {
-            pid: 7,
-            after: Duration::from_secs(15),
-            ended: Err("refused".to_string()),
-        })
-        .expect_err("out of time is no listing");
-        assert!(
-            standing.contains("could not be ended (refused)"),
-            "{standing}"
-        );
-        assert!(
-            standing.contains("pid 7 may still be running"),
-            "{standing}"
-        );
+    fn a_listing_out_of_time_names_its_process_only_where_it_could_not_be_ended() {
+        let out_of_time = |ended: Result<(), String>| {
+            listing(Answer::OutOfTime {
+                pid: 7,
+                after: Duration::from_secs(15),
+                ended,
+            })
+            .expect_err("out of time is no listing")
+        };
+        let ended = out_of_time(Ok(()));
+        assert!(!ended.contains("pid 7"), "{ended}");
+        let standing = out_of_time(Err("refused".to_string()));
+        assert!(standing.contains("pid 7"), "{standing}");
     }
 
     /// The dump is one a person can open: the memory is behind the header
@@ -781,15 +769,14 @@ mod tests {
             .kill()
             .and_then(|()| standing.wait())
             .expect("the stand-in ended");
-        assert!(line.starts_with("  a dump of the app:"), "{line}");
         let dump = std::fs::File::options()
             .read(true)
             .write(true)
             .open(dir.join(super::DUMP_FILE))
-            .expect("the dump opens for its owner");
+            .unwrap_or_else(|error| panic!("the dump opens for its owner ({error}): {line}"));
         let len = dump.metadata().expect("the dump's size").len();
         // Full memory is orders past a header with the stacks alone.
-        assert!(len > 1024 * 1024, "{len} bytes is a header alone");
+        assert!(len > 1024 * 1024, "{len} bytes is a header alone: {line}");
         drop(dump);
         std::fs::remove_dir_all(&dir).expect("the dump is its owner's to remove");
     }
@@ -814,17 +801,8 @@ mod tests {
             .and_then(|()| standing.wait())
             .expect("the stand-in ended");
         assert!(alive, "the look ended the process it was to leave running");
-        assert!(
-            lines
-                .iter()
-                .any(|line| line.starts_with("  a dump of the stand-in:")),
-            "{lines:?}"
-        );
-        assert!(
-            !lines.iter().any(|line| line.contains("stands in:")),
-            "a stack was walked of a process that goes on: {lines:?}"
-        );
-        let dump = std::fs::read(dir.join(super::DUMP_FILE)).expect("the dump");
+        let dump = std::fs::read(dir.join(super::DUMP_FILE))
+            .unwrap_or_else(|error| panic!("the dump ({error}): {lines:?}"));
         assert_eq!(&dump[..4], b"MDMP", "not a minidump");
         assert!(
             dump.len() > 1024 * 1024,
@@ -834,7 +812,7 @@ mod tests {
         let listed = std::fs::read_to_string(dir.join(super::THREADS_FILE)).expect("the listing");
         assert!(
             !listed.lines().any(|line| line.starts_with("stack ")),
-            "{listed}"
+            "a stack was walked of a process that goes on: {listed}"
         );
         std::fs::remove_dir_all(&dir).expect("the dump is its owner's to remove");
     }

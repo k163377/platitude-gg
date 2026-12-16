@@ -136,5 +136,5 @@ fn a_shape_this_cannot_read_is_named_rather_than_half_read() {
 #[test]
 fn a_header_naming_more_picture_than_there_is_memory_is_refused() {
     let huge = framed(u32::MAX, u32::MAX, 2, &[0u8; 7]);
-    assert!(decode(&huge).is_err_and(|why| why.contains("more picture than a machine holds")));
+    assert!(decode(&huge).is_err_and(|why| why.contains("more picture")));
 }

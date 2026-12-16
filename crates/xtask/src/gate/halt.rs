@@ -86,8 +86,8 @@ mod tests {
         halt.red("verify amend", false);
         assert!(halt.raised());
         let said = halt.said(false).expect("a halt says so");
-        assert!(said.contains("(test it (all))"), "{said}");
-        assert!(said.ends_with("`--keep-going` runs the rest"), "{said}");
+        assert!(said.contains("test it (all)"), "{said}");
+        assert!(said.contains("--keep-going"), "{said}");
         let landing = halt.said(true).expect("a halt says so");
         assert!(!landing.contains("--keep-going"), "{landing}");
     }
@@ -101,7 +101,7 @@ mod tests {
         halt.red("fmt", true);
         assert!(halt.raised(), "a red always-step stops it all the same");
         let said = halt.said(false).expect("a halt says so");
-        assert!(said.contains("(fmt)"), "{said}");
+        assert!(said.contains("fmt"), "{said}");
         assert!(!said.contains("--keep-going"), "{said}");
     }
 }

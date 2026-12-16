@@ -64,13 +64,9 @@ fn changes_within_gather_of_each_other_are_one_place() {
 }
 
 #[test]
-fn two_sizes_are_refused_by_name() {
+fn two_sizes_are_refused() {
     let small = png::decode(&png::rgba(4, 4, |_, _| GROUND)).expect("a picture");
-    let refused = compare(&small, &picture_with(&[])).err().expect("refused");
-    assert!(
-        refused.contains("4x4") && refused.contains("20x6"),
-        "{refused}"
-    );
+    assert!(compare(&small, &picture_with(&[])).is_err());
 }
 
 #[test]

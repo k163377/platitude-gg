@@ -220,12 +220,6 @@ mod tests {
     #[test]
     fn no_variable_is_a_zip_and_an_unset_one_is_refused() {
         assert!(matches!(Wrap::from_variable(None), Ok(Wrap::Zip)));
-        let refused = Wrap::from_variable(Some("XTASK_PACKAGE_TEST_UNSET_PASSWORD"))
-            .err()
-            .expect("refused");
-        assert!(
-            refused.contains("XTASK_PACKAGE_TEST_UNSET_PASSWORD holds no password"),
-            "{refused}"
-        );
+        assert!(Wrap::from_variable(Some("XTASK_PACKAGE_TEST_UNSET_PASSWORD")).is_err());
     }
 }

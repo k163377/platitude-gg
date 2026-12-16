@@ -740,25 +740,22 @@ mod tests {
     /// past it.
     #[test]
     fn what_is_left_open_is_unread_at_its_place() {
-        for (text, lang, what) in [
-            ("x: `a ${ y } b", Lang::Qml, "a template literal left open"),
-            ("x: `a ${ y ", Lang::Qml, "a template's `${…}` left open"),
-            ("x: \"abc\n", Lang::Qml, "a string left open"),
-            (
-                "let a = 1; /* open",
-                Lang::Rust,
-                "a block comment left open",
-            ),
-            ("let s = r#\"open\";", Lang::Rust, "a raw string left open"),
+        for (text, lang, at) in [
+            // The template from its backtick, and the code of its `${…}`.
+            ("x: `a ${ y } b", Lang::Qml, 3),
+            ("x: `a ${ y ", Lang::Qml, 8),
+            ("x: \"abc\n", Lang::Qml, 3),
+            ("let a = 1; /* open", Lang::Rust, 11),
+            ("let s = r#\"open\";", Lang::Rust, 8),
         ] {
             let (_, unread) = kinds(text, lang);
-            assert_eq!(unread.map(|u| u.what), Some(what), "{text}");
+            assert_eq!(unread.map(|u| u.at), Some(at), "{text}");
             assert_eq!(normalized(text, lang), None, "{text}");
         }
-        let (cut, unread) = kinds("a = 1\n} /x/", Lang::Qml);
-        assert!(
-            unread.is_some_and(|u| u.what.starts_with("a `/` after a `}`")),
-            "{cut:?}"
+        assert_eq!(
+            kinds("a = 1\n} /x/", Lang::Qml).1.map(|u| u.at),
+            Some(8),
+            "a `/` after a `}}`: a regular expression, or a division"
         );
         assert_eq!(
             kinds("a = {} / 2", Lang::Qml).1,
@@ -849,7 +846,11 @@ mod tests {
         assert_eq!(view.lines().count(), 3);
         assert!(!view.contains('{') && !view.contains("c"), "{view:?}");
         assert!(view.contains(" y "), "the expression is code: {view:?}");
-        assert!(unread.is_some_and(|u| u.what == "a string left open"));
+        assert_eq!(
+            unread.map(|u| u.at),
+            Some(text.len() - 2),
+            "the string left open at the end"
+        );
         assert_eq!(
             view.lines().last(),
             Some("     "),

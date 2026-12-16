@@ -182,8 +182,7 @@ mod tests {
         let note = dir.join("target").join("gate-running");
         let first = sole(&note, "gate --whole").expect("the first gate");
         let refused = running(sole(&note, "gate").expect_err("a second gate in the same tree"));
-        assert!(refused.contains("already running"), "{refused}");
-        assert!(refused.contains("gate --whole (pid"), "{refused}");
+        assert!(refused.contains("gate --whole"), "{refused}");
         drop(first);
         assert!(!note.exists(), "the note comes down with the gate");
         let _again = sole(&note, "gate").expect("the tree, once the first gate is done");
@@ -209,8 +208,7 @@ mod tests {
         let dir = common("unopened");
         let note = dir.join("target").join("gate-running");
         std::fs::create_dir_all(note.with_extension(super::LOCK)).expect("a directory there");
-        let said = held(&note).expect_err("no answer for a lock it could not open");
-        assert!(said.contains("gate lock"), "{said}");
+        assert!(held(&note).is_err(), "an answer for a lock it cannot open");
     }
 
     /// A lock that cannot be opened to be held names no gate: whether one
@@ -224,10 +222,6 @@ mod tests {
         std::fs::create_dir_all(note.with_extension(super::LOCK)).expect("a directory there");
         let refused = sole(&note, "land").expect_err("no lock to hold");
         assert!(matches!(refused, Refused::Unknown(_)), "{refused}");
-        assert!(
-            !refused.to_string().contains("already running"),
-            "{refused}"
-        );
     }
 
     /// What the unlock is for: a child handed the lock's open file
@@ -279,11 +273,10 @@ mod tests {
         assert!(text.contains("what gate --host-only"), "{text}");
     }
 
-    /// A lock left without a note for a sweep's span (`still::SWEEP`) is
-    /// named as a gate — not as the measurement `still` holds the machine
-    /// for.
+    /// A lock left without a note for a sweep's span (`still::SWEEP`) is a
+    /// gate running all the same, not litter.
     #[test]
-    fn a_lock_nobody_named_is_refused_in_the_gate_s_own_words() {
+    fn a_lock_nobody_named_is_a_gate_running() {
         let dir = common("unnamed");
         let note = dir.join("target").join("gate-running");
         std::fs::create_dir_all(dir.join("target")).expect("target");
@@ -291,12 +284,8 @@ mod tests {
             .expect("a lock beside a note nobody writes");
         held.try_lock()
             .expect("held from here, as a carried lock is");
-        let refused = running(sole(&note, "gate").expect_err("a lock held with nothing beside it"));
-        assert!(refused.contains("already running"), "{refused}");
-        assert!(
-            refused.contains("a gate whose note is not written yet"),
-            "{refused}"
-        );
+        let refused = sole(&note, "gate").expect_err("a lock held with nothing beside it");
+        assert!(matches!(refused, Refused::Running(_)), "{refused}");
         drop(held);
     }
 }

@@ -401,8 +401,7 @@ git:commit --allow-empty -q -m more1
         );
         let whole = parse(&SCENE.replace("tick 40\n", "tick 40\nrealtime\n")).expect("parses");
         assert!(whole.realtime);
-        let said = parse(&SCENE.replace("tick 40\n", "tick 40\nrealtime on\n"));
-        assert!(said.is_err_and(|e| e.contains("`realtime` takes nothing")));
+        assert!(parse(&SCENE.replace("tick 40\n", "tick 40\nrealtime on\n")).is_err());
         assert_eq!(scene.captions.len(), 2);
         assert_eq!(scene.steps[0], Step::Caption(0));
         assert_eq!(scene.steps[3], Step::Caption(1));

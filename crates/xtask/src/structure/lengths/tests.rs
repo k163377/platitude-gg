@@ -105,7 +105,7 @@ fn fails_an_entry_whose_file_was_split_away() {
     let ledger = ledger_entries("- **`ui/Pane.qml` は割らない** — 理由\n- **`ui/Gone.qml` も**\n");
     let failures = check_ledger(&ledger, &[counted("crates/a/src/ui/Pane.qml", 700)]);
     assert_eq!(failures.len(), 1, "{failures:?}");
-    assert!(failures[0].contains("names no file"), "{failures:?}");
+    assert!(failures[0].contains("ui/Gone.qml"), "{failures:?}");
 }
 
 #[test]

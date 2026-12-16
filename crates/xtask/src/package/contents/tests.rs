@@ -296,8 +296,7 @@ fn an_answer_cut_short_or_running_on_is_refused() {
         .expect("cut")];
     assert!(scanned(cut).is_err());
     assert!(scanned("[]\nqmlimportscanner: warning").is_err());
-    let nameless = scanned("[{\"type\": \"module\"}]").expect_err("refused");
-    assert!(nameless.contains("without its name or type"), "{nameless}");
+    assert!(scanned("[{\"type\": \"module\"}]").is_err());
 }
 
 #[test]
@@ -309,23 +308,23 @@ fn each_module_ui_writes_must_be_carried() {
     imports.push(module("platitude.ui.words", None));
     assert_eq!(written(&imports), Vec::<String>::new());
     imports.push(module("platitude.uikit", None));
-    assert_eq!(
-        written(&imports),
-        ["ui/ imports platitude.uikit, which the bundle does not carry"]
-    );
+    each_names(&written(&imports), &["platitude.uikit"]);
     imports.pop();
+    // One on the list of what is left out, one on neither.
     imports.push(module("QtQuick.Effects", None));
     imports.push(module("QtQuick.Particles", None));
-    let parted = written(&imports);
-    assert_eq!(parted.len(), 2, "{parted:?}");
-    assert!(
-        parted[0].starts_with("ui/ imports QtQuick.Effects, which the bundle leaves out as"),
-        "{parted:?}"
+    each_names(
+        &written(&imports),
+        &["QtQuick.Effects", "QtQuick.Particles"],
     );
-    assert_eq!(
-        parted[1],
-        "ui/ imports QtQuick.Particles, which the bundle does not carry"
-    );
+}
+
+/// `parted` is one line for each of `names`, in their order.
+fn each_names(parted: &[String], names: &[&str]) {
+    assert_eq!(parted.len(), names.len(), "{parted:#?}");
+    for (said, name) in parted.iter().zip(names) {
+        assert!(said.contains(name), "{said}\n  does not name\n{name}");
+    }
 }
 
 #[test]
@@ -338,14 +337,13 @@ fn each_module_reached_is_on_one_list_and_each_listed_is_reached() {
         Some("/qt/qml/QtQuick/Controls/Glass"),
     ));
     imports.push(module("QtQuick.Pdf", None));
-    assert_eq!(
-        reached(&imports),
-        [
-            "QtQuick.Controls.Glass is reached and on neither list: carry it or leave it \
-             out, with why",
-            "QtQuick.Pdf is reached and no directory of Qt's QML holds it",
-            "QtQuick.Controls.iOS is listed and nothing reaches it",
-        ]
+    each_names(
+        &reached(&imports),
+        &[
+            "QtQuick.Controls.Glass",
+            "QtQuick.Pdf",
+            "QtQuick.Controls.iOS",
+        ],
     );
 }
 
@@ -355,7 +353,7 @@ fn a_bundle_as_listed_parts_from_the_lists_nowhere() {
 }
 
 #[test]
-fn a_bundle_that_moved_is_named_both_ways_with_why_the_extra_stays_out() {
+fn a_bundle_that_moved_is_named_both_ways() {
     let mut moved = as_listed();
     moved.frameworks.retain(|name| name != "QtSvg.framework");
     moved.frameworks.push("QtWidgets.framework".to_string());
@@ -379,27 +377,19 @@ fn a_bundle_that_moved_is_named_both_ways_with_why_the_extra_stays_out() {
     moved
         .quick
         .push("libqmlxmllistmodelplugin.dylib".to_string());
-    let parted = parted(&moved);
-    let expected = [
-        "Frameworks holds libz.dylib, which is no framework",
-        "a framework no list names: QtWidgets",
-        "a framework listed and not carried: QtSvg",
-        "a plugin no list names: styles/libqmacstyle.dylib — left out as QtWidgets' styles",
-        "a QML module no list names: QtQuick.Shapes — left out as a module only Basic's \
-         SelectionRectangle imports, which Fusion replaces",
-        "a QML module no list names: QtQuick.LocalStorage — left out as a database for QML: \
-         nothing in ui/ reaches it, and its plugin alone would bring QtSql",
-        "a QML plugin no carried qmldir names: libqmlxmllistmodelplugin.dylib",
-        "a QML plugin a carried qmldir names and PlugIns/quick lacks: \
-         libqquicklayoutsplugin.dylib",
-    ];
-    assert_eq!(parted.len(), expected.len(), "{parted:#?}");
-    for (said, want) in parted.iter().zip(expected) {
-        assert!(
-            said.starts_with(want),
-            "{said}\n  does not start with\n{want}"
-        );
-    }
+    each_names(
+        &parted(&moved),
+        &[
+            "libz.dylib",
+            "QtWidgets",
+            "QtSvg",
+            "styles/libqmacstyle.dylib",
+            "QtQuick.Shapes",
+            "QtQuick.LocalStorage",
+            "libqmlxmllistmodelplugin.dylib",
+            "libqquicklayoutsplugin.dylib",
+        ],
+    );
 }
 
 /// The directories a bundle stands in, minus the links: the next test

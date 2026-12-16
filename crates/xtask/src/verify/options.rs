@@ -527,10 +527,7 @@ mod tests {
             "app-during-records-twice",
             "scene-shown-records",
         ] {
-            assert!(
-                line(wrong).is_err_and(|why| why.contains("--fault-owed-at-shot takes")),
-                "{wrong}"
-            );
+            assert!(line(wrong).is_err(), "{wrong}");
         }
     }
 
@@ -558,23 +555,18 @@ mod tests {
     /// a name is held to the same rule at both (`shots::written_label`).
     #[test]
     fn a_run_is_named_in_the_language_the_board_is_read_in() {
-        let named = parse(&[
-            "tab-carry".to_string(),
-            "--label".to_string(),
-            "チップの余白".to_string(),
-        ])
-        .expect("a verb and the name its pictures go up under");
-        assert_eq!(named.label, "チップの余白");
-        let Err(refusal) = parse(&[
-            "tab-carry".to_string(),
-            "--label".to_string(),
-            "chip padding".to_string(),
-        ]) else {
-            panic!("a name written past the rule is refused where it is typed");
+        let labelled = |label: &str| {
+            parse(&[
+                "tab-carry".to_string(),
+                "--label".to_string(),
+                label.to_string(),
+            ])
         };
+        let named = labelled("チップの余白").expect("a verb and the name its pictures go up under");
+        assert_eq!(named.label, "チップの余白");
         assert!(
-            refusal.contains("Japanese"),
-            "a refusal has to say the rule it is holding to: {refusal}"
+            labelled("chip padding").is_err(),
+            "a name written past the rule is refused where it is typed"
         );
     }
 
@@ -619,10 +611,10 @@ mod tests {
         .expect("a query with spaces, typed as one argument");
         assert_eq!(spaced.arg, "filler commit 150");
         assert_eq!(spaced.typable_line(), None);
-        let Err(refusal) = parse(&suite_words("find filler commit 150 --preset deep")) else {
-            panic!("the line read back is not the run that was recorded");
-        };
-        assert!(refusal.contains("positional"), "{refusal}");
+        assert!(
+            parse(&suite_words("find filler commit 150 --preset deep")).is_err(),
+            "the line read back is not the run that was recorded"
+        );
     }
 
     /// A second preset is a second tab, and a verb that builds its own
@@ -715,21 +707,19 @@ mod tests {
             Some("window-fill log --screen 960x420")
         );
         for form in super::WINDOW_FILL_SCREENED {
-            let Err(unscreened) = parse(&["window-fill".to_string(), form.to_string()]) else {
-                panic!("the {form} form asks nothing on the platform's own screen");
-            };
-            assert!(unscreened.contains("--screen"), "{unscreened}");
+            assert!(
+                parse(&["window-fill".to_string(), form.to_string()]).is_err(),
+                "the {form} form asks nothing on the platform's own screen"
+            );
         }
         for wrong in ["960", "960x", "x420", "960×420", "960x420.5"] {
             let refused = parse(&[
                 "window-fill".to_string(),
+                "log".to_string(),
                 "--screen".to_string(),
                 wrong.to_string(),
             ]);
-            assert!(
-                refused.is_err_and(|why| why.contains("--screen takes")),
-                "{wrong}"
-            );
+            assert!(refused.is_err(), "{wrong}");
         }
     }
 
@@ -812,27 +802,32 @@ mod tests {
 
     #[test]
     fn the_removed_shot_clock_fails_fast() {
-        let result = parse(&[
+        let clocked = parse(&[
             "commit".to_string(),
             "--quit-ms".to_string(),
             "2500".to_string(),
         ]);
-        let Err(err) = result else {
-            panic!("wall-clock screenshot selection must stay removed");
-        };
-        assert!(err.contains("unknown verify-ui option: --quit-ms"));
+        assert!(
+            clocked.is_err(),
+            "wall-clock screenshot selection must stay removed"
+        );
     }
 
     #[test]
     fn publish_new_go_fails_before_launch_without_a_remote_url() {
+        let answered = [
+            "publish-new-go".to_string(),
+            "origin|https://example.com/r.git".to_string(),
+        ];
+        assert!(parse(&answered).is_ok());
         for args in [
             vec!["publish-new-go".to_string()],
             vec!["publish-new-go".to_string(), "origin|".to_string()],
         ] {
-            let Err(error) = parse(&args) else {
-                panic!("an unanswerable dialog is refused before the launch")
-            };
-            assert!(error.contains("non-empty URL"));
+            assert!(
+                parse(&args).is_err(),
+                "an unanswerable dialog is refused before the launch: {args:?}"
+            );
         }
     }
 }

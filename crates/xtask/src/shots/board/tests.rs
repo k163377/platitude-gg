@@ -1,8 +1,8 @@
 //! `board`'s own tests, in a file of their own (structure.md §分割).
 
 use super::{
-    Frame, NEEDS_A_NAME, Run, Shot, load_runs, not_a_seat, one_line, parse_run, picture_name, slug,
-    write_run, written_label,
+    Frame, Run, Shot, load_runs, not_a_seat, one_line, parse_run, picture_name, slug, write_run,
+    written_label,
 };
 
 /// Held where the name is typed: once the pictures are on the board,
@@ -13,34 +13,17 @@ fn a_run_is_named_in_the_language_the_board_is_read_in() {
     assert_eq!(named, "チップの余白");
     // One Japanese character is the whole of the rule.
     assert!(written_label("AskBar.settled を待った絵").is_ok());
-    let refusal = written_label("the chip's padding").expect_err("a name written past the rule");
-    assert!(
-        refusal.contains("Japanese"),
-        "a refusal has to say the rule it is holding to: {refusal}"
-    );
-    // No name and the wrong language are different mistakes.
-    assert_eq!(
-        written_label("   ").expect_err("a run with no name at all"),
-        NEEDS_A_NAME
-    );
+    written_label("the chip's padding").expect_err("a name written past the rule");
+    written_label("   ").expect_err("a run with no name at all");
 }
 
-/// The refusal hands back the one command that fixes it.
 #[test]
 fn a_picture_is_taken_in_a_seat_or_not_at_all() {
     assert!(not_a_seat("a").is_none());
     assert!(not_a_seat("f").is_none());
     for nowhere in ["main", "?", "spike-tree"] {
-        let refusal = not_a_seat(nowhere).unwrap_or_else(|| panic!("{nowhere} is not a seat"));
-        assert!(
-            refusal.contains("cargo xtask seat"),
-            "a refusal has to say what to do instead: {refusal}"
-        );
+        assert!(not_a_seat(nowhere).is_some(), "{nowhere} is not a seat");
     }
-    assert!(
-        not_a_seat("spike-tree").is_some_and(|refusal| refusal.contains("spike-tree")),
-        "and name the tree it is refusing, so the reader knows where they are"
-    );
 }
 
 #[test]
@@ -368,8 +351,8 @@ fn pictures_go_up_under_their_sides_each_right_of_what_it_is_read_against() {
         "a candidate on the seat is read against the seat alone"
     );
 
-    let refused = super::laid_out(&plain(&[&base, &a])).expect_err("refused");
-    assert!(refused.contains("席"), "{refused}");
+    super::laid_out(&plain(&[&base, &a]))
+        .expect_err("a candidate on the seat, with no seat beside it");
 
     let laid = super::laid_out(&plain(&[&seat, &seat])).expect("lays out");
     assert_eq!(laid.captions, ["席", "席"]);

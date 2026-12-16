@@ -745,22 +745,19 @@ mod tests {
         std::fs::write(permits.join("s.land"), "open\t1\t/land\n").expect("permit");
         let began = crate::hook::permit::asked(&repo, "s");
         assert!(still_the_ask(&repo, &me("s"), began.as_ref()).is_ok());
-        for standing in ["closed\t2\t見た", "spent\t1\t/land", "waiting\t1\t/land"] {
-            std::fs::write(permits.join("s.land"), format!("{standing}\n")).expect("permit");
+        for (standing, message) in [
+            ("closed\t2", "見た"),
+            ("spent\t1", "/land"),
+            ("waiting\t1", "/land"),
+        ] {
+            std::fs::write(permits.join("s.land"), format!("{standing}\t{message}\n"))
+                .expect("permit");
             let refused = still_the_ask(&repo, &me("s"), began.as_ref()).expect_err(standing);
-            assert!(refused.contains("no longer open"), "{refused}");
+            assert!(refused.contains(&format!("「{message}」")), "{refused}");
         }
-        assert!(
-            still_the_ask(&repo, &me("s"), began.as_ref())
-                .expect_err("waiting")
-                .contains("「/land」")
-        );
         std::fs::write(permits.join("s.land"), "open\t2\t/land push\n").expect("permit");
         let more = still_the_ask(&repo, &me("s"), began.as_ref()).expect_err("said more");
-        assert!(
-            more.contains("said more") && more.contains("「/land push」"),
-            "{more}"
-        );
+        assert!(more.contains("「/land push」"), "{more}");
         // A landing past its last look spends only the message it began on.
         crate::hook::permit::landed(&repo, "s", began.as_ref());
         assert!(

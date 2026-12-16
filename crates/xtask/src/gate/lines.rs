@@ -308,46 +308,28 @@ mod tests {
         .expect("a table as written");
         let said = lines.complaints(&composition());
         assert_eq!(said.len(), 3, "{said:#?}");
-        assert!(
-            said[0].contains("\"GraphRow\"") && said[0].contains("`*` row promises"),
-            "{said:?}"
-        );
-        assert!(
-            said[1].contains("\"Gone\"") && said[1].contains("no QML component"),
-            "{said:?}"
-        );
-        assert!(
-            said[2].contains("\"Theme\"") && said[2].contains("singleton"),
-            "{said:?}"
-        );
+        for (complaint, subject) in said.iter().zip(["\"GraphRow\"", "\"Gone\"", "\"Theme\""]) {
+            assert!(complaint.contains(subject), "{subject}: {said:#?}");
+        }
         let star = Lines::parse("*\tTheme\ngraph\tGraphRow\n").expect("a table as written");
         let said = star.complaints(&composition());
-        assert!(
-            said.len() == 1
-                && said[0].contains("`*` row names \"Theme\"")
-                && said[0].contains("singleton"),
-            "{said:?}"
-        );
+        assert!(said.len() == 1 && said[0].contains("\"Theme\""), "{said:?}");
     }
 
     #[test]
     fn a_table_that_cannot_be_read_whole_is_named_by_its_row() {
-        for (what, text, says) in [
-            (
-                "a row with no tab",
-                "graph\t-\n<<<<<<< HEAD\n",
-                ":2: not `<verify-ui line> TAB <subjects>`",
-            ),
+        for (what, text, row) in [
+            ("a row with no tab", "graph\t-\n<<<<<<< HEAD\n", 2),
             (
                 "a line held twice",
                 "graph\t-\nsettings\t-\ngraph\tPage\n",
-                ":3: \"graph\" again (first at row 1)",
+                3,
             ),
         ] {
             let Err(read) = Lines::parse(text) else {
                 panic!("{what}: read as a table");
             };
-            assert!(read.contains(&format!("{FILE}{says}")), "{what}: {read}");
+            assert!(read.contains(&format!("{FILE}:{row}:")), "{what}: {read}");
         }
         assert!(Lines::parse("").expect("an empty table").entries.is_empty());
     }

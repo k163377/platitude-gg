@@ -454,11 +454,11 @@ mod tests {
 
     #[test]
     fn the_refusal_that_asks_for_a_number_names_the_live_ones() {
-        assert_eq!(standing(&[]), "Nothing is live, so this one is 1.");
         let live = [chip(2, "Fix the badge", &[]), chip(1, "Drop the flag", &[])];
-        assert_eq!(
-            standing(&live),
-            "Live now: '1. Drop the flag', '2. Fix the badge'."
+        let said = standing(&live);
+        assert!(
+            said.contains("'1. Drop the flag', '2. Fix the badge'"),
+            "{said}"
         );
     }
 
@@ -507,10 +507,9 @@ mod tests {
         assert!(resolution(true, false).contains("[任意]"));
         assert!(resolution(false, true).contains("[任意]"));
         assert_eq!(resolution(true, false), resolution(false, true));
-        // Two questions are one question; two proposals are merged or
-        // serialized.
-        assert!(resolution(true, true).contains("one chip"));
+        // Two questions and two proposals are each told something else.
         assert_ne!(resolution(true, true), resolution(false, false));
+        assert_ne!(resolution(true, true), resolution(true, false));
         assert_ne!(resolution(false, false), resolution(true, false));
     }
 

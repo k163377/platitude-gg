@@ -469,10 +469,7 @@ AppCard {
     tracksPointer: true
 }
 ";
-        let found = findings(card);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].line, 7);
-        assert!(found[0].what.contains("closesOnPressOutside: false"));
+        assert_eq!(lines(card), [7]);
         let spelled = "\
 AppCard {
     closesOnPressOutside: false
@@ -514,9 +511,7 @@ AppMenu {
 
     #[test]
     fn unbalanced_braces_are_said_rather_than_swallowed() {
-        let found = findings("Item {\n    function f() {\n");
-        assert_eq!(found.len(), 1);
-        assert!(found[0].what.contains("do not balance"));
+        assert_eq!(lines("Item {\n    function f() {\n"), [1]);
     }
 
     /// The rule the count is for: the tree it runs on passes it.

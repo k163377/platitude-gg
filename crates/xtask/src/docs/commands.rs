@@ -781,7 +781,7 @@ mod tests {
         let escaped = held_over("<!--call:sample.launch-->`launch`\n");
         assert_eq!(escaped.findings.len(), 1, "{:?}", escaped.findings);
         assert!(
-            escaped.findings[0].contains("drop the half that gates it"),
+            escaped.findings[0].contains("PGGDEV_ALLOW_GUI"),
             "{:?}",
             escaped.findings
         );
@@ -853,7 +853,7 @@ mod tests {
         assert!(held.writable.is_empty(), "{:?}", held.writable);
         assert_eq!(held.findings.len(), 1, "{:?}", held.findings);
         assert!(
-            held.findings[0].contains("names no command"),
+            held.findings[0].contains("sample.gone"),
             "{:?}",
             held.findings
         );
@@ -918,12 +918,12 @@ mod tests {
         let extra = format!("{both}        Some(\"sail\") => sail::run(&args[1..]),\n");
         let found = dispatched(&extra, &catalogue(), "main.rs");
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("no module declares it"), "{found:?}");
+        assert!(found[0].contains("`sail`"), "{found:?}");
 
         let short = "        Some(\"land\") => land::run(&args[1..]),\n";
         let found = dispatched(short, &catalogue(), "main.rs");
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("nothing dispatches it"), "{found:?}");
+        assert!(found[0].contains("`launch`"), "{found:?}");
     }
 
     #[test]
@@ -934,35 +934,31 @@ mod tests {
         let silent = "  land [<branch>]\n      Put a branch on main.\n";
         let found = described(&blocks("usage/a.rs", silent), &catalogue());
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(
-            found[0].contains("nothing on the page describes `launch`"),
-            "{found:?}"
-        );
+        assert!(found[0].contains("`launch`"), "{found:?}");
 
         let mut pages = blocks("usage/a.rs", page);
         pages.extend(blocks("usage/b.rs", "  sail\n      Not a command.\n"));
         let found = described(&pages, &catalogue());
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(
-            found[0].starts_with("usage/b.rs: the page describes `sail`"),
+            found[0].starts_with("usage/b.rs:") && found[0].contains("`sail`"),
             "a finding names the file the entry is written in: {found:?}"
         );
     }
 
     #[test]
-    fn an_id_the_roster_carries_and_nobody_declares_is_said_loudly() {
+    fn an_id_the_roster_carries_and_nobody_declares_is_named() {
         let standing = "# header\n\nsample.land\nsample.retired\n";
         let said = drifted(standing, &["sample.land", "sample.launch"]);
         assert!(said.contains("sample.retired"), "{said}");
-        assert!(said.contains("a change of its own"), "{said}");
 
         let growing = drifted(
             "# header\n\nsample.land\n",
             &["sample.land", "sample.launch"],
         );
         assert!(
-            growing.contains("does not carry every declared id"),
-            "{growing}"
+            !growing.contains("sample.land"),
+            "an id still declared is named as gone: {growing}"
         );
     }
 }

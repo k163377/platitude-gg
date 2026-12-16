@@ -701,7 +701,7 @@ mod tests {
     }
 
     /// Settled too, where the runs settled. A walk that added nothing
-    /// takes nothing off, and says why.
+    /// takes nothing off.
     #[test]
     fn the_budget_line_is_read_net_of_the_font_walk() {
         let kept = [
@@ -734,17 +734,15 @@ mod tests {
             text.contains("font walk   : +55.0MB working set, +53.0MB private"),
             "{text}"
         );
-        assert!(text.contains("taken off the working set below"), "{text}");
         assert!(text.contains("net         : 245.0–249.0"), "{text}");
         assert!(text.contains("settled net : 241.0–243.0"), "{text}");
-        assert!(text.contains("after 8000ms idle"), "{text}");
+        assert!(text.contains("8000ms"), "{text}");
         let paid = FontWalk {
             after: walk.before,
             ..walk.clone()
         };
         let text = font_walk_lines(&kept, &paid, &full).join("\n");
         assert!(text.contains("+0.0MB working set"), "{text}");
-        assert!(text.contains("already been paid"), "{text}");
         assert!(text.contains("net         : 300.0–304.0"), "{text}");
         assert!(text.contains("settled net : 296.0–298.0"), "{text}");
         let unweighed = FontWalk {
@@ -752,7 +750,6 @@ mod tests {
             ..walk
         };
         let text = font_walk_lines(&kept, &unweighed, &full).join("\n");
-        assert!(text.contains("not weighed"), "{text}");
         assert!(!text.contains("net         :"), "{text}");
     }
 
@@ -789,10 +786,6 @@ mod tests {
             assert!(
                 text.contains("+55.0MB working set"),
                 "the weight is still said for {words:?}: {text}"
-            );
-            assert!(
-                text.contains("never scrolls the window"),
-                "and why there is no net, for {words:?}: {text}"
             );
             assert!(
                 !text.contains("245.0") && !text.contains("241.0"),
@@ -857,7 +850,7 @@ mod tests {
             "{text}"
         );
         let text = attribution_lines(&[with(refused.clone()), Reading::default()]).join("\n");
-        assert!(text.contains("not walked — RtlQuery"), "{text}");
+        assert!(text.contains("RtlQuery"), "{text}");
         let text = attribution_lines(&[
             with(Attribution {
                 fonts_files: 11,

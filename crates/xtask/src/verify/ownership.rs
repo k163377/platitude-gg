@@ -435,9 +435,10 @@ mod tests {
         }
 
         let mut mine = BTreeSet::new();
-        let refused = super::claim_resource(&target, "test resource", &mut mine)
-            .expect_err("a claim another process holds is refused");
-        assert!(refused.contains("already owned"), "{refused}");
+        assert!(
+            super::claim_resource(&target, "test resource", &mut mine).is_err(),
+            "a claim another process holds is refused"
+        );
 
         holder.kill().expect("the holder is ended");
         holder.wait().expect("the holder is reaped");
@@ -472,9 +473,10 @@ mod tests {
             .expect("new claim");
 
         let mut second_set = BTreeSet::new();
-        let error = super::claim_resource(&target, "test resource", &mut second_set)
-            .expect_err("a concurrent owner must be refused");
-        assert!(error.contains("already owned"));
+        assert!(
+            super::claim_resource(&target, "test resource", &mut second_set).is_err(),
+            "a concurrent owner must be refused"
+        );
 
         drop(first);
         super::claim_resource(&target, "test resource", &mut second_set)
@@ -514,6 +516,7 @@ mod tests {
             .filter_map(|outcome| outcome.as_ref().err())
             .collect();
         assert_eq!(refusals.len(), racers - 1);
+        // A claim that failed on its file is no refusal.
         for refusal in refusals {
             assert!(refusal.contains("already owned"), "{refusal}");
         }

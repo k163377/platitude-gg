@@ -382,6 +382,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{Outcome, loop_was_turning};
+    use crate::verify::tests::one_breach;
 
     /// A run that reached the end and took its picture.
     const WELL: Outcome = Outcome {
@@ -521,10 +522,8 @@ mod tests {
             ..ran(false, Some(0))
         };
         let outcome = super::judge(&opts, &fell, &dir, &dir, "r1", None);
-        assert!(
-            outcome.contract.iter().any(|b| b.contains("did not hold")) && !outcome.passed(),
-            "{outcome:?}"
-        );
+        one_breach(&outcome.contract, &["card_latch"]);
+        assert!(!outcome.passed(), "{outcome:?}");
         let unread = super::super::child::Ran {
             err_lines: said(
                 "INFO bench: card_latch stage=back card=true menu=false latched=false tremor_card=false",
@@ -532,10 +531,8 @@ mod tests {
             ..ran(false, Some(0))
         };
         let outcome = super::judge(&opts, &unread, &dir, &dir, "r1", None);
-        assert!(
-            outcome.contract.iter().any(|b| b.contains("never read")) && !outcome.passed(),
-            "{outcome:?}"
-        );
+        one_breach(&outcome.contract, &["card_latch"]);
+        assert!(!outcome.passed(), "{outcome:?}");
         let held = super::super::child::Ran {
             err_lines: said("INFO bench: pictured run=r1 artifact=app name=card_latch holds=true"),
             ..ran(false, Some(0))

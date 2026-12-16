@@ -280,7 +280,7 @@ mod tests {
         let yard = branched("film-base-dirty");
         std::fs::write(yard.join("a.txt"), "work\n").expect("a change");
         let refused = base(&yard).expect_err("refused");
-        assert!(refused.contains("commit them first"), "{refused}");
+        assert!(refused.contains("a.txt"), "{refused}");
         assert_eq!(
             git(&yard, &["symbolic-ref", "--short", "HEAD"]),
             "worktree-x"

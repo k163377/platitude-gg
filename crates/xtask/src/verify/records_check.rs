@@ -195,7 +195,7 @@ fn drive(me: &Path, case: &Case, build: bool) -> Result<(bool, String), String> 
 
 #[cfg(test)]
 mod tests {
-    use super::{CASES, Case, number_after};
+    use super::{CASES, Case, RECORDS, RELEASED, ROW, number_after};
 
     fn several() -> &'static Case {
         CASES
@@ -253,30 +253,24 @@ mod tests {
                      \x20 | INFO bench: fault_records released=after-completion held=12\n\
                      \x20 | INFO bench: census=CommandRowDelegate,CommandsPane\n";
         let wrong = case.wrong(false, first);
+        // The run's failure, the release out of its hold, the completion
+        // ahead of it, and the records it stood on.
         assert_eq!(wrong.len(), 4, "{wrong:?}");
-        assert_eq!(wrong[0], "verify-ui failed");
-        assert!(
-            wrong[1].starts_with("released other than while held"),
-            "{wrong:?}"
-        );
-        assert_eq!(wrong[2], "the completion came before the release");
-        assert!(wrong[3].starts_with("the completion stood on the write's records short"));
+        for said in ["released=after-completion", "recorded=false"] {
+            assert!(wrong.iter().any(|why| why.contains(said)), "{wrong:?}");
+        }
         let unraised = "  | INFO bench: fault_records released=held name=completion held=4\n\
                         \x20 | INFO bench: complete run=r\n\
                         \x20 | INFO bench: fault_records op=2 recorded=true rows=3\n\
                         \x20 | INFO bench: census=CommandsPane\n";
-        assert_eq!(
-            case.wrong(true, unraised),
-            vec!["the log came up without its rows: no CommandRowDelegate in the census"]
-        );
-        assert_eq!(
-            case.wrong(true, "nothing"),
-            vec![
-                "no `fault_records released=` line: the hold never let go",
-                "no `fault_records op=` line at the completion",
-                "the log came up without its rows: no CommandRowDelegate in the census",
-            ]
-        );
+        let wrong = case.wrong(true, unraised);
+        assert_eq!(wrong.len(), 1, "{wrong:?}");
+        assert!(wrong[0].contains(ROW), "{wrong:?}");
+        let wrong = case.wrong(true, "nothing");
+        assert_eq!(wrong.len(), 3, "{wrong:?}");
+        for (why, owed) in wrong.iter().zip([RELEASED, RECORDS, ROW]) {
+            assert!(why.contains(owed), "{owed}: {wrong:?}");
+        }
     }
 
     #[test]

@@ -438,14 +438,15 @@ mod tests {
         let (failures, names) = check(&root).expect("scan the fixture");
         assert_eq!(names, 3, "two types and the singleton's one member");
         assert_eq!(failures.len(), 2, "{failures:#?}");
-        assert!(
-            failures[0].contains("RepoPage.qml:3 names the harness type PageSettled"),
-            "{failures:#?}"
-        );
-        assert!(
-            failures[1].contains("ui/words/Words.qml:2 names the harness type PageSettled"),
-            "{failures:#?}"
-        );
+        for (failure, place) in failures
+            .iter()
+            .zip(["RepoPage.qml:3", "ui/words/Words.qml:2"])
+        {
+            assert!(
+                failure.contains(place) && failure.contains("PageSettled"),
+                "{place}: {failures:#?}"
+            );
+        }
     }
 
     /// The rule the count is for: the tree it runs on passes it.

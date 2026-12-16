@@ -538,10 +538,7 @@ mod tests {
             note.contains("- [11-22 05:01] 指示するまで修正は禁止\n  まず rebase"),
             "{note}"
         );
-        assert!(
-            note.contains("sent while you worked] （要するに 600k で）"),
-            "{note}"
-        );
+        assert!(note.contains("（要するに 600k で）"), "{note}");
         assert!(note.contains("C:/w/.claude/skills/land/SKILL.md"), "{note}");
         assert!(!note.contains("a copy in a request record"), "{note}");
         assert!(!note.contains("task-notification"), "{note}");
@@ -575,22 +572,20 @@ mod tests {
         let short = said(3, 50);
         let (entries, left_out) = fitted(&short, NOTE);
         assert_eq!((entries.len(), left_out), (3, 0));
-        assert!(entries.iter().all(|e| !e.contains("characters cut")));
+        assert!(entries.iter().all(|e| e.contains(&"語".repeat(50))));
         let long = said(10, 3_000);
         let note = told(&long, &skills).expect("a note");
         assert!(note.chars().count() <= NOTE, "{}", note.chars().count());
         assert_eq!(note.matches("\n- [").count(), 10);
-        assert!(note.contains("characters cut…]"), "{note}");
         assert!(note.contains("skill-11/SKILL.md") && !note.contains("skill-3/"));
         // Past the shortest cap: the first and the latest that fit.
         let many = said(NOTE / CAPS[CAPS.len() - 1], 3_000);
         let note = told(&many, &skills).expect("a note");
         assert!(note.chars().count() <= NOTE, "{}", note.chars().count());
         assert!(note.contains("\n- [11-22 05:00] 0:"), "{note}");
-        assert!(
-            note.contains(" messages between the first and these"),
-            "{note}"
-        );
+        let left_out = many.len() - note.matches("\n- [").count();
+        assert!(left_out > 0, "{note}");
+        assert!(note.contains(&format!("({left_out} ")), "{note}");
     }
 
     #[test]

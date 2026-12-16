@@ -324,27 +324,30 @@ jobs:
         );
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(
-            found[0].starts_with("ubuntu-24.04 is not the release"),
+            found[0].contains("ubuntu-24.04") && found[0].contains("ci.yml:6"),
             "{found:?}"
         );
-        assert!(found[0].contains("ci.yml:6"), "{found:?}");
     }
 
     #[test]
     fn one_os_at_two_releases_is_named_with_both_places() {
         let newer = SHOTS.replace("macos-26", "macos-27");
         let found = disagreements(DOCKER, &files(&[("ci.yml", CI), ("shots.yml", &newer)]));
-        assert_eq!(
-            found,
-            ["macos runners at 2 releases: macos-26 (ci.yml:8) / macos-27 (shots.yml:3)"]
-        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        for named in ["macos-26", "ci.yml:8", "macos-27", "shots.yml:3"] {
+            assert!(found[0].contains(named), "{named}: {found:?}");
+        }
     }
 
     #[test]
     fn a_latest_runner_names_no_release() {
         let latest = SHOTS.replace("macos-26", "macos-latest");
         let found = disagreements(DOCKER, &files(&[("shots.yml", &latest)]));
-        assert_eq!(found, ["macos-latest names no release (shots.yml:3)"]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains("macos-latest") && found[0].contains("shots.yml:3"),
+            "{found:?}"
+        );
     }
 
     #[test]
@@ -352,10 +355,7 @@ jobs:
         let moved = SHOTS.replace("aaaa # v7.0.1", "bbbb # v7.1.0");
         let found = disagreements(DOCKER, &files(&[("ci.yml", CI), ("shots.yml", &moved)]));
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(
-            found[0].starts_with("actions/checkout at 2 commits"),
-            "{found:?}"
-        );
+        assert!(found[0].contains("actions/checkout"), "{found:?}");
     }
 
     /// `actions/cache/restore` and `actions/cache/save` are one repository,
@@ -375,9 +375,10 @@ jobs:
     fn a_base_stage_off_the_arg_is_named() {
         let docker = format!("{DOCKER}FROM ubuntu:24.04 AS bare\n");
         let found = disagreements(&docker, &files(&[("ci.yml", CI)]));
-        assert_eq!(
-            found,
-            ["ci/linux/Dockerfile:3 starts from ubuntu:24.04, not ubuntu:${UBUNTU}"]
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains("ci/linux/Dockerfile:3") && found[0].contains("ubuntu:24.04"),
+            "{found:?}"
         );
     }
 

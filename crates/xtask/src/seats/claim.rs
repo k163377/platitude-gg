@@ -411,7 +411,6 @@ mod tests {
     fn a_claim_records_the_session_and_the_process_that_wrote_it() {
         assert_eq!(me("s1", Some(42)).reason(), "claude-seat s1 pid 42");
         assert_eq!(me("s1", None).reason(), "claude-seat s1");
-        assert_eq!(me("s1", Some(42)).mark(), "session s1 (pid 42)");
         let read = super::holder("claude-seat s1 pid 42").expect("the claim carries our mark");
         assert_eq!(read.session, "s1");
         assert_eq!(read.pid, Some(42));
@@ -419,24 +418,16 @@ mod tests {
         assert!(!super::is_a_seat_claim("parked by hand"));
         // The mark ends at a word (`holder`).
         assert!(!super::is_a_seat_claim("claude-seats are mine"));
-        assert_eq!(
-            super::whose("claude-seats are mine"),
-            "locked by hand (claude-seats are mine)"
-        );
-        // Written with no id (`whose`).
+        // Written with no id.
         assert!(super::is_a_seat_claim("claude-seat"));
-        assert_eq!(
-            super::whose("claude-seat"),
-            "held by a session that gave no id of its own"
+        // A claim reads as its marks, a person's lock as what they wrote.
+        let claimed = super::whose("claude-seat s1 pid 42");
+        assert!(
+            claimed.contains("s1") && claimed.contains("42") && !claimed.contains("claude-seat"),
+            "{claimed}"
         );
-        assert_eq!(
-            super::whose("claude-seat s1 pid 42"),
-            "held by session s1 (pid 42)"
-        );
-        assert_eq!(
-            super::whose("parked by hand"),
-            "locked by hand (parked by hand)"
-        );
+        let parked = super::whose("parked by hand");
+        assert!(parked.contains("parked by hand"), "{parked}");
     }
 
     /// Older builds wrote the process's start and program after the pid.

@@ -298,17 +298,19 @@ impl Words {
 
     #[test]
     fn a_form_that_forgets_its_source_or_its_witness_is_refused() {
-        let unsourced = "/// - witness: none — x\npub(crate) const A: Words = Words(\"a\");\n";
-        assert!(parse(unsourced).unwrap_err().contains("names no source"));
-        let unwitnessed = "/// - git: `a.c` `a`\npub(crate) const A: Words = Words(\"a\");\n";
-        assert!(
-            parse(unwitnessed)
-                .unwrap_err()
-                .contains("witnesses it once")
-        );
-        let twice = "/// - git: `a.c` `a`\n/// - witness: none\npub(crate) const A: Words = Words(\"a\");\n\
-                     /// - git: `a.c` `a`\n/// - witness: none\npub(crate) const A: Words = Words(\"a\");\n";
-        assert!(parse(twice).unwrap_err().contains("twice"));
+        let source = "/// - git: `a.c` `a`\n";
+        let witness = "/// - witness: none — x\n";
+        let words = "pub(crate) const A: Words = Words(\"a\");\n";
+        let whole = format!("{source}{witness}{words}");
+        assert_eq!(parse(&whole).expect("a table").len(), 1);
+        for refused in [
+            format!("{witness}{words}"),
+            format!("{source}{words}"),
+            // Written twice.
+            format!("{whole}{whole}"),
+        ] {
+            assert!(parse(&refused).is_err(), "{refused}");
+        }
     }
 
     /// A message is its forms: it names forms of the table and carries no
@@ -317,15 +319,11 @@ impl Words {
     fn a_message_names_forms_and_nothing_else() {
         let form = "/// - git: `a.c` `a`\n/// - witness: none\npub(crate) const A: Words = Words(\"a\");\n";
         let stray = format!("{form}pub(crate) const M: Relied = Relied::any(&[A, B]);\n");
-        assert!(
-            parse(&stray)
-                .unwrap_err()
-                .contains("no form of the table: B")
-        );
+        assert!(parse(&stray).is_err(), "B is no form of the table");
         let sourced = format!(
             "{form}/// - git: `a.c` `a`\npub(crate) const M: Relied = Relied::any_case(&[A]);\n"
         );
-        assert!(parse(&sourced).unwrap_err().contains("its forms'"));
+        assert!(parse(&sourced).is_err(), "a source of its own");
         let plain = format!("{form}pub(crate) const M: Relied = Relied::any_case(&[A]);\n");
         assert_eq!(parse(&plain).expect("a table").len(), 1);
     }

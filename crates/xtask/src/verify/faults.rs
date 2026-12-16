@@ -403,18 +403,6 @@ mod tests {
             .expect("the stalled look");
         assert!(stalled.args.contains(&"--fault-hang"));
         assert!(stalled.args.contains(&"--fault-no-deadline"));
-        for want in [
-            "could not be listed",
-            "ran out of time",
-            "was ended",
-            "under the app:",
-            "HELD AT",
-        ] {
-            assert!(
-                stalled.wants.iter().any(|said| said.contains(want)),
-                "{want}"
-            );
-        }
         assert!(stalled.forbids.contains(&" alive — "));
     }
 

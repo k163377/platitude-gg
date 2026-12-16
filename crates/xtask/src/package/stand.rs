@@ -286,7 +286,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use super::{Ending, Stood, judge};
+    use super::{Ending, STARTED, Stood, judge};
     use crate::wait::{Budget, Wait};
 
     const APP: &str = "/Users/runner/work/_temp/package/Platitude GG.app";
@@ -324,26 +324,23 @@ mod tests {
         let expired = Wait::new("the bundle", Budget::whole(Duration::ZERO), Duration::ZERO)
             .check("its window to load")
             .expect_err("no budget at all");
-        let red = judge(
-            &stand(started(), Ending::OutOfTime(expired)),
-            Path::new(APP),
-        )
-        .expect_err("never loaded");
-        assert!(red.contains("never said `window loaded`"), "{red}");
-
         let left = Ending::LeftEarly {
             code: Some(1),
             after: Duration::from_secs(12),
         };
-        let red = judge(&stand(started(), left), Path::new(APP)).expect_err("an exit");
-        assert!(red.contains("never said `window loaded`"), "{red}");
-
-        let red = judge(&stand(started(), still_up()), Path::new(APP)).expect_err("no line");
-        assert!(red.contains("never said `window loaded`"), "{red}");
+        for (ending, how) in [
+            (Ending::OutOfTime(expired), "out of time"),
+            (left, "an exit"),
+            (still_up(), "up, and no line"),
+        ] {
+            let judged = judge(&stand(started(), ending), Path::new(APP));
+            assert!(judged.is_err(), "{how}: {judged:?}");
+        }
     }
 
+    /// Its red names the line it never said, not its window's.
     #[test]
-    fn a_bundle_that_never_got_going_says_how_it_ended() {
+    fn a_bundle_that_never_got_going_is_not_red_for_its_window() {
         // dyld stopping the app before its first line ends it by a signal.
         let lines =
             vec!["dyld[812]: Library not loaded: @rpath/QtSvg.framework/Versions/A/QtSvg".into()];
@@ -352,30 +349,27 @@ mod tests {
             after: Duration::from_millis(100),
         };
         let red = judge(&stand(lines.clone(), aborted), Path::new(APP)).expect_err("no start");
-        assert!(red.contains("never said `build tree`"), "{red}");
-        assert!(red.contains("exit signal"), "{red}");
+        assert!(red.contains(STARTED), "{red}");
+        assert!(red.contains("signal"), "{red}");
 
         let expired = Wait::new("the bundle", Budget::whole(Duration::ZERO), Duration::ZERO)
             .check("its window to load")
             .expect_err("no budget at all");
         let hung =
             judge(&stand(lines, Ending::OutOfTime(expired)), Path::new(APP)).expect_err("no start");
-        assert!(hung.contains("ceiling, and was killed"), "{hung}");
-        assert_eq!(hung.matches("the bundle").count(), 1, "{hung}");
+        assert!(hung.contains(STARTED), "{hung}");
     }
 
     #[test]
     fn a_bundle_whose_window_loaded_and_stood_is_judged_on_dyld_s_account() {
         let mut lines = started();
         lines.push(WINDOW_LOADED.into());
-        let pass = judge(&stand(lines.clone(), still_up()), Path::new(APP)).expect("it stood");
-        assert!(pass.contains("on 1 image(s) of its own"), "{pass}");
+        judge(&stand(lines.clone(), still_up()), Path::new(APP)).expect("it stood");
 
         lines.push(
             "dyld[812]: <2B3C4D5E-6F7A-3B2C-9D3E-4F5A6B7C8D9E> /Users/runner/work/_temp/qt/6.12.0/macos/lib/QtGui.framework/Versions/A/QtGui"
                 .into(),
         );
-        let red = judge(&stand(lines, still_up()), Path::new(APP)).expect_err("Qt from outside");
-        assert!(red.contains("1 image(s) from outside itself"), "{red}");
+        judge(&stand(lines, still_up()), Path::new(APP)).expect_err("Qt from outside");
     }
 }

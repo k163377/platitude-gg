@@ -387,11 +387,7 @@ readonly property string uiFamily: _pickFamily(fontFamilyUi)
         let written = std::fs::read_to_string(&doc).expect("the document, written");
         assert!(written.contains("| `bgBase` | `#020617` |"), "{written}");
         assert_eq!(after.findings.len(), 1, "{:?}", after.findings);
-        assert!(
-            after.findings[0].contains("`gone` is not declared"),
-            "{:?}",
-            after.findings
-        );
+        assert!(after.findings[0].contains("`gone`"), "{:?}", after.findings);
     }
 
     #[test]
@@ -465,7 +461,7 @@ readonly property string uiFamily: _pickFamily(fontFamilyUi)
     fn a_token_the_source_does_not_have_is_named() {
         let found = run("| token | 値 |\n|---|---|\n| `gone` | 1 |\n");
         assert_eq!(found.findings.len(), 1, "{:?}", found.findings);
-        assert!(found.findings[0].contains("`gone` is not declared"));
+        assert!(found.findings[0].contains("`gone`"));
         assert!(found.rewritten.is_none());
     }
 

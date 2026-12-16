@@ -322,18 +322,27 @@ mod tests {
         Seat { name, state: None }
     }
 
+    /// The letters a bucket holds, past what it says of each.
+    fn letters(bucket: &[String]) -> Vec<&str> {
+        bucket
+            .iter()
+            .map(|said| said.split(' ').next().unwrap_or_default())
+            .collect()
+    }
+
     /// The claim is the session; nothing here asks after a process.
     #[test]
     fn a_claimed_seat_is_in_use_even_at_main_with_nothing_in_it() {
         let buckets = seat_buckets(&[seat("a", surveyed("worktree-a", true, 0, 0, 0))]);
-        assert_eq!(buckets.in_use, vec!["a (locked)"]);
+        assert_eq!(letters(&buckets.in_use), ["a"]);
         assert!(buckets.free.is_empty(), "{:?}", buckets.free);
     }
 
     #[test]
     fn a_dirty_seat_is_in_use_not_free() {
         let buckets = seat_buckets(&[seat("a", surveyed("worktree-a", false, 0, 0, 13))]);
-        assert_eq!(buckets.in_use, vec!["a (13 uncommitted change(s))"]);
+        assert_eq!(letters(&buckets.in_use), ["a"]);
+        assert!(buckets.in_use[0].contains("13"), "{:?}", buckets.in_use);
         assert!(buckets.free.is_empty(), "{:?}", buckets.free);
     }
 
@@ -348,12 +357,16 @@ mod tests {
             seat("f", surveyed("worktree-f", true, 0, 0, 0)),
         ];
         let buckets = seat_buckets(&survey);
-        assert_eq!(buckets.pending, vec!["a (worktree-a +1, 13 uncommitted)"]);
-        assert_eq!(
-            buckets.free,
-            vec!["b (at main)", "c (detached)", "e (2 behind main)"]
-        );
-        assert_eq!(buckets.in_use, vec!["f (locked)"]);
+        assert_eq!(letters(&buckets.pending), ["a"]);
+        for carried in ["worktree-a", "+1", "13"] {
+            assert!(
+                buckets.pending[0].contains(carried),
+                "{carried}: {:?}",
+                buckets.pending
+            );
+        }
+        assert_eq!(letters(&buckets.free), ["b", "c", "e"]);
+        assert_eq!(letters(&buckets.in_use), ["f"]);
         assert_eq!(buckets.missing, vec!["d"]);
     }
 
@@ -362,11 +375,12 @@ mod tests {
     #[test]
     fn a_letter_whose_tree_went_away_is_waiting_for_merge_not_uncreated() {
         let buckets = seat_buckets(&[treeless("c", false, 17)]);
-        assert_eq!(buckets.pending, vec!["c (worktree-c +17, no tree)"]);
+        assert_eq!(letters(&buckets.pending), ["c"]);
+        assert!(buckets.pending[0].contains("+17"), "{:?}", buckets.pending);
         assert!(buckets.missing.is_empty(), "{:?}", buckets.missing);
 
         let buckets = seat_buckets(&[treeless("c", true, 17)]);
-        assert_eq!(buckets.in_use, vec!["c (locked, no tree)"]);
+        assert_eq!(letters(&buckets.in_use), ["c"]);
         assert!(buckets.pending.is_empty(), "{:?}", buckets.pending);
     }
 
@@ -381,7 +395,7 @@ mod tests {
                 ..surveyed("worktree-e", false, 0, 0, 0)
             },
         )]);
-        assert_eq!(buckets.in_use, vec!["e (state unreadable)"]);
+        assert_eq!(letters(&buckets.in_use), ["e"]);
         assert!(buckets.free.is_empty(), "{:?}", buckets.free);
     }
 }

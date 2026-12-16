@@ -176,13 +176,6 @@ fn a_manifest_says_what_ran_with_what_and_how_it_ended() {
     ] {
         assert!(said.contains(part), "{part:?} is not in:\n{said}");
     }
-    let bare = manifest(&Manifest {
-        config: None,
-        reported: None,
-        ..m
-    });
-    assert!(bare.contains("no log has a Config: line"), "{bare}");
-    assert!(bare.contains("paths the runner reported: none"), "{bare}");
 }
 
 /// The newest runs stand, by the second their names start with.

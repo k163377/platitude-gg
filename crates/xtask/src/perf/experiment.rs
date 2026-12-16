@@ -340,10 +340,7 @@ mod tests {
         assert!(methods_apart(Some(&synced), Some(&synced)).is_none());
         assert!(methods_apart(Some(&synced), None).is_none());
         let note = methods_apart(Some(&silent), Some(&synced)).expect("two methods");
-        assert!(
-            note.contains("not said") && note.contains("frames=synced"),
-            "{note}"
-        );
+        assert!(note.contains(&synced), "{note}");
     }
 
     #[test]

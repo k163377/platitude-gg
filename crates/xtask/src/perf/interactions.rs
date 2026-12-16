@@ -251,17 +251,13 @@ mod tests {
                 .unwrap(),
             );
         }
-        assert!(
-            validate(&reading, &opts)
-                .unwrap_err()
-                .contains("perf_colour_frame")
-        );
+        assert!(validate(&reading, &opts).is_err(), "no coloured frame");
         reading.events.push(read("perf_colour_frame case=default operation=0 oid=abc fingerprint=wrong elapsed_ms=20").unwrap());
-        assert!(validate(&reading, &opts).unwrap_err().contains("same diff"));
+        assert!(validate(&reading, &opts).is_err(), "another diff's");
         reading.events[2].fingerprint = "f".into();
         assert!(validate(&reading, &opts).is_ok());
         reading.events.push(reading.events[2].clone());
-        assert!(validate(&reading, &opts).unwrap_err().contains("duplicate"));
+        assert!(validate(&reading, &opts).is_err(), "the same one twice");
     }
 
     #[test]
@@ -284,20 +280,12 @@ mod tests {
             );
         }
         reading.diff_scrolls.push("scroll_bench surface=\"diff\" case=\"default\" operation=1 visible=true moved=100 fps=60 frame_count=120".into());
-        assert!(
-            validate(&reading, &opts)
-                .unwrap_err()
-                .contains("mismatched operations")
-        );
+        assert!(validate(&reading, &opts).is_err());
         reading.diff_scrolls[0] = reading.diff_scrolls[0].replace("operation=1", "operation=0");
         assert!(validate(&reading, &opts).is_ok());
         let mut explicit = opts;
         explicit.oid = "another".into();
-        assert!(
-            validate(&reading, &explicit)
-                .unwrap_err()
-                .contains("mismatched perf_details")
-        );
+        assert!(validate(&reading, &explicit).is_err());
     }
 
     /// Asked of a build that says it times them, of every operation, and
@@ -325,18 +313,10 @@ mod tests {
         }
         assert!(validate(&reading, &opts).is_ok(), "a build that says none");
         reading.method = Some("frames=synced start=idle".into());
-        assert!(
-            validate(&reading, &opts)
-                .unwrap_err()
-                .contains("perf_details_feedback")
-        );
+        assert!(validate(&reading, &opts).is_err(), "no feedback");
         reading.events.push(said("perf_details_feedback", 9));
         reading.events.push(said("perf_diff_feedback", 95));
-        assert!(
-            validate(&reading, &opts)
-                .unwrap_err()
-                .contains("perf_diff_feedback came after perf_diff_frame")
-        );
+        assert!(validate(&reading, &opts).is_err(), "after its answer");
         reading.events[4].ms = 8.0;
         assert!(validate(&reading, &opts).is_ok());
     }

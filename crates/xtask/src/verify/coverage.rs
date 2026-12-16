@@ -705,7 +705,10 @@ mod tests {
         );
         let out = undeferred_window_verbs(&harness);
         assert_eq!(out.len(), 1, "{out:?}");
-        assert!(out[0].starts_with("WindowTabActs.qml answers `tab-drag`"));
+        assert!(
+            out[0].contains("WindowTabActs.qml") && out[0].contains("tab-drag"),
+            "{out:?}"
+        );
         assert!(undeferred_window_verbs(&holding(&[("band", "W.qml")], &["band"])).is_empty());
     }
 

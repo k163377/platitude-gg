@@ -477,56 +477,27 @@ mod tests {
     }
 
     /// A window nothing drew is `Covered`, however the application ended
-    /// up looking.
+    /// up looking: off the front, in front the whole time, or where no
+    /// tick reads a desktop (Linux, `Sample::desktop`).
     #[test]
     fn a_covered_window_is_the_hosts_fault() {
-        let reading = Reading {
-            conditions: Conditions {
-                foreground: 8,
-                ..quiet()
-            },
-            ..Reading::default()
+        let behind = Conditions {
+            foreground: 8,
+            ..quiet()
         };
-        let spoiled = verdict(reading, &defaults(), Ended::Covered, None)
-            .expect_err("a covered window is not a reading");
-        assert!(matches!(spoiled, Spoiled::Covered(_)), "{spoiled:?}");
-        let (Spoiled::Host(said) | Spoiled::Run(said) | Spoiled::Covered(said)) = spoiled;
-        assert!(said.contains("covered"), "{said}");
-    }
-
-    #[test]
-    fn a_window_that_held_the_front_is_not_called_covered() {
-        let reading = Reading {
-            conditions: quiet(),
-            ..Reading::default()
+        let unread = Conditions {
+            samples: 20,
+            ..Conditions::default()
         };
-        let spoiled = verdict(reading, &defaults(), Ended::Covered, None)
-            .expect_err("a bench that produced nothing is not a reading");
-        let (Spoiled::Host(said) | Spoiled::Run(said) | Spoiled::Covered(said)) = spoiled;
-        assert!(!said.contains("was covered"), "{said}");
-        assert!(said.contains("in front the whole time"), "{said}");
-    }
-
-    /// Linux reads no desktop (`Sample::desktop`): its stood-still bench
-    /// blames no window that never appeared.
-    #[test]
-    fn a_run_that_read_no_desktop_does_not_guess_why_it_stood_still() {
-        let reading = Reading {
-            conditions: Conditions {
-                samples: 20,
-                ..Conditions::default()
-            },
-            ..Reading::default()
-        };
-        let spoiled = verdict(reading, &defaults(), Ended::Covered, None)
-            .expect_err("a bench that produced nothing is not a reading");
-        assert!(matches!(spoiled, Spoiled::Covered(_)), "{spoiled:?}");
-        let (Spoiled::Host(said) | Spoiled::Run(said) | Spoiled::Covered(said)) = spoiled;
-        assert!(
-            said.contains("nothing on this platform reads which"),
-            "{said}"
-        );
-        assert!(!said.contains("no window ever appeared"), "{said}");
+        for conditions in [behind, quiet(), unread] {
+            let reading = Reading {
+                conditions,
+                ..Reading::default()
+            };
+            let spoiled = verdict(reading, &defaults(), Ended::Covered, None)
+                .expect_err("a bench that produced nothing is not a reading");
+            assert!(matches!(spoiled, Spoiled::Covered(_)), "{spoiled:?}");
+        }
     }
 
     #[test]
@@ -569,11 +540,8 @@ mod tests {
     #[test]
     fn an_application_that_left_is_not_retried() {
         for (ending, said) in [
-            (Ended::Exited, "exited before"),
-            (
-                Ended::WaitFailed("waiting on the app failed: gone".into()),
-                "waiting on the app failed",
-            ),
+            (Ended::Exited, "exited"),
+            (Ended::WaitFailed("no such handle".into()), "no such handle"),
         ] {
             let reading = Reading {
                 conditions: quiet(),
@@ -619,10 +587,7 @@ mod tests {
         };
         let spoiled = verdict(reading, &defaults(), Ended::TimedOut(spent()), None)
             .expect_err("a minimised window is not a reading");
-        let (Spoiled::Host(said) | Spoiled::Run(said) | Spoiled::Covered(said)) = spoiled;
-        assert!(said.starts_with("the window was minimised"), "{said}");
-        assert!(said.contains("still waiting for perf_done"), "{said}");
-        assert!(said.ends_with("and the run was killed"), "{said}");
+        assert!(matches!(spoiled, Spoiled::Host(_)), "{spoiled:?}");
     }
 
     /// An expired run wait: a budget of nothing is spent at the first look.

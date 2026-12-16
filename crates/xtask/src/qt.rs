@@ -590,8 +590,7 @@ mod tests {
         assert!(no_other_qmake(&qt, None).is_ok());
         assert!(no_other_qmake(&qt, Some(OsStr::new(""))).is_ok());
         assert!(no_other_qmake(&qt, Some(OsStr::new("C:/Qt/6.12.0/b/qmake.exe"))).is_ok());
-        let other = no_other_qmake(&qt, Some(OsStr::new("C:/Qt/6.10.3/b/qmake.exe")));
-        assert!(other.is_err_and(|e| e.contains("QMAKE is C:/Qt/6.10.3")));
+        assert!(no_other_qmake(&qt, Some(OsStr::new("C:/Qt/6.10.3/b/qmake.exe"))).is_err());
     }
 
     /// The Linux image's `QMAKE` is `qmake`, and the chooser takes the

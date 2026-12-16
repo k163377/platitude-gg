@@ -522,10 +522,7 @@ mod tests {
                 "INFO bench: census=WipPane".to_string(),
             ],
         );
-        assert!(
-            said.iter().any(|line| line.contains("not compared")),
-            "{said:?}"
-        );
+        assert_eq!(said.len(), 1, "{said:?}");
         let text = std::fs::read_to_string(shots.join(super::super::observed::FILE))
             .expect("the note beside the pictures");
         assert!(

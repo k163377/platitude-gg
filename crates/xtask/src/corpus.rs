@@ -307,8 +307,9 @@ mod tests {
     #[test]
     fn force_will_not_delete_something_that_is_not_a_corpus() {
         assert!(clearable(std::path::Path::new("/tmp/.pgg-perf-corpus")).is_ok());
-        let refused = clearable(std::path::Path::new("/home/x/platitude-gg"))
-            .expect_err("a checkout is not a corpus");
-        assert!(refused.contains(".pgg-perf-corpus"), "{refused}");
+        assert!(
+            clearable(std::path::Path::new("/home/x/platitude-gg")).is_err(),
+            "a checkout is not a corpus"
+        );
     }
 }

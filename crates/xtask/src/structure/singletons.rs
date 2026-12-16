@@ -368,22 +368,23 @@ mod tests {
         );
         let (failures, files) = check(&root).expect("scan the fixture");
         assert_eq!(files, 8);
-        for wanted in [
-            "ui/qmldir:3: declares the singleton Stray",
-            "ui/words/Words.qml: imports platitude.ui.words, its own directory's module",
-            "ui/far/qmldir:2: Far's file ../Far.qml does not stand beside the qmldir",
-            "ui/far/qmldir:3: declares Part, which is no singleton",
-            "ui/far/qmldir names its module platitude.far, where its directory makes it \
-             platitude.ui.far",
-            "ui/far/Loose.qml is not declared by the module's qmldir",
-            "ui/bare holds no qmldir",
-            "ui/Unseen.qml:3: reads Words without importing platitude.ui.words",
-            "ui/Idle.qml: imports platitude.ui.words and reads none of its singletons",
-            "auto/Driver.qml:3: reads Theme without importing platitude.ui",
+        for named in [
+            &["ui/qmldir:3:", "Stray"][..],
+            &["ui/words/Words.qml:", "platitude.ui.words"],
+            &["ui/far/qmldir:2:", "../Far.qml"],
+            &["ui/far/qmldir:3:", "Part"],
+            &["ui/far/qmldir", "platitude.far"],
+            &["ui/far/Loose.qml"],
+            &["ui/bare"],
+            &["ui/Unseen.qml:3:", "Words"],
+            &["ui/Idle.qml:", "platitude.ui.words"],
+            &["auto/Driver.qml:3:", "Theme"],
         ] {
             assert!(
-                failures.iter().any(|failure| failure.contains(wanted)),
-                "{wanted}: {failures:#?}"
+                failures
+                    .iter()
+                    .any(|failure| named.iter().all(|word| failure.contains(word))),
+                "{named:?}: {failures:#?}"
             );
         }
         assert_eq!(failures.len(), 10, "{failures:#?}");

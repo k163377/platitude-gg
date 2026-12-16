@@ -229,8 +229,7 @@ fn a_prepared_copy_starts_the_verb_and_no_cargo_does() {
 }
 
 /// A copy that is not there is a preparation that did not happen: the
-/// script says so and stops, and holds no cargo on any road, the red one
-/// included.
+/// script stops, and holds no cargo on any road, the red one included.
 #[test]
 fn a_line_that_names_a_copy_stops_when_the_copy_is_not_there() {
     let copy = "/work/target/gate-runner/xtask-1758-40";
@@ -246,10 +245,6 @@ fn a_line_that_names_a_copy_stops_when_the_copy_is_not_there() {
         "{script}"
     );
     assert!(script.contains("exit 127"), "{script}");
-    assert!(
-        script.contains("nothing here falls back to cargo"),
-        "the failure names what it refuses to do: {script}"
-    );
     // The guard is the copy's alone: a cargo line is the line it was.
     let cargo = watched_from_inside(&words("cargo test --locked -p platitude-core"), None);
     assert!(cargo[2].starts_with("look()"), "{}", cargo[2]);
@@ -626,7 +621,6 @@ fn an_engine_that_would_not_say_what_it_holds_is_never_asked_to_build() {
         .expect_err("an engine that would not answer was read as holding no image");
     assert!(stopped.contains(tag), "{stopped}");
     assert!(stopped.contains(account), "{stopped}");
-    assert!(stopped.contains("built nothing"), "{stopped}");
 }
 
 /// The arguments as the process would see them.

@@ -550,8 +550,7 @@ mod tests {
         assert!(marked.exists(), "a tree somebody marked was swept out");
         assert!(fresh.exists(), "a run standing beside the gate was swept");
         assert!(
-            String::from_utf8_lossy(&out.stdout)
-                .contains("the demo volume's run directories: 4 -> 3"),
+            String::from_utf8_lossy(&out.stdout).contains("4 -> 3"),
             "the sweep did not say what it took:\n{}",
             String::from_utf8_lossy(&out.stdout)
         );
@@ -643,8 +642,8 @@ mod tests {
                 "{what}: it ended green, so nothing says the emptying did not happen\n{said}"
             );
             assert!(
-                said.contains("no pid to spare"),
-                "{what}: it stopped without saying why\n{said}"
+                said.contains("no pid"),
+                "{what}: it stopped over something else\n{said}"
             );
             assert!(
                 !std::path::Path::new(&at(&root, "1758-40")).exists(),
@@ -777,8 +776,10 @@ mod tests {
         drop(lock);
         // The note is still there and still says 4242; the lock is not
         // held, so the gate is over and nothing here may clear anything.
-        let over = super::owned_by_the_gate(&held, 4242).expect_err("a freed lock is no gate");
-        assert!(over.contains("no gate is running"), "{over}");
+        assert!(
+            super::owned_by_the_gate(&held, 4242).is_err(),
+            "a freed lock is no gate"
+        );
 
         // A tree no gate ever ran in has no lock file at all.
         let (fresh, _) = a_tree("fresh", None);

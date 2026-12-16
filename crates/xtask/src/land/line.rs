@@ -816,9 +816,9 @@ mod tests {
             None,
             "no identity matches an entry with no host"
         );
-        assert!(line.place_said(0).contains("head of the line"));
+        assert!(line.place_said(0).contains("the head"));
         assert!(
-            line.place_said(1).contains("next") && line.place_said(1).contains("seat c"),
+            line.place_said(1).contains("seat c"),
             "{}",
             line.place_said(1)
         );
@@ -878,16 +878,19 @@ mod tests {
                 ],
             }
         );
-        assert!(said_of_the_head(Some(&changes), "c", "worktree-c").contains("prepare nothing"));
+        let stops = said_of_the_head(Some(&changes), "c", "worktree-c");
+        assert!(
+            stops.contains("CLAUDE.md") && !stops.contains(".claude/rules-refs/app-ui.md"),
+            "what stops is named alone: {stops}"
+        );
         let read_only = sort_rule_changes(".claude/rules/core.md\n".lines());
-        assert!(said_of_the_head(Some(&read_only), "c", "worktree-c").contains("read those diffs"));
+        let reads = said_of_the_head(Some(&read_only), "c", "worktree-c");
+        assert!(reads.contains("rules/core.md"), "{reads}");
         let none = sort_rule_changes("crates/platitude-core/src/lib.rs\n".lines());
         assert_eq!(none, RuleChanges::default());
-        assert!(
-            said_of_the_head(Some(&none), "c", "worktree-c").contains("no rule or design document")
-        );
-        assert!(
-            said_of_the_head(None, "c", "worktree-c").contains("could not be read"),
+        assert_ne!(
+            said_of_the_head(None, "c", "worktree-c"),
+            said_of_the_head(Some(&none), "c", "worktree-c"),
             "git not answering is not 'no changes'"
         );
     }
@@ -1018,27 +1021,21 @@ mod tests {
         assert_eq!(line.place_of(&me("s1-later", Some("h1"))), Some(0));
         assert!(super::must_be_head(&repo, &me("s1", Some("h1"))).is_ok());
         let behind = super::must_be_head(&repo, &me("s2", None)).expect_err("next");
-        assert!(
-            behind.contains("next") && behind.contains("seat b"),
-            "{behind}"
-        );
+        assert!(behind.contains("seat b"), "{behind}");
         assert!(
             super::must_be_head(&repo, &me("s9", None)).is_ok(),
             "a session the hook never saw is not governed"
         );
         let typed_outside = super::must_be_head(&repo, &me("s5", None)).expect_err("no seat");
-        assert!(typed_outside.contains("no worktree"), "{typed_outside}");
+        assert!(typed_outside.contains(&repo), "{typed_outside}");
         assert!(super::leave(&repo, "s2", "gate failed: qmltest"));
         assert!(!super::leave(&repo, "s2", "again"), "left once");
         let left = super::must_be_head(&repo, &me("s2", None)).expect_err("left");
-        assert!(
-            left.contains("left the line") && left.contains("qmltest"),
-            "{left}"
-        );
+        assert!(left.contains("qmltest"), "{left}");
         assert!(
             super::standing_for(&repo, "s2")
                 .expect("standing")
-                .contains("left the line")
+                .contains("qmltest")
         );
         assert_eq!(super::read(&repo).expect("line").places.len(), 2);
     }

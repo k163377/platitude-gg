@@ -239,14 +239,14 @@ mod tests {
         let window = launch_objections("./target/release/platitude-gg.exe", IN_WORKTREE);
         assert_eq!(window.len(), 2, "{window:?}");
         assert!(window[0].contains("QT_QPA_PLATFORM"));
-        assert!(window[1].contains("parent watchdog"));
+        assert!(window[1].contains("watchdog"));
 
         let offscreen_only = launch_objections(
             "QT_QPA_PLATFORM=offscreen ./target/release/platitude-gg",
             IN_WORKTREE,
         );
         assert_eq!(offscreen_only.len(), 1, "{offscreen_only:?}");
-        assert!(offscreen_only[0].contains("parent watchdog"));
+        assert!(offscreen_only[0].contains("watchdog"));
 
         let by_cargo = launch_objections("cargo run --release", IN_WORKTREE);
         assert_eq!(by_cargo.len(), 2, "{by_cargo:?}");
@@ -281,15 +281,9 @@ mod tests {
             IN_WORKTREE,
         );
         assert_eq!(elsewhere.len(), 2, "{elsewhere:?}");
+        assert!(elsewhere[0].contains("watchdog"), "{elsewhere:?}");
         assert!(
-            elsewhere
-                .iter()
-                .any(|reason| reason.contains("parent watchdog"))
-        );
-        assert!(
-            elsewhere
-                .iter()
-                .any(|reason| reason.contains("outside this worktree")),
+            elsewhere[1].contains(&format!("{PRIMARY}/target/release/platitude-gg.exe")),
             "{elsewhere:?}"
         );
 
@@ -299,7 +293,7 @@ mod tests {
             IN_WORKTREE,
         );
         assert_eq!(named_absolutely.len(), 1, "{named_absolutely:?}");
-        assert!(named_absolutely[0].contains("parent watchdog"));
+        assert!(named_absolutely[0].contains("watchdog"));
     }
 
     #[test]
@@ -352,7 +346,7 @@ mod tests {
     fn objects_to_an_xtask_launch_only_for_its_window() {
         let objections = launch_objections("cargo xtask launch", IN_WORKTREE);
         assert_eq!(objections.len(), 1, "{objections:?}");
-        assert!(objections[0].contains("real window"));
+        assert!(objections[0].contains("window"), "{objections:?}");
         assert!(
             launch_objections("cargo xtask launch", PRIMARY).is_empty(),
             "a primary-checkout launch is the user's own"

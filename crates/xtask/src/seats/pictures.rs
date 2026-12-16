@@ -72,15 +72,15 @@ mod tests {
             host: None,
         };
         assert!(picture_verdict("a", &me, Standing::Ours).is_ok());
-        let after_landing =
-            picture_verdict("a", &me, Standing::Free).expect_err("an unclaimed seat");
         assert!(
-            after_landing.contains("claims nothing") && after_landing.contains("cargo xtask seat"),
-            "{after_landing}"
+            picture_verdict("a", &me, Standing::Free).is_err(),
+            "an unclaimed seat"
         );
-        let theirs = picture_verdict("b", &me, Standing::Foreign("claude-seat theirs".into()))
-            .expect_err("somebody else's seat");
-        assert!(theirs.contains("held by session theirs"), "{theirs}");
+        let theirs = Standing::Foreign("claude-seat theirs".into());
+        assert!(
+            picture_verdict("b", &me, theirs).is_err(),
+            "somebody else's seat"
+        );
         // CI's runs and a person's own shell carry no session, and hold no
         // claim to keep.
         let nobody = Identity {

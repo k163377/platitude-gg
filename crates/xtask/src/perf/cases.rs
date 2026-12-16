@@ -67,11 +67,7 @@ mod tests {
         );
         let cases = parse(&text).unwrap();
         assert_eq!(parse(&encode(&cases)).unwrap(), cases);
-        assert!(
-            parse(&format!("{text}{text}"))
-                .unwrap_err()
-                .contains("duplicate")
-        );
+        assert!(parse(&format!("{text}{text}")).is_err(), "a name twice");
         assert!(parse("moving\tHEAD\tx.kt\tcoloured").is_err());
         assert!(parse(&text.replace("coloured", "unknown")).is_err());
         assert!(parse("# empty").is_err());

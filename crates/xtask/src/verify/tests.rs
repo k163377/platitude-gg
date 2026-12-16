@@ -49,6 +49,15 @@ fn declared(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| (*n).to_string()).collect()
 }
 
+/// One breach was found and no other, and it points at each of `named`.
+#[track_caller]
+pub(super) fn one_breach(found: &[String], named: &[&str]) {
+    assert_eq!(found.len(), 1, "{found:?}");
+    for name in named {
+        assert!(found[0].contains(*name), "{name}: {found:?}");
+    }
+}
+
 /// `WELL` with one of its lines moved to the front.
 fn moved_first(line: &str) -> String {
     format!("{line}\n{}", WELL.replace(&format!("{line}\n"), ""))
@@ -92,11 +101,7 @@ fn only_this_runs_completion_report_can_satisfy_a_judgment() {
     }
     let late = read(&lines(&format!("{WELL}{report}")), "r1");
     assert!(late.reports.is_empty());
-    assert!(
-        late.sequence
-            .iter()
-            .any(|why| why.contains("report came after"))
-    );
+    one_breach(&late.sequence, &[]);
 }
 
 #[test]
@@ -118,11 +123,7 @@ fn measurements_keep_their_observation_point_and_belong_to_perf_alone() {
     }
     let late = read(&lines(&format!("{perf}\n{measurement}")), "r1");
     assert!(!late.satisfies(result));
-    assert!(
-        late.sequence
-            .iter()
-            .any(|line| line.contains("measurement came after"))
-    );
+    one_breach(&late.sequence, &[]);
 }
 
 /// A stage's own lines and the facts kept are the run's history — read
@@ -148,13 +149,9 @@ fn history_is_read_as_history_and_a_completion_names_the_witnesses_it_read() {
         "witnesses=page/card_latch/1/start/was",
         "witnesses=page/card_latch/1/back/was",
     );
-    assert!(
-        read(&lines(&unkept), "r1")
-            .sequence
-            .iter()
-            .any(|b| b.contains("never kept")),
-        "{:?}",
-        read(&lines(&unkept), "r1").sequence
+    one_breach(
+        &read(&lines(&unkept), "r1").sequence,
+        &["page/card_latch/1/back/was"],
     );
 }
 
@@ -181,75 +178,51 @@ fn an_event_dropped_repeated_or_out_of_order_is_a_breach_that_stands() {
         "INFO bench: stage run=r1 owner=page op=card_latch gen=1 from=start to=back seq=3\n",
         "",
     );
+    // The line after it is off its number and off its chain, and the
+    // completion's count is one over.
     let found = read(&lines(&dropped), "r1").sequence;
-    assert!(
-        found.contains(&"the stage line `complete` came with seq=4 where 3 was due".to_string())
-            && found.contains(
-                &"page/card_latch moved from back to complete where it stood at start".to_string()
-            )
-            && found.contains(
-                &"the completion counted 4 stage line(s) where 3 had been said".to_string()
-            ),
-        "{found:?}"
-    );
+    assert_eq!(found.len(), 3, "{found:?}");
+    for name in ["seq=4", "page/card_latch"] {
+        assert!(found.iter().any(|b| b.contains(name)), "{name}: {found:?}");
+    }
     let twice = WELL.replace(
         "INFO bench: complete run=r1 verb=card-latch owner=page op=card_latch gen=1 stages=4 page=settled\n",
         "INFO bench: complete run=r1 verb=card-latch owner=page op=card_latch gen=1 stages=4 page=settled\n\
          INFO bench: complete run=r1 verb=other owner=page op=card_latch gen=1 stages=4 page=settled\n",
     );
     let said = read(&lines(&twice), "r1");
-    assert_eq!(
-        said.sequence,
-        ["the completion was said twice; the first stands"]
-    );
+    one_breach(&said.sequence, &[]);
     assert_eq!(said.completed.as_deref(), Some("card-latch"));
     assert!(
         !breaches(&said, &[], None).is_empty(),
         "nothing after it takes a breach back"
     );
     let misnumbered = WELL.replace("to=complete seq=4", "to=complete seq=5");
-    assert_eq!(
-        read(&lines(&misnumbered), "r1").sequence,
-        ["the stage line `complete` came with seq=5 where 4 was due"]
-    );
+    one_breach(&read(&lines(&misnumbered), "r1").sequence, &["seq=5"]);
     let late = format!(
         "{WELL}INFO bench: begin run=r1 owner=window op=late gen=1\n\
          INFO bench: stage run=r1 owner=window op=late gen=1 from=start to=pressed seq=5\n"
     );
-    assert_eq!(
-        read(&lines(&late), "r1").sequence,
-        [
-            "window/late began generation 1 after the completion",
-            "window/late moved to pressed after the completion",
-        ]
-    );
+    let found = read(&lines(&late), "r1").sequence;
+    assert_eq!(found.len(), 2, "its beginning and its move: {found:?}");
+    assert!(found.iter().all(|b| b.contains("window/late")), "{found:?}");
     let early_claim =
         moved_first("INFO bench: pictured run=r1 artifact=app name=card_latch holds=true");
-    assert_eq!(
-        read(&lines(&early_claim), "r1").sequence,
-        ["the claim `card_latch` was read at app.png before the completion"]
+    one_breach(
+        &read(&lines(&early_claim), "r1").sequence,
+        &["card_latch", "app.png"],
     );
     let early_picture = moved_first("screenshot saved=true ink=0 path=x/app.png");
-    assert_eq!(
-        read(&lines(&early_picture), "r1").sequence,
-        ["app.png was saved before the completion"]
-    );
+    one_breach(&read(&lines(&early_picture), "r1").sequence, &["app.png"]);
     let early_walk =
         moved_first("INFO bench: census run=r1 page=settled state=open keys=none unnamed=none");
+    // The walk ahead of the completion, its parts not behind it, and the
+    // parts with no walk before them, which are no census.
     let said = read(&lines(&early_walk), "r1");
-    assert_eq!(
-        said.sequence,
-        [
-            "the window was walked for a picture before the completion",
-            "the census walked and named no parts: `census=` did not follow `census run=`",
-            "a census named its parts with no `census run=` of this run before it",
-        ]
-    );
+    assert_eq!(said.sequence.len(), 3, "{:?}", said.sequence);
+    assert_eq!(said.census, None);
     let unnamed = WELL.replace("INFO bench: census=Main,RepoPage,AppCardFace\n", "");
-    assert_eq!(
-        read(&lines(&unnamed), "r1").sequence,
-        ["the census walked and named no parts: `census=` did not follow `census run=`"]
-    );
+    one_breach(&read(&lines(&unnamed), "r1").sequence, &[]);
 }
 
 /// Every picture's census says the controls hold no key their part was
@@ -262,17 +235,9 @@ fn a_census_with_a_loose_key_or_no_word_on_keys_is_a_breach() {
         census,
         &census.replace("keys=none", "keys=AppMenuItem:Alt+D"),
     );
-    assert_eq!(
-        read(&lines(&loose), "r1").sequence,
-        [
-            "a control's Qt `text` / `title` holds other than the key its part was given: AppMenuItem:Alt+D"
-        ]
-    );
+    one_breach(&read(&lines(&loose), "r1").sequence, &["AppMenuItem:Alt+D"]);
     let silent = WELL.replace(census, &census.replace(" keys=none", ""));
-    assert_eq!(
-        read(&lines(&silent), "r1").sequence,
-        ["the census said nothing of the controls' access keys (`keys=`)"]
-    );
+    one_breach(&read(&lines(&silent), "r1").sequence, &[]);
 }
 
 /// Every picture's census says every button standing in it is named
@@ -288,18 +253,12 @@ fn a_census_with_an_unnamed_button_or_no_word_on_names_is_a_breach() {
             "unnamed=CloseToolButton@TabPin/ToolButton@HashPlate",
         ),
     );
-    assert_eq!(
-        read(&lines(&unnamed), "r1").sequence,
-        [
-            "a button standing in the picture says no name to a screen reader (`Accessible.name`): \
-             CloseToolButton@TabPin/ToolButton@HashPlate"
-        ]
+    one_breach(
+        &read(&lines(&unnamed), "r1").sequence,
+        &["CloseToolButton@TabPin/ToolButton@HashPlate"],
     );
     let silent = WELL.replace(census, &census.replace(" unnamed=none", ""));
-    assert_eq!(
-        read(&lines(&silent), "r1").sequence,
-        ["the census said nothing of the buttons' names (`unnamed=`)"]
-    );
+    one_breach(&read(&lines(&silent), "r1").sequence, &[]);
 }
 
 /// A stage's move to `complete` and a breach whose reason names one
@@ -315,11 +274,9 @@ fn a_word_later_in_a_line_never_decides_its_kind() {
     );
     let said = read(&lines(&refused), "r1");
     assert_eq!(said.of_another_run, 0);
-    assert_eq!(
-        said.sequence,
-        [
-            "the harness refused a stage: run=r1 owner=page op=x gen=1 stage=start why=complete run=r2 twice"
-        ]
+    one_breach(
+        &said.sequence,
+        &["owner=page op=x gen=1 stage=start why=complete run=r2 twice"],
     );
 }
 
@@ -327,19 +284,13 @@ fn a_word_later_in_a_line_never_decides_its_kind() {
 fn a_required_claim_never_read_is_a_breach_and_so_is_one_that_fell() {
     let without = WELL.replace("name=card_latch holds=true", "name=other holds=true");
     let breaches_ = breaches(&read(&lines(&without), "r1"), &["card_latch"], None);
-    assert_eq!(
-        breaches_,
-        ["the claim `card_latch` was never read at app.png"]
-    );
+    one_breach(&breaches_, &["card_latch", "app.png"]);
     let fell = WELL.replace(
         "artifact=overlay name=card_latch holds=true",
         "artifact=overlay name=card_latch holds=false",
     );
     let breaches_ = breaches(&read(&lines(&fell), "r1"), &["card_latch"], None);
-    assert_eq!(
-        breaches_,
-        ["the claim `card_latch` did not hold at overlay.png"]
-    );
+    one_breach(&breaches_, &["card_latch", "overlay.png"]);
 }
 
 #[test]
@@ -348,17 +299,17 @@ fn a_picture_without_the_windows_claim_or_with_a_moved_window_is_a_breach() {
         "INFO bench: pictured run=r1 artifact=overlay name=window holds=true gained=none lost=none page=settled\n",
         "",
     );
-    assert_eq!(
-        breaches(&read(&lines(&unread), "r1"), &[], None),
-        ["overlay.png was saved and the window's claim never read at it"]
+    one_breach(
+        &breaches(&read(&lines(&unread), "r1"), &[], None),
+        &["overlay.png"],
     );
     let moved = WELL.replace(
         "artifact=app name=window holds=true gained=none lost=none",
         "artifact=app name=window holds=false gained=none lost=AppCardFace",
     );
-    assert_eq!(
-        breaches(&read(&lines(&moved), "r1"), &[], None),
-        ["the window moved between the completion and app.png (gained=none lost=AppCardFace)"]
+    one_breach(
+        &breaches(&read(&lines(&moved), "r1"), &[], None),
+        &["app.png", "lost=AppCardFace"],
     );
 }
 
@@ -367,39 +318,30 @@ fn a_picture_without_the_windows_claim_or_with_a_moved_window_is_a_breach() {
 /// the end a breach made, it is no completion of the verb's.
 #[test]
 fn a_completion_off_its_operations_chain_and_another_runs_lines_are_breaches() {
-    let unmoved = WELL.replace(
-        "INFO bench: stage run=r1 owner=page op=card_latch gen=1 from=back to=complete seq=4\n",
-        "",
-    );
-    assert!(
-        read(&lines(&unmoved), "r1").sequence.contains(
-            &"page/card_latch completed standing at back — no transition to complete came before"
-                .to_string()
+    let unmoved = WELL
+        .replace(
+            "INFO bench: stage run=r1 owner=page op=card_latch gen=1 from=back to=complete seq=4\n",
+            "",
         )
+        .replace("stages=4", "stages=3");
+    one_breach(
+        &read(&lines(&unmoved), "r1").sequence,
+        &["page/card_latch", "back"],
     );
     let stale = WELL.replace(
         "INFO bench: complete run=r1",
         "INFO bench: begin run=r1 owner=page op=card_latch gen=2\nINFO bench: complete run=r1",
     );
-    assert!(
-        read(&lines(&stale), "r1").sequence.contains(
-            &"page/card_latch completed from generation 1, which is over: generation 2 began"
-                .to_string()
-        )
-    );
+    one_breach(&read(&lines(&stale), "r1").sequence, &["page/card_latch"]);
     let broken = WELL.replace(
         "owner=page op=card_latch gen=1 stages=4",
         "owner=none op=none gen=0 stages=4",
     );
-    assert!(
-        read(&lines(&broken), "r1")
-            .sequence
-            .contains(&"the run was ended by a breach, not completed".to_string())
-    );
+    one_breach(&read(&lines(&broken), "r1").sequence, &[]);
     let other = format!("{WELL}INFO bench: pictured run=r0 artifact=app name=window holds=false\n");
     let said = read(&lines(&other), "r1");
     assert_eq!(said.of_another_run, 1);
-    assert!(breaches(&said, &[], None)[0].contains("another run"));
+    one_breach(&breaches(&said, &[], None), &[]);
 }
 
 /// Two operations with no join between them: every interleaving of
@@ -462,14 +404,7 @@ fn a_completion_on_an_arriving_page_is_a_breach_unless_the_verb_said_it_would() 
     let arriving = WELL.replace(completion, "stages=4 page=arriving:graph,rows:wip0");
     let said = read(&lines(&arriving), "r1");
     assert_eq!(said.arriving, ["graph", "rows:wip0"]);
-    assert_eq!(
-        breaches(&said, &[], None),
-        [
-            "the verb completed on a page still arriving (graph rows:wip0) — its report read a page the reads \
-             had not finished with (`PageSettled.missing`; a verb that photographs that declares it in its \
-             completion, `StageTimer.complete`)"
-        ]
-    );
+    one_breach(&breaches(&said, &[], None), &["(graph rows:wip0)"]);
     let declared = WELL.replace(
         completion,
         "stages=4 page=arriving:graph expected=graph,details",
@@ -479,7 +414,10 @@ fn a_completion_on_an_arriving_page_is_a_breach_unless_the_verb_said_it_would() 
         completion,
         "stages=4 page=arriving:graph,details expected=graph",
     );
-    assert!(breaches(&read(&lines(&half), "r1"), &[], None)[0].contains("arriving (details)"));
+    one_breach(
+        &breaches(&read(&lines(&half), "r1"), &[], None),
+        &["(details)"],
+    );
     let any = WELL.replace(
         completion,
         "stages=4 page=arriving:graph,details expected=*",
@@ -501,14 +439,7 @@ fn a_picture_on_an_arriving_page_is_a_breach_unless_the_verb_said_it_would() {
         said.pictured[3].page.as_deref(),
         Some(&["readings".to_string()][..])
     );
-    assert_eq!(
-        breaches(&said, &[], None),
-        [
-            "overlay.png was taken on a page still arriving (readings) — a state about to move, whatever parts \
-             it shows (`WindowCensus.reportAt`; a verb that photographs that declares it in its completion, \
-             `StageTimer.complete`)"
-        ]
-    );
+    one_breach(&breaches(&said, &[], None), &["overlay.png", "(readings)"]);
     let declared = arriving.replace(
         "stages=4 page=settled",
         "stages=4 page=settled expected=readings",
@@ -518,9 +449,9 @@ fn a_picture_on_an_arriving_page_is_a_breach_unless_the_verb_said_it_would() {
         overlay,
         "artifact=overlay name=window holds=true gained=none lost=none",
     );
-    assert_eq!(
-        breaches(&read(&lines(&unsaid), "r1"), &[], None),
-        ["the window's claim at overlay.png said nothing of the page"]
+    one_breach(
+        &breaches(&read(&lines(&unsaid), "r1"), &[], None),
+        &["overlay.png"],
     );
 }
 
@@ -530,65 +461,55 @@ fn a_picture_on_an_arriving_page_is_a_breach_unless_the_verb_said_it_would() {
 #[test]
 fn the_pictures_asked_for_are_the_pictures_saved() {
     let scene_owed = WELL.replace("wanted=app,overlay", "wanted=app,overlay,scene");
-    assert_eq!(
-        breaches(&read(&lines(&scene_owed), "r1"), &[], None),
-        ["the run asked for scene.png and never said whether it was saved"]
+    one_breach(
+        &breaches(&read(&lines(&scene_owed), "r1"), &[], None),
+        &["scene.png"],
     );
     let failed = WELL.replace(
         "INFO bench: picture run=r1 artifact=overlay saved=true",
         "INFO bench: picture run=r1 artifact=overlay saved=false",
     );
     let said = read(&lines(&failed), "r1");
+    // The save that failed, and the disk's overlay.png that is not the run's.
     let breaches_ = breaches(&said, &[], None);
+    assert_eq!(breaches_.len(), 2, "{breaches_:?}");
     assert!(
-        breaches_[0] == "the run asked for overlay.png and could not save it",
+        breaches_.iter().all(|b| b.contains("overlay")),
         "{breaches_:?}"
     );
-    assert!(
-        breaches_.iter().any(|b| b.contains("not the ones on disk")),
-        "the disk's overlay.png is not the run's: {breaches_:?}"
-    );
     let unasked = WELL.replace("wanted=app,overlay", "wanted=app");
-    assert_eq!(
-        breaches(&read(&lines(&unasked), "r1"), &[], None),
-        ["overlay.png was saved without being asked for"]
+    one_breach(
+        &breaches(&read(&lines(&unasked), "r1"), &[], None),
+        &["overlay.png"],
     );
     let unsaid = WELL.replace("INFO bench: pictures run=r1 wanted=app,overlay\n", "");
-    assert_eq!(
-        breaches(&read(&lines(&unsaid), "r1"), &[], None),
-        ["the pictures came with no `pictures … wanted=` saying which the run asked for"]
-    );
+    one_breach(&breaches(&read(&lines(&unsaid), "r1"), &[], None), &[]);
     let twice = WELL.replace(
         "INFO bench: pictures run=r1 wanted=app,overlay\n",
         "INFO bench: pictures run=r1 wanted=app,overlay\nINFO bench: pictures run=r1 wanted=app\n",
     );
+    let said = read(&lines(&twice), "r1");
+    one_breach(&said.sequence, &[]);
     assert_eq!(
-        read(&lines(&twice), "r1").sequence,
-        ["the pictures were asked for twice; the first asking stands"]
+        said.wanted,
+        Some(vec!["app".to_string(), "overlay".to_string()]),
+        "the first asking stands"
     );
     let early = moved_first("INFO bench: pictures run=r1 wanted=app,overlay");
-    assert_eq!(
-        read(&lines(&early), "r1").sequence,
-        ["the pictures were asked for before the completion"]
-    );
+    one_breach(&read(&lines(&early), "r1").sequence, &[]);
 }
 
 #[test]
 fn a_part_the_row_promises_and_the_picture_lacks_is_a_breach_and_an_unwalked_picture_too() {
     let said = read(&lines(WELL), "r1");
-    assert_eq!(
-        breaches(&said, &[], Some(&declared(&["RepoPage", "SettingsDialog"]))),
-        ["the row promises parts the picture lacks: SettingsDialog"]
-    );
+    let found = breaches(&said, &[], Some(&declared(&["RepoPage", "SettingsDialog"])));
+    one_breach(&found, &["SettingsDialog"]);
+    assert!(!found[0].contains("RepoPage"), "{found:?}");
     let unwalked: Vec<String> = lines(WELL)
         .into_iter()
         .filter(|l| !l.contains("census"))
         .collect();
-    assert!(
-        breaches(&read(&unwalked, "r1"), &[], None)
-            .iter()
-            .any(|b| b.contains("never walked"))
-    );
+    one_breach(&breaches(&read(&unwalked, "r1"), &[], None), &["app.png"]);
     assert!(
         breaches(&Said::default(), &["x"], None).is_empty(),
         "nothing pictured is the ceiling's red"

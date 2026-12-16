@@ -235,6 +235,7 @@ fn ordered(key: &str, chain: &Chain, to: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::Stages;
+    use crate::verify::tests::one_breach;
 
     fn begin(op: &str, generation: u32, extra: &str) -> String {
         let (owner, name) = op.split_once('/').expect("owner/op");
@@ -275,46 +276,45 @@ mod tests {
 
     #[test]
     fn a_stage_twice_a_skip_a_way_back_and_a_short_completion_are_each_named() {
-        let order = " order=a,b,c";
+        let order = " order=pressed,opened,closed";
         let twice = [
             begin("page/x", 1, ""),
-            stage("page/x", 1, "start", "a"),
-            stage("page/x", 1, "a", "a"),
+            stage("page/x", 1, "start", "pressed"),
+            stage("page/x", 1, "pressed", "pressed"),
         ];
-        assert!(
-            breaches(&twice)
-                .iter()
-                .any(|b| b == "page/x reached a twice in generation 1")
-        );
-        let skip = [begin("page/x", 1, order), stage("page/x", 1, "start", "b")];
-        assert_eq!(breaches(&skip), ["page/x skipped a on its way to b"]);
+        one_breach(&breaches(&twice), &["page/x", "pressed"]);
+        let skip = [
+            begin("page/x", 1, order),
+            stage("page/x", 1, "start", "opened"),
+        ];
+        one_breach(&breaches(&skip), &["page/x", "pressed"]);
         let back = [
             begin("page/x", 1, order),
-            stage("page/x", 1, "start", "a"),
-            stage("page/x", 1, "a", "b"),
-            stage("page/x", 1, "b", "a"),
+            stage("page/x", 1, "start", "pressed"),
+            stage("page/x", 1, "pressed", "opened"),
+            stage("page/x", 1, "opened", "pressed"),
         ];
-        assert!(breaches(&back).iter().any(|b| b == "page/x went back to a"));
+        // Against the order, and a stage of its generation again.
+        let found = breaches(&back);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.iter().all(|b| b.contains("pressed")), "{found:?}");
         let short = [
             begin("page/x", 1, order),
-            stage("page/x", 1, "start", "a"),
-            stage("page/x", 1, "a", "complete"),
+            stage("page/x", 1, "start", "pressed"),
+            stage("page/x", 1, "pressed", "complete"),
         ];
-        assert_eq!(breaches(&short), ["page/x completed before b"]);
-        let unnamed = [begin("page/x", 1, order), stage("page/x", 1, "start", "z")];
-        assert_eq!(
-            breaches(&unnamed),
-            ["page/x moved to z, which its order does not name"]
-        );
+        one_breach(&breaches(&short), &["page/x", "opened"]);
+        let unnamed = [
+            begin("page/x", 1, order),
+            stage("page/x", 1, "start", "dragged"),
+        ];
+        one_breach(&breaches(&unnamed), &["page/x", "dragged"]);
         let astray = [
             begin("page/x", 1, ""),
-            stage("page/x", 1, "start", "a"),
-            stage("page/x", 1, "start", "b"),
+            stage("page/x", 1, "start", "pressed"),
+            stage("page/x", 1, "start", "opened"),
         ];
-        assert_eq!(
-            breaches(&astray),
-            ["page/x moved from start to b where it stood at a"]
-        );
+        one_breach(&breaches(&astray), &["page/x", "pressed"]);
     }
 
     /// A generation that is over moves nothing, and generations count up
@@ -333,15 +333,9 @@ mod tests {
             begin("page/row", 2, ""),
             stage("page/row", 1, "start", "pressed"),
         ];
-        assert_eq!(
-            breaches(&stale),
-            ["page/row moved to pressed in generation 1, which is over: generation 2 began"]
-        );
+        one_breach(&breaches(&stale), &["page/row", "pressed"]);
         let leap = [begin("page/row", 1, ""), begin("page/row", 3, "")];
-        assert_eq!(
-            breaches(&leap),
-            ["page/row began generation 3 where 2 was due"]
-        );
+        one_breach(&breaches(&leap), &["page/row", "3"]);
     }
 
     #[test]
@@ -359,10 +353,7 @@ mod tests {
             stage("window/clear", 1, "start", "pressed"),
             stage("page/act", 1, "start", "dispatched"),
         ];
-        assert_eq!(
-            breaches(&early),
-            ["window/clear moved to pressed before page/act/dispatched, which it joins"]
-        );
+        one_breach(&breaches(&early), &["window/clear", "page/act/dispatched"]);
     }
 
     /// A witness is kept once per generation by a generation that is
@@ -379,37 +370,34 @@ mod tests {
         stages.begin(&begin("page/x", 1, ""), false);
         assert!(
             stages
-                .witness(&witness(1, "start", "was"), false)
+                .witness(&witness(1, "start", "latched"), false)
                 .is_empty()
         );
-        assert_eq!(
-            stages.witness(&witness(1, "pressed", "was"), false),
-            ["page/x witnessed was twice in generation 1"]
+        one_breach(
+            &stages.witness(&witness(1, "pressed", "latched"), false),
+            &["page/x", "latched"],
         );
         stages.stage(&stage("page/x", 1, "start", "complete"), false);
         let kept = "complete run=r1 verb=v owner=page op=x gen=1 stages=1 page=settled \
-                    witnesses=page/x/1/start/was";
+                    witnesses=page/x/1/start/latched";
         assert!(
             stages.completion(kept).is_empty(),
             "{:?}",
             stages.completion(kept)
         );
         let elsewhere = "complete run=r1 verb=v owner=page op=x gen=1 stages=1 page=settled \
-                         witnesses=page/x/1/pressed/was";
-        assert_eq!(
-            stages.completion(elsewhere),
-            ["page/x completed on a witness never kept: page/x/1/pressed/was"]
-        );
-        assert_eq!(
-            stages.witness(&witness(1, "complete", "late"), true),
-            ["page/x witnessed late after the completion"]
+                         witnesses=page/x/1/pressed/latched";
+        one_breach(&stages.completion(elsewhere), &["page/x/1/pressed/latched"]);
+        one_breach(
+            &stages.witness(&witness(1, "complete", "closed"), true),
+            &["page/x", "closed"],
         );
         let mut over = Stages::default();
         over.begin(&begin("page/x", 1, ""), false);
         over.begin(&begin("page/x", 2, ""), false);
-        assert_eq!(
-            over.witness(&witness(1, "start", "was"), false),
-            ["page/x witnessed was in generation 1, which is over: generation 2 began"]
+        one_breach(
+            &over.witness(&witness(1, "start", "latched"), false),
+            &["page/x", "latched"],
         );
     }
 
@@ -420,17 +408,15 @@ mod tests {
         let mut stages = Stages::default();
         stages.begin(&begin("page/x", 1, ""), false);
         stages.stage(&stage("page/x", 1, "start", "complete"), false);
-        stages.begin(&begin("page/x", 2, ""), false);
         let line = "complete run=r1 verb=v owner=page op=x gen=1 stages=1 page=settled";
-        assert_eq!(
-            stages.completion(line),
-            ["page/x completed from generation 1, which is over: generation 2 began"]
-        );
+        assert!(stages.completion(line).is_empty());
+        // The next generation stands at `complete` too, so the line's own
+        // generation is all that is wrong with it.
+        stages.begin(&begin("page/x", 2, ""), false);
+        stages.stage(&stage("page/x", 2, "start", "complete"), false);
+        one_breach(&stages.completion(line), &["page/x"]);
         let mut stages = Stages::default();
         stages.begin(&begin("page/x", 1, ""), false);
-        assert_eq!(
-            stages.completion(line),
-            ["page/x completed standing at start — no transition to complete came before"]
-        );
+        one_breach(&stages.completion(line), &["page/x", "start"]);
     }
 }

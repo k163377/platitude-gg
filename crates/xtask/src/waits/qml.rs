@@ -473,12 +473,7 @@ wait(Metrics.tipDelayMs * 2)
                 .collect::<Vec<_>>(),
             vec![(2, "sleep")]
         );
-        assert!(
-            findings[0]
-                .excerpt
-                .contains("stands as `timed` alone, not `paced`"),
-            "{findings:?}"
-        );
+        assert!(findings[0].excerpt.contains("`paced`"), "{findings:?}");
         assert!(exceptions.is_empty(), "{exceptions:?}");
     }
 

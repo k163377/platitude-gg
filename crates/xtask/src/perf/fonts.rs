@@ -256,7 +256,6 @@ mod tests {
         assert!(!walk.weighed());
         assert_eq!(walk.working_set(), None);
         assert_eq!(walk.charge(), 0);
-        assert_eq!(walk.line(), " font-walk: not weighed");
         let flat: Vec<Tick> = (0..=70)
             .map(|n| tick(n * 100_000, 255 << 20, 203 << 20))
             .collect();

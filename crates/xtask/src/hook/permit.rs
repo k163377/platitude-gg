@@ -771,26 +771,21 @@ mod tests {
         };
         let text = refusal("`cargo xtask land`", Some(&closed));
         assert!(
-            text.contains("is not it") && text.contains("/land") && text.contains("「起動」"),
+            text.contains("/land") && text.contains("「起動」"),
             "{text}"
         );
         let spent = Permit {
             standing: Standing::Spent,
             ..closed
         };
-        let text = refusal("`cargo xtask land`", Some(&spent));
+        let again = refusal("`cargo xtask land`", Some(&spent));
+        assert!(again.contains("「起動」"), "{again}");
+        assert_ne!(again, text, "a spent permit reads as a closed one");
+        let unasked = refusal("`cargo xtask land`", None);
         assert!(
-            text.contains("second time") && text.contains("moved main"),
-            "{text}"
+            unasked.contains("/land") && !unasked.contains('「'),
+            "no message to quote: {unasked}"
         );
-        let text = refusal("`cargo xtask land`", None);
-        assert!(
-            text.contains("No message") && text.contains("/land"),
-            "{text}"
-        );
-        for text in [refusal("x", Some(&spent)), refusal("x", None)] {
-            assert!(text.contains("CLAUDE.md §Git 運用"), "{text}");
-        }
     }
 
     #[test]

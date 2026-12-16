@@ -443,23 +443,23 @@ mod tests {
         filed(&side, "clippy", "FAIL");
         // Not reached, and saying so: the group stopped at the red above.
         filed(&side, "test it", "not-run");
-        assert_eq!(
-            side.unaccounted(&planned),
-            ["has no row for shipped"],
-            "a step nothing filed is the one thing this is for"
+        let unfiled = side.unaccounted(&planned);
+        assert!(
+            unfiled.len() == 1 && unfiled[0].contains("shipped"),
+            "a step nothing filed is the one thing this is for: {unfiled:?}"
         );
 
         // And the two ways a row can be wrong about the plan.
         filed(&side, "shipped", "ran");
         filed(&side, "shipped", "ran");
         filed(&side, "deny", "ran");
-        assert_eq!(
-            side.unaccounted(&planned),
-            [
-                "has 2 rows for shipped",
-                "has a row for deny, which the plan never gave it"
-            ]
+        let wrong = side.unaccounted(&planned);
+        assert_eq!(wrong.len(), 2, "{wrong:?}");
+        assert!(
+            wrong[0].contains("shipped") && wrong[0].contains('2'),
+            "{wrong:?}"
         );
+        assert!(wrong[1].contains("deny"), "{wrong:?}");
     }
 
     #[test]

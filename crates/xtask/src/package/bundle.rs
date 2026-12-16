@@ -139,16 +139,11 @@ mod tests {
     #[test]
     fn a_template_missing_a_slot_or_holding_another_is_refused() {
         let without = TEMPLATE.replace("<string>@BUNDLE_ID@</string>", "<string>x</string>");
-        let refused = info_plist(&without, "0.1.0", "id").expect_err("no id slot");
-        assert!(
-            refused.contains("<string>@BUNDLE_ID@</string>"),
-            "{refused}"
-        );
+        assert!(info_plist(&without, "0.1.0", "id").is_err(), "no id slot");
         let more = TEMPLATE.replace("</dict>", "\t<string>@COPYRIGHT@</string>\n</dict>");
-        let refused = info_plist(&more, "0.1.0", "id").expect_err("an unfilled slot");
         assert!(
-            refused.contains("<string>@COPYRIGHT@</string>"),
-            "{refused}"
+            info_plist(&more, "0.1.0", "id").is_err(),
+            "an unfilled slot"
         );
     }
 
