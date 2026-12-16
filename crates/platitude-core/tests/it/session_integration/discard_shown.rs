@@ -324,10 +324,14 @@ async fn an_entry_picked_again_under_another_entrys_walk_waits_for_its_rows() {
 
     // Another entry, whose tip has no row: its walk, held once it has read
     // its starts.
+    let walks = walks_asked(&sink);
     let release = sink.park_once("the other entry's walk", walk_started);
     session.show_discard(Some(entry(&[&elsewhere], &[&elsewhere])));
+    // Counted past the first entry's walk, on record too: an entry picked
+    // before this walk sets off is the one it walks for, and parked it
+    // answers nothing.
     sink.wait_for("the other entry's walk parked", |evs| {
-        evs.iter().any(walk_started).then_some(())
+        (evs.iter().filter(|e| walk_started(e)).count() > walks).then_some(())
     })
     .await;
     screen_is(&sink, "the first entry's rows taken off", &[&r.c1]).await;
