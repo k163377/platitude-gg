@@ -6,6 +6,7 @@ use super::super::build::{leave_operation, move_carrying, move_held};
 use super::super::discard_record::{copy_for_reset, copy_of_choices, copy_of_partial};
 use super::super::leaving::LeavingRef;
 use super::super::ops_tree::moved_by;
+use super::super::page_reads::{ask_to_follow, tell_what_it_wrote_over};
 use super::*;
 use crate::discards;
 use crate::worktrees::WorktreeOn;
@@ -584,79 +585,6 @@ fn checkout_moving_branch(
             }
         }),
     )
-}
-
-/// What a landed move wrote over beyond the tip `seen` names: commits written
-/// to the branch from outside after it was shown or read
-/// (`branch::written_over`). Said, and the discard log told, which lists the
-/// move's line with them (`SessionEvent::MoveRanOver`). A failure fails
-/// nothing: the move landed.
-async fn tell_what_it_wrote_over(
-    session: &RepoSession,
-    exec: &GitExecutor,
-    repo: &RepoInfo,
-    local: &str,
-    seen: MoveSeen,
-    cancel: &CancellationToken,
-) {
-    match branch::written_over(exec, &repo.workdir, local, seen.tip, seen.onto, cancel).await {
-        Ok(0) => {}
-        Ok(count) => {
-            session.sink.event(SessionEvent::DiscardsChanged {
-                restored: Vec::new(),
-            });
-            session.sink.event(SessionEvent::MoveRanOver {
-                local: local.to_string(),
-                count,
-            });
-        }
-        Err(error) => tracing::warn!(%error, "what a move of the current branch wrote over"),
-    }
-}
-
-/// A landed move whose start stands elsewhere now — moved by a fetch since
-/// the answer, or while the move was on its way — asks whether to follow it
-/// (`SessionEvent::MoveNeedsAsk::follow`), over the commit the branch landed
-/// on. A failure fails nothing: the move landed.
-async fn ask_to_follow(
-    session: &RepoSession,
-    exec: &GitExecutor,
-    repo: &RepoInfo,
-    local: &str,
-    start: &str,
-    landed: Oid,
-    cancel: &CancellationToken,
-) {
-    let own = format!("refs/heads/{local}");
-    let read = async {
-        let (now, start_at) = commit::two_commits(exec, &repo.workdir, &own, start, cancel).await?;
-        if now != landed || start_at == landed {
-            return Ok(None);
-        }
-        let lost = commit::count_beyond(
-            exec,
-            &repo.workdir,
-            &landed.to_hex(),
-            &start_at.to_hex(),
-            cancel,
-        )
-        .await?;
-        Ok::<_, GitError>(Some((start_at, lost)))
-    };
-    match read.await {
-        Ok(Some((start_at, lost))) => session.sink.event(SessionEvent::MoveNeedsAsk {
-            local: local.to_string(),
-            start: start.to_string(),
-            lost,
-            seen: MoveSeen {
-                tip: landed,
-                onto: start_at,
-            },
-            follow: true,
-        }),
-        Ok(None) => {}
-        Err(error) => tracing::warn!(%error, "where the start of a landed move stands"),
-    }
 }
 
 fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) -> Planned {

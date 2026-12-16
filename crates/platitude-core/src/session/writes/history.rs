@@ -13,6 +13,7 @@ use super::super::build::{
 };
 use super::super::discard_record::{rebase_began_on, stopped_rebase_tips};
 use super::super::ops_integrate::head;
+use super::super::page_reads::{merge_took, ref_after, row_moved};
 use super::head::{Asked, Holds, head_stands};
 use super::*;
 
@@ -264,81 +265,6 @@ pub(in crate::session) async fn merge_target(
             name,
         }),
     ))
-}
-
-/// What a landed merge or rebase (`rebase`) of the row `pressed`, which
-/// took the row's commit, tells where the row's branch or remote branch
-/// points to another commit by then — moved since the press:
-/// [`SessionEvent::RowRefMoved`]; `None` for nothing to tell. A ref not in this clone (a tag only a
-/// remote carries, one deleted since) is not told: the row's commit went in,
-/// titled by the ref (`merge_target`), and nothing points elsewhere. Nor is
-/// a tag standing elsewhere (user decision — ask before changing): a tag
-/// once cut is next to never moved, and the graph draws a remote's reading
-/// of one beside a tag here on another commit, so a tag here elsewhere is
-/// no sign it moved. `now` is the ref read after the landing
-/// ([`ref_after`]), as nothing holds it still before it.
-fn row_moved(
-    rebase: bool,
-    pressed: &integrate::Pressed,
-    now: held::RefNow,
-) -> Option<SessionEvent> {
-    let elsewhere = now.at.is_some_and(|at| at != pressed.oid);
-    (now.space != refs::RefNamespace::Tag && elsewhere).then(|| SessionEvent::RowRefMoved {
-        rebase,
-        space: now.space,
-        name: now.shown,
-        row: pressed.oid,
-    })
-}
-
-/// The row `pressed`'s ref read once its write landed ([`held::ref_now`]);
-/// `None` for a row that drew none, or a read that failed — which tells
-/// nothing: the write landed.
-async fn ref_after(
-    exec: &GitExecutor,
-    repo: &RepoInfo,
-    pressed: &integrate::Pressed,
-    cancel: &CancellationToken,
-) -> Option<held::RefNow> {
-    let full = pressed.name.as_deref()?;
-    held::ref_now(exec, repo, full, cancel)
-        .await
-        .unwrap_or_else(|error| {
-            tracing::warn!(%error, "where the pressed row's ref stands after its write");
-            None
-        })
-}
-
-/// Whether the merge that landed as `landing` took `commit`: the stopped
-/// merge's `MERGE_HEAD`, or HEAD itself (a fast-forward) or a parent the
-/// merge commit brought in. A read that fails answers that it did.
-async fn merge_took(
-    exec: &GitExecutor,
-    repo: &RepoInfo,
-    commit: Oid,
-    landing: integrate::Landing,
-    cancel: &CancellationToken,
-) -> bool {
-    if landing == integrate::Landing::Stopped {
-        return opstate::merge_heads(&repo.git_dir).is_none_or(|heads| heads.contains(&commit));
-    }
-    let cmd = GitCommand::new().cwd(&repo.workdir).args([
-        "rev-list",
-        "--no-walk",
-        "--parents",
-        "-1",
-        "HEAD",
-        "--",
-    ]);
-    let Ok(out) = exec.run(cmd, cancel).await else {
-        return true;
-    };
-    let line = out.stdout_utf8();
-    let mut ids = line.split_whitespace();
-    let head = ids.next();
-    head.into_iter()
-        .chain(ids.skip(1))
-        .any(|id| id == commit.to_hex())
 }
 
 /// A merge of the row pressed ([`merge_target`]), told once it landed where

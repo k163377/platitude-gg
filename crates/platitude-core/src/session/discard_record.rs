@@ -95,45 +95,6 @@ impl RepoSession {
         Ok(found)
     }
 
-    /// Tells the discard log a write left `before` where only git's reflogs
-    /// reach it now — neither HEAD, a branch nor a remote-tracking branch
-    /// holds it — which is what the log lists of a move (`discards`) and what lights
-    /// its seat. One walk, stopped at the first such commit. **Not against
-    /// the tags**: every tag is an object to read before the walk starts,
-    /// seconds at tens of thousands of them on every write that moves HEAD,
-    /// so a commit only a tag holds lights the seat for an entry the log
-    /// does not list (as does one only the stash or another worktree's
-    /// detached HEAD holds). A failure here fails nothing: the write landed.
-    ///
-    /// Asked after amend, reset, the rebase family, pull, `Move <branch> to <remote branch>`,
-    /// leaving a detached HEAD and a continue that ends a rebase; a checkout
-    /// off a branch does not count HEAD, which the branch still holds.
-    pub(super) async fn tell_if_left(
-        &self,
-        exec: &GitExecutor,
-        repo: &RepoInfo,
-        before: &[Oid],
-        cancel: &CancellationToken,
-    ) {
-        if before.is_empty() {
-            return;
-        }
-        let cmd = GitCommand::new()
-            .cwd(&repo.workdir)
-            .args(["rev-list", "-1"])
-            .args(before.iter().map(Oid::to_hex))
-            .args(["--not", "HEAD", "--branches", "--remotes", "--"]);
-        match exec.run(cmd, cancel).await {
-            Ok(out) if !out.stdout_utf8().trim().is_empty() => {
-                self.sink.event(SessionEvent::DiscardsChanged {
-                    restored: Vec::new(),
-                });
-            }
-            Ok(_) => {}
-            Err(error) => tracing::warn!(%error, "whether a write left commits behind"),
-        }
-    }
-
     /// Every branch's tip before a write that rebases, for
     /// [`Self::record_rebase_group`] — read whatever the screen asked: the
     /// user's own `rebase.updateRefs` moves branches together as

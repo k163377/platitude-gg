@@ -17,22 +17,22 @@
 use super::*;
 
 /// A ref as it stands now ([`ref_now`]).
-pub(super) struct RefNow {
-    pub(super) space: refs::RefNamespace,
+pub(in crate::session) struct RefNow {
+    pub(in crate::session) space: refs::RefNamespace,
     /// As a row spells it.
-    pub(super) shown: String,
+    pub(in crate::session) shown: String,
     /// The shortest name git reads as this ref alone (`%(refname:short)`:
     /// `heads/release` while a tag shares `release`); empty where it is not
     /// here.
-    pub(super) short: String,
+    pub(in crate::session) short: String,
     /// The commit it stands on, peeled as a row's listing peels it
     /// (`refs::RefEntry::commit_oid`); `None` where it is not here.
-    pub(super) at: Option<Oid>,
+    pub(in crate::session) at: Option<Oid>,
 }
 
 /// The ref `full` read now; `None` for a name outside the namespaces a row
 /// draws.
-pub(super) async fn ref_now(
+pub(in crate::session) async fn ref_now(
     exec: &GitExecutor,
     repo: &RepoInfo,
     full: &str,

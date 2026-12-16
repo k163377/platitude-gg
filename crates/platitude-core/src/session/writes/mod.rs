@@ -40,6 +40,7 @@ mod tree;
 pub use elsewhere::ElsewhereWrite;
 pub use far_tags::FarTagWrite;
 pub use head::HeadSeen;
+pub(in crate::session) use held::{RefNow, ref_now};
 pub use history::HistoryWrite;
 pub(in crate::session) use history::merge_target;
 pub use names::NameWrite;

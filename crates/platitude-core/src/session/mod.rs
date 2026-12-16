@@ -86,6 +86,7 @@ mod ops_remote_tags;
 mod ops_tree;
 mod pace;
 mod pacer;
+mod page_reads;
 mod pass_watch;
 mod print;
 mod published;
