@@ -458,6 +458,13 @@ pub enum Tracking {
     /// branch` where none does, `not tracking: ambiguous information for
     /// ref` where two do), or the reading went between the move and this
     /// (`the requested upstream branch … does not exist`).
+    ///
+    /// Those are what it stands for, not all it holds: git dies with the
+    /// same 128 over a configuration file it cannot read, or a branch
+    /// changed from outside since it was made. Neither is told apart, on
+    /// purpose (user decision — ask before changing): git's words are in the
+    /// log either way, and a list of every refusal, or a second git to ask
+    /// why, costs more than these are worth.
     Refused,
 }
 

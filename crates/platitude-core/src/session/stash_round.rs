@@ -168,6 +168,14 @@ pub(super) async fn index_tree(
 /// comes back as that failure: never a refusal. From an index that was not
 /// settled there is nothing to read — git turns an apply down outright on
 /// unmerged paths, and the ones standing afterwards are the old ones.
+///
+/// Another git that takes the index's lock under the apply and holds it
+/// still fails this `write-tree` as well (up to 2.56), and that failure is
+/// the answer: the result goes unconfirmed, with no retry and no reading
+/// made for it (user decision — ask before changing). git's words for the
+/// lock are no evidence that nothing landed: an apply takes the index's
+/// lock at several of its steps, the last after the files were written, and
+/// is refused at each in the same words.
 pub(super) async fn landing_on(
     executor: &GitExecutor,
     repo: &RepoInfo,
