@@ -215,12 +215,13 @@ Item {
         font: field.font
         wrapMode: Text.NoWrap
     }
-    /// Where a middle elide would split at this width; no text in the other modes, so nothing is laid out twice. The
-    /// room it keeps for its `…` is the mark's (`CutMark`).
+    /// Where a middle elide would split at this width; no text in the other modes, so nothing is laid out twice — the
+    /// elide is every mode's, and where a `cutAt` nothing knows throws. The room it keeps for its `…` is the mark's
+    /// (`CutMark`).
     TextMetrics {
         id: middleRuler
         font: field.font
-        elide: Text.ElideMiddle
+        elide: WordFace.elideOf(line.cutAt)
         elideWidth: line.width
         text: line.cutAt === "middle" ? line.text : ""
     }

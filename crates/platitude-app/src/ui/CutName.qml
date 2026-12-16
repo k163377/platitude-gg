@@ -248,7 +248,7 @@ Item {
     }
     TextMetrics {
         id: probe
-        elide: cut.cutAt === "end" ? Text.ElideRight : cut.cutAt === "start" ? Text.ElideLeft : Text.ElideMiddle
+        elide: WordFace.elideOf(cut.cutAt)
     }
 
     // The three pieces, centred vertically (`Text.AlignVCenter`): a `Label` draws at the top of its box, and callers

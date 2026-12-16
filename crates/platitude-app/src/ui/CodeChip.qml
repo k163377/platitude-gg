@@ -117,7 +117,7 @@ Item {
     TextMetrics {
         id: wordShown
         font: wordLabel.font
-        elide: chip.cutAt === "end" ? Text.ElideRight : Text.ElideMiddle
+        elide: WordFace.elideOf(chip.cutAt)
         elideWidth: wordLabel.width
         text: chip.cut ? chip.word : ""
     }

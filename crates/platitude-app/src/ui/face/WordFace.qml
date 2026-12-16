@@ -230,9 +230,22 @@ QtObject {
     }
     /// The same as the elide a name drawn inside rich text is cut with (`CardText`, `AppMenuItem`'s names).
     function nameElide(kind) {
-        return face.nameCutAt(kind) === "end" ? Qt.ElideRight : Qt.ElideMiddle
+        return face.elideOf(face.nameCutAt(kind))
     }
-    /// The word spacing of that font, for a part that sets its font's members one by one (`LineText.wordSpacing`).
+    /// The elide that takes out of a text what its `cutAt` gives up (`CutName.cutAt`, `LineText.cutAt`,
+    /// `CodeChip.cutAt`): `"end"`, `"start"` or `"middle"`. Any other value throws, as `closesUp` does: a misspelled
+    /// one would cut the text somewhere else and nothing would say so.
+    function elideOf(cutAt) {
+        if (cutAt === "end")
+            return Qt.ElideRight
+        if (cutAt === "start")
+            return Qt.ElideLeft
+        if (cutAt === "middle")
+            return Qt.ElideMiddle
+        throw new Error("a text is cut at its \"end\", its \"start\" or its \"middle\", not \"" + cutAt + "\"")
+    }
+    /// The word spacing of `codeFont`'s font, for a part that sets its font's members one by one
+    /// (`LineText.wordSpacing`).
     function codeSpacing(spells) {
         return face.closesUp(spells) ? face.commandSpacing : 0
     }

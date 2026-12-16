@@ -23,8 +23,16 @@ Item {
     property var marks: []
     property real pixelSize: Theme.fontMd
     property color color: Theme.textPrimary
-    /// `end` or `middle` — see above.
+    /// `end` or `middle` — see above. Any other value throws (`cutsNames`).
     property string cutAt: "end"
+    /// Whether the cut falls in the names (`middle`), or the line is cut where the column ends (`end`).
+    readonly property bool cutsNames: {
+        if (line.cutAt === "middle")
+            return true
+        if (line.cutAt === "end")
+            return false
+        throw new Error("a line is cut at its \"end\" or in the \"middle\" of its names, not \"" + line.cutAt + "\"")
+    }
     /// A hand on a line cut in the middle gets the whole line back in a tip; off where the whole of it is said
     /// elsewhere (the discard log's open row, `RecoverPane`).
     property bool tips: true
@@ -64,7 +72,7 @@ Item {
         }
         if (!line.cutting)
             return { wants: naturals, more: -1 }
-        if (line.cutAt !== "middle")
+        if (!line.cutsNames)
             return line.endFit(naturals)
         const names = []
         let room = line.width
@@ -121,13 +129,13 @@ Item {
     readonly property TipAsk lineTip: TipAsk {
         id: lineTip
         target: line
-        asked: line.tips && line.cutAt === "middle" && line.cutting && lineHover.hovered
+        asked: line.tips && line.cutsNames && line.cutting && lineHover.hovered
         words: line.text
     }
 
     HoverHandler {
         id: lineHover
-        enabled: line.tips && line.cutAt === "middle"
+        enabled: line.tips && line.cutsNames
     }
     /// The names' face, for the least of a name a cut at the end still says (`floor`).
     FontMetrics {
@@ -185,7 +193,7 @@ Item {
                                                                   line.width - piece.x))
                 // A name cut in the middle takes only what it draws: its cut drops whole glyphs, and the words after
                 // it close up. One cut at the end keeps the rest of the column, so nothing after it is drawn.
-                width: line.cutAt === "middle" && piece.modelData.code && chip.cut
+                width: line.cutsNames && piece.modelData.code && chip.cut
                        ? Math.min(piece.room, chip.drawnWidth) : piece.room
                 height: line.height
                 CutName {
@@ -207,7 +215,7 @@ Item {
                     cutToWidth: true
                     // A line cut in its names cuts each its mark's way (`WordFace.nameCutAt`); one cut at its end,
                     // at the end.
-                    cutAt: line.cutAt === "middle" ? WordFace.nameCutAt(piece.modelData.kind) : "end"
+                    cutAt: line.cutsNames ? WordFace.nameCutAt(piece.modelData.kind) : "end"
                     word: piece.modelData.code ? piece.modelData.text : ""
                     mark: piece.modelData.kind
                     size: line.pixelSize
