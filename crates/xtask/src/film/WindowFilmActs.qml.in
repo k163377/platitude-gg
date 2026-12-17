@@ -306,13 +306,16 @@ Item {
             acts.shootSoon()
         } else if (verb === "pg") {
             // A page function, as the page would call it on a read of its own (`readDiscards`) — `@dir/<name>` a path
-            // beside the scene's repository, as a tab's write takes it (`rt`).
+            // beside the scene's repository, as a tab's write takes it (`rt`), and `[…]` / `{…}` JSON, for one that
+            // takes a list or a record (`showNotice`), its `null` a value left out.
             const page = acts.window.curPage
             const parts = arg.split("|")
             const fn = parts[0]
             Harness.report("film page " + arg + " " + (page !== null && typeof page[fn] === "function"))
             if (page !== null && typeof page[fn] === "function")
-                page[fn](...parts.slice(1).map(a => a.startsWith("@dir/") ? acts.dir + a.substring(4) : a))
+                page[fn](...parts.slice(1).map(a => a.startsWith("@dir/") ? acts.dir + a.substring(4)
+                                                  : a.startsWith("[") || a.startsWith("{")
+                                                    ? acts.given(JSON.parse(a)) : a))
             acts.shootSoon()
         } else if (verb === "letgo") {
             Harness.report("film letgo " + Harness.letHookGo())
@@ -320,6 +323,10 @@ Item {
         } else {
             Harness.report("film unknown step " + step)
         }
+    }
+    /// A step's JSON as a page function takes it: a `null` in a list is a value left out, which JSON cannot say.
+    function given(value) {
+        return value === null ? undefined : Array.isArray(value) ? value.map(acts.given) : value
     }
     /// A frame now rather than at the next tick: what an action does first is what the reader looks for.
     function shootSoon() {

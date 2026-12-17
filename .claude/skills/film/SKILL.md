@@ -92,7 +92,7 @@ w:9000
 
 | 語 | 意味 |
 |---|---|
-| `repo <preset>` | 台本の repo。**1 度だけ建て、全部の側がその写しから始める**(preset は木によって中身が違うことがあり、別々に建てるとその差が側の差に写る)。preset を替えると建て直す。`--fresh-repo` で強制。**書き込みを断らせる場面は断る雛形で作る**(`prepush-held` など、動詞が同じ断りを確かめている物)—— 届かない URL は git 自身の失敗で、報せではなく GIT COMMANDS に出る別の道 |
+| `repo <preset>` | 台本の repo。**1 度だけ建て、全部の側がその写しから始める**(preset は木によって中身が違うことがあり、別々に建てるとその差が側の差に写る)。preset を替えると建て直す。`--fresh-repo` で強制。**書き込みを断らせる場面は断る雛形で作る**(`prepush-held` など、動詞が同じ断りを確かめている物)—— 届かない URL は git 自身の失敗で、断りの報せとは別の道(操作を名乗る報せ + GIT COMMANDS) |
 | `repo made` | 手で作った repo を写す: `cargo xtask demo-repo <preset> --at target/film/<名前>/pgg-film-repo` で建てて手を入れておく |
 | `letgo` | 雛形が止めている hook(`prepush-held` の pre-push など)を放す —— git がいつ答えるかを台本が決める(`slowgit` の時間合わせが要らない) |
 | `prep <git の引数>` | 窓が開く前に写しの repo で撃つ git(例 `prep branch zz-two`・`prep tag v1`) |
@@ -122,7 +122,7 @@ w:9000
 | `t:<文字>` | 文字を打つ |
 | `fw:<path>\|<中身>` / `cp:<元>\|<先>` | repo のファイルを外から書く(`\n` で改行)/ 別のファイルで上書きする(エディタの保存) |
 | `git:<引数>` | 外から git を撃つ(空白で区切る) |
-| `rt:<関数>\|<引数>` / `pg:<関数>\|<引数>` | この窓のタブの書き込み(`@head` = HEAD の commit、`@dir/<名前>` = 台本の repo の隣のパス — 側ごとに違うフォルダでも同じ台本で書ける)/ ページの関数(`pg:toggleRecover`・`pg:openDiff\|unstaged\|notes.txt\|`。`@dir/<名前>` は `rt:` と同じ — 別の worktree へ立たせるのは `pg:openRepositoryPathRequested\|@dir/<フォルダ>`) |
+| `rt:<関数>\|<引数>` / `pg:<関数>\|<引数>` | この窓のタブの書き込み(`@head` = HEAD の commit、`@dir/<名前>` = 台本の repo の隣のパス — 側ごとに違うフォルダでも同じ台本で書ける)/ ページの関数(`pg:toggleRecover`・`pg:openDiff\|unstaged\|notes.txt\|`。`@dir/<名前>` は `rt:` と同じ — 別の worktree へ立たせるのは `pg:openRepositoryPathRequested\|@dir/<フォルダ>`。`[…]` / `{…}` の引数は JSON として渡り、並びの中の `null` は「指定なし」 = `pg:showReport\|{"kind":"half-rename"}`) |
 
 打ち間違いは release を組む前に `shoot` が行番号で止める。
 
