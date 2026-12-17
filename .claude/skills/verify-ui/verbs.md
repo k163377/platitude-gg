@@ -53,15 +53,16 @@
 - `commands-select` / `commands-copy`: ログのドラッグ選択と Ctrl+C(`CommandsPane.qml` / `models/commands/selection.rs`)— 詳細は `AutoActFindVerbs.qml`
 - `commands-sweep`: ログを最終行の下の地から掴めること — 詳細は `AutoActFindVerbs.qml`
 - `commands-word`: ログのダブルクリックで単語を選ぶ・その後のドラッグは単語ずつ行をまたいで伸びる・列の間は何も選ばない(ピクセルで入る)— 詳細は `AutoActFindVerbs.qml` の `commandWordTally`
-- `commands-clear`(**`--allow-write-failure` が要る**): ヘッダの `Clear` が行とヘッダの 1 行を空にする — 詳細は `WindowAutoActDriver.qml`
+- `commands-clear`(**`--allow-write-failure` が要る**): ヘッダの `Clear` が行を空にする — 詳細は `WindowAutoActDriver.qml`
 - `fetch-fail <回数> --preset unreachable --allow-write-failure`(1〜2 で警告の形、3 で止まった形): 連続した fetch の失敗 — 詳細は `AutoActPublishVerbs.qml`
+- `fetch-fail 1:stops --preset remote-gone --allow-write-failure`: 押し直しても直らない失敗(向こうに repo が無い)は 1 回で止まった形になる — 詳細は同上
 - `fetch-busy`: 通信中のボタン(枠が turn していない側の待ち)— 詳細は `WindowBandActs.qml`
 - `open-fetches 3 --preset behind`(引数は fetch が着いた後のグラフの行数): 開いただけで走る fetch — 詳細は `AutoActFileRowVerbs.qml`
 - `fetch-tip on` / `fetch-tip off --preset noremote`(対で読む): 押せない fetch ボタンが hover に何も出さない側 — 詳細は `WindowBandActs.qml`
 - `fetch-resume --preset unreachable --allow-write-failure`: 3 回失敗させてから、止まったボタンを押す — 詳細は `AutoActPublishVerbs.qml`
 - `fetch-hover 0` / `fetch-hover 1|3 --preset unreachable --allow-write-failure`: ポインタが乗った時のボタンと、そこで開く文面 — 詳細は `AutoActPublishVerbs.qml`
 - `fetch-tip-link --preset unreachable --allow-write-failure`: ツールチップの中の行き先を押す — 詳細は `WindowBandActs.qml`
-- `fetch-recover`(既定 preset で自己完結。**`--allow-write-failure` が要る**): fetch の失敗が立てたヘッダの 1 行と赤い `>_` を、後続の成功が自動で下ろす — 詳細は `WindowAutoActDriver.qml`
+- `fetch-recover`(既定 preset で自己完結。**`--allow-write-failure` が要る**): fetch の失敗が立てた報せとパネルと赤い `>_` を、後続の成功が自動で下ろす — 詳細は `WindowAutoActDriver.qml`
 - `fetch-recover-held`(**`--allow-write-failure` が要る**): 同じ回復を、読者が先に開けておいたパネルの上で — 詳細は `WindowAutoActDriver.qml`
 - `nav-jump <section>[:<row>[:hidden][:away]]`(撮るのは `worktree:1` / `worktree:5 --preset worktrees` 等。`tag:0:hidden --preset tagonly` / `branch:1:hidden` / `stash:0:hidden` はその節の見出しの目で全部を隠してから行を押す。`…:away` は押した後にグラフの別のコミットの行を押し、押した行の印が弱まるのを読む): 左メニューの行の単クリックが連れて行く先(規約 §左メニューの所作)— 詳細は `AutoActNavVerbs.qml`
 - `nav-dbl <section>:<name>`: 左メニューの行のダブルクリック(タグ行は書き込みの外)— 詳細は `AutoActNavVerbs.qml` / `AutoActCompletion.qml`
@@ -279,7 +280,8 @@
   - `commit-refused --preset hooked`(**手元の `pre-commit` が断った**。`commit` と同じ press。登録表の行は `--preset hooked-auto`(同じ hook を `core.commentChar=auto` の下で — git 2.55 が断りの前に警告と hint を書く)と `--preset unsigned`(署名できない側)で、素の `hooked` は `notice-over-diff` の twin(verb-tiers.txt)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
   - `stale-part unstaged:b.txt --preset dirty --allow-write-failure`(**こちら自身が断つ側**。git を 1 本も撃たない — 詳細は `AutoActWipVerbs.qml` の `stalePartTimer`)
   - `report-tone half-rename`(**door の側だけ**を見る。引数は `<種類>[:<fact>][=<名前>][@<file>,<file>…]`、登録は `half-rename` と `op-standing:merge`(書き換えを断る報せが、core の見つけた操作を名指す文)— 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/panes.rs`)
-  - `notice-link`(**報せの 2 行目の行き先を押す**。パネルが立って名乗るのを待つ。`write_notice` は報告しないので報せバーの 13 本には数えない — 詳細は `AutoActWipVerbs.qml` の `noticeLinkTimer`)
+  - `notice-link` / `notice-link push --preset prepush`(後者は **`--allow-write-failure` が要る**。**報せの 2 行目の行き先を押す** —— 引数なしはログに行の無い報せでパネルが名乗り、`push` は断られた push の行まで送って行が名乗る。`write_notice` は報告しないので報せバーの 13 本には数えない — 詳細は `AutoActWipVerbs.qml` の `noticeLinkTimer`)
+  - `notice-stack`(**報せを 4 回重ね、件数と `OK` で次が出るのを見る** —— 途中まで進んだ報告 2 件は 2 件、同じ断り 2 回は 1 件。書き込みなし。13 本には数えない — 詳細は `AutoActWipVerbs.qml` の `noticeStackTimer`)
   - `notice-over-diff src/app.txt --preset hooked`(**同じ拒否を、中央に diff を開いたまま**。`clears=true` が主張 — 詳細は `AutoActWipVerbs.qml`)
 
 - `graph-divider`(引数なし / `pin`(`--preset deep`)/ `pin-lit`(**`--preset deep-detached` 必須**)。グラフ列の仕切りにポインタを置き、選択と hover の地の上に線が描き直されるかを読む(`pin` は HEAD の張り付き行の上)。上限に当たったドラッグの輪は `divider-refuse graph-max` — 詳細は `AutoActPaneVerbs.qml` の `graphDividerTimer`)

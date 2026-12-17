@@ -97,9 +97,9 @@ runner が積む git は最低版とは限らないため、代用したこと�
   まえるのは証人の在る場面だけ
 - **git の外の文**: C ライブラリの `strerror`(`File exists`)、forge が名付ける拒否の理
   由(`protected branch hook declined`)
-- **表の外**: 機械形式(`--porcelain` / `-z` / `--format` / trace2)、生のまま出すと決めた git の文(コマンドログ・ヘッダの
-  1 行・開けなかった画面)、データとして読む人向けの出力(mergetool の一覧・reflog の件名・stash の名前・ `git version`)。
-  どれも管理の範囲外(ユーザー決定 2026-10-13)
+- **表の外**: 機械形式(`--porcelain` / `-z` / `--format` / trace2)、生のまま出すと決めた git の文(コマンドログ・開けな
+  かった画面)、データとして読む人向けの出力(mergetool の一覧・reflog の件名・stash の名前・ `git version`)。どれも管理の
+  範囲外(ユーザー決定 2026-10-13)
 - **git の文を写した固定の UI 文言**(`Another git process seems to be running` 等)は追従しない(ユーザー決定
   2026-10-13)。写した所のコメントに、どの版のどのファイルの文かを書く
 
@@ -130,13 +130,13 @@ runner が積む git は最低版とは限らないため、代用したこと�
 | **起きない**(釘付け) | 発行する引数・環境・読み方で、利用者の設定・環境が結果を変えないようにする | 低コストに固定できる物は全部(§発行前の釘付け) |
 | **ゲート** | 押す前に断る・行を出さない・灰にする・箱の枠で止める | **アプリが押す前に知り得る**失敗(名前の規則・衝突・立っている操作・別 worktree の保持・数の比較・identity・空の選択)。git に断らせて報せるのは往復を 1 つ増やすだけ |
 | **報せ**(`GitError::Reported` / `Withheld` = `ReportKind`) | 2 行の報せバー。見出し「何が起きなかったか」+ 2 行目「何が断ったか + `see GIT COMMANDS`」。ログは開かない | **走らせるまで分からず、こちらに直す手が無く、中途半端に残っていない**(外のフック・署名・他の git のロック・向こうの規則・こちらが古いリモート)か、**こちらが git を撃つ前に断った**物(指紋の不一致・書き換えの形) |
-| **ログ**(`GitError::Failed` 等) | GIT COMMANDS が自分で開き、ヘッダに 1 行、行の下に git の全文 | 残り全部: 通信・認証、分類しない稀な失敗、読みの失敗。2 行目の文を考える代金を払わない側。**ヘッダの 1 行だけは、届かなかった理由が資格情報・SSH の鍵・host key ならアプリの 1 節**(`remote::unreached`)。**例外は auto fetch(タイマー・開いた時)の失敗**: スリープ・オフラインで日常的に起きるのでログは開かず、fetch ボタンの `!` だけ(ユーザー決定 2026-10-12) |
+| **ログ**(`GitError::Failed` 等) | 失敗した操作を名乗る報せ + 自分で開く GIT COMMANDS。行の下に git の全文 | 残り全部: 通信・認証、分類しない稀な失敗、読みの失敗(読みは報せだけで、ログは開かない)。2 行目の文を考える代金を払わない側。**届かなかった理由が資格情報・SSH の鍵・host key の時だけは、2 行目がアプリの 1 節**(`remote::unreached`)。**例外は auto fetch(タイマー・開いた時)の失敗**: スリープ・オフラインで日常的に起きるのでログは開かず、fetch ボタンの `!` だけ(ユーザー決定 2026-10-12) |
 
 - **報せが名指す原因は git の文か git 自身の記録(trace2)が言う物だけ**。推さない(フックの在処・ロックファイルの在処は
   断った理由の証拠ではない)。名指せなければ `git turned it down — see GIT COMMANDS`。
 - **終了コードで答えるコマンド**(`answers_by_code`)の同じコードが断りでもある時は、断りの語を `except_when_it_says` /
   `except_when` に名指して行に言葉を持たせる(rebase の exit 1・`stash apply` の exit 1・ **merge の早送りを塞ぐ作業ツ
-  リー**の exit 1)。言葉の無い答えの行を報せやヘッダが指すと、読む人は何も見つけられない。
+  リー**の exit 1)。言葉の無い答えの行を報せが指すと、読む人は何も見つけられない。
 
 ## 発行前の釘付け(起きなくした物)
 
@@ -181,7 +181,7 @@ runner が積む git は最低版とは限らないため、代用したこと�
 
 | 操作 | 置き場 |
 |---|---|
-| push(ブランチ・タグ・リモートの削除・差し替え) | `remote::refusal` の冒頭(届かない時のヘッダの 1 節は `remote::unreached`) |
+| push(ブランチ・タグ・リモートの削除・差し替え) | `remote::refusal` の冒頭(届かない時の報せの 2 行目は `remote::unreached`) |
 | commit・amend | `commit::refused` / `refused_by` |
 | 履歴の書き換え(squash / drop / reword・プラン) | 撃つ前に断る 7 種は `ReportKind::RewriteAcrossMerge` 〜 `RewriteWhileStanding`、`pre-rebase` は `integrate::rebase`、置き直すコミットの断りは `sequencer::run::refused_by`、`rebase.missingCommitsCheck` は `sequencer::todo` のテスト |
 | 改名(ブランチ / タグ / stash)・worktree のフォルダ名 | `ReportKind::RenameRefused` 〜 `StashGone`、`WorktreeNotRenamed` / `WorktreeRenameTaken` |
@@ -210,7 +210,7 @@ git は設定ファイルを `<file>.lock` に書いて rename で置き換え�
 | 署名 push(`push.gpgSign`)の 2 類型 | 稀な構成で主要 forge が受けない。再現に `receive.certNonceSeed` と鍵の設営が要る(基準 3) |
 | 半分済んだ改名の「何が止めたか」(ロック / 断り / 一覧が動いた) | 2 コマンドの隙間の競合は稀。1 つの報せとログで足りる(基準 3) |
 | `[rejected] (needs force)` 等 | 稀。理由は stdout の ref 行がログに持つ |
-| 届かない通信(名前解決・経路・タイムアウト) | git の 1 行目で足りる。資格情報・鍵・host key の 3 つだけはヘッダの 1 節(§出し先は 4 つ の「ログ」の行) |
+| 届かない通信(名前解決・経路・タイムアウト) | 報せが操作を名乗り、git の文はログに在る。資格情報・鍵・host key だけは報せの 2 行目がアプリの 1 節(§出し先は 4 つ の「ログ」の行) |
 | `core.safecrlf` の拒否・`checkout-index` が置けない untracked・大小を区別しないディスク越し | 稀・据え置き(変更を持ってくる時の 2 つは `session::carried_apply` の `apply_work` のコメント) |
 | リポジトリの破損・ディスク満杯・メモリ不足 | 範囲外 |
 
