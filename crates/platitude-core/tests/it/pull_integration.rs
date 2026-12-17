@@ -113,7 +113,13 @@ async fn a_branch_aside_tracking_nothing_is_refused_before_git() {
     let err = remote::fast_forward(&exec, &work.path, "solo", NET, &cancel)
         .await
         .expect_err("nowhere to pull from");
-    assert!(matches!(err, GitError::Rejected { .. }), "{err:?}");
+    let GitError::Withheld { report, .. } = err else {
+        panic!("refused before git: {err:?}");
+    };
+    assert_eq!(
+        (report.kind, report.name.as_str()),
+        (platitude_core::ReportKind::PullUntracked, "solo")
+    );
 }
 
 /// What git itself does behind the fixed `pull` line (unit-tested beside

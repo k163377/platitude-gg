@@ -360,6 +360,8 @@ Rectangle {
     function keepRowsInPlace() {
         graphList.keepPlace()
     }
+    /// The notice bar over the middle of the page (`GraphList.barOver`).
+    property NoticeBar barOver: null
     /// Automation: answer a held question the way a person does, by pressing the pill through to its last press.
     function completeHold() {
         askBar.completeHold()
@@ -502,6 +504,7 @@ Rectangle {
         }
         graphModel: graphArea.graphModel
         worktree: graphArea.worktree
+        barOver: graphArea.barOver
         askShown: askBar.shown
         askTone: askBar.tone
         columns: metrics

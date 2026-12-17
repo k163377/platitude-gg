@@ -133,7 +133,7 @@ Item {
         } else if (act === "switch-remote") {
             // A press on a remote branch with no local one of its name makes that branch at the commit the row shows
             // and lands on it (`RepoPage.switchToRef`); where git then sets it to track nothing — a reading no remote,
-            // or two, fetch into —, the bar the page brings down says so (`absorbNotTracking`). The run completes on
+            // or two, fetch into —, the bar the page brings down says so (`tellNotTracking`). The run completes on
             // the landing, with that bar fully down where one came. The lines name rows whose local branch is not
             // there: one that is raises `move-ask`'s question, and the run waits its watchdog out.
             switchRemoteTimer.branch = remotesModel.landsOn("remote", arg)

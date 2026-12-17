@@ -58,11 +58,14 @@ impl RepoSession {
             if let Some(workdir) = self.workdir() {
                 let cancel = self.root_cancel.clone();
                 match publish::state_of(&self.executor, &workdir, &range, &cancel).await {
-                    Ok(state) => self.sink.event(SessionEvent::PlanPublished {
-                        range,
-                        published: state.published(),
-                    }),
-                    Err(e) => self.fail("publish", e),
+                    Ok(state) => {
+                        self.read_well("publish");
+                        self.sink.event(SessionEvent::PlanPublished {
+                            range,
+                            published: state.published(),
+                        });
+                    }
+                    Err(e) => self.fail_unasked("publish", e),
                 }
             }
             match self.plan.published.end(turn) {
@@ -303,16 +306,24 @@ impl RepoSession {
                 DiffReadOutcome::Sent
             }
             Err(e) if e.is_cancelled() => self.passed_or_closing(epoch),
-            Err(e) => {
-                self.fail("diff", e);
-                // A latest read answers its failure too (`session::asks`):
-                // the pane the reader is still on stops waiting.
-                if self.diff_is_current(epoch) {
-                    self.sink.event(SessionEvent::DiffUnread { target });
-                }
-                DiffReadOutcome::Failed
-            }
+            Err(e) => self.diff_unread(target, e, epoch),
         }
+    }
+
+    /// git could not read the diff of `target`. A latest read answers its
+    /// failure too (`session::asks`): the pane the reader is still on stops
+    /// waiting.
+    fn diff_unread(&self, target: DiffTarget, error: GitError, epoch: u64) -> DiffReadOutcome {
+        let command = error.command().map(str::to_string);
+        self.fail("diff", error);
+        if self.diff_is_current(epoch) {
+            // The pane holds no rows of it now, whatever it showed before:
+            // the re-read that goes through hands them over as new.
+            *relock(&self.last_diff) = None;
+            self.sink
+                .event(SessionEvent::DiffUnread { target, command });
+        }
+        DiffReadOutcome::Failed
     }
 
     /// The fingerprint the pane was last handed for `target` in `workdir`,

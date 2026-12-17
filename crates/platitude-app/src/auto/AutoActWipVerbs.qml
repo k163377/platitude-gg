@@ -42,7 +42,7 @@ Item {
             : page.wipShown)
     }
     /// What the bar a stash's landing or refusal brought down says, for the runs whose answer it is: the hairline, the
-    /// heading and the line under it (`RepoPage.absorbStashTold` / `showReport`).
+    /// heading and the line under it (`RepoPage.absorbTold` / `showReport`).
     function stashNotice() {
         return " tone=" + page.noticeCard.tone + " said=" + page.noticeCard.label + " says=" + page.noticeCard.detail
     }
@@ -96,10 +96,18 @@ Item {
             page.openDiff(stalePartTimer.bucket, stalePartTimer.path, "")
             stalePartTimer.start()
         } else if (act === "notice-link") {
-            // The one report whose own line names the command log (`Words.reportPlace`), raised through the page's door
-            // as `report-tone` raises one.
-            page.showReport({ "kind": "carried-refused", "remote": "", "name": "topic", "fact": "" })
+            // A report whose own line names the command log (`Words.reportPlace`), raised through the page's door as
+            // `report-tone` raises one — the log holds no row for it. `push` (`--preset prepush`) is one git was run
+            // for: its link goes to its row.
+            if (arg !== "push")
+                page.showReport({ "kind": "carried-refused", "remote": "", "name": "topic", "fact": "" })
             noticeLinkTimer.start()
+        } else if (act === "notice-stack") {
+            // What went part of the way twice, then one refusal twice: the first two are two, the last two are one
+            // (`Words.reportDidNothing`), so two wait behind the one in front.
+            for (const kind of ["half-rename", "half-rename", "pre-push", "pre-push"])
+                page.showReport({ "kind": kind, "remote": "origin", "name": "main", "fact": "" })
+            noticeStackTimer.start()
         } else if (act === "report-tone") {
             // Through the page's door (`showReport`) with the kind, and the fact `<kind>:<fact>` hands — the one thing
             // the lines name beside the names (`op-standing:merge`) —, the name `=<name>` hands (`main` for none; `=`
@@ -609,16 +617,26 @@ Item {
         }
     }
     // _PGG_AUTO_ACT=notice-link: the notice bar's place word pressed, and the panel it names coming up marked
-    // (デザイン規約 §hover のツールチップ「送った先は名乗る」) — as `fetch-tip-link` presses a tip's. Nothing ran, so
-    // the panel is down before the press, and `open=` is the press's own doing.
+    // (デザイン規約 §hover のツールチップ「送った先は名乗る」) — as `fetch-tip-link` presses a tip's. The panel is down
+    // before the press, and `open=` is the press's own doing. `row=` is the failed row standing in the frame, on
+    // screen: `push` alone has one.
     PageStage {
         id: noticeLinkTimer
         name: "notice_link"
-        order: ["pressed"]
+        readonly property bool pushes: Harness.autoActArg === "push"
+        order: noticeLinkTimer.pushes ? ["sent", "pressed"] : ["pressed"]
         onTriggered: {
             const op = noticeLinkTimer
-            if (op.at("start")) {
-                if (!Awaited.all("notice_link_bar", { "bar": page.noticeCard.settled }))
+            if (op.at("start") && op.pushes) {
+                op.input("sent", () => driver.pressWrite("notice-link", () => {
+                    page.pushNow()
+                    return true
+                }))
+                return
+            }
+            if (op.at("start") || op.at("sent")) {
+                if (!Awaited.all("notice_link_bar", { "bar": page.noticeCard.settled,
+                                                      "write": !op.pushes || driver.wroteAndSettled() }))
                     return
                 // Kept at the press: whether the panel stood before it, and whether the place word took it (the press's
                 // own answer).
@@ -638,7 +656,34 @@ Item {
                 "report": () => "notice_link pressed=true before=" + op.witnessed("openBefore")
                                 + " open=" + page.commandsShown
                                 + " lit=" + page.commandsPane.attention
+                                + " row=" + page.commandsPane.sentRowShows()
                                 + " bar=" + page.noticeCard.open })
+        }
+    }
+    // _PGG_AUTO_ACT=notice-stack: the notices nobody has read, one in front and the rest counted behind it
+    // (デザイン規約 §答えの要らない報せ), and the `OK` that brings the next one forward. `stood=` / `left=` are the count
+    // before and after it; the picture is of the second.
+    PageStage {
+        id: noticeStackTimer
+        name: "notice_stack"
+        order: ["read"]
+        onTriggered: {
+            const op = noticeStackTimer
+            if (op.at("start")) {
+                if (!Awaited.all("notice_stack_bar", { "bar": page.noticeCard.settled }))
+                    return
+                op.input("read", () => {
+                    op.witness("stood", page.noticeCard.behind)
+                    op.witness("front", page.noticeCard.label)
+                    page.noticeCard.dismiss()
+                })
+                return
+            }
+            op.complete({
+                "name": "notice_stack_next",
+                "when": () => ({ "bar": page.noticeCard.settled }),
+                "report": () => "notice_stack stood=" + op.witnessed("stood") + " left=" + page.noticeCard.behind
+                                + " front=" + op.witnessed("front") + " then=" + page.noticeCard.label })
         }
     }
     // Another worktree's uncommitted row right-clicked through the row itself (`GraphRowDelegate.askMenu`), its menu

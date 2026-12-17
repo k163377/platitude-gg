@@ -25,6 +25,7 @@ impl RepoSession {
                     let cancel = s.root_cancel.clone();
                     match identity::load(&s.executor, &workdir, &cancel).await {
                         Ok(config) => {
+                            s.read_well(FollowUp::Author.label());
                             relock(&s.authorship).identity = Some(config.identity.clone());
                             s.sink.event(SessionEvent::AuthorLoaded { config });
                             s.read_identity_shown();
@@ -34,7 +35,7 @@ impl RepoSession {
                             if !e.is_cancelled() {
                                 s.sink.event(SessionEvent::AuthorUnread);
                             }
-                            s.fail(FollowUp::Author.label(), e);
+                            s.fail_unasked(FollowUp::Author.label(), e);
                             vec![FollowUp::Author]
                         }
                     }
@@ -125,9 +126,9 @@ impl RepoSession {
                     Err(e) => {
                         if !e.is_cancelled() {
                             relock(&s.authorship).amend.asked = None;
+                            s.sink.event(SessionEvent::AmendChecked { empties: false });
                         }
-                        s.fail("amend-empties", e);
-                        Ok(SessionEvent::AmendChecked { empties: false })
+                        Err(e)
                     }
                 }
             },

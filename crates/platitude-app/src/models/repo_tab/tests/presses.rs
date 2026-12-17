@@ -442,7 +442,7 @@ fn a_press_another_model_made_waits_out_the_stand() {
 }
 
 /// Stood in another worktree whose session opened and whose read then
-/// failed (`TabMsg::OpError`): the page lets its doors go — HEAD may never
+/// failed (`TabMsg::ReadFailed`): the page lets its doors go — HEAD may never
 /// be drawn —, and the press they show goes through, the tab's own and
 /// another model's. What the page shows waiting and what the hub turns away
 /// are one answer (`hub::stands_down`).
@@ -477,9 +477,11 @@ fn a_stand_let_go_of_on_a_failed_read_takes_the_press_its_doors_show() {
         tab.ask_session(Gate::Door(Door::Stash), push()).is_none(),
         "turned away in the stand"
     );
-    tab.hear(vec![TabMsg::OpError {
-        message: "fatal: bad object HEAD".into(),
-        why: String::new(),
+    tab.hear(vec![TabMsg::ReadFailed {
+        op: "status".into(),
+        own_words: String::new(),
+        command: String::new(),
+        quiet: false,
     }]);
     assert!(!tab.standing, "the stand is let go of");
     assert!(!tab.door_waits_for("stash", ""), "the door shows no wait");

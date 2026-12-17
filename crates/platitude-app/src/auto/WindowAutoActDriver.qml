@@ -41,7 +41,7 @@ Item {
     property GitWaitDialog leaveWaitDialog
     // Latched off the change signals: a failure can clear within one poll when a later command finishes.
     property bool commandsWrongSeen: false
-    property bool errorLineSeen: false
+    property bool noticeSeen: false
     Connections {
         target: window.curPage
         function onCommandsWrongChanged() {
@@ -50,10 +50,10 @@ Item {
         }
     }
     Connections {
-        target: window.curPage ? window.curPage.pageTab : null
-        function onChanged() {
-            if (window.curPage && window.curPage.pageTab.lastError !== "")
-                driver.errorLineSeen = true
+        target: window.curPage ? window.curPage.notices : null
+        function onFrontChanged() {
+            if (window.curPage.notices.front !== null)
+                driver.noticeSeen = true
         }
     }
 
@@ -67,12 +67,11 @@ Item {
             page.commandsPane.clearPanel()
     }
 
-    // _PGG_AUTO_ACT=commands-clear. Answered at the band: the rows and the line both feed one mark, read on both sides
-    // of the press (`was=` is the half the picture cannot hold). The standing panel is a precondition read only in
+    // _PGG_AUTO_ACT=commands-clear. Answered at the band: the mark the rows feed is read on both sides of the press
+    // (`was=` is the half the picture cannot hold). The standing panel is a precondition read only in
     // the stage that presses (rules-refs/app-ui.md「動詞の前提条件は入力を出す枝で読む」): the press takes it down.
     // The failing command is the page's dispatch (`AutoActFindVerbs`), so the press joins it: a failure latched before
-    // it — the opening fetch's — is not the one this run clears. `Clear` empties the rows and the header's line and
-    // folds the panel too, so `open=false` is right and the mark rests at `textMuted`; the picture is the window after
+    // it — the opening fetch's — is not the one this run clears. `Clear` empties the rows and folds the panel too, so `open=false` is right and the mark rests at `textMuted`; the picture is the window after
     // the fold, with nothing of the panel in it.
     WindowStage {
         id: commandsClearActTimer
@@ -111,7 +110,7 @@ Item {
     // one, up for the other). The close happens inside the drain that zeroes the count, so it needs no wait of its own.
     //
     // The standing panel is read only in the stage that fetches, as in `commands-clear`. Both halves of the failure
-    // — the mark and the line, which arrive in no fixed order — are latched before the fetch goes, since the report
+    // — the mark and the notice, which arrive in no fixed order — are latched before the fetch goes, since the report
     // claims both (rules-refs/app-ui.md「報告行が主張する到着は、前提条件でも全部待つ」). The refusal is the page's
     // dispatch (`AutoActPublishVerbs`), which the fetch joins.
     WindowStage {
@@ -127,14 +126,14 @@ Item {
                 if (!Awaited.all("fetch_recover_ready", {
                         "joined": fetchRecoverActTimer.joined(),
                         "wrong": driver.commandsWrongSeen,
-                        "line": driver.errorLineSeen,
+                        "noticed": driver.noticeSeen,
                         "shown": window.curPage !== null && window.curPage.commandsShown,
                         "door": window.curPage !== null && !window.curPage.pageTab.doorWaits("fetch", "") }))
                     return
                 // A run that ends at the ceiling after this stage was waiting for the recovery to take the news down.
                 fetchRecoverActTimer.input("fetched", () => {
                     fetchRecoverActTimer.witness("was", driver.commandsWrongSeen)
-                    fetchRecoverActTimer.witness("hadLine", driver.errorLineSeen)
+                    fetchRecoverActTimer.witness("noticed", driver.noticeSeen)
                     fetchRecoverActTimer.witness("wasOpen", window.curPage.commandsShown)
                     const tab = window.curPage.pageTab
                     return fetchRecoverActTimer.pressWrite(tab, "fetch", () => {
@@ -147,14 +146,14 @@ Item {
             fetchRecoverActTimer.complete({
                 "name": "fetch_recover_recovered",
                 "when": () => ({ "quiet": !(window.curPage.commandsWrong
-                                            || window.curPage.pageTab.lastError !== ""
+                                            || !window.curPage.noticeCard.shut
                                             || window.curPage.pageTab.busyCount !== 0
                                             || window.curPage.pageTab.fetchFailures !== 0) }),
                 "report": () => "fetch_recover was=" + fetchRecoverActTimer.witnessed("was")
-                                + " hadline=" + fetchRecoverActTimer.witnessed("hadLine")
+                                + " noticed=" + fetchRecoverActTimer.witnessed("noticed")
                                 + " wasopen=" + fetchRecoverActTimer.witnessed("wasOpen")
                                 + " wrong=" + window.curPage.commandsWrong
-                                + " line=" + (window.curPage.pageTab.lastError !== "")
+                                + " notice=" + window.curPage.noticeCard.open
                                 + " failures=" + window.curPage.pageTab.fetchFailures
                                 + " open=" + window.curPage.commandsShown })
         }

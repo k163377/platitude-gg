@@ -242,6 +242,13 @@ QtObject {
     /// `RepoPage.tipLinkAsked`). Not translated: the tip's writer and the page that reads it back must spell it the
     /// same in every language. The scheme is this application's own, so nothing else takes it for an address to open.
     readonly property string commandsHref: "pgg:commands"
+    /// The same at the log's row of one failure (`CommandsModel.sendTo`): `kind` is `write`, `what` the id the write
+    /// was taken under, or `run`, `what` the command as the log spells it — a read's, which no write carries. `what`
+    /// empty or 0 names the log alone.
+    function commandsAt(kind, what) {
+        return what === "" || what === 0 ? Words.commandsHref
+                                         : Words.commandsHref + "/" + kind + "/" + encodeURIComponent(what)
+    }
     /// The discard log's own name — its seat (`RecoverToggle`) and the word a report that sends a reader there points
     /// at. Plural, as the sections' names are: the things thrown away, one entry each.
     readonly property string discardsTitle: qsTr("DISCARDS")
@@ -535,21 +542,6 @@ QtObject {
         return kind === "other" || kind === "untrusted" || kind === "config"
     }
 
-    /// What kept a remote out of reach, from the word core answered with (`remote::Unreached`) — the command log's
-    /// header line in this application's words, where git's own would name a URL and a terminal's prompt. Every
-    /// other failure's header line is git's first line (デザイン規約 §git が言ったことを読む場所).
-    function unreachedWhy(kind) {
-        switch (kind) {
-        case "credentials":
-            return qsTr("The remote asked for credentials, which this window cannot type — sign in once from a terminal")
-        case "ssh-key":
-            return qsTr("The remote did not accept this machine's SSH key")
-        case "host-key":
-            return qsTr("SSH could not verify the remote's host key")
-        default: return ""
-        }
-    }
-
     /// Why an avatar was not filed against an address, from the kind core answered with (`avatar::AvatarRefusal`).
     /// `facts` carries the numbers the sentence takes, in order; `said` is the operating system's own line for
     /// `read` / `write`, carried untouched under a frame written here, and empty for the rest
@@ -716,6 +708,10 @@ QtObject {
         // card showed.
         case "stop-moved":
         case "stop-ended": return Words.stopUntouched(fact)
+        // Turned down before git ran: the heading any failure of the gesture has, the line says why.
+        case "pull-untracked": return Words.writeFailed("pull")
+        case "restore-remote-taken":
+        case "restore-worktree-gone": return Words.writeFailed("restore")
         default: return qsTr("The commit was not made")
         }
     }
@@ -766,6 +762,7 @@ QtObject {
         case "commit": return qsTr("Committing failed")
         case "checkout": return qsTr("Switching failed")
         case "reset": return qsTr("Resetting failed")
+        case "fetch": return qsTr("Fetching failed")
         case "push": return qsTr("Pushing failed")
         case "pull": return qsTr("Pulling failed")
         case "merge": return qsTr("Merging failed")
@@ -789,11 +786,44 @@ QtObject {
         default: return qsTr("Something went wrong")
         }
     }
-    /// The line under `writeFailed`: the log has git's words, in `worktree-hook`'s form (`See %1 for …`). Not
-    /// `git turned it down`: a failure no report names may be no refusal — a remote not reached, a git that ran out
-    /// of time.
-    //: %1 is the command log's own title.
-    readonly property string writeFailedWhy: qsTr("See %1 for details.").arg(Words.commandsTitle)
+    /// The line under `writeFailed`. What kept the remote out of reach where core knows (`unreached`, the word
+    /// `remote::Unreached` answers with; user decision — ask before changing): the everyday wants, in this
+    /// application's words, where git's own would name a URL and a terminal's prompt. Else the log has git's words, in
+    /// `worktree-hook`'s form (`See %1 for …`) — not `git turned it down`: a failure no report names may be no
+    /// refusal — a host that does not resolve, a git that ran out of time.
+    function writeFailedWhy(unreached) {
+        switch (unreached) {
+        // Says what to do, and the log has nothing to add to it. A sign-in from a terminal is not it: with no helper
+        // git keeps no credential, and asks for it again the next time (gitcredentials(7)).
+        case "credentials-missing":
+            return qsTr("git has no credentials for the remote — set up a credential helper")
+        //: %1 is the command log's own title.
+        case "credentials-refused":
+            return qsTr("The remote did not accept the credentials — see %1").arg(Words.commandsTitle)
+        //: %1 is the command log's own title.
+        case "ssh-key":
+            return qsTr("The remote did not accept this machine's SSH key — see %1").arg(Words.commandsTitle)
+        //: %1 is the command log's own title.
+        case "host-key":
+            return qsTr("SSH could not verify the remote's host key — see %1").arg(Words.commandsTitle)
+        //: %1 is the command log's own title.
+        default: return qsTr("See %1 for details.").arg(Words.commandsTitle)
+        }
+    }
+    /// The heading of the notice a failed read gives (`RepoPage.tellReadFailure`), from `op`, the name core fails it
+    /// under (`SessionEvent::OpFailed`), in `writeFailed`'s form. The reads the window keeps up on its own — the status,
+    /// the refs, the listings, the graph — share one: what broke is the repository, not a thing somebody asked for.
+    function readFailed(op) {
+        switch (op) {
+        case "details": return qsTr("Reading the commit failed")
+        case "head-message": return qsTr("Reading the last commit's message failed")
+        case "signature": return qsTr("Checking the signature failed")
+        case "rebase-plan": return qsTr("Reading the commits to rebase failed")
+        //: %1 is the discard log's own title.
+        case "discard record": return qsTr("Writing to %1 failed").arg(Words.discardsTitle)
+        default: return qsTr("Reading the repository failed")
+        }
+    }
 
     /// The heading at the plan's door, where a preview turns the range down before it opens
     /// (`RepoPage.onRefusedPlan`, which says why its colour differs from the row menu's). Unlike the row menu's one
@@ -951,6 +981,18 @@ QtObject {
             case "revert": return qsTr("The revert is no longer in progress.")
             default: return qsTr("The rebase is no longer in progress.")
             }
+        // A pull of a branch that tracks nothing by its turn (`ReportKind::PullUntracked`).
+        //: %1 is a branch.
+        case "pull-untracked":
+            return qsTr("%1 tracks no branch to pull from.").arg(name)
+        // A removed remote whose name another took since (`ReportKind::RestoreRemoteTaken`).
+        //: %1 is a remote.
+        case "restore-remote-taken":
+            return qsTr("This repository already has a remote called %1.").arg(remote)
+        // The worktree the thrown-out changes go back into (`ReportKind::RestoreWorktreeGone`).
+        //: %1 is the worktree's folder.
+        case "restore-worktree-gone":
+            return qsTr("The worktree %1 is gone.").arg(name)
         // A lock file another git held at that moment, or one a crashed git left behind — git's own words leave both
         // open, and so does this line: trying again is the answer to the first, and the log's line names the file for
         // the second. The words are git's (lockfile.c `unable_to_lock_message`, as 2.43.0 to 2.56.0 write them).
@@ -1203,7 +1245,8 @@ QtObject {
     }
 
     /// Whether a report's heading names a worktree — the name then wears the tree mark (`reportMarks`,
-    /// デザイン規約 §ref の種別「名前の印」).
+    /// デザイン規約 §ref の種別「名前の印」). One whose line alone names it is the page's to know
+    /// (`RepoPage.showReport`): the yellow these share (`reportTone`) is not its.
     function reportNamesWorktree(kind) {
         return kind.startsWith("worktree-") || kind.startsWith("carried-")
     }
@@ -1230,8 +1273,18 @@ QtObject {
                || Words.reportNamesWorktree(kind) ? "warning" : "danger"
     }
 
+    /// Whether a report says that nothing was done and nothing else: the same words again are the same news
+    /// (`NoticeStack.folds`). The rest went part of the way, or landed with something to tell, and each time is its
+    /// own: a half-done rename, a stash that went in short, a worktree left half there, its branch left, its hook
+    /// failed.
+    function reportDidNothing(kind) {
+        return ["half-rename", "rename-unfinished", "stash-half", "stash-left-out", "stash-kept", "stash-left-staged",
+                "stash-staged-unapplied", "worktree-half", "worktree-branch-left",
+                "worktree-hook"].indexOf(kind) < 0
+    }
+
     /// A merge or a rebase of a branch's or a remote branch's row that landed with the ref pointing to another commit
-    /// than the row's (`SessionEvent::RowRefMoved`, `RepoPage.absorbRowMoved`): it moved since the press. The words
+    /// than the row's (`SessionEvent::RowRefMoved`, `RepoPage.tellRowMoved`): it moved since the press. The words
     /// are a user decision — ask before changing.
     function rowMovedHeading(name) {
         //: %1 is the branch or remote branch a merge or a rebase was pressed on.
@@ -1602,7 +1655,7 @@ QtObject {
         return qsTr("%1 cannot be renamed").arg(name)
     }
     /// The heading of the bar a branch made off a remote branch brings down where git set no upstream for it
-    /// (`RepoPage.absorbNotTracking`): what did not happen, as a refusal's heading says it (`writeReported`). The
+    /// (`RepoPage.tellNotTracking`): what did not happen, as a refusal's heading says it (`writeReported`). The
     /// remote branch and why are said under it (`menuWhy`).
     function upstreamNotSet(local) {
         //: A local branch made off a remote branch (by a double-click, switch or worktree add), whose upstream git
@@ -1611,12 +1664,12 @@ QtObject {
     }
     /// Whether a report's lines name a branch or a tag (`writeReported`, `writeReportedWhy`): the far side's
     /// refusals, the pushes, the renames, a delete held to what its row showed, a write held to the branch it was
-    /// pressed on.
+    /// pressed on, a pull of a branch that tracks nothing.
     function reportNamesRef(kind) {
         return kind.startsWith("delete-") || kind.startsWith("update-")
                || ["pre-push", "outdated", "moved", "tag-elsewhere", "pre-push-delete", "moved-delete", "rename",
                    "rename-locked", "branch-moved", "branch-gone", "tag-moved", "tag-gone", "head-left",
-                   "head-moved"].indexOf(kind) >= 0
+                   "head-moved", "pull-untracked"].indexOf(kind) >= 0
     }
     /// Words as markup reads them. Rich text folds runs of spaces and newlines the way HTML does, so all but the last
     /// space of a run is pinned and a newline becomes `<br>`. Pin only those: `NoticeLine` wraps, and a sentence

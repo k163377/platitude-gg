@@ -28,6 +28,7 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "slowhook" => slowhook(repo),
         "slowmerge" => slowmerge(repo),
         "unreachable" => unreachable(repo),
+        "remote-gone" => remote_gone(repo),
         "github" => github(repo),
         "upstream-shapes" => upstream_shapes(repo),
         _ => return None,
@@ -535,18 +536,41 @@ pub(super) fn others_merging(repo: &mut DemoRepo) -> Result<(), String> {
     Ok(())
 }
 
-/// A remote nothing can reach: `origin` is pushed to and tracked, then its
-/// URL names a directory that was never made — the only shape a fetch
-/// fails in without a network (`fetch-fail`, `fetch-resume`; the runs
-/// carry `--allow-write-failure`).
-///
-/// The URL is absolute so a template copy rebinds it to its own root with
-/// the rest of git's metadata (`template::rebind`).
+/// A remote nothing can reach for now: `origin` is pushed to and tracked,
+/// then its URL names a host the network has no address for — a failure
+/// that may pass, so the timer tries again and stops at the third
+/// (`fetch-fail`, `fetch-resume`; the runs carry `--allow-write-failure`).
+/// No ssh runs and no network is asked: `core.sshCommand` says OpenSSH's
+/// words for it.
 pub(super) fn unreachable(repo: &mut DemoRepo) -> Result<(), String> {
+    tracked_pair(repo)?;
+    repo.git(&["config", "ssh.variant", "ssh"])?;
+    repo.git(&[
+        "config",
+        "core.sshCommand",
+        "echo 'ssh: Could not resolve hostname forge.test: Name or service not known' >&2; exit 255 #",
+    ])?;
+    let away = "ssh://git@forge.test/demo/app.git";
+    repo.git(&["config", "remote.origin.url", away])?;
+    Ok(())
+}
+
+/// Two commits, sent to the `origin` they track.
+fn tracked_pair(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit("README.md", "# demo\n", "docs: start the readme")?;
     repo.commit("src/app.txt", "app v1\n", "feat: add the app")?;
     repo.add_origin()?;
     repo.git(&["push", "--set-upstream", "origin", "main"])?;
+    Ok(())
+}
+
+/// The same with no repository at the URL any more: what no retry mends,
+/// so the first failure stops the timer (`fetch-fail 1:stops`).
+///
+/// The URL is absolute so a template copy rebinds it to its own root with
+/// the rest of git's metadata (`template::rebind`).
+pub(super) fn remote_gone(repo: &mut DemoRepo) -> Result<(), String> {
+    tracked_pair(repo)?;
     let gone = file_url(&repo.root.join("gone.git"));
     repo.git(&["config", "remote.origin.url", &gone])?;
     Ok(())

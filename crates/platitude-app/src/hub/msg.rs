@@ -48,13 +48,19 @@ pub enum TabMsg {
         path: String,
         message: String,
     },
-    OpError {
-        message: String,
-        /// Why a remote could not be reached, as the word the command
-        /// log's header line is written from (`Words.unreachedWhy`); empty
-        /// for every other failure, whose header line is git's first line
-        /// ([`platitude_core::remote::unreached`]).
-        why: String,
+    /// A read failed (`SessionEvent::OpFailed`), `op` which. `own_words` is
+    /// what this application says of it where no row of the command log does
+    /// ([`platitude_core::GitError::own_words`]), empty for the rest, and
+    /// `command` the run of git it ended in as the log spells it
+    /// ([`platitude_core::GitError::command`]): the row the reader is sent
+    /// to (`CommandsModel.sendTo`), empty where no run carries it.
+    /// `quiet`: nobody is to be told — the failure is one already told,
+    /// going on, or the pane that asked says it in place.
+    ReadFailed {
+        op: String,
+        own_words: String,
+        command: String,
+        quiet: bool,
     },
     /// git stopped part-way through the write in flight and left the
     /// operation standing. Arrives before the `WriteState` ending that
@@ -70,10 +76,11 @@ pub enum TabMsg {
     PacedRead {
         worktree: Option<String>,
     },
-    /// A write started / ended. A failed write also arrives as an
-    /// `OpError`; `error` is here too so an editor can tell whether its
-    /// own write failed — except where `report` is set: then no `OpError`
-    /// is sent and the page shows a notice (デザイン規約 §答えの要らない報せ).
+    /// A write started / ended. `error` is git's own words where it failed;
+    /// the page tells the failure as a notice, off `report` where somebody
+    /// turned it down for a reason that has a name, off `own_words` where
+    /// this application alone says what went wrong
+    /// ([`platitude_core::GitError::own_words`]; デザイン規約 §答えの要らない報せ).
     WriteState {
         /// The id handed back when the write was asked for
         /// (`platitude_core::OperationId`) — what a reader waiting on its
@@ -85,6 +92,7 @@ pub enum TabMsg {
         kind: platitude_core::OperationKind,
         running: bool,
         error: String,
+        own_words: String,
         report: Option<platitude_core::WriteReport>,
         /// The smallest number the first HEAD report after this write can
         /// carry (`SessionEvent::WriteFinished::head_seq`); 0 while
@@ -144,14 +152,14 @@ pub enum TabMsg {
     /// waits on it — a branch's push, whose mark is the branch's wherever
     /// the page stands (`ops::Answers::stand_elsewhere`) —; else a refusal
     /// is told as one nobody here pressed for (`RepoTab::left_answered`),
-    /// the reader having asked for it wherever the tab stands now — the
-    /// report's bar, or the log's header line where git wrote no report.
+    /// the reader having asked for it wherever the tab stands now.
     /// Kept when a session opening empties the feed
     /// ([`Self::outliving_its_session`]).
     LeftAnswered {
         id: u64,
         kind: OperationKind,
         error: String,
+        own_words: String,
         report: Option<platitude_core::WriteReport>,
     },
     /// The session standing read the repository again for `id`, a write
@@ -202,8 +210,12 @@ pub enum TabMsg {
     RowRefMoved(crate::encode::RowMoved),
     /// A stash entry's apply or pop that landed with something to tell —
     /// files of its left out, a pop's entry kept on conflicts, work staged
-    /// for it left staged (`SessionEvent::StashTold`).
-    StashTold(platitude_core::WriteReport),
+    /// for it left staged (`SessionEvent::StashTold`). `id` is the write, 0
+    /// where none is named.
+    StashTold {
+        id: u64,
+        report: platitude_core::WriteReport,
+    },
     /// What the discard log lists changed under a write
     /// (`SessionEvent::DiscardsChanged`): `restored` is how each part a
     /// restore brought back came back, empty for a write's record.
@@ -320,28 +332,23 @@ impl TabMsg {
                 kind,
                 running: false,
                 error,
+                own_words,
                 report,
                 ..
             } if !error.is_empty() || kind == OperationKind::Push => Some(Self::LeftAnswered {
                 id,
                 kind,
                 error,
+                own_words,
                 report,
             }),
             _ => None,
         }
     }
 
-    /// A failure for the command log's header line, with the word the
-    /// line is written from where the failure is a remote out of reach.
-    pub fn op_error(message: String) -> Self {
-        let why = Self::unreached_word(&message);
-        TabMsg::OpError { message, why }
-    }
-
-    /// The header line's word for a remote that could not be reached
-    /// ([`platitude_core::remote::unreached`]), empty for any other
-    /// failure.
+    /// The word a failure's notice is written from where the remote could
+    /// not be reached ([`platitude_core::remote::unreached`],
+    /// `Words.writeFailedWhy`), empty for any other failure.
     pub fn unreached_word(said: &str) -> String {
         platitude_core::remote::unreached(said)
             .map_or("", |why| why.word())
@@ -702,9 +709,10 @@ pub enum DiffMsg {
         /// `SessionEvent::DiffColoured`).
         settled: bool,
     },
-    /// The diff of `target` could not be read: the pane stops waiting
-    /// (git's words are on the tab's error surface).
-    Unread { target: DiffTarget },
+    /// The diff of `target` could not be read: the pane stops waiting.
+    /// git's words are under `command`'s row in the log
+    /// ([`TabMsg::ReadFailed`]).
+    Unread { target: DiffTarget, command: String },
     /// The side the diff's gaps open onto
     /// (`SessionEvent::DiffSource`), behind its rows.
     Source {
@@ -728,7 +736,7 @@ impl DiffMsg {
             | DiffMsg::Coloured { target, .. }
             | DiffMsg::Source { target, .. }
             | DiffMsg::OpenedColoured { target, .. }
-            | DiffMsg::Unread { target } => target,
+            | DiffMsg::Unread { target, .. } => target,
         }
     }
 }
@@ -748,10 +756,12 @@ pub enum DetailsMsg {
         files: Vec<platitude_core::parse::name_status::FileChange>,
     },
     /// Only the consumer of the matching request may surface this error.
+    /// `own_words` and `command` as in [`TabMsg::ReadFailed`].
     Failed {
         generation: u64,
         oid_hex: String,
-        message: String,
+        own_words: String,
+        command: String,
     },
 }
 

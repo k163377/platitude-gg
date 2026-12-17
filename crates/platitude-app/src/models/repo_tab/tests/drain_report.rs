@@ -483,12 +483,14 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     let hook = platitude_core::WriteReport::on_remote(ReportKind::PrePush, "origin", "main");
     tab.hear(vec![
         TabMsg::LeftAnswered {
+            own_words: String::new(),
             id: 31,
             kind: K::Push,
             error: "lint: 1 problem found, nothing pushed".into(),
             report: Some(hook),
         },
         TabMsg::WriteState {
+            own_words: String::new(),
             id: 4,
             kind: K::Checkout,
             running: false,
@@ -513,11 +515,11 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     );
     assert_eq!(tab.write_seq, 2, "two answers the page reads");
     assert!(tab.push_answers().is_empty(), "no press here is answered");
-    assert_eq!(tab.last_error, "", "the bar says it");
 
     let mut tab = RepoTab::default();
     tab.put_out(4, None);
     tab.hear(vec![TabMsg::LeftAnswered {
+        own_words: String::new(),
         id: 32,
         kind: K::Push,
         error: "lint: 1 problem found, nothing pushed".into(),
@@ -531,6 +533,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
     };
     assert_eq!(refusal.error, "lint: 1 problem found, nothing pushed");
     tab.hear(vec![TabMsg::LeftAnswered {
+        own_words: String::new(),
         id: 33,
         kind: K::Fetch,
         error: String::new(),
@@ -541,8 +544,10 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
         "a landing nobody here waits on says nothing"
     );
 
-    // With no report git's first line heads the log.
+    // With no report, what kept the remote out of reach is named beside
+    // git's words.
     tab.hear(vec![TabMsg::LeftAnswered {
+        own_words: String::new(),
         id: 34,
         kind: K::Push,
         error: "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
@@ -554,15 +559,7 @@ fn a_refusal_of_a_worktree_left_is_told_as_nobodys() {
         panic!("one refusal: {refusals:?}");
     };
     assert!(refusal.report.is_none());
-    assert!(
-        tab.last_error.ends_with("terminal prompts disabled"),
-        "{}",
-        tab.last_error
-    );
-    assert_eq!(
-        tab.last_error_why, "credentials",
-        "the header's word for it"
-    );
+    assert_eq!(refusal.unreached, "credentials-missing");
 }
 
 /// A branch's push pressed here and answered after the tab stood elsewhere
@@ -583,6 +580,7 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
     }
     tab.forget_the_worktree();
     tab.hear(vec![TabMsg::LeftAnswered {
+        own_words: String::new(),
         id: 41,
         kind: K::Push,
         error: "unreachable".into(),
@@ -601,6 +599,7 @@ fn a_branchs_push_answered_after_the_tab_left_is_its_press_answer() {
         "a left worktree's answer means nothing for this screen"
     );
     tab.hear(vec![TabMsg::LeftAnswered {
+        own_words: String::new(),
         id: 42,
         kind: K::Push,
         error: String::new(),
@@ -627,6 +626,7 @@ fn moves_refused(tab: &RepoTab) -> Vec<bool> {
 #[test]
 fn a_refused_move_is_said_whatever_lands_beside_it() {
     let answer = |id, kind, error: &str| TabMsg::WriteState {
+        own_words: String::new(),
         id,
         kind,
         running: false,
@@ -654,6 +654,7 @@ fn a_refused_move_is_said_whatever_lands_beside_it() {
 #[test]
 fn only_a_refused_move_here_puts_the_landing_down() {
     let answer = |kind, error: &str| TabMsg::WriteState {
+        own_words: String::new(),
         id: 61,
         kind,
         running: false,
@@ -663,6 +664,7 @@ fn only_a_refused_move_here_puts_the_landing_down() {
         reads_from: 0,
     };
     let left = || TabMsg::LeftAnswered {
+        own_words: String::new(),
         id: 62,
         kind: K::Checkout,
         error: "fatal: invalid reference".into(),
@@ -681,7 +683,7 @@ fn only_a_refused_move_here_puts_the_landing_down() {
 
 /// A merge's landing with the row's ref elsewhere rides one notify, as a
 /// stash's told landing does: the page reads it on the rise
-/// (`RepoPage.absorbRowMoved`), and the next notify takes it down.
+/// (`RepoPage.tellRowMoved`), and the next notify takes it down.
 #[test]
 fn a_moved_row_rises_once_with_the_notify_that_carries_it() {
     let mut tab = RepoTab::default();
@@ -693,12 +695,15 @@ fn a_moved_row_rises_once_with_the_notify_that_carries_it() {
     })]);
     assert_eq!(tab.told_seq, 1);
     assert_eq!(
-        tab.row_moved.as_ref().map(|moved| moved.name.as_str()),
-        Some("release")
+        tab.rows_moved
+            .iter()
+            .map(|moved| moved.name.as_str())
+            .collect::<Vec<_>>(),
+        ["release"]
     );
     tab.hear(vec![]);
     assert_eq!(tab.told_seq, 1, "nothing told");
-    assert!(tab.row_moved.is_none());
+    assert!(tab.rows_moved.is_empty());
 }
 
 /// A stash's landing told rides one notify: its seq rises with it, and not
@@ -707,11 +712,102 @@ fn a_moved_row_rises_once_with_the_notify_that_carries_it() {
 #[test]
 fn a_told_notice_rises_once_with_the_notify_that_carries_it() {
     let mut tab = RepoTab::default();
-    let told = platitude_core::report::stash_kept(&["a.txt".to_string()]);
-    tab.hear(vec![TabMsg::StashTold(told)]);
+    tab.hear(vec![stash_told(7, "a.txt")]);
     assert_eq!(tab.told_seq, 1);
-    assert!(tab.stash_told.is_some());
+    assert_eq!(tab.stash_told.len(), 1);
+    assert_eq!(
+        tab.stash_told[0].id, 7,
+        "the write whose rows the report sends the reader to"
+    );
     tab.hear(vec![]);
     assert_eq!(tab.told_seq, 1, "nothing told");
-    assert!(tab.stash_told.is_none());
+    assert!(tab.stash_told.is_empty());
+}
+
+/// A pop's landing with `file` in conflict (`TabMsg::StashTold`).
+fn stash_told(id: u64, file: &str) -> TabMsg {
+    TabMsg::StashTold {
+        id,
+        report: platitude_core::report::stash_kept(&[file.to_string()]),
+    }
+}
+
+/// Two of a kind told in one notify are both there for the page, in the
+/// order they came: each is a notice of its own (`NoticeStack`), and one
+/// place for the kind would lose the first.
+#[test]
+fn two_of_a_kind_told_in_one_notify_are_both_kept() {
+    let moved = |name: &str| {
+        TabMsg::RowRefMoved(crate::encode::RowMoved {
+            name: name.to_string(),
+            ..Default::default()
+        })
+    };
+    let untracked = |local: &str| {
+        TabMsg::NotTracking(crate::encode::NotTracked {
+            local: local.to_string(),
+            ..Default::default()
+        })
+    };
+    let over = |local: &str| TabMsg::MoveRanOver {
+        local: local.to_string(),
+        count: 1,
+    };
+    let mut tab = RepoTab::default();
+    tab.hear(vec![
+        stash_told(1, "a"),
+        moved("a"),
+        untracked("a"),
+        over("a"),
+        failed_read("a", false),
+        stash_told(2, "b"),
+        moved("b"),
+        untracked("b"),
+        over("b"),
+        failed_read("b", false),
+    ]);
+    assert_eq!(tab.told_seq, 1, "one notify");
+    let stashes: Vec<_> = tab
+        .stash_told
+        .iter()
+        .map(|told| told.report.files.clone())
+        .collect();
+    assert_eq!(stashes, [["a"], ["b"]]);
+    let names = |list: Vec<&String>| list.into_iter().cloned().collect::<Vec<_>>();
+    assert_eq!(
+        names(tab.rows_moved.iter().map(|m| &m.name).collect()),
+        ["a", "b"]
+    );
+    assert_eq!(
+        names(tab.not_tracked.iter().map(|t| &t.local).collect()),
+        ["a", "b"]
+    );
+    assert_eq!(
+        names(tab.moves_over.iter().map(|m| &m.local).collect()),
+        ["a", "b"]
+    );
+    assert_eq!(
+        names(tab.reads_failed.iter().map(|r| &r.op).collect()),
+        ["a", "b"]
+    );
+}
+
+/// A read that failed (`TabMsg::ReadFailed`).
+fn failed_read(op: &str, quiet: bool) -> TabMsg {
+    TabMsg::ReadFailed {
+        op: op.to_string(),
+        own_words: String::new(),
+        command: format!("git {op}"),
+        quiet,
+    }
+}
+
+/// A failed read nobody is to be told of — one told already, going on —
+/// raises nothing for the page to read.
+#[test]
+fn a_quiet_failure_is_not_told() {
+    let mut tab = RepoTab::default();
+    tab.hear(vec![failed_read("status", true)]);
+    assert_eq!(tab.told_seq, 0);
+    assert!(tab.reads_failed.is_empty());
 }

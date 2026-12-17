@@ -3,7 +3,7 @@ use crate::support::TestRepo;
 use crate::support::session::opened;
 use crate::support::wait::{OVERALL_BUDGET, bounded};
 use platitude_core::Oid;
-use platitude_core::session::{DetailsOutcome, Recording, SessionEvent};
+use platitude_core::session::{DetailsOutcome, Recording, SelectionRead, SessionEvent};
 
 #[tokio::test]
 async fn a_b_a_submitted_before_workers_run_only_reads_the_last_attempt() {
@@ -142,4 +142,52 @@ async fn a_current_failure_and_a_reopened_session_keep_their_request_identity() 
         DetailsOutcome::Failed
     );
     second_session.close_and_wait().await;
+}
+
+/// A read git failed keeps the row of its run whichever kind it was, one
+/// commit's or a choice of several: the notice sends the reader to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_read_keeps_its_row_for_one_commit_and_for_several() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "one", "valid");
+    let good = Oid::from_hex_str(&repo.git(&["rev-parse", "HEAD"])).unwrap();
+    let bad = Oid::from_hex_str(&"f".repeat(40)).unwrap();
+    let (sink, session) = opened(&repo).await;
+    sink.opened_graph(&session, 1).await;
+
+    for mode in [
+        None,
+        Some(SelectionRead::Compare),
+        Some(SelectionRead::Union),
+    ] {
+        let read = match mode {
+            None => session.load_details(bad),
+            Some(mode) => session.load_selection(vec![bad, good], mode),
+        }
+        .unwrap();
+        let generation = read.generation();
+        assert_eq!(
+            bounded("the failed read", read.outcome()).await,
+            DetailsOutcome::Failed
+        );
+        let events = sink.events.lock().unwrap();
+        let failed = events
+            .iter()
+            .find_map(|e| match e {
+                SessionEvent::DetailsFailed {
+                    generation: g,
+                    error,
+                    ..
+                } if *g == generation => error.command(),
+                _ => None,
+            })
+            .expect("a failure that names its run");
+        assert!(
+            events.iter().any(
+                |e| matches!(e, SessionEvent::CommandStarted { display, .. } if display == failed)
+            ),
+            "{mode:?}: {failed}"
+        );
+    }
+    session.close_and_wait().await;
 }

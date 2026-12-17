@@ -16,7 +16,7 @@
 // This `use` block is the shared prelude of the sibling files: each child
 // reads it through `use super::*`, so an import this file does not use
 // itself still cannot be dropped.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,7 +40,7 @@ use crate::parse::diff::FilePatch;
 use crate::parse::log::{LOG_FORMAT_ARG, LogParser};
 use crate::patch::HunkSelect;
 use crate::preview::{self, FilePreview};
-use crate::process::{CommandEnd, GitCommand, GitExecutor, Kept};
+use crate::process::{CommandEnd, GitCommand, GitExecutor, Kept, UnrecordedNo};
 use crate::publish;
 use crate::reachable;
 use crate::rebase_plan;

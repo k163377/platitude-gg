@@ -42,7 +42,7 @@ Rectangle {
     /// The log this tab is filling. Test this, not `curPage`: closing a tab takes the page's models down a beat
     /// before the page itself.
     readonly property var log: toggle.curPage !== null ? toggle.curPage.pageCommands : null
-    /// The last command failed, or the tab carries an error line — one mark for both. The rule is the page's, since
+    /// The log holds a failure the reader is sent to it for (`RepoPage.commandsWrong`). The rule is the page's, since
     /// this mark moves between seats.
     readonly property bool wrong: toggle.curPage !== null && toggle.curPage.commandsWrong
     readonly property bool open: toggle.curPage !== null && toggle.curPage.commandsOpen

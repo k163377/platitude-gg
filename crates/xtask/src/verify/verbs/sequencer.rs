@@ -53,12 +53,12 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "pull_branch refused=false level=true behind=0 head=false",
     },
     // A divergence is refused before the press (`pull-blocked`).
-    // A merge stopped on a conflict: `error=false log=false` are no red
-    // line and no command log over an ordinary conflict.
+    // A merge stopped on a conflict: `notice=false log=false` are no
+    // notice and no command log over an ordinary conflict.
     Verb {
         name: "merge-stops",
         when: &[],
-        plain: "merge_stopped wip=true conflicts=true error=false log=false msg=true cont=false",
+        plain: "merge_stopped wip=true conflicts=true notice=false log=false msg=true cont=false",
     },
     // The same stop for the three that step. `cont=` flips from
     // `merge-stops`: their `--continue` steps onward where a merge's
@@ -66,12 +66,12 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "cherry-pick-stops",
         when: &[],
-        plain: "write_stopped wip=true conflicts=true error=false log=false cont=true",
+        plain: "write_stopped wip=true conflicts=true notice=false log=false cont=true",
     },
     Verb {
         name: "revert-stops",
         when: &[],
-        plain: "write_stopped wip=true conflicts=true error=false log=false cont=true",
+        plain: "write_stopped wip=true conflicts=true notice=false log=false cont=true",
     },
     // A replay stops on no branch: `home=` is the main worktree's WORKTREES
     // row named by its folder, which only the listing read after the
@@ -79,7 +79,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "rebase-stops",
         when: &[],
-        plain: "write_stopped wip=true conflicts=true error=false log=false cont=true home=repo",
+        plain: "write_stopped wip=true conflicts=true notice=false log=false cont=true home=repo",
     },
     // The `rebase` row's warning about the range. The picture cannot date
     // it: a warning a frame late moves the card's edge from under the hand
@@ -120,7 +120,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "drop-stops",
         when: &[],
-        plain: "write_stopped wip=true conflicts=true error=false log=false cont=true home=repo stashes=1",
+        plain: "write_stopped wip=true conflicts=true notice=false log=false cont=true home=repo stashes=1",
     },
     // Rewrites turned down before git is asked, through the row menu's
     // door. A window judges only the connection — the press reaching

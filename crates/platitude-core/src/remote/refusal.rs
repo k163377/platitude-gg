@@ -27,8 +27,8 @@
 //! `needs force` and `remote does not support deleting refs`, a remote
 //! failure (the ref lines under the failed row say which — why a push's
 //! failed row carries stdout too, `GitCommand::logs_stdout`), a signed push
-//! (`refused`), and every failure to reach the remote, whose header line
-//! is the screen's sentence only for a credential, an SSH key or a host key
+//! (`refused`), and every failure to reach the remote, which the notice
+//! gives a reason only for a credential, an SSH key or a host key
 //! (`super::unreached`).
 
 use crate::error::GitError;

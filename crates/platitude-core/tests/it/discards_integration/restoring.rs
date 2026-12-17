@@ -197,9 +197,12 @@ async fn work_goes_back_into_its_worktree_where_it_stands_now() {
     let refused = discards::restore(&executor, &repo.path, &gone, &cancel)
         .await
         .expect_err("nowhere to go");
-    assert!(
-        matches!(refused, platitude_core::GitError::Rejected { .. }),
-        "refused before git: {refused}"
+    let platitude_core::GitError::Withheld { report, .. } = refused else {
+        panic!("refused before git: {refused}");
+    };
+    assert_eq!(
+        (report.kind, report.name.as_str()),
+        (platitude_core::ReportKind::RestoreWorktreeGone, "nowhere")
     );
 }
 

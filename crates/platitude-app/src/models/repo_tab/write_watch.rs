@@ -47,7 +47,7 @@ pub(super) enum WatchedWrite {
     /// whether everything it invalidated has been read again.
     Held {
         id: u64,
-        answer: Option<Answer>,
+        answer: Option<Box<Answer>>,
         settled: bool,
     },
 }
@@ -87,7 +87,7 @@ impl WatchedWrite {
         } = self
             && *mine == id
         {
-            *answer = Some(said());
+            *answer = Some(Box::new(said()));
         }
     }
 
@@ -118,7 +118,7 @@ impl WatchedWrite {
     /// git's answer to the write being watched, once it came.
     pub(super) fn answer(&self) -> Option<&Answer> {
         match self {
-            Self::Held { answer, .. } => answer.as_ref(),
+            Self::Held { answer, .. } => answer.as_deref(),
             _ => None,
         }
     }
@@ -289,7 +289,8 @@ fn said() -> Answer {
         error: String::new(),
         head_seq: 1,
         report: None,
-        log_only: false,
+        unreached: String::new(),
+        own_words: String::new(),
     }
 }
 

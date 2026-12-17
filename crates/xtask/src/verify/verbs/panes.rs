@@ -579,13 +579,28 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // The one report whose own line names the command log
     // (`Words.reportPlace`), raised through the same door: its place word
-    // pressed, the panel coming up marked. Nothing ran, so the panel was
-    // down before the press and `open=` is the press's own doing; `bar=true`
-    // is the report still standing over the graph.
+    // pressed, the panel coming up marked. The panel was down before the
+    // press and `open=` is the press's own doing; `bar=true` is the report
+    // still standing over the graph. `row=` tells the two apart: a push git
+    // was run for has a failed row, which the link goes to and frames, and a
+    // report with nothing run frames the panel.
     Verb {
         name: "notice-link",
+        when: &[(
+            Arg::Is("push"),
+            "notice_link pressed=true before=false open=true lit=true row=true bar=true",
+        )],
+        plain: "notice_link pressed=true before=false open=true lit=true row=false bar=true",
+    },
+    // Notices over one another (`NoticeStack`), as the page's door hands
+    // them in: two of what went part of the way and one refusal pressed into
+    // twice. `stood=2` fails a page that lost one or told the refusal twice,
+    // `left=1` an `OK` that took down more than the one in front.
+    Verb {
+        name: "notice-stack",
         when: &[],
-        plain: "notice_link pressed=true before=false open=true lit=true bar=true",
+        plain: "notice_stack stood=2 left=1 front=main was not sent to origin \
+                then=The rename did not finish",
     },
     // Another worktree's uncommitted work, as a pane of its own.
     // `files=` / `tally=` agree only because both fold a path's two sides

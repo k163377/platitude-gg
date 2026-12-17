@@ -14,8 +14,8 @@ import platitude.ui.words
 // screen** — the counts, the graph's rows, the chips — not until git's answer (`RepoTab.fetching`; user decision — ask
 // before changing): the answer comes ahead of the reading, and a ring stopped on it says done over a screen the fetch
 // has not reached. The `!` and the count of failures come at the answer all the same (`RepoTab::fetch_settled`). One
-// or two failures in a row — `fetch`, word and mark unchanged, a `warning` `!` past the chip. Three in a row —
-// stopped: `Resume`, no chip, a `warning` frame, word and mark down to `textSecondary`, the `!` kept. Every state but
+// or two failures in a row — `fetch`, word and mark unchanged, a `warning` `!` past the chip. Three in a row, or one
+// that no retry mends (`RepoTab::fetch_settled`) — stopped: `Resume`, no chip, a `warning` frame, word and mark down to `textSecondary`, the `!` kept. Every state but
 // fetching takes a press.
 ActionButton {
     id: fetchButton
@@ -26,7 +26,7 @@ ActionButton {
     property bool busyLatched: false
     /// Fetches that failed in a row, whoever asked for them (counted by `RepoTab::fetch_settled`).
     readonly property int fails: fetchButton.curPage !== null ? fetchButton.curPage.pageTab.fetchFailures : 0
-    /// Enough of them that the timer was stopped (`FETCH_FAILURES_BEFORE_STOP`). Only a press on this button starts
+    /// Enough of them that the timer was stopped — three, or one that no retry mends (`RepoTab::fetch_settled`). Only a press on this button starts
     /// it again — one click, no hold, and the warning stays yellow (user decision — ask before changing): `Resume`
     /// only restarts what stopped, losing and spreading nothing (規約 §回数押し「失うものをその場に出す」).
     /// With no timer to stop (automatic fetching off) this step never comes: the button stays `fetch` with the `!`,
@@ -58,14 +58,14 @@ ActionButton {
     /// What the failures add, on a second line; empty while there are none. Always there once one failed: a mark or a
     /// frame whose reason is not on the target cannot be read. One clause in this application's words (user decision
     /// — ask before changing): git's are a paragraph and would widen the box to the window. Where git's words are,
-    /// the line names: the log raises itself on the first pressed failure, and `see GIT COMMANDS` spells the panel's
+    /// the line names: the log raises itself on a pressed failure, and `see GIT COMMANDS` spells the panel's
     /// heading — a name the tip makes pressable (`tipPlace`; 規約 §hover のツールチップ の行き先). `%1` is the log's
-    /// name, kept a
-    /// placeholder so the sentence around it can be worded per language (`CardText.place` finds it). One plural form:
-    /// the stop comes at three (`FETCH_FAILURES_BEFORE_STOP`).
+    /// name, kept a placeholder so the sentence around it can be worded per language (`CardText.place` finds it). The
+    /// stop comes at three, or at the first that no retry mends (`RepoTab::fetch_settled`).
     function tipNote() {
         if (fetchButton.stopped)
-            return qsTr("Stopped after %n failures — see %1", "", fetchButton.fails)
+            return fetchButton.fails === 1 ? qsTr("Stopped after %n failure — see %1", "", fetchButton.fails)
+                                           : qsTr("Stopped after %n failures — see %1", "", fetchButton.fails)
         if (fetchButton.fails > 0)
             return qsTr("The last fetch failed — see %1")
         return ""
@@ -113,7 +113,8 @@ ActionButton {
     // The linked place in the tip; empty while nothing has failed (`TipSeat` → `Main` → `RepoPage.tipLinkAsked`).
     // Headless: `fetch-tip-link`.
     tipPlace: fetchButton.fails > 0 ? Words.commandsTitle : ""
-    tipHref: Words.commandsHref
+    // The newest failed fetch's row (`RepoTab.fetchFailedId`).
+    tipHref: Words.commandsAt("write", fetchButton.curPage !== null ? fetchButton.curPage.pageTab.fetchFailedId : 0)
     // Resuming fetches by itself (`RepoTab::restart_auto_fetch`), so nothing here asks for a second one.
     onActivated: {
         if (fetchButton.stopped)

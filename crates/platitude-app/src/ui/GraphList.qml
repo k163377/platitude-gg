@@ -299,6 +299,14 @@ AppListView {
         view: graphList
         still: !graphList.moving && !send.sending
     }
+    /// The notice bar over the page's middle, whose reports change under the reader (`RowsStill`); none where the list
+    /// stands without a page.
+    property NoticeBar barOver: null
+    readonly property RowsStill rowsStill: RowsStill {
+        view: graphList
+        bar: graphList.barOver
+        resting: !graphList.moving && !send.sending
+    }
     /// One notch, glided — also a run's way in, since a wheel cannot be injected (verify-ui スキル).
     function sendRows(pixels) {
         send.glideTo(graphList.clampY(send.at - pixels))

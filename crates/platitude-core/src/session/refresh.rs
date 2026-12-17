@@ -104,6 +104,7 @@ impl RepoSession {
         let remotes = remotes.unwrap_or_default();
         match (refs, head) {
             (Ok(refs), Ok(head)) => {
+                self.read_well(FollowUp::Refs.label());
                 let keys = refs_keys(&refs, &head);
                 // The joins have a key of their own (`join_key`): an
                 // unmoved repository does not build them, since sorting
@@ -214,7 +215,7 @@ impl RepoSession {
                 }
             }
             (Err(e), _) | (_, Err(e)) => {
-                self.fail(FollowUp::Refs.label(), e);
+                self.fail_unasked(FollowUp::Refs.label(), e);
                 Reread::Failed
             }
         }
@@ -409,6 +410,7 @@ impl RepoSession {
                 let cancel = self.root_cancel.clone();
                 match stash::load(&self.executor, &workdir, &cancel).await {
                     Ok(stashes) => {
+                        self.read_well(FollowUp::Stashes.label());
                         self.stashes_listed(looked, &stashes);
                         let list = Arc::new(stashes);
                         let (listing, moved) = relock(&self.stash_listings).record(&list);
@@ -424,7 +426,7 @@ impl RepoSession {
                         }
                     }
                     Err(e) => {
-                        self.fail(FollowUp::Stashes.label(), e);
+                        self.fail_unasked(FollowUp::Stashes.label(), e);
                         StashRead {
                             looked,
                             ..StashRead::default()
@@ -468,6 +470,7 @@ impl RepoSession {
                 let cancel = self.root_cancel.clone();
                 match crate::worktrees::load(&self.executor, &workdir, &cancel).await {
                     Ok(listed) => {
+                        self.read_well(FollowUp::Worktrees.label());
                         self.trees_listed(looked, &listed);
                         let worktrees = super::removals::left_out(listed.clone(), self);
                         let redraw = self.note_worktree_heads(&worktrees, &workdir);
@@ -492,7 +495,7 @@ impl RepoSession {
                         }
                     }
                     Err(e) => {
-                        self.fail(FollowUp::Worktrees.label(), e);
+                        self.fail_unasked(FollowUp::Worktrees.label(), e);
                         WorktreeRead::default()
                     }
                 }

@@ -42,6 +42,7 @@ impl DiffModel {
         self.laid.as_ref().is_none_or(|laid| laid.exact)
     }
     qproperty!("unread", Member = unread, Notify = changed);
+    qproperty!("unreadCommand", Member = unread_command, Notify = changed);
     qproperty!("carriedAt", Member = current_at, Notify = changed);
     qproperty!("coloured", Member = coloured, Notify = changed);
     // Whether the gaps' openers and the opened lines' colours have all come

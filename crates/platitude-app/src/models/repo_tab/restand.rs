@@ -17,7 +17,7 @@ impl RepoTab {
     /// apart, after this (`hub::Tab::session_gone`); what the tab reads off
     /// them is read again here (`settling`, `busy_count`), and the copies
     /// taken of them for bindings go.
-    /// `write_seq`, `move_ask_seq`, `move_over_seq`, `told_seq`, `paced_seq` and the discard
+    /// `write_seq`, `move_ask_seq`, `told_seq`, `fetch_landed_seq`, `paced_seq` and the discard
     /// log's seqs stay too: the staying page reads them as rises
     /// (`RepoPage.seenWriteSeq`); so do `restore_how`, read at
     /// `restore_seq`'s rise, `amend_watched`, said again to the next
@@ -29,7 +29,6 @@ impl RepoTab {
         self.error = String::new();
         self.error_kind = String::new();
         self.error_path = String::new();
-        self.take_down_last_error();
         self.busy_op = String::new();
         self.replaying = false;
         self.merge_tools_loading = false;
@@ -61,9 +60,11 @@ impl RepoTab {
         self.last_write_aside = false;
         self.write_watch = WriteWatch::default();
         self.write_answers = Vec::new();
-        self.not_tracked = None;
-        self.row_moved = None;
-        self.stash_told = None;
+        self.not_tracked = Vec::new();
+        self.rows_moved = Vec::new();
+        self.stash_told = Vec::new();
+        self.moves_over = Vec::new();
+        self.reads_failed = Vec::new();
         self.answers.stand_elsewhere();
         self.diff_reread = crate::ops::DiffReread::default();
         self.tree_seen = 0;
@@ -74,12 +75,9 @@ impl RepoTab {
         self.move_ask_follow = false;
         self.move_ask_tip = String::new();
         self.move_ask_onto = String::new();
-        self.move_over_local = String::new();
-        self.move_over_count = 0;
         self.paced_worktrees = Vec::new();
         self.auto_fetch_seq = 0;
         self.fetch_failures = 0;
-        self.fetch_log_raised = false;
         self.auto_fetch_suspended = false;
         // The retired sink never delivers the settles still owed: the rings
         // stop, and the count goes to the stand alone (below). The writes
@@ -125,6 +123,7 @@ mod tests {
     fn standing_elsewhere_leaves_no_answer_to_act_on() {
         let mut tab = RepoTab {
             write_answers: vec![WriteAnswer {
+                own_words: String::new(),
                 id: 1,
                 kind: platitude_core::OperationKind::Push,
                 landed: false,
@@ -163,7 +162,7 @@ mod tests {
             tab.settle_write(
                 7,
                 platitude_core::OperationKind::Branch,
-                error.into(),
+                (error.into(), String::new()),
                 None,
                 1,
                 0,

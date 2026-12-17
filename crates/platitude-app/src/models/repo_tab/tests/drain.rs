@@ -240,24 +240,15 @@ fn the_push_answer_is_this_notifys_own() {
 
 // ---- what an answer's kind says: a fetch, a move of HEAD, a reword ----
 
-/// A refused fetch is told among the refusals under its own word — the one
-/// the page tells it apart from other news by (`RepoPage.tellFailure`): its
-/// panel is already up and stays the fetch's to take down
-/// (`CommandsOwner`), where a refused push is other news.
+/// A refused fetch is told among the refusals as any write is, under its own
+/// word — the one the page tells it apart from other news by
+/// (`RepoPage.tellFailure`): a fetch that lands takes its notice and its
+/// panel down, where a refused push is other news. One that failed again is
+/// told again.
 #[test]
 fn a_refused_fetch_is_told_under_its_own_word() {
-    // Panel already raised, so no `fetch_first_failed` is emitted — a
-    // signal needs the proxy no unit test has.
-    let mut tab = RepoTab {
-        fetch_log_raised: true,
-        ..RepoTab::default()
-    };
-    settle(
-        &mut tab,
-        K::Fetch,
-        "fatal: Could not read from remote",
-        None,
-    );
+    let mut tab = RepoTab::default();
+    let failed = "fatal: Could not read from remote";
     let told = |tab: &RepoTab| -> Vec<String> {
         tab.refusals()
             .iter()
@@ -265,7 +256,10 @@ fn a_refused_fetch_is_told_under_its_own_word() {
             .collect()
     };
     // The literal the page compares, not the label: the seam between the two is what is held.
+    settle(&mut tab, K::Fetch, failed, None);
     assert_eq!(told(&tab), ["fetch"]);
+    settle(&mut tab, K::Fetch, failed, None);
+    assert_eq!(told(&tab), ["fetch", "fetch"]);
     assert_eq!(told(&settled(K::Push, "! [rejected]")), [K::Push.label()]);
 }
 
@@ -289,7 +283,6 @@ fn a_landed_reword_carries_the_saved_message() {
 fn every_answer_in_one_notify_is_acted_on_for_its_own_kind() {
     const STAGED: u64 = 9;
     let mut tab = RepoTab::default();
-    // A checkout, not a fetch: a failed fetch emits `fetch_first_failed`.
     tab.hear(vec![
         answered(SOMEBODY_ELSE, K::Checkout, "fatal: invalid reference"),
         answered(OURS, K::Reword, ""),
@@ -341,10 +334,7 @@ fn the_file_read_again_is_fenced_at_the_report_it_is_read_after() {
 #[test]
 fn an_automatic_fetch_is_no_write_answer() {
     for error in ["", "fatal: Could not read from remote"] {
-        let mut tab = RepoTab {
-            fetch_log_raised: true,
-            ..RepoTab::default()
-        };
+        let mut tab = RepoTab::default();
         tab.hear(vec![TabMsg::AutoFetch {
             id: 3,
             kind: K::Fetch,
@@ -420,6 +410,7 @@ fn a_landing_at_the_tip_is_found_in_the_list_a_fetch_answered_over() {
 #[test]
 fn an_answer_carries_its_own_id_and_report_of_head() {
     let answer = |id, kind, head_seq| TabMsg::WriteState {
+        own_words: String::new(),
         id,
         kind,
         running: false,
@@ -732,6 +723,7 @@ fn refusals_of_different_presses_are_told_in_the_order_they_came() {
 fn a_left_worktrees_refusal_is_told_in_its_turn() {
     let stage = || answered(SOMEBODY_ELSE, K::Stage, "fatal: index.lock exists");
     let left = || TabMsg::LeftAnswered {
+        own_words: String::new(),
         id: 31,
         kind: K::Push,
         error: "lint: 1 problem found, nothing pushed".into(),
@@ -1003,6 +995,7 @@ const STILL_DIRTY: bool = false;
 /// One answer as the bridge carries it, naming that report.
 fn fenced(id: u64, kind: K, error: &str) -> TabMsg {
     TabMsg::WriteState {
+        own_words: String::new(),
         id,
         kind,
         running: false,
@@ -1124,7 +1117,6 @@ fn a_tree_read_empty_before_the_answer_still_lands_the_press() {
 fn a_landing_owed_in_the_drain_that_refuses_somebody_elses_write() {
     let mut tab = tree_stashed();
     tab.tree_was_read(FENCE, EMPTIED);
-    // A push, not a fetch (`fetch_first_failed`); any refusal would do.
     tab.hear(vec![
         fenced(OURS, K::Stash, ""),
         answered(SOMEBODY_ELSE, K::Push, "! [rejected]"),

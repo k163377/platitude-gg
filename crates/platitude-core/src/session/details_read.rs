@@ -110,11 +110,7 @@ impl RepoSession {
                 // Named by the newest of the choice, as the app names the
                 // request. An empty choice runs no git, so it cannot fail.
                 if let Some(&oid) = oids.first() {
-                    self.sink.event(SessionEvent::DetailsFailed {
-                        generation,
-                        oid,
-                        error,
-                    });
+                    self.details_failed(generation, oid, error);
                 }
                 DetailsOutcome::Failed
             }
@@ -165,15 +161,21 @@ impl RepoSession {
                 DetailsOutcome::Sent
             }
             Err(error) => {
-                // With the generation: a global `OpFailed` could surface an
-                // old failure after a newer selection.
-                self.sink.event(SessionEvent::DetailsFailed {
-                    generation,
-                    oid,
-                    error,
-                });
+                self.details_failed(generation, oid, error);
                 DetailsOutcome::Failed
             }
         }
+    }
+
+    /// With the generation: a global `OpFailed` could surface an old failure
+    /// after a newer selection. Its row kept all the same, which the screen
+    /// sends the reader to.
+    fn details_failed(&self, generation: u64, oid: Oid, error: GitError) {
+        self.commands.keep_row(&error);
+        self.sink.event(SessionEvent::DetailsFailed {
+            generation,
+            oid,
+            error,
+        });
     }
 }

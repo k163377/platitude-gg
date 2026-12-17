@@ -74,6 +74,7 @@ pub use copy::{
     Copied, CopyOf, CopyOperation, EntryApart, WorkStash, copy_work, entry_apart, put_untracked,
     record_copy, recorded_whole, stash_of_work, untracked_of,
 };
+pub(crate) use entries::folder_of;
 pub use read::{read_repo, read_since};
 pub use record::{
     BranchBefore, RemoteTip, StashBefore, TagBefore, branch_before, commit_of,

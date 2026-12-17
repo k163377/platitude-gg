@@ -101,7 +101,7 @@ impl DiffModel {
                 // No rows are coming: the pane stops waiting, keeps what it
                 // shows (the last rows for a file read again) and says the
                 // read failed; git's words are in the command log.
-                DiffMsg::Unread { .. } => self.went_unread(),
+                DiffMsg::Unread { command, .. } => self.went_unread(command),
                 msg @ (DiffMsg::Source { .. } | DiffMsg::OpenedColoured { .. }) => {
                     self.gap_came(msg)
                 }

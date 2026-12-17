@@ -227,7 +227,8 @@ Item {
                                 "discard-locked", "conflicted-part", "tip-moved", "op-standing", "pre-rebase",
                                 "rewrite-unsigned", "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked",
                                 "head-left", "head-moved", "branch-moved", "branch-gone", "tag-moved",
-                                "tag-gone", "stop-moved", "stop-ended"])
+                                "tag-gone", "stop-moved", "stop-ended", "pull-untracked",
+                                "restore-remote-taken", "restore-worktree-gone"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
         }
@@ -407,6 +408,39 @@ Item {
                 compare(Words.writeReportedWhy(kind, "", "topic"), "topic is already gone.", kind)
         }
 
+        /// The same refusal again is the same news (`NoticeStack.folds`); what went part of the way, or landed with
+        /// something to tell, is told each time.
+        function test_a_report_of_nothing_done_folds_and_one_that_left_something_does_not() {
+            for (const kind of ["half-rename", "rename-unfinished", "stash-half", "stash-left-out", "stash-kept",
+                                "stash-left-staged", "stash-staged-unapplied", "worktree-half", "worktree-branch-left",
+                                "worktree-hook"])
+                verify(!Words.reportDidNothing(kind), kind)
+            for (const kind of ["pre-push", "update-rule", "delete-rule", "outdated", "commit-hook", "stage-locked",
+                                "rename", "stash-gone", "worktree-kept", "worktree-not-added", "carried-in-the-way",
+                                "across-merge", "head-left", "branch-moved", "stop-ended", "pull-untracked",
+                                "restore-remote-taken"])
+                verify(Words.reportDidNothing(kind), kind)
+        }
+
+        /// What this end turns down before git ran is the gesture's plain failure over the reason, and the reason's
+        /// name — a branch, a remote, a worktree — wears its mark like any other.
+        function test_a_refusal_of_this_ends_own_seats_the_name_it_says() {
+            const cases = [["pull-untracked", "", "topic", "branch", "Pulling failed",
+                            "topic tracks no branch to pull from."],
+                           ["restore-remote-taken", "fork", "", "remote", "Bringing it back failed",
+                            "This repository already has a remote called fork."],
+                           ["restore-worktree-gone", "", "wt", "tree", "Bringing it back failed",
+                            "The worktree wt is gone."]]
+            for (const [kind, remote, name, mark, heading, why] of cases) {
+                compare(Words.writeReported(kind, remote, name, []), heading, kind)
+                compare(Words.writeReportedWhy(kind, remote, name), why, kind)
+                compare(Words.reportMarks(kind, remote, name, mark, []), [], kind)
+                compare(Words.reportWhyMarks(kind, remote, name, "", mark, []).map(seat => seat.slice(0, 2)),
+                        [[why.indexOf(remote + name), mark]], kind)
+                compare(Words.reportPlace(kind), "", kind + ": the log has nothing to add")
+            }
+        }
+
         /// A way out of a stopped operation that did nothing names the operation its card showed, and what became of
         /// it: the rebase on another commit, or the operation no longer in progress.
         function test_a_way_out_held_to_its_stop_names_the_operation_and_what_became_of_it() {
@@ -422,7 +456,7 @@ Item {
         }
 
         /// A merge or a rebase of a ref's row that landed with the ref pointing to another commit
-        /// (`RepoPage.absorbRowMoved`): the heading names the ref, the line what went wrong — the write took the
+        /// (`RepoPage.tellRowMoved`): the heading names the ref, the line what went wrong — the write took the
         /// row's commit but the ref had been updated.
         function test_a_write_whose_rows_ref_moved_names_the_ref_and_what_it_took() {
             compare(Words.rowMovedHeading("release"), "release is on another commit now")
@@ -751,12 +785,17 @@ Item {
             return null
         }
 
-        /// The bar's closing hairline, found by shape rather than name: the child at the border's own thickness.
+        /// The bar's closing hairline, found by shape rather than name: the one at the border's own thickness across
+        /// the whole bar, on the sheet that says the report (`NoticeFace`) and at the bar's foot.
         function findRule() {
-            for (let i = 0; i < bar.children.length; i++) {
-                const child = bar.children[i]
-                if (child.height === Theme.borderWidth && child.color !== undefined)
-                    return child
+            const stack = [bar]
+            while (stack.length > 0) {
+                const item = stack.pop()
+                if (item.height === Theme.borderWidth && item.color !== undefined && item.width === bar.width
+                        && item.mapToItem(bar, Qt.point(0, item.height)).y === bar.height)
+                    return item
+                for (const child of item.children)
+                    stack.push(child)
             }
             fail("the bar closes with no hairline")
             return null

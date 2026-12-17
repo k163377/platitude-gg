@@ -60,7 +60,7 @@ pub use self::tags::{
 };
 pub use self::tracked::TrackedBranch;
 pub use self::tracking_ref::TrackingRef;
-pub use self::unreached::{Unreached, unreached};
+pub use self::unreached::{Unreached, retry_is_idle, unreached};
 
 /// Default time budget for commands that talk to a remote.
 ///

@@ -105,6 +105,7 @@ fn an_answer_is_noted_after_the_sink_is_retired() {
     let finished = Arc::new(crate::ops::Finished::default());
     let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::clone(&finished));
     let answer = |kind| SessionEvent::WriteFinished {
+        own_words: None,
         id,
         kind,
         error: None,
@@ -153,6 +154,7 @@ fn a_refusal_of_a_session_the_page_left_is_told_to_it() {
     let feeds = Arc::new(Feeds::default());
     let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
     let answer = |error: Option<&str>, report| SessionEvent::WriteFinished {
+        own_words: None,
         id,
         kind: OperationKind::Push,
         error: error.map(str::to_string),
@@ -173,7 +175,6 @@ fn a_refusal_of_a_session_the_page_left_is_told_to_it() {
                 TabMsg::LeftAnswered { report, .. } => {
                     Some(report.map_or("refused", |_| "reported"))
                 }
-                TabMsg::OpError { .. } => Some("header"),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -284,6 +285,7 @@ fn an_unasked_fetch_is_told_under_the_id_its_settle_comes_under() {
             footprint: platitude_core::footprint::Footprint::everything(),
         });
         sink.event(SessionEvent::WriteFinished {
+            own_words: None,
             id,
             kind,
             error: None,

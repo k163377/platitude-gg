@@ -40,11 +40,12 @@ use answer::{
     Answer, AnswerMeaning, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer,
     WriteAnswer,
 };
-pub use records::{RemoteBranchAsked, Reported};
+pub use records::{RemoteBranchAsked, Reported, StashNews};
 use write_watch::WriteWatch;
 
 /// Failed fetches in a row before the timer is stopped — more than one,
-/// so a brief offline blip does not stop it. Stopped at all so a machine
+/// so a brief offline blip does not stop it; one that no retry mends stops
+/// it alone (`RepoTab::fetch_settled`). Stopped at all so a machine
 /// whose network does not come back stops reaching out every interval;
 /// only the fetch button's `Resume` starts it again.
 const FETCH_FAILURES_BEFORE_STOP: i32 = 3;
@@ -67,14 +68,6 @@ pub struct RepoTab {
     error_kind: String,
     /// The folder that would not open, for the line under the heading.
     error_path: String,
-    last_error: String,
-    /// The word the header line is written from where `last_error` is a
-    /// remote that could not be reached (`Words.unreachedWhy`); empty where
-    /// the line is git's own first line.
-    last_error_why: String,
-    /// Whether `last_error` is fetch news — only that line is taken down
-    /// by a later fetch that lands.
-    last_error_from_fetch: bool,
     /// The writes started that git has not answered (`unshown`, as the sink
     /// noted the answers, `ops::Finished`) — a fetch nobody pressed
     /// aside —, and the stand (`standing`). A copy for the binding, read
@@ -412,20 +405,27 @@ pub struct RepoTab {
     /// Emptied at the top of every drain, or a notify raised elsewhere
     /// would have the list read a second time.
     write_answers: Vec<WriteAnswer>,
-    /// The branch a press made off a remote branch that this notify says
+    /// The branches presses made off remote branches that this notify says
     /// git set to track nothing (`TabMsg::NotTracking`). Put down with it.
-    not_tracked: Option<crate::encode::NotTracked>,
+    not_tracked: Vec<crate::encode::NotTracked>,
     /// A merge or a rebase of a ref's row that this notify says landed
     /// with the ref off the row's commit (`TabMsg::RowRefMoved`). Put down
     /// with it.
-    row_moved: Option<crate::encode::RowMoved>,
+    rows_moved: Vec<crate::encode::RowMoved>,
     /// What a stash entry's apply or pop that this notify says landed has to
-    /// tell (`TabMsg::StashTold`); the last, where it carries two. Put down
-    /// with it.
-    stash_told: Option<Reported>,
-    /// Rises with each notify that carries one of the three above: the page
+    /// tell (`TabMsg::StashTold`). Put down with it.
+    stash_told: Vec<StashNews>,
+    /// The landed moves that wrote over commits written to the branch from
+    /// outside after it was shown (`TabMsg::MoveRanOver`). Put down with it.
+    moves_over: Vec<crate::encode::MoveOver>,
+    /// The reads that failed and are to be told (`TabMsg::ReadFailed`). Put
+    /// down with it.
+    reads_failed: Vec<crate::encode::ReadFailure>,
+    /// Rises with each notify that carries one of the five above: the page
     /// reads them on the rise alone, as `changed` is told between notifies
-    /// too, and a notice the reader put down would come down again.
+    /// too, and a notice the reader put down would come down again. Lists,
+    /// every one: a drain can bring two of a kind, and each is a notice of
+    /// its own (`NoticeStack`).
     told_seq: i32,
     /// The open diff read again where a write answered, waiting for the
     /// status that write publishes behind it (`ops::DiffReread`). A slot,
@@ -467,12 +467,6 @@ pub struct RepoTab {
     move_ask_onto: String,
     move_ask_follow: bool,
     move_ask_seq: i32,
-    /// A landed move that wrote over commits written to the branch from
-    /// outside after it was shown, and how many (`TabMsg::MoveRanOver`), told
-    /// on each rise of the seq.
-    move_over_local: String,
-    move_over_count: i32,
-    move_over_seq: i32,
     /// The writes started whose result has not reached the models, by id
     /// with their kind: from the start — a fetch nobody pressed too
     /// (`TabMsg::AutoFetch`), which counts in nothing else here: the shared
@@ -501,10 +495,16 @@ pub struct RepoTab {
     /// Fetches that came back with something to say, in a row, whoever
     /// asked for them. Any fetch that comes back clean puts it to zero.
     fetch_failures: i32,
-    /// The run has already had the command log raised over it. Held apart
-    /// from the count, so a failure that may not speak — the fetch an
-    /// opening fires — counts without using the run's one telling up.
-    fetch_log_raised: bool,
+    /// The newest of those, as the command log's rows of it carry it
+    /// (`CommandsModel.sendTo`): where the button's tip sends the reader.
+    /// Read while `fetch_failures` counts one.
+    fetch_failed_id: i32,
+    /// Rises with each fetch that comes back clean, whoever asked for it:
+    /// what takes the notices and the panel of the pressed fetches that
+    /// failed before it down (`RepoPage.absorbFetchRecovery`). Not the count
+    /// at zero, which a worktree stood in elsewhere and a timer started
+    /// again put there with nothing fetched.
+    fetch_landed_seq: i32,
     /// The timer was stopped because of those. Only the button that
     /// says so starts it again — an automatic resume would happen
     /// behind the reader's back.

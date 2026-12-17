@@ -721,8 +721,7 @@ Item {
             }
             if (op.press === "remote-delete" || op.press === "both-delete") {
                 // Judged on the sidebar after: waits for this name's reading to change, as `createTagTimer` does — what
-                // it is held against is read at the press, and kept where the press went in (`was`, `errorBefore`,
-                // `noticeBefore`).
+                // it is held against is read at the press, and kept where the press went in (`was`, `toldBefore`).
                 //
                 // `both-delete` runs on a name held on both sides (`v1.0`): elsewhere the row is not offered
                 // (`both_del=false`), and holding a row that is not there to its end waits out the watchdog. A delete
@@ -732,14 +731,12 @@ Item {
                 // lease refusal is made with a `--repo` whose fetch and push destinations differ.
                 if (!op.input("pressed", () => {
                         const was = tagsModel.tagSides(op.tag)
-                        const errorBefore = repoTab.lastError
-                        const noticeBefore = page.noticeCard.open ? page.noticeCard.label : ""
+                        const toldBefore = page.notices.unread.length
                         if (!driver.holdToEnd(op.press === "remote-delete" ? refRemoteTagDeleteItem
                                                                            : refTagBothDeleteItem))
                             return false
                         op.witness("was", was)
-                        op.witness("errorBefore", errorBefore)
-                        op.witness("noticeBefore", noticeBefore)
+                        op.witness("toldBefore", toldBefore)
                         return true
                     }))
                     return
@@ -765,15 +762,14 @@ Item {
     // A tag delete, judged on the sidebar it leaves. The edge is the name's own reading: gone from both sides it
     // answers nothing, gone from the remote alone it drops back to `here` (no row goes).
     // The tag is the menu's (`tagMenuTimer.tag`), and what it is held against is the press's witnesses: the name's
-    // reading (`was`), and what the page already said (`errorBefore`, `noticeBefore`) — only an answer that moved
-    // these is this write's refusal.
+    // reading (`was`), and how many notices the page already held (`toldBefore`) — only one more is this write's
+    // refusal.
     PageStage {
         id: tagGoneTimer
         name: "tag_gone"
-        /// Whether this write came back refused — a bar the press raised (a lease the remote had left), or an error.
+        /// Whether this write came back refused, as the page told it.
         function refused() {
-            return (page.noticeCard.open && page.noticeCard.label !== tagMenuTimer.witnessed("noticeBefore"))
-                || repoTab.lastError !== tagMenuTimer.witnessed("errorBefore")
+            return page.notices.unread.length > tagMenuTimer.witnessed("toldBefore")
         }
         function moved() {
             return tagsModel.tagSides(tagMenuTimer.tag) !== tagMenuTimer.witnessed("was")

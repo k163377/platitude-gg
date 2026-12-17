@@ -88,7 +88,7 @@ pub(super) async fn pressed_with(
     let told = sink.events.lock().unwrap()[from..]
         .iter()
         .find_map(|e| match e {
-            SessionEvent::StashTold { report } => Some(report.clone()),
+            SessionEvent::StashTold { report, .. } => Some(report.clone()),
             _ => None,
         });
     Answer {

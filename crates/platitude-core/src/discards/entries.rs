@@ -566,7 +566,8 @@ fn worktree_label(path: &str, here: &Here<'_>) -> String {
     }
 }
 
-fn folder_of(path: &str) -> String {
+/// The name a worktree at `path` goes by in the record: its folder's.
+pub(crate) fn folder_of(path: &str) -> String {
     Path::new(path)
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())

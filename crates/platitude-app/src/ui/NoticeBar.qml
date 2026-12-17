@@ -5,14 +5,16 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.bars
+import platitude.ui.words
 
 // A report with nothing to decide (デザイン規約 §答えの要らない報せ): the question bar's shape, with the pill turned into
-// the one word that takes it back up. One report stands at a time, and a standing question waits its turn behind it
-// (`AskBar.held`): one bar comes down over the middle of the page at a time, the upper first.
+// the one word that takes it back up. One report stands at a time, the rest unread behind it (`NoticeStack`, `behind`),
+// and a standing question waits its turn behind them all (`AskBar.held`): one bar comes down over the middle of the
+// page at a time, the upper first.
 //
-// `OK` only says "read": one click takes the bar down, and Escape does the same — a count of presses is for an answer
-// that loses something (§回数押し). No ✕: the question bar's ✕ walks away without answering, and a report has nowhere
-// to walk away to.
+// `OK` only says "read": one click takes the report off — the bar goes up, or the one behind takes its place (`wear`) —,
+// and Escape does the same — a count of presses is for an answer that loses something (§回数押し). No ✕: the
+// question bar's ✕ walks away without answering, and a report has nowhere to walk away to.
 Rectangle {
     id: bar
 
@@ -39,6 +41,53 @@ Rectangle {
     /// 行き先にできる」, `Words.commandsHref` / `discardsHref`); empty for none.
     property string detailPlace: ""
     property string detailHref: ""
+    /// How many reports nobody has read stand behind this one (`NoticeStack.behind`), said beside the `OK`; nothing
+    /// where there is none.
+    property int behind: 0
+
+    /// Puts `notice` (`RepoPage.stackNotice`) on the bar, `behind` unread behind it. While the bar stands, the two change
+    /// places in it (user decision — ask before changing): **the one that stood goes up and off as the next comes down,
+    /// in front of it** — one that just came in and one uncovered by `OK` alike, since words written over words would
+    /// show nothing at all of the same write failing twice. The graph takes no part in it (`RowsStill`): the bar itself
+    /// only goes from the one's height to the other's. A bar still out of sight has nothing to send off.
+    function wear(notice, behind) {
+        if (bar.open && bar.height > 0)
+            bar.trade()
+        bar.label = notice.label
+        bar.detail = notice.detail
+        bar.tone = notice.tone
+        bar.marks = notice.marks === undefined ? [] : notice.marks
+        bar.detailMarks = notice.detailMarks === undefined ? [] : notice.detailMarks
+        bar.detailPlace = notice.place === undefined ? "" : notice.place
+        bar.detailHref = bar.detailPlace === "" ? "" : notice.href === undefined ? Words.commandsHref : notice.href
+        bar.behind = behind
+    }
+    /// The sheet going, as it was said (`NoticeFace`'s names) and as tall as it stood; null until the first.
+    property var gone: null
+    /// How far the trade has come, 0 to 1.
+    property real traded: 1
+    readonly property bool trading: bar.traded < 1
+    /// The report on the bar is about to give its place to another: the rows under it are to stay (`RowsStill`).
+    signal tradeBegan()
+    function trade() {
+        bar.gone = { "label": bar.label, "detail": bar.detail, "tone": bar.tone, "marks": bar.marks,
+                     "detailMarks": bar.detailMarks, "detailPlace": bar.detailPlace, "detailHref": bar.detailHref,
+                     "behind": bar.behind, "height": bar.height }
+        goneFace.active = true
+        bar.tradeBegan()
+        // The bar travels to the next one's height beside it, and not in one frame.
+        bar.travelling = true
+        bar.traded = 0
+        tradeRun.restart()
+    }
+    NumberAnimation {
+        id: tradeRun
+        target: bar
+        property: "traded"
+        from: 0
+        to: 1
+        duration: Metrics.animStandardMs
+    }
     /// That word was pressed; the page goes there (`RepoPage.tipLinkAsked`).
     signal linkAsked(string href)
     /// Automation (`_PGG_AUTO_ACT=notice-link`): presses the place word at its own signal — the glyphs are the one part
@@ -63,9 +112,11 @@ Rectangle {
     /// Read and taken down. Nothing else follows from it — the write it is about is long over.
     signal acknowledged()
     /// The one body the `OK` pill and Escape both enter, so a headless run presses what a hand presses
-    /// (`AskBar.dismiss`).
+    /// (`AskBar.dismiss`). Nothing while two trade places: the one coming has not been read by a press made before it
+    /// stood — a double click's second, or one meant for the report it came in over.
     function dismiss() {
-        bar.acknowledged()
+        if (!bar.trading)
+            bar.acknowledged()
     }
 
     /// The most the bar may stand at: what its column leaves it with the graph's rows kept, the one bar standing there
@@ -81,8 +132,8 @@ Rectangle {
     /// The height the words ask for, and the two edges a run photographs on (as `AskBar.settled` / `shut`). It grows
     /// by the wrapped line up to `room`, and a run shoots that as `AskBar.openHeight` says.
     readonly property real openHeight: bar.open && noticeBody.item !== null
-                                       ? noticeBody.item.implicitHeight + 2 * Theme.spaceMd : 0
-    readonly property bool settled: bar.openHeight > 0 && bar.implicitHeight === bar.openHeight
+                                       ? noticeBody.item.implicitHeight : 0
+    readonly property bool settled: bar.openHeight > 0 && bar.implicitHeight === bar.openHeight && !bar.trading
     readonly property bool shut: !bar.open && bar.implicitHeight === 0
     /// Automation: whether either line lost its tail. **Read off the fields**: a wrapped bar and a cut one can be the
     /// same height (`tests/qml/tst_reportdress.qml`). The heading is a `CardText` that wraps; only a name in it is cut,
@@ -100,9 +151,10 @@ Rectangle {
     readonly property var pill: noticeBody.item !== null ? noticeBody.item.pill : null
 
     clip: true
-    color: Theme.bgElevated
+    // The ground is the sheets' own (`NoticeFace`): between two trading places the bar shows the graph's.
+    color: Theme.bgSurface
     implicitHeight: bar.openHeight
-    /// Animates only the travel down and back up (`AskBar.travelling`): a standing report handed longer words takes
+    /// Animates only the travel down and back up, and from one report to the next (`AskBar.travelling`): a standing report handed longer words takes
     /// the room in the pass that draws them, or the clip shears the extra lines.
     property bool travelling: false
     onSettledChanged: if (bar.settled) bar.travelling = false
@@ -111,14 +163,6 @@ Rectangle {
         enabled: bar.travelling
         NumberAnimation { duration: Metrics.animStandardMs }
     }
-    // The hairline carries the tone (`tone`); the heading and words keep their own colours
-    // (デザイン規約 §回数押し「警告の色は枠と印が持つ」).
-    BandRule {
-        color: bar.tone === "danger" ? Theme.danger
-             : bar.tone === "warning" ? Theme.warning
-             : Theme.borderSubtle
-    }
-
     // A line of the heading with a name on it, never shown: a name is set in git's face beside the words' and stands
     // the line taller than words alone, so a field's own line moves with what it says (`CardText.lineHeight`). What a
     // line stands at whatever the bar holds — the least the column and the window's floor keep — is read here
@@ -155,150 +199,55 @@ Rectangle {
         }
     }
 
+    // The sheet going, for the frames of its going (`wear`): a picture, out of the hand's reach, behind the one coming.
+    Loader {
+        id: goneFace
+        width: bar.width
+        height: bar.gone === null ? 0 : bar.gone.height
+        y: -bar.traded * goneFace.height
+        visible: bar.trading
+        enabled: false
+        active: false
+        sourceComponent: NoticeFace {
+            label: bar.gone.label
+            detail: bar.gone.detail
+            tone: bar.gone.tone
+            marks: bar.gone.marks
+            detailMarks: bar.gone.detailMarks
+            detailPlace: bar.gone.detailPlace
+            detailHref: bar.gone.detailHref
+            behind: bar.gone.behind
+            room: bar.room
+            lineHeight: lineRuler.setLineHeight
+        }
+    }
     // The words and the `OK`, built by the first report and kept (rules-refs/app-ui.md — the `WindowDialogSeat`
     // line): most pages never report one, and a report going back up keeps its words while the bar travels
     // (`open`). What the column and the window's floor read stays out here (`leastHeight` off `lineRuler`).
     Loader {
         id: noticeBody
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: Theme.spaceMd
+        width: bar.width
+        // Its hairline closes the bar wherever the bar's travel stands; trading places it is whole, and the sheet is
+        // what travels.
+        height: bar.trading ? bar.openHeight : bar.height
+        y: bar.trading ? -(1 - bar.traded) * noticeBody.height : 0
         active: false
-        sourceComponent: RowLayout {
-            id: noticeRow
-            /// What the bar reads off the words (`wordsCut` … `pill`).
-            readonly property bool wordsCut: detailWord.truncated
-            readonly property bool wordsScroll: wordLines.scrolls
-            readonly property var markSeat: headingWord.firstMarkSeat
-            readonly property real markCell: headingWord.firstMarkCell
-            readonly property Item pill: okPill
-            /// The line naming a place drew its link (`pressDetailLink`).
-            readonly property bool linkDrawn: detailLink.visible && detailLink.placeAt >= 0
-            function toTop() {
-                wordLines.toTop()
-            }
-            /// The pill takes the focus a tick later: the gesture still being delivered would take it back.
-            function takeOpening() {
-                okPill.tookTheOpening = true
-                Qt.callLater(okPill.forceActiveFocus)
-            }
-            spacing: Theme.spaceMd
-            // A column short of room scrolls them rather than cut them (`room`).
-            CappedLines {
-                id: wordLines
-                Layout.fillWidth: true
-                // Whole lines of the heading, down: a line cut through its waist under the first reads as a stray mark,
-                // and a part of one past the room would come off the graph. One beside the `OK` at the least, on its
-                // middle. No line measured yet (the ruler is still being made), no cap: an unbounded room over a 0 is
-                // no number.
-                cap: {
-                    const line = lineRuler.setLineHeight
-                    const left = Math.floor(bar.room - 2 * Theme.spaceMd)
-                    return line > 0 ? Math.max(1, Math.floor(left / line)) * line : Infinity
-                }
-                gap: noticeRow.spacing
-                spacing: Theme.spaceXs
-                // **Wrapped, never cut** (デザイン規約 §答えの要らない報せ): the heading names a branch and a remote — a name alone is
-                // cut at the name ceiling, given back whole under the hand (`holdsNames`). A `CardText`, since only a
-                // text field answers where a character stands — what the mark in front of each name is set against (as
-                // `TipSeat`). Each mark is a sign on its name, as everywhere a name stands (デザイン規約 §アイコンの席 の修飾).
-                CardText {
-                    id: headingWord
-                    Layout.fillWidth: true
-                    text: bar.label
-                    marks: bar.marks
-                    holdsNames: true
-                    color: Theme.textPrimary
-                    pixelSize: Theme.fontMd
-                    weight: Theme.fontWeightStrong
-                }
-                // Wrapped, never cut (デザイン規約 §答えの要らない報せ): the bar grows by the words and the middle of the page
-                // goes down by as much, up to what the column has, past which they scroll. Plain text: the line is `Words`'
-                // sentence, and a name set in it is its characters, never markup.
-                PlainTextLabel {
-                    id: detailWord
-                    Layout.fillWidth: true
-                    visible: bar.detailPlace === "" && bar.detailMarks.length === 0
-                    text: bar.detail
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSm
-                    wrapMode: Text.Wrap
-                }
-                // A line naming a place to go, or a name behind its mark: a `CardText`, the one field whose words can
-                // carry a link (as `TipSeat`) or say where a name stands, the place in the tip's dress — `textMuted`,
-                // `textSecondary` under the pointer, underlined.
-                CardText {
-                    id: detailLink
-                    Layout.fillWidth: true
-                    visible: bar.detailPlace !== "" || bar.detailMarks.length > 0
-                    text: bar.detail
-                    marks: bar.detailMarks
-                    // The field links it among the names it sets as code (`CardText.place`).
-                    place: bar.detailPlace
-                    placeHref: bar.detailHref
-                    color: Theme.textSecondary
-                    pixelSize: Theme.fontSm
-                    onLinkAsked: href => bar.linkAsked(href)
-                }
-            }
-            // Stays in the middle of the bar however many lines the words take.
-            Rectangle {
-                id: okPill
-                Layout.alignment: Qt.AlignVCenter
-                implicitWidth: okWord.implicitWidth + 2 * Theme.spaceMd
-                implicitHeight: Theme.controlHeight
-                radius: Theme.radiusSm
-                color: okMouse.containsMouse ? Theme.bgHover : "transparent"
-                border.color: Theme.borderDefault
-                border.width: Theme.borderWidth
-                activeFocusOnTab: true
-                // Closed, it leaves the tab order by going disabled — Qt refuses to clear `activeFocusOnTab` on the
-                // item holding the focus (`AskBar`).
-                enabled: bar.open
-                Accessible.role: Accessible.Button
-                Accessible.name: okWord.text
-                /// The focus came with a press, or was handed over on opening: no ring for either (`AskBar`).
-                property bool tookAPress: false
-                property bool tookTheOpening: false
-                onActiveFocusChanged: {
-                    if (okPill.activeFocus)
-                        return
-                    okPill.tookAPress = false
-                    okPill.tookTheOpening = false
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: -Theme.spaceXs / 2
-                    color: "transparent"
-                    border.color: Theme.borderFocus
-                    border.width: Theme.borderWidth
-                    radius: Theme.radiusMd
-                    visible: okPill.activeFocus && !okPill.tookAPress && !okPill.tookTheOpening
-                }
-                Label {
-                    id: okWord
-                    anchors.centerIn: parent
-                    text: qsTr("OK")
-                    color: Theme.textPrimary
-                    font.pixelSize: Theme.fontMd
-                }
-                MouseArea {
-                    id: okMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onPressed: okPill.tookAPress = true
-                    // `released`, not `clicked`: Qt drops `clicked` once its press-and-hold timer has gone off
-                    // (`AskBar`).
-                    onReleased: if (containsMouse) bar.dismiss()
-                }
-                Keys.onPressed: event => {
-                    if (event.key !== Qt.Key_Space && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
-                        return
-                    bar.dismiss()
-                    event.accepted = true
-                }
-            }
+        sourceComponent: NoticeFace {
+            label: bar.label
+            detail: bar.detail
+            tone: bar.tone
+            marks: bar.marks
+            detailMarks: bar.detailMarks
+            detailPlace: bar.detailPlace
+            detailHref: bar.detailHref
+            behind: bar.behind
+            room: bar.room
+            lineHeight: lineRuler.setLineHeight
+            // Closed, the `OK` leaves the tab order by going disabled — Qt refuses to clear `activeFocusOnTab` on the
+            // item holding the focus (`AskBar`).
+            answers: bar.open
+            onLinkAsked: href => bar.linkAsked(href)
+            onRead: bar.dismiss()
         }
     }
     // Escape as a shortcut: the focus may be back on the list underneath (`AskBar`). A standing question's lives only

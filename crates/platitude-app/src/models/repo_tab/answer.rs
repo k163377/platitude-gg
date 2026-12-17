@@ -18,6 +18,7 @@ use platitude_core::OperationKind;
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
 use crate::encode::{Fields, Record, bridge_id, field, has_field, optional_record};
+use crate::hub::TabMsg;
 use crate::ops::{Answered, Asked, Carry, NameBox, TagPair};
 
 use super::Reported;
@@ -39,11 +40,14 @@ pub(super) struct WriteAnswer {
     pub(super) at_tip: bool,
     /// git's own words where it was refused, empty where it landed.
     pub(super) error: String,
+    /// What this application says of it where the command log has no row
+    /// with the words (`TabMsg::WriteState`).
+    pub(super) own_words: String,
     /// The first report of HEAD after the write
     /// (`TabMsg::WriteState::head_seq`).
     pub(super) head_seq: u64,
-    /// Who refused it — the far side, a hook, this end. None where git's
-    /// plain refusal is the command log's news (デザイン規約 §答えの要らない報せ).
+    /// Who refused it — the far side, a hook, this end. None where no kind
+    /// of report names the failure (デザイン規約 §答えの要らない報せ).
     pub(super) report: Option<Reported>,
     /// Refused, git kept what it made all the same: a worktree whose
     /// `post-checkout` failed (`ReportKind::WorktreeHookFailed`).
@@ -92,9 +96,11 @@ impl WriteAnswer {
 /// left the operation standing), `atTip` (it left a commit at the tip to go
 /// to), `error` (git's own words, empty where it landed), `headSeq` (the
 /// first report of HEAD after it, `WorktreeModel.headSeq`), `report` (who
-/// refused it — left out where git's plain refusal is the log's news),
-/// `logOnly` (a failure of it is the command log's news alone, the panel
-/// raised for it already: a fetch's).
+/// refused it — left out where no kind of report names the failure), and
+/// for those what the notice says under the write's name (`tellFailure`):
+/// `unreached` (what kept the remote out of reach, `Words.writeFailedWhy`),
+/// `ownWords` (this application's own words, no row of the log having any),
+/// each empty where it has nothing to say.
 ///
 /// `landed`, not `failed`: a field misspelled reads `undefined`, which
 /// reads as a refusal in every landing a run makes — not as a landing in a
@@ -109,7 +115,8 @@ pub struct Answer {
     pub(super) error: String,
     pub(super) head_seq: i32,
     pub(super) report: Option<Reported>,
-    pub(super) log_only: bool,
+    pub(super) unreached: String,
+    pub(super) own_words: String,
 }
 
 impl Answer {
@@ -123,7 +130,8 @@ impl Answer {
             error: answer.error.clone(),
             head_seq: bridge_id(answer.head_seq),
             report: answer.report.clone(),
-            log_only: answer.kind == OperationKind::Fetch,
+            unreached: TabMsg::unreached_word(&answer.error),
+            own_words: answer.own_words.clone(),
         }
     }
 
@@ -149,7 +157,8 @@ impl Answer {
             .put("error", self.error.as_str())
             .put("headSeq", &self.head_seq)
             .put_record("report", self.report.as_ref())
-            .put("logOnly", &self.log_only)
+            .put("unreached", self.unreached.as_str())
+            .put("ownWords", self.own_words.as_str())
     }
 
     fn read(map: &QVariantMap) -> Option<Self> {
@@ -162,7 +171,8 @@ impl Answer {
             error: field(map, "error")?,
             head_seq: field(map, "headSeq")?,
             report: optional_record(map, "report")?,
-            log_only: field(map, "logOnly")?,
+            unreached: field(map, "unreached")?,
+            own_words: field(map, "ownWords")?,
         })
     }
 }
@@ -489,7 +499,7 @@ mod tests {
         (field + 1) >> sample & 1 == 1
     }
 
-    /// An answer whose own flags are fields 0–2 and 7 of `sample`, a refusal
+    /// An answer whose own flags are fields 0–2 of `sample`, a refusal
     /// with a report where it did not land.
     fn answer(sample: u32) -> Answer {
         let landed = flag(sample, 0);
@@ -505,7 +515,8 @@ mod tests {
                 "! [rejected]".into()
             },
             head_seq: 3,
-            log_only: flag(sample, 7),
+            unreached: "credentials-missing".into(),
+            own_words: "the folder is gone".into(),
             report: (!landed).then(|| Reported {
                 kind: "outdated".into(),
                 remote: "origin".into(),

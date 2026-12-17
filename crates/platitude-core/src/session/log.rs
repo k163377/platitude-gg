@@ -546,6 +546,7 @@ impl RepoSession {
         let mut marks = PublishMarks::new(tips).below(&undrawn);
         let walked = match result {
             Ok(mut totals) => {
+                self.read_well(FollowUp::Graph.label());
                 for row in &mut rows {
                     marks.mark_row(row);
                     totals.note_row(row);
@@ -567,7 +568,7 @@ impl RepoSession {
                 // words go where every read's do.
                 self.tell_graph_stale(true);
                 self.walk_answered(answer);
-                self.fail("log", error);
+                self.fail_unasked(FollowUp::Graph.label(), error);
                 return RefreshOutcome::Failed;
             }
         };

@@ -243,12 +243,7 @@ pub(super) async fn restore(
     )
     .await?;
     if !standing.is_empty() {
-        return Err(GitError::Rejected {
-            message: format!(
-                "This repository already has a remote called {}",
-                remote.name
-            ),
-        });
+        return Err(crate::report::restore_remote_taken(&remote.name));
     }
     for (variable, value) in &remote.settings {
         let key = format!("remote.{}.{variable}", remote.name);

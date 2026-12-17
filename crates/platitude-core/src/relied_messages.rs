@@ -4,8 +4,8 @@
 //! else — a classifier names one of these, never a literal of its own.
 //!
 //! Not here: machine formats asked for (`--porcelain`, `-z`, `--format`,
-//! trace2), and git's words shown as they stand (the command log, the
-//! header's first line, an opening's refusal) — a rewording there changes
+//! trace2), and git's words shown as they stand (the command log, an
+//! opening's refusal) — a rewording there changes
 //! the words on the screen and nothing else.
 //!
 //! git promises no wording for its porcelain, a maintenance release
@@ -619,10 +619,6 @@ pub(crate) const PROMPTS_DISABLED: Words = Words("terminal prompts disabled");
 /// - witness: none — it takes an HTTPS remote that asks
 pub(crate) const AUTHENTICATION_FAILED: Words = Words("Authentication failed for");
 
-/// HTTPS with no credential to send, or one a helper gave turned down.
-pub(crate) const CREDENTIALS_UNSENT: Relied =
-    Relied::any(&[PROMPTS_DISABLED, AUTHENTICATION_FAILED]);
-
 /// The server took none of the keys offered — OpenSSH's words, which git
 /// repeats as the remote's.
 ///
@@ -636,3 +632,23 @@ pub(crate) const SSH_KEY_REFUSED: Words = Words("Permission denied (publickey");
 /// - openssh: `sshconnect2.c` `Host key verification failed`
 /// - witness: none — it takes an SSH server
 pub(crate) const HOST_KEY_UNVERIFIED: Words = Words("Host key verification failed");
+
+/// An HTTP remote that answered, and has no repository by that address.
+///
+/// - git: `remote-curl.c` `repository '%s' not found`
+/// - witness: none — it takes an HTTP server that answers
+pub(crate) const NOT_FOUND_OVER_HTTP: Words = Words("repository '");
+
+/// A path with no repository at its end — on this machine, or on the one SSH
+/// reached, where it is that git's word.
+///
+/// - git: `builtin/upload-pack.c` `does not appear to be a git repository`
+/// - git: `builtin/receive-pack.c` `does not appear to be a git repository`
+/// - witness: `session_integration::auto_fetch::an_address_with_no_repository_is_left_for_somebody_to_change`
+pub(crate) const NO_REPOSITORY_AT_PATH: Words = Words("does not appear to be a git repository");
+
+/// The remote's address has no repository at it. Read in git's own
+/// diagnostic alone (`Relied::diagnosed_in`): a server says its piece first,
+/// in words of its own.
+pub(crate) const REPOSITORY_ABSENT: Relied =
+    Relied::any(&[NOT_FOUND_OVER_HTTP, NO_REPOSITORY_AT_PATH]);

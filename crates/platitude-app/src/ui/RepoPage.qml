@@ -436,19 +436,10 @@ FocusScope {
             }
             page.absorbHeadMessage()
             page.absorbMoveAsk()
-            page.absorbMoveOver()
             page.absorbTold()
             page.absorbWriteResult()
             page.absorbFetchRecovery()
             page.absorbPacedReads()
-        }
-        // Only the first failure of a run: an offline machine would otherwise re-raise the panel every interval (デザイン規約
-        // §git が言ったことを読む場所).
-        function onFetchFirstFailed() {
-            // Before the raise: whether a recovered fetch takes the panel back down (`absorbFetchRecovery`) turns on
-            // whether one was already standing.
-            commandsOwner.fetchRaises(page.commandsOpen)
-            page.commandsOpen = true
         }
     }
 
@@ -613,7 +604,7 @@ FocusScope {
     }
     /// **Every refusal this notify carried, told in the order it came** (`RepoTab.refusals`), whichever press it
     /// answers or none — a branch's push, a ref row's, the editor's commit, a worktree's the tab left, a stage nobody
-    /// here named …: the bar keeps the last one that raised it (a fetch's failure is the log's alone, `tellRefusal`).
+    /// here named …: the last stands in front, the ones before it behind (`NoticeStack`).
     /// Told before the presses' own steps, which do only what their press needs past the telling (the editor keeps
     /// its words, a name box stays open, the tab goes where git kept a worktree). A plain delete's bare no is not
     /// among them: its row is the answer.
@@ -626,33 +617,65 @@ FocusScope {
     /// (`blinkCommands`) — now, or as the row comes in (`CommandsModel.reportedFailed`: the report and the rows come
     /// down separate feeds in no fixed order). A write turned down before git ran has no row, and blinks nothing.
     function tellReport(report, id) {
-        page.showReport(report)
+        page.showReport(report, Words.commandsAt("write", id))
         if (commandsModel.noteReported(id))
             page.blinkCommands()
         page.writeReported(report)
     }
     /// One refusal `tellRefusals` tells: a report where somebody outside wrote the words (a hook, a remote newer than
-    /// our picture — デザイン規約 §答えの要らない報せ), the log alone where the answer says so (`logOnly`), otherwise
-    /// the report that names only the write (`tellFailure`).
+    /// our picture — デザイン規約 §答えの要らない報せ), otherwise the one that names only the write (`tellFailure`).
     function tellRefusal(answer) {
         if (answer.report)
             page.tellReport(answer.report, answer.id)
-        // A fetch's failure is the log's alone (`logOnly`): the tab has raised the panel for it already, and taking
-        // the panel over would pin a failure that later heals.
-        else if (answer.logOnly)
-            page.commandsOpen = true
         else
-            page.tellFailure(answer.op)
+            page.tellFailure(answer)
     }
-    /// A pressed write that failed in a way no report names — `op` which write, in an answer's `op` word
-    /// (デザイン規約 §答えの要らない報せ): a report naming the write and sending the reader to the log, and the log comes
-    /// up with it (user decision 2026-12-07 — ask before changing), so its seat has nothing to blink for. The `>_` mark
-    /// stays red: the report says nothing of what failed. The panel raised as news, so a fetch that recovers does not
-    /// take it down (`CommandsOwner`).
-    function tellFailure(op) {
-        commandsOwner.newsTakes()
-        page.commandsOpen = true
-        page.showNotice(Words.writeFailed(op), Words.writeFailedWhy, "danger", [], Words.commandsTitle)
+    /// A pressed write that failed in a way no report names (デザイン規約 §答えの要らない報せ): a notice naming the write
+    /// (`answer.op`) over what kept the remote out of reach where core knows, else over the way to the log, and the log
+    /// comes up with it (user decision 2026-12-07 — ask before changing), so its seat has nothing to blink for. The
+    /// `>_` mark stays red: the notice says nothing of what failed. The log stays shut where this application's own
+    /// words say it (`ownWords`): no row there has them.
+    ///
+    /// A fetch's is over once one lands (`absorbFetchRecovery`), so its panel is raised as the fetch's and any other's
+    /// as news, which a fetch that recovers leaves up (`CommandsOwner`). The same failure again is told once where
+    /// nothing can have been done (`NoticeStack.folded`): one fetch is as good as another, and a remote out of reach
+    /// for a reason core names (`unreached`) was sent nothing.
+    function tellFailure(answer) {
+        const fetch = answer.op === "fetch"
+        if (answer.ownWords === "") {
+            if (fetch)
+                commandsOwner.fetchRaises(page.commandsOpen)
+            else
+                commandsOwner.newsTakes()
+            page.commandsOpen = true
+        }
+        page.stackFailure(Words.writeFailed(answer.op), answer.ownWords, Words.writeFailedWhy(answer.unreached),
+                          { "about": fetch ? "fetch" : "", "folds": fetch || answer.unreached !== "",
+                            "href": Words.commandsAt("write", answer.id) })
+    }
+    /// A read that failed (`RepoTab.readsFailed`): told as a notice alone — nobody pressed for it, so the log stays as
+    /// the reader has it and its mark turns red, where its row is (`RepoSession::fail`). The repository's own reads
+    /// are one piece of news however many of them fail (`once`). One somebody asked for — a commit's, the next one's —
+    /// is answered each time: it left nothing done, so the same words again stand in front once, their link on the
+    /// newest one's row (`folds`). A discard that went unrecorded did happen, and each is told.
+    function tellReadFailure(failure) {
+        if (failure.ownWords === "")
+            commandsModel.noteReadFailed()
+        const heading = Words.readFailed(failure.op)
+        const standing = heading === Words.readFailed("")
+        page.stackFailure(heading, failure.ownWords, Words.writeFailedWhy(""),
+                          { "once": standing ? heading : undefined,
+                            "folds": !standing && failure.op !== "discard record",
+                            "href": Words.commandsAt("run", failure.command) })
+    }
+    /// A failure's notice: `own`, this application's words for it, or else `why`, whose log title is a link. `more`
+    /// is what else the stack knows it by (`NoticeStack`).
+    function stackFailure(label, own, why, more) {
+        const detail = own !== "" ? own : why
+        page.stackNotice(Object.assign({
+            "label": label, "detail": detail, "tone": "danger",
+            "place": own === "" && why.indexOf(Words.commandsTitle) >= 0 ? Words.commandsTitle : undefined
+        }, more))
     }
     /// Automation: the editor's commit was answered and the boxes dealt with — no picture can tell.
     signal commitAnswered(bool landed)
@@ -742,8 +765,9 @@ FocusScope {
     function pressHeld(action, kind, name, local) {
         if (action !== "" && page.moveLanding !== local) {
             const heading = shownName => Words.notSwitched(shownName)
-            page.showNotice(heading(name), Words.otherCommandRunning, "danger",
-                            Words.marksOf(heading, [[name, kind === "remote" ? "remote" : "branch"]]))
+            page.stackNotice({ "label": heading(name), "detail": Words.otherCommandRunning, "tone": "danger",
+                               "marks": Words.marksOf(heading, [[name, kind === "remote" ? "remote" : "branch"]]),
+                               "folds": true })
         }
         return false
     }
@@ -812,7 +836,7 @@ FocusScope {
         // `switch` and `materialize` are a checkout core spells (`SwitchAction::checkout`) — a remote branch's local
         // one made at the commit its row showed (`lead.at`), the one the first press read where a leave question stood
         // between, unless the move has turned into another kind since (the local branch made meanwhile). Where git
-        // then sets it to track nothing, the page says so (`absorbNotTracking`).
+        // then sets it to track nothing, the page says so (`tellNotTracking`).
         if (press.checkout !== undefined) {
             const sent = page.switchTo(shown !== undefined && shown !== null && shown.kind === press.checkout.kind
                                        ? shown : press.checkout, leaving)
@@ -835,7 +859,7 @@ FocusScope {
     // **The answer is the two commits it showed** (`tip` → `onto`, `checkoutMovingBranch`'s `agreed`): agreed, the move
     // lands on the commit the bar stands on, whatever the branch holds by then — the press was to move it there,
     // losing what that loses (user decision — ask before changing). Commits written to the branch from outside after
-    // the question showed it go with the move and are told once it landed (`absorbMoveOver`); where the remote branch
+    // the question showed it go with the move and are told once it landed (`tellMoveOver`); where the remote branch
     // stands elsewhere by then (a fetch), it is asked about once the move landed, whether to follow it (`follow`). The
     // pill is shut while a write out meets what the move relies on, as the switch's doors are (`moveAskOpen`).
     // **Where it goes is named, not pointed at** (`Words.moveBranchTo`, user decision — ask before changing): the bar
@@ -984,7 +1008,8 @@ FocusScope {
         // since its gesture is over, and the plan's door one heading per shape in `warning`, since the range is still
         // being composed — two colours on purpose, 規約 §状態「何に当てるか」 (user decision — ask before changing).
         function onRefusedPlan(kind) {
-            page.showNotice(Words.planRefused(kind), Words.rewriteRefusedWhy(kind), "warning")
+            page.stackNotice({ "label": Words.planRefused(kind), "detail": Words.rewriteRefusedWhy(kind),
+                               "tone": "warning", "folds": true })
         }
         // A tip moved from outside put the plan away, and no press was turned down, so the hairline reads what happened
         // (規約 §状態「何に当てるか」): nothing stands stopped, and only the draft went — `warning`, as the plan's own
@@ -1107,27 +1132,19 @@ FocusScope {
     // its hairline is `warning` by デザイン規約 §状態, as "The changes went to the stashes": nothing stands stopped,
     // and what it took the discard log brings back (user decision — ask before changing). That it went beyond what was
     // agreed to is the bar's coming down and the heading's `more` to say.
-    property int seenMoveOverSeq: 0
-    function absorbMoveOver() {
-        if (repoTab.moveOverSeq === page.seenMoveOverSeq)
-            return
-        page.seenMoveOverSeq = repoTab.moveOverSeq
-        const [local, count] = [repoTab.moveOverLocal, repoTab.moveOverCount]
-        const heading = name => Words.branchRanOver(name, count)
-        page.showNotice(heading(local), Words.ranOverKept(count), "warning",
-                        Words.marksOf(heading, [[local, "branch", Theme.textLink]]), Words.discardsTitle, undefined,
+    function tellMoveOver(told) {
+        const heading = name => Words.branchRanOver(name, told.count)
+        page.showNotice(heading(told.local), Words.ranOverKept(told.count), "warning",
+                        Words.marksOf(heading, [[told.local, "branch", Theme.textLink]]), Words.discardsTitle, undefined,
                         Words.discardsHref)
     }
 
     // A merge or a rebase of a ref's row that landed on the row's commit with the ref pointing to another commit —
     // moved since the press (`SessionEvent::RowRefMoved`). The write went ahead and is told after (user decision —
     // ask before changing): nothing holds a ref still between a check and git, and a merge or a rebase here is undone
-    // by a reset. It happened, so the hairline is `warning`, as `absorbMoveOver`'s; the heading names the ref behind
+    // by a reset. It happened, so the hairline is `warning`, as `tellMoveOver`'s; the heading names the ref behind
     // its kind's mark, the line what went wrong (`Words.rowMovedLine`): the commit taken and the ref updated since.
-    function absorbRowMoved() {
-        const told = repoTab.rowMoved()
-        if (told === undefined)
-            return
+    function tellRowMoved(told) {
         const heading = name => Words.rowMovedHeading(name)
         const line = (row, name) => Words.rowMovedLine(told.rebase, row, name)
         page.showNotice(heading(told.name), line(told.row, told.name), "warning",
@@ -1135,39 +1152,35 @@ FocusScope {
                         Words.marksOf(line, [[told.row, Words.unmarked], [told.name, told.space]]))
     }
 
-    // A stash's apply or pop that landed with something to tell (`SessionEvent::StashTold`): its new files left out
-    // where something stood, a pop's entry kept on conflicts, or work staged for it left staged. The write went in, so
-    // it answers as landed — a
-    // pop's name comes back to the box (`absorbPopLabel`) — and the report comes down as a refusal's does
-    // (`showReport`), its words and hairline the kind's (`Words.writeReported`, `Words.reportTone`).
-    function absorbStashTold() {
-        const told = repoTab.stashTold()
-        if (told !== undefined)
-            page.showReport(told)
-    }
-
-    // What the last notify told beside its answers (`absorbNotTracking`, `absorbRowMoved`, `absorbStashTold`), read on
-    // the rise of its seq alone: `changed` is told between notifies too, and a notice the reader put down would come
-    // down again.
+    // What the last notify told beside its answers, every one of them a notice of its own, read on the rise of its seq
+    // alone: `changed` is told between notifies too, and a notice the reader put down would come down again.
     property int seenToldSeq: 0
     function absorbTold() {
         if (repoTab.toldSeq === page.seenToldSeq)
             return
         page.seenToldSeq = repoTab.toldSeq
-        page.absorbNotTracking()
-        page.absorbRowMoved()
-        page.absorbStashTold()
+        for (const told of repoTab.movesOver())
+            page.tellMoveOver(told)
+        for (const told of repoTab.notTracked())
+            page.tellNotTracking(told)
+        for (const told of repoTab.rowsMoved())
+            page.tellRowMoved(told)
+        // A stash's apply or pop that landed with something to tell (`SessionEvent::StashTold`): its new files left
+        // out where something stood, a pop's entry kept on conflicts, or work staged for it left staged. The write went
+        // in, so it answers as landed — a pop's name comes back to the box (`absorbPopLabel`) — and the report comes
+        // down as a refusal's does, its words and hairline the kind's (`Words.writeReported`, `Words.reportTone`).
+        for (const told of repoTab.stashTold())
+            page.showReport(told.report, Words.commandsAt("write", told.id))
+        for (const failure of repoTab.readsFailed())
+            page.tellReadFailure(failure)
     }
 
     // A remote branch's local one a press made — landed on, or out in a new worktree — that git set to track nothing:
     // no remote, or more than one, fetches into the remote branch (`SessionEvent::NotTracking`). The move happened, so
-    // its hairline is `warning` by デザイン規約 §状態, as `absorbMoveOver`'s: nothing stands stopped, and the branch is
+    // its hairline is `warning` by デザイン規約 §状態, as `tellMoveOver`'s: nothing stands stopped, and the branch is
     // there to work on; what it lacks is said under it in the words the menu greys the delete over there with
     // (`menu::Why::branch_there`), naming the remote branch behind its cloud.
-    function absorbNotTracking() {
-        const told = repoTab.notTracked()
-        if (told === undefined)
-            return
+    function tellNotTracking(told) {
         const heading = local => Words.upstreamNotSet(local)
         const names = { "reading": told.reading, "fetchers": told.fetchers }
         const why = told.why === "" ? "" : Words.menuWhy(told.why, names)
@@ -2088,8 +2101,9 @@ FocusScope {
         const heading = name => Words.cannotRename(name)
         const names = { "reading": full, "fetchers": remotesModel.fetchedBy("remote", full),
                         "source": remotesModel.fetchedFrom("remote", full) }
-        page.showNotice(heading(full), Words.menuWhy(why, names), "danger", Words.marksOf(heading, [[full, "remote"]]),
-                        undefined, Words.remoteWhyMarks(why, names))
+        page.stackNotice({ "label": heading(full), "detail": Words.menuWhy(why, names), "tone": "danger",
+                           "marks": Words.marksOf(heading, [[full, "remote"]]),
+                           "detailMarks": Words.remoteWhyMarks(why, names), "folds": true })
     }
     /// A spaced second click on the worktree `folder` git keeps where it is — locked, or its folder gone
     /// (`GitFacts.worktreeRename`'s `answer`): no box opens, and the notice bar says the folder cannot be renamed
@@ -2100,8 +2114,8 @@ FocusScope {
     /// `vaulted@graph`.
     function refuseWorktreeRename(folder, answer) {
         const heading = name => Words.cannotRename(name)
-        page.showNotice(heading(folder), Words.worktreeRenameWhy(answer), "warning",
-                        Words.marksOf(heading, [[folder, "tree"]]))
+        page.stackNotice({ "label": heading(folder), "detail": Words.worktreeRenameWhy(answer), "tone": "warning",
+                           "marks": Words.marksOf(heading, [[folder, "tree"]]), "folds": true })
     }
     /// The chip of a worktree on no branch, named by its folder: the box opens on the folder's name (`Worktree name`),
     /// or — where git keeps the folder where it is — the notice bar says why (`refuseWorktreeRename`), or nothing
@@ -2342,7 +2356,7 @@ FocusScope {
 
     // ---- a report with nothing to answer ----------------------------
     // A write that did not happen, and whoever said no (デザイン規約 §答えの要らない報せ) — and a stash's landing with
-    // something to tell, brought down the same way (`absorbStashTold`). Headless: `remote-refused` /
+    // something to tell, brought down the same way (`absorbTold`). Headless: `remote-refused` /
     // `tag-refused` / `push-outdated` / `commit-refused` / `notice-over-diff` / `stale-part` /
     // `report-tone half-rename` / `rename-tag-box`, and on the presets where git's run refuses, `push` / `force-push` /
     // `drop-commit-go` / `rename-stash` / `worktree-add` — each says the bar as `write_notice … place= says=`.
@@ -2350,8 +2364,9 @@ FocusScope {
     /// The one door, so a headless run handing it a report enters the same body the answer does. Both lines are ours
     /// (`Words.writeReported`, `Words.writeReportedWhy`), off core's record whole (an answer's `report`:
     /// `kind`, `remote`, `name`, `fact`, the one thing core hands the second line besides the names, and `files`, the
-    /// files it is about). A run's hand-made report may leave `files` out.
-    function showReport(report) {
+    /// files it is about). A run's hand-made report may leave `files` out. `href` is the failure's own row of the log
+    /// (`Words.commandsAt`), left out where no write is behind it.
+    function showReport(report, href) {
         const kind = report.kind
         const remote = report.remote
         const name = report.name
@@ -2364,19 +2379,20 @@ FocusScope {
         const shown = home ? page.appliedFrom.called : name
         // Every name either line says wears its kind's mark (デザイン規約 §ref の種別「名前の印」): the worktree's tree
         // or house, the branch's, the tag's, the remote's cloud.
-        const nameMark = names ? (home ? "home" : "tree")
+        const nameMark = names || kind === "restore-worktree-gone" ? (home ? "home" : "tree")
                        : Words.reportNamesRef(kind) ? page.refMarkOf(kind, name) : ""
-        page.showNotice(Words.writeReported(kind, remote, shown, files, fact),
-                        Words.writeReportedWhy(kind, remote, shown, fact, files),
-                        Words.reportTone(kind),
-                        Words.reportMarks(kind, remote, shown, nameMark, files, fact),
-                        Words.reportPlace(kind),
-                        Words.reportWhyMarks(kind, remote, shown, fact, nameMark, files))
+        page.stackNotice({ "label": Words.writeReported(kind, remote, shown, files, fact),
+                           "detail": Words.writeReportedWhy(kind, remote, shown, fact, files),
+                           "tone": Words.reportTone(kind),
+                           "marks": Words.reportMarks(kind, remote, shown, nameMark, files, fact),
+                           "place": Words.reportPlace(kind),
+                           "detailMarks": Words.reportWhyMarks(kind, remote, shown, fact, nameMark, files),
+                           "href": href, "folds": Words.reportDidNothing(kind) })
     }
     /// The mark a report's ref wears: the kind's where it says which — a tag's, a branch's —, else the tag where the
     /// repository holds a tag by that name, else the branch.
     function refMarkOf(kind, name) {
-        if (["branch-moved", "branch-gone", "head-left", "head-moved"].indexOf(kind) >= 0)
+        if (["branch-moved", "branch-gone", "head-left", "head-moved", "pull-untracked"].indexOf(kind) >= 0)
             return "branch"
         return ["tag-elsewhere", "tag-moved", "tag-gone"].indexOf(kind) >= 0 || tagsModel.tagSides(name) !== ""
                ? "tag" : "branch"
@@ -2385,25 +2401,52 @@ FocusScope {
     /// cleared. What it was about rides the signal: a drain can bring several reports, so the tab holds none to read
     /// back.
     signal writeReported(var report)
-    /// `label` is the heading, `detail` the line under it, `tone` the hairline's (`NoticeBar`); `marks` the names
-    /// in `label` that wear their marks, left out for none (`NoticeBar.marks`); `place` the word of `detail` that is a
-    /// link, left out for none (`NoticeBar.detailPlace`), and `href` where it goes — the command log left out
-    /// (`tipLinkAsked`); `detailMarks` the names in `detail` that wear theirs.
+    /// Tells what happened. `label` is the heading, `detail` the line under it, `tone` the hairline's (`NoticeBar`);
+    /// `marks` the names in `label` that wear their marks, left out for none (`NoticeBar.marks`); `place` the word of
+    /// `detail` that is a link, left out for none (`NoticeBar.detailPlace`), and `href` where it goes — the command log
+    /// left out (`tipLinkAsked`); `detailMarks` the names in `detail` that wear theirs. What was turned down goes to
+    /// `stackNotice` itself, with `folds`.
     function showNotice(label, detail, tone, marks, place, detailMarks, href) {
-        // Dressed, then raised — so nothing is written on a bar the reader can see (`NoticeBar.open`).
-        noticeBar.label = label
-        noticeBar.detail = detail
-        noticeBar.tone = tone
-        noticeBar.marks = marks === undefined ? [] : marks
-        noticeBar.detailMarks = detailMarks === undefined ? [] : detailMarks
-        noticeBar.detailPlace = place === undefined ? "" : place
-        noticeBar.detailHref = noticeBar.detailPlace === "" ? "" : href === undefined ? Words.commandsHref : href
+        page.stackNotice({ "label": label, "detail": detail, "tone": tone, "marks": marks, "place": place,
+                           "detailMarks": detailMarks, "href": href })
+    }
+    /// The notices nobody has read, the one on the bar in front (`NoticeStack`).
+    readonly property NoticeStack notices: NoticeStack {
+        id: notices
+    }
+    /// The one way in: every notice is stacked, so none is lost to the next. `notice` holds `showNotice`'s names
+    /// (`NoticeBar.wear` puts them on the bar), and what the stack knows it by: `about` (whose recovery takes it down,
+    /// `takeNoticesDown`), `once` and `folds` (one of its kind is enough, `NoticeStack.add`).
+    function stackNotice(notice) {
+        if (!notices.add(notice))
+            return
+        noticeBar.wear(notice, notices.behind)
         // Not over a pill being pressed through or its full fill (`GraphPane.askAnswering`; user decision — ask before
         // changing): the answer under way keeps the middle, and the report takes the question's place as it is over —
         // as the question goes (`askHandsOver`), or over it still standing, a count given up on (`raiseNotice`).
         page.noticeWaits = !noticeBar.open && graphPane.askAnswering
         if (!page.noticeWaits)
             page.raiseNotice()
+    }
+    /// `OK`, or Escape: the one in front was read, and the one behind it comes forward in its place.
+    function readNotice() {
+        notices.read()
+        page.settleNotices()
+    }
+    /// What the notices about `about` told is over (`NoticeStack.over`).
+    function takeNoticesDown(about) {
+        if (notices.over(about))
+            page.settleNotices()
+        else
+            noticeBar.behind = notices.behind
+    }
+    /// The bar follows a front that went: the next one's words, or back up with none left — the last one's words stay
+    /// while it goes (`NoticeBar.open`).
+    function settleNotices() {
+        if (notices.front !== null)
+            noticeBar.wear(notices.front, notices.behind)
+        else
+            page.hideNotice()
     }
     /// A report dressed and waiting for the question's answer under way (`showNotice`): the question gives way to it
     /// (`AskBar.givesWay`).
@@ -2421,6 +2464,7 @@ FocusScope {
     }
     /// Only lowered: the words stay while the bar slides up.
     function hideNotice() {
+        page.noticeWaits = false
         // What waits behind it takes its place at its height (`centreColumn`): the question first, else the band.
         if (graphPane.asking) {
             graphPane.keepRowsInPlace()
@@ -2975,19 +3019,27 @@ FocusScope {
     }
     /// The panel was sent for from elsewhere and says so when the reader arrives
     /// (デザイン規約 §hover のツールチップ「送った先は名乗る」). The reader's own hand, so `readerTakes()` — a landing fetch
-    /// may not take it away. Raised even if the panel was already up: the reader was still sent.
+    /// may not take it away. Raised even if the panel was already up: the reader was still sent. `place` is the row it
+    /// is about (`CommandsModel.sendTo`), the log alone left out: with several failures unread, the newest row is
+    /// another's.
     property bool commandsAttention: false
-    function raiseCommands() {
+    function raiseCommands(place) {
         commandsOwner.readerTakes()
-        page.commandsOpen = true
+        commandsModel.sendTo(place === undefined ? "" : place)
+        // Ahead of the opening, which builds the panel: it comes up on the row (`CommandsPane.cameUp`).
         page.commandsAttention = true
+        page.commandsOpen = true
+        if (page.commandsPane !== null)
+            page.commandsPane.goToSent()
     }
     /// The links tooltips, the notice bar's line and the diff pane's unread line carry: the command log
-    /// (`Words.commandsHref`) and the discard log (`Words.discardsHref`, a report's alone); other hrefs are ignored — a
-    /// tip is not a browser.
+    /// (`Words.commandsHref`, or one row of it, `Words.commandsAt`) and the discard log (`Words.discardsHref`, a
+    /// report's alone); other hrefs are ignored — a tip is not a browser.
     function tipLinkAsked(href) {
         if (href === Words.commandsHref)
             page.raiseCommands()
+        else if (href.startsWith(Words.commandsHref + "/"))
+            page.raiseCommands(decodeURIComponent(href.slice(Words.commandsHref.length + 1)))
         else if (href === Words.discardsHref)
             page.raiseRecover()
     }
@@ -3340,15 +3392,23 @@ FocusScope {
                             qsTr("What had been staged would not stage again over what is staged now."),
                             "warning")
     }
-    /// A fetch reached the remote again, so the panel its failure raised goes down
-    /// (デザイン規約 §git が言ったことを読む場所「取り込めるようになったら自分で閉じる」). Read on every drain: the failure
-    /// run returning to zero is the recovery.
+    /// A fetch reached the remote again, whoever asked for it, so what the pressed ones that failed before it raised
+    /// goes down: their notices, and the panel (デザイン規約 §git が言ったことを読む場所「取り込めるようになったら自分で閉じ
+    /// る」). Behind the drain's refusals (`absorbWriteResult`): one that failed ahead of it in the same drain is over
+    /// too, and one that failed after it is not — its failure counts again by now, and nothing goes down.
+    property int seenFetchLandedSeq: 0
     function absorbFetchRecovery() {
-        if (commandsOwner.landingTakesItDown(repoTab.fetchFailures, repoTab.lastError !== ""))
+        if (repoTab.fetchLandedSeq === page.seenFetchLandedSeq)
+            return
+        page.seenFetchLandedSeq = repoTab.fetchLandedSeq
+        if (repoTab.fetchFailures > 0)
+            return
+        page.takeNoticesDown("fetch")
+        if (commandsOwner.landingTakesItDown())
             page.commandsOpen = false
     }
-    /// One mark for a failed command and for this tab's error line both. The page's rule, since the mark moves seats.
-    readonly property bool commandsWrong: commandsModel.failed || repoTab.lastError !== ""
+    /// The log holds a failure the reader is sent to it for. The page's rule, since the mark moves seats.
+    readonly property bool commandsWrong: commandsModel.failed
     /// The panel, or null while the log is down (built in `commandsSeat` only while raised) — read it through here.
     readonly property var commandsPane: commandsSeat.item
     /// Automation: the colour the `>_` painted — the log's own band while it is up, the pane's foot while it is down.
@@ -4387,7 +4447,7 @@ FocusScope {
                         // `graphPane.askHeld` and the band's `visible`.
                         room: centreColumn.height - pageLayout.graphKeptHeight
                         givesWay: graphPane.asking || page.recoverBandWanted
-                        onAcknowledged: page.hideNotice()
+                        onAcknowledged: page.readNotice()
                         // The place its line names, gone to as a tooltip's is.
                         onLinkAsked: href => page.tipLinkAsked(href)
                     }
@@ -4424,6 +4484,7 @@ FocusScope {
                         GraphPane {
                             id: graphPane
                             keepBuilt: page.keepBuilt
+                            barOver: noticeBar
                             askRoom: centreColumn.height - pageLayout.graphKeptHeight
                             // Until the report is gone (`centreColumn`).
                             askHeld: !noticeBar.shut
@@ -4742,13 +4803,10 @@ FocusScope {
                 sourceComponent: CommandsPane {
                     curPage: page
                     commandsModel: commandsModel
-                    errorText: repoTab.lastError
-                    errorWhy: repoTab.lastErrorWhy
                     // Read off the page: the press that raises the mark often builds this seat, and a panel told
                     // afterwards would come up dark and light a frame later.
                     attention: page.commandsAttention
                     onCloseRequested: page.shutCommands()
-                    onErrorCleared: repoTab.clearLastError()
                     onCopyRequested: text => clipboard.copy(text)
                 }
             }
@@ -4756,8 +4814,8 @@ FocusScope {
     }
 
     // A failed row of a write a report already told came in (`tellReport`): the seat says its words are here now. A
-    // failed row raises nothing else here — the panel and its owner are the write's answer's (`tellRefusal`,
-    // `onFetchFirstFailed`; `CommandsModel.failure`).
+    // failed row raises nothing else here — the panel and its owner are the write's answer's (`tellRefusal`;
+    // `CommandsModel.failure`).
     Connections {
         target: commandsModel
         function onReportedFailed() {

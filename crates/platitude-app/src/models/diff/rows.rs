@@ -231,8 +231,8 @@ impl DiffModel {
     /// The read failed (`DiffMsg::Unread`): the pane stops waiting and says
     /// so, keeping the rows a re-read had shown — but not rows relabelled
     /// from the other side (`relabel_to`), which this side's read was to
-    /// replace.
-    pub(super) fn went_unread(&mut self) {
+    /// replace. `command` is the run of git that failed.
+    pub(super) fn went_unread(&mut self, command: String) {
         if self.relabelled {
             let key = std::mem::take(&mut self.current_key);
             let title = std::mem::take(&mut self.title);
@@ -242,6 +242,7 @@ impl DiffModel {
         }
         self.loading = false;
         self.unread = true;
+        self.unread_command = command;
         self.requested_at = None;
         self.source_given_up();
     }
@@ -606,7 +607,7 @@ mod tests {
         model.waiting();
         // waits(measured): only has to be some stamp — the test reads that it goes, never its time
         model.requested_at = Some(std::time::Instant::now());
-        model.went_unread();
+        model.went_unread(String::new());
         assert!(!model.loading);
         assert!(model.unread);
         assert!(model.requested_at.is_none(), "no round trip to log");
@@ -732,7 +733,7 @@ mod tests {
             shown_print: Some(7),
             ..DiffModel::default()
         };
-        model.went_unread();
+        model.went_unread(String::new());
         assert!(!model.relabelled);
         assert!(model.unread && !model.loading);
         assert!(model.shown.is_none());

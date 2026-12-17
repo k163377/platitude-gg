@@ -12,8 +12,8 @@
 //! `ops_remote`, attaching the feed, config (a branch's upstream too) and
 //! the remote-name lookups to `ops_config`, deletes to `ops_delete`,
 //! standing in another worktree to `restand`, the write door, commit, the
-//! amend watch, the editor's draft, checkout, reset, the worktree add and
-//! move and the header line (`lastError`) to `state`, the writes out and
+//! amend watch, the editor's draft, checkout, reset and the worktree add and
+//! move to `state`, the writes out and
 //! the doors to `reach`, the awaited write to `write_watch`. A slot
 //! whose rule reads nothing but its arguments belongs in `GitFacts`, not
 //! here.
@@ -40,8 +40,6 @@ impl RepoTab {
     qproperty!("error", Member = error, Notify = changed);
     qproperty!("errorKind", Member = error_kind, Notify = changed);
     qproperty!("errorPath", Member = error_path, Notify = changed);
-    qproperty!("lastError", Member = last_error, Notify = changed);
-    qproperty!("lastErrorWhy", Member = last_error_why, Notify = changed);
     qproperty!("busyCount", Member = busy_count, Notify = changed);
     // A write of the session standing is out (`ops::Outs::any_open`):
     // asked for, running, or answered with the reads behind it not yet
@@ -295,9 +293,6 @@ impl RepoTab {
     qproperty!("moveAskOnto", Member = move_ask_onto, Notify = changed);
     qproperty!("moveAskFollow", Member = move_ask_follow, Notify = changed);
     qproperty!("moveAskSeq", Member = move_ask_seq, Notify = changed);
-    qproperty!("moveOverLocal", Member = move_over_local, Notify = changed);
-    qproperty!("moveOverCount", Member = move_over_count, Notify = changed);
-    qproperty!("moveOverSeq", Member = move_over_seq, Notify = changed);
     qproperty!("toldSeq", Member = told_seq, Notify = changed);
     // A fetch, whoever asked for it, and a push: started, and what it left
     // not in the models yet (`RepoTab::unshown`).
@@ -317,6 +312,12 @@ impl RepoTab {
     );
     qproperty!("autoFetchSeq", Member = auto_fetch_seq, Notify = changed);
     qproperty!("fetchFailures", Member = fetch_failures, Notify = changed);
+    qproperty!("fetchFailedId", Member = fetch_failed_id, Notify = changed);
+    qproperty!(
+        "fetchLandedSeq",
+        Member = fetch_landed_seq,
+        Notify = changed
+    );
     qproperty!(
         "autoFetchSuspended",
         Member = auto_fetch_suspended,
@@ -368,11 +369,6 @@ impl RepoTab {
     #[qsignal]
     pub(super) fn stand_home_asked(&mut self);
 
-    /// The first fetch of a run to fail — only the first, or an offline
-    /// machine reopens the panel every interval.
-    #[qsignal]
-    pub(super) fn fetch_first_failed(&mut self);
-
     /// Starts the timer again on the interval it was set to, and fetches
     /// now — the hold on the toolbar button is what reaches this.
     #[qslot]
@@ -423,35 +419,47 @@ impl RepoTab {
     /// Every refusal this notify carried that the page tells, whichever
     /// press's — one here, a worktree's the tab left, nobody's — in the
     /// order they came (`WriteAnswer::told_refusal`): told in one place and
-    /// that order, so the bar keeps the last that raised it — a fetch's
-    /// failure is the log's alone (`RepoPage.tellRefusals`). The presses'
+    /// that order (`RepoPage.tellRefusals`). The presses'
     /// own slots carry what only they do about a refusal.
     #[qslot]
     pub(super) fn refusals(&self) -> crate::encode::Listed<Answer> {
         crate::encode::Listed::new(self.answers_as(Answer::refusal))
     }
 
-    /// The branch a press made off a remote branch that this notify says
-    /// git set to track nothing, or `undefined` (`RepoPage.absorbNotTracking`).
+    // What this notify tells beside its answers, read as `toldSeq` rises
+    // (`RepoPage.absorbTold`), each in the order it came.
+
+    /// The branches presses made off remote branches that git set to track
+    /// nothing.
     #[qslot]
-    fn not_tracked(&self) -> Optional<crate::encode::NotTracked> {
-        Optional::new(self.not_tracked.clone())
+    fn not_tracked(&self) -> crate::encode::Listed<crate::encode::NotTracked> {
+        crate::encode::Listed::new(self.not_tracked.clone())
     }
 
-    /// The merge or rebase of a ref's row that this notify says landed with
-    /// the ref off the row's commit, or `undefined`
-    /// (`RepoPage.absorbRowMoved`).
+    /// The merges and rebases of a ref's row that landed with the ref off the
+    /// row's commit.
     #[qslot]
-    fn row_moved(&self) -> Optional<crate::encode::RowMoved> {
-        Optional::new(self.row_moved.clone())
+    fn rows_moved(&self) -> crate::encode::Listed<crate::encode::RowMoved> {
+        crate::encode::Listed::new(self.rows_moved.clone())
     }
 
-    /// What a stash entry's apply or pop that this notify says landed has to
-    /// tell, as a refusal's report reads, or `undefined`
-    /// (`RepoPage.absorbStashTold`).
+    /// What the stash entries' applies and pops that landed have to tell, as
+    /// a refusal's report reads.
     #[qslot]
-    fn stash_told(&self) -> Optional<Reported> {
-        Optional::new(self.stash_told.clone())
+    fn stash_told(&self) -> crate::encode::Listed<StashNews> {
+        crate::encode::Listed::new(self.stash_told.clone())
+    }
+
+    /// The landed moves that wrote over commits.
+    #[qslot]
+    fn moves_over(&self) -> crate::encode::Listed<crate::encode::MoveOver> {
+        crate::encode::Listed::new(self.moves_over.clone())
+    }
+
+    /// The reads that failed.
+    #[qslot]
+    fn reads_failed(&self) -> crate::encode::Listed<crate::encode::ReadFailure> {
+        crate::encode::Listed::new(self.reads_failed.clone())
     }
 
     /// …the worktree a menu asked for, with the folder it was to be made
@@ -670,12 +678,6 @@ impl RepoTab {
             s.restart_log();
             s.refresh_quick();
         });
-    }
-
-    #[qslot]
-    fn clear_last_error(&mut self) {
-        self.take_down_last_error();
-        self.changed();
     }
 
     // --- write operations -----------------------------------------------

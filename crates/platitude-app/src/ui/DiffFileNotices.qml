@@ -188,8 +188,8 @@ ColumnLayout {
     }
     // -- a read git could not make (`DiffModel.unread`): `No changes to show` would say nothing changed. What failed
     //    is said, and where git's words are, in the notice bar's way (デザイン規約 §答えの要らない報せ): the log's
-    //    title is the one word that goes there (`Words.commandsHref`), in the tip's dress. Rows a re-read had shown
-    //    stay below it.
+    //    title is the one word that goes there (`Words.commandsAt`, at this read's own row), in the tip's dress.
+    //    Rows a re-read had shown stay below it.
     CardText {
         id: unreadLine
         visible: notices.diffModel.unread
@@ -198,7 +198,7 @@ ColumnLayout {
         //: %1 is the command log's own title.
         text: qsTr("This diff could not be read — see %1").arg(Words.commandsTitle)
         place: Words.commandsTitle
-        placeHref: Words.commandsHref
+        placeHref: Words.commandsAt("run", notices.diffModel.unreadCommand)
         color: Theme.textMuted
         onLinkAsked: href => notices.linkAsked(href)
     }

@@ -5,14 +5,15 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.pixel
-import platitude.ui.words
 
 // The git commands this tab ran, oldest first. Hidden until asked for; raised on its own when something the user asked
 // for fails. Its band is the left menu's last row carried across the window (デザイン規約 §git が言ったことを読む場所).
 // Nothing survives the tab: the model keeps the last few hundred rows.
 //
 // The band opens with that very row — the same mark, step and column (`CommandsToggle`) — and the panel's own tools
-// follow: the count, the error line, `Background reads`, `Clear`, the closing mark. The count keeps the sections'
+// follow: the count, `Background reads`, `Clear`, the closing mark. No failure is worded here (user decision — ask
+// before changing): the notice says what failed (`RepoPage.tellFailure`), the failed row says it in git's words. The
+// count keeps the sections'
 // `spaceXs`: set further off, it reads as another kind of thing than `BRANCHES (2)` (user decision — ask before
 // changing). Nothing of the left menu's width stands at the panel's left: once the band lines up with that row, a
 // `railWidth` stub is an empty column with nothing left to line up with (user decision — ask before changing).
@@ -23,21 +24,23 @@ Rectangle {
     id: pane
 
     required property var commandsModel
-    /// The page this panel belongs to; the seat in its band reads the log and the error line off it.
+    /// The page this panel belongs to; the seat in its band reads the log off it.
     required property var curPage
-    /// A failure that never became a command row (a background read that gave up). Shown in the header; cleared by
-    /// clicking it or by `Clear`.
-    property string errorText: ""
-    /// The word the header line is written from instead of `errorText` where the failure is a remote that could not
-    /// be reached (`Words.unreachedWhy`); empty for git's own first line.
-    property string errorWhy: ""
 
-    /// A reader was sent here from elsewhere in the window: framed in `accent` until their next move
-    /// (`RepoPage.commandsAttention`, デザイン規約 §hover のツールチップ).
+    /// A reader was sent here from elsewhere in the window: what they came for wears an `accent` frame until their next
+    /// move (`RepoPage.commandsAttention`, デザイン規約 §hover のツールチップ) — the row of the failure the link was about
+    /// (`CommandsModel.sentRow`), the panel where the log holds no such row.
     property bool attention: false
+    /// Automation: the row in the frame, -1 for none, and whether it stands whole on screen — its top at least, where
+    /// the words under it are taller than the panel.
+    readonly property int sentRow: pane.attention ? pane.commandsModel.sentRow : -1
+    function sentRowShows() {
+        const item = pane.sentRow < 0 ? null : list.itemAtIndex(pane.sentRow)
+        return item !== null && item.y >= list.contentY
+               && (item.height > list.height || item.y + item.height <= list.contentY + list.height)
+    }
 
     signal closeRequested()
-    signal errorCleared()
     signal copyRequested(string text)
 
     color: Theme.bgBase
@@ -48,7 +51,8 @@ Rectangle {
     /// The panel opens on its newest row. Coming up is being built: the page builds the panel as the log is raised
     /// and takes it down as it is shut (`RepoPage.commandsSeat`), so completion is coming on screen.
     function cameUp() {
-        pane.showLatest()
+        if (!pane.goToSent())
+            pane.showLatest()
         pane.tellTheZone()
         // The list takes the keys, so Ctrl+C works before anyone clicks in.
         list.forceActiveFocus()
@@ -74,13 +78,22 @@ Rectangle {
         list.follow = true
         list.positionViewAtEnd()
     }
+    /// Brings the row a link sent the reader to on screen (`RepoPage.raiseCommands`), moving the log no further than
+    /// that takes. Answers whether there is one. A tick later again: a panel just built, or handed its height in this
+    /// turn, has laid out no rows to place it against yet.
+    function goToSent() {
+        if (pane.sentRow < 0)
+            return false
+        list.follow = false
+        list.showSent()
+        Qt.callLater(list.showSent)
+        return true
+    }
 
-    /// `Clear` empties the rows and the header line both — the mark is red for either — and takes the panel down: the
-    /// press that empties it says "read", and left up it would be a `Nothing yet` board pushing the graph up. `>_`
-    /// opens it again. To drop the header line alone, click the line itself (the rows stay).
+    /// `Clear` empties the rows, the mark's red with them, and takes the panel down: the press that empties it says
+    /// "read", and left up it would be a `Nothing yet` board pushing the graph up. `>_` opens it again.
     function clearPanel() {
         pane.commandsModel.clear()
-        pane.errorCleared()
         pane.closeRequested()
     }
 
@@ -133,7 +146,7 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         anchors.topMargin: -Theme.splitterWidth
-        visible: pane.attention
+        visible: pane.attention && pane.sentRow < 0
         color: "transparent"
         border.color: Theme.accent
         border.width: Theme.borderWidth
@@ -166,28 +179,8 @@ Rectangle {
                     count: list.count
                     curPage: pane.curPage
                 }
-                // One line here, cut at its end (`CutName`, closed up); the failed row keeps the whole. The first line
-                // only, the band would grow over the rows: where more follow it ends on the mark (`more`).
-                CutName {
-                    closed: true
-                    cutAt: "end"
-                    more: pane.errorWhy === "" && pane.errorText.indexOf("\n") >= 0
-                    Layout.fillWidth: true
-                    visible: pane.errorText !== ""
-                    // A remote out of reach is said in this application's words; the rest is git's first line, and
-                    // the whole of it is under the row (デザイン規約 §git が言ったことを読む場所).
-                    text: "— " + (pane.errorWhy !== "" ? Words.unreachedWhy(pane.errorWhy)
-                                                       : pane.errorText.split("\n")[0])
-                    pixelSize: Theme.fontSm
-                    color: Theme.danger
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: pane.errorCleared()
-                    }
-                }
                 Item {
                     Layout.fillWidth: true
-                    visible: pane.errorText === ""
                 }
 
                 AppCheckBox {
@@ -232,6 +225,32 @@ Rectangle {
             property bool follow: true
             onMovementEnded: list.follow = list.atYEnd
             onCountChanged: if (list.follow) list.positionViewAtEnd()
+            /// git's words came in under the newest row, after the row itself: they are what a failure's notice sends the
+            /// reader here for, so the end is followed to them too — once the list has laid them out (`contentHeight`),
+            /// since a place asked for before that is the end of the rows as they were.
+            property bool grew: false
+            onContentHeightChanged: {
+                if (!list.grew)
+                    return
+                list.grew = false
+                Qt.callLater(list.followEnd)
+            }
+            /// Asked again as it runs: the reader may have been sent to a row in between (`goToSent`).
+            function followEnd() {
+                if (list.follow)
+                    list.positionViewAtEnd()
+            }
+            /// Contained, and from its top where its words are taller than the panel. At the end, new rows go on
+            /// pulling the view along.
+            function showSent() {
+                if (pane.sentRow < 0)
+                    return
+                list.positionViewAtIndex(pane.sentRow, ListView.Contain)
+                const item = list.itemAtIndex(pane.sentRow)
+                if (item !== null && item.height > list.height)
+                    list.positionViewAtIndex(pane.sentRow, ListView.Beginning)
+                list.follow = list.atYEnd
+            }
             // The rows moved under the hand (`HandWatch.rowsMoved`) — the reader's scroll, new rows pulling the view
             // along — so a command's tip does not come out on a row brought under a still hand (`TipAsk.hand`). A row
             // that grew above the one under the hand says so itself (`CommandRowDelegate`).
@@ -245,6 +264,9 @@ Rectangle {
             }
 
             delegate: CommandRowDelegate {
+                id: logRow
+                onHeightChanged: if (logRow.index === list.count - 1) list.grew = true
+                sentHere: logRow.index === pane.sentRow
                 width: list.width
                 charW: pane.charW
                 commandsModel: pane.commandsModel

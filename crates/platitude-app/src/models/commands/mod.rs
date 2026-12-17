@@ -108,6 +108,8 @@ struct Invocation {
     id: u64,
     asked: bool,
     operation: u64,
+    /// Stopped from this end: git refused nothing in it.
+    stopped: bool,
 }
 
 #[derive(Default)]
@@ -117,8 +119,11 @@ pub struct CommandsModel {
     ids: Vec<Invocation>,
     running: bool,
     /// Whether the last command the reader asked for failed, and nobody
-    /// else on screen has told it (`note_reported`).
+    /// else on screen has told it (`note_reported`), or a read failed since
+    /// the log was last cleared (`read_failed`).
     failed: bool,
+    /// A read failed (`note_read_failed`).
+    read_failed: bool,
     /// The write whose row set `failed`.
     failed_operation: u64,
     /// The writes a report has told the failure of, in the id the screen
@@ -138,6 +143,9 @@ pub struct CommandsModel {
     feed: Option<Arc<Feed<CommandMsg>>>,
     held: crate::harness::HeldRecords,
     tab_id: i32,
+    /// The row a link sent the reader to (`send_to`), none before one and
+    /// where it named no row here. Moves with the row, and goes with it.
+    sent: Option<usize>,
     /// The writes whose every command this log has taken in, oldest first
     /// (`CommandMsg::Settled`): what a write's records being in reads off,
     /// however many rows it left — none included.
@@ -186,6 +194,12 @@ fn humanize(ms: i64) -> String {
     }
 }
 
+/// What follows the program's name in a command as core spells it
+/// (`CommandItem::args`).
+fn args_of(display: &str) -> &str {
+    display.split_once(' ').map_or(display, |(_, rest)| rest)
+}
+
 /// What a row shows for time: the run, and any wait for a slot beside it —
 /// kept apart because they blame different things (a slow git, a busy
 /// application).
@@ -201,6 +215,13 @@ fn spent(elapsed_ms: i64, waited_ms: i64) -> String {
 impl CommandsModel {
     qproperty!("running", Member = running, Notify = changed);
     qproperty!("failed", Member = failed, Notify = changed);
+    // The row the reader was last sent to, -1 for none (`send_to`).
+    qproperty!("sentRow", Read = sent_row, Notify = changed);
+    fn sent_row(&self) -> i32 {
+        self.sent
+            .and_then(|row| i32::try_from(row).ok())
+            .unwrap_or(-1)
+    }
     qproperty!(
         "backgroundReads",
         Member = background_reads,
@@ -241,8 +262,22 @@ impl CommandsModel {
         self.reset();
         self.running = false;
         self.failed = false;
+        self.read_failed = false;
+        self.sent = None;
         // Left standing, the selection would name rows that arrive later.
         self.forget_selection();
+        self.changed();
+    }
+
+    /// A read failed and the page told it (`RepoPage.tellReadFailure`): its
+    /// row is no write's and raises no mark of its own (`mark_outcome`), and
+    /// the notice sends the reader here without naming what git said. A read
+    /// that goes on failing is told once (`RepoSession::fail_unasked`), so a
+    /// write that goes through leaves the mark: it says nothing of the read.
+    #[qslot]
+    fn note_read_failed(&mut self) {
+        self.read_failed = true;
+        self.failed = true;
         self.changed();
     }
 
@@ -263,7 +298,7 @@ impl CommandsModel {
             self.reported.pop_front();
         }
         if self.failed && bridge_id(self.failed_operation) == operation {
-            self.failed = false;
+            self.failed = self.read_failed;
             self.changed();
         }
         self.rows.iter().zip(&self.ids).any(|(row, invocation)| {
@@ -271,6 +306,19 @@ impl CommandsModel {
                 && bridge_id(invocation.operation) == operation
                 && row.status == "failed"
         })
+    }
+
+    /// A link to the log was pressed (`RepoPage.raiseCommands`): finds the
+    /// failed row it is about, so the panel comes up on that one rather
+    /// than on the newest — with several failures unread, another's. `place`
+    /// is the link's own spelling (`Words.commandsAt`): `write/<id>` for a
+    /// write's, `run/<command>` for a read's, which no write carries; the
+    /// newest that fits, the one a repeat left. Empty, or a row cleared or
+    /// fallen off the end: none, and the link names the panel alone.
+    #[qslot]
+    fn send_to(&mut self, place: String) {
+        self.sent = self.failed_at(&place);
+        self.changed();
     }
 
     /// How many rows the log holds, for the automation
@@ -424,9 +472,10 @@ impl CommandsModel {
     }
 
     /// The mark after the row at `index` ended, `ok` or not. An unasked
-    /// command leaves its row only; its run's first failure is the tab's to
-    /// raise (`fetch_settled`). A failed row of a write a report has told
-    /// raises no mark, and says it came (`note_reported`).
+    /// command leaves its row only: a failed one is the page's to tell
+    /// (`note_read_failed`), a fetch nobody pressed the button's. A failed
+    /// row of a write a report has told raises no mark, and says it came
+    /// (`note_reported`).
     fn mark_outcome(&mut self, index: usize, ok: bool) {
         let Some(invocation) = self.ids.get(index) else {
             return;
@@ -436,7 +485,7 @@ impl CommandsModel {
         }
         let operation = invocation.operation;
         let told = self.reported.contains(&bridge_id(operation));
-        self.failed = !ok && !told;
+        self.failed = self.read_failed || !ok && !told;
         if ok {
             return;
         }
@@ -444,6 +493,32 @@ impl CommandsModel {
         self.failure();
         if told {
             self.reported_failed();
+        }
+    }
+
+    /// The newest failed row `place` names (`send_to`), but for one stopped
+    /// from this end.
+    fn failed_at(&self, place: &str) -> Option<usize> {
+        let (kind, what) = place.split_once('/')?;
+        let failed = |fits: &dyn Fn(&CommandItem, &Invocation) -> bool| {
+            self.rows
+                .iter()
+                .zip(&self.ids)
+                .rposition(|(row, invocation)| {
+                    row.status == "failed" && !invocation.stopped && fits(row, invocation)
+                })
+        };
+        match kind {
+            // 0 is no write's: the rows of reads carry it.
+            "write" => {
+                let write: i32 = what.parse().ok().filter(|id| *id != 0)?;
+                failed(&|_, invocation| bridge_id(invocation.operation) == write)
+            }
+            "run" => {
+                let args = args_of(what);
+                failed(&|row, _| row.args == args)
+            }
+            _ => None,
         }
     }
 
@@ -469,17 +544,16 @@ impl CommandsModel {
                     }
                     if gone > 0 {
                         self.shift_selection(gone);
+                        self.sent = self.sent.and_then(|row| row.checked_sub(gone));
                     }
                     self.ids.push(Invocation {
                         run,
                         id,
                         asked,
                         operation,
+                        stopped: false,
                     });
-                    let args = display
-                        .split_once(' ')
-                        .map(|(_, rest)| rest.to_string())
-                        .unwrap_or(display);
+                    let args = args_of(&display).to_string();
                     self.push(CommandItem {
                         clock: clock_of(at_ms, self.zone_minutes),
                         args,
@@ -515,6 +589,9 @@ impl CommandsModel {
                     // A command asked to answer by its exit code has not
                     // failed by answering.
                     let ok = answered || code == Some(0);
+                    if let Some(invocation) = self.ids.get_mut(index) {
+                        invocation.stopped = stopped;
+                    }
                     self.set(
                         index,
                         CommandItem {

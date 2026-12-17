@@ -272,11 +272,17 @@ impl RepoSession {
         let raw = match details::file_diff_raw(&self.executor, workdir, target, cancel).await {
             Ok(raw) => raw,
             Err(e) if e.is_cancelled() => return (self.passed_or_closing(seen), None),
+            // The rows standing here stay, and say nothing of it. Over a pane
+            // that holds none, the click's read failed the same way and the
+            // pane says so in place (`diff_unread`): that is no news.
             Err(e) => {
-                self.fail("diff", e);
+                if self.diff_seen(workdir, target).is_some() {
+                    self.fail_unasked("reread", e);
+                }
                 return (DiffReadOutcome::Failed, None);
             }
         };
+        self.read_well("reread");
         if self.diff_seen(workdir, target) == Some(details::fingerprint(&raw)) {
             return (DiffReadOutcome::Unchanged, None);
         }

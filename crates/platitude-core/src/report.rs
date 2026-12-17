@@ -330,6 +330,16 @@ pub enum ReportKind {
     /// [`Self::StopMoved`] where another operation stands than the one the
     /// card showed, which has ended: `--abort` undoes whichever stands.
     StopEnded,
+    /// A pull of a branch no worktree has out, which tracks nothing by the
+    /// write's turn ([`crate::remote::fast_forward`]). `name` is the branch.
+    PullUntracked,
+    /// A removed remote not brought back: one of its name — `remote` —
+    /// stands here again ([`crate::discards::restore`]).
+    RestoreRemoteTaken,
+    /// Changes not brought back: the worktree they were thrown out of is
+    /// gone, and they go into no other ([`crate::discards::restore`]).
+    /// `name` is the worktree's folder, as the record's band says it.
+    RestoreWorktreeGone,
 
     /// What only git's run can tell — after it started, so its row is in
     /// the log with the words.
@@ -1062,6 +1072,41 @@ pub fn ref_gone(tag: bool, name: &str) -> crate::error::GitError {
         kind,
         name,
         format!("{name} is not there; nothing was deleted"),
+    )
+}
+
+/// A pull of `branch`, which tracks nothing
+/// ([`ReportKind::PullUntracked`]).
+#[must_use]
+pub fn pull_untracked(branch: &str) -> crate::error::GitError {
+    withheld_about(
+        ReportKind::PullUntracked,
+        branch,
+        format!("{branch} tracks no branch to pull from"),
+    )
+}
+
+/// A removed remote whose name another has taken since
+/// ([`ReportKind::RestoreRemoteTaken`]).
+#[must_use]
+pub fn restore_remote_taken(remote: &str) -> crate::error::GitError {
+    withheld(
+        WriteReport {
+            remote: remote.to_string(),
+            ..WriteReport::local(ReportKind::RestoreRemoteTaken)
+        },
+        format!("there is a remote called {remote} already; nothing was brought back"),
+    )
+}
+
+/// Changes whose worktree, at `path`, is gone
+/// ([`ReportKind::RestoreWorktreeGone`]).
+#[must_use]
+pub fn restore_worktree_gone(path: &str) -> crate::error::GitError {
+    withheld_about(
+        ReportKind::RestoreWorktreeGone,
+        &crate::discards::folder_of(path),
+        format!("the worktree at '{path}' is gone; nothing was brought back"),
     )
 }
 

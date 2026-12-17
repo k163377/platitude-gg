@@ -80,7 +80,7 @@ async fn an_offscreen_pass_that_falls_over_reports_the_operation() {
     let message = sink
         .wait_for("the fallen rebuild's report", |events| {
             events.iter().find_map(|event| match event {
-                SessionEvent::OpFailed { op, error } if *op == "log" => Some(error.to_string()),
+                SessionEvent::OpFailed { op, error, .. } if *op == "log" => Some(error.to_string()),
                 _ => None,
             })
         })
@@ -167,7 +167,7 @@ async fn the_fault_the_screen_is_driven_with_fails_the_walk() {
     let message = sink
         .wait_for("the made failure's report", |events| {
             events.iter().find_map(|event| match event {
-                SessionEvent::OpFailed { op, error } if *op == "log" => Some(error.to_string()),
+                SessionEvent::OpFailed { op, error, .. } if *op == "log" => Some(error.to_string()),
                 _ => None,
             })
         })

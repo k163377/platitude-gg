@@ -125,7 +125,10 @@ fn apply(s: &Arc<RepoSession>, oid: Oid) -> Planned {
                 None
             };
             if let Some(report) = told {
-                s.sink.event(SessionEvent::StashTold { report });
+                s.sink.event(SessionEvent::StashTold {
+                    operation: exec.operation(),
+                    report,
+                });
             }
             Ok(())
         }),
@@ -157,7 +160,10 @@ fn pop(s: &Arc<RepoSession>, oid: Oid) -> Planned {
             };
             let kept = told.is_some() || applied.landed == Landed::Conflicted;
             if let Some(report) = told {
-                s.sink.event(SessionEvent::StashTold { report });
+                s.sink.event(SessionEvent::StashTold {
+                    operation: exec.operation(),
+                    report,
+                });
             }
             if kept {
                 return Ok(());

@@ -6,12 +6,6 @@ impl RepoTab {
     pub(super) fn restart_auto_fetch(&mut self) {
         self.auto_fetch_suspended = false;
         self.fetch_failures = 0;
-        self.fetch_log_raised = false;
-        // Only the line fetch wrote: a background read's news is not
-        // this button's to take down.
-        if self.last_error_from_fetch {
-            self.take_down_last_error();
-        }
         self.with_session(|s| s.resume_auto_fetch());
         self.ask_session(Gate::Open, RemoteWrite::Fetch { remote: None });
         self.changed();

@@ -8,7 +8,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "details-failure",
         when: &[],
-        plain: "details_failure loading=false error=true",
+        plain: "details_failure loading=false said=Reading the commit failed",
     },
     // The perf driver's display contract, judged on its own lines and the
     // picture; the timings are `cargo xtask perf`'s (the cases it measures

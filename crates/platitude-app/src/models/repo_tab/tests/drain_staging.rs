@@ -102,6 +102,7 @@ fn stand_ends(tab: &mut RepoTab) {
 /// A stage press landed, its fence at `reads_from`.
 fn answer_at(id: u64, reads_from: u64) -> TabMsg {
     TabMsg::WriteState {
+        own_words: String::new(),
         id,
         kind: K::Stage,
         running: false,
@@ -114,6 +115,7 @@ fn answer_at(id: u64, reads_from: u64) -> TabMsg {
 
 fn answer(id: u64, kind: K, error: &str) -> TabMsg {
     TabMsg::WriteState {
+        own_words: String::new(),
         id,
         kind,
         running: false,

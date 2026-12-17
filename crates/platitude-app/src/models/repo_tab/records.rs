@@ -72,6 +72,31 @@ impl Record for Reported {
     }
 }
 
+/// A stash's landing with something to tell (`SessionEvent::StashTold`):
+/// the write's `id`, which the log's rows of it carry
+/// (`CommandsModel.sendTo`), and its report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StashNews {
+    pub id: i32,
+    pub report: Reported,
+}
+
+impl Record for StashNews {
+    fn to_map(&self) -> qtbridge::qtbridge_type_lib::QVariantMap {
+        Fields::new()
+            .put("id", &self.id)
+            .put_record("report", Some(&self.report))
+            .done()
+    }
+
+    fn from_map(map: &qtbridge::qtbridge_type_lib::QVariantMap) -> Option<Self> {
+        Some(Self {
+            id: field(map, "id")?,
+            report: crate::encode::optional_record(map, "report")??,
+        })
+    }
+}
+
 /// The commit editor's unsent words as the tab holds them while it has no
 /// page (`hub::Draft`), handed back whole: the words and whether they
 /// were an amend's travel together.

@@ -280,6 +280,7 @@ impl RepoSession {
         let status = status::load(&self.executor, &workdir, &cancel).await;
         match status {
             Ok(mut status) => {
+                self.read_well(FollowUp::Status.label());
                 let op_state = opstate::detect_at(&git_dir);
                 // Fenced by a write that ended after this looked: read
                 // again.
@@ -378,7 +379,7 @@ impl RepoSession {
                 if flipped { Reread::Moved } else { Reread::Same }
             }
             Err(e) => {
-                self.fail(FollowUp::Status.label(), e);
+                self.fail_unasked(FollowUp::Status.label(), e);
                 Reread::Failed
             }
         }

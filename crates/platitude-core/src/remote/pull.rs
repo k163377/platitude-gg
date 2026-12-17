@@ -95,9 +95,7 @@ pub async fn fast_forward(
 ) -> Result<(), GitError> {
     let marks = super::push_marks(executor, workdir, branch, cancel).await?;
     let (Some(remote), Some(merge)) = (marks.tracks, marks.merge) else {
-        return Err(GitError::Rejected {
-            message: format!("{branch} tracks no branch to pull from"),
-        });
+        return Err(crate::report::pull_untracked(branch));
     };
     let cmd = GitCommand::new()
         .cwd(workdir)

@@ -5,6 +5,9 @@ use std::time::Duration;
 
 use crate::report::WriteReport;
 
+/// What [`GitError::GitNotFound`] says.
+const GIT_NOT_FOUND: &str = "git executable not found on PATH";
+
 /// Errors produced while locating, spawning or running the git CLI.
 ///
 /// The `#[error]` sentences reach the screen verbatim and nothing on the
@@ -12,8 +15,8 @@ use crate::report::WriteReport;
 /// (the code chip is a menu row's form — デザイン規約 §git 用語のコード表記).
 #[derive(Debug, thiserror::Error)]
 pub enum GitError {
-    /// The git executable could not be found on PATH.
-    #[error("git executable not found on PATH")]
+    /// The git executable is not where it was looked for.
+    #[error("{GIT_NOT_FOUND}")]
     GitNotFound {
         #[source]
         source: std::io::Error,
@@ -142,6 +145,56 @@ impl GitError {
         matches!(self, GitError::Cancelled { .. })
     }
 
+    /// The run of git this failure is the end of, as the command log spells
+    /// it; `None` where git ran to its end and the failure is what this side
+    /// made of it ([`Self::own_words`]), or nothing ran.
+    #[must_use]
+    pub fn command(&self) -> Option<&str> {
+        match self {
+            GitError::Spawn { command, .. }
+            | GitError::Io { command, .. }
+            | GitError::Failed { command, .. }
+            | GitError::Reported { command, .. }
+            | GitError::TimedOut { command, .. }
+            | GitError::Cancelled { command } => Some(command),
+            GitError::GitNotFound { .. }
+            | GitError::NotARepository { .. }
+            | GitError::UntrustedOwner { .. }
+            | GitError::ConfigUnreadable { .. }
+            | GitError::UnexpectedOutput { .. }
+            | GitError::Rejected { .. }
+            | GitError::Withheld { .. } => None,
+        }
+    }
+
+    /// What this application says of a failure no run of git says: the
+    /// screen shows it as it is, since the command log has no row with the
+    /// words (デザイン規約 §答えの要らない報せ).
+    ///
+    /// `None` where the screen writes the words itself: a write's report
+    /// and a refusal this end decides before git ([`Self::report`]), and
+    /// what an opening is turned down for, which has a screen of its own
+    /// (`repo::open`).
+    #[must_use]
+    pub fn own_words(&self) -> Option<&str> {
+        match self {
+            GitError::GitNotFound { .. } => Some(GIT_NOT_FOUND),
+            GitError::UnexpectedOutput { message, .. } | GitError::Rejected { message } => {
+                Some(message)
+            }
+            GitError::Spawn { .. }
+            | GitError::Io { .. }
+            | GitError::Failed { .. }
+            | GitError::Reported { .. }
+            | GitError::TimedOut { .. }
+            | GitError::Cancelled { .. }
+            | GitError::NotARepository { .. }
+            | GitError::UntrustedOwner { .. }
+            | GitError::ConfigUnreadable { .. }
+            | GitError::Withheld { .. } => None,
+        }
+    }
+
     /// What this failure has to say for itself, where it is one of the
     /// ones that does.
     pub fn report(&self) -> Option<&WriteReport> {
@@ -157,5 +210,48 @@ impl GitError {
     pub fn is_outdated(&self) -> bool {
         self.report()
             .is_some_and(|report| report.kind.is_outdated())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A failure's words are in the command log's row of the run that ended
+    /// in it, or are this application's own: the screen sends the reader to
+    /// the log for the one and says the other as it is, so neither may claim
+    /// both.
+    #[test]
+    fn a_failure_is_said_by_its_run_or_by_this_application() {
+        let command = || "git status".to_string();
+        let ran = GitError::Failed {
+            command: command(),
+            code: 128,
+            stderr: "fatal: bad config line 1".to_string(),
+        };
+        assert_eq!((ran.command(), ran.own_words()), (Some("git status"), None));
+        // git itself gone from under a window that stood on it: no run, so
+        // no row to send anybody to.
+        let gone = GitError::GitNotFound {
+            source: std::io::ErrorKind::NotFound.into(),
+        };
+        assert_eq!(
+            (gone.command(), gone.own_words()),
+            (None, Some(GIT_NOT_FOUND))
+        );
+        for ours in [
+            GitError::Rejected {
+                message: "the folder is gone".to_string(),
+            },
+            GitError::UnexpectedOutput {
+                command: command(),
+                message: "the folder is gone".to_string(),
+            },
+        ] {
+            assert_eq!(
+                (ours.command(), ours.own_words()),
+                (None, Some("the folder is gone"))
+            );
+        }
     }
 }

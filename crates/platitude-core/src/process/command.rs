@@ -77,6 +77,18 @@ pub enum CommandEnd {
     Failed,
 }
 
+impl CommandEnd {
+    /// Whether git itself said no. A cancel was this window's doing, and a
+    /// code the command named as an answer is an answer.
+    pub(crate) fn said_no(self) -> bool {
+        match self {
+            Self::Exited(code) => code != 0,
+            Self::TimedOut | Self::Failed => true,
+            Self::Answered(_) | Self::Cancelled => false,
+        }
+    }
+}
+
 /// What the command log keeps of one handle's invocations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Kept {
@@ -115,6 +127,25 @@ pub trait CommandObserver: Send + Sync + 'static {
     /// slow git or a busy application. A command cancelled while waiting
     /// ends `Cancelled` with nothing run.
     fn finished(&self, id: u64, end: CommandEnd, waited_ms: u64, elapsed_ms: u64, message: &str);
+
+    /// git said no to an invocation this observer does not record
+    /// ([`Self::records`]): all its row would hold, for an observer that may
+    /// yet be asked for it (`session::feed`). Told only then, so the strings
+    /// cost nothing on a read that went well.
+    fn said_no_unrecorded(&self, _run: UnrecordedNo<'_>) {}
+}
+
+/// An invocation the observer does not record and git said no to
+/// ([`CommandObserver::said_no_unrecorded`]), its fields as
+/// [`CommandObserver::started`] and [`CommandObserver::finished`] take them.
+#[derive(Debug, Clone, Copy)]
+pub struct UnrecordedNo<'a> {
+    pub display: &'a str,
+    pub full: &'a str,
+    pub end: CommandEnd,
+    pub waited_ms: u64,
+    pub elapsed_ms: u64,
+    pub message: &'a str,
 }
 
 /// A command's time budget. `Stock` is resolved by the executor, so a test
@@ -385,7 +416,8 @@ impl GitOutput {
     }
 
     /// The run as a failure. The one way a caller reading the code itself
-    /// makes one, so that the command is spelled as the log's row has it.
+    /// makes one: spelled by hand, the command finds no row in the log to
+    /// send the reader to (`session::feed::CommandFeed::keep_row`).
     #[must_use]
     pub fn failed(&self) -> crate::error::GitError {
         crate::error::GitError::Failed {

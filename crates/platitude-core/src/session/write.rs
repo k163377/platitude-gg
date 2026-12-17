@@ -307,6 +307,7 @@ impl RepoSession {
             id,
             kind,
             error: Some(error),
+            own_words: None,
             report: None,
             head_seq: fence.head_seq,
             reads_from: fence.reads_from,
@@ -449,10 +450,12 @@ impl RepoSession {
             Err(error) if cancelled => (Some(error.to_string()), None),
             Err(error) => (Some(error.to_string()), error.report().cloned()),
         };
+        let own_words = result.as_ref().err().and_then(GitError::own_words);
         self.sink.event(SessionEvent::WriteFinished {
             id,
             kind,
             error,
+            own_words: own_words.map(str::to_string),
             report,
             head_seq: fence.head_seq,
             reads_from: fence.reads_from,

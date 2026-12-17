@@ -24,9 +24,11 @@ impl RepoTab {
         // The last notify's answers are over: an answer read a second time
         // sequences the screen twice off one answer.
         self.write_answers.clear();
-        self.not_tracked = None;
-        self.row_moved = None;
-        self.stash_told = None;
+        self.not_tracked.clear();
+        self.rows_moved.clear();
+        self.stash_told.clear();
+        self.moves_over.clear();
+        self.reads_failed.clear();
         self.paced_worktrees.clear();
         // Every press another model made is waited on before any answer in
         // the batch is read: `hub::ask_pressed` puts its word on after the
@@ -88,13 +90,22 @@ impl RepoTab {
                         self.let_stand_go(crate::hub::LetGo::Refused);
                     }
                 }
-                TabMsg::OpError { message, why } => {
-                    // A read failed: a stand whose session has opened is
-                    // let go of (`hub::LetGo::ReadFailed`).
+                TabMsg::ReadFailed {
+                    op,
+                    own_words,
+                    command,
+                    quiet,
+                } => {
+                    // A stand whose session has opened is let go of
+                    // (`hub::LetGo::ReadFailed`), told or not.
                     self.let_stand_go(crate::hub::LetGo::ReadFailed);
-                    self.last_error = message;
-                    self.last_error_why = why;
-                    self.last_error_from_fetch = false;
+                    if !quiet {
+                        self.reads_failed.push(crate::encode::ReadFailure {
+                            op,
+                            own_words,
+                            command,
+                        });
+                    }
                 }
                 TabMsg::Author {
                     name,
@@ -215,7 +226,7 @@ impl RepoTab {
                         self.started_unshown(id, kind);
                     } else {
                         self.auto_fetch_seq += 1;
-                        self.fetch_settled(&error, false);
+                        self.fetch_settled(id, &error);
                     }
                 }
                 TabMsg::MoveNeedsAsk {
@@ -233,13 +244,15 @@ impl RepoTab {
                     self.move_ask_follow = follow;
                     self.move_ask_seq += 1;
                 }
-                TabMsg::NotTracking(told) => self.not_tracked = Some(told),
-                TabMsg::RowRefMoved(told) => self.row_moved = Some(told),
-                TabMsg::StashTold(report) => self.stash_told = Some(Reported::of(report)),
+                TabMsg::NotTracking(told) => self.not_tracked.push(told),
+                TabMsg::RowRefMoved(told) => self.rows_moved.push(told),
+                TabMsg::StashTold { id, report } => self.stash_told.push(StashNews {
+                    id: crate::encode::bridge_id(id),
+                    report: Reported::of(report),
+                }),
                 TabMsg::MoveRanOver { local, count } => {
-                    self.move_over_local = local;
-                    self.move_over_count = count;
-                    self.move_over_seq += 1;
+                    self.moves_over
+                        .push(crate::encode::MoveOver { local, count });
                 }
                 TabMsg::DiscardsChanged { restored } => {
                     self.discard_seq += 1;
@@ -273,6 +286,7 @@ impl RepoTab {
                     kind,
                     running,
                     error,
+                    own_words,
                     report,
                     head_seq,
                     reads_from,
@@ -291,7 +305,14 @@ impl RepoTab {
                         self.last_write_aside = false;
                         self.read_writes_out(false);
                     } else {
-                        self.settle_write(id, kind, error, report, head_seq, reads_from);
+                        self.settle_write(
+                            id,
+                            kind,
+                            (error, own_words),
+                            report,
+                            head_seq,
+                            reads_from,
+                        );
                     }
                 }
                 // The last of the three boundaries as the session says it;
@@ -308,8 +329,9 @@ impl RepoTab {
                     id,
                     kind,
                     error,
+                    own_words,
                     report,
-                } => self.left_answered(id, kind, error, report),
+                } => self.left_answered(id, kind, (error, own_words), report),
                 TabMsg::PressLetGo => {
                     self.let_presses_off();
                     self.read_writes_out(false);
@@ -321,7 +343,12 @@ impl RepoTab {
                 }
             }
         }
-        if self.not_tracked.is_some() || self.row_moved.is_some() || self.stash_told.is_some() {
+        if !self.not_tracked.is_empty()
+            || !self.rows_moved.is_empty()
+            || !self.stash_told.is_empty()
+            || !self.moves_over.is_empty()
+            || !self.reads_failed.is_empty()
+        {
             self.told_seq += 1;
         }
     }
@@ -494,7 +521,7 @@ impl RepoTab {
         &mut self,
         id: u64,
         kind: OperationKind,
-        error: String,
+        (error, own_words): (String, String),
         report: Option<platitude_core::WriteReport>,
         head_seq: u64,
         reads_from: u64,
@@ -511,7 +538,7 @@ impl RepoTab {
         let report = report.map(Reported::of);
         // A fetch the user asked for counts as the timer's do.
         if kind == OperationKind::Fetch {
-            self.fetch_settled(&error, true);
+            self.fetch_settled(id, &error);
         }
         let landed = error.is_empty();
         // A name taken here may be one a restore was to go under, and a
@@ -574,6 +601,7 @@ impl RepoTab {
             stopped: self.last_write_stopped,
             at_tip,
             error,
+            own_words,
             head_seq,
             report,
             kept,
@@ -603,7 +631,7 @@ impl RepoTab {
         &mut self,
         id: u64,
         kind: OperationKind,
-        error: String,
+        (error, own_words): (String, String),
         report: Option<platitude_core::WriteReport>,
     ) {
         let failed = !error.is_empty();
@@ -624,24 +652,14 @@ impl RepoTab {
             landed: !failed,
             stopped: false,
             at_tip: false,
-            error: error.clone(),
+            error,
+            own_words,
             head_seq: 0,
             kept: kept_anyway(report.as_ref()),
             report: report.map(Reported::of),
             press,
             left: true,
         });
-        if !failed {
-            return;
-        }
-        // No report of who said no: git's first line heads the log, as an
-        // `OpError` would (the bar names only the write).
-        if !reported {
-            let message = format!("{}: {error}", kind.label());
-            self.last_error_why = TabMsg::unreached_word(&message);
-            self.last_error = message;
-            self.last_error_from_fetch = false;
-        }
     }
 }
 
@@ -740,6 +758,9 @@ fn report_word(kind: ReportKind) -> String {
         ReportKind::TagGone => "tag-gone",
         ReportKind::StopMoved => "stop-moved",
         ReportKind::StopEnded => "stop-ended",
+        ReportKind::PullUntracked => "pull-untracked",
+        ReportKind::RestoreRemoteTaken => "restore-remote-taken",
+        ReportKind::RestoreWorktreeGone => "restore-worktree-gone",
         ReportKind::RewritePreRebase => "pre-rebase",
         ReportKind::RewriteUnsigned => "rewrite-unsigned",
         ReportKind::RewriteCommitHook => "rewrite-commit-hook",

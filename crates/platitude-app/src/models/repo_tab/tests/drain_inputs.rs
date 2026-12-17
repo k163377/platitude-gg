@@ -25,6 +25,7 @@ pub(super) fn reported(
     report: Option<platitude_core::WriteReport>,
 ) -> TabMsg {
     TabMsg::WriteState {
+        own_words: String::new(),
         id,
         kind,
         running: false,
@@ -42,6 +43,7 @@ pub(super) fn answered(id: u64, kind: K, error: &str) -> TabMsg {
 /// The write starting — none of its three boundaries (`session::write`).
 pub(super) fn started(id: u64, kind: K) -> TabMsg {
     TabMsg::WriteState {
+        own_words: String::new(),
         id,
         kind,
         running: true,
@@ -69,7 +71,7 @@ pub(super) fn settle(
     report: Option<platitude_core::WriteReport>,
 ) {
     tab.outs.borrow().finished().note(1);
-    tab.settle_write(1, kind, error.into(), report, 0, 0);
+    tab.settle_write(1, kind, (error.into(), String::new()), report, 0, 0);
 }
 
 impl RepoTab {

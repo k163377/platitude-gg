@@ -439,7 +439,7 @@ impl Why {
     /// gesture (`NavSectionModel.branch_there_why`) —, by whose it is; none
     /// where its one remote fetches it from a branch. The
     /// notice a branch made off it and left with no upstream raises says the
-    /// same word for the same owner (`RepoPage.absorbNotTracking`).
+    /// same word for the same owner (`RepoPage.tellNotTracking`).
     pub fn branch_there(owning: Owning) -> Option<Self> {
         match owning {
             Owning::Nobody => Some(Self::Unowned),

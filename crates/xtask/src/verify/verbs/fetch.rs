@@ -70,28 +70,29 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "commands_escape took=true open=false wrong=true",
     },
-    // Recovery. `was=`/`hadline=`/`wasopen=` are the red half — a fetch
+    // Recovery. `was=`/`noticed=`/`wasopen=` are the red half — a fetch
     // that never failed raised nothing, and taking down nothing would
     // pass. `open=false` is the panel the failure raised going down with
     // it (a laptop that sleeps wakes with its news taken down).
     Verb {
         name: "fetch-recover",
         when: &[],
-        plain: "fetch_recover was=true hadline=true wasopen=true wrong=false line=false failures=0 open=false",
+        plain: "fetch_recover was=true noticed=true wasopen=true wrong=false notice=false failures=0 open=false",
     },
     // The pair: the reader's own panel, up before anything failed, which
     // the same recovery leaves standing. `open=true` alone passes a run
     // that never recovered, so it is read beside the cleared
-    // `wrong=`/`line=`/`failures=`. The orders the two panels come up in
+    // `wrong=`/`notice=`/`failures=`. The orders the two panels come up in
     // are walked in tests/qml/tst_commandsowner.qml.
     Verb {
         name: "fetch-recover-held",
         when: &[],
-        plain: "fetch_recover was=true hadline=true wasopen=true wrong=false line=false failures=0 open=true",
+        plain: "fetch_recover was=true noticed=true wasopen=true wrong=false notice=false failures=0 open=true",
     },
     // A run of failures cut short rests in the warning shape, which the
     // short arguments are for. `stopped=` is the tab's suspension (the
-    // `Resume` word). The counts ride unjudged: the opening fetch lands
+    // `Resume` word), which `1:stops` reaches at the first: the failure is
+    // one no retry mends (`--preset remote-gone`). The counts ride unjudged: the opening fetch lands
     // its own failure inside the run, and where moves with the machine.
     Verb {
         name: "fetch-fail",

@@ -172,7 +172,7 @@ async fn a_conflict_away_from_work_here_lands_and_is_told() {
     let told = sink.events.lock().unwrap()[from..]
         .iter()
         .find_map(|e| match e {
-            SessionEvent::StashTold { report } => Some((report.kind, report.files.clone())),
+            SessionEvent::StashTold { report, .. } => Some((report.kind, report.files.clone())),
             _ => None,
         });
     assert_eq!(

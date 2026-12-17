@@ -177,7 +177,8 @@ Item {
             repoTab.fetch("pgg-no-such-remote")
         } else if (act === "fetch-fail") {
             // The argument is how many fetches to fail (`fetchFailRuns`), so one verb reaches the warning shape (1–2)
-            // and the stopped one (3). The remote has to be out of reach: `--preset unreachable`.
+            // and the stopped one (3). The remote has to be out of reach: `--preset unreachable`. `1:stops` is the one
+            // that stops at the first, over a remote no retry brings back: `--preset remote-gone`.
             AppBackend.setAutoFetchMinutes(0)
             AppBackend.setAutoFetchMinutes(5)
             fetchFailTimer.start()
@@ -520,7 +521,7 @@ Item {
     }
     /// The run of failed fetches asked for, off the argument: `fetch-fail` fails at least one, `fetch-hover` as many
     /// as named, `fetch-resume` enough to stop the timer.
-    readonly property int fetchFailRuns: Harness.autoAct === "fetch-fail" ? Math.max(1, Number(Harness.autoActArg))
+    readonly property int fetchFailRuns: Harness.autoAct === "fetch-fail" ? Math.max(1, parseInt(Harness.autoActArg) || 1)
                                        : Harness.autoAct === "fetch-hover" ? Math.max(0, Number(Harness.autoActArg))
                                        : Harness.autoAct === "fetch-resume" ? 3 : 0
     /// What every beat of the run waits on: git not out and no fetch still to be read back, so the button's ring is

@@ -411,9 +411,12 @@ pub enum SessionEvent {
     },
     /// The diff of `target` could not be read; git's words went out as
     /// [`Self::OpFailed`]. Sent only for the diff the reader is still on,
-    /// so the pane stops waiting for rows that are not coming.
+    /// so the pane stops waiting for rows that are not coming. `command` is
+    /// the run of git that said so ([`GitError::command`]), whose row the
+    /// pane sends the reader to.
     DiffUnread {
         target: DiffTarget,
+        command: Option<String>,
     },
     DiffLoaded {
         target: DiffTarget,
@@ -483,9 +486,13 @@ pub enum SessionEvent {
         lines: Vec<(u32, crate::highlight::LineColors)>,
     },
     /// A background refresh/query failed (op is a stable identifier).
+    /// `again`: a read the session makes on its own whose last one failed
+    /// too — the failure already told, going on, with no row of its own in
+    /// the command log (`RepoSession::fail_unasked`).
     OpFailed {
         op: &'static str,
         error: GitError,
+        again: bool,
     },
     /// A branch move would take commits off the branch that no answer agreed
     /// to, or the branch moved under the move twice, so it was not made; or
@@ -533,7 +540,10 @@ pub enum SessionEvent {
     /// it that git would not unstage again
     /// ([`crate::report::ReportKind::StashLeftStaged`]). The write answers as
     /// landed; the report is the screen's to state as a refusal's is.
+    /// `operation` is that write, whose rows of the log the report sends
+    /// the reader to.
     StashTold {
+        operation: Option<OperationId>,
         report: crate::report::WriteReport,
     },
     /// A remote branch's local one was made — landed on
@@ -620,10 +630,14 @@ pub enum SessionEvent {
     /// [`WorktreesLoaded`](Self::WorktreesLoaded). Counting arrivals cannot
     /// replace it: a listing in flight when the write ended says nothing
     /// about the write.
+    ///
+    /// `own_words` is what this application says of a failure no row of the
+    /// command log says ([`GitError::own_words`]), shown as it is.
     WriteFinished {
         id: OperationId,
         kind: OperationKind,
         error: Option<String>,
+        own_words: Option<String>,
         report: Option<crate::report::WriteReport>,
         head_seq: u64,
         reads_from: u64,

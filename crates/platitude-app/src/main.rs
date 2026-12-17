@@ -198,6 +198,7 @@ fn main() {
     qrc::embed!("ui/EolHoverCard.qml");
     qrc::embed!("ui/CommandRowDelegate.qml");
     qrc::embed!("ui/CommandsOwner.qml");
+    qrc::embed!("ui/NoticeStack.qml");
     qrc::embed!("ui/CommandsPane.qml");
     qrc::embed!("ui/TextPick.qml");
     qrc::embed!("ui/CommandsTextSelect.qml");
@@ -304,6 +305,8 @@ fn main() {
     qrc::embed!("ui/NavSections.qml");
     qrc::embed!("ui/NavStateMark.qml");
     qrc::embed!("ui/NoticeBar.qml");
+    qrc::embed!("ui/NoticeFace.qml");
+    qrc::embed!("ui/RowsStill.qml");
     qrc::embed!("ui/NoticeButton.qml");
     qrc::embed!("ui/NoticeLine.qml");
     qrc::embed!("ui/OpExitCard.qml");

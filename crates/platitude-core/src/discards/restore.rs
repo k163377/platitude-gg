@@ -98,9 +98,7 @@ pub async fn restore(
             // Into the worktree the work was thrown out of, and no other;
             // gone, it has nowhere to go.
             if worktree_at(executor, path, cancel).await?.is_none() {
-                return Err(GitError::Rejected {
-                    message: format!("The worktree the changes came from is gone: {path}"),
-                });
+                return Err(crate::report::restore_worktree_gone(path));
             }
             changes(executor, Path::new(path), copy, cancel).await
         }

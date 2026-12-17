@@ -31,6 +31,10 @@ Rectangle {
     /// Asked where a run of a column is drawn (`LineRuler`); the same ruler `CommandsTextSelect` reads a press against.
     required property var ruler
 
+    /// The reader was sent to this row from elsewhere in the window and has made no move since
+    /// (`CommandsPane.attention`, `CommandsModel.sentRow`).
+    property bool sentHere: false
+
     readonly property bool failed: row.status === "failed"
     /// git's words under the row: a failure's only. Do not show a success's for its line-ending warnings — under
     /// `core.autocrlf=true` git warns on read commands too, run after run, and the log turns to noise. Whether a
@@ -67,6 +71,17 @@ Rectangle {
         width: 2 * Theme.borderWidth
         color: Theme.danger
         visible: row.failed
+    }
+
+    // The place a link sent the reader to says so, in the frame every such place wears (デザイン規約 §hover のツールチップ
+    // 「送った先は名乗る」): the row whole, git's words under it included.
+    Rectangle {
+        anchors.fill: parent
+        visible: row.sentHere
+        color: "transparent"
+        border.color: Theme.accent
+        border.width: Theme.borderWidth
+        z: 1
     }
 
     // Hover only, for the lit ground and the full command: presses belong to `CommandsTextSelect`, laid over the list.

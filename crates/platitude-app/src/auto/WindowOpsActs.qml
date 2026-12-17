@@ -31,7 +31,7 @@ Item {
         readonly property string door: Harness.autoAct === "ops-branch-pick" ? "branch"
                                      : Harness.autoAct === "ops-worktree-pick" ? "worktree" : "repo"
         // Kept as the row is pressed: whether it was on the card (`found`), what the window stood on (`from`), the
-        // error line the tab stood on — a new one is the move turned away (`errorBefore`) — the tab asked for
+        // notice in front — a new one is the move turned away (`noticeBefore`) — the tab asked for
         // (`wantedTab`), the panel's names just before the press and in its turn, before the tab moved to has read
         // anything (`fromNames`, `pressNames`), when the press went in (`pressedAt`), and whether the panel's own
         // picture (`pressed.png`, the frame after the press) was saved (`pressShot`: `saved` / `failed`, kept as the
@@ -50,8 +50,8 @@ Item {
         function moved() {
             const page = acts.window.curPage
             const refused = page.pageTab.state === "error"
-                            || (page.pageTab.lastError !== ""
-                                && page.pageTab.lastError !== pickTimer.witnessed("errorBefore"))
+                            || (page.notices.front !== null
+                                && page.notices.front !== pickTimer.witnessed("noticeBefore"))
             return !pickTimer.witnessed("found") || refused
                 || (acts.landed(pickTimer.door, page)
                     && (pickTimer.door !== "repo" || pickTimer.keptOr("pressShot", "") !== ""))
@@ -107,7 +107,7 @@ Item {
                 op.input("pressed", () => {
                     op.witness("from", door === "branch" ? acts.topBar.branchName : page.pageTab.repoPath)
                     op.witness("fromNames", acts.names())
-                    op.witness("errorBefore", page.pageTab.lastError)
+                    op.witness("noticeBefore", page.notices.front)
                     let pressed = false
                     if (door === "branch") {
                         pressed = op.pressWrite(page.pageTab, "switch",
@@ -198,7 +198,7 @@ Item {
                   ? " headMs=" + (headAt > 0 ? Math.round(headAt - pickTimer.witnessed("pressedAt")) : -1)
                     + " pressShot=" + (pickTimer.keptOr("pressShot", "") === "saved")
                   : "")
-               + " error=" + (page.pageTab.lastError !== pickTimer.keptOr("errorBefore", ""))
+               + " noticed=" + (page.notices.front !== pickTimer.keptOr("noticeBefore", null))
                + " from=" + pickTimer.keptOr("from", "")
                + " branch=" + acts.topBar.branchName
                + " where=" + GitFacts.pathLeaf(page.pageTab.repoPath)

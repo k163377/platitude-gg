@@ -654,3 +654,34 @@ async fn an_unasked_fetch_leaves_a_row_only_when_git_says_no() {
     );
     session.close_and_wait().await;
 }
+
+/// A remote whose path has no repository at its end: real git's words for
+/// it, as the timer's fetch brings them back, are ones another try would
+/// hear again (`remote::retry_is_idle`) — and a host no name answers to
+/// says nothing of the kind.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_address_with_no_repository_is_left_for_somebody_to_change() {
+    for (address, idle) in [("gone.git", true), ("ssh://forge.test/r.git", false)] {
+        let mut repo = TestRepo::init();
+        repo.git(&["remote", "add", "origin", address]);
+        // OpenSSH's own words for it; no ssh is asked.
+        repo.git(&["config", "ssh.variant", "ssh"]);
+        repo.git(&[
+            "config",
+            "core.sshCommand",
+            "echo 'ssh: Could not resolve hostname forge.test: Name or service not known' >&2; exit 255 #",
+        ]);
+
+        let (sink, session) = opened(&repo).await;
+        session.set_auto_fetch(Some(Duration::from_secs(3600)));
+        let ticker = session.auto_fetch_ticker().expect("auto fetch is on");
+        assert!(stepped(&ticker, "the tick").await);
+        let said = auto_fetch_done(&sink, 1).await.expect("the fetch failed");
+        assert_eq!(
+            platitude_core::remote::retry_is_idle(&said),
+            idle,
+            "{address}: {said}"
+        );
+        session.close_and_wait().await;
+    }
+}

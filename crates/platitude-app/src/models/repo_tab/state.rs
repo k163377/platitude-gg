@@ -15,9 +15,6 @@ impl Default for RepoTab {
             error: String::new(),
             error_kind: String::new(),
             error_path: String::new(),
-            last_error: String::new(),
-            last_error_why: String::new(),
-            last_error_from_fetch: false,
             busy_count: 0,
             busy_op: String::new(),
             settled: std::collections::VecDeque::new(),
@@ -105,9 +102,11 @@ impl Default for RepoTab {
             paced_worktrees: Vec::new(),
             write_watch: crate::models::repo_tab::WriteWatch::default(),
             write_answers: Vec::new(),
-            not_tracked: None,
-            row_moved: None,
-            stash_told: None,
+            not_tracked: Vec::new(),
+            rows_moved: Vec::new(),
+            stash_told: Vec::new(),
+            moves_over: Vec::new(),
+            reads_failed: Vec::new(),
             answers: crate::ops::Answers::default(),
             menu_stands: crate::ops::MenuStands::default(),
             diff_reread: crate::ops::DiffReread::default(),
@@ -120,16 +119,14 @@ impl Default for RepoTab {
             move_ask_tip: String::new(),
             move_ask_onto: String::new(),
             move_ask_seq: 0,
-            move_over_local: String::new(),
-            move_over_count: 0,
-            move_over_seq: 0,
             told_seq: 0,
             unshown: Vec::new(),
             fetching: false,
             pushing: false,
             auto_fetch_seq: 0,
             fetch_failures: 0,
-            fetch_log_raised: false,
+            fetch_failed_id: 0,
+            fetch_landed_seq: 0,
             auto_fetch_suspended: false,
             feed: None,
             self_handle: None,
@@ -373,15 +370,10 @@ impl RepoTab {
         self.diff_reread.read_after(after, self.tree_seen);
     }
 
-    /// Takes the header line down, whoever put it up.
-    pub(super) fn take_down_last_error(&mut self) {
-        self.last_error = String::new();
-        self.last_error_why = String::new();
-        self.last_error_from_fetch = false;
-    }
-
     /// A fetch ended, whoever asked for it: counts consecutive failures
-    /// and stops the timer after enough (デザイン規約 §リモートから取り込む).
+    /// and stops the timer after enough — at once where another try would be
+    /// told the same until somebody changes something
+    /// (`remote::retry_is_idle`; デザイン規約 §リモートから取り込む).
     /// Whoever asked: the fetch button speaks for how fetching is going.
     /// One success, a pressed one too, puts the count back to 0 — else a
     /// press that went through would keep saying the last one failed.
@@ -389,36 +381,24 @@ impl RepoTab {
     /// — the button counts how `git fetch` is doing, and a pull also fails
     /// on a conflict or a dirty tree.
     ///
-    /// `announce` is whether this one may raise the command log: only a
-    /// fetch the user pressed may, once per run of failures. The timer's and
-    /// the opening's count (the `!` shows) but say nothing beyond the
-    /// button (user decision — ask before changing) — a machine that slept
-    /// or went offline fails them as a matter of course, the reader has
-    /// nothing to do about it, and the panel would be thrown up at every
-    /// interval and every tab opened (the one exception to a failure raising
-    /// the log, デザイン規約 §リモートから取り込む).
-    pub(super) fn fetch_settled(&mut self, error: &str, announce: bool) {
+    /// A pressed one that failed is told as any write is (`refusals()`); the
+    /// timer's and the opening's are no answer, so they count (the `!` shows)
+    /// but say nothing beyond the button (user decision — ask before
+    /// changing) — a machine that slept or went offline fails them as a
+    /// matter of course, the reader has nothing to do about it, and a notice
+    /// would come down at every interval and every tab opened (the one
+    /// exception to a failure being told, デザイン規約 §リモートから取り込む).
+    /// `id` is the write it was, which the button's tip sends the reader to
+    /// (`fetch_failed_id`), and `error` git's words, empty where it landed.
+    pub(super) fn fetch_settled(&mut self, id: u64, error: &str) {
         if error.is_empty() {
             self.fetch_failures = 0;
-            self.fetch_log_raised = false;
-            // The header line is state, and a landed fetch makes it untrue.
-            // Rows are history and stay.
-            if self.last_error_from_fetch {
-                self.take_down_last_error();
-            }
+            self.fetch_landed_seq = self.fetch_landed_seq.wrapping_add(1);
             return;
         }
         self.fetch_failures += 1;
-        if announce && !self.fetch_log_raised {
-            // Once per run — later failures are the same news; a quiet
-            // unasked fetch does not spend it.
-            self.fetch_log_raised = true;
-            self.last_error = error.to_string();
-            self.last_error_why = crate::hub::TabMsg::unreached_word(error);
-            self.last_error_from_fetch = true;
-            self.fetch_first_failed();
-        }
-        if self.fetch_failures < FETCH_FAILURES_BEFORE_STOP || self.auto_fetch_suspended {
+        self.fetch_failed_id = crate::encode::bridge_id(id);
+        if !stops_the_timer(self.fetch_failures, error) || self.auto_fetch_suspended {
             return;
         }
         // No timer to stop means nothing suspended and nothing to tell.
@@ -874,6 +854,12 @@ impl RepoTab {
     }
 }
 
+/// Whether the `failures`th fetch to fail in a row stops the timer, git
+/// having said `error` (`RepoTab::fetch_settled`).
+fn stops_the_timer(failures: i32, error: &str) -> bool {
+    failures >= FETCH_FAILURES_BEFORE_STOP || platitude_core::remote::retry_is_idle(error)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -941,86 +927,37 @@ mod tests {
         );
     }
 
-    // These stay off the first-failure branch: its Qt signal wants an
-    // attached object (the fetch-recover verb walks it).
-
+    /// A failure that may pass by itself takes three; one that waits on
+    /// somebody's hand takes one.
     #[test]
-    fn a_fetch_that_lands_takes_down_the_line_a_fetch_put_up() {
-        let mut tab = RepoTab {
-            fetch_failures: 2,
-            last_error: "fatal: unable to access".into(),
-            last_error_from_fetch: true,
-            ..RepoTab::default()
-        };
-        tab.fetch_settled("", true);
-        assert_eq!(tab.fetch_failures, 0);
-        assert_eq!(tab.last_error, "");
-        assert!(!tab.last_error_from_fetch);
-    }
-
-    #[test]
-    fn a_fetch_that_lands_leaves_a_background_reads_line_standing() {
-        let mut tab = RepoTab {
-            last_error: "fatal: bad revision".into(),
-            last_error_from_fetch: false,
-            ..RepoTab::default()
-        };
-        tab.fetch_settled("", true);
-        assert_eq!(tab.fetch_failures, 0);
-        assert_eq!(tab.last_error, "fatal: bad revision");
-    }
-
-    #[test]
-    fn a_fetch_nobody_pressed_fails_without_a_word_to_the_panel() {
-        let mut tab = RepoTab::default();
-        // Offline, and the tab has only just opened — or the timer fired.
-        tab.fetch_settled("fatal: unable to access", false);
-        assert_eq!(tab.fetch_failures, 1, "it is a failed fetch like any other");
+    fn the_timer_stops_at_once_where_no_retry_mends_it() {
+        let away = "fatal: unable to access 'https://example.com/r.git/': Could not resolve host";
         assert_eq!(
-            tab.last_error, "",
-            "and the button is the only thing that says so"
+            [1, 2, 3].map(|failures| stops_the_timer(failures, away)),
+            [false, false, true]
         );
-        assert!(!tab.last_error_from_fetch);
-        assert!(
-            !tab.fetch_log_raised,
-            "the run's one telling is still there for a failure that may speak"
-        );
+        assert!(stops_the_timer(1, "Host key verification failed."));
     }
 
+    /// A fetch that comes back clean ends the run of failures, and says so
+    /// on an edge of its own: what the failed ones raised goes down on it
+    /// (`RepoPage.absorbFetchRecovery`), which the count alone at zero — a
+    /// worktree stood in elsewhere, a timer started again — does not say.
     #[test]
-    fn later_failures_neither_rewrite_nor_reclaim_the_line() {
-        // The first failure's line has been dismissed, and a background
-        // read has written its own news since.
-        let mut tab = RepoTab {
-            fetch_failures: 1,
-            fetch_log_raised: true,
-            last_error: "fatal: bad revision".into(),
-            last_error_from_fetch: false,
-            ..RepoTab::default()
-        };
-        tab.fetch_settled("fatal: unable to access", true);
-        assert_eq!(tab.fetch_failures, 2);
-        // Same news as the first: it neither touches nor claims the line.
-        assert_eq!(tab.last_error, "fatal: bad revision");
-        assert!(!tab.last_error_from_fetch);
-        // And the recovery that follows respects the standing owner.
-        tab.fetch_settled("", true);
-        assert_eq!(tab.last_error, "fatal: bad revision");
-    }
-
-    /// An operation that could not reach its remote names why beside git's
-    /// line, for the command log's header (`Words.unreachedWhy`).
-    #[test]
-    fn an_unreached_remote_names_why_beside_its_line() {
+    fn a_fetch_that_lands_ends_the_run_and_says_it_landed() {
         let mut tab = RepoTab::default();
-        tab.absorb(vec![TabMsg::OpError {
-            message:
-                "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
-                    .into(),
-            why: "credentials".into(),
-        }]);
-        assert_eq!(tab.last_error_why, "credentials");
-        assert!(tab.last_error.starts_with("fatal: could not read Username"));
-        assert!(!tab.last_error_from_fetch);
+        tab.fetch_settled(4, "away");
+        tab.fetch_settled(5, "away");
+        assert_eq!((tab.fetch_failures, tab.fetch_landed_seq), (2, 0));
+        assert_eq!(tab.fetch_failed_id, 5, "the tip goes to the newest");
+        tab.fetch_settled(6, "");
+        assert_eq!((tab.fetch_failures, tab.fetch_landed_seq), (0, 1));
+        tab.fetch_settled(7, "away");
+        tab.forget_the_worktree();
+        assert_eq!(
+            (tab.fetch_failures, tab.fetch_landed_seq),
+            (0, 1),
+            "a count put back with nothing fetched is no landing"
+        );
     }
 }

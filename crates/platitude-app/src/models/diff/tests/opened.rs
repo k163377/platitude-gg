@@ -189,7 +189,7 @@ fn rows_a_failed_re_read_leaves_on_screen_wait_on_no_side() {
     assert!(!model.gaps_settled(), "the read's side is awaited");
     // A re-read passed it, and the side of the read on screen was dropped for
     // it; the re-read fails, and the rows stay.
-    model.went_unread();
+    model.went_unread(String::new());
     assert!(model.gaps_settled(), "no side comes for the rows on screen");
     assert!(
         model.lines.iter().all(|row| row.kind != "gap"),

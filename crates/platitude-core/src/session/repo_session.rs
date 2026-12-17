@@ -6,6 +6,16 @@
 
 use super::*;
 
+/// Whom a read is for, which says how its failure is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reader {
+    /// Somebody asked for it: each failure is told ([`RepoSession::fail`]).
+    Asked,
+    /// The session keeps it up behind what the page shows: a failure that
+    /// goes on is told once ([`RepoSession::fail_unasked`]).
+    Nobody,
+}
+
 pub struct RepoSession {
     /// Reads and refreshes: recorded in the command log only while
     /// background recording is on.
@@ -628,12 +638,14 @@ impl RepoSession {
         Fut: std::future::Future<Output = Result<SessionEvent, GitError>> + Send,
     {
         let cancel = self.root_cancel.clone();
-        self.spawn_read_under(op, cancel, read);
+        self.spawn_read_under(op, cancel, Reader::Asked, read);
     }
 
     /// [`Self::spawn_read`] for a read that answers one question at a
     /// time: `latest` cancels the ask still out, so the read this starts
-    /// is the only one of its kind running ([`Latest`]). A cancelled read
+    /// is the only one of its kind running ([`Latest`]). Each of them
+    /// follows something the page shows, unasked, so a failure that goes on
+    /// is told once ([`Self::fail_unasked`]). A cancelled read
     /// reports nothing — the ask that displaced it is the one being
     /// waited on.
     pub(super) fn spawn_read_latest<F, Fut>(
@@ -646,13 +658,14 @@ impl RepoSession {
         Fut: std::future::Future<Output = Result<SessionEvent, GitError>> + Send,
     {
         let cancel = latest.begin(&self.root_cancel);
-        self.spawn_read_under(op, cancel, read);
+        self.spawn_read_under(op, cancel, Reader::Nobody, read);
     }
 
     fn spawn_read_under<F, Fut>(
         self: &Arc<Self>,
         op: &'static str,
         cancel: CancellationToken,
+        reader: Reader,
         read: F,
     ) where
         F: FnOnce(Arc<Self>, PathBuf, CancellationToken) -> Fut + Send + 'static,
@@ -667,18 +680,51 @@ impl RepoSession {
                 // A newer ask took over after git answered: its answer is
                 // the one that stands.
                 Ok(_) if cancel.is_cancelled() => {}
-                Ok(event) => s.sink.event(event),
+                Ok(event) => {
+                    if reader == Reader::Nobody {
+                        s.read_well(op);
+                    }
+                    s.sink.event(event);
+                }
+                Err(e) if reader == Reader::Nobody => s.fail_unasked(op, e),
                 Err(e) => s.fail(op, e),
             }
         });
     }
 
+    /// Something asked for did not come, or a step behind a write did not
+    /// go in: told each time it happens, its row kept in the command log,
+    /// which the screen sends the reader to.
     pub(super) fn fail(&self, op: &'static str, error: GitError) {
+        self.tell_failure(op, error, false);
+    }
+
+    /// The same for a read the session makes on its own, over and over:
+    /// told, and its row kept, at the first failure of a run — a
+    /// repository git cannot read would otherwise say so at every poll. The
+    /// run ends as a read of the same kind answers ([`Self::read_well`]).
+    pub(super) fn fail_unasked(&self, op: &'static str, error: GitError) {
         if error.is_cancelled() {
             return;
         }
-        tracing::warn!(op, error = %error, "session operation failed");
-        self.sink.event(SessionEvent::OpFailed { op, error });
+        let again = !self.commands.begins_failing(op);
+        self.tell_failure(op, error, again);
+    }
+
+    /// A read the session makes on its own answered ([`Self::fail_unasked`]).
+    pub(super) fn read_well(&self, op: &'static str) {
+        self.commands.stops_failing(op);
+    }
+
+    fn tell_failure(&self, op: &'static str, error: GitError, again: bool) {
+        if error.is_cancelled() {
+            return;
+        }
+        tracing::warn!(op, error = %error, again, "session operation failed");
+        if !again {
+            self.commands.keep_row(&error);
+        }
+        self.sink.event(SessionEvent::OpFailed { op, error, again });
     }
 
     pub(super) fn set_info(&self, info: RepoInfo) {

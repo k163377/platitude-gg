@@ -7,10 +7,10 @@ read	apple	Git-155
 read	ubuntu	noble-updates
 read	openssh	V_8_0_P1 V_8_1_P1 V_8_2_P1 V_8_3_P1 V_8_4_P1 V_8_5_P1 V_8_6_P1 V_8_7_P1 V_8_8_P1 V_8_9_P1 V_9_0_P1 V_9_1_P1 V_9_2_P1 V_9_3_P1 V_9_3_P2 V_9_4_P1 V_9_5_P1 V_9_6_P1 V_9_7_P1 V_9_8_P1 V_9_9_P1 V_9_9_P2 V_10_0_P1 V_10_0_P2 V_10_1_P1 V_10_2_P1 V_10_3_P1 V_10_4_P1 V_10_5_P1 V_10_6_P1 V_10_6_P2 master
 head	upstream	master	2b8f67cf026274450a444a363100d33b45040298	
-head	gfw	main	38d485b819b005fcfc5c9ce664961c6dd3088a02	
+head	gfw	main	49254022e114fc2e273999e68bcce29f5d6ee603	
 head	apple	Git-155	6b2f9bfe72d6d4b5c9bcc1c2d0236c026d321cba	2.50.1
 head	ubuntu	noble-updates	d7a675729ee7b10bff2808df5fbc9f8693cae8a0	2.43.0-1ubuntu7.3
-head	openssh	master	ae209de2347a3ff6b9450bb129b0caf55568a3b6	
+head	openssh	master	364308d410a6edead29a7cdae0bf72e94ac7c329	
 
 form	LOCK_FILE_TAKEN	.lock': File exists
 source	git	lockfile.c	Unable to create '%s
@@ -400,3 +400,15 @@ form	HOST_KEY_UNVERIFIED	Host key verification failed
 source	openssh	sshconnect2.c	Host key verification failed
 era	openssh V_8_0_P1..master
 held	sshconnect2.c	fatal: "Host key verification failed."
+
+form	NOT_FOUND_OVER_HTTP	repository '
+source	git	remote-curl.c	repository '%s' not found
+era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
+held	remote-curl.c	die: "repository '%s' not found"
+
+form	NO_REPOSITORY_AT_PATH	does not appear to be a git repository
+source	git	builtin/upload-pack.c	does not appear to be a git repository
+source	git	builtin/receive-pack.c	does not appear to be a git repository
+era	upstream v2.43.0..master, gfw v2.43.0.windows.1..main, apple Git-155, ubuntu noble-updates
+held	builtin/receive-pack.c	die: "'%s' does not appear to be a git repository"
+held	builtin/upload-pack.c	die: "'%s' does not appear to be a git repository"

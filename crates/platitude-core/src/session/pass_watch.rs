@@ -176,8 +176,8 @@ impl Drop for PassWatch<'_> {
                 // goes, so the band's badge never drops between the two.
                 session.tell_graph_stale(true);
                 session.tell_graph_silent(false);
-                session.fail(
-                    "log",
+                session.fail_unasked(
+                    FollowUp::Graph.label(),
                     GitError::UnexpectedOutput {
                         command: "git log".to_string(),
                         message: "the graph walk ended without an answer".to_string(),

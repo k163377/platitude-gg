@@ -59,6 +59,7 @@ CommitRowMenu 1.0 CommitRowMenu.qml
 EolHoverCard 1.0 EolHoverCard.qml
 CommandRowDelegate 1.0 CommandRowDelegate.qml
 CommandsOwner 1.0 CommandsOwner.qml
+NoticeStack 1.0 NoticeStack.qml
 CommandsPane 1.0 CommandsPane.qml
 TextPick 1.0 TextPick.qml
 CommandsTextSelect 1.0 CommandsTextSelect.qml
@@ -165,6 +166,8 @@ NavRowFacts 1.0 NavRowFacts.qml
 NavSections 1.0 NavSections.qml
 NavStateMark 1.0 NavStateMark.qml
 NoticeBar 1.0 NoticeBar.qml
+NoticeFace 1.0 NoticeFace.qml
+RowsStill 1.0 RowsStill.qml
 NoticeButton 1.0 NoticeButton.qml
 NoticeLine 1.0 NoticeLine.qml
 OpExitCard 1.0 OpExitCard.qml

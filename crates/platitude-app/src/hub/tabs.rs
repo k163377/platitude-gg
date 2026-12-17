@@ -653,7 +653,7 @@ impl Hub {
     /// what the quit gate compares across its wait, whose page in front says
     /// why. Not those of a tab off the front (`parked_writes`): no page
     /// stands to say why, and the tab says it when it is next in front
-    /// (`BridgeSink::tell_left_answer`). Nor those of a closed tab, which
+    /// (`TabMsg::LeftAnswered`). Nor those of a closed tab, which
     /// says nothing: its close waited on them and stayed for a failure, or
     /// the person chose to go without them (`TabsModel::holds`).
     pub fn writes_failed(&self) -> u64 {

@@ -289,6 +289,10 @@ pub struct DiffModel {
     /// The last read of this file failed (`DiffMsg::Unread`): the pane says
     /// so instead of `No changes to show`. Down again at the next ask.
     unread: bool,
+    /// The run of git that failure ended in, as the command log spells it:
+    /// the row the pane's line sends the reader to (`CommandsModel.sendTo`).
+    /// Stays as it was once `unread` is down.
+    unread_command: String,
     /// Whether the settled colours have been laid over the rows on screen.
     /// Every read with rows gets them, plain where nothing is known of the
     /// language or the colouring failed. Nothing is drawn from it — it is

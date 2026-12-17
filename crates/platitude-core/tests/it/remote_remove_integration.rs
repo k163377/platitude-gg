@@ -361,9 +361,12 @@ async fn a_remote_of_the_name_added_since_turns_the_restore_down() {
         .await
         .expect_err("the name is taken");
 
-    assert!(
-        matches!(refused, platitude_core::GitError::Rejected { .. }),
-        "{refused}"
+    let platitude_core::GitError::Withheld { report, .. } = refused else {
+        panic!("refused before git: {refused}");
+    };
+    assert_eq!(
+        (report.kind, report.remote.as_str()),
+        (platitude_core::ReportKind::RestoreRemoteTaken, "fork")
     );
     assert_eq!(
         work.git(&["config", "--local", "--get-all", "remote.fork.url"]),

@@ -233,7 +233,7 @@ Item {
                 // `<name>@<commit>` (`driver.autoActOid`'s forms) presses the name's row as drawn on that commit
                 // instead — one the ref moved off since, or a name this clone does not have (read as a tag's): the
                 // write takes the row's commit, and tells where a branch or a remote branch stands once it landed
-                // (`RepoPage.absorbRowMoved`; a tag, or a name not here, is not told). The state a race between the
+                // (`RepoPage.tellRowMoved`; a tag, or a name not here, is not told). The state a race between the
                 // screen and git leaves, which no run can time. A whole argument that names a ref is that name, `@`
                 // and all (`feature@2`).
                 const named = branchesModel.oidOfName(arg) !== "" || remotesModel.oidOfName(arg) !== ""
@@ -705,8 +705,8 @@ Item {
                              + " rows=" + graphModel.rowTotal].concat(driver.verbReport()) })
     }
     // Where a merge that stopped on conflicts left the reader: the worktree, its conflicted rows on screen, and
-    // nothing calling it a failure (デザイン規約 §進行中の操作から出る) — no commit added, no error band, the command
-    // log not raised; `error=` / `log=` are the claims no picture answers, `op=` / `files=` ride along. Needs
+    // nothing calling it a failure (デザイン規約 §進行中の操作から出る) — no commit added, no notice, the command
+    // log not raised; `notice=` / `log=` are the claims no picture answers, `op=` / `files=` ride along. Needs
     // `--preset clashing`: the other conflict presets are built already stopped, so the press's answer never shows.
     PageStage {
         id: mergeStoppedTimer
@@ -719,7 +719,7 @@ Item {
                 "conflicts": worktree.conflictCount > 0 }),
             "report": () => "merge_stopped wip=" + page.wipShown
                 + " conflicts=" + (worktree.conflictCount > 0)
-                + " error=" + (repoTab.lastError !== "")
+                + " notice=" + page.noticeCard.open
                 + " log=" + page.commandsOpen
                 // The box holds what the merge will record; the button under it stays the only door (`cont=false`).
                 + " msg=" + (worktree.opSubject !== "" && wipPane.subjectText === worktree.opSubject)
@@ -748,7 +748,7 @@ Item {
                 "conflicts": worktree.conflictCount > 0 }),
             "report": () => "write_stopped wip=" + page.wipShown
                 + " conflicts=" + (worktree.conflictCount > 0)
-                + " error=" + (repoTab.lastError !== "")
+                + " notice=" + page.noticeCard.open
                 + " log=" + page.commandsOpen
                 + " cont=" + wipPane.offersOpExit("--continue")
                 // A replay stops on no branch, and the main worktree's WORKTREES row is named by its folder

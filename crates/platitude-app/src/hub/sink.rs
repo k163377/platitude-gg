@@ -13,7 +13,7 @@ pub(super) struct BridgeSink {
     /// on (`RepoSession::close`) answers late, possibly into the fresh
     /// session a reselected tab opened over the same `Feeds`; retired, it
     /// goes nowhere — but its answer told as the left session's
-    /// ([`Self::tell_left_answer`]).
+    /// ([`Self::owes_left_answer`]).
     pub(super) retired: std::sync::atomic::AtomicBool,
     /// Set when the tab was closed: no page will stand for it again, so
     /// nothing is told at all.
@@ -66,17 +66,26 @@ impl BridgeSink {
     /// — retired, or a page that stays standing elsewhere: the tab's page is
     /// woken to take a write of a session that went off its writes out
     /// (`ops::Outs::prune_closed`), and the answer is told where it is owed
-    /// ([`Self::tell_left_answer`]).
+    /// ([`Self::owes_left_answer`]).
     fn answer_not_carried(&self, event: &SessionEvent) {
         if let SessionEvent::WriteFinished {
             id,
             kind,
             error,
+            own_words,
             report,
             ..
         } = event
         {
-            self.tell_left_answer(id.as_u64(), *kind, error.as_ref(), report.as_ref());
+            if self.owes_left_answer(*kind, error.is_some()) {
+                self.feeds.tab.push(TabMsg::LeftAnswered {
+                    id: id.as_u64(),
+                    kind: *kind,
+                    error: error.clone().unwrap_or_default(),
+                    own_words: own_words.clone().unwrap_or_default(),
+                    report: report.clone(),
+                });
+            }
             self.feeds.tab.push(TabMsg::OutsMoved);
         }
     }
@@ -84,8 +93,7 @@ impl BridgeSink {
     /// git answered a write this session ran on for a page that stands
     /// elsewhere now (`retire_reads`): a refusal is heard there
     /// (`TabMsg::LeftAnswered`) — by the press that still waits on it, a
-    /// branch's push, or as one nobody pressed for: the report's bar, or
-    /// the log with git's first line in the header, as any refusal — for
+    /// branch's push, or as one nobody pressed for, told as any refusal — for
     /// the reader asked for it and is to hear how it ended, wherever the tab
     /// stands. A landing says nothing on the page — what it left is the
     /// worktree left's —; a branch's push landing is told all the same, for
@@ -94,25 +102,9 @@ impl BridgeSink {
     /// the page that stands for it when it comes back (kept as a session
     /// opens: `TabMsg::outliving_its_session`); a closed tab's (`close`)
     /// tells nothing.
-    fn tell_left_answer(
-        &self,
-        id: u64,
-        kind: OperationKind,
-        error: Option<&String>,
-        report: Option<&platitude_core::WriteReport>,
-    ) {
-        if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
-            return;
-        }
-        if error.is_none() && kind != OperationKind::Push {
-            return;
-        }
-        self.feeds.tab.push(TabMsg::LeftAnswered {
-            id,
-            kind,
-            error: error.cloned().unwrap_or_default(),
-            report: report.cloned(),
-        });
+    fn owes_left_answer(&self, kind: OperationKind, refused: bool) -> bool {
+        !self.closed.load(std::sync::atomic::Ordering::SeqCst)
+            && (refused || kind == OperationKind::Push)
     }
 
     /// Whether `event` still goes through: everything until retired; after
@@ -144,7 +136,7 @@ impl BridgeSink {
     }
 
     /// No more of this session's answers reach the feeds, but what is told
-    /// as the left session's ([`Self::tell_left_answer`]).
+    /// as the left session's (`TabMsg::LeftAnswered`).
     pub(super) fn retire(&self) {
         self.retired
             .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -437,7 +429,8 @@ impl SessionSink for BridgeSink {
                 DetailsMsg::Failed {
                     generation,
                     oid_hex: oid.to_hex(),
-                    message: format!("details: {error}"),
+                    own_words: error.own_words().unwrap_or_default().to_string(),
+                    command: error.command().unwrap_or_default().to_string(),
                 },
             ),
             SessionEvent::DiffLoaded {
@@ -475,8 +468,11 @@ impl SessionSink for BridgeSink {
                     settled,
                 });
             }
-            SessionEvent::DiffUnread { target } => {
-                self.feeds.diff.push(DiffMsg::Unread { target });
+            SessionEvent::DiffUnread { target, command } => {
+                self.feeds.diff.push(DiffMsg::Unread {
+                    target,
+                    command: command.unwrap_or_default(),
+                });
             }
             SessionEvent::DiffSource { target, source } => {
                 self.feeds.diff.push(DiffMsg::Source { target, source });
@@ -535,10 +531,16 @@ impl SessionSink for BridgeSink {
                     message,
                 });
             }
-            SessionEvent::OpFailed { op, error } => self
-                .feeds
-                .tab
-                .push(TabMsg::op_error(format!("{op}: {error}"))),
+            SessionEvent::OpFailed { op, error, again } => {
+                self.feeds.tab.push(TabMsg::ReadFailed {
+                    op: op.to_string(),
+                    own_words: error.own_words().unwrap_or_default().to_string(),
+                    command: error.command().unwrap_or_default().to_string(),
+                    // A diff's pane says in place that git could not read it
+                    // (`SessionEvent::DiffUnread`).
+                    quiet: again || op == "diff",
+                })
+            }
             SessionEvent::MoveNeedsAsk {
                 local,
                 start,
@@ -587,7 +589,12 @@ impl SessionSink for BridgeSink {
                     name,
                     row: row.short_hex(8),
                 })),
-            SessionEvent::StashTold { report } => self.feeds.tab.push(TabMsg::StashTold(report)),
+            SessionEvent::StashTold { operation, report } => {
+                self.feeds.tab.push(TabMsg::StashTold {
+                    id: operation.map_or(0, |operation| operation.as_u64()),
+                    report,
+                })
+            }
             SessionEvent::DiscardsChanged { restored } => {
                 self.feeds.tab.push(TabMsg::DiscardsChanged { restored })
             }
@@ -765,6 +772,7 @@ impl SessionSink for BridgeSink {
                     kind,
                     running: true,
                     error: String::new(),
+                    own_words: String::new(),
                     report: None,
                     head_seq: 0,
                     reads_from: 0,
@@ -774,24 +782,17 @@ impl SessionSink for BridgeSink {
                 id,
                 kind,
                 error,
+                own_words,
                 report,
                 head_seq,
                 reads_from,
             } => {
-                // A reported refusal is the page's notice, not an
-                // `OpError` (デザイン規約 §答えの要らない報せ).
-                if let Some(message) = &error
-                    && report.is_none()
-                {
-                    self.feeds
-                        .tab
-                        .push(TabMsg::op_error(format!("{}: {message}", kind.label())));
-                }
                 self.feeds.tab.push(TabMsg::WriteState {
                     id: id.as_u64(),
                     kind,
                     running: false,
                     error: error.unwrap_or_default(),
+                    own_words: own_words.unwrap_or_default(),
                     report,
                     head_seq,
                     reads_from,

@@ -236,12 +236,14 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
                   prepare-commit-msg hook that holds the merge commit with
                   MERGE_HEAD standing (menu-wait merge)
         noremote  commits and no remote at all: the first push writes one down
-        unreachable  a tracked origin whose URL names a directory that was
-                  never made: the only shape a fetch fails in offline, so
-                  the only one a run of failed fetches can be had on
-                  (fetch-fail, fetch-resume) — and the only one where a
-                  push is turned down by nothing being there at
-                  all (push)
+        unreachable  a tracked origin on a host no name answers to — no
+                  network is asked, the ssh is a stub: a failure that may
+                  pass, so a run of failed fetches stops the timer at the
+                  third (fetch-fail, fetch-resume), and a push is turned
+                  down by nothing being there at all (push)
+        remote-gone  a tracked origin whose URL names a directory with no
+                  repository: what no retry mends, so the first failed
+                  fetch stops the timer (fetch-fail 1:stops)
         github    origin and upstream named by GitHub URLs, git sent to the
                   bare repositories beside the worktree instead: a tag on
                   both, a fix on upstream alone, a branch on origin alone,

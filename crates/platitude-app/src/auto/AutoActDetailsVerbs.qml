@@ -171,9 +171,8 @@ Item {
         name: "details_failure"
         onTriggered: detailsFailure.complete({
             "name": "details_failure_ready",
-            "when": () => ({ "ready": !(driver.detailsModel.loading
-                                        || !driver.repoTab.lastError.startsWith("details: ")) }),
-            "report": () => "details_failure loading=false error=true" })
+            "when": () => ({ "ready": !driver.detailsModel.loading, "told": page.noticeCard.settled }),
+            "report": () => "details_failure loading=false said=" + page.noticeCard.label })
     }
     /// The pane's values are fields the reader drags over (規約 §右のペインの字は掴める). A drag cannot be injected, so
     /// this picks the field out the way `Ctrl+A` does and reads back what it holds — a picture cannot answer this, as

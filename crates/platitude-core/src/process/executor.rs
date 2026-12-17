@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::child::{ChildOutcome, Hush, Out, Stdout, run_child};
 use super::command::{
-    CommandEnd, CommandObserver, GitCommand, GitOutput, Kept, TimeBudget, shell_quote,
+    CommandEnd, CommandObserver, GitCommand, GitOutput, Kept, TimeBudget, UnrecordedNo, shell_quote,
 };
 use super::family::Family;
 use super::live::Live;
@@ -589,6 +589,17 @@ impl GitExecutor {
                     ran.as_millis() as u64,
                     message,
                 );
+            } else if let Some(observer) = self.observer.as_ref()
+                && end.said_no()
+            {
+                observer.said_no_unrecorded(UnrecordedNo {
+                    display: &described,
+                    full: &self.describe_full(cmd),
+                    end,
+                    waited_ms: waited.as_millis() as u64,
+                    elapsed_ms: ran.as_millis() as u64,
+                    message,
+                });
             }
         };
 

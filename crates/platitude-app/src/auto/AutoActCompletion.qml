@@ -300,6 +300,8 @@ QtObject {
                 "carried-menu", "carried-apply", "carried-apply-refused",
                 // The bar comes down before its place word can be pressed, and the panel it raises is built after.
                 "notice-link",
+                // The bar is up before it is read, and the next notice down before the count is.
+                "notice-stack",
                 "divider-refuse", "commands-fail-shut", "commands-escape",
                 "commands-select", "commands-copy", "commands-sweep", "commands-word",
                 "cherry-pick", "merge-branch", "revert-commit", "reword", "edit-message",

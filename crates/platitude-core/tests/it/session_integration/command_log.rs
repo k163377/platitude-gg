@@ -1,7 +1,9 @@
 //! The command log holds what the user asked for, and not the background.
 
+use crate::support::TestRepo;
 use crate::support::session::{opened, scenario};
-use platitude_core::session::TreeWrite;
+use crate::support::wait::bounded;
+use platitude_core::session::{FollowUp, TreeWrite};
 use platitude_core::session::{Recording, SessionEvent};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -62,5 +64,64 @@ async fn the_command_log_holds_what_the_user_asked_for() {
             .then_some(())
     })
     .await;
+    session.close_and_wait().await;
+}
+
+/// A read the session makes on its own that fails is told once while it goes
+/// on, with its row in the log — the screen sends the reader there for git's
+/// words —, and told anew once a read of its kind has answered between. The
+/// polls that fail behind the first leave no row: they would bury what
+/// somebody did.
+///
+/// `git status` refuses a `status.aheadBehind` it cannot read as a boolean,
+/// and no other read asks for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_that_goes_on_failing_is_told_once_with_its_row() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "base\n", "root");
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    let polled = async || {
+        bounded("the tracked poll", session.refresh_poll_tracked().outcome()).await;
+    };
+    // Whether each failure told of the status goes on from one told before.
+    let told = || -> Vec<bool> {
+        let events = sink.events.lock().unwrap();
+        events
+            .iter()
+            .filter_map(|e| match e {
+                SessionEvent::OpFailed { op, again, .. } if *op == FollowUp::Status.label() => {
+                    Some(*again)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    // git's words under each row of the log.
+    let rows = || -> Vec<String> {
+        let events = sink.events.lock().unwrap();
+        events
+            .iter()
+            .filter_map(|e| match e {
+                SessionEvent::CommandFinished { message, .. } => Some(message.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+
+    repo.git(&["config", "status.aheadBehind", "bogus"]);
+    polled().await;
+    polled().await;
+    assert_eq!(told(), [false, true]);
+    let kept = rows();
+    assert_eq!(kept.len(), 1, "the first alone leaves its row: {kept:?}");
+    assert!(kept[0].contains("bogus"), "with git's words: {kept:?}");
+
+    repo.git(&["config", "--unset", "status.aheadBehind"]);
+    polled().await;
+    repo.git(&["config", "status.aheadBehind", "bogus"]);
+    polled().await;
+    assert_eq!(told(), [false, true, false], "it had gone well between");
+    assert_eq!(rows().len(), 2);
     session.close_and_wait().await;
 }

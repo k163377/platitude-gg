@@ -307,7 +307,7 @@ AppCard {
         }
 
         // The graph and the repository disagree; this line says which way (`BandStateGroup.staleBadgeShown`), and only
-        // the stopped walk quotes git — a rebuild that failed is on the error line and in the command log already
+        // the stopped walk quotes git — a rebuild that failed has its notice and its row in the command log already
         // (`OpFailed`). The words are short and plain (user
         // decision — ask before changing): not `This is the history as it was, not as it is now`, which does not say
         // what happened.

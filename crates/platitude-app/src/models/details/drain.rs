@@ -27,16 +27,24 @@ impl DetailsModel {
                 return;
             }
             crate::hub::DetailsMsg::Failed {
-                oid_hex, message, ..
+                oid_hex,
+                own_words,
+                command,
+                ..
             } => {
-                // Only the spinner comes down (the failure itself is on
-                // the error surface); an answer already on screen stays.
+                // Only the spinner comes down (the failure itself is a
+                // notice's to tell); an answer already on screen stays.
                 if oid_hex == self.requested {
                     self.loading = false;
                     self.requested_at = None;
                     Hub::with(|hub| {
                         if let Some(feeds) = hub.feeds(self.tab_id) {
-                            feeds.tab.push(crate::hub::TabMsg::op_error(message));
+                            feeds.tab.push(crate::hub::TabMsg::ReadFailed {
+                                op: "details".into(),
+                                own_words,
+                                command,
+                                quiet: false,
+                            });
                         }
                     });
                     self.changed();

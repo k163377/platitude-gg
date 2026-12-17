@@ -251,29 +251,49 @@ async fn a_re_read_dropped_unread_holds_nothing_up() {
 
 /// A diff git cannot produce — a textconv that always fails — still
 /// answers the pane (`SessionEvent::DiffUnread`, a latest read's failure:
-/// `session::asks`), beside git's words on the error surface, so the pane
+/// `session::asks`), beside the failure and its row in the log, so the pane
 /// stops waiting for rows that are not coming.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_diff_git_cannot_read_still_answers_the_pane() {
+    // The comparison of a file git does not know answers by its exit code, so
+    // its failure is made apart from the rest: the same row all the same.
+    for untracked in [false, true] {
+        a_diff_git_cannot_read(untracked).await;
+    }
+}
+
+async fn a_diff_git_cannot_read(untracked: bool) {
+    let target_of = || {
+        if untracked {
+            DiffTarget::Untracked {
+                path: "f.txt".to_string(),
+            }
+        } else {
+            unstaged("f.txt")
+        }
+    };
     let mut repo = TestRepo::init();
-    repo.commit_file("f.txt", "1\n", "root");
+    let first = if untracked { "other.txt" } else { "f.txt" };
+    repo.commit_file(first, "1\n", "root");
     repo.write_file("f.txt", "2\n");
     repo.write_file(".git/info/attributes", "f.txt diff=boom\n");
     repo.git(&["config", "diff.boom.textconv", "false"]);
     let (sink, session) = opened(&repo).await;
     sink.opening_settled(&session).await;
 
-    session.load_diff(unstaged("f.txt"));
-    let target = sink
+    session.load_diff(target_of());
+    let (target, command) = sink
         .wait_for("the unread answer", |evs| {
             evs.iter().find_map(|e| match e {
-                SessionEvent::DiffUnread { target } => Some(target.clone()),
+                SessionEvent::DiffUnread { target, command } => {
+                    Some((target.clone(), command.clone()))
+                }
                 _ => None,
             })
         })
         .await;
-    assert_eq!(target, unstaged("f.txt"));
-    let (failed, loaded) = {
+    assert_eq!(target, target_of());
+    let (failed, rows, loaded) = {
         let events = sink.events.lock().unwrap();
         (
             events
@@ -281,11 +301,42 @@ async fn a_diff_git_cannot_read_still_answers_the_pane() {
                 .any(|e| matches!(e, SessionEvent::OpFailed { op: "diff", .. })),
             events
                 .iter()
+                .filter_map(|e| match e {
+                    SessionEvent::CommandStarted { display, .. } => Some(display.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            events
+                .iter()
                 .any(|e| matches!(e, SessionEvent::DiffLoaded { .. })),
         )
     };
-    assert!(failed, "git's words went to the error surface");
+    assert!(failed, "the failure was told");
+    assert!(
+        command.is_some_and(|command| rows.contains(&command)),
+        "and names its own row of the log: {rows:?}"
+    );
     assert!(!loaded, "and no rows came");
+    // Asked for, so each ask's failure leaves its row: the pane sends the
+    // reader to the log for git's words.
+    // The page's tick reads it again, and fails the same way over a pane that
+    // says so already: nothing is told, and no row is kept.
+    assert_eq!(
+        session.refresh_diff_tracked(target_of()).await,
+        DiffReadOutcome::Failed
+    );
+    assert_eq!(
+        sink.count(|e| matches!(e, SessionEvent::OpFailed { op: "reread", .. })),
+        0
+    );
+    session.load_diff(target_of());
+    sink.wait_for("a row for each failed ask", |evs| {
+        let rows = evs.iter().filter(|e| {
+            matches!(e, SessionEvent::CommandStarted { display, .. } if display.contains(" diff "))
+        });
+        (rows.count() == 2).then_some(())
+    })
+    .await;
     session.close_and_wait().await;
 }
 

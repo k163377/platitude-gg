@@ -49,7 +49,7 @@ pub use markup::{
 };
 pub use mates::{Mates, mates_of};
 pub use menu::MenuAnswer;
-pub use pressed::{RowMoved, space_word};
+pub use pressed::{MoveOver, ReadFailure, RowMoved, space_word};
 pub use push::PushRecord;
 pub use routing::{KeyedFile, Routing, Run, file_key, file_of_key};
 pub use rows::{
