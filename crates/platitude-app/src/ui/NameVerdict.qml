@@ -112,8 +112,8 @@ QtObject {
         }
         // A new worktree is warned of what stands in its way before the press — that is the box's whole answer.
         if (verdict.mode === "worktree") {
-            const made = Words.worktreeNameRefused(verdict.text, verdict.branchesModel.nameClash(verdict.name, ""),
-                                                   verdict.worktreePlace)
+            const made = verdict.worktreeNameRefused(verdict.text, verdict.branchesModel.nameClash(verdict.name, ""),
+                                                     verdict.worktreePlace)
             return made === "" && verdict.name !== "" && verdict.worktreeHeld ? Words.otherCommandRunning : made
         }
         const name = verdict.name
@@ -176,4 +176,21 @@ QtObject {
         : verdict.heldWhy !== "" && verdict.refusedWhy === verdict.heldWhy && !verdict.held.here
         ? verdict.worktreesModel.worktreeName(verdict.held.path).called
         : Words.worktreeNameMark(verdict.refusedWhy, verdict.worktreePlace)
+
+    /// Why the name typed into the new-worktree box cannot be taken — the box's tip in the graph and in the left
+    /// menu alike, everything git would refuse that this end can see, said before the press. `clash` is what
+    /// `NavSectionModel.nameClash` answered for it among the branches; `place` what `NavSectionModel.newWorktreeFor`
+    /// answered. Empty while nothing is typed: a box opened empty would turn the reader's arrival down
+    /// (デザイン規約 §可否・警告の出し場所).
+    function worktreeNameRefused(typed, clash, place) {
+        const name = typed.trim()
+        if (name === "")
+            return ""
+        if (!GitFacts.validBranchName(name))
+            return Words.notAName
+        const clashed = Words.nameClashed(clash, false)
+        if (clashed !== "")
+            return clashed
+        return place === undefined ? "" : Words.worktreePlaceTaken(place.taken, place.name)
+    }
 }

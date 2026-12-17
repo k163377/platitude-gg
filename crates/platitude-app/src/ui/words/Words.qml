@@ -143,23 +143,6 @@ QtObject {
         return why === Words.nameClashed(clash, tag) ? Words.clashMarks(clash, tag) : []
     }
 
-    /// Why the name typed into the new-worktree box cannot be taken — the box's tip in the graph and in the left
-    /// menu alike, everything git would refuse that this end can see, said before the press. `clash` is what
-    /// `NavSectionModel.nameClash` answered for it among the branches; `place` what `NavSectionModel.newWorktreeFor`
-    /// answered. Empty while nothing is typed: a box opened empty would turn the reader's arrival down
-    /// (デザイン規約 §可否・警告の出し場所).
-    function worktreeNameRefused(typed, clash, place) {
-        const name = typed.trim()
-        if (name === "")
-            return ""
-        if (!GitFacts.validBranchName(name))
-            return Words.notAName
-        const clashed = Words.nameClashed(clash, false)
-        if (clashed !== "")
-            return clashed
-        return place === undefined ? "" : Words.worktreePlaceTaken(place.taken, place.name)
-    }
-
     /// Why a new worktree cannot go where it would, said by the `worktree add` row's hover and the name box's
     /// tip alike (`NavSectionModel.newWorktreeFor`'s `taken`): what is in the way, then the worktree's folder behind a
     /// dash, where the tip stands the tree mark (`worktreeNameMark`, デザイン規約 §ref の種別「名前の印」).
