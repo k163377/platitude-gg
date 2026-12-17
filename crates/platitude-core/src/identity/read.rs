@@ -101,8 +101,8 @@ pub(super) fn parse_config(bytes: &[u8]) -> AuthorConfig {
             "user.name" => parsed.identity.name = non_empty(value),
             "user.email" => parsed.identity.email = non_empty(value),
             "user.signingkey" => parsed.signing.key = non_empty(value),
-            "commit.gpgsign" => parsed.signing.sign_commits = parse_bool(record.value()),
-            "tag.gpgsign" => parsed.signing.sign_tags = parse_bool(record.value()),
+            "commit.gpgsign" => parsed.signing.sign_commits = config::parse_bool(record.value()),
+            "tag.gpgsign" => parsed.signing.sign_tags = config::parse_bool(record.value()),
             "gpg.format" => parsed.signing.format = SignatureFormat::parse(value),
             _ => {}
         }
@@ -112,23 +112,6 @@ pub(super) fn parse_config(bytes: &[u8]) -> AuthorConfig {
 
 fn non_empty(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
-}
-
-/// git's boolean vocabulary: a valueless key (`[commit] gpgsign`, no
-/// value at all in a `-z` read) is true, an empty value (`gpgsign =`) is
-/// false, and a number reads by its zeroness.
-fn parse_bool(value: Option<&str>) -> bool {
-    let Some(value) = value else {
-        return true;
-    };
-    let value = value.trim();
-    if ["true", "yes", "on"]
-        .iter()
-        .any(|word| value.eq_ignore_ascii_case(word))
-    {
-        return true;
-    }
-    value.parse::<i64>().is_ok_and(|n| n != 0)
 }
 
 #[cfg(test)]
@@ -168,17 +151,6 @@ mod tests {
     fn a_half_set_identity_is_incomplete() {
         let config = parse_config(&z(&["user.name\nAda"]));
         assert!(!config.identity.is_complete());
-    }
-
-    #[test]
-    fn understands_gits_boolean_spellings() {
-        for truthy in ["true", "yes", "on", "1", "TRUE", "42", "-1"] {
-            assert!(parse_bool(Some(truthy)), "{truthy:?} is true to git");
-        }
-        for falsy in ["false", "no", "off", "0", "", "banana"] {
-            assert!(!parse_bool(Some(falsy)), "{falsy:?} is not true to git");
-        }
-        assert!(parse_bool(None), "a value-less key is true to git");
     }
 
     #[test]

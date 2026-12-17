@@ -137,6 +137,23 @@ impl ConfigRecord<'_> {
     }
 }
 
+/// git's boolean vocabulary: a valueless key (`[commit] gpgsign`, no
+/// value at all in a `-z` read) is true, an empty value (`gpgsign =`) is
+/// false, and a number reads by its zeroness.
+pub(crate) fn parse_bool(value: Option<&str>) -> bool {
+    let Some(value) = value else {
+        return true;
+    };
+    let value = value.trim();
+    if ["true", "yes", "on"]
+        .iter()
+        .any(|word| value.eq_ignore_ascii_case(word))
+    {
+        return true;
+    }
+    value.parse::<i64>().is_ok_and(|n| n != 0)
+}
+
 /// Builds `-z` output from its records, for the parsing tests.
 #[cfg(test)]
 pub(crate) fn z(records: &[&str]) -> Vec<u8> {
@@ -215,5 +232,16 @@ mod tests {
             regexp_literal("feature/plain-name_1"),
             "feature/plain-name_1"
         );
+    }
+
+    #[test]
+    fn understands_gits_boolean_spellings() {
+        for truthy in ["true", "yes", "on", "1", "TRUE", "42", "-1"] {
+            assert!(parse_bool(Some(truthy)), "{truthy:?} is true to git");
+        }
+        for falsy in ["false", "no", "off", "0", "", "banana"] {
+            assert!(!parse_bool(Some(falsy)), "{falsy:?} is not true to git");
+        }
+        assert!(parse_bool(None), "a value-less key is true to git");
     }
 }
