@@ -23,9 +23,6 @@ const KEY: &str = "core.autocrlf";
 /// Just it, for a `--get-regexp` pattern.
 const PATTERN: &str = r"^core\.autocrlf$";
 
-/// What the read is called when it fails, in front of a reader.
-const READ_NAMED: &str = "git config --get-regexp core.autocrlf";
-
 /// The three answers git takes for `core.autocrlf`. Whether git converts
 /// at all is [`AutoCrlf::normalises`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +127,7 @@ pub async fn held(
     scope: ConfigScope,
     cancel: &CancellationToken,
 ) -> Result<Option<AutoCrlf>, GitError> {
-    let out = config::get_regexp_at(executor, workdir, scope, PATTERN, READ_NAMED, cancel).await?;
+    let out = config::get_regexp_at(executor, workdir, scope, PATTERN, cancel).await?;
     Ok(AutoCrlf::of_records(&out))
 }
 
@@ -145,7 +142,7 @@ pub async fn effective(
     workdir: &Path,
     cancel: &CancellationToken,
 ) -> Result<Option<AutoCrlf>, GitError> {
-    let out = config::get_regexp(executor, workdir, PATTERN, READ_NAMED, cancel).await?;
+    let out = config::get_regexp(executor, workdir, PATTERN, cancel).await?;
     Ok(AutoCrlf::of_records(&out))
 }
 

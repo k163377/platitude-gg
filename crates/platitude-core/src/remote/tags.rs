@@ -138,11 +138,7 @@ pub async fn push_tag(
             Held::OnAnotherCommit => {}
             // Gone since git looked: nothing to say it stands elsewhere.
             Held::Nowhere => {
-                return Err(GitError::Failed {
-                    command,
-                    code: out.code,
-                    stderr: out.failure_message(),
-                });
+                return Err(out.failed());
             }
         }
     }

@@ -113,14 +113,9 @@ pub(super) async fn forecast(
         .arg(ours.to_hex())
         .arg(commit.to_hex())
         .answers_by_code(1);
-    let command = cmd.describe();
     let out = exec.run_unchecked(cmd, cancel).await?;
     if out.code > 1 {
-        return Err(GitError::Failed {
-            command,
-            code: out.code,
-            stderr: out.failure_message(),
-        });
+        return Err(out.failed());
     }
     // The tree first, then a conflicted entry a record.
     let mut records = out.stdout.split(|b| *b == 0).filter(|r| !r.is_empty());
@@ -184,13 +179,7 @@ async fn commit_holding(
     let head = match out.code {
         0 => Some(oid_of(&out.stdout_utf8(), "git rev-parse")?),
         1 => None,
-        code => {
-            return Err(GitError::Failed {
-                command: "git rev-parse --verify -q HEAD^{commit}".to_string(),
-                code,
-                stderr: out.failure_message(),
-            });
-        }
+        _ => return Err(out.failed()),
     };
     if let Some(head) = head {
         let cmd = GitCommand::new()
@@ -402,14 +391,9 @@ async fn ignored_among(
         .args(["check-ignore", "-z", "--stdin"])
         .input(input)
         .answers_by_code(1);
-    let command = cmd.describe();
     let out = exec.run_unchecked(cmd, cancel).await?;
     if out.code > 1 {
-        return Err(GitError::Failed {
-            command,
-            code: out.code,
-            stderr: out.failure_message(),
-        });
+        return Err(out.failed());
     }
     Ok(out
         .stdout

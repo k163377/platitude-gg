@@ -190,11 +190,7 @@ pub async fn move_if_at(
         .arg(&own);
     let now = executor.run_unchecked(read, cancel).await?;
     if now.code == 0 && now.stdout_utf8().trim() == tip.to_hex() {
-        Err(GitError::Failed {
-            command: format!("git update-ref {own}"),
-            code: out.code,
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        })
+        Err(out.failed())
     } else {
         Ok(HeldMove::MovedUnder)
     }
@@ -486,18 +482,13 @@ pub async fn track(
         .except_when_it_says(crate::relied_messages::LOCK_TAKEN)
         .args(["branch", &format!("--set-upstream-to={reading}")])
         .args(["--end-of-options", local]);
-    let command = cmd.describe();
     let out = executor.run_unchecked(cmd, cancel).await?;
     if out.code == 0 {
         return Ok(Tracking::Set);
     }
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     if out.code != 128 || crate::relied_messages::LOCK_TAKEN.found_in(&stderr) {
-        return Err(GitError::Failed {
-            command,
-            code: out.code,
-            stderr,
-        });
+        return Err(out.failed());
     }
     Ok(Tracking::Refused)
 }
@@ -567,11 +558,7 @@ pub async fn is_merged_into(
     match out.code {
         0 => Ok(true),
         1 => Ok(false),
-        code => Err(GitError::Failed {
-            command: format!("git merge-base --is-ancestor {rev} {into}"),
-            code,
-            stderr: out.stderr_utf8().trim().to_string(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 

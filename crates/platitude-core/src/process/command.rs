@@ -362,6 +362,8 @@ impl Default for GitCommand {
 /// (`super::slots`); nothing else copies output.
 #[derive(Debug, Default, Clone)]
 pub struct GitOutput {
+    /// The command, as the command log spells it.
+    pub command: String,
     /// Exit code; `-1` when the process was terminated by a signal.
     pub code: i32,
     /// Raw stdout. Empty for streaming runs (bytes went to the callback).
@@ -380,6 +382,17 @@ impl GitOutput {
 
     pub fn stderr_utf8(&self) -> std::borrow::Cow<'_, str> {
         String::from_utf8_lossy(&self.stderr)
+    }
+
+    /// The run as a failure. The one way a caller reading the code itself
+    /// makes one, so that the command is spelled as the log's row has it.
+    #[must_use]
+    pub fn failed(&self) -> crate::error::GitError {
+        crate::error::GitError::Failed {
+            command: self.command.clone(),
+            code: self.code,
+            stderr: self.failure_message(),
+        }
     }
 
     /// git's own explanation of a failure, unedited: stderr, else stdout —

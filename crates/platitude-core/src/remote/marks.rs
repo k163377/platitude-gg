@@ -158,13 +158,7 @@ pub async fn kept_marks(
             branch_push_remotes: parse_branch_push_remotes(&out.stdout),
         }),
         1 => Ok(KeptMarks::default()),
-        code => Err(GitError::Failed {
-            command: "git config --get-regexp remote.pushDefault checkout.defaultRemote \
-                      branch.*.pushRemote"
-                .to_string(),
-            code,
-            stderr: out.failure_message(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 
@@ -379,14 +373,7 @@ pub async fn push_marks(
         1 => Ok(PushMarks::default()),
         // Only 1 is "unset"; anything else (an unreadable config) is a
         // failure: a push planned on a misread "unset" rewrites upstreams.
-        code => Err(GitError::Failed {
-            command: format!(
-                "git config --get-regexp branch.{branch}.pushRemote/remote/merge \
-                 remote.pushDefault remote.*.fetch"
-            ),
-            code,
-            stderr: out.failure_message(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 
@@ -468,13 +455,7 @@ pub async fn clear_origin(
         let out = executor.run_unchecked(cmd, cancel).await?;
         match out.code {
             0 | 5 => {}
-            code => {
-                return Err(GitError::Failed {
-                    command: format!("git config --unset {key}"),
-                    code,
-                    stderr: out.failure_message(),
-                });
-            }
+            _ => return Err(out.failed()),
         }
     }
     Ok(())
@@ -503,11 +484,7 @@ pub(super) async fn unmark_checkout_default(
     let out = executor.run_unchecked(cmd, cancel).await?;
     match out.code {
         0 | 5 => Ok(()),
-        code => Err(GitError::Failed {
-            command: format!("git config --local --fixed-value --unset {key} {name}"),
-            code,
-            stderr: out.failure_message(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 

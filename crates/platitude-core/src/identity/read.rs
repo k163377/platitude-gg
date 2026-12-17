@@ -89,14 +89,7 @@ pub async fn load(
     workdir: &Path,
     cancel: &CancellationToken,
 ) -> Result<AuthorConfig, GitError> {
-    let out = config::get_regexp(
-        executor,
-        workdir,
-        CONFIG_PATTERN,
-        "git config --get-regexp",
-        cancel,
-    )
-    .await?;
+    let out = config::get_regexp(executor, workdir, CONFIG_PATTERN, cancel).await?;
     Ok(parse_config(&out))
 }
 

@@ -110,7 +110,6 @@ pub async fn branch_before(
         executor,
         workdir,
         &format!("^branch\\.{literal}\\.(remote|merge)$"),
-        "the branch's upstream",
         cancel,
     )
     .await?;

@@ -193,14 +193,7 @@ pub async fn user_defined_tools(
     workdir: &Path,
     cancel: &CancellationToken,
 ) -> Result<Vec<String>, GitError> {
-    let out = config::get_regexp(
-        executor,
-        workdir,
-        r"^mergetool\..*\.cmd$",
-        "git config --get-regexp",
-        cancel,
-    )
-    .await?;
+    let out = config::get_regexp(executor, workdir, r"^mergetool\..*\.cmd$", cancel).await?;
     // Only the key is read: a `cmd` with no value still names a tool.
     let mut names = Vec::new();
     for record in config::parse_z_records(&out) {
@@ -244,9 +237,7 @@ pub async fn set_merge_tool(
         let out = executor.run_unchecked(cmd, cancel).await?;
         return match out.code {
             0 | 5 => Ok(()),
-            _ => Err(GitError::Rejected {
-                message: out.failure_message(),
-            }),
+            _ => Err(out.failed()),
         };
     }
     // No `--`: `git config <key> -- <value>` stores "--" as the value.

@@ -214,7 +214,6 @@ async fn resolve(
         // Exit 1 = "no such commit", the answer at the first commit's
         // parent (.claude/rules/core.md).
         .answers_by_code(1);
-    let described = cmd.describe();
     let out = executor.run_unchecked(cmd, cancel).await?;
     match out.code {
         0 => {}
@@ -222,13 +221,7 @@ async fn resolve(
         // non-commit). A 128 is git failing to read; taking it as "no such
         // commit" would rebase a broken repository from the root.
         1 => return Ok(None),
-        code => {
-            return Err(GitError::Failed {
-                command: described,
-                code,
-                stderr: out.failure_message(),
-            });
-        }
+        _ => return Err(out.failed()),
     }
     let text = out.stdout_utf8().trim().to_string();
     Ok((!text.is_empty()).then_some(text))

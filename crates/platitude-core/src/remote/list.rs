@@ -56,7 +56,6 @@ pub async fn list(
         executor,
         workdir,
         r"^remote\..*\.(url|pushurl|fetch)$",
-        "git config --get-regexp remote",
         cancel,
     )
     .await?;

@@ -239,7 +239,6 @@ pub async fn untrack_deleted(
         workdir,
         config::ConfigScope::Local,
         r"^branch\.",
-        "git config --local --get-regexp branch",
         cancel,
     )
     .await?;
@@ -308,14 +307,7 @@ async fn tracking_branches(
     target: &RemoteBranch,
     cancel: &CancellationToken,
 ) -> Result<Vec<String>, GitError> {
-    let out = config::get_regexp(
-        executor,
-        workdir,
-        r"^branch\.",
-        "git config --get-regexp branch",
-        cancel,
-    )
-    .await?;
+    let out = config::get_regexp(executor, workdir, r"^branch\.", cancel).await?;
     Ok(parse_tracking(&out, target))
 }
 

@@ -101,15 +101,8 @@ pub async fn remote_before(
     let pattern = format!(
         r"^(remote\.{literal}\.[^.]*|branch\..*\.(remote|merge|pushremote)|remote\.pushdefault|checkout\.defaultremote)$"
     );
-    let found = config::get_regexp_at(
-        executor,
-        workdir,
-        ConfigScope::Local,
-        &pattern,
-        "the remote's settings",
-        cancel,
-    )
-    .await?;
+    let found =
+        config::get_regexp_at(executor, workdir, ConfigScope::Local, &pattern, cancel).await?;
     Ok(configured(name, &found))
 }
 
@@ -246,7 +239,6 @@ pub(super) async fn restore(
         workdir,
         ConfigScope::Local,
         &format!(r"^remote\.{literal}\.[^.]*$"),
-        "the remote's settings",
         cancel,
     )
     .await?;
@@ -273,14 +265,7 @@ pub(super) async fn restore(
         "refs/heads/",
     ]);
     let (now, branches) = tokio::try_join!(
-        config::get_regexp_at(
-            executor,
-            workdir,
-            ConfigScope::Local,
-            pattern,
-            "what names the remotes",
-            cancel
-        ),
+        config::get_regexp_at(executor, workdir, ConfigScope::Local, pattern, cancel),
         executor.run(branches, cancel),
     )?;
     let branches = branches.stdout_utf8();

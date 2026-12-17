@@ -16,17 +16,13 @@ use crate::process::{GitCommand, GitExecutor};
 /// resolve it here, for [`parse_z_records`].
 ///
 /// Nothing matching (exit 1) is an answer: empty output.
-///
-/// `named` is what a failure is called in the error the user sees, so each
-/// caller names the keys it was after.
 pub async fn get_regexp(
     executor: &GitExecutor,
     workdir: &Path,
     pattern: &str,
-    named: &str,
     cancel: &CancellationToken,
 ) -> Result<Vec<u8>, GitError> {
-    read(executor, workdir, None, pattern, named, cancel).await
+    read(executor, workdir, None, pattern, cancel).await
 }
 
 /// The same read, narrowed to one of git's configuration files — the only
@@ -37,10 +33,9 @@ pub async fn get_regexp_at(
     workdir: &Path,
     scope: ConfigScope,
     pattern: &str,
-    named: &str,
     cancel: &CancellationToken,
 ) -> Result<Vec<u8>, GitError> {
-    read(executor, workdir, Some(scope), pattern, named, cancel).await
+    read(executor, workdir, Some(scope), pattern, cancel).await
 }
 
 /// Which of git's configuration files a value is written to, and which one
@@ -71,7 +66,6 @@ async fn read(
     workdir: &Path,
     scope: Option<ConfigScope>,
     pattern: &str,
-    named: &str,
     cancel: &CancellationToken,
 ) -> Result<Vec<u8>, GitError> {
     let mut cmd = GitCommand::new()
@@ -86,11 +80,7 @@ async fn read(
     match out.code {
         0 => Ok(out.stdout),
         1 => Ok(Vec::new()),
-        code => Err(GitError::Failed {
-            command: named.to_string(),
-            code,
-            stderr: out.failure_message(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 

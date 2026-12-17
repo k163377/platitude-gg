@@ -90,11 +90,7 @@ pub async fn untracked_patch(
         .arg(path);
     let out = executor.run_unchecked(cmd, cancel).await?;
     if out.code != 0 && out.code != 1 {
-        return Err(GitError::Failed {
-            command: format!("git diff --no-index /dev/null {path}"),
-            code: out.code,
-            stderr: out.stderr_utf8().trim().to_string(),
-        });
+        return Err(out.failed());
     }
     Ok(out.stdout)
 }

@@ -303,11 +303,7 @@ async fn head_is_empty(
     match out.code {
         0 => Ok(true),
         1 => Ok(false),
-        code => Err(GitError::Failed {
-            command: "git diff-tree --quiet HEAD".to_string(),
-            code,
-            stderr: out.stderr_utf8().into_owned(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 
@@ -348,11 +344,7 @@ pub async fn amend_would_empty(
     match out.code {
         0 => Ok(true),
         1 => Ok(false),
-        code => Err(GitError::Failed {
-            command: "git diff-index --cached --quiet HEAD~1".to_string(),
-            code,
-            stderr: out.stderr_utf8().into_owned(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 
@@ -406,11 +398,7 @@ pub async fn is_in_history(
     match out.code {
         0 => Ok(true),
         1 => Ok(false),
-        code => Err(GitError::Failed {
-            command: format!("git merge-base --is-ancestor {} {tip}", oid.to_hex()),
-            code,
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        }),
+        _ => Err(out.failed()),
     }
 }
 

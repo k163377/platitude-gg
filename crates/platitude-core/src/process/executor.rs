@@ -358,14 +358,9 @@ impl GitExecutor {
         cmd: GitCommand,
         cancel: &CancellationToken,
     ) -> Result<GitOutput, GitError> {
-        let described = cmd.describe();
         let out = self.run_unchecked(cmd, cancel).await?;
         if out.code != 0 {
-            return Err(GitError::Failed {
-                command: described,
-                code: out.code,
-                stderr: out.failure_message(),
-            });
+            return Err(out.failed());
         }
         Ok(out)
     }
@@ -912,6 +907,7 @@ impl GitExecutor {
                     &message,
                 );
                 Ok(GitOutput {
+                    command: described,
                     code,
                     stdout: Vec::new(),
                     stderr,

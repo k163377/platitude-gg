@@ -476,11 +476,7 @@ pub async fn file_diff_raw(
                 )
                 .await?;
             if out.code != 0 && out.code != 1 {
-                return Err(GitError::Failed {
-                    command: format!("git diff --no-index /dev/null {path}"),
-                    code: out.code,
-                    stderr: out.stderr_utf8().trim().to_string(),
-                });
+                return Err(out.failed());
             }
             return Ok(out.stdout);
         }
