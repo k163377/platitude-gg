@@ -138,7 +138,7 @@
 - (2) と (3) は同じ穴の両側: `Popup` は下の item から hover を奪うが、handler が `contentItem` だと padding の帯は popup 自身も拾わない — 帯の上では開いた側・開かれた側・下の行の 3 つ全部が「居ない」と答える。flush で開く `RefListPopup` はその帯が入口なので `Qt.callLater` 閉じは降りる手を毎回弾く。`background` の handler と `hoverKeepMs` は必ず対で持つ。下の行は疑わなくてよい
 
 - **「間を空けた 2 回目のクリック」は `ReclickGesture` の 1 部品で、置き場は「面ごとに 1 つ」**(`click()` / `drop()` / `forget()` / `armedFor()`)。**行(デリゲート)が持つと壊れる** — 理由・グラフとカードの共有・鍵の取り方は `ReclickGesture.qml` と `GraphList.reclick` のコメント
-- **名前の箱の規則は箱が名指す ref の種類で選ぶ**: ブランチの箱は `GitFacts.validBranchName`、タグの箱は `GitFacts.validTagName`。書式だけの判定(`tag::ref_format_ok`)を箱に使わない(断る名前と git の版差は `platitude_core::tag` / `branch` のコメント)
+- **名前の箱の規則は箱が名指す ref の種類で選ぶ**: `ref_name::refusal` に `RefKind`(ブランチ・タグ・リモート・リモートのブランチの改名)を渡す 1 つの入口で、箱は `Words.nameFault(repoTab, kind, …)` で訊く。書式だけの判定(`tag::ref_format_fault`)を箱に使わない(断る名前と git の版差は `platitude_core::ref_name` / `ref_files` のコメント)
 - PR 判定(`ls-remote refs/pull`)は P4 のままで `_PGG_FAKE_PR` がプレビュー(状態バッジの意匠は `RefChip.hasBadge`、タグ側のデータ配線は `session::ops_remote_tags` のモジュールコメント)
 - **メニューの群は `AppMenu` の入れ子(`>`)で作る**(規約 §メニュー の入れ子)— 題名行は親の `delegate` が作るので、印は子メニュー側の `titleKind` / `titleTint` に書く。**BRANCH / WORKTREE / TAG は部品**(`RefBranchMenu` / `RefWorktreeMenu` / `RefTagMenu`)で、**左メニューの ref メニューとグラフ行のメニューが同じ実体を持つ**。**`font:` の一括代入と `font.weight:` は同居できない**("Property has already been assigned a value" で QML ごとロード失敗 — 家族と字送りを個別に書く。家族は `Theme.uiFamily`)
 - **`lineHeightMode: Text.FixedHeight` は行の高さを固定するだけで、基線は行の上端 + 書体の ascent のまま**(`qquicktext.cpp` の `setLineGeometry` は行の y を積むだけ・`AlignTop` の dy は 0)—— 行の箱で積んだ字のインクは書体ごとに違う所に落ちる(12px の ascent は Hiragino Sans(mac)約 11px・Yu Gothic UI 13px・Noto Sans JP 14px)。**印と組む数字はインクで置く**(実装とヘッドレスでの測り方は `NavRail.countInkTop` のコメント)
