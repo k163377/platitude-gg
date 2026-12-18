@@ -2274,9 +2274,12 @@ FocusScope {
     // Run straight even for a pushed commit, as `squashCommit`.
     function saveMessage(oidHex, subject, body) {
         // Marked only for a save the queue took: one its door turned away (`hub::Gate`) sends nothing, and the mark
-        // would stand to move the selection when another write takes the commit away.
-        if (repoTab.rewordCommit(oidHex, subject, body))
-            page.rewordFollows = true
+        // would stand to move the selection when another write takes the commit away — nor would an answer come to
+        // give the boxes back (`DetailsPane.noteSaving`).
+        if (!repoTab.rewordCommit(oidHex, subject, body))
+            return
+        page.rewordFollows = true
+        detailsPane.noteSaving(oidHex, subject, body)
     }
     /// A save of this page is out, and the reader has not moved since (`activateRow` puts it down): its answer lands
     /// the selection on the commit the save made — the one core found by its parents (`answer.rewordedTo`), HEAD only
@@ -2570,6 +2573,9 @@ FocusScope {
         // A move refused sent nothing on its way to the screen, whatever else this notify carried.
         if (answer.moveRefused)
             page.moveLanding = ""
+        // A saved message refused: the details pane's boxes take keys again, the words kept to save again.
+        if (answer.op === "reword" && !answer.landed)
+            detailsPane.settleSaving(false, false)
         // Refused: told in its turn (`tellRefusals`); rows taken away for it are already back, the delete's owner
         // restored them on the answer itself (`ops_delete::delete_answered`).
         if (!answer.landed)
@@ -2600,11 +2606,13 @@ FocusScope {
             page.pendingHeadFromSeq = answer.headSeq
             page.pendingHeadAsked = true
         }
-        // The editor stops offering to save, and keeps the words until the selection reaches the rewritten commit.
-        if (answer.reworded) {
+        // A saved message landed: the details pane stops offering to save what landed, and its boxes take keys again
+        // once the landing above is over and the commit it went to is read (`DetailsPane.keysHeld`) — settled after
+        // the landing is owed, so the keys are never given back in between.
+        if (answer.op === "reword")
+            detailsPane.settleSaving(true, answer.reworded && page.pendingHeadSelect)
+        if (answer.reworded)
             page.rewordFollows = false
-            detailsPane.noteMessageSaved()
-        }
         // Moving HEAD rewrites the tree and index under the diff, so the centre goes back to the graph.
         if (answer.movedHead)
             page.closeDiff()
@@ -3537,6 +3545,7 @@ FocusScope {
         page.pendingWipSelect = false
         page.pendingWipFromSeq = 0
         page.rewordFollows = false
+        detailsPane.settleSaving(false, false)
         // A standing question was asked of the tree left — the leave question would read the arriving one's tree and
         // say what never happened in it — and the tab walks away from it, and from those still waiting their turn,
         // dropped first: taking the bar down makes room for them.
@@ -4723,6 +4732,7 @@ FocusScope {
                     DetailsPane {
                         id: detailsPane
                         anchors.fill: parent
+                        selectionFollowing: page.pendingHeadSelect
                         // The run button's seat is carved off the pane's foot while a plan stands — the pane's own
                         // press-things-here edge moves up with it (デザイン規約 §コミットメッセージの 2 つの枠「押す物はペインの底」).
                         anchors.bottomMargin: planRunSeat.visible ? planRunSeat.height : 0
@@ -4788,8 +4798,8 @@ FocusScope {
                             if (page.planReword) {
                                 planModel.setMessage(planModel.selectedRow, subject, body)
                                 // Taken synchronously — the typed text is the resting text now
-                                // (the write path hears it from a kind answer's `reworded`).
-                                detailsPane.noteMessageSaved()
+                                // (the write path hears it from its answer, `DetailsPane.settleSaving`).
+                                detailsPane.noteMessageSaved(subject, body)
                             } else if (!page.planActive) {
                                 page.saveMessage(oidHex, subject, body)
                             }

@@ -35,6 +35,71 @@ ColumnLayout {
     // ---- what the pane says about the boxes -------------------------
     /// Whether the boxes refuse typing (the details pane on a commit that cannot be rewritten from here).
     property bool readOnly: false
+    /// The boxes take no edit for now, drawn as they stand — placeholder, caret and colour as if they did: the details
+    /// pane's save is out (`DetailsPane.keysHeld`), and its words are what the boxes show. Not `readOnly`: Qt sends a
+    /// box's caret to its end and stops drawing it whenever that flips (`QQuickTextEdit::setReadOnly`). An edit that
+    /// lands all the same — a key, the words an input method commits, a paste, a drop — is put back as it lands
+    /// (`keepHeld`); this editor's own writes (`setMessage` / `setTexts`) are what the boxes hold from then on.
+    property bool holding: false
+    onHoldingChanged: {
+        if (editor.holding)
+            editor.noteHeld()
+    }
+    property string heldSubject: ""
+    property string heldBody: ""
+    property int heldSubjectAt: 0
+    property int heldBodyAt: 0
+    property bool writingOwn: false
+    function noteHeld() {
+        editor.heldSubject = summaryArea.text
+        editor.heldBody = descBox.text
+        editor.heldSubjectAt = summaryArea.cursorPosition
+        editor.heldBodyAt = descBox.cursorPosition
+    }
+    function keepHeld() {
+        if (!editor.holding || editor.writingOwn)
+            return
+        editor.writingOwn = true
+        if (summaryArea.text !== editor.heldSubject)
+            summaryArea.text = editor.heldSubject
+        if (descBox.text !== editor.heldBody)
+            descBox.text = editor.heldBody
+        editor.writingOwn = false
+        // The caret a turn late: the edit put back here still moves it once it returns (a key's insert ends with the
+        // caret past what it wrote), and that move is not the hand's.
+        editor.caretOwed = true
+        Qt.callLater(editor.putCaretBack)
+    }
+    property bool caretOwed: false
+    function putCaretBack() {
+        editor.caretOwed = false
+        if (!editor.holding)
+            return
+        editor.writingOwn = true
+        summaryArea.cursorPosition = Math.min(editor.heldSubjectAt, summaryArea.length)
+        descBox.cursorPosition = Math.min(editor.heldBodyAt, editor.heldBody.length)
+        editor.writingOwn = false
+    }
+    /// The caret moved by hand while held, on the held words. Read off the document: a key's insert moves the caret
+    /// before `text` says what it wrote, and that move is the edit's, not the hand's.
+    function followHeldCaret() {
+        if (!editor.holding || editor.writingOwn || editor.caretOwed)
+            return
+        if (summaryArea.getText(0, summaryArea.length) === editor.heldSubject)
+            editor.heldSubjectAt = summaryArea.cursorPosition
+        if (descBox.documentText() === editor.heldBody)
+            editor.heldBodyAt = descBox.cursorPosition
+    }
+    Connections {
+        target: summaryArea
+        function onTextChanged() { editor.keepHeld() }
+        function onCursorPositionChanged() { editor.followHeldCaret() }
+    }
+    Connections {
+        target: descBox
+        function onTextChanged() { editor.keepHeld() }
+        function onCursorPositionChanged() { editor.followHeldCaret() }
+    }
     /// Why they refuse, in one line ("" when they do not).
     property string blockedTip: ""
     /// Stands in for the pointer on the summary box — hover cannot be injected.
@@ -164,9 +229,13 @@ ColumnLayout {
     /// Swap in a different message: it opens at its rest height and first line — a pull and a reading position belong
     /// to the message they were made on (`DescriptionBox.resetForNewMessage`).
     function setMessage(subject, description) {
+        editor.writingOwn = true
         summaryArea.text = subject
         descBox.text = description
         summaryArea.cursorPosition = 0
+        editor.writingOwn = false
+        if (editor.holding)
+            editor.noteHeld()
         editor.summaryPinned = true
         editor.summaryToTop()
         descBox.resetForNewMessage()
@@ -192,8 +261,12 @@ ColumnLayout {
     }
     /// Write the texts alone (a revert, a smoke hook): the caret, the scroll and the pull stay put.
     function setTexts(subject, description) {
+        editor.writingOwn = true
         summaryArea.text = subject
         descBox.text = description
+        editor.writingOwn = false
+        if (editor.holding)
+            editor.noteHeld()
     }
     /// Escape in one of the boxes: the caret goes, so the row that saves comes down. The text is the owner's to keep
     /// or drop — the details pane drops its draft (`DetailsPane.syncMessage`), the commit editor keeps it

@@ -22,6 +22,9 @@ Flickable {
     required property real paneWidth
     required property bool editable
     required property string editBlocked
+    /// A save of the boxes is out: they take no keys until it is answered and followed, drawn as they stood
+    /// (`DetailsPane.keysHeld`).
+    required property bool saving
     required property bool busy
     required property bool published
     required property bool amendEmpties
@@ -200,6 +203,7 @@ Flickable {
                 Layout.fillWidth: true
                 Layout.preferredHeight: msgEditor.pairHeight
                 readOnly: !block.editable
+                holding: block.saving
                 blockedTip: block.editBlocked
                 summaryPointedAt: block.summaryPointedAt
                 listHeight: block.listHeight

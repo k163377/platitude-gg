@@ -280,14 +280,68 @@ ColumnLayout {
             return
         detailsPane.fillMessage(false)
     }
+    /// Escape's: the resting text back. Not over a save out — what the boxes hold is what it sends, no draft.
     function revertMessage() {
+        if (detailsPane.keysHeld)
+            return
         block.setTexts(detailsPane.baseSubject, detailsPane.baseBody)
     }
-    /// git took the new message: what was written becomes the resting text, since the model still holds the old one
-    /// until the selection follows.
-    function noteMessageSaved() {
-        detailsPane.baseSubject = block.subjectText
-        detailsPane.baseBody = block.bodyText
+    /// What was saved becomes the resting text: the model still holds the old message until the selection follows the
+    /// save to the commit it made (`RepoPage.rewordFollows`), or a plan took it (`RepoPage.planReword`).
+    function noteMessageSaved(subject, body) {
+        detailsPane.baseSubject = subject
+        detailsPane.baseBody = body
+    }
+    /// A save of the boxes is out (`RepoPage.saveMessage`): the commit it rewrites and the words it sends, `savingOid`
+    /// empty while none is. The boxes take no keys until it is answered — the selection follows a landed save to the
+    /// commit it made and the boxes start over from that commit's message (`syncMessage`), so a word typed meanwhile
+    /// would be in no save, and gone. They look as they stood at the press meanwhile (`MessageEditor.holding`).
+    property string savingOid: ""
+    property string savingSubject: ""
+    property string savingBody: ""
+    /// The save landed and the selection follows it (`RepoPage.rewordFollows`): the keys stay held until the follow is
+    /// over and the commit it went to is read — given back on the old commit, a word typed before the selection
+    /// reaches the new one would go with the move.
+    property bool savingFollowed: false
+    /// The page still owes the selection a landing (`RepoPage.pendingHeadSelect`). It ends on the commit the save made,
+    /// or let go where that commit never came (`letGoOfLostReword`).
+    property bool selectionFollowing: false
+    /// The boxes take no keys: a save is out, or landed and followed until the commit the selection went to is read —
+    /// or its read failed, or the follow was let go, which leave the boxes on what they hold, words and all.
+    readonly property bool keysHeld: detailsPane.savingOid !== ""
+                                     && (!detailsPane.savingFollowed || detailsPane.selectionFollowing
+                                         || detailsPane.details.loading)
+    onSelectionFollowingChanged: Qt.callLater(detailsPane.letGoOfFollowedSave)
+    /// The keys given back after the follow: the save is over, and a later landing owed for another write holds
+    /// nothing. A turn late — the page puts its landing down before it asks the commit's read
+    /// (`RepoPage.tryPendingHeadSelect`), and in that turn the read is not out yet.
+    function letGoOfFollowedSave() {
+        if (detailsPane.savingFollowed && !detailsPane.selectionFollowing && !detailsPane.details.loading) {
+            detailsPane.savingOid = ""
+            detailsPane.savingFollowed = false
+        }
+    }
+    function noteSaving(oidHex, subject, body) {
+        detailsPane.savingOid = oidHex
+        detailsPane.savingSubject = subject
+        detailsPane.savingBody = body
+        detailsPane.savingFollowed = false
+    }
+    /// The save is over. Landed, the words it sent are the resting text where the boxes still hold them on its commit
+    /// — another commit read since is that commit's own, read back as it was —, and where the selection `follows` it
+    /// from there the keys wait for the commit it made. Refused, or left behind with the worktree the tab walked away
+    /// from, the boxes keep the words to save again.
+    function settleSaving(landed, follows) {
+        const there = detailsPane.baseOid === detailsPane.savingOid
+        if (landed && there && block.subjectText === detailsPane.savingSubject
+                && block.bodyText === detailsPane.savingBody)
+            detailsPane.noteMessageSaved(detailsPane.savingSubject, detailsPane.savingBody)
+        if (landed && follows === true && there) {
+            detailsPane.savingFollowed = true
+            return
+        }
+        detailsPane.savingOid = ""
+        detailsPane.savingFollowed = false
     }
     function submitMessage() {
         // Silent: the button stands from the moment someone is writing (`MessageActionsRow.editing`), so a press with
@@ -296,9 +350,9 @@ ColumnLayout {
             return
         detailsPane.messageSubmitted(detailsPane.details.shaHex, block.subjectText, block.bodyText)
     }
-    /// Smoke hook: type the way a keystroke would — not at all while read-only.
+    /// Smoke hook: type the way a keystroke would — not at all while read-only, nor over a save out.
     function setMessageText(subject, body) {
-        if (!detailsPane.editable)
+        if (!detailsPane.editable || detailsPane.keysHeld)
             return
         block.setTexts(subject, body)
     }
@@ -375,6 +429,7 @@ ColumnLayout {
         function onChanged() {
             detailsPane.syncMessage()
             detailsPane.judgeStash()
+            Qt.callLater(detailsPane.letGoOfFollowedSave)
         }
     }
     Component.onCompleted: {
@@ -494,6 +549,7 @@ ColumnLayout {
         paneWidth: detailsPane.width
         editable: detailsPane.editable
         editBlocked: detailsPane.editBlocked
+        saving: detailsPane.keysHeld
         busy: detailsPane.busy
         published: detailsPane.published
         amendEmpties: detailsPane.amendEmpties

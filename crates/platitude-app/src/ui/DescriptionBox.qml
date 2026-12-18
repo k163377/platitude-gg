@@ -32,6 +32,9 @@ Rectangle {
     property real owed: 0
 
     property alias text: area.text
+    property alias cursorPosition: area.cursorPosition
+    /// The words as the document holds them this moment — `text` says an edit's words only once it is told.
+    function documentText() { return area.getText(0, area.length) }
     property alias readOnly: area.readOnly
     /// The words the empty box shows, drawn by the box with a `PlainTextLabel` (`SummaryArea.placeholder` says why).
     property string placeholder: ""
