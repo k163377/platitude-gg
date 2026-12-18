@@ -61,22 +61,25 @@ Item {
             // A worktree's WORKTREE card, raised where a hand raises it: its WORKTREES row's right-click (the row's
             // own press), or the graph row its chip is on (`worktree-graph`, the row's own right-click door). The
             // argument is the worktree's folder, `:go` on the graph one to press. The menu verb stands the card (a
-            // greyed row wears its tip); the others press `worktree remove` — landing, or refused by git into the
-            // report bar. `worktree-held` holds the in-between open: what the press took off the screen before
-            // anything was read again.
+            // greyed row wears its tip); `worktree-remove` and `worktree-graph <folder>:go` press `worktree remove`
+            // and wait for the list the worktree leaves. `worktree-remove-refused` stands the card over a worktree
+            // holding work, whose row stands greyed and says why before any press. `worktree-held` holds the
+            // in-between open: what the press took off the screen before anything was read again.
             // The folder is the row's `name`, the repository's own worktree included: the screen draws that row
             // with its branch, but `--preset worktrees` names it `repo`. That preset's rows: `topic` (on a branch,
             // removable), `detached` (no branch), `hotfix` / `spike` (locked with / without a reason), `repo` (a card
             // with no `worktree remove`), `gone` (its folder gone: removing it drops the record alone). The worktree
             // this tab stands in (`This tab is showing this worktree`) takes no preset: open `topic` of
             // `cargo xtask demo-repo worktrees` with `--repo` and run `worktree-menu topic`. `worktree-remove-refused`
-            // is `topic --preset carried` (uncommitted work), with `--allow-write-failure`.
+            // is `topic --preset carried` (uncommitted work); `topic:hidden` hides that worktree from the graph by its
+            // eye once its row stands — its work read — and raises the card once the row has gone: what was read of
+            // it still greys the row (`RefMenuFacts.cardChanged`).
             const go = arg.endsWith(":go")
-            worktreeMenuTimer.worktree = go ? arg.slice(0, -3) : arg
+            const hidden = arg.endsWith(":hidden")
+            worktreeMenuTimer.worktree = go ? arg.slice(0, -3) : hidden ? arg.slice(0, -7) : arg
+            worktreeMenuTimer.hidden = hidden
             worktreeMenuTimer.onGraph = act === "worktree-graph"
-            worktreeMenuTimer.press = act === "worktree-remove" || act === "worktree-remove-refused" || go
-                                      || act === "worktree-held"
-            worktreeMenuTimer.refused = act === "worktree-remove-refused"
+            worktreeMenuTimer.press = act === "worktree-remove" || go || act === "worktree-held"
             worktreeMenuTimer.holding = act === "worktree-held"
             worktreeMenuTimer.start()
             return true
@@ -644,10 +647,21 @@ Item {
         property string worktree: ""
         property bool onGraph: false
         property bool press: false
-        property bool refused: false
         property bool holding: false
+        /// The worktree hidden from the graph before the menu goes up (`topic:hidden`).
+        property bool hidden: false
         readonly property var menu: acts.menuOn(worktreeMenuTimer.onGraph)
         readonly property var card: acts.worktreeCardOn(worktreeMenuTimer.onGraph)
+        /// The worktree's path, empty while the listing does not hold it.
+        function full() {
+            const at = acts.rowOf("worktree", worktreeMenuTimer.worktree)
+            return at < 0 ? "" : worktreesModel.fullAt(at)
+        }
+        /// Whether the graph draws the worktree's uncommitted row.
+        function drawn() {
+            const path = worktreeMenuTimer.full()
+            return path !== "" && graphModel.rowOfKey(GitFacts.worktreeKey(path)) >= 0
+        }
         /// Raises the menu, through the row's own door. False while the row is not there yet.
         function raise() {
             const at = acts.rowOf("worktree", worktreeMenuTimer.worktree)
@@ -709,7 +723,16 @@ Item {
         onTriggered: {
             const op = worktreeMenuTimer
             const card = op.card
-            if (op.at("start")) {
+            if (op.at("start") && op.hidden) {
+                if (!Awaited.all("worktree_menu_drawn", { "live": driver.menusLive(), "drawn": op.drawn() }))
+                    return
+                op.input("hidden", () => worktreesModel.toggleGraph(op.full(), false))
+                return
+            }
+            if (op.at("hidden")
+                    && !Awaited.all("worktree_menu_hidden", { "gone": !op.drawn(), "page": PageSettled.settled(page) }))
+                return
+            if (op.at("start") || op.at("hidden")) {
                 if (!Awaited.all("worktree_menu_open", { "live": driver.menusLive() }))
                     return
                 if (!op.input("raised", () => {
@@ -772,12 +795,7 @@ Item {
                 }))
                 return
             op.stop()
-            // git keeps the worktree and says why: the bar is the answer, in the gesture's yellow, and the log stays
-            // shut (`write_notice log=`; user decision — ask before changing). `mark=` is the tree mark before the
-            // folder in the heading, worn only by a notice naming a worktree.
-            if (op.refused)
-                driver.barrierNotice.start()
-            else if (op.holding)
+            if (op.holding)
                 worktreeHeldTimer.start()
             else
                 worktreeGoneTimer.start()

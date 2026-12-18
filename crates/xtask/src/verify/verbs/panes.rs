@@ -665,7 +665,7 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::WithPreset("carried-conflicted"),
                 "carried_menu open=true apply=true held=true name=here \
-                 says=Settle its conflicts first — here",
+                 says=here has conflicts — resolve them first",
             ),
             (
                 Arg::Is("here"),
@@ -685,10 +685,10 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[(
             Arg::Has("+"),
             "file_menu bucket=conflicts rows=6 stash=true \
-             stashWhy=Settle this worktree's conflicts first keep=true discard=true",
+             stashWhy=This worktree has conflicts — resolve them first keep=true discard=true",
         )],
         plain: "file_menu bucket=conflicts rows=5 stash=true \
-                stashWhy=Settle this worktree's conflicts first keep=true discard=false",
+                stashWhy=This worktree has conflicts — resolve them first keep=true discard=false",
     },
     // The same greyed `stash` row with its reason up — forced, as a pointer
     // cannot be put on a row from here. Over a conflict the sentence is the
@@ -700,7 +700,7 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[(
             Arg::WithPreset("conflict-kinds"),
             "stash_blocked bucket=conflicts offered=true blocked=true tip=true \
-             says=Settle this worktree's conflicts first",
+             says=This worktree has conflicts — resolve them first",
         )],
         plain: " offered=true blocked=true tip=true says=",
     },

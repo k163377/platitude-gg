@@ -336,6 +336,11 @@ pub(super) const TABLE: &[Verb] = &[
                  withdrawn=Createbranchhere…,switch,merge,rebase,push,branch-D named=main tip=again \
                  live=none card=none links=false",
             ),
+            (
+                Arg::Is("identity"),
+                "menu_follow form=identity open=true same=true withdrawn=none named=main \
+                 pick=live,no-identity",
+            ),
         ],
         plain: "menu_follow form=rename open=true same=true withdrawn=none named=trunk",
     },

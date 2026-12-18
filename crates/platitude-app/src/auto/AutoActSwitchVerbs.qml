@@ -157,20 +157,25 @@ Item {
             // Argument `<新しい名前>[:<選ぶ答え>]` (`replace` / `add` / `leave`; none = as it opens). "-go" answers it.
             // `gone` picks nothing: once the bar stands, the old upstream's remote-tracking ref is taken away from
             // outside, as a prune takes it, and the bar is read as it turned (`RenameCarryFlow.gone`) — "-go" then
-            // answers with what it offers first, the upstream's setting alone.
+            // answers with what it offers first, the upstream's setting alone. `open` picks nothing either and puts
+            // the chooser's list down, for the rows as they are offered — a name the remote turns down as a folder
+            // (`main/x` beside `origin/main`) lists two of them refused (`RenameCarryFlow.refused`).
             const want = arg.split(":")
             const goes = act.endsWith("-go")
             const gone = want.length > 1 && want[1] === "gone"
+            const opens = want.length > 1 && want[1] === "open"
             // "-go" with no answer named takes `add`: `replace` would delete the remote's HEAD branch, which git
             // refuses (that write is `replace-remote-go`'s). "-tip" points at the pill; only `replace` has a tip.
             const points = act.endsWith("-tip")
-            localUpstreamAskTimer.pick = points ? "replace" : want.length > 1 ? want[1] : (goes ? "add" : "")
+            localUpstreamAskTimer.pick = points ? "replace" : want.length > 1 && !opens ? want[1] : (goes ? "add" : "")
             localUpstreamAskTimer.answers = goes
             localUpstreamAskTimer.points = points
             localUpstreamAskTimer.gone = gone
+            localUpstreamAskTimer.opens = opens
             // The pick, then the hand on the pill and its tip standing, then the bar said as it stands and answered —
             // each where asked.
             localUpstreamAskTimer.order = (gone ? ["removed", "reread", "turned"]
+                                           : opens ? ["opened"]
                                            : localUpstreamAskTimer.pick !== "" ? ["picked"] : [])
                 .concat(points ? ["pointed", "tipped"] : [])
                 .concat(goes ? ["said", "answered"] : [])
@@ -404,6 +409,8 @@ Item {
         property bool points: false
         /// Whether the old upstream's row is taken away while the bar stands (`:gone`), and that row's name.
         property bool gone: false
+        /// Whether the chooser's list is put down (`:open`).
+        property bool opens: false
         property string spokenFor: ""
         /// Whether that upstream was gone from the list before the rename (`--preset gone-out`): the bar comes down
         /// on the two answers.
@@ -422,14 +429,22 @@ Item {
         function line() {
             return driver.carryWords("branch", localUpstreamAskTimer.pick)
                    + (localUpstreamAskTimer.points ? " tip=" + graphPane.askCard.tipStanding : "")
-                   // The line under the heading is the gone pair's own: `rows=` alone could be a list not yet in.
-                   + (localUpstreamAskTimer.gone || localUpstreamAskTimer.lost
+                   // The line under the heading is the gone pair's own, and the refused rows': `rows=` alone could be
+                   // a list not yet in.
+                   + (localUpstreamAskTimer.gone || localUpstreamAskTimer.lost || driver.carryRefused() > 0
                       ? " line=" + (graphPane.askDetail !== "") : "")
+                   + (localUpstreamAskTimer.opens ? " open=" + localUpstreamAskTimer.listDown() : "")
         }
-        /// The bar settled, and the tip up for a run that points at the pill.
+        /// The chooser's list standing, read off the popup itself.
+        function listDown() {
+            const field = graphPane.askForm ? graphPane.askForm.pick : null
+            return Boolean(field && field.popup.visible)
+        }
+        /// The bar settled, the tip up for a run that points at the pill, and the list down for one that opens it.
         function standing() {
             return { "bar": graphPane.askCard.settled,
-                     "tip": !localUpstreamAskTimer.points || graphPane.askCard.tipStanding }
+                     "tip": !localUpstreamAskTimer.points || graphPane.askCard.tipStanding,
+                     "open": !localUpstreamAskTimer.opens || localUpstreamAskTimer.listDown() }
         }
         onTriggered: {
             const op = localUpstreamAskTimer
@@ -465,6 +480,19 @@ Item {
                         "bar": graphPane.askCard.settled })
                         || !op.advance("turned", () => "rename_carry step=turned gone=" + op.spokenFor))
                         return
+                }
+                if (op.opens && op.at("start")) {
+                    // Through the field's own door (`AppCombo.pressField`), which a press on it takes; once only, as
+                    // the door opens and shuts. The form's `Loader` is a frame behind the bar, so it is asked again
+                    // until it is there.
+                    op.input("opened", () => {
+                        const field = graphPane.askForm ? graphPane.askForm.pick : null
+                        if (!field)
+                            return false
+                        field.pressField()
+                        return true
+                    })
+                    return
                 }
                 if (op.pick !== "" && !op.gone && op.at("start")) {
                     // Through the field's own door (`RenameCarryFlow.pickChoice` — no injected click opens a popup

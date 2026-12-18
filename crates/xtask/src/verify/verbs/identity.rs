@@ -51,6 +51,26 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "identity state=missing dialog=true nameSaved=false emailSaved=false unsaved=false",
     },
+    // The window found no identity where no repository is, the tab found
+    // the one its repository includes: a commit there works, so the start
+    // asks nothing and the band marks nothing. `tab=ready` is the run having
+    // set up what it is about — git's answer that it can record both
+    // people, apart from a read that failed (`unread`), which would ask
+    // nothing and mark nothing too.
+    Verb {
+        name: "identity-included",
+        when: &[],
+        plain: "identity_included window=missing tab=ready dialog=false badge=false",
+    },
+    // No tab, and no identity where no repository is: nothing has said a
+    // commit would fail anywhere, so the start asks nothing and the band
+    // marks nothing. `window=missing` is the run having set up what it is
+    // about.
+    Verb {
+        name: "identity-no-tab",
+        when: &[],
+        plain: "identity_no_tab window=missing tabs=0 dialog=false badge=false",
+    },
     Verb {
         name: "identity-half",
         when: &[],

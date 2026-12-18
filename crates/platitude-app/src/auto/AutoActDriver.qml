@@ -428,6 +428,18 @@ Item {
             + " neutral=" + driver.graphPane.askNeutral
             // Read off the bar: the pill's word follows the chooser, and a binding that stopped would show here.
             + " pill=" + driver.graphPane.askCard.accept
+            // The rows the chooser lists but will not take (`AppCombo.refusedRows`), said only where there are any.
+            + (driver.carryRefused() > 0 ? " refused=" + driver.carryRefused() : "")
+    }
+    /// How many of that chooser's rows it will not take, read off the field: the rows it lists that it refuses.
+    function carryRefused() {
+        const field = driver.graphPane.askForm ? driver.graphPane.askForm.pick : null
+        if (!field)
+            return 0
+        let refused = 0
+        for (let i = 0; i < field.count; i++)
+            refused += field.refuses(i) ? 1 : 0
+        return refused
     }
 
     /// The end of a verb's dispatch, in the beat of `op` — the operation that dispatched it (`act`, or the one that

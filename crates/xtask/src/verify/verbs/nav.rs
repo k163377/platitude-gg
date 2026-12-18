@@ -43,7 +43,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::Is("HEAD"),
-                "typed=HEAD box=true refused=true tip=true text=git will not take this as a name",
+                "typed=HEAD box=true refused=true tip=true text=\"HEAD\" is reserved by git",
             ),
             (
                 Arg::Is("v0.2"),
@@ -52,7 +52,7 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Is("v0.2/fix"),
                 "typed=v0.2/fix box=true refused=true tip=true \
-                 text=v0.2 is already a tag and cannot also be a folder",
+                 text=Conflicts with v0.2, which would have to be a folder",
             ),
             (
                 Arg::Is("V0.2"),
@@ -69,8 +69,8 @@ pub(super) const TABLE: &[Verb] = &[
         name: "rename-branch-box",
         when: &[
             (
-                Arg::OneOf(&["HEAD", "-x"]),
-                "box=true refused=true tip=true text=git will not take this as a name",
+                Arg::Is("HEAD"),
+                "box=true refused=true tip=true text=\"HEAD\" is reserved by git",
             ),
             (
                 Arg::Is("feature/topic-a"),
@@ -79,12 +79,12 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Is("feature"),
                 "box=true refused=true tip=true \
-                 text=feature/topic-a already uses this name as a folder",
+                 text=Conflicts with feature/topic-a, which uses this name as a folder",
             ),
             (
                 Arg::Is("feature/topic-a/more"),
                 "box=true refused=true tip=true \
-                 text=feature/topic-a is already a branch and cannot also be a folder",
+                 text=Conflicts with feature/topic-a, which would have to be a folder",
             ),
             (
                 Arg::Is("Feature/Topic-A"),
@@ -396,18 +396,27 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "worktree_held row=-1",
     },
-    // git keeps a worktree holding work: the report bar in the gesture's
-    // colour, the log left shut. `why=true` is the screen's own sentence
-    // — git's ends in advice to force it; `mark=true` the tree mark in
-    // front of the worktree's name in the heading.
+    // A worktree holding work: its `worktree remove` row stands greyed on
+    // the card and says why before any press (git would keep it), with
+    // nothing pressed — the same with the worktree hidden from the graph
+    // (`topic:hidden`): what was read of it greys the row, not its row.
     Verb {
         name: "worktree-remove-refused",
-        when: &[(
-            Arg::Is("topic"),
-            "write_notice open=true clears=true why=true tone=warning log=false wrong=false \
-             said=topic was not removed mark=true place= says=It has uncommitted changes.",
-        )],
-        plain: "write_notice open=true clears=true why=true tone=warning log=false wrong=false",
+        when: &[
+            (
+                Arg::Is("topic"),
+                "worktree_menu worktree=topic card=true offered=true blocked=true tip=true \
+                 code=worktree remove branch=true presses=2 cut=false \
+                 says=Has uncommitted changes — commit or discard them first",
+            ),
+            (
+                Arg::Is("topic:hidden"),
+                "worktree_menu worktree=topic card=true offered=true blocked=true tip=true \
+                 code=worktree remove branch=true presses=2 cut=false \
+                 says=Has uncommitted changes — commit or discard them first",
+            ),
+        ],
+        plain: "worktree_menu worktree=topic card=true offered=true blocked=true tip=true",
     },
     // The two rows that make a worktree, on the WORKTREE card
     // (デザイン規約 §worktree を作る — `card=` is that card opened).
@@ -515,18 +524,18 @@ pub(super) const TABLE: &[Verb] = &[
                  why=Branch already exists",
             ),
             // A name opening with `-`, which git would run as an option of
-            // its own `git branch` (`branch::is_valid_name`).
+            // its own `git branch` (`ref_name::refusal`).
             (
                 Arg::Ends("=-m"),
                 "worktree_box where=graph open=true mode=worktree refused=true tip=true mark= \
-                 why=git will not take this as a name",
+                 why=Cannot start with \"-\"",
             ),
             // A folder of branches already there, and a branch's name in
             // other letter case (`RefsSnapshot::local_clash`).
             (
                 Arg::Ends("=feature"),
                 "worktree_box where=graph open=true mode=worktree refused=true tip=true mark= \
-                 why=feature/a-name-long-enough-to-cut-its-folder already uses this name as a folder",
+                 why=Conflicts with feature/a-name-long-enough-to-cut-its-folder, which uses this name as a folder",
             ),
             (
                 Arg::Ends("=Feature/Free"),

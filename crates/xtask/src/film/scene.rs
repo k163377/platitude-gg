@@ -47,6 +47,15 @@ pub(super) struct Scene {
     /// A heavy repository's wait, on the demo's: what a change to how long
     /// the reader waits is filmed with, on both sides alike.
     pub(super) slow_git: String,
+    /// The window's git answers `git lfs` as missing, as verify-ui's
+    /// `--no-lfs` has it: a repository needing Git LFS where git cannot
+    /// run it, on both sides alike.
+    pub(super) no_lfs: bool,
+    /// The window starts with no identity in its global git configuration,
+    /// as verify-ui's `--no-identity` has it: the scene's repository brings
+    /// its own or has one set from outside (`git:config …`), on both sides
+    /// alike.
+    pub(super) no_identity: bool,
     /// The film keeps the shot's clock whole (`cut`): for sides that differ
     /// in how long something takes, which a still cut short would hide.
     pub(super) realtime: bool,
@@ -121,6 +130,10 @@ const ACTS: &[(&str, Option<usize>)] = &[
 /// argument.
 const LET_GO: &str = "letgo";
 
+/// The settings and steps that are their word alone (`parse`'s arms for
+/// each): anything after the word is a slip.
+const BARE: [&str; 5] = ["sync", "realtime", "nolfs", "noidentity", LET_GO];
+
 /// Whether a caption is the setup's: frames under it are cut, and each
 /// side's clock starts at the first frame after it. The component reads the
 /// same mark to leave a frame unnumbered (`WindowFilmActs.qml.in`, `number`).
@@ -128,8 +141,10 @@ pub(super) fn is_setup(caption: &str) -> bool {
     caption.starts_with('-')
 }
 
-pub(super) fn parse(text: &str) -> Result<Scene, String> {
-    let mut scene = Scene {
+/// A scene before its first line: every setting at what a scene that
+/// names none gets.
+fn unwritten() -> Scene {
+    Scene {
         repo: Repo::Made,
         prep: Vec::new(),
         layout: Vec::new(),
@@ -137,12 +152,18 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
         scale: 1,
         tick: 80,
         slow_git: String::new(),
+        no_lfs: false,
+        no_identity: false,
         realtime: false,
         tabs: 1,
         captions: Vec::new(),
         syncs: Vec::new(),
         steps: Vec::new(),
-    };
+    }
+}
+
+pub(super) fn parse(text: &str) -> Result<Scene, String> {
+    let mut scene = unwritten();
     let mut repo = None;
     for (number, raw) in text.lines().enumerate() {
         let line = raw.trim();
@@ -183,6 +204,8 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
             "tick" => scene.tick = positive(rest).map_err(at)?,
             "tabs" => scene.tabs = positive(rest).map_err(at)?,
             "realtime" if rest.is_empty() => scene.realtime = true,
+            "nolfs" if rest.is_empty() => scene.no_lfs = true,
+            "noidentity" if rest.is_empty() => scene.no_identity = true,
             "slowgit" => {
                 crate::verify::git_shim::Slow::parse(rest).map_err(at)?;
                 scene.slow_git = rest.to_string();
@@ -217,7 +240,7 @@ pub(super) fn parse(text: &str) -> Result<Scene, String> {
                 }
                 scene.steps.push(Step::Act(LET_GO.to_string()));
             }
-            "sync" | "realtime" | "letgo" => return Err(at(format!("`{word}` takes nothing"))),
+            bare if BARE.contains(&bare) => return Err(at(format!("`{bare}` takes nothing"))),
             "prep" | "cap" => return Err(at(format!("`{word}` takes the rest of its line"))),
             _ => return Err(at(format!("`{word}` is neither a setting nor a step"))),
         }
@@ -493,6 +516,13 @@ git:commit --allow-empty -q -m more1
         assert!(with("slowgit add").is_err());
         assert!(with("slowgit").is_err());
         assert_eq!(parse(SCENE).expect("parses").slow_git, "");
+        assert!(with("nolfs").expect("parses").no_lfs);
+        let slip = with("nolfs now").expect_err("a setting that takes nothing");
+        assert!(slip.contains("takes nothing"), "{slip}");
+        assert!(!parse(SCENE).expect("parses").no_lfs);
+        assert!(with("noidentity").expect("parses").no_identity);
+        assert!(with("noidentity now").is_err());
+        assert!(!parse(SCENE).expect("parses").no_identity);
     }
 
     /// `sync` marks the caption it comes under, past the setup, once.

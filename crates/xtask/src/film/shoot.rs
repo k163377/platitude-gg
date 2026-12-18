@@ -116,7 +116,13 @@ fn shoot(
     command
         .arg("verify-ui")
         .arg("film")
-        .arg(scene::arg(scene, &side.shown()));
+        .arg(scene::arg(scene, &side.shown()))
+        // Offscreen, Qt's style hints turn hover effects off, and with them the
+        // controls' `hoverEnabled` default: a hand on a menu row would light
+        // nothing and raise no tip. A film plays the hand of a desktop. Set on
+        // the app alone (`--app-env`): the runner between has no use for it.
+        .arg("--app-env")
+        .arg("QT_QUICK_CONTROLS_HOVER_ENABLED=1");
     // The tab opened last is the one in front: the scene's own.
     for tab in tab_repos(dir, &word, scene.tabs)? {
         command.arg("--repo").arg(tab);
@@ -139,6 +145,12 @@ fn shoot(
         .args(side_flags(side));
     if !scene.slow_git.is_empty() {
         command.arg("--slow-git").arg(&scene.slow_git);
+    }
+    if scene.no_lfs {
+        command.arg("--no-lfs");
+    }
+    if scene.no_identity {
+        command.arg("--no-identity");
     }
     let status = command
         .status()

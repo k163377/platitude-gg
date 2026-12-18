@@ -104,6 +104,18 @@ pub(super) struct Options {
     /// Git LFS does, and passes everything else to the real one
     /// (`git_shim`). Off: whatever this machine has.
     pub(super) no_lfs: bool,
+    /// Run the app with no identity in its global git configuration
+    /// (`shim::global_seed`): a film whose repository brings its own, or
+    /// gets one set from outside, as the identity verbs start. Off: the
+    /// fixture identity.
+    pub(super) no_identity: bool,
+    /// Run the app with no identity in its global git configuration but
+    /// one it includes for the run's repositories (`includeIf "gitdir:"`),
+    /// whose own `user.*` a fixture built for the run loses
+    /// (`shim::included_identity`): an identity git finds only inside the
+    /// repository. Implied by the verb `identity-included` — read it
+    /// through [`Options::included_identity`].
+    pub(super) included_identity: bool,
     /// A second git the run may point the settings box at, answering
     /// `--version` with this: staged beside the pictures, off PATH
     /// (`shim::stage_other_git`).
@@ -153,6 +165,34 @@ impl Screen {
 }
 
 impl Options {
+    /// Turns on the option a flag with no value names; false for any other
+    /// word.
+    fn switch_on(&mut self, flag: &str) -> bool {
+        let switch = match flag {
+            "--select" => &mut self.select,
+            "--system-title-bar" => &mut self.system_title_bar,
+            "--no-board" => &mut self.no_board,
+            "--fault-no-deadline" => &mut self.fault_no_deadline,
+            "--fault-hold-act" => &mut self.fault_hold_act,
+            "--fault-stall-look" => &mut self.fault_stall_look,
+            "--fault-hold-records" => &mut self.fault_hold_records,
+            "--restore" => &mut self.restore,
+            "--allow-write-failure" => &mut self.allow_write_failure,
+            "--no-lfs" => &mut self.no_lfs,
+            "--no-identity" => &mut self.no_identity,
+            "--included-identity" => &mut self.included_identity,
+            _ => return false,
+        };
+        *switch = true;
+        true
+    }
+
+    /// Whether the run's identity is the one included for its repositories
+    /// (`--included-identity`, or the verb that is about it).
+    pub(super) fn included_identity(&self) -> bool {
+        self.included_identity || self.verb == super::shim::INCLUDED_IDENTITY_VERB
+    }
+
     /// The line a run is registered under (`gate::lines`): what somebody
     /// would type to run it again, less the options that only move its
     /// output. None for a run nobody can type again elsewhere (`--repo`,
@@ -205,6 +245,12 @@ impl Options {
         }
         if self.no_lfs {
             words.push("--no-lfs".to_string());
+        }
+        if self.no_identity {
+            words.push("--no-identity".to_string());
+        }
+        if self.included_identity {
+            words.push("--included-identity".to_string());
         }
         if !self.other_git.is_empty() {
             words.push("--other-git".to_string());
@@ -273,6 +319,8 @@ impl Default for Options {
             old_git: String::new(),
             slow_git: String::new(),
             no_lfs: false,
+            no_identity: false,
+            included_identity: false,
             other_git: String::new(),
             label: String::new(),
             no_board: false,
@@ -299,6 +347,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
     while let Some(a) = it.next() {
         match a.as_str() {
             flag if sides.take(flag, &mut it)? => {}
+            flag if opts.switch_on(flag) => {}
             "--repo" => opts
                 .repo
                 .push(typed_path(it.next().ok_or("--repo needs a path")?)),
@@ -306,10 +355,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
                 .preset
                 .push(it.next().ok_or("--preset needs a name")?.clone()),
             "--no-build" => opts.build = false,
-            "--select" => opts.select = true,
-            "--system-title-bar" => opts.system_title_bar = true,
             "--label" => opts.label = typed_label(it.next())?,
-            "--no-board" => opts.no_board = true,
             "--quit-ms" => {
                 return Err(
                     "unknown verify-ui option: --quit-ms (shots follow the act's completion; use --watchdog-ms only as a diagnostic ceiling)"
@@ -337,8 +383,6 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
                     .ok_or("--fault-hang needs a station (e.g. exiting)")?
                     .clone();
             }
-            "--fault-no-deadline" => opts.fault_no_deadline = true,
-            "--fault-hold-act" => opts.fault_hold_act = true,
             "--fault-hold-save" => {
                 opts.fault_hold_save = it
                     .next()
@@ -352,20 +396,15 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
                 owed_at_shot(asked)?;
                 opts.fault_owed_at_shot = asked.clone();
             }
-            "--fault-stall-look" => opts.fault_stall_look = true,
-            "--fault-hold-records" => opts.fault_hold_records = true,
             "--shot-dir" => {
                 opts.shot_dir = Some(typed_path(it.next().ok_or("--shot-dir needs a path")?));
             }
             "--config-dir" => {
                 opts.config_dir = Some(typed_path(it.next().ok_or("--config-dir needs a path")?));
             }
-            "--restore" => opts.restore = true,
-            "--allow-write-failure" => opts.allow_write_failure = true,
             "--old-git" => {
                 opts.old_git = it.next().ok_or("--old-git needs a version")?.clone();
             }
-            "--no-lfs" => opts.no_lfs = true,
             "--slow-git" => {
                 let asked = it.next().ok_or(
                     "--slow-git needs <subcommand>:<ms>[:quiet][:head=<word>][:until=<station>] \

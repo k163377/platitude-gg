@@ -344,6 +344,59 @@ Item {
                             + " said=" + (AppBackend.identityError !== "") })
     }
 
+    // _PGG_AUTO_ACT=identity-included: the start over a repository whose identity only an `includeIf "gitdir:"` gives
+    // (`--included-identity`, which the verb implies): the window's own read, asked where no repository is, finds none;
+    // the tab's, asked in the repository, finds one, and a commit there works. Completes once both answers are in and
+    // the page has settled: the gate and the band's mark stand or not on them in the turn the last lands
+    // (`IdentityGate.identityWanted`, `BandStateGroup`), so `dialog=` and `badge=` are their verdicts, not a moment
+    // before them. `tab=` is the tab's own answer, which the run needs to have found the included identity for the two
+    // to say anything: a read that failed is an answer too, and asks nothing and marks nothing as one that found the
+    // identity does — `unread`, apart from `ready` (git can record both people) and `missing`.
+    WindowStage {
+        id: identityIncludedTimer
+        name: "identity_included"
+        running: Harness.autoAct === "identity-included"
+        /// The tab's answer in one word, once it has one.
+        function tabAnswer() {
+            const tab = window.curPage === null ? null : window.curPage.pageTab
+            return tab === null || !tab.identityRead ? "-"
+                 : tab.identityUnread ? "unread"
+                 : tab.identityMissing ? "missing"
+                 : tab.identityReady ? "ready" : "?"
+        }
+        onTriggered: identityIncludedTimer.complete({
+            "name": "identity_included",
+            "when": () => ({
+                "window": AppBackend.identityState === "ready" || AppBackend.identityState === "missing",
+                "tab": window.curPage !== null && window.curPage.pageTab.identityRead,
+                "page": PageSettled.settledUnder(window) }),
+            "report": () => "identity_included window=" + AppBackend.identityState
+                            + " tab=" + identityIncludedTimer.tabAnswer()
+                            + " dialog=" + identityDialog.opened
+                            + " badge=" + topBar.identityBadgeShown })
+    }
+
+    // _PGG_AUTO_ACT=identity-no-tab: the start with no tab to open (the run names no repository and the fresh config
+    // directory remembers none) over a configuration with no identity in it. No repository has answered, so nothing
+    // says whether a commit would work anywhere: the question and the band's mark wait for a tab. Completes once the
+    // window's own read has answered and the strip has settled empty — the gate stood or not on that answer in the turn
+    // it landed.
+    WindowStage {
+        id: identityNoTabTimer
+        name: "identity_no_tab"
+        running: Harness.autoAct === "identity-no-tab"
+        onTriggered: identityNoTabTimer.complete({
+            "name": "identity_no_tab",
+            "when": () => ({
+                "window": AppBackend.identityState === "ready" || AppBackend.identityState === "missing",
+                "strip": !tabsModel.opening && pageRepeater.count === 0,
+                "page": PageSettled.windowSettled(window) }),
+            "report": () => "identity_no_tab window=" + AppBackend.identityState
+                            + " tabs=" + pageRepeater.count
+                            + " dialog=" + identityDialog.opened
+                            + " badge=" + topBar.identityBadgeShown })
+    }
+
     // _PGG_AUTO_ACT=identity-tip: the mark's reason, read where the pointer cannot go. `badge=` is the group in
     // whichever shape the width left it — the mark alone would fail a band saying what it should. Dismissal waits on
     // `identityUnsaved`, the save's answer: dismissed as soon as it stands, the run overtakes git's two subprocesses,

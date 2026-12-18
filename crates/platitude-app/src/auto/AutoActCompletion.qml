@@ -357,7 +357,8 @@ QtObject {
                 // The same over a save the hub holds: photographed while held; the exit that joins it comes after.
                 "quit-save-held",
                 "open-fail-tab-bare", "open-fail-tab-log", "open-fail-sweep", "identity",
-                "identity-half", "identity-tip", "band", "app-menu", "app-menu-reclick", "tab-widths",
+                "identity-included", "identity-no-tab", "identity-half", "identity-tip", "band", "app-menu",
+                "app-menu-reclick", "tab-widths",
                 "ops-panel", "ops-stand", "ops-stand-repos", "ops-stand-worktrees", "ops-branch",
                 "ops-branch-folder", "ops-branch-pick", "ops-worktree-pick", "ops-repo-pick",
                 "tab-mark", "tab-name", "tab-drag", "tab-hold", "tab-edge", "tab-carry",

@@ -261,13 +261,23 @@ fn build_for(
 /// directory of its own where git finds no repository: the primary
 /// checkout around it is kept out (`temp::stop_git_above`), and in the
 /// container a checkout's `.git` names a Windows path git calls fatal.
-fn gitconfig_for(verb: &str, shot_dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
-    let config = gitconfig_home(
+/// `repos` are the run's, which `--included-identity` gives an identity to.
+fn gitconfig_for(
+    opts: &super::options::Options,
+    repos: &[std::path::PathBuf],
+    shot_dir: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    let home = gitconfig_home(
         std::env::var_os(crate::linux::environment::IN_CONTAINER).is_some(),
         shot_dir,
-    )?
-    .join("gitconfig");
-    std::fs::write(&config, super::shim::global_seed(verb)).map_err(|e| e.to_string())?;
+    )?;
+    let config = home.join("gitconfig");
+    let included = opts.included_identity();
+    let mut seed = super::shim::global_seed(&opts.verb, opts.no_identity || included).to_string();
+    if included {
+        seed.push_str(&super::shim::included_identity(&home, repos)?);
+    }
+    std::fs::write(&config, seed).map_err(|e| e.to_string())?;
     println!("git config for this run: {}", config.display());
     Ok(config)
 }
@@ -357,7 +367,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     announce(&opts, &arg, &repos);
     let gits = gits_for(&opts, &shot_dir, &path)?;
 
-    let config = gitconfig_for(&opts.verb, &shot_dir)?;
+    let config = gitconfig_for(&opts, &repos, &shot_dir)?;
 
     // Who was already running, taken at the last moment before the app
     // exists (`ownership::give_back_claimed`).

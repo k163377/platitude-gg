@@ -147,7 +147,7 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           git-wait <road>:wait|refused|cancel,
                           close:refused:moved and quit:refused:moved,
                           tag-refused,
-                          push-outdated, worktree-remove-refused,
+                          push-outdated,
                           commit-refused, notice-over-diff, stale-part —
                           which refuses a write of its own, without git —,
                           stage-refused, rename-taken, fold-first-commit,
@@ -189,6 +189,17 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           else to the real one — a desk's Git for Windows
                           carries LFS. Implied by no-lfs, no-lfs-card and
                           badges-all(-hover); goes with --old-git.
+        --no-identity     start the app with no identity in its global git
+                          configuration (user.useConfigOnly alone), as the
+                          identity verbs do: for a repository that brings
+                          its own, or gets one set from outside.
+        --included-identity
+                          the same, with an identity the global
+                          configuration includes for the run's repositories
+                          (includeIf \"gitdir:\"), whose own is taken out of a
+                          fixture built for the run: one git finds only
+                          inside the repository. Implied by the verb
+                          identity-included.
         --slow-git <sub>:<ms>[:quiet][:head=<word>][:until=<station>]
                           run the app against a git that answers the one
                           subcommand <sub> <ms> later and passes everything

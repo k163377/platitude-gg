@@ -58,14 +58,81 @@ const IDENTITY_ASKED: &str = "Ada Lovelace|ada@example.com";
 const MACHINE_IDENTITY: &str =
     "[user]\n\tname = Verify Fixture\n\temail = verify@example.invalid\n";
 
+/// A global configuration with no identity in it: `user.useConfigOnly`,
+/// so git works no name or address out of the machine — which it takes or
+/// not by the machine's name (a Mac's `*.local` gives a dotted address), so
+/// without it a run would find an identity on one desk and none on the next.
+const NO_IDENTITY: &str = "[user]\n\tuseConfigOnly = true\n";
+
 /// The whole global git configuration a run starts from: the seed the
-/// identity verbs are about, or the fixture identity for everyone else.
-pub(super) fn global_seed(verb: &str) -> &'static str {
-    identity_seed(verb).unwrap_or(MACHINE_IDENTITY)
+/// identity verbs are about, none where the run asks for none
+/// (`--no-identity`, a film's `noidentity`), or the fixture identity for
+/// everyone else.
+pub(super) fn global_seed(verb: &str, no_identity: bool) -> &'static str {
+    match identity_seed(verb) {
+        Some(seed) => seed,
+        None if no_identity => NO_IDENTITY,
+        None => MACHINE_IDENTITY,
+    }
+}
+
+/// The verb about an identity git finds only inside the repository; it
+/// implies `--included-identity`.
+pub(super) const INCLUDED_IDENTITY_VERB: &str = "identity-included";
+
+/// What `--included-identity` includes: an identity apart from the
+/// fixture's and the demo repositories', so the face a picture shows says
+/// where it came from.
+const INCLUDED_IDENTITY: &str =
+    "[user]\n\tname = Included Identity\n\temail = included@example.invalid\n";
+
+/// The file it is in, beside the run's gitconfig: an include's relative
+/// path is read from the file naming it.
+const INCLUDED_FILE: &str = "included-identity";
+
+/// The global configuration's half of `--included-identity`: an
+/// `includeIf "gitdir:"` for each of the run's repositories, as a person
+/// keeps a work identity for one folder of repositories, and the file it
+/// includes, written into `home` beside the gitconfig. Each condition names
+/// the git directory as git spells it, so it holds on any desk's path.
+/// Outside a repository git includes nothing: there, the configuration
+/// names nobody.
+pub(super) fn included_identity(home: &Path, repos: &[PathBuf]) -> Result<String, String> {
+    std::fs::write(home.join(INCLUDED_FILE), INCLUDED_IDENTITY).map_err(|e| {
+        format!(
+            "could not write {}: {e}",
+            home.join(INCLUDED_FILE).display()
+        )
+    })?;
+    let mut text = String::new();
+    for repo in repos {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["rev-parse", "--absolute-git-dir"])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .map_err(|e| format!("starting git: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "finding the git directory of {}: {}",
+                repo.display(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        let git_dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        text.push_str(&format!(
+            "[includeIf \"gitdir:{git_dir}\"]\n\tpath = {INCLUDED_FILE}\n"
+        ));
+    }
+    Ok(text)
 }
 
 /// The git configuration an identity run starts from, or `None` for every
-/// other verb. Neither seed names a name, so the screen asks on its own.
+/// other verb. Neither seed names a name, and neither lets git work one
+/// out of the machine ([`NO_IDENTITY`]), so the screen asks on its own —
+/// git answers there is none, in the tab's repository, whose own the run
+/// takes out (`repos::for_run`), which is what opens it.
 ///
 /// `identity-half`: a `user.email` with two values refuses a plain set
 /// (exit 5, `cannot overwrite multiple values`) after `user.name` went in
@@ -73,21 +140,23 @@ pub(super) fn global_seed(verb: &str) -> &'static str {
 pub(super) fn identity_seed(verb: &str) -> Option<&'static str> {
     match verb {
         // `badges` wants the mark, which an empty seed raises without a
-        // failed save (the repository keeps its own `user.*`).
-        // `quit-save-held` needs the screen up: its submit is the save the
-        // close lands on.
+        // failed save. `quit-save-held` needs the screen up: its submit is
+        // the save the close lands on. `identity-no-tab` is the start that
+        // has no repository to ask in.
         "identity"
+        | "identity-no-tab"
         | "badges"
         | "badges-hover"
         | "badges-hover-early"
         | "badges-all"
         | "badges-all-hover"
-        | super::child::HELD_SAVE_VERB => Some(""),
+        | super::child::HELD_SAVE_VERB => Some(NO_IDENTITY),
         // `identity-tip` closes the dialog on the half-landed save: its
         // badge stands only while the identity is half there.
-        "identity-half" | "identity-tip" => {
-            Some("[user]\n\temail = personal@example.com\n\temail = second@example.com\n")
-        }
+        "identity-half" | "identity-tip" => Some(
+            "[user]\n\tuseConfigOnly = true\n\temail = personal@example.com\n\temail = \
+                 second@example.com\n",
+        ),
         _ => None,
     }
 }
@@ -130,13 +199,21 @@ mod tests {
     fn only_the_identity_verbs_start_without_an_identity() {
         for verb in ["commit-menu", "reset-menu", "perf", "wip", "old-git", ""] {
             assert!(identity_seed(verb).is_none(), "{verb} is not one of them");
-            let seed = global_seed(verb);
+            let seed = global_seed(verb, false);
             assert!(seed.contains("name = "), "{verb} starts with no name");
             assert!(seed.contains("email = "), "{verb} starts with no address");
+            assert!(
+                !global_seed(verb, true).contains("name = "),
+                "{verb} asked for none"
+            );
         }
         // The screen those two photograph only stands over a configuration
-        // that names nobody, or half of somebody.
-        assert_eq!(global_seed("identity"), "");
-        assert!(!global_seed("identity-half").contains("name = "));
+        // that names nobody, or half of somebody — and lets git work no one
+        // out of the machine, which would answer for nobody on some desks.
+        for verb in ["identity", "identity-half"] {
+            let seed = global_seed(verb, false);
+            assert!(!seed.contains("name = "), "{verb}");
+            assert!(seed.contains("useConfigOnly = true"), "{verb}");
+        }
     }
 }

@@ -449,20 +449,54 @@ pub(super) fn for_run(opts: &super::options::Options) -> Result<Vec<PathBuf>, St
                 .into(),
         );
     }
-    let repos = if !opts.repo.is_empty() {
-        opts.repo.clone()
-    } else {
-        match route_of(&opts.verb, &opts.arg)? {
-            Route::Strip(None) => tab_width_repos(&opts.arg)?,
-            Route::Strip(Some(count)) => tab_width_repos(count)?,
-            Route::Colliding => tab_name_repos()?,
-            Route::BandStrip(count) => band_state_repos(count, &opts.preset)?,
-            Route::NestedWorktree => nested_worktree_repo()?,
-            Route::Presets => preset_repos(&opts.preset, false)?,
-            Route::NamedPresets => preset_repos(&opts.preset, true)?,
-        }
+    if !opts.repo.is_empty() {
+        return Ok(opts.repo.clone());
+    }
+    let repos = match route_of(&opts.verb, &opts.arg)? {
+        Route::Strip(None) => tab_width_repos(&opts.arg)?,
+        Route::Strip(Some(count)) => tab_width_repos(count)?,
+        Route::Colliding => tab_name_repos()?,
+        Route::BandStrip(count) => band_state_repos(count, &opts.preset)?,
+        Route::NestedWorktree => nested_worktree_repo()?,
+        Route::Presets => preset_repos(&opts.preset, false)?,
+        Route::NamedPresets => preset_repos(&opts.preset, true)?,
+        Route::NoTab => Vec::new(),
     };
+    if super::shim::identity_seed(&opts.verb).is_some() || opts.included_identity() {
+        for repo in &repos {
+            without_identity(repo)?;
+        }
+    }
     Ok(repos)
+}
+
+/// Takes the identity a demo repository commits as out of its own file:
+/// the band's `SET IDENTITY` and the start's question follow the tab in
+/// front, whose read finds what the repository sets
+/// (`RepoTab.identityMissing`), so a run about the identity — the badges
+/// verbs' mark, the question the identity verbs answer — wants a repository
+/// with none, over the run's seed with none (`shim::identity_seed`); and
+/// `--included-identity`'s comes from the global configuration alone. A
+/// fixture built for this run only — never a `--repo` named.
+fn without_identity(repo: &std::path::Path) -> Result<(), String> {
+    for key in ["user.name", "user.email"] {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["config", "--local", "--unset", key])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .map_err(|e| format!("starting git: {e}"))?;
+        // 5: the key was not there.
+        if !out.status.success() && out.status.code() != Some(5) {
+            return Err(format!(
+                "taking {key} out of {}: {}",
+                repo.display(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Which fixture a run of this verb stands on. Read by both the builder
@@ -490,6 +524,9 @@ enum Route {
     /// name the operation panel says per tab, and with every tab called
     /// `repo` a panel still naming the tab it left would read as right.
     NamedPresets,
+    /// No repository: the window starts with an empty strip — the run
+    /// names none, and its fresh config directory remembers none.
+    NoTab,
 }
 
 fn route_of(verb: &str, arg: &str) -> Result<Route, String> {
@@ -525,6 +562,9 @@ fn route_of(verb: &str, arg: &str) -> Result<Route, String> {
             }
         }
         "ops-repo-pick" => Route::NamedPresets,
+        // The start with no repository for the identity's question to ask
+        // in.
+        "identity-no-tab" => Route::NoTab,
         _ => Route::Presets,
     })
 }

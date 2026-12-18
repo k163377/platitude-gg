@@ -137,6 +137,21 @@ pub(super) const TABLE: &[Verb] = &[
                 "rename_carry kind=branch rows=2 pick=gone shown=true answerable=true hold=false \
                  neutral=true pill=Set line=true",
             ),
+            // A new name the remote turns down as a folder of the old one
+            // (`main/x` beside `origin/main`): the question still comes
+            // down, the two answers that push listed but refused, standing
+            // on the one that writes nothing, and the line saying why —
+            // with the list down (`:open`) and as it opens.
+            (
+                Arg::Is("main/x:open"),
+                "rename_carry kind=branch rows=3 pick=none shown=true answerable=true hold=false \
+                 neutral=true pill=Leave refused=2 line=true open=true",
+            ),
+            (
+                Arg::Is("main/x"),
+                "rename_carry kind=branch rows=3 pick=none shown=true answerable=true hold=false \
+                 neutral=true pill=Leave refused=2 line=true",
+            ),
             // …and one gone before the rename (`--preset gone-out`): the
             // bar comes down on the two answers and their line from its
             // first frame.

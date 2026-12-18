@@ -94,14 +94,29 @@ Item {
     // by its own —, and moved outside onto a commit over HEAD (`git update-ref`): no drawn row changes, and the
     // `rebase` row's warning goes once the commits only the hidden branch reaches were read again
     // (`GraphModel.undrawnRevision`) — `warning=` the row's as the menu went up, and now.
+    // `menu-follow identity`: the graph row's menu on `base`, the repository's own name set blank outside
+    // (`git config user.name " "`) and the identity read again as the window coming back reads it
+    // (`AppBackend.readIdentityAgain`): that read lands alone, nothing else read moves, and the `cherry-pick` row
+    // greys for the committer git no longer has (`RepoPage.menuIdentitySeen`) — `pick=` the row's why as the menu
+    // went up, and now (`live` for none).
     PageStage {
         id: followTimer
         name: "menu_follow"
         order: ["raised", "changed"]
         /// `rename`, `detach`, `detach-ref`, `renamed`, `renamed-ref`, `dirty`, `written`, `remote-moved`,
-        /// `far-moved`, `upstream-moved`, `upstream-unset`, `worktree-moved`, `worktree-removed` or `hidden-moved`, as
-        /// above.
+        /// `far-moved`, `upstream-moved`, `upstream-unset`, `worktree-moved`, `worktree-removed`, `hidden-moved` or
+        /// `identity`, as above.
         property string form: "rename"
+        /// What the `cherry-pick` row of the menu says now: its why, `live` for none.
+        function pickWhy() {
+            const level = followTimer.level
+            for (let i = 0; i < level.count; i++) {
+                const row = level.itemAt(i)
+                if (row && row.word === "cherry-pick")
+                    return row.why === "" ? "live" : row.why
+            }
+            return "none"
+        }
         /// The branch that form hides and moves.
         readonly property string hiddenName: "feature/topic-a"
         /// The form whose change is the window's own write.
@@ -226,6 +241,8 @@ Item {
                 acts.commitMenu.openSub(acts.resetMenu)
                 followTimer.witness("cardWidth", acts.resetMenu.width)
             }
+            if (followTimer.form === "identity")
+                followTimer.witness("pick", followTimer.pickWhy())
             followTimer.witness("rows", followTimer.level.offeredRows)
             return true
         }
@@ -253,6 +270,12 @@ Item {
                               .startsWith("0 ")
             if (followTimer.form === "dirty")
                 return Harness.writeFile(repo + "/notes.txt", "written outside\n") === ""
+            if (followTimer.form === "identity") {
+                if (!Harness.runGit(repo, ["config", "user.name", " "].join("\n")).startsWith("0 "))
+                    return false
+                AppBackend.readIdentityAgain()
+                return true
+            }
             // The branch over there moves by a push from this repository, which moves its reading here as a fetch
             // would: a fetch of the page's — the opening's, the interval's — still out as it goes reads over there
             // before it and writes the old reading back as it lands.
@@ -281,6 +304,10 @@ Item {
             }
             if (followTimer.form === "worktree-removed")
                 return followTimer.worktreePath() === "" && followTimer.stoodAgain()
+            // The read answered, and no follow is still to come: the menu stands again in the turn after the answer
+            // moves what it reads (`MenuLines.followDue`), or nothing moved it at all.
+            if (followTimer.form === "identity")
+                return acts.repoTab.committerMissing && !acts.commitMenuState.lines.followDue
             if (followTimer.form === "upstream-moved")
                 return acts.refBranchCard.state.upstream === followTimer.movedTo && followTimer.stoodAgain()
             if (followTimer.form === "upstream-unset")
@@ -359,6 +386,8 @@ Item {
                    + (followTimer.form === "hidden-moved"
                       ? " warning=" + followTimer.witnessed("warned") + "," + (acts.refRowMenu.rebaseItem.tag !== "")
                       : "")
+                   + (followTimer.form === "identity"
+                      ? " pick=" + followTimer.witnessed("pick") + "," + followTimer.pickWhy() : "")
                    + (followTimer.worktreeLeaves
                       ? " live=" + followTimer.live(level) + " card=" + followTimer.live(acts.refWorktreeCard)
                         + " links=" + acts.refGithubCard.stillApplies
@@ -372,11 +401,14 @@ Item {
             if (op.at("start")) {
                 // The opening's fetch answered first where the move is the reading's: one still out read over there
                 // before the push, and writes the reading back as it lands.
+                // The identity form's change is the identity read again: the opening's read in first.
                 if (!Awaited.all("menu_follow_idle", { "open": acts.repoTab.state === "open",
                                                        "idle": acts.repoTab.busyCount === 0,
                                                        "page": PageSettled.settled(acts.page),
                                                        "fetched": !op.movesReading
-                                                                  || PageSettled.openingFetchIn(acts.repoTab) }))
+                                                                  || PageSettled.openingFetchIn(acts.repoTab),
+                                                       "identity": op.form !== "identity"
+                                                                   || acts.repoTab.identityRead }))
                     return
                 op.input("raised", () => op.raise())
                 return
