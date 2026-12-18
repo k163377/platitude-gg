@@ -675,6 +675,9 @@ impl RepoSession {
             return;
         };
         let s = Arc::clone(self);
+        // Taken before git is spawned, as a write's end is ordered against it
+        // (`Standing::fence`).
+        let at = Standing::stamp();
         self.runtime.spawn(async move {
             match read(Arc::clone(&s), workdir, cancel.clone()).await {
                 // A newer ask took over after git answered: its answer is
@@ -686,10 +689,25 @@ impl RepoSession {
                     }
                     s.sink.event(event);
                 }
+                Err(e) if reader == Reader::Nobody && s.written_under(at) => {
+                    tracing::debug!(op, error = %e, "a read under a write failed, not told");
+                }
                 Err(e) if reader == Reader::Nobody => s.fail_unasked(op, e),
                 Err(e) => s.fail(op, e),
             }
         });
+    }
+
+    /// Whether a write in this worktree was out at some moment of a read
+    /// stamped `at`: one running now, or one that ended since. What such a
+    /// read saw is that write's moment — `git branch -m` of the branch HEAD
+    /// is on leaves HEAD on no ref while it runs, and a read of HEAD's
+    /// author or of an amend fails there — so a read the session made on its
+    /// own does not tell that failure: each of them is asked again, by the
+    /// status behind the write or the next thing that asks it
+    /// (`session::author`'s reads forget a failed ask).
+    fn written_under(&self, at: u64) -> bool {
+        self.tree_write().is_some() || !self.standing.current(at)
     }
 
     /// Something asked for did not come, or a step behind a write did not

@@ -284,7 +284,11 @@ impl CaptureSink {
     /// snapshot events go out from inside the readers, which may ask for a
     /// graph refresh after), the opening's pass over the other worktrees
     /// (`wait_for_carried_pass` — a reading that lands moved asks for a walk
-    /// and lays the graph out again), a tracked graph refresh, the passes it
+    /// and lays the graph out again), the graph passes already out
+    /// (`wait_for_graph_passes` — a toggled rule's draw asks its walk from a
+    /// task of its own, `draw_shown_soon`, and one asked after the tracked
+    /// refresh takes its place and answers it `Cancelled`), a tracked graph
+    /// refresh, the passes it
     /// displaced stopped (`wait_for_graph_passes` — an ask only cancels the
     /// previous pass, and a cancel is no proof it stopped), then the
     /// picture with every row on screen ([`Self::settled_picture`]).
@@ -304,6 +308,11 @@ impl CaptureSink {
         crate::support::wait::bounded(
             "the opening's pass over the worktrees",
             session.wait_for_carried_pass(),
+        )
+        .await;
+        crate::support::wait::bounded(
+            "the graph passes already out",
+            session.wait_for_graph_passes(),
         )
         .await;
         let outcome = crate::support::wait::bounded(

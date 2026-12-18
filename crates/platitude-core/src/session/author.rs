@@ -155,13 +155,14 @@ impl RepoSession {
     /// Whether an amend is in view — the amend box ticked, or HEAD's own
     /// commit open where its message is edited. While it is, what an amend
     /// would make of the index is asked now and again whenever a status
-    /// shows the index or HEAD moved ([`Self::authorship_status`]): another
-    /// git can change what is staged without changing how many files are (a
-    /// different hunk of the same file), so the index is keyed by
-    /// `staged_print` — each staged entry's mode and blob hash — not by a
-    /// count. HEAD's author is read the same way ([`Self::load_head_author`]):
-    /// as the amend comes into view and on each status that shows HEAD moved
-    /// under it. An author last read off a HEAD a status has since shown gone
+    /// shows the index or HEAD moved, or HEAD on another branch
+    /// ([`Self::authorship_status`]): another git can change what is staged
+    /// without changing how many files are (a different hunk of the same
+    /// file), so the index is keyed by `staged_print` — each staged entry's
+    /// mode and blob hash — not by a count. HEAD's author is read the same
+    /// way ([`Self::load_head_author`]): as the amend comes into view and on
+    /// each status that shows HEAD moved under it or on another branch. An
+    /// author last read off a HEAD a status has since shown gone
     /// is let go of as the amend comes into view — an empty answer, ahead of
     /// the read — so the commit button names nobody until that read answers;
     /// one still HEAD's stands meanwhile. Held by
@@ -194,6 +195,15 @@ impl RepoSession {
     /// ask was about. Nothing staged needs no git — an amend of the message
     /// alone never empties a commit ([`commit::commit`] lets an empty HEAD's
     /// through).
+    ///
+    /// HEAD on another branch asks both again too where HEAD stayed: a
+    /// rename of the branch HEAD is on (`git branch -m`) moves no HEAD, but
+    /// leaves it on no ref while it runs (measured on 2.55: between the old
+    /// name's deletion and HEAD pointed at the new one), and an answer made
+    /// then is an unborn branch's — no author, no amend to empty
+    /// ([`commit::head_author`], [`commit::amend_would_empty`]) — about a
+    /// HEAD the statuses either side show where it was. Held by
+    /// `session_integration::amend_watch`.
     pub(super) fn authorship_status(self: &Arc<Self>, status: &crate::status::WorktreeStatus) {
         let key = AmendKey {
             head: status.branch_oid,
@@ -207,8 +217,8 @@ impl RepoSession {
             (
                 moved,
                 switched,
-                kept.amend.ask_about(key),
-                kept.amend.ask_author(moved),
+                kept.amend.ask_about(key, switched),
+                kept.amend.ask_author(moved || switched),
             )
         };
         if switched {
@@ -287,9 +297,10 @@ pub(crate) struct AmendWatch {
 
 impl AmendWatch {
     /// Whether a status asks for HEAD's author again: in view, where it
-    /// shows HEAD `moved`, or after a read that failed.
-    fn ask_author(&mut self, moved: bool) -> bool {
-        self.on && (moved | std::mem::take(&mut self.author_owed))
+    /// shows HEAD `elsewhere` — on another commit or another branch —, or
+    /// after a read that failed.
+    fn ask_author(&mut self, elsewhere: bool) -> bool {
+        self.on && (elsewhere | std::mem::take(&mut self.author_owed))
     }
 
     /// A read of the author failed: the next status asks again.
@@ -298,10 +309,11 @@ impl AmendWatch {
     }
 
     /// What a status showing `key` asks for: nothing out of view, or where
-    /// the index and HEAD are as last asked about; no git where nothing is
-    /// staged.
-    fn ask_about(&mut self, key: AmendKey) -> AmendAsk {
-        if !self.on || self.asked.replace(key) == Some(key) {
+    /// the index and HEAD are as last asked about — short of a status that
+    /// shows HEAD `switched` to another branch, which asks `anew`; no git
+    /// where nothing is staged.
+    fn ask_about(&mut self, key: AmendKey, anew: bool) -> AmendAsk {
+        if !self.on || (self.asked.replace(key) == Some(key) && !anew) {
             AmendAsk::Nothing
         } else if key.staged {
             AmendAsk::Git
@@ -344,10 +356,10 @@ mod tests {
     #[test]
     fn nothing_is_asked_while_no_amend_is_in_view() {
         let mut watch = AmendWatch::default();
-        assert_eq!(watch.ask_about(key(true, 1)), AmendAsk::Nothing);
-        assert_eq!(watch.ask_about(key(true, 2)), AmendAsk::Nothing);
+        assert_eq!(watch.ask_about(key(true, 1), false), AmendAsk::Nothing);
+        assert_eq!(watch.ask_about(key(true, 2), false), AmendAsk::Nothing);
         watch.on = true;
-        assert_eq!(watch.ask_about(key(true, 2)), AmendAsk::Git);
+        assert_eq!(watch.ask_about(key(true, 2), false), AmendAsk::Git);
     }
 
     /// HEAD moves on the first status, and wherever one shows a HEAD the
@@ -419,10 +431,40 @@ mod tests {
             on: true,
             ..AmendWatch::default()
         };
-        assert_eq!(watch.ask_about(key(true, 1)), AmendAsk::Git);
-        assert_eq!(watch.ask_about(key(true, 1)), AmendAsk::Nothing);
-        assert_eq!(watch.ask_about(key(true, 2)), AmendAsk::Git);
-        assert_eq!(watch.ask_about(key(false, 0)), AmendAsk::NothingStaged);
-        assert_eq!(watch.ask_about(key(false, 0)), AmendAsk::Nothing);
+        assert_eq!(watch.ask_about(key(true, 1), false), AmendAsk::Git);
+        assert_eq!(watch.ask_about(key(true, 1), false), AmendAsk::Nothing);
+        assert_eq!(watch.ask_about(key(true, 2), false), AmendAsk::Git);
+        assert_eq!(
+            watch.ask_about(key(false, 0), false),
+            AmendAsk::NothingStaged
+        );
+        assert_eq!(watch.ask_about(key(false, 0), false), AmendAsk::Nothing);
+    }
+
+    /// A status showing HEAD on another branch asks again about an index
+    /// and a HEAD as last asked about — a rename of HEAD's branch, whose
+    /// answer made on no ref may stand. Out of view, never.
+    #[test]
+    fn heads_branch_switched_asks_again_about_what_was_asked() {
+        let mut watch = AmendWatch {
+            on: true,
+            ..AmendWatch::default()
+        };
+        assert_eq!(watch.ask_about(key(true, 1), false), AmendAsk::Git);
+        assert_eq!(watch.ask_about(key(true, 1), true), AmendAsk::Git);
+        assert_eq!(
+            watch.ask_about(key(false, 0), false),
+            AmendAsk::NothingStaged
+        );
+        assert_eq!(
+            watch.ask_about(key(false, 0), true),
+            AmendAsk::NothingStaged
+        );
+        watch.on = false;
+        assert_eq!(
+            watch.ask_about(key(true, 1), true),
+            AmendAsk::Nothing,
+            "out of view"
+        );
     }
 }
