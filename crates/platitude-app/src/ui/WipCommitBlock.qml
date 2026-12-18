@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
+import platitude
 import platitude.ui
 import platitude.ui.pixel
 import platitude.ui.words
@@ -80,6 +81,15 @@ Flickable {
     /// children's `visible` would never stand again once hidden — a child under a hidden parent reads false.
     readonly property bool amendOffered: block.worktree.headOid !== "" && !block.composeHidden && !block.amendBarred
     readonly property bool authorOffered: block.amending && block.repoTab.headAuthorDiffers && !block.composeHidden
+    /// The commit keeps another's author and records the identity as its committer alone (`GitFacts.commitNeeds`,
+    /// `identity::Needs`): an amend keeping HEAD's author, and the commit ending the cherry-pick standing here. Any
+    /// other commit is one's own, both people the identity.
+    readonly property bool keepsAuthor:
+        GitFacts.commitNeeds(block.amending, authorBox.checked, block.worktree.opCommand) === "committer"
+    /// git has said it lacks a name or an email this commit records: the committer alone where it keeps another's
+    /// author (`RepoTab.committerMissing`), both elsewhere (`identityMissing`).
+    readonly property bool identityLacking:
+        block.keepsAuthor ? block.repoTab.committerMissing : block.repoTab.identityMissing
     readonly property bool boxesStand: block.amendOffered || block.authorOffered
     // Writing `checked = false` emits no `toggled`, so the pane is told outright — else `RepoPage.amending` stays and
     // the button sends `--amend`. Headless: `amend-row` (`--preset conflict-staged`: `shown=false barred=true`).
@@ -251,8 +261,9 @@ Flickable {
                     }
                 }
                 // An amend keeps the commit's author (git rewrites the committer only); offered only where that
-                // identity differs from the user's — someone else's commit, or one written under another identity, is
-                // the only place it means anything — and unchecked whenever it goes away. Checked, the author date is
+                // author differs from the one git records now (`RepoTab.headAuthorDiffers`) — someone else's commit, or
+                // one written under another identity, is the only place it means anything — and unchecked whenever it
+                // goes away. Checked, the author date is
                 // now too (`commit --amend --reset-author`). On its own line: beside the amend box, the row's three
                 // labels touch the default 400 pane and run past the right pane's floor — and as a `RowLayout`'s floor
                 // becomes the `ColumnLayout`'s implicit width, what overflows is the whole block (summary, description
@@ -314,21 +325,24 @@ Flickable {
                 phraseTailTint: commitButton.enabled ? Theme.accent : Theme.textMuted
                 // The branch behind its mark (デザイン規約 §ref の種別「名前の印」); a detached `HEAD` names no branch.
                 phraseTailMark: block.worktree.detached ? "" : "branch"
-                // Whom it is committed as: the phrase's last word is the face `user.name` / `user.email` answer to now
-                // (`… by <face>`), with HEAD's author's stacked over it on an amend that keeps that author (git
-                // rewrites the committer only, so the commit records both) — each the face the graph will draw on the
-                // commit, `.mailmap`'s spelling — until `Make me the author` takes it over
-                // (`ActionButtonLabel.phraseKeptFace`). Two faces only for two people as faces go, the author card's
-                // rule (`RepoTab.headAuthorAnother`): an old address `.mailmap` folds into the identity's keeps the
-                // box, as git records the old one, under one face. Not pressable (user decision — ask before
-                // changing): a target inside the button's target; avatars are assigned in the settings list. Not a
-                // row of face and name either: at 40 it would be the loudest thing in the editor, at 20 too little
-                // for a line. Co-authors are only the `+N` after the face — the names are written right above, in the
+                // Whom it is committed as: the phrase's last word is the face of the person git records for the
+                // identity now (`… by <face>`) — the author of a commit of one's own (`RepoTab.authorAvatar`), the
+                // committer of one keeping another's author (`committerAvatar`, `keepsAuthor`): git's answer, which
+                // `author.*`, `committer.*` and the rest put before `user.*`. HEAD's author's face is stacked over it
+                // on an amend that keeps that author (git rewrites the committer only, so the commit records both) —
+                // each the face the graph will draw on the commit, `.mailmap`'s spelling — until `Make me the author`
+                // takes it over (`ActionButtonLabel.phraseKeptFace`). Two faces only for two people as faces go, the
+                // author card's rule (`RepoTab.headAuthorAnother`): an old address `.mailmap` folds into the identity's
+                // keeps the box, as git records the old one, under one face. Not pressable (user decision — ask before
+                // changing): a target inside the button's target; avatars are assigned in the settings list. Not a row
+                // of face and name either: at 40 it would be the loudest thing in the editor, at 20 too little for a
+                // line. Co-authors are only the `+N` after the face — the names are written right above, in the
                 // message's `Co-authored-by:` lines, and the count grows as they are typed
                 // (`platitude_core::trailers`).
-                phraseFace: block.repoTab.authorAvatar
-                phraseFaceUrl: block.repoTab.authorAvatarUrl
-                phraseKeptFace: block.authorOffered && block.repoTab.headAuthorAnother && !authorBox.checked
+                phraseFace: block.keepsAuthor ? block.repoTab.committerAvatar : block.repoTab.authorAvatar
+                phraseFaceUrl: block.keepsAuthor ? block.repoTab.committerAvatarUrl : block.repoTab.authorAvatarUrl
+                phraseKeptFace: block.amending && !block.composeHidden && block.repoTab.headAuthorAnother
+                                && !authorBox.checked
                                 ? block.repoTab.headAuthorAvatar : -1
                 phraseKeptFaceUrl: block.repoTab.headAuthorAvatarUrl
                 phraseMates: block.mateCount
@@ -356,18 +370,18 @@ Flickable {
                 // merge presses on its own, with an empty box and nothing staged — git writes the merge commit
                 // either way, and this seat is the whole way out of a merge (§進行中の操作から出る).
                 // Not while hidden either — `visible` leaves `enabled` alone, and the pane's own press
-                // (`WipPane.pressCommit`) reads this. Nor before the
-                // identity's read has landed: `identityReady` starts true so the band stays quiet meanwhile — nor
-                // after it failed, which is an answer too (`identityUnread`; git's words are in the command log's error
-                // line, and the button comes back at the next read that lands). Nor while `commitWaits` holds:
+                // (`WipPane.pressCommit`) reads this. Nor before the identity's read has landed: nothing is said
+                // missing meanwhile, so the band stays quiet — nor after it failed, which is an answer too
+                // (`identityUnread`; git's words are in the command log's error line, and the button comes back at the
+                // next read that lands: the window coming back or a Reload reads it again). Nor where git lacks a name
+                // or email this commit records (`identityLacking`). Nor while `commitWaits` holds:
                 // another write is out — queued ones too, whose work it would carry — **or a stage or unstage
                 // press holds it back** (`stagingUnseen`): the rows move at the press, ahead of git, and are the
                 // press's word until the status after it is drawn — git's own then, and what Commit records. The
                 // one press that lets it go sooner is one a failed status read let off the wait, over rows still
                 // the press's word (`ops::StageAhead::index_unseen`; デザイン規約 §バケツごとの一覧と、ペインの分け方).
                 enabled: !block.composeHidden && !block.repoTab.commitWaits
-                         && block.repoTab.identityRead && !block.repoTab.identityUnread
-                         && block.repoTab.identityReady
+                         && block.repoTab.identityRead && !block.repoTab.identityUnread && !block.identityLacking
                          && block.worktree.conflictCount === 0 && !block.amendEmpties
                          && (block.onStandingMessage
                              || (msgEditor.subjectText.trim() !== ""
@@ -389,11 +403,11 @@ Flickable {
                            : block.repoTab.commitWaits || !block.repoTab.identityRead
                            ? Words.otherCommandRunning
                            : block.repoTab.identityUnread
-                           ? qsTr("The name and email for commits could not be read")
-                           : !block.repoTab.identityReady
-                           ? qsTr("No name or email set for commits")
+                           ? qsTr("Name and email could not be read from git")
+                           : block.identityLacking
+                           ? Words.noIdentity
                            : block.worktree.conflictCount > 0
-                           ? qsTr("Files are still waiting on a decision")
+                           ? Words.conflictsHere
                            : msgEditor.subjectText.trim() === ""
                            ? qsTr("A commit needs a summary")
                            : block.amendEmpties

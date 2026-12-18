@@ -298,7 +298,7 @@ AppCard {
                 id: identityLine
                 text: stateCard.identityUnsaved
                       ? qsTr("Name and email were not both saved")
-                      : qsTr("No name or email set for commits")
+                      : Words.noIdentity
                 color: Theme.textSecondary
                 pixelSize: Theme.fontSm
                 Layout.alignment: Qt.AlignTop

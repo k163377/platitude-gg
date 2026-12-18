@@ -26,6 +26,10 @@ ActionButton {
     /// is the far side's `behind` commits, said in one sentence for both standings (`sentenceTo`). Out of reach, the way
     /// back from a history sent and then regretted would leave the screen.
     readonly property bool forceShape: pushButton.facts !== null && pushButton.facts.overwrites
+    /// A send there is, but another write holds its doors (`PublishFlow.pushDoorsOpen`) — the button is down for that.
+    readonly property bool doorShut: pushButton.curPage !== null && !pushButton.curPage.planShown
+                                     && (pushButton.facts.sendsPlain || pushButton.facts.overwrites)
+                                     && !pushButton.curPage.canPush && !pushButton.curPage.canForcePush
     /// The shape as the press under way was given it, settled when the button goes down (デザイン規約 §回数押し): `mode`
     /// moves between presses with the fetch behind every press. Everything the shape decides reads this
     /// (`ActionButton.armedPresses`); a press whose shape went is dropped (`HoldDriver.stale`).
@@ -83,6 +87,11 @@ ActionButton {
         // Said though disabled: nothing else on screen says the plan is what holds it down.
         if (pushButton.curPage.planShown)
             return qsTr("A rebase plan is being composed — it rewrites the very commits a push would send")
+        // A send there is, held by another write (`PublishFlow.pushDoorsOpen`): what the press would send is no answer
+        // to a press that does nothing now — the wait is, as the stash beside it says it (規約 §無効). The fetch
+        // waits on no write (`doors::Door::Fetch`).
+        if (pushButton.doorShut)
+            return Words.otherCommandRunning
         const what = pushButton.sentenceTo(pushButton.facts.target)
         // What git said, under what the button would do next (`failed`).
         const why = pushButton.curPage.pushFailReason
@@ -92,7 +101,8 @@ ActionButton {
     }
     /// Where that sentence names the branch it goes to, behind the remote's cloud (デザイン規約 §ref の種別「名前の印」,
     /// `TipAsk.marksNow`).
-    readonly property var tipMarks: pushButton.curPage === null || pushButton.curPage.planShown ? []
+    readonly property var tipMarks: pushButton.curPage === null || pushButton.curPage.planShown
+                                    || pushButton.doorShut ? []
         : Words.standSeats(pushButton.sentenceTo(Words.stand), pushButton.facts.target)
               .map(at => [at, "remote", undefined, pushButton.facts.target.length])
     /// What the button would do next, with `to` where it goes.

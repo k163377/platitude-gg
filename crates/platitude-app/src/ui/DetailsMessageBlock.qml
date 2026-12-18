@@ -26,6 +26,8 @@ Flickable {
     required property bool published
     required property bool amendEmpties
     required property bool amendWaits
+    required property bool amendConflicted
+    required property bool amendNoIdentity
     required property bool intoPlan
     required property bool messageDirty
     required property string signatureKind
@@ -220,12 +222,16 @@ Flickable {
                 published: block.published
                 busy: block.busy
                 canSave: msgEditor.subjectText.trim() !== ""
-                // The save is `commit --amend`, which takes what is staged too: one that would leave HEAD changing
-                // nothing is git's to refuse, so it is refused first, as the commit button refuses it — and none goes
-                // while a stage press holds it back, its rows not yet git's (`amendWaits`). A plan's reword runs
+                // The save is `commit --amend`, refused before the press where git would refuse it, as the commit
+                // button refuses it: none goes while a stage press holds it back, its rows not yet git's
+                // (`amendWaits`); git commits nothing over unmerged paths (`amendConflicted`), nor with no name or
+                // email to record the committer by (`amendNoIdentity`); and the amend takes what is staged too, so one
+                // that would leave HEAD changing nothing is git's to refuse (`amendEmpties`). A plan's reword runs
                 // nothing here.
                 refusedWhy: block.intoPlan ? ""
                             : block.amendWaits ? Words.stagingWait
+                            : block.amendConflicted ? Words.conflictsHere
+                            : block.amendNoIdentity ? Words.noIdentity
                             : block.amendEmpties ? Words.amendEmpties : ""
                 pointedAt: block.savePointedAt
                 committerFace: block.committerFace

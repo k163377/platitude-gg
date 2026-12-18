@@ -39,8 +39,11 @@ Rectangle {
     /// come back until it is (`RepoPage.recoverReach`). Empty while the walk that would tell is still out: nothing is
     /// pressed, and nothing is said to be out of reach.
     property var reach: []
-    /// The graph can walk further than it has, `step` commits at a press (`GraphTailFooter`).
+    /// The graph can walk further than it has, `step` commits at a press (`GraphTailFooter`), and a press's walk is
+    /// out (`walking`): the press stands greyed through it, as the graph's own tail keeps its words (§無効) — gone, the
+    /// line beside it would move and the press come back under a hand that had left it.
     property bool canWalkFurther: false
+    property bool walking: false
     property int step: 0
     /// A write is out: the presses wait for it.
     property bool busy: false
@@ -344,6 +347,7 @@ Rectangle {
                                 // format).
                                 words: Words.loadFurther(Number(band.step))
                                 font.pixelSize: Theme.fontSm
+                                enabled: !band.walking
                                 onClicked: band.furtherAsked()
                             }
                         }

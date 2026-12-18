@@ -70,9 +70,6 @@ Item {
     required property string pullRuns
     /// The remote branch that name tracks, which the `own` reason names (`RefRowMenu.pullUpstream`).
     required property string pullUpstream
-    /// Whether what `--hard` takes holds a file the discard record cannot copy (`WorktreeModel.hardResetNotCopied`),
-    /// which holds the row in `danger` (デザイン規約 §回数押し の色の表).
-    required property bool hardResetNotCopied
     /// git's answers about the branch's plain delete (refusal, landing, early check), live while the menu stands —
     /// passed straight through to `RefBranchMenu`, whose answers the delete rows read.
     property string refusedDelete: ""
@@ -510,12 +507,13 @@ Item {
                 warning: hardResetItem.warn === "uncommitted" ? qsTr("uncommitted too") : ""
                 word: "reset-hard"
                 holdPresses: Metrics.holdPressesWarned
-                // The commits come back from the branch's reflog and the uncommitted changes from the discard
-                // record's copy — unless a file in them is one the copy cannot take (デザイン規約 §回数押し の色の表).
-                holdTone: rowMenu.hardResetNotCopied ? Theme.danger : Theme.warning
-                // The branch it moves, and what the warning and the tone say goes: presses begun on a tree with nothing
-                // uncommitted, or on one the copy takes whole, are not consent to more.
-                premise: [rowMenu.branch, hardResetItem.warning, rowMenu.hardResetNotCopied].join("\n")
+                // `warning`, the hold's own: the commits come back from the branch's reflog and the uncommitted changes
+                // from the discard record's copy. A tracked file the copy cannot take — one needing Git LFS where git
+                // cannot run it — greys the row instead, git failing on it (`menu::Why::LfsStuck`), and an untracked
+                // one stays `warning` (デザイン規約 §回数押し の色の表).
+                // The branch it moves, and what the warning says goes: presses begun on a tree with nothing uncommitted
+                // are not consent to more.
+                premise: [rowMenu.branch, hardResetItem.warning].join("\n")
                 onHeld: {
                     // This card and the menu it hangs off go together (`AppMenuItem.closeMenu`).
                     hardResetItem.closeMenu()

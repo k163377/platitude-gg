@@ -22,7 +22,8 @@ Rectangle {
     /// Files in this bucket as the list counts them (`NavSectionModel.runFiles`) — untracked ride in unstaged, a rule
     /// kept once on the Rust side (`Bucket::run`).
     readonly property int count: bucketHeader.bucketModel.runFiles
-    /// An external merge tool holds the write queue until it is closed.
+    /// An external merge tool holds the write queue until it is closed. The conflicted rows' marks wait with this
+    /// heading's button (`WipPane.stageOpen`).
     readonly property bool waitingForTool: bucketHeader.section === "conflicts"
         && bucketHeader.repoTab.busyOp === "mergetool"
     /// How far the caption moves up to stand its capitals on the band's middle (`WordFace.capitalDropOf`; デザイン規約
@@ -108,7 +109,21 @@ Rectangle {
             // The heading stands even when empty, so the button says it cannot move anything (§無効). A whole bucket's
             // press waits for git's answer before another (`RepoTab.stagingAllOut` — the rows it moved wait the same
             // way, `WipPane.stageOpen`).
-            enabled: bucketHeader.count > 0 && !bucketHeader.repoTab.stagingAllOut
+            enabled: bucketHeader.count > 0 && !bucketHeader.repoTab.stagingAllOut && moveAllButton.refusedWhy === ""
+            /// Why git would turn the press down whole, a file needing Git LFS where git cannot run it among the
+            /// bucket's (measured on 2.55, `lfs::runs_on`): `Stage all` takes every pending file and fails the add for
+            /// all on one it has to clean (`clean filter 'lfs' failed`, exit 128, nothing staged —
+            /// `WorktreeModel.notCopied`), `Mark all resolved` likewise on a conflicted one
+            /// (`WorktreeModel.conflictsStuck`), and `Unstage all`'s `git reset` on a staged one HEAD's content goes
+            /// back over (`WorktreeModel.unstageStuck`). Said in the tip, as the row's mark says it
+            /// (`WipPane.stageWhy`). Empty where nothing does.
+            readonly property string refusedWhy: {
+                const tree = bucketHeader.worktree
+                const stuck = bucketHeader.section === "staged" ? tree.unstageStuck.length > 0
+                            : bucketHeader.section === "conflicts" ? tree.conflictsStuck
+                            : tree.notCopied.length > 0
+                return bucketHeader.count > 0 && stuck ? Words.lfsStuck : ""
+            }
             // `git add` is a different act on a conflicted file, so the row's word carried up to the bucket
             // (規約 §diff の中のステージ).
             words: bucketHeader.section === "staged"
@@ -120,8 +135,11 @@ Rectangle {
             // As in NavHeader: a `ToolButton`'s own height is taller than the `rowHeight` band, and the whole row then
             // sinks through the band's floor.
             implicitHeight: Theme.iconLg
-            // Disabled, it carries no tooltip (§無効): `HoverToolButton` asks for one whatever its state.
-            tip: !moveAllButton.enabled
+            // Disabled, it says only a refusal (§無効): a wait's reason is the ring of what runs, an empty bucket's
+            // its own empty list. `HoverToolButton` asks for one whatever its state.
+            tip: moveAllButton.refusedWhy !== ""
+                 ? moveAllButton.refusedWhy
+                 : !moveAllButton.enabled
                  ? ""
                  : bucketHeader.section === "staged"
                  ? qsTr("Unstage everything")

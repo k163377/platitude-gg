@@ -460,6 +460,7 @@ Item {
         active: publishFlow.keepBuilt
         sourceComponent: RemoteDialog {
             id: remoteDialog
+            repoTab: publishFlow.repoTab
             onSubmitted: (name, url) => {
                 if (remoteDialog.editing === "")
                     publishFlow.repoTab.addRemote(name, url)

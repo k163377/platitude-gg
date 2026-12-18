@@ -36,6 +36,9 @@ Rectangle {
     property bool worktreeHome: false
     required property bool conflicted
     required property bool busy
+    /// Why git would turn the stage word down for good — the file's row's mark says the same (`WipPane.stageWhy`: a
+    /// file needing Git LFS where git cannot run it) —; empty where nothing does.
+    property string refusedWhy: ""
     /// Whether the rows are read as two columns (`DiffModel.split`) — what the toggle shows (`DiffViewToggle`).
     required property bool split
 
@@ -231,9 +234,13 @@ Rectangle {
             words: header.conflicted ? qsTr("Mark resolved")
                    : header.staged ? qsTr("Unstage file") : qsTr("Stage file")
             tone: header.staged ? Theme.minusFg : Theme.plusFg
-            enabled: !header.busy
-            tip: header.conflicted ? qsTr("Takes the file as it stands now") : header.staged
-                 ? qsTr("Unstage the whole file at once") : qsTr("Stage the whole file at once")
+            enabled: !header.busy && header.refusedWhy === ""
+            // Off, it says why (§無効) — git's refusal first, which outlasts the wait —: what a press would do is no
+            // answer to a press that does nothing.
+            tip: header.refusedWhy !== "" ? header.refusedWhy
+                 : header.busy ? Words.otherCommandRunning
+                 : header.conflicted ? qsTr("Takes the file as it stands now")
+                 : header.staged ? qsTr("Unstage the whole file at once") : qsTr("Stage the whole file at once")
             onActivated: header.stageFileRequested()
         }
         // The third of the band's end trio, in the toggle pair's seat: `iconXl` wide and band-tall, so a hand along the

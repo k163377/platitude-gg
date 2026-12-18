@@ -9,6 +9,9 @@ ColumnLayout {
 
     /// The answers offered, handed in by the flow (`RenameCarryFlow.choices`).
     required property var choices
+    /// …and those the remote would turn down, by their words (`RenameCarryFlow.refusedChoices`): listed, not to be
+    /// picked (`AppCombo.refusedRows`).
+    property var refused: []
     /// The answer standing, in its row's words — never empty (`RenameCarryFlow.choice`), so there is no
     /// placeholder state.
     required property string picked
@@ -24,6 +27,7 @@ ColumnLayout {
         pickOnly: true
         Layout.fillWidth: true
         model: carryForm.choices
+        refusedRows: carryForm.refused
         wanted: carryForm.picked
         onActivated: index => carryForm.choicePicked(index)
         // The question leaves the keyboard in its form (`AskBar.form`).

@@ -65,6 +65,26 @@ QtObject {
     function identityGiven(name, email) {
         return { "name": name.trim(), "email": email.trim() }
     }
+    /// `identity::IdentityValues::name_refused` through `identityNameRefused`: nothing but the characters git drops
+    /// from a name — ASCII controls and blanks, `,` `:` `;` `<` `>` `"` `\` `'`.
+    function identityNameRefused(name) {
+        return /^[\x00-\x20,:;<>"\\']*$/.test(name)
+    }
+    /// `identity::Needs::of_commit` through `commitNeeds`: an amend keeping HEAD's author, and a commit ending a
+    /// cherry-pick, record the committer alone.
+    function commitNeeds(amend, resetAuthor, opCommand) {
+        return (amend && !resetAuthor) || (!amend && opCommand === "cherry-pick") ? "committer" : "both"
+    }
+    /// `identity::Needs::of_continue` through `continueNeeds`: a stopped rebase's or cherry-pick's step keeps the
+    /// stopped commit's author, and records the committer alone.
+    function continueNeeds(opCommand) {
+        return opCommand === "rebase" || opCommand === "cherry-pick" ? "committer" : "both"
+    }
+    /// `trailers` through `coAuthorsOf`: whoever a message being typed credits — no one, in the runs that stand a
+    /// commit box with nothing typed.
+    function coAuthorsOf(body) {
+        return []
+    }
     /// `menu::lines` through `remoteMenu`: where the remote is, the origin mark, greyed on the remote the keys already
     /// name, the graph's row, and the remote taken away; every row greyed while the tab opens.
     /// `under`: the writes the menu stands under, as footprint words (`RepoTab.menuUnder`). Every row but the graph's

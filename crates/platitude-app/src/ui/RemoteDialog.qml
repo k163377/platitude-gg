@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
+import platitude
 import platitude.ui
 import platitude.ui.words
 
@@ -24,11 +25,32 @@ AppDialog {
     property bool marked: false
     property bool markLocal: true
 
-    readonly property string wantedName: nameField.text.trim()
+    /// The repository the remote is written down in: its rules for a name (`RepoTab.nameFault`) — a remote's
+    /// tracking branches go under its name — and whether its refs are files (`refsAsFiles`).
+    required property RepoTab repoTab
+    /// What is typed, as git takes it: trimmed, and composed where git composes it (`GitFacts.namesComposed`).
+    readonly property string wantedName: GitFacts.namesComposed() ? nameField.text.trim().normalize("NFC")
+                                                                   : nameField.text.trim()
     readonly property string wantedUrl: urlField.text.trim()
     readonly property bool nameClashes:
         remoteDialog.editing === "" && remoteDialog.wantedName !== ""
         && remoteDialog.taken.indexOf(remoteDialog.wantedName) >= 0
+    /// Why a name git's rules turn down is (`a b`, `x..y`, and `con` on Windows — `Words.nameFault`): said under the
+    /// box, as the branch boxes say theirs, before the press rather than in a notice after the dialog closed.
+    /// **`nameRulesSeq` is read on purpose**: a binding does not follow a slot call, and the path limit the dialog asks
+    /// for as it opens lands after.
+    readonly property string nameFault: {
+        remoteDialog.repoTab.nameRulesSeq
+        return remoteDialog.editing === "" && remoteDialog.wantedName !== ""
+               ? Words.nameFault(remoteDialog.repoTab, "remote", remoteDialog.wantedName) : ""
+    }
+    readonly property bool nameRefused: remoteDialog.nameFault !== ""
+    /// The remote whose name differs from the typed one only in letter case (`GitFacts.caseTwin`): git takes it, and a
+    /// case-insensitive disk then mixes the two remotes' tracking branches. Said as the same name taken (user
+    /// decision): on such a disk it is one. Where the refs are in a reftable, the two keep theirs apart.
+    readonly property string caseTwin:
+        remoteDialog.editing === "" && remoteDialog.wantedName !== "" && !remoteDialog.nameClashes
+        && remoteDialog.repoTab.refsAsFiles ? GitFacts.caseTwin(remoteDialog.wantedName, remoteDialog.taken) : ""
 
     /// The remote was written down, the URL as typed: `git remote add` contacts nothing — an unreachable URL is
     /// registered with exit 0, and a wrong one shows only at the next push. The remote then stays: correcting what is
@@ -55,7 +77,11 @@ AppDialog {
         remoteDialog.open()
     }
     // The caret goes to the URL, unless the name is left to type.
-    onOpened: (remoteDialog.editing === "" && nameField.text === "" ? nameField : urlField).forceActiveFocus()
+    onOpened: {
+        (remoteDialog.editing === "" && nameField.text === "" ? nameField : urlField).forceActiveFocus()
+        // Where Git for Windows draws the whole path here, read as each dialog opens (`RepoTab.readNameRules`).
+        remoteDialog.repoTab.readNameRules()
+    }
 
     /// Automation: typing, which no injected key reaches offscreen. An empty half leaves what `start` put there.
     function setFields(name, url) {
@@ -119,9 +145,10 @@ AppDialog {
                 placeholder: remoteDialog.taken.indexOf("origin") >= 0 ? "" : "origin"
                 onAccepted: remoteDialog.submit()
             }
-            Label {
-                visible: remoteDialog.nameClashes
-                text: qsTr("Remote already exists")
+            PlainTextLabel {
+                visible: remoteDialog.nameClashes || remoteDialog.nameRefused || remoteDialog.caseTwin !== ""
+                text: remoteDialog.nameRefused ? remoteDialog.nameFault
+                    : qsTr("Remote already exists")
                 color: Theme.warning
                 font.pixelSize: Theme.fontSm
             }
@@ -178,7 +205,8 @@ AppDialog {
             acceptEnabled: remoteDialog.wantedUrl !== ""
                            && (remoteDialog.editing !== ""
                                || (remoteDialog.wantedName !== ""
-                                   && !remoteDialog.nameClashes))
+                                   && !remoteDialog.nameClashes && !remoteDialog.nameRefused
+                                   && remoteDialog.caseTwin === ""))
             onCancelled: remoteDialog.close()
             onAccepted: remoteDialog.submit()
         }

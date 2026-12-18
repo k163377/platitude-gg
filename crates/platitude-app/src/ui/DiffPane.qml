@@ -35,6 +35,9 @@ Rectangle {
     required property int sideColorTheirs
     // A write is running: staging buttons disable.
     property bool busy: false
+    /// Why git would turn the whole-file stage word down for good, as the file's row's mark says it
+    /// (`WipPane.stageWhy`); empty where nothing does (`DiffPaneHeader.refusedWhy`).
+    property string stageRefusedWhy: ""
     /// Whether a discard of this file leaves something the discard record does not keep — before the first commit,
     /// or under a required LFS filter that cannot run (`GitFacts.discardUnrecorded`). `Discard hunk` is held in
     /// `danger` then, in `warning` otherwise (デザイン規約 §回数押し の色の表).
@@ -58,10 +61,10 @@ Rectangle {
     /// breaks what git stores, or a change of type, no part of which is a step of it (`DiffModel.wholeWhy`); `""`
     /// elsewhere.
     readonly property string wholeWhy: diffPane.partsPossible ? diffPane.diffModel.wholeWhy : ""
-    /// Why the hunk and line tools take no press, as their tip says it (`Words.wholeOnlyTip`); `""` where they take
-    /// one. They stand greyed where they would (デザイン規約 §無効), and the tip under the hand is the one place the
-    /// file says it goes whole (user decision — ask before changing): a tool other files have, missing or dead with
-    /// no reason, reads as a bug.
+    /// Why the file keeps the hunk and line tools from a press, as their tip says it (`Words.wholeOnlyTip`; a write's
+    /// wait the rows add, `DiffRowDelegate.toolsOffWhy`); `""` where it does not. They stand greyed where they would
+    /// (デザイン規約 §無効), and the tip under the hand is the one place the file says it goes whole (user decision —
+    /// ask before changing): a tool other files have, missing or dead with no reason, reads as a bug.
     readonly property string partsRefusedWhy: Words.wholeOnlyTip(diffPane.wholeWhy)
 
     // ---- one column or two ----------------------------------------
@@ -558,6 +561,7 @@ Rectangle {
             staged: diffPane.staged
             conflicted: diffPane.conflicted
             busy: diffPane.busy
+            refusedWhy: diffPane.stageRefusedWhy
             writable: diffPane.writable
             worktreeName: diffPane.worktreeName
             worktreeHome: diffPane.worktreeHome

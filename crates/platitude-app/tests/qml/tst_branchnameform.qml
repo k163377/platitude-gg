@@ -10,14 +10,14 @@ Item {
     width: 600
     height: 200
 
-    readonly property var marks: [[0, "branch", undefined, "main".length]]
+    readonly property var marks: [["Conflicts with ".length, "branch", undefined, "main".length]]
 
     BranchNameForm {
         id: form
         width: 300
         name: "main/topic"
         refused: true
-        refusedWhy: "main already uses this name as a folder"
+        refusedWhy: "Conflicts with main, which would have to be a folder"
         refusedMarks: root.marks
     }
 

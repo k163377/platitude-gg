@@ -324,6 +324,36 @@ MenuItem {
     /// Automation: show the tooltip with no pointer behind it, through the binding the hover drives
     /// (verify-ui §hover の絵の撮り方).
     property bool tipForced: false
+    /// A card's title row that opens nothing, saying why of its own (`AppMenu.titleReason`). It lights and becomes the
+    /// current row under the hand as any greyed row does (§無効), but **not by Qt's hover**: the row Qt's hover makes
+    /// current has its card opened after a delay (`QQuickMenuPrivate::onItemHovered` starts the timer, `timerEvent`
+    /// opens `currentItem->subMenu()`, v6.12.0). So it takes no hover, and its own handler (`handOn`) makes it current
+    /// (`takeCurrent`) and asks its tip; the key that opens a card is dropped (`Keys.onPressed`). Any other row keeps
+    /// `Control`'s own `hoverEnabled`.
+    property bool opensNothing: false
+    Binding on hoverEnabled {
+        when: menuItem.opensNothing
+        value: false
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    /// What Qt's hover does for any other row: makes this row current — which lights it and stops the open timer
+    /// another row left running (`QQuickMenuPrivate::setCurrentIndex`) — and closes the card of the row current before.
+    function takeCurrent() {
+        const menu = menuItem.menu
+        if (menu === null || menu.itemAt(menu.currentIndex) === menuItem)
+            return
+        const left = menu.itemAt(menu.currentIndex)
+        for (let i = 0; i < menu.count; i++) {
+            if (menu.itemAt(i) === menuItem)
+                menu.currentIndex = i
+        }
+        if (left && left.subMenu)
+            left.subMenu.close()
+    }
+    onHandOnChanged: {
+        if (menuItem.opensNothing && menuItem.handOn)
+            menuItem.takeCurrent()
+    }
 
     /// Pressed this many times, for a row that would otherwise have to raise a question of its own (デザイン規約
     /// §回数押し). Zero is an ordinary row. Such a row reports no click (`rowPress`).
@@ -632,7 +662,9 @@ MenuItem {
         id: rowTip
         target: menuItem
         // A blocked row's line comes before the elision's: one tooltip, one delay.
-        asked: (menuItem.hovered || menuItem.tipForced) && (menuItem.tipWanted || rowTip.lead !== "")
+        // A title row that opens nothing takes no hover, and asks by its handler (`opensNothing`).
+        asked: ((menuItem.opensNothing ? menuItem.handOn : menuItem.hovered) || menuItem.tipForced)
+               && (menuItem.tipWanted || rowTip.lead !== "")
         // The whole line, code name included — a cut name is what the hover is there to give back, behind a chip too
         // (`worktree remove`). Nothing under a lead on a row that has nothing of its own to say.
         words: menuItem.saysWhy ? menuItem.blockedWhy : menuItem.leadAlone ? "" : menuItem.tipLine
@@ -1318,6 +1350,7 @@ MenuItem {
         // (`HoldDriver.holdKey`), asked here of a row with no press count too.
         if (menuItem.blocked) {
             event.accepted = event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                             || (menuItem.opensNothing && event.key === Qt.Key_Right)
             return
         }
         if (menuItem.holdDrive !== null)

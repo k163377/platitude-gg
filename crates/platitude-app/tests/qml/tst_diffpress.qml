@@ -14,6 +14,8 @@ Item {
     id: root
     /// What the tools say where the file goes whole (`Words.wholeOnlyTip`).
     readonly property string why: "Whole file only · type changed"
+    /// What they say while a write holds them (`Words.otherCommandRunning`).
+    readonly property string waiting: "Wait for the running command"
     width: 600
     height: Theme.rowHeight * 4
 
@@ -302,6 +304,45 @@ Item {
             aim(-1, true)
             compare(groundAt(added, 400), rest, "under the heading's words")
         }
+        /// The first part under `item`, its own included, that `wanted` answers for.
+        function partOf(item, wanted) {
+            if (wanted(item))
+                return item
+            for (let i = 0; i < item.children.length; i++) {
+                const found = partOf(item.children[i], wanted)
+                if (found !== null)
+                    return found
+            }
+            return null
+        }
+        /// While a write runs, the two words and the mark stand grey and say why under the hand, as every tool a write
+        /// holds does (§無効): the file's own reason where it has one — waiting would not help —, else the wait. The
+        /// mark takes the hand meanwhile, so a hand arriving on it during the write raises its tip.
+        function test_tools_a_write_holds_say_why() {
+            aim(1, false)
+            const at = markAt(added, 0)
+            const ink = inkAt(added, at)
+            for (const row of rows)
+                row.busy = true
+            verify(inkAt(added, at) < ink, "the mark in the grey, not the + colour")
+            mouseMove(added, at.x, at.y)
+            const mark = partOf(added, part => part.stageTip !== undefined)
+            verify(mark !== null, "the line's mark")
+            tryVerify(() => mark.stageTip.asked, undefined, "a hand arriving on the mark during the write")
+            compare(mark.stageTip.words, root.waiting, "the mark says it waits")
+            const stageHunk = partOf(heading, part => part.words === "Stage hunk" && part.tip !== undefined)
+            verify(stageHunk !== null, "Stage hunk")
+            compare(heading.discardButton.tip, root.waiting, "Discard hunk")
+            compare(stageHunk.tip, root.waiting, "Stage hunk")
+            for (const row of rows)
+                row.refusedWhy = root.why
+            compare(mark.stageTip.words, root.why, "the file's reason first: the mark")
+            compare(heading.discardButton.tip, root.why, "Discard hunk")
+            compare(stageHunk.tip, root.why, "Stage hunk")
+            // Off the marks for the cases after: the hover goes with the hand.
+            mouseMove(heading, heading.width - 2, 2)
+            tryVerify(() => !mark.stageTip.asked)
+        }
         /// A hand in the hunk wakes no colour on words that take no press: the discard's hold mark keeps its hue when
         /// off (§無効), so a woken one would light `danger` under the hand.
         function test_refused_words_do_not_wake() {
@@ -320,14 +361,21 @@ Item {
         }
         /// A line's mark that takes no press sends nothing when clicked: the mark keeps hover for its tip, so the
         /// click reaches it, and it alone stands between the click and a part of the file's patch.
-        function test_a_refused_mark_sends_no_press() {
+        function test_a_mark_that_takes_no_press_sends_none() {
             const at = markAt(added, 0)
             aim(1, false)
             lineStaged.clear()
             mouseClick(added, at.x, at.y)
             compare(lineStaged.count, 1, "a mark that takes a press sends it")
             for (const row of rows)
+                row.busy = true
+            lineStaged.clear()
+            mouseClick(added, at.x, at.y)
+            compare(lineStaged.count, 0, "one a write holds sends nothing")
+            for (const row of rows) {
+                row.busy = false
                 row.refusedWhy = root.why
+            }
             lineStaged.clear()
             mouseClick(added, at.x, at.y)
             compare(lineStaged.count, 0, "a refused one sends nothing")

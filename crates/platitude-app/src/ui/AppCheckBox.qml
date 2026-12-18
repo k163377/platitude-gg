@@ -6,8 +6,9 @@ import platitude.ui
 // pane behind it — framed darker still, so on this theme the box vanishes (unchecked reads as a blank before the
 // words, checked as a mark floating in the air). Unchecked wears an input field's own frame (`bgBase` face,
 // `borderDefault` 1px, `borderFocus` for focus) so it reads as something to press; checked is an `accent` face with
-// the `check` mark in `textOnAccent`; under the pointer the frame goes `borderStrong`. Disabled moves §無効's palette
-// table onto the face (`highlight` → `accentMuted` face, `highlightedText` → `textMuted` mark).
+// the `check` mark in `textOnAccent`; under the pointer an unchecked box that can be pressed has its frame go
+// `borderStrong`. Disabled moves §無効's palette table onto the face (`highlight` → `accentMuted` face,
+// `highlightedText` → `textMuted` mark), and the frame stays as it is under the pointer.
 // Headless: `amend-author` / `remote-url origin:marked` / `commands`.
 //
 // Its words are `words`, drawn as written; Qt's `text` stays empty, and this root is its one writer
@@ -47,7 +48,7 @@ CheckBox {
         border.width: Theme.borderWidth
         border.color: appCheck.visualFocus ? Theme.borderFocus
                     : appCheck.checked ? color
-                    : appCheck.hovered ? Theme.borderStrong : Theme.borderDefault
+                    : appCheck.hovered && appCheck.enabled ? Theme.borderStrong : Theme.borderDefault
         NavIcon {
             anchors.fill: parent
             kind: "check"

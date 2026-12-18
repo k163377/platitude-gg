@@ -37,6 +37,60 @@ ComboBox {
     /// The row that wears the push mark; empty marks none (デザイン規約 §リモートを書き留める).
     property string markedRow: ""
 
+    /// The rows that cannot be taken now, by their words: listed in the warning colour, as a name box wears what it
+    /// turns down, and passed over — a press on one, the arrows and Enter leave the value where it is and the list
+    /// down. Why is the owner's to say beside the field, so the rows have no tip (デザイン規約 §無効). Picking only; the
+    /// owner still turns down a refused row reported — a letter typed on the shut field takes Qt's search's row.
+    property var refusedRows: []
+    /// Whether row `index` is one of them.
+    function refuses(index) {
+        return index >= 0 && index < combo.count && combo.refusedRows.indexOf(String(combo.model[index])) >= 0
+    }
+    /// The arrow keys over refused rows: one step `by` past every refused row in the way — none where only refused
+    /// rows lie that way. In the list the keyboard's row moves, as Qt's step moves it; on the shut field the row is
+    /// taken, as Qt's step takes it, with no refused row reported on the way.
+    function stepOver(by) {
+        let at = combo.popup.visible ? combo.highlightedIndex : combo.currentIndex
+        let to = at + by
+        while (combo.refuses(to))
+            to += by
+        if (to < 0 || to >= combo.count)
+            return
+        if (!combo.popup.visible) {
+            combo.currentIndex = to
+            combo.activated(to)
+            return
+        }
+        for (; at !== to; at += by) {
+            if (by > 0)
+                combo.incrementCurrentIndex()
+            else
+                combo.decrementCurrentIndex()
+        }
+    }
+    // Before Qt's own keys (`Keys.priority` is before the item): an arrow steps over the refused rows, and the keys
+    // that take the row under the keyboard — Enter on its press and its release, Space on its release — are kept off
+    // a refused one. Only while there are any, so every other field keeps Qt's keys whole.
+    Keys.onPressed: event => {
+        if (combo.refusedRows.length === 0)
+            return
+        if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+            combo.stepOver(event.key === Qt.Key_Down ? 1 : -1)
+            event.accepted = true
+        } else if (combo.takesRefused(event.key)) {
+            event.accepted = true
+        }
+    }
+    Keys.onReleased: event => {
+        if (combo.refusedRows.length !== 0 && combo.takesRefused(event.key))
+            event.accepted = true
+    }
+    /// `key` would take the refused row the open list's keyboard stands on.
+    function takesRefused(key) {
+        return combo.popup.visible && combo.refuses(combo.highlightedIndex)
+               && (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space || key === Qt.Key_Select)
+    }
+
     /// The item the list may spread across, wider than the field, to show its rows whole (デザイン規約 §選ぶ欄と打つ欄;
     /// user decision — ask before changing): a field in the left half of it spreads to the right, one in the right half
     /// to the left, and no row is cut while the item holds it. Null for a list as wide as the field.
@@ -437,6 +491,9 @@ ComboBox {
         /// The row holding the value; Qt's highlight is only where the keyboard is (デザイン規約 §選ぶ欄と打つ欄).
         readonly property bool current:
             !row.acts && row.modelData !== "" && row.modelData === (combo.pickOnly ? combo.wanted : combo.editText)
+        /// Listed, not to be taken (`refusedRows`): disabled, so a press is not a click and a hand lights nothing.
+        readonly property bool refused: combo.refusedRows.indexOf(row.modelData) >= 0
+        enabled: !row.refused
         width: combo.popup.availableWidth
         height: Theme.rowHeight + row.lead
         topPadding: row.lead
@@ -483,7 +540,7 @@ ComboBox {
                 anchors.fill: parent
                 anchors.rightMargin: mark.visible ? mark.width + mark.anchors.rightMargin : 0
                 text: row.modelData
-                color: Theme.textPrimary
+                color: row.refused ? Theme.warning : Theme.textPrimary
                 pixelSize: Theme.fontMd
             }
             // The left menu's push mark for that remote, at its colour: a state after the name, as the left menu sets

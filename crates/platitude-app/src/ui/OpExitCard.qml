@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
+import platitude
 import platitude.ui
 import platitude.ui.face
 import platitude.ui.words
@@ -24,6 +25,36 @@ Rectangle {
     /// not) — the conflicted rows say theirs, so not while one stands.
     readonly property bool continueWaits:
         opExitCard.repoTab.stagingUnseen && opExitCard.worktree.conflictCount === 0
+    /// Why git turns `--continue` down off the tree on screen, said on the row: a rebase over unstaged changes to
+    /// tracked files (`You must edit all merge conflicts and then mark them as resolved`) — a submodule's go through,
+    /// git checking with `--ignore-submodules` (`WorktreeModel.unstagedBesideGitlinks`) —, and a pick or a revert with
+    /// nothing staged, whose commit would come out empty (`The previous cherry-pick is now empty` / `nothing to
+    /// commit`) whatever stands unstaged beside it; its way on is `--skip`. Measured on 2.55; a pick goes on over
+    /// unstaged changes where something is staged, and a rebase drops an empty step itself. Then a step's commit
+    /// git has said it lacks a person for (`identityLacking`). The conflicted rows say theirs first; `""` where it
+    /// goes.
+    readonly property string continueRefused: {
+        const tree = opExitCard.worktree
+        if (tree.conflictCount > 0)
+            return ""
+        if (tree.opCommand === "rebase" && tree.unstagedBesideGitlinks)
+            return qsTr("Changes not staged — stage or discard them first")
+        if ((tree.opCommand === "cherry-pick" || tree.opCommand === "revert") && tree.stagedCount === 0)
+            return qsTr("Nothing left to commit — leave this commit out")
+        if (opExitCard.identityLacking)
+            return Words.noIdentity
+        return ""
+    }
+    /// git has said it lacks a name or an email the stopped step's commit records — the commit `--continue` makes of
+    /// what is staged (`GitFacts.continueNeeds`, `identity::Needs::of_continue`): a rebase's and a pick's keep the
+    /// stopped commit's author, the committer alone (`RepoTab.committerMissing`); a revert's are one's own, both
+    /// (`identityMissing`). An `includeIf "onbranch:"` identity is git's no longer once a rebase has HEAD detached,
+    /// and the read behind that status says so (`RepoSession::authorship_status`). Nothing staged, a rebase's may
+    /// make no commit — the step drops, the ones after it may fast-forward — so git answers at the press; a pick's or
+    /// a revert's is refused above.
+    readonly property bool identityLacking: opExitCard.worktree.stagedCount > 0
+        && (GitFacts.continueNeeds(opExitCard.worktree.opCommand) === "committer"
+            ? opExitCard.repoTab.committerMissing : opExitCard.repoTab.identityMissing)
     /// The tree's door waits (`RepoTab.doorWaits("tree")`: core's `Door::Tree`, held while a write out meets what it
     /// relies on — `Footprint::meets` — from its ask to what it left being read again). Every way out stays down
     /// through it, the merge's button too (user decision — ask before changing), as the toolbar's `stash` does
@@ -211,7 +242,8 @@ Rectangle {
             // too while a stage or unstage press holds it back, as the commit button does (`continueWaits`).
             enabled: !opExitCard.commandOut
                      && opExitCard.worktree.conflictCount === 0 && !opExitCard.continueWaits
-            blockedWhy: opExitCard.continueWaits ? Words.stagingWait : ""
+                     && opExitCard.continueRefused === ""
+            blockedWhy: opExitCard.continueWaits ? Words.stagingWait : opExitCard.continueRefused
             onPicked: opExitCard.leave("continue")
         }
         // A merge steps through nothing: no commit to leave out, and nowhere to stop stepping.

@@ -35,7 +35,10 @@ QtObject {
     property string rowId: ""
     property string text: ""
 
-    readonly property string name: verdict.text.trim()
+    /// What is typed, as git takes it: trimmed, and composed where git composes it (`GitFacts.namesComposed`).
+    readonly property string name: GitFacts.namesComposed() ? verdict.text.trim().normalize("NFC") : verdict.text.trim()
+    /// The repository keeps its refs as files, whose names the system rules too (`RepoTab.refsAsFiles`).
+    readonly property bool refsAsFiles: verdict.repoTab.refsAsFiles
     readonly property bool renaming: verdict.mode === "rename"
     /// The box names a tag: a new one, or a tag's rename. Every other ref box names a branch — a new one, a branch's
     /// rename, a remote branch's (a branch over there) — a stash's is free text, and a worktree's folder is a folder.
@@ -49,11 +52,20 @@ QtObject {
         verdict.remotesModel.refsRevision
         return verdict.kind !== "remote" ? "" : verdict.remotesModel.remoteBranchOf(verdict.rowId).remote
     }
+    /// Why the remote would turn the rename down beside the branches it carries (`NavSectionModel.remoteClash`): the
+    /// new name is pushed while the old one still stands over there (`remote::replace_remote_branch`), so the row's
+    /// own name is in the way of a folder made of it, either way round. Rename only — the new-branch box on a remote
+    /// row makes a local branch. Undefined where nothing is in the way. Headless:
+    /// `replace-remote-box origin/feature/topic-a:feature/topic-a/more`.
+    readonly property var remoteClash: {
+        verdict.remotesModel.refsRevision
+        return !verdict.renaming || verdict.remote === "" || verdict.name === "" ? undefined
+            : verdict.remotesModel.remoteClash(verdict.remote, verdict.name,
+                                               verdict.remotesModel.remoteBranchOf(verdict.rowId).branch)
+    }
     /// A rename to a name the remote already carries. Refused here: a plain push to an existing name fast-forwards
-    /// it and reports success, moving somebody else's branch. Rename only — the new-branch box on a remote row makes
-    /// a local branch.
-    readonly property bool taken: verdict.renaming && verdict.remote !== "" && verdict.name !== ""
-        && verdict.remotesModel.hasRemoteBranch(verdict.remote, verdict.name)
+    /// it and reports success, moving somebody else's branch.
+    readonly property bool taken: verdict.remoteClash !== undefined && verdict.remoteClash.kind === "taken"
     /// Where the worktree named in the box would go (`NavSectionModel.newWorktreeFor`), asked per keystroke; undefined
     /// for every other box.
     readonly property var worktreePlace: verdict.mode !== "worktree" ? undefined
@@ -105,6 +117,8 @@ QtObject {
         // a name made or deleted outside while the box stands is answered again, in every mode.
         verdict.branchesModel.refsRevision
         verdict.tagsModel.refsRevision
+        // So are the repository's own rules (`RepoTab.nameFault`): its ref store, and a path limit read as it opened.
+        verdict.repoTab.nameRulesSeq
         // A worktree's folder follows the disk's rules, not git's, and nothing git said goes into its box.
         if (verdict.kind === "worktreeFolder") {
             const folder = Words.worktreeRenameRefused(verdict.text, verdict.folderPlace)
@@ -112,8 +126,9 @@ QtObject {
         }
         // A new worktree is warned of what stands in its way before the press — that is the box's whole answer.
         if (verdict.mode === "worktree") {
-            const made = verdict.worktreeNameRefused(verdict.text, verdict.branchesModel.nameClash(verdict.name, ""),
-                                                     verdict.worktreePlace)
+            const made = verdict.worktreeNameRefused(
+                verdict.name, verdict.branchesModel.nameClash(verdict.name, "", verdict.refsAsFiles),
+                verdict.worktreePlace)
             return made === "" && verdict.name !== "" && verdict.worktreeHeld ? Words.otherCommandRunning : made
         }
         const name = verdict.name
@@ -122,9 +137,11 @@ QtObject {
         if (verdict.mode === "branch" || verdict.mode === "tag") {
             if (name === "")
                 return ""
-            if (!(tag ? GitFacts.validTagName(name) : GitFacts.validBranchName(name)))
-                return Words.notAName
-            const clash = Words.nameClashed((tag ? verdict.tagsModel : verdict.branchesModel).nameClash(name, ""), tag)
+            const fault = Words.nameFault(verdict.repoTab, tag ? "tag" : "branch", name)
+            if (fault !== "")
+                return fault
+            const clash = Words.nameClashed(
+                (tag ? verdict.tagsModel : verdict.branchesModel).nameClash(name, "", verdict.refsAsFiles), tag)
             return clash === "" && verdict.branchHeld ? Words.otherCommandRunning : clash
         }
         if (!verdict.renaming)
@@ -141,17 +158,25 @@ QtObject {
         // A tag renamed to its own name in other case: git writes a ref as a file, so on a case-insensitive disk the
         // new name lands on the old one's and both are gone; core refuses it (`tag::rename`), and asking here puts the
         // answer in the box (デザイン規約 §答えの要らない報せ).
-        if (tag && GitFacts.tagRenameCaseOnly(verdict.rowId, name))
+        if (tag && verdict.refsAsFiles && GitFacts.tagRenameCaseOnly(verdict.rowId, name))
             return Words.caseOnlyRename
         if (verdict.taken)
             return Words.remoteHasBranch(verdict.remote)
-        if (!(tag ? GitFacts.validTagName(name) : GitFacts.validBranchName(name)))
-            return Words.notAName
-        // A local branch's or tag's rename asks the names here, its own out of its own way; a remote branch's asks the
-        // remote's (`taken`).
+        // A remote branch's new name is kept here as `refs/remotes/<remote>/<name>`, a longer path than a branch's.
+        const fault = verdict.remote !== ""
+                      ? Words.nameFault(verdict.repoTab, "tracking", name, verdict.remote)
+                      : Words.nameFault(verdict.repoTab, tag ? "tag" : "branch", name)
+        if (fault !== "")
+            return fault
+        // A remote branch's rename asks the remote's branches (`remoteClash`, its taken name said above); a local
+        // branch's or tag's the names here — a branch's own out of its own way, a tag's only unchanged
+        // (`RefsSnapshot::tag_clash`).
+        if (verdict.kind === "remote")
+            return Words.nameClashed(verdict.remoteClash, false)
         if (verdict.kind !== "branch" && verdict.kind !== "tag")
             return ""
-        return Words.nameClashed((tag ? verdict.tagsModel : verdict.branchesModel).nameClash(name, verdict.rowId), tag)
+        return Words.nameClashed(
+            (tag ? verdict.tagsModel : verdict.branchesModel).nameClash(name, verdict.rowId, verdict.refsAsFiles), tag)
     }
     /// The branch, tag or remote that line names, behind its mark (`Words.refusalMarks`) — asked again of the clash it
     /// was written from.
@@ -159,6 +184,9 @@ QtObject {
         // Nothing refused, nothing to seat — and no clash asked of the model for it.
         if (verdict.refusedWhy === "")
             return []
+        // A remote row's rename clashes among the remote's branches, which wear the remote's mark (`remoteClash`).
+        if (verdict.renaming && verdict.remote !== "")
+            return Words.refusalMarks(verdict.refusedWhy, verdict.remoteClash, false, verdict.remote)
         verdict.branchesModel.refsRevision
         verdict.tagsModel.refsRevision
         // A new worktree's box names the branch it makes, refused against the branches.
@@ -166,8 +194,8 @@ QtObject {
                        || (verdict.renaming && verdict.kind === "branch")
         const clash = !verdict.namesTag && !branch ? undefined
             : (verdict.namesTag ? verdict.tagsModel : verdict.branchesModel).nameClash(
-                  verdict.name, verdict.renaming ? verdict.rowId : "")
-        return Words.refusalMarks(verdict.refusedWhy, clash, verdict.namesTag, verdict.taken ? verdict.remote : "")
+                  verdict.name, verdict.renaming ? verdict.rowId : "", verdict.refsAsFiles)
+        return Words.refusalMarks(verdict.refusedWhy, clash, verdict.namesTag, "")
     }
     /// The worktree's folder in that line, which the box's tip stands the tree mark in front of
     /// (`Words.worktreeNameMark` / `worktreeRenameMark`); empty where the line names none.
@@ -176,6 +204,10 @@ QtObject {
         : verdict.heldWhy !== "" && verdict.refusedWhy === verdict.heldWhy && !verdict.held.here
         ? verdict.worktreesModel.worktreeName(verdict.held.path).called
         : Words.worktreeNameMark(verdict.refusedWhy, verdict.worktreePlace)
+
+    // Each box that opens asks where Git for Windows draws a ref's whole path here: a `core.longpaths` set since the
+    // last box counts in this one.
+    onOpenChanged: if (verdict.open) verdict.repoTab.readNameRules()
 
     /// Why the name typed into the new-worktree box cannot be taken — the box's tip in the graph and in the left
     /// menu alike, everything git would refuse that this end can see, said before the press. `clash` is what
@@ -186,8 +218,9 @@ QtObject {
         const name = typed.trim()
         if (name === "")
             return ""
-        if (!GitFacts.validBranchName(name))
-            return Words.notAName
+        const fault = Words.nameFault(verdict.repoTab, "branch", name)
+        if (fault !== "")
+            return fault
         const clashed = Words.nameClashed(clash, false)
         if (clashed !== "")
             return clashed

@@ -151,6 +151,19 @@ Control {
         font: picked.font
     }
 
+    /// A picking list with a row it lists but will not take (`refusedRows`), its owner taking what it reports.
+    AppCombo {
+        id: refusing
+        pickOnly: true
+        x: 200
+        y: 140
+        width: 150
+        model: ["first", "refused", "last"]
+        refusedRows: ["refused"]
+        wanted: "first"
+        onActivated: index => refusing.wanted = refusing.textAt(index)
+    }
+
     /// A list with rows to walk, so Enter has both a row to land on and a name to finish.
     AppCombo {
         id: keys
@@ -180,6 +193,8 @@ Control {
             tc.submits = 0
             tc.acceptedWanted = ""
             keys.popup.close()
+            refusing.popup.close()
+            refusing.wanted = "first"
         }
 
         /// The x, in the field's own coordinates, past which the input draws nothing.
@@ -451,6 +466,59 @@ Control {
             verify(!bare.indicator.visible, "no list, no arrow")
             compare(bare.contentItem.rightPadding, bare.contentItem.leftPadding,
                     "so both insets are the one every boxed field shares")
+        }
+
+        /// The list of `refusing`, down with the keyboard in the field, on the row holding the value.
+        function openRefusing() {
+            refusing.forceActiveFocus()
+            refusing.popup.open()
+            tryCompare(refusing.popup, "visible", true)
+            compare(refusing.highlightedIndex, 0, "the list opens on the value's row")
+        }
+        /// The row `index` of an open list, as drawn.
+        function rowOf(combo, index) {
+            for (const child of combo.popup.contentItem.children) {
+                if (child.itemAtIndex !== undefined)
+                    return child.itemAtIndex(index)
+            }
+            return null
+        }
+
+        /// A refused row is listed disabled in the warning colour, and the arrows step over it both ways — in the
+        /// list and on the shut field, where the step takes its row (`AppCombo.stepOver`).
+        function test_the_arrows_step_over_a_refused_row() {
+            openRefusing()
+            // Disabled, so a press on it is no click and a hand on it lights nothing (Qt delivers neither).
+            verify(!rowOf(refusing, 1).enabled, "the refused row is not to be taken")
+            verify(rowOf(refusing, 2).enabled, "while a row it takes is")
+            verify(Qt.colorEqual(rowOf(refusing, 1).contentItem.children[0].color, Theme.warning),
+                   "and wears the warning colour")
+            verify(Qt.colorEqual(rowOf(refusing, 2).contentItem.children[0].color, Theme.textPrimary),
+                   "while a row it takes wears the plain ink")
+            keyClick(Qt.Key_Down)
+            compare(refusing.highlightedIndex, 2, "down past the refused row")
+            keyClick(Qt.Key_Up)
+            compare(refusing.highlightedIndex, 0, "and back up past it")
+            refusing.popup.close()
+            tryCompare(refusing.popup, "visible", false)
+            refusing.currentIndex = 0
+            keyClick(Qt.Key_Down)
+            compare(refusing.wanted, "last", "the shut field takes the row past it")
+            keyClick(Qt.Key_Up)
+            compare(refusing.wanted, "first", "both ways")
+        }
+
+        /// Enter and Space on a refused row the keyboard reached by a letter take nothing, and the list stays down.
+        function test_the_keys_take_no_refused_row() {
+            openRefusing()
+            keyClick(Qt.Key_R)
+            compare(refusing.highlightedIndex, 1, "a letter's search lands on the refused row")
+            keyClick(Qt.Key_Return)
+            compare(refusing.wanted, "first", "Enter took nothing")
+            verify(refusing.popup.visible, "and left the list down")
+            keyClick(Qt.Key_Space)
+            compare(refusing.wanted, "first", "nor did Space")
+            verify(refusing.popup.visible, "the list still down")
         }
 
         /// Enter with the list shut finishes the name (デザイン規約 §立っている質問は 1 か所で聞く). Only a real

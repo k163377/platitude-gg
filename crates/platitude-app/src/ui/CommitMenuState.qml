@@ -83,10 +83,6 @@ QtObject {
     /// `RefRowMenu`'s `pull` row reads.
     property string menuPullRuns: ""
     property string menuPullUpstream: ""
-    /// Whether what the `--hard` row takes besides the commits holds a file the discard record cannot copy, off the
-    /// reading the rows stand on — read with them, not bound to the model, so its tone comes and goes as the menu
-    /// stands again (デザイン規約 §メニュー). Whether it takes any is core's, on the row's line (`menu::Warn`).
-    property bool menuHardResetNotCopied: false
     /// The operation stopped in that reading, which the rows greyed for it name (`AppMenu.opName`).
     property string menuOpName: ""
     /// The rules hide the stash the menu stands on from the graph (`RefMenuFacts.stand`).
@@ -211,7 +207,6 @@ QtObject {
         }
         menuState.menuPublished = menuState.graphModel.publishedAt(oidHex)
         menuState.menuRebasePublished = menuState.graphModel.rebaseRewritesPublished(oidHex, menuState.tree.headOid)
-        menuState.menuHardResetNotCopied = menuState.tree.hardResetNotCopied
         menuState.menuOpName = menuState.tree.opName
         // The commit's rows, and the name the menu is aimed at: its `switch` and `pull` rows and every card at the
         // foot, the BRANCH card where its branch points (`aimAt`). A chip drawing one remote's reading of a tag names

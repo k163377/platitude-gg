@@ -77,6 +77,12 @@ Menu {
 
     /// For a submenu: whether its title row is offered. Not `visible`, which on a Menu means the card is on screen.
     property bool applies: true
+    /// For a submenu: why its title row cannot be chosen at all. Non-empty, the row stays on show, greyed, says this
+    /// on hover, and opens nothing — a title over nothing to choose has no card to show (the toolbar's REPOSITORY with
+    /// one tab). Unlike `AppMenuItem.cardOut`, whose card holds rows that each say why.
+    property string titleReason: ""
+    /// For a submenu: the names in `titleReason` that wear their marks, as `AppMenuItem.reasonMarks` takes them.
+    property var titleReasonMarks: []
     /// For a submenu: its title row greys with its rows where none of them can be chosen (`AppMenuItem.cardOut`).
     /// False for a list of places to go to, whose title is a heading of contents, like the left menu's sections
     /// (the toolbar's WORKTREE card; user decision — ask before changing).
@@ -313,8 +319,15 @@ Menu {
         refMark: subMenu && subMenu.titleRefMark !== undefined ? subMenu.titleRefMark : ""
         markKind: subMenu && subMenu.titleKind !== undefined ? subMenu.titleKind : ""
         markTint: subMenu && subMenu.titleTint !== undefined ? subMenu.titleTint : Theme.textSecondary
-        // A submenu with nothing to offer, by `applies` or by coming out empty, takes its title row with it.
-        offered: !subMenu || subMenu.onOffer === true
+        // A submenu with nothing to offer, by `applies` or by coming out empty, takes its title row with it — unless
+        // the title says why of its own (`titleReason`).
+        offered: !subMenu || subMenu.onOffer === true || menuTitleReason !== ""
+        blockedReason: menuTitleReason
+        reasonMarks: subMenu && subMenu.titleReasonMarks !== undefined ? subMenu.titleReasonMarks : []
+        // Opens nothing (`AppMenuItem.opensNothing`).
+        opensNothing: menuTitleReason !== ""
+        readonly property string menuTitleReason:
+            subMenu && subMenu.titleReason !== undefined ? subMenu.titleReason : ""
     }
 
     background: AppCardFace {

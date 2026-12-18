@@ -147,9 +147,10 @@ FocusScope {
     /// Bumped each time something a menu's rows stand on has been read again and moved: what the menus read of the
     /// worktree (`WorktreeModel.readingRevision`), a list's rows (`NavSectionModel.changed`, said as they move and as a
     /// fold or the filter shows them otherwise — a stand that finds nothing moved writes nothing), a graph pass
-    /// (`GraphModel.finishCount`) and the commits only a hidden branch reaches (`GraphModel.undrawnRevision`). A menu
-    /// standing follows it while nothing runs — its rows stand again on the tree as it is, keeping their shape
-    /// (`MenuLines.moved`; デザイン規約 §メニュー); under a command it waits on `treeAtAsk`, and follows as that goes.
+    /// (`GraphModel.finishCount`), the commits only a hidden branch reaches (`GraphModel.undrawnRevision`) and the
+    /// identity's answers (`menuIdentitySeen`). A menu standing follows it while nothing runs — its rows stand again on
+    /// the tree as it is, keeping their shape (`MenuLines.moved`; デザイン規約 §メニュー); under a command it waits on
+    /// `treeAtAsk`, and follows as that goes.
     property int menuReadRevision: 0
     readonly property int menuReadingSeen: worktree.readingRevision
     onMenuReadingSeenChanged: page.menuReadRevision++
@@ -157,6 +158,13 @@ FocusScope {
     onMenuWalkSeenChanged: page.menuReadRevision++
     readonly property int menuUndrawnSeen: graphModel.undrawnRevision
     onMenuUndrawnSeenChanged: page.menuReadRevision++
+    /// What the identity's read answered that the rows read (`RefMenuFacts.stand`): whether git can record each of a
+    /// commit's two people, and whether a merge into HEAD's branch makes a commit. That read lands on its own — at the
+    /// start, and where the window reads the identity again (`AppBackend.readIdentityAgain`) — with nothing else
+    /// moving. Read on every notify of the tab's, one string so that only an answer changing moves the revision.
+    readonly property string menuIdentitySeen: [repoTab.authorMissing, repoTab.committerMissing,
+                                                repoTab.mergeMakesCommit(worktree.branch)].join()
+    onMenuIdentitySeenChanged: page.menuReadRevision++
     Connections {
         target: branchesModel
         function onChanged() {
@@ -1288,11 +1296,13 @@ FocusScope {
     /// (`NavSectionModel.remoteRefBeside`).
     function carryBranchRenameOver(remoteRef, name) {
         const comes = remotesModel.remoteRefBeside(remoteRef, name)
-        // Not where the remote already carries the new name: both answers would push, which fast-forwards the branch
-        // over there and reports success — somebody else's branch would move. The box refuses it too; this catches
-        // the way in that has no box.
-        if (comes === "" || comes === remoteRef
-                || remotesModel.hasRemoteBranch(remotesModel.remoteBranchOf(remoteRef).remote, name))
+        // Not where the remote already carries the new name (`NavSectionModel.remoteClash`, as the replace box asks
+        // it): both answers would push, which fast-forwards the branch over there and reports success — somebody
+        // else's branch would move. The box refuses it too; this catches the way in that has no box. Over a folder
+        // made of the old name or of another, the question is raised with the answers that push refused
+        // (`RenameCarryFlow.refused`): the remote turns them down, and the reader is told the upstream stays.
+        const clash = page.remoteClashOf(remoteRef, name)
+        if (comes === "" || comes === remoteRef || (clash !== undefined && clash.kind === "taken"))
             return
         // The commit the old name's row shows, empty where the row is out of the list — gone before the rename, or
         // pruned by a fetch while it ran: asked all the same — the upstream still names the old branch —, with the
@@ -1650,12 +1660,11 @@ FocusScope {
     /// `editMode "rename"`), and the question after one (`RenameCarryFlow`, `rename_carry`, the verbs
     /// `rename-local-upstream*` / `rename-tag-remote*`, named for the local rename that sets them off).
     function askReplaceRemote(remoteRef, name) {
-        // The new side's name, as `carryBranchRenameOver` asks for it, and the same stop at a name already over
-        // there, which the box turns down: a plain push onto an existing name passes as a success wherever it
-        // fast-forwards.
+        // The new side's name, as `carryBranchRenameOver` asks for it, and a stop wherever the remote is in the way,
+        // which the box turns down before this is reached: a plain push onto an existing name passes as a success
+        // wherever it fast-forwards, and one into a folder clash is refused.
         const comes = remotesModel.remoteRefBeside(remoteRef, name)
-        if (comes === "" || comes === remoteRef
-                || remotesModel.hasRemoteBranch(remotesModel.remoteBranchOf(remoteRef).remote, name))
+        if (comes === "" || comes === remoteRef || page.remoteClashOf(remoteRef, name) !== undefined)
             return
         // The commit the bar marks, taken as it is raised: the old name's delete is leased to it
         // (`remote::replace_remote_branch`), so a remote that moved while the question stood is refused. A row gone
@@ -1677,6 +1686,12 @@ FocusScope {
             { label: Words.marksOf(page.replaceQuestion, [[remoteRef, "remote"], [comes, "remote"]]),
               tip: Words.marksOf(page.replaceTip, [[comes, "remote"], [remoteRef, "remote"]]) })
         page.replaceRemoteAsked(remoteRef, name)
+    }
+    /// Why the remote the row `remoteRef` is on would turn down `name` replacing it (`NavSectionModel.remoteClash`,
+    /// the row's own branch in the way of a folder made of it); undefined where nothing is in the way.
+    function remoteClashOf(remoteRef, name) {
+        const far = remotesModel.remoteBranchOf(remoteRef)
+        return remotesModel.remoteClash(far.remote, name, far.branch)
     }
     /// The replace question: the old remote branch `was`, the new one `comes` — one spelling for the words and the
     /// seats of their marks.
@@ -1993,7 +2008,6 @@ FocusScope {
             stashHides: commitMenuState.menuStashHides
             stashName: commitMenuState.menuStashName
             onGraphRequested: (kind, name) => commitMenuState.menuFacts.toggleGraph(kind, name)
-            hardResetNotCopied: commitMenuState.menuHardResetNotCopied
             // git's answers to the branch's plain delete, live while the menu stands (`RefBranchMenu`).
             refusedDelete: repoTab.branchDeleteRefused
             landedDelete: repoTab.branchDeleteLanded
@@ -2259,15 +2273,24 @@ FocusScope {
     // ---- editing the selected commit's message ---------------------
     // Run straight even for a pushed commit, as `squashCommit`.
     function saveMessage(oidHex, subject, body) {
-        // A reword leaves the history's shape alone, so the rewritten commit lands on the same row — marked only for
-        // a save the queue took: one its door turned away (`hub::Gate`) sends nothing, and the mark would stand to
-        // move the selection when another write takes the commit away.
-        const row = graphModel.rowOf(oidHex)
+        // Marked only for a save the queue took: one its door turned away (`hub::Gate`) sends nothing, and the mark
+        // would stand to move the selection when another write takes the commit away.
         if (repoTab.rewordCommit(oidHex, subject, body))
-            page.rewordRow = row
+            page.rewordFollows = true
     }
-    // Row to re-select once the rewritten graph arrives (-1 = none).
-    property int rewordRow: -1
+    /// A save of this page is out, and the reader has not moved since (`activateRow` puts it down): its answer lands
+    /// the selection on the commit the save made — the one core found by its parents (`answer.rewordedTo`), HEAD only
+    /// where none was found (`absorbAnswerMeaning`). On the answer, not on the read commit leaving the graph — a pushed
+    /// or tagged commit stays, on its own row. Not on the row it stood on either: the amend dates the commit now, and
+    /// `--date-order` lifts it above another branch's newer commit. A refused save leaves it up, harmlessly: only a
+    /// save's landing reads it, and every save sets it.
+    property bool rewordFollows: false
+
+    /// git has said it has no name or email to record a commit of one's own with — not before the read lands, nor
+    /// after it failed, where nothing is known (`RepoTab.identityMissing`); and for the committer alone, all a press
+    /// keeping another's author needs (`committerMissing`, `identity::Needs`).
+    readonly property bool identityMissing: repoTab.identityMissing
+    readonly property bool committerMissing: repoTab.committerMissing
 
     // What the details pane's boxes do with the commit on screen, in core's word (`offers::message_edit`): `amend`
     // where typing lands (HEAD's own commit only, user decision), `stash` / `not-head` / `standing` where it does not,
@@ -2566,17 +2589,22 @@ FocusScope {
         // a commit from a terminal, or the selected commit rewritten under a poll, is nobody's request here. A merge
         // already taken in (`Already up to date`) lands on the tip too: "the tip is here" says that nothing happened.
         // An empty cherry-pick is checked on `demo-repo diverged`'s tree with the same change committed on both
-        // branches.
-        else if (answer.atTip) {
+        // branches. A saved message lands the same way, on the commit the save made (`rewordFollows`): the one core
+        // found by its parents (`answer.rewordedTo`), not HEAD — a commit landed on top since, before the save's turn
+        // or after it, is HEAD and not the answer. HEAD only where none was found.
+        else if (answer.atTip || (answer.reworded && page.rewordFollows)) {
             page.pendingWipSelect = false
             page.pendingHeadSelect = true
+            page.pendingHeadOid = answer.reworded ? answer.rewordedTo : ""
             // The first report that may answer it: the report in hand may be from before the write.
             page.pendingHeadFromSeq = answer.headSeq
             page.pendingHeadAsked = true
         }
         // The editor stops offering to save, and keeps the words until the selection reaches the rewritten commit.
-        if (answer.reworded)
+        if (answer.reworded) {
+            page.rewordFollows = false
             detailsPane.noteMessageSaved()
+        }
         // Moving HEAD rewrites the tree and index under the diff, so the centre goes back to the graph.
         if (answer.movedHead)
             page.closeDiff()
@@ -3508,7 +3536,7 @@ FocusScope {
         page.pendingHeadFromSeq = 0
         page.pendingWipSelect = false
         page.pendingWipFromSeq = 0
-        page.rewordRow = -1
+        page.rewordFollows = false
         // A standing question was asked of the tree left — the leave question would read the arriving one's tree and
         // say what never happened in it — and the tab walks away from it, and from those still waiting their turn,
         // dropped first: taking the bar down makes room for them.
@@ -3897,10 +3925,15 @@ FocusScope {
     }
 
 
-    // A landing on HEAD this page still owes. Held over: the worktree's status, the refs and the walk arrive as
-    // three separate messages, and the two that come first still describe the repository as it was — landing off them
-    // picks the commit that was just replaced. Resolved once the graph holds where HEAD points.
+    // A landing this page still owes: on HEAD, or on the commit a saved message made (`pendingHeadOid`). Held over: the
+    // worktree's status, the refs and the walk arrive as three separate messages, and the two that come first still
+    // describe the repository as it was — landing off them picks the commit that was just replaced. Resolved once the
+    // graph holds where it goes; let go where a finished graph holds where HEAD went and not that commit
+    // (`tryPendingHeadSelect`).
     property bool pendingHeadSelect: false
+    /// The commit the landing goes to where it is not HEAD — the one a saved message made (`absorbAnswerMeaning`);
+    /// empty lands on HEAD. Set at every arming of `pendingHeadSelect`.
+    property string pendingHeadOid: ""
     /// The first report of HEAD that may answer the landing (`WorktreeModel.headSeq`). A write's answer names it
     /// (its `headSeq`): the report in hand at that arming may predate the write, with a stale HEAD that
     /// has a row. Never `headSeq + 1`: the status feed and the tab's are separate queued invokes, and on a clogged GUI
@@ -3960,6 +3993,7 @@ FocusScope {
             return
         page.readRow(undefined)
         page.pendingHeadSelect = true
+        page.pendingHeadOid = ""
         // Ours lands on HEAD as the write left it — the first report after the write, whatever report is in hand: an
         // amend of nothing leaves the counts as they were, and the report in hand may be of the commit it replaced. A
         // tree somebody else emptied lands on the report this status was read beside, already in hand (`hub::sink`
@@ -3974,9 +4008,12 @@ FocusScope {
         // `headOid` is HEAD branch or not, so a detached landing is the same.
         if (worktree.headSeq < page.pendingHeadFromSeq)
             return
-        const row = worktree.headOid !== "" ? graphModel.rowOf(worktree.headOid) : -1
-        if (row < 0)
+        const oidHex = page.pendingHeadOid !== "" ? page.pendingHeadOid : worktree.headOid
+        const row = oidHex !== "" ? graphModel.rowOf(oidHex) : -1
+        if (row < 0) {
+            page.letGoOfLostReword()
             return
+        }
         page.pendingHeadSelect = false
         const asked = page.pendingHeadAsked
         page.pendingHeadAsked = false
@@ -3985,6 +4022,25 @@ FocusScope {
         page.activateRow(graphModel.oidAt(row), row, !asked)
         if (asked)
             graphPane.showRowSoon(row)
+    }
+    /// A saved message's commit missing from a whole graph that holds where HEAD went after the write (`headSeq` is
+    /// read first): rewritten again before the walk — an amend in a terminal — so no later pass brings it, and the
+    /// landing is let go rather than hold the selection off every pass until the reader clicks. The passes that held
+    /// off are paid here: the commit read is placed on its row, or followed off it as any vanished commit
+    /// (`followVanishedCommit`). Not while the graph streams in: the commit may be in a row not yet arrived.
+    function letGoOfLostReword() {
+        if (page.pendingHeadOid === "" || graphModel.loading || worktree.headOid === ""
+                || graphModel.rowOf(worktree.headOid) < 0)
+            return
+        page.pendingHeadSelect = false
+        page.pendingHeadAsked = false
+        const row = page.selectedOid !== "" ? graphModel.rowOf(page.selectedOid) : -1
+        if (row >= 0) {
+            page.selectedRow = row
+            graphPane.placeAfterPass(row)
+        } else if (page.selectedRow >= 0) {
+            page.followVanishedCommit()
+        }
     }
 
     // An operation stopped part-way and this page owes it a landing on the worktree, where the conflicts and the way
@@ -4019,11 +4075,12 @@ FocusScope {
     }
 
     // The selected commit is gone from the graph and no landing of this page's accounts for it: an amend or a rebase in
-    // a terminal, or a rebase / squash / drop (a reword has `followRewrittenCommit`). Whatever now stands where it
-    // stood (its row number) is the closest thing to what was being read; failing that, where HEAD stands. Not the
-    // tip: that loses the place being read. Not the first-parent line either (user decision): a sibling branched off
-    // the same parent can be the date-order neighbour (P3-確認事項 §参照していた行が消えた時の着地). A landing owed
-    // first wins: while a stopped operation borrows the WIP row (`pendingWipSelect`), this does not follow.
+    // a terminal, or a rebase / squash / drop (a save here lands on its answer, `rewordFollows`). Whatever now stands
+    // where it stood (its row number) is the closest thing to what was being read; failing that, where HEAD stands.
+    // Not the tip: that loses the place being read. Not the first-parent line either (user decision): a sibling
+    // branched off the same parent can be the date-order neighbour (P3-確認事項 §参照していた行が消えた時の着地). A
+    // landing owed first wins: while a stopped operation borrows the WIP row (`pendingWipSelect`), this does not
+    // follow.
     function followVanishedCommit() {
         // A row of uncommitted work names no commit (its id is empty), and is no commit to stand in for this one.
         const oidHex = graphModel.oidAt(page.selectedRow)
@@ -4034,23 +4091,10 @@ FocusScope {
         }
         page.readRow(undefined)
         page.pendingHeadSelect = true
+        page.pendingHeadOid = ""
         // The graph that let the commit go was rebuilt behind a read that had already reported where HEAD went, so
         // the report in hand is the one to land on.
         page.pendingHeadFromSeq = worktree.headSeq
-    }
-
-    // A reworded commit came back under a different hash: the one now standing where it stood is it, since only the
-    // message changed.
-    function followRewrittenCommit() {
-        const row = page.rewordRow
-        const oidHex = graphModel.oidAt(row)
-        // Nothing there, or a worktree's row moved under it — neither names a commit.
-        if (oidHex === "") {
-            page.rewordRow = -1
-            return
-        }
-        graphPane.setCurrentRow(row)
-        page.activateRow(oidHex)
     }
 
     /// `atRow`: the row, for callers that already know it (a click does); -1 asks the model (`GraphModel.rowOf`, a
@@ -4062,7 +4106,7 @@ FocusScope {
         // The history moved — by the arrows, the search, a menu or a click: a rename's second click is not one across
         // it (`Hand.acted`; a click's own landing is taken by its target). `jumpToRef` is the other road.
         Hand.acted()
-        page.rewordRow = -1
+        page.rewordFollows = false
         page.pendingHeadSelect = false
         page.pendingHeadAsked = false
         page.pendingWipSelect = false
@@ -4187,8 +4231,6 @@ FocusScope {
                         // **A landing the reader asked for outranks the two below.** A stopped operation owes them
                         // the worktree's row (デザイン規約 §進行中の操作から出る), which this pass may not have yet;
                         // any other landing now clears the owed one (`activateRow`).
-                    } else if (page.rewordRow >= 0) {
-                        page.followRewrittenCommit()
                     } else if (page.selectedRow >= 0) {
                         // Only a selection that had a row: one never on screen (a details jump past the walk window)
                         // has not vanished, only gone unwalked — the reader stays on it.
@@ -4461,7 +4503,8 @@ FocusScope {
                         when: page.recoverPicked === null
                               ? "" : recoverWords.whenWords(page.recoverPicked.at, page.recoverNow)
                         reach: page.recoverReach
-                        canWalkFurther: graphModel.truncated && !graphModel.growing
+                        canWalkFurther: graphModel.truncated
+                        walking: graphModel.growing
                         step: graphModel.windowStep
                         // A restore brings back any kind of thing: every write out holds it, a queued one too
                         // (`Door::Recover`).
@@ -4557,6 +4600,9 @@ FocusScope {
                             sideColorOurs: page.sideColorOurs
                             sideColorTheirs: page.sideColorTheirs
                             busy: !page.diffPressable
+                            // The row's mark and the band's word are one press on the file: one refusal.
+                            stageRefusedWhy: page.diffFromWorktree ? wipPane.stageWhy(page.diffPath, page.diffKind)
+                                                                   : ""
                             discardUnrecorded: GitFacts.discardUnrecorded(worktree.unborn, worktree.notCopied,
                                                                           [page.diffPath])
                             menuStanding: page.menuStanding
@@ -4715,16 +4761,20 @@ FocusScope {
                         amendEmpties: page.messageEdit === "amend" && worktree.stagedCount > 0
                                       && repoTab.amendEmpties
                         amendWaits: page.messageEdit === "amend" && repoTab.stagingUnseen
+                        amendConflicted: page.messageEdit === "amend" && worktree.conflictCount > 0
+                        // An amend keeps HEAD's author: it records the committer alone.
+                        amendNoIdentity: page.messageEdit === "amend" && page.committerMissing
                         signatureKind: page.selectedSignatureKind
                         signatureCode: page.selectedSignatureCode
                         signatureSigner: page.selectedSignatureSigner
                         // Whom a rewrite would be attributed to: git keeps the author and puts the reader in as
-                        // committer, so the save button wears the reader's face — and, where the author is someone
-                        // else, that author's stacked over it: the commit then records both. The save is HEAD's amend
-                        // (`messageEdit`), so the author is HEAD's, read while the amend is in view and told apart by
-                        // the commit button's rule (`RepoTab.headAuthorAnother`).
-                        committerFace: repoTab.authorAvatar
-                        committerFaceUrl: repoTab.authorAvatarUrl
+                        // committer, so the save button wears the face of the committer git records
+                        // (`RepoTab.committerAvatar`) — and, where the author is someone else, that author's stacked
+                        // over it: the commit then records both. The save is HEAD's amend (`messageEdit`), so the
+                        // author is HEAD's, read while the amend is in view and told apart by the commit button's rule
+                        // (`RepoTab.headAuthorAnother`).
+                        committerFace: repoTab.committerAvatar
+                        committerFaceUrl: repoTab.committerAvatarUrl
                         keptFace: repoTab.headAuthorAnother ? repoTab.headAuthorAvatar : -1
                         keptFaceUrl: repoTab.headAuthorAvatarUrl
                         signsCommits: repoTab.signsCommits
@@ -4780,6 +4830,8 @@ FocusScope {
                             pushedCount: page.planPushed
                             tipHeldElsewhere: worktree.headReachedElsewhere
                             busy: page.doorWaits("plan", "")
+                            identityMissing: page.identityMissing
+                            committerMissing: page.committerMissing
                         }
                     }
                 }
@@ -4932,7 +4984,7 @@ FocusScope {
             graphPane.jumpToRow(row)
         // A jump is one commit, whatever was being held (デザイン規約 §複数のコミットを選ぶ).
         page.chooseOnly(oidHex)
-        page.rewordRow = -1
+        page.rewordFollows = false
         // A jump off the uncommitted changes puts a standing question down; one from a commit to another leaves it up
         // (a row's click puts it down either way — `activateRow`).
         if (page.wipShown)

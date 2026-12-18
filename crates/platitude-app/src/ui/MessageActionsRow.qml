@@ -80,8 +80,8 @@ ColumnLayout {
         phraseKeptFaceUrl: actions.keptFaceUrl
         phraseSignature: actions.signature
         phraseSignatureTip: actions.signatureTip
-        // Not on `dirty`: it would grey out whenever the text matches again. Pressed with nothing changed, it does
-        // nothing (`DetailsPane.submitMessage`).
+        // Not on `dirty` (user decision — ask before changing): the button stands from the moment someone is writing,
+        // and pressed with nothing changed it does nothing (`DetailsPane.submitMessage`).
         enabled: !actions.busy && actions.canSave && actions.refusedWhy === ""
         onActivated: actions.saveRequested()
         readonly property TipAsk saveRefusal: TipAsk {

@@ -134,7 +134,7 @@ Item {
     }
 
     // Two cards of rows none of which can be chosen: one of commands, and one listing places to go to, as `TopBar`'s
-    // WORKTREE card does.
+    // WORKTREE card does — and a card with nothing in it whose title says why, as its REPOSITORY card with one tab.
     AppMenu {
         id: titledMenu
         AppMenu {
@@ -153,6 +153,11 @@ Item {
                 words: "here"
                 doable: false
             }
+        }
+        AppMenu {
+            id: reasonCard
+            words: "ELSEWHERE"
+            titleReason: "Nothing else is open"
         }
     }
 
@@ -187,6 +192,7 @@ Item {
 
         function cleanup() {
             top.dismiss()
+            titledMenu.dismiss()
             keyMenu.dismiss()
             heldMenu.dismiss()
             root.heldLines.release()
@@ -380,18 +386,59 @@ Item {
         /// A card's title greys with a card whose rows none can be chosen, and still opens it — but not over a list of
         /// places to go to, whose title is a heading of contents (`AppMenu.greysWithRows`).
         function test_a_title_greys_with_its_rows_unless_its_card_lists_places() {
-            const titleOf = card => {
-                for (let i = 0; i < titledMenu.count; i++) {
-                    if (titledMenu.itemAt(i).subMenu === card)
-                        return titledMenu.itemAt(i)
-                }
-                return null
-            }
             verify(titleOf(commandsCard).cardOut)
             verify(titleOf(commandsCard).greyed)
             verify(!titleOf(commandsCard).blocked, "it still opens its card")
             verify(!titleOf(placesCard).cardOut)
             verify(!titleOf(placesCard).greyed, "a heading of contents stays live")
+        }
+
+        function titleOf(card) {
+            for (let i = 0; i < titledMenu.count; i++) {
+                if (titledMenu.itemAt(i).subMenu === card)
+                    return titledMenu.itemAt(i)
+            }
+            return null
+        }
+
+        /// A title that says why of its own stays on show over a card with nothing in it, greyed. Under the hand it is
+        /// the current row, lit, as any greyed row (§無効) — the card a live title had open goes — and says why. It
+        /// opens nothing: Qt's hover, the only road to Qt's open timer (`QQuickMenuPrivate::onItemHovered`), never
+        /// reaches it; its own handler makes it current (`AppMenuItem.takeCurrent`).
+        function test_a_title_with_a_reason_says_it_and_opens_nothing_under_the_hand() {
+            const title = titleOf(reasonCard)
+            verify(title.present, "on show with its card empty")
+            verify(title.blocked)
+            verify(title.greyed)
+            compare(title.blockedWhy, "Nothing else is open")
+            verify(titledMenu.offer())
+            tryVerify(() => titledMenu.opened)
+            const places = titleOf(placesCard)
+            // As a desktop platform has it (`QStyleHints::useHoverEffects`), which the offscreen one does not.
+            places.hoverEnabled = true
+            mouseMove(places, places.width / 2, places.height / 2)
+            tryVerify(() => placesCard.opened, undefined, "the hand opens a live title's card here")
+            mouseMove(title, title.width / 2, title.height / 2)
+            tryVerify(() => titledMenu.itemAt(titledMenu.currentIndex) === title, undefined, "the current row")
+            verify(title.highlighted, "lit as the current row")
+            verify(!placesCard.visible, "the card the hand left goes")
+            tryVerify(() => title.tip.asked, undefined, "the reason is asked for under the hand")
+            verify(!title.hoverEnabled && !title.hovered, "no hover of Qt's, which opens a card")
+            verify(!reasonCard.visible, "nothing opens")
+        }
+
+        /// → and Return on a title that says why open nothing, as a press does not.
+        function test_a_title_with_a_reason_takes_no_key_that_opens() {
+            const title = titleOf(reasonCard)
+            verify(titledMenu.offer())
+            tryVerify(() => titledMenu.opened)
+            while (titledMenu.itemAt(titledMenu.currentIndex) !== title)
+                keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Right)
+            verify(!reasonCard.visible, "→ opens nothing")
+            keyClick(Qt.Key_Return)
+            verify(!reasonCard.visible, "Return opens nothing")
+            verify(titledMenu.visible, "the menu stays up")
         }
 
         /// A card outside the type holds its shape with the menu carrying it: its row going off offer with the menu up

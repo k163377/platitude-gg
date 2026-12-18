@@ -162,8 +162,11 @@ ColumnLayout {
     // Held here, keyed `<bucket>:<path>`, because a delegate is recycled the moment its row scrolls off.
     property var chosenKeys: ({})
     property int chosenCount: 0
-    /// The row the next Shift-click reaches from.
-    property int anchorRow: -1
+    /// The file the next Shift-click reaches from, as `<bucket>:<path>` — held by its file and placed in the pane's
+    /// numbering at that click (`rowIndexOf`), as the graph holds its anchor by commit (`RepoPage.chosenAnchorOid`): a
+    /// place outlives the rows it counted — a stage press moves a row ahead of git, a status read brings or takes rows
+    /// — and would then reach from another file. Gone from the lists, a Shift-click chooses its own row alone.
+    property string anchorKey: ""
     /// The one chosen row, as `<bucket>:<path>`, and empty unless exactly one is.
     readonly property string soleChosen: {
         if (wipPane.chosenCount !== 1)
@@ -227,17 +230,18 @@ ColumnLayout {
     }
     /// The menu key on a bucket's list (デザイン規約 §メニュー のキーボード): the choice's menu as a right-click on a
     /// chosen row raises it (`NavItemDelegate.rowPressed`), standing under the left end of the row the keyboard came
-    /// with — the last one pressed or walked onto (`anchorRow`), or the first chosen one where that has left the
-    /// choice. The row comes on screen first, as little as will do. Nothing chosen, nothing opens; nor while no bucket's
-    /// list holds the keyboard (`KeyMenu.answer` comes here from anything inside the pane). Says whether a row was
-    /// asked.
+    /// with — the last one pressed or walked onto (`anchorKey`), or the first chosen row the lists still show where
+    /// that one has left the choice or the lists (a status read took its file away, and the rest of the choice
+    /// stands). The row comes on screen first, as little as will do. No chosen row shown, nothing opens; nor while no
+    /// bucket's list holds the keyboard (`KeyMenu.answer` comes here from anything inside the pane). Says whether a
+    /// row was asked.
     function menuFromKeys() {
         if (wipPane.chosenCount === 0 || !wipPane.bucketPanes.some(pane => pane.list.activeFocus))
             return false
-        let at = wipPane.anchorRow
-        if (wipPane.chosenKeys[wipPane.keyAt(at)] !== true) {
-            const first = wipPane.chosenRows()[0]
-            at = first === undefined ? -1 : wipPane.rowIndexOf(GitFacts.fileKey(first.bucket, first.fullName))
+        let at = wipPane.chosenKeys[wipPane.anchorKey] === true ? wipPane.rowIndexOf(wipPane.anchorKey) : -1
+        for (let i = 0; at < 0 && i < wipPane.rowCount(); i++) {
+            if (wipPane.chosenKeys[wipPane.keyAt(i)] === true)
+                at = i
         }
         const standing = wipPane.bucketPanes
         for (let i = 0; i < standing.length && at >= 0; i++) {
@@ -294,15 +298,18 @@ ColumnLayout {
     function clearChoice() {
         wipPane.chosenKeys = ({})
         wipPane.chosenCount = 0
-        wipPane.anchorRow = -1
+        wipPane.anchorKey = ""
     }
-    /// Returns whether the diff should follow the click: adding to a choice is about the choice.
+    /// Returns whether the diff should follow the click: adding to a choice is about the choice. Only a Shift-click
+    /// asks the lists where files stand (`rowIndexOf`): the rest are keyed by the file the click names.
     function applyClick(bucket, path, modifiers) {
         const key = GitFacts.fileKey(bucket, path)
-        const row = wipPane.rowIndexOf(key)
-        if (modifiers & Qt.ShiftModifier && wipPane.anchorRow >= 0) {
-            wipPane.chooseRange(wipPane.anchorRow, row)
-            return false
+        if (modifiers & Qt.ShiftModifier) {
+            const anchor = wipPane.anchorKey === "" ? -1 : wipPane.rowIndexOf(wipPane.anchorKey)
+            if (anchor >= 0) {
+                wipPane.chooseRange(anchor, wipPane.rowIndexOf(key))
+                return false
+            }
         }
         if (modifiers & Qt.ControlModifier) {
             // A fresh object every time: the rows follow this property, and assigning the same one back changes nothing
@@ -316,19 +323,19 @@ ColumnLayout {
                 next[key] = true
             wipPane.chosenKeys = next
             wipPane.chosenCount = Object.keys(next).length
-            wipPane.anchorRow = row
+            wipPane.anchorKey = key
             return false
         }
         const only = ({})
         only[key] = true
         wipPane.chosenKeys = only
         wipPane.chosenCount = 1
-        wipPane.anchorRow = row
+        wipPane.anchorKey = key
         return true
     }
     /// Where in the pane's numbering a key sits; -1 for a row no bucket is showing. **Each bucket is asked once** —
-    /// a per-row walk would cross the bridge once per changed file on every click; a key shows in exactly one run, so
-    /// the first owner is the answer.
+    /// a per-row walk would cross the bridge once per changed file on every Shift-click; a key shows in exactly one
+    /// run, so the first owner is the answer.
     function rowIndexOf(key) {
         const named = wipPane.rowOfKey(key)
         if (named === undefined)
@@ -625,9 +632,9 @@ ColumnLayout {
                             wipPane.pointedEolLines, wipPane.pointedEolScope, wipPane.pointedEolExt)
         : ""
     /// Whether a row should put its mark out because the pointer is on the mark of another row that would move with it.
-    /// Only rows on the same side answer: `+` stages what is not staged, `−` takes back what is. A row waiting for git
-    /// moves with no press, and a press on a waiting mark moves nothing (`stageTargets`, `moveStage`): neither puts
-    /// a peer's mark out.
+    /// Only rows on the same side answer: `+` stages what is not staged, `−` takes back what is. A row whose mark waits
+    /// (`stageOpen`) moves with no press, and a press on a waiting mark moves nothing (`stageTargets`, `moveStage`):
+    /// neither puts a peer's mark out.
     function stagePeerOf(bucket, path) {
         const key = GitFacts.fileKey(bucket, path)
         if (wipPane.stageHotKey === "")
@@ -635,32 +642,48 @@ ColumnLayout {
         // The pointed row answers too: a real pointer already shows its mark, and this is how a headless run does.
         if (wipPane.stageHotKey === key)
             return true
-        if (!wipPane.isChosen(bucket, path) || !wipPane.stageOpen(path))
+        if (!wipPane.isChosen(bucket, path) || !wipPane.stageOpen(path, bucket))
             return false
         const hot = GitFacts.fileOfKey(wipPane.stageHotKey)
-        if (hot === undefined || !wipPane.isChosen(hot.bucket, hot.path) || !wipPane.stageOpen(hot.path))
+        if (hot === undefined || !wipPane.isChosen(hot.bucket, hot.path) || !wipPane.stageOpen(hot.path, hot.bucket))
             return false
         return (hot.bucket === "staged") === (bucket === "staged")
     }
     /// The highlighted rows that would move with a press on `bucket`'s side — the whole of what one press takes. A row
-    /// that was not highlighted takes only itself. **A row still waiting for git's answer to an earlier press stays
-    /// out** (`stageOpen`).
+    /// that was not highlighted takes only itself. **A row whose own mark waits stays out** (`stageOpen`): no row moves
+    /// by another's press what a press on its own could not.
     function stageTargets(bucket, path) {
         if (!wipPane.isChosen(bucket, path))
             return [path]
         const out = []
         const rows = wipPane.chosenRows()
         for (let i = 0; i < rows.length; i++)
-            if ((rows[i].bucket === "staged") === (bucket === "staged") && wipPane.stageOpen(rows[i].fullName))
+            if ((rows[i].bucket === "staged") === (bucket === "staged")
+                    && wipPane.stageOpen(rows[i].fullName, rows[i].bucket))
                 out.push(rows[i].fullName)
         return out.length > 0 ? out : [path]
     }
     /// Whether a row's `+` / `−` takes a press now. **A row moves at the press, ahead of git** (デザイン規約
     /// §バケツごとの一覧と、ペインの分け方), and **waits there until git has answered for it**
     /// (`RepoTab.stagingMovingPaths`, every row while a whole bucket's press is out — `stagingAllOut`): a press back
-    /// meanwhile would queue a second write behind the first for every click.
-    function stageOpen(path) {
+    /// meanwhile would queue a second write behind the first for every click. **A conflicted row's `Mark resolved`
+    /// waits while the merge tool holds the queue**, with the bucket's (`WipBucketHeader.waitingForTool`, whose
+    /// `Waiting for <tool>` says why for both): a press would only queue behind the tool, and mark the file resolved
+    /// whatever the tool left. `bucket` is the row's (`stageWhy`); left out, the `+` is asked about.
+    function stageOpen(path, bucket) {
         return !wipPane.repoTab.stagingAllOut && wipPane.movingPaths[path] !== true
+               && !(bucket === "conflicts" && wipPane.repoTab.busyOp === "mergetool")
+               && wipPane.stageWhy(path, bucket) === ""
+    }
+    /// Why a row's mark refuses a press for good — git would turn it down, not keep it waiting —, said in its tip
+    /// (§無効): a file needing Git LFS where git cannot run it, its filter required. The `+` (`git add`) fails on one
+    /// the tree still has to stage (`WorktreeModel.notCopied`, `clean filter 'lfs' failed`, exit 128); the `−` on a
+    /// staged one HEAD's content goes back over (`WorktreeModel.unstageStuck`): `restore --staged` goes through, and
+    /// every status after it fails cleaning the file — the list could not be read again until Git LFS is there. Both
+    /// measured on 2.55 (`lfs::runs_on`). Empty where nothing does; `bucket` left out reads as the `+`.
+    function stageWhy(path, bucket) {
+        const stuck = bucket === "staged" ? wipPane.worktree.unstageStuck : wipPane.worktree.notCopied
+        return stuck.indexOf(path) >= 0 ? Words.lfsStuck : ""
     }
     /// `RepoTab.stagingMovingPaths` as a set, built once per notify of the tab (`changed`, which carries it) rather
     /// than searched once per row.
@@ -674,7 +697,7 @@ ColumnLayout {
     /// A press on a row's `+` / `−`: every lit row that can go the same way moves with it, in one git command
     /// (デザイン規約 §バケツごとの一覧と、ペインの分け方). Headless `stage-many`.
     function moveStage(bucket, path) {
-        if (!wipPane.stageOpen(path))
+        if (!wipPane.stageOpen(path, bucket))
             return
         const paths = wipPane.stageTargets(bucket, path)
         if (paths.length === 1) {

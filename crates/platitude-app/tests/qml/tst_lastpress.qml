@@ -84,6 +84,8 @@ Item {
         property bool dirty: true
         property int dropCount: 1
         property int stepCount: 2
+        property bool root: false
+        property bool makesCommits: true
         property bool locked: false
         property var steps: ["drop A", "pick B"]
         property var taken: null
@@ -117,6 +119,8 @@ Item {
         pushedCount: 0
         tipHeldElsewhere: false
         busy: false
+        identityMissing: false
+        committerMissing: false
     }
     /// The plan as the plan pane sees it, with no rows: the header and the `Discard` beside it, answering the way
     /// `RebasePlanModel` does (`answer.rs`).

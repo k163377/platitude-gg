@@ -11,11 +11,11 @@ import platitude.ui.words
 // line under the heading (user decision — ask before changing): the answers say it themselves, words once in the
 // bar (デザイン規約 §立っている質問は 1 か所で聞く「言葉はバーに 1 度だけ」); `askDetail` stays empty and `AskBar` folds it —
 // except while the old remote branch is `gone`: there the answers are not the three, and the line says why
-// (user decision — ask before changing). Asked only after a branch with an upstream, or a tag the remote holds
-// under the same name on the same commit, was renamed (`RepoPage.carryBranchRenameOver` / `renameTagRemote`).
-// Raised once that rename's own answer has landed
-// (`RepoPage.absorbRenameAnswers`, by its id), from what was read before it. Headless: `rename-local-upstream*` /
-// `rename-tag-remote*`.
+// (user decision — ask before changing) — and while the remote would turn the new name down as a folder
+// (`refused`), where it says why two of them cannot be taken. Asked only after a branch with an upstream, or a tag
+// the remote holds under the same name on the same commit, was renamed (`RepoPage.carryBranchRenameOver` /
+// `renameTagRemote`). Raised once that rename's own answer has landed (`RepoPage.absorbRenameAnswers`, by its id),
+// from what was read before it. Headless: `rename-local-upstream*` / `rename-tag-remote*`.
 Item {
     id: carryFlow
 
@@ -55,10 +55,12 @@ Item {
     /// The answer the reader picked last. The question opens on "create and keep", the side that can be taken back
     /// (user decision — ask before changing), so the pill is live from the first frame.
     property int wanted: carryFlow.keepsBoth
-    /// The answer standing: the one picked, while it is offered (`answers`) — else the one that writes least and
-    /// still answers the heading. The pick is kept, so an answer that comes back with its row is standing again.
-    readonly property int choice: carryFlow.answers.indexOf(carryFlow.wanted) >= 0 ? carryFlow.wanted
-                                : carryFlow.gone ? carryFlow.pointsOnly : carryFlow.keepsBoth
+    /// The answer standing: the one picked, while it is offered (`answers`) and can be taken (`refused`) — else the
+    /// one that writes least and still answers the heading. The pick is kept, so an answer that comes back with its
+    /// row is standing again.
+    readonly property int choice: carryFlow.takes(carryFlow.wanted) ? carryFlow.wanted
+                                : carryFlow.gone ? carryFlow.pointsOnly
+                                : carryFlow.takes(carryFlow.keepsBoth) ? carryFlow.keepsBoth : carryFlow.leavesAlone
 
     readonly property int replacesIt: 0
     readonly property int keepsBoth: 1
@@ -72,6 +74,31 @@ Item {
         : [carryFlow.replacesIt, carryFlow.keepsBoth, carryFlow.leavesAlone]
     /// …and their rows (`wordsOf`).
     readonly property var choices: carryFlow.answers.map(answer => carryFlow.wordsOf(answer))
+    /// Why the remote would turn the new name down beside the branches it carries, as this window last read them
+    /// (`NavSectionModel.remoteClash`, as the replace box asks it) — undefined where nothing is in the way, and for a
+    /// tag. `total` is read so a refs read that moves the rows asks again. The question is raised over a folder
+    /// (`main` renamed `main/x` beside `origin/main`): the upstream still names the old branch, and the reader is
+    /// told so rather than asked nothing (user decision — ask before changing). Not raised over the name itself
+    /// (`RepoPage.carryBranchRenameOver`); one that comes while it stands is refused as a folder is.
+    readonly property var clash: {
+        carryFlow.remotesModel.total
+        if (carryFlow.kind !== "branch")
+            return undefined
+        const far = carryFlow.remotesModel.remoteBranchOf(carryFlow.oldSide)
+        return carryFlow.remotesModel.remoteClash(far.remote, carryFlow.branch, far.branch)
+    }
+    /// The answers the remote would turn down: the two that push the new name while the old one stands. Still
+    /// offered — in the warning colour and not to be picked (user decision — ask before changing) — and the line
+    /// under the heading says why (`clashLine`). The upstream's setting alone (`pointsOnly`) is git's to take, so it
+    /// stays.
+    readonly property var refused: carryFlow.clash === undefined ? [] : [carryFlow.replacesIt, carryFlow.keepsBoth]
+    /// …and their rows, which the chooser lists refused by their words (`AppCombo.refusedRows`).
+    readonly property var refusedChoices: carryFlow.refused.filter(answer => carryFlow.answers.indexOf(answer) >= 0)
+                                                           .map(answer => carryFlow.wordsOf(answer))
+    /// Whether `answer` is offered and can be taken.
+    function takes(answer) {
+        return carryFlow.answers.indexOf(answer) >= 0 && carryFlow.refused.indexOf(answer) < 0
+    }
     /// The answer that takes a name from the remote: whatever hung off it stays behind, and only the old tip comes
     /// back, from the discard record (デザイン規約 §回数押しの色).
     readonly property bool takesAway: carryFlow.choice === carryFlow.replacesIt
@@ -157,9 +184,9 @@ Item {
         carryFlow.carryAsked(kind, carryFlow.oldSide, carryFlow.newSide)
     }
 
-    /// The chooser's row `index` taken: the answer standing there (`answers`).
+    /// The chooser's row `index` taken: the answer standing there (`answers`), unless the remote would turn it down.
     function pick(index) {
-        if (index < 0 || index >= carryFlow.answers.length)
+        if (index < 0 || index >= carryFlow.answers.length || !carryFlow.takes(carryFlow.answers[index]))
             return
         carryFlow.wanted = carryFlow.answers[index]
     }
@@ -217,19 +244,24 @@ Item {
         when: carryFlow.asking
         restoreMode: Binding.RestoreNone
     }
-    // Why the answers are the two they are, while the old remote branch is `gone`, the name behind its mark
-    // (デザイン規約 §ref の種別「名前の印」).
+    // Why the answers are the two they are, while the old remote branch is `gone`, or why two of them cannot be
+    // taken (`refused`) — the names behind their marks (デザイン規約 §ref の種別「名前の印」). Said once, here: the
+    // refused rows carry no tip of their own (デザイン規約 §無効「理由が画面の別の場所に出ている時」).
     Binding {
         target: carryFlow.graphPane
         property: "askDetail"
-        value: carryFlow.gone ? carryFlow.goneLine(carryFlow.oldSide) : ""
+        value: carryFlow.gone ? carryFlow.goneLine(carryFlow.oldSide)
+             : carryFlow.refusedChoices.length > 0 ? carryFlow.clashLine(carryFlow.newSide, carryFlow.clash.with) : ""
         when: carryFlow.asking
         restoreMode: Binding.RestoreNone
     }
     Binding {
         target: carryFlow.graphPane
         property: "askDetailMarks"
-        value: carryFlow.gone ? Words.marksOf(carryFlow.goneLine, [[carryFlow.oldSide, "remote"]]) : []
+        value: carryFlow.gone ? Words.marksOf(carryFlow.goneLine, [[carryFlow.oldSide, "remote"]])
+             : carryFlow.refusedChoices.length > 0
+               ? Words.marksOf(carryFlow.clashLine, [[carryFlow.newSide, "remote"], [carryFlow.clash.with, "remote"]])
+               : []
         when: carryFlow.asking
         restoreMode: Binding.RestoreNone
     }
@@ -237,6 +269,18 @@ Item {
     function goneLine(name) {
         //: %1 is a remote branch, e.g. origin/main, that the last fetch no longer found.
         return qsTr("%1 is gone; only the upstream can be set.").arg(name)
+    }
+    /// …and the line over a clash (`clash`): the new remote branch `comes`, and the one in the way `with`, in the
+    /// name boxes' words for the same refusal (`Words.nameClashed`) with the new name said, as no box holds it here.
+    function clashLine(comes, with_) {
+        switch (carryFlow.clash.kind) {
+        //: %1 is the remote branch the new name would be, e.g. origin/main/x; %2 the one under it.
+        case "holds": return qsTr("%1 conflicts with %2, which uses that name as a folder.").arg(comes).arg(with_)
+        //: %1 is the remote branch the new name would be, e.g. origin/main/x; %2 the one it would go inside.
+        case "under": return qsTr("%1 conflicts with %2, which would have to be a folder.").arg(comes).arg(with_)
+        //: %1 is the remote branch the new name would be, already on its remote.
+        default: return qsTr("%1 already exists.").arg(comes)
+        }
     }
     Binding {
         target: carryFlow.graphPane
@@ -308,6 +352,7 @@ Item {
         id: carryForm
         RenameCarryForm {
             choices: carryFlow.choices
+            refused: carryFlow.refusedChoices
             picked: carryFlow.kind === "" ? "" : carryFlow.wordsOf(carryFlow.choice)
             onChoicePicked: index => carryFlow.pick(index)
         }

@@ -66,6 +66,12 @@ ColumnLayout {
     /// Saving is an amend of HEAD, which takes what is staged too, while a stage or unstage press holds it back
     /// (`RepoTab.stagingUnseen`): the save row waits, as the commit button does (`Words.stagingWait`).
     property bool amendWaits: false
+    /// Saving is an amend of HEAD over unmerged paths, which git refuses (`Committing is not possible because you have
+    /// unmerged files`): the save row refuses first, as the commit button does.
+    property bool amendConflicted: false
+    /// Saving is an amend of HEAD while git has no name or email to record it (`unable to auto-detect email address`):
+    /// the save row refuses first, as the commit button does.
+    property bool amendNoIdentity: false
     // What git makes of the signature: "" (unsigned, or not answered yet), "verified", "signed" or "bad".
     // `signatureCode` is git's `%G?`, for the tooltip: an unjudged signature has one of five reasons.
     property string signatureKind: ""
@@ -492,6 +498,8 @@ ColumnLayout {
         published: detailsPane.published
         amendEmpties: detailsPane.amendEmpties
         amendWaits: detailsPane.amendWaits
+        amendConflicted: detailsPane.amendConflicted
+        amendNoIdentity: detailsPane.amendNoIdentity
         intoPlan: detailsPane.intoPlan
         messageDirty: detailsPane.messageDirty
         signatureKind: detailsPane.signatureKind

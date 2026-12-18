@@ -5,6 +5,7 @@ import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 import platitude
 import platitude.ui
+import platitude.ui.words
 
 // The window's chrome: two rows of fixed height — the tab band (`toolbarHeight`) and the operation panel
 // (`opsBarHeight`) — with no `splitterWidth` band between them (the panel's own hairline edges aside): that band
@@ -843,10 +844,22 @@ Rectangle {
                     id: repoSub
                     words: qsTr("REPOSITORY")
                     widthFloor: 0
+                    // **The heading never goes**: one that comes and goes with the number of tabs reads
+                    // as a door this window does not have. With one tab there is nothing to go to, and the heading
+                    // greys and says so on hover, opening nothing (`AppMenu.titleReason`).
+                    // Open in this window, not known: the card lists the tabs, no history of past ones. The name set as
+                    // code, as a name in a tip is (デザイン規約 §ref の種別「ツールチップと見出しは字の中」).
+                    readonly property string onlyOne: qsTr("%1 is the only repository open in this window")
+                    titleReason: repoRows.count === 1 ? repoSub.onlyOne.arg(topBar.repoName) : ""
+                    titleReasonMarks: repoRows.count === 1
+                                      ? Words.standSeats(repoSub.onlyOne.arg(Words.stand), topBar.repoName)
+                                            .map(at => [at, "", undefined, topBar.repoName.length])
+                                      : []
                     // **The repositories this window already has open**, less the one it is standing in — no history of
                     // past ones. The row moves the window to that tab where it stands, so a tab in a linked worktree
                     // says so here too. Their names stay words, not code (unlike the WORKTREE card's).
                     Instantiator {
+                        id: repoRows
                         model: topBar.tabsModel
                         delegate: AppMenuItem {
                             id: repoRow

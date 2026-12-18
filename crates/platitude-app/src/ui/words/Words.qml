@@ -86,9 +86,39 @@ QtObject {
         }
     }
 
-    /// A name box's refusal of a name git's rules turn down — a branch's (`GitFacts.validBranchName`) or a tag's
-    /// (`GitFacts.validTagName`), in the graph's box, the left menu's and the new worktree's alike.
-    readonly property string notAName: qsTr("git will not take this as a name")
+    /// A name box's refusal of a name the rules turn down — a branch's, a tag's or a remote's —, in the graph's box,
+    /// the left menu's, the new worktree's and the remote dialog's alike: the rule it breaks, "" for none, so the
+    /// reader sees what to change. A quoted
+    /// piece is what to take out (Windows' own pieces and ends too); a name the disk keeps for itself is named back; a
+    /// name too long says how long it, or each part between slashes, may be, in the unit the disk counts — bytes on
+    /// Linux, where a Japanese character takes three; one past Git for Windows' whole path says how to have it.
+    /// `tab` is the repository's (`RepoTab.nameFault` — its store and its path limit), `kind` the box's ref, `remote`
+    /// the remote a `tracking` rename's branch is kept under.
+    function nameFault(tab, kind, name, remote) {
+        const [, rule, what] = /^([^:]*):?(.*)$/.exec(tab.nameFault(kind, name, remote || ""))
+        switch (rule) {
+        case "": return ""
+        case "empty": return Words.nameNeeded
+        case "control": return qsTr("Invisible characters are not allowed")
+        case "space": return qsTr("Spaces are not allowed")
+        //: %1 is what to take out of the name: one of ~ ^ : ? * [ \ or .. @{ // /. .lock/
+        case "piece": return qsTr("\"%1\" is not allowed").arg(what)
+        //: %1 is a start the name may not have: / . -
+        case "starts": return qsTr("Cannot start with \"%1\"").arg(what)
+        //: %1 is an end the name may not have: / . .lock
+        case "ends": return qsTr("Cannot end with \"%1\"").arg(what)
+        case "head": return qsTr("\"HEAD\" is reserved by git")
+        //: %1 is the part of the name Windows keeps for a device: con, nul, com1…
+        case "reserved": return qsTr("\"%1\" is reserved by Windows").arg(what)
+        //: %1 is how long the name may be; the next three say it of each part between slashes, and in bytes
+        case "long": return qsTr("Too long — at most %1 characters").arg(what)
+        case "long-part": return qsTr("Too long — at most %1 characters between slashes").arg(what)
+        case "long-bytes": return qsTr("Too long — at most %1 bytes").arg(what)
+        case "long-part-bytes": return qsTr("Too long — at most %1 bytes between slashes").arg(what)
+        case "path": return qsTr("Too long for a Windows path — shorten it or turn on core.longpaths")
+        default: return qsTr("git will not take this as a name")
+        }
+    }
     /// What goes in a box that names a branch, as its placeholder — the graph's box, the left menu's, and the questions
     /// over the graph that ask a worktree's branch and a new branch at a commit (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダ」).
     readonly property string branchName: qsTr("Branch name")
@@ -99,10 +129,13 @@ QtObject {
     readonly property string caseOnlyRename: qsTr("Only the letter case differs — on this disk that deletes both names")
 
     /// Why a name cannot stand beside the branches or tags already there (`NavSectionModel.nameClash`, undefined where
-    /// nothing is in the way): one of that name, one under it or above it — one sentence each way, naming which of
-    /// the two would have to be the folder (user decision — ask before changing: "in the way" alone does not say how)
-    /// — or one that differs only in letter case. `tag` picks the noun. Said
-    /// before the press by every box that makes or renames a branch or a tag (デザイン規約 §左メニューの所作「名前の衝突」).
+    /// nothing is in the way): one of that name, one under it or above it — one sentence each way, naming which of the
+    /// two would have to be the folder (user decision — ask before changing: "in the way" alone does not say how) — or
+    /// one that differs only in letter case. `tag` picks the noun of a name taken; the folder sentences say the kind by
+    /// the name's mark. A folder is said in the word git's own push gives it (`refname conflict`) and the GUIs that
+    /// check it before git give it ("conflicts with", Gitea, GitLab, IntelliJ), with the folder's side after it. Said
+    /// before the press by every box that makes or renames a branch or a tag (デザイン規約 §左メニューの所作「名前の衝突」), and of a folder
+    /// by a remote branch's rename box (`NameVerdict.remoteClash`; its taken name is `remoteHasBranch`).
     function nameClashed(clash, tag) {
         if (clash === undefined)
             return ""
@@ -110,10 +143,9 @@ QtObject {
         case "taken": return tag ? qsTr("Tag already exists")
                                  : qsTr("Branch already exists")
         //: %1 is the branch or tag under the typed name: `a` typed beside `a/b`.
-        case "holds": return qsTr("%1 already uses this name as a folder").arg(clash.with)
+        case "holds": return qsTr("Conflicts with %1, which uses this name as a folder").arg(clash.with)
         //: %1 is the branch or tag the typed name would go inside: `a/b` typed beside `a`.
-        case "under": return tag ? qsTr("%1 is already a tag and cannot also be a folder").arg(clash.with)
-                                 : qsTr("%1 is already a branch and cannot also be a folder").arg(clash.with)
+        case "under": return qsTr("Conflicts with %1, which would have to be a folder").arg(clash.with)
         //: %1 is the branch or tag whose name differs from the typed one only in letter case.
         case "case": return qsTr("%1 differs only in letter case — some disks take it for the same name")
                                 .arg(clash.with)
@@ -121,26 +153,27 @@ QtObject {
         }
     }
 
-    /// The branch or tag that sentence names, behind its mark (デザイン規約 §ref の種別「名前の印」, `marksOf`).
-    function clashMarks(clash, tag) {
+    /// The branch or tag that sentence names, behind its mark (デザイン規約 §ref の種別「名前の印」, `marksOf`) — a remote's
+    /// branch (`far`) behind the remote's.
+    function clashMarks(clash, tag, far) {
         if (clash === undefined || clash.with === undefined || clash.with === "")
             return []
         return Words.marksOf(name => Words.nameClashed({ kind: clash.kind, with: name }, tag),
-                             [[clash.with, tag ? "tag" : "branch"]])
+                             [[clash.with, far ? "remote" : tag ? "tag" : "branch"]])
     }
     /// A remote branch renamed to a name its remote already carries — both rename boxes' refusal.
     function remoteHasBranch(remote) {
         return qsTr("Branch already exists on %1").arg(remote)
     }
     /// The names a rename or new-name box's refusal `why` says, behind their marks: the clash it was written from
-    /// (`nameClashed`, `tag` its noun), or the remote a remote branch's rename asks (`remoteHasBranch`). None for a
-    /// refusal that is neither.
+    /// (`nameClashed`, `tag` its noun), or the remote a remote branch's rename asks (`remoteHasBranch`) — whose
+    /// branches its clash names. None for a refusal that is neither.
     function refusalMarks(why, clash, tag, remote) {
         if (why === "")
             return []
         if (remote !== "" && why === Words.remoteHasBranch(remote))
             return Words.marksOf(Words.remoteHasBranch, [[remote, "remote"]])
-        return why === Words.nameClashed(clash, tag) ? Words.clashMarks(clash, tag) : []
+        return why === Words.nameClashed(clash, tag) ? Words.clashMarks(clash, tag, remote !== "") : []
     }
 
     /// Why a new worktree cannot go where it would, said by the `worktree add` row's hover and the name box's
@@ -242,9 +275,12 @@ QtObject {
     /// its way out names what goes (`RebasePlanPane` — `Discard`).
     readonly property string cancel: qsTr("Cancel")
 
-    /// Why a menu row, or the commit button, is out while a git command runs (`AppMenuItem.blockedWhy`,
-    /// `WipCommitBlock`'s tip; デザイン規約 §無効). Not "git": the row under the pointer wears a git command of its own
-    /// on its chip, and `running` is what tells the two apart.
+    /// Why a press is out while a git command runs — a menu row (`AppMenuItem.blockedWhy`), the commit button
+    /// (`WipCommitBlock`'s tip), the plan's run (`RebasePlanRunBar.refusedWhy`), the toolbar's push and stash, the
+    /// diff's `Stage file`, a name box (`NameVerdict`), a switch held back (`RepoPage.pressHeld`'s notice);
+    /// デザイン規約 §無効 — said, not left to the ring: the wait lasts as long as git does, a hook's or the network's
+    /// time included. Not "git": the row under the pointer wears a git command of its own on its chip, and `running`
+    /// is what tells the two apart.
     readonly property string otherCommandRunning: qsTr("Wait for the running command")
     /// Why a write that takes the index whole — the commit button, the details pane's amend of HEAD, the stopped
     /// operation's `--continue`, the toolbar's `stash` — waits while a press that writes the index holds it back (a
@@ -255,6 +291,24 @@ QtObject {
     /// (`otherCommandRunning`). Not "staging": a discard waits the same way. Not said over a press a failed status
     /// read has let off the wait (`ops::StageAhead::index_unseen`): the write goes, the list its word still.
     readonly property string stagingWait: qsTr("Wait for the file list to update")
+    /// Why a press that git refuses over unmerged paths here stands greyed — the commit button's, the details pane's
+    /// amend of HEAD (`Committing is not possible because you have unmerged files`), a menu row's
+    /// (`menu::Why::ConflictsHere`). Worded as the notice of another worktree's changes brought over conflicts
+    /// (`carried-over-conflicts`, user decision), without its full stop: a tip.
+    readonly property string conflictsHere: qsTr("This worktree has conflicts — resolve them first")
+    /// Why a press that makes a commit stands greyed while git has no name or email to record it with — the commit
+    /// button's, the details pane's Save (`DetailsMessageBlock`), the plan's run (`RebasePlanRunBar.refusedWhy`), the
+    /// exit card's `--continue` (`OpExitCard.identityLacking`), a menu row's (`menu::Why::NoIdentity`) —, and what the
+    /// SET IDENTITY badge's card says. What git needs, so one of the two unset reads as true as both (user decision),
+    /// and where they are set: git's `user.name` / `user.email`, not anything of the commit's.
+    readonly property string noIdentity: qsTr("Name and email required — set them in git")
+    /// Why a press git turns down on a file needing Git LFS where git cannot run it stands greyed — every press that
+    /// puts such a file through the filter (`lfs::runs_on`): a row's mark (`WipPane.stageWhy`), a bucket's whole press
+    /// (`WipBucketHeader`), the diff's `Stage file` (`DiffPaneHeader`), the menus' rows (`menu::Why::LfsStuck`, the
+    /// stash button through `stashWhy`) — and the line under a hard reset such a file turned down as it ran
+    /// (`needs-lfs`). Worded as the band's count (`%n uncommitted files need Git LFS`), the reason
+    /// git cannot run it being the badge's card's.
+    readonly property string lfsStuck: qsTr("Needs Git LFS — git cannot run this here")
 
     /// Why every holder of a tag wears the warning when the remotes carry it on different commits and the remote this
     /// window acts on is not among them: no reading is the right one (`differsFrom` has nobody to name). Said where
@@ -396,11 +450,28 @@ QtObject {
         case "clean": return Words.pushClean(named.target)
         case "stays-here": return Words.pushStaysHere
         // git applies nothing over an unmerged index; over there, which of its sides to bring is not decided.
-        case "conflicts-here": return qsTr("Settle this worktree's conflicts first")
+        case "conflicts-here": return Words.conflictsHere
         //: %1 is the other worktree's name — its folder, or the branch the repository's own worktree has out.
-        case "conflicts-there": return qsTr("Settle its conflicts first — %1").arg(named.worktree)
+        case "conflicts-there": return qsTr("%1 has conflicts — resolve them first").arg(named.worktree)
         //: A squash or fixup in a rebase plan, every commit below it set to drop.
         case "no-fold": return qsTr("Every commit below is dropped — nothing to fold into")
+        // squash / drop / rebase --interactive on a commit with a merge between it and HEAD.
+        case "past-merge": return Words.cannotRewritePastMerge
+        //: Squash on a commit whose first parent is a merge commit: the squash would fold the commit into that merge.
+        case "into-merge": return qsTr("Cannot squash into a merge commit")
+        //: cherry-pick / revert / squash / drop / rebase --interactive on a merge commit.
+        case "merge-commit": return qsTr("Not available for merge commits")
+        // drop / rebase --interactive on the commit a shallow clone's history stops at, or squash of the one on it.
+        case "unfetched-base": return Words.cannotRewriteOldestFetched
+        //: Squash on the first commit of the history: there is no commit under it to fold it into.
+        case "first-commit": return qsTr("Cannot squash the first commit")
+        //: Drop on the only commit of the branch the worktree is on.
+        case "only-commit": return qsTr("Cannot drop the branch's only commit")
+        //: cherry-pick, revert, squash, drop, or a merge or rebase that makes a commit, while git has no name or email.
+        case "no-identity": return Words.noIdentity
+        case "lfs-stuck": return Words.lfsStuck
+        //: worktree remove on a worktree with uncommitted or untracked files: git keeps it until they are dealt with.
+        case "worktree-changed": return qsTr("Has uncommitted changes — commit or discard them first")
         //: Mark as origin on the remote the repository already pushes to and checks out from by default.
         case "already-origin": return qsTr("Already marked as origin")
         //: A branch's push row while the branch list is read again — the tree has moved on before the list.
@@ -677,6 +748,11 @@ QtObject {
         // the heading has to say which one it answers.
         case "head-left":
         case "head-moved": return Words.heldUndone(fact)
+        // A write turned down before git ran over files needing Git LFS where git cannot run it
+        // (`ReportKind::NeedsLfs`), or over changes git would not copy (`CopyRefused`): which write it was, as a
+        // write held to HEAD says it.
+        case "needs-lfs":
+        case "copy-refused": return Words.heldUndone(fact)
         // A delete held to the commit its row showed the name on (`ReportKind::BranchMoved`), as a rename says its
         // name.
         //: %1 is a branch or a tag.
@@ -730,6 +806,16 @@ QtObject {
 
     /// The row menu's heading for every rewrite refusal, and `planRefused`'s fallback.
     readonly property string historyNotRewritten: qsTr("The history was not rewritten")
+    /// A rewrite whose range holds a merge — one stands between the commit and HEAD: the plan's door (`planRefused`)
+    /// and the rewrite rows of a commit's menu (`menuWhy`).
+    //: squash / drop / rebase --interactive on a commit with a merge commit between it and the current commit: the
+    //: rewrite would replay the merge, which drops it.
+    readonly property string cannotRewritePastMerge: qsTr("Cannot rewrite past a merge commit")
+    /// A rewrite whose range reaches under where a shallow clone's history stops: the plan's door (`planRefused`) and
+    /// the rewrite rows of a commit's menu (`menuWhy`).
+    //: drop / rebase --interactive on the oldest commit a shallow clone holds — the commits under it were never
+    //: fetched —, or squash of the commit on it.
+    readonly property string cannotRewriteOldestFetched: qsTr("Cannot rewrite the oldest fetched commit")
 
     /// The heading of the report a pressed write gives where it failed in a way no report names
     /// (`RepoPage.tellFailure`): which write failed (user decision 2026-12-07 — ask before changing), from `op`, the
@@ -814,11 +900,11 @@ QtObject {
     function planRefused(kind) {
         switch (kind) {
         case "across-merge":
-            return qsTr("A merge is in the way")
+            return Words.cannotRewritePastMerge
         case "off-branch":
             return qsTr("Not on this branch")
         case "unfetched-base":
-            return qsTr("The history stops here")
+            return Words.cannotRewriteOldestFetched
         // Unreachable: `rebase_plan::drain::refusal_kind` matches `PlanRefusal` exhaustively, so a fourth shape stops
         // the build there.
         default: return Words.historyNotRewritten
@@ -911,6 +997,15 @@ QtObject {
         case "stash-index-changed":
         case "carried-index-changed":
             return qsTr("Another git process changed the staged files at the same time — try again.")
+        // Files needing Git LFS where git cannot run it turned the write down (`ReportKind::NeedsLfs`): in the words
+        // of the presses they grey, the files counted on the band's `NO LFS` and named in the log.
+        case "needs-lfs":
+            return Words.lfsStuck
+        // Changes the copy for DISCARDS could not take turned the write down (`ReportKind::CopyRefused`): why is
+        // git's to say — an encoding, a filter that fails —, in the log beside the files.
+        //: %1 is the command log's own title.
+        case "copy-refused":
+            return qsTr("Some changes could not be copied — see %1").arg(Words.commandsTitle)
         // New files git's merge would write itself where an ignore rule covers them (`ReportKind::StashOverIgnored`),
         // the first few named (`fileList`): git writes over an ignored file without a word (user decision — ask
         // before changing).

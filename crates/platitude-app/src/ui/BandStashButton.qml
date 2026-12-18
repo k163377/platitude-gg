@@ -25,9 +25,9 @@ ActionButton {
     /// The RepoPage of the active tab (null while no tab is open).
     property var curPage: null
     /// What the worktree lets this button do (`platitude_core::stash::standing`), or `closed` with nothing open: one of
-    /// `closed` / `unborn` / `conflicts` / `clean` / `ready`, the button's one answer (`TopBar.stashMode`). `loaded`
-    /// first: the zero counts before status lands are no answer. Headless: `stash-state <mode>` for `ready` / `clean` /
-    /// `conflicts` / `unborn`.
+    /// `closed` / `unborn` / `conflicts` / `clean` / `lfs-stuck` / `ready`, the button's one answer
+    /// (`TopBar.stashMode`). `loaded` first: the zero counts before status lands are no answer. Headless:
+    /// `stash-state <mode>` for `ready` / `clean` / `conflicts` / `unborn`.
     readonly property string mode:
         stashButton.curPage === null || stashButton.curPage.pageTab.state !== "open"
             || !stashButton.curPage.pageWorktree.loaded
@@ -52,17 +52,16 @@ ActionButton {
              && !stashButton.curPage.pageTab.stagingUnseen
              && !stashButton.curPage.planShown && stashButton.curPage.wipWritable
     tip: {
-        // Silent where the band already says why, emptied by hand: a disabled control still opens its ToolTip
-        // (rules-refs/app-ui.md「押せないボタンを黙らせる」). No tab: nothing to set aside.
+        // Silent with no tab open or its tree not read yet (`closed`): nothing to set aside, and nothing known to say.
+        // Emptied by hand: a disabled control still opens its ToolTip (rules-refs/app-ui.md「押せないボタンを黙らせる」).
         if (stashButton.mode === "closed")
             return ""
         // Not said anywhere else: the rows look moved already (`Words.stagingWait`, git running or not).
         if (stashButton.curPage.pageTab.stagingUnseen)
             return Words.stagingWait
-        // Another git command out — running, where the band says it, or answered and still being read back, the
-        // same wait's tail.
+        // Another git command out — running, or answered and still being read back, the same wait's tail.
         if (stashButton.waits)
-            return ""
+            return Words.otherCommandRunning
         // The freeze names itself: a tree that could be stashed looks no different while a plan stands over it.
         if (stashButton.curPage.planShown)
             return qsTr("A rebase plan is being composed — until it closes, the only write is its run button")

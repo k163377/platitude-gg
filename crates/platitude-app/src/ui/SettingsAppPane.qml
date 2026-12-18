@@ -793,6 +793,13 @@ ColumnLayout {
                 activeFocusOnTab: true
                 enabled: pane.chosen.email !== ""
                 onActivated: pane.openAvatarPicker()
+                // Text in the box with no address in it says why the press is down: nothing else on screen does
+                // (§無効). By the button's own tip, which a greyed button still raises under the hand
+                // (`HoverToolButton`). An empty box needs no word. The address is read off the text alone (`chosen`):
+                // a name typed bare is not looked up in the list.
+                tip: chooseAvatar.enabled || avatarWho.wanted === "" ? ""
+                     //: %1 is what was typed in the box, which holds no email address — a name typed alone.
+                     : qsTr("No email address for \"%1\" — avatars are matched by email").arg(avatarWho.wanted)
             }
         }
         CardText {

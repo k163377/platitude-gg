@@ -4,7 +4,7 @@ import platitude.ui.words
 
 // What a name box says of a name that cannot stand beside the branches or tags already there
 // (`Words.nameClashed`, from what `NavSectionModel.nameClash` answered): each kind of clash is one sentence naming
-// which of the two would have to be the folder, a tag's and a branch's differ in their noun, and nothing in the
+// which of the two would have to be the folder, a taken tag's and branch's differ in their noun, and nothing in the
 // way is nothing said — the empty sentence is what lets the box take the name (デザイン規約 §左メニューの所作「名前の衝突」).
 Item {
     TestCase {
@@ -21,13 +21,13 @@ Item {
                 { tag: "taken tag", clash: clash("taken"), isTag: true,
                   said: "Tag already exists" },
                 { tag: "holds branch", clash: clash("holds", "feature/topic-a"), isTag: false,
-                  said: "feature/topic-a already uses this name as a folder" },
+                  said: "Conflicts with feature/topic-a, which uses this name as a folder" },
                 { tag: "holds tag", clash: clash("holds", "v1.0/rc"), isTag: true,
-                  said: "v1.0/rc already uses this name as a folder" },
+                  said: "Conflicts with v1.0/rc, which uses this name as a folder" },
                 { tag: "under branch", clash: clash("under", "feature/topic-a"), isTag: false,
-                  said: "feature/topic-a is already a branch and cannot also be a folder" },
+                  said: "Conflicts with feature/topic-a, which would have to be a folder" },
                 { tag: "under tag", clash: clash("under", "v1.0"), isTag: true,
-                  said: "v1.0 is already a tag and cannot also be a folder" },
+                  said: "Conflicts with v1.0, which would have to be a folder" },
                 { tag: "case branch", clash: clash("case", "Feature/Topic-A"), isTag: false,
                   said: "Feature/Topic-A differs only in letter case — some disks take it for the same name" },
                 { tag: "case tag", clash: clash("case", "V1.0"), isTag: true,

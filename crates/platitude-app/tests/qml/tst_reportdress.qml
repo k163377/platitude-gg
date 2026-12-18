@@ -455,6 +455,26 @@ Item {
             compare(Words.writeReportedWhy("stop-moved", "", "", "rebase"), "The rebase is on another commit now.")
         }
 
+        /// A write turned down over files needing Git LFS where git cannot run it (`ReportKind::NeedsLfs`): the
+        /// heading says which write, from what was asked; the line is the reason the presses it meets grey with.
+        function test_a_write_over_files_needing_lfs_says_which_write_and_why() {
+            compare(Words.writeReported("needs-lfs", "", "", [], "reset"), "Nothing was reset")
+            compare(Words.writeReportedWhy("needs-lfs", "", "", "reset"), Words.lfsStuck)
+            compare(Words.reportTone("needs-lfs"), "danger")
+            verify(Words.reportDidNothing("needs-lfs"))
+        }
+
+        /// A write turned down over changes git would not copy for a reason not known to be Git LFS's
+        /// (`ReportKind::CopyRefused`): the same heading, and git's reason in the log the line sends the reader to.
+        function test_a_write_over_changes_git_would_not_copy_sends_the_reader_to_the_log() {
+            compare(Words.writeReported("copy-refused", "", "", [], "reset"), "Nothing was reset")
+            compare(Words.writeReportedWhy("copy-refused", "", "", "reset"),
+                    "Some changes could not be copied — see " + Words.commandsTitle)
+            compare(Words.reportPlace("copy-refused"), Words.commandsTitle)
+            compare(Words.reportTone("copy-refused"), "danger")
+            verify(Words.reportDidNothing("copy-refused"))
+        }
+
         /// A merge or a rebase of a ref's row that landed with the ref pointing to another commit
         /// (`RepoPage.tellRowMoved`): the heading names the ref, the line what went wrong — the write took the
         /// row's commit but the ref had been updated.
@@ -621,9 +641,18 @@ Item {
         /// The plan's own door names the history in its heading (`RepoPage.onRefusedPlan`, `Words.planRefused`):
         /// unlike the row menu, it has no pressed row on screen to say which. Source text, as above.
         function test_each_refused_plan_says_which_history_stopped_it() {
-            compare(Words.planRefused("across-merge"), "A merge is in the way")
+            compare(Words.planRefused("across-merge"), "Cannot rewrite past a merge commit")
             compare(Words.planRefused("off-branch"), "Not on this branch")
-            compare(Words.planRefused("unfetched-base"), "The history stops here")
+            compare(Words.planRefused("unfetched-base"), "Cannot rewrite the oldest fetched commit")
+        }
+
+        /// A row menu greys a rewrite of the plan's shapes in the plan door's heading (`Words.menuWhy`): a range past
+        /// a merge, one under a shallow clone's edge. A squash on a merge says it folds into one: no merge stands
+        /// above the row. Source text, as above.
+        function test_a_greyed_rewrite_says_the_plan_doors_heading() {
+            compare(Words.menuWhy("past-merge"), Words.planRefused("across-merge"))
+            compare(Words.menuWhy("unfetched-base"), Words.planRefused("unfetched-base"))
+            compare(Words.menuWhy("into-merge"), "Cannot squash into a merge commit")
         }
 
         /// The two doors part on the heading and meet on the line — one case, because either half alone passes a

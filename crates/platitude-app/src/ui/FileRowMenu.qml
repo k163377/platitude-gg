@@ -90,10 +90,22 @@ Item {
     function standOn(following) {
         const chosen = fileRowMenu.wipPane.chosenRows()
         const sections = []
-        for (let i = 0; i < chosen.length; i++)
-            sections.push(chosen[i].bucket)
+        // A file needing Git LFS where git cannot run it greys the discard and the stash of the chosen rows whose
+        // press git fails on for it (`lfs::runs_on`, read off the tree into `discardStuck` by row key and `stashStuck`
+        // by path): a choice of other files keeps them live.
+        let discardStuck = false
+        let stashStuck = false
+        for (let i = 0; i < chosen.length; i++) {
+            const row = chosen[i]
+            sections.push(row.bucket)
+            if (fileRowMenu.tree.discardStuck.indexOf(GitFacts.fileKey(row.bucket, row.fullName)) >= 0)
+                discardStuck = true
+            if (fileRowMenu.tree.stashStuck.indexOf(row.fullName) >= 0)
+                stashStuck = true
+        }
         fileRowMenu.lines.answer = GitFacts.filesMenu(fileRowMenu.repoTab.state === "open", sections,
-                                                      fileRowMenu.tree, fileRowMenu.lines.under())
+                                                      fileRowMenu.tree, fileRowMenu.lines.under(), discardStuck,
+                                                      stashStuck)
         if (following !== true)
             fileRowMenu.plan = fileRowMenu.planDiscard()
         else if (fileRowMenu.plan)

@@ -5,6 +5,7 @@ import QtQuick.Controls.Fusion
 import platitude
 import platitude.ui
 import platitude.ui.hover
+import platitude.ui.words
 
 // One row of the diff: as one column, two numbers with the mark's seat between them and the line; side by side, each
 // side's number, seat and line either side of a hairline. A row that is not a line spans both: hunk headings, a gap's
@@ -77,14 +78,20 @@ Rectangle {
     required property var ruler
     /// The room beside a number for the mark (`DiffTextMetrics.seatW`).
     required property int seatW
-    /// Whether the hunk and line tools stand (`DiffPane.partsPossible`), and why they stand greyed, taking no press —
-    /// the words their tip says, `""` where they take one (`DiffPane.partsRefusedWhy`).
+    /// Whether the hunk and line tools stand (`DiffPane.partsPossible`), and why the file keeps them greyed, taking no
+    /// press, `""` where it does not (`DiffPane.partsRefusedWhy`).
     required property bool partial
     required property string refusedWhy
     readonly property bool refused: diffRow.refusedWhy !== ""
     /// Which way a write on this diff goes, and whether one is running.
     required property bool staged
     required property bool busy
+    /// Why the hunk's words and the lines' marks take no press now, as their tip says it under the hand (§無効): the
+    /// file's reason first — waiting would not help —, else the wait for the write that holds them, as every control
+    /// a write holds says it; `""` where they take one.
+    readonly property string toolsOffWhy: diffRow.refused ? diffRow.refusedWhy
+                                          : diffRow.busy ? Words.otherCommandRunning : ""
+    readonly property bool toolsOff: diffRow.toolsOffWhy !== ""
     /// Whether discarding here goes unrecorded (`DiffPane.discardUnrecorded`), which decides `Discard hunk`'s colour.
     required property bool discardUnrecorded
     /// How wide a line number is (`DiffTextMetrics.numberW`).
@@ -297,16 +304,16 @@ Rectangle {
     /// The pointer is somewhere in this row's hunk — its heading, a line, an empty seat — which wakes the heading's two
     /// words (user decision — ask before changing): the hunk being read names the hunk the words take.
     readonly property bool inPointedHunk: !diffRow.pooled && diffRow.hunk >= 0 && diffRow.hoverHunk === diffRow.hunk
-    /// The heading's two words are awake: the pointer is in their hunk and they take a press. Words that take none
-    /// (`refused`) stay at rest — waking would put the discard's hold mark in its hue under the hand (§無効 keeps a hold
-    /// mark's hue), a colour answering a hand over a press that does nothing.
-    readonly property bool wordsAwake: diffRow.inPointedHunk && !diffRow.refused
+    /// The heading's two words are awake: the pointer is in their hunk and they take a press. Words that take none —
+    /// the file's or a write's for now (`toolsOff`) — stay at rest: waking would put the discard's hold mark in its hue
+    /// under the hand (§無効 keeps a hold mark's hue), a colour answering a hand over a press that does nothing.
+    readonly property bool wordsAwake: diffRow.inPointedHunk && !diffRow.toolsOff
     /// The pointer is on a press, so what that press takes lights in `bgHover`, shown as it is reached: a heading's
     /// words light their hunk's body, a line's mark its one line. Only on the press: a pointer on a heading or a line
     /// is reading, and a wash there answers a click that does nothing (デザイン規約 §diff の中のステージ). Not while a
     /// write runs — the hand that pressed stays on the press, and the wash would stand through the wait
-    /// (`ActionButton`'s wash keeps the same rule). Nor on a press that takes none (`refused`).
-    readonly property bool pressLit: diffRow.partial && diffRow.hoverPress && !diffRow.busy && !diffRow.refused
+    /// (`ActionButton`'s wash keeps the same rule) —, nor where the file goes whole: both are `toolsOff`.
+    readonly property bool pressLit: diffRow.partial && diffRow.hoverPress && !diffRow.toolsOff
     /// This row is in the body of the hunk whose heading's words are under the hand — its lines and the empty seats
     /// across from them, so the body lights as one block. Not the heading: on its row the word under the hand lights
     /// in its own wash (user decision — ask before changing).
@@ -478,8 +485,7 @@ Rectangle {
                 sourceComponent: DiffStageMark {
                     shown: diffRow.underPointer
                     staged: diffRow.staged
-                    busy: diffRow.busy
-                    refusedWhy: diffRow.refusedWhy
+                    offWhy: diffRow.toolsOffWhy
                     onPressed: diffRow.lineStageRequested(diffRow.hunk, diffRow.line)
                 }
             }
@@ -586,8 +592,7 @@ Rectangle {
                     sourceComponent: DiffStageMark {
                         shown: column.pointed
                         staged: diffRow.staged
-                        busy: diffRow.busy
-                        refusedWhy: diffRow.refusedWhy
+                        offWhy: diffRow.toolsOffWhy
                         onPressed: diffRow.lineStageRequested(diffRow.hunk, column.lineHere)
                     }
                 }
@@ -704,10 +709,10 @@ Rectangle {
                 holdHue: discardHunkButton.tone
                 holdTone: discardHunkButton.discardTone
                 holdPresses: diffRow.discardUnrecorded ? Metrics.holdPressesWarned : Metrics.holdPressesPlain
-                enabled: !diffRow.busy && !diffRow.refused
-                // Off for the file, it says why under the hand (user decision — the one place the file says it goes
-                // whole; ask before changing). Off for a running write, it says nothing (§無効).
-                tip: diffRow.refusedWhy
+                enabled: !diffRow.toolsOff
+                // Off, it says why under the hand (`toolsOffWhy`, as the lines' marks): for the file it is the one
+                // place the file says it goes whole (user decision — ask before changing).
+                tip: diffRow.toolsOffWhy
                 // Which hunk of which reading (`HoldDriver.premise`): the pane re-reads itself behind every write, and
                 // a delegate re-used across that read would discard whatever it was pointed at by its last press.
                 premise: diffRow.rowsGen + ":" + diffRow.hunk
@@ -726,8 +731,9 @@ Rectangle {
                 words: diffRow.staged ? qsTr("Unstage hunk") : qsTr("Stage hunk")
                 tone: !diffRow.wordsAwake ? Theme.textSecondary
                       : diffRow.staged ? Theme.minusFg : Theme.plusFg
-                enabled: !diffRow.busy && !diffRow.refused
-                tip: diffRow.refusedWhy
+                enabled: !diffRow.toolsOff
+                // As `Discard hunk`'s.
+                tip: diffRow.toolsOffWhy
                 onActivated: diffRow.stageHunkRequested(diffRow.hunk)
             }
         }

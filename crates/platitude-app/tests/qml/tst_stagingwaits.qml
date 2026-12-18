@@ -202,7 +202,7 @@ Item {
             tab.busyCount = 1
             compare(stash.tip, Words.stagingWait, "the git add running: still the staging's word")
             tab.stagingUnseen = false
-            compare(stash.tip, "", "another command running alone: the band says why")
+            compare(stash.tip, Words.otherCommandRunning, "another command running alone: its wait")
             tab.busyCount = 0
             verify(stash.enabled, "nothing standing again")
         }
@@ -214,7 +214,7 @@ Item {
             verify(!stash.enabled, "a command running")
             tab.busyCount = 0
             verify(!stash.enabled, "git answered, and what it left is still being read")
-            compare(stash.tip, "", "no words, as while the command ran")
+            compare(stash.tip, Words.otherCommandRunning, "the wait's tail, said as while the command ran")
             tab.settling = false
             verify(stash.enabled, "the screen has what the command left")
         }

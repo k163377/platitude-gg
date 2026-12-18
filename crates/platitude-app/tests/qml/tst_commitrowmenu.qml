@@ -98,7 +98,6 @@ Item {
         heldLeaf: ""
         pullRuns: "here"
         pullUpstream: "origin/feature/topic-a"
-        hardResetNotCopied: false
         onSwitchRequested: (kind, name) => root.asked = "switch " + kind + " " + name
         onCherryPickRequested: oidHex => root.asked = "cherry-pick " + oidHex
         onRevertRequested: oidHex => root.asked = "revert " + oidHex
@@ -195,7 +194,7 @@ Item {
     function aimAt(fields) {
         const all = { "targetKind": "branch", "targetName": "feature/topic-a", "switchAsks": false, "heldLeaf": "",
                       "pullRuns": "here", "pullUpstream": "origin/feature/topic-a", "published": false,
-                      "rebasePublished": false, "hardResetNotCopied": false, "opName": "" }
+                      "rebasePublished": false, "opName": "" }
         const rows = Object.assign({}, root.commitLines)
         for (const key in fields) {
             if (key !== "lines" && key !== "warns")
@@ -489,16 +488,13 @@ Item {
             compare(root.row("rebase").blockedReason, "")
         }
 
-        /// The held rows wear `warning` — what they throw away comes back from the discard record — and `--hard`
-        /// takes `danger` only where a file it takes is one the record cannot copy (デザイン規約 §回数押し の色の表).
-        function test_a_held_row_warns_and_only_an_uncopied_reset_is_danger() {
+        /// The held rows wear `warning` — what they throw away comes back from the discard record; a tracked file the
+        /// record cannot copy greys `--hard` (`menu::Why::LfsStuck`) and colours nothing (デザイン規約 §回数押し の色の表).
+        function test_a_held_row_warns() {
             root.aimAt({ warns: { "reset-hard": "uncommitted" } })
             verify(Qt.colorEqual(menu.hardResetRow.holdTone, Theme.warning), "copied whole")
             verify(Qt.colorEqual(menu.dropItem.holdTone, Theme.warning), "a dropped commit")
             verify(Qt.colorEqual(menu.stashDropItem.holdTone, Theme.warning), "a dropped stash")
-
-            root.aimAt({ hardResetNotCopied: true, warns: { "reset-hard": "uncommitted" } })
-            verify(Qt.colorEqual(menu.hardResetRow.holdTone, Theme.danger), "a file the copy cannot take")
         }
 
         /// What a press takes beyond its words is core's, on the row's line (`menu::Warn`): the drop is held while the
@@ -644,7 +640,7 @@ Item {
             root.lines.again("wait")
             root.lines.answer = root.menuOf({ "reach": "", "apply-changes": "conflicts-here" })
             verify(menu.carriedApplyItem.present, "an apply a conflict came under keeps its seat")
-            compare(menu.carriedApplyItem.blockedReason, "Settle this worktree's conflicts first")
+            compare(menu.carriedApplyItem.blockedReason, "This worktree has conflicts — resolve them first")
             menu.withdraw()
             verify(!menu.carriedShowing, "the withdrawal takes this menu down")
             menu.standFresh("carried")
@@ -667,10 +663,10 @@ Item {
             root.lines.answer = root.menuOf({ "reach": "", "apply-changes": "conflicts-there" })
             menu.offerCarried()
             verify(menu.carriedApplyItem.offered)
-            compare(menu.carriedApplyItem.blockedReason, "Settle its conflicts first — topic")
+            compare(menu.carriedApplyItem.blockedReason, "topic has conflicts — resolve them first")
             compare(menu.carriedApplyItem.tipMarkWord, "topic")
             root.lines.answer = root.menuOf({ "reach": "", "apply-changes": "conflicts-here" })
-            compare(menu.carriedApplyItem.blockedReason, "Settle this worktree's conflicts first")
+            compare(menu.carriedApplyItem.blockedReason, "This worktree has conflicts — resolve them first")
             compare(menu.carriedApplyItem.tipMarkWord, "")
             root.lines.answer = root.menuOf({ "reach": "", "apply-changes": "" })
             compare(menu.carriedApplyItem.blockedReason, "")

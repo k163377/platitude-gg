@@ -184,7 +184,8 @@ ColumnLayout {
             }
             onFolderClicked: key => bucketPane.model.toggleFolder(key)
             stagePeer: bucketPane.pane.stagePeerOf(bucket, fullName)
-            stageOpen: bucketPane.pane.stageOpen(fullName)
+            stageOpen: bucketPane.pane.stageOpen(fullName, bucket)
+            stageWhy: bucketPane.pane.stageWhy(fullName, bucket)
             onStageHovered: (bucket, path, on) => {
                 if (on)
                     bucketPane.pane.showStageTools(bucket, path)

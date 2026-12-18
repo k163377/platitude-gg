@@ -613,7 +613,9 @@ Rectangle {
                     /// The presses' fill, or the red pushing back presses dropped under the hand
                     /// (`HoldDriver.spoilPainted`), is on the pill: what stands over it lifts.
                     readonly property bool overFill: bar.holdProgress > 0 || holdDrive.spoilPainted
-                    color: acceptPill.lit && !acceptPill.overFill ? Theme.bgHover : "transparent"
+                    // No wash on a pill that takes no answer (§無効: the hover wash rests): its MouseArea still has the
+                    // hand while the pill is off, as a held exit row's does (`OpExitRow`).
+                    color: acceptPill.lit && !acceptPill.overFill && bar.answerable ? Theme.bgHover : "transparent"
                     border.color: bar.alert ? Theme.warning : bar.tone
                     border.width: Theme.borderWidth
                     // Presses dropped under the hand shake the pill, as a toolbar button shakes

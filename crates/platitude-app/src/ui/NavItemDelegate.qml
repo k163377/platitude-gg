@@ -99,6 +99,9 @@ Item {
     /// one that moved it, one that left it to the status, or a whole bucket's (`WipPane.stageOpen`). The mark is drawn
     /// disabled and says nothing (デザイン規約 §バケツごとの一覧と、ペインの分け方, §無効).
     property bool stageOpen: true
+    /// Why the stage affordance refuses a press for good, which its tip says (`WipPane.stageWhy`); empty where nothing
+    /// does. A wait says nothing (above).
+    property string stageWhy: ""
     /// Automation: the stage mark as drawn, for a run to read whether it takes a press (`stage-held`,
     /// `stage-refused`) — the wiring from `stageOpen` down, which the pane's own answer cannot show.
     readonly property alias stageMark: stageButton
@@ -793,7 +796,7 @@ Item {
         Accessible.name: navRow.bucket === "conflicts" ? qsTr("Mark resolved")
                          : navRow.bucket === "staged" ? qsTr("Unstage file")
                                                       : qsTr("Stage file")
-        tip: navRow.stageOpen ? stageButton.Accessible.name : ""
+        tip: navRow.stageWhy !== "" ? navRow.stageWhy : navRow.stageOpen ? stageButton.Accessible.name : ""
         onClicked: navRow.stageClicked(navRow.bucket, navRow.full !== "" ? navRow.full : navRow.name)
         mark: navRow.bucket === "staged" ? "minus" : "plus"
         tone: !navRow.stageOpen ? Theme.textMuted : navRow.bucket === "staged" ? Theme.minusFg : Theme.plusFg
