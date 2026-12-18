@@ -99,10 +99,12 @@ impl RepoConfigModel {
         }
     }
 
-    /// Asks git what `path` sets for itself and what it would use there,
-    /// under the ticket's number and token. Two reads: the effective level
-    /// cannot say which records are the repository's own
-    /// (`config::get_regexp_at`).
+    /// Asks git what `path` sets for itself and whom a commit there would
+    /// be attributed to, under the ticket's number and token. Two reads: the
+    /// effective level cannot say which records are the repository's own
+    /// (`config::get_regexp_at`), and the author git records is its own
+    /// answer (`identity::AuthorConfig::recorded` — `author.*`, `EMAIL` and
+    /// the rest stand before the `user.*` the boxes write).
     fn spawn_read(&mut self, ticket: ReadTicket) {
         self.listen();
         let feed = Arc::clone(&self.feed);
@@ -121,14 +123,17 @@ impl RepoConfigModel {
                 let held = platitude_core::identity::load_local(&executor, &workdir, &cancel).await;
                 let effective = platitude_core::identity::load(&executor, &workdir, &cancel).await;
                 let msg = match (held, effective) {
-                    (Ok(held), Ok(effective)) => ConfigMsg::Read {
-                        generation,
-                        path,
-                        local_name: held.name.unwrap_or_default(),
-                        local_email: held.email.unwrap_or_default(),
-                        effective_name: effective.identity.name.unwrap_or_default(),
-                        effective_email: effective.identity.email.unwrap_or_default(),
-                    },
+                    (Ok(held), Ok(effective)) => {
+                        let author = effective.recorded.author.unwrap_or_default();
+                        ConfigMsg::Read {
+                            generation,
+                            path,
+                            local_name: held.name.unwrap_or_default(),
+                            local_email: held.email.unwrap_or_default(),
+                            effective_name: author.name.unwrap_or_default(),
+                            effective_email: author.email.unwrap_or_default(),
+                        }
+                    }
                     // A cancelled read answers nothing: its failure would
                     // put "cancelled" under the boxes.
                     (Err(e), _) | (_, Err(e)) if e.is_cancelled() => return,
@@ -221,18 +226,23 @@ impl RepoConfigModel {
 
     /// What the feed posts its consumer (`hub::Wake`).
     fn drain(&mut self) {
-        let reread = self.absorb(self.feed.drain());
+        let absorbed = self.absorb(self.feed.drain());
         self.changed();
-        if reread {
+        if absorbed.reread {
             self.refresh();
+        }
+        if absorbed.wrote {
+            // The open tabs hold their own read of the identity, the
+            // repository's file under it.
+            crate::hub::Hub::with(|hub| hub.refresh_authors());
         }
     }
 
     /// Takes the answers to the asks standing (module docs) and drops the
-    /// rest. Answers whether to read the repository again — a save landed,
-    /// whole or half, and the boxes should say what git holds now.
-    pub(super) fn absorb(&mut self, batch: Vec<ConfigMsg>) -> bool {
+    /// rest, and says what to read again ([`Absorbed`]).
+    pub(super) fn absorb(&mut self, batch: Vec<ConfigMsg>) -> Absorbed {
         let mut reread = false;
+        let mut wrote = false;
         for msg in batch {
             match msg {
                 ConfigMsg::Read {
@@ -248,6 +258,8 @@ impl RepoConfigModel {
                         "a repository read answered an ask the screen has moved past"
                     );
                 }
+                // The screen moved past it; the repository's file changed all
+                // the same.
                 ConfigMsg::Written { save, path, .. } if Some(save) != self.save_pending => {
                     tracing::debug!(
                         save,
@@ -255,6 +267,7 @@ impl RepoConfigModel {
                         path,
                         "a repository save answered a save the screen has moved past"
                     );
+                    wrote = true;
                 }
                 ConfigMsg::Read {
                     local_name,
@@ -299,9 +312,22 @@ impl RepoConfigModel {
                     self.write_email_saved = email_saved;
                     self.error = error;
                     reread = true;
+                    wrote = true;
                 }
             }
         }
-        reread
+        Absorbed { reread, wrote }
     }
+}
+
+/// What a batch of answers leaves to read again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Absorbed {
+    /// The screen's save landed, whole or half: the boxes should say what
+    /// git holds now.
+    pub(super) reread: bool,
+    /// A save landed, the screen's or one it moved past: a repository's
+    /// file changed, and the open tabs read their identity again — what
+    /// git records and whether it can (`Hub::refresh_authors`).
+    pub(super) wrote: bool,
 }

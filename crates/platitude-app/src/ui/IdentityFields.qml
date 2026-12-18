@@ -15,8 +15,13 @@ ColumnLayout {
     /// The pair the boxes hold as a write hands it to git and git reports it back (`GitFacts.identityGiven`) — what is
     /// compared with git's and what a Save sends (`AppBackend.saveIdentity` / `RepoConfigModel.save`).
     readonly property var given: GitFacts.identityGiven(nameField.text, emailField.text)
-    /// Both boxes hold something. Not asked where empty is an answer (the repository chapter: "not set here").
-    readonly property bool filled: fields.given.name !== "" && fields.given.email !== ""
+    /// The name box holds a name git takes no commit by — nothing but the characters git drops (`,;`, quotes,
+    /// `GitFacts.identityNameRefused`). An empty box is not this: it says itself, and in the repository chapter it
+    /// inherits. Every Save waits on it, and the line under the box says why.
+    readonly property bool nameRefused: fields.given.name !== "" && GitFacts.identityNameRefused(fields.given.name)
+    /// Both boxes hold something, the name one git takes. Not asked where empty is an answer (the repository chapter:
+    /// "not set here").
+    readonly property bool filled: fields.given.name !== "" && !fields.nameRefused && fields.given.email !== ""
     /// The boxes differ from what git holds, whoever put it there — a trailing space is no difference git would keep.
     readonly property bool differs: fields.given.name !== fields.heldName || fields.given.email !== fields.heldEmail
     /// Somebody typed and it differs from git: the settings screen's one unsaved edit (`SettingsDialog.escapeOut`) and
@@ -123,6 +128,13 @@ ColumnLayout {
                 tint: Theme.success
                 opacity: fields.nameMarked ? 1 : 0
             }
+        }
+        // Why the Save waits, under the box it is about — as the remote dialog's name says its refusal.
+        PlainTextLabel {
+            visible: fields.nameRefused
+            text: qsTr("Name needs a letter or number")
+            color: Theme.warning
+            font.pixelSize: Theme.fontSm
         }
     }
     LabeledField {

@@ -163,5 +163,22 @@ Item {
             compare(fields.differs, true)
             compare(fields.dirty, true)
         }
+
+        /// A name of nothing but what git drops is no name git commits by: refused, so not filled — an empty box is
+        /// not refused, it says itself; one such character beside a letter is a name.
+        function test_a_name_git_drops_whole_is_refused_and_not_filled() {
+            fields.focusName()
+            keySequence(StandardKey.SelectAll)
+            keyClick(Qt.Key_Delete)
+            compare(fields.nameRefused, false, "empty")
+            keyClick(Qt.Key_Comma)
+            keyClick(Qt.Key_Semicolon)
+            compare(fields.nameText, ",;")
+            compare(fields.nameRefused, true)
+            compare(fields.filled, false)
+            keyClick(Qt.Key_A)
+            compare(fields.nameRefused, false)
+            compare(fields.filled, true)
+        }
     }
 }

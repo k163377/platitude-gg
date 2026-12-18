@@ -210,7 +210,7 @@ ColumnLayout {
             id: identityActions
             acceptKind: "check"
             acceptText: repoConfig.writeBusy ? qsTr("Saving…") : qsTr("Save")
-            acceptEnabled: !repoConfig.writeBusy && pane.unsaved
+            acceptEnabled: !repoConfig.writeBusy && pane.unsaved && !identityFields.nameRefused
             onAccepted: pane.submitIdentity()
         }
     }

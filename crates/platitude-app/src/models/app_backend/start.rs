@@ -130,6 +130,7 @@ impl Default for AppBackend {
             minimum_git: platitude_core::version::minimum_string(),
             git_error: String::new(),
             identity_state: "unknown".into(),
+            identity_ask: 0,
             identity_name: String::new(),
             identity_email: String::new(),
             identity_error: String::new(),

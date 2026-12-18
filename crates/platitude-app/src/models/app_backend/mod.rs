@@ -47,20 +47,29 @@ enum AppMsg {
     GitError {
         message: String,
     },
-    /// Identity git would put on a new commit here.
+    /// An identity read where no repository is (`AppBackend::identity_ask`
+    /// numbers it): what git would put on a new commit there, or git's
+    /// words where it could not be read at all.
     Identity {
-        name: String,
-        email: String,
-    },
-    /// The identity could not be read at all.
-    IdentityUnknown {
-        message: String,
+        ask: u64,
+        read: Result<IdentityRead, String>,
     },
     /// The settings box's git answered.
     GitPathProbed(GitAnswer),
     /// The readback and verdict travel together: a drain between two
     /// messages would expose `ready` before `unsaved` and dismiss the gate.
     IdentitySaved(Result<platitude_core::identity::IdentityWrite, String>),
+}
+
+/// What an identity read answered: `user.*` as configured — what the
+/// boxes show — and whether git can record a commit of one's own
+/// (`identity::Recorded::recordable`, both people), which is what
+/// "missing" means.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct IdentityRead {
+    name: String,
+    email: String,
+    recordable: bool,
 }
 
 /// What the git the settings box names said of itself.
@@ -91,6 +100,11 @@ pub struct AppBackend {
     /// "unknown" until the check runs, then "checking" / "missing" /
     /// "ready" / "error". Only "missing" opens the setup screen.
     identity_state: String,
+    /// The last identity read asked for (`AppMsg::Identity`): an answer
+    /// to an older one — or to one asked before a save, which counts as an
+    /// ask — is dropped, so a read that looked before a change cannot land
+    /// after the one that looked since.
+    identity_ask: u64,
     identity_name: String,
     identity_email: String,
     identity_error: String,

@@ -75,11 +75,15 @@ Item {
                                          && stateGroup.stateWorktree.opStanding
     readonly property bool conflictBadgeShown: stateGroup.stateWorktree !== null
                                                && stateGroup.stateWorktree.hasConflicts
-    /// Also a save whose halves did not both land: the identity is then set, but not as asked — the gate closed over a
-    /// half hands it here. Still `SET IDENTITY` (the same operation keeps its word); only the tooltip tells the half
-    /// apart. For this session only: carried over, it would be a copy of the identity the app does not keep.
-    readonly property bool identityBadgeShown: AppBackend.identityState === "missing" || AppBackend.identityUnsaved
-        || (stateGroup.curPage !== null && !stateGroup.curPage.pageTab.identityReady)
+    /// git has said it has no name or email to record a commit with, in the repository of the tab in front — where
+    /// `includeIf`, the repository's own file and `config.worktree` count (`RepoTab.identityMissing`; nothing before
+    /// the read lands, nor after it failed). With no tab nothing has said a commit would fail, as for the question
+    /// (`IdentityGate`): the window's own read, asked where no repository is, cannot see what a repository adds. Also a
+    /// save whose halves did not both land: the identity is then set, but not as asked — the gate closed over a half
+    /// hands it here. Still `SET IDENTITY` (the same operation keeps its word); only the tooltip tells the half apart.
+    /// For this session only: carried over, it would be a copy of the identity the app does not keep.
+    readonly property bool identityBadgeShown: AppBackend.identityUnsaved
+        || stateGroup.curPage !== null && stateGroup.curPage.pageTab.identityMissing
     /// Headless: `old-git` / `old-git-card` / `old-git-fold`, on `git_shim`'s old version.
     readonly property bool oldGitBadgeShown: AppBackend.gitUnsupported
     /// The graph and the repository disagree, either way (user decision — ask before changing): the walk stopped

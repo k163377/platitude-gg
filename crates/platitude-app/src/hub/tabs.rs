@@ -677,8 +677,10 @@ impl Hub {
         }
     }
 
-    /// Re-reads every open tab's author configuration: sessions cache it,
-    /// so a write from the app-level identity screen leaves them stale.
+    /// Re-reads every open tab's author configuration: sessions hold the
+    /// last read, so a write from the app's own identity screens — the
+    /// global one, a repository's (`RepoConfigModel`) — or one made outside
+    /// leaves them stale (`AppBackend::recheck_identity`).
     pub fn refresh_authors(&self) {
         for tab in self.tabs.values() {
             if let Some(session) = &tab.session {

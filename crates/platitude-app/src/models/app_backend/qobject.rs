@@ -628,6 +628,23 @@ impl AppBackend {
         self.begin_identity_check()
     }
 
+    /// Reads the identity again where it may have changed outside: the
+    /// window coming back (`Main`) — every open tab's and the window's own
+    /// (`AppBackend::recheck_identity`).
+    #[qslot]
+    fn read_identity_again(&mut self) {
+        self.recheck_identity();
+    }
+
+    /// The window's own identity alone, read again by a refresh asked by
+    /// hand (F5, the app menu's Reload): the tab's read goes with the tab's
+    /// own refresh (`RepoTab.refreshAll`) — asked here too, it would be
+    /// read twice (`AppBackend::recheck_own_identity`).
+    #[qslot]
+    fn read_own_identity_again(&mut self) {
+        self.recheck_own_identity();
+    }
+
     /// Records `user.name` / `user.email` globally — the answer is about
     /// the person. `identity` is the form's pair (`GitFacts.identityGiven`);
     /// core validates the values; git's own message comes back as

@@ -161,6 +161,9 @@ ApplicationWindow {
             OutsidePress.closeAll()
         } else if (root.everAway) {
             root.focusEpoch++
+            // An identity set or taken out meanwhile — in a terminal, an included file — moves no ref: every tab's and
+            // the window's own are read again.
+            AppBackend.readIdentityAgain()
         }
     }
 
@@ -215,10 +218,15 @@ ApplicationWindow {
         identityGate.dismissIdentity()
     }
 
+    // The tab's refresh reads its identity with the rest (`RepoTab.refreshAll`); the window's own is read beside it,
+    // once each (`AppBackend.readOwnIdentityAgain`). The app menu's Reload is the same pair.
     Shortcut {
         sequence: "F5"
         enabled: root.curPage !== null
-        onActivated: root.curPage.pageTab.refreshAll()
+        onActivated: {
+            root.curPage.pageTab.refreshAll()
+            AppBackend.readOwnIdentityAgain()
+        }
     }
 
     Shortcut {
@@ -447,6 +455,7 @@ ApplicationWindow {
     IdentityGate {
         id: identityGate
         anchors.fill: parent
+        page: root.curPage
         settingsOpen: dialogSeat.settingsOpened
         onSettingsAtGitRequested: dialogSeat.openSettingsAt("git")
     }

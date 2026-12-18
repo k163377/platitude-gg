@@ -42,17 +42,29 @@ fn a_read_answers_the_ask_it_came_from_when_the_screen_went_a_b_a() {
         (1, 2, 3)
     );
 
-    assert!(!model.absorb(vec![read(first.generation, "A", "stale")]));
+    assert!(
+        !model
+            .absorb(vec![read(first.generation, "A", "stale")])
+            .reread
+    );
     assert_eq!(
         model.state, "reading",
         "the first ask's answer is not the third's"
     );
     assert_eq!(model.local_name, "");
 
-    assert!(!model.absorb(vec![read(second.generation, "B", "other")]));
+    assert!(
+        !model
+            .absorb(vec![read(second.generation, "B", "other")])
+            .reread
+    );
     assert_eq!(model.state, "reading", "nor is B's");
 
-    assert!(!model.absorb(vec![read(third.generation, "A", "current")]));
+    assert!(
+        !model
+            .absorb(vec![read(third.generation, "A", "current")])
+            .reread
+    );
     assert_eq!(model.state, "ready");
     assert_eq!(model.local_name, "current");
     assert_eq!(model.repo_path, "A");
@@ -100,18 +112,22 @@ fn a_save_is_answered_by_number_and_a_half_landing_is_shown_as_one() {
     assert_eq!(model.begin_save(), None, "one save at a time");
 
     assert!(
-        !model.absorb(vec![written(save + 40, true, true, "")]),
+        !model
+            .absorb(vec![written(save + 40, true, true, "")])
+            .reread,
         "an answer to a save nobody asked for is dropped"
     );
     assert!(model.write_busy, "and the save out is still out");
 
     assert!(
-        model.absorb(vec![written(
-            save,
-            true,
-            false,
-            "error: cannot overwrite multiple values"
-        )]),
+        model
+            .absorb(vec![written(
+                save,
+                true,
+                false,
+                "error: cannot overwrite multiple values"
+            )])
+            .reread,
         "the save's own answer asks for the repository to be read again"
     );
     assert!(!model.write_busy);
@@ -128,12 +144,16 @@ fn a_read_from_before_a_save_cannot_land_on_the_boxes_the_save_changed() {
     model.absorb(vec![read(opening.generation, "A", "before")]);
     let stale = model.ask_again().expect("a poll of the same repository");
     let save = model.begin_save().expect("nothing is out");
-    assert!(model.absorb(vec![written(
-        save,
-        false,
-        false,
-        "error: could not lock config file"
-    )]));
+    assert!(
+        model
+            .absorb(vec![written(
+                save,
+                false,
+                false,
+                "error: could not lock config file"
+            )])
+            .reread
+    );
     let after = model
         .ask_again()
         .expect("the re-read a landed save asks for");
@@ -142,7 +162,11 @@ fn a_read_from_before_a_save_cannot_land_on_the_boxes_the_save_changed() {
         "the older read is ended by the newer ask"
     );
 
-    assert!(!model.absorb(vec![read(stale.generation, "A", "before")]));
+    assert!(
+        !model
+            .absorb(vec![read(stale.generation, "A", "before")])
+            .reread
+    );
     assert_eq!(
         model.local_name, "before",
         "unchanged: the stale read was refused"
@@ -159,6 +183,22 @@ fn a_read_from_before_a_save_cannot_land_on_the_boxes_the_save_changed() {
     );
 }
 
+/// A save that lands — the screen's, whole or half — has the open tabs read
+/// their identity again: what git records and whether it can are the
+/// repository's file's too. A read's answer asks no such thing.
+#[test]
+fn a_landed_save_has_the_open_tabs_read_their_identity_again() {
+    let mut model = RepoConfigModel::default();
+    let opening = looking_at(&mut model, "A");
+    assert!(
+        !model
+            .absorb(vec![read(opening.generation, "A", "before")])
+            .wrote
+    );
+    let save = model.begin_save().expect("nothing is out");
+    assert!(model.absorb(vec![written(save, true, true, "")]).wrote);
+}
+
 // Behind the save's answer, before any re-read is numbered: neither the
 // stale read's failure nor its reading may land.
 #[test]
@@ -168,14 +208,18 @@ fn a_read_from_before_a_save_answering_in_the_saves_own_drain_is_refused() {
     model.absorb(vec![read(opening.generation, "A", "before")]);
     let stale = model.ask_again().expect("a poll of the same repository");
     let save = model.begin_save().expect("nothing is out");
-    assert!(model.absorb(vec![
-        written(save, false, false, "error: could not lock config file"),
-        ConfigMsg::ReadFailed {
-            generation: stale.generation,
-            path: "A".into(),
-            message: "fatal: not a git repository".into(),
-        },
-    ]));
+    assert!(
+        model
+            .absorb(vec![
+                written(save, false, false, "error: could not lock config file"),
+                ConfigMsg::ReadFailed {
+                    generation: stale.generation,
+                    path: "A".into(),
+                    message: "fatal: not a git repository".into(),
+                },
+            ])
+            .reread
+    );
     assert!(
         stale.cancel.is_cancelled(),
         "the save's answer ends the read from before it"
@@ -210,9 +254,14 @@ fn a_save_out_when_the_screen_turns_away_is_nobodys() {
     let save = model.begin_save().expect("nothing is out");
     let _b = looking_at(&mut model, "B");
     assert!(!model.write_busy, "the new screen has no save out");
+    let absorbed = model.absorb(vec![written(save, false, false, "error: lost")]);
     assert!(
-        !model.absorb(vec![written(save, false, false, "error: lost")]),
+        !absorbed.reread,
         "the old save's answer asks for nothing here"
+    );
+    assert!(
+        absorbed.wrote,
+        "but A's file changed: the open tabs read their identity again"
     );
     assert!(!model.write_busy);
     assert!(!model.write_unsaved, "and puts no mark on B's boxes");

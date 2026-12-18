@@ -102,6 +102,41 @@ impl AppBackend {
 
     pub(super) fn begin_identity_check(&mut self) {
         self.identity_state = "checking".into();
+        self.ask_identity();
+    }
+
+    /// Reads the identity again over an answer already given — the window
+    /// coming back, a save landed: every open tab's (`Hub::refresh_authors`)
+    /// and the window's own ([`Self::recheck_own_identity`]).
+    pub(super) fn recheck_identity(&mut self) {
+        Hub::with(|hub| hub.refresh_authors());
+        self.recheck_own_identity();
+    }
+
+    /// The window's own identity read again over an answer already given,
+    /// alone where a tab's is asked by its own road: a refresh asked by
+    /// hand reads the tab in front's with the rest of it
+    /// (`RepoSession::refresh_quick`), and that tab holds the one session
+    /// open (`Hub::refresh_authors` would ask it a second time). The state
+    /// stays as it is meanwhile: `checking` would close a gate standing — a
+    /// close it reads as the person waving it away (`IdentityGate`) — and
+    /// drop the band's badge until the answer. Not before the start's own
+    /// check has answered, nor over a save out (its read-back answers
+    /// first, and this is asked after it).
+    pub(super) fn recheck_own_identity(&mut self) {
+        if matches!(self.identity_state.as_str(), "ready" | "missing" | "error")
+            && !self.identity_busy
+        {
+            self.ask_identity();
+        }
+    }
+
+    /// Asks git, where no repository is (`app_workdir`), what identity it
+    /// would record a commit with — numbered, so only the last ask lands
+    /// (`take_identity`).
+    fn ask_identity(&mut self) {
+        self.identity_ask += 1;
+        let ask = self.identity_ask;
         let feed = Arc::clone(&self.check_feed);
         Hub::with(|hub| {
             let Some(handle) = hub.runtime_handle() else {
@@ -110,18 +145,11 @@ impl AppBackend {
             let executor = hub.executor();
             handle.spawn(async move {
                 let cancel = tokio_util::sync::CancellationToken::new();
-                let msg = match platitude_core::identity::load(&executor, &app_workdir(), &cancel)
+                let read = platitude_core::identity::load(&executor, &app_workdir(), &cancel)
                     .await
-                {
-                    Ok(config) => AppMsg::Identity {
-                        name: config.identity.name.unwrap_or_default(),
-                        email: config.identity.email.unwrap_or_default(),
-                    },
-                    Err(e) => AppMsg::IdentityUnknown {
-                        message: e.to_string(),
-                    },
-                };
-                feed.push(msg);
+                    .map(super::IdentityRead::of)
+                    .map_err(|e| e.to_string());
+                feed.push(AppMsg::Identity { ask, read });
             });
         });
     }
@@ -131,6 +159,8 @@ impl AppBackend {
             return;
         }
         self.identity_busy = true;
+        // A read out now looked before the save: its answer is dropped.
+        self.identity_ask += 1;
         self.identity_error = String::new();
         // The marks describe the save that is starting.
         self.identity_name_saved = false;
@@ -194,16 +224,9 @@ impl AppBackend {
                     self.git_state = "error".into();
                     self.git_error = message;
                 }
-                AppMsg::Identity { name, email } => {
-                    self.read_identity(name, email);
-                }
-                AppMsg::IdentityUnknown { message } => {
-                    // Not "missing": git could not answer, so the setup
-                    // screen stays away.
-                    tracing::warn!(error = %message, "could not read the author identity");
-                    self.identity_state = "error".into();
-                    self.identity_error = message;
-                }
+                // A failure is not "missing": git could not answer, so the
+                // setup screen stays away.
+                AppMsg::Identity { ask, read } => self.take_identity(ask, read),
                 AppMsg::GitPathProbed(answer) => {
                     let Some(another) = self.take_git_answer(answer) else {
                         continue;
@@ -222,8 +245,9 @@ impl AppBackend {
             self.start_identity_check();
         }
         if wrote {
-            // Open repositories hold their own copy of the configuration.
-            Hub::with(|hub| hub.refresh_authors());
+            // Open repositories hold their own copy of the configuration,
+            // and whether git can record one is git's to say.
+            self.recheck_identity();
         }
         if probed {
             self.git_path_changed();

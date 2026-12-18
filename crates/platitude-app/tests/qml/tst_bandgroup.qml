@@ -42,7 +42,7 @@ Control {
     }
     readonly property QtObject tab: QtObject {
         id: tab
-        property bool identityReady: true
+        property bool identityMissing: false
     }
     readonly property QtObject page: QtObject {
         id: page

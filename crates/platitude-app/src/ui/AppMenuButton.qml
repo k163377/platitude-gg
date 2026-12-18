@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Fusion
+import platitude
 import platitude.ui
 import platitude.ui.input
 import platitude.ui.words
@@ -82,11 +83,15 @@ ToolButton {
                 onTriggered: menuButton.cloneRepositoryRequested()
             }
             AppMenuSeparator {}
-            // A local re-read (no network), for where the on-tick refresh cannot reach.
+            // A local re-read (no network), for where the on-tick refresh cannot reach — the identity too, the tab's
+            // with its refresh and the window's own beside it, once each, as F5 reads it (`Main`).
             AppMenuItem {
                 words: qsTr("Reload")
                 doable: menuButton.curPage !== null
-                onTriggered: menuButton.curPage.pageTab.refreshAll()
+                onTriggered: {
+                    menuButton.curPage.pageTab.refreshAll()
+                    AppBackend.readOwnIdentityAgain()
+                }
             }
             AppMenuSeparator {}
             // One row for the one screen: a row per category reads as a duplicate, and the menu starts telling the

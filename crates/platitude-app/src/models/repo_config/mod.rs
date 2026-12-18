@@ -76,7 +76,8 @@ pub struct RepoConfigModel {
     /// set.
     local_name: String,
     local_email: String,
-    /// What git would put on a commit made here right now.
+    /// The author git would put on a commit made here right now
+    /// (`identity::AuthorConfig::recorded`), not the `user.*` above.
     effective_name: String,
     effective_email: String,
     /// A copy of `save_pending.is_some()` for QML to bind to.
