@@ -77,7 +77,9 @@ pub(crate) fn repo() -> RepoInfo {
     RepoInfo {
         git_dir: workdir.join(".git"),
         config_path: workdir.join(".git").join("config"),
+        shallow_path: workdir.join(".git").join("shallow"),
         workdir,
         object_format: ObjectFormat::Sha1,
+        ref_store: crate::repo::RefStore::Files,
     }
 }

@@ -1,9 +1,11 @@
 //! Every class's rows (`table`), and what each row says it can do
-//! (`lines`; a branch's upstream and its pull: `upstream`; the subjects no
-//! shape makes: `apart`).
+//! (`lines`; a branch's upstream and its pull: `upstream`; what a press
+//! takes of the identity: `identity`; the subjects no shape makes: `apart`).
 
 mod apart;
+mod conflicts;
 mod graph;
+mod identity;
 mod kept;
 mod lines;
 mod running;

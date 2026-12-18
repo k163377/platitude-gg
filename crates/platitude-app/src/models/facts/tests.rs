@@ -1,4 +1,4 @@
-use super::{GitFacts, file_lines};
+use super::{GitFacts, file_lines, name_fault};
 
 use crate::encode::{MenuAnswer, One, Optional, PushRecord};
 use crate::models::nav::{BranchUpstream, CardRecord, NewWorktree, RowLead, TagMenu, WorktreeRow};
@@ -96,6 +96,14 @@ fn menu_seen(
         true,
         push,
         Vec::new(),
+        -1,
+        -1,
+        String::new(),
+        String::new(),
+        false,
+        false,
+        false,
+        false,
     ))
     .clone()
 }
@@ -223,6 +231,14 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
             false,
             Optional::none(),
             Vec::new(),
+            -1,
+            -1,
+            String::new(),
+            String::new(),
+            false,
+            false,
+            false,
+            false,
         );
         why_of(&menu, row).map(str::to_string)
     };
@@ -266,6 +282,14 @@ fn a_graph_rows_drop_and_hard_reset_say_what_the_reading_has_them_take() {
             false,
             Optional::none(),
             Vec::new(),
+            -1,
+            -1,
+            String::new(),
+            String::new(),
+            false,
+            false,
+            false,
+            false,
         );
         menu.lines
             .iter()
@@ -309,6 +333,14 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             false,
             Optional::none(),
             Vec::new(),
+            -1,
+            -1,
+            String::new(),
+            String::new(),
+            false,
+            false,
+            false,
+            false,
         ))
         .clone()
     };
@@ -336,6 +368,14 @@ fn a_ref_menu_reads_its_commit_as_an_object_name() {
             true,
             Optional::none(),
             Vec::new(),
+            -1,
+            -1,
+            String::new(),
+            String::new(),
+            false,
+            false,
+            false,
+            false,
         );
         (
             why_of(&menu, "branch-here").map(str::to_string),
@@ -435,7 +475,7 @@ fn a_files_menu_reads_the_sections_chosen_and_the_trees_stash() {
             stash_standing: stash.to_string(),
             ..crate::encode::TreeReading::default()
         });
-        (*GitFacts.files_menu(open, sections, tree, Vec::new())).clone()
+        (*GitFacts.files_menu(open, sections, tree, Vec::new(), false, false)).clone()
     };
     let menu = |sections: &[&str], stash: &str| menu_in(true, sections, stash);
     let mixed = menu(&["conflicts", "unstaged"], "conflicts");
@@ -477,6 +517,35 @@ fn a_files_menu_reads_the_sections_chosen_and_the_trees_stash() {
     );
     assert!(menu(&[], "ready").lines.is_empty());
     assert!(menu(&["elsewhere"], "ready").lines.is_empty());
+}
+
+/// The tree's stash meeting a file git cannot stash for want of Git LFS
+/// greys a file row's `stash` only where the choice takes that file —
+/// `stash push -- <paths>` takes nothing else; what greys every push
+/// still does. The discard greys off its own word.
+#[test]
+fn a_files_stash_greys_for_git_lfs_only_where_the_choice_takes_the_file() {
+    let menu = |stash: &str, discard_stuck: bool, stash_stuck: bool| {
+        let tree = One::new(crate::encode::TreeReading {
+            stash_standing: stash.to_string(),
+            ..crate::encode::TreeReading::default()
+        });
+        let sections = vec!["unstaged".to_string()];
+        (*GitFacts.files_menu(true, sections, tree, Vec::new(), discard_stuck, stash_stuck)).clone()
+    };
+    assert!(greyed(&menu("lfs-stuck", false, false)).is_empty());
+    assert_eq!(
+        greyed(&menu("lfs-stuck", false, true)),
+        [("stash-files", "lfs-stuck")]
+    );
+    assert_eq!(
+        greyed(&menu("lfs-stuck", true, false)),
+        [("discard", "lfs-stuck")]
+    );
+    assert_eq!(
+        greyed(&menu("conflicts", false, false)),
+        [("stash-files", "conflicts-here")]
+    );
 }
 
 /// The mark greys on the remote the keys already name, and on no other;
@@ -556,6 +625,14 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
             true,
             Optional::none(),
             Vec::new(),
+            -1,
+            -1,
+            String::new(),
+            String::new(),
+            false,
+            false,
+            false,
+            false,
         ))
         .clone()
     };
@@ -590,6 +667,14 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
         true,
         Optional::none(),
         Vec::new(),
+        -1,
+        -1,
+        String::new(),
+        String::new(),
+        false,
+        false,
+        false,
+        false,
     ))
     .clone();
     assert_eq!(why_of(&stopped, "worktree-add"), Some("rebasing"));
@@ -760,4 +845,183 @@ fn the_identity_given_is_trimmed_as_git_is_handed_it() {
     let given = GitFacts.identity_given("  Ada Lovelace\t".into(), " ".into());
     assert_eq!(given.name, "Ada Lovelace");
     assert_eq!(given.email, "");
+}
+
+/// A name box says the rule a name breaks: git's for every ref, the dash and
+/// `HEAD` for a branch or a tag alone, and the system's where the refs are
+/// files — on no system where they are in a reftable.
+#[test]
+fn a_name_box_names_the_rule_a_name_breaks() {
+    use platitude_core::repo::RefStore::{Files, Reftable};
+    let fault = |kind: &str, name: &str| name_fault(kind, name, "", Files, None);
+    assert_eq!(fault("remote", "my remote"), "space");
+    assert_eq!(fault("branch", "a:b"), "piece::");
+    assert_eq!(fault("branch", "a/.b"), "piece:/.");
+    assert_eq!(fault("tag", "x.lock"), "ends:.lock");
+    assert_eq!(fault("branch", "-x"), "starts:-");
+    assert_eq!(fault("tag", "HEAD"), "head");
+    assert_eq!(fault("remote", "-x"), "", "git remote add takes it");
+    assert_eq!(fault("remote", "HEAD"), "");
+    assert_eq!(fault("branch", "x."), "ends:.");
+    let windows = |said: &str| {
+        if cfg!(windows) {
+            said.to_string()
+        } else {
+            String::new()
+        }
+    };
+    assert_eq!(fault("remote", "x."), windows("ends:."));
+    assert_eq!(fault("remote", "con.x"), windows("reserved:con.x"));
+    assert_eq!(fault("branch", "a|b"), windows("piece:|"));
+    assert_eq!(fault("tag", "x./y"), windows("piece:./"));
+    let unit = if cfg!(target_os = "linux") {
+        "-bytes"
+    } else {
+        ""
+    };
+    assert_eq!(fault("branch", &"a".repeat(251)), format!("long{unit}:250"));
+    let parted = format!("{}/x", "a".repeat(256));
+    assert_eq!(fault("remote", &parted), format!("long-part{unit}:255"));
+    assert_eq!(fault("branch", "a/nul").is_empty(), !cfg!(windows));
+    assert_eq!(name_fault("branch", "con", "", Reftable, None), "");
+    assert_eq!(name_fault("tag", &"a".repeat(300), "", Reftable, None), "");
+    let limit = platitude_core::ref_files::PathLimit {
+        common: 60,
+        logged: platitude_core::ref_files::Logged::Branches,
+    };
+
+    let long = "b".repeat(183);
+    assert_eq!(name_fault("branch", &long, "", Files, Some(limit)), "path");
+    assert_eq!(name_fault("branch", &long, "", Reftable, Some(limit)), "");
+    // A part past the disk's limit inside a path past Windows' is the path.
+    let part = "b".repeat(251);
+    assert_eq!(name_fault("branch", &part, "", Files, Some(limit)), "path");
+    // A remote branch's rename is kept under `refs/remotes/<remote>/`.
+    let tracked = "b".repeat(174);
+    assert_eq!(name_fault("branch", &tracked, "", Files, Some(limit)), "");
+    assert_eq!(
+        name_fault("tracking", &tracked, "origin", Files, Some(limit)),
+        "path"
+    );
+}
+
+/// A remote whose name differs from one already there only in letter case is
+/// that one's twin; the same name is the plain clash, said apart.
+#[test]
+fn a_remote_name_in_other_letter_case_finds_its_twin() {
+    let facts = GitFacts;
+    let taken = vec!["origin".to_string(), "mirror".to_string()];
+    assert_eq!(facts.case_twin("Origin".into(), taken.clone()), "origin");
+    assert_eq!(facts.case_twin("origin".into(), taken.clone()), "");
+    assert_eq!(facts.case_twin("upstream".into(), taken), "");
+}
+
+/// What the tree's reading and the graph say beside the row reach the
+/// menu's type: unmerged paths under a stopped merge grey a stash's apply
+/// (`menu::State::conflicts`), and a first parent that is a merge greys a
+/// squash as a fold into it (`menu::State::parent_merge`), and the graph's
+/// word for where a shallow clone stops greys a rewrite reaching under it
+/// (`menu::State::shallow`).
+#[test]
+fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
+    let why_in = |kind: &str, conflicts: i32, parent_parents: i32, shallow: &str, row: &str| {
+        let merging = TreeStanding {
+            op_text: "MERGING".into(),
+            moves_blocked: true,
+            ..(*tree()).clone()
+        };
+        let lead = RowLead {
+            kind: kind.into(),
+            full: if kind.is_empty() { "" } else { "stash@{0}" }.into(),
+            ..RowLead::default()
+        };
+        let tree = if kind.is_empty() {
+            (*tree()).clone()
+        } else {
+            merging
+        };
+        let menu = GitFacts.menu_on(
+            "graph".to_string(),
+            "ab".repeat(20),
+            "straight".to_string(),
+            true,
+            One::new(crate::encode::TreeReading {
+                standing: tree,
+                conflict_count: conflicts,
+                ..crate::encode::TreeReading::default()
+            }),
+            One::new(lead),
+            Optional::none(),
+            false,
+            Optional::none(),
+            Vec::new(),
+            1,
+            parent_parents,
+            shallow.to_string(),
+            String::new(),
+            false,
+            false,
+            false,
+            false,
+        );
+        why_of(&menu, row).map(str::to_string)
+    };
+    let why = |kind: &str, conflicts: i32, parent_parents: i32, row: &str| {
+        why_in(kind, conflicts, parent_parents, "", row)
+    };
+    assert_eq!(
+        why("stash", 1, -1, "apply-stash"),
+        Some("conflicts-here".to_string())
+    );
+    assert_eq!(why("stash", 0, -1, "apply-stash"), Some(String::new()));
+    assert_eq!(why("", 0, 2, "squash"), Some("into-merge".to_string()));
+    assert_eq!(why("", 0, 1, "squash"), Some(String::new()));
+    assert_eq!(why("", 0, -1, "squash"), Some(String::new()));
+    assert_eq!(
+        why_in("", 0, 1, "edge", "drop"),
+        Some("unfetched-base".to_string())
+    );
+    assert_eq!(
+        why_in("", 0, 1, "on-edge", "squash"),
+        Some("unfetched-base".to_string())
+    );
+    assert_eq!(why_in("", 0, 1, "on-edge", "drop"), Some(String::new()));
+}
+
+/// The commit box's commit records the committer alone where it keeps
+/// another's author — an amend short of `--reset-author`, the commit ending
+/// a stopped cherry-pick —, both elsewhere: a stopped rebase's or revert's
+/// commit is one's own (`identity::Needs::of_commit`, measured on 2.55).
+#[test]
+fn the_commit_box_says_which_people_its_commit_records() {
+    let needs = |amend, reset, op: &str| GitFacts.commit_needs(amend, reset, op.to_string());
+    assert_eq!(needs(false, false, ""), "both");
+    assert_eq!(needs(true, false, ""), "committer");
+    assert_eq!(needs(true, true, ""), "both");
+    assert_eq!(needs(false, false, "cherry-pick"), "committer");
+    for op in ["rebase", "revert", "merge"] {
+        assert_eq!(needs(false, false, op), "both", "{op}");
+    }
+}
+
+/// The exit card's `--continue` makes the stopped step's commit of what is
+/// staged: a rebase's and a cherry-pick's keep the stopped commit's author
+/// and record the committer alone, a revert's are one's own
+/// (`identity::Needs::of_continue`, measured on 2.55).
+#[test]
+fn the_exit_cards_continue_says_which_people_the_steps_commit_records() {
+    let needs = |op: &str| GitFacts.continue_needs(op.to_string());
+    assert_eq!(needs("rebase"), "committer");
+    assert_eq!(needs("cherry-pick"), "committer");
+    assert_eq!(needs("revert"), "both");
+    assert_eq!(needs("merge"), "both");
+}
+
+/// A name of nothing but what git drops is refused, an empty one too; a
+/// letter beside them is a name (`identity::IdentityValues::name_refused`).
+#[test]
+fn a_name_box_holding_only_what_git_drops_is_refused() {
+    assert!(GitFacts.identity_name_refused(" ,; ".to_string()));
+    assert!(GitFacts.identity_name_refused(String::new()));
+    assert!(!GitFacts.identity_name_refused("Ada, Jr.".to_string()));
 }

@@ -133,7 +133,8 @@ impl NameWrite {
                     Footprint::of([Scope::Tag(from.clone()), Scope::Tag(to.clone())]),
                     task(move |exec, repo, cancel| async move {
                         let renamed = async {
-                            tag::rename(&exec, &repo.workdir, &from, &to, &cancel).await?;
+                            tag::rename(&exec, &repo.workdir, &from, &to, repo.ref_store, &cancel)
+                                .await?;
                             Ok(format!("{TAGS}{to}"))
                         };
                         s.rules.renaming(format!("{TAGS}{from}"), renamed).await

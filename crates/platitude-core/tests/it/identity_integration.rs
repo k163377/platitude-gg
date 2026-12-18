@@ -15,8 +15,9 @@ use crate::support::exec::{env, isolated_global, observed_env};
 use crate::support::{TestRepo, info};
 use platitude_core::commit::{self, CommitOptions};
 use platitude_core::identity::{
-    self, ConfigScope, IdentityValues, SignatureFormat, SignatureStatus,
+    self, ConfigScope, IdentityValues, Needs, Recordable, SignatureFormat, SignatureStatus,
 };
+use platitude_core::integrate::InProgress;
 use platitude_core::process::{CommandEnd, CommandObserver, GitExecutor, Kept};
 use tokio_util::sync::CancellationToken;
 
@@ -362,6 +363,358 @@ async fn a_repository_that_sets_nothing_of_its_own_reads_as_empty() {
         .identity;
     assert_eq!(effective.name.as_deref(), Some("Ada Lovelace"));
     assert_eq!(effective.email.as_deref(), Some("ada@example.com"));
+}
+
+/// Whether git can record a commit is git's own answer, not `user.*`'s: on
+/// each identity git might be given — none, the `EMAIL` variable,
+/// `committer.*` alone, `author.*` with `committer.*`, an empty
+/// `user.email` — the reading says what a commit through the same executor
+/// does. Where git takes the commit with `user.*` incomplete, the
+/// configuration alone would have refused it. With nothing given, git works
+/// a name and an address out of the machine, which it takes or not by the
+/// machine's name (a Mac's `*.local` gives a dotted address): only the
+/// reading's agreeing with the commit is held there.
+#[tokio::test]
+async fn whether_a_commit_can_be_recorded_is_what_git_does_with_one() {
+    type Case<'a> = (
+        &'a str,
+        &'a [(&'a str, &'a str)],
+        &'a [(&'a str, &'a str)],
+        Option<bool>,
+    );
+    let cases: [Case<'_>; 5] = [
+        ("nothing", &[], &[], None),
+        ("EMAIL", &[("EMAIL", "env@example.com")], &[], Some(true)),
+        (
+            "committer.* alone, no author",
+            &[],
+            &[
+                ("committer.name", "C"),
+                ("committer.email", "c@example.com"),
+            ],
+            Some(false),
+        ),
+        (
+            "author.* and committer.*",
+            &[],
+            &[
+                ("author.name", "A"),
+                ("author.email", "a@example.com"),
+                ("committer.name", "C"),
+                ("committer.email", "c@example.com"),
+            ],
+            Some(true),
+        ),
+        (
+            "an empty user.email",
+            &[],
+            &[("user.name", "U"), ("user.email", "")],
+            Some(true),
+        ),
+    ];
+    for (name, env, keys, takes) in cases {
+        let mut repo = TestRepo::init();
+        repo.commit_file("a.txt", "one\n", "root");
+        // `TestRepo` writes the identity into the repository's own file.
+        repo.git(&["config", "--local", "--unset", "user.name"]);
+        repo.git(&["config", "--local", "--unset", "user.email"]);
+        for (key, value) in keys {
+            repo.git(&["config", "--local", key, value]);
+        }
+        // `EMAIL` set, or emptied — which git reads as unset — so the
+        // machine's own does not answer in its place.
+        let vars = if env.is_empty() {
+            vec![("EMAIL", "")]
+        } else {
+            env.to_vec()
+        };
+        let exec = crate::support::exec::isolated_with(&vars);
+        let cancel = CancellationToken::new();
+
+        let config = identity::load(&exec, &repo.path, &cancel)
+            .await
+            .expect("load");
+        let committed = exec
+            .run_unchecked(
+                platitude_core::process::GitCommand::new()
+                    .cwd(&repo.path)
+                    .args(["commit", "--allow-empty", "-m", "probe"]),
+                &cancel,
+            )
+            .await
+            .expect("git ran")
+            .code
+            == 0;
+        assert_eq!(
+            config.recorded.recordable().meets(Needs::Both),
+            committed,
+            "{name}"
+        );
+        if let Some(takes) = takes {
+            assert_eq!(committed, takes, "{name}");
+            assert!(
+                !config.identity.is_complete(),
+                "{name}: user.* alone says no"
+            );
+        }
+    }
+}
+
+/// Who a commit is by is what git records, not `user.*`: with `author.*`
+/// and `committer.*` set beside it, the read names the two people a commit
+/// made through the same executor carries — the author's name trimmed of
+/// what git drops from its ends — while `identity` stays the `user.*` the
+/// boxes edit.
+#[tokio::test]
+async fn the_people_read_are_the_ones_a_commit_records() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    for (key, value) in [
+        ("user.name", "User Name"),
+        ("user.email", "user@example.com"),
+        ("author.name", "Author Name;"),
+        ("author.email", "author@example.com"),
+        ("committer.name", "Committer Name"),
+        ("committer.email", "committer@example.com"),
+    ] {
+        repo.git(&["config", "--local", key, value]);
+    }
+    let (exec, cancel) = env();
+
+    let config = identity::load(&exec, &repo.path, &cancel)
+        .await
+        .expect("load");
+    assert_eq!(config.identity.name.as_deref(), Some("User Name"));
+    exec.run(
+        platitude_core::process::GitCommand::new()
+            .cwd(&repo.path)
+            .args(["commit", "--allow-empty", "-m", "probe"]),
+        &cancel,
+    )
+    .await
+    .expect("the commit");
+    let mut person = |format: &str| {
+        let mut repo_lines = repo.git(&["log", "-1", format]);
+        repo_lines.truncate(repo_lines.trim_end().len());
+        let (name, email) = repo_lines.split_once('\n').expect("two lines");
+        identity::Identity {
+            name: Some(name.to_string()),
+            email: Some(email.to_string()),
+        }
+    };
+    let committed = identity::Recorded {
+        author: Some(person("--format=%an%n%ae")),
+        committer: Some(person("--format=%cn%n%ce")),
+    };
+    assert_eq!(config.recorded, committed);
+    assert_eq!(
+        committed.author.and_then(|author| author.name).as_deref(),
+        Some("Author Name")
+    );
+}
+
+/// The two people are answered apart, each as git does with the press that
+/// needs it: with `user.useConfigOnly` and one of `author.*` /
+/// `committer.*`, an amend that keeps HEAD's author records with a
+/// committer alone, and a commit of one's own takes both
+/// (`identity::Needs`).
+#[tokio::test]
+async fn the_author_and_the_committer_are_answered_apart() {
+    for (keys, recordable) in [
+        (
+            [
+                ("committer.name", "C"),
+                ("committer.email", "c@example.com"),
+            ],
+            Recordable {
+                author: false,
+                committer: true,
+            },
+        ),
+        (
+            [("author.name", "A"), ("author.email", "a@example.com")],
+            Recordable {
+                author: true,
+                committer: false,
+            },
+        ),
+    ] {
+        let mut repo = TestRepo::init();
+        repo.commit_file("a.txt", "one\n", "root");
+        repo.git(&["config", "--local", "--unset", "user.name"]);
+        repo.git(&["config", "--local", "--unset", "user.email"]);
+        repo.git(&["config", "--local", "user.useConfigOnly", "true"]);
+        for (key, value) in keys {
+            repo.git(&["config", "--local", key, value]);
+        }
+        let (exec, cancel) = env();
+
+        let config = identity::load(&exec, &repo.path, &cancel)
+            .await
+            .expect("load");
+        assert_eq!(config.recorded.recordable(), recordable, "{keys:?}");
+        let takes = |args: &'static [&'static str]| {
+            let exec = exec.clone();
+            let cancel = cancel.clone();
+            let path = repo.path.clone();
+            async move {
+                exec.run_unchecked(
+                    platitude_core::process::GitCommand::new()
+                        .cwd(&path)
+                        .args(args),
+                    &cancel,
+                )
+                .await
+                .expect("git ran")
+                .code
+                    == 0
+            }
+        };
+        assert_eq!(
+            takes(&["commit", "--amend", "--allow-empty", "-m", "amended"]).await,
+            config.recorded.recordable().meets(Needs::Committer),
+            "{keys:?}"
+        );
+        assert_eq!(
+            takes(&["commit", "--allow-empty", "-m", "own"]).await,
+            config.recorded.recordable().meets(Needs::Both),
+            "{keys:?}"
+        );
+    }
+}
+
+/// A rebase, a cherry-pick or a revert stopped on a conflict of `a.txt`,
+/// begun while the repository's identity was its own.
+fn stopped(op: InProgress) -> TestRepo {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "base\n", "base");
+    let undone = repo.commit_file_id("a.txt", "one\n", "one");
+    repo.git(&["switch", "-q", "-c", "topic"]);
+    repo.commit_file("a.txt", "topic\n", "topic");
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit_file("a.txt", "main\n", "main");
+    let args: &[&str] = match op {
+        InProgress::Rebase => &["rebase", "main", "topic"],
+        InProgress::CherryPick => &["cherry-pick", "topic"],
+        InProgress::Revert => &["revert", "--no-edit", &undone],
+        InProgress::Merge => unreachable!("a merge's commit is the commit box's"),
+    };
+    let dir = repo.path.clone();
+    let out = repo.git_attempt(&dir, args);
+    assert!(!out.status.success(), "{op:?} stops on the conflict");
+    repo.write_file("a.txt", "resolved\n");
+    repo.git(&["add", "a.txt"]);
+    repo
+}
+
+/// The `--continue` of a stopped rebase, cherry-pick or revert with its
+/// resolution staged makes the step's commit, and records the people
+/// `identity::Needs::of_continue` names: a rebase's and a cherry-pick's keep
+/// the stopped commit's author, so `committer.*` alone takes them; a
+/// revert's is one's own. `author.*` alone takes none, and both take all
+/// three — what refuses the others is the person missing.
+#[tokio::test]
+async fn a_stopped_steps_continue_records_the_people_its_operation_names() {
+    let people: [(&[(&str, &str)], Recordable); 3] = [
+        (
+            &[
+                ("author.name", "A"),
+                ("author.email", "a@example.com"),
+                ("committer.name", "C"),
+                ("committer.email", "c@example.com"),
+            ],
+            Recordable {
+                author: true,
+                committer: true,
+            },
+        ),
+        (
+            &[
+                ("committer.name", "C"),
+                ("committer.email", "c@example.com"),
+            ],
+            Recordable {
+                author: false,
+                committer: true,
+            },
+        ),
+        (
+            &[("author.name", "A"), ("author.email", "a@example.com")],
+            Recordable {
+                author: true,
+                committer: false,
+            },
+        ),
+    ];
+    for op in [
+        InProgress::Rebase,
+        InProgress::CherryPick,
+        InProgress::Revert,
+    ] {
+        for (keys, recordable) in people {
+            let mut repo = stopped(op);
+            repo.git(&["config", "--local", "--unset", "user.name"]);
+            repo.git(&["config", "--local", "--unset", "user.email"]);
+            repo.git(&["config", "--local", "user.useConfigOnly", "true"]);
+            for (key, value) in keys {
+                repo.git(&["config", "--local", key, value]);
+            }
+            let (exec, cancel) = env();
+            let continued = exec
+                .run_unchecked(
+                    platitude_core::process::GitCommand::new()
+                        .cwd(&repo.path)
+                        .args([op.command(), "--continue"]),
+                    &cancel,
+                )
+                .await
+                .expect("git ran")
+                .code
+                == 0;
+            assert_eq!(
+                continued,
+                recordable.meets(Needs::of_continue(op)),
+                "{op:?} with {keys:?}"
+            );
+        }
+    }
+}
+
+/// `merge.ff` and a branch's `mergeOptions` come with the identity's read,
+/// the branch's name in its own case, and say a merge makes a commit as
+/// git makes one (`identity::MergeFf`).
+#[tokio::test]
+async fn whether_a_merge_fast_forwards_comes_with_the_identity() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    repo.git(&["config", "--local", "branch.Topic.mergeOptions", "--no-ff"]);
+    let (exec, cancel) = env();
+
+    let config = identity::load(&exec, &repo.path, &cancel)
+        .await
+        .expect("load");
+    assert!(config.merge_ff.never_onto("Topic"));
+    assert!(!config.merge_ff.never_onto("topic"));
+    assert!(!config.merge_ff.never_onto("main"));
+
+    repo.git(&["config", "--local", "merge.ff", "false"]);
+    let config = identity::load(&exec, &repo.path, &cancel)
+        .await
+        .expect("load");
+    assert!(config.merge_ff.never_onto("main"));
+}
+
+/// A configuration git cannot open is no answer about the identity: the
+/// read fails (the tab says it could not read it), where reading git's
+/// exit 128 as "no identity" would ask for one that may well be set — on
+/// Windows, a file another git is replacing (`process::config_unread`).
+#[tokio::test]
+async fn a_configuration_git_cannot_open_fails_the_read() {
+    let repo = crate::config_unread::locked();
+    let (exec, cancel) = env();
+
+    let read = identity::load(&exec, &repo.path, &cancel).await;
+    assert!(read.is_err(), "{read:?}");
 }
 
 /// The combinations are a unit test (`identity::local::keys_to_write`).

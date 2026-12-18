@@ -334,9 +334,9 @@ impl NavSectionModel {
     }
 
     /// Whether `remote` already has a branch called `name` — asked of the
-    /// remotes section by a remote row's name boxes, which refuse a name
-    /// taken there, and by the GitHub links, which point only at what the
-    /// remote has.
+    /// remotes section before a push onto a name taken there would move
+    /// somebody else's branch, and by the GitHub links, which point only at
+    /// what the remote has.
     #[qslot]
     pub(super) fn has_remote_branch(&self, remote: String, name: String) -> bool {
         let far = platitude_core::remote::RemoteBranch {
@@ -348,12 +348,38 @@ impl NavSectionModel {
 
     /// Why git would not take `name` for a new branch or tag beside the
     /// ones this section holds — taken, a folder of another or under one,
-    /// another's in letter case only — `undefined` where nothing is in the
-    /// way. `except` is the ref being renamed, out of its own way. Asked
-    /// per keystroke: a few binary searches, whatever the number of refs.
+    /// another's in letter case only where the refs are `files`
+    /// (`RepoTab.refsAsFiles`) — `undefined` where nothing is in the way.
+    /// `except` is the ref being renamed, out of its own way. Asked per
+    /// keystroke: a few binary searches, whatever the number of refs.
     #[qslot]
-    fn name_clash(&self, name: String, except: String) -> Optional<NameClashed> {
-        Optional::new(self.all.name_clash(&name, &except).map(NameClashed::from))
+    fn name_clash(&self, name: String, except: String, files: bool) -> Optional<NameClashed> {
+        Optional::new(
+            self.all
+                .name_clash(&name, &except, files)
+                .map(NameClashed::from),
+        )
+    }
+
+    /// Why `remote` would not take a branch called `name` beside the ones
+    /// this section lists of it — taken there, a folder of one or under
+    /// one, `with` the row in the way (`origin/feature`) — `undefined`
+    /// where nothing is. `except` is the remote branch being replaced, by
+    /// its name over there, out of the way of its own name unchanged only.
+    /// Asked of the remotes section per keystroke by a remote row's rename
+    /// box: a few binary searches, whatever the number of rows.
+    #[qslot]
+    pub(super) fn remote_clash(
+        &self,
+        remote: String,
+        name: String,
+        except: String,
+    ) -> Optional<NameClashed> {
+        Optional::new(
+            self.all
+                .remote_clash(&remote, &name, &except)
+                .map(NameClashed::from),
+        )
     }
 
     /// The branches `remote` carries here, by the name half alone — what

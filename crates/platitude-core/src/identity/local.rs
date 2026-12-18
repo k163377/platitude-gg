@@ -34,13 +34,17 @@ pub async fn load_local(
 ///
 /// Contention is settled as in [`set_identity`]: two keys are two
 /// invocations, so the write reads itself back and goes again once when
-/// it differs.
+/// it differs. A name git takes no commit by is refused as there — short
+/// of an empty one, which inherits.
 pub async fn set_local_identity(
     executor: &GitExecutor,
     workdir: &Path,
     values: &IdentityValues,
     cancel: &CancellationToken,
 ) -> Result<IdentityWrite, GitError> {
+    if !values.name().is_empty() && values.name_refused() {
+        return Err(super::write::refused_name(values));
+    }
     let written = write_local_pair(executor, workdir, values, cancel).await?;
     if written.is_saved() {
         return Ok(written);

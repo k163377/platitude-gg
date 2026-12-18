@@ -378,6 +378,16 @@ impl GraphModel {
         )
     }
 
+    /// Whether the other worktree at `path` holds uncommitted work, as its
+    /// last reading found it — its row drawn here or hidden by the rules
+    /// (`RepoSession::carries_work`); false with no session. What the
+    /// WORKTREE card's `worktree remove` greys on (`RefMenuFacts.cardChanged`):
+    /// hiding a row is no reason for the press to come back.
+    #[qslot]
+    fn carries_work(&self, path: String) -> bool {
+        crate::hub::from_session(self.tab_id, |s| s.carries_work(&path)).unwrap_or(false)
+    }
+
     /// What row `row` is, as a page holds it across passes (`key.rs`):
     /// `undefined` past the rows.
     #[qslot]
@@ -524,6 +534,62 @@ impl GraphModel {
         self.asked_history(oid, head)
             .map_or("", platitude_core::menu::History::word)
             .to_string()
+    }
+
+    /// How many parents the drawn commit `oid_hex` has — the walk's `%P`,
+    /// whole even where a parent lies past the window —; -1 where it has
+    /// no row (`GitFacts.menuOn`).
+    #[qslot]
+    fn parent_count(&self, oid_hex: String) -> i32 {
+        crate::encode::oid_arg(&oid_hex)
+            .and_then(|oid| self.row_at(&oid))
+            .map_or(-1, |row| {
+                i32::try_from(self.parents_of(row).len()).unwrap_or(i32::MAX)
+            })
+    }
+
+    /// Where a shallow clone's history stops against the commit `oid_hex`
+    /// (`menu::Shallow::word`): `edge`, `on-edge`, or empty where nothing
+    /// the window knows of stops under it (`GitFacts.menuOn`).
+    #[qslot]
+    fn shallow_at(&self, oid_hex: String) -> String {
+        crate::encode::oid_arg(&oid_hex)
+            .map_or(platitude_core::menu::Shallow::Whole, |oid| {
+                self.shallow_of(&oid)
+            })
+            .word()
+            .to_string()
+    }
+
+    /// How many parents the first parent of the drawn commit `oid_hex` has
+    /// — what a squash of it folds into (`GitFacts.menuOn`); -1 where
+    /// either has no row.
+    #[qslot]
+    fn first_parent_parents(&self, oid_hex: String) -> i32 {
+        crate::encode::oid_arg(&oid_hex)
+            .and_then(|oid| self.first_parent_row(&oid))
+            .map_or(-1, |row| {
+                i32::try_from(self.parents_of(row).len()).unwrap_or(i32::MAX)
+            })
+    }
+
+    /// Whether a merge or a rebase onto `oid_hex` only moves the branch on
+    /// HEAD's commit `head_hex` forward — the commit has HEAD's in its
+    /// history —, off the drawn rows: `yes` / `no`, or empty where the
+    /// window cannot say (`GitFacts.menuOn`).
+    #[qslot]
+    fn fast_forwards(&self, oid_hex: String, head_hex: String) -> String {
+        let (Some(oid), Some(head)) = (
+            crate::encode::oid_arg(&oid_hex),
+            crate::encode::oid_arg(&head_hex),
+        ) else {
+            return String::new();
+        };
+        match self.reaches_between(oid, head) {
+            Some(true) => "yes".to_string(),
+            Some(false) => "no".to_string(),
+            None => String::new(),
+        }
     }
 
     /// The colour each side of a conflict is drawn in, both at once

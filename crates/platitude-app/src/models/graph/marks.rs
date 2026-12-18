@@ -161,6 +161,33 @@ impl GraphModel {
             .unwrap_or_default()
     }
 
+    /// The drawn row of drawn commit `oid`'s first parent; `None` where
+    /// either has no row.
+    pub(super) fn first_parent_row(&self, oid: &Oid) -> Option<usize> {
+        let row = self.row_at(oid)?;
+        let parent = self.parents_of(row).first()?;
+        self.row_at(parent)
+    }
+
+    /// Where a shallow clone's history stops against commit `oid`: the
+    /// commit is an edge, or the first parent of its drawn row is
+    /// (`GraphModel::shallow`).
+    pub(super) fn shallow_of(&self, oid: &Oid) -> platitude_core::menu::Shallow {
+        use platitude_core::menu::Shallow;
+        let edge = |oid: &Oid| self.shallow.binary_search(oid).is_ok();
+        if edge(oid) {
+            return Shallow::Edge;
+        }
+        let parent = self
+            .row_at(oid)
+            .and_then(|row| self.parents_of(row).first());
+        if parent.is_some_and(edge) {
+            Shallow::OnEdge
+        } else {
+            Shallow::Whole
+        }
+    }
+
     /// Whether drawn row `child` names drawn row `parent` among its parents —
     /// the two ends of one of the graph's edges, with no node on it between.
     pub(super) fn is_parent_of(&self, parent: usize, child: usize) -> bool {
@@ -384,6 +411,47 @@ mod tests {
             !model.is_parent_of(9, 0),
             "a row past the window is nobody's parent"
         );
+    }
+
+    /// 5 on the merge 3 of 2 and 4: a squash of 5 folds into the merge, one
+    /// of 3 into 2 — and the first parent past the window says nothing.
+    #[test]
+    fn a_commits_first_parent_is_counted_off_its_own_row() {
+        let mut model = GraphModel::default();
+        model.push_mark(commit(oid(5), &[oid(3)]));
+        model.push_mark(commit(oid(3), &[oid(2), oid(4)]));
+        model.push_mark(commit(oid(4), &[oid(1)]));
+        model.push_mark(commit(oid(2), &[oid(1)]));
+        model.index.sort();
+        let counted = |n: u8| {
+            model
+                .first_parent_row(&oid(n))
+                .map(|row| model.parents_of(row).len())
+        };
+
+        assert_eq!(counted(5), Some(2));
+        assert_eq!(counted(3), Some(1));
+        assert_eq!(counted(2), None, "1 is not drawn");
+        assert_eq!(counted(9), None, "9 is not drawn");
+    }
+
+    /// A clone cut under 2: 2 is the edge, 3 stands on it, 4 two above —
+    /// and a history nothing was cut from stops nowhere.
+    #[test]
+    fn a_commit_is_read_against_where_the_clones_history_stops() {
+        use platitude_core::menu::Shallow;
+        let mut model = GraphModel::default();
+        model.push_mark(commit(oid(4), &[oid(3)]));
+        model.push_mark(commit(oid(3), &[oid(2)]));
+        model.push_mark(commit(oid(2), &[]));
+        model.index.sort();
+        assert_eq!(model.shallow_of(&oid(2)), Shallow::Whole);
+
+        model.shallow = Arc::new(vec![oid(2)]);
+        assert_eq!(model.shallow_of(&oid(2)), Shallow::Edge);
+        assert_eq!(model.shallow_of(&oid(3)), Shallow::OnEdge);
+        assert_eq!(model.shallow_of(&oid(4)), Shallow::Whole);
+        assert_eq!(model.shallow_of(&oid(9)), Shallow::Whole, "not drawn");
     }
 
     /// The same four rows, HEAD at 3: 2 and 1 are in its history down a

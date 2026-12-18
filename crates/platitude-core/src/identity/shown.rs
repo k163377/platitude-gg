@@ -1,44 +1,60 @@
-//! The identity as `.mailmap` spells it — how the graph and the details
-//! pane show the commits it records (`%aN` / `%aE`, `parse::log`), the
+//! The people a commit records as `.mailmap` spells them — how the graph
+//! and the details pane show them (`%aN` / `%aE`, `parse::log`), the
 //! spelling faces are drawn from and told apart by (`avatar::key`).
 
 use super::*;
 
-/// `identity` through `git check-mailmap`: the name and address `.mailmap`
-/// gives the pair, or the pair as it is where it maps neither. Nothing to
-/// look up without an address. When it is read again is the session's
+/// `people` through one `git check-mailmap`: the name and address
+/// `.mailmap` gives each pair, or the pair as it is where it maps neither,
+/// in the order given. Nothing to look up for one without an address, and
+/// no git where none has one. When it is read again is the session's
 /// (`RepoSession::read_identity_shown`).
 pub async fn shown(
     executor: &GitExecutor,
     workdir: &Path,
-    identity: &Identity,
+    people: &[Identity],
     cancel: &CancellationToken,
-) -> Result<Identity, GitError> {
-    let Some(email) = identity.email.as_deref() else {
-        return Ok(identity.clone());
-    };
-    let contact = match identity.name.as_deref() {
-        Some(name) => format!("{name} <{email}>"),
-        None => format!("<{email}>"),
-    };
+) -> Result<Vec<Identity>, GitError> {
+    let contacts: Vec<String> = people
+        .iter()
+        .filter_map(|person| {
+            let email = person.email.as_deref()?;
+            Some(match person.name.as_deref() {
+                Some(name) => format!("{name} <{email}>"),
+                None => format!("<{email}>"),
+            })
+        })
+        .collect();
+    if contacts.is_empty() {
+        return Ok(people.to_vec());
+    }
     // A name may start with a dash.
-    let cmd = GitCommand::new().cwd(workdir).args([
-        "check-mailmap",
-        "--end-of-options",
-        contact.as_str(),
-    ]);
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args(["check-mailmap", "--end-of-options"])
+        .args(contacts);
     let out = executor.run(cmd, cancel).await?;
-    parse_contact(&out.stdout_utf8()).ok_or_else(|| GitError::UnexpectedOutput {
-        command: "git check-mailmap".to_string(),
-        message: "the contact is not `Name <address>`".to_string(),
-    })
+    let text = out.stdout_utf8();
+    let mut mapped = text.lines().map(parse_contact);
+    people
+        .iter()
+        .map(|person| match person.email {
+            None => Some(person.clone()),
+            Some(_) => mapped.next().flatten(),
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| GitError::UnexpectedOutput {
+            command: "git check-mailmap".to_string(),
+            message: "a contact is not `Name <address>`".to_string(),
+        })
 }
 
-/// One line as `check-mailmap` prints it: `Name <address>`, or `<address>`
-/// where neither the identity nor `.mailmap` gives a name (v2.43.0
-/// `builtin/check-mailmap.c`).
-fn parse_contact(text: &str) -> Option<Identity> {
-    let inner = text.trim_end_matches('\n').strip_suffix('>')?;
+/// One person as git prints one — `Name <address>`, or `<address>` where it
+/// has no name (v2.43.0 `builtin/check-mailmap.c`) — up to its `>`, whatever
+/// follows (the date of a `git var` ident). git keeps `<` and `>` out of
+/// both halves (`ident.c` `strbuf_addstr_without_crud`).
+pub(super) fn parse_contact(text: &str) -> Option<Identity> {
+    let (inner, _) = text.split_once('>')?;
     let (name, email) = inner.rsplit_once('<')?;
     let non_empty = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Some(Identity {
@@ -60,5 +76,17 @@ mod tests {
         assert_eq!(bare.name, None);
         assert_eq!(bare.email.as_deref(), Some("yuki@example.com"));
         assert_eq!(parse_contact("no address\n"), None);
+    }
+
+    /// A `git var` ident: the person, then the date, which is no part of it;
+    /// an empty address is none.
+    #[test]
+    fn an_ident_reads_back_as_its_person() {
+        let person = parse_contact("A, Name <a@example.com> 1797555185 +0900\n").expect("an ident");
+        assert_eq!(person.name.as_deref(), Some("A, Name"));
+        assert_eq!(person.email.as_deref(), Some("a@example.com"));
+        let addressless = parse_contact("U <> 1797555185 +0900\n").expect("an ident");
+        assert_eq!(addressless.name.as_deref(), Some("U"));
+        assert_eq!(addressless.email, None);
     }
 }

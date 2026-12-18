@@ -141,17 +141,26 @@ impl ConfigRecord<'_> {
 /// value at all in a `-z` read) is true, an empty value (`gpgsign =`) is
 /// false, and a number reads by its zeroness.
 pub(crate) fn parse_bool(value: Option<&str>) -> bool {
+    parse_maybe_bool(value).unwrap_or(false)
+}
+
+/// The same vocabulary where a word outside it is no answer (`None`), as
+/// git's `git_parse_maybe_bool` reads a key that takes other words too
+/// (`merge.ff` takes `only`) — and one it reads neither way leaves the
+/// setting where it was.
+pub(crate) fn parse_maybe_bool(value: Option<&str>) -> Option<bool> {
     let Some(value) = value else {
-        return true;
+        return Some(true);
     };
     let value = value.trim();
-    if ["true", "yes", "on"]
-        .iter()
-        .any(|word| value.eq_ignore_ascii_case(word))
-    {
-        return true;
+    let is = |words: [&str; 3]| words.iter().any(|word| value.eq_ignore_ascii_case(word));
+    if value.is_empty() || is(["false", "no", "off"]) {
+        Some(false)
+    } else if is(["true", "yes", "on"]) {
+        Some(true)
+    } else {
+        value.parse::<i64>().ok().map(|n| n != 0)
     }
-    value.parse::<i64>().is_ok_and(|n| n != 0)
 }
 
 /// Builds `-z` output from its records, for the parsing tests.

@@ -39,7 +39,8 @@ pub use class::{
 #[cfg(test)]
 pub(crate) use decide::reliance;
 pub use line::{
-    Can, Facts, History, Line, Nowhere, On, Placing, State, Warn, Why, lines, pull_runs, stash_why,
+    Can, Facts, History, Line, Nowhere, On, Placing, Shallow, State, Warn, Why, lines, pull_runs,
+    stash_why,
 };
 pub use row::{Card, CardGroup, Group, Part, Place, Row};
 pub use subject::{RowWorktree, Subject, WorktreeOut, worktree_left};

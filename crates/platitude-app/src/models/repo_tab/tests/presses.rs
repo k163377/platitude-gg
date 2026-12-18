@@ -470,6 +470,7 @@ fn a_stand_let_go_of_on_a_failed_read_takes_the_press_its_doors_show() {
     tab.hear(vec![TabMsg::Opened {
         title: "repo".into(),
         path: "elsewhere".into(),
+        refs_as_files: true,
     }]);
     assert!(tab.standing, "open, its HEAD not drawn yet");
     assert!(tab.door_waits_for("stash", ""));

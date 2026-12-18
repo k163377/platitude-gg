@@ -24,6 +24,7 @@ impl RebasePlanModel {
     qproperty!("locked", Member = locked, Notify = changed);
     qproperty!("dropCount", Member = drops, Notify = changed);
     qproperty!("stepCount", Member = step_count, Notify = changed);
+    qproperty!("makesCommits", Member = makes_commits, Notify = changed);
     qproperty!("selectedRow", Member = selected_row, Notify = changed);
     qproperty!("selectedAction", Member = selected_action, Notify = changed);
     qproperty!("selectedOid", Member = selected_oid, Notify = changed);

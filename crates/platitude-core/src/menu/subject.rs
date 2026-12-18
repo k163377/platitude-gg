@@ -2,8 +2,9 @@
 //! the row it opens on, parted into what is there and its state.
 
 use super::class::{Seen, Shape, UpstreamName, UpstreamShape, WorktreeShape};
-use super::line::{Facts, History, Placing, State};
+use super::line::{Facts, History, Placing, Shallow, State};
 use crate::Oid;
+use crate::identity::Recordable;
 use crate::offers::{
     FarSide, Leads, MovedBranch, RefKind, TagDeleteHeld, Tracks, TreeStanding, WorktreeCheckout,
 };
@@ -54,6 +55,37 @@ pub struct Subject<'a> {
     /// Tracked files hold changes `--hard` takes besides the commits
     /// (`WorktreeModel.hardResetTakes`).
     pub uncommitted: bool,
+    /// `reset --hard` would throw away changes to a file needing Git LFS
+    /// where git cannot run it, which its copy cannot take
+    /// (`WorktreeModel.hardResetNotCopied`, [`State::lfs_stuck`]).
+    pub lfs_stuck: bool,
+    /// How many parents the row's commit has, off the rows the graph has
+    /// drawn (`GraphModel.parentCount`); `None` where the window cannot say.
+    pub parents: Option<u32>,
+    /// How many parents the row's commit's first parent has, off the rows
+    /// the graph has drawn (`GraphModel.firstParentParents`); `None` where
+    /// the window cannot say.
+    pub parent_parents: Option<u32>,
+    /// Where a shallow clone's history stops against the row's commit,
+    /// off the walk's reading of it (`GraphModel.shallowAt`).
+    pub shallow: Shallow,
+    /// The row's commit has HEAD's in its history, so a merge or a rebase
+    /// onto it only moves the branch forward — off the drawn rows
+    /// (`GraphModel.fastForwards`); `None` where the window cannot say, and
+    /// where it is not asked: a row reads it only where git lacks a person
+    /// its press needs (`Reading::no_identity_unless_forward`).
+    pub fast_forward: Option<bool>,
+    /// Which of a commit's two people git has a name and an email for, as
+    /// the tab last read it — [`Recordable::UNKNOWN`] before the read lands
+    /// and after it failed (`RepoTab.authorMissing` / `committerMissing`).
+    pub identity: Recordable,
+    /// A merge into the branch HEAD is on makes a merge commit where it
+    /// could fast-forward (`identity::MergeFf::never_onto`,
+    /// `RepoTab.mergeMakesCommit`).
+    pub merge_commits: bool,
+    /// Unmerged paths stand in this tree (`WorktreeModel.conflictCount`),
+    /// whatever operation stands ([`State::conflicts`]).
+    pub conflicts: bool,
 }
 
 impl Subject<'_> {
@@ -122,6 +154,11 @@ pub struct RowWorktree {
     /// The tab shows it.
     pub here: bool,
     pub locked: bool,
+    /// Uncommitted work stands in it, as its last reading found it, its row
+    /// drawn or hidden (`RepoSession::carries_work`): git keeps a worktree
+    /// that holds any (`contains modified or untracked files`, exit 128,
+    /// measured on 2.55).
+    pub changed: bool,
 }
 
 impl<'a> Facts<'a> {
@@ -206,9 +243,19 @@ impl<'a> Facts<'a> {
                 push: row.push,
                 push_to: row.push_to,
                 locked: row.worktree.is_some_and(|worktree| worktree.locked),
+                worktree_changed: row.worktree.is_some_and(|worktree| worktree.changed),
                 placing: row.placing,
                 tip_held_elsewhere: row.tip_held_elsewhere,
                 uncommitted: row.uncommitted,
+                lfs_stuck: row.lfs_stuck,
+                parents: row.parents,
+                parent_merge: row.parent_parents.map(|parents| parents > 1),
+                parent_root: row.parent_parents.map(|parents| parents == 0),
+                shallow: row.shallow,
+                fast_forward: row.fast_forward,
+                identity: row.identity,
+                merge_commits: row.merge_commits,
+                conflicts: row.conflicts,
             },
         }
     }

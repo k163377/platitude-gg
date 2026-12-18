@@ -93,7 +93,9 @@ pub fn split_message(message: &str) -> (String, String) {
 ///
 /// Nothing is read back: a second command asking where HEAD landed could
 /// fail on its own and report a made commit as failed. The refresh after
-/// the write reads it.
+/// the write reads it. The one exception is [`amend_checked`], which reads
+/// back what its amend replaced, and reports that read's failure though
+/// the message was saved.
 pub async fn commit(
     executor: &GitExecutor,
     repo: &RepoInfo,
@@ -101,11 +103,31 @@ pub async fn commit(
     options: CommitOptions,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
+    run_commit(executor, repo, message, options, false, cancel).await
+}
+
+/// [`commit`], its reflog line written whatever the repository's setting
+/// where `logged` ([`amend_checked`] reads it back). Where the repository
+/// keeps no reflogs that line makes HEAD's and the branch's, and git goes
+/// on writing to a reflog that exists whatever the setting: from then on
+/// both keep every move — the price of knowing what an amend replaced.
+async fn run_commit(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    message: &str,
+    options: CommitOptions,
+    logged: bool,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
     let allow_empty = options.allow_empty
         || (options.amend && head_is_empty(executor, &repo.workdir, cancel).await?);
     // Traced: a hook's no and an ssh signing program's are in git's record,
     // not its words ([`refused_by`]).
-    let mut cmd = GitCommand::new().cwd(&repo.workdir).traced().arg("commit");
+    let mut cmd = GitCommand::new().cwd(&repo.workdir).traced();
+    if logged {
+        cmd = cmd.args(["-c", "core.logAllRefUpdates=true"]);
+    }
+    let mut cmd = cmd.arg("commit");
     if options.amend {
         cmd = cmd.arg("--amend");
     }
@@ -276,6 +298,255 @@ async fn head_log(
     Ok(Some(
         executor.run(cmd, cancel).await?.stdout_utf8().into_owned(),
     ))
+}
+
+/// The commit a reword of `from` made, on the first-parent line of `on` (a
+/// branch's full ref, or `HEAD`): the one there with `from`'s parents that
+/// is not `from`. A reword keeps the parents, and on one first-parent line
+/// no two commits share them, so the answer is exact whatever landed since
+/// — a commit made on top after the amend, or one the reword was replayed
+/// under. `None` where `on` no longer holds such a commit (reset
+/// elsewhere, or back to `from`).
+///
+/// One walk: `from` is a tip of its own, and `^from^@` stops both at its
+/// parents, so `from` comes out once with its parents beside it and the
+/// line of `on` down to them (all of it for a root, which has none).
+pub async fn reworded(
+    executor: &GitExecutor,
+    workdir: &Path,
+    from: &Oid,
+    on: &str,
+    cancel: &CancellationToken,
+) -> Result<Option<Oid>, GitError> {
+    let from = from.to_hex();
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args([
+            "rev-list",
+            "--first-parent",
+            "--parents",
+            "--end-of-options",
+            on,
+        ])
+        .arg(&from)
+        .arg(format!("^{from}^@"));
+    let out = executor.run(cmd, cancel).await?;
+    let text = out.stdout_utf8();
+    let lines: Vec<Vec<&str>> = text
+        .lines()
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    let Some(parents) = lines
+        .iter()
+        .find(|words| words.first() == Some(&from.as_str()))
+        .map(|words| &words[1..])
+    else {
+        return Ok(None);
+    };
+    let found = lines.iter().find_map(|words| {
+        let (commit, its) = words.split_first()?;
+        (*commit != from && its == parents).then_some(*commit)
+    });
+    Ok(found.and_then(|commit| Oid::from_hex_str(commit).ok()))
+}
+
+/// What an amend meant for one commit did ([`amend_checked`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Amended {
+    /// It rewrote the commit meant.
+    Meant,
+    /// A commit landed between the caller's read of the tip and git's own,
+    /// and the amend rewrote that one: the ref is put back on it, for the
+    /// caller to reword the commit meant under it, as a replay.
+    PutBack,
+}
+
+/// `git commit --amend` of `meant`, the tip the caller read on `on` (a
+/// branch's full ref, or `HEAD`). git reads the tip again itself, so a
+/// commit that lands between the two reads is the one amended. The ref's
+/// reflog says what the amend replaced — the value before the amend's own
+/// line, which the amend writes whatever the repository's setting
+/// ([`run_commit`]) —, and anything but `meant` is put back:
+/// compare-and-swap on the amend's commit, so a tip moved again since is
+/// refused, not overwritten — that `update-ref`'s failure is the answer,
+/// the message saved on the commit that landed.
+///
+/// A read of the reflog that fails is the answer too, though the message
+/// was saved ([`commit`]).
+pub async fn amend_checked(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    meant: &Oid,
+    on: &str,
+    message: &str,
+    cancel: &CancellationToken,
+) -> Result<Amended, GitError> {
+    let options = CommitOptions {
+        amend: true,
+        ..Default::default()
+    };
+    run_commit(executor, repo, message, options, true, cancel).await?;
+    match amend_line(executor, &repo.workdir, on, meant, cancel).await? {
+        Took::Meant => Ok(Amended::Meant),
+        Took::Other { made, replaced } => {
+            put_back(executor, &repo.workdir, on, &replaced, &made, cancel).await?;
+            Ok(Amended::PutBack)
+        }
+    }
+}
+
+/// What an amend took, by its line in the reflog ([`amend_line`]).
+enum Took {
+    /// The commit meant.
+    Meant,
+    /// `replaced`, landed since the caller's read; `made` is the amend's.
+    Other { made: Oid, replaced: Oid },
+}
+
+/// How many of a ref's newest reflog lines [`amend_line`] reads first: the
+/// amend's own and the one under it, with room for what lands around them.
+const AMEND_WINDOW: usize = 8;
+
+/// The amend's own line in `on`'s reflog ([`amend_at`]), and what it
+/// replaced: the value of the line under it, or — where the amend's line
+/// is the oldest of the log — `on@{n}` one past it, which past the log's
+/// end is the value the oldest line replaced. One `log --walk-reflogs` of
+/// the newest lines answers the common case; the whole log is read only
+/// where `meant`'s line is further down, and the `rev-parse` only where
+/// the log begins with the amend's line.
+async fn amend_line(
+    executor: &GitExecutor,
+    workdir: &Path,
+    on: &str,
+    meant: &Oid,
+    cancel: &CancellationToken,
+) -> Result<Took, GitError> {
+    let mut lines = reflog(executor, workdir, on, Some(AMEND_WINDOW), cancel).await?;
+    let mut placed = amend_at(&lines, meant, lines.len() < AMEND_WINDOW);
+    if placed == Placed::Further {
+        lines = reflog(executor, workdir, on, None, cancel).await?;
+        placed = amend_at(&lines, meant, true);
+    }
+    let Placed::At(at) = placed else {
+        return Ok(Took::Meant);
+    };
+    let made = lines[at].set;
+    let replaced = match lines.get(at + 1) {
+        Some(under) => under.set,
+        None => {
+            let before = format!("{on}@{{{}}}", at + 1);
+            let cmd =
+                GitCommand::new()
+                    .cwd(workdir)
+                    .args(["rev-parse", "--verify", before.as_str()]);
+            let out = executor.run(cmd, cancel).await?;
+            Oid::from_hex_str(out.stdout_utf8().trim()).map_err(|_| GitError::UnexpectedOutput {
+                command: format!("git rev-parse --verify {before}"),
+                message: "a commit was expected".to_string(),
+            })?
+        }
+    };
+    if replaced == *meant {
+        Ok(Took::Meant)
+    } else {
+        Ok(Took::Other { made, replaced })
+    }
+}
+
+/// One line of a ref's reflog: the value it set, and whether git wrote it
+/// for an amend (`commit (amend): <subject>`, as the discard log reads it —
+/// `discards::moves`; the subject is git's to word, whitespace folded and
+/// a `commit-msg` hook's rewrite taken, so only the start is read).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ReflogLine {
+    set: Oid,
+    amend: bool,
+}
+
+/// `on`'s reflog, newest first: its `limit` newest lines, or all of them.
+async fn reflog(
+    executor: &GitExecutor,
+    workdir: &Path,
+    on: &str,
+    limit: Option<usize>,
+    cancel: &CancellationToken,
+) -> Result<Vec<ReflogLine>, GitError> {
+    let mut cmd = GitCommand::new()
+        .cwd(workdir)
+        .args(["log", "--walk-reflogs", "--format=%H %gs"]);
+    if let Some(limit) = limit {
+        cmd = cmd.arg(format!("--max-count={limit}"));
+    }
+    let cmd = cmd.args(["--end-of-options", on]);
+    let out = executor.run(cmd, cancel).await?;
+    out.stdout_utf8()
+        .lines()
+        .map(|entry| {
+            let (hex, subject) = entry.split_once(' ').unwrap_or((entry, ""));
+            let set = Oid::from_hex_str(hex).map_err(|_| GitError::UnexpectedOutput {
+                command: format!("git log --walk-reflogs {on}"),
+                message: "a reflog line starts with no commit".to_string(),
+            })?;
+            Ok(ReflogLine {
+                set,
+                amend: subject.starts_with("commit (amend):"),
+            })
+        })
+        .collect()
+}
+
+/// Where [`amend_at`] found the amend's line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placed {
+    /// At this place, newest first.
+    At(usize),
+    /// Nowhere above `meant`'s line: git writes no line for a ref it leaves
+    /// where it was, so the amend remade `meant` itself (the same tree,
+    /// message and second).
+    Unmoved,
+    /// `meant`'s line is not among the lines read, and the log goes on.
+    Further,
+}
+
+/// The amend's line among `lines` (newest first; `whole` where they are
+/// the whole log): the oldest amend line above the newest line that set
+/// the ref on `meant`, which is the one the caller read the tip off. Not
+/// the newest amend line: a `post-commit` hook that amends again writes
+/// one above it. Where no line sets `meant` and the log is whole, it began
+/// since — the amend's own line made it where the repository keeps no
+/// reflogs — and the oldest amend line of all is the one.
+fn amend_at(lines: &[ReflogLine], meant: &Oid, whole: bool) -> Placed {
+    let read = lines.iter().position(|line| line.set == *meant);
+    if read.is_none() && !whole {
+        return Placed::Further;
+    }
+    let above = read.unwrap_or(lines.len());
+    match lines[..above].iter().rposition(|line| line.amend) {
+        Some(at) => Placed::At(at),
+        None => Placed::Unmoved,
+    }
+}
+
+/// Puts `on` back on `replaced` from `made`, and only from `made`.
+async fn put_back(
+    executor: &GitExecutor,
+    workdir: &Path,
+    on: &str,
+    replaced: &Oid,
+    made: &Oid,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    let mut cmd = GitCommand::new().cwd(workdir).args([
+        "update-ref",
+        "-m",
+        "reword: put back the commit an amend took in place of the one meant",
+    ]);
+    if on == "HEAD" {
+        cmd = cmd.arg("--no-deref");
+    }
+    let cmd = cmd.args([on.to_string(), replaced.to_hex(), made.to_hex()]);
+    executor.run(cmd, cancel).await?;
+    Ok(())
 }
 
 /// Whether HEAD changes nothing against its first parent (the empty tree
@@ -570,5 +841,96 @@ mod tests {
     #[test]
     fn keeps_interior_blank_lines() {
         assert_eq!(normalized("a\n\n\nb"), "a\n\n\nb\n");
+    }
+
+    fn id(digit: char) -> Oid {
+        Oid::from_hex_str(&digit.to_string().repeat(40)).expect("an id")
+    }
+
+    /// A line of the reflog, as `reflog` reads `%H %gs`.
+    fn line(digit: char, subject: &str) -> ReflogLine {
+        ReflogLine {
+            set: id(digit),
+            amend: subject.starts_with("commit (amend):"),
+        }
+    }
+
+    /// The shapes 2.55 writes, newest first. `1…` is the commit the caller
+    /// read on the tip.
+    #[test]
+    fn the_amends_line_is_the_oldest_amend_above_the_line_the_tip_was_read_off() {
+        let meant = id('1');
+        let at = |lines: &[ReflogLine], whole: bool| amend_at(lines, &meant, whole);
+        let plain = [
+            line('a', "commit (amend): new words"),
+            line('1', "commit: old words"),
+        ];
+        assert_eq!(at(&plain, true), Placed::At(0));
+        let landed_between = [
+            line('a', "commit (amend): new words"),
+            line('2', "commit: landed"),
+            line('1', "commit: old words"),
+        ];
+        assert_eq!(at(&landed_between, true), Placed::At(0));
+        let landed_after = [
+            line('3', "commit: landed after"),
+            line('a', "commit (amend): new words"),
+            line('1', "commit: old words"),
+        ];
+        assert_eq!(at(&landed_after, true), Placed::At(1));
+        let amended_again_by_a_hook = [
+            line('b', "commit (amend): new words, signed off"),
+            line('a', "commit (amend): new words"),
+            line('1', "commit (amend): old words"),
+            line('4', "commit: older words"),
+        ];
+        assert_eq!(
+            at(&amended_again_by_a_hook, true),
+            Placed::At(1),
+            "the hook's amend is newer; `meant`'s own amend line is older"
+        );
+        let an_older_amend_of_meant = [
+            line('a', "commit (amend): new words"),
+            line('2', "commit: landed"),
+            line('1', "reset: moving to 1111111"),
+            line('5', "commit (amend): undone"),
+            line('1', "commit: old words"),
+        ];
+        assert_eq!(
+            at(&an_older_amend_of_meant, true),
+            Placed::At(0),
+            "the newest line holding `meant` is the one read"
+        );
+    }
+
+    /// git writes no line for a ref left where it was: an amend that
+    /// remade `meant` itself leaves none above `meant`'s, and none at all
+    /// where the repository keeps no reflog.
+    #[test]
+    fn no_amend_line_above_the_tip_read_is_an_amend_that_moved_nothing() {
+        let meant = id('1');
+        let unmoved = [line('1', "commit: old words"), line('6', "commit: root")];
+        assert_eq!(amend_at(&unmoved, &meant, true), Placed::Unmoved);
+        assert_eq!(amend_at(&[], &meant, true), Placed::Unmoved);
+    }
+
+    /// The log began with the amend's own line (no reflogs kept before):
+    /// no line holds `meant`, and the amend's is the oldest of all.
+    #[test]
+    fn a_log_begun_since_holds_the_amends_line_last() {
+        let meant = id('1');
+        let begun = [
+            line('3', "commit: landed after"),
+            line('a', "commit (amend): new words"),
+        ];
+        assert_eq!(amend_at(&begun, &meant, true), Placed::At(1));
+    }
+
+    /// A window cut before `meant`'s line says nothing yet.
+    #[test]
+    fn a_window_without_the_tip_read_asks_for_the_rest() {
+        let meant = id('1');
+        let cut = [line('3', "commit: landed"), line('a', "commit (amend): w")];
+        assert_eq!(amend_at(&cut, &meant, false), Placed::Further);
     }
 }

@@ -71,12 +71,15 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `discards_integration` run it on the minimum binary).
 /// - `branch`: `-d`, `-D`, `-m`, `-M`, `--set-upstream-to=`,
 ///   `--end-of-options`.
-/// - `cat-file`: `-s`, `blob`, `commit`; `check-attr`: `-z`, names, `--`;
+/// - `cat-file`: `-s`, `blob`, `commit`; `check-attr`: `-z`, names, `--`,
+///   `--source=<tree-ish>` (2.40; git-check-attr.txt v2.43.0);
 ///   `check-ignore`: `-z --stdin`, exit 1 when none is ignored
 ///   (`session::apply_forecast`).
-/// - `check-mailmap`: `--end-of-options`, one `Name <address>` or
-///   `<address>` contact; prints `Name <address>` or `<address>`
-///   (v2.43.0 `builtin/check-mailmap.c`, parse-options' terminator).
+/// - `check-mailmap`: `--end-of-options`, one or more `Name <address>` or
+///   `<address>` contacts; prints each as `Name <address>` or `<address>`,
+///   one a line, in the order given (v2.43.0 `builtin/check-mailmap.c` and
+///   git-check-mailmap.txt "for each ... from the command-line",
+///   parse-options' terminator; `identity::shown`).
 /// - `checkout-index`: `--all`, over a temporary index (`GIT_INDEX_FILE`) —
 ///   another worktree's untracked files put in as `stash apply` puts a
 ///   stash's back; `carried_apply` runs it on the minimum binary.
@@ -86,13 +89,19 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `commit`: `--amend`, `--allow-empty`, `--reset-author`, `--no-edit`,
 ///   `--cleanup=whitespace`, `--file` (`--file=-` reads standard input;
 ///   the `pre-commit` hook runs before it is read, and hooks get no stdin —
-///   v2.43.0 `builtin/commit.c` / `hook.c`); `commit-tree`: `-p`, `-m`,
+///   v2.43.0 `builtin/commit.c` / `hook.c`); a reword's amend under
+///   `-c core.logAllRefUpdates=true` (git-config.txt v2.43.0: `true`
+///   makes the missing reflog of a branch and of `HEAD`, and a reflog
+///   that exists is written whatever the setting — `commit::amend_checked`,
+///   `commit_integration` with reflogs off); `commit-tree`: `-p`, `-m`,
 ///   `-F -` (the message on stdin).
 /// - `config`: `--get`, `--get-regexp`, `-z`, `--global`, `--local`,
 ///   `--show-scope` (2.26), `--unset`, `--unset-all`, `--fixed-value` (2.30)
 ///   with `--unset`, `--type=bool` (2.18), and
 ///   `<key> <value>` writes, `--add` among them. `checkout.defaultRemote` (2.19),
-///   `remote.pushDefault`, and `filter.lfs.required` are supported keys.
+///   `remote.pushDefault`, and `filter.lfs.required` are supported keys, and
+///   `merge.ff` (`only` among its values) and `branch.<name>.mergeOptions`
+///   (git-config.txt / git-merge.txt v2.43.0; `identity::MergeFf`).
 ///   `lfs_integration` checks typed bool reads; absent `--unset` exits 5.
 /// - `diff`: `--cached`, `--no-ext-diff`, `--no-textconv`, `--find-renames`,
 ///   `--no-renames`, `--name-status`, `--diff-filter=`, `-z`, `--no-index`
@@ -104,6 +113,11 @@ use crate::process::{GitCommand, GitExecutor};
 ///   where the commit changes something).
 /// - `diff-index`: `--cached --quiet <tree-ish> --` (exit 1 where the index
 ///   differs). `commit_integration` holds both answers for an amend.
+///   Without `--cached`, `--name-only -z --no-renames --diff-filter=`
+///   `--end-of-options <tree-ish> --`: the working tree by the index's stat
+///   data, a file not up to date listed unread (git-diff-index.txt
+///   v2.43.0); `lfs_integration` runs it and `check-attr --source` on the
+///   minimum binary (`lfs::smudged_by_reset`).
 /// - `hash-object`: `--stdin-paths` (paths a line each: one opening with
 ///   `"` is C-unquoted, a trailing carriage return dropped —
 ///   `session::stash_landing`).
@@ -192,7 +206,9 @@ use crate::process::{GitCommand, GitExecutor};
 /// - `rev-list`: `--count`, `--merges`, `--not`, `--remotes`,
 ///   `--max-count=`, `--branches`, `--exclude=`, `--glob=`,
 ///   `--ignore-missing`, `--parents`, `--tags`, `--no-walk`,
-///   `--date-order`; `--stdin` (`log`'s too — rev-list-options.txt
+///   `--date-order`, `--first-parent`, `^<commit>^@` (all its parents
+///   left out — gitrevisions(7), unchanged from 2.42 to 2.55;
+///   `commit::reworded`); `--stdin` (`log`'s too — rev-list-options.txt
 ///   v2.43.0, outside the `git-rev-list` block): commits one a line,
 ///   `^<commit>` for what to leave out, a `--not` on the command line
 ///   binding no line of it and no id there weighed against the ref names;
@@ -202,9 +218,14 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `session::hidden::WalkStarts`, `session::undrawn`).
 /// - `rev-parse`: `--verify`, `-q` / `--quiet`, `--git-path`,
 ///   `--path-format=absolute` (2.31), `--show-toplevel`,
-///   `--absolute-git-dir`, `--show-object-format`, `--symbolic-full-name`,
+///   `--absolute-git-dir`, `--show-object-format`, `--show-ref-format`
+///   (2.45; written back as given by the git before, which has no
+///   reftable — `repo::open`), `--symbolic-full-name`,
 ///   `--show-prefix`, `--is-bare-repository`, `--end-of-options`,
-///   `<rev>^{commit}`, `<rev>^{tree}`.
+///   `<rev>^{commit}`, `<rev>^{tree}`, `<ref>@{<n>}` (the n-th prior
+///   value off the ref's reflog — gitrevisions(7); one past the oldest
+///   line, the value that line replaced, measured on 2.55 —
+///   `commit::amend_checked`).
 /// - `rm`: `--cached`, `-r`, `-f` / `--force`, `--quiet`, `--ignore-unmatch`.
 /// - `show`: `-z`, `-r`, `--name-status`, `--find-renames`,
 ///   `--diff-merges=first-parent` (2.31), `--format=`.
@@ -231,7 +252,14 @@ use crate::process::{GitCommand, GitExecutor};
 ///   (`ls-files --stage -z`'s lines, `discards::entry_apart`);
 ///   `update-ref`: `--create-reflog` (2.6), `-m`,
 ///   `<ref> <new>`, `--end-of-options <ref> <new> ""` (create-only CAS),
-///   `-m <msg> --end-of-options <ref> <new> <old>` (CAS; `branch::move_if_at`).
+///   `-m <msg> --end-of-options <ref> <new> <old>` (CAS; `branch::move_if_at`),
+///   `-m <msg> [--no-deref] <ref> <new> <old>` (CAS; `--no-deref` writes a
+///   detached `HEAD` itself — git-update-ref.txt v2.43.0;
+///   `commit::amend_checked`).
+/// - `var`: `GIT_AUTHOR_IDENT`, `GIT_COMMITTER_IDENT`, one a call — read
+///   strict (v2.43.0 `builtin/var.c` `cmd_var`:
+///   `git_var->read(IDENT_STRICT)`), dying with exit 128 where `git
+///   commit` would (`identity::read::person`).
 /// - `worktree`: `list --porcelain -z` (`-z` 2.36), `remove -- <path>`
 ///   and `move -- <worktree> <new-path>` (both 2.17), `add --quiet
 ///   [-b <name>] [--track] [--detach] -- <path> <start>` (`OPT__QUIET` in

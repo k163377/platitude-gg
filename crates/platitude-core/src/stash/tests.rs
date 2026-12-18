@@ -131,11 +131,31 @@ fn the_standing_names_the_one_refusal_that_applies() {
         partially_staged: 0,
     };
     // Unborn outranks everything: git refuses however dirty the tree is.
-    assert_eq!(standing(true, &counts(1, 2, 3, 0)).as_str(), "unborn");
-    assert_eq!(standing(false, &counts(1, 0, 0, 2)).as_str(), "conflicts");
-    assert_eq!(standing(false, &counts(0, 0, 0, 0)).as_str(), "clean");
-    assert_eq!(standing(false, &counts(0, 0, 1, 0)).as_str(), "ready");
-    assert_eq!(standing(false, &counts(2, 1, 0, 0)).as_str(), "ready");
+    assert_eq!(
+        standing(true, &counts(1, 2, 3, 0), false).as_str(),
+        "unborn"
+    );
+    assert_eq!(
+        standing(false, &counts(1, 0, 0, 2), true).as_str(),
+        "conflicts"
+    );
+    assert_eq!(
+        standing(false, &counts(0, 0, 0, 0), false).as_str(),
+        "clean"
+    );
+    assert_eq!(
+        standing(false, &counts(0, 0, 1, 0), false).as_str(),
+        "ready"
+    );
+    assert_eq!(
+        standing(false, &counts(2, 1, 0, 0), false).as_str(),
+        "ready"
+    );
+    // A file git cannot clean turns the whole push down.
+    assert_eq!(
+        standing(false, &counts(0, 1, 1, 0), true).as_str(),
+        "lfs-stuck"
+    );
 }
 
 /// The word a standing goes out in reads back as it; any other — the empty

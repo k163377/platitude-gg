@@ -51,6 +51,19 @@ impl InProgress {
         }
     }
 
+    /// The operation git knows by `command` ([`Self::command`]); any other
+    /// word is none.
+    pub fn named(command: &str) -> Option<Self> {
+        [
+            InProgress::Rebase,
+            InProgress::Merge,
+            InProgress::CherryPick,
+            InProgress::Revert,
+        ]
+        .into_iter()
+        .find(|op| op.command() == command)
+    }
+
     fn supports(self, continuation: Continuation) -> bool {
         match self {
             // `git merge` steps through nothing, so no `--skip`. `--quit` it
@@ -101,15 +114,10 @@ impl StopSeen {
     /// it by ([`InProgress::command`]; any other word is none), on `step`.
     #[must_use]
     pub fn of(command: &str, step: u32) -> Self {
-        let op = [
-            InProgress::Rebase,
-            InProgress::Merge,
-            InProgress::CherryPick,
-            InProgress::Revert,
-        ]
-        .into_iter()
-        .find(|op| op.command() == command);
-        Self { op, step }
+        Self {
+            op: InProgress::named(command),
+            step,
+        }
     }
 
     /// Refuses a way out where what stands now (`state`, with the rebase's

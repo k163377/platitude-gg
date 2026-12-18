@@ -6,6 +6,8 @@
 use crate::support::exec::env;
 use crate::support::{TestRepo, oid};
 use platitude_core::ReportKind;
+use platitude_core::ref_name::{self, RefKind};
+use platitude_core::repo::RefStore;
 use platitude_core::{branch, stash, tag};
 
 #[tokio::test]
@@ -16,9 +18,16 @@ async fn renaming_a_tag_keeps_the_object_it_names() {
     let object = repo.git(&["rev-parse", "v1.0.0"]);
     let (exec, cancel) = env();
 
-    tag::rename(&exec, &repo.path, "v1.0.0", "v1.0.1", &cancel)
-        .await
-        .expect("rename");
+    tag::rename(
+        &exec,
+        &repo.path,
+        "v1.0.0",
+        "v1.0.1",
+        RefStore::Files,
+        &cancel,
+    )
+    .await
+    .expect("rename");
 
     let tags = repo.git(&["tag", "--list"]);
     assert_eq!(tags, "v1.0.1", "the old name is gone");
@@ -247,9 +256,16 @@ async fn a_reftable_stores_lock_is_reported_as_a_lock_where_git_names_it() {
     let branch = branch::rename(&exec, &repo.path, "feature", "feat", false, &cancel)
         .await
         .expect_err("the store is locked");
-    let tag = tag::rename(&exec, &repo.path, "v1.0", "v1.1", &cancel)
-        .await
-        .expect_err("the store is locked");
+    let tag = tag::rename(
+        &exec,
+        &repo.path,
+        "v1.0",
+        "v1.1",
+        RefStore::Reftable,
+        &cancel,
+    )
+    .await
+    .expect_err("the store is locked");
     let stashed = stash::rename(&exec, &repo.path, oid(&chosen), "renamed", &cancel)
         .await
         .expect_err("the store is locked");
@@ -336,18 +352,19 @@ async fn the_name_rules_are_the_ones_git_applies() {
     for name in names {
         let git_says = repo.git_ok(&["check-ref-format", &format!("refs/heads/{name}")]);
         assert_eq!(
-            tag::ref_format_ok(name),
+            tag::ref_format_fault(name).is_none(),
             git_says,
             "disagreed about {name:?} (git says {git_says})"
         );
     }
     // Past the format, the two names `git tag` itself turns down (2.55's
     // `check_tag_ref`; 2.43 still makes `refs/tags/HEAD`), as a branch's
-    // box does (`branch::is_valid_name`).
+    // box does.
+    let tag_box = |name| ref_name::refusal(RefKind::Tag, name, RefStore::Reftable, None);
     for name in ["-dash", "HEAD"] {
-        assert!(!tag::is_valid_name(name), "{name:?}");
+        assert!(tag_box(name).is_some(), "{name:?}");
     }
-    assert!(tag::is_valid_name("HEADS-UP"), "only the whole name");
+    assert_eq!(tag_box("HEADS-UP"), None, "only the whole name");
 }
 
 /// What git itself does behind the fixed command lines the tests above
@@ -377,4 +394,58 @@ mod periodic {
             assert!(!repo.git_ok(&args), "{why}");
         }
     }
+
+    /// The name being renamed out of its own way (`RefsSnapshot::local_clash`)
+    /// for a branch alone: `branch -m` moves `a` to `a/b` and back, where a
+    /// tag's rename makes the new name beside the old one (`tag::rename`)
+    /// and git turns it down either way round, nothing moved
+    /// (`RefsSnapshot::tag_clash`).
+    #[tokio::test]
+    #[ignore = "git keeping a ref as a file behind the fixed create-then-delete: not worth the pre-merge run"]
+    async fn only_a_branch_is_renamed_into_its_own_folder_and_back() {
+        let mut repo = TestRepo::init();
+        repo.commit_file("a.txt", "a\n", "root");
+        repo.git(&["branch", "topic"]);
+        repo.git(&["tag", "release"]);
+        repo.git(&["tag", "rc/1"]);
+        let (exec, cancel) = env();
+
+        branch::rename(&exec, &repo.path, "topic", "topic/a", false, &cancel)
+            .await
+            .expect("into its own folder");
+        branch::rename(&exec, &repo.path, "topic/a", "topic", false, &cancel)
+            .await
+            .expect("and back");
+        for (from, to) in [("release", "release/v1"), ("rc/1", "rc")] {
+            tag::rename(&exec, &repo.path, from, to, RefStore::Files, &cancel)
+                .await
+                .expect_err(to);
+        }
+        assert_eq!(repo.git(&["tag", "--list"]), "rc/1\nrelease");
+    }
+}
+
+/// A reftable keeps names in other case apart: a tag renamed in case only
+/// is renamed, where files would lose both.
+#[tokio::test]
+async fn a_reftable_renames_a_tag_in_case_only() {
+    let Some(mut repo) = TestRepo::init_reftable() else {
+        return;
+    };
+    repo.commit_file("a.txt", "a\n", "root");
+    repo.git(&["tag", "v1.0"]);
+    let (exec, cancel) = env();
+
+    tag::rename(
+        &exec,
+        &repo.path,
+        "v1.0",
+        "V1.0",
+        RefStore::Reftable,
+        &cancel,
+    )
+    .await
+    .expect("renamed");
+
+    assert_eq!(repo.git(&["tag", "--list"]), "V1.0");
 }

@@ -105,6 +105,9 @@ pub struct RebasePlanModel {
     pub(super) drops: i32,
     /// How many rows the plan holds, for the run button's own phrase.
     pub(super) step_count: i32,
+    /// [`Self::makes_commits_now`], settled the same way: what the run
+    /// takes git's name and email for.
+    pub(super) makes_commits: bool,
     /// The row the page's selection sits on (-1 = none), and its verb —
     /// what the right pane's boxes read to know a reword is on screen.
     /// Held here so a reorder remaps it with the rows.
@@ -177,6 +180,32 @@ impl RebasePlanModel {
         self.loading && self.asked_from == from
     }
 
+    /// Whether the run writes a commit: git lays again every row from the
+    /// first one the plan moves or changes, oldest first, and a row still
+    /// in its place as a `pick` before that stays as it is. A drop lays
+    /// nothing, so a plan that only leaves out its newest rows writes none —
+    /// except over the first commit: `rebase -i --root` commits an empty
+    /// root to lay the rows onto before any step, so every such run writes
+    /// one (`Author identity unknown`, exit 128, measured on 2.55).
+    pub(super) fn makes_commits_now(&self) -> bool {
+        if self.root {
+            return true;
+        }
+        let steps = self.steps.iter().rev();
+        let initial = self
+            .initial
+            .iter()
+            .rev()
+            .map(Some)
+            .chain(std::iter::repeat(None));
+        steps
+            .zip(initial)
+            .skip_while(|(step, oid)| {
+                *oid == Some(&step.oid_hex) && Self::todo_action_of(step).0 == TodoAction::Pick
+            })
+            .any(|(step, _)| Self::todo_action_of(step).0 != TodoAction::Drop)
+    }
+
     pub(super) fn drop_count(&self) -> i32 {
         let drops = self.steps.iter().filter(|s| s.action == "drop").count();
         i32::try_from(drops).unwrap_or(i32::MAX)
@@ -237,6 +266,7 @@ impl RebasePlanModel {
     pub(super) fn settle(&mut self) {
         self.dirty = self.is_dirty();
         self.drops = self.drop_count();
+        self.makes_commits = self.makes_commits_now();
         self.step_count = i32::try_from(self.steps.len()).unwrap_or(i32::MAX);
         let selected = usize::try_from(self.selected_row)
             .ok()

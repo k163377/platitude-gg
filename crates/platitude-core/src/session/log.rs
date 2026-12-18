@@ -428,6 +428,8 @@ impl RepoSession {
                     });
                 }
                 self.tell_graph_landed(answer);
+                // After the rows, off the way to the first of them.
+                self.read_shallow();
                 self.draw_after_the_stream();
                 self.draw_shown_if_moved();
                 watch.answered();
@@ -695,6 +697,9 @@ impl RepoSession {
                 RefreshOutcome::Changed
             }
         };
+        // Outside the lock the swap took, landed or found the screen
+        // current, and told before the pass answers.
+        self.read_shallow();
         watch.answered();
         self.settle_readings();
         outcome
@@ -710,11 +715,14 @@ impl RepoSession {
     /// (a ref moved, the tree came clean) asked twice, the second taking
     /// the first's walk over part-way. The other worktrees' pass stays
     /// apart: a status per worktree, too slow to wait on (its rows are drawn
-    /// as they land, `RepoSession::readings_moved`).
+    /// as they land, `RepoSession::readings_moved`). The identity is read
+    /// again beside them ([`Self::refresh_author`]): one set or taken out in
+    /// a terminal, or an included file edited, moves no ref.
     pub fn refresh_quick(self: &Arc<Self>) {
         self.settle_snapshots(true);
         // A refresh asked by hand reads every worktree as well.
         self.refresh_carried();
+        self.refresh_author();
     }
 
     /// The opening's [`Self::refresh_quick`], the stashes left to the

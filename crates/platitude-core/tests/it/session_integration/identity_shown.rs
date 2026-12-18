@@ -12,7 +12,7 @@ fn shown_addresses(events: &[SessionEvent]) -> Vec<String> {
     events
         .iter()
         .filter_map(|e| match e {
-            SessionEvent::AuthorShown { shown } => shown.email.clone(),
+            SessionEvent::AuthorShown { shown } => shown.author.as_ref()?.email.clone(),
             _ => None,
         })
         .collect()

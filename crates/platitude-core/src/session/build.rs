@@ -57,14 +57,18 @@ impl Replay<'_> {
     }
 
     /// Refuses the replay when HEAD is no longer the commit the todo was
-    /// written for: the helper replaces git's todo whole, so a commit that
-    /// landed since is not in it, and a rebase silently drops what the todo
-    /// leaves out.
+    /// written for: a commit that landed since is not in the plan, and a
+    /// rebase silently drops what the todo leaves out. Nothing has run, so
+    /// this refusal names no command (`report::rewrite_tip_moved`).
     ///
     /// Inside the replay, so before each spawn: the carry runs it twice,
     /// with a `detect` and a stash between, and a check before the first
-    /// alone leaves that stretch open. The window only narrows — git takes
-    /// a todo but not the tip it was written for.
+    /// alone leaves that stretch open. A commit that lands between this
+    /// look and git's own read of the tip is caught by the helper, which
+    /// finds it in git's todo and installs nothing
+    /// ([`sequencer::apply_plan`]), and one that lands while git replays by
+    /// the replay's end ([`sequencer::rebase_interactive`]); this one
+    /// spares the stash round.
     async fn tip_still_stands(
         &self,
         executor: &GitExecutor,

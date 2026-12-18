@@ -6,10 +6,15 @@ use super::*;
 
 impl RepoSession {
     /// Re-reads the author identity and signing configuration — as the
-    /// repository opens, and after the window writes an identity outside
-    /// any session (`hub::Tabs::refresh_authors`). The task answers once
-    /// the configuration has published with the read that did not land,
-    /// empty where it did. `None` where no repository is open.
+    /// repository opens, where a status shows HEAD on another branch
+    /// ([`Self::authorship_status`]: an `includeIf "onbranch:"` follows
+    /// it), on a refresh asked by hand ([`Self::refresh_quick`]), and where
+    /// the window asks — coming back, after it writes an identity outside
+    /// any session (`hub::Tabs::refresh_authors`). A value set in a terminal
+    /// is read at the first of those, and so is one a failed read missed.
+    /// The task answers once the configuration has published with the read
+    /// that did not land, empty where it did. `None` where no repository is
+    /// open.
     ///
     /// A follow read whose askers wait (`session::asks`): one read at a
     /// time, so an older answer never lands after a newer one, and an ask
@@ -26,7 +31,7 @@ impl RepoSession {
                     match identity::load(&s.executor, &workdir, &cancel).await {
                         Ok(config) => {
                             s.read_well(FollowUp::Author.label());
-                            relock(&s.authorship).identity = Some(config.identity.clone());
+                            relock(&s.authorship).recorded = Some(config.recorded.clone());
                             s.sink.event(SessionEvent::AuthorLoaded { config });
                             s.read_identity_shown();
                             Vec::new()
@@ -44,22 +49,34 @@ impl RepoSession {
         }))
     }
 
-    /// Reads the identity as `.mailmap` spells it ([`identity::shown`]) —
-    /// after each identity read, and wherever a status shows HEAD moved
+    /// Reads the two people git records as `.mailmap` spells them
+    /// ([`identity::shown`], one process for both) — after each identity
+    /// read, and wherever a status shows HEAD moved
     /// ([`Self::authorship_status`]): a pull or a switch may bring another
     /// `.mailmap`, one edited and not committed reaches it at the next move.
     /// Apart from the identity's read, so a commit waits on no face. A newer
     /// ask cancels the one still out; nothing to read before an identity
     /// is.
     fn read_identity_shown(self: &Arc<Self>) {
-        let Some(identity) = relock(&self.authorship).identity.clone() else {
+        let Some(recorded) = relock(&self.authorship).recorded.clone() else {
             return;
         };
         self.spawn_read_latest(
             "identity-shown",
             &self.latest.identity_shown,
             |s, workdir, cancel| async move {
-                let shown = identity::shown(&s.executor, &workdir, &identity, &cancel).await?;
+                let people = [&recorded.author, &recorded.committer];
+                let asked: Vec<_> = people.into_iter().flatten().cloned().collect();
+                let mut shown = identity::shown(&s.executor, &workdir, &asked, &cancel)
+                    .await?
+                    .into_iter();
+                let mut spelt = |person: &Option<identity::Identity>| {
+                    person.as_ref().and_then(|_| shown.next())
+                };
+                let shown = identity::Recorded {
+                    author: spelt(&recorded.author),
+                    committer: spelt(&recorded.committer),
+                };
                 Ok(SessionEvent::AuthorShown { shown })
             },
         );
@@ -169,28 +186,34 @@ impl RepoSession {
         }
     }
 
-    /// A status read published: where it shows HEAD moved, the identity's
-    /// `.mailmap` spelling is read again, and where an amend is in view, its
-    /// asks go again for what moved under it — HEAD's author, and the index or
-    /// HEAD the last ask was about. Nothing staged needs no git — an amend of
-    /// the message alone never empties a commit ([`commit::commit`] lets an
-    /// empty HEAD's through).
+    /// A status read published: where it shows HEAD on another branch, the
+    /// identity is read again ([`Self::refresh_author`], its `.mailmap`
+    /// spelling behind it); where it shows HEAD on another commit, that
+    /// spelling alone; and where an amend is in view, its asks go again for
+    /// what moved under it — HEAD's author, and the index or HEAD the last
+    /// ask was about. Nothing staged needs no git — an amend of the message
+    /// alone never empties a commit ([`commit::commit`] lets an empty HEAD's
+    /// through).
     pub(super) fn authorship_status(self: &Arc<Self>, status: &crate::status::WorktreeStatus) {
         let key = AmendKey {
             head: status.branch_oid,
             staged: status.staged().next().is_some(),
             print: status.staged_print,
         };
-        let (moved, ask, author) = {
+        let (moved, switched, ask, author) = {
             let mut kept = relock(&self.authorship);
             let moved = kept.head_moved(key.head);
+            let switched = kept.branch_switched(status.branch_head.as_deref());
             (
                 moved,
+                switched,
                 kept.amend.ask_about(key),
                 kept.amend.ask_author(moved),
             )
         };
-        if moved {
+        if switched {
+            self.refresh_author();
+        } else if moved {
             self.read_identity_shown();
         }
         if author {
@@ -210,16 +233,17 @@ impl RepoSession {
     }
 }
 
-/// What the reads of who a commit is by keep between them: the identity the
-/// last configuration read found, which its `.mailmap` spelling is read for
-/// ([`RepoSession::read_identity_shown`]); the HEAD the last published status
-/// showed, so one that shows it moved asks again what a move may change; the
-/// HEAD the last author read answered about; and the amend watch. Each is
-/// `None` before its first.
+/// What the reads of who a commit is by keep between them: the two people
+/// the last configuration read found git records, whose `.mailmap`
+/// spelling is read for ([`RepoSession::read_identity_shown`]); the HEAD and the branch the last
+/// published status showed, so one that shows either moved asks again what
+/// a move may change; the HEAD the last author read answered about; and the
+/// amend watch. Each is `None` before its first.
 #[derive(Debug, Default)]
 pub(crate) struct Authorship {
-    identity: Option<identity::Identity>,
+    recorded: Option<identity::Recorded>,
     head_seen: Option<Option<crate::oid::Oid>>,
+    branch_seen: Option<Option<String>>,
     author_at: Option<Option<crate::oid::Oid>>,
     amend: AmendWatch,
 }
@@ -230,6 +254,17 @@ impl Authorship {
     /// may have found the HEAD before this one.
     fn head_moved(&mut self, head: Option<crate::oid::Oid>) -> bool {
         self.head_seen.replace(head) != Some(head)
+    }
+
+    /// Whether a status showing HEAD on `branch` (`None` detached) shows it
+    /// on another branch than the last one did, which it then holds — a
+    /// switch between two branches on one commit too, which moves no HEAD.
+    /// Not the first status: the opening's own identity read is beside it.
+    fn branch_switched(&mut self, branch: Option<&str>) -> bool {
+        let branch = branch.map(str::to_string);
+        self.branch_seen
+            .replace(branch.clone())
+            .is_some_and(|seen| seen != branch)
     }
 
     /// Whether the last author read answered about a HEAD the last status
@@ -327,6 +362,19 @@ mod tests {
         assert!(kept.head_moved(two));
         assert!(kept.head_moved(None), "HEAD gone unborn");
         assert!(!kept.head_moved(None));
+    }
+
+    /// HEAD switches branch where a status shows another one than the last,
+    /// a switch on one commit and a detach included — never on the first.
+    #[test]
+    fn a_switch_is_another_branch_than_the_last_status_showed() {
+        let mut kept = Authorship::default();
+        assert!(!kept.branch_switched(Some("main")), "the first status");
+        assert!(!kept.branch_switched(Some("main")));
+        assert!(kept.branch_switched(Some("topic")));
+        assert!(kept.branch_switched(None), "detached");
+        assert!(!kept.branch_switched(None));
+        assert!(kept.branch_switched(Some("topic")));
     }
 
     /// The last author answered is let go of only where a status shows its

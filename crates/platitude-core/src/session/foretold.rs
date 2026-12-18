@@ -68,6 +68,7 @@ pub(super) struct Told {
     pub(super) eol_marks: Arc<Vec<EolMark>>,
     pub(super) lfs_needed: usize,
     pub(super) not_copied: Arc<Vec<String>>,
+    pub(super) lfs_stuck: Arc<Vec<String>>,
     pub(super) stop: integrate::RebaseStop,
 }
 
@@ -86,6 +87,7 @@ impl Told {
             eol_marks,
             lfs_needed,
             not_copied,
+            lfs_stuck,
             stop,
         } = self;
         SessionEvent::StatusLoaded {
@@ -101,6 +103,7 @@ impl Told {
             eol_marks,
             lfs_needed,
             not_copied,
+            lfs_stuck,
             stop,
         }
     }
@@ -373,6 +376,7 @@ mod tests {
             eol_marks: Arc::new(vec![mark("both.txt", true), mark("both.txt", false)]),
             lfs_needed: 4,
             not_copied: Arc::new(vec!["big.bin".to_string()]),
+            lfs_stuck: Arc::new(vec!["big.bin".to_string()]),
             stop: integrate::RebaseStop::default(),
         }
     }

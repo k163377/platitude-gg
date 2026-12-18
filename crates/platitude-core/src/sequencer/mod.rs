@@ -15,8 +15,8 @@ mod todo;
 
 pub use plan::{Edit, EditPlan, plan_edit, plan_for};
 pub use run::{
-    HELPER_NAME, TODO_EDITOR_FLAG, apply_plan, framed, helper_in, helper_path, rebase_interactive,
-    sequence_editor_command, unframed,
+    Applied, HELPER_NAME, TIP_MOVED_SAID, TODO_EDITOR_FLAG, apply_plan, framed, helper_in,
+    helper_path, rebase_interactive, sequence_editor_command, unframed,
 };
 pub use todo::{MergedTodo, RebaseStep, TodoAction, TodoLine, merge_todo, render_todo};
 

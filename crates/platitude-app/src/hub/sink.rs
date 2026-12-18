@@ -176,6 +176,7 @@ impl SessionSink for BridgeSink {
                 self.feeds.tab.push(TabMsg::Opened {
                     title,
                     path: info.workdir.to_string_lossy().into_owned(),
+                    refs_as_files: info.ref_store == platitude_core::repo::RefStore::Files,
                 });
             }
             SessionEvent::OpenFailed { path, error } => {
@@ -259,6 +260,9 @@ impl SessionSink for BridgeSink {
                 walked,
                 truncated,
             }),
+            SessionEvent::ShallowRead { edges } => {
+                self.feeds.graph.push(GraphMsg::Shallow(edges));
+            }
             SessionEvent::UndrawnRead { undrawn } => {
                 self.feeds.graph.push(GraphMsg::Undrawn(undrawn));
             }
@@ -339,6 +343,7 @@ impl SessionSink for BridgeSink {
                 eol_marks,
                 lfs_needed,
                 not_copied,
+                lfs_stuck,
                 stop,
             } => {
                 // One message per WIP list: each answers about the whole tree
@@ -362,6 +367,7 @@ impl SessionSink for BridgeSink {
                         eol_marks: Arc::clone(&eol_marks),
                         lfs_needed,
                         not_copied: Arc::clone(&not_copied),
+                        lfs_stuck: Arc::clone(&lfs_stuck),
                         stop: stop.clone(),
                     });
                 }
@@ -380,6 +386,7 @@ impl SessionSink for BridgeSink {
                         eol_marks,
                         lfs_needed,
                         not_copied,
+                        lfs_stuck,
                         stop,
                     })));
             }
@@ -600,18 +607,16 @@ impl SessionSink for BridgeSink {
             }
             SessionEvent::AuthorLoaded { config } => {
                 self.feeds.tab.push(TabMsg::Author {
-                    complete: config.identity.is_complete(),
-                    name: config.identity.name.unwrap_or_default(),
-                    email: config.identity.email.unwrap_or_default(),
+                    recorded: config.recorded,
+                    merge_ff: config.merge_ff,
                     sign_commits: config.signing.sign_commits,
                     signing_format: config.signing.format.as_str().to_string(),
                 });
             }
             SessionEvent::AuthorUnread => self.feeds.tab.push(TabMsg::AuthorUnread),
-            SessionEvent::AuthorShown { shown } => self.feeds.tab.push(TabMsg::AuthorShown {
-                name: shown.name.unwrap_or_default(),
-                email: shown.email.unwrap_or_default(),
-            }),
+            SessionEvent::AuthorShown { shown } => {
+                self.feeds.tab.push(TabMsg::AuthorShown { shown })
+            }
             SessionEvent::RemoteBranchChecked {
                 target,
                 local,
@@ -705,6 +710,9 @@ impl SessionSink for BridgeSink {
             SessionEvent::AmendChecked { empties } => {
                 self.feeds.tab.push(TabMsg::AmendChecked { empties });
             }
+            SessionEvent::NameRules { path_limit } => {
+                self.feeds.tab.push(TabMsg::NameRules { path_limit });
+            }
             // Unasked fetches go to the toolbar indicator only: no press
             // waits on their id, and their failure raises no panel (デザイン規約
             // §リモートから取り込む). The id rides along for the indicator,
@@ -755,6 +763,9 @@ impl SessionSink for BridgeSink {
             }
             SessionEvent::WriteStopped { .. } => self.feeds.tab.push(TabMsg::WriteStopped),
             SessionEvent::WriteAside { .. } => self.feeds.tab.push(TabMsg::WriteAside),
+            SessionEvent::WriteReworded { to, .. } => {
+                self.feeds.tab.push(TabMsg::WriteReworded(to.to_hex()));
+            }
             SessionEvent::ReadFor { id } => {
                 self.feeds.tab.push(TabMsg::ReadFor { id: id.as_u64() })
             }

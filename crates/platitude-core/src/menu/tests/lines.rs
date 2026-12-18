@@ -6,6 +6,7 @@
 
 use super::testkit::*;
 use crate::footprint::Footprint;
+use crate::identity::Recordable;
 use crate::menu::{
     Can, Facts, History, Nowhere, On, Placing, Row, RowWorktree, Subject, Why, WorktreeOut, lines,
     worktree_left,
@@ -480,6 +481,7 @@ fn a_worktrees_row_leads_to_it_and_removes_it() {
             main: false,
             here,
             locked,
+            changed: false,
         }),
         leads: if here { Leads::Nowhere } else { Leads::Itself },
         ..row(WORKTREE, "/w/side", &blocked)
@@ -489,14 +491,13 @@ fn a_worktrees_row_leads_to_it_and_removes_it() {
     assert_eq!(at(&menu, Row::Reach), LIVE);
     assert!(!elsewhere.switch_asks());
     assert_eq!(at(&menu, Row::RemoveWorktree), LIVE);
-    for row in [
-        Row::BranchHere,
-        Row::Merge,
-        Row::Rebase,
-        Row::WorktreeHere,
-        Row::TagHere,
-    ] {
+    for row in [Row::BranchHere, Row::WorktreeHere, Row::TagHere] {
         assert_eq!(at(&menu, row), LIVE, "{row:?}: as its commit's");
+    }
+    // The gate stands with no operation: unmerged paths, which git merges
+    // and rebases nothing over.
+    for row in [Row::Merge, Row::Rebase] {
+        assert_eq!(at(&menu, row), greyed(Why::ConflictsHere), "{row:?}");
     }
     assert_eq!(at(&menu, Row::DeleteBranch), None);
     let shown = said(&other(true, false));
@@ -514,6 +515,7 @@ fn a_worktrees_row_leads_to_it_and_removes_it() {
             main: true,
             here: false,
             locked: false,
+            changed: false,
         }),
         leads: Leads::Itself,
         ..row(WORKTREE, "/w/repo", &blocked)
@@ -662,6 +664,7 @@ fn a_row_with_no_branch_of_its_own_takes_none_out() {
             main: false,
             here: false,
             locked: false,
+            changed: false,
         }),
         leads: Leads::Itself,
         ..row(WORKTREE, "/w/detached", &tree)
@@ -873,8 +876,9 @@ fn an_unborn_head_greys_what_needs_its_history() {
 /// A graph row's commit off the history of the branch HEAD is on has
 /// nothing a rewrite can take: squash, drop and `rebase --interactive`
 /// grey, while revert and cherry-pick — which act on top of HEAD — stay
-/// live. Where the drawn rows cannot say, the rows stay live and git
-/// answers.
+/// live. Past a merge they grey too: core turns the range down before
+/// anything runs. Where the drawn rows cannot say, the rows stay live and
+/// git answers.
 #[test]
 fn a_rewrite_greys_on_a_commit_off_heads_history() {
     let tree = on_main();
@@ -891,10 +895,215 @@ fn a_rewrite_greys_on_a_commit_off_heads_history() {
     }
     assert_eq!(at(&off, Row::Revert), LIVE);
     assert_eq!(at(&off, Row::CherryPick), LIVE);
-    for history in [Some(History::Straight), Some(History::PastMerge), None] {
+    let past = graph(Some(History::PastMerge));
+    for row in rewrites {
+        assert_eq!(at(&past, row), greyed(Why::PastMerge), "{row:?}");
+    }
+    assert_eq!(at(&past, Row::Revert), LIVE);
+    for history in [Some(History::Straight), None] {
         let menu = graph(history);
         for row in rewrites {
             assert_eq!(at(&menu, row), LIVE, "{row:?} {history:?}");
         }
     }
+}
+
+#[test]
+fn a_merge_commit_greys_its_pick_and_its_revert() {
+    let tree = on_main();
+    let graph = |parents| {
+        said(&on_graph(Subject {
+            parents,
+            ..row(None, "", &tree)
+        }))
+    };
+    let merge = graph(Some(2));
+    assert_eq!(at(&merge, Row::CherryPick), greyed(Why::MergeCommit));
+    assert_eq!(at(&merge, Row::Revert), greyed(Why::MergeCommit));
+    for parents in [Some(1), Some(0), None] {
+        let menu = graph(parents);
+        assert_eq!(at(&menu, Row::CherryPick), LIVE, "{parents:?}");
+        assert_eq!(at(&menu, Row::Revert), LIVE, "{parents:?}");
+    }
+}
+
+#[test]
+fn a_first_commit_greys_its_squash_and_the_branch_s_only_one_its_drop() {
+    let tree = on_main();
+    let graph = |commit, parents| {
+        said(&on_graph(Subject {
+            commit: Some(oid(commit)),
+            history: Some(History::Straight),
+            parents,
+            ..row(None, "", &tree)
+        }))
+    };
+    let first = graph(OTHER, Some(0));
+    assert_eq!(at(&first, Row::Squash), greyed(Why::FirstCommit));
+    // Under other commits, a drop lays them again on nothing: git takes it.
+    assert_eq!(at(&first, Row::Drop), LIVE);
+    let only = graph(HEAD, Some(0));
+    assert_eq!(at(&only, Row::Drop), greyed(Why::OnlyCommit));
+    assert_eq!(at(&only, Row::RebaseInteractive), LIVE);
+    for parents in [Some(1), None] {
+        let menu = graph(HEAD, parents);
+        assert_eq!(at(&menu, Row::Squash), LIVE, "{parents:?}");
+        assert_eq!(at(&menu, Row::Drop), LIVE, "{parents:?}");
+    }
+}
+
+/// A squash takes the commit it folds into into its range: where that
+/// commit is a merge, core turns the range down as one past a merge
+/// (`report::rewrite_across_merge`), and the row says it folds into a merge —
+/// no merge stands above it. A drop and the plan start at the row, under
+/// which the merge stays; where the window cannot say, git answers.
+#[test]
+fn a_squash_into_a_merge_greys_saying_so() {
+    let tree = on_main();
+    let graph = |parent_parents| {
+        said(&on_graph(Subject {
+            history: Some(History::Straight),
+            parents: Some(1),
+            parent_parents,
+            ..row(None, "", &tree)
+        }))
+    };
+    let onto = graph(Some(2));
+    assert_eq!(at(&onto, Row::Squash), greyed(Why::IntoMerge));
+    assert_eq!(at(&onto, Row::Drop), LIVE);
+    assert_eq!(at(&onto, Row::RebaseInteractive), LIVE);
+    for parent_parents in [Some(1), Some(0), None] {
+        assert_eq!(
+            at(&graph(parent_parents), Row::Squash),
+            LIVE,
+            "{parent_parents:?}"
+        );
+    }
+}
+
+/// Where a shallow clone's history stops, a rewrite whose range reaches
+/// under it greys (`report::rewrite_unfetched_base`, the plan's
+/// `unfetched-base`): a drop and the plan of the edge itself — the branch's
+/// only commit here too —, a squash of the commit on it. A drop on the edge
+/// and a squash of the edge reach no further than they do anywhere.
+#[test]
+fn a_rewrite_reaching_under_a_shallow_edge_greys() {
+    let tree = on_main();
+    let graph = |commit, parents, shallow| {
+        said(&on_graph(Subject {
+            commit: Some(oid(commit)),
+            history: Some(History::Straight),
+            parents: Some(parents),
+            shallow,
+            ..row(None, "", &tree)
+        }))
+    };
+    let edge = graph(OTHER, 0, crate::menu::Shallow::Edge);
+    assert_eq!(at(&edge, Row::Drop), greyed(Why::UnfetchedBase));
+    assert_eq!(
+        at(&edge, Row::RebaseInteractive),
+        greyed(Why::UnfetchedBase)
+    );
+    assert_eq!(at(&edge, Row::Squash), greyed(Why::FirstCommit));
+    let only = graph(HEAD, 0, crate::menu::Shallow::Edge);
+    assert_eq!(at(&only, Row::Drop), greyed(Why::UnfetchedBase));
+    let on_edge = graph(OTHER, 1, crate::menu::Shallow::OnEdge);
+    assert_eq!(at(&on_edge, Row::Squash), greyed(Why::UnfetchedBase));
+    assert_eq!(at(&on_edge, Row::Drop), LIVE);
+    assert_eq!(at(&on_edge, Row::RebaseInteractive), LIVE);
+}
+
+#[test]
+fn with_no_identity_the_rows_that_make_a_commit_grey_and_a_fast_forward_does_not() {
+    let tree = on_main();
+    let graph = |commit, history, fast_forward| {
+        said(&on_graph(Subject {
+            commit: Some(oid(commit)),
+            history,
+            fast_forward,
+            parents: Some(1),
+            identity: Recordable::default(),
+            ..row(None, "", &tree)
+        }))
+    };
+    let ahead = graph(OTHER, Some(History::Off), Some(true));
+    assert_eq!(at(&ahead, Row::Merge), LIVE);
+    assert_eq!(at(&ahead, Row::Rebase), LIVE);
+    assert_eq!(at(&ahead, Row::CherryPick), greyed(Why::NoIdentity));
+    assert_eq!(at(&ahead, Row::Revert), greyed(Why::NoIdentity));
+    let apart = graph(OTHER, Some(History::Off), Some(false));
+    assert_eq!(at(&apart, Row::Merge), greyed(Why::NoIdentity));
+    assert_eq!(at(&apart, Row::Rebase), greyed(Why::NoIdentity));
+    // Where the window cannot say, git answers at the press.
+    let unread = graph(OTHER, None, None);
+    assert_eq!(at(&unread, Row::Merge), LIVE);
+    assert_eq!(at(&unread, Row::Rebase), LIVE);
+    let below = graph(OTHER, Some(History::PastMerge), Some(false));
+    assert_eq!(at(&below, Row::Squash), greyed(Why::PastMerge));
+    let mine = graph(OTHER, Some(History::Straight), Some(false));
+    assert_eq!(at(&mine, Row::Squash), greyed(Why::NoIdentity));
+    assert_eq!(at(&mine, Row::Drop), greyed(Why::NoIdentity));
+    // The plan's run says what it takes; opening it takes nothing.
+    assert_eq!(at(&mine, Row::RebaseInteractive), LIVE);
+    // A drop of the tip lays nothing again.
+    let tip = graph(HEAD, Some(History::Straight), None);
+    assert_eq!(at(&tip, Row::Drop), LIVE);
+}
+
+/// git keeps a worktree that holds uncommitted work: its remove greys,
+/// after the lock and the tab standing in it.
+#[test]
+fn a_worktree_holding_uncommitted_work_greys_its_remove() {
+    let tree = on_main();
+    let side = |locked: bool, changed: bool| {
+        said(&Subject {
+            worktree: Some(RowWorktree {
+                main: false,
+                here: false,
+                locked,
+                changed,
+            }),
+            leads: Leads::Itself,
+            ..row(WORKTREE, "/w/side", &tree)
+        })
+    };
+    assert_eq!(
+        at(&side(false, true), Row::RemoveWorktree),
+        greyed(Why::WorktreeChanged)
+    );
+    assert_eq!(
+        at(&side(true, true), Row::RemoveWorktree),
+        greyed(Why::Locked)
+    );
+    assert_eq!(at(&side(false, false), Row::RemoveWorktree), LIVE);
+}
+
+/// A rewrite of the merge itself takes the merge into its range, which
+/// core turns down as one past it; the row says the commit is a merge.
+#[test]
+fn a_rewrite_of_a_merge_commit_greys_as_a_merge_commit() {
+    let tree = on_main();
+    let menu = said(&on_graph(Subject {
+        history: Some(History::Straight),
+        parents: Some(2),
+        ..row(None, "", &tree)
+    }));
+    for row in [Row::Squash, Row::Drop, Row::RebaseInteractive] {
+        assert_eq!(at(&menu, row), greyed(Why::MergeCommit), "{row:?}");
+    }
+}
+
+/// `--hard` over a changed file git cannot run Git LFS on fails part-way,
+/// the file left deleted; `--soft` and `--mixed` leave the tree be.
+#[test]
+fn a_changed_file_git_cannot_run_lfs_on_greys_the_hard_reset_alone() {
+    let tree = on_main();
+    let menu = said(&on_graph(Subject {
+        uncommitted: true,
+        lfs_stuck: true,
+        ..row(None, "", &tree)
+    }));
+    assert_eq!(at(&menu, Row::ResetHard), greyed(Why::LfsStuck));
+    assert_eq!(at(&menu, Row::ResetMixed), LIVE);
+    assert_eq!(at(&menu, Row::ResetSoft), LIVE);
 }

@@ -45,9 +45,15 @@ impl RepoTab {
         }
         for msg in batch {
             match msg {
-                TabMsg::Opened { title, path } => {
+                TabMsg::Opened {
+                    title,
+                    path,
+                    refs_as_files,
+                } => {
                     self.state = "open".into();
                     self.title = title;
+                    self.refs_as_files = refs_as_files;
+                    self.name_rules_seq += 1;
                     // The picker opens beside the repository, not the
                     // linked worktree the tab stands in (`Hub::home_worktree`) —
                     // the worktrees' folder holds only worktrees of this one.
@@ -108,22 +114,16 @@ impl RepoTab {
                     }
                 }
                 TabMsg::Author {
-                    name,
-                    email,
-                    complete,
+                    recorded,
+                    merge_ff,
                     sign_commits,
                     signing_format,
                 } => {
-                    // Another identity is shown as configured until its `.mailmap` spelling lands
-                    // (`AuthorShown`); the same one read again keeps the spelling it has.
-                    if name != self.author_name || email != self.author_email {
-                        self.author_shown_name.clone_from(&name);
-                        self.author_shown_email.clone_from(&email);
-                    }
-                    self.author_name = name;
-                    self.author_email = email;
-                    self.read_author_avatar();
-                    self.identity_ready = complete;
+                    self.recordable = recorded.recordable();
+                    self.author.read(recorded.author);
+                    self.committer.read(recorded.committer);
+                    self.read_faces();
+                    self.merge_ff = merge_ff;
                     self.identity_read = true;
                     self.identity_unread = false;
                     self.signs_commits = sign_commits;
@@ -135,10 +135,10 @@ impl RepoTab {
                     self.identity_read = true;
                     self.identity_unread = true;
                 }
-                TabMsg::AuthorShown { name, email } => {
-                    self.author_shown_name = name;
-                    self.author_shown_email = email;
-                    self.read_author_avatar();
+                TabMsg::AuthorShown { shown } => {
+                    self.author.spelt(shown.author);
+                    self.committer.spelt(shown.committer);
+                    self.read_faces();
                     self.compare_head_author();
                 }
                 TabMsg::Signature {
@@ -208,14 +208,15 @@ impl RepoTab {
                     self.head_message_seq += 1;
                 }
                 TabMsg::HeadAuthor { author } => {
-                    self.head_author_name = author.name;
-                    self.head_author_email = author.email;
-                    self.head_shown_author_name = author.shown_name;
-                    self.head_shown_author_email = author.shown_email;
-                    self.read_head_author_avatar();
+                    self.head_author.read_head(author);
+                    self.read_faces();
                     self.compare_head_author();
                 }
                 TabMsg::AmendChecked { empties } => self.amend_empties = empties,
+                TabMsg::NameRules { path_limit } => {
+                    self.path_limit = path_limit;
+                    self.name_rules_seq += 1;
+                }
                 TabMsg::AutoFetch {
                     id,
                     kind,
@@ -275,6 +276,7 @@ impl RepoTab {
                 // flag is already standing when the answer below is read.
                 TabMsg::WriteStopped => self.last_write_stopped = true,
                 TabMsg::WriteAside => self.last_write_aside = true,
+                TabMsg::WriteReworded(to) => self.last_write_reworded = to,
                 TabMsg::PacedRead { worktree: None } => {
                     self.paced_seq = self.paced_seq.wrapping_add(1)
                 }
@@ -303,6 +305,7 @@ impl RepoTab {
                         // has not stopped yet — nor landed aside.
                         self.last_write_stopped = false;
                         self.last_write_aside = false;
+                        self.last_write_reworded.clear();
                         self.read_writes_out(false);
                     } else {
                         self.settle_write(
@@ -600,6 +603,7 @@ impl RepoTab {
             landed,
             stopped: self.last_write_stopped,
             at_tip,
+            reworded_to: std::mem::take(&mut self.last_write_reworded),
             error,
             own_words,
             head_seq,
@@ -652,6 +656,7 @@ impl RepoTab {
             landed: !failed,
             stopped: false,
             at_tip: false,
+            reworded_to: String::new(),
             error,
             own_words,
             head_seq: 0,
@@ -758,6 +763,8 @@ fn report_word(kind: ReportKind) -> String {
         ReportKind::TagGone => "tag-gone",
         ReportKind::StopMoved => "stop-moved",
         ReportKind::StopEnded => "stop-ended",
+        ReportKind::NeedsLfs => "needs-lfs",
+        ReportKind::CopyRefused => "copy-refused",
         ReportKind::PullUntracked => "pull-untracked",
         ReportKind::RestoreRemoteTaken => "restore-remote-taken",
         ReportKind::RestoreWorktreeGone => "restore-worktree-gone",

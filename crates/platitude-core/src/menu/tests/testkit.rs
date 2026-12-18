@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::Oid;
 use crate::footprint::Footprint;
-use crate::menu::{Can, Facts, On, Placing, Row, Seen, Subject, Why, lines};
+use crate::menu::{Can, Facts, On, Placing, Row, Seen, Shallow, Subject, Why, lines};
 use crate::offers::{
     BranchFar, FarSide, Leads, RefKind, TagDeleteHeld, TagFar, TagSides, Tracks, TreeStanding,
 };
@@ -91,6 +91,14 @@ pub(super) fn row<'a>(kind: Option<RefKind>, name: &'a str, tree: &'a TreeStandi
         push_to: "",
         tip_held_elsewhere: false,
         uncommitted: false,
+        lfs_stuck: false,
+        parents: None,
+        parent_parents: None,
+        shallow: Shallow::Whole,
+        fast_forward: None,
+        identity: crate::identity::Recordable::UNKNOWN,
+        merge_commits: false,
+        conflicts: false,
     }
 }
 

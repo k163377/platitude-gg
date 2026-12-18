@@ -22,7 +22,10 @@
 //! A file git cannot take — a required filter's driver missing (Git LFS not
 //! installed), a `working-tree-encoding` it cannot convert — is not copied
 //! and the write still throws it away: `Not-copied:` names it, and no
-//! restore brings it back. Nothing is recorded while HEAD has no commit.
+//! restore brings it back. A `reset --hard` is turned down instead over a
+//! tracked one, whatever git's reason ([`Copied::tracked_left_out`],
+//! `RepoSession::hold_reset`). Nothing is recorded while HEAD has no
+//! commit.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -111,6 +114,17 @@ pub struct Copied {
     touches_index: bool,
     moved: Option<(String, Oid, Oid)>,
     summary: String,
+}
+
+impl Copied {
+    /// The tracked paths git would not take into the copy: what they hold
+    /// in the working tree the write would throw away unrecorded.
+    pub fn tracked_left_out(&self) -> impl Iterator<Item = &str> {
+        self.not_copied
+            .iter()
+            .filter(|path| self.tracked.contains(path))
+            .map(String::as_str)
+    }
 }
 
 /// What the tracked paths held before the write.

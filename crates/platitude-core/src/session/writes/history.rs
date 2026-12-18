@@ -362,20 +362,29 @@ fn reword(session: Arc<RepoSession>, oid: Oid, message: String, seen: HeadSeen) 
         OperationKind::Reword,
         task(move |exec, repo, cancel| async move {
             head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Reword, &cancel).await?;
+            // Where the page lands: the commit this made, looked for on the
+            // line it was made on (`PageRead::Reworded`).
+            let on = seen.branch().map_or_else(
+                || "HEAD".to_string(),
+                |branch| format!("refs/heads/{branch}"),
+            );
             let head = commit::head_oid(&exec, &repo.workdir, &cancel).await?;
-            if head == oid {
-                let options = CommitOptions {
-                    amend: true,
-                    ..Default::default()
-                };
-                commit::commit(&exec, &repo, &message, options, &cancel).await?;
+            // One landed between this read and git's own is put back and
+            // reworded under, as one landed before it is.
+            if head == oid
+                && commit::amend_checked(&exec, &repo, &oid, &on, &message, &cancel).await?
+                    == commit::Amended::Meant
+            {
                 session.note_index_committed();
                 session.owe_page(PageRead::LeftBehind(vec![head]));
+                session.owe_page(PageRead::Reworded { from: oid, on });
                 return Ok(());
             }
             let edit = sequencer::Edit::Reword(message);
             let plan = sequencer::plan_edit(&exec, &repo.workdir, oid, edit, &cancel).await?;
-            session.run_plan_told(&exec, &repo, &plan, &cancel).await
+            session.run_plan_told(&exec, &repo, &plan, &cancel).await?;
+            session.owe_page(PageRead::Reworded { from: oid, on });
+            Ok(())
         }),
     )
 }

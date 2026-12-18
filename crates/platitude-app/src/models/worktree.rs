@@ -164,29 +164,74 @@ pub struct WorktreeModel {
     /// Staged files whose change says something about its line endings.
     /// The working-tree side is not counted: a commit carries the index.
     eol_staged_count: i32,
-    /// Pending files that need Git LFS where git cannot run it — the band's
-    /// `NO LFS` (`BandStateGroup.qml`). 0 wherever git runs it.
+    /// Pending files the tree still has to stage that need Git LFS where
+    /// git cannot run it — the band's `NO LFS` (`BandStateGroup.qml`). 0
+    /// wherever git runs it.
     lfs_needed: i32,
-    /// Of those, the paths a discard could not copy (the filter is
-    /// required): a discard of one is not brought back, so it is held in
-    /// `danger` rather than `warning` (`GitFacts.discardUnrecorded`,
-    /// デザイン規約 §回数押し).
+    /// Of those, the paths whose filter is required: `git add` fails on
+    /// one (`lfs::Press::Stage`) — the row's `+`, `Stage all` and a
+    /// conflicted row's `Mark resolved` grey on it (`Words.lfsStuck`) —,
+    /// and a discard cannot copy one: an untracked one's discard only
+    /// deletes it, which goes through unrecorded, held in `danger`
+    /// (`GitFacts.discardUnrecorded`, デザイン規約 §回数押し).
     not_copied: Vec<String>,
-    /// Whether what a `reset --hard` takes holds such a path — read off
-    /// the status, so the untracked ones do not count (nor in
-    /// `hard_reset_takes`): most survive the reset, and the ones in the way
-    /// of where it goes are not known until it is aimed. Such an untracked
-    /// path stays `warning` though the copy misses it (`git add` refuses it)
-    /// and the reset deletes it for good: the record's `Not-copied:` line
-    /// names it. Read before the row is drawn, so the colour is settled
-    /// when the menu opens.
+    /// Every pending path git fails a press on for want of Git LFS, its
+    /// filter required (`SessionEvent::StatusLoaded::lfs_stuck`): what the
+    /// lists below are read against, each press by `lfs::runs_on` on the
+    /// row git reported.
+    lfs_stuck: Arc<Vec<String>>,
+    /// The staged rows whose `−` meets such a path (`lfs::Press::Unstage`):
+    /// `restore --staged` goes through and leaves a status git cannot read —
+    /// the next one fails cleaning the file —, and `Unstage all`'s `git
+    /// reset` fails. Greyed on it (`Words.lfsStuck`).
+    unstage_stuck: Vec<String>,
+    /// The rows, by key (`<bucket>:<path>`, `encode::file_key`), whose
+    /// discard puts content back over such a path
+    /// (`lfs::Press::DiscardUnstaged` / `DiscardStaged`): git fails part-way
+    /// and leaves it deleted, so the file menu's `Discard` greys
+    /// (`menu::Why::LfsStuck`).
+    discard_stuck: Vec<String>,
+    /// The paths whose stash meets such a path (`lfs::Press::Stash`): a file
+    /// row's `stash` of them greys, one of other paths stays (`git stash push
+    /// -- <paths>` takes nothing else).
+    stash_stuck: Vec<String>,
+    /// Whether `reset --hard` would throw away a tracked such path's
+    /// changes, which its copy cannot take (`lfs::Press::HardReset`): core
+    /// turns it down whatever commit it goes to, so the row greys
+    /// (`Words.lfsStuck`). Read off the status before the row is drawn.
+    /// What the commit puts back is the commit's, which no status says: a
+    /// file it would write through the filter turns the press down as it
+    /// runs, nothing moved (`RepoSession::hold_reset`,
+    /// `ReportKind::NeedsLfs`), and a commit writing none takes the reset.
+    /// So does a tracked change the copy turned out unable to take, for a
+    /// reason no status names beforehand (`ReportKind::CopyRefused`).
     ///
-    /// Do not colour per destination (user decision — an edge case; ask
-    /// before changing): it would take one more git question as the menu
-    /// opens, wherever an uncopiable untracked file stands — whether the
-    /// destination holds that path, the read core's
-    /// `session::discard_record::in_the_way` makes.
+    /// An untracked such path survives the reset; where the commit it goes
+    /// to holds that path through the filter, git would delete it and fail
+    /// writing the commit's file, and the press is turned down as it runs.
+    /// Deleted for good only where the commit's own attributes give that
+    /// path no `lfs` filter — the copy misses it (`git add` refuses it), and
+    /// the record's `Not-copied:` line names it. The row stays `warning` all
+    /// the same: do not colour per
+    /// destination (user decision — an edge case; ask before changing): it
+    /// would take one more git question as the menu opens, wherever an
+    /// uncopiable untracked file stands — whether the destination holds
+    /// that path, the read core's `session::discard_record::in_the_way`
+    /// makes.
     hard_reset_not_copied: bool,
+    /// Whether the toolbar's stash meets such a path (`lfs::Press::Stash`):
+    /// what the stash standing says (`stash::standing`).
+    stash_lfs_stuck: bool,
+    /// Whether a conflicted file is such a path: `Mark all resolved` (`git
+    /// add` of every conflicted file) fails on it, so it greys
+    /// (`Words.lfsStuck`). A conflicted row's own `Mark resolved` reads
+    /// `not_copied`.
+    conflicts_stuck: bool,
+    /// An unstaged change stands that `rebase --continue` turns down: a
+    /// tracked file's — git checks with `--ignore-submodules`, so a
+    /// gitlink's goes through, its folder gone too (measured on 2.55).
+    /// Told off the status (`WorktreeStatus::gitlinks`).
+    unstaged_besides_gitlinks: bool,
     /// File-list rows of each change kind, for the graph's uncommitted row
     /// (`status::Kinds`), off this status at no git of its own. Conflicts
     /// are `conflict_count`.
@@ -363,9 +408,16 @@ impl WorktreeModel {
     );
     qproperty!("lfsNeeded", Member = lfs_needed, Notify = changed);
     qproperty!("notCopied", Member = not_copied, Notify = changed);
+    qproperty!("unstageStuck", Member = unstage_stuck, Notify = changed);
+    qproperty!("conflictsStuck", Member = conflicts_stuck, Notify = changed);
     qproperty!(
         "hardResetNotCopied",
         Member = hard_reset_not_copied,
+        Notify = changed
+    );
+    qproperty!(
+        "unstagedBesideGitlinks",
+        Member = unstaged_besides_gitlinks,
         Notify = changed
     );
     qproperty!("wipAdded", Member = wip_added, Notify = changed);
@@ -546,6 +598,8 @@ impl WorktreeModel {
             head_reached_elsewhere: self.head_reached_elsewhere,
             stash_standing: self.stash_standing.clone(),
             not_copied: self.not_copied.clone(),
+            discard_stuck: self.discard_stuck.clone(),
+            stash_stuck: self.stash_stuck.clone(),
         }
     }
 
@@ -601,7 +655,14 @@ impl WorktreeModel {
         self.eol_staged_count = 0;
         self.lfs_needed = 0;
         self.not_copied = Vec::new();
+        self.lfs_stuck = Arc::default();
+        self.unstage_stuck = Vec::new();
+        self.discard_stuck = Vec::new();
+        self.stash_stuck = Vec::new();
         self.hard_reset_not_copied = false;
+        self.stash_lfs_stuck = false;
+        self.conflicts_stuck = false;
+        self.unstaged_besides_gitlinks = false;
         self.wip_added = 0;
         self.wip_modified = 0;
         self.wip_deleted = 0;
@@ -701,6 +762,7 @@ impl WorktreeModel {
             eol_marks,
             lfs_needed,
             not_copied,
+            lfs_stuck,
             stop,
         } = msg;
         self.side_ours = sides.ours;
@@ -709,6 +771,7 @@ impl WorktreeModel {
         self.merge_tool = merge_tool;
         self.lfs_needed = i32::try_from(lfs_needed).unwrap_or(i32::MAX);
         self.not_copied = not_copied.as_ref().clone();
+        self.lfs_stuck = lfs_stuck;
         // HEAD is not read off here — it has its own message, ahead of
         // this one (`StateMsg::Head`). Kept: which report and branch the
         // counts were read with (`settle`).
@@ -765,7 +828,7 @@ impl WorktreeModel {
     /// counts, the kinds and the staged line-ending marks. Answers whether any
     /// of them moved; what derives from them with HEAD is `settle`'s.
     fn tally(&mut self) -> bool {
-        use platitude_core::status::{Counts, Kinds, StatusItem};
+        use platitude_core::status::{Counts, Kinds};
         let picture = crate::hub::status_picture(
             self.tab_id,
             self.status_looked,
@@ -778,18 +841,22 @@ impl WorktreeModel {
         };
         let eol_staged =
             i32::try_from(marks.iter().filter(|m| m.staged).count()).unwrap_or(i32::MAX);
-        // A set, not a scan: both lists can run to every pending file.
-        let refused: HashSet<&str> = self.not_copied.iter().map(String::as_str).collect();
-        let not_copied = !refused.is_empty()
-            && status.items.iter().any(|item| {
-                !matches!(item, StatusItem::Untracked { .. }) && refused.contains(item.path())
-            });
+        let stuck = LfsStuck::of(status, &self.lfs_stuck);
         let conflicts = status.has_conflicts();
         let kinds = Kinds::of(status);
         let counts = Counts::of(status);
+        let unstaged_files = unstaged_besides_gitlinks(status);
         let before = self.tallied();
+        let lists_moved = (&self.unstage_stuck, &self.discard_stuck, &self.stash_stuck)
+            != (&stuck.unstage, &stuck.discard, &stuck.stash_paths);
         self.eol_staged_count = eol_staged;
-        self.hard_reset_not_copied = not_copied;
+        self.hard_reset_not_copied = stuck.hard_reset;
+        self.stash_lfs_stuck = stuck.stash;
+        self.conflicts_stuck = stuck.conflicts;
+        self.unstage_stuck = stuck.unstage;
+        self.discard_stuck = stuck.discard;
+        self.stash_stuck = stuck.stash_paths;
+        self.unstaged_besides_gitlinks = unstaged_files;
         self.has_conflicts = conflicts;
         self.wip_added = kinds.added as i32;
         self.wip_modified = kinds.modified as i32;
@@ -802,11 +869,12 @@ impl WorktreeModel {
         self.conflict_count = counts.conflicted as i32;
         self.hard_reset_takes = counts.hard_reset_takes() as i32;
         self.counts = counts;
-        before != self.tallied()
+        lists_moved || before != self.tallied()
     }
 
-    /// What `tally` writes, as one value to tell a move by.
-    fn tallied(&self) -> (platitude_core::status::Counts, [i32; 6], bool, bool) {
+    /// What `tally` writes, as one value to tell a move by — the stuck
+    /// rows' lists aside, which `tally` holds against the new ones itself.
+    fn tallied(&self) -> (platitude_core::status::Counts, [i32; 6], [bool; 5]) {
         (
             self.counts,
             [
@@ -817,8 +885,13 @@ impl WorktreeModel {
                 self.wip_copied,
                 self.eol_staged_count,
             ],
-            self.hard_reset_not_copied,
-            self.has_conflicts,
+            [
+                self.hard_reset_not_copied,
+                self.stash_lfs_stuck,
+                self.conflicts_stuck,
+                self.unstaged_besides_gitlinks,
+                self.has_conflicts,
+            ],
         )
     }
 
@@ -833,7 +906,11 @@ impl WorktreeModel {
         } else {
             self.head_oid.clone()
         };
-        let stash = platitude_core::stash::standing(self.head_oid.is_empty(), &self.counts);
+        let stash = platitude_core::stash::standing(
+            self.head_oid.is_empty(),
+            &self.counts,
+            self.stash_lfs_stuck,
+        );
         self.stash_standing = stash.as_str().to_string();
         self.stash_why = platitude_core::menu::stash_why(stash)
             .map_or("", platitude_core::menu::Why::word)
@@ -943,6 +1020,76 @@ impl WorktreeModel {
         self.op_merging = InProgress::from_state(op_state) == Some(InProgress::Merge);
         (self.op_subject, self.op_body) = platitude_core::commit::split_message(op_message);
     }
+}
+
+/// What the presses on pending files meet of the paths git fails them on
+/// for want of Git LFS (`WorktreeModel::lfs_stuck`), each by `lfs::runs_on`
+/// on the row git reported.
+#[derive(Default)]
+struct LfsStuck {
+    /// `reset --hard` would throw one's changes away uncopied.
+    hard_reset: bool,
+    /// The toolbar's stash, the whole tree's, fails on one.
+    stash: bool,
+    /// A conflicted file is one: `Mark all resolved` fails on it.
+    conflicts: bool,
+    /// The staged rows whose `−` and `Unstage all` meet one.
+    unstage: Vec<String>,
+    /// The rows, by key, whose discard meets one.
+    discard: Vec<String>,
+    /// The paths whose own stash meets one: `stash push -- <path>` takes a
+    /// staged rename's new name alone, leaving the old name where it is
+    /// (measured on 2.55).
+    stash_paths: Vec<String>,
+}
+
+impl LfsStuck {
+    fn of(status: &platitude_core::status::WorktreeStatus, lfs_stuck: &[String]) -> Self {
+        use crate::encode::{Routing, file_key};
+        use platitude_core::lfs::{Press, runs_on};
+        use platitude_core::status::StatusItem;
+        let mut stuck = Self::default();
+        if lfs_stuck.is_empty() {
+            return stuck;
+        }
+        // A set, not a scan: both lists can run to every pending file.
+        let refused: HashSet<&str> = lfs_stuck.iter().map(String::as_str).collect();
+        let meets = |press, item| runs_on(press, item).any(|path| refused.contains(path));
+        for item in &status.items {
+            stuck.hard_reset |= meets(Press::HardReset, item);
+            stuck.stash |= meets(Press::Stash, item);
+            stuck.conflicts |=
+                matches!(item, StatusItem::Unmerged { .. }) && meets(Press::Stage, item);
+            let path = item.path();
+            if meets(Press::Unstage, item) {
+                stuck.unstage.push(path.to_string());
+            }
+            for (press, routing) in [
+                (Press::DiscardUnstaged, Routing::Unstaged),
+                (Press::DiscardStaged, Routing::Staged),
+            ] {
+                if meets(press, item) {
+                    stuck.discard.push(file_key(routing.word(), path));
+                }
+            }
+            if runs_on(Press::Stash, item).any(|hit| hit == path && refused.contains(hit)) {
+                stuck.stash_paths.push(path.to_string());
+            }
+        }
+        stuck
+    }
+}
+
+/// Whether an unstaged change stands that `rebase --continue` turns down
+/// (`WorktreeModel::unstaged_besides_gitlinks`): any but a gitlink's.
+fn unstaged_besides_gitlinks(status: &platitude_core::status::WorktreeStatus) -> bool {
+    if status.gitlinks.is_empty() {
+        return status.unstaged().next().is_some();
+    }
+    let gitlinks: HashSet<&str> = status.gitlinks.iter().map(String::as_str).collect();
+    status
+        .unstaged()
+        .any(|item| !gitlinks.contains(item.path()))
 }
 
 qml_register!(WorktreeModel, "WorktreeModel", singleton = false);

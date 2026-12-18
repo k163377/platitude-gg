@@ -121,8 +121,10 @@ fn parse_remote_config(bytes: &[u8]) -> Vec<Remote> {
 /// `git remote add <name> <url>`.
 ///
 /// Nothing is contacted: a bad URL is found only by the next push, and the
-/// remote survives it (hence [`set_url`]). Names are git's to judge; its
-/// refusals arrive as its own text.
+/// remote survives it (hence [`set_url`]). The dialog turns a name down
+/// first (`ref_name::refusal` — git's `valid_remote_name` checks it as
+/// `refs/remotes/<name>/test`: `a/b`, `HEAD` and `x.` taken, measured on
+/// 2.55); git's refusals of the rest arrive as its own text.
 pub async fn add(
     executor: &GitExecutor,
     workdir: &Path,

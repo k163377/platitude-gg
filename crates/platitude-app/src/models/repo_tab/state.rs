@@ -11,6 +11,9 @@ impl Default for RepoTab {
             state: String::new(),
             title: String::new(),
             repo_path: String::new(),
+            refs_as_files: true,
+            path_limit: None,
+            name_rules_seq: 0,
             picker_folder_url: String::new(),
             error: String::new(),
             error_kind: String::new(),
@@ -52,17 +55,14 @@ impl Default for RepoTab {
             diff_writes_out: false,
             commit_waits: false,
             signature_wanted: String::new(),
-            author_name: String::new(),
-            author_email: String::new(),
-            author_shown_name: String::new(),
-            author_shown_email: String::new(),
-            author_avatar: 0,
-            author_avatar_url: String::new(),
+            author: Person::default(),
+            committer: Person::default(),
             // Assumed fine until the check says otherwise, so startup
             // stays quiet.
-            identity_ready: true,
+            recordable: platitude_core::identity::Recordable::UNKNOWN,
             identity_read: false,
             identity_unread: false,
+            merge_ff: platitude_core::identity::MergeFf::default(),
             signs_commits: false,
             signing_format: String::new(),
             signature_oid: String::new(),
@@ -80,19 +80,15 @@ impl Default for RepoTab {
             marked_origin: String::new(),
             head_subject: String::new(),
             head_body: String::new(),
-            head_author_name: String::new(),
-            head_author_email: String::new(),
+            head_author: Person::default(),
             head_author_differs: false,
-            head_shown_author_name: String::new(),
-            head_shown_author_email: String::new(),
-            head_author_avatar: 0,
-            head_author_avatar_url: String::new(),
             head_author_another: false,
             head_message_seq: 0,
             amend_empties: false,
             amend_watched: false,
             last_write_stopped: false,
             last_write_aside: false,
+            last_write_reworded: String::new(),
             write_seq: 0,
             discard_seq: 0,
             taken_seq: 0,
@@ -406,63 +402,74 @@ impl RepoTab {
             crate::hub::from_session(self.tab_id, |s| s.suspend_auto_fetch()).unwrap_or(false);
     }
 
-    /// Re-reads the configured identity's identicon and assigned picture,
-    /// from the spelling `.mailmap` gives it. Answers whether either moved;
-    /// the caller does the telling (the feed once at the end of its drain).
-    pub(super) fn read_author_avatar(&mut self) -> bool {
-        let code = crate::encode::avatar_code(&self.author_shown_name);
-        let url = Hub::with(|hub| hub.avatar_url(&self.author_shown_email)).unwrap_or_default();
-        if code == self.author_avatar && url == self.author_avatar_url {
-            return false;
-        }
-        self.author_avatar = code;
-        self.author_avatar_url = url;
-        true
+    /// Re-reads the faces of the two people git records and of HEAD's author
+    /// (`Person::read_avatar`). Answers whether any moved — `|`, not `||`,
+    /// which would skip the rest on the first's yes; the caller does the
+    /// telling.
+    pub(super) fn read_faces(&mut self) -> bool {
+        self.author.read_avatar() | self.committer.read_avatar() | self.head_author.read_avatar()
     }
 
-    /// Re-reads HEAD's author's face from the spelling `.mailmap` gives, as
-    /// [`Self::read_author_avatar`] the identity's. Answers whether it moved.
-    pub(super) fn read_head_author_avatar(&mut self) -> bool {
-        let code = crate::encode::avatar_code(&self.head_shown_author_name);
-        let url =
-            Hub::with(|hub| hub.avatar_url(&self.head_shown_author_email)).unwrap_or_default();
-        if code == self.head_author_avatar && url == self.head_author_avatar_url {
-            return false;
-        }
-        self.head_author_avatar = code;
-        self.head_author_avatar_url = url;
-        true
-    }
-
-    /// Whether `--reset-author` would change who HEAD is by
-    /// (`encode::author_replaced`), and whether, as faces go, HEAD's author is
-    /// another person than the identity (`encode::two_people`) — asked only
-    /// of a HEAD read and an identity read whole, the committer an amend would
-    /// record. Two people are two authors as recorded too (one `.mailmap`
-    /// spells both), so `differs` stands for the HEAD read.
+    /// Whether `--reset-author` would change who HEAD is by — its author as
+    /// recorded is not the author git records now (`encode::author_replaced`)
+    /// —, and whether, as faces go, HEAD's author is another person than the
+    /// committer an amend keeping them records (`encode::two_people`): asked
+    /// only of a HEAD read and of people read — an author named, a committer
+    /// whole —, so until the identity's read lands in the worktree stood in
+    /// (`forget_the_worktree`), or where it failed, neither is said. Two
+    /// people are two as recorded too (one `.mailmap` spells both), so the
+    /// recorded pair is asked first.
     pub(super) fn compare_head_author(&mut self) {
-        let head = (
-            self.head_author_name.as_str(),
-            self.head_author_email.as_str(),
-        );
-        let identity = (self.author_name.as_str(), self.author_email.as_str());
-        self.head_author_differs = crate::encode::author_replaced(head, identity);
-        self.head_author_another = self.head_author_differs
-            && self.identity_read
-            && self.identity_ready
-            && crate::encode::two_people(&self.head_shown_author_email, &self.author_shown_email);
+        let head = self.head_author.recorded();
+        let differs =
+            self.author.named() && crate::encode::author_replaced(head, self.author.recorded());
+        let another = crate::encode::author_replaced(head, self.committer.recorded())
+            && self.committer.whole()
+            && crate::encode::two_people(
+                &self.head_author.shown_email,
+                &self.committer.shown_email,
+            );
+        self.head_author_differs = differs;
+        self.head_author_another = another;
+    }
+
+    /// git can record a commit of the identity's own, both people
+    /// (`identityReady`) — so far as known: true before the read lands.
+    pub(super) fn identity_ready(&self) -> bool {
+        self.recordable.meets(platitude_core::identity::Needs::Both)
+    }
+
+    /// The last identity read landed — not still out, not failed, where
+    /// nothing is known and nothing greys for it.
+    fn identity_known(&self) -> bool {
+        self.identity_read && !self.identity_unread
+    }
+
+    /// git has said it has no name or email for a commit of the identity's
+    /// own (`identityMissing`) — the author or the committer: the band's
+    /// `SET IDENTITY` and a commit of one's own.
+    pub(super) fn identity_missing(&self) -> bool {
+        self.identity_known() && !self.identity_ready()
+    }
+
+    /// The same for the author alone (`authorMissing`) — what the menus'
+    /// rows read beside the committer's.
+    pub(super) fn author_missing(&self) -> bool {
+        self.identity_known() && !self.recordable.author
+    }
+
+    /// The same for the committer, whom every commit git writes names
+    /// (`committerMissing`): what a press that keeps another's author —
+    /// an amend, a pick, a replay — needs alone (`identity::Needs`).
+    pub(super) fn committer_missing(&self) -> bool {
+        self.identity_known() && !self.recordable.committer
     }
 
     /// Lets HEAD's author go — about a HEAD that may be gone — until the
     /// next read answers.
     pub(super) fn forget_head_author(&mut self) {
-        self.head_author_name = String::new();
-        self.head_author_email = String::new();
+        self.head_author = Person::default();
         self.head_author_differs = false;
-        self.head_shown_author_name = String::new();
-        self.head_shown_author_email = String::new();
-        self.head_author_avatar = 0;
-        self.head_author_avatar_url = String::new();
         self.head_author_another = false;
     }
 

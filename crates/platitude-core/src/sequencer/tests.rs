@@ -150,7 +150,7 @@ fn the_plan_carries_over_the_ref_lines_git_wrote() {
         "each ref line follows the commit git wrote it after — and a reword's own \
          exec comes first, since that is what leaves HEAD where the ref lands"
     );
-    assert!(merged.orphaned.is_empty());
+    assert!(merged.strays.is_empty());
     assert!(
         !merged.text.contains("checked out at"),
         "the comment goes: git reads none of them, and the branch it names is one \
@@ -176,18 +176,16 @@ fn a_ref_line_travels_with_the_commit_it_was_written_after() {
     assert_eq!(lines.len(), 6, "and nothing else was added: {lines:?}");
 }
 
-/// The range moved between the plan and the spawn; carrying the line to
-/// the tip would move a ref nobody asked to move.
+/// The range moved between the plan and the spawn: git's commits the plan
+/// does not name are told, as git wrote them, for the helper to install
+/// nothing over them (`apply_plan`).
 #[test]
-fn a_ref_line_with_no_commit_left_is_reported_rather_than_moved() {
+fn a_commit_the_plan_does_not_name_is_told_as_git_wrote_it() {
     let plan = format!("pick {} c2\npick {} c5\n", full("987d296"), full("3c37418"));
     let merged = merge_todo(&plan, GENERATED);
-    assert_eq!(merged.orphaned, vec!["update-ref refs/heads/inside-b"]);
-    assert!(!merged.text.contains("inside-b"));
-    assert!(
-        merged.text.contains("update-ref refs/heads/inside-a"),
-        "the one whose commit is still in the plan is kept: {}",
-        merged.text
+    assert_eq!(
+        merged.strays,
+        vec!["pick 87156cc # c3", "pick 5e34748 # c4"]
     );
 }
 
@@ -248,11 +246,38 @@ fn apply_plan_writes_the_plan_over_the_todo_file() {
     let dir = crate::temp::dir();
     let todo = dir.path().join("todo");
     std::fs::write(&todo, "pick aaa one\npick bbb two\n").expect("write todo");
-    apply_plan("pick aaa one\n", &todo).expect("apply");
+    let applied = apply_plan("pick bbb two\ndrop aaa one\n", &todo).expect("apply");
+    assert_eq!(applied, Applied::Installed);
     assert_eq!(
         std::fs::read_to_string(&todo).expect("read"),
-        "pick aaa one\n"
+        "pick bbb two\ndrop aaa one\n"
     );
+}
+
+/// git's todo holds a commit the plan does not name — one that landed on
+/// the branch after the plan was made: nothing is written, neither the
+/// todo nor a message, and the helper fails the rebase rather than drop it.
+#[test]
+fn a_todo_with_a_commit_the_plan_does_not_name_is_left_as_git_wrote_it() {
+    let dir = crate::temp::dir();
+    let state = dir.path().join("rebase-merge");
+    std::fs::create_dir(&state).expect("the state folder git makes");
+    let todo = state.join("git-rebase-todo");
+    let generated = "pick aaa one\npick bbb two\npick ccc landed since\n";
+    std::fs::write(&todo, generated).expect("write todo");
+    let applied = apply_plan(
+        "pick aaa one\nexec first\npick bbb two\n\0new words\n",
+        &todo,
+    )
+    .expect("apply");
+    assert_eq!(
+        applied,
+        Applied::Moved {
+            strays: vec!["pick ccc landed since".to_string()]
+        }
+    );
+    assert_eq!(std::fs::read_to_string(&todo).expect("read"), generated);
+    assert!(!state.join("platitude-reword-1").exists());
 }
 
 /// A framed plan comes back whole, and only whole: cut at any byte, its
@@ -319,7 +344,7 @@ fn a_reordered_plan_the_size_of_a_history_keeps_every_ref_with_its_commit() {
     }
 
     let merged = merge_todo(&plan, &generated);
-    assert!(merged.orphaned.is_empty(), "{:?}", merged.orphaned);
+    assert!(merged.strays.is_empty(), "{:?}", merged.strays);
     let lines: Vec<&str> = merged.text.lines().collect();
     assert_eq!(lines.len(), ROWS + ROWS / EVERY);
     for (at, line) in lines.iter().enumerate() {

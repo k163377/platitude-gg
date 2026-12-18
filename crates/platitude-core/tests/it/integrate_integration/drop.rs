@@ -152,6 +152,46 @@ async fn a_merge_under_the_dropped_commit_is_left_alone() {
     assert!(repo.path.join("d.txt").exists());
 }
 
+/// A squash folds into the commit under it, so a merge there is in its
+/// range: the plan turns it down as one across a merge, where a drop of the
+/// same commit leaves the merge under it (the menu's `Why::PastMerge` on
+/// the squash row, `menu::State::parent_merge`).
+#[tokio::test]
+async fn a_squash_onto_a_merge_is_turned_down_and_a_drop_is_not() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    repo.git(&["checkout", "-b", "side"]);
+    repo.commit_file("s.txt", "side\n", "side work");
+    repo.git(&["checkout", "main"]);
+    repo.commit_file("m.txt", "main\n", "main work");
+    repo.git(&["merge", "--no-ff", "--no-edit", "side"]);
+    let on_merge = repo.commit_file_id("b.txt", "two\n", "on top of the merge");
+    let (exec, cancel) = env();
+
+    let squash = sequencer::plan_edit(
+        &exec,
+        &repo.path,
+        oid(&on_merge),
+        sequencer::Edit::SquashIntoParent,
+        &cancel,
+    )
+    .await
+    .expect_err("a merge in the range");
+    assert_eq!(
+        squash.report().map(|report| report.kind),
+        Some(platitude_core::ReportKind::RewriteAcrossMerge)
+    );
+    sequencer::plan_edit(
+        &exec,
+        &repo.path,
+        oid(&on_merge),
+        sequencer::Edit::Drop,
+        &cancel,
+    )
+    .await
+    .expect("the drop stands on the merge");
+}
+
 /// What git itself does behind the fixed command lines the tests above
 /// pass — left to the full gate (rules-refs/core.md `periodic`).
 mod periodic {

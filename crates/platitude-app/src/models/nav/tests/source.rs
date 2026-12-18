@@ -114,3 +114,35 @@ fn a_local_branch_reads_whose_its_upstream_is_off_the_refspecs() {
         "a remote row is the remotes section's to answer"
     );
 }
+
+/// A remote row's rename box asks the remotes section what that remote
+/// would turn down (`RefsSnapshot::remote_clash`): the branch replaced is
+/// in the way of a folder made of it, and names the row as listed.
+#[test]
+fn a_remote_branch_replaced_clashes_with_its_own_folder() {
+    let mut model = section(
+        "remotes",
+        Source::Remotes(named(
+            vec![remote("origin/feature"), remote("origin/main")],
+            &["origin"],
+        )),
+    );
+    model.arrange();
+    let clash = |name: &str, except: &str| {
+        model
+            .remote_clash("origin".into(), name.into(), except.into())
+            .as_ref()
+            .map(|clash| (clash.kind.clone(), clash.with.clone()))
+    };
+
+    assert_eq!(
+        clash("feature/renamed", "feature"),
+        Some(("under".into(), "origin/feature".into()))
+    );
+    assert_eq!(
+        clash("main", "feature"),
+        Some(("taken".into(), String::new()))
+    );
+    assert_eq!(clash("feature", "feature"), None, "unchanged");
+    assert_eq!(clash("renamed", "feature"), None);
+}

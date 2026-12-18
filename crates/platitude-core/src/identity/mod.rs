@@ -25,10 +25,13 @@ mod write;
 // Callers asking for an identity spell it `identity::ConfigScope`.
 pub use crate::config::ConfigScope;
 pub use local::{load_local, set_local_identity};
-pub use read::{AuthorConfig, Identity, SignatureFormat, SigningConfig, load};
+pub use read::{
+    AuthorConfig, Identity, MergeFf, Needs, Recordable, Recorded, SignatureFormat, SigningConfig,
+    load,
+};
 pub use shown::shown;
 // Reached by the siblings through `use super::*`.
-use read::parse_config;
+use read::{configured, parse_config};
 pub use values::IdentityValues;
 pub use verify::{Signature, SignatureStatus, verify_commit};
 pub use write::{IdentityWrite, set_identity};

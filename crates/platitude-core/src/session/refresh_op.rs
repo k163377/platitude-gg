@@ -368,6 +368,7 @@ impl RepoSession {
                     eol_marks,
                     lfs_needed: lfs.needed,
                     not_copied: lfs.not_copied,
+                    lfs_stuck: lfs.stuck,
                     stop,
                 });
                 // Fenced while the marks were read: read again, as above.

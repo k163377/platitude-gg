@@ -98,6 +98,13 @@ pub enum SessionEvent {
     UndrawnRead {
         undrawn: Arc<Undrawn>,
     },
+    /// The commits a shallow clone's history stops under — whose parents
+    /// were never fetched —, sorted (`repo::shallow_edges`), for the
+    /// questions asked of the rows; sent as the first walk lands and where
+    /// a later one finds them moved (`RepoSession::read_shallow`).
+    ShallowRead {
+        edges: Arc<Vec<crate::Oid>>,
+    },
     /// Labels of already-delivered rows changed. `generation` names the
     /// graph the row numbers index; a consumer showing another graph
     /// drops them.
@@ -232,6 +239,13 @@ pub enum SessionEvent {
         /// `discards::copy`): their discard is not brought back. Empty
         /// wherever the filter is not required. Shared like `eol_marks`.
         not_copied: Arc<Vec<String>>,
+        /// Every pending path needing Git LFS where git cannot run it, its
+        /// filter required — `not_copied`, and the ones whose content is
+        /// past the clean filter: a staged change, a deletion, a staged
+        /// rename's old name. A press that puts one through the filter
+        /// fails on it ([`crate::lfs::runs_on`]). Empty wherever the filter
+        /// is not required. Shared like `eol_marks`.
+        lfs_stuck: Arc<Vec<String>>,
         /// Why a standing rebase stopped: the tree alone cannot tell an
         /// `edit` stop from an empty one, and the exit card's words and
         /// `--skip`'s cost turn on which (デザイン規約 §進行中の操作から出る).
@@ -357,15 +371,22 @@ pub enum SessionEvent {
     AmendChecked {
         empties: bool,
     },
+    /// Answer to [`RepoSession::read_name_rules`]: Git for Windows'
+    /// whole-path limit, `None` where `core.longpaths` lifts it.
+    NameRules {
+        path_limit: Option<crate::ref_files::PathLimit>,
+    },
     /// Author identity and signing configuration. Emitted on open so the
     /// UI can ask for an identity before the first commit fails.
     AuthorLoaded {
         config: identity::AuthorConfig,
     },
-    /// The identity as `.mailmap` spells it ([`identity::shown`]), read
-    /// behind each [`Self::AuthorLoaded`] and wherever HEAD moves.
+    /// The two people git records (`identity::AuthorConfig::recorded`) as
+    /// `.mailmap` spells them ([`identity::shown`]), read behind each
+    /// [`Self::AuthorLoaded`] and wherever HEAD moves; `None` where git
+    /// records no such person.
     AuthorShown {
-        shown: identity::Identity,
+        shown: identity::Recorded,
     },
     /// That read failed: who a commit would be attributed to is not known,
     /// so the commit button says so rather than waiting on an answer that
@@ -601,6 +622,17 @@ pub enum SessionEvent {
     WriteAside {
         id: OperationId,
         kind: OperationKind,
+    },
+    /// The commit a landed reword made (`commit::reworded`), found by its
+    /// parents on the branch's first-parent line whatever landed since —
+    /// a commit made on top after the amend, or one the reword replayed
+    /// under. The [`WriteFinished`](SessionEvent::WriteFinished) that
+    /// follows is the write's answer; this is where the screen lands, not
+    /// on whatever HEAD has become. None comes where the branch no longer
+    /// holds it, or the page has been left.
+    WriteReworded {
+        id: OperationId,
+        to: Oid,
     },
     /// A write's git command ended — the second of its three boundaries,
     /// between acceptance and [`WriteSettled`](SessionEvent::WriteSettled);

@@ -44,6 +44,9 @@ pub(super) struct LatestReads {
     /// ([`RepoSession::read_identity_shown`]): an identity read and a moved
     /// HEAD each ask, and only the newest answers.
     pub(super) identity_shown: Latest,
+    /// What the name boxes ask of the configuration
+    /// ([`RepoSession::read_name_rules`]): each box that opens asks again.
+    pub(super) name_rules: Latest,
     /// Another worktree's files ([`RepoSession::read_carried_status`]),
     /// which also orders the answers: reads of different trees finish in
     /// any order, and the pane would show whichever finished last — the

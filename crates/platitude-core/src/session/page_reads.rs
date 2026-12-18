@@ -97,6 +97,13 @@ pub(super) enum PageRead {
     /// `refs/tags/` now ([`RepoSession::read_remote_tags`]). Owed by a push
     /// refused for a name standing elsewhere over there too.
     FarTags { remote: Option<String> },
+    /// The commit a landed reword of `from` made, on the first-parent line
+    /// of `on` (`commit::reworded`): where the page lands
+    /// ([`SessionEvent::WriteReworded`]). Read after git, not off HEAD, so
+    /// a commit landed on top since — in the stretch before the write's
+    /// turn, which makes the reword a replay under it, or after the amend —
+    /// does not take the landing.
+    Reworded { from: Oid, on: String },
 }
 
 impl RepoSession {
@@ -209,6 +216,20 @@ impl RepoSession {
                 let timeout = self.network_timeout();
                 self.read_remote_tags(exec, &repo.workdir, remote.as_deref(), timeout, page)
                     .await;
+                Ok(())
+            }
+            PageRead::Reworded { from, on } => {
+                let found = crate::commit::reworded(exec, &repo.workdir, &from, &on, page).await?;
+                match (found, self.running_write()) {
+                    (Some(to), Some(write)) => {
+                        self.sink
+                            .event(SessionEvent::WriteReworded { id: write.id, to });
+                    }
+                    (Some(_), None) => {
+                        tracing::warn!("a reword was found with no write being served")
+                    }
+                    (None, _) => tracing::debug!(%on, "the reworded commit is not on the branch"),
+                }
                 Ok(())
             }
         }

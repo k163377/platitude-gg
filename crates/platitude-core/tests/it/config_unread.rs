@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 /// A repository whose own configuration git cannot open.
 #[expect(clippy::expect_used)]
-fn locked() -> TestRepo {
+pub(crate) fn locked() -> TestRepo {
     let repo = TestRepo::init();
     let config = repo.path.join(".git").join("config");
     std::fs::remove_file(&config).expect("the configuration");

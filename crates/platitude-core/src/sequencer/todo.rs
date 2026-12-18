@@ -103,14 +103,17 @@ pub fn render_todo(lines: &[TodoLine]) -> String {
     out
 }
 
-/// What a merge left behind: the todo to write, and the lines of git's
-/// own that had no commit left to hang off ([`merge_todo`]).
+/// What a merge left behind: the todo to write, and git's commits the plan
+/// has no line for ([`merge_todo`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergedTodo {
     pub text: String,
-    /// git's lines that were dropped, for the helper to name on stderr
-    /// (where git shows what its editor said).
-    pub orphaned: Vec<String>,
+    /// git's command lines for commits the plan does not name: the branch
+    /// gained them after the plan was made, and a todo written over git's
+    /// would drop them, so the helper installs nothing
+    /// ([`super::apply_plan`]). A plan names every commit of its range, a
+    /// dropped one by its own `drop` line.
+    pub strays: Vec<String>,
 }
 
 /// The plan, with the lines git wrote into its own todo carried over.
@@ -124,9 +127,9 @@ pub struct MergedTodo {
 /// So the plan's command lines are written and every other git line
 /// travels with the commit it came after — a moved step takes its ref with
 /// it, after a reword's `exec` (that exec rewrites HEAD). Comments go. A
-/// line after a commit the plan does not hold is dropped and named
-/// (`MergedTodo::orphaned`): carried to the tip, it would move a ref nobody
-/// asked to move.
+/// commit the plan does not hold is a stray (`MergedTodo::strays`), and
+/// the helper writes nothing over such a todo, so the lines git hung off
+/// one go nowhere.
 ///
 /// Matched on the id, which git abbreviates and the plan spells whole.
 ///
@@ -141,7 +144,7 @@ pub fn merge_todo(plan: &str, generated: &str) -> MergedTodo {
             continue;
         }
         match command_oid(line) {
-            Some(oid) => trailers.open(oid),
+            Some(oid) => trailers.open(oid, line),
             // Before the first command there is nothing for a line to
             // hang off, and git writes none there.
             None => trailers.hold(line),
@@ -170,7 +173,7 @@ pub fn merge_todo(plan: &str, generated: &str) -> MergedTodo {
     }
     MergedTodo {
         text,
-        orphaned: trailers.left_over(),
+        strays: trailers.left_over(),
     }
 }
 
@@ -183,6 +186,8 @@ struct Trailers {
     /// One entry per command line git wrote, in file order; `None` once
     /// the plan has taken it.
     held: Vec<Option<Vec<String>>>,
+    /// Those command lines themselves, at the same places.
+    commands: Vec<String>,
     /// The abbreviated id of each of those, to its place above.
     at: std::collections::HashMap<String, usize>,
     /// The lengths those ids come in, shortest first — one, in every file
@@ -191,9 +196,10 @@ struct Trailers {
 }
 
 impl Trailers {
-    fn open(&mut self, oid: &str) {
+    fn open(&mut self, oid: &str, line: &str) {
         self.at.insert(oid.to_string(), self.held.len());
         self.held.push(Some(Vec::new()));
+        self.commands.push(line.to_string());
         if !self.lengths.contains(&oid.len()) {
             self.lengths.push(oid.len());
             self.lengths.sort_unstable();
@@ -217,9 +223,13 @@ impl Trailers {
         self.held.get_mut(*at)?.take()
     }
 
-    /// What the plan had no line for — a range that moved under it.
+    /// The commands the plan had no line for — a range that moved under it.
     fn left_over(self) -> Vec<String> {
-        self.held.into_iter().flatten().flatten().collect()
+        self.held
+            .into_iter()
+            .zip(self.commands)
+            .filter_map(|(held, command)| held.is_some().then_some(command))
+            .collect()
     }
 }
 

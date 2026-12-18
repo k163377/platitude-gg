@@ -54,6 +54,12 @@ pub struct GraphModel {
     /// Moves as `undrawn` does. A menu standing follows it: a pass can read
     /// those commits anew and leave every row as it was.
     undrawn_revision: i32,
+    /// The commits a shallow clone's history stops under, sorted, as the
+    /// last walk to land read them (`SessionEvent::ShallowRead`): what a
+    /// rewrite's menu row asks of a commit (`marks::shallow_of`). They
+    /// move only with a fetch that deepens the clone, whose walk redraws
+    /// the rows as well — no revision of their own.
+    shallow: Arc<Vec<Oid>>,
     /// Every drawn commit by its id, in id order, for a binary search per
     /// ask (`marks::row_at`). Kept in step with `marks` at the same places.
     /// A row of uncommitted work names no object and is not in it.

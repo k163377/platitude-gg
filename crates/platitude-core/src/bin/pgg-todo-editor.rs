@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use platitude_core::sequencer::{TODO_EDITOR_FLAG, apply_plan, unframed};
+use platitude_core::sequencer::{Applied, TIP_MOVED_SAID, TODO_EDITOR_FLAG, apply_plan, unframed};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -35,30 +35,20 @@ fn main() -> ExitCode {
         return fail("the rebase plan came cut short");
     };
     match apply_plan(plan, &PathBuf::from(todo)) {
-        Ok(orphaned) => {
-            // A line the plan does not cover (the range moved in between).
-            // Reported, not carried: placed anywhere it would move a ref
-            // nobody asked to move.
-            for line in orphaned {
-                say(&format!("left out of the plan: {line}"));
-            }
-            ExitCode::SUCCESS
-        }
+        // A commit landed on the branch after the plan was made: git ends the
+        // rebase with nothing rewritten, rather than drop it.
+        Ok(Applied::Moved { strays }) => fail(&format!("{TIP_MOVED_SAID}: {}", strays.join("; "))),
+        Ok(Applied::Installed) => ExitCode::SUCCESS,
         Err(error) => fail(&format!("could not install the rebase plan: {error}")),
-    }
-}
-
-/// A word on stderr that does not stop the rebase.
-fn say(message: &str) {
-    let mut err = std::io::stderr();
-    if let Err(e) = writeln!(err, "pgg-todo-editor: {message}") {
-        drop(e);
     }
 }
 
 /// Reports on stderr, where git shows editor failures, and fails the
 /// rebase: a zero exit would run git's own todo list.
 fn fail(message: &str) -> ExitCode {
-    say(message);
+    let mut err = std::io::stderr();
+    if let Err(e) = writeln!(err, "pgg-todo-editor: {message}") {
+        drop(e);
+    }
     ExitCode::FAILURE
 }

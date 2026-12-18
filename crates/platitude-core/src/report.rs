@@ -284,13 +284,19 @@ pub enum ReportKind {
     DropAllCommits,
 
     /// What moved between the plan or the press and git — the premise going
-    /// while the write is on its way (`GitError::Withheld`): the plan's two
-    /// from outside the window, HEAD's two from outside or from a write
-    /// queued ahead of it here.
+    /// while the write is on its way (`GitError::Withheld`, but for a tip
+    /// git itself found moved, below): the plan's two from outside the
+    /// window, HEAD's two from outside or from a write queued ahead of it
+    /// here.
     ///
     /// The branch moved after the plan was composed: a rebase silently
     /// drops what the fixed todo leaves out, so the replay is refused with
-    /// nothing touched.
+    /// nothing rewritten. Before git where this end sees it
+    /// ([`rewrite_tip_moved`]); where git does — the helper finds a commit
+    /// the plan does not name in git's todo, or one lands while git replays
+    /// and the replay is ended with the branch where it is
+    /// (`sequencer::rebase_interactive`) — as the rebase's own failure
+    /// ([`rewrite_refused`]).
     RewriteTipMoved,
     /// A merge, cherry-pick, revert, rebase or bisect was standing when
     /// the rewrite reached git (typically started from a terminal). The
@@ -330,6 +336,19 @@ pub enum ReportKind {
     /// [`Self::StopMoved`] where another operation stands than the one the
     /// card showed, which has ended: `--abort` undoes whichever stands.
     StopEnded,
+    /// A write that meets files needing Git LFS where git cannot run it,
+    /// its filter required, refused with nothing touched: a `reset --hard`
+    /// that would throw a tracked one's changes away uncopied, or that
+    /// would write one through the filter, which git fails part-way
+    /// (`session::RepoSession::hold_reset`). `fact` is what was asked, as
+    /// [`Self::HeadLeft`]'s; the files are the log's.
+    NeedsLfs,
+    /// [`Self::NeedsLfs`]'s refusal over tracked changes the copy for the
+    /// discard record could not take for a reason not known to be Git
+    /// LFS's — another required filter, a `working-tree-encoding` git
+    /// cannot convert, an LFS that answers and still fails: git's own words
+    /// are the copy's in the log.
+    CopyRefused,
     /// A pull of a branch no worktree has out, which tracks nothing by the
     /// write's turn ([`crate::remote::fast_forward`]). `name` is the branch.
     PullUntracked,
@@ -1011,7 +1030,9 @@ pub fn drop_all_commits() -> crate::error::GitError {
     )
 }
 
-/// A replay whose branch moved after the plan was worked out.
+/// A replay whose branch moved after the plan was worked out, turned down
+/// before git ran (a move git itself finds is the rebase's failure:
+/// [`rewrite_refused`]).
 #[must_use]
 pub fn rewrite_tip_moved() -> crate::error::GitError {
     withheld(
@@ -1132,6 +1153,34 @@ pub fn stop_ended(op: &str) -> crate::error::GitError {
     )
 }
 
+/// A write asked to do `asked` that meets `files`, needing Git LFS where
+/// git cannot run it ([`ReportKind::NeedsLfs`]).
+#[must_use]
+pub fn needs_lfs(asked: &str, files: &[String]) -> crate::error::GitError {
+    withheld(
+        WriteReport::local(ReportKind::NeedsLfs).with_fact(asked),
+        format!(
+            "{} {} Git LFS, which git cannot run here; nothing was changed",
+            files.join(", "),
+            if files.len() == 1 { "needs" } else { "need" }
+        ),
+    )
+}
+
+/// A write asked to do `asked` that would throw away the changes of
+/// `files`, which git would not copy for the discard record
+/// ([`ReportKind::CopyRefused`]).
+#[must_use]
+pub fn copy_refused(asked: &str, files: &[String]) -> crate::error::GitError {
+    withheld(
+        WriteReport::local(ReportKind::CopyRefused).with_fact(asked),
+        format!(
+            "git could not copy the changes of {}, which this would throw away; nothing was changed",
+            files.join(", ")
+        ),
+    )
+}
+
 /// A rewrite asked for while an operation was standing. `standing` is
 /// git's own verb for it, which the log keeps and the screen's line names
 /// (the report's fact, [`ReportKind::RewriteWhileStanding`]): read at the
@@ -1147,8 +1196,8 @@ pub fn rewrite_while_standing(standing: &str) -> crate::error::GitError {
 /// A rewrite git started and something here turned down
 /// ([`ReportKind::RewritePreRebase`], [`ReportKind::RewriteUnsigned`],
 /// [`ReportKind::RewriteCommitHook`], [`ReportKind::RewriteLocked`],
-/// [`ReportKind::RewriteUntrackedInTheWay`]) — from the rebase's failure,
-/// whose words its row in the log keeps.
+/// [`ReportKind::RewriteUntrackedInTheWay`], [`ReportKind::RewriteTipMoved`])
+/// — from the rebase's failure, whose words its row in the log keeps.
 #[must_use]
 pub fn rewrite_refused(
     kind: ReportKind,

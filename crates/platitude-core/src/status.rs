@@ -54,6 +54,11 @@ pub struct WorktreeStatus {
     /// configured.
     pub upstream_counts: Option<crate::AheadBehind>,
     pub items: Vec<StatusItem>,
+    /// The paths among `items` that are gitlinks (submodules): porcelain
+    /// v2's `<sub>` field opens with `S`. Read off the index entry, so a
+    /// submodule whose folder is gone (`.D S...`, measured on 2.55) is one
+    /// too.
+    pub gitlinks: Vec<String>,
     /// What the index holds where it differs from HEAD, as one number: a
     /// hash of each staged entry's whole `--porcelain=v2` record — its index
     /// mode and blob among it, and its working-tree side too, which moves it
@@ -160,6 +165,12 @@ impl WorktreeStatus {
             branch_head: self.branch_head.clone(),
             upstream: self.upstream.clone(),
             upstream_counts: self.upstream_counts,
+            gitlinks: self
+                .gitlinks
+                .iter()
+                .filter(|gitlink| items.iter().any(|item| item.path() == gitlink.as_str()))
+                .cloned()
+                .collect(),
             items,
             staged_print: nothing_staged(),
         })
@@ -322,9 +333,12 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
         match kind {
             // `1 XY sub mH mI mW hH hI path`: 6 fields between XY and path.
             "1" => {
-                let (xy, path) = split_fields(rest, 6, &token)?;
+                let (xy, gitlink, path) = split_fields(rest, 6, &token)?;
                 if xy.0 != '.' {
                     token.hash(&mut staged_print);
+                }
+                if gitlink {
+                    status.gitlinks.push(path.clone());
                 }
                 status.items.push(StatusItem::Tracked {
                     staged: xy.0,
@@ -335,12 +349,15 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
             }
             // `2 XY sub mH mI mW hH hI Xscore path` + NUL + origPath.
             "2" => {
-                let (xy, path) = split_fields(rest, 7, &token)?;
+                let (xy, gitlink, path) = split_fields(rest, 7, &token)?;
                 let orig = tokens
                     .next()
                     .ok_or_else(|| StatusParseError(token.clone()))?;
                 if xy.0 != '.' {
                     (&token, &orig).hash(&mut staged_print);
+                }
+                if gitlink {
+                    status.gitlinks.push(path.clone());
                 }
                 status.items.push(StatusItem::Tracked {
                     staged: xy.0,
@@ -351,7 +368,10 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
             }
             // `u XY sub m1 m2 m3 mW h1 h2 h3 path`: 8 between XY and path.
             "u" => {
-                let (xy, path) = split_fields(rest, 8, &token)?;
+                let (xy, gitlink, path) = split_fields(rest, 8, &token)?;
+                if gitlink {
+                    status.gitlinks.push(path.clone());
+                }
                 status.items.push(StatusItem::Unmerged {
                     ours: xy.0,
                     theirs: xy.1,
@@ -371,13 +391,15 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
     Ok(status)
 }
 
-/// Splits `<XY> <field...>{n} <path>`: XY, then `n` skipped fields, then
-/// the path (which may itself contain spaces).
+/// Splits `<XY> <sub> <field...> <path>` — `n` fields between XY and the
+/// path, the first of them `<sub>` —: XY, whether `<sub>` names a gitlink
+/// (`S…`, `N...` for anything else), and the path (which may itself
+/// contain spaces).
 fn split_fields(
     rest: &str,
     skipped: usize,
     context: &str,
-) -> Result<((char, char), String), StatusParseError> {
+) -> Result<((char, char), bool, String), StatusParseError> {
     let mut parts = rest.splitn(skipped + 2, ' ');
     let xy = parts
         .next()
@@ -386,15 +408,19 @@ fn split_fields(
     let (Some(x), Some(y), None) = (chars.next(), chars.next(), chars.next()) else {
         return Err(StatusParseError(context.into()));
     };
-    for _ in 0..skipped {
-        parts
+    let mut gitlink = false;
+    for at in 0..skipped {
+        let field = parts
             .next()
             .ok_or_else(|| StatusParseError(context.into()))?;
+        if at == 0 {
+            gitlink = field.starts_with('S');
+        }
     }
     let path = parts
         .next()
         .ok_or_else(|| StatusParseError(context.into()))?;
-    Ok(((x, y), path.to_string()))
+    Ok(((x, y), gitlink, path.to_string()))
 }
 
 fn parse_header(header: &str, status: &mut WorktreeStatus) {

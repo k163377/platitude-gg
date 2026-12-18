@@ -53,6 +53,7 @@ fn status_of(
             upstream: upstream.map(str::to_string),
             upstream_counts: upstream.map(|_| platitude_core::AheadBehind { ahead, behind: 0 }),
             items,
+            gitlinks: Vec::new(),
             staged_print: 0,
         }),
         head_seq,
@@ -66,6 +67,7 @@ fn status_of(
         eol_marks: Arc::new(Vec::new()),
         lfs_needed: 0,
         not_copied: Arc::new(Vec::new()),
+        lfs_stuck: Arc::new(Vec::new()),
         stop: platitude_core::integrate::RebaseStop::default(),
     }))
 }
@@ -90,12 +92,21 @@ fn head_is_the_reports_own_and_the_status_does_not_overwrite_it() {
     assert_eq!(model.stash_standing, "clean");
 }
 
-/// A status carrying paths a discard cannot copy.
+/// A status carrying paths a discard cannot copy — every one of them a
+/// path git fails a press on.
 fn with_not_copied(msg: StateMsg, paths: &[&str]) -> StateMsg {
+    with_lfs(msg, paths, paths)
+}
+
+/// A status carrying the paths a discard cannot copy, and every path git
+/// fails a press on for want of Git LFS.
+fn with_lfs(msg: StateMsg, not_copied: &[&str], stuck: &[&str]) -> StateMsg {
     let StateMsg::Status(mut status) = msg else {
         panic!("a status message");
     };
-    status.not_copied = Arc::new(paths.iter().map(|p| (*p).to_string()).collect());
+    let owned = |paths: &[&str]| Arc::new(paths.iter().map(|p| (*p).to_string()).collect());
+    status.not_copied = owned(not_copied);
+    status.lfs_stuck = owned(stuck);
     StateMsg::Status(status)
 }
 
@@ -132,6 +143,123 @@ fn a_reset_hard_loses_an_uncopied_file_only_where_it_takes_it() {
     model.absorb(vec![status(Vec::new())]);
     assert!(model.not_copied.is_empty());
     assert!(!model.hard_reset_not_copied);
+}
+
+fn tracked(staged: char, unstaged: char, path: &str) -> StatusItem {
+    StatusItem::Tracked {
+        staged,
+        unstaged,
+        path: path.to_string(),
+        orig_path: None,
+    }
+}
+
+/// A file staged as new and changed again leaves the index at its `−`,
+/// where git runs no filter on it: that stays live, while the stash, which
+/// cleans it, greys — and so does `reset --hard`, whose copy cannot take
+/// the change, whatever commit it goes to. One HEAD has and the tree
+/// changed past the index greys all three.
+#[test]
+fn the_lfs_presses_grey_only_where_git_runs_the_filter_on_the_row() {
+    let added = tracked('A', 'M', "new.psd");
+    let mut model = WorktreeModel::default();
+    model.absorb(vec![
+        head(ROOT, 1),
+        with_not_copied(status(vec![added.clone()]), &["new.psd"]),
+    ]);
+    assert!(model.hard_reset_not_copied, "the change goes uncopied");
+    assert!(model.unstage_stuck.is_empty(), "its unstage only drops it");
+    assert_eq!(model.stash_standing, "lfs-stuck", "the stash cleans it");
+    assert!(!model.conflicts_stuck);
+
+    model.absorb(vec![with_not_copied(
+        status(vec![added, tracked('M', 'M', "kept.psd")]),
+        &["new.psd", "kept.psd"],
+    )]);
+    assert!(model.hard_reset_not_copied);
+    assert_eq!(model.unstage_stuck, ["kept.psd"]);
+
+    let conflicted = StatusItem::Unmerged {
+        ours: 'U',
+        theirs: 'U',
+        path: "both.psd".to_string(),
+    };
+    model.absorb(vec![with_not_copied(
+        status(vec![conflicted]),
+        &["both.psd"],
+    )]);
+    assert!(model.conflicts_stuck, "marking it resolved cleans it");
+    assert!(model.unstage_stuck.is_empty());
+}
+
+/// A file past the clean filter — staged, deleted, renamed — has nothing
+/// left to stage, yet HEAD's content goes back over it: the stash and its
+/// row's discard grey on it, the `+` stays (measured on 2.55,
+/// `lfs::runs_on`). A staged rename goes back by its old name, and its own
+/// stash takes the new name alone. `reset --hard` stays: its copy takes
+/// all of it, and whether the commit it goes to puts content back is asked
+/// as it runs (`RepoSession::hold_reset`).
+#[test]
+fn a_file_past_the_clean_filter_greys_what_puts_its_content_back() {
+    let mut model = WorktreeModel::default();
+    let staged = tracked('M', '.', "staged.psd");
+    let deleted = tracked('.', 'D', "gone.psd");
+    model.absorb(vec![
+        head(ROOT, 1),
+        with_lfs(
+            status(vec![staged, deleted]),
+            &[],
+            &["staged.psd", "gone.psd"],
+        ),
+    ]);
+    assert!(model.not_copied.is_empty(), "nothing to stage: `+` stays");
+    assert!(!model.hard_reset_not_copied, "nothing the copy cannot take");
+    assert_eq!(model.stash_standing, "lfs-stuck");
+    assert_eq!(model.unstage_stuck, ["staged.psd"]);
+    assert_eq!(
+        model.discard_stuck,
+        ["staged:staged.psd", "unstaged:gone.psd"]
+    );
+    assert_eq!(model.stash_stuck, ["staged.psd", "gone.psd"]);
+
+    let renamed = StatusItem::Tracked {
+        staged: 'R',
+        unstaged: '.',
+        path: "new.psd".to_string(),
+        orig_path: Some("old.psd".to_string()),
+    };
+    model.absorb(vec![with_lfs(
+        status(vec![renamed, tracked('A', '.', "added.psd")]),
+        &[],
+        &["old.psd", "added.psd"],
+    )]);
+    assert!(!model.hard_reset_not_copied);
+    assert_eq!(model.stash_standing, "lfs-stuck");
+    assert_eq!(model.discard_stuck, ["staged:new.psd"]);
+    assert!(model.unstage_stuck.is_empty());
+    assert!(
+        model.stash_stuck.is_empty(),
+        "a stash of the new name leaves the old one"
+    );
+}
+
+/// `rebase --continue` passes over a gitlink's change and turns down a
+/// file's: the status names the gitlinks — one whose folder is gone too.
+#[test]
+fn a_gitlink_changed_alone_leaves_the_rebase_nothing_unstaged() {
+    let of = |items: Vec<StatusItem>| WorktreeStatus {
+        items,
+        gitlinks: vec!["sub".to_string()],
+        ..WorktreeStatus::default()
+    };
+    let gitlink = of(vec![tracked('M', '.', "f.txt"), tracked('.', 'M', "sub")]);
+    assert!(!super::unstaged_besides_gitlinks(&gitlink));
+    let removed = of(vec![tracked('.', 'D', "sub")]);
+    assert!(!super::unstaged_besides_gitlinks(&removed));
+    let file = of(vec![tracked('.', 'M', "sub"), tracked('.', 'M', "f.txt")]);
+    assert!(super::unstaged_besides_gitlinks(&file));
+    let deleted = of(vec![tracked('.', 'D', "gone.txt")]);
+    assert!(super::unstaged_besides_gitlinks(&deleted));
 }
 
 #[test]
@@ -691,6 +819,8 @@ fn the_records_carry_each_field_in_its_own_seat() {
         head_reached_elsewhere: true,
         stash_standing: "conflicts".into(),
         not_copied: vec!["big.psd".into()],
+        discard_stuck: vec!["staged:big.psd".into()],
+        stash_stuck: vec!["big.psd".into()],
         ..WorktreeModel::default()
     };
     let standing = platitude_core::offers::TreeStanding {
@@ -722,6 +852,8 @@ fn the_records_carry_each_field_in_its_own_seat() {
             head_reached_elsewhere: true,
             stash_standing: "conflicts".into(),
             not_copied: vec!["big.psd".into()],
+            discard_stuck: vec!["staged:big.psd".into()],
+            stash_stuck: vec!["big.psd".into()],
         }
     );
 }

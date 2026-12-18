@@ -225,6 +225,22 @@ fn parses_unmerged_and_detached() {
     }
 }
 
+/// The submodule field names the gitlinks off the index — one whose folder
+/// is gone (`.D S...`) as much as one changed inside (`.M S.MU`); lines as
+/// 2.55 printed them.
+#[test]
+fn the_submodule_field_names_the_gitlinks() {
+    let bytes = z(&[
+        &format!("1 M. N... 100644 100644 100644 {H1} {H2} f"),
+        &format!("1 .D S... 160000 160000 000000 {H1} {H1} sub"),
+        &format!("1 .M S.MU 160000 160000 160000 {H1} {H1} other sub"),
+    ]);
+    let s = parse_status(&bytes).unwrap();
+    assert_eq!(s.gitlinks, ["sub", "other sub"]);
+    let left = s.left_by_commit().expect("no conflict stands");
+    assert_eq!(left.gitlinks, ["sub", "other sub"]);
+}
+
 #[test]
 fn unborn_branch_has_no_oid() {
     let bytes = z(&["# branch.oid (initial)", "# branch.head main", "? x.txt"]);

@@ -38,6 +38,9 @@ pub(super) struct WriteAnswer {
     pub(super) stopped: bool,
     /// It left a commit at the tip to go to.
     pub(super) at_tip: bool,
+    /// The commit a landed reword made, as hex — empty where none was found
+    /// (`TabMsg::WriteReworded`).
+    pub(super) reworded_to: String,
     /// git's own words where it was refused, empty where it landed.
     pub(super) error: String,
     /// What this application says of it where the command log has no row
@@ -211,6 +214,7 @@ pub struct AnswerMeaning {
     pub(super) stale_diff: bool,
     pub(super) moved_head: bool,
     pub(super) reworded: bool,
+    pub(super) reworded_to: String,
     pub(super) move_refused: bool,
 }
 
@@ -229,6 +233,11 @@ impl AnswerMeaning {
                 && matches!(kind, OperationKind::Commit | OperationKind::Stash)),
             moved_head: landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset),
             reworded: landed && kind == OperationKind::Reword,
+            reworded_to: if landed && kind == OperationKind::Reword {
+                answer.reworded_to.clone()
+            } else {
+                String::new()
+            },
             move_refused: !landed && kind == OperationKind::Checkout,
         })
     }
@@ -241,6 +250,7 @@ impl Record for AnswerMeaning {
             .put("staleDiff", &self.stale_diff)
             .put("movedHead", &self.moved_head)
             .put("reworded", &self.reworded)
+            .put("rewordedTo", &self.reworded_to)
             .put("moveRefused", &self.move_refused)
             .done()
     }
@@ -251,6 +261,7 @@ impl Record for AnswerMeaning {
             stale_diff: field(map, "staleDiff")?,
             moved_head: field(map, "movedHead")?,
             reworded: field(map, "reworded")?,
+            reworded_to: field(map, "rewordedTo")?,
             move_refused: field(map, "moveRefused")?,
         })
     }
@@ -559,6 +570,11 @@ mod tests {
                 stale_diff: flag(sample, 3),
                 moved_head: flag(sample, 4),
                 reworded: flag(sample, 5),
+                reworded_to: if flag(sample, 5) {
+                    "0123abcd".into()
+                } else {
+                    String::new()
+                },
                 move_refused: flag(sample, 6),
             });
             round_trips(&PushAnswer {

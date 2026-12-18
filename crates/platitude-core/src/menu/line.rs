@@ -54,6 +54,8 @@ pub struct State<'a> {
     pub push_to: &'a str,
     /// The worktree the row names or leads to is locked.
     pub locked: bool,
+    /// Uncommitted work stands in that worktree ([`super::RowWorktree::changed`]).
+    pub worktree_changed: bool,
     pub placing: Placing,
     /// Something besides the branch HEAD is on reaches its tip
     /// (`reachable::reached_without`): a drop leaves its commits reachable.
@@ -61,6 +63,45 @@ pub struct State<'a> {
     /// Tracked files hold changes `--hard` takes besides the commits
     /// (`status::Counts::hard_reset_takes`).
     pub uncommitted: bool,
+    /// `reset --hard` would throw away changes to a tracked file needing
+    /// Git LFS where git cannot run it, its filter required, which its
+    /// copy cannot take (`lfs::Press::HardReset`): core turns it down
+    /// whatever commit it goes to. Off the status: a file the commit would
+    /// write through the filter turns the press down as it runs
+    /// (`session::RepoSession::hold_reset`).
+    pub lfs_stuck: bool,
+    /// How many parents the row's commit has; `None` where it is not known
+    /// ([`super::Subject::parents`]).
+    pub parents: Option<u32>,
+    /// The row's commit's first parent is a merge — what a squash folds
+    /// into, so its range holds the merge, which core turns down
+    /// (`report::rewrite_across_merge`); `None` where it is not known
+    /// ([`super::Subject::parent_parents`]).
+    pub parent_merge: Option<bool>,
+    /// That parent is a first commit: a squash into it runs the rebase
+    /// `--root`; `None` where it is not known.
+    pub parent_root: Option<bool>,
+    /// Where a shallow clone's history stops against the row's commit: a
+    /// rewrite whose range reaches under the edge has no upstream to name,
+    /// which core turns down (`report::rewrite_unfetched_base`).
+    pub shallow: Shallow,
+    /// A merge or a rebase onto the row's commit only moves the branch
+    /// forward; `None` where it is not known
+    /// ([`super::Subject::fast_forward`]).
+    pub fast_forward: Option<bool>,
+    /// Which of a commit's two people git has a name and an email for, by
+    /// its own check (`identity::Recorded::recordable`);
+    /// [`crate::identity::Recordable::UNKNOWN`] where nothing is known.
+    pub identity: crate::identity::Recordable,
+    /// A merge into HEAD's branch makes a merge commit where it could
+    /// fast-forward (`merge.ff` / `branch.<name>.mergeOptions`,
+    /// `identity::MergeFf`).
+    pub merge_commits: bool,
+    /// Unmerged paths stand in this tree, whatever operation stands over
+    /// them: git refuses to apply or pop a stash over them (`<path>: needs
+    /// merge`, exit 1, the entry kept — measured on 2.55 over a stopped
+    /// merge).
+    pub conflicts: bool,
 }
 
 impl State<'_> {
@@ -70,6 +111,41 @@ impl State<'_> {
     /// [`super::Subject::worktree_checkout`]).
     pub fn namesake_there(&self) -> bool {
         self.local_listed || self.held
+    }
+}
+
+/// Where a shallow clone's history stops against a row's commit, off the
+/// commits the walk read it stopping under (`GraphModel.shallowAt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shallow {
+    /// Nothing the window knows of stops under it — a whole history's.
+    #[default]
+    Whole,
+    /// The commit is where it stops: its parents were never fetched.
+    Edge,
+    /// Its first parent is.
+    OnEdge,
+}
+
+impl Shallow {
+    const ALL: [Self; 3] = [Self::Whole, Self::Edge, Self::OnEdge];
+
+    /// The word the graph answers it in (`GraphModel.shallowAt`).
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Whole => "",
+            Self::Edge => "edge",
+            Self::OnEdge => "on-edge",
+        }
+    }
+
+    /// The answer [`Self::word`] wrote; any other word is
+    /// [`Self::Whole`].
+    pub fn from_word(word: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|shallow| shallow.word() == word)
+            .unwrap_or_default()
     }
 }
 
@@ -222,6 +298,12 @@ pub enum On<'a> {
     Files {
         chosen: Chosen,
         stash: StashStanding,
+        /// A chosen row's discard puts content back over a file needing Git
+        /// LFS where git cannot run it, its filter required
+        /// (`lfs::Press::DiscardUnstaged` / `DiscardStaged`): git fails to
+        /// restore it and leaves it deleted (`smudge filter lfs failed`,
+        /// exit 128, measured on 2.55).
+        lfs_stuck: bool,
     },
     /// A step of a plan, by what stands below it.
     Step(Below),
@@ -418,6 +500,46 @@ pub enum Why {
     /// Every step below is a `drop`: a fold would land in none — git stops
     /// on such a todo (`cannot 'squash' without a previous commit`).
     NothingToFoldInto,
+    /// A merge stands between the row's commit and HEAD ([`History::PastMerge`]):
+    /// a rewrite there would lay the merge's sides in one line, so core
+    /// turns it down before anything runs (`report::rewrite_across_merge`).
+    PastMerge,
+    /// The commit under the row's is a merge: a squash folds into it, which
+    /// takes the merge into its range — core turns it down as one past a
+    /// merge (`report::rewrite_across_merge`), said apart from [`Self::PastMerge`]
+    /// since no merge stands above the row.
+    IntoMerge,
+    /// The row's commit is a merge: git picks or reverts one only told which
+    /// side is the mainline (`-m`), which no row asks — `is a merge but no
+    /// -m option was given`, exit 128 (measured on 2.55) —, and a rewrite of
+    /// it takes the merge into its range, which core turns down
+    /// (`report::rewrite_across_merge`).
+    MergeCommit,
+    /// The rewrite's range reaches under where a shallow clone's history
+    /// stops ([`Shallow`]): no upstream can be named for it, and `--root`
+    /// would cut the branch off the history never fetched — core turns it
+    /// down before anything runs (`report::rewrite_unfetched_base`).
+    UnfetchedBase,
+    /// The row's commit has no parent: a squash folds a commit into the one
+    /// under it, and core turns it down before anything runs
+    /// (`report::fold_first_commit`).
+    FirstCommit,
+    /// The row's commit is the branch's only one: dropping it leaves the
+    /// branch nothing, which no rewrite makes.
+    OnlyCommit,
+    /// The worktree holds uncommitted work: git keeps it
+    /// ([`super::RowWorktree::changed`]).
+    WorktreeChanged,
+    /// The press puts a file needing Git LFS where git cannot run it, its
+    /// filter required, through the filter (`lfs::runs_on`), and git fails
+    /// on it: a chosen row's discard ([`On::Files`]'s `lfs_stuck`), `--hard`
+    /// ([`State::lfs_stuck`]), a stash of the tree
+    /// ([`StashStanding::LfsStuck`]).
+    LfsStuck,
+    /// git has no name or email to record the commit the press makes —
+    /// `unable to auto-detect email address`, exit 128 (measured on 2.55).
+    /// A fast-forward makes none and goes through.
+    NoIdentity,
     /// Both keys name the remote already: the mark is there.
     AlreadyOrigin,
     /// The branch listing has not caught up with the row, so where its push
@@ -488,6 +610,15 @@ impl Why {
             Self::ConflictsHere => "conflicts-here",
             Self::ConflictsThere => "conflicts-there",
             Self::NothingToFoldInto => "no-fold",
+            Self::PastMerge => "past-merge",
+            Self::IntoMerge => "into-merge",
+            Self::MergeCommit => "merge-commit",
+            Self::UnfetchedBase => "unfetched-base",
+            Self::FirstCommit => "first-commit",
+            Self::OnlyCommit => "only-commit",
+            Self::NoIdentity => "no-identity",
+            Self::LfsStuck => "lfs-stuck",
+            Self::WorktreeChanged => "worktree-changed",
             Self::AlreadyOrigin => "already-origin",
             Self::Unread => "unread",
             Self::Running => "running",
@@ -533,6 +664,7 @@ pub fn stash_why(stash: StashStanding) -> Option<Why> {
     match stash {
         StashStanding::Unborn => Some(Why::NoCommitsYet),
         StashStanding::Conflicts => Some(Why::ConflictsHere),
+        StashStanding::LfsStuck => Some(Why::LfsStuck),
         StashStanding::Clean | StashStanding::Ready => None,
     }
 }

@@ -438,6 +438,35 @@ async fn a_taken_name_holding_commits_of_its_own_is_refused() {
 mod periodic {
     use super::*;
 
+    /// A replace pushes the new name while the old one still stands over
+    /// there, so the remote turns down a folder made of the branch replaced,
+    /// either way round, and nothing moves (`RefsSnapshot::remote_clash`).
+    #[tokio::test]
+    #[ignore = "the far side keeping a ref as a file behind the fixed push-then-delete: not worth the pre-merge run"]
+    async fn a_remote_branch_is_not_replaced_by_one_in_its_own_folder() {
+        let (mut bare, mut work) = origin_and_clone();
+        let (exec, cancel) = env();
+        for (old, to) in [("feature", "feature/renamed"), ("topic/a", "topic")] {
+            let tip = a_branch_over_there(&mut work, old);
+            remote::replace_remote_branch(
+                &exec,
+                &work.path,
+                &row("origin", old),
+                to,
+                oid(&tip),
+                NET,
+                &cancel,
+            )
+            .await
+            .expect_err(to);
+        }
+        let branches = bare.git(&["for-each-ref", "--format=%(refname)", "refs/heads/"]);
+        assert_eq!(
+            branches,
+            "refs/heads/feature\nrefs/heads/main\nrefs/heads/topic/a"
+        );
+    }
+
     #[tokio::test]
     #[ignore = "git's own tracking-ref cleanup: not worth the pre-merge run"]
     async fn deleting_a_remote_branch_prunes_on_the_next_fetch() {

@@ -21,6 +21,7 @@
 use super::class::{Tie, UpstreamRead};
 use super::line::{Facts, History, Placing, Warn, pull_runs};
 use crate::footprint::{Reliance, Scope};
+use crate::identity::Needs;
 use crate::offers::{MovedBranch, PullRuns, RefKind, TagDeleteHeld};
 use crate::remote::{Owning, PushStanding, TrackingRef};
 
@@ -220,6 +221,36 @@ impl<'f, 'a> Reading<'f, 'a> {
             || matches!(self.facts.shape.moved, Some(MovedBranch::Kept { .. }))
     }
 
+    /// Unmerged paths stand in this tree with no operation over them — what
+    /// a `--quit` leaves, and a stash applied onto conflicts: git refuses to
+    /// merge, pick, revert, rebase, soft-reset or commit over them
+    /// (`… is not possible because you have unmerged files`, measured on
+    /// 2.55). Read off the move's gate ([`TreeStanding::moves_blocked`]),
+    /// which holds over an operation or such paths: with an operation
+    /// standing, that is the reason said ([`Self::standing`]). Read off the
+    /// index only while the gate stands, so a stage out holds the row back
+    /// only over such paths. A stash's apply or pop out can make them where
+    /// none stand (its footprint is the tree's): the row does not wait for
+    /// it, and a press after one that left conflicts meets git's refusal.
+    ///
+    /// [`TreeStanding::moves_blocked`]: crate::offers::TreeStanding::moves_blocked
+    pub(super) fn unmerged(&mut self) -> bool {
+        let tree = self.facts.state.tree;
+        if !tree.moves_blocked {
+            return false;
+        }
+        self.paths();
+        self.scope(Scope::Operation);
+        !tree.op_standing()
+    }
+
+    /// Unmerged paths stand in this tree, whatever operation stands over
+    /// them ([`super::line::State::conflicts`]): read off the index.
+    pub(super) fn conflicts(&mut self) -> bool {
+        self.paths();
+        self.facts.state.conflicts
+    }
+
     /// HEAD is on a branch with no commits yet.
     pub(super) fn head_unborn(&mut self) -> bool {
         self.read_head();
@@ -234,6 +265,63 @@ impl<'f, 'a> Reading<'f, 'a> {
             .state
             .commit
             .is_some_and(|commit| tree.is_head(&commit.to_hex()))
+    }
+
+    /// The row's commit is a merge. A commit's parents never change, so
+    /// nothing is read off.
+    pub(super) fn merge_commit(&self) -> bool {
+        self.facts.state.parents.is_some_and(|parents| parents > 1)
+    }
+
+    /// The row's commit has no parent.
+    pub(super) fn first_commit(&self) -> bool {
+        self.facts.state.parents == Some(0)
+    }
+
+    /// The row's commit's first parent is a merge. Parents never change,
+    /// so nothing is read off.
+    pub(super) fn parent_merge(&self) -> bool {
+        self.facts.state.parent_merge == Some(true)
+    }
+
+    /// The row's commit's first parent is a first commit. Parents never
+    /// change, so nothing is read off.
+    pub(super) fn parent_root(&self) -> bool {
+        self.facts.state.parent_root == Some(true)
+    }
+
+    /// Where a shallow clone's history stops against the row's commit, as
+    /// the last walk read it: only a fetch deepening the clone moves it,
+    /// and the walk after that fetch reads it again.
+    pub(super) fn shallow(&self) -> super::line::Shallow {
+        self.facts.state.shallow
+    }
+
+    /// The press has git record what it `needs` of a commit's two people
+    /// (`identity::Needs`), and git has no name or email for it. What git
+    /// is set to is read as the tab last read it; a menu opened after a
+    /// change of identity reads the new one.
+    pub(super) fn no_identity(&self, needs: Needs) -> bool {
+        !self.facts.state.identity.meets(needs)
+    }
+
+    /// A merge into HEAD's branch makes a merge commit even where it could
+    /// fast-forward, as `merge.ff` and the branch's `mergeOptions` set it —
+    /// read as the tab last read them, for the branch HEAD is on.
+    pub(super) fn merge_commits(&self) -> bool {
+        self.facts.state.merge_commits
+    }
+
+    /// [`Self::no_identity`] for a press that only moves the branch forward
+    /// where it can — a rebase, or a merge where git lets it
+    /// (`merges_commit`): that makes no commit and takes no identity. Where
+    /// the window cannot say, git answers at the press.
+    pub(super) fn no_identity_unless_forward(&mut self, needs: Needs, merges_commit: bool) -> bool {
+        if !self.no_identity(needs) {
+            return false;
+        }
+        self.read_head();
+        merges_commit || self.facts.state.fast_forward == Some(false)
     }
 
     /// How the branch HEAD is on has the row's commit.
@@ -297,6 +385,12 @@ impl<'f, 'a> Reading<'f, 'a> {
     pub(super) fn locked(&mut self) -> bool {
         self.worktrees();
         self.facts.state.locked
+    }
+
+    /// Uncommitted work stands in the worktree the row names.
+    pub(super) fn worktree_changed(&mut self) -> bool {
+        self.worktrees();
+        self.facts.state.worktree_changed
     }
 
     /// The worktree the row names is the one the tab shows.
@@ -380,5 +474,11 @@ impl<'f, 'a> Reading<'f, 'a> {
     pub(super) fn uncommitted(&mut self) -> bool {
         self.paths();
         self.facts.state.uncommitted
+    }
+
+    /// A changed tracked file needs Git LFS where git cannot run it.
+    pub(super) fn lfs_stuck(&mut self) -> bool {
+        self.paths();
+        self.facts.state.lfs_stuck
     }
 }

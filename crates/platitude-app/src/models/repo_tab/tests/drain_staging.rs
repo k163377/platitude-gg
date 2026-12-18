@@ -92,6 +92,7 @@ fn stand_ends(tab: &mut RepoTab) {
     tab.hear(vec![TabMsg::Opened {
         title: "repo".into(),
         path: "elsewhere".into(),
+        refs_as_files: true,
     }]);
     crate::hub::tree_drawn(tab.tab_id, standing_on("side"), HeadPush::default());
     let told = crate::hub::testkit::tab_feed_drained(tab.tab_id);

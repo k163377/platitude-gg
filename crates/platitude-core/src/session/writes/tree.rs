@@ -152,7 +152,10 @@ pub enum TreeWrite {
     /// tree as far as `mode` says. `ResetMode::Hard` destroys uncommitted
     /// work, so the UI asks before sending that one — and what it destroys
     /// is copied first and put on the discard record with the move
-    /// (`discard_record::copy_for_reset`).
+    /// (`discard_record::copy_for_reset`) — a tracked change the copy could
+    /// not take, or a file needing Git LFS where git cannot run it that the
+    /// commit would put back, turns it down before git runs
+    /// (`RepoSession::hold_reset`).
     /// `head` is held to the commit as well as the branch: what the press
     /// takes off the branch was weighed from there ([`HeadSeen`]).
     Reset {
@@ -592,7 +595,13 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
             head_stands(&exec, &repo, &seen, Holds::Tip, Asked::Reset, &cancel).await?;
             let rev = at.to_hex();
             let copied = match mode {
-                branch::ResetMode::Hard => copy_for_reset(&exec, &repo, &rev, &cancel).await?,
+                branch::ResetMode::Hard => {
+                    let copied = copy_for_reset(&exec, &repo, &rev, &cancel).await?;
+                    let asked = Asked::Reset.word();
+                    s.hold_reset(&exec, &repo.workdir, &rev, copied.as_ref(), asked, &cancel)
+                        .await?;
+                    copied
+                }
                 _ => None,
             };
             let before = s.moving_off(&exec, &repo, &["HEAD".to_string()]).await?;

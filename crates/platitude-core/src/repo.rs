@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
+use crate::Oid;
 use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 
@@ -12,6 +13,15 @@ use crate::process::{GitCommand, GitExecutor};
 pub enum ObjectFormat {
     Sha1,
     Sha256,
+}
+
+/// Where a repository keeps its refs: as files, whose names the disk
+/// rules too ([`crate::ref_files`]), or in a reftable (git 2.45+), which
+/// keeps every name git takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefStore {
+    Files,
+    Reftable,
 }
 
 /// A validated repository location.
@@ -26,7 +36,13 @@ pub struct RepoInfo {
     /// `git remote add` writes). A linked worktree's is the common
     /// repository's, so it is asked of `--git-path`, not built from `git_dir`.
     pub config_path: PathBuf,
+    /// Absolute path of the repository's `shallow` file, which names the
+    /// commits whose parents a shallow clone never fetched; absent where
+    /// the clone holds its whole history. The common repository's in a
+    /// linked worktree, so asked of `--git-path` as `config_path` is.
+    pub shallow_path: PathBuf,
     pub object_format: ObjectFormat,
+    pub ref_store: RefStore,
 }
 
 /// Validates that `path` is inside a git working tree and resolves its root.
@@ -51,14 +67,19 @@ pub async fn open(
         "--show-toplevel",
         "--absolute-git-dir",
         "--show-object-format",
+        // 2.45+. An older git, which has no reftable, writes the option back
+        // as it would a revision (2.43, measured) — read as files.
+        "--show-ref-format",
         // Applies to what follows: without it `--git-path` answers relative
         // to the picked folder, not necessarily the repository root.
         "--path-format=absolute",
         "--git-path",
         "config",
+        "--git-path",
+        "shallow",
     ]);
     let described = "git rev-parse --show-toplevel --absolute-git-dir --show-object-format \
-         --path-format=absolute --git-path config";
+         --show-ref-format --path-format=absolute --git-path config --git-path shallow";
 
     let out = executor.run_unchecked(cmd, cancel).await?;
     if out.code != 0 {
@@ -110,8 +131,21 @@ pub async fn open(
 
     let text = out.stdout_utf8();
     let mut lines = text.lines();
-    let (Some(toplevel), Some(git_dir), Some(format), Some(config_path)) =
-        (lines.next(), lines.next(), lines.next(), lines.next())
+    let (
+        Some(toplevel),
+        Some(git_dir),
+        Some(format),
+        Some(refs),
+        Some(config_path),
+        Some(shallow_path),
+    ) = (
+        lines.next(),
+        lines.next(),
+        lines.next(),
+        lines.next(),
+        lines.next(),
+        lines.next(),
+    )
     else {
         return Err(GitError::UnexpectedOutput {
             command: described.to_string(),
@@ -135,8 +169,38 @@ pub async fn open(
         workdir: PathBuf::from(toplevel.trim_end()),
         git_dir: PathBuf::from(git_dir.trim_end()),
         config_path: PathBuf::from(config_path.trim_end()),
+        shallow_path: PathBuf::from(shallow_path.trim_end()),
         object_format,
+        // not git's words: `--show-ref-format`'s answer
+        ref_store: if refs.trim() == "reftable" {
+            RefStore::Reftable
+        } else {
+            RefStore::Files
+        },
     })
+}
+
+/// The commits a shallow clone's history stops under — the ids the file at
+/// `shallow_path` ([`RepoInfo::shallow_path`]) lists, one a line, whose
+/// parents were never fetched (gitrepository-layout(5)) — sorted. None
+/// where the file is absent: the clone holds its whole history. `None`
+/// where it could not be read.
+pub fn shallow_edges(shallow_path: &Path) -> Option<Vec<Oid>> {
+    let text = match std::fs::read_to_string(shallow_path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(e) => {
+            tracing::debug!(error = %e, "shallow file read failed");
+            return None;
+        }
+    };
+    let mut edges: Vec<Oid> = text
+        .lines()
+        .filter_map(|line| Oid::from_hex_str(line.trim()).ok())
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    Some(edges)
 }
 
 /// The git directory of the worktree whose top is `workdir`, read off its

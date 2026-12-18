@@ -32,6 +32,8 @@ impl RepoTab {
     qproperty!("state", Member = state, Notify = changed);
     qproperty!("title", Member = title, Notify = changed);
     qproperty!("repoPath", Member = repo_path, Notify = changed);
+    qproperty!("refsAsFiles", Member = refs_as_files, Notify = changed);
+    qproperty!("nameRulesSeq", Member = name_rules_seq, Notify = changed);
     qproperty!(
         "pickerFolderUrl",
         Member = picker_folder_url,
@@ -193,17 +195,63 @@ impl RepoTab {
     // A write out that the open diff's drawing does not have in it — the
     // diff's marks wait on it (`RepoPage.diffSettling`).
     qproperty!("diffWritesOut", Member = diff_writes_out, Notify = changed);
-    qproperty!("authorName", Member = author_name, Notify = changed);
-    qproperty!("authorEmail", Member = author_email, Notify = changed);
-    qproperty!("authorAvatar", Member = author_avatar, Notify = changed);
+    // The faces of the two people git records (`RepoTab::author`,
+    // `RepoTab::committer`): the commit button's and the details pane's save.
+    qproperty!("authorAvatar", Read = author_avatar_now, Notify = changed);
+    fn author_avatar_now(&self) -> i32 {
+        self.author.avatar
+    }
     qproperty!(
         "authorAvatarUrl",
-        Member = author_avatar_url,
+        Read = author_avatar_url_now,
         Notify = changed
     );
-    qproperty!("identityReady", Member = identity_ready, Notify = changed);
+    fn author_avatar_url_now(&self) -> String {
+        self.author.avatar_url.clone()
+    }
+    qproperty!(
+        "committerAvatar",
+        Read = committer_avatar_now,
+        Notify = changed
+    );
+    fn committer_avatar_now(&self) -> i32 {
+        self.committer.avatar
+    }
+    qproperty!(
+        "committerAvatarUrl",
+        Read = committer_avatar_url_now,
+        Notify = changed
+    );
+    fn committer_avatar_url_now(&self) -> String {
+        self.committer.avatar_url.clone()
+    }
+    qproperty!("identityReady", Read = identity_ready_now, Notify = changed);
+    fn identity_ready_now(&self) -> bool {
+        self.identity_ready()
+    }
     qproperty!("identityRead", Member = identity_read, Notify = changed);
     qproperty!("identityUnread", Member = identity_unread, Notify = changed);
+    // What git has said it lacks, once a read has landed (`RepoTab::identity_missing`).
+    qproperty!(
+        "identityMissing",
+        Read = identity_missing_now,
+        Notify = changed
+    );
+    fn identity_missing_now(&self) -> bool {
+        self.identity_missing()
+    }
+    qproperty!("authorMissing", Read = author_missing_now, Notify = changed);
+    fn author_missing_now(&self) -> bool {
+        self.author_missing()
+    }
+    qproperty!(
+        "committerMissing",
+        Read = committer_missing_now,
+        Notify = changed
+    );
+    fn committer_missing_now(&self) -> bool {
+        self.committer_missing()
+    }
     qproperty!("signsCommits", Member = signs_commits, Notify = changed);
     qproperty!("signingFormat", Member = signing_format, Notify = changed);
     qproperty!("signatureOid", Member = signature_oid, Notify = changed);
@@ -227,14 +275,20 @@ impl RepoTab {
     qproperty!("headBody", Member = head_body, Notify = changed);
     qproperty!(
         "headAuthorName",
-        Member = head_author_name,
+        Read = head_author_name_now,
         Notify = changed
     );
+    fn head_author_name_now(&self) -> String {
+        self.head_author.name.clone()
+    }
     qproperty!(
         "headAuthorEmail",
-        Member = head_author_email,
+        Read = head_author_email_now,
         Notify = changed
     );
+    fn head_author_email_now(&self) -> String {
+        self.head_author.email.clone()
+    }
     qproperty!(
         "headAuthorDiffers",
         Member = head_author_differs,
@@ -242,14 +296,20 @@ impl RepoTab {
     );
     qproperty!(
         "headAuthorAvatar",
-        Member = head_author_avatar,
+        Read = head_author_avatar_now,
         Notify = changed
     );
+    fn head_author_avatar_now(&self) -> i32 {
+        self.head_author.avatar
+    }
     qproperty!(
         "headAuthorAvatarUrl",
-        Member = head_author_avatar_url,
+        Read = head_author_avatar_url_now,
         Notify = changed
     );
+    fn head_author_avatar_url_now(&self) -> String {
+        self.head_author.avatar_url.clone()
+    }
     qproperty!(
         "headAuthorAnother",
         Member = head_author_another,
@@ -376,13 +436,12 @@ impl RepoTab {
         self.restart_auto_fetch()
     }
 
-    /// Re-reads the identity's and HEAD's author's assigned pictures after
-    /// an assignment changes; neither person did, so nothing is asked of
-    /// git.
+    /// Re-reads the identity's two people's and HEAD's author's assigned
+    /// pictures after an assignment changes; no person did, so nothing is
+    /// asked of git.
     #[qslot]
     fn refresh_avatar(&mut self) {
-        // Both read: `|` and not `||`, which would skip HEAD's on the first's yes.
-        if self.read_author_avatar() | self.read_head_author_avatar() {
+        if self.read_faces() {
             self.changed();
         }
     }
@@ -621,9 +680,19 @@ impl RepoTab {
         crate::encode::One::new(self.held_draft())
     }
 
-    /// Refs, status, the listings and a pass over the other worktrees, with
-    /// one walk (`RepoSession::refresh_quick`) — for the harness; a page on
-    /// screen is read at its pace (`setPaced`).
+    /// Whether a merge into `branch` (empty while detached) makes a merge
+    /// commit where it could fast-forward, as the last identity read found
+    /// `merge.ff` and the branch's `mergeOptions`
+    /// (`identity::MergeFf::never_onto`) — asked as a menu stands
+    /// (`RefMenuFacts`).
+    #[qslot]
+    fn merge_makes_commit(&self, branch: String) -> bool {
+        self.merge_ff.never_onto(&branch)
+    }
+
+    /// Refs, status, the listings, a pass over the other worktrees and the
+    /// identity, with one walk (`RepoSession::refresh_quick`) — for the
+    /// harness; a page on screen is read at its pace (`setPaced`).
     #[qslot]
     fn refresh_quick(&mut self) {
         self.with_session(|s| s.refresh_quick());
@@ -836,6 +905,30 @@ impl RepoTab {
     #[qslot]
     fn watch_amend(&mut self, on: bool) {
         self.amend_in_view(on);
+    }
+
+    /// Which rule a name box turns `name` down by — git's, the system's
+    /// where the refs are files, and Git for Windows' whole path as last
+    /// read (`read_name_rules`) — as `Words.nameFault` says it; "" where
+    /// none does. `kind` is the box's ref: `branch`, `tag`, `remote`, or
+    /// `tracking` for a remote branch's rename on `remote`.
+    #[qslot]
+    fn name_fault(&self, kind: String, name: String, remote: String) -> String {
+        let store = if self.refs_as_files {
+            platitude_core::repo::RefStore::Files
+        } else {
+            platitude_core::repo::RefStore::Reftable
+        };
+        crate::models::facts::name_fault(&kind, &name, &remote, store, self.path_limit)
+    }
+
+    /// Asks again where Git for Windows draws a ref's whole path here, as
+    /// a name box opens (`RepoSession::read_name_rules`): `core.longpaths`
+    /// set since the last box counts at the next. `nameRulesSeq` moves when
+    /// the answer lands.
+    #[qslot]
+    fn read_name_rules(&mut self) {
+        self.with_session(|s| s.read_name_rules());
     }
 
     // Every move is one job, whichever way it gets there: a failed half

@@ -193,6 +193,23 @@ impl GitFacts {
     /// `under` is what the writes the menu stands under may change, as
     /// `RepoTab.menuUnder` spells it (`Footprint::words`): a row it meets
     /// waits (`menu::Why::Running`). Every menu slot here takes it so.
+    /// `parents` is how many the commit has, as `GraphModel.parentCount`
+    /// answered it (-1 where it cannot say), `parent_parents` how many its
+    /// first parent has, as `GraphModel.firstParentParents` answered it
+    /// (-1 likewise), `shallow` where a shallow clone's history stops
+    /// against it, as `GraphModel.shallowAt` answered it
+    /// (`menu::Shallow::word`); `fast_forward` whether a merge
+    /// or a rebase onto it only moves HEAD's branch forward, as
+    /// `GraphModel.fastForwards` answered it (`yes` / `no`, empty where it
+    /// cannot say or was not asked — `RefMenuFacts.stand` asks only where
+    /// a person is missing); `author_missing` / `committer_missing` whether
+    /// git has said it has no name or email for that person
+    /// (`RepoTab.authorMissing` / `committerMissing` — false before the read
+    /// lands and after it failed); `merge_commits` whether a merge into HEAD's branch makes a
+    /// merge commit where it could fast-forward
+    /// (`RepoTab.mergeMakesCommit`); `worktree_changed` whether the
+    /// WORKTREE card's worktree holds uncommitted work, as its last reading
+    /// found it (`GraphModel.carriesWork`).
     #[qslot]
     #[expect(
         clippy::too_many_arguments,
@@ -210,6 +227,14 @@ impl GitFacts {
         local_listed: bool,
         push: Optional<PushRecord>,
         under: Vec<String>,
+        parents: i32,
+        parent_parents: i32,
+        shallow: String,
+        fast_forward: String,
+        author_missing: bool,
+        committer_missing: bool,
+        merge_commits: bool,
+        worktree_changed: bool,
     ) -> One<MenuAnswer> {
         use platitude_core::offers;
         let Some(seen) = menu::Seen::from_word(&seen) else {
@@ -228,6 +253,22 @@ impl GitFacts {
             local_listed,
             push.as_ref(),
             card.as_ref(),
+            RowAnswers {
+                parents: u32::try_from(parents).ok(),
+                parent_parents: u32::try_from(parent_parents).ok(),
+                shallow: menu::Shallow::from_word(&shallow),
+                fast_forward: match fast_forward.as_str() {
+                    "yes" => Some(true),
+                    "no" => Some(false),
+                    _ => None,
+                },
+                identity: platitude_core::identity::Recordable {
+                    author: !author_missing,
+                    committer: !committer_missing,
+                },
+                merge_commits,
+                worktree_changed,
+            },
         );
         let facts = menu::Facts::of_subject(&row);
         let under = Footprint::from_words(&under);
@@ -297,7 +338,14 @@ impl GitFacts {
     /// pane's words (`Routing::of_word` — a word it is not chooses nothing);
     /// `tree` the reading the menu stands on, whole, as `carriedMenu`'s: a
     /// tree whose stash is not read yet greys every row as an opening tab
-    /// does.
+    /// does. `discard_stuck`: a chosen row's discard puts content back over
+    /// a file needing Git LFS where git cannot run it, which git fails to
+    /// restore and leaves deleted (`TreeReading::discard_stuck`);
+    /// `stash_stuck`: a chosen path's stash meets one
+    /// (`TreeReading::stash_stuck`). The tree's stash standing says the
+    /// whole tree's push: past what greys every push (no commit, a
+    /// conflict, nothing pending), the chosen paths' own is `stash_stuck`'s —
+    /// `git stash push -- <paths>` takes nothing else.
     #[qslot]
     fn files_menu(
         &self,
@@ -305,6 +353,8 @@ impl GitFacts {
         sections: Vec<String>,
         tree: crate::encode::Reading,
         under: Vec<String>,
+        discard_stuck: bool,
+        stash_stuck: bool,
     ) -> One<MenuAnswer> {
         let routed: Vec<Routing> = sections
             .iter()
@@ -317,9 +367,17 @@ impl GitFacts {
             return One::new(MenuAnswer::default());
         };
         let standing = StashStanding::from_word(&tree.stash_standing);
+        let stash = match standing {
+            Some(StashStanding::LfsStuck | StashStanding::Ready) | None if stash_stuck => {
+                StashStanding::LfsStuck
+            }
+            Some(StashStanding::LfsStuck | StashStanding::Ready) | None => StashStanding::Ready,
+            Some(standing) => standing,
+        };
         let on = menu::On::Files {
             chosen,
-            stash: standing.unwrap_or(StashStanding::Ready),
+            stash,
+            lfs_stuck: discard_stuck,
         };
         let under = Footprint::from_words(&under);
         let lines = menu::lines(open && standing.is_some(), &on, &under).unwrap_or_default();
@@ -607,6 +665,41 @@ impl GitFacts {
         })
     }
 
+    /// Whether git takes no commit by the name a box holds
+    /// (`identity::IdentityValues::name_refused`): empty, or nothing but
+    /// the characters git drops — the form's Save stays greyed for it
+    /// (`IdentityFields.nameRefused`).
+    #[qslot]
+    fn identity_name_refused(&self, name: String) -> bool {
+        platitude_core::identity::IdentityValues::new(&name, "").name_refused()
+    }
+
+    /// Which of a commit's two people the commit box's `git commit` has git
+    /// record (`identity::Needs::of_commit`, its word): an amend keeping
+    /// HEAD's author, and a commit ending the cherry-pick standing here
+    /// (`op_command`, `WorktreeModel.opCommand`), take the committer alone.
+    #[qslot]
+    fn commit_needs(&self, amend: bool, reset_author: bool, op_command: String) -> String {
+        let picking = op_command == platitude_core::integrate::InProgress::CherryPick.command();
+        platitude_core::identity::Needs::of_commit(amend, reset_author, picking)
+            .word()
+            .to_string()
+    }
+
+    /// Which of a commit's two people the exit card's `--continue` has git
+    /// record where it makes the stopped step's commit
+    /// (`identity::Needs::of_continue`, its word): a rebase's and a
+    /// cherry-pick's keep the stopped commit's author and take the committer
+    /// alone. `op_command` is `WorktreeModel.opCommand`.
+    #[qslot]
+    fn continue_needs(&self, op_command: String) -> String {
+        use platitude_core::identity::Needs;
+        platitude_core::integrate::InProgress::named(&op_command)
+            .map_or(Needs::Both, Needs::of_continue)
+            .word()
+            .to_string()
+    }
+
     /// The identity as a box shows it and `identityOf` reads it back
     /// (`trailers::spell_identity`: `Name <address>`).
     #[qslot]
@@ -647,20 +740,31 @@ impl GitFacts {
         crate::encode::mates_of(&platitude_core::trailers::co_authors_in(&body))
     }
 
-    /// Whether a name is one git would take for a tag — asked per
-    /// keystroke by the tag boxes (a new tag, a tag's rename), so it never
-    /// runs git (`platitude_core::tag`).
+    /// Whether git takes a typed name in its composed form (NFC) — git on
+    /// the Mac, which undoes the decomposition the Mac's disks do
+    /// (`core.precomposeUnicode`, which `git init` sets there), on what it
+    /// is handed too. A name decomposed the other way (pasted out of a
+    /// Finder name) is then the one composed: the boxes compare that with
+    /// the names there, which git lists composed. The disks keep the two
+    /// forms as one name besides.
     #[qslot]
-    fn valid_tag_name(&self, name: String) -> bool {
-        platitude_core::tag::is_valid_name(&name)
+    fn names_composed(&self) -> bool {
+        platitude_core::ref_files::System::HERE == platitude_core::ref_files::System::Mac
     }
 
-    /// The same for a branch, which git also refuses to open with `-` or to
-    /// call `HEAD` — the branch boxes (a new branch, a branch's rename, a
-    /// remote branch's, a new worktree's) (`platitude_core::branch`).
+    /// The remote among `taken` whose name differs from `name` only in
+    /// letter case, "" for none: on a case-insensitive disk the two keep
+    /// their tracking branches in one folder (`refs/remotes/Origin/` is
+    /// `origin`'s), so the fetches of both land on the same branches
+    /// (measured on Windows). Refused on every disk, as a branch's box
+    /// refuses a name its neighbour differs from only in case.
     #[qslot]
-    fn valid_branch_name(&self, name: String) -> bool {
-        platitude_core::branch::is_valid_name(&name)
+    fn case_twin(&self, name: String, taken: Vec<String>) -> String {
+        let lower = name.to_lowercase();
+        taken
+            .into_iter()
+            .find(|other| *other != name && other.to_lowercase() == lower)
+            .unwrap_or_default()
     }
 
     /// The same for a stash's label: free text on one line.
@@ -676,6 +780,24 @@ impl GitFacts {
     fn stash_label(&self, message: String) -> String {
         platitude_core::stash::label_in(&message).to_string()
     }
+}
+
+/// What the row's commit is, what git can record and what the card's
+/// worktree holds, as the graph and the tab answered them
+/// (`GraphModel.parentCount` / `fastForwards` / `carriesWork`,
+/// `RepoTab.authorMissing` / `committerMissing` / `mergeMakesCommit`).
+struct RowAnswers {
+    parents: Option<u32>,
+    /// How many parents the commit's first parent has.
+    parent_parents: Option<u32>,
+    /// Where a shallow clone's history stops against the commit.
+    shallow: menu::Shallow,
+    fast_forward: Option<bool>,
+    identity: platitude_core::identity::Recordable,
+    merge_commits: bool,
+    /// The WORKTREE card's worktree holds uncommitted work, as its last
+    /// reading found it (`GraphModel.carriesWork`).
+    worktree_changed: bool,
 }
 
 /// The row as the menu's type reads it (`menu::Subject`): the kind only
@@ -698,6 +820,7 @@ fn subject<'a>(
     local_listed: bool,
     push: Option<&'a PushRecord>,
     card: Option<&'a CardRecord>,
+    shape: RowAnswers,
 ) -> menu::Subject<'a> {
     // The anchors of what the row reads through (`menu::reading`): the
     // branch it lands on, that branch's upstream as its card names it, and
@@ -728,6 +851,7 @@ fn subject<'a>(
             main: card.change == crate::models::nav::MAIN,
             here: lead.card_here,
             locked: card.change == crate::models::nav::LOCKED,
+            changed: shape.worktree_changed,
         }),
         placing: lead.placing,
         push: push
@@ -738,6 +862,14 @@ fn subject<'a>(
         push_to: push.map_or("", |push| push.target.as_str()),
         tip_held_elsewhere: reading.head_reached_elsewhere,
         uncommitted: reading.hard_reset_takes > 0,
+        lfs_stuck: reading.hard_reset_not_copied,
+        parents: shape.parents,
+        parent_parents: shape.parent_parents,
+        shallow: shape.shallow,
+        fast_forward: shape.fast_forward,
+        identity: shape.identity,
+        merge_commits: shape.merge_commits,
+        conflicts: reading.conflict_count > 0,
     }
 }
 
@@ -772,6 +904,65 @@ impl Record for LinkAt {
             held: field(map, "held")?,
             at: field(map, "at")?,
         })
+    }
+}
+
+/// The rule a name box turns `name` down by (`ref_name::refusal`), as a
+/// word `Words.nameFault` says (`RepoTab::name_fault`). `kind` is the ref
+/// the box names — `branch`, `tag`, `remote`, or `tracking` for a remote
+/// branch's rename on `remote`.
+pub(crate) fn name_fault(
+    kind: &str,
+    name: &str,
+    remote: &str,
+    store: platitude_core::repo::RefStore,
+    path_limit: Option<platitude_core::ref_files::PathLimit>,
+) -> String {
+    use platitude_core::ref_files::Fault;
+    use platitude_core::ref_name::{RefKind, Refusal, refusal};
+    use platitude_core::tag::NameFault;
+    let kind = match kind {
+        "tag" => RefKind::Tag,
+        "remote" => RefKind::Remote,
+        "tracking" => RefKind::Tracking { remote },
+        _ => RefKind::Branch,
+    };
+    // A piece to take out, or the start or end the name may not have — one
+    // sentence each (`Words.nameFault`); the system's pieces and ends said
+    // as git's are; a name too long by the limit of one part, its own where
+    // it has no `/`, and the unit the disk counts in.
+    match refusal(kind, name, store, path_limit) {
+        None => String::new(),
+        Some(Refusal::Format(fault)) => match fault {
+            NameFault::Empty => "empty".into(),
+            NameFault::Control => "control".into(),
+            NameFault::Space => "space".into(),
+            NameFault::Char(c) => format!("piece:{c}"),
+            NameFault::DotDot => "piece:..".into(),
+            NameFault::AtBrace => "piece:@{".into(),
+            NameFault::DoubleSlash => "piece://".into(),
+            NameFault::DotStart { first: false } => "piece:/.".into(),
+            NameFault::LockEnd { last: false } => "piece:.lock/".into(),
+            NameFault::SlashStart => "starts:/".into(),
+            NameFault::DotStart { first: true } => "starts:.".into(),
+            NameFault::SlashEnd => "ends:/".into(),
+            NameFault::LockEnd { last: true } => "ends:.lock".into(),
+            NameFault::DotEnd => "ends:.".into(),
+        },
+        Some(Refusal::LeadingDash) => "starts:-".into(),
+        Some(Refusal::Head) => "head".into(),
+        Some(Refusal::Path) => "path".into(),
+        Some(Refusal::System(fault)) => match fault {
+            Fault::Char(c) => format!("piece:{c}"),
+            Fault::DotEnd { last: false } => "piece:./".into(),
+            Fault::DotEnd { last: true } => "ends:.".into(),
+            Fault::Reserved(part) => format!("reserved:{part}"),
+            Fault::Long { most, bytes } => {
+                let part = if name.contains('/') { "-part" } else { "" };
+                let unit = if bytes { "-bytes" } else { "" };
+                format!("long{part}{unit}:{most}")
+            }
+        },
     }
 }
 

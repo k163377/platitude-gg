@@ -63,6 +63,14 @@ pub enum StashStanding {
     Conflicts,
     /// Nothing uncommitted to set aside.
     Clean,
+    /// The push puts a pending file needing Git LFS where git cannot run
+    /// it, its filter required, through the filter (`lfs::Press::Stash`).
+    /// One it cleans — untracked included — turns it down whole (`clean
+    /// filter 'lfs' failed` / `Cannot save the current worktree state`,
+    /// exit 1, nothing set aside); one it puts HEAD's content back over
+    /// fails after the entry is made, the file left deleted (`smudge filter
+    /// lfs failed`) — both measured on 2.55.
+    LfsStuck,
     /// Anything staged, unstaged or untracked; git takes all three.
     Ready,
 }
@@ -74,6 +82,7 @@ impl StashStanding {
             Self::Unborn => "unborn",
             Self::Conflicts => "conflicts",
             Self::Clean => "clean",
+            Self::LfsStuck => "lfs-stuck",
             Self::Ready => "ready",
         }
     }
@@ -81,18 +90,30 @@ impl StashStanding {
     /// The standing [`Self::as_str`] words; `None` for any other word — the
     /// empty one a tree not read yet carries.
     pub fn from_word(word: &str) -> Option<Self> {
-        [Self::Unborn, Self::Conflicts, Self::Clean, Self::Ready]
-            .into_iter()
-            .find(|standing| standing.as_str() == word)
+        [
+            Self::Unborn,
+            Self::Conflicts,
+            Self::Clean,
+            Self::LfsStuck,
+            Self::Ready,
+        ]
+        .into_iter()
+        .find(|standing| standing.as_str() == word)
     }
 }
 
 /// The standing, off a status already in hand (no git runs).
-/// `head_missing`: no commit yet (`WorktreeStatus::branch_oid` is `None`).
+/// `head_missing`: no commit yet (`WorktreeStatus::branch_oid` is `None`);
+/// `lfs_stuck`: the push meets a pending file needing Git LFS where git
+/// cannot run it ([`StashStanding::LfsStuck`]).
 /// The one place a stash's availability is decided: the band's
 /// `BandStashButton.mode` reads it, and the menu type greys a file row's
 /// `stash` off it (`menu::stash_why`, which the button's tip says too).
-pub fn standing(head_missing: bool, counts: &crate::status::Counts) -> StashStanding {
+pub fn standing(
+    head_missing: bool,
+    counts: &crate::status::Counts,
+    lfs_stuck: bool,
+) -> StashStanding {
     if head_missing {
         return StashStanding::Unborn;
     }
@@ -101,6 +122,9 @@ pub fn standing(head_missing: bool, counts: &crate::status::Counts) -> StashStan
     }
     if counts.staged + counts.unstaged + counts.untracked == 0 {
         return StashStanding::Clean;
+    }
+    if lfs_stuck {
+        return StashStanding::LfsStuck;
     }
     StashStanding::Ready
 }

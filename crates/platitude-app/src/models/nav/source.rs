@@ -169,10 +169,26 @@ impl Source {
         &self,
         name: &str,
         except: &str,
+        case_folds: bool,
     ) -> Option<platitude_core::session::NameClash> {
         match self {
-            Self::Locals(snapshot) => snapshot.local_clash(name, except),
-            Self::Tags(snapshot) => snapshot.tag_clash(name, except),
+            Self::Locals(snapshot) => snapshot.local_clash(name, except, case_folds),
+            Self::Tags(snapshot) => snapshot.tag_clash(name, except, case_folds),
+            _ => None,
+        }
+    }
+
+    /// Why `remote` would not take a branch called `name` beside the ones
+    /// this section lists of it (`RefsSnapshot::remote_clash`); `None` for
+    /// every other section, and where nothing stands in the way.
+    pub(super) fn remote_clash(
+        &self,
+        remote: &str,
+        name: &str,
+        except: &str,
+    ) -> Option<platitude_core::session::NameClash> {
+        match self {
+            Self::Remotes(snapshot) => snapshot.remote_clash(remote, name, except),
             _ => None,
         }
     }

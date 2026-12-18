@@ -219,8 +219,12 @@ fn apart_subjects() -> Vec<On<'static>> {
         }
     }
     for chosen in every!(Chosen: Conflicts, Changes, Both) {
-        for stash in every!(StashStanding: Unborn, Conflicts, Clean, Ready) {
-            all.push(On::Files { chosen, stash });
+        for stash in every!(StashStanding: Unborn, Conflicts, Clean, LfsStuck, Ready) {
+            all.push(On::Files {
+                chosen,
+                stash,
+                lfs_stuck: false,
+            });
         }
     }
     for below in every!(Below: Nothing, Dropped, Landing) {

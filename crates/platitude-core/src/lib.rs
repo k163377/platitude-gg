@@ -38,6 +38,8 @@ pub mod process;
 pub mod publish;
 pub mod reachable;
 pub mod rebase_plan;
+pub mod ref_files;
+pub mod ref_name;
 pub mod refs;
 #[cfg(test)]
 mod refusing;

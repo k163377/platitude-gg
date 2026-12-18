@@ -34,6 +34,12 @@ pub struct TreeReading {
     pub head_reached_elsewhere: bool,
     pub stash_standing: String,
     pub not_copied: Vec<String>,
+    /// The file rows, by key (`<bucket>:<path>`), whose discard git fails
+    /// on for want of Git LFS (`WorktreeModel::discard_stuck`).
+    pub discard_stuck: Vec<String>,
+    /// The paths whose stash git fails on for want of Git LFS
+    /// (`WorktreeModel::stash_stuck`).
+    pub stash_stuck: Vec<String>,
 }
 
 pub type Reading = One<TreeReading>;
@@ -127,6 +133,8 @@ impl Record for TreeReading {
             .put("headReachedElsewhere", &self.head_reached_elsewhere)
             .put("stashStanding", &self.stash_standing)
             .put("notCopied", &self.not_copied)
+            .put("discardStuck", &self.discard_stuck)
+            .put("stashStuck", &self.stash_stuck)
             .done()
     }
 
@@ -141,6 +149,8 @@ impl Record for TreeReading {
             head_reached_elsewhere: field(map, "headReachedElsewhere")?,
             stash_standing: field(map, "stashStanding")?,
             not_copied: field(map, "notCopied")?,
+            discard_stuck: field(map, "discardStuck")?,
+            stash_stuck: field(map, "stashStuck")?,
         })
     }
 }
@@ -176,6 +186,8 @@ mod tests {
             head_reached_elsewhere: true,
             stash_standing: "conflicts".into(),
             not_copied: vec!["big.bin".into()],
+            discard_stuck: vec!["staged:big.bin".into()],
+            stash_stuck: vec!["big.bin".into()],
         }
     }
 

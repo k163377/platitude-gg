@@ -7,9 +7,18 @@ impl RepoTab {
     /// Back to before the worktree being left was read.
     ///
     /// What stays is what the repository answered, which a linked worktree
-    /// answers the same: who this tab is and what it is called, identity
-    /// and signing settings, remotes, merge tools and a commit's
-    /// signature. Everything else goes, and a field added to this model
+    /// answers the same: who this tab is and what it is called, remotes,
+    /// merge tools and a commit's signature. Not the identity's read: a
+    /// worktree's own `config.worktree`, an `includeIf "gitdir:"` or
+    /// `"onbranch:"` can answer it otherwise there. Who git records and
+    /// whether it can are unread again until the next session's read lands,
+    /// and stay so where it fails — nothing greys, a commit waits, the faces
+    /// are no one's, and HEAD's author is told from no one
+    /// (`compare_head_author`). The signing and merge settings off that read
+    /// stay until it replaces them: they only label — the signed mark, a
+    /// merge's row —, and what greys by them waits on the people
+    /// (`committer_missing`).
+    /// Everything else goes, and a field added to this model
     /// belongs here — it is the worktree's, or an answer the
     /// retired sink never delivers (`Hub::let_go_of_session`; of a write it
     /// ran on, a refusal comes, and a branch's push's landing —
@@ -54,10 +63,16 @@ impl RepoTab {
         self.head_subject = String::new();
         self.head_body = String::new();
         self.forget_head_author();
+        self.author = Person::default();
+        self.committer = Person::default();
+        self.recordable = platitude_core::identity::Recordable::UNKNOWN;
+        self.identity_read = false;
+        self.identity_unread = false;
         self.head_message_seq = 0;
         self.amend_empties = false;
         self.last_write_stopped = false;
         self.last_write_aside = false;
+        self.last_write_reworded.clear();
         self.write_watch = WriteWatch::default();
         self.write_answers = Vec::new();
         self.not_tracked = Vec::new();
@@ -129,6 +144,7 @@ mod tests {
                 landed: false,
                 stopped: false,
                 at_tip: false,
+                reworded_to: String::new(),
                 error: "! [rejected]".into(),
                 head_seq: 0,
                 kept: false,
@@ -177,6 +193,23 @@ mod tests {
             tab.forget_the_worktree();
             assert_eq!(named(&tab), ["", ""], "{error}");
         }
+    }
+
+    /// Whether git can record a commit goes with the worktree: the one
+    /// stood in may answer otherwise (`config.worktree`, `includeIf`), so
+    /// until its read lands nothing is said missing, and a commit waits.
+    #[test]
+    fn standing_elsewhere_unreads_whether_a_commit_can_be_recorded() {
+        let mut tab = RepoTab {
+            recordable: platitude_core::identity::Recordable::default(),
+            identity_read: true,
+            ..RepoTab::default()
+        };
+        assert!(tab.identity_missing() && tab.committer_missing());
+        tab.forget_the_worktree();
+        assert!(!tab.identity_read, "a commit waits for the next read");
+        assert!(!tab.identity_missing() && !tab.committer_missing());
+        assert!(tab.identity_ready());
     }
 
     /// A run's watch is the worktree's too: standing elsewhere puts it to

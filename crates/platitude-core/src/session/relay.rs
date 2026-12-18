@@ -361,6 +361,20 @@ impl RepoSession {
         ))
     }
 
+    /// Whether the other worktree at `path` holds uncommitted work, as its
+    /// last reading found it — drawn on the graph or not: the rules hide a
+    /// worktree's row ([`Self::unhidden`]), not what was read of it. False
+    /// where it read clean, has not been read, or the listing has moved past
+    /// its reading ([`reads_work_at`]): nothing is known there. Reads what
+    /// the reads left, and starts none.
+    pub fn carries_work(&self, path: &str) -> bool {
+        reads_work_at(
+            &self.carried(),
+            &Arc::clone(&relock(&self.worktree_heads)),
+            &same_path_key(path),
+        )
+    }
+
     /// `readings` less the worktrees the rules hide (`crate::hiding`).
     fn unhidden(&self, readings: Arc<Vec<Carried>>) -> Arc<Vec<Carried>> {
         let showing = self.showing();
@@ -692,21 +706,42 @@ fn drawable(
     }
 }
 
-/// The readings still describing where the listing says each worktree is.
-///
-/// A worktree the listing does not name is kept: one taken since the last
-/// listing has a reading and no entry yet.
+/// The readings still describing where the listing says each worktree is
+/// ([`where_the_listing_says`]).
 pub(super) fn still_where_the_listing_says(
     readings: &[Carried],
     listed: &std::collections::HashMap<String, Oid>,
 ) -> Vec<Carried> {
     readings
         .iter()
-        .filter(|c| {
-            listed
-                .get(&super::joins::same_path_key(&c.path))
-                .is_none_or(|head| *head == c.head)
-        })
+        .filter(|c| where_the_listing_says(listed, &same_path_key(&c.path), &c.head))
         .cloned()
         .collect()
+}
+
+/// Whether `readings` hold the work of the worktree whose path is keyed
+/// `key` (`joins::same_path_key`), read where the listing still says it
+/// stands ([`where_the_listing_says`]): one worktree asked of the readings
+/// as they are, none copied.
+pub(super) fn reads_work_at(
+    readings: &[Carried],
+    listed: &std::collections::HashMap<String, Oid>,
+    key: &str,
+) -> bool {
+    readings
+        .iter()
+        .find(|c| same_path_key(&c.path) == key)
+        .is_some_and(|c| where_the_listing_says(listed, key, &c.head))
+}
+
+/// Whether a reading taken at `head` of the worktree keyed `key` still
+/// describes where the listing says that worktree is. A worktree the
+/// listing does not name is kept: one taken since the last listing has a
+/// reading and no entry yet.
+fn where_the_listing_says(
+    listed: &std::collections::HashMap<String, Oid>,
+    key: &str,
+    head: &Oid,
+) -> bool {
+    listed.get(key).is_none_or(|at| at == head)
 }

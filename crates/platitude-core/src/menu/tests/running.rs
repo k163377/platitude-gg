@@ -254,6 +254,7 @@ fn every_row_that_writes_relies_on_something() {
         On::Files {
             chosen: crate::menu::Chosen::of(true, true).expect("both"),
             stash: crate::stash::StashStanding::Ready,
+            lfs_stuck: false,
         },
         On::Step(crate::menu::Below::Landing),
         On::Remote { marked: false },
@@ -373,6 +374,7 @@ fn a_refs_row_on_no_refs_facts_waits_for_any_write() {
     let files = On::Files {
         chosen: crate::menu::Chosen::of(true, true).expect("both"),
         stash: crate::stash::StashStanding::Ready,
+        lfs_stuck: false,
     };
     for row_ in [Row::Push, Row::Drop, Row::DeleteTag] {
         assert!(
@@ -647,6 +649,7 @@ fn a_files_stash_waits_on_the_tree_and_not_on_the_stash_list() {
     let on = On::Files {
         chosen: crate::menu::Chosen::of(true, true).expect("both"),
         stash: crate::stash::StashStanding::Ready,
+        lfs_stuck: false,
     };
     let relies = reliance(Row::StashFiles, &on);
     let entry = crate::Oid::from_hex("01".repeat(20).as_bytes()).expect("hex");

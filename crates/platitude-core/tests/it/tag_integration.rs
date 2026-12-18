@@ -7,6 +7,7 @@
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
+use platitude_core::repo::RefStore;
 use platitude_core::report::ReportKind;
 use platitude_core::tag;
 
@@ -60,7 +61,7 @@ async fn a_name_a_tag_cannot_take_is_reported_under_the_old_one() {
     repo.git(&["tag", "taken"]);
     let (exec, cancel) = env();
 
-    let err = tag::rename(&exec, &repo.path, "v1.0", "taken", &cancel)
+    let err = tag::rename(&exec, &repo.path, "v1.0", "taken", RefStore::Files, &cancel)
         .await
         .expect_err("git will not put a name that is taken on a second tag");
     let Some(report) = err.report() else {
@@ -92,7 +93,7 @@ async fn a_tag_rename_another_git_holds_the_lock_for_is_reported_as_locked() {
     std::fs::write(repo.path.join(".git/refs/tags/v1.1.lock"), "").expect("lock");
     let (exec, cancel) = env();
 
-    let err = tag::rename(&exec, &repo.path, "v1.0", "v1.1", &cancel)
+    let err = tag::rename(&exec, &repo.path, "v1.0", "v1.1", RefStore::Files, &cancel)
         .await
         .expect_err("git will not write a ref another process has locked");
     assert_eq!(
@@ -118,7 +119,7 @@ async fn a_tag_gone_before_the_press_is_not_taken_from_a_branch_of_its_name() {
     repo.git(&["tag", "--delete", "v1.0"]);
     let (exec, cancel) = env();
 
-    let err = tag::rename(&exec, &repo.path, "v1.0", "v1.1", &cancel)
+    let err = tag::rename(&exec, &repo.path, "v1.0", "v1.1", RefStore::Files, &cancel)
         .await
         .expect_err("there is no tag to rename");
     assert_eq!(
@@ -132,7 +133,7 @@ async fn a_tag_gone_before_the_press_is_not_taken_from_a_branch_of_its_name() {
 /// What the pre-merge run leaves out: git refusing a tag name that is
 /// taken or that no ref can have. `tag::create` hands it over on a fixed
 /// command line with no `--force`, so the refusal is git's; what the box
-/// turns down first is `tag::is_valid_name`, held to git pre-merge by
+/// turns down first is `ref_name::refusal`, held to git pre-merge by
 /// `rename_integration::the_name_rules_are_the_ones_git_applies`.
 mod periodic {
     use super::*;
@@ -163,7 +164,7 @@ mod periodic {
         );
     }
 
-    /// The backstop under `tag::is_valid_name`.
+    /// The backstop under `ref_name::refusal`.
     #[tokio::test]
     #[ignore = "git's refusal of a name no ref can have: not worth the pre-merge run"]
     async fn a_name_git_refuses_makes_no_tag() {
@@ -178,7 +179,7 @@ mod periodic {
     }
 
     /// `check-ref-format` takes a leading dash but `git tag` does not. The
-    /// boxes turn it down first ([`tag::is_valid_name`]); this is git's
+    /// boxes turn it down first (`ref_name::refusal`); this is git's
     /// refusal under them, should one get through.
     #[tokio::test]
     #[ignore = "git's refusal of a dash-led tag name behind the fixed --end-of-options: not worth the pre-merge run"]

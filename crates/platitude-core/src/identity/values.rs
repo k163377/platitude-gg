@@ -45,6 +45,18 @@ impl IdentityValues {
     pub fn email_read(&self) -> Option<&str> {
         Some(self.email.as_str()).filter(|email| !email.is_empty())
     }
+
+    /// git takes no commit by this name: empty, or nothing but the
+    /// characters it drops from a name's ends — ASCII controls and blanks,
+    /// `,` `:` `;` `<` `>` `"` `\` `'` (v2.43.0 `ident.c` `crud`; `git
+    /// commit` dies with `name consists only of disallowed characters`,
+    /// measured on 2.55 for `,;`, `:`, `"`, `'`, `\` and `<<>>` — a `.`, a
+    /// `-` or any letter is a name).
+    pub fn name_refused(&self) -> bool {
+        self.name
+            .bytes()
+            .all(|byte| byte <= b' ' || b",:;<>\"\\'".contains(&byte))
+    }
 }
 
 #[cfg(test)]
@@ -60,5 +72,18 @@ mod tests {
         assert_eq!(values.email(), "");
         assert_eq!(values.name_read(), Some("Ada Lovelace"));
         assert_eq!(values.email_read(), None, "an empty half reads as none");
+    }
+
+    /// A name of nothing but what git drops is refused as an empty one is;
+    /// one such character beside a letter, or a dot, is a name.
+    #[test]
+    fn a_name_of_nothing_git_keeps_is_refused() {
+        let refused = |name: &str| IdentityValues::new(name, "a@example.com").name_refused();
+        for name in ["", "  ", ",;", ":", "\"", "'", "\\", "<<>>", ", ;"] {
+            assert!(refused(name), "{name:?}");
+        }
+        for name in ["Ada", ".", "...", "-", ",a", "<a>", "田中"] {
+            assert!(!refused(name), "{name:?}");
+        }
     }
 }

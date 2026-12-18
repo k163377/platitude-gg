@@ -33,7 +33,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
 use crate::integrate::{RebaseOptions, RebaseOutcome, rebase_command};
-use crate::process::{GitExecutor, Trace};
+use crate::oid::Oid;
+use crate::process::{GitCommand, GitExecutor, Trace};
 use crate::repo::RepoInfo;
 use crate::report;
 
@@ -171,6 +172,19 @@ pub async fn rebase_interactive(
     // answers it; the trace that names a refusal is read here first.
     let (result, refused) = match ran {
         Ok(out) if out.code == 0 => (Ok(()), None),
+        // git ended the rebase on the helper's failure and took its state
+        // folder: nothing was rewritten ([`apply_plan`]). The rebase ran,
+        // so its failure carries the report, as its row in the log does
+        // ([`not_a_stop`]).
+        // not git's words: the helper's own, which git passes on
+        Ok(out) if out.failure_message().contains(TIP_MOVED_SAID) => {
+            return Err(report::rewrite_refused(
+                report::ReportKind::RewriteTipMoved,
+                command,
+                out.code,
+                out.failure_message(),
+            ));
+        }
         Ok(out) => {
             let stderr = out.failure_message();
             let refused = refused_by(&stderr, &out.trace)
@@ -184,6 +198,12 @@ pub async fn rebase_interactive(
         }
         Err(error) => (Err(error), None),
     };
+    if refused.is_none()
+        && let Err(failed) = &result
+        && let Some(ended) = ended_off_its_branch(executor, repo, failed, cancel).await
+    {
+        return Err(ended);
+    }
     let mut outcome = crate::integrate::landed(executor, &repo.workdir, result, cancel).await;
     if let Some((kind, command, code, stderr)) = refused {
         if left_standing(executor, repo, &outcome, cancel).await {
@@ -206,7 +226,10 @@ pub async fn rebase_interactive(
 /// a plain rebase down ([`crate::integrate::turned_down`]) and what
 /// [`refused_by`] names.
 fn not_a_stop(said: &str, trace: &Trace) -> bool {
-    crate::integrate::turned_down(said) || refused_by(said, trace).is_some()
+    crate::integrate::turned_down(said)
+        // not git's words: the helper's own, which git passes on
+        || said.contains(TIP_MOVED_SAID)
+        || refused_by(said, trace).is_some()
 }
 
 /// Which refusal a replay that ended non-zero was, for one stopped over a
@@ -266,6 +289,120 @@ async fn left_standing(
     }
 }
 
+/// A replay that failed with no refusal named, where it is no stop to
+/// leave standing: a commit landed on the branch while git replayed
+/// ([`finished_off_its_branch`]). Ended with the branch where it is,
+/// nothing rewritten ([`end_on_the_branch`]), and answered as the rebase's
+/// own failure — its row in the log an exit 1 among the stops. Exit 1
+/// only: a state folder found after a 128 can be another rebase's, which
+/// git found standing and would not start over. `None` for any other
+/// failure, left to [`crate::integrate::landed`].
+async fn ended_off_its_branch(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    failed: &GitError,
+    cancel: &CancellationToken,
+) -> Option<GitError> {
+    let GitError::Failed {
+        command,
+        code: code @ 1,
+        stderr,
+    } = failed
+    else {
+        return None;
+    };
+    let branch = finished_off_its_branch(executor, repo, cancel).await?;
+    Some(
+        match end_on_the_branch(executor, repo, &branch, cancel).await {
+            Ok(()) => report::rewrite_refused(
+                report::ReportKind::RewriteTipMoved,
+                command.clone(),
+                *code,
+                stderr.clone(),
+            ),
+            Err(left) => left,
+        },
+    )
+}
+
+/// The branch a replay git ran to its end could not move: every step of
+/// the todo done, and the branch the rebase began on (`head-name`) no
+/// longer on the tip it began from (`orig-head`). A commit landed on it
+/// while git replayed, after git read the tip, and git's last step — the
+/// branch moved onto the replay by compare-and-swap — failed (exit 1,
+/// `cannot lock ref … is at <landed> but expected <orig-head>`, measured
+/// on 2.55 with either ref backend), leaving the rebase standing and HEAD
+/// detached on the replay. `--continue` fails the same way for good, and
+/// `--abort` puts the branch back on `orig-head`, dropping what landed.
+///
+/// Read off the state folder, the branch with one `rev-parse`. `None` for
+/// any other end — a stop over a step still to do among them — and where
+/// a read fails: the rebase is then left as git left it.
+async fn finished_off_its_branch(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    cancel: &CancellationToken,
+) -> Option<String> {
+    let state = repo.git_dir.join(STATE_DIR);
+    let read = |name: &str| std::fs::read_to_string(state.join(name)).ok();
+    let todo = read("git-rebase-todo")?;
+    let finished = todo
+        .lines()
+        .map(str::trim)
+        .all(|line| line.is_empty() || line.starts_with('#'));
+    let branch = read("head-name")?.trim().to_string();
+    let began = Oid::from_hex_str(read("orig-head")?.trim()).ok()?;
+    if !finished || !branch.starts_with("refs/heads/") {
+        return None;
+    }
+    let cmd = GitCommand::new()
+        .cwd(&repo.workdir)
+        .args(["rev-parse", "--verify", "--quiet", "--end-of-options"])
+        .arg(&branch)
+        .answers_by_code(1);
+    let out = executor.run_unchecked(cmd, cancel).await.ok()?;
+    if out.code != 0 {
+        return None;
+    }
+    let now = Oid::from_hex_str(out.stdout_utf8().trim()).ok()?;
+    (now != began).then_some(branch)
+}
+
+/// Ends a replay [`finished_off_its_branch`] found, the branch where it
+/// is: `rebase --quit` takes the state folder and leaves HEAD, the index
+/// and the tree on the replay, then `switch` puts HEAD back on the branch,
+/// the index and the tree with it. Nothing of the reader's is in them to
+/// carry: a dirty tree goes round the replay in a stash
+/// (`session::build::carry_across`, the rebase `--no-autostash`), and
+/// untracked files stay. The replay's commits are left to HEAD's reflog.
+///
+/// A `switch` git turns down (an untracked file where the branch has one)
+/// is the answer, HEAD left detached on the replay and the branch
+/// untouched.
+async fn end_on_the_branch(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    branch: &str,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    crate::integrate::resolve(
+        executor,
+        &repo.workdir,
+        crate::integrate::InProgress::Rebase,
+        crate::integrate::Continuation::Quit,
+        cancel,
+    )
+    .await?;
+    let name = branch.strip_prefix("refs/heads/").unwrap_or(branch);
+    let target = crate::branch::CheckoutTarget::Branch {
+        name: name.to_string(),
+    };
+    match crate::branch::checkout(executor, &repo.workdir, &target, cancel).await? {
+        crate::branch::CheckoutOutcome::Moved => Ok(()),
+        crate::branch::CheckoutOutcome::Blocked(refusal) => Err(refusal),
+    }
+}
+
 /// Puts a replay that stopped over a refused commit back where it began.
 /// A failed abort leaves the rebase standing, which the band then shows.
 async fn put_back(
@@ -306,17 +443,48 @@ pub fn sequence_editor_command(helper: &Path) -> String {
     format!("{} {TODO_EDITOR_FLAG}", sh_quote(&shell_path(helper)))
 }
 
+/// What the helper says when git's todo holds commits the plan does not
+/// name, which the replay reads back as a tip that moved
+/// ([`report::ReportKind::RewriteTipMoved`]).
+pub const TIP_MOVED_SAID: &str = "the branch gained commits the plan does not name";
+
+/// What the helper made of git's todo ([`apply_plan`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Applied {
+    /// The plan is over git's todo.
+    Installed,
+    /// git's todo holds commits the plan has no line for — `strays`, its
+    /// lines for them — and nothing was written: the helper fails, and git
+    /// ends the rebase with nothing rewritten ([`TIP_MOVED_SAID`]).
+    Moved { strays: Vec<String> },
+}
+
 /// Todo-editor mode: puts each reword's message down beside git's todo —
 /// in the rebase's state folder, made by git before it asks for the todo —
 /// then writes the plan over the todo, keeping the lines git put in it
-/// ([`super::merge_todo`]). Returns what had to be left out, for the helper
-/// to name on stderr.
+/// ([`super::merge_todo`]).
+///
+/// git writes its todo off the tip as it stands when the rebase starts, so
+/// a commit that landed after the plan was made is in it and not in the
+/// plan; the plan written over it would drop that commit. Such a todo is
+/// left as it is ([`Applied::Moved`]). This look is git's own read of the
+/// tip, later than `session::build::Replay::tip_still_stands`; a commit
+/// that lands after it, while git replays, fails git's last step instead,
+/// which the replay ends without moving the branch
+/// ([`rebase_interactive`]).
 ///
 /// Every message is down before the todo names it; a failure fails the
 /// helper, and git then ends the rebase and takes its state folder.
-pub fn apply_plan(plan: &str, todo_path: &Path) -> std::io::Result<Vec<String>> {
+pub fn apply_plan(plan: &str, todo_path: &Path) -> std::io::Result<Applied> {
     let mut parts = plan.split(MESSAGE_MARK);
     let todo = parts.next().unwrap_or_default();
+    let generated = std::fs::read_to_string(todo_path)?;
+    let merged = super::merge_todo(todo, &generated);
+    if !merged.strays.is_empty() {
+        return Ok(Applied::Moved {
+            strays: merged.strays,
+        });
+    }
     let state = todo_path.parent().unwrap_or(Path::new(""));
     for (at, message) in parts.enumerate() {
         // Synced: a stopped rebase can wait out a restart of the machine.
@@ -324,10 +492,8 @@ pub fn apply_plan(plan: &str, todo_path: &Path) -> std::io::Result<Vec<String>> 
         file.write_all(message.as_bytes())?;
         file.sync_all()?;
     }
-    let generated = std::fs::read_to_string(todo_path)?;
-    let merged = super::merge_todo(todo, &generated);
     std::fs::write(todo_path, merged.text)?;
-    Ok(merged.orphaned)
+    Ok(Applied::Installed)
 }
 
 /// Path as a shell sees it (git's shell on Windows takes forward slashes).

@@ -351,3 +351,45 @@ fn the_row_shows_the_subject_the_todo_would_write() {
         );
     }
 }
+
+/// What the run takes git's name and email for: every row laid again from
+/// the first one the plan changes, a drop laying nothing.
+#[test]
+fn a_run_writes_commits_from_its_first_change_on_unless_it_only_drops() {
+    let mut model = fresh();
+    model.steps[0].action = "drop".to_string();
+    assert!(
+        !model.makes_commits_now(),
+        "leaving out the newest row lays nothing again"
+    );
+    model.steps[1].action = "drop".to_string();
+    assert!(!model.makes_commits_now(), "nor the two newest");
+
+    let mut model = fresh();
+    model.steps[1].action = "drop".to_string();
+    assert!(
+        model.makes_commits_now(),
+        "the row above a drop is laid again"
+    );
+
+    let mut model = fresh();
+    model.steps.swap(0, 1);
+    assert!(model.makes_commits_now(), "a reorder lays the rows again");
+
+    let mut model = fresh();
+    model.steps[0].action = "reword".to_string();
+    assert!(!model.makes_commits_now(), "an untyped reword is a pick");
+    model.steps[0].msg_subject = "typed".to_string();
+    assert!(model.makes_commits_now());
+}
+
+/// A plan over the first commit runs as `rebase -i --root`, which commits
+/// an empty root before its first step: even one that only leaves out its
+/// newest row writes a commit.
+#[test]
+fn a_root_plan_writes_a_commit_whatever_it_leaves_out() {
+    let mut model = fresh();
+    model.root = true;
+    model.steps[0].action = "drop".to_string();
+    assert!(model.makes_commits_now());
+}

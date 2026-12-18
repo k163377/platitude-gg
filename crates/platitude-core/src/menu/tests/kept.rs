@@ -147,6 +147,7 @@ fn the_worktree_the_tab_shows_is_not_brought_into_its_branch() {
                 main: here,
                 here,
                 locked: false,
+                changed: false,
             }),
             leads: if here { Leads::Nowhere } else { Leads::Itself },
             ..row(WORKTREE, if here { "/w/repo" } else { "/w/side" }, &kept)

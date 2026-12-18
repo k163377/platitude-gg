@@ -363,3 +363,110 @@ async fn a_conflict_stop_is_not_an_edit_stop() {
         .await
         .expect("abort");
 }
+
+/// A commit that landed after the plan was made is in git's todo and not in
+/// the plan: the helper installs nothing, git ends the rebase, and the
+/// commit stays — the replay refused as one whose tip moved, not run
+/// without it: the failure of the rebase that ran.
+#[tokio::test]
+async fn a_commit_landed_after_the_plan_is_kept_and_the_replay_refused() {
+    let (mut repo, ids) = four_commits();
+    let (exec, cancel) = env();
+    let repo_info = info(&repo).await;
+
+    let mut steps = sequencer::plan_for(&exec, &repo.path, &ids[1], &cancel)
+        .await
+        .expect("plan");
+    steps[0].action = TodoAction::Drop;
+    let landed = repo.commit_file_id("e.txt", "five\n", "landed since");
+    let err = sequencer::rebase_interactive(
+        &exec,
+        &repo_info,
+        &ids[1],
+        &steps,
+        &Default::default(),
+        &helper(),
+        &cancel,
+    )
+    .await
+    .expect_err("the replay is refused");
+    assert_eq!(
+        err.report().map(|report| report.kind),
+        Some(platitude_core::report::ReportKind::RewriteTipMoved)
+    );
+    assert!(
+        err.command()
+            .is_some_and(|command| command.contains("rebase")),
+        "the rebase that ran is the one that failed: {err:?}"
+    );
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), landed);
+    assert_eq!(
+        repo.git(&["rev-list", "--count", "HEAD"]),
+        "5",
+        "nothing dropped"
+    );
+    assert_eq!(repo.git(&["symbolic-ref", "HEAD"]), "refs/heads/main");
+    assert!(!repo.path.join(".git/rebase-merge").exists());
+}
+
+/// A commit that lands on the branch while git replays — after it read the
+/// tip, here from the `post-checkout` hook its first checkout runs — makes
+/// git's last step fail: the branch is no longer where the replay began.
+/// The rebase is ended there without moving the branch, HEAD back on it:
+/// the landed commit stays and nothing is rewritten, where `--abort` would
+/// put the branch back on the tip the replay began from.
+#[tokio::test]
+async fn a_commit_landed_during_the_replay_is_kept_and_the_replay_refused() {
+    let (mut repo, ids) = four_commits();
+    let (exec, cancel) = env();
+    let repo_info = info(&repo).await;
+
+    let mut steps = sequencer::plan_for(&exec, &repo.path, &ids[1], &cancel)
+        .await
+        .expect("plan");
+    steps[0].action = TodoAction::Drop;
+    let tree = repo.git(&["rev-parse", "HEAD^{tree}"]);
+    let landed = repo.git(&["commit-tree", "-p", &ids[3], "-m", "landed", &tree]);
+    repo.write_hook(
+        "post-checkout",
+        &format!(
+            "if [ -e .git/landed ]; then exit 0; fi\n\
+             touch .git/landed\n\
+             git update-ref refs/heads/main {landed}\n"
+        ),
+    );
+    let err = sequencer::rebase_interactive(
+        &exec,
+        &repo_info,
+        &ids[1],
+        &steps,
+        &Default::default(),
+        &helper(),
+        &cancel,
+    )
+    .await
+    .expect_err("the replay is refused");
+    assert_eq!(
+        err.report().map(|report| report.kind),
+        Some(platitude_core::report::ReportKind::RewriteTipMoved)
+    );
+    assert!(
+        err.command()
+            .is_some_and(|command| command.contains("rebase")),
+        "the rebase that ran is the one that failed: {err:?}"
+    );
+    assert!(repo.path.join(".git/landed").exists(), "the hook landed it");
+    assert!(!repo.path.join(".git/rebase-merge").exists());
+    assert_eq!(repo.git(&["symbolic-ref", "HEAD"]), "refs/heads/main");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), landed);
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]),
+        "landed\nfourth\nthird\nsecond\nroot",
+        "nothing dropped"
+    );
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "",
+        "the tree and the index are the branch's"
+    );
+}

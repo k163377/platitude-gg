@@ -41,11 +41,13 @@ impl IdentityWrite {
 /// Not adopted: reading before the write and putting it back on failure —
 /// the putting back meets the same lock.
 ///
-/// Only an empty name is refused — the only thing git refuses, and only at
-/// commit time ("Author identity unknown"); the rest is git's to handle: an
-/// empty address goes through as `<>`, git drops `<`, `>` and line breaks
-/// from the author line, and the config write escapes `\n`, so nothing is
-/// injected. The values arrive trimmed ([`IdentityValues`]).
+/// A name git takes no commit by is refused — empty, or nothing but the
+/// characters git drops ([`IdentityValues::name_refused`]): what git
+/// refuses, and only at commit time (`Author identity unknown`, `name
+/// consists only of disallowed characters`). The rest is git's to handle:
+/// an empty address goes through as `<>`, git drops `<`, `>` and line
+/// breaks from the author line, and the config write escapes `\n`, so
+/// nothing is injected. The values arrive trimmed ([`IdentityValues`]).
 pub async fn set_identity(
     executor: &GitExecutor,
     workdir: &Path,
@@ -53,10 +55,8 @@ pub async fn set_identity(
     scope: ConfigScope,
     cancel: &CancellationToken,
 ) -> Result<IdentityWrite, GitError> {
-    if values.name().is_empty() {
-        return Err(GitError::Rejected {
-            message: "the name must not be empty".to_string(),
-        });
+    if values.name_refused() {
+        return Err(refused_name(values));
     }
 
     let written = write_pair(executor, workdir, values, scope, cancel).await?;
@@ -64,6 +64,17 @@ pub async fn set_identity(
         return Ok(written);
     }
     write_pair(executor, workdir, values, scope, cancel).await
+}
+
+/// The refusal of a name git takes no commit by, in git's own terms.
+pub(super) fn refused_name(values: &IdentityValues) -> GitError {
+    GitError::Rejected {
+        message: if values.name().is_empty() {
+            "the name must not be empty".to_string()
+        } else {
+            "the name consists only of characters git drops".to_string()
+        },
+    }
 }
 
 /// One pass: both keys, then a read-back. Stops at the first failing call
@@ -94,7 +105,7 @@ async fn write_pair(
             break;
         }
     }
-    let config = load(executor, workdir, cancel).await?;
+    let config = configured(executor, workdir, cancel).await?;
     Ok(IdentityWrite {
         name_saved: config.identity.name.as_deref() == values.name_read(),
         email_saved: config.identity.email.as_deref() == values.email_read(),
@@ -124,6 +135,30 @@ mod tests {
         )
         .await
         .expect_err("an empty name is refused");
+
+        assert_eq!(asked.count(), 0, "nothing was asked of git");
+    }
+
+    /// A name of nothing but what git drops is refused the same way, at
+    /// either level — git would take the write and refuse every commit.
+    #[tokio::test]
+    async fn a_name_git_drops_whole_is_refused_before_git_is_asked() {
+        let (exec, asked) = refusing::git();
+        let cancel = CancellationToken::new();
+        let values = IdentityValues::new(",;", "e@example.com");
+
+        set_identity(
+            &exec,
+            &refusing::nowhere(),
+            &values,
+            ConfigScope::Global,
+            &cancel,
+        )
+        .await
+        .expect_err("a name git drops whole is refused");
+        super::super::set_local_identity(&exec, &refusing::nowhere(), &values, &cancel)
+            .await
+            .expect_err("here too");
 
         assert_eq!(asked.count(), 0, "nothing was asked of git");
     }

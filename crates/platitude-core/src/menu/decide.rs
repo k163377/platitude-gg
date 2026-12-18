@@ -10,10 +10,11 @@
 //! row is classified where it is added, and none passes by a guess.
 
 use super::class::{Below, Tie};
-use super::line::{Can, History, On, Placing, Warn, Why, stash_why};
+use super::line::{Can, History, On, Placing, Shallow, Warn, Why, stash_why};
 use super::reading::Reading;
 use super::row::Row;
 use crate::footprint::{Reliance, Scope};
+use crate::identity::Needs;
 use crate::offers::{PullRuns, RefKind, TagDeleteHeld};
 use crate::remote::PushStanding;
 
@@ -82,9 +83,16 @@ pub fn decide(row: Row, on: &On<'_>) -> Decision {
             row => free(row),
         },
         // The files' rows other than `stash` stand on nothing but the files.
-        On::Files { stash, .. } => match row {
+        On::Files {
+            stash, lfs_stuck, ..
+        } => match row {
             Row::StashFiles => Decision {
                 can: stash_why(*stash).map_or(Can::Yes, Can::No),
+                relies: untied(row),
+                warn: None,
+            },
+            Row::Discard => Decision {
+                can: first([(*lfs_stuck, Why::LfsStuck)]),
                 relies: untied(row),
                 warn: None,
             },
@@ -231,17 +239,17 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
             r.upstream();
             Can::Yes
         }
-        // What stands in a stash's way — an unmerged index, local changes it
-        // would overwrite — is said on the bar once pressed, as for the
-        // details pane's band (`StashActionsBand`), with nothing written: the
-        // apply reads it before git runs, or git turns it down with the
-        // entry's new files apart. Unstaged work on a file it writes is taken
-        // in around it, and a file where one of its new files goes is left as
-        // it is (`session::stash_landing`).
+        // An unmerged index greys them, whatever operation stands over it
+        // (`State::conflicts`): the status says it before any press. The
+        // rest of what stands in a stash's way — local changes it would
+        // overwrite — is said on the bar once pressed, as for the details
+        // pane's band (`StashActionsBand`), with nothing written: git turns
+        // it down with the entry's new files apart. Unstaged work on a file
+        // it writes is taken in around it, and a file where one of its new
+        // files goes is left as it is (`session::stash_landing`).
         Row::ApplyStash | Row::PopStash => {
             r.own();
-            r.paths();
-            Can::Yes
+            first([(r.conflicts(), Why::ConflictsHere)])
         }
         Row::CherryPick
         | Row::Revert
@@ -267,7 +275,11 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
         }
         Row::WorktreeAdd => worktree_add(r),
         // The lock first: the one reason the reader has to go and undo.
-        Row::RemoveWorktree => first([(r.locked(), Why::Locked), (r.shown_here(), Why::ShownHere)]),
+        Row::RemoveWorktree => first([
+            (r.locked(), Why::Locked),
+            (r.shown_here(), Why::ShownHere),
+            (r.worktree_changed(), Why::WorktreeChanged),
+        ]),
         Row::PushTag => {
             r.own();
             first([(!r.tag_remote(), Why::NoRemote)])
@@ -323,60 +335,134 @@ fn history(row: Row, r: &mut Reading<'_, '_>) -> Can {
     match row {
         // It only adds a commit, on any HEAD — an unborn one takes it as its
         // first. One behind HEAD is not said: what git makes of it is in the
-        // lines since (`Why::InHistory`).
+        // lines since (`Why::InHistory`). A merge commit takes a mainline
+        // no row asks for, and the commit made keeps the picked one's
+        // author, so it takes a committer.
         Row::CherryPick => first([
             (r.standing(), Why::StoppedOperation),
+            (r.unmerged(), Why::ConflictsHere),
             (r.on_head(), Why::SameCommit),
+            (r.merge_commit(), Why::MergeCommit),
+            (r.no_identity(Needs::Committer), Why::NoIdentity),
         ]),
-        // Into an unborn branch it takes the branch to the commit.
+        // Into an unborn branch it takes the branch to the commit. The
+        // merge commit it makes is the identity's own — also where it could
+        // fast-forward and `merge.ff` / the branch's `mergeOptions` say not
+        // to (`Reading::merge_commits`).
         Row::Merge => first([
             (r.unborn(), Why::NoCommitsYet),
             (r.standing(), Why::StoppedOperation),
+            (r.unmerged(), Why::ConflictsHere),
             (r.on_head(), Why::SameCommit),
             (r.history().is_some_and(History::holds), Why::InHistory),
+            (
+                r.no_identity_unless_forward(Needs::Both, r.merge_commits()),
+                Why::NoIdentity,
+            ),
         ]),
+        // What it replays keeps its authors: it takes a committer.
         Row::Rebase => {
             r.published();
             first([
                 (r.unborn(), Why::NoCommitsYet),
                 (r.standing(), Why::StoppedOperation),
+                (r.unmerged(), Why::ConflictsHere),
                 (r.head_unborn(), Why::HeadUnborn),
                 (r.on_head(), Why::SameCommit),
                 (r.history() == Some(History::Straight), Why::InHistory),
+                (
+                    r.no_identity_unless_forward(Needs::Committer, false),
+                    Why::NoIdentity,
+                ),
             ])
         }
         // What `--hard` takes besides the commits is the tree's (`uncommitted
-        // too`); whether the record copies it is its hold's tone
-        // (`WorktreeModel.hardResetNotCopied`).
+        // too`). Changes to a file needing Git LFS where git cannot run it,
+        // which its copy cannot take, turn it down (`State::lfs_stuck`).
         Row::ResetSoft | Row::ResetMixed | Row::ResetHard => {
             if row == Row::ResetHard && r.uncommitted() {
                 r.warn(Warn::Uncommitted);
             }
             first([
                 (r.standing(), Why::StoppedOperation),
+                // `--soft` alone: git refuses it over unmerged paths, where
+                // `--mixed` and `--hard` take the index back.
+                (row == Row::ResetSoft && r.unmerged(), Why::ConflictsHere),
                 (r.on_head(), Why::AlreadyThere),
+                (row == Row::ResetHard && r.lfs_stuck(), Why::LfsStuck),
             ])
         }
         // They rewrite what HEAD's branch has, HEAD's commit included — an
         // unborn branch has nothing, and a commit off its history is not
-        // theirs to rewrite. A drop's press is held while nothing else holds
-        // the tip: only then is anything lost (`Warn::OnlyHolder`).
+        // theirs to rewrite, nor one past a merge, nor one whose range
+        // reaches under a shallow clone's edge (core turns the range down
+        // before anything runs; the plan's door turns `rebase -i` down
+        // there too). A drop's press is held while nothing else holds the
+        // tip: only then is anything lost (`Warn::OnlyHolder`).
+        // A squash folds into the commit under it, which a first commit has
+        // none of, and takes that commit into its range — a merge there is
+        // turned down as one past it, said as a fold into a merge; a drop of
+        // the branch's only commit leaves it nothing.
+        // What they replay keeps its authors and takes a committer — a drop
+        // of the tip lays nothing again —, and a range from the first commit
+        // runs `--root`, whose empty root commit is the identity's own, so
+        // it takes both (`identity::Needs`). `rebase -i` only opens the
+        // plan, whose run says what it takes.
         Row::Squash | Row::Drop | Row::RebaseInteractive => {
             r.published();
             if row == Row::Drop && !r.tip_held_elsewhere() {
                 r.warn(Warn::OnlyHolder);
             }
+            let on_head = r.on_head();
+            let from_root = if row == Row::Squash {
+                r.parent_root()
+            } else {
+                r.first_commit()
+            };
+            let needs = if from_root {
+                Needs::Both
+            } else {
+                Needs::Committer
+            };
+            // A drop and the plan start at the row, a squash at the commit
+            // under it: where that one is the clone's edge, nothing under it
+            // can be named.
+            let bottom_unfetched = if row == Row::Squash {
+                Shallow::OnEdge
+            } else {
+                Shallow::Edge
+            };
             first([
                 (r.standing(), Why::StoppedOperation),
+                (r.unmerged(), Why::ConflictsHere),
                 (r.head_unborn(), Why::HeadUnborn),
                 (r.history() == Some(History::Off), Why::OffBranch),
+                (r.history() == Some(History::PastMerge), Why::PastMerge),
+                (r.shallow() == bottom_unfetched, Why::UnfetchedBase),
+                // The merge itself: its range holds it, which core turns down as one past it.
+                (r.merge_commit(), Why::MergeCommit),
+                (row == Row::Squash && r.parent_merge(), Why::IntoMerge),
+                (row == Row::Squash && r.first_commit(), Why::FirstCommit),
+                (
+                    row == Row::Drop && on_head && r.first_commit(),
+                    Why::OnlyCommit,
+                ),
+                (
+                    (row == Row::Squash || (row == Row::Drop && !on_head)) && r.no_identity(needs),
+                    Why::NoIdentity,
+                ),
             ])
         }
         // Revert, the rest `ref_row` hands here: it undoes any commit on top
-        // of HEAD — an unborn branch has nothing to undo it on.
+        // of HEAD — an unborn branch has nothing to undo it on, a merge
+        // commit takes a mainline no row asks for, and the commit made is
+        // the identity's own.
         _ => first([
             (r.standing(), Why::StoppedOperation),
+            (r.unmerged(), Why::ConflictsHere),
             (r.head_unborn(), Why::HeadUnborn),
+            (r.merge_commit(), Why::MergeCommit),
+            (r.no_identity(Needs::Both), Why::NoIdentity),
         ]),
     }
 }
@@ -407,6 +493,7 @@ fn pull(r: &mut Reading<'_, '_>) -> Can {
             r.head_config();
             first([
                 (r.standing(), Why::StoppedOperation),
+                (r.unmerged(), Why::ConflictsHere),
                 (r.diverged(), Why::Diverged),
             ])
         }

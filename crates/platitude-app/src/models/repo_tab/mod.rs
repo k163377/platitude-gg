@@ -28,6 +28,7 @@ mod ops_remote;
 mod ops_rename;
 mod ops_stage;
 mod ops_stash;
+mod person;
 mod qobject;
 mod records;
 mod restand;
@@ -40,6 +41,7 @@ use answer::{
     Answer, AnswerMeaning, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer,
     WriteAnswer,
 };
+use person::Person;
 pub use records::{RemoteBranchAsked, Reported, StashNews};
 use write_watch::WriteWatch;
 
@@ -55,6 +57,16 @@ pub struct RepoTab {
     state: String,
     title: String,
     repo_path: String,
+    /// The repository keeps its refs as files, so the name boxes ask the
+    /// system's rules too (`name_fault`). True until it opens: a box is
+    /// open only on an open tab.
+    refs_as_files: bool,
+    /// Git for Windows' whole-path limit as the last name box read it
+    /// (`read_name_rules`); `None` before one has, or where it is lifted.
+    path_limit: Option<platitude_core::ref_files::PathLimit>,
+    /// Moves when `refs_as_files` or `path_limit` lands: a binding reads it
+    /// to follow `name_fault`, a slot it cannot follow.
+    name_rules_seq: i32,
     /// Where the picker opens, as a URL: the folder holding the
     /// repository's own worktree (`Hub::home_worktree`), not a linked
     /// worktree's — repositories sit side by side (user decision — ask
@@ -255,29 +267,28 @@ pub struct RepoTab {
     /// published on the record with its oid, `WorktreeModel.headPublished`;
     /// a plan's count on the plan, `pushedCount`).
     signature_wanted: String,
-    /// Author identity; `identityReady` false means git cannot commit yet
-    /// and the UI should ask for a name and address.
-    author_name: String,
-    author_email: String,
-    /// The same identity as `.mailmap` spells it — how the graph will show
-    /// what it commits, and the spelling its face is drawn from and told
-    /// apart from another's by (`encode::two_people`). Read behind the
-    /// identity and again wherever HEAD moves (`TabMsg::AuthorShown`); as
-    /// configured until the first lands.
-    author_shown_name: String,
-    author_shown_email: String,
-    identity_ready: bool,
-    /// Whether that read has landed at all. `identity_ready` starts true so
-    /// the band stays quiet while it is out; a commit waits for this one.
+    /// Who git records a commit with (`identity::AuthorConfig::recorded`,
+    /// `git var`'s answer — `author.*`, `committer.*`, `EMAIL` and the rest
+    /// stand before `user.*`, which the settings' boxes edit): the author of
+    /// a commit of one's own, whom `--reset-author` puts on HEAD and whose
+    /// face the commit button wears for it, and the committer every commit
+    /// names — what an amend keeping HEAD's author and the end of a pick
+    /// record of the identity, whose face stands for it there.
+    author: Person,
+    committer: Person,
+    /// Which of a commit's two people git can record, as the last read
+    /// that landed answered — `Recordable::UNKNOWN` before it, so nothing
+    /// greys while it is out (`identity_missing` and the rest read the
+    /// three fields together).
+    recordable: platitude_core::identity::Recordable,
+    /// Whether that read has landed at all; a commit waits for this one.
     identity_read: bool,
     /// Whether the last of those reads failed — an answer as well: the
     /// commit button says so instead of waiting (`TabMsg::AuthorUnread`).
     identity_unread: bool,
-    /// The identity's face, from its shown spelling: its identicon, and the
-    /// picture assigned to its address if any (デザイン規約 §アバターを与え
-    /// る). Properties because the commit editor's badge is a binding.
-    author_avatar: i32,
-    author_avatar_url: String,
+    /// `merge.ff` and the branches' `mergeOptions`, off the same read
+    /// (`mergeMakesCommit`).
+    merge_ff: platitude_core::identity::MergeFf,
     /// Whether new commits here get signed, and with what kind of key.
     signs_commits: bool,
     signing_format: String,
@@ -324,21 +335,16 @@ pub struct RepoTab {
     /// can tell "not loaded yet" from "loaded, and it is empty".
     head_message_seq: i32,
     /// Who HEAD is attributed to, read while an amend is in view
-    /// (`watchAmend`), and whether that is someone other than the identity
-    /// git would record now — the one case where taking over authorship on an
-    /// amend is worth offering.
-    head_author_name: String,
-    head_author_email: String,
+    /// (`watchAmend`) — as recorded, and as `.mailmap` spells them with the
+    /// face the graph draws on HEAD, which an amend keeping the author keeps.
+    head_author: Person,
+    /// Whether `--reset-author` would put another author on HEAD than it
+    /// has: the author git records now is someone else — the one case where
+    /// taking over authorship on an amend is worth offering.
     head_author_differs: bool,
-    /// The same author as `.mailmap` spells them, and their face from that
-    /// spelling, as `author_avatar` is the identity's — the face the graph
-    /// draws on HEAD, which an amend keeping the author keeps. Whether that
-    /// is another person than the identity as faces go
-    /// (`encode::two_people`): where it is, the commit button stacks the two.
-    head_shown_author_name: String,
-    head_shown_author_email: String,
-    head_author_avatar: i32,
-    head_author_avatar_url: String,
+    /// Whether HEAD's author is another person than the committer an amend
+    /// keeping them records, as faces go (`encode::two_people`): where it
+    /// is, the commit button and the details pane's save stack the two.
     head_author_another: bool,
     /// Whether an amend pressed now would leave HEAD changing nothing —
     /// asked while an amend is in view (`watchAmend`), refused by the commit
@@ -356,6 +362,10 @@ pub struct RepoTab {
     /// (`WriteAnswer::at_tip`). Raised and lowered as `last_write_stopped`
     /// is.
     last_write_aside: bool,
+    /// The commit the write in flight reworded to (`TabMsg::WriteReworded`),
+    /// empty for none: where its answer lands (`WriteAnswer::reworded_to`).
+    /// Raised and lowered as `last_write_stopped` is.
+    last_write_reworded: String,
     /// How many write answers this tab has put on the list
     /// (`write_answers`), its own and a left worktree's alike — the timer's
     /// and an opening's fetches answer on their own count

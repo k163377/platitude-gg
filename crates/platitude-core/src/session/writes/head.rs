@@ -27,7 +27,8 @@ pub struct HeadSeen {
 }
 
 /// What a write that holds to HEAD was asked to do: the word its refusal
-/// carries for the screen's heading (`report::ReportKind::HeadLeft`).
+/// carries for the screen's heading (`report::ReportKind::HeadLeft`,
+/// `NeedsLfs`, `CopyRefused`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Asked {
     Merge,
@@ -44,7 +45,7 @@ pub(super) enum Asked {
 }
 
 impl Asked {
-    fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             Self::Merge => "merge",
             Self::Pull => "pull",

@@ -42,7 +42,103 @@ async fn squash_and_reword_run_through_the_write_queue() {
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "reworded head");
     assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), parent);
+    assert_eq!(reworded_to(&sink), Some(repo.git(&["rev-parse", "HEAD"])));
     session.close_and_wait().await;
+}
+
+/// A commit landed on the branch after the press makes the reword of what
+/// was its tip a replay under the newcomer: the landing names the reworded
+/// commit below it, not HEAD.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reword_names_the_commit_it_made_under_one_landed_since_the_press() {
+    install_todo_editor();
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    let tip = repo.commit_file_id("b.txt", "two\n", "old words");
+    let seen = repo.head_seen();
+    repo.commit_file("c.txt", "three\n", "landed since");
+
+    let (sink, session) = opened(&repo).await;
+    session
+        .submit(HistoryWrite::Reword {
+            head: seen,
+            oid: oid(&tip),
+            message: "new words\n".into(),
+        })
+        .expect("accepted");
+    assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s", "HEAD~1"]),
+        "new words"
+    );
+    assert_eq!(reworded_to(&sink), Some(repo.git(&["rev-parse", "HEAD~1"])));
+    session.close_and_wait().await;
+}
+
+/// A commit that lands between the reword's read of the tip and git's own
+/// is the one `commit --amend` takes: it is put back as it was, and the
+/// reword goes on as a replay under it (`commit::amend_checked`) — the
+/// newcomer kept on top, the reworded commit below it, where the landing
+/// is.
+///
+/// The session is parked inside the delivery that announces the amend's
+/// first step (`git diff-tree --quiet`, the empty-commit check) while the
+/// test commits: the tip is read by then, git has not read it yet.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_commit_landing_under_the_rewords_amend_is_kept_and_the_reword_replayed_below_it() {
+    install_todo_editor();
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    let tip = repo.commit_file_id("b.txt", "two\n", "old words");
+
+    let (sink, session) = opened(&repo).await;
+    let release = sink.park_once("the amend", reached_the_amend);
+    session
+        .submit(HistoryWrite::Reword {
+            head: repo.head_seen(),
+            oid: oid(&tip),
+            message: "new words\n".into(),
+        })
+        .expect("accepted");
+    sink.wait_for("the reword reaching its amend", |events| {
+        events.iter().any(reached_the_amend).then_some(())
+    })
+    .await;
+    repo.commit_file("c.txt", "three\n", "landed under the amend");
+    release.send(()).expect("the reword is released");
+
+    assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]),
+        "landed under the amend\nnew words\nroot",
+        "the newcomer kept on top, the reword below it"
+    );
+    assert_eq!(
+        repo.git(&["show", "HEAD:c.txt"]),
+        "three",
+        "and the newcomer as it was made"
+    );
+    assert_eq!(reworded_to(&sink), Some(repo.git(&["rev-parse", "HEAD~1"])));
+    session.close_and_wait().await;
+}
+
+/// The reword's amend about to read the tip again: its first command.
+fn reached_the_amend(event: &SessionEvent) -> bool {
+    matches!(event, SessionEvent::CommandStarted { display, operation: Some(_), .. }
+        if display.starts_with("git diff-tree --quiet"))
+}
+
+/// The commit a reword's landing names (`SessionEvent::WriteReworded`),
+/// told ahead of the write's answer.
+fn reworded_to(sink: &CaptureSink) -> Option<String> {
+    sink.events
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|event| match event {
+            SessionEvent::WriteReworded { to, .. } => Some(to.to_hex()),
+            _ => None,
+        })
 }
 
 /// The route a rewrite took, as the commands it issued.

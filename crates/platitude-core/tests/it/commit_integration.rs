@@ -5,7 +5,7 @@
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
 use crate::support::exec::env;
-use crate::support::{TestRepo, info};
+use crate::support::{TestRepo, info, oid};
 use platitude_core::GitError;
 use platitude_core::branch;
 use platitude_core::commit::{self, CommitOptions};
@@ -354,10 +354,11 @@ async fn heads_author_is_read_as_recorded_and_as_mailmap_spells_it() {
     );
 }
 
-/// The identity as `.mailmap` spells it: an old address it maps reads as
-/// the one the graph shows, and an identity it does not map reads as it is.
+/// People as `.mailmap` spells them, in one `check-mailmap` and in the order
+/// asked: an old address it maps reads as the one the graph shows, one it
+/// does not map reads as it is, and one with no address passes through.
 #[tokio::test]
-async fn the_identity_is_read_as_mailmap_spells_it() {
+async fn people_are_read_as_mailmap_spells_them() {
     let mut repo = TestRepo::init();
     repo.commit_file(
         ".mailmap",
@@ -365,34 +366,29 @@ async fn the_identity_is_read_as_mailmap_spells_it() {
         "map the old address",
     );
     let (exec, cancel) = env();
-    let shown = |name: Option<&str>, email: Option<&str>| {
-        let identity = platitude_core::identity::Identity {
-            name: name.map(str::to_string),
-            email: email.map(str::to_string),
-        };
-        let (exec, cancel, path) = (&exec, &cancel, repo.path.clone());
-        async move {
-            platitude_core::identity::shown(exec, &path, &identity, cancel)
-                .await
-                .expect("check-mailmap")
-        }
+    let person = |name: Option<&str>, email: Option<&str>| platitude_core::identity::Identity {
+        name: name.map(str::to_string),
+        email: email.map(str::to_string),
     };
-    let mapped = shown(Some("Yuki Tanaka"), Some("yuki@old.example.com")).await;
-    assert_eq!(mapped.name.as_deref(), Some("Tanaka Yuki"));
-    assert_eq!(mapped.email.as_deref(), Some("yuki.tanaka@example.com"));
-    let unmapped = shown(Some("-Dash Person"), Some("dash@example.com")).await;
+    let people = [
+        person(Some("Yuki Tanaka"), Some("yuki@old.example.com")),
+        person(Some("Nobody"), None),
+        person(Some("-Dash Person"), Some("dash@example.com")),
+        person(None, Some("yuki@old.example.com")),
+    ];
+    let shown = platitude_core::identity::shown(&exec, &repo.path, &people, &cancel)
+        .await
+        .expect("check-mailmap");
     assert_eq!(
-        unmapped.name.as_deref(),
-        Some("-Dash Person"),
+        shown,
+        [
+            person(Some("Tanaka Yuki"), Some("yuki.tanaka@example.com")),
+            person(Some("Nobody"), None),
+            person(Some("-Dash Person"), Some("dash@example.com")),
+            person(Some("Tanaka Yuki"), Some("yuki.tanaka@example.com")),
+        ],
         "a dash is no option"
     );
-    assert_eq!(unmapped.email.as_deref(), Some("dash@example.com"));
-    let nameless = shown(None, Some("yuki@old.example.com")).await;
-    assert_eq!(nameless.name.as_deref(), Some("Tanaka Yuki"));
-    assert_eq!(nameless.email.as_deref(), Some("yuki.tanaka@example.com"));
-    let addressless = shown(Some("Nobody"), None).await;
-    assert_eq!(addressless.name.as_deref(), Some("Nobody"));
-    assert_eq!(addressless.email, None);
 }
 
 #[tokio::test]
@@ -734,4 +730,233 @@ mod periodic {
             "git's wording is passed through: {err}"
         );
     }
+}
+
+/// `reworded` after the amend, a commit made on top before anyone read HEAD:
+/// the commit the amend made, not HEAD.
+#[tokio::test]
+async fn the_reworded_commit_is_found_under_a_commit_made_on_top_after_it() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("seed.txt", "seed\n", "root");
+    let from = repo.commit_file_id("a.txt", "a\n", "old words");
+    repo.git(&["commit", "--amend", "--quiet", "-m", "new words"]);
+    let made = repo.git(&["rev-parse", "HEAD"]);
+    repo.commit_file("b.txt", "b\n", "on top");
+    let (exec, cancel) = env();
+
+    let found = commit::reworded(&exec, &repo.path, &oid(&from), "HEAD", &cancel)
+        .await
+        .expect("read");
+    assert_eq!(found.map(|found| found.to_hex()), Some(made));
+}
+
+/// The reword replayed under a commit landed on the branch before it ran:
+/// the reworded commit below the newcomer, read off the branch.
+#[tokio::test]
+async fn the_reworded_commit_is_found_below_the_commit_it_was_replayed_under() {
+    let mut repo = TestRepo::init();
+    let base = repo.commit_file_id("seed.txt", "seed\n", "root");
+    let from = repo.commit_file_id("a.txt", "a\n", "old words");
+    let newcomer = repo.commit_file_id("b.txt", "b\n", "landed since");
+    let branch = repo.git(&["symbolic-ref", "--short", "HEAD"]);
+    repo.git(&["switch", "--quiet", "--detach", &base]);
+    repo.git(&["cherry-pick", &from]);
+    repo.git(&["commit", "--amend", "--quiet", "-m", "new words"]);
+    let made = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["cherry-pick", &newcomer]);
+    repo.git(&["switch", "--quiet", "-C", &branch]);
+    let (exec, cancel) = env();
+
+    let on = format!("refs/heads/{branch}");
+    let found = commit::reworded(&exec, &repo.path, &oid(&from), &on, &cancel)
+        .await
+        .expect("read");
+    assert_eq!(found.map(|found| found.to_hex()), Some(made));
+}
+
+/// The branch put back on the commit the reword replaced holds no reworded
+/// commit: nothing to land on, and not the old one.
+#[tokio::test]
+async fn a_branch_put_back_on_the_old_commit_holds_no_reworded_one() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("seed.txt", "seed\n", "root");
+    let from = repo.commit_file_id("a.txt", "a\n", "old words");
+    repo.git(&["commit", "--amend", "--quiet", "-m", "new words"]);
+    repo.git(&["reset", "--quiet", "--hard", &from]);
+    let (exec, cancel) = env();
+
+    let found = commit::reworded(&exec, &repo.path, &oid(&from), "HEAD", &cancel)
+        .await
+        .expect("read");
+    assert_eq!(found, None);
+}
+
+/// A root commit has no parents to stop at: the root of the line is it.
+#[tokio::test]
+async fn a_reworded_root_is_the_root_of_the_line() {
+    let mut repo = TestRepo::init();
+    let from = repo.commit_file_id("seed.txt", "seed\n", "old words");
+    repo.git(&["commit", "--amend", "--quiet", "-m", "new words"]);
+    let made = repo.git(&["rev-parse", "HEAD"]);
+    repo.commit_file("b.txt", "b\n", "on top");
+    let (exec, cancel) = env();
+
+    let found = commit::reworded(&exec, &repo.path, &oid(&from), "HEAD", &cancel)
+        .await
+        .expect("read");
+    assert_eq!(found.map(|found| found.to_hex()), Some(made));
+}
+
+/// The amend git ran rewrote the tip the caller read — with reflogs off
+/// too, where the amend's own line begins the log.
+#[tokio::test]
+async fn a_checked_amend_of_the_tip_it_read_is_the_one_meant() {
+    for reflogs in ["true", "false"] {
+        let mut repo = TestRepo::init();
+        repo.git(&["config", "core.logAllRefUpdates", reflogs]);
+        repo.commit_file("seed.txt", "seed\n", "root");
+        let meant = repo.commit_file_id("a.txt", "a\n", "old words");
+        let (exec, cancel) = env();
+        let repo_info = info(&repo).await;
+
+        let amended = commit::amend_checked(
+            &exec,
+            &repo_info,
+            &oid(&meant),
+            "refs/heads/main",
+            "new words\n",
+            &cancel,
+        )
+        .await
+        .expect("amend");
+        assert_eq!(amended, commit::Amended::Meant, "reflogs={reflogs}");
+        assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "new words");
+        assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]), "2");
+    }
+}
+
+/// A commit landed between the caller's read of the tip and git's own:
+/// the amend took it, and it is put back as it was, the commit meant under
+/// it untouched, for the caller to reword that one as a replay.
+#[tokio::test]
+async fn a_checked_amend_that_took_a_commit_landed_since_the_read_puts_it_back() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("seed.txt", "seed\n", "root");
+    let meant = repo.commit_file_id("a.txt", "a\n", "old words");
+    let landed = repo.commit_file_id("b.txt", "b\n", "landed since");
+    let (exec, cancel) = env();
+    let repo_info = info(&repo).await;
+
+    let amended = commit::amend_checked(
+        &exec,
+        &repo_info,
+        &oid(&meant),
+        "refs/heads/main",
+        "new words\n",
+        &cancel,
+    )
+    .await
+    .expect("amend");
+    assert_eq!(amended, commit::Amended::PutBack);
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), landed);
+    assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), meant);
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "landed since");
+}
+
+/// Reflogs off, the commit that landed in between made with none: the
+/// amend writes its own line all the same, and what that line replaced is
+/// read from it — the same put back.
+#[tokio::test]
+async fn a_checked_amend_puts_back_with_reflogs_off_too() {
+    let mut repo = TestRepo::init();
+    repo.git(&["config", "core.logAllRefUpdates", "false"]);
+    repo.commit_file("seed.txt", "seed\n", "root");
+    let meant = repo.commit_file_id("a.txt", "a\n", "old words");
+    let landed = repo.commit_file_id("b.txt", "b\n", "landed since");
+    let (exec, cancel) = env();
+    let repo_info = info(&repo).await;
+
+    let amended = commit::amend_checked(
+        &exec,
+        &repo_info,
+        &oid(&meant),
+        "refs/heads/main",
+        "new words\n",
+        &cancel,
+    )
+    .await
+    .expect("amend");
+    assert_eq!(amended, commit::Amended::PutBack);
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), landed);
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "landed since");
+}
+
+/// The amend's reflog line is git's wording of the subject, not the
+/// message given: whitespace folded (2.55 writes `Fix two spaces` for
+/// `Fix  two\tspaces`), or rewritten by a `commit-msg` hook. Either way the
+/// commit that landed in between is put back, not left rewritten.
+#[tokio::test]
+async fn a_checked_amend_puts_back_whatever_git_made_of_the_subject() {
+    for hook in [false, true] {
+        let mut repo = TestRepo::init();
+        repo.commit_file("seed.txt", "seed\n", "root");
+        let meant = repo.commit_file_id("a.txt", "a\n", "old words");
+        let landed = repo.commit_file_id("b.txt", "b\n", "landed since");
+        if hook {
+            repo.write_hook("commit-msg", "echo 'the hook words it' > \"$1\"\n");
+        }
+        let (exec, cancel) = env();
+        let repo_info = info(&repo).await;
+
+        let amended = commit::amend_checked(
+            &exec,
+            &repo_info,
+            &oid(&meant),
+            "refs/heads/main",
+            "Fix  two\tspaces\n",
+            &cancel,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("amend, hook={hook}: {error}"));
+        assert_eq!(amended, commit::Amended::PutBack, "hook={hook}");
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), landed, "hook={hook}");
+        assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), meant, "hook={hook}");
+    }
+}
+
+/// A `post-commit` hook that amends again — a trailer added, the subject
+/// kept — writes its line above the amend's: what the amend replaced is
+/// read off the amend's own line, the one above the tip the caller read,
+/// so the hook's amend stays.
+#[tokio::test]
+async fn a_checked_amend_amended_again_by_a_hook_is_the_one_meant() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("seed.txt", "seed\n", "root");
+    let meant = repo.commit_file_id("a.txt", "a\n", "old words");
+    repo.write_hook(
+        "post-commit",
+        "if [ -e .git/amended-again ]; then exit 0; fi\n\
+         touch .git/amended-again\n\
+         git commit --quiet --amend -m 'new words' -m 'Signed-off-by: a hook'\n",
+    );
+    let (exec, cancel) = env();
+    let repo_info = info(&repo).await;
+
+    let amended = commit::amend_checked(
+        &exec,
+        &repo_info,
+        &oid(&meant),
+        "refs/heads/main",
+        "new words\n",
+        &cancel,
+    )
+    .await
+    .expect("amend");
+    assert_eq!(amended, commit::Amended::Meant);
+    assert_eq!(repo.git(&["log", "--format=%s"]), "new words\nroot");
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%b"]),
+        "Signed-off-by: a hook",
+        "the hook's amend is the tip"
+    );
 }

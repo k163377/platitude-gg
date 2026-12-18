@@ -158,6 +158,30 @@ fn a_landed_reword_carries_the_saved_message() {
     assert!(!last_meaning(&settled(K::Reword, "fatal: bad revision")).reworded);
 }
 
+// The commit a reword made is said between its start and its answer
+// (`TabMsg::WriteReworded`), and the answer lands there — for that reword
+// alone: the next one found nothing, and lands on HEAD.
+#[test]
+fn a_reword_lands_on_the_commit_it_made_and_only_that_reword_does() {
+    let mut tab = RepoTab::default();
+    tab.hear(vec![
+        started(OURS, K::Reword),
+        TabMsg::WriteReworded("0123abcd".into()),
+        answered(OURS, K::Reword, ""),
+    ]);
+    assert_eq!(last_meaning(&tab).reworded_to, "0123abcd");
+
+    tab.hear(vec![
+        started(OURS, K::Reword),
+        answered(OURS, K::Reword, ""),
+    ]);
+    assert_eq!(
+        last_meaning(&tab).reworded_to,
+        "",
+        "nothing found for this one"
+    );
+}
+
 /// The answers of one notify are each the page's to act on for its kind: a
 /// refusal ahead of a landing is not lost to it, nor what one means given to
 /// another — the open diff stale, HEAD moved, a message saved, whole.

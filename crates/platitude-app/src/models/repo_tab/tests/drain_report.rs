@@ -459,14 +459,20 @@ fn an_identity_that_could_not_be_read_is_an_answer() {
     assert!(tab.identity_read, "the button waits no longer");
     assert!(tab.identity_unread);
 
+    let ada = Some(platitude_core::identity::Identity {
+        name: Some("Ada".into()),
+        email: Some("ada@example.com".into()),
+    });
     tab.hear(vec![TabMsg::Author {
-        name: "Ada".into(),
-        email: "ada@example.com".into(),
-        complete: true,
+        recorded: platitude_core::identity::Recorded {
+            author: ada.clone(),
+            committer: ada,
+        },
+        merge_ff: platitude_core::identity::MergeFf::default(),
         sign_commits: false,
         signing_format: String::new(),
     }]);
-    assert!(tab.identity_read && tab.identity_ready);
+    assert!(tab.identity_read && tab.identity_ready());
     assert!(!tab.identity_unread, "the read that landed answers instead");
 }
 

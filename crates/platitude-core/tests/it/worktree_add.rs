@@ -547,7 +547,13 @@ fn the_branch_name_rules_are_the_ones_git_applies() {
     ] {
         let git_says = repo.git_ok(&["check-ref-format", "--branch", name]);
         assert_eq!(
-            platitude_core::branch::is_valid_name(name),
+            platitude_core::ref_name::refusal(
+                platitude_core::ref_name::RefKind::Branch,
+                name,
+                platitude_core::repo::RefStore::Reftable,
+                None,
+            )
+            .is_none(),
             git_says,
             "disagreed about {name:?} (git says {git_says})"
         );

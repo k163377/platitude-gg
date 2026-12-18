@@ -114,7 +114,10 @@ async fn where_head_is_is_drawn_whatever_is_hidden() {
 
 /// Hidden stashes and worktrees leave with what only they hold: the entry's
 /// row, the commit a worktree on no branch stands on with its chip, and the
-/// uncommitted row of a worktree. Each shown again comes back.
+/// uncommitted row of a worktree. Each shown again comes back. What was read
+/// of the worktree stays — hidden, it still holds its work
+/// (`RepoSession::carries_work`, what `worktree remove` greys on) until a
+/// reading finds it clean.
 #[tokio::test(flavor = "multi_thread")]
 async fn hidden_stashes_and_worktrees_leave_the_graph() {
     let mut repo = TestRepo::init();
@@ -134,12 +137,22 @@ async fn hidden_stashes_and_worktrees_leave_the_graph() {
     assert_eq!(screen_now(&sink), all);
     assert_eq!(uncommitted_rows(&sink), 1);
 
-    let tree = format!("{WORKTREES}{}", same_path_key(&spike.to_string_lossy()));
+    let spike_path = spike.to_string_lossy();
+    assert!(session.carries_work(&spike_path), "drawn, its work is read");
+    let tree = format!("{WORKTREES}{}", same_path_key(&spike_path));
     press(&session, &[STASHES, &tree]);
     let bare = screen(&[(&base, &["main"])]);
     screen_is(&sink, "neither on the graph", &bare).await;
     passes_ended(&session).await;
     assert_eq!(uncommitted_rows(&sink), 0);
+    assert!(
+        session.carries_work(&spike_path),
+        "hidden, it still holds its work"
+    );
+    assert!(
+        !session.carries_work(&repo.path.to_string_lossy()),
+        "this window's own tree is no other worktree's reading"
+    );
 
     // A click on its row puts the worktree there past the rules.
     session.show_hidden(Some(&tree));
@@ -160,6 +173,19 @@ async fn hidden_stashes_and_worktrees_leave_the_graph() {
     assert_eq!(uncommitted_rows(&sink), 1);
     press(&session, &[STASHES]);
     screen_is(&sink, "and the entry", &all).await;
+
+    press(&session, &[&tree]);
+    std::fs::remove_file(spike.join("new.txt")).expect("the file taken back out");
+    drop(session.refresh_carried());
+    bounded(
+        "the pass over the worktrees",
+        session.wait_for_carried_pass(),
+    )
+    .await;
+    assert!(
+        !session.carries_work(&spike_path),
+        "read clean, hidden, it holds none"
+    );
     session.close_and_wait().await;
 }
 

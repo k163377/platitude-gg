@@ -953,6 +953,8 @@ fn picture_of(
             upstream: base.upstream.clone(),
             upstream_counts: base.upstream_counts,
             items,
+            // A press moves a gitlink's row, never what the path is.
+            gitlinks: base.gitlinks.clone(),
             staged_print: base.staged_print,
         },
         marks,

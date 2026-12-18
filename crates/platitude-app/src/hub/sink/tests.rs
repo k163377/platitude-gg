@@ -357,6 +357,7 @@ fn a_status_reaches_every_reader_as_the_allocation_the_session_sent() {
         eol_marks: Arc::default(),
         lfs_needed: 0,
         not_copied: Arc::default(),
+        lfs_stuck: Arc::default(),
         stop: platitude_core::integrate::RebaseStop::default(),
     });
 
@@ -378,4 +379,39 @@ fn a_status_reaches_every_reader_as_the_allocation_the_session_sent() {
         0,
         "and no reader of a shared one weighs it as its own"
     );
+}
+
+/// Who a commit is by reaches the tab as git answered it
+/// (`AuthorConfig::recorded`), whatever `user.*` holds: the people git
+/// records off something else, and none where it records none.
+#[test]
+fn who_a_commit_is_by_reaches_the_tab_as_git_answered() {
+    use platitude_core::identity::{AuthorConfig, Identity, Recorded};
+    let feeds = Arc::new(Feeds::default());
+    let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
+    let person = |name: &str| Identity {
+        name: Some(name.to_string()),
+        email: Some(format!("{name}@example.com")),
+    };
+    let committer_alone = Recorded {
+        author: None,
+        committer: Some(person("committer")),
+    };
+    for (identity, recorded) in [
+        (Identity::default(), Recorded::default()),
+        (person("user"), committer_alone),
+    ] {
+        sink.event(SessionEvent::AuthorLoaded {
+            config: AuthorConfig {
+                identity,
+                recorded: recorded.clone(),
+                ..AuthorConfig::default()
+            },
+        });
+        let told = feeds.tab.drain();
+        assert!(
+            matches!(told.as_slice(), [TabMsg::Author { recorded: said, .. }] if *said == recorded),
+            "{told:?}"
+        );
+    }
 }

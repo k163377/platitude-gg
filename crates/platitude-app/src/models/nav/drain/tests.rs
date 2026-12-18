@@ -69,6 +69,7 @@ fn status_msg(
         eol_marks: Arc::new(Vec::new()),
         lfs_needed: 0,
         not_copied: Arc::new(Vec::new()),
+        lfs_stuck: Arc::new(Vec::new()),
         stop: platitude_core::integrate::RebaseStop::default(),
     }
 }

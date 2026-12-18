@@ -462,8 +462,9 @@ impl RefsSnapshot {
 
     /// Why git would not make a local branch called `name` beside the
     /// ones here ([`NameClash`]); `except` is the branch being renamed,
-    /// which steps out of the way of its own new name.
-    pub fn local_clash(&self, name: &str, except: &str) -> Option<NameClash> {
+    /// which steps out of the way of its own new name. `case_folds` where
+    /// the refs are files ([`NameClash::Case`]).
+    pub fn local_clash(&self, name: &str, except: &str, case_folds: bool) -> Option<NameClash> {
         name_clash(
             |at| {
                 self.locals
@@ -473,17 +474,65 @@ impl RefsSnapshot {
             &self.locals_folded,
             name,
             except,
+            case_folds,
         )
     }
 
-    /// The same for a tag.
-    pub fn tag_clash(&self, name: &str, except: &str) -> Option<NameClash> {
+    /// The same for a tag — but a tag's rename makes the new name beside
+    /// the old one and only then deletes it (`crate::tag::rename`), so the
+    /// tag being renamed is in the way of a folder made of it either way
+    /// round (`release` → `release/v1` and back, both refused on 2.55): it
+    /// steps aside only for its own name unchanged, which the box closes on.
+    pub fn tag_clash(&self, name: &str, except: &str, case_folds: bool) -> Option<NameClash> {
         name_clash(
             |at| self.tags.get(at as usize).map(|tag| tag.short.as_str()),
             &self.tags_folded,
             name,
-            except,
+            if name == except { except } else { "" },
+            case_folds,
         )
+    }
+
+    /// Why `remote` would turn down a branch called `name` beside the
+    /// branches this repository last read of it — the rows that remote owns
+    /// (`origin/<name>`), as [`name_clash`] asks the sections here, in the
+    /// rows' own letter case: the remote's disk and ref store are not known
+    /// here. `except` is the branch being replaced
+    /// (`crate::remote::replace_remote_branch`), whose new name is pushed
+    /// while the old one still stands over there: it is in the way of a
+    /// folder made of it either way round (`feature` → `feature/renamed`
+    /// is `remote rejected … (refname conflict)` on 2.55), and steps aside
+    /// only for its own name unchanged. A clash names the row in the way as
+    /// listed (`origin/feature`).
+    pub fn remote_clash(&self, remote: &str, name: &str, except: &str) -> Option<NameClash> {
+        let owned = |branch: &&BranchItem| {
+            self.owners
+                .of(&branch.short)
+                .is_some_and(|owner| owner.remote == remote)
+        };
+        let listed = |half: &str| {
+            Self::branch_named(&self.remotes, &format!("{remote}/{half}"))
+                .filter(owned)
+                .map(|branch| branch.short.to_string())
+        };
+        if name != except && listed(name).is_some() {
+            return Some(NameClash::Taken);
+        }
+        if let Some(there) = name
+            .match_indices('/')
+            .find_map(|(cut, _)| listed(&name[..cut]))
+        {
+            return Some(NameClash::Under(there));
+        }
+        let folder = format!("{remote}/{name}/");
+        let from = self
+            .remotes
+            .partition_point(|branch| branch.short.as_str() < folder.as_str());
+        self.remotes[from..]
+            .iter()
+            .take_while(|branch| branch.short.starts_with(folder.as_str()))
+            .find(owned)
+            .map(|branch| NameClash::Holds(branch.short.to_string()))
     }
 
     /// Builds the name-ordered index over `tags`; whoever last sorted the
@@ -521,8 +570,8 @@ impl RefsSnapshot {
 }
 
 /// Why git would refuse a new name for a branch or a tag beside the ones
-/// it already has — what a name box says before the press
-/// (デザイン規約 §左メニューの所作「名前の衝突」).
+/// it already has, or a remote a branch beside the ones it carries — what a
+/// name box says before the press (デザイン規約 §左メニューの所作「名前の衝突」).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NameClash {
     /// One of that very name.
@@ -535,11 +584,13 @@ pub enum NameClash {
     /// The same, the other way: the name would go inside the one carried,
     /// taken as a folder — `a/b` typed beside `a`.
     Under(String),
-    /// One that differs only in letter case: the same file to a disk
-    /// that ignores case, which a repository may be opened from at any
-    /// time, so it clashes on every disk. There git turns the loose ref
-    /// down naming a name nobody has (`a branch named 'C3' already exists`,
-    /// 2.55.0.windows.3). Carries the one in the way.
+    /// One that differs only in letter case, where the refs are files:
+    /// the same file to a disk that ignores case, which a repository may be
+    /// opened from at any time, so it clashes on every disk. There git
+    /// turns the loose ref down naming a name nobody has (`a branch named
+    /// 'C3' already exists`, 2.55.0.windows.3). A reftable keeps the two
+    /// apart — and a folder `A/` apart from `a` — on every disk (measured,
+    /// 2.55.windows.3). Carries the one in the way.
     Case(String),
 }
 
@@ -571,12 +622,14 @@ fn folded_order<'a>(names: impl Iterator<Item = (u32, &'a str)>) -> Vec<u32> {
 /// there in any case, is any folder above it a name, is it the folder of
 /// some name. `except` steps aside from all three but one: git refuses a
 /// rename that changes only the letter case where the ref is a file, so
-/// that one is a clash with itself.
+/// that one is a clash with itself. Without `case_folds` — a reftable —
+/// only the very name answers each question.
 fn name_clash<'a>(
     name_at: impl Fn(u32) -> Option<&'a str>,
     order: &[u32],
     name: &str,
     except: &str,
+    case_folds: bool,
 ) -> Option<NameClash> {
     let run_from = |key: &str| {
         order.partition_point(|at| {
@@ -589,6 +642,7 @@ fn name_clash<'a>(
             .iter()
             .filter_map(|at| name_at(*at))
             .take_while(|there| folded_cmp(there, key) == std::cmp::Ordering::Equal)
+            .filter(|there| case_folds || *there == key)
             .collect()
     };
     let mut case = None;
@@ -617,6 +671,7 @@ fn name_clash<'a>(
         .iter()
         .filter_map(|at| name_at(*at))
         .take_while(|there| folded(there).take(key.len()).eq(key.iter().copied()))
+        .filter(|there| case_folds || there.starts_with(&folder))
         .find(|there| *there != except)
         .map(|there| NameClash::Holds(there.to_string()))
 }
@@ -817,7 +872,44 @@ mod tests {
                 .enumerate()
                 .map(|(at, name)| (at as u32, *name)),
         );
-        name_clash(|at| NAMES.get(at as usize).copied(), &order, name, except)
+        name_clash(
+            |at| NAMES.get(at as usize).copied(),
+            &order,
+            name,
+            except,
+            true,
+        )
+    }
+
+    /// A reftable's names keep their case apart: only the very name is in
+    /// the way, of itself or as a folder.
+    #[test]
+    fn without_folding_only_the_very_name_is_in_the_way() {
+        let order = folded_order(
+            NAMES
+                .iter()
+                .enumerate()
+                .map(|(at, name)| (at as u32, *name)),
+        );
+        let clash = |name, except| {
+            name_clash(
+                |at| NAMES.get(at as usize).copied(),
+                &order,
+                name,
+                except,
+                false,
+            )
+        };
+        assert_eq!(clash("main", ""), Some(NameClash::Taken));
+        assert_eq!(clash("Main", ""), None);
+        assert_eq!(clash("c3", "C3"), None, "a rename in case only");
+        assert_eq!(clash("FEATURE", ""), None);
+        assert_eq!(
+            clash("feature", ""),
+            Some(NameClash::Holds("feature/topic-a".into()))
+        );
+        assert_eq!(clash("Main/x", ""), None);
+        assert_eq!(clash("main/x", ""), Some(NameClash::Under("main".into())));
     }
 
     fn holds(with: &str) -> Option<NameClash> {
@@ -884,9 +976,89 @@ mod tests {
             ..Default::default()
         };
         snapshot.index_tags();
-        assert_eq!(snapshot.tag_clash("v1.0", ""), Some(NameClash::Taken));
-        assert_eq!(snapshot.tag_clash("v2.0", ""), None);
-        assert_eq!(snapshot.tag_clash("V2.0", ""), None);
-        assert_eq!(snapshot.tag_clash("v2.0/fix", ""), None);
+        assert_eq!(snapshot.tag_clash("v1.0", "", true), Some(NameClash::Taken));
+        assert_eq!(snapshot.tag_clash("v2.0", "", true), None);
+        assert_eq!(snapshot.tag_clash("V2.0", "", true), None);
+        assert_eq!(snapshot.tag_clash("v2.0/fix", "", true), None);
+    }
+
+    fn tag(short: &str) -> super::TagItem {
+        super::TagItem {
+            short: short.into(),
+            oid: crate::oid::Oid::from_hex(&[b'a'; 40]).expect("an oid"),
+            annotated: false,
+            created_unix: 0,
+            has_remote: false,
+            here: true,
+        }
+    }
+
+    /// A tag's rename makes the new name before the old one goes
+    /// (`tag::rename`), so the tag renamed is in its own way as a folder —
+    /// either way round, in either ref store — and out of it only unchanged.
+    #[test]
+    fn a_tag_renamed_is_in_the_way_of_a_folder_made_of_it() {
+        let mut snapshot = super::RefsSnapshot {
+            tags: vec![tag("release"), tag("rc/1")],
+            ..Default::default()
+        };
+        snapshot.index_tags();
+        for case_folds in [true, false] {
+            let clash = |name, except| snapshot.tag_clash(name, except, case_folds);
+            assert_eq!(clash("release/v1", "release"), under("release"));
+            assert_eq!(clash("rc", "rc/1"), holds("rc/1"));
+            assert_eq!(clash("release", "release"), None, "unchanged");
+            assert_eq!(clash("final", "release"), None);
+        }
+    }
+
+    fn remote_row(short: &str) -> super::BranchItem {
+        super::BranchItem {
+            short: short.into(),
+            full: format!("refs/remotes/{short}").into(),
+            oid: crate::oid::Oid::from_hex(&[b'b'; 40]).expect("an oid"),
+            has_remote: false,
+            is_head: false,
+            upstream: "".into(),
+            upstream_gone: "".into(),
+            upstream_local: "".into(),
+            upstream_here: false,
+            upstream_oid: None,
+            upstream_drifted: false,
+            held_elsewhere: false,
+            tracked_by: "".into(),
+            counts: crate::AheadBehind::default(),
+        }
+    }
+
+    /// A remote branch is replaced by pushing the new name while the old
+    /// one stands over there (`remote::replace_remote_branch`): the remote
+    /// turns down a name its branches clash with — the one replaced among
+    /// them, but for its own name unchanged — and only that remote's count,
+    /// in their own letter case.
+    #[test]
+    fn a_remote_branch_clashes_on_its_own_remote_with_itself_among_them() {
+        let mut remotes: Vec<_> = ["origin/feature", "origin/topic/a", "fork/solo"]
+            .map(remote_row)
+            .into_iter()
+            .collect();
+        remotes.sort_by(|a, b| a.short.cmp(&b.short));
+        let snapshot = super::RefsSnapshot {
+            remotes,
+            owners: crate::remote::Owners::defaults(["fork", "origin"]),
+            ..Default::default()
+        };
+        let clash = |name, except| snapshot.remote_clash("origin", name, except);
+        assert_eq!(clash("feature/renamed", "feature"), under("origin/feature"));
+        assert_eq!(clash("topic", "topic/a"), holds("origin/topic/a"));
+        assert_eq!(clash("feature", "feature"), None, "unchanged");
+        assert_eq!(clash("topic/a", "feature"), Some(NameClash::Taken));
+        assert_eq!(clash("Feature/x", "topic/a"), None, "another case");
+        assert_eq!(clash("solo/x", "feature"), None, "another remote's");
+        assert_eq!(clash("topical", "feature"), None, "a longer name");
+        assert_eq!(
+            snapshot.remote_clash("fork", "solo/x", ""),
+            under("fork/solo")
+        );
     }
 }

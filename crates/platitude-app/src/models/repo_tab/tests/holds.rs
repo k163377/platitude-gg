@@ -356,6 +356,7 @@ fn a_stand_under_a_tree_write_ends_on_the_new_worktrees_drawing() {
     let opened = || TabMsg::Opened {
         title: "repo".into(),
         path: "/side".into(),
+        refs_as_files: true,
     };
     for drawn_first in [false, true] {
         let tab_id = crate::hub::testkit::installed_tab();
@@ -470,6 +471,7 @@ fn standing_elsewhere_keeps_the_old_writes_as_seen_from_here() {
     tab.hear(vec![TabMsg::Opened {
         title: "repo".into(),
         path: "/side".into(),
+        refs_as_files: true,
     }]);
     crate::hub::tree_drawn(tab_id, standing_on("side"), HeadPush::default());
     let told = crate::hub::testkit::tab_feed_drained(tab_id);

@@ -256,6 +256,10 @@ pub(super) struct Shared {
     /// to land — and as the consumer was told
     /// ([`super::SessionEvent::UndrawnRead`]).
     pub(super) undrawn: std::sync::Arc<super::Undrawn>,
+    /// The commits the clone's history stops under, as last told
+    /// ([`super::SessionEvent::ShallowRead`]); `None` before the first
+    /// read.
+    pub(super) shallow: Option<std::sync::Arc<Vec<crate::Oid>>>,
     /// The graph the consumer is on, which `builder`, `applied` and
     /// `sent_rows` speak in. Not `log_gen`, the counter that hands the
     /// numbers out: a pass takes one under this lock as it installs (a

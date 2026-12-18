@@ -16,7 +16,11 @@ fn said(on: &On<'_>) -> Vec<(Row, Can)> {
 }
 
 fn files(chosen: Chosen, stash: StashStanding) -> On<'static> {
-    On::Files { chosen, stash }
+    On::Files {
+        chosen,
+        stash,
+        lfs_stuck: false,
+    }
 }
 
 /// Each section's rows stand where the choice reaches it, and act on its
@@ -61,6 +65,7 @@ fn a_files_stash_greys_for_the_tree_git_refuses() {
         stash(StashStanding::Conflicts),
         Some(Can::No(Why::ConflictsHere))
     );
+    assert_eq!(stash(StashStanding::LfsStuck), Some(Can::No(Why::LfsStuck)));
     assert_eq!(stash(StashStanding::Ready), Some(Can::Yes));
     for (row, can) in said(&files(Chosen::Both, StashStanding::Conflicts)) {
         if row != Row::StashFiles {
@@ -135,5 +140,22 @@ fn the_origin_mark_greys_on_the_remote_both_keys_name() {
             (Row::RemoveRemote, Can::Yes),
             (Row::HideRemote, Can::Yes)
         ]
+    );
+}
+
+/// A tracked file needing Git LFS where git cannot run it greys the
+/// discard alone: git fails to restore it and leaves it deleted.
+#[test]
+fn a_file_git_cannot_restore_without_git_lfs_greys_its_discard() {
+    let stuck = On::Files {
+        chosen: Chosen::Changes,
+        stash: StashStanding::Ready,
+        lfs_stuck: true,
+    };
+    let menu = said(&stuck);
+    assert!(menu.contains(&(Row::Discard, Can::No(Why::LfsStuck))));
+    assert!(menu.contains(&(Row::StashFiles, Can::Yes)));
+    assert!(
+        said(&files(Chosen::Changes, StashStanding::Ready)).contains(&(Row::Discard, Can::Yes))
     );
 }

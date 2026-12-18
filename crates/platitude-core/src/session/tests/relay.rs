@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use super::super::relay::{Standing, Walked, accounted, lay, still_where_the_listing_says};
+use super::super::relay::{
+    Standing, Walked, accounted, lay, reads_work_at, still_where_the_listing_says,
+};
 use super::super::{Carried, CommitNode, LogRow, RowNode, Whose};
 use crate::graph::GraphBuilder;
 use crate::oid::Oid;
@@ -194,6 +196,47 @@ fn a_reading_the_listing_has_moved_past_draws_nothing() {
         still_where_the_listing_says(&readings, &unlisted).len(),
         2,
         "a worktree the listing has not named yet lost its row"
+    );
+}
+
+/// One worktree's work, as the menu asks it (`RepoSession::carries_work`),
+/// is known by the same rule as the rows: a reading the listing has moved
+/// past holds none, one the listing has not named yet still does, and a
+/// worktree with no reading holds none.
+#[test]
+fn one_worktrees_work_is_known_where_the_listing_still_says_it_stands() {
+    let key = super::super::joins::same_path_key;
+    let reading = |path: &str, head: u8| Carried {
+        name: "seat".into(),
+        path: path.to_string(),
+        head: oid(head),
+        kinds: Kinds::default(),
+        main: false,
+    };
+    let readings = vec![reading("/tmp/a", 1), reading("/tmp/b", 2)];
+    let listed = std::collections::HashMap::from([
+        (key("/tmp/a"), oid(1)),
+        // b committed since its reading was taken.
+        (key("/tmp/b"), oid(9)),
+    ]);
+    assert!(reads_work_at(&readings, &listed, &key("/tmp/a")));
+    assert!(
+        reads_work_at(&readings, &listed, &key("\\TMP\\A")),
+        "asked by its path's key, as the listing keys it"
+    );
+    assert!(
+        !reads_work_at(&readings, &listed, &key("/tmp/b")),
+        "the listing moved past its reading"
+    );
+    assert!(
+        !reads_work_at(&readings, &listed, &key("/tmp/c")),
+        "not read"
+    );
+
+    let unlisted = std::collections::HashMap::from([(key("/tmp/a"), oid(1))]);
+    assert!(
+        reads_work_at(&readings, &unlisted, &key("/tmp/b")),
+        "taken since the last listing"
     );
 }
 

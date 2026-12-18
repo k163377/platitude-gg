@@ -33,6 +33,7 @@ mod push_default_integration;
 mod push_refusals;
 mod push_source_integration;
 mod reachable_integration;
+mod ref_files_integration;
 mod refs_integration;
 mod relied_witnesses;
 mod remote_integration;

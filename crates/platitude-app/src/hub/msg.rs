@@ -40,6 +40,9 @@ pub enum TabMsg {
     Opened {
         title: String,
         path: String,
+        /// The refs are files, whose names the system rules too
+        /// (`platitude_core::ref_files`).
+        refs_as_files: bool,
     },
     /// The repository behind this tab would not open. `kind` as in
     /// `OpenMsg::Refused`; `message` is git's own, shown only for `other`.
@@ -70,12 +73,14 @@ pub enum TabMsg {
     /// left HEAD where it was (`SessionEvent::WriteAside`). Arrives before
     /// the `WriteState` ending that write, as [`Self::WriteStopped`] does.
     WriteAside,
+    /// The commit the reword in flight made (`SessionEvent::WriteReworded`),
+    /// as hex. Arrives before the `WriteState` ending that write, as
+    /// [`Self::WriteStopped`] does.
+    WriteReworded(String),
     /// A read the page's pace started has ended (`SessionEvent::PacedRead`):
     /// this tree's where `worktree` is `None`, else that worktree's, by the path git
     /// printed.
-    PacedRead {
-        worktree: Option<String>,
-    },
+    PacedRead { worktree: Option<String> },
     /// A write started / ended. `error` is git's own words where it failed;
     /// the page tells the failure as a notice, off `report` where somebody
     /// turned it down for a reason that has a name, off `own_words` where
@@ -114,9 +119,7 @@ pub enum TabMsg {
     /// (`RepoTab::settle_heard`) before a run photographing the page the
     /// write leaves goes on (`AutoActDriver.writeBarrier`). The id alone:
     /// two writes of a kind answer alike (`write_watch`).
-    WriteSettled {
-        id: u64,
-    },
+    WriteSettled { id: u64 },
     /// What a write starting may change, as the session accepted it
     /// (`SessionEvent::WriteStarted::footprint`), ahead of its
     /// `WriteState`: a write that did not go on through `hub::ask` holds
@@ -142,10 +145,7 @@ pub enum TabMsg {
     /// run's armed watch to keep as its write (`write_watch`). Read ahead
     /// of every answer in the batch it came in (`RepoTab::absorb`): put on
     /// after the session took the write, it can trail the answer.
-    Pressed {
-        id: u64,
-        asked: crate::ops::Asked,
-    },
+    Pressed { id: u64, asked: crate::ops::Asked },
     /// git answered a write `id` of a session the tab has left standing
     /// elsewhere (`BridgeSink::retire_reads`) — a refusal, or a branch's
     /// push landing (`error` empty). Handed to the press here that still
@@ -166,9 +166,7 @@ pub enum TabMsg {
     /// of a session that went (`SessionEvent::ReadFor`): what it left is in
     /// the models once the drains ahead are through, and it leaves the
     /// writes out then (`RepoTab::read_for_heard`).
-    ReadFor {
-        id: u64,
-    },
+    ReadFor { id: u64 },
     /// The first status read for that write did not land — the queue's behind
     /// it, or the one the session standing made for a write of a session
     /// that went (`SessionEvent::WriteUnseen` naming `FollowUp::Status`): the
@@ -176,9 +174,7 @@ pub enum TabMsg {
     /// press that moved every row it names stops holding the doors on it,
     /// and leaves the writes out as at a settle (`ops::StageAhead::let_off`);
     /// the press itself stands until the next status that lands.
-    StatusUnread {
-        id: u64,
-    },
+    StatusUnread { id: u64 },
     /// Pushed by the hub when what a status reader drew moved the stage
     /// presses — one let go, or the doors of one whose status read failed
     /// (`ops::StageAhead::take_notice`): the tab reads the presses again —
@@ -198,10 +194,7 @@ pub enum TabMsg {
     },
     /// A landed move wrote over `count` commits written to `local` from
     /// outside after it was shown (`SessionEvent::MoveRanOver`).
-    MoveRanOver {
-        local: String,
-        count: i32,
-    },
+    MoveRanOver { local: String, count: i32 },
     /// A branch a press made off a remote branch that git set to track
     /// nothing (`SessionEvent::NotTracking`).
     NotTracking(crate::encode::NotTracked),
@@ -245,15 +238,15 @@ pub enum TabMsg {
     },
     /// Merge tool names the settings field can offer. Empty is an answer.
     /// `settled` false is the fast half, with the slow read still out.
-    MergeTools {
-        names: Vec<String>,
-        settled: bool,
-    },
+    MergeTools { names: Vec<String>, settled: bool },
     /// Author identity and signing state.
     Author {
-        name: String,
-        email: String,
-        complete: bool,
+        /// The two people git records a commit with
+        /// (`identity::AuthorConfig::recorded`) — not only off `user.*`.
+        recorded: platitude_core::identity::Recorded,
+        /// Whether a merge that could fast-forward makes a merge commit
+        /// (`identity::AuthorConfig::merge_ff`).
+        merge_ff: platitude_core::identity::MergeFf,
         /// `commit.gpgsign` alone: the commit editor is what says so,
         /// and `tag.gpgsign` would make it say it falsely.
         sign_commits: bool,
@@ -261,10 +254,10 @@ pub enum TabMsg {
     },
     /// The read behind [`Self::Author`] failed (`SessionEvent::AuthorUnread`).
     AuthorUnread,
-    /// That identity as `.mailmap` spells it (`SessionEvent::AuthorShown`).
+    /// Those two people as `.mailmap` spells them
+    /// (`SessionEvent::AuthorShown`).
     AuthorShown {
-        name: String,
-        email: String,
+        shown: platitude_core::identity::Recorded,
     },
     /// One commit's signature: the outcome the UI shows (empty for an
     /// unsigned commit), git's own `%G?` letter behind it, and who signed.
@@ -291,16 +284,17 @@ pub enum TabMsg {
         checkout_default: String,
     },
     /// HEAD's message, for prefilling an amend.
-    HeadMessage {
-        message: String,
-    },
+    HeadMessage { message: String },
     /// HEAD's author while an amend is in view (`commit::HeadAuthor`).
     HeadAuthor {
         author: platitude_core::commit::HeadAuthor,
     },
     /// Whether an amend pressed now would leave HEAD changing nothing.
-    AmendChecked {
-        empties: bool,
+    AmendChecked { empties: bool },
+    /// Git for Windows' whole-path limit here, as a name box asked it
+    /// (`RepoSession::read_name_rules`).
+    NameRules {
+        path_limit: Option<platitude_core::ref_files::PathLimit>,
     },
     /// A fetch nobody asked for (the interval's, or an opening's) started
     /// or ended. Kept off the error surface — the toolbar indicator
@@ -508,6 +502,9 @@ pub enum GraphMsg {
     /// [`SessionEvent::UndrawnRead`]). No generation, as `Stale`: the rows
     /// may draw as they did.
     Undrawn(Arc<Undrawn>),
+    /// The commits a shallow clone's history stops under (see
+    /// [`SessionEvent::ShallowRead`]). No generation, as `Undrawn`.
+    Shallow(Arc<Vec<platitude_core::Oid>>),
     /// The graph stands with the discard log's entry — its walk landed, or
     /// none was needed (see [`SessionEvent::DiscardWalked`]): the entry's
     /// first tip, full hex, empty for an entry taken off.
@@ -649,6 +646,9 @@ pub struct StatusMsg {
     /// Of those, the paths a discard could not copy (the filter is
     /// required): their discard is not brought back.
     pub not_copied: Arc<Vec<String>>,
+    /// Every pending path git fails a press on for want of Git LFS
+    /// (`SessionEvent::StatusLoaded::lfs_stuck`).
+    pub lfs_stuck: Arc<Vec<String>>,
     /// Why a standing rebase is standing — the `edit` stop that a clean
     /// tree cannot be told from an empty stop by. Default while none is.
     pub stop: platitude_core::integrate::RebaseStop,

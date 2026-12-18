@@ -275,7 +275,7 @@ pub enum WorktreeOn {
 /// the screen answers that one before the press.
 ///
 /// So is a `-b` name opening with `-`, which the name box never sends
-/// (`branch::is_valid_name`): git hands the name to its own `git branch`
+/// (`ref_name::refusal`): git hands the name to its own `git branch`
 /// with nothing to end the options before it, and it runs as one (`-m`
 /// renames the branch out here:
 /// `git_hands_a_dash_led_name_to_its_branch_as_an_option`).

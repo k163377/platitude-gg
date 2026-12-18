@@ -30,6 +30,7 @@ impl GraphModel {
                 }
                 // No row draws them: a menu asks of them as it stands
                 // (`marks.rs`).
+                GraphMsg::Shallow(edges) => self.shallow = edges,
                 GraphMsg::Undrawn(undrawn) => {
                     self.undrawn = undrawn;
                     self.undrawn_revision += 1;
