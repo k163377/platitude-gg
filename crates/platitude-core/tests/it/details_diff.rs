@@ -5,6 +5,7 @@
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
+use crate::support::stage::file_diff;
 use platitude_core::Oid;
 use platitude_core::details::{self, DiffTarget};
 use platitude_core::parse::diff::DiffLineKind;
@@ -200,7 +201,7 @@ async fn commit_file_diff_has_hunks_and_line_numbers() {
         path: "f.txt".to_string(),
         orig_path: None,
     };
-    let patches = details::file_diff(&executor, &repo.path, &target, &cancel)
+    let patches = file_diff(&executor, &repo.path, &target, &cancel)
         .await
         .unwrap();
     assert_eq!(patches.len(), 1);
@@ -232,7 +233,7 @@ async fn staged_and_unstaged_diffs_are_separate() {
 
     let (executor, cancel) = env();
 
-    let staged = details::file_diff(
+    let staged = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Staged {
@@ -251,7 +252,7 @@ async fn staged_and_unstaged_diffs_are_separate() {
         .collect();
     assert_eq!(staged_adds, vec!["staged version"]);
 
-    let unstaged = details::file_diff(
+    let unstaged = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Unstaged {
@@ -285,7 +286,7 @@ async fn a_readers_diff_configuration_does_not_reshape_what_is_read() {
     repo.write_file("f.txt", "1\n2\n3\nfour\n5\n6\n7\n");
     let (executor, cancel) = env();
 
-    let files = details::file_diff(
+    let files = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Unstaged {
@@ -318,7 +319,7 @@ async fn untracked_file_renders_as_all_additions() {
     repo.write_file("brand new.txt", "line 1\nline 2\n");
 
     let (executor, cancel) = env();
-    let patches = details::file_diff(
+    let patches = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Untracked {
@@ -346,7 +347,7 @@ async fn binary_file_diff_is_flagged() {
     let parent = repo.git(&["rev-parse", "HEAD^"]);
 
     let (executor, cancel) = env();
-    let patches = details::file_diff(
+    let patches = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Commit {
@@ -399,7 +400,7 @@ async fn a_stopped_merge_reads_back_all_four_conflict_kinds() {
     let (executor, cancel) = env();
 
     // UU: the full combined shape, markers and all.
-    let patches = details::file_diff(
+    let patches = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Unstaged {
@@ -458,7 +459,7 @@ async fn a_stopped_merge_reads_back_all_four_conflict_kinds() {
 
     // AA: combined too, keeping both sides' paths — read as new, it would
     // lose the pane's pieces for the wrong reason.
-    let patches = details::file_diff(
+    let patches = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Unstaged {
@@ -476,7 +477,7 @@ async fn a_stopped_merge_reads_back_all_four_conflict_kinds() {
 
     // DU / UD: named but not diffed.
     for path in ["ours-del.txt", "theirs-del.txt"] {
-        let patches = details::file_diff(
+        let patches = file_diff(
             &executor,
             &repo.path,
             &DiffTarget::Unstaged {
@@ -572,7 +573,7 @@ async fn a_choice_stacks_the_patch_of_each_commit_that_touched_the_file() {
     let newer = repo.commit_file_id("f.txt", "three\n", "newer chosen");
 
     let (executor, cancel) = env();
-    let patches = details::file_diff(
+    let patches = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Choice {
@@ -619,7 +620,7 @@ async fn a_diff_of_one_thing_names_no_commit_above_it() {
     let sha = repo.commit_file_id("f.txt", "one\n", "root");
 
     let (executor, cancel) = env();
-    let patches = details::file_diff(
+    let patches = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Commit {
@@ -645,7 +646,7 @@ async fn the_patch_behind_a_compared_row_is_between_the_two_commits() {
     let to = repo.commit_file_id("f.txt", "three\n", "last");
 
     let (executor, cancel) = env();
-    let patches = details::file_diff(
+    let patches = file_diff(
         &executor,
         &repo.path,
         &DiffTarget::Range {

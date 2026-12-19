@@ -178,7 +178,7 @@ fn a_change_of_type_numbers_its_hunks_through_both_patches() {
 }
 
 // Real `git diff` output (git 2.55). An untracked file read as
-// `details::file_diff` reads it (`--no-index` against `/dev/null`) and
+// `details::file_diff_raw` reads it (`--no-index` against `/dev/null`) and
 // the same file once added are byte for byte the same — the header
 // names `a/fresh.txt` either way, only `---` tells the truth — so one
 // constant covers both.

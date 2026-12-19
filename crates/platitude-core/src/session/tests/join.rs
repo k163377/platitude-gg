@@ -1107,14 +1107,15 @@ fn a_tag_delete_reaches_the_reference_or_the_only_carrier() {
         ],
     );
 
-    assert_eq!(snapshot.tag_delete_target("both", "origin"), Some("origin"));
-    assert_eq!(snapshot.tag_delete_target("solo", "origin"), Some("fork"));
+    let reach = |tag| snapshot.tag_menu(tag, "origin", "").reach;
+    assert_eq!(reach("both"), "origin");
+    assert_eq!(reach("solo"), "fork");
     assert_eq!(
-        snapshot.tag_delete_target("pair", "origin"),
-        None,
+        reach("pair"),
+        "",
         "two carriers agreeing are still two remotes to pick from"
     );
-    assert_eq!(snapshot.tag_delete_target("never", "origin"), None);
+    assert_eq!(reach("never"), "");
 }
 
 /// A chip names one remote on its own only where it draws that one

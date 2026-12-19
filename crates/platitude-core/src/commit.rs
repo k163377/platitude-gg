@@ -619,20 +619,6 @@ pub async fn amend_would_empty(
     }
 }
 
-/// True when HEAD exists and is a merge commit (amending one is a
-/// different proposition and the UI warns about it).
-pub async fn head_is_merge(
-    executor: &GitExecutor,
-    workdir: &Path,
-    cancel: &CancellationToken,
-) -> Result<bool, GitError> {
-    let cmd = GitCommand::new()
-        .cwd(workdir)
-        .args(["log", "-1", "--format=%P"]);
-    let out = executor.run(cmd, cancel).await?;
-    Ok(out.stdout_utf8().split_whitespace().count() > 1)
-}
-
 /// The commit HEAD points at.
 pub async fn head_oid(
     executor: &GitExecutor,

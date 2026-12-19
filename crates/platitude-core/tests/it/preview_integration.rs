@@ -5,8 +5,9 @@
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
+use crate::support::stage::file_diff;
 use platitude_core::Oid;
-use platitude_core::details::{self, DiffTarget};
+use platitude_core::details::DiffTarget;
 use platitude_core::preview::{self, ImageFormat, Picture};
 
 /// A 1x1 RGBA PNG; its NUL bytes make git classify it as binary.
@@ -70,7 +71,7 @@ async fn a_side_that_is_not_there_previews_as_absent() {
     let target = DiffTarget::Untracked {
         path: "stray.png".to_string(),
     };
-    let patches = details::file_diff(&executor, &repo.path, &target, &cancel)
+    let patches = file_diff(&executor, &repo.path, &target, &cancel)
         .await
         .unwrap();
     assert!(patches[0].is_binary);
@@ -377,7 +378,7 @@ async fn non_image_binary_reports_sizes_without_pictures() {
     let target = DiffTarget::Unstaged {
         path: "data.bin".to_string(),
     };
-    let patches = details::file_diff(&executor, &repo.path, &target, &cancel)
+    let patches = file_diff(&executor, &repo.path, &target, &cancel)
         .await
         .unwrap();
     assert!(patches[0].is_binary);
@@ -411,7 +412,7 @@ async fn svg_gets_an_image_preview_alongside_its_text_diff() {
         path: "icon.svg".to_string(),
         orig_path: None,
     };
-    let patches = details::file_diff(&executor, &repo.path, &target, &cancel)
+    let patches = file_diff(&executor, &repo.path, &target, &cancel)
         .await
         .unwrap();
     assert!(!patches[0].is_binary);

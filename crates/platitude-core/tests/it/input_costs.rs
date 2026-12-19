@@ -37,13 +37,14 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use platitude_core::commit::{self, CommitOptions};
-use platitude_core::details::{self, DiffTarget};
+use platitude_core::details::DiffTarget;
 use platitude_core::discards::{self, Restore, Restored};
 use platitude_core::patch::HunkSelect;
 use platitude_core::process::GitExecutor;
 use platitude_core::{Oid, stage};
 use tokio_util::sync::CancellationToken;
 
+use crate::support::stage::file_diff_with_fingerprint;
 use crate::support::{TestRepo, info};
 
 /// Lines of the large file (about 80 bytes each): every one rewritten, a
@@ -129,7 +130,7 @@ async fn stage(lines: usize, rounds: usize, op: &str) {
     };
     let mut meter = Meter::new(first_hunk_patch(&mut repo), 1);
     for _ in 0..rounds {
-        let (_, seen) = details::file_diff_with_fingerprint(&exec, &repo.path, &target, &cancel)
+        let (_, seen) = file_diff_with_fingerprint(&exec, &repo.path, &target, &cancel)
             .await
             .expect("the diff the selection is made on");
         meter
@@ -164,7 +165,7 @@ async fn discard_large() {
     };
     let mut meter = Meter::new(first_hunk_patch(&mut repo), 1);
     for _ in 0..LARGE_ROUNDS {
-        let (_, seen) = details::file_diff_with_fingerprint(&exec, &repo.path, &target, &cancel)
+        let (_, seen) = file_diff_with_fingerprint(&exec, &repo.path, &target, &cancel)
             .await
             .expect("the diff the selection is made on");
         meter

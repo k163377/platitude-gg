@@ -87,9 +87,8 @@ pub struct RepoSession {
     /// Whether the graph's walk has gone silent and no pass has answered
     /// since ([`SessionEvent::LogSilent`]) — held for the same reason.
     pub(super) graph_silent: std::sync::atomic::AtomicBool,
-    /// Which diff read is the current one: bumped by every
-    /// [`RepoSession::load_diff`] and checked wherever a read would hand
-    /// something over. Bumping it cancels the passed read's git.
+    /// The current diff read's generation, checked before a read hands
+    /// anything over. Claiming it cancels the previous read's git.
     ///
     /// A passed read hands over nothing, its rows included: the
     /// fingerprint riding with them is what the next partial stage is

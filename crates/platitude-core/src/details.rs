@@ -10,7 +10,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
 use crate::oid::Oid;
-use crate::parse::diff::{FilePatch, parse_patch};
 use crate::parse::name_status::{FileChange, parse_name_status};
 use crate::process::{GitCommand, GitExecutor, literal_pathspec};
 
@@ -318,33 +317,6 @@ pub enum DiffTarget {
     Untracked { path: String },
 }
 
-/// Loads a unified diff for one file.
-pub async fn file_diff(
-    executor: &GitExecutor,
-    workdir: &Path,
-    target: &DiffTarget,
-    cancel: &CancellationToken,
-) -> Result<Vec<FilePatch>, GitError> {
-    Ok(
-        file_diff_with_fingerprint(executor, workdir, target, cancel)
-            .await?
-            .0,
-    )
-}
-
-/// [`file_diff`] plus the fingerprint of the bytes it was parsed from. It
-/// comes back with hunk/line selections so a partial write can refuse a
-/// diff that moved since (`stage::apply_partial`).
-pub async fn file_diff_with_fingerprint(
-    executor: &GitExecutor,
-    workdir: &Path,
-    target: &DiffTarget,
-    cancel: &CancellationToken,
-) -> Result<(Vec<FilePatch>, u64), GitError> {
-    let raw = file_diff_raw(executor, workdir, target, cancel).await?;
-    Ok((parse_patch(&raw), fingerprint(&raw)))
-}
-
 /// Fingerprint of a raw diff, for drift detection. Stable only within one
 /// run (`DefaultHasher` promises nothing across std releases): persisting
 /// it or comparing across processes needs a stronger digest. Not shared
@@ -369,7 +341,7 @@ fn for_paths(cmd: GitCommand, path: &str, orig_path: Option<&str>) -> GitCommand
     }
 }
 
-/// Same diff as [`file_diff`], returned unparsed.
+/// Loads the raw unified diff for one file.
 ///
 /// Partial staging rebuilds patches from these bytes ([`crate::patch`]), so
 /// both must run the exact same command: hunk and line indices only mean

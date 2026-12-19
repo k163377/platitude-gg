@@ -92,7 +92,7 @@ async fn a_pictures_blob_reaches_the_pane_as_its_object() {
         b"\0PNG-shaped bytes\n".to_vec(),
         Some(platitude_core::preview::ImageFormat::Png),
     );
-    session.load_diff(target.clone());
+    session.load_diff_asked(target.clone(), 0);
     let first = sink
         .wait_for("the picture's diff", |events| old_sides(events).pop())
         .await;
@@ -101,7 +101,7 @@ async fn a_pictures_blob_reaches_the_pane_as_its_object() {
 
     // Read again: the object comes again, for the pane to hold under a new
     // name.
-    session.load_diff(target);
+    session.load_diff_asked(target, 0);
     let second = sink
         .wait_for("the picture's second diff", |events| {
             let sides = old_sides(events);

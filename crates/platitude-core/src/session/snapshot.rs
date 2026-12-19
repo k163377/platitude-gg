@@ -198,12 +198,6 @@ impl RefsSnapshot {
         self.remote_tags.weighed_against(short, against)
     }
 
-    /// The remote a tag menu's delete rows reach when nobody named one
-    /// ([`RemoteTagIndex::delete_target`]).
-    pub fn tag_delete_target(&self, short: &str, against: &str) -> Option<&str> {
-        self.remote_tags.delete_target(short, against)
-    }
-
     /// What a menu on tag `short` stands on, worked out as it opens
     /// (デザイン規約 §タグを作る・送る / §左メニューの所作 の削除の表).
     /// `against` is the remote this repository's tag rows act on; `aim` a

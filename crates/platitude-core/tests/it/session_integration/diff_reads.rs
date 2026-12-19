@@ -117,16 +117,19 @@ async fn a_click_stops_the_git_of_the_read_it_passes() {
 
     // Staged: its new side is a blob, read by a probe and then a
     // `cat-file` — the second is the one a stopped read must not run.
-    let mut first = Box::pin(session.read_diff(DiffTarget::Staged {
-        path: "src/a.rs".to_string(),
-        orig_path: None,
-    }));
+    let mut first = Box::pin(session.read_diff_asked(
+        DiffTarget::Staged {
+            path: "src/a.rs".to_string(),
+            orig_path: None,
+        },
+        0,
+    ));
     assert!(
         poll_once(&mut first).is_pending(),
         "the first read is waiting inside its own git"
     );
     let clicked = sink.events.lock().unwrap().len();
-    session.load_diff(unstaged("src/b.rs"));
+    session.load_diff_asked(unstaged("src/b.rs"), 0);
     assert_eq!(
         bounded("the read the reader left", first).await,
         DiffReadOutcome::Overtaken
@@ -156,7 +159,7 @@ async fn a_re_read_does_not_pass_a_click_made_while_it_read() {
     repo.write_file("b.txt", "b2\n");
     let (sink, session) = opened(&repo).await;
     sink.opening_settled(&session).await;
-    session.load_diff(unstaged("a.txt"));
+    session.load_diff_asked(unstaged("a.txt"), 0);
     diffs_reach(&sink, "a.txt", 1).await;
 
     // Moved since the pane read it, so the re-read has something to send.
@@ -166,7 +169,7 @@ async fn a_re_read_does_not_pass_a_click_made_while_it_read() {
         poll_once(&mut tick).is_pending(),
         "the re-read is waiting inside its own git"
     );
-    let click = session.read_diff(unstaged("b.txt"));
+    let click = session.read_diff_asked(unstaged("b.txt"), 0);
 
     assert_eq!(
         bounded("the re-read", tick).await,
@@ -191,7 +194,7 @@ async fn asks_while_a_re_read_is_out_share_the_one_after_it() {
     repo.write_file("f.txt", "2\n");
     let (sink, session) = opened(&repo).await;
     sink.opening_settled(&session).await;
-    session.load_diff(unstaged("f.txt"));
+    session.load_diff_asked(unstaged("f.txt"), 0);
     diffs_reach(&sink, "f.txt", 1).await;
 
     repo.write_file("f.txt", "3\n");
@@ -234,7 +237,7 @@ async fn a_re_read_dropped_unread_holds_nothing_up() {
     repo.write_file("f.txt", "2\n");
     let (sink, session) = opened(&repo).await;
     sink.opening_settled(&session).await;
-    session.load_diff(unstaged("f.txt"));
+    session.load_diff_asked(unstaged("f.txt"), 0);
     diffs_reach(&sink, "f.txt", 1).await;
 
     drop(session.refresh_diff_tracked(unstaged("f.txt")));
@@ -281,7 +284,7 @@ async fn a_diff_git_cannot_read(untracked: bool) {
     let (sink, session) = opened(&repo).await;
     sink.opening_settled(&session).await;
 
-    session.load_diff(target_of());
+    session.load_diff_asked(target_of(), 0);
     let (target, command) = sink
         .wait_for("the unread answer", |evs| {
             evs.iter().find_map(|e| match e {
@@ -329,7 +332,7 @@ async fn a_diff_git_cannot_read(untracked: bool) {
         sink.count(|e| matches!(e, SessionEvent::OpFailed { op: "reread", .. })),
         0
     );
-    session.load_diff(target_of());
+    session.load_diff_asked(target_of(), 0);
     sink.wait_for("a row for each failed ask", |evs| {
         let rows = evs.iter().filter(|e| {
             matches!(e, SessionEvent::CommandStarted { display, .. } if display.contains(" diff "))
@@ -372,7 +375,7 @@ async fn a_re_read_of_a_file_nobody_touched_says_nothing() {
     sink.opening_settled(&session).await;
 
     let target = unstaged("f.txt");
-    session.load_diff(target.clone());
+    session.load_diff_asked(target.clone(), 0);
     diffs_reach(&sink, "f.txt", 1).await;
     let published = fingerprints_of(&sink, "f.txt");
 
@@ -404,7 +407,7 @@ async fn a_file_typed_over_outside_the_window_is_re_read() {
     sink.opening_settled(&session).await;
 
     let target = unstaged("f.txt");
-    session.load_diff(target.clone());
+    session.load_diff_asked(target.clone(), 0);
     diffs_reach(&sink, "f.txt", 1).await;
     let published = fingerprints_of(&sink, "f.txt");
 
@@ -458,12 +461,12 @@ async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
     sink.opening_settled(&session).await;
 
     let target = unstaged("notes.txt");
-    session.load_diff(target.clone());
+    session.load_diff_asked(target.clone(), 0);
     diffs_reach(&sink, "notes.txt", 1).await;
     let held = fingerprints_of(&sink, "notes.txt")[0];
 
     // The older read, polled to where it waits inside its git and left there.
-    let mut older = Box::pin(session.read_diff(target.clone()));
+    let mut older = Box::pin(session.read_diff_asked(target.clone(), 0));
     assert!(
         poll_once(&mut older).is_pending(),
         "the older read is waiting inside its own git"
@@ -483,7 +486,7 @@ async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
     )
     .await
     .expect("the stage the two reads are about");
-    session.load_diff(target.clone());
+    session.load_diff_asked(target.clone(), 0);
     diffs_reach(&sink, "notes.txt", 2).await;
     let published = fingerprints_of(&sink, "notes.txt");
     assert_ne!(
@@ -532,7 +535,7 @@ async fn a_worktrees_file_is_not_the_same_file_as_ours_of_that_name() {
     let target = unstaged("f.txt");
 
     // Ours, then the worktree's: a reader stepping onto another worktree's row.
-    session.load_diff(target.clone());
+    session.load_diff_asked(target.clone(), 0);
     diffs_reach(&sink, "f.txt", 1).await;
     session.load_carried_diff(other.to_string_lossy().to_string(), target.clone());
     diffs_reach(&sink, "f.txt", 2).await;

@@ -22,7 +22,7 @@ use super::whole::unstage_paths;
 /// Stages or unstages part of one file's diff.
 ///
 /// The diff is re-run here and `seen` — the fingerprint of the diff the
-/// selection was made on ([`details::file_diff_with_fingerprint`]) — is
+/// selection was made on ([`details::fingerprint`]) — is
 /// checked against it; any drift is a refusal. `git apply` cannot be the
 /// net: a patch rebuilt from drifted bytes always fits them. A file that
 /// moves after this read so the patch no longer fits is git's to find, and

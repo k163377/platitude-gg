@@ -112,14 +112,8 @@ impl RepoSession {
     }
 
     /// Loads a unified diff for one file, and its colours behind it.
-    pub fn load_diff(self: &Arc<Self>, target: DiffTarget) {
-        self.load_diff_asked(target, 0);
-    }
-
-    /// [`Self::load_diff`] under the reader's own number, which its answer
-    /// carries back (`SessionEvent::DiffLoaded::asked`): reads of one file need
-    /// not land in the order they were asked, so the order of arrival cannot
-    /// say which ask an answer is.
+    /// The answer carries the reader's number (`SessionEvent::DiffLoaded::asked`)
+    /// because replies to reads of the same file can arrive out of order.
     pub fn load_diff_asked(self: &Arc<Self>, target: DiffTarget, asked: u64) {
         self.runtime.spawn(self.read_diff_asked(target, asked));
     }
@@ -149,14 +143,6 @@ impl RepoSession {
     /// boundary and the only way to hold one open: it is the pane's newest
     /// from the moment it is asked for, so a test can stop it inside its
     /// git and let the next one pass it (core.md §非同期・並行テスト).
-    pub fn read_diff(
-        self: &Arc<Self>,
-        target: DiffTarget,
-    ) -> impl Future<Output = DiffReadOutcome> + Send + 'static + use<> {
-        self.read_diff_asked(target, 0)
-    }
-
-    /// [`Self::read_diff`] under the reader's number ([`Self::load_diff_asked`]).
     pub fn read_diff_asked(
         self: &Arc<Self>,
         target: DiffTarget,

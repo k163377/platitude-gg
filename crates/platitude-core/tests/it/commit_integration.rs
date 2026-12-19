@@ -223,7 +223,7 @@ async fn amend_without_a_message_keeps_the_old_one() {
 }
 
 #[tokio::test]
-async fn head_message_and_merge_detection() {
+async fn head_message_preserves_subject_and_body() {
     let mut repo = TestRepo::init();
     repo.commit_file("a.txt", "one\n", "subject");
     repo.git(&["commit", "--amend", "-m", "subject\n\nbody line\n"]);
@@ -234,22 +234,6 @@ async fn head_message_and_merge_detection() {
         .expect("head message")
         .expect("HEAD exists");
     assert_eq!(message, "subject\n\nbody line");
-    assert!(
-        !commit::head_is_merge(&exec, &repo.path, &cancel)
-            .await
-            .expect("merge check")
-    );
-
-    repo.git(&["checkout", "-b", "side"]);
-    repo.commit_file("b.txt", "two\n", "side");
-    repo.git(&["checkout", "main"]);
-    repo.commit_file("c.txt", "three\n", "main");
-    repo.git(&["merge", "--no-ff", "-m", "merge side", "side"]);
-    assert!(
-        commit::head_is_merge(&exec, &repo.path, &cancel)
-            .await
-            .expect("merge check")
-    );
 }
 
 /// A reader's `i18n.logOutputEncoding` — set for a terminal that is not

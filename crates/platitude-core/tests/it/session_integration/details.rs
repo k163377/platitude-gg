@@ -20,9 +20,12 @@ async fn a_diff_arrives_before_the_colours_for_it() {
 
     let (sink, session) = opened(&repo).await;
 
-    session.load_diff(DiffTarget::Unstaged {
-        path: "src/f.rs".to_string(),
-    });
+    session.load_diff_asked(
+        DiffTarget::Unstaged {
+            path: "src/f.rs".to_string(),
+        },
+        0,
+    );
     sink.wait_for("DiffColoured", |evs| {
         let rows = evs
             .iter()
@@ -65,16 +68,22 @@ async fn a_read_the_reader_has_left_hands_over_nothing() {
 
     // The first click, polled once so it stops waiting on its own git; the
     // second is asked for while the first is provably in flight.
-    let mut first = Box::pin(session.read_diff(DiffTarget::Unstaged {
-        path: "src/a.rs".to_string(),
-    }));
+    let mut first = Box::pin(session.read_diff_asked(
+        DiffTarget::Unstaged {
+            path: "src/a.rs".to_string(),
+        },
+        0,
+    ));
     assert!(
         crate::support::wait::poll_once(&mut first).is_pending(),
         "the first read is waiting inside its own git"
     );
-    session.load_diff(DiffTarget::Unstaged {
-        path: "src/b.rs".to_string(),
-    });
+    session.load_diff_asked(
+        DiffTarget::Unstaged {
+            path: "src/b.rs".to_string(),
+        },
+        0,
+    );
 
     // Resumed, it finds itself passed and ends: the completion boundary
     // the counts below are read against.

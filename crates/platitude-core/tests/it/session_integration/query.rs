@@ -1031,12 +1031,12 @@ async fn concurrent_diffs_share_the_line_ending_setting_read() {
     // The first read is held where it asks for the setting, so the second
     // meets it in flight. Both read: the row the reader left is dropped only
     // after its ask (`RepoSession::diff_epoch`).
-    let mut first = Box::pin(session.read_diff(file("a.txt")));
+    let mut first = Box::pin(session.read_diff_asked(file("a.txt"), 0));
     assert!(
         crate::support::wait::poll_once(&mut first).is_pending(),
         "the first read is waiting on the reads it shares"
     );
-    session.load_diff(file("b.txt"));
+    session.load_diff_asked(file("b.txt"), 0);
     assert_eq!(
         crate::support::wait::bounded("the row the reader left", first).await,
         DiffReadOutcome::Overtaken
@@ -1092,17 +1092,23 @@ async fn a_diff_of_a_file_through_git_lfs_says_so() {
             })
         }
     };
-    session.load_diff(DiffTarget::Unstaged {
-        path: "art/cover.psd".to_string(),
-    });
+    session.load_diff_asked(
+        DiffTarget::Unstaged {
+            path: "art/cover.psd".to_string(),
+        },
+        0,
+    );
     assert_eq!(
         sink.wait_for("the picture file's diff", lfs_of("art/cover.psd"))
             .await,
         [true]
     );
-    session.load_diff(DiffTarget::Unstaged {
-        path: "notes.txt".to_string(),
-    });
+    session.load_diff_asked(
+        DiffTarget::Unstaged {
+            path: "notes.txt".to_string(),
+        },
+        0,
+    );
     assert_eq!(
         sink.wait_for("the text file's diff", lfs_of("notes.txt"))
             .await,
