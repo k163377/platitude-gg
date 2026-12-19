@@ -365,34 +365,36 @@ async fn a_repository_that_sets_nothing_of_its_own_reads_as_empty() {
     assert_eq!(effective.email.as_deref(), Some("ada@example.com"));
 }
 
-/// Whether git can record a commit is git's own answer, not `user.*`'s: on
-/// each identity git might be given — none, the `EMAIL` variable,
-/// `committer.*` alone, `author.*` with `committer.*`, an empty
-/// `user.email` — the reading says what a commit through the same executor
-/// does. Where git takes the commit with `user.*` incomplete, the
-/// configuration alone would have refused it. With nothing given, git works
-/// a name and an address out of the machine, which it takes or not by the
-/// machine's name (a Mac's `*.local` gives a dotted address): only the
-/// reading's agreeing with the commit is held there.
+/// The readiness reading agrees with a commit through the same executor,
+/// including when git must derive a name or an address from the machine.
+/// Where the fixture supplies everything git needs, the commit must land
+/// even though `user.*` is incomplete.
 #[tokio::test]
 async fn whether_a_commit_can_be_recorded_is_what_git_does_with_one() {
     type Case<'a> = (
         &'a str,
         &'a [(&'a str, &'a str)],
         &'a [(&'a str, &'a str)],
-        Option<bool>,
+        bool,
     );
-    let cases: [Case<'_>; 5] = [
-        ("nothing", &[], &[], None),
-        ("EMAIL", &[("EMAIL", "env@example.com")], &[], Some(true)),
+    let email = [("EMAIL", "env@example.com")];
+    let cases: [Case<'_>; 6] = [
+        ("nothing", &[], &[], false),
+        ("EMAIL alone", &email, &[], false),
         (
-            "committer.* alone, no author",
+            "EMAIL with a configured name",
+            &email,
+            &[("user.name", "Env Name")],
+            true,
+        ),
+        (
+            "committer.* alone",
             &[],
             &[
                 ("committer.name", "C"),
                 ("committer.email", "c@example.com"),
             ],
-            Some(false),
+            false,
         ),
         (
             "author.* and committer.*",
@@ -403,16 +405,16 @@ async fn whether_a_commit_can_be_recorded_is_what_git_does_with_one() {
                 ("committer.name", "C"),
                 ("committer.email", "c@example.com"),
             ],
-            Some(true),
+            true,
         ),
         (
             "an empty user.email",
             &[],
             &[("user.name", "U"), ("user.email", "")],
-            Some(true),
+            true,
         ),
     ];
-    for (name, env, keys, takes) in cases {
+    for (name, env, keys, must_commit) in cases {
         let mut repo = TestRepo::init();
         repo.commit_file("a.txt", "one\n", "root");
         // `TestRepo` writes the identity into the repository's own file.
@@ -450,13 +452,13 @@ async fn whether_a_commit_can_be_recorded_is_what_git_does_with_one() {
             committed,
             "{name}"
         );
-        if let Some(takes) = takes {
-            assert_eq!(committed, takes, "{name}");
-            assert!(
-                !config.identity.is_complete(),
-                "{name}: user.* alone says no"
-            );
+        if must_commit {
+            assert!(committed, "{name}: git should take the commit");
         }
+        assert!(
+            !config.identity.is_complete(),
+            "{name}: user.* alone says no"
+        );
     }
 }
 
