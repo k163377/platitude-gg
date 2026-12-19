@@ -14,7 +14,7 @@ import platitude.ui
 // parts the groups; standing again with the menu up (`again`, the shape held — `AppMenu.holdShape`) moves only what
 // each row says: a row gone from the answer greys where it stands (`AppMenuItem.withdrawn`), one come stays out until
 // the menu is raised again (デザイン規約 §メニュー). The rows are the menu's own and are never made anew — moved
-// (`Menu.moveItem`), not rebuilt —, so a press under way and the held shape keep. Rows outside the type (`Copy path`,
+// (`Menu.moveItem`), not rebuilt —, so a press under way and the held shape keep. Rows outside the type (the path card,
 // the GITHUB card) name no kind and stand after the drawn ones, in the order declared — over the one group at the foot,
 // what the graph draws (`menu::Group::Graph`).
 //

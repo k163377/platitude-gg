@@ -618,6 +618,25 @@ impl GitFacts {
             .unwrap_or_default()
     }
 
+    /// What a row of the `Copy path/reference` card puts on the clipboard
+    /// for `paths` under the worktree at `root`, in the form its word
+    /// names (`urlpath::PathForm`); empty for a word that names none. A
+    /// `first` line of 0 names no line.
+    #[qslot]
+    fn path_copy(
+        &self,
+        form: String,
+        root: String,
+        paths: Vec<String>,
+        first: i32,
+        last: i32,
+    ) -> String {
+        let lines = (first > 0).then_some((first, last.max(first)));
+        crate::urlpath::PathForm::from_word(&form).map_or_else(String::new, |form| {
+            crate::urlpath::path_copy(form, &root, &paths, lines)
+        })
+    }
+
     /// Whether two spellings name one folder: git's worktree paths and a
     /// session's differ in separator on Windows and in case on Windows and
     /// macOS. Two empty paths are not the same folder.

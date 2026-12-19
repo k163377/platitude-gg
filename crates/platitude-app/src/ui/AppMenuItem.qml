@@ -16,7 +16,7 @@ MenuItem {
     /// `MenuLines` writes it off the answer, by `word`.
     property bool offered: true
     /// The kind of row this is in core's type (`menu::Row::word`), which `MenuLines` draws it by — whether it is on
-    /// offer, why it greys, where it stands; empty for a row outside the type (`Copy path`, a card's title row).
+    /// offer, why it greys, where it stands; empty for a row outside the type (`CopyPathMenu`'s, a card's title row).
     property string word: ""
     /// Why the type greys the row (`menu::Why::word`), written by `MenuLines` with `offered`; empty while it can be
     /// pressed. The row says it in `blockedReason`, with the names its words seat (`whyNames`).
@@ -243,7 +243,7 @@ MenuItem {
     /// empty (a name the reason seats, not handed) leave the row greyed all the same —, for any other its words.
     readonly property bool ownBlocked: menuItem.word !== "" ? menuItem.why !== "" : menuItem.blockedReason !== ""
     /// Whether pressing this row starts git — itself, or through the box or bar it opens — which is what the menu's
-    /// held doors hold back (`AppMenu.heldReason`). A row that only reads what is on screen (`Copy path`) is never
+    /// held doors hold back (`AppMenu.heldReason`). A row that only reads what is on screen (`CopyPathMenu`'s) is never
     /// held.
     property bool startsCommand: true
     /// The same, said once for the whole menu (`AppMenu.heldReason`). A card's title row skips it: the rows inside

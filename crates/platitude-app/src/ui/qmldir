@@ -56,6 +56,7 @@ CommitHoverCard 1.0 CommitHoverCard.qml
 CommitFileMenu 1.0 CommitFileMenu.qml
 CommitMenuState 1.0 CommitMenuState.qml
 CommitRowMenu 1.0 CommitRowMenu.qml
+CopyPathMenu 1.0 CopyPathMenu.qml
 EolHoverCard 1.0 EolHoverCard.qml
 CommandRowDelegate 1.0 CommandRowDelegate.qml
 CommandsOwner 1.0 CommandsOwner.qml

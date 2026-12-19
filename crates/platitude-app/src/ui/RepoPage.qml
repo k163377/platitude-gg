@@ -1813,15 +1813,12 @@ FocusScope {
 
     // ---- context menu on a commit's changed file ---------------------
     /// The one door into that menu: a right-click on a row of a commit's changed files, and the menu key on the one
-    /// the arrows stand on. Its rows are GitHub's links alone, so with none to offer nothing opens and the row is left
-    /// as it was. Otherwise it acts on what is lit: the file is read first where it is not (デザイン規約 §メニュー).
+    /// the arrows stand on. It acts on what is lit: the file is read first where it is not (デザイン規約 §メニュー).
     /// Says whether it opened.
     function openCommitFileMenu(path, origPath, change) {
         // As `openFileMenu`.
         page.stopRowAsk()
         const links = page.commitFileLinks(path, change)
-        if (links.length === 0 || links[0].holders.length === 0)
-            return false
         if (page.diffKind !== "commit" || page.diffPath !== path)
             page.openDiff("commit", path, origPath)
         // Not read — a plan holds the centre (`openDiff`): the row is not lit, so no menu acts on it.
@@ -1829,7 +1826,7 @@ FocusScope {
             return false
         page.noteMenuDoor("changes", path)
         commitFileMenuSeat.active = true
-        return commitFileMenuSeat.item.offerOn(links)
+        return commitFileMenuSeat.item.offerOn(repoTab.repoPath, path, links)
     }
     /// The link a commit's changed file offers on GitHub (デザイン規約 §GitHub のページへのリンク): the file as it stands
     /// in the commit — or the newer of two compared —, and a file it deletes as it stood before. None for a stack of
@@ -1857,6 +1854,11 @@ FocusScope {
         page.noteMenuDoor("diff", "")
         diffMenuSeat.active = true
         diffMenuSeat.item.standGithub(page.diffLineLinks())
+        // A reference names a place in the file as it now stands in this diff: the new file's lines alone.
+        const span = diffModel.selectionLines()
+        const newer = span !== undefined && span.newer
+        diffMenuSeat.item.standPaths(repoTab.repoPath, page.diffShown ? page.diffPath : "",
+                                     newer ? span.first : 0, newer ? span.last : 0)
         diffMenuSeat.item.offer()
     }
     /// The link the selected lines offer on GitHub (デザイン規約 §GitHub のページへのリンク): the lines of a commit's file

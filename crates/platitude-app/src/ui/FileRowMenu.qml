@@ -7,7 +7,7 @@ import platitude.ui
 // The right-click on a worktree file row. Every row acts on the pane's chosen files (the click chose the row if
 // nothing else was). Which rows there are and whether each can be pressed is the type's answer for the choice
 // (`GitFacts.filesMenu` — core's `menu::lines` on `menu::On::Files`): the rows of every section the choice reaches,
-// each acting on its own section's files; `Copy path` only reads the screen and stands outside it.
+// each acting on its own section's files; the path card (`CopyPathMenu`) only reads the screen and stands outside it.
 //
 // Do not add a row that deletes a tracked file from disk (other tools offer `delete file`): a deletion is a new change,
 // made by deleting the file and staging that.
@@ -72,6 +72,7 @@ Item {
     readonly property alias takeItem: fileTakeItem
     readonly property alias stashItem: fileStashItem
     readonly property alias discardItem: fileDiscardItem
+    readonly property alias copyCard: fileCopyMenu
 
     anchors.fill: parent
 
@@ -115,6 +116,8 @@ Item {
             })
         // Rows, not `chosenCount`: a folder in the choice is a chosen key no command here reaches.
         fileRowMenu.count = chosen.length
+        // The files chosen now, following the choice as the rows' words do; no line (`CopyPathMenu`).
+        fileCopyMenu.standOn(fileRowMenu.repoTab.repoPath, chosen.map(row => row.fullName), 0, 0)
     }
     /// Automation: the card was asked for on a row of `bucket`.
     signal offered(string bucket)
@@ -286,17 +289,9 @@ Item {
             }
         }
         AppMenuSeparator {}
-        AppMenuItem {
-            words: fileRowMenu.count > 1 ? qsTr("Copy paths") : qsTr("Copy path")
-            // Reads the screen only, so a running command does not hold it.
-            startsCommand: false
-            onTriggered: {
-                const rows = fileRowMenu.wipPane.chosenRows()
-                const paths = []
-                for (let i = 0; i < rows.length; i++)
-                    paths.push(rows[i].fullName)
-                fileRowMenu.copyRequested(paths.join("\n"))
-            }
+        CopyPathMenu {
+            id: fileCopyMenu
+            onCopyRequested: text => fileRowMenu.copyRequested(text)
         }
     }
 }

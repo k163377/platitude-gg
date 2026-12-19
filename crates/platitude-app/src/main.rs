@@ -195,6 +195,7 @@ fn main() {
     qrc::embed!("ui/CommitFileMenu.qml");
     qrc::embed!("ui/CommitMenuState.qml");
     qrc::embed!("ui/CommitRowMenu.qml");
+    qrc::embed!("ui/CopyPathMenu.qml");
     qrc::embed!("ui/EolHoverCard.qml");
     qrc::embed!("ui/CommandRowDelegate.qml");
     qrc::embed!("ui/CommandsOwner.qml");

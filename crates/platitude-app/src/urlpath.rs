@@ -74,6 +74,77 @@ pub fn shown_path(path: &str) -> String {
     path.to_string()
 }
 
+/// The forms a row of the `Copy path/reference` card puts a path on the
+/// clipboard in (`path_copy`), each named by the word its row carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathForm {
+    /// Under the worktree's root, in the platform's own spelling: the one
+    /// place a path leaves for the OS (デザイン規約 §パスの区切り — a shell
+    /// reads `C:/x` as a switch). On Windows every `/` turns `\`; elsewhere
+    /// a backslash is a letter of the name and stays.
+    Absolute,
+    /// The last segment, cut at git's `/` alone. A row git names with a
+    /// closing `/` (a repository nested untracked) is named by its folder.
+    Name,
+    /// As git names it.
+    Relative,
+    /// As git names it, then `:<line>` — the file-and-line form compilers,
+    /// `grep -n` and IDEs read — or `:<first>-<last>` for a span. With no
+    /// line it is the path alone.
+    Reference,
+}
+
+impl PathForm {
+    /// The form a row's word names; `None` for a word that names none.
+    pub fn from_word(word: &str) -> Option<Self> {
+        match word {
+            "absolute" => Some(Self::Absolute),
+            "name" => Some(Self::Name),
+            "relative" => Some(Self::Relative),
+            "reference" => Some(Self::Reference),
+            _ => None,
+        }
+    }
+}
+
+/// `paths`, each as git names it from the worktree at `root`, in `form`,
+/// one a line.
+pub fn path_copy(
+    form: PathForm,
+    root: &str,
+    paths: &[String],
+    lines: Option<(i32, i32)>,
+) -> String {
+    let each = |path: &str| match form {
+        PathForm::Absolute => absolute_path(root, path),
+        PathForm::Name => {
+            let folder = path.trim_end_matches('/');
+            folder.rsplit('/').next().unwrap_or(folder).to_string()
+        }
+        PathForm::Relative => path.to_string(),
+        PathForm::Reference => match lines {
+            Some((first, last)) if last > first => format!("{path}:{first}-{last}"),
+            Some((first, _)) => format!("{path}:{first}"),
+            None => path.to_string(),
+        },
+    };
+    paths
+        .iter()
+        .map(|path| each(path))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `path` under `root`, spelled as the platform spells a path.
+fn absolute_path(root: &str, path: &str) -> String {
+    let joined = format!("{}/{path}", root.trim_end_matches(std::path::is_separator));
+    if cfg!(windows) {
+        joined.replace('/', "\\")
+    } else {
+        joined
+    }
+}
+
 /// Encoded, so a query the caller appends (`?read=`) stays one — not
 /// `toString()`, which leaves spaces and CJK unencoded, and the `?read=`
 /// after them reads as part of the name. Empty for a path with no root: a
@@ -121,6 +192,93 @@ mod tests {
     #[test]
     fn a_backslash_is_left_where_it_is_part_of_a_name() {
         assert_eq!(shown_path(r"/home/dev/we\ird"), r"/home/dev/we\ird");
+    }
+
+    fn files(paths: &[&str]) -> Vec<String> {
+        paths.iter().map(|path| (*path).to_string()).collect()
+    }
+
+    #[test]
+    fn a_copy_is_one_path_a_line_in_the_form_its_row_names() {
+        let paths = files(&["src/main.rs", "README.md"]);
+        assert_eq!(
+            path_copy(PathForm::Relative, "/r", &paths, None),
+            "src/main.rs\nREADME.md"
+        );
+        assert_eq!(
+            path_copy(PathForm::Name, "/r", &paths, None),
+            "main.rs\nREADME.md"
+        );
+    }
+
+    /// git lists an untracked repository nested in the tree by its folder,
+    /// closing `/` and all.
+    #[test]
+    fn a_folder_git_names_with_a_closing_slash_is_named_by_the_folder() {
+        let paths = files(&["vendor/nested/"]);
+        assert_eq!(path_copy(PathForm::Name, "/r", &paths, None), "nested");
+    }
+
+    #[test]
+    fn a_row_names_its_form_by_one_word_each() {
+        for (word, form) in [
+            ("absolute", PathForm::Absolute),
+            ("name", PathForm::Name),
+            ("relative", PathForm::Relative),
+            ("reference", PathForm::Reference),
+        ] {
+            assert_eq!(PathForm::from_word(word), Some(form));
+        }
+        assert_eq!(PathForm::from_word("elsewhere"), None);
+    }
+
+    #[test]
+    fn a_reference_names_its_line_or_its_lines() {
+        let paths = files(&["src/main.rs"]);
+        assert_eq!(
+            path_copy(PathForm::Reference, "/r", &paths, Some((7, 7))),
+            "src/main.rs:7"
+        );
+        assert_eq!(
+            path_copy(PathForm::Reference, "/r", &paths, Some((3, 4))),
+            "src/main.rs:3-4"
+        );
+        assert_eq!(
+            path_copy(PathForm::Reference, "/r", &paths, None),
+            "src/main.rs"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_absolute_path_is_copied_in_the_spelling_windows_reads() {
+        let paths = files(&["src/main.rs"]);
+        assert_eq!(
+            path_copy(PathForm::Absolute, "C:/Users/dev/repo", &paths, None),
+            r"C:\Users\dev\repo\src\main.rs"
+        );
+        assert_eq!(
+            path_copy(PathForm::Absolute, "C:/", &paths, None),
+            r"C:\src\main.rs"
+        );
+        assert_eq!(
+            path_copy(PathForm::Absolute, r"\\?\C:\repo", &paths, None),
+            r"\\?\C:\repo\src\main.rs"
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn an_absolute_path_keeps_a_backslash_that_is_part_of_a_name() {
+        let paths = files(&[r"src/we\ird.rs"]);
+        assert_eq!(
+            path_copy(PathForm::Absolute, "/home/dev/repo/", &paths, None),
+            r"/home/dev/repo/src/we\ird.rs"
+        );
+        assert_eq!(
+            path_copy(PathForm::Absolute, "/", &paths, None),
+            r"/src/we\ird.rs"
+        );
     }
 
     #[test]
