@@ -3,7 +3,8 @@ import platitude.ui
 import platitude.ui.face
 import platitude.ui.nav
 
-// The state a WORKTREES row wears ahead of its name (`NavRowBody.stateMark`), in the left menu's column of eyes: the
+// The state a WORKTREES row wears ahead of its name (`NavRowBody.stateMark`) — and a branch another worktree holds,
+// while a rename's box stands over its seat (`NavRowBody.heldMarkOut`) — in the left menu's column of eyes: the
 // frame holds one thing at a time — the state at rest, the eye under the hand (`NavItemDelegate`), and the two parted
 // by a `/` while the row is hidden and the hand is off it (user decision — ask before changing). With a seat of its
 // own, every name in the list is stepped in by a mark few rows wear.
@@ -16,8 +17,9 @@ Item {
     /// The state, a `NavIcon.kind`, and its ink.
     property string kind: ""
     property color tint: Theme.textSecondary
-    /// The row is off the graph (`NavEye.hidden`).
+    /// The row is off the graph (`NavEye.hidden`), and the kind its eye wears the colour of (`NavEye.kind`).
     property bool hidden: false
+    required property string eyeKind
     /// The name's pixel size, and where its baseline runs in this item's y.
     property real wordSize: 0
     property real wordBase: 0
@@ -75,7 +77,7 @@ Item {
                 height: NavColumns.markBox
                 stroke: pair.pen
                 kind: "eye-off"
-                tint: NavKinds.of("worktree").tint
+                tint: NavKinds.of(stateMark.eyeKind).tint
             }
         }
     }

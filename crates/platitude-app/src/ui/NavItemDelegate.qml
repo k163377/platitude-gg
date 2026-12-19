@@ -270,6 +270,7 @@ Item {
             namesKind: navRow.editMode === "tag" || navRow.editMode === "branch" || navRow.editMode === "worktree"
                        ? navRow.editMode : navRow.editKind
             carried: navRow.editText
+            folds: navRow.depth
             refused: navRow.editRefused
             refusedWhy: navRow.editRefusedWhy
             refusedMark: navRow.editRefusedMark
@@ -416,6 +417,8 @@ Item {
     readonly property real editBoxWidth: editSeat.item ? editSeat.item.width : 0
     readonly property real editBoxWhole: editSeat.item ? editSeat.item.wantWidth : 0
     readonly property real editBoxSeat: rowLayout.boxSeat.width
+    /// How far ahead of the name's column the box stands (`NavNameBox.headBack`): past 0 it stands over the row's seat.
+    readonly property real editBoxBack: editSeat.item ? editSeat.item.headBack : 0
     readonly property bool editBoxShown: editSeat.item ? editSeat.item.visible : false
     readonly property string editBoxAt: editSeat.item ? editSeat.item.cameOut : ""
     /// Whether the window's tooltip stands **on this row's box** (a refused name's reason, `NavNameBox`). Read off the
@@ -568,6 +571,7 @@ Item {
             kind: rowLayout.stateMark
             tint: rowLayout.stateTint
             hidden: navRow.graph_eye === "hidden"
+            eyeKind: navRow.kindHint
             y: rowLayout.y
             height: rowLayout.height
             wordSize: rowLayout.nameInk.pixelSize

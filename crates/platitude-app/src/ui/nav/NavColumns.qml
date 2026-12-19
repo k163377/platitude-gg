@@ -10,14 +10,14 @@ import platitude.ui
 // CHANGES, the WIP buckets, another worktree's list and the sidebar take the same head, step, seat and edge. Every part
 // that stands in them reads them here: the heading (`NavHeader`), the rows (`NavItemDelegate`, `FileRowDelegate`, their
 // body `NavRowBody` and seat `NameCell`), the pinned row (`HeadPinRow`), the lines a row opens (`NavRowFacts`,
-// `NavFactLine`) and the discard log's rows (`RecoverPane`); the name box takes the row's own seat (`NavNameBox`), a
-// graph chip's second line a row's seat and gap (`RefChip.mateRow`), as the lines a row opens do, and a menu that keeps
-// the left menu's seat on its rows the seat, its mark box and its gap (`AppMenuItem.seated`). A heading that cannot
-// fold drops its chevron's seat (`NavHeader.foldable`, user decision): the rows under it do not begin under its mark. A
-// column every list sets before these is one more term in `headAt` and `inset`; one list's own — the left menu's eyes,
-// ahead of its headings and rows (`eyeLead`) — is that list's lead (`leadOf`), which moves its heading and rows and no
-// other list's. Either way the column's width and its gap are taken once: a mark that carries its own air into a row
-// whose inset keeps its own pays that air twice.
+// `NavFactLine`) and the discard log's rows (`RecoverPane`); the name box takes the row's own seat, a rename's from its
+// list's head (`NavNameBox`), a graph chip's second line a row's seat and gap (`RefChip.mateRow`), as the lines a row
+// opens do, and a menu that keeps the left menu's seat on its rows the seat, its mark box and its gap
+// (`AppMenuItem.seated`). A heading that cannot fold drops its chevron's seat (`NavHeader.foldable`, user decision):
+// the rows under it do not begin under its mark. A column every list sets before these is one more term in `headAt` and
+// `inset`; one list's own — the left menu's eyes, ahead of its headings and rows (`eyeLead`) — is that list's lead
+// (`leadOf`), which moves its heading and rows and no other list's. Either way the column's width and its gap are taken
+// once: a mark that carries its own air into a row whose inset keeps its own pays that air twice.
 QtObject {
     id: columns
 
@@ -66,10 +66,11 @@ QtObject {
     function leadOf(width, air) {
         return width + Math.max(0, columns.seatGap - air)
     }
-    /// The left menu's column of eyes (`NavEye`; a worktree's state shares it, `NavStateMark`), ahead of its headings
-    /// and rows: as wide as a heading's eye is drawn, its ink from the pane's inset on. Every mark in it, whatever its
-    /// size, stands on the one line down the column's middle (`eyeMiddle`, `NavIcon.onAxis`; user decision — ask before
-    /// changing): the eye takes a state's place under the hand, and ended on one line instead, the two stand apart.
+    /// The left menu's column of eyes (`NavEye`; a row's state shares it — a worktree's, a held branch's under its
+    /// rename box: `NavStateMark`), ahead of its headings and rows: as wide as a heading's eye is drawn, its ink from
+    /// the pane's inset on. Every mark in it, whatever its size, stands on the one line down the column's middle
+    /// (`eyeMiddle`, `NavIcon.onAxis`; user decision — ask before changing): the eye takes a state's place under the
+    /// hand, and ended on one line instead, the two stand apart.
     readonly property NavIcon headEye: NavIcon {
         visible: false
         kind: "eye"

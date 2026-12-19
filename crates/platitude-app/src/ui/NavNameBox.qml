@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls.Fusion
 import platitude.ui
+import platitude.ui.nav
 import platitude.ui.words
 
 // The box a sidebar row's name goes into — new branch, new tag, new branch in a worktree of its own or rename, told
 // apart by the mode (`SidebarRowGestures`). Drawn outside the list so it can grow past the pane over the graph, head
-// held where the name's was: a box too narrow for its text says nothing (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダは全文」).
+// held where it opens (`headBack`): a box too narrow for its text says nothing
+// (デザイン規約 §グラフ行のダブルクリック「箱のプレースホルダは全文」).
 //
 // In the name's own place — a change of what is shown is enough here (規約 §可否・警告の出し場所). It opens with all of it
 // selected; Enter commits, Escape and a click elsewhere cancel, dropping what was typed without asking: all that is
@@ -13,7 +15,8 @@ import platitude.ui.words
 SlimField {
     id: box
 
-    /// The row this box stands on, and the seat in it that sets the box's head and least width.
+    /// The row this box stands on, and the seat in it — the name's column — that the box's least width runs to the end
+    /// of and its head is measured back from (`headBack`).
     required property Item row
     required property Item seat
     /// Where the box is drawn (`NavList.boxLayer`); null keeps it in its seat, for a floating panel.
@@ -29,6 +32,9 @@ SlimField {
     property bool editing: false
     property string mode: ""
     property string carried: ""
+    /// How many folds in the row stands (`NavItemDelegate.depth`): the folders over it in BRANCHES, its remote's row
+    /// and the folders under that in REMOTES; 0 in the lists that do not fold (`headBack`).
+    property int folds: 0
     property string refusedWhy: ""
     /// A worktree's folder in `refusedWhy`, empty for none: the tip stands the tree mark in front of it
     /// (`TipAsk.markWord`, デザイン規約 §ref の種別「名前の印」).
@@ -54,6 +60,15 @@ SlimField {
     property string inkText: ""
     readonly property real wantWidth:
         Math.ceil(Math.max(ink.implicitWidth, placeholderInk.implicitWidth)) + box.leftPadding + box.rightPadding
+    /// How far ahead of its seat the box's head stands. **A rename starts from one place in its list, in a folder or
+    /// not and however deep: the list's head, the mark seat where the top folds' chevrons stand** (`origin`'s in
+    /// REMOTES; user decision — ask before changing). The box holds the name whole, folders and all: nested under the
+    /// folders its own text names, it would read as inside them twice. A list that neither folds nor seats a mark
+    /// (TAGS, STASHES, WORKTREES) has its head where the row's name begins. A new name's box stands in the row's name.
+    /// The row's columns begin at its name cell (`NavRowBody.boxSeat`), the seat `x` in from there, and stand as far
+    /// in from the list's head as its folds set them (`NavColumns.rowAt`): the way back to the list's head.
+    readonly property real headBack:
+        box.mode === "rename" ? box.seat.x + NavColumns.rowAt(box.folds) - NavColumns.rowAt(0) : 0
 
     // Filled here on open and on rebuild, not from the row's handler: that can run before this `editing` catches up,
     // leaving the box empty and without the keyboard.
@@ -76,12 +91,12 @@ SlimField {
     readonly property real layerAt: box.drawnIn !== null ? box.drawnIn.mapToItem(null, 0, 0).x : 0
     parent: box.out ? box.drawnIn : box.seat
     visible: box.editing && (!box.out || box.rowInView)
-    x: box.out ? box.rowsAt.x + box.seat.x : 0
+    x: (box.out ? box.rowsAt.x + box.seat.x : 0) - box.headBack
     y: (box.out ? box.rowsAt.y + box.row.y : 0) + (box.row.height - box.height) / 2
-    // At least the seat, at most the window's edge less the cards' cap (デザイン規約 §メニュー) — in the window's x: `x`
-    // is the layer's, which stands `layerAt` in.
-    width: !box.out ? box.seat.width
-         : Math.max(box.seat.width,
+    // At least the seat from the head on, at most the window's edge less the cards' cap (デザイン規約 §メニュー) — in the
+    // window's x: `x` is the layer's, which stands `layerAt` in.
+    width: !box.out ? box.seat.width + box.headBack
+         : Math.max(box.seat.width + box.headBack,
                     Math.min(box.wantWidth, box.Window.width - box.layerAt - box.x - Theme.spaceXxl))
     font.pixelSize: Theme.fontMd
     // A tag has a colour to say, and so does a worktree — a branch made out in another one, or a worktree's own folder

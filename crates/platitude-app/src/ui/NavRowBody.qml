@@ -16,10 +16,10 @@ RowLayout {
     id: body
 
     required property Item row
-    /// Where the box stands while open: the name's column (`boxSlot`), so the box starts where the name does and the
-    /// gap after the name (`NavColumns.trailGap`) parts only what follows. The cell heads the row, so the slot's x is
-    /// the row's. The box is drawn outside this layout (`NavNameBox`), so growing past the seat does not push the
-    /// row's columns.
+    /// Where the box stands while open: the name's column (`boxSlot`), so the box starts where the name does — a rename
+    /// from its list's head (`NavNameBox.headBack`) — and the gap after the name
+    /// (`NavColumns.trailGap`) parts only what follows. The cell heads the row, so the slot's x is the row's. The box
+    /// is drawn outside this layout (`NavNameBox`), so growing past the seat does not push the row's columns.
     readonly property Item boxSeat: boxSlot
     /// Where this row draws its name (`CutName`) — what a caller measuring the column reads.
     readonly property Item nameInk: nameCell.nameInk
@@ -53,15 +53,27 @@ RowLayout {
     /// the seat for their marks (`NavFactLine`).
     readonly property bool seated: body.row.kindHint !== "stash" && body.row.kindHint !== "tag"
                                    && body.row.kindHint !== "worktree"
+    /// The mark a branch another worktree holds wears in its seat — `tree`, the repository's own worktree's house —
+    /// not the padlock, which means `git worktree lock` (user decision — ask before changing), in the WORKTREES colour
+    /// it points at (規約 §ref の種別). Empty on the rest, and on an open row: the lines name that worktree.
+    readonly property string heldMark:
+        body.row.kindHint !== "branch" || body.row.change !== "HELD" || body.row.factsOpen ? ""
+        : body.heldHome ? "home" : "tree"
+    /// A rename's box from the list's head stands over the row's seat (`NavItemDelegate.editBoxBack`), and would cut
+    /// that mark in two: the mark goes out to the column of eyes, where a WORKTREES row wears its state (`stateMark`),
+    /// and the box starts where every rename in the list does (user decision — ask before changing).
+    readonly property bool heldMarkOut: body.heldMark !== "" && body.row.editBoxBack > 0
     /// The state of a WORKTREES row's checkout, a `NavIcon.kind`, and its ink: it stands ahead of the row, in the
     /// column of eyes (`NavStateMark`). It rides the change slot (`models::nav::item`): a lock, a prunable `!`, or the
     /// repository's own worktree's house (git never locks or prunes that one, so they never contend). The `!` warns, a
-    /// lock stays quiet. Never `tree` (user decision — ask before changing): every row here is one.
-    readonly property string stateMark: body.row.kindHint !== "worktree" ? ""
+    /// lock stays quiet. Never `tree` on a WORKTREES row (user decision — ask before changing): every row there is one.
+    /// A branch row's held mark stands here only while it is out of the seat (`heldMarkOut`).
+    readonly property string stateMark: body.row.kindHint !== "worktree" ? (body.heldMarkOut ? body.heldMark : "")
                                         : body.row.change === "LOCKED" ? "lock"
                                         : body.row.change === "PRUNABLE" ? "bang"
                                         : body.homeWorktree ? "home" : ""
-    readonly property color stateTint: body.row.change === "PRUNABLE" ? Theme.warning : Theme.textSecondary
+    readonly property color stateTint: body.heldMarkOut ? Theme.success
+                                     : body.row.change === "PRUNABLE" ? Theme.warning : Theme.textSecondary
     /// The row-end columns' seat for a state after the name — the badge, the push mark: the seat of the name's letters
     /// (`MarkSeat`, デザイン規約 §アイコンの席 の名指し), one width down the rows.
     readonly property real stateSeat: MarkSeat.cell(nameCell.nameInk.pixelSize)
@@ -88,12 +100,10 @@ RowLayout {
         // A sidebar folder keeps its fold state in the change slot it has no change code for (`models::nav::item`).
         folded: body.row.change === "FOLDED"
         showChange: body.row.kindHint === "file"
-        // A branch another worktree holds wears `tree` (the repository's own, its house), not the padlock, which means
-        // `git worktree lock` (user decision — ask before changing), in the WORKTREES colour it points at (規約 §ref の
-        // 種別); its name keeps its colour, since a click still jumps and merge / rebase still work — `textMuted` would
-        // lie. Open, the mark goes: the lines name that worktree.
-        seatMark: body.row.kindHint !== "branch" || body.row.change !== "HELD" || body.row.factsOpen ? ""
-                : body.heldHome ? "home" : "tree"
+        // A branch another worktree holds (`heldMark`); its name keeps its colour, since a click still jumps and merge
+        // / rebase still work — `textMuted` would lie. Out of the seat while a rename's box stands over it
+        // (`heldMarkOut`).
+        seatMark: body.heldMarkOut ? "" : body.heldMark
         seatTint: Theme.success
         // The main worktree is named by its branch, in the name's place (`homeName`), so the name's face and colour
         // come with it. Not right-aligned in the far column: every name in this panel starts here, and a lone word at

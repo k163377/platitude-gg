@@ -108,7 +108,8 @@ Item {
             tagRemoteRenameTimer.begin(arg, act === "rename-tag-remote-go", act === "rename-tag-remote-tip")
         } else if (act === "nav-branch-box" || act === "nav-rename-box" || act === "nav-tag-box") {
             // The boxes the left menu opens on a row, left standing. `<section>:<ref>[:<幅>][:away]`: the width is what
-            // a hand would drag the pane's bar to — the box gets the row's share of it, less a folder's indent.
+            // a hand would drag the pane's bar to — the box gets the row's share of it, less a folder's indent (a
+            // rename's box starts at the list's head, `NavNameBox.headBack`).
             navNameBoxTimer.begin(act === "nav-rename-box" ? "rename"
                                 : act === "nav-tag-box" ? "tag" : "branch", arg)
         } else if (act === "rename-box-out") {
@@ -466,7 +467,8 @@ Item {
                    + " row=" + at
                    + " pane=" + Math.round(sidebarPane.width)
                    // The room the row holds, the drawn width, and what reading it whole takes: whether it needed room
-                   // outside the pane and got it.
+                   // outside the pane and got it. A rename's box also takes the way back to its list's head
+                   // (`NavNameBox.headBack`), so it is wider than the seat inside the pane too.
                    + " seat=" + Math.round(view.rowBoxSeat(at))
                    + " box=" + Math.round(drawn)
                    + " whole=" + Math.ceil(whole)

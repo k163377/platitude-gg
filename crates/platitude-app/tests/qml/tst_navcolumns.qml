@@ -144,6 +144,80 @@ Control {
             listWidth: 300
             height: Theme.rowHeight
         }
+        // A remote branch two folds down — its remote, then `feature` — whose rename holds the name without the remote.
+        NavItemDelegate {
+            id: remoteRow
+            index: 3
+            name: "topic-a"
+            full: "origin/feature/topic-a"
+            oid_hex: ""
+            change: ""
+            bucket: ""
+            orig_path: ""
+            orig_name: ""
+            is_head: false
+            has_remote: false
+            only_remote: true
+            has_pr: false
+            depth: 2
+            folder: false
+            eol_mark: false
+            counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
+            kindHint: "remote"
+            rowKey: "remote:origin/feature/topic-a"
+            listWidth: 300
+            height: Theme.rowHeight
+        }
+        // A branch two folders down (`team/web/landing`), and the same name on a remote, three folds down.
+        NavItemDelegate {
+            id: deepRow
+            index: 4
+            name: "landing"
+            full: "team/web/landing"
+            oid_hex: ""
+            change: ""
+            bucket: ""
+            orig_path: ""
+            orig_name: ""
+            is_head: false
+            has_remote: false
+            only_remote: false
+            has_pr: false
+            depth: 2
+            folder: false
+            eol_mark: false
+            counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
+            kindHint: "branch"
+            rowKey: "branch:team/web/landing"
+            listWidth: 300
+            height: Theme.rowHeight
+        }
+        NavItemDelegate {
+            id: deepRemoteRow
+            index: 5
+            name: "landing"
+            full: "origin/team/web/landing"
+            oid_hex: ""
+            change: ""
+            bucket: ""
+            orig_path: ""
+            orig_name: ""
+            is_head: false
+            has_remote: false
+            only_remote: true
+            has_pr: false
+            depth: 3
+            folder: false
+            eol_mark: false
+            counts: ({ "ahead": 0, "behind": 0, "level": true })
+            graph_eye: ""
+            kindHint: "remote"
+            rowKey: "remote:origin/team/web/landing"
+            listWidth: 300
+            height: Theme.rowHeight
+        }
     }
     // A commit's changed files (`DetailsPane.fileList`): a file at the top, a file one folder down.
     ListModel {
@@ -293,7 +367,7 @@ Control {
 
         /// A check that fails half way leaves no row typed into, nor its gap widened, for the next.
         function cleanup() {
-            for (const row of [topRow, insideRow, ledRow, tagRow]) {
+            for (const row of [topRow, insideRow, ledRow, tagRow, remoteRow, deepRow, deepRemoteRow]) {
                 row.editKey = ""
                 row.editText = ""
                 row.boxLayer = null
@@ -401,17 +475,39 @@ Control {
             }
         }
 
-        /// A row typed into opens its rename box where its name begins — with a lead column or none, at a depth, with
-        /// no mark seat, in the row and in a layer over the list — and the gap after the name moves none of it: that
-        /// gap parts only what follows the name (`NavColumns.trailGap`). The box keeps its own inner padding.
-        function test_a_rows_rename_box_opens_where_its_name_begins() {
-            for (const [row, layer, what] of [[topRow, null, "a row"], [insideRow, null, "a row a folder down"],
-                                              [ledRow, null, "a row behind a lead column"],
-                                              [tagRow, null, "a row with no mark seat"],
-                                              [topRow, boxLayer, "a row's box in the layer"],
-                                              [ledRow, boxLayer, "a lead column's row's box in the layer"],
-                                              [tagRow, boxLayer, "an unseated row's box in the layer"]]) {
-                const left = nameLeft(row, row.name)
+        /// A row typed into in a list that folds opens its rename box from one place, in a folder or not and however
+        /// deep the row stands: the mark seat at the list's head (the top folds' chevrons) — a branch's and a remote
+        /// branch's alike, at the top or three folds down, with a lead column or none, in the row and in a layer over
+        /// the list. A list that does not fold opens it where the row's name begins (a tag's, with no mark seat). A
+        /// short name's box reaches the end of the name's column all the same. The gap after the name moves none of
+        /// it: that gap parts only what follows the name (`NavColumns.trailGap`). The box keeps its own inner padding.
+        function test_a_rows_rename_box_opens_from_its_lists_head() {
+            const seatLeft = row => {
+                const cell = root.find(row, item => item.seatSize !== undefined)
+                return root.across(cell.children.find(item => item.visible && item.width === cell.seatSize)).left
+            }
+            const led = seatLeft(ledRow)
+            const tag = nameLeft(tagRow, "v1.0")
+            const topSeat = seatLeft(topRow)
+            const downSeat = seatLeft(insideRow)
+            verify(downSeat > topSeat && seatLeft(remoteRow) > downSeat && seatLeft(deepRow) > downSeat
+                   && seatLeft(deepRemoteRow) > seatLeft(remoteRow), "the folds step the rows in")
+            for (const [row, typed, layer, head, what] of [
+                     [topRow, "main", null, topSeat, "a row in no folder"],
+                     [insideRow, "feature/topic-a", null, topSeat, "a branch a folder down"],
+                     [remoteRow, "feature/topic-a", null, topSeat, "a remote branch two folds down"],
+                     [deepRow, "team/web/landing", null, topSeat, "a branch two folders down"],
+                     [deepRemoteRow, "team/web/landing", null, topSeat, "a remote branch three folds down"],
+                     [ledRow, "main", null, led, "a row behind a lead column"],
+                     [tagRow, "v1.0", null, tag, "a row with no mark seat"],
+                     [topRow, "main", boxLayer, topSeat, "a row's box in the layer"],
+                     [insideRow, "feature/topic-a", boxLayer, topSeat, "a folded branch's box in the layer"],
+                     [remoteRow, "feature/topic-a", boxLayer, topSeat, "a folded remote branch's box in the layer"],
+                     [deepRow, "team/web/landing", boxLayer, topSeat, "a twice folded branch's box in the layer"],
+                     [deepRemoteRow, "team/web/landing", boxLayer, topSeat,
+                      "a thrice folded remote branch's box in the layer"],
+                     [ledRow, "main", boxLayer, led, "a lead column's row's box in the layer"],
+                     [tagRow, "v1.0", boxLayer, tag, "an unseated row's box in the layer"]]) {
                 row.boxLayer = layer
                 if (layer !== null) {
                     row.boxRowsAt = row.parent.mapToItem(layer, Qt.point(0, 0))
@@ -419,22 +515,127 @@ Control {
                 }
                 if (row.rowKey === "")
                     row.rowKey = "branch:" + row.full
+                // What the second click hands the box (`SidebarRowGestures.typedName`).
+                row.editText = typed
                 row.editMode = "rename"
                 row.editKey = row.rowKey
                 const box = () => root.find(layer !== null ? layer : row,
                                             item => item.namesKind !== undefined && item.carried !== undefined)
-                tryVerify(() => box() !== null && box().visible && box().width > 0, undefined, what + ": the box opens")
-                compare(root.across(box()).left, left, what + ": where the name began")
+                // The seat laid out, not the box's own width: a box from the head is wider than its seat before that.
+                tryVerify(() => box() !== null && box().visible && box().seat.width > 0, undefined,
+                          what + ": the box opens")
+                compare(root.across(box()).left, head, what + ": where it opens")
+                fuzzyCompare(root.across(box()).right, root.across(box().seat).right, 0.5,
+                             what + ": to the end of the name's column")
                 verify(box().leftPadding >= Theme.spaceXs, what + ": the box keeps its own inner padding")
                 const body = root.find(row, item => item.boxSeat !== undefined)
                 body.spacing = NavColumns.trailGap + 3
                 verify(waitForItemPolished(body), what + ": the row laid out again")
-                compare(root.across(box()).left, left, what + ": the gap after the name moves none of it")
+                compare(root.across(box()).left, head, what + ": the gap after the name moves none of it")
                 body.spacing = Qt.binding(() => NavColumns.trailGap)
                 row.editKey = ""
+                row.editText = ""
                 row.boxLayer = null
                 tryVerify(() => box() === null, undefined, what + ": the box goes")
             }
+        }
+
+        /// A branch another worktree holds wears the tree in its seat; a rename's box from the list's head stands over
+        /// that seat — a folder down or in none — so the tree goes out to the column of eyes: one tree, ahead of the
+        /// box, where a WORKTREES row wears its state; and back to the seat with the box gone. Behind the left menu's
+        /// eyes, as the row stands there.
+        function test_a_held_branchs_mark_goes_out_to_the_eyes_under_a_rename_box_data() {
+            return [{ tag: "a folder down", row: insideRow }, { tag: "in no folder", row: topRow }]
+        }
+        function test_a_held_branchs_mark_goes_out_to_the_eyes_under_a_rename_box(data) {
+            const row = data.row
+            const trees = (item = row) => {
+                let out = []
+                for (const child of item.children) {
+                    if (child.set !== undefined && child.kind === "tree" && child.visible)
+                        out.push(child)
+                    out = out.concat(trees(child))
+                }
+                return out
+            }
+            const middle = mark => root.across(mark).left + mark.width / 2
+            const seat = () => {
+                const cell = root.find(row, item => item.seatSize !== undefined)
+                return cell.children.find(item => item.visible && item.width === cell.seatSize)
+            }
+            if (row.rowKey === "")
+                row.rowKey = "branch:" + row.full
+            row.leadRoom = NavColumns.eyeLead
+            row.change = "HELD"
+            try {
+                tryVerify(() => trees().length === 1, undefined, "the held branch wears the tree")
+                fuzzyCompare(middle(trees()[0]), middle(seat()), 0.5, "in its seat")
+                row.editText = row.full
+                row.editMode = "rename"
+                row.editKey = row.rowKey
+                const box = () => root.find(row, item => item.namesKind !== undefined && item.carried !== undefined)
+                tryVerify(() => box() !== null && box().visible && box().seat.width > 0, undefined, "the box opens")
+                verify(box().headBack > 0, "the box stands over the seat")
+                tryVerify(() => trees().length === 1, undefined, "one tree while the box stands")
+                fuzzyCompare(middle(trees()[0]), NavColumns.eyeMiddle, 0.5, "out in the column of eyes")
+                verify(root.across(trees()[0]).right <= root.across(box()).left, "ahead of the box")
+                row.editKey = ""
+                tryVerify(() => box() === null, undefined, "the box goes")
+                tryVerify(() => trees().length === 1 && Math.abs(middle(trees()[0]) - middle(seat())) <= 0.5,
+                          undefined, "the tree comes back to its seat")
+            } finally {
+                row.change = ""
+                row.leadRoom = 0
+            }
+        }
+
+        /// …and off the graph, the tree shares the column with the row's eye, parted by a `/` (`NavStateMark`): the eye
+        /// in its own row's colour, a branch's, as it stands there with no box (`NavEye`) — not a worktree's.
+        function test_a_hidden_held_branchs_eye_keeps_its_colour_beside_the_tree_under_a_rename_box() {
+            const row = insideRow
+            const marks = (kind, item = row) => {
+                let out = []
+                for (const child of item.children) {
+                    if (child.set !== undefined && child.kind === kind && child.visible)
+                        out.push(child)
+                    out = out.concat(marks(kind, child))
+                }
+                return out
+            }
+            row.leadRoom = NavColumns.eyeLead
+            row.change = "HELD"
+            row.graph_eye = "hidden"
+            try {
+                row.editText = row.full
+                row.editMode = "rename"
+                row.editKey = row.rowKey
+                const box = () => root.find(row, item => item.namesKind !== undefined && item.carried !== undefined)
+                tryVerify(() => box() !== null && box().visible && box().seat.width > 0, undefined, "the box opens")
+                tryVerify(() => marks("tree").length === 1 && marks("eye-off").length === 1, undefined,
+                          "the tree and the eye share the column")
+                verify(Qt.colorEqual(marks("eye-off")[0].tint, NavKinds.of("branch").tint),
+                       "the eye in a branch's colour")
+                for (const mark of [marks("tree")[0], marks("eye-off")[0]])
+                    verify(root.across(mark).right <= root.across(box()).left, mark.kind + " ahead of the box")
+            } finally {
+                row.editKey = ""
+                row.graph_eye = ""
+                row.change = ""
+                row.leadRoom = 0
+            }
+        }
+
+        /// A new name's box is not a rename: it holds no name of the row's, and stands in the row's name, a folder
+        /// down too.
+        function test_a_new_names_box_on_a_folded_row_stands_in_the_rows_name() {
+            const left = nameLeft(insideRow, "topic-a")
+            insideRow.editMode = "branch"
+            insideRow.editKey = insideRow.rowKey
+            const box = () => root.find(insideRow, item => item.namesKind !== undefined && item.carried !== undefined)
+            tryVerify(() => box() !== null && box().visible && box().width > 0, undefined, "the box opens")
+            compare(root.across(box()).left, left, "where the row's name began")
+            insideRow.editKey = ""
+            tryVerify(() => box() === null, undefined, "the box goes")
         }
 
         /// A box drawn out in a layer that stands in from the window's left — the folded rail's peek — stops short of
