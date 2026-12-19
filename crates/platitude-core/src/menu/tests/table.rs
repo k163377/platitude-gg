@@ -286,7 +286,7 @@ fn describe(class: &Class) -> String {
             } else {
                 ""
             },
-            moving(stand != RemoteStand::Still, on_graph),
+            moving(stand.moves(), on_graph),
         ),
         Class::Tag(TagClass {
             moves,

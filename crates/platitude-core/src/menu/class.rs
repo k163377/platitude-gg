@@ -385,6 +385,13 @@ pub enum RemoteStand {
     Compared,
 }
 
+impl RemoteStand {
+    /// The tab moves a branch.
+    pub fn moves(self) -> bool {
+        self != Self::Still
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TagClass {
     /// The tab moves a branch ([`Part::IntoHere`]).
@@ -558,10 +565,9 @@ impl Class {
                 add(Part::Branch, true);
                 add(Part::RemoteBranch, true);
                 add(Part::Checkout, true);
-                let moves = stand != RemoteStand::Still;
-                add(Part::IntoHere, moves);
+                add(Part::IntoHere, stand.moves());
                 add(Part::Pulled, stand == RemoteStand::Compared);
-                on_graph.then_some(moves)
+                on_graph.then_some(stand.moves())
             }
             Self::Tag(TagClass {
                 moves,
