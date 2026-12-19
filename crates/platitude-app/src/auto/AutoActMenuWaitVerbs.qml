@@ -221,10 +221,10 @@ Item {
             return false
         }
         /// The rows that start git — every row on show but the cards' titles, which open their cards whatever the rows
-        /// inside say, and a row that reads the screen alone (`AppMenuItem.startsCommand`: `Copy path`) — and how many
-        /// of them grey. A row greyed for a reason of its own facts (`blockedReason`: the delete table's row on the
-        /// branch the tree is on) greys whether or not anything runs, so it is not one the wait holds; a row waiting
-        /// for the write (`running`) is.
+        /// inside say, and a row that reads the screen alone (`AppMenuItem.startsCommand`: `CopyPathMenu`'s) — and how
+        /// many of them grey. A row greyed for a reason of its own facts (`blockedReason`: the delete table's row on
+        /// the branch the tree is on) greys whether or not anything runs, so it is not one the wait holds; a row
+        /// waiting for the write (`running`) is.
         function held() {
             const level = menuWaitTimer.level
             let rows = 0

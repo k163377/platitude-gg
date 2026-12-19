@@ -690,6 +690,19 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "file_menu bucket=conflicts rows=5 stash=true \
                 stashWhy=This worktree has conflicts — resolve them first keep=true discard=false",
     },
+    // The path card off a worktree file row's menu (`CopyPathMenu`): its
+    // rows, whose noun takes the number of files chosen (`b.txt+c.txt`: two,
+    // one a line), and no reference — no line is named.
+    Verb {
+        name: "file-path-card",
+        when: &[(
+            Arg::Has("+"),
+            "path_card opened=true rows=[Absolute paths|File names=\"b.txt\\nc.txt\"\
+             |Paths from repository root=\"b.txt\\nc.txt\"]",
+        )],
+        plain: "path_card opened=true rows=[Absolute path|File name=\"b.txt\"\
+                |Path from repository root=\"b.txt\"]",
+    },
     // The same greyed `stash` row with its reason up — forced, as a pointer
     // cannot be put on a row from here. Over a conflict the sentence is the
     // type's (`menu::Why::ConflictsHere`), what every menu says of it; a tree
@@ -769,7 +782,11 @@ pub(super) const TABLE: &[Verb] = &[
                 "menu_block owner=eol stage=other shown=false menu=true down=true path=",
             ),
             (
-                Arg::OneOf(&["eol:back", "eol:back-item", "eol:back-outside"]),
+                Arg::Is("eol:back-item"),
+                "shown=true menu=false down=true path=src/mixed.kt copied=mixed.kt",
+            ),
+            (
+                Arg::OneOf(&["eol:back", "eol:back-outside"]),
                 "shown=true menu=false down=true path=src/mixed.kt",
             ),
             (

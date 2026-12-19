@@ -195,8 +195,12 @@ Item {
         }
         function said() {
             const owner = menuBlockTimer.display
+            // `copied=`: the last segment of what the row `back-item` pressed put on the clipboard — the path card's row
+            // reaching the page's clipboard through every hand on the way.
             if (owner === "eol" || owner === "eol-key")
                 return "path=" + (wipPane.eolCardOpen ? wipPane.eolHoverCard.path : "")
+                       + (menuBlockTimer.stage === "back-item"
+                          ? " copied=" + driver.clipboard.lastCopied.replace(/^.*[\\/]/, "") : "")
             if (owner === "author" || owner === "author-files")
                 return "author=" + detailsPane.authorCards.authorCardOpen
                        + " mates=" + detailsPane.authorCards.matesCardOpen
@@ -253,6 +257,10 @@ Item {
         function raise() {
             const owner = menuBlockTimer.display
             if (owner === "eol") {
+                // As a right-click outside the choice does (`WipBucketPane`'s `onFileMenuRequested`): the menu acts
+                // on what is lit, and over nothing chosen it has no row to stand.
+                if (!wipPane.isChosen("unstaged", menuBlockTimer.second))
+                    wipPane.chooseOnly("unstaged", menuBlockTimer.second)
                 page.openFileMenu("unstaged", menuBlockTimer.second)
                 return true
             }
@@ -297,12 +305,19 @@ Item {
             if (how === "back-outside") {
                 OutsidePress.closeAll()
             } else if (how === "back-item") {
-                // A row that changes nothing on disk, taken as a press takes it: the file's path to the clipboard.
+                // A row that changes nothing on disk, taken as a press takes it: the file's path to the clipboard. A
+                // title row of copies (`CopyPathMenu`) opens its card, as a hand resting on it does, and the press
+                // goes on the card's first row.
                 for (let i = 0; i < menu.count; i++) {
                     const row = menu.itemAt(i)
                     if (row && row.present && row.enabled && row.words !== undefined
                             && row.words.indexOf("Copy") === 0) {
-                        row.click()
+                        if (row.subMenu !== null) {
+                            menu.openSub(row.subMenu)
+                            row.subMenu.itemAt(0).click()
+                        } else {
+                            row.click()
+                        }
                         return true
                     }
                 }

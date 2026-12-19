@@ -94,7 +94,8 @@ QtObject {
                 "edit-message-refused", "amend-again",
                 "stage-hunk", "stage-line", "discard-hunk", "discard-hunk-go",
                 "diff-file", "conflict-sides", "diff-tick", "line-tools", "hunk-tools",
-                "diff-select", "diff-copy", "diff-menu", "diff-copy-removed", "diff-word", "diff-sweep",
+                "diff-select", "diff-copy", "diff-menu", "diff-path-card", "diff-copy-removed", "diff-word",
+                "diff-sweep",
                 "diff-band-sweep", "diff-bar", "diff-blank", "diff-escape", "gap-up", "gap-down", "gap-hover",
                 "diff-split", "split-tools", "split-copy",
                 "diff-find", "diff-find-step", "diff-find-lines", "diff-find-options", "diff-find-split",
@@ -260,6 +261,7 @@ QtObject {
                 // A fetch through, the choice, and the commit's file read, before the card they open
                 // (`AutoActGithubVerbs`).
                 "github-card", "github-choice", "diff-github", "github-ref", "github-remote", "github-file",
+                "commit-path-card",
                 "signature", "signature-tip", "stash-tip", "path-tip", "tip-copy", "tip-sweep",
                 "row-card", "card-sweep", "menu-hover", "menu-list",
                 // The card opens after a rest, so the return waits until the sampler has seen it come up.

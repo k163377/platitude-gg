@@ -539,9 +539,10 @@ Item {
                 fileDiscardItem.completeHold()
                 driver.awaitTreeGone(dropped)
             }
-        } else if (act === "file-menu" || act === "file-menu-untracked"
-                   || act === "file-menu-staged" || act === "file-menu-conflict") {
-            const menuBucket = act === "file-menu" ? "unstaged" : act === "file-menu-staged" ? "staged"
+        } else if (act === "file-menu" || act === "file-menu-untracked" || act === "file-menu-staged"
+                   || act === "file-menu-conflict" || act === "file-path-card") {
+            const menuBucket = act === "file-menu" || act === "file-path-card" ? "unstaged"
+                             : act === "file-menu-staged" ? "staged"
                              : act === "file-menu-conflict" ? "conflicts" : "untracked"
             const named = acts.namedRows(act, arg)
             wipPane.chooseOnly(menuBucket, named[0])
@@ -550,6 +551,9 @@ Item {
             if (mate)
                 wipPane.applyClick(mate.bucket, mate.fullName, Qt.ControlModifier)
             page.openFileMenu(menuBucket, named[0])
+            // The path card off it, as a hand resting on its title opens it (`AppMenu.openSub`).
+            if (act === "file-path-card")
+                fileMenu.openSub(fileRowMenu.copyCard)
             if (menuBucket === "conflicts") {
                 const row = wipPane.rowFor(named[0])
                 lines.push("conflict_kind " + (row ? row.conflictWords() : "-"))
@@ -615,7 +619,8 @@ Item {
         }
         fileRowsTimer.witness("lines", lines)
         driver.reportAtCompletion(() => fileRowsTimer.witnessed("lines").concat(
-            Harness.autoAct.startsWith("file-menu") ? [acts.menuLine()] : []))
+            Harness.autoAct.startsWith("file-menu") ? [acts.menuLine()]
+            : Harness.autoAct === "file-path-card" ? driver.pathCardLines(fileRowMenu.copyCard) : []))
     }
     /// The file menu's offer as it stands, read with the completion's current state.
     function menuLine() {
@@ -624,9 +629,10 @@ Item {
                + " keep=" + fileRowMenu.keepItem.offered + " discard=" + fileRowMenu.discardItem.offered
     }
     /// The rows an act's argument names: `file-menu-conflict`'s `<conflict>+<other>` chooses a second row beside the
-    /// first (a choice across two sections); every other act names one.
+    /// first (a choice across two sections), `file-path-card`'s `<path>+<path>` two files for the plural rows; every
+    /// other act names one.
     function namedRows(act, arg) {
-        return act === "file-menu-conflict" ? arg.split("+") : [arg]
+        return act === "file-menu-conflict" || act === "file-path-card" ? arg.split("+") : [arg]
     }
     /// The row `path` is on, in whichever bucket holds it, or null: `WipPane.rowFor`'s answer, asked bucket by bucket
     /// (`WipPane.rowIn`) — `cargo xtask waits` follows `rowFor` itself as an input, which a beat does not make.

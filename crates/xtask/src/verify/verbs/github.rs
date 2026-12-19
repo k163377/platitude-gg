@@ -96,4 +96,17 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "github_file opened=true",
     },
+    // The path card off the same menu (`CopyPathMenu`): the file's forms,
+    // the name cut at git's `/`. Row 0's commit is on no remote, so its menu
+    // stands on the path card alone — no GITHUB card, nothing to lead.
+    Verb {
+        name: "commit-path-card",
+        when: &[(
+            Arg::Starts("0:src/app.txt"),
+            "path_card opened=true rows=[Absolute path|File name=\"app.txt\"\
+             |Path from repository root=\"src/app.txt\"]",
+        )],
+        plain: "path_card opened=true rows=[Absolute path|File name=\"login.txt\"\
+                |Path from repository root=\"src/login.txt\"]",
+    },
 ];

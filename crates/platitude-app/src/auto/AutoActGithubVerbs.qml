@@ -11,7 +11,8 @@ import platitude.ui
 /// REMOTES — and says which remote leads each link and which wait behind (`github_card leads= others=`): a row missing
 /// for a remote that has the thing, and one standing for a remote that has not, draw alike. Shot on `--preset github`:
 /// `origin` / `upstream` carry GitHub URLs and `url.<bare>.insteadOf` sends git alone to the bare beside them, so
-/// nothing goes on the network. Headless, the cards stand at the window's top-left.
+/// nothing goes on the network. Headless, the cards stand at the window's top-left. `commit-path-card` goes in by the
+/// same door as `github-file` and opens the path card beside the GITHUB card instead (`CopyPathMenu`), on any remotes.
 // An `Item` only because `QtObject` has no default property to hold the timers below.
 Item {
     id: acts
@@ -60,9 +61,11 @@ Item {
             remoteTimer.remote = named.length > 0 ? named[0] : "origin"
             remoteTimer.others = others
             remoteTimer.start()
-        } else if (act === "github-file") {
-            // `<row>:<path>`: the commit on that graph row, and a right-click on its changed file's row.
-            fileTimer.begin(named.length > 0 ? Number(named[0]) : 0, named.slice(1).join(":"), others)
+        } else if (act === "github-file" || act === "commit-path-card") {
+            // `<row>:<path>`: the commit on that graph row, and a right-click on its changed file's row. The second
+            // opens the path card on that menu instead (`CopyPathMenu`), whatever the remotes are.
+            fileTimer.begin(named.length > 0 ? Number(named[0]) : 0, named.slice(1).join(":"), others,
+                            act === "commit-path-card")
         } else if (act === "github-choice") {
             // `<row>:<row>`: a plain press on the first and a Ctrl press on the second, then a right-click on the
             // second through the row's own door (`GraphRowDelegate.askMenu`).
@@ -192,10 +195,13 @@ Item {
         property int row: 0
         property string path: ""
         property bool others: false
-        function begin(row, path, others) {
+        /// The path card is opened instead of the GITHUB card (`commit-path-card`).
+        property bool paths: false
+        function begin(row, path, others, paths) {
             fileTimer.row = row
             fileTimer.path = path
             fileTimer.others = others
+            fileTimer.paths = paths
             fileTimer.start()
         }
         onTriggered: {
@@ -228,11 +234,15 @@ Item {
             }))
                 return
             op.input("opened", () => {
-                acts.stand(commitFileMenu.menu, commitFileMenu.githubCard, op.others)
+                if (op.paths)
+                    commitFileMenu.menu.openSub(commitFileMenu.copyCard)
+                else
+                    acts.stand(commitFileMenu.menu, commitFileMenu.githubCard, op.others)
             })
             op.complete({ "when": () => ({}),
                           "report": () => ["github_file_menu open=" + commitFileMenu.showing + " read=" + page.diffPath]
-                                          .concat(acts.standLines("github_file", commitFileMenu.githubCard)) })
+                                          .concat(op.paths ? driver.pathCardLines(commitFileMenu.copyCard)
+                                                  : acts.standLines("github_file", commitFileMenu.githubCard)) })
         }
     }
 

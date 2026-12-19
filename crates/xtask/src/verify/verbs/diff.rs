@@ -419,12 +419,22 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // The card, for its words (the picture is overlay.png). `open=`: a
     // card that refused to open for having nothing in it frames like one
-    // nobody asked for. `rows=2`: a selection that reached one side opens
-    // a one-row card that reads like a full one.
+    // nobody asked for. `rows=3`: the two copy rows and the path card's
+    // title — a selection that reached one side opens a card short of a
+    // row that reads like a full one.
     Verb {
         name: "diff-menu",
         when: &[],
-        plain: "diff_menu open=true rows=2",
+        plain: "diff_menu open=true rows=3",
+    },
+    // The path card off that menu (`CopyPathMenu`), over the same drag: the
+    // diff's file, and the reference to the new file's lines the drag
+    // holds — 6 to 9, the removed line's own number left out.
+    Verb {
+        name: "diff-path-card",
+        when: &[],
+        plain: "path_card opened=true rows=[Absolute path|File name=\"notes.txt\"\
+                |Path from repository root=\"notes.txt\"|Reference=\"notes.txt:6-9\"]",
     },
     // The row named for the removed lines copies exactly them.
     Verb {

@@ -39,8 +39,8 @@ Item {
     function run(act, arg) {
         if (["stage-hunk", "stage-line", "discard-hunk", "discard-hunk-go", "diff-file", "conflict-sides", "line-tools",
              "hunk-tools", "keep-place", "diff-tick", "code-send", "line-back", "code-grow", "code-shrink", "code-swap",
-             "diff-select", "diff-copy", "diff-menu", "diff-copy-removed", "diff-word", "diff-sweep", "diff-band-sweep",
-             "diff-bar", "diff-blank", "diff-follow", "line-run", "diff-escape"].indexOf(act) >= 0) {
+             "diff-select", "diff-copy", "diff-menu", "diff-path-card", "diff-copy-removed", "diff-word", "diff-sweep",
+             "diff-band-sweep", "diff-bar", "diff-blank", "diff-follow", "line-run", "diff-escape"].indexOf(act) >= 0) {
             // `<path>` or `<bucket>:<path>` (`FileArg`): an untracked file has no unstaged diff, and a
             // conflict is read from `conflicts`.
             const file = FileArg.read(arg)
@@ -90,7 +90,7 @@ Item {
             return ["rows"]
         const once = { "diff-band-sweep": "swept", "diff-tick": "ticked", "preview-close": "closed",
                        "line-tools": "tools", "diff-select": "picked", "diff-copy": "picked", "diff-menu": "picked",
-                       "diff-copy-removed": "picked", "diff-word": "picked" }
+                       "diff-path-card": "picked", "diff-copy-removed": "picked", "diff-word": "picked" }
         return once[act] === undefined ? [] : [once[act]]
     }
     /// Hands the run to the operation of `act` (one of `samplerActs`), with the first changed line the rows landed
@@ -144,6 +144,9 @@ Item {
         }
         // Right-click inside the drag, so the selection stands — the half of the rule these verbs test.
         diffPane.askCodeMenu(0, removedRow, 0)
+        // The path card off it, as a hand resting on its title opens it (`AppMenu.openSub`).
+        if (act === "diff-path-card")
+            diffRowMenu.menu.openSub(diffRowMenu.copyCard)
         if (act === "diff-copy-removed") {
             diffRowMenu.menu.close()
             diffRowMenu.copyRemovedNow()
@@ -208,7 +211,7 @@ Item {
     }
     /// The offered menu as it stands at completion, not the diagnostic emitted by its opening signal (`PageReports`):
     /// that line is history, never the claim — a completion report of `diff_row` / `diff_pick` alone judges red even
-    /// with the opening's `diff_menu open=true rows=2` in the log (`diff-menu notes.txt --preset manyhunks`). So
+    /// with the opening's `diff_menu open=true rows=3` in the log (`diff-menu notes.txt --preset manyhunks`). So
     /// `diff-menu`'s `when` waits for the menu to show and its report reads the menu's own state.
     function menuLine() {
         return "diff_menu open=" + diffRowMenu.showing + " rows=" + diffRowMenu.menu.offeredRows
@@ -378,16 +381,20 @@ Item {
                 op.complete({ "when": () => ({}), "report": () => [op.rowLine(), op.witnessed("picked")] })
                 return
             }
-            if (act === "diff-select" || act === "diff-copy" || act === "diff-menu" || act === "diff-copy-removed") {
+            if (act === "diff-select" || act === "diff-copy" || act === "diff-menu" || act === "diff-path-card"
+                || act === "diff-copy-removed") {
                 op.input("picked", () => {
                     op.witness("picked", acts.pickDiffText(act))
                 })
                 op.complete({
-                    "when": () => ({ "menu": Harness.autoAct !== "diff-menu" || diffRowMenu.showing }),
+                    "when": () => ({ "menu": (Harness.autoAct !== "diff-menu" && Harness.autoAct !== "diff-path-card")
+                                             || diffRowMenu.showing }),
                     "report": () => [op.rowLine(), op.witnessed("picked")].concat(
                         Harness.autoAct === "diff-copy" ? [acts.copyLine("diff_copy")]
                         : Harness.autoAct === "diff-copy-removed" ? [acts.copyLine("diff_copy_removed")]
-                        : Harness.autoAct === "diff-menu" ? [acts.menuLine()] : []) })
+                        : Harness.autoAct === "diff-menu" ? [acts.menuLine()]
+                        : Harness.autoAct === "diff-path-card"
+                          ? [acts.menuLine()].concat(driver.pathCardLines(diffRowMenu.copyCard)) : []) })
                 return
             }
             // `discard-hunk`: the rows it would take are the whole of it.

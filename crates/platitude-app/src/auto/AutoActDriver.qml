@@ -200,6 +200,25 @@ Item {
     function tagReachWords(card) {
         return refVerbs.reachWords(card)
     }
+    /// What a path card stands on (`CopyPathMenu`), in the lines its three entrances' verbs say it with
+    /// (`file-path-card` / `commit-path-card` / `diff-path-card`): whether it opened, and each row on show with what
+    /// its press puts on the clipboard — by the form the row names, so a row copying another row's form reads wrong.
+    /// The absolute path is the machine's own, so it goes on a line of its own that nothing judges.
+    function pathCardLines(card) {
+        const rows = []
+        let absolute = ""
+        for (let i = 0; i < card.count; i++) {
+            const row = card.itemAt(i)
+            if (!row || !row.present)
+                continue
+            const copied = JSON.stringify(card.copied(row.form))
+            if (row.form === "absolute")
+                absolute = copied
+            rows.push(row.form === "absolute" ? row.words : row.words + "=" + copied)
+        }
+        return ["path_card opened=" + card.opened + " rows=[" + rows.join("|") + "]",
+                "path_card_absolute " + absolute]
+    }
 
     /// How far down a diff's reader is taken before the rebuild (`keep-place`) or the colour swap (`colour-place`);
     /// both are judged on getting exactly this back.
@@ -363,7 +382,8 @@ Item {
     /// The acts that name rows of the WIP lists — run only once those rows are walkable (`fileRowsTimer`).
     readonly property var fileRowActs: [
         "stage-many", "stage-many-go", "discard-many", "discard-many-go",
-        "file-menu", "file-menu-untracked", "file-menu-staged", "file-menu-conflict", "stash-blocked-tip",
+        "file-menu", "file-menu-untracked", "file-menu-staged", "file-menu-conflict", "file-path-card",
+        "stash-blocked-tip",
         "take-side-ours", "take-side-theirs", "open-mergetool",
         "discard-file", "discard-file-go", "delete-file", "delete-file-go",
         "discard-staged", "discard-staged-go"
