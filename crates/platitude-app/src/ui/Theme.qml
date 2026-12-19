@@ -213,9 +213,6 @@ QtObject {
     // Only for buttons that draw a frame: under a frameless one it puts the wash wider than the word.
     readonly property int buttonMinWidth: 80
     readonly property int splitterWidth: 4
-    // The groove, not the bar's width (the style's box is 10): anything laid over a bar takes its width from the bar
-    // (`ScrollBar.vertical.width`).
-    readonly property int scrollBarGutter: 9
     // The pinned bar (`PaneScrollBar`): its thickness, and the groove a row leaves for it.
     readonly property int navBarReach: 5
     readonly property int navBarGutter: 8

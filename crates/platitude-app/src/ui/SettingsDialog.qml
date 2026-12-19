@@ -356,10 +356,8 @@ AppDialog {
 
             // The chapters scroll — `Git` holds two groups. The bar stands at the block's right edge, the window's once
             // the window is no wider than the block, with the band's right inset spent inside the view, out of the
-            // content's width: a 9px gutter dodging the thumb would set the bar 1px off the words with 32px free to
-            // their right. So a band's width of air stands before the bar — the chapters' right edge lines up with the
-            // `✕` where the block fills the window — and no `scrollBarGutter` on this side either. Its left air is the
-            // row's `spacing`: an extra margin here would set the chapters further from the line than the rail.
+            // content's width. The chapters' right edge lines up with the `✕` where the block fills the window.
+            // The row's `spacing` sets the left gap and keeps the chapters and rail the same distance from the line.
             Flickable {
                 id: chapters
                 // As tall as the window: drawn on whole device pixels, as a list's rows are (`AppListView`).
