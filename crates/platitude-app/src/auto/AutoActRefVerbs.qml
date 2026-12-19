@@ -161,9 +161,9 @@ Item {
             chipDeleteTimer.start()
         } else if (act === "pull-menu") {
             // Bare: the current branch's row. A local branch's name: that branch's own row, the worktree being on
-            // another. Anything else: a remote-tracking row, its fold opened as `delete-remote` does. Two remote rows
-            // tell the offer apart — only the upstream this branch is measured against carries it
-            // (`menu::Part::Pulled`).
+            // another. Anything else: a remote-tracking row, its fold opened as `delete-remote` does. The remote rows
+            // tell the offer apart — only one a local branch reads carries it, moving the branch its line names:
+            // `git pull` where that is this one, the fast-forward otherwise (`menu::Part::Pulled`).
             const onRemote = arg !== "" && branchesModel.oidOfName(arg) === ""
             const name = arg === "" ? worktree.branch : arg
             if (onRemote)

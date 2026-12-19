@@ -72,8 +72,14 @@ fn every_class() -> Vec<Class> {
         }
     }
     for stand in every!(RemoteStand: Still, Moves, Compared) {
-        for on_graph in BOTH {
-            all.push(Class::Remote(RemoteClass { stand, on_graph }));
+        for read in BOTH {
+            for on_graph in BOTH {
+                all.push(Class::Remote(RemoteClass {
+                    stand,
+                    read,
+                    on_graph,
+                }));
+            }
         }
     }
     for moves in BOTH {
@@ -175,18 +181,21 @@ fn classes_made() -> Vec<Class> {
                         for &upstream in &upstreams {
                             for &tag_sides in &tag_sides {
                                 for &worktree in &worktrees {
-                                    add(Class::of(&Shape {
-                                        seen,
-                                        kind,
-                                        name,
-                                        local: "",
-                                        moved,
-                                        tab_upstream,
-                                        upstream,
-                                        upstream_name: None,
-                                        tag_sides,
-                                        worktree,
-                                    }));
+                                    for reader in ["", "main"] {
+                                        add(Class::of(&Shape {
+                                            seen,
+                                            kind,
+                                            name,
+                                            local: "",
+                                            reader,
+                                            moved,
+                                            tab_upstream,
+                                            upstream,
+                                            upstream_name: None,
+                                            tag_sides,
+                                            worktree,
+                                        }));
+                                    }
                                 }
                             }
                         }
@@ -279,13 +288,18 @@ fn describe(class: &Class) -> String {
                 on_graph
             ),
         ),
-        Class::Remote(RemoteClass { stand, on_graph }) => format!(
-            "remote branch{}{}",
+        Class::Remote(RemoteClass {
+            stand,
+            read,
+            on_graph,
+        }) => format!(
+            "remote branch{}{}{}",
             if stand == RemoteStand::Compared {
                 ", the tab's upstream"
             } else {
                 ""
             },
+            if read { ", read by a local branch" } else { "" },
             moving(stand.moves(), on_graph),
         ),
         Class::Tag(TagClass {

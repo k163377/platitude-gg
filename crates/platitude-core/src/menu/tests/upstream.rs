@@ -3,7 +3,7 @@
 //! what its pull runs ([`crate::menu::pull_runs`]).
 
 use super::testkit::*;
-use crate::menu::{Can, Facts, Row, Subject, UpstreamShape, Why, pull_runs};
+use crate::menu::{Can, Facts, Reader, Row, Subject, UpstreamShape, Why, pull_runs};
 use crate::offers::{BranchFar, FarSide, Leads, PullRuns, Tracks, TreeStanding};
 use crate::worktrees::Keeper;
 
@@ -195,9 +195,9 @@ fn where_an_upstream_stands_is_the_listings_or_gits_count() {
 }
 
 /// `git pull` on the two ends of the comparison the tab shows: its branch
-/// and the remote branch it tracks — no other remote row, where a pull
-/// would move a branch the row does not name. Greyed while an operation
-/// stands, then while the two have both moved.
+/// and the remote branch it tracks — no remote row no local branch reads,
+/// where a pull would move a branch the row does not stand for. Greyed
+/// while an operation stands, then while the two have both moved.
 #[test]
 fn git_pull_runs_on_the_two_ends_of_the_tabs_own_comparison() {
     let ends = |tree: &TreeStanding| -> Vec<Option<Can>> {
@@ -323,12 +323,115 @@ fn every_other_branch_with_an_upstream_is_fast_forwarded_aside() {
     );
 }
 
+/// The other end of that pair: a remote row pulls its reader — the branch
+/// whose upstream it is, the one its line names, whatever the branch the
+/// row lands on —, read and greyed as the branch's own row is: by `git
+/// pull` where it is HEAD's, fast-forwarded aside where it is not, though
+/// HEAD's branch reads the row too, and held by whoever has the reader out.
+/// Read by no branch, the tab's upstream pulls the tab's branch; any other
+/// remote row has none: there would move a branch the row does not stand
+/// for.
+#[test]
+fn a_remote_row_pulls_the_branch_its_line_names() {
+    let tree = on_main();
+    let mine = |branch, ahead, held| Reader {
+        branch,
+        ahead,
+        held,
+    };
+    let solo = |reader: Option<Reader<'static>>, leads: Leads| Subject {
+        leads,
+        local: "solo",
+        reader,
+        ..row(REMOTE, "origin/solo", &tree)
+    };
+    let read = solo(Some(mine("mywork", 0, false)), Leads::Nowhere);
+    assert_eq!(pull_runs(&Facts::of_subject(&read).shape), PullRuns::Aside);
+    assert_eq!(at(&said(&read), Row::Pull), LIVE);
+    assert_eq!(
+        at(
+            &said(&solo(Some(mine("mywork", 2, false)), Leads::Nowhere)),
+            Row::Pull
+        ),
+        greyed(Why::OwnCommits)
+    );
+    assert_eq!(
+        at(
+            &said(&solo(Some(mine("mywork", 2, true)), Leads::Nowhere)),
+            Row::Pull
+        ),
+        greyed(Why::CheckedOutElsewhere),
+        "the reader's holder is said first, as on its own row"
+    );
+    assert_eq!(
+        at(
+            &said(&solo(Some(mine("mywork", 0, false)), Leads::Holder)),
+            Row::Pull
+        ),
+        LIVE,
+        "the holder of the branch the row lands on holds no other's pull"
+    );
+    assert_eq!(
+        at(&said(&solo(None, Leads::Nowhere)), Row::Pull),
+        None,
+        "read by no branch"
+    );
+    let compared = Subject {
+        local: "main",
+        reader: Some(mine("main", 0, false)),
+        ..row(REMOTE, "origin/main", &tree)
+    };
+    assert_eq!(
+        pull_runs(&Facts::of_subject(&compared).shape),
+        PullRuns::Here
+    );
+    assert_eq!(at(&said(&compared), Row::Pull), LIVE);
+    // On `topic`, which reads `origin/main` as well: the row's line names
+    // `main`, and `main` is what moves.
+    let on_topic = TreeStanding {
+        head_oid: HEAD.into(),
+        upstream: "origin/main".into(),
+        upstream_counted: true,
+        ..TreeStanding::on("topic")
+    };
+    let shared = Subject {
+        local: "main",
+        reader: Some(mine("main", 0, false)),
+        ..row(REMOTE, "origin/main", &on_topic)
+    };
+    assert_eq!(
+        pull_runs(&Facts::of_subject(&shared).shape),
+        PullRuns::Aside
+    );
+    assert_eq!(at(&said(&shared), Row::Pull), LIVE);
+    let unread = Subject {
+        local: "main",
+        ..row(REMOTE, "origin/main", &on_topic)
+    };
+    assert_eq!(
+        pull_runs(&Facts::of_subject(&unread).shape),
+        PullRuns::Here,
+        "read by no branch: the tab's own pull"
+    );
+    assert_eq!(at(&said(&unread), Row::Pull), LIVE);
+    let local = Subject {
+        reader: Some(mine("other", 0, false)),
+        ..row(BRANCH, "feat", &tree)
+    };
+    assert_eq!(
+        at(&said(&local), Row::Pull),
+        None,
+        "only a remote row has a reader"
+    );
+}
+
 /// A stopped rebase leaves HEAD on no branch, and the window compares
-/// nothing: the branch it keeps is pulled on its own row, greyed for the
-/// operation, and no remote row is an end of a comparison — the status
-/// names no upstream while HEAD is on none, and a reading that named the
-/// kept branch's still would not make one. That remote row is brought into
-/// the kept branch, greyed for the operation, as any.
+/// nothing: the branch it keeps is pulled aside, on its own row and on the
+/// row of the upstream it reads, greyed for the operation, and no remote
+/// row is an end of a comparison — the status names no upstream while HEAD
+/// is on none, and a reading that named the kept branch's still would not
+/// make one. That remote row is brought into the kept branch, greyed for
+/// the operation, as any.
 #[test]
 fn a_stopped_rebase_leaves_its_branch_aside() {
     let rebasing = TreeStanding::detached()
@@ -349,6 +452,21 @@ fn a_stopped_rebase_leaves_its_branch_aside() {
         assert_eq!(at(&remote, Row::Pull), None, "{upstream:?}");
         assert_eq!(
             at(&remote, Row::Merge),
+            greyed(Why::StoppedOperation),
+            "{upstream:?}"
+        );
+        let read = Subject {
+            local: "main",
+            reader: Some(Reader {
+                branch: "main",
+                ahead: 0,
+                held: false,
+            }),
+            ..row(REMOTE, "origin/main", &tree)
+        };
+        assert_eq!(pull_runs(&Facts::of_subject(&read).shape), PullRuns::Aside);
+        assert_eq!(
+            at(&said(&read), Row::Pull),
             greyed(Why::StoppedOperation),
             "{upstream:?}"
         );

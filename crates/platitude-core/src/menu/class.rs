@@ -23,6 +23,10 @@ pub struct Shape<'a> {
     /// The local branch the row lands on: a branch row's own, a remote row's
     /// of its name, a worktree row's out there; empty for none.
     pub local: &'a str,
+    /// A remote row's reader: the local branch whose upstream it is, the one
+    /// its line names (`menu::Reader`), which a pull from the row moves.
+    /// Empty for none, and on any other row.
+    pub reader: &'a str,
     /// The branch `merge`, `rebase`, the rewrites and `reset` move, whose
     /// name their rows say, and how the tab holds it: HEAD's, or — while a
     /// stopped rebase or bisect keeps HEAD detached — the one it keeps
@@ -227,7 +231,7 @@ impl Shape<'_> {
 
     /// The row's name is the far end of the comparison the window shows:
     /// the remote branch the branch HEAD is on tracks.
-    fn compared(&self) -> bool {
+    pub(super) fn compared(&self) -> bool {
         matches!(self.moved, Some(MovedBranch::Head(_)))
             && !self.tab_upstream.is_empty()
             && self.name == self.tab_upstream
@@ -365,6 +369,10 @@ impl Stand {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteClass {
     pub stand: RemoteStand,
+    /// A local branch reads it ([`Shape::reader`]): that branch is pulled
+    /// from it ([`Part::Pulled`]) — by `git pull` where it is HEAD's, aside
+    /// otherwise.
+    pub read: bool,
     /// A graph row's chip draws it.
     pub on_graph: bool,
 }
@@ -379,9 +387,11 @@ pub enum RemoteStand {
     Moves,
     /// The far end of the comparison the window shows as ↑↓ — the remote
     /// branch the branch HEAD is on tracks —: brought into it, and pulled
-    /// ([`Part::IntoHere`], [`Part::Pulled`]). While a stopped rebase or
-    /// bisect keeps a branch, HEAD is on none and the window compares
-    /// nothing: the kept branch's pull is its own row's.
+    /// ([`Part::IntoHere`], [`Part::Pulled`]) — into it by `git pull`, or
+    /// into the branch its line names where that is another
+    /// ([`RemoteClass::read`]). While a stopped rebase or bisect keeps a
+    /// branch, HEAD is on none and the window compares nothing: the kept
+    /// branch's pull is the one aside.
     Compared,
 }
 
@@ -478,6 +488,7 @@ impl Class {
                 } else {
                     RemoteStand::Still
                 },
+                read: !shape.reader.is_empty(),
                 on_graph,
             }),
             RefKind::Tag => Self::Tag(TagClass {
@@ -559,14 +570,18 @@ impl Class {
                 add(Part::OtherWorktree, worktree == Some(WorktreeKind::Other));
                 on_graph.then_some(stand.moves())
             }
-            Self::Remote(RemoteClass { stand, on_graph }) => {
+            Self::Remote(RemoteClass {
+                stand,
+                read,
+                on_graph,
+            }) => {
                 add(Part::Position, true);
                 add(Part::Elsewhere, true);
                 add(Part::Branch, true);
                 add(Part::RemoteBranch, true);
                 add(Part::Checkout, true);
                 add(Part::IntoHere, stand.moves());
-                add(Part::Pulled, stand == RemoteStand::Compared);
+                add(Part::Pulled, stand == RemoteStand::Compared || read);
                 on_graph.then_some(stand.moves())
             }
             Self::Tag(TagClass {

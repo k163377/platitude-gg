@@ -14,7 +14,8 @@
 //! the unmerged paths and what
 //! `--hard` takes are [`Scope::Tree`]'s. A row also reads what its press acts
 //! on, whatever greys it: those reads say what the press takes
-//! ([`Reading::own`], [`Reading::local`], [`Reading::upstream`]) — named, not
+//! ([`Reading::own`], [`Reading::local`], [`Reading::reader`],
+//! [`Reading::upstream`]) — named, not
 //! read, where the press takes the ref only as the row shows it
 //! ([`Reading::shown`]).
 
@@ -129,6 +130,14 @@ impl<'f, 'a> Reading<'f, 'a> {
     pub(super) fn local(&mut self) {
         let local = self.whole(self.facts.shape.local);
         self.on(local);
+    }
+
+    /// The local branch a remote row's reading is the upstream of, the one
+    /// its line names ([`super::Shape::reader`]): what a pull from the row
+    /// moves.
+    pub(super) fn reader(&mut self) {
+        let reader = self.whole(self.facts.shape.reader);
+        self.on(reader);
     }
 
     /// The upstream the row's branch is measured against, by its anchor: a
@@ -366,6 +375,29 @@ impl<'f, 'a> Reading<'f, 'a> {
     pub(super) fn held(&mut self) -> bool {
         self.worktrees();
         self.facts.state.held
+    }
+
+    /// Another worktree has the branch a pull aside moves out: a branch
+    /// row's own, a remote row's reader.
+    pub(super) fn pulled_held(&mut self) -> bool {
+        if self.kind() != Some(RefKind::Remote) {
+            return self.held();
+        }
+        self.reader();
+        self.worktrees();
+        self.facts.state.reader_held
+    }
+
+    /// How many commits that branch has that its upstream lacks: a branch
+    /// row's own against its upstream, a remote row's reader against the
+    /// row's own reading.
+    pub(super) fn pulled_ahead(&mut self) -> u32 {
+        if self.kind() != Some(RefKind::Remote) {
+            return self.ahead();
+        }
+        self.reader();
+        self.own();
+        self.facts.state.reader_ahead
     }
 
     /// A remote row's local namesake is there, or out in another worktree.

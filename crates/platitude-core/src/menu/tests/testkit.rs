@@ -87,6 +87,7 @@ pub(super) fn row<'a>(kind: Option<RefKind>, name: &'a str, tree: &'a TreeStandi
         placing: Placing::Beside { taken: false },
         push: PushStanding::Ready,
         local: "",
+        reader: None,
         upstream: None,
         push_to: "",
         tip_held_elsewhere: false,

@@ -82,12 +82,19 @@ Item {
     /// That worktree is the repository's own: its name wears the house, not the tree (デザイン規約 §ref の種別).
     property bool heldHome: false
     /// What the `pull` row runs (`menu::pull_runs`): `here` — `git pull`, on either end of the current branch's
-    /// upstream comparison —, `aside` — this row's own branch fast-forwarded, the worktree being on another —, or ""
-    /// for no row.
+    /// upstream comparison —, `aside` — the branch it moves fast-forwarded ([`pullInto`]), the worktree being on
+    /// another —, or "" for no row.
     property string pullRuns: ""
-    /// The remote branch this row's branch tracks, which the `own` reason names — the reading its BRANCH card speaks
-    /// for (`NavSectionModel.cardOf`'s `remoteCounterpart`): a remote one only, so a branch tracking a local
-    /// one (`branch.<n>.remote = .`) has no `aside` row.
+    /// The branch an `aside` pull moves (`RefMenuFacts.stand`'s `pulled`): a branch row's own, a remote row's reader —
+    /// the branch whose upstream it is, which its line names.
+    property string pullInto: ""
+    /// The name the worktree holding that branch goes by, and whether it is the repository's own — as `heldLeaf` /
+    /// `heldHome` for the row's own branch.
+    property string pullHeldLeaf: ""
+    property bool pullHeldHome: false
+    /// The remote branch that branch tracks, which the `own` reason names — on a branch's row the reading its BRANCH
+    /// card speaks for (`NavSectionModel.cardOf`'s `remoteCounterpart`), on a remote row the row itself: a remote one
+    /// only, so a branch tracking a local one (`branch.<n>.remote = .`) has no `aside` row.
     property string pullUpstream: ""
 
     // ---- bringing two lines of history together --------------------
@@ -307,8 +314,11 @@ Item {
         refRowMenu.switchAsks = menu.switchAsks
         refRowMenu.heldLeaf = facts.lead.called
         refRowMenu.heldHome = facts.lead.home
-        // The tree's own comparison for `git pull`, the row's branch's for its fast-forward (menu::pull_runs).
-        refRowMenu.pullUpstream = kind === "branch" ? facts.card.remoteCounterpart : ""
+        // The tree's own comparison for `git pull`, the branch the pull moves for its fast-forward (menu::pull_runs).
+        refRowMenu.pullUpstream = kind === "branch" ? facts.card.remoteCounterpart : kind === "remote" ? full : ""
+        refRowMenu.pullInto = facts.pulled.local
+        refRowMenu.pullHeldLeaf = facts.pulled.called
+        refRowMenu.pullHeldHome = facts.pulled.home
         refRowMenu.pullRuns = menu.pullRuns
         // Read where the menu has the row; the row wears it while it can be pressed (`refRebaseItem.warning`).
         refRowMenu.rebasePublished =
@@ -388,28 +398,27 @@ Item {
         }
         // The sentence names the branch that moves (user decision — ask before changing), though a row's own name is
         // usually left to the row (規約 §メニュー「行が自分で示しているもの(右クリックした行のコミット)は行に任せる」):
-        // one row moves the current branch on its upstream's row and the row's own branch elsewhere, so the words
-        // alone would not say which moves before the press. Shaped as `merge` into <current> is. In the name's own
-        // colour (規約 §ref の種別「文の中の名前」): the current branch `textLink`, another local branch white; a greyed
-        // row greys its name too.
+        // one row moves the current branch on its upstream's row and another branch elsewhere, so the words alone would
+        // not say which moves before the press. Shaped as `merge` into <current> is. In the name's own colour (規約 §ref
+        // の種別「文の中の名前」): the current branch `textLink`, another local branch white; a greyed row greys its name too.
         AppMenuItem {
             id: refPullItem
             code: "pull"
             refSentence: Words.intoBranch
-            refName: refRowMenu.pullRuns === "aside" ? refRowMenu.refId : refRowMenu.worktree.movedBranch
+            refName: refRowMenu.pullRuns === "aside" ? refRowMenu.pullInto : refRowMenu.worktree.movedBranch
             refTint: refRowMenu.pullRuns === "aside" ? Theme.textPrimary : Theme.textLink
             refMark: "branch"
             // Greyed where git would turn the press down, saying where to go instead.
             word: "pull"
-            whyNames: ({ "holder": refRowMenu.heldLeaf, "upstream": refRowMenu.pullUpstream })
-            reasonMarkWord: refPullItem.why === "held" ? refRowMenu.heldLeaf : ""
-            reasonMarkKind: refRowMenu.heldHome ? "home" : "tree"
+            whyNames: ({ "holder": refRowMenu.pullHeldLeaf, "upstream": refRowMenu.pullUpstream })
+            reasonMarkWord: refPullItem.why === "held" ? refRowMenu.pullHeldLeaf : ""
+            reasonMarkKind: refRowMenu.pullHeldHome ? "home" : "tree"
             reasonMarks: refPullItem.why === "own"
                          ? Words.listMarks(refPullItem.blockedReason, refRowMenu.pullUpstream, "remote") : []
             // `git pull` resolves the other end itself; the fast-forward is told the branch. Headless: `pull-menu
             // [<branch>|<remote ref>]`, `pull-blocked [chip][:<branch>]`, `pull-go`, `pull-ahead`, `pull-branch-go
             // <branch>` (`--preset others-behind`; under a stopped merge `--preset others-merging`).
-            onTriggered: refRowMenu.repoTab.pull(refRowMenu.pullRuns === "aside" ? refRowMenu.refId : "")
+            onTriggered: refRowMenu.repoTab.pull(refRowMenu.pullRuns === "aside" ? refRowMenu.pullInto : "")
         }
         // The other way along the same upstream, on the BRANCH card's answers (デザイン規約 §リモートへ送る).
         BranchPushRow {

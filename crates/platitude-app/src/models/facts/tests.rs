@@ -94,6 +94,8 @@ fn menu_seen(
         One::new(lead),
         card,
         true,
+        Optional::none(),
+        Optional::none(),
         push,
         Vec::new(),
         -1,
@@ -198,6 +200,73 @@ fn a_refs_menu_is_answered_whole_for_one_stand() {
     );
 }
 
+/// A remote row hands core its reader — the branch its line names, as that
+/// branch's own row leads, and the counts the row carries for it
+/// (`NavSectionModel.trackedBy` / `leadOf` / `countsOf`), whatever the
+/// branch the row lands on: its `pull` row moves that branch, greyed as the
+/// branch's own row is — here, for the worktree holding it. Handed none,
+/// the row has no pull.
+#[test]
+fn a_remote_rows_pull_reads_the_branch_its_line_names() {
+    let lead = RowLead {
+        kind: "remote".into(),
+        full: "origin/solo".into(),
+        local: "solo".into(),
+        leads: Leads::Nowhere,
+        card: None,
+        ..held_topic()
+    };
+    let menu = |reader: Optional<RowLead>| -> MenuAnswer {
+        (*GitFacts.menu_on(
+            "listed".to_string(),
+            "ab".repeat(20),
+            String::new(),
+            true,
+            reading(tree()),
+            One::new(lead.clone()),
+            Optional::some(CardRecord::Branch(BranchUpstream::default())),
+            false,
+            reader,
+            Optional::some(platitude_core::AheadBehind {
+                ahead: 0,
+                behind: 2,
+            }),
+            Optional::none(),
+            Vec::new(),
+            -1,
+            -1,
+            String::new(),
+            String::new(),
+            false,
+            false,
+            false,
+            false,
+        ))
+        .clone()
+    };
+    let mywork = |leads| RowLead {
+        full: "mywork".into(),
+        local: "mywork".into(),
+        leads,
+        ..held_topic()
+    };
+    let held = menu(Optional::some(mywork(Leads::Holder)));
+    assert_eq!(
+        (why_of(&held, "pull"), held.pull_runs.as_str()),
+        (Some("held"), "aside")
+    );
+    let free = menu(Optional::some(mywork(Leads::Nowhere)));
+    assert_eq!(
+        (why_of(&free, "pull"), free.pull_runs.as_str()),
+        (Some(""), "aside")
+    );
+    let unread = menu(Optional::none());
+    assert_eq!(
+        (why_of(&unread, "pull"), unread.pull_runs.as_str()),
+        (None, "")
+    );
+}
+
 /// What a worktree has out, read off its listing: gone where the listing
 /// holds it no more, on no branch where it names none, on another branch
 /// where it names another — a rename half read among them
@@ -229,6 +298,8 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
             One::new(RowLead::default()),
             Optional::none(),
             false,
+            Optional::none(),
+            Optional::none(),
             Optional::none(),
             Vec::new(),
             -1,
@@ -281,6 +352,8 @@ fn a_graph_rows_drop_and_hard_reset_say_what_the_reading_has_them_take() {
             Optional::none(),
             false,
             Optional::none(),
+            Optional::none(),
+            Optional::none(),
             Vec::new(),
             -1,
             -1,
@@ -332,6 +405,8 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             Optional::none(),
             false,
             Optional::none(),
+            Optional::none(),
+            Optional::none(),
             Vec::new(),
             -1,
             -1,
@@ -366,6 +441,8 @@ fn a_ref_menu_reads_its_commit_as_an_object_name() {
             One::new(held_topic()),
             topic_card(),
             true,
+            Optional::none(),
+            Optional::none(),
             Optional::none(),
             Vec::new(),
             -1,
@@ -613,16 +690,18 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
         place: held_topic().place,
         ..RowLead::default()
     };
-    let menu = |open: bool, lead: RowLead| {
+    let menu = |open: bool, standing: One<TreeStanding>| {
         (*GitFacts.menu_on(
             "listed".to_string(),
             "ab".repeat(20),
             String::new(),
             open,
-            reading(tree()),
-            One::new(lead),
+            reading(standing),
+            One::new(topic.clone()),
             topic_card(),
             true,
+            Optional::none(),
+            Optional::none(),
             Optional::none(),
             Vec::new(),
             -1,
@@ -636,12 +715,12 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
         ))
         .clone()
     };
-    let open = menu(true, topic.clone());
+    let open = menu(true, tree());
     assert_eq!(
         (why_of(&open, "merge"), why_of(&open, "worktree-here")),
         (Some(""), Some(""))
     );
-    let closed = menu(false, topic.clone());
+    let closed = menu(false, tree());
     assert!(
         !closed.lines.is_empty() && closed.whys().iter().all(|why| *why == "opening"),
         "every row greys while the tab opens: {:?}",
@@ -656,27 +735,7 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
         }),
         ..TreeStanding::default()
     });
-    let stopped = (*GitFacts.menu_on(
-        "listed".to_string(),
-        "ab".repeat(20),
-        String::new(),
-        true,
-        reading(rebasing),
-        One::new(topic),
-        topic_card(),
-        true,
-        Optional::none(),
-        Vec::new(),
-        -1,
-        -1,
-        String::new(),
-        String::new(),
-        false,
-        false,
-        false,
-        false,
-    ))
-    .clone();
+    let stopped = menu(true, rebasing);
     assert_eq!(why_of(&stopped, "worktree-add"), Some("rebasing"));
     assert_eq!(why_of(&stopped, "delete-branch"), Some("rebasing"));
 }
@@ -953,6 +1012,8 @@ fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
             One::new(lead),
             Optional::none(),
             false,
+            Optional::none(),
+            Optional::none(),
             Optional::none(),
             Vec::new(),
             1,

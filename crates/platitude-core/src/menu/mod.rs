@@ -43,4 +43,4 @@ pub use line::{
     stash_why,
 };
 pub use row::{Card, CardGroup, Group, Part, Place, Row};
-pub use subject::{RowWorktree, Subject, WorktreeOut, worktree_left};
+pub use subject::{Reader, RowWorktree, Subject, WorktreeOut, worktree_left};

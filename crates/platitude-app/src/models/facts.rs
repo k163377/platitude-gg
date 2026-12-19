@@ -183,6 +183,11 @@ impl GitFacts {
     /// the same record: on a local branch's row, its far side is the row's
     /// own. `local_listed`: the local branch the row lands on is there —
     /// a remote row whose local one is takes its way through that row.
+    /// `reader` / `reader_counts`: on a remote row a local branch reads, that
+    /// branch — the one its line names (`NavSectionModel.trackedBy`) — as
+    /// its own row leads (`leadOf`) and the counts the row carries for it
+    /// (`countsOf`), which its `pull` row reads (`menu::Reader`);
+    /// `undefined` on any other.
     /// `oid_hex` is the row's commit, read as every object name is
     /// (`encode::oid_arg`): an empty or malformed one is a row with none.
     /// `history`: how the branch HEAD is on has that commit, as
@@ -225,6 +230,8 @@ impl GitFacts {
         lead: One<RowLead>,
         card: Optional<CardRecord>,
         local_listed: bool,
+        reader: Optional<RowLead>,
+        reader_counts: Optional<platitude_core::AheadBehind>,
         push: Optional<PushRecord>,
         under: Vec<String>,
         parents: i32,
@@ -253,6 +260,11 @@ impl GitFacts {
             local_listed,
             push.as_ref(),
             card.as_ref(),
+            reader.as_ref().map(|lead| menu::Reader {
+                branch: &lead.full,
+                ahead: reader_counts.as_ref().map_or(0, |counts| counts.ahead),
+                held: lead.leads == platitude_core::offers::Leads::Holder,
+            }),
             RowAnswers {
                 parents: u32::try_from(parents).ok(),
                 parent_parents: u32::try_from(parent_parents).ok(),
@@ -839,6 +851,7 @@ fn subject<'a>(
     local_listed: bool,
     push: Option<&'a PushRecord>,
     card: Option<&'a CardRecord>,
+    reader: Option<menu::Reader<'a>>,
     shape: RowAnswers,
 ) -> menu::Subject<'a> {
     // The anchors of what the row reads through (`menu::reading`): the
@@ -877,6 +890,7 @@ fn subject<'a>(
             .and_then(|push| PushStanding::from_word(&push.state))
             .unwrap_or_default(),
         local: &lead.local,
+        reader,
         upstream,
         push_to: push.map_or("", |push| push.target.as_str()),
         tip_held_elsewhere: reading.head_reached_elsewhere,

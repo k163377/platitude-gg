@@ -79,9 +79,12 @@ QtObject {
     property string menuHeldLeaf: ""
     /// That worktree is the repository's own (`RefRowMenu.heldHome`).
     property bool menuHeldHome: false
-    /// What the `pull` row runs on that name, and the remote branch its `own` reason names — the same answer
-    /// `RefRowMenu`'s `pull` row reads.
+    /// What the `pull` row runs on that name, the branch it moves aside, the worktree holding that branch and the
+    /// remote branch its `own` reason names — the same answer `RefRowMenu`'s `pull` row reads.
     property string menuPullRuns: ""
+    property string menuPullInto: ""
+    property string menuPullHeldLeaf: ""
+    property bool menuPullHeldHome: false
     property string menuPullUpstream: ""
     /// The operation stopped in that reading, which the rows greyed for it name (`AppMenu.opName`).
     property string menuOpName: ""
@@ -224,7 +227,10 @@ QtObject {
         menuState.menuSwitchAsks = menu.switchAsks
         menuState.menuHeldLeaf = facts.lead.called
         menuState.menuHeldHome = facts.lead.home
-        menuState.menuPullUpstream = kind === "branch" ? facts.card.remoteCounterpart : ""
+        menuState.menuPullUpstream = kind === "branch" ? facts.card.remoteCounterpart : kind === "remote" ? name : ""
+        menuState.menuPullInto = facts.pulled.local
+        menuState.menuPullHeldLeaf = facts.pulled.called
+        menuState.menuPullHeldHome = facts.pulled.home
         menuState.menuPullRuns = menu.pullRuns
         return facts
     }

@@ -469,7 +469,8 @@ fn history(row: Row, r: &mut Reading<'_, '_>) -> Can {
 
 /// The `pull` row: what it fetches and moves — the row's branch and its
 /// upstream over the remote, which another worktree may hold, and where it
-/// runs here what HEAD's branch is set to (`git pull` brings that in) — and
+/// runs here what HEAD's branch is set to (`git pull` brings that in); on a
+/// remote row aside, the reading and the branch its line names — and
 /// what greys it: what stands in this tree where it runs here, and where it
 /// runs aside what holds that branch first. Nothing is pulled while an
 /// operation stands (user decision — ask before changing). Every judgement
@@ -499,12 +500,11 @@ fn pull(r: &mut Reading<'_, '_>) -> Can {
         }
         // The holder first: nothing done here lifts it — the pull is done in
         // its tab. The operation is finished here, and own commits are taken
-        // in from the branch itself, which the reader cannot switch to from
-        // here.
+        // in from the branch itself, which cannot be switched to from here.
         PullRuns::Aside => first([
-            (r.held(), Why::CheckedOutElsewhere),
+            (r.pulled_held(), Why::CheckedOutElsewhere),
             (r.standing(), Why::StoppedOperation),
-            (r.ahead() > 0, Why::OwnCommits),
+            (r.pulled_ahead() > 0, Why::OwnCommits),
         ]),
     }
 }

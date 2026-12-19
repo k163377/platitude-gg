@@ -58,6 +58,7 @@ QtObject {
     /// - `lead`: the row and where it leads (`NavSectionModel.leadOf` — `path`, `called`, `home`), and
     ///   the WORKTREE card's worktree (`card`), whether the tab stands in it and where the row's own branch would go
     ///   out (`place`);
+    /// - `pulled`: the branch an `aside` pull moves, led the same way — a branch row's own, a remote row's reader;
     /// - `menu`: core's answer for every row and card (`GitFacts.menuOn`): the rows there are and why each is greyed
     ///   (`lines`, read through `MenuLines`), and what some presses send;
     /// - `card`: the record the row's card stands on, the kind picking it in core (`NavSectionModel.cardOf`) — a
@@ -90,8 +91,14 @@ QtObject {
         const tab = refMenuFacts.repoTab
         const forward = open && (tab.authorMissing || tab.committerMissing)
                         ? refMenuFacts.graphModel.fastForwards(oidHex, tree.headOid) : ""
+        // A remote row's reader: the local branch whose upstream its reading is — the one its line names
+        // (`trackedBy`), with the counts the line carries for it —, which its `pull` row moves, held or not as that
+        // branch's own row is (`menu::Reader`).
+        const readerName = kind === "remote" ? refMenuFacts.remotesModel.trackedBy(full) : ""
+        const reader = readerName === "" ? undefined : refMenuFacts.leadOf("branch", readerName, "")
+        const readerCounts = reader === undefined ? undefined : refMenuFacts.remotesModel.countsOf(full)
         const menu = GitFacts.menuOn(seen, oidHex, history, open, tree, lead, card, refMenuFacts.landsListed(lead),
-                                     push, under === undefined ? [] : under,
+                                     reader, readerCounts, push, under === undefined ? [] : under,
                                      refMenuFacts.graphModel.parentCount(oidHex),
                                      refMenuFacts.graphModel.firstParentParents(oidHex),
                                      refMenuFacts.graphModel.shallowAt(oidHex), forward,
@@ -99,6 +106,7 @@ QtObject {
                                      refMenuFacts.cardChanged(lead))
         return {
             "lead": lead,
+            "pulled": reader === undefined ? lead : reader,
             "menu": menu,
             "card": card,
             "oid": oidHex,

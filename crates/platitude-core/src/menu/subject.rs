@@ -44,6 +44,9 @@ pub struct Subject<'a> {
     /// The local branch the row lands on: a branch row's own, a remote row's
     /// of its name, a worktree row's out there; empty for none.
     pub local: &'a str,
+    /// A remote row's reader: the local branch whose upstream it is, the one
+    /// its line names. `None` where no branch reads it, and on any other row.
+    pub reader: Option<Reader<'a>>,
     /// The upstream the row's card names; `None` for none.
     pub upstream: Option<UpstreamName<'a>>,
     /// The remote branch a push of the row's branch goes to, as the listing
@@ -115,6 +118,18 @@ impl Subject<'_> {
         }
         .filter(|_| self.open)
     }
+}
+
+/// The local branch measured against a remote row's reading — of several,
+/// the one the row carries the counts of and its line names
+/// (`session::BranchItem::tracked_by`) —, which the row's `pull` moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reader<'a> {
+    pub branch: &'a str,
+    /// How many commits it has that the reading lacks, as of the last fetch.
+    pub ahead: u32,
+    /// Another worktree has it out.
+    pub held: bool,
 }
 
 /// What the worktree a menu was raised on has out now, as the worktree
@@ -209,6 +224,9 @@ impl<'a> Facts<'a> {
                 }
             })
         });
+        // A remote row reads no far side of its own: the local branch its
+        // line names is measured against it.
+        let reader = row.reader.filter(|_| row.kind == Some(RefKind::Remote));
         Self {
             shape: Shape {
                 seen: row.seen,
@@ -216,6 +234,7 @@ impl<'a> Facts<'a> {
                 name: row.name,
                 moved: tree.moved(),
                 local: row.local,
+                reader: reader.map_or("", |reader| reader.branch),
                 tab_upstream: &tree.upstream,
                 upstream,
                 upstream_name: name,
@@ -237,6 +256,8 @@ impl<'a> Facts<'a> {
                 },
                 drifted: branch.is_some_and(|branch| branch.tracks == Tracks::Drifted),
                 ahead: branch.map_or(0, |branch| branch.ahead),
+                reader_ahead: reader.map_or(0, |reader| reader.ahead),
+                reader_held: reader.is_some_and(|reader| reader.held),
                 has_remote: branch.is_some_and(|branch| branch.has_remote),
                 tag_remote: tag.is_some_and(|tag| tag.has_remote()),
                 tag_held: tag.map_or(TagDeleteHeld::No, |tag| tag.held_back),

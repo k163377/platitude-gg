@@ -7,7 +7,7 @@ use super::decide::decide;
 use super::row::Row;
 use crate::Oid;
 use crate::footprint::Footprint;
-use crate::offers::{PullRuns, RefKind, TagDeleteHeld, TreeStanding};
+use crate::offers::{MovedBranch, PullRuns, RefKind, TagDeleteHeld, TreeStanding};
 use crate::remote::{Owning, PushStanding};
 use crate::stash::StashStanding;
 use crate::worktrees::Keeper;
@@ -40,6 +40,11 @@ pub struct State<'a> {
     /// How many commits a local branch has that its upstream lacks, as of
     /// the last fetch.
     pub ahead: u32,
+    /// The same of a remote row's reader ([`super::Shape::reader`]) against
+    /// the row's reading.
+    pub reader_ahead: u32,
+    /// Another worktree has a remote row's reader out.
+    pub reader_held: bool,
     /// The repository has a remote to name an upstream on.
     pub has_remote: bool,
     /// A tag's rows over there have a remote to go to.
@@ -282,6 +287,10 @@ impl Facts<'_> {
 /// What a menu is opened on, with everything its rows read: what is there
 /// decides the class ([`Class::on`]), the rest only greys.
 #[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one per menu stand, read by reference, never in a collection; boxed it would not be Copy"
+)]
 pub enum On<'a> {
     /// A ref's row of the left pane, or a graph row.
     Ref(Facts<'a>),
@@ -669,11 +678,20 @@ pub fn stash_why(stash: StashStanding) -> Option<Why> {
     }
 }
 
-/// What the `pull` row runs where the class has one: `git pull` on either
-/// end of the tab's own comparison — the tab's branch, or the remote branch
-/// it reads —, else the row's own branch fast-forwarded to its upstream.
+/// What the `pull` row runs where the class has one: `git pull` where the
+/// branch it moves is HEAD's, else that branch fast-forwarded to its
+/// upstream. A branch row moves its own; a remote row its reader — the
+/// branch its line names —, else the tab's branch where it is the tab's
+/// upstream.
 pub fn pull_runs(shape: &Shape<'_>) -> PullRuns {
-    if shape.tie() == Tie::Head || shape.kind == Some(RefKind::Remote) {
+    let here = match shape.kind {
+        Some(RefKind::Remote) if !shape.reader.is_empty() => {
+            matches!(shape.moved, Some(MovedBranch::Head(name)) if name == shape.reader)
+        }
+        Some(RefKind::Remote) => shape.compared(),
+        _ => shape.tie() == Tie::Head,
+    };
+    if here {
         PullRuns::Here
     } else {
         PullRuns::Aside

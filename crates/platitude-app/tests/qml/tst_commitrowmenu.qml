@@ -97,6 +97,8 @@ Item {
         switchAsks: false
         heldLeaf: ""
         pullRuns: "here"
+        pullInto: "feature/topic-a"
+        pullHeldLeaf: ""
         pullUpstream: "origin/feature/topic-a"
         onSwitchRequested: (kind, name) => root.asked = "switch " + kind + " " + name
         onCherryPickRequested: oidHex => root.asked = "cherry-pick " + oidHex
@@ -193,8 +195,9 @@ Item {
     /// beyond its words (`menu::Warn::word`) over the branch alone holding its tip (`only-holder` on `drop`).
     function aimAt(fields) {
         const all = { "targetKind": "branch", "targetName": "feature/topic-a", "switchAsks": false, "heldLeaf": "",
-                      "pullRuns": "here", "pullUpstream": "origin/feature/topic-a", "published": false,
-                      "rebasePublished": false, "opName": "" }
+                      "pullRuns": "here", "pullInto": "feature/topic-a", "pullHeldLeaf": "",
+                      "pullUpstream": "origin/feature/topic-a",
+                      "published": false, "rebasePublished": false, "opName": "" }
         const rows = Object.assign({}, root.commitLines)
         for (const key in fields) {
             if (key !== "lines" && key !== "warns")
@@ -351,11 +354,17 @@ Item {
             compare(root.row("pull").refTint, Theme.textPrimary, "in a local branch's colour")
             root.row("pull").triggered()
             compare(root.asked, "pull feature/topic-a", "a branch the worktree is not on is named to the press")
+            // On a remote branch's chip, the branch its line names — whose upstream it is — moves, not the chip's name.
+            root.aimAt({ targetKind: "remote", targetName: "origin/feature/topic-a", pullRuns: "aside" })
+            compare(root.row("pull").words, "into feature/topic-a", "the remote chip's local branch moves")
+            root.row("pull").triggered()
+            compare(root.asked, "pull feature/topic-a", "and is the one named to the press")
 
             root.aimAt({ pullRuns: "aside", lines: { "pull": "own" } })
             compare(root.row("pull").blockedReason,
                     "Cannot fast-forward — it has commits not on origin/feature/topic-a", "naming the upstream")
-            root.aimAt({ pullRuns: "aside", heldLeaf: "topic", lines: { "pull": "held" } })
+            // The holder named is the pulled branch's, not that of the branch the chip's name lands on.
+            root.aimAt({ pullRuns: "aside", heldLeaf: "other", pullHeldLeaf: "topic", lines: { "pull": "held" } })
             compare(root.row("pull").blockedReason, Words.checkedOutElsewhere("topic"))
             compare(root.row("pull").reasonMarkWord, "topic", "the holder's folder wears the tree mark in the tip")
 

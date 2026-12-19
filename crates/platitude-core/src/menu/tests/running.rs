@@ -8,7 +8,9 @@ use super::testkit::{
     BRANCH, REMOTE, STASH, TAG, at, greyed, on_graph, on_main, row, tag_far, tracking,
 };
 use crate::footprint::{Footprint, Scope};
-use crate::menu::{Can, Class, Facts, On, Row, Subject, UpstreamName, Why, lines, reliance};
+use crate::menu::{
+    Can, Class, Facts, On, Reader, Row, Subject, UpstreamName, Why, lines, reliance,
+};
 use crate::offers::{TagDeleteHeld, TagSides, Tracks};
 
 fn said_under(row: &Subject<'_>, under: &Footprint) -> BTreeMap<Row, Can> {
@@ -67,6 +69,27 @@ fn heads_upstream_named_off_the_tree_is_the_branch_here_it_tracks() {
     let base_moved = Footprint::of([Scope::BranchTip("base".into())]);
     assert!(waiting(&main, &base_moved).contains(&Row::Pull));
     assert!(!waiting(&main, &remote_delete("base")).contains(&Row::Pull));
+}
+
+/// A remote row's pull aside moves its reader, whatever the branch it lands
+/// on: it waits on a write moving that branch, as on the reading itself.
+#[test]
+fn a_remote_rows_pull_aside_waits_on_the_branch_it_moves() {
+    let tree = on_main();
+    let solo = Subject {
+        local: "solo",
+        reader: Some(Reader {
+            branch: "mywork",
+            ahead: 0,
+            held: false,
+        }),
+        ..row(REMOTE, "origin/solo", &tree)
+    };
+    let mywork_moved = Footprint::of([Scope::BranchTip("mywork".into())]);
+    assert!(waiting(&solo, &mywork_moved).contains(&Row::Pull));
+    assert!(waiting(&solo, &remote_delete("origin/solo")).contains(&Row::Pull));
+    let landing_moved = Footprint::of([Scope::BranchTip("solo".into())]);
+    assert!(!waiting(&solo, &landing_moved).contains(&Row::Pull));
 }
 
 #[test]

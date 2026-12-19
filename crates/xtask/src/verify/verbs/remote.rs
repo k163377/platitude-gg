@@ -607,12 +607,15 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "tracked=false state=publish",
     },
     // The `pull` row on the current branch, on its upstream, on a branch
-    // the worktree is not on (`--preset others-behind`'s `release`), and on
-    // a remote nothing here tracks, which must not carry it (a pull there
-    // would move a branch the row does not name). `into=`: every offered
-    // row names the branch that moves — `main` on its upstream's row too.
-    // `runs=` tells `git pull` from the fast-forward, which the picture
-    // cannot.
+    // the worktree is not on (`--preset others-behind`'s `release`) and on
+    // that branch's upstream (`origin/release`), on a remote read only by
+    // branches of other names (`--preset upstream-shapes`' `origin/base`,
+    // read by `topic-a` and `topic-b`, its line naming `topic-a`), and on a
+    // remote nothing here tracks, which must not carry it (a pull there
+    // would move a branch the row does not stand for). `into=`: every
+    // offered row names the branch that moves — `main` on its upstream's
+    // row, `release` on its, `topic-a` on `origin/base`'s. `runs=` tells
+    // `git pull` from the fast-forward, which the picture cannot.
     Verb {
         name: "pull-menu",
         when: &[
@@ -630,6 +633,16 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Is("release"),
                 "pull_menu open=true kind=branch pull=true code=pull sentence=true runs=aside \
                  into=release",
+            ),
+            (
+                Arg::IsOn("origin/release", "others-behind"),
+                "pull_menu open=true kind=remote pull=true code=pull sentence=true runs=aside \
+                 into=release",
+            ),
+            (
+                Arg::IsOn("origin/base", "upstream-shapes"),
+                "pull_menu open=true kind=remote pull=true code=pull sentence=true runs=aside \
+                 into=topic-a",
             ),
         ],
         plain: "pull_menu open=true kind=remote pull=false",

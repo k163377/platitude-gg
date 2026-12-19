@@ -195,16 +195,20 @@ pub enum Part {
     MovedTo,
     /// Another worktree's uncommitted changes.
     Carried,
-    /// A branch moved along its upstream: the row's own, or the tab's from
-    /// the remote branch it tracks. Only where the row names the one local
-    /// branch that moves (user decision — ask before changing): the tab's
-    /// branch on either end of the comparison the screen already shows as
-    /// ↑↓, another local branch on its own row. Not on another remote
-    /// branch's row (user decision — ask before changing): `git pull` moves
-    /// the branch it runs on, so there it would move one the row does not
-    /// name — bringing that remote branch into the current one is merge /
-    /// rebase. Not on the upstream row of another local branch either, for
-    /// the same reason, nor on tags and stashes.
+    /// A local branch moved along its upstream, on either end of that pair
+    /// — the pair a branch's row and its upstream's row both show as ↑↓:
+    /// the tab's branch by `git pull`, another local branch by a
+    /// fast-forward of its own. Only where the row stands for the one local
+    /// branch that moves (user decision — ask before changing): a remote
+    /// branch's row moves the branch whose upstream it is, the one its line
+    /// names ([`super::Shape::reader`]) — the line is a target of its own,
+    /// lit apart under the hand (user decision — ask before changing) —,
+    /// and failing that, as the tab's upstream, the tab's branch. Not on a
+    /// remote branch's row that is nobody's upstream (user decision — ask
+    /// before changing): `git pull` moves the branch it runs on, so there it
+    /// would move one the row does not stand for — bringing that remote
+    /// branch into the current one is merge / rebase. Not on tags and
+    /// stashes.
     Pulled,
     /// A local branch the tab is not on, sent from its own row; the tab's
     /// own goes out through the toolbar, where its counts are

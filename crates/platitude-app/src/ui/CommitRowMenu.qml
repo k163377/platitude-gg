@@ -68,7 +68,12 @@ Item {
     property bool heldHome: false
     /// What the `pull` row runs on that name — `here` / `aside`, "" for no row (`CommitMenuState.menuPullRuns`).
     required property string pullRuns
-    /// The remote branch that name tracks, which the `own` reason names (`RefRowMenu.pullUpstream`).
+    /// The branch an `aside` pull moves, and the name of the worktree holding it (`RefRowMenu.pullInto` /
+    /// `pullHeldLeaf` / `pullHeldHome`).
+    required property string pullInto
+    required property string pullHeldLeaf
+    property bool pullHeldHome: false
+    /// The remote branch that branch tracks, which the `own` reason names (`RefRowMenu.pullUpstream`).
     required property string pullUpstream
     /// git's answers about the branch's plain delete (refusal, landing, early check), live while the menu stands —
     /// passed straight through to `RefBranchMenu`, whose answers the delete rows read.
@@ -525,18 +530,18 @@ Item {
         AppMenuItem {
             id: pullCommitItem
             code: "pull"
-            // The branch that moves, in its own colour: the worktree's, or the chip's where the pull runs aside.
+            // The branch that moves, in its own colour: the worktree's, or the one the pull moves aside.
             refSentence: Words.intoBranch
-            refName: rowMenu.pullRuns === "aside" ? rowMenu.targetName : rowMenu.branch
+            refName: rowMenu.pullRuns === "aside" ? rowMenu.pullInto : rowMenu.branch
             refTint: rowMenu.pullRuns === "aside" ? Theme.textPrimary : Theme.textLink
             refMark: "branch"
             word: "pull"
-            whyNames: ({ "holder": rowMenu.heldLeaf, "upstream": rowMenu.pullUpstream })
-            reasonMarkWord: pullCommitItem.why === "held" ? rowMenu.heldLeaf : ""
-            reasonMarkKind: rowMenu.heldHome ? "home" : "tree"
+            whyNames: ({ "holder": rowMenu.pullHeldLeaf, "upstream": rowMenu.pullUpstream })
+            reasonMarkWord: pullCommitItem.why === "held" ? rowMenu.pullHeldLeaf : ""
+            reasonMarkKind: rowMenu.pullHeldHome ? "home" : "tree"
             reasonMarks: pullCommitItem.why === "own"
                          ? Words.listMarks(pullCommitItem.blockedReason, rowMenu.pullUpstream, "remote") : []
-            onTriggered: rowMenu.pullRequested(rowMenu.pullRuns === "aside" ? rowMenu.targetName : "")
+            onTriggered: rowMenu.pullRequested(rowMenu.pullRuns === "aside" ? rowMenu.pullInto : "")
         }
         // The sidebar's `push` row: the chip's branch sent, on the BRANCH card's answers.
         BranchPushRow {

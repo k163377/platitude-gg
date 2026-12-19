@@ -8,8 +8,9 @@ pub enum PullRuns {
     /// `git pull` in this worktree (`remote::pull`): the branch it is on,
     /// brought up to its upstream by a fast-forward (`--ff-only --no-rebase`).
     Here,
-    /// The row's own branch, one this worktree is not on, fast-forwarded to
-    /// its upstream (`remote::fast_forward`).
+    /// A local branch this worktree is not on, fast-forwarded to its
+    /// upstream (`remote::fast_forward`): a branch row's own, or a remote
+    /// row's reader (`menu::Shape::reader`).
     Aside,
 }
 

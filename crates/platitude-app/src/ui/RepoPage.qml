@@ -2003,6 +2003,9 @@ FocusScope {
             heldLeaf: commitMenuState.menuHeldLeaf
             heldHome: commitMenuState.menuHeldHome
             pullRuns: commitMenuState.menuPullRuns
+            pullInto: commitMenuState.menuPullInto
+            pullHeldLeaf: commitMenuState.menuPullHeldLeaf
+            pullHeldHome: commitMenuState.menuPullHeldHome
             pullUpstream: commitMenuState.menuPullUpstream
             stashHides: commitMenuState.menuStashHides
             stashName: commitMenuState.menuStashName
