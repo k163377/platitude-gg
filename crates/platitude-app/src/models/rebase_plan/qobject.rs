@@ -13,8 +13,6 @@ impl RebasePlanModel {
     qproperty!("ontoOid", Member = onto_oid, Notify = changed);
     qproperty!("root", Member = root, Notify = changed);
     qproperty!("ontoSubject", Member = onto_subject, Notify = changed);
-    qproperty!("ontoAuthor", Member = onto_author, Notify = changed);
-    qproperty!("ontoEmail", Member = onto_email, Notify = changed);
     qproperty!("ontoAvatar", Member = onto_avatar, Notify = changed);
     qproperty!("ontoAvatarUrl", Member = onto_avatar_url, Notify = changed);
     qproperty!("ontoRef", Member = onto_ref, Notify = changed);

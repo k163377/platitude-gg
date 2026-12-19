@@ -150,14 +150,6 @@ impl RepoTab {
         &self.gone.worktree
     }
     qproperty!(
-        "goneWorktreeChip",
-        Read = gone_worktree_chip,
-        Notify = changed
-    );
-    fn gone_worktree_chip(&self) -> &Vec<String> {
-        &self.gone.worktree_chip
-    }
-    qproperty!(
         "goneWorktreeBranch",
         Read = gone_worktree_branch,
         Notify = changed

@@ -360,7 +360,7 @@ Item {
             tryVerify(() => row.factsTipOut, undefined, "the path comes out on a second rest")
 
             // What was open once the turn the path went in had run out: a row whose lines the seat held while its tip
-            // stood (`SidebarRowGestures.openTipOut`) would still be open then, a beat behind the tip.
+            // stood would still be open then, a beat behind the tip.
             let openAsTipWent = "unseen"
             const note = () => {
                 if (!row.factsTipOut && openAsTipWent === "unseen") {

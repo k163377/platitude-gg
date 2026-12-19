@@ -630,7 +630,6 @@ MenuItem {
     /// name ahead of it in the code face — as the markup lays them (`refRulers`' `head` / `between`, the name's own
     /// `shownRuler`). A name ahead measured in the row's face would set the second mark over that mono name.
     readonly property real refLead1: menuItem.leadOf(1)
-    readonly property real refLead2: menuItem.leadOf(2)
     function leadOf(key) {
         const rulers = menuItem.refRulers
         if (rulers === null)

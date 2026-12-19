@@ -28,8 +28,6 @@ Item {
 
     /// Raise the standing question with this form in it; the page owns the bar.
     signal askRequested(string oidHex, string label, string accept, var run, var form)
-    /// Automation: the question was raised, and the two names it is between.
-    signal carryAsked(string kind, string from, string to)
 
     /// Whether this question is the one standing, which is what its bindings on the bar hang off.
     property bool asking: false
@@ -181,7 +179,6 @@ Item {
         // After the bar is up: raising it resets the properties the `asking` bindings below own, and a binding whose
         // value has not changed does not push back.
         carryFlow.asking = true
-        carryFlow.carryAsked(kind, carryFlow.oldSide, carryFlow.newSide)
     }
 
     /// The chooser's row `index` taken: the answer standing there (`answers`), unless the remote would turn it down.

@@ -33,8 +33,6 @@ Item {
     required property int depth
     required property bool folder
     required property bool eol_mark
-    /// The path the pane's line-ending card is out for; the card's own close clears it (`WipPane`).
-    property string pointedEolPath: ""
     /// How far a local branch stands from its upstream as of the last fetch; level on every other row (`HeadTrack`).
     required property var counts
     /// Whether the graph draws this row's thing: `shown`, `hidden`, or empty on a file, which no rule is about
@@ -884,9 +882,6 @@ Item {
             return ""
         return full
     }
-    /// Whether the card standing is this row's: the pane keeps the one answer and the row weighs it against its own
-    /// name (`NavSectionModel::point_eol`).
-    readonly property bool eolCardOut: navRow.eol_mark && navRow.pointedEolPath === navRow.fullName
     /// Whether the headless stand-in points at this row (the report reads the window's box itself — the output side).
     /// **`>= 0` first**: a pooled delegate reports `index` -1, which is also "no row", and every pooled row would claim
     /// the window's one tooltip (rules-refs/app-ui.md 「プールへ戻された delegate は `index` -1 を名乗る」).

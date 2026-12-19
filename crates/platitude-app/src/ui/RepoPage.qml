@@ -1236,10 +1236,7 @@ FocusScope {
         graphPane: graphPane
         onAskRequested: (oidHex, label, accept, run, form) =>
             page.startRowAsk(oidHex, label, "", false, accept, run, false, "", form, "")
-        onCarryAsked: (kind, from, to) => page.renameCarryAsked(kind, from, to)
     }
-    /// Automation: the question above was raised, and the two names it is between.
-    signal renameCarryAsked(string kind, string from, string to)
 
     // ---- a branch where a worktree stands on none --------------------
     WorktreeBranchFlow {
@@ -2779,8 +2776,8 @@ FocusScope {
     /// the unstaged heading (`NavItem.group`), so an untracked file can be the neighbour.
     ///
     /// Driven by the file list's `changed`, once the file is no longer there (the guard below; there is no
-    /// close-when-empty path), not by the re-read coming back empty: that read runs beside the status (`load_diff` /
-    /// `publish_status`) and can land before the list has moved — asking the list from before the write for the next
+    /// close-when-empty path), not by the re-read coming back empty: that read runs beside `publish_status`
+    /// and can land before the list has moved — asking the list from before the write for the next
     /// file, it opens the emptied side again and stops — and some sides never read empty (an untracked file staged
     /// whole, a picture). A file empty from the start stays in the list, so opening it closes nothing.
     /// Headless: `diff-follow`.

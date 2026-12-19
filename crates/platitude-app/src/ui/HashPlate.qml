@@ -283,10 +283,6 @@ ColumnLayout {
         const p = box.mapFromItem(item, position)
         return p.x >= 0 && p.y >= 0 && p.x < box.width && p.y < box.height
     }
-    /// Where this plate begins, in `item`'s x.
-    function leftEdge(item) {
-        return plate.mapToItem(item, Qt.point(0, 0)).x
-    }
     /// `"parent"` is the first parent's link, the one every commit but a root has.
     function fieldFor(which) {
         if (which !== "parent")

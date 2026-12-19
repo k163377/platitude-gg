@@ -152,9 +152,7 @@ AppCard {
         row.rightClick()
         return true
     }
-    /// Hover cannot be injected (verify-ui §hover の絵の撮り方): a run writes the row's `pointedAt` and reads the wash
-    /// back with `rowLit` (_PGG_AUTO_ACT=ref-list-lit) — off the row, not the picture: the wash is one step off the
-    /// ground, so a row that never took the answer pictures like one that did.
+    /// Headless runs set the row's `pointedAt` and read its `lit` directly (_PGG_AUTO_ACT=ref-list-lit).
     function pointRow(i) {
         const row = refList.rowAt(i)
         if (!row)
@@ -169,10 +167,6 @@ AppCard {
             return false
         row.leftClick(modifiers)
         return true
-    }
-    function rowLit(i) {
-        const row = refList.rowAt(i)
-        return row ? row.lit : false
     }
     /// Presses the name a row opens under itself (`RefChip.followMate`; _PGG_AUTO_ACT=ref-list-follow). False where
     /// the row has nowhere to go.
@@ -200,11 +194,6 @@ AppCard {
     function mateTo(i) {
         const row = refList.rowAt(i)
         return row && row.chip.mateGoes ? row.chip.mate.to : null
-    }
-    /// A row going nowhere wears the same wash as one leading somewhere, so a run has to say which it aimed at.
-    function rowLeadsNowhere(i) {
-        const row = refList.rowAt(i)
-        return row ? row.leadsNowhere : false
     }
     function rowArmed(i) {
         const row = refList.rowAt(i)

@@ -196,7 +196,6 @@ QtObject {
     }
     readonly property alias openKey: openRowSeat.openKey
     readonly property alias openSeat: openRowSeat.seat
-    readonly property alias openTipOut: openRowSeat.tipOut
     readonly property alias menuOnOpenRow: openRowSeat.menuOnRow
     /// `rowsRebuilt` a turn later, once however many sections changed in this one (`NavList`).
     readonly property TurnLater rowsRebuiltLater: TurnLater {

@@ -158,7 +158,6 @@ Rectangle {
     readonly property var rec: records.length > 0 ? records[0] : chip.noChip
     readonly property string recKind: rec.kind
     readonly property bool recHead: rec.isHead
-    readonly property bool recRemote: rec.hasRemote
     readonly property bool recPr: rec.hasPr
     readonly property bool recHere: rec.here
     // Another worktree has this branch out (the green frame). Read off the record, which is rebuilt with the ref

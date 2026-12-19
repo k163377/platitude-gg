@@ -48,7 +48,6 @@ Rectangle {
     readonly property real cmdX: program.x
     readonly property real cmdEnd: Math.min(argsText.x + argsText.implicitWidth, outcome.x)
     readonly property real outX: outcome.x
-    readonly property real outEnd: outcome.x + outcome.width
     /// How tall the command's own line is — below it is the block of words a failure carries.
     readonly property real lineHeight: line.height
 

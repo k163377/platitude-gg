@@ -74,8 +74,6 @@ pub struct RebasePlanModel {
     pub(super) onto_oid: String,
     pub(super) root: bool,
     pub(super) onto_subject: String,
-    pub(super) onto_author: String,
-    pub(super) onto_email: String,
     pub(super) onto_avatar: i32,
     pub(super) onto_avatar_url: String,
     /// A local branch standing on the base, named in place of the id in

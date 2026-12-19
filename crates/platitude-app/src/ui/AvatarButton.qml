@@ -42,9 +42,6 @@ Item {
 
     readonly property bool editable: avatarBox.email !== ""
     readonly property bool showBadge: avatarBox.editable && (avatarHover.hovered || avatarBox.pointedAt)
-    /// What the mark made of it, for a caller drawing the broken-signature word beside the face (`SignatureMark`).
-    readonly property bool signatureBroken: sigMark.broken
-    readonly property color signatureTone: sigMark.tone
     readonly property bool signatureTipShown: sigMark.tipShown
 
     signal clicked()

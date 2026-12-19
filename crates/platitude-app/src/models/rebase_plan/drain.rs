@@ -71,10 +71,8 @@ impl RebasePlanModel {
                 self.pushed_count = crate::encode::shown_count(preview.published);
                 let onto = preview.onto.unwrap_or_default();
                 self.onto_subject = onto.subject;
-                self.onto_author = onto.author_name.clone();
                 self.onto_avatar = crate::encode::avatar_code(&onto.author_name);
                 self.onto_avatar_url = avatars.url_of(&onto.author_email);
-                self.onto_email = onto.author_email;
                 self.onto_ref = preview.onto_ref;
                 self.loading = false;
                 // A click cannot bring an empty range (its row is in it),

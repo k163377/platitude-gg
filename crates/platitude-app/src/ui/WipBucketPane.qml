@@ -152,9 +152,6 @@ ColumnLayout {
             sideOurs: bucketPane.worktree.sideOurs
             sideTheirs: bucketPane.worktree.sideTheirs
             pointedTipRow: bucketPane.tipRow
-            // This bucket's own model names the row the card is out for: the same path in another bucket is another
-            // row (`WipPane.pointEolIn`).
-            pointedEolPath: bucketPane.model.pointedEolPath
             paneHand: bucketPane.paneHand
             // The target is this list's row: the section names the list, not the change (an untracked file's own
             // bucket is `untracked`, shown in the unstaged list). **A turn later while a read tells its rows**
