@@ -723,11 +723,7 @@ AutoActPart {
             const op = switchHeldTimer
             if (op.at("start")) {
                 if (Awaited.all("switch_held_idle", { "live": driver.menusLive(), "page": PageSettled.settled(page) }))
-                    op.input("sent", () => {
-                        page.showWip()
-                        wipPane.setMessage("chore: held by a hook", "")
-                        return driver.pressCommitNow("commit")
-                    })
+                    op.input("sent", () => driver.pressCommitSaying("chore: held by a hook"))
             } else if (op.at("sent")) {
                 if (Awaited.all("switch_held_out", { "out": repoTab.busyCount !== 0 }))
                     op.raiseRow("raised", op.branch)

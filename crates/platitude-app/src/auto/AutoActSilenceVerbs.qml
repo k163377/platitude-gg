@@ -97,11 +97,7 @@ AutoActPart {
                                                        "idle": repoTab.busyCount === 0,
                                                        "page": PageSettled.settled(page) }))
                     return
-                op.input("committed", () => {
-                    page.showWip()
-                    wipPane.setMessage("chore: commit under a silent walk", "")
-                    return driver.pressCommitNow("commit")
-                })
+                op.input("committed", () => driver.pressCommitSaying("chore: commit under a silent walk"))
                 return
             }
             if (op.at("committed")) {

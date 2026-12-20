@@ -387,9 +387,7 @@ AutoActPart {
                     return true
                 })
             }
-            page.showWip()
-            wipPane.setMessage("chore: held by a hook", "")
-            return driver.pressCommitNow("commit")
+            return driver.pressCommitSaying("chore: held by a hook")
         }
         onTriggered: {
             const op = menuWaitTimer

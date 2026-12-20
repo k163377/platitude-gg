@@ -264,17 +264,14 @@ AutoActPart {
                                             + " rows=" + unstagedModel.total)
         } else if (act === "wip-commit-half") {
             // Commits the staged half of `--preset dirty`, so the uncommitted row survives and is redrawn above the
-            // new HEAD — staged as found, as staging everything would leave no row.
-            page.showWip()
-            wipPane.setMessage("feat: record the staged half", "")
-            // HEAD as the write finds it: `during` stops with the write out and HEAD unmoved, the far side waits for
-            // it to move.
+            // new HEAD — staged as found, as staging everything would leave no row. HEAD is kept as the write finds it:
+            // `during` stops with the write out and HEAD unmoved, the far side waits for it to move.
             driver.act.witness("headBefore", worktree.headOid)
             if (arg === "during")
                 halfDuringTimer.start()
             else
                 halfSettledTimer.start()
-            driver.pressCommitNow("commit")
+            driver.pressCommitSaying("feat: record the staged half")
         } else if (act === "wip-message" || act === "wip-message-focus") {
             // A body is typed because an empty box has no text to take a colour. Read the pair: only the caret differs.
             page.showWip()

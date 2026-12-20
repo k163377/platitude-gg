@@ -497,6 +497,13 @@ Item {
             return true
         })
     }
+    /// This window's commit put out from wherever the page stands: the working tree shown, `subject` typed, the commit
+    /// pressed. Answers as `pressWrite` does.
+    function pressCommitSaying(subject) {
+        page.showWip()
+        wipPane.setMessage(subject, "")
+        return driver.pressCommitNow("commit")
+    }
     /// A fetch of every remote pressed as this run's write (`fetch`), so the run can wait on it by its ask's id.
     /// Answers as `pressWrite` does.
     function pressFetch() {

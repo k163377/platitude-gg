@@ -823,11 +823,7 @@ AutoActPart {
         /// This window's commit put out, for a run that presses under it.
         function commit() {
             if (Awaited.all("worktree_branch_idle", { "page": PageSettled.settled(page) }))
-                worktreeBranchTimer.input("sent", () => {
-                    page.showWip()
-                    wipPane.setMessage("chore: held by a hook", "")
-                    return driver.pressCommitNow("commit")
-                })
+                worktreeBranchTimer.input("sent", () => driver.pressCommitSaying("chore: held by a hook"))
         }
         /// What the run does outside, as a terminal would: nothing of the window's writes. Says whether it is done.
         function disturb() {
