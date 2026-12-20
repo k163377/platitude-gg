@@ -59,6 +59,16 @@ Item {
             compare(plate.tipWords(), "Copied!", "after the press it answers")
         }
 
+        /// Every field under `item` a screen reader is told of, by what it holds.
+        function readFields(item) {
+            const own = item.selectByMouse !== undefined && !item.Accessible.ignored ? [item.text] : []
+            return [].concat(own, ...[...item.children].map(child => readFields(child)))
+        }
+        /// The plate's values and nothing else: the word the parent line is measured by is not one of them.
+        function test_a_reader_is_told_the_plates_values_alone() {
+            compare(readFields(plate), ["164db4f7", "974a87e8"])
+        }
+
         function test_a_click_on_the_digits_copies_the_whole_hash() {
             const p = pointIn("hash", 0.5)
             mouseClick(root, p.x, p.y)

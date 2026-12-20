@@ -50,6 +50,8 @@ Item {
     /// A press on the words starts a selection here. Off only where a control stands over the words (the hash plate,
     /// the parent link); the selection is then driven in from beside (`SweepRoom`, `anchorFrom`).
     property bool grabbable: true
+    /// Stands to be measured by and draws nothing to read: a screen reader is not told of it.
+    property bool measureOnly: false
     /// Which end goes when the value is too wide: `"end"` (names, stamps — the head tells them apart), `"start"`, or
     /// `"middle"` (paths told apart by both ends — `DiffPaneHeader`'s, through `NameRun`); the same choice as
     /// `CutName.cutAt`. A middle cut
@@ -291,6 +293,8 @@ Item {
         selectedTextColor: Theme.textOnAccent
         padding: 0
         textMargin: 0
+        // On the field: ignoring the line around it leaves the field told.
+        Accessible.ignored: line.measureOnly
         Keys.onPressed: event => {
             if (copier.item && event.matches(StandardKey.Copy) && field.selectedText !== "") {
                 copier.item.copy(line.selected)

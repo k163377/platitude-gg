@@ -487,6 +487,7 @@ ColumnLayout {
             mono: true
             pixelSize: Theme.fontSm
             grabbable: false
+            measureOnly: true
             opacity: 0
             Layout.preferredWidth: 0
             Layout.alignment: Qt.AlignVCenter
