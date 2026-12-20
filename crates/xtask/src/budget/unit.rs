@@ -138,23 +138,51 @@ impl Admitted {
     }
 }
 
-/// A standalone command's ticket: it holds exactly one for its whole life
-/// ([`standalone`]), so a spawn site deep in another module can record
-/// what it started without a parameter threaded down to it.
+/// The ticket of the unit this process stands as ([`standalone`]), so a
+/// spawn site deep in another module can record what it started without a
+/// parameter threaded down to it.
 ///
-/// Only a command that is itself one unit sets it. A runner of steps (the
-/// gate, `replay`) holds many tickets from a [`Pool`] and records through
-/// each step's own (`watched::run_step`); through [`standalone`] its later
-/// steps would write at a ticket already taken down.
-static MINE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+/// One at a time: beside another, a child could not say whose it is. A
+/// command is one unit for its whole life; a run's tail is two, one after
+/// the other (`sweep::at_a_tail`: this tree's build directory, then the
+/// container's volume). A runner of steps (the gate, `replay`) holds many
+/// at once, from a [`Pool`], and records through each step's own
+/// (`watched::run_step`).
+pub(super) struct OwnTicket(std::sync::Mutex<Option<PathBuf>>);
+
+impl OwnTicket {
+    pub(super) const fn none() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    /// This process is `room`'s unit from here on.
+    pub(super) fn now(&self, room: &Admitted) {
+        if let Some((ticket, _)) = &room.mine {
+            *self.ticket() = Some(ticket.clone());
+        }
+    }
+
+    pub(super) fn started(&self, child: u32, program: &str) {
+        let ticket = self.ticket().clone();
+        if let Some(ticket) = ticket {
+            write_child(&ticket, child, program);
+        }
+    }
+
+    fn ticket(&self) -> std::sync::MutexGuard<'_, Option<PathBuf>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+static MINE: OwnTicket = OwnTicket::none();
 
 /// Records `program` at `child` in this process's own ticket (`MINE`);
 /// does nothing where it holds none — under a gate, under a parent's
 /// ticket, or before one was taken.
 pub(crate) fn child_started(child: u32, program: &str) {
-    if let Some(ticket) = MINE.get() {
-        write_child(ticket, child, program);
-    }
+    MINE.started(child, program);
 }
 
 /// Writes `child` and its program into `ticket`, under the ledger's lock
@@ -203,14 +231,14 @@ pub(crate) fn watched(command: &mut Command) -> std::io::Result<std::process::Ex
 pub(crate) const HELD: &str = "PGGDEV_BUDGET_HELD";
 
 /// The room for a command that is itself one unit (a session's verb, a
-/// container command, `shipped`).
+/// container command, `shipped`, a sweep).
 ///
 /// Tickets are taken only at a runner's steps (`gate::step::run_one`,
-/// `gate::runner`, `replay::run_line`) and at the top
-/// of a standalone command; everything below carries its parent's
-/// ([`under`]). That is answered before looking for a repository: inside a
-/// container there may be no road to the ledger. Nothing nests inside a
-/// standalone ticket, so no unit is counted twice.
+/// `gate::runner`, `replay::run_line`), at the top of a standalone
+/// command and at each half of a run's tail; everything below carries its
+/// parent's ([`under`]). That is answered before looking for a
+/// repository: inside a container there may be no road to the ledger.
+/// Nothing nests inside a standalone ticket, so no unit is counted twice.
 pub(crate) fn standalone(
     tree: &Path,
     weight: u32,
@@ -218,6 +246,7 @@ pub(crate) fn standalone(
     what: &str,
 ) -> Result<Admitted, String> {
     let room = marked(tree, weight, rank, what, std::env::var_os(HELD).is_some())?;
+    MINE.now(&room);
     if !room.waited.is_zero() {
         println!(
             "waited {} for room on the machine ({what}) — `cargo xtask budget` says who has it",
@@ -244,11 +273,6 @@ pub(super) fn marked(
             seat: &crate::budget::seat_of(tree),
             what,
         })?;
-    // From here on, whatever this process spawns is this unit's work. Set
-    // once: with a second unit, a child could not say which it belongs to.
-    if let Some((ticket, _)) = &room.mine {
-        let _ = MINE.set(ticket.clone());
-    }
     Ok(room)
 }
 

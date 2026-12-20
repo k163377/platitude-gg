@@ -403,6 +403,27 @@ fn my_name() -> String {
     )
 }
 
+/// A run's tail stands as two units, one after the other
+/// (`sweep::at_a_tail`).
+#[test]
+fn a_second_unit_s_child_is_written_on_the_second_unit_s_ticket() {
+    let dir = common("own-ticket");
+    let pool = Pool::at(&dir, 4);
+    let mine = unit::OwnTicket::none();
+    let first = pool
+        .admit(&ask("first", 4, Rank::Normal, "a"))
+        .expect("the first unit's ticket");
+    mine.now(&first);
+    drop(first);
+    let second = pool
+        .admit(&ask("second", 4, Rank::Normal, "a"))
+        .expect("the second unit's ticket");
+    mine.now(&second);
+    mine.started(4_000_000, "cargo");
+    let (ticket, _) = second.mine.as_ref().expect("a ticket of its own");
+    assert_eq!(ticket_at(ticket).child, 4_000_000);
+}
+
 #[test]
 fn a_ticket_takes_its_own_files_with_it() {
     let dir = common("clean-up");

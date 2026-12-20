@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::ONLY_IF_MOVED;
+use crate::budget::Rank;
 use crate::subprocess::Answer;
 
 #[cfg(test)]
@@ -237,14 +238,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
             ));
         }
     };
-    let (root, _busy) = crate::still::announced("sweep")?;
+    let root = crate::tree::workspace_root();
     match told {
-        Told::Now => sweep(&root, false),
-        Told::DryRun => sweep(&root, true),
+        Told::Now => as_a_unit(&root, Rank::Normal, false),
+        Told::DryRun => as_a_unit(&root, Rank::Normal, true),
         // The tail's half, against the build directory this process is
         // in. Never a verdict ([`at_a_tail`]).
         Told::IfTheGenerationMoved => {
-            here(&root, false);
+            here(&root, Rank::Normal, false);
             Ok(())
         }
     }
@@ -267,6 +268,9 @@ pub(crate) struct Tail {
     /// to (gate skill「確認は 3 段」), and the volume waits for the next
     /// run that has a Linux side.
     pub the_volume_too: bool,
+    /// Whose turn at the machine both halves ask for. A landing sweeps
+    /// with the landings behind it still waiting their turn.
+    pub rank: Rank,
 }
 
 impl Tail {
@@ -276,6 +280,7 @@ impl Tail {
         Self {
             whatever_the_key_says: false,
             the_volume_too: true,
+            rank: Rank::Landing,
         }
     }
 }
@@ -289,11 +294,11 @@ impl Tail {
 /// as well: a tree out here that could not be read says nothing about the
 /// volume, so the volume is asked either way.
 pub(crate) fn at_a_tail(dir: &Path, tail: &Tail) {
-    here(dir, tail.whatever_the_key_says);
+    here(dir, tail.rank, tail.whatever_the_key_says);
     let Some(whatever_the_key_says) = asks(tail) else {
         return;
     };
-    if let Err(why) = crate::linux::sweep_the_volume(dir, whatever_the_key_says) {
+    if let Err(why) = crate::linux::sweep_the_volume(dir, tail.rank, whatever_the_key_says) {
         println!("sweep: the container's build volume was left alone — {why}");
     }
 }
@@ -311,7 +316,7 @@ fn asks(tail: &Tail) -> Option<bool> {
 
 /// The half of a tail that sweeps the build directory this process is
 /// looking at, against that directory's own stamp.
-fn here(dir: &Path, whatever_the_key_says: bool) {
+fn here(dir: &Path, rank: Rank, whatever_the_key_says: bool) {
     let was = stamped(dir).map(|(key, _)| key);
     match generation(dir) {
         Ok(key) if !whatever_the_key_says && was.as_deref() == Some(key.as_str()) => {
@@ -332,9 +337,20 @@ fn here(dir: &Path, whatever_the_key_says: bool) {
             return;
         }
     }
-    if let Err(why) = sweep(dir, false) {
+    if let Err(why) = as_a_unit(dir, rank, false) {
         println!("sweep: nothing taken away — {why}");
     }
+}
+
+/// [`sweep`] as the unit of the machine it is: its reading compiles
+/// whatever the tree has not built, the whole workspace once a generation
+/// has moved. Room first, the announcement inside it, as at every unit
+/// (`budget` §What waits for what); in the container both are the host
+/// side's, and neither is asked for here.
+fn as_a_unit(root: &Path, rank: Rank, dry_run: bool) -> Result<(), String> {
+    let _room = crate::budget::standalone(root, crate::budget::COMPILE, rank, "sweep")?;
+    let _busy = crate::still::busy(root, "sweep")?;
+    sweep(root, dry_run)
 }
 
 /// Reads the live set, walks each profile directory it answers for, and
@@ -428,12 +444,18 @@ fn live(root: &Path) -> Result<(BTreeMap<String, Alive>, usize), String> {
         cmd.args(line)
             .arg("--message-format=json-render-diagnostics")
             .current_dir(root);
-        // Under this verb's own announcement, so a build inside it is
-        // not a second thing for a measurement to wait for.
+        // Under the sweep's own announcement ([`as_a_unit`]), so a build
+        // inside it is not a second thing for a measurement to wait for.
         crate::still::step(&mut cmd);
         let log = said.join(format!("{REPLAY}{at}.json"));
         println!("  cargo {}", line.join(" "));
-        match crate::subprocess::bounded("a sweep's reading", cmd, REPLAY_CEILING, Some(&log)) {
+        match crate::subprocess::bounded_work(
+            "a sweep's reading",
+            cmd,
+            REPLAY_CEILING,
+            Some(&log),
+            &|pid| crate::budget::child_started(pid, "cargo"),
+        ) {
             Answer::Ended { status, stdout } if status.success() => {
                 compiled += read_artifacts(root, &stdout, &mut live);
                 for (profile, alive) in &mut live {

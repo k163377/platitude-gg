@@ -60,7 +60,28 @@ pub(crate) fn bounded(
     ceiling: Duration,
     said: Option<&Path>,
 ) -> Answer {
-    run_bounded(what, command, ceiling, said, Stderr::Dropped, Stdin::Null)
+    bounded_work(what, command, ceiling, said, &|_| {})
+}
+
+/// [`bounded`], with the child's pid handed to `started` the moment it
+/// stands: for a child that is the work of a ticket, which the ledger is
+/// told of (`budget::child_started`), rather than a look at something.
+pub(crate) fn bounded_work(
+    what: &str,
+    command: Command,
+    ceiling: Duration,
+    said: Option<&Path>,
+    started: &dyn Fn(u32),
+) -> Answer {
+    run_bounded(
+        what,
+        command,
+        ceiling,
+        said,
+        Stderr::Dropped,
+        Stdin::Null,
+        started,
+    )
 }
 
 /// What a bounded command is given to read.
@@ -102,6 +123,7 @@ pub(crate) fn bounded_apart(
         Some(said),
         Stderr::Apart(refused),
         stdin,
+        &|_| {},
     )
 }
 
@@ -123,6 +145,7 @@ pub(crate) fn bounded_both_streams(
         Some(said),
         Stderr::WithStdout,
         Stdin::Null,
+        &|_| {},
     )
 }
 
@@ -133,6 +156,7 @@ fn run_bounded(
     said: Option<&Path>,
     stderr: Stderr<'_>,
     stdin: Stdin,
+    started: &dyn Fn(u32),
 ) -> Answer {
     let no_file = |error: std::io::Error| {
         Answer::Unstarted(format!(
@@ -171,6 +195,7 @@ fn run_bounded(
         Ok(child) => child,
         Err(error) => return Answer::Unstarted(format!("{what} could not be started: {error}")),
     };
+    started(child.id());
     // The writing end of [`Stdin::Closed`]'s pipe: held, it is an input
     // that never ends.
     drop(child.stdin.take());

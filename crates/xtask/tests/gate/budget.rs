@@ -391,3 +391,46 @@ fn a_child_under_its_parent_s_ticket_is_admitted_though_the_machine_is_full() {
     child.let_go();
     whole.let_go();
 }
+
+/// The sweep behind a green gate compiles whatever the tree never built, so
+/// it is a unit like the steps before it. Everything that compiles is
+/// answered by a stamp here, and what is asked again takes the room the
+/// holder leaves: the sweep is the one unit it keeps waiting.
+#[test]
+fn the_sweep_behind_a_green_gate_waits_for_its_room() {
+    let (sandbox, repo) = sandbox("budget-sweep");
+    let seat = &sandbox.seat;
+    sandbox.write_refs(seat, 61);
+    sandbox.commit_all(seat, "feat(core): sixty-one", &[]);
+    let gated = ["--host-only", "--jobs", "8"];
+    sandbox.gate_ok(seat, &gated);
+    // The generation that run stamped, so that the next tail sweeps again.
+    std::fs::remove_dir_all(seat.join("target/sweep")).expect("the generation's stamp");
+
+    // Of eight verbs a side's twenty-six (`budget::demand`): what is left
+    // holds a step that reads, and no step that compiles.
+    let mut most = hold(&sandbox, &repo, "most", &["--jobs", "8", "--weight", "23"]);
+    most.wait_admitted();
+    std::thread::scope(|scope| {
+        let gate = scope.spawn(|| sandbox.gate(seat, &gated, &[]));
+        let mut wait = Wait::new("the sweep in the queue", Budget::SUITE, LOOK_AGAIN);
+        let queued = loop {
+            let seen = standing(&sandbox, &repo);
+            if seen.contains("— sweep (") {
+                break true;
+            }
+            if gate.is_finished() {
+                break false;
+            }
+            wait.saw(seen);
+            if let Err(expired) = wait.look_again("it waiting for room") {
+                println!("{expired}");
+                break false;
+            }
+        };
+        most.let_go();
+        let (ok, text) = gate.join().expect("the gate's thread");
+        assert!(queued, "the sweep asked nobody for room:\n{text}");
+        assert!(ok, "{text}");
+    });
+}

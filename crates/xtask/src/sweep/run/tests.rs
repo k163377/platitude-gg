@@ -680,6 +680,7 @@ fn a_tail_with_a_linux_side_asks_the_volume_on_the_volumes_own_terms() {
         asks(&Tail {
             whatever_the_key_says,
             the_volume_too,
+            rank: crate::budget::Rank::Normal,
         })
     };
     assert_eq!(tier(false, true), Some(false), "gate, and the key decides");

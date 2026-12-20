@@ -461,7 +461,11 @@ fn stop(
 /// sides alike. In a container of its own: the gate's goes down with its
 /// side, and the volume outlives it. It never builds an image: a tag that
 /// is not there is one nothing has built in the volume under.
-pub(crate) fn sweep_the_volume(root: &Path, whatever_the_key_says: bool) -> Result<(), String> {
+pub(crate) fn sweep_the_volume(
+    root: &Path,
+    rank: crate::budget::Rank,
+    whatever_the_key_says: bool,
+) -> Result<(), String> {
     if cfg!(target_os = "linux") {
         // There is no volume: the container drops out here and both
         // sides build in the one directory the caller has just swept.
@@ -483,7 +487,7 @@ pub(crate) fn sweep_the_volume(root: &Path, whatever_the_key_says: bool) -> Resu
     let _room = crate::budget::standalone(
         root,
         crate::budget::weight_of(&command, false),
-        crate::budget::Rank::Normal,
+        rank,
         "the container's sweep",
     )?;
     let _busy = crate::still::busy(root, "linux")?;

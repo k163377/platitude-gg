@@ -178,6 +178,7 @@ fn gate(args: &[String]) -> Result<(), String> {
         &crate::sweep::Tail {
             whatever_the_key_says: opts.whole,
             the_volume_too: !opts.host_only,
+            rank: crate::budget::Rank::Normal,
         },
     );
     Ok(())
