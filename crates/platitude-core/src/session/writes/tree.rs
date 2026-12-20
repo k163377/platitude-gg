@@ -18,15 +18,20 @@ pub enum TreeWrite {
     /// `git add` for whole files.
     StagePaths { paths: Vec<String> },
     /// `git add --all` for the whole working tree, untracked included.
-    StageAll,
+    ///
+    /// It names no file, so it holds to the operation `stop` saw, or to none
+    /// ([`integrate::StopSeen`]): the conflicts of one stopped since would go
+    /// in as resolved, their markers with them.
+    StageAll { stop: integrate::StopSeen },
     /// `git add` over every path git reports as unmerged: the whole
     /// conflicted bucket marked resolved in one write.
     ///
     /// The set is read under the write lock, where the command runs: a list
     /// gathered in the UI predates the writes queued ahead, and a path that
     /// stopped being conflicted in between would be staged for real. The
-    /// unstaged bucket beside it is not included.
-    StageConflicted,
+    /// unstaged bucket beside it is not included. Held to `stop` as
+    /// [`Self::StageAll`] is.
+    StageConflicted { stop: integrate::StopSeen },
     /// Empties the index back to HEAD.
     ///
     /// `git reset` with no paths puts a stopped merge, pick or revert down
@@ -307,15 +312,17 @@ impl TreeWrite {
                     stage::stage_paths(&exec, &repo.workdir, &paths, &cancel).await
                 }),
             ),
-            Self::StageAll => staging(
+            Self::StageAll { stop } => staging(
                 OperationKind::Stage,
                 task(move |exec, repo, cancel| async move {
+                    stop_stands(&exec, &repo, &stop, StopPress::Stage, &cancel).await?;
                     stage::stage_all(&exec, &repo.workdir, &cancel).await
                 }),
             ),
-            Self::StageConflicted => staging(
+            Self::StageConflicted { stop } => staging(
                 OperationKind::Stage,
                 task(move |exec, repo, cancel| async move {
+                    stop_stands(&exec, &repo, &stop, StopPress::Stage, &cancel).await?;
                     // None left — the bucket emptied while queued — is no
                     // failure.
                     stage::stage_conflicted(&exec, &repo.workdir, &cancel)
@@ -452,10 +459,10 @@ fn commit(
         AfterWrite::Graph,
         moving_head(),
         task(move |exec, repo, cancel| async move {
-            let (holds, asked, press) = if options.amend {
-                (Holds::Tip, Asked::Amend, StopPress::Amend)
+            let (holds, asked) = if options.amend {
+                (Holds::Tip, Asked::Amend)
             } else {
-                (Holds::Branch, Asked::Commit, StopPress::Commit)
+                (Holds::Branch, Asked::Commit)
             };
             let before = if options.amend {
                 s.moving_off(&exec, &repo, &["HEAD".to_string()]).await?
@@ -463,7 +470,7 @@ fn commit(
                 Vec::new()
             };
             head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
-            stop_stands(&exec, &repo, &stop, press, &cancel).await?;
+            stop_stands(&exec, &repo, &stop, asked.press(), &cancel).await?;
             commit::commit(&exec, &repo, &message, options, &cancel).await?;
             s.note_index_committed();
             s.owe_page(PageRead::LeftBehind(before));

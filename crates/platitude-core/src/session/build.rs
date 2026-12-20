@@ -258,15 +258,12 @@ impl Carried<'_> {
     /// The answer when an operation stands as the carry begins: `git
     /// stash push` resets the tree and takes the operation's marker
     /// (`MERGE_HEAD`, `REVERT_HEAD` …) down with it, so nothing is carried
-    /// under one. A rewrite says so in a report of its own. A pull keeps
-    /// git's refusal: the screen offers none under a standing operation
-    /// (`menu::Why::StoppedOperation`), and git's own check before its
-    /// fast-forward reads `MERGE_HEAD` and `CHERRY_PICK_HEAD` but not
-    /// `REVERT_HEAD` (builtin/merge.c, the minimum to 2.55), so this is the
-    /// backstop. A merge is turned down ahead of the carry
-    /// (`writes::HistoryWrite::Merge`). A move cannot get here: git refuses
-    /// every move under a standing operation in words of its own (why a
-    /// rewrite cannot be left to git: `carry_across`).
+    /// under one. The backstop for one begun since the write asked
+    /// (`writes::AsPressed`, `RemoteWrite::Pull`): a rewrite, which git
+    /// refuses in the words of a dirty tree (`carry_across`), says so in a
+    /// report of its own; a merge and a pull keep git's refusal. A move cannot
+    /// get here: git refuses every move under a standing operation in words of
+    /// its own.
     fn under_standing(&self, state: &OpState, refusal: GitError) -> GitError {
         match self {
             Carried::Rewrite(_) => report::rewrite_while_standing(standing_name(state)),
@@ -517,9 +514,7 @@ async fn carry_across(
     // `stash push` that follows writes a resolved index and takes the marker
     // down with it, so the pop would land the resolution as plain staged
     // changes and call it a success. Only an unresolved conflict is safe by
-    // accident: git will not stash an unmerged index. The backstop for
-    // every carried route; a plan run is refused before this
-    // (`HistoryWrite::RebaseInteractive`). A bisect carries — it is no
+    // accident: git will not stash an unmerged index. A bisect carries — it is no
     // `InProgress` and survives a stash. Held by
     // `integrate_integration::standing_op` / `session_integration::standing_op`.
     let state = opstate::detect(executor, &repo.workdir, cancel).await?;

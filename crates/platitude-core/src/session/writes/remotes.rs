@@ -9,8 +9,10 @@ use super::super::build::{Integrate, Landed, integrate_carrying};
 use super::super::discard_record::{record_token, remote_tip};
 use super::super::leaving::LeavingRef;
 use super::super::page_reads::PageRead;
+use super::stop::none_stands;
 use super::*;
 use crate::discards;
+use crate::report::StopPress;
 
 /// A write that reaches a remote, or what this repository says of one.
 pub enum RemoteWrite {
@@ -38,6 +40,11 @@ pub enum RemoteWrite {
     /// asked for that branch to be brought up to date, not for whatever is
     /// checked out by then. Pressed on no branch there is none to name, and
     /// it is refused where HEAD left ([`HeadSeen`]).
+    ///
+    /// Offered with no operation standing, so one that stands in this worktree
+    /// by its turn refuses it where HEAD is on the branch (`stop::none_stands`):
+    /// the fast-forward takes the message of a settled revert with it, which
+    /// then has none to go on with.
     Pull { head: HeadSeen },
     /// The pull of a branch this worktree is not on
     /// ([`remote::fast_forward`]).
@@ -317,6 +324,7 @@ fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
             use super::head::{Asked, Found, branch_found};
             match branch_found(&exec, &repo, &seen, Asked::Pull, &cancel).await? {
                 Found::Here => {
+                    none_stands(&exec, &repo, StopPress::Pull, &cancel).await?;
                     let what = Integrate::Pull { timeout };
                     let Landed { landing, rest } =
                         integrate_carrying(&exec, &repo, &what, &cancel).await?;

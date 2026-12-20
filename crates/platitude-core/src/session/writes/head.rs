@@ -2,7 +2,9 @@
 //! check a write that carries it makes before git touches anything
 //! ([`head_stands`]).
 
+use super::stop::none_stands;
 use super::*;
+use crate::report::StopPress;
 
 /// Where HEAD stood as the press that acts on it was made: the screen's
 /// reading (`offers::TreeStanding::head_seen`), the branch it was on — or,
@@ -58,6 +60,23 @@ impl Asked {
             Self::Reset => "reset",
             Self::Commit => "commit",
             Self::Amend => "amend",
+        }
+    }
+
+    /// The same press, as a refusal over a stopped operation names it.
+    pub(super) fn press(self) -> StopPress {
+        match self {
+            Self::Merge => StopPress::Merge,
+            Self::Pull => StopPress::Pull,
+            Self::Rebase => StopPress::Rebase,
+            Self::CherryPick => StopPress::CherryPick,
+            Self::Revert => StopPress::Revert,
+            Self::Squash => StopPress::Squash,
+            Self::Drop => StopPress::Drop,
+            Self::Reword => StopPress::Reword,
+            Self::Reset => StopPress::Reset,
+            Self::Commit => StopPress::Commit,
+            Self::Amend => StopPress::Amend,
         }
     }
 }
@@ -132,9 +151,10 @@ pub(super) async fn head_stands(
     Err(seen.refusal(&now, asked))
 }
 
-/// What a write into the branch HEAD is on was pressed on, for the last read
-/// before git ([`Self::stands`]) — each time, where the command is run again
-/// behind a stash (`build::Carried`).
+/// What a merge, a pick, a revert or a rewrite was pressed on: the branch
+/// `seen` saw, with no operation standing (`menu::Why::StoppedOperation`).
+/// Asked as the last read before git ([`Self::stands`]) — each time, where the
+/// command is run again behind a stash (`build::Carried`).
 #[derive(Clone, Copy)]
 pub(in crate::session) struct AsPressed<'a> {
     pub(in crate::session) seen: &'a HeadSeen,
@@ -142,16 +162,16 @@ pub(in crate::session) struct AsPressed<'a> {
 }
 
 impl AsPressed<'_> {
-    /// [`head_stands`] on the branch.
+    /// [`head_stands`] on the branch, then [`none_stands`].
     pub(in crate::session) async fn stands(
         &self,
         exec: &GitExecutor,
         repo: &RepoInfo,
         cancel: &CancellationToken,
     ) -> Result<(), GitError> {
-        head_stands(exec, repo, self.seen, Holds::Branch, self.asked, cancel)
-            .await
-            .map(drop)
+        let asked = self.asked;
+        head_stands(exec, repo, self.seen, Holds::Branch, asked, cancel).await?;
+        none_stands(exec, repo, asked.press(), cancel).await
     }
 }
 

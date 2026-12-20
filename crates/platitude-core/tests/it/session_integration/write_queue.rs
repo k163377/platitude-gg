@@ -11,7 +11,7 @@ use platitude_core::OperationKind;
 use platitude_core::branch::ResetMode;
 use platitude_core::commit::CommitOptions;
 use platitude_core::footprint::{Reliance, Scope};
-use platitude_core::integrate::MergeOptions;
+use platitude_core::integrate::{MergeOptions, StopSeen};
 use platitude_core::remote::TrackingRef;
 use platitude_core::report::ReportKind;
 use platitude_core::session::SessionEvent;
@@ -203,7 +203,9 @@ async fn marking_the_conflicts_resolved_leaves_the_rest_of_the_tree_alone() {
 
     let (sink, session) = opened(&repo).await;
     session
-        .submit(TreeWrite::StageConflicted)
+        .submit(TreeWrite::StageConflicted {
+            stop: StopSeen::of("merge", 0, String::new()),
+        })
         .expect("accepted");
     assert_eq!(
         write_result(&sink, OperationKind::Stage).await,
@@ -254,7 +256,9 @@ async fn conflicts_past_one_command_line_are_all_marked_resolved() {
 
     let (sink, session) = opened(&repo).await;
     session
-        .submit(TreeWrite::StageConflicted)
+        .submit(TreeWrite::StageConflicted {
+            stop: StopSeen::of("merge", 0, String::new()),
+        })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Stage).await, None);
 

@@ -7,13 +7,16 @@
 
 use super::held_to_the_press::{Said, commit_of, commit_under, refused_as, said};
 use crate::support::integrate::conflicting_branches;
+use crate::support::remote::{moved_over_there, origin_and_clone};
 use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, in_each_store, oid};
 use platitude_core::branch::CheckoutTarget;
 use platitude_core::integrate::{Continuation, InProgress, StopSeen};
 use platitude_core::report::{ReportKind, StopPress};
-use platitude_core::session::{HeadSeen, HistoryWrite, SessionEvent, StashWrite, TreeWrite, Write};
+use platitude_core::session::{
+    HeadSeen, HistoryWrite, RemoteWrite, SessionEvent, StashWrite, TreeWrite, Write,
+};
 use std::sync::Arc;
 
 /// The stop as the screen shows it: what the newest status says stands, read
@@ -630,6 +633,53 @@ fn putting_down(press: StopPress, stop: &StopSeen) -> Write {
     .into()
 }
 
+/// A stage of everything and a press that marks every conflict resolved name no
+/// file, so they would take the next step's conflicts in as they stand, the
+/// markers with them. Pressed on a step the rebase has left, either is refused
+/// and leaves the conflict; pressed on the one that stands, it settles it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_that_names_no_file_stages_only_the_conflicts_on_screen() {
+    for resolves in [false, true] {
+        let mut repo = rebase_stopped_on_the_first_of_two();
+        let (sink, session) = opened(&repo).await;
+        let first = stop_shown(&sink, &session).await;
+        repo.git_expect_failure(&["rebase", "--skip"]);
+        let tree = repo.git(&["status", "--porcelain=v2"]);
+        assert!(tree.contains("u UU"), "the second conflict stands: {tree}");
+
+        let id = session
+            .submit(staging_whole(resolves, &first))
+            .expect("accepted")
+            .id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::StopMoved(StopPress::Stage), "", "rebase"),
+            "resolves {resolves}"
+        );
+        assert_eq!(repo.git(&["status", "--porcelain=v2"]), tree);
+
+        let second = stop_shown(&sink, &session).await;
+        let id = session
+            .submit(staging_whole(resolves, &second))
+            .expect("accepted")
+            .id;
+        assert_eq!(write_answer(&sink, id).await, None, "resolves {resolves}");
+        assert_eq!(repo.git(&["ls-files", "--unmerged"]), "");
+        session.close_and_wait().await;
+    }
+}
+
+/// Everything staged, or with `resolves` every conflict marked resolved,
+/// pressed on `stop`.
+fn staging_whole(resolves: bool, stop: &StopSeen) -> TreeWrite {
+    let stop = stop.clone();
+    if resolves {
+        TreeWrite::StageConflicted { stop }
+    } else {
+        TreeWrite::StageAll { stop }
+    }
+}
+
 /// Each operation git stops in, begun on the commit HEAD is on and stopped
 /// with HEAD still there.
 const STOPS_WHERE_HEAD_IS: [(&str, &[&str]); 4] = [
@@ -698,6 +748,16 @@ fn commits(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
     ]
 }
 
+/// Everything staged, and every conflict marked resolved.
+fn both_staging(_: &mut TestRepo) -> Vec<(StopPress, Write)> {
+    [false, true]
+        .map(|resolves| {
+            let write = staging_whole(resolves, &StopSeen::default());
+            (StopPress::Stage, write.into())
+        })
+        .into()
+}
+
 /// Everything staged taken out of the index, and everything set aside.
 fn both_put_down(_: &mut TestRepo) -> Vec<(StopPress, Write)> {
     [StopPress::Unstage, StopPress::Stash]
@@ -731,6 +791,39 @@ fn brought_in(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
     ]
 }
 
+/// HEAD replayed onto `topic`, its commit folded into the one under it, and
+/// left out.
+fn rewrites(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
+    use platitude_core::integrate::{Pressed, RebaseOptions};
+    let topic = oid(&repo.git(&["rev-parse", "topic"]));
+    let tip = oid(&repo.git(&["rev-parse", "HEAD"]));
+    let head = repo.head_seen();
+    let rebase = HistoryWrite::Rebase {
+        onto: Pressed {
+            oid: topic,
+            name: None,
+        },
+        options: RebaseOptions::default(),
+        head: head.clone(),
+    };
+    let squash = HistoryWrite::Squash {
+        oid: tip,
+        head: head.clone(),
+    };
+    let drop = HistoryWrite::Drop { oid: tip, head };
+    vec![
+        (StopPress::Rebase, rebase.into()),
+        (StopPress::Squash, squash.into()),
+        (StopPress::Drop, drop.into()),
+    ]
+}
+
+/// The conflict of a stop settled to what HEAD has: nothing is staged, so git
+/// finds nothing in a rewrite's way but the operation's own marker.
+fn settle_to_heads_side(repo: &mut TestRepo) {
+    repo.git(&["checkout", "-q", "HEAD", "--", "."]);
+}
+
 /// HEAD moved to its parent, each way the index and the files can go.
 fn resets(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
     use platitude_core::branch::ResetMode;
@@ -754,6 +847,13 @@ async fn a_commit_pressed_with_none_standing_goes_into_no_operation() {
     none_pressed_with_none_standing_meets_one(commits, settle_the_conflict).await;
 }
 
+/// `git add --all` takes conflicts in as resolved, whoever stopped on them:
+/// pressed with none on screen, neither press that names no file does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_that_names_no_file_resolves_no_conflict_that_stands_by_its_turn() {
+    none_pressed_with_none_standing_meets_one(both_staging, |_| {}).await;
+}
+
 /// git's `reset` with no paths and its `stash push` take a merge, a pick or a
 /// revert down unsaid: pressed with none on screen, neither does.
 #[tokio::test(flavor = "multi_thread")]
@@ -767,6 +867,67 @@ async fn an_unstage_and_a_stash_take_down_no_operation_that_stands_by_their_turn
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_a_pick_and_a_revert_are_laid_into_no_operation() {
     none_pressed_with_none_standing_meets_one(brought_in, settle_the_conflict).await;
+}
+
+/// git replays over a merge, a pick or a revert settled to nothing, ending it
+/// unsaid or leaving it under a rebase of its own; with anything staged it
+/// turns a rewrite down in the words of a dirty tree.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rebase_a_squash_and_a_drop_go_over_no_operation_that_stands_by_their_turn() {
+    crate::support::session::install_todo_editor();
+    for left in [settle_to_heads_side, settle_the_conflict] {
+        none_pressed_with_none_standing_meets_one(rewrites, left).await;
+    }
+}
+
+/// git's fast-forward takes a settled revert's message with it and leaves the
+/// revert standing, which then has nothing to commit under. A merge and a pick
+/// git turns down in words of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_is_made_under_no_operation_that_stands_by_its_turn() {
+    for (op, line) in STOPS_WHERE_HEAD_IS {
+        // On its branch throughout: a rebase takes HEAD off it.
+        if op == "rebase" {
+            continue;
+        }
+        let (bare, mut repo) = origin_and_clone();
+        for (text, subject) in [("1\n", "f1"), ("22\n", "f2"), ("333\n", "f3")] {
+            repo.commit_file("f.txt", text, subject);
+        }
+        repo.git(&["push", "-q", "-u", "origin", "main"]);
+        repo.git(&["switch", "-q", "-c", "side", "HEAD~1"]);
+        repo.commit_file("f.txt", "side\n", "side change");
+        repo.git(&["switch", "-q", "main"]);
+        moved_over_there(&bare, "main", "q.txt", "far");
+        let (sink, session) = opened(&repo).await;
+        assert_eq!(stop_shown(&sink, &session).await, StopSeen::default());
+        let head = repo.head_seen();
+
+        repo.git_expect_failure(line);
+        settle_the_conflict(&mut repo);
+        let standing = stop_shown(&sink, &session).await;
+        let id = session
+            .submit(RemoteWrite::Pull { head: head.clone() })
+            .expect("accepted")
+            .id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::WhileStanding(StopPress::Pull), "", op)
+        );
+        assert_eq!(repo.head_seen(), head, "{op}");
+        assert_eq!(stop_shown(&sink, &session).await, standing, "{op}");
+
+        let id = session
+            .submit(HistoryWrite::Resolve {
+                continuation: Continuation::Continue,
+                seen: standing,
+            })
+            .expect("accepted")
+            .id;
+        assert_eq!(write_answer(&sink, id).await, None, "{op} goes on");
+        assert_ne!(repo.head_seen(), head, "{op}");
+        session.close_and_wait().await;
+    }
 }
 
 /// git's reset takes a merge, a pick or a revert down unsaid, the conflicts it

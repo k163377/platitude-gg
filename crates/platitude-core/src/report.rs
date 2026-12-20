@@ -410,6 +410,9 @@ pub enum StopPress {
     Amend,
     /// HEAD's message saved from the details pane: an amend of its own.
     Reword,
+    /// Everything that changed staged, or every conflict marked resolved:
+    /// the conflicts of whatever stands go in as they stand.
+    Stage,
     /// The index emptied back to HEAD, which puts a merge, a pick or a
     /// revert down.
     Unstage,
@@ -424,6 +427,14 @@ pub enum StopPress {
     CherryPick,
     /// A commit undone on the current branch.
     Revert,
+    /// The current branch replayed onto another commit.
+    Rebase,
+    /// A commit folded into its parent.
+    Squash,
+    /// A commit left out of the history.
+    Drop,
+    /// The current branch brought up to its upstream.
+    Pull,
 }
 
 /// What the far side said no for, as far as its answer tells — the reason

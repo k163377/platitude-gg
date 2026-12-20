@@ -585,7 +585,9 @@ witnessed! {
         unstage: Write::Tree(TreeWrite::UnstagePaths { .. }) => staged, |_| TreeWrite::UnstagePaths {
             paths: vec!["a.txt".into()],
         };
-        stage_all: Write::Tree(TreeWrite::StageAll) => dirty, |_| TreeWrite::StageAll;
+        stage_all: Write::Tree(TreeWrite::StageAll { .. }) => dirty, |_| TreeWrite::StageAll {
+            stop: StopSeen::default(),
+        };
         /// Over a merge stopped with `--no-commit`: it takes the merge away
         /// with what is staged.
         unstage_all: Write::Tree(TreeWrite::UnstageAll { .. }) => merging, |_| TreeWrite::UnstageAll {
@@ -596,8 +598,10 @@ witnessed! {
                 choices: vec![("a.txt".into(), DiscardSide::Unstaged)],
             }
         };
-        stage_conflicted: Write::Tree(TreeWrite::StageConflicted) => conflicted, |_| {
-            TreeWrite::StageConflicted
+        stage_conflicted: Write::Tree(TreeWrite::StageConflicted { .. }) => conflicted, |_| {
+            TreeWrite::StageConflicted {
+                stop: StopSeen::of("merge", 0, String::new()),
+            }
         };
         take_side: Write::History(HistoryWrite::TakeSide { .. }) => conflicted, |_| {
             HistoryWrite::TakeSide {

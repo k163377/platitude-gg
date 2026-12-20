@@ -60,15 +60,23 @@ impl RepoTab {
         self.pressed_ahead(side, Reach::All, asked)
     }
 
-    /// A bucket's whole press as the session is asked for it. Emptying the
-    /// index puts a stopped operation down, so it goes with the one on screen
+    /// A bucket's whole press as the session is asked for it. It names no file:
+    /// staging takes in the conflicts of whichever operation stands, and
+    /// emptying the index puts it down, so either goes with the one on screen
     /// ([`Self::stop_seen`]).
     pub(super) fn all_write(&self, side: Side) -> TreeWrite {
+        let stop = self.stop_seen();
         match side {
-            Side::Stage => TreeWrite::StageAll,
-            Side::Unstage => TreeWrite::UnstageAll {
-                stop: self.stop_seen(),
-            },
+            Side::Stage => TreeWrite::StageAll { stop },
+            Side::Unstage => TreeWrite::UnstageAll { stop },
+        }
+    }
+
+    /// The conflicted bucket's whole press, with the stop its conflicts are
+    /// on screen for ([`Self::stop_seen`]).
+    pub(super) fn resolved_write(&self) -> TreeWrite {
+        TreeWrite::StageConflicted {
+            stop: self.stop_seen(),
         }
     }
 

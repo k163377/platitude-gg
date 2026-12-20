@@ -764,6 +764,7 @@ QtObject {
         case "cherry-pick": return qsTr("Nothing was cherry-picked")
         case "revert": return qsTr("Nothing was reverted")
         case "reset": return qsTr("Nothing was reset")
+        case "stage": return qsTr("Nothing was staged")
         case "unstage": return qsTr("Nothing was unstaged")
         case "stash": return qsTr("Nothing was stashed")
         case "amend": return qsTr("The commit was not amended")
@@ -777,7 +778,8 @@ QtObject {
     /// pressed (`StopPress`, empty for a way out) and what became of the stop it was made on, or that one stood where
     /// there was none (`ReportKind::StopMoved` / `StopEnded` / `WhileStanding`); null for any other kind.
     function pressOnStop(kind) {
-        const presses = "move|commit|amend|reword|unstage|stash|reset|merge|cherry-pick|revert"
+        const presses = "move|commit|amend|reword|stage|unstage|stash|reset|merge|cherry-pick|revert|rebase|squash"
+                        + "|drop|pull"
         const parts = new RegExp("^(?:(" + presses + ")-)?(stop-moved|stop-ended|standing)$").exec(kind)
         return parts === null ? null : { "pressed": parts[1] || "", "became": parts[2] }
     }

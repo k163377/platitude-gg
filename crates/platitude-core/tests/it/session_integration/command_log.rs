@@ -3,6 +3,7 @@
 use crate::support::TestRepo;
 use crate::support::session::{opened, scenario};
 use crate::support::wait::bounded;
+use platitude_core::integrate::StopSeen;
 use platitude_core::session::{FollowUp, TreeWrite};
 use platitude_core::session::{Recording, SessionEvent};
 
@@ -17,7 +18,10 @@ async fn the_command_log_holds_what_the_user_asked_for() {
         "opening reads a dozen times over; none of it is the user's doing"
     );
 
-    session.submit(TreeWrite::StageAll).expect("accepted");
+    let stop = StopSeen::default();
+    session
+        .submit(TreeWrite::StageAll { stop })
+        .expect("accepted");
     let id = sink
         .wait_for("the staging command", |evs| {
             evs.iter().find_map(|e| match e {

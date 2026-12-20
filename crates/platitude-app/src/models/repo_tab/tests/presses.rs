@@ -388,6 +388,8 @@ fn stop_of(write: Write) -> Option<platitude_core::integrate::StopSeen> {
     match write {
         Write::Tree(
             TreeWrite::Commit { stop, .. }
+            | TreeWrite::StageAll { stop }
+            | TreeWrite::StageConflicted { stop }
             | TreeWrite::UnstageAll { stop }
             | TreeWrite::CheckoutLeavingOperation { stop, .. },
         )
@@ -400,11 +402,11 @@ fn stop_of(write: Write) -> Option<platitude_core::integrate::StopSeen> {
 }
 
 /// Every press git would have act on a stopped operation on screen — the
-/// Commit button's, the save of HEAD's message, `Unstage all`, a stash, a way
-/// out of the exit card's, either move that puts the operation down first —
-/// sends its write held to the stop as the worktree drew it
-/// (`RepoTab::stop_seen`). A move that was not asked to put one down names
-/// none.
+/// Commit button's, the save of HEAD's message, `Stage all`, `Mark all
+/// resolved`, `Unstage all`, a stash, a way out of the exit card's, either
+/// move that puts the operation down first — sends its write held to the stop
+/// as the worktree drew it (`RepoTab::stop_seen`). A move that was not asked
+/// to put one down names none.
 #[test]
 fn a_press_on_a_stop_holds_to_it_as_the_worktree_drew_it() {
     use platitude_core::integrate::{Continuation, StopSeen};
@@ -432,6 +434,11 @@ fn a_press_on_a_stop_holds_to_it_as_the_worktree_drew_it() {
             )
             .into(),
         ),
+        (
+            "stage everything",
+            tab.all_write(crate::ops::Side::Stage).into(),
+        ),
+        ("mark the conflicts resolved", tab.resolved_write().into()),
         (
             "unstage everything",
             tab.all_write(crate::ops::Side::Unstage).into(),

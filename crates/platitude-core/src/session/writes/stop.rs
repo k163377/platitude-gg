@@ -23,6 +23,13 @@ pub(super) async fn stop_stands(
 /// [`stop_stands`] for a press offered with no operation standing
 /// (`menu::Why::StoppedOperation`): one that stands by its turn refuses it,
 /// whatever the press saw.
+///
+/// git's own refusal is not one to leave it to (measured on 2.55). It merges
+/// and pulls over a settled revert, dropping its marker or its message;
+/// replays over a merge, a pick or a revert settled to nothing, ending it or
+/// leaving it standing on commits of another line; and lays a merge, a pick or
+/// a revert into a rebase stopped with nothing staged. What it does turn down,
+/// a rewrite over staged work of a merge's among it, it words as a dirty tree.
 pub(super) async fn none_stands(
     exec: &GitExecutor,
     repo: &RepoInfo,

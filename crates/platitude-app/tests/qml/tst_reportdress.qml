@@ -226,7 +226,9 @@ Item {
                                 "tag-gone", "stop-moved", "stop-ended", "move-stop-moved", "move-stop-ended",
                                 "move-standing", "commit-stop-moved", "commit-stop-ended", "amend-stop-moved",
                                 "amend-stop-ended", "commit-standing", "amend-standing", "reset-standing",
-                                "reword-standing", "unstage-standing", "stash-standing", "merge-standing",
+                                "reword-standing", "stage-standing", "unstage-standing", "stash-standing",
+                                "merge-standing", "rebase-standing", "squash-standing", "drop-standing",
+                                "pull-standing",
                                 "pull-untracked", "restore-remote-taken", "restore-worktree-gone"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
@@ -479,8 +481,8 @@ Item {
         /// it found standing.
         function test_a_press_held_to_its_stop_says_what_it_did_not_do_and_what_became_of_the_stop() {
             const undone = { "commit": "The commit was not made", "amend": "The commit was not amended",
-                             "reword": "The history was not rewritten", "unstage": "Nothing was unstaged",
-                             "stash": "Nothing was stashed" }
+                             "reword": "The history was not rewritten", "stage": "Nothing was staged",
+                             "unstage": "Nothing was unstaged", "stash": "Nothing was stashed" }
             for (const asked in undone) {
                 const lines = { "-stop-ended": ["merge", "The merge is no longer in progress."],
                                 "-stop-moved": ["rebase", "The rebase is on another commit now."],
@@ -499,7 +501,9 @@ Item {
         /// which one stands.
         function test_a_press_over_an_operation_found_standing_names_it() {
             const undone = { "reset": "Nothing was reset", "merge": "Nothing was merged",
-                             "cherry-pick": "Nothing was cherry-picked", "revert": "Nothing was reverted" }
+                             "cherry-pick": "Nothing was cherry-picked", "revert": "Nothing was reverted",
+                             "rebase": "Nothing was rebased", "squash": "The history was not rewritten",
+                             "drop": "The history was not rewritten", "pull": "Nothing was pulled" }
             const ops = { "merge": "merging", "cherry-pick": "cherry-picking", "revert": "reverting",
                           "rebase": "rebasing" }
             for (const asked in undone) {

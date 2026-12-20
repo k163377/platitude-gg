@@ -195,7 +195,7 @@ runner が積む git は最低版とは限らないため、代用したこと�
 | reset | `--hard` を撃つ前の断り(破棄記録に写せない変更・Git LFS が要る物)は `session::lfs` の `hold_reset`(`ReportKind::NeedsLfs` / `CopyRefused`) |
 | 押した後に HEAD が動いた | 今居る所へ書く操作(merge・rebase・cherry-pick・revert・squash・drop・reword・reset・commit・amend)は `session::writes::head` が断る(`HeadLeft` / `HeadMoved`)。pull は押したブランチを追うので、ブランチの上で押した物は断らない(`branch_found`) |
 | 押した後に行が名指す手元のブランチ・タグが動いた・消えた | 削除は `session::writes::held` が断る(`BranchMoved` 〜 `TagGone`)。merge・rebase は行が見せた commit に掛けるので断らない(`HistoryWrite` の `Merge` / `Rebase`) |
-| 押した後に止まった操作が進んだ・別の操作になった・何も無かった所に操作が止まった | 抜け方(`--continue` / `--skip` / `--abort` / `--quit`)と、操作を下ろして移る切り替え(`session::build::leave_operation`)と、git が止まった操作を終わらせる・下ろす・中へコミットを積む書き込み(`session::writes::stop`: コミット・amend・HEAD のメッセージの保存・`git reset`・`git stash push`・merge・cherry-pick・revert)は `integrate::StopSeen` に照らして断る(`StopMoved` / `StopEnded` / `WhileStanding`)。どの操作の何が変われば断るかはその型のコメント |
+| 押した後に止まった操作が進んだ・別の操作になった・何も無かった所に操作が止まった | 抜け方(`--continue` / `--skip` / `--abort` / `--quit`)と、操作を下ろして移る切り替え(`session::build::leave_operation`)と、git が止まった操作を終わらせる・下ろす・中へ積む・その conflict を取り込む書き込み(`session::writes::stop`。操作の一覧は `report::StopPress`)は `integrate::StopSeen` に照らして断る(`StopMoved` / `StopEnded` / `WhileStanding`)。どの操作の何が変われば断るかはその型のコメント |
 | 読み・開く・git そのもの | `repo::open`、`GitError::UntrustedOwner` / `ConfigUnreadable`、`version`、下の §設定の書き換えと重なった読み |
 
 ### 設定の書き換えと重なった読み

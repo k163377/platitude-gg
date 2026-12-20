@@ -902,7 +902,7 @@ impl RepoTab {
     /// no paths are gathered here.
     #[qslot]
     fn stage_conflicted(&mut self) {
-        self.ask_session(Gate::Open, TreeWrite::StageConflicted);
+        self.ask_session(Gate::Open, self.resolved_write());
     }
 
     /// Stages part of one file's diff — or unstages it, from the staged

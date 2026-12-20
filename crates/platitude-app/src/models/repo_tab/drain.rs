@@ -833,12 +833,17 @@ fn stop_press_word(press: StopPress) -> &'static str {
         StopPress::Commit => "commit-",
         StopPress::Amend => "amend-",
         StopPress::Reword => "reword-",
+        StopPress::Stage => "stage-",
         StopPress::Unstage => "unstage-",
         StopPress::Stash => "stash-",
         StopPress::Reset => "reset-",
         StopPress::Merge => "merge-",
         StopPress::CherryPick => "cherry-pick-",
         StopPress::Revert => "revert-",
+        StopPress::Rebase => "rebase-",
+        StopPress::Squash => "squash-",
+        StopPress::Drop => "drop-",
+        StopPress::Pull => "pull-",
     }
 }
 

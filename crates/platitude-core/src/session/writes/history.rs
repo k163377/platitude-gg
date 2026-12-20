@@ -16,7 +16,7 @@ use super::super::discard_record::{rebase_began_on, stopped_rebase_tips};
 use super::super::ops_integrate::head;
 use super::super::page_reads::PageRead;
 use super::head::{AsPressed, Asked, Holds, head_stands};
-use super::stop::{none_stands, stop_stands};
+use super::stop::stop_stands;
 use super::*;
 use crate::report::StopPress;
 
@@ -31,8 +31,9 @@ pub enum HistoryWrite {
     /// stands there, by the commit's id once it has left —, told once it
     /// landed where the two part (`merge_target`, `PageRead::MergedRow`).
     ///
-    /// Offered with no operation standing, as a pick and a revert are, so one
-    /// that stands by its turn refuses each of them (`TreeWrite::Reset`).
+    /// Offered with no operation standing, as a rewrite, a pick and a revert
+    /// are, so one that stands by its turn refuses each of them
+    /// (`stop::none_stands`).
     Merge {
         on: integrate::Pressed,
         options: integrate::MergeOptions,
@@ -263,10 +264,6 @@ fn merge(
     replaying(
         OperationKind::Merge,
         task(move |exec, repo, cancel| async move {
-            // git turns a merge down over another and over a pick; over a
-            // settled revert it goes on and drops `REVERT_HEAD` (measured),
-            // before the carry could read that it stands.
-            none_stands(&exec, &repo, StopPress::Merge, &cancel).await?;
             let what = Integrate::Merge {
                 on: &on,
                 options: &options,
@@ -336,7 +333,6 @@ fn cherry_pick(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
                 asked: Asked::CherryPick,
             };
             pressed.stands(&exec, &repo, &cancel).await?;
-            none_stands(&exec, &repo, StopPress::CherryPick, &cancel).await?;
             let revs = [oid.to_hex()];
             let landing = integrate::cherry_pick(&exec, &repo.workdir, &revs, &cancel).await?;
             session.note_landing(landing);
@@ -354,7 +350,6 @@ fn revert(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
                 asked: Asked::Revert,
             };
             pressed.stands(&exec, &repo, &cancel).await?;
-            none_stands(&exec, &repo, StopPress::Revert, &cancel).await?;
             let revs = [oid.to_hex()];
             let landing = integrate::revert(&exec, &repo.workdir, &revs, &cancel).await?;
             session.note_landing(landing);
@@ -373,12 +368,12 @@ fn rebase_interactive(
     replaying(
         OperationKind::Rebase,
         task(move |exec, repo, cancel| async move {
-            let state = opstate::detect(&exec, &repo.workdir, &cancel).await?;
+            let before = session.tips_before(&exec, &repo, &cancel).await?;
+            let head = session.moving_off(&exec, &repo, &head()).await?;
+            let state = opstate::detect_in(&exec, &repo, &cancel).await?;
             if state.any() {
                 return Err(report::rewrite_while_standing(standing_name(&state)));
             }
-            let before = session.tips_before(&exec, &repo, &cancel).await?;
-            let head = session.moving_off(&exec, &repo, &head()).await?;
             let replay = Replay::of(&upstream, &steps, options, expect_head, None)?;
             let Landed { landing, rest } =
                 rewrite_carrying(&exec, &repo, &Rewrite::Replay(&replay), &cancel).await?;
