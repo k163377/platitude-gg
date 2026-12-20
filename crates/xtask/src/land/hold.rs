@@ -23,9 +23,11 @@
 //! itself when a newer hold of the session writes the file, when the
 //! Claude process it holds turns for is gone, and when the permit says the
 //! conversation went on under another session id (`/clear` —
-//! `permit::moved_on`), whose calls end no hold of this one's. A
-//! SessionEnd ends nothing: the machine's sleep sends it to every open
-//! conversation, and each goes on at the wake.
+//! `permit::moved_on`), whose calls end no hold of this one's. The file
+//! names the desktop app's session as well: by it that id's message finds
+//! this permit when the landing's place in the line is already gone
+//! (`line::retire_earlier_ids`). A SessionEnd ends nothing: the machine's
+//! sleep sends it to every open conversation, and each goes on at the wake.
 //!
 //! Standing is read off the session's two files — the permit open, the
 //! entry there and not left — since the line's own reading asks git and
@@ -43,9 +45,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::hook::permit::{self, COMMAND};
+use crate::seats::Identity;
 
-/// The hold's file beside the permit: its pid.
+/// The hold's file beside the permit: its pid, then the desktop app's
+/// session it was started in, empty outside the app.
 const KIND: &str = "hold";
+
+/// Field separator in the hold's file; neither value carries a tab.
+const SEP: char = '\t';
 
 /// How often the hold looks at its file — the session's call that ends it
 /// waits on that look.
@@ -72,14 +79,14 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         ));
     }
     let here = crate::seats::slashed(&crate::tree::workspace_root());
-    let me = crate::seats::Identity::current(None);
+    let me = Identity::current(None);
     let claude = std::env::var("CLAUDE_PID")
         .ok()
         .and_then(|pid| pid.trim().parse::<u32>().ok())
         .ok_or("no Claude process to hold turns for: CLAUDE_PID names none")?;
     let primary = crate::tree::primary_root(&here)
         .ok_or_else(|| format!("{here} is in no checkout with a primary one"))?;
-    let file = start(&primary, &me.session, std::process::id())?;
+    let file = start(&primary, &me, std::process::id())?;
     println!(
         "holding this session's turns while it stands in the line of landings; the session's \
          own next tool call after that ends the hold, and the notice of its end needs no answer"
@@ -157,9 +164,10 @@ impl Slot {
     }
 }
 
-/// Writes this hold's file for `session`, which has to stand in the line,
-/// and takes away the files of holds that are gone.
-fn start(primary: &Path, session: &str, pid: u32) -> Result<PathBuf, String> {
+/// Writes this hold's file for the session `me` is, which has to stand in
+/// the line, and takes away the files of holds that are gone.
+fn start(primary: &Path, me: &Identity, pid: u32) -> Result<PathBuf, String> {
+    let session = me.session.as_str();
     if session.is_empty() {
         return Err(
             "no session identity — the line is per session (CLAUDE_CODE_SESSION_ID)".into(),
@@ -174,7 +182,8 @@ fn start(primary: &Path, session: &str, pid: u32) -> Result<PathBuf, String> {
     let file = permit::kept_file_in(primary, session, KIND)
         .ok_or_else(|| format!("no file name for the session {session:?}"))?;
     sweep(file.parent().unwrap_or(primary));
-    std::fs::write(&file, format!("{pid}\n"))
+    let app = me.host.as_deref().unwrap_or_default();
+    std::fs::write(&file, format!("{pid}{SEP}{app}\n"))
         .map_err(|e| format!("could not write {}: {e}", file.display()))?;
     Ok(file)
 }
@@ -268,22 +277,54 @@ fn moved_on(primary: &Path, session: &str) -> bool {
     permit::kept_file_in(primary, session, "land").is_some_and(|permit| permit::moved_on(&permit))
 }
 
+/// The permits beside the holds started in the desktop app's session `app`,
+/// whatever session id of its conversation each was started under.
+pub(super) fn permits_held_in(permits: &Path, app: &str) -> Vec<PathBuf> {
+    on_file(permits)
+        .into_iter()
+        .filter(|(_, hold)| hold.app == app)
+        .map(|(path, _)| path.with_extension("land"))
+        .collect()
+}
+
+/// What a hold's file says.
+struct OnFile {
+    pid: u32,
+    app: String,
+}
+
+/// Every hold on file in the permits directory.
+fn on_file(permits: &Path) -> Vec<(PathBuf, OnFile)> {
+    let Ok(entries) = std::fs::read_dir(permits) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == KIND))
+        .filter_map(|path| load(&path).map(|hold| (path, hold)))
+        .collect()
+}
+
+fn load(file: &Path) -> Option<OnFile> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let mut fields = text.trim_end().split(SEP);
+    Some(OnFile {
+        pid: fields.next()?.trim().parse().ok()?,
+        app: fields.next().unwrap_or_default().to_string(),
+    })
+}
+
 /// The pid a hold's file names.
 fn held_by(file: &Path) -> Option<u32> {
-    std::fs::read_to_string(file).ok()?.trim().parse().ok()
+    load(file).map(|hold| hold.pid)
 }
 
 /// Takes away the hold files that name a process no longer running — a
 /// hold killed with its Claude process.
 fn sweep(permits: &Path) {
-    let Ok(entries) = std::fs::read_dir(permits) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|extension| extension == KIND)
-            && held_by(&path).is_some_and(|pid| !crate::subprocess::process_exists(pid))
-        {
+    for (path, hold) in on_file(permits) {
+        if !crate::subprocess::process_exists(hold.pid) {
             let _gone = std::fs::remove_file(path);
         }
     }
@@ -293,6 +334,7 @@ fn sweep(permits: &Path) {
 mod tests {
     use super::{KIND, Slot, end_if_out, held_by, hold, start};
     use crate::hook::permit;
+    use crate::seats::Identity;
     use std::path::{Path, PathBuf};
 
     const SESSION: &str = "hold-test";
@@ -310,6 +352,15 @@ mod tests {
         set(&permit, "open");
         crate::land::line::enter(&permit, &root, None, 1_000, false);
         (yard, root, permit, crate::subprocess::NO_SUCH_PID)
+    }
+
+    /// `session`, as the desktop app's session `app` runs it, if one does.
+    fn me(session: &str, app: Option<&str>) -> Identity {
+        Identity {
+            session: session.into(),
+            pid: None,
+            host: app.map(str::to_string),
+        }
     }
 
     /// The permit as `hook::permit` writes it.
@@ -415,12 +466,12 @@ mod tests {
     fn a_hold_starts_only_for_a_session_in_the_line() {
         let (yard, root, permit, gone) = standing();
         let primary = crate::tree::primary_root(&root).unwrap();
-        assert!(start(&primary, "someone-else", gone).is_err());
-        let file = start(&primary, SESSION, gone).unwrap();
+        assert!(start(&primary, &me("someone-else", None), gone).is_err());
+        let file = start(&primary, &me(SESSION, None), gone).unwrap();
         assert_eq!(held_by(&file), Some(gone));
         set(&permit, "closed");
         assert!(
-            start(&primary, SESSION, gone).is_err(),
+            start(&primary, &me(SESSION, None), gone).is_err(),
             "the user's next message closed it"
         );
         drop(yard);
@@ -430,7 +481,7 @@ mod tests {
     fn a_call_ends_the_hold_once_the_session_left_the_line() {
         let (yard, root, _permit, gone) = standing();
         let primary = crate::tree::primary_root(&root).unwrap();
-        let file = start(&primary, SESSION, gone).unwrap();
+        let file = start(&primary, &me(SESSION, None), gone).unwrap();
         end_if_out(&root, SESSION);
         assert!(file.is_file(), "a session in the line keeps its hold");
         assert!(crate::land::line::leave(&root, SESSION, "test"));
@@ -443,7 +494,7 @@ mod tests {
     fn a_call_ends_the_hold_once_the_landing_spent_the_permit() {
         let (yard, root, permit, gone) = standing();
         let primary = crate::tree::primary_root(&root).unwrap();
-        let file = start(&primary, SESSION, gone).unwrap();
+        let file = start(&primary, &me(SESSION, None), gone).unwrap();
         set(&permit, "spent");
         end_if_out(&root, SESSION);
         assert!(!file.is_file());
@@ -462,7 +513,7 @@ mod tests {
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        let file = start(&primary, SESSION, stand_in.id()).unwrap();
+        let file = start(&primary, &me(SESSION, None), stand_in.id()).unwrap();
         let input = stand_in.stdin.take().unwrap();
         let watched = file.clone();
         let closer = std::thread::spawn(move || {
@@ -519,6 +570,44 @@ mod tests {
         drop(yard);
     }
 
+    /// Main moved on the hold's landing and a reading of the line took its
+    /// entry away, all before another call of the old id's.
+    #[test]
+    fn a_hold_whose_place_is_gone_ends_by_itself_when_the_conversation_moved_on() {
+        let (yard, root, permit, _gone) = standing();
+        let primary = crate::tree::primary_root(&root).unwrap();
+        let app = Some("app-session");
+        crate::land::line::enter(&permit, &root, app, 1_000, false);
+        let file = start(&primary, &me(SESSION, app), std::process::id()).unwrap();
+        set(&permit, "spent");
+        crate::land::line::read(&root).unwrap();
+        assert!(!crate::land::line::written_beside(&permit));
+        // A conversation of its own, its landing over as well.
+        let others = permit::kept_file_in(&primary, "other-session", "land").unwrap();
+        set(&others, "open");
+        crate::land::line::enter(&others, &root, Some("other-app"), 1_000, false);
+        let other = me("other-session", Some("other-app"));
+        start(&primary, &other, std::process::id()).unwrap();
+        set(&others, "spent");
+        let later = permit::kept_file_in(&primary, "hold-test-later", "land").unwrap();
+        for message in ["見た", "続き"] {
+            std::fs::write(&later, format!("closed\t2\t{message}\n")).unwrap();
+            crate::land::line::clear(&later, app);
+        }
+        let earlier = permit::asked(&root, SESSION).unwrap();
+        assert!(
+            earlier.moved_on() && earlier.said().contains("見た"),
+            "moved on by the first message, and kept as that one: {}",
+            earlier.said()
+        );
+        assert!(permit::spent_at(&others), "another conversation's stays");
+        let said = holding(&primary, &file, std::process::id());
+        let (why, _slot) = crate::wait::heard("the hold", "its end", &said);
+        assert!(why.contains("session id"), "{why}");
+        assert!(!file.is_file());
+        drop(yard);
+    }
+
     #[test]
     fn a_new_hold_takes_away_the_files_of_holds_gone() {
         let (yard, root, _permit, gone) = standing();
@@ -527,7 +616,7 @@ mod tests {
         std::fs::write(&other, format!("{gone}\n")).unwrap();
         let live = permit::kept_file_in(&primary, "live-session", KIND).unwrap();
         std::fs::write(&live, format!("{}\n", std::process::id())).unwrap();
-        start(&primary, SESSION, gone).unwrap();
+        start(&primary, &me(SESSION, None), gone).unwrap();
         assert!(!other.is_file(), "a hold gone");
         assert!(live.is_file(), "a hold still running");
         drop(yard);

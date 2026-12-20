@@ -135,22 +135,31 @@ pub(crate) fn clear(permit: &Path, host: Option<&str>) {
     retire_earlier_ids(permits, permit, host);
 }
 
-/// The entries of the same desktop-app session under other session ids
-/// — the conversation went on under a new id (an interrupted prompt
-/// edited, `/clear`) and the old id's prompt hook never runs again — are
-/// taken away by the id that speaks now, each with its permit moved on
-/// (`permit::move_on`): a landing of the old id still running reads it
-/// before it moves main.
+/// Ends what the conversation left under its earlier session ids: the same
+/// desktop-app session went on under a new id (an interrupted prompt edited,
+/// `/clear`), and the old id's prompt hook never runs again. The id that
+/// speaks now moves each old id's permit on (`permit::move_on`) — a landing
+/// of that id still running reads it before it moves main, and its hold ends
+/// on it — and takes its entry away. An old id is known by its entry or by
+/// its hold's file: the entry goes once its permit is closed or spent, and
+/// the hold may still run. A permit moved on already keeps the message that
+/// moved it.
 fn retire_earlier_ids(permits: &Path, permit: &Path, host: Option<&str>) {
     let Some(host) = host.filter(|host| !host.is_empty()) else {
         return;
     };
-    let mine = beside(permit);
-    for (_, path, entry) in entries(permits) {
-        if entry.host == host && path != mine {
-            crate::hook::permit::move_on(&path.with_extension("land"), permit);
-            let _gone = std::fs::remove_file(path);
+    let entered = entries(permits)
+        .into_iter()
+        .filter(|(_, _, entry)| entry.host == host)
+        .map(|(_, path, _)| path.with_extension("land"));
+    for earlier in entered.chain(super::hold::permits_held_in(permits, host)) {
+        if earlier == permit {
+            continue;
         }
+        if !crate::hook::permit::moved_on(&earlier) {
+            crate::hook::permit::move_on(&earlier, permit);
+        }
+        let _gone = std::fs::remove_file(beside(&earlier));
     }
 }
 
