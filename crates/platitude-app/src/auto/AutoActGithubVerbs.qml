@@ -93,7 +93,7 @@ Item {
                 + " others=" + acts.spelled(card.others),
                 name + "_urls " + card.leads.concat(card.others).map(row => row.url).join(" ")]
     }
-    /// Bracketed, so a line that wants these rows cannot pass on the prefix of one that has more.
+    /// `rows` as the one word a field of the line holds: `[]` where there are none.
     function spelled(rows) {
         return "[" + rows.map(row => row.kind + "@" + row.remote).join(",") + "]"
     }

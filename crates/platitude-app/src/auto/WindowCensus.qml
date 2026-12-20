@@ -12,7 +12,7 @@ import platitude.ui.words
 /// `crates/xtask/verb-lines.txt`, is written by people) — and the two walks held against each other are the one
 /// claim every run makes of every picture: the parts standing in it are the parts the verb completed on
 /// (反映前テストの機械化 §観測 / §検証時点; how a run uses it is the `WindowCensus` line of rules-refs/app-ui.md, and
-/// how it walks is the comments below). Not `went=`: another verb's line uses it, and `must_say` matches by substring.
+/// how it walks is the comments below).
 ///
 /// The walk starts at the window's `contentItem`, which on an `ApplicationWindow` holds no overlay: a popup is met where
 /// its object is declared or loaded (a menu among an item's `data`, a Loader's `item`). One held as a control's own

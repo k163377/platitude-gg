@@ -498,8 +498,8 @@ Item {
             const files = page.wipUnstaged
             // The preset's worktree holds one path staged and written again, so `files=1` and a `tally=` of one
             // are the fold (per side both would be two). `cut=`/`tip=`: the band cuts the long name, its hover
-            // carries it. `lines=` goes last, past what the table pins (`verify::outcome` matches a substring).
-            // The tally is in the order the row draws it.
+            // carries it. `lines=` goes last, past the stretch of the line the table claims
+            // (`verify::contract::says`). The tally is in the order the row draws it.
             const carried = graphModel.carriedAt(page.selectedRow)
             const tally = carried !== undefined ? carried.tally : undefined
             const counts = tally ? [tally.added, tally.modified, tally.deleted,

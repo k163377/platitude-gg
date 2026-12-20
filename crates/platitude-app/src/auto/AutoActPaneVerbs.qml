@@ -260,8 +260,8 @@ Item {
         readonly property bool below: Harness.autoAct === "graph-head-below"
         function line() {
             const row = graphModel.headRow
-            // The judged answers lead, adjacent and in the longest `must_say`'s order, so shorter ones are its
-            // prefixes (a `must_say` is one substring — `verify/verbs.rs`).
+            // The judged answers lead, adjacent and in the longest `must_say`'s order: each claims one unbroken
+            // stretch of the line, word for word (`verify::contract::says`), and the shorter stop after fewer words.
             return "graph_head shown=" + graphPane.headPin.visible
                    + " above=" + graphPane.headPin.rowAbove
                    + " onScreen=" + graphPane.view.rowOnScreen(row)
