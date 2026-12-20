@@ -7,7 +7,7 @@ import platitude.ui.words
 // A tab whose repository would not open, said where the panes would be. The picker's failures go to
 // `OpenFailedDialog`; everything else — a restored tab, a worktree row, _PGG_AUTO_OPEN — comes here. Two components,
 // not one with two faces: the seats differ (デザイン規約 §可否・警告の出し場所), and so do the type, the alignment and the
-// ways out; they share only the words (`Words.openFailure` / `openFailureNext`) and the width (規約 §レイアウト初期値).
+// ways out; they share only the words (`OpenWords.openFailure` / `openFailureNext`) and the width (規約 §レイアウト初期値).
 //
 // The panes' seat, inside `RepoPage`'s vertical `SplitView`: covering the whole page would leave the command log inside
 // the cover, out of `>_`'s reach. The seat takes the left menu with it, so the `>_` seat is this screen's own
@@ -17,7 +17,7 @@ Item {
     id: screen
 
     /// core's answer (`errorKind`): `plain` / `bare` / `untrusted` / `config` / `other` (`message` is git's own words,
-    /// which only the last three have — `Words.openFailureQuotesGit`).
+    /// which only the last three have — `OpenWords.openFailureQuotesGit`).
     required property string kind
     required property string path
     required property string message
@@ -58,7 +58,7 @@ Item {
         width: Math.min(Theme.textWidth, screen.pageWidth - 2 * Theme.spaceXxl)
 
         CardText {
-            text: Words.openFailure(screen.kind)
+            text: OpenWords.openFailure(screen.kind)
             pixelSize: Theme.fontLg
             weight: Theme.fontWeightStrong
             horizontalAlignment: Text.AlignHCenter
@@ -71,17 +71,17 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             width: parent.width
         }
-        // The reader's own step, in this application's words and colour (`Words.openFailureNext`).
+        // The reader's own step, in this application's words and colour (`OpenWords.openFailureNext`).
         CardText {
             visible: text !== ""
-            text: Words.openFailureNext(screen.kind)
+            text: OpenWords.openFailureNext(screen.kind)
             horizontalAlignment: Text.AlignHCenter
             width: parent.width
         }
         // git's words, and the only red on this screen: the gate that reports a git it cannot use draws the line the
         // same way (`StartupGate`).
         NoticeLine {
-            visible: Words.openFailureQuotesGit(screen.kind)
+            visible: OpenWords.openFailureQuotesGit(screen.kind)
             text: screen.message
             color: Theme.danger
             width: parent.width

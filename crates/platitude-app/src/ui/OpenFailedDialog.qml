@@ -7,7 +7,7 @@ import platitude.ui.words
 // The folder the picker handed over cannot be opened. A window of its own: the folder never became a tab, so there is
 // nothing for a bar to stand over (デザイン規約 §可否・警告の出し場所). The picker's road alone comes here — where a
 // failure is said is the road's, its words the kind's (デザイン規約 §リポジトリを開く), and the words are
-// `Words.openFailure`'s alone (a sibling, not a variant: `OpenFailedScreen`). Headless: `open-not-a-repo` /
+// `OpenWords.openFailure`'s alone (a sibling, not a variant: `OpenFailedScreen`). Headless: `open-not-a-repo` /
 // `open-bare` / `open-not-a-repo-retry` / `open-not-a-repo-cancel`.
 //
 // The path sits right under the heading, in the same seat for every kind: the picker is closed and a tab names only
@@ -63,8 +63,8 @@ AppDialog {
             pixelSize: Theme.fontXl
             weight: Theme.fontWeightStrong
             // One line (§長さ): "not a repository" already says what git says about parent folders. Shared with the
-            // tab's failure screen (`Words.openFailure`).
-            text: Words.openFailure(openFailedDialog.kind)
+            // tab's failure screen (`OpenWords.openFailure`).
+            text: OpenWords.openFailure(openFailedDialog.kind)
         }
         // The folder, wrapped whole: a cut path would hand a dragging reader a `…`.
         CardText {
@@ -72,17 +72,17 @@ AppDialog {
             color: Theme.textSecondary
             text: openFailedDialog.path
         }
-        // The reader's own step, in this application's words and colour (`Words.openFailureNext`).
+        // The reader's own step, in this application's words and colour (`OpenWords.openFailureNext`).
         CardText {
             Layout.fillWidth: true
             visible: text !== ""
-            text: Words.openFailureNext(openFailedDialog.kind)
+            text: OpenWords.openFailureNext(openFailedDialog.kind)
         }
         // git's words, and the only red here: the gate that reports a git it cannot use draws the line the same way
         // (`StartupGate`).
         CardText {
             Layout.fillWidth: true
-            visible: Words.openFailureQuotesGit(openFailedDialog.kind)
+            visible: OpenWords.openFailureQuotesGit(openFailedDialog.kind)
             color: Theme.danger
             text: openFailedDialog.message
         }
