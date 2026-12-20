@@ -30,11 +30,11 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       gate, runs awaiting approval found after the gate, a closed permit,
       a refused fast-forward — leaves the line of landings, and the user's
       next /land puts the seat back at the end; so does a branch with
-      nothing to land, whose /land ends there with the permit unspent. A refusal ahead of the turn (a dirty seat, a
-      branch checked out nowhere, a seat behind the head) is the session's
-      to put right and land again, but for a permit no longer open and a
-      seat the line has no place for: those wait for the user's next
-      /land.
+      nothing to land, whose /land ends there with the permit unspent. A
+      refusal ahead of the turn (a dirty seat, a branch checked out
+      nowhere, a seat behind the head) is the session's to put right and
+      land again, but for a permit no longer open and a seat the line has
+      no place for: those wait for the user's next /land.
       A landing that moved a version the shipped build is made from (Qt's
       pin, the toolchain, a crate the app's binary resolves) tags main
       before and after it (deps/<date>/before, …/after) and pushes the
