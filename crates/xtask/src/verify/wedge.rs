@@ -63,12 +63,6 @@ pub(super) fn at_a_ceiling(ran: &super::child::Ran) -> bool {
     ran.timed_out || ran.status.and_then(|s| s.code()) == Some(WEDGED_EXIT)
 }
 
-/// Why the parent stopped waiting on something the app said, if it did —
-/// then that reason is the whole account.
-pub(super) fn gave_up_early(ran: &super::child::Ran) -> Option<&str> {
-    ran.gave_up.as_deref()
-}
-
 /// Everything the parent can still say about a run that stopped
 /// answering, as the lines to print under the verdict.
 pub(super) fn account(shot_dir: &Path, ran: &super::child::Ran, shots: &[PathBuf]) -> Vec<String> {
@@ -451,7 +445,7 @@ mod tests {
             quiet_for: Some(Duration::from_secs(138)),
             reaped: None,
             looked: Vec::new(),
-            gave_up: None,
+            decided: None,
             left_open: None,
         }
     }

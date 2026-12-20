@@ -72,12 +72,6 @@ impl Said {
         std::mem::take(&mut *so_far.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// What `read` makes of the first line of `so_far` it makes anything of.
-    pub(crate) fn first_in<T>(so_far: &SaidSoFar, read: fn(&str) -> Option<T>) -> Option<T> {
-        let said = so_far.lock().unwrap_or_else(PoisonError::into_inner);
-        said.lines.iter().find_map(|line| read(line))
-    }
-
     /// When the stream `so_far` is read off last carried anything.
     pub(crate) fn last_in(so_far: &SaidSoFar) -> Option<std::time::Duration> {
         so_far.lock().unwrap_or_else(PoisonError::into_inner).last()

@@ -296,16 +296,16 @@ pub(super) fn announce(
 }
 
 /// What the end of the run says beside its verdict line: a stream left
-/// open past the app's end, and why the parent gave up on the run or the
-/// account of the ceiling that ended it.
+/// open past the app's end, and what decided the run or the account of the
+/// ceiling that ended it.
 fn say_how_it_ended(shot_dir: &std::path::Path, ran: &super::child::Ran, shots: &[PathBuf]) {
     // Said, not judged: the run is read off what was read.
     if let Some(open) = &ran.left_open {
         println!("  note: {open}");
     }
-    // A run the parent stopped waiting on says why itself, and the
+    // A run the app's own lines decided says why itself, and the
     // ceiling's diagnostics are about a run whose reason is unknown.
-    if let Some(why) = super::wedge::gave_up_early(ran) {
+    if let Some(why) = &ran.decided {
         println!("  {why}");
     }
     // A run ended by a ceiling says nothing for itself: the account is
@@ -690,7 +690,7 @@ mod tests {
             quiet_for: None,
             reaped: None,
             looked: Vec::new(),
-            gave_up: None,
+            decided: None,
             left_open: None,
         }
     }
