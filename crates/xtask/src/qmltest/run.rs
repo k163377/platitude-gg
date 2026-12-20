@@ -155,7 +155,7 @@ fn together_verdict(said: &str, files: &[(String, Came)]) -> String {
         Some((Some(before), first, _)) => {
             format!("{before} finished green, and the log names nothing from {first} on")
         }
-        // A loop said on stderr while a file was built names no case.
+        // A fault said on stderr while a file was built names no case.
         None if !files.is_empty() => {
             "every file finished green in the log, so what failed the run was said beside its cases"
                 .to_string()

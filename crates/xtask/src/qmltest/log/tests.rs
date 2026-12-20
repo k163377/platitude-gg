@@ -63,11 +63,11 @@ fn a_log_says_each_file_in_the_order_it_names_them() {
     );
 }
 
-/// A loop QML said under a case is that case's red though every case
-/// passed (`verify::loops`); a warning no net reads (`verify::nets`) is
-/// not.
+/// A fault a line alone shows (`verify::nets`, a loop here) is the red of
+/// the case it is said under though every case passed; a warning no net
+/// reads is not.
 #[test]
-fn a_loop_said_under_a_case_is_its_files_red() {
+fn a_fault_said_under_a_case_is_its_files_red() {
     let root = crate::tree::workspace_root();
     let test = format!("{TESTS}/tst_navfacts.qml");
     let looped = "QWARN  : qmltestrunner::NavFacts::test_x() \
