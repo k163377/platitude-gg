@@ -381,6 +381,14 @@ pub(crate) fn image_of(pid: u32) -> Option<String> {
     }
 }
 
+/// Whether `program` is still what runs at `pid` — for a test asking
+/// whether a child of its own is gone. The number alone will not say
+/// ([`NO_SUCH_PID`]), and a probe that could not be asked has seen no one.
+#[cfg(test)]
+pub(crate) fn still_runs(program: &str, pid: u32) -> bool {
+    image_of(pid).is_some_and(|image| same_image(&image, program))
+}
+
 /// Whether anything is still *running* at `pid` — for a claim with no
 /// name to compare against (`budget::Pool::leftover`). Stricter than
 /// [`process_exists`]: a process that has exited and not been waited on
@@ -492,7 +500,8 @@ pub(crate) fn as_probed(program: &str) -> String {
 /// A pid no process on this machine can carry — for the tests that need a
 /// claim whose process is gone. A reaped child's pid will not do: the
 /// kernel hands it out again, and under a suite forking git it is a live
-/// stranger's before the assertion runs. Windows hands out multiples of
+/// stranger's before the assertion runs (a test that ended a child itself
+/// asks after the program, [`still_runs`]). Windows hands out multiples of
 /// four only, and Linux's `pid_max` is 2^22 at the most: odd, and above
 /// both.
 #[cfg(test)]
@@ -502,7 +511,7 @@ pub(crate) const NO_SUCH_PID: u32 = 0x7FFF_FFFD;
 mod tests {
     use super::{
         NO_SUCH_PID, SPELLED, Spelled, cut_from, image_of, image_still_at, is_task_runner,
-        process_exists, same_image, task_runner_exists,
+        process_exists, same_image, still_runs, task_runner_exists,
     };
 
     #[test]
@@ -639,6 +648,9 @@ mod tests {
         assert!(task_runner_exists(me));
         assert!(image_still_at(me, &mine));
         assert!(!image_still_at(me, "claude.exe"));
+        assert!(still_runs(&mine, me));
+        assert!(!still_runs("ping", me), "a stranger's number is no child's");
+        assert!(!still_runs(&mine, NO_SUCH_PID));
         assert!(!process_exists(NO_SUCH_PID));
         assert!(!task_runner_exists(NO_SUCH_PID));
         assert!(!image_still_at(NO_SUCH_PID, &mine));

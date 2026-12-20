@@ -514,18 +514,18 @@ mod tests {
         assert!(EVERY.as_secs() >= 1 && EVERY.as_secs() <= 5);
     }
 
+    /// What [`a_child_that_waits`] runs.
+    const WAITS: &str = if cfg!(windows) { "ping" } else { "sleep" };
+
     /// Lives long enough that its own exit cannot pass for the reaping.
     fn a_child_that_waits() -> std::process::Child {
-        let mut command = if cfg!(windows) {
-            let mut c = Command::new("ping");
-            c.args(["-n", "120", "127.0.0.1"]);
-            c
+        let args: &[&str] = if cfg!(windows) {
+            &["-n", "120", "127.0.0.1"]
         } else {
-            let mut c = Command::new("sleep");
-            c.arg("120");
-            c
+            &["120"]
         };
-        command
+        Command::new(WAITS)
+            .args(args)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -544,9 +544,8 @@ mod tests {
         ]);
 
         assert!(outcome.is_err(), "the failure was swallowed");
-        // Read for absence: a reused pid could only make this answer yes.
         assert!(
-            !crate::subprocess::process_exists(pid),
+            !crate::subprocess::still_runs(WAITS, pid),
             "the first sampler ({pid}) outlived the watch that never got built"
         );
     }

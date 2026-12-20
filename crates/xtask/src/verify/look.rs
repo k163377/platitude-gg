@@ -726,8 +726,9 @@ mod tests {
         };
         assert_eq!(ended, Ok(()), "ended and waited for");
         assert!(after >= ceiling, "{after:?}");
+        let stalled = stand_in().get_program().to_string_lossy().into_owned();
         assert!(
-            !crate::subprocess::process_exists(pid),
+            !crate::subprocess::still_runs(&stalled, pid),
             "pid {pid} still stands"
         );
     }

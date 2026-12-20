@@ -639,16 +639,33 @@ mod tests {
         );
     }
 
-    /// Which of `pids` are still running — zombies not counted on unix
-    /// (`processes`).
+    /// A process a test saw under the step: its number, and on Windows,
+    /// which hands one out again at once, when it was born.
     #[cfg(windows)]
-    fn still_running(pids: &[u32]) -> Vec<u32> {
-        pids.iter()
+    type Seen = (u32, u64);
+    #[cfg(unix)]
+    type Seen = u32;
+
+    /// Which of `seen` are still running. A listing this very process is
+    /// not in was not taken, and says nothing of the rest.
+    #[cfg(windows)]
+    fn still_running(seen: &[Seen]) -> Vec<Seen> {
+        let listing = super::snapshot();
+        let listed = |pid: u32, born: Option<u64>| {
+            listing
+                .iter()
+                .any(|process| process.pid == pid && born.is_none_or(|born| process.born == born))
+        };
+        if !listed(std::process::id(), None) {
+            return seen.to_vec();
+        }
+        seen.iter()
             .copied()
-            .filter(|pid| crate::subprocess::process_exists(*pid))
+            .filter(|(pid, born)| listed(*pid, Some(*born)))
             .collect()
     }
 
+    /// The same, zombies not counted (`processes`).
     #[cfg(unix)]
     fn still_running(pids: &[u32]) -> Vec<u32> {
         let listing = super::processes();
@@ -676,17 +693,24 @@ mod tests {
 
     /// What is under `root` right now, asked the way the kill asks.
     #[cfg(windows)]
-    fn under_the_step(root: u32) -> Vec<u32> {
+    fn under_the_step(root: u32) -> Vec<Seen> {
         let listed = super::snapshot();
-        let born = listed
-            .iter()
-            .find(|process| process.pid == root)
-            .map(|process| process.born);
-        born.map_or_else(Vec::new, |born| super::descendants(&listed, root, born))
+        let born = |pid: u32| {
+            listed
+                .iter()
+                .find(|process| process.pid == pid)
+                .map(|process| process.born)
+        };
+        let under = born(root).map(|at| super::descendants(&listed, root, at));
+        under
+            .into_iter()
+            .flatten()
+            .filter_map(|pid| Some((pid, born(pid)?)))
+            .collect()
     }
 
     #[cfg(unix)]
-    fn under_the_step(root: u32) -> Vec<u32> {
+    fn under_the_step(root: u32) -> Vec<Seen> {
         super::processes()
             .iter()
             .filter(|process| process.group == root && process.pid != root)
