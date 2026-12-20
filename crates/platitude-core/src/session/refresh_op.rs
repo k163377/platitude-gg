@@ -202,7 +202,10 @@ impl RepoSession {
         let marks = match remote::push_marks(&self.executor, workdir, &branch, cancel).await {
             Ok(marks) => marks,
             Err(error) => {
-                tracing::warn!(%error, branch, "the keys a push of HEAD's branch is decided by");
+                // A close cancels it, which says nothing about the repository.
+                if !error.is_cancelled() {
+                    tracing::warn!(%error, branch, "the keys a push of HEAD's branch is decided by");
+                }
                 return self.repeat_status_push(&branch, status);
             }
         };
