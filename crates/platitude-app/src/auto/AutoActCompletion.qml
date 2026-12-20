@@ -256,6 +256,7 @@ QtObject {
                 "ref-list", "ref-list-card", "ref-list-lit", "ref-list-choose",
                 "ref-list-follow", "ref-list-follow-lit", "ref-list-held", "worktree-branch", "worktree-branch-cleared",
                 "worktree-branch-branched", "worktree-branch-gone", "worktree-branch-go", "worktree-branch-stopped",
+                "worktree-branch-spent",
                 "commit-branch", "commit-branch-refused", "row-part", "ref-list-leave", "graph-reclick",
                 "graph-head-list",
                 "graph-reclick-list",

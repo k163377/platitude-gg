@@ -490,12 +490,19 @@ pub(super) const TABLE: &[Verb] = &[
     // graph asks for another name — not the row's own name box —, its box
     // holding the worktree's folder name selected whole and turned down,
     // the pill shut, the bar keeping its accent, and its two lines saying
-    // the worktree has no branch and asking for the name.
+    // the worktree has no branch and asking for the name. `marks=` is the
+    // mark ahead of that worktree's name: the house for the repository's
+    // own, reached from a linked one (`--preset worktree-loose`).
     Verb {
         name: "worktree-branch",
-        when: &[],
+        when: &[(
+            Arg::WithPreset("worktree-loose"),
+            "list=false ask=true typing=true box=false held=true selected=true refused=true \
+             answerable=false neutral=true marks=home heading=trunk has no branch \
+             line=Enter a name for the branch to use in trunk.",
+        )],
         plain: "list=false ask=true typing=true box=false held=true selected=true refused=true \
-                answerable=false neutral=true heading=spike has no branch \
+                answerable=false neutral=true marks=tree heading=spike has no branch \
                 line=Enter a name for the branch to use in spike.",
     },
     // …and the branch it clashed with deleted from outside while the
@@ -505,7 +512,7 @@ pub(super) const TABLE: &[Verb] = &[
         name: "worktree-branch-cleared",
         when: &[],
         plain: "list=false ask=true typing=true box=false held=true selected=true refused=false \
-                answerable=true neutral=true heading=spike has no branch \
+                answerable=true neutral=true marks=tree heading=spike has no branch \
                 line=Enter a name for the branch to use in spike.",
     },
     // …or the worktree switched to a branch of its own outside: the
@@ -515,7 +522,7 @@ pub(super) const TABLE: &[Verb] = &[
         name: "worktree-branch-branched",
         when: &[],
         plain: "list=false ask=true typing=true box=false held=true selected=true refused=true \
-                answerable=false neutral=true heading=spike is on spike-own \
+                answerable=false neutral=true marks=tree,branch heading=spike is on spike-own \
                 line=Enter a name for the branch to use in spike.",
     },
     // …or the worktree removed outside: the question is put away and the
@@ -529,11 +536,34 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // …and the move: the double-click itself where the name is free, or
     // the name typed into that question and entered — the tab stands in
-    // that worktree, on the branch named, the question down.
+    // that worktree, on the branch named, the question down. `:busy` is the
+    // press under this window's held commit, a new branch's door here
+    // waiting for it (`waits=true`): the branch is the other worktree's, so
+    // the box takes the name. Two rows are two presses in one turn
+    // (`asks=2`), the second landing: the first one's stand goes before it
+    // and leaves it owed.
     Verb {
         name: "worktree-branch-go",
+        when: &[
+            (
+                Arg::Ends(":busy"),
+                "worktree_branch_went asks=1 waits=true stood=true named=true ask=false blocked=false",
+            ),
+            (
+                Arg::Has(","),
+                "worktree_branch_went asks=2 waits=false stood=true named=true ask=false blocked=false",
+            ),
+        ],
+        plain: "worktree_branch_went asks=1 waits=false stood=true named=true ask=false blocked=false",
+    },
+    // The same unasked under the held commit, then a press back on the
+    // worktree left, whose door the commit holds, and a road on to the third
+    // in that turn: the press is spent on the way (`owed=false`), the
+    // worktree passed by on no branch (`made=false`).
+    Verb {
+        name: "worktree-branch-spent",
         when: &[],
-        plain: "worktree_branch_went stood=true named=true ask=false blocked=false",
+        plain: "worktree_branch_spent waits=true stood=true owed=false made=false ask=false",
     },
     // …but a worktree an operation stopped in — a rebase keeping its branch
     // (`--preset worktree-places`), a cherry-pick on no branch whose folder's
@@ -543,7 +573,8 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "worktree-branch-stopped",
         when: &[],
-        plain: "worktree_branch_went stood=true named=false ask=false blocked=true wip=true branch= where=*",
+        plain: "worktree_branch_went asks=1 waits=false stood=true named=false ask=false blocked=true wip=true \
+                branch= where=*",
     },
     // A double-click on a row that leads to no branch: the bar over the
     // graph asks for the name of a branch to make there and switch to, no

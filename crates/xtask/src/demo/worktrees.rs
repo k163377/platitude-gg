@@ -17,6 +17,7 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "worktree-detached" => worktree_detached(repo),
         "worktree-taken" => worktree_taken(repo),
         "worktree-picking" => worktree_picking(repo),
+        "worktree-loose" => worktree_loose(repo),
         "nested-worktree" => nested_worktree(repo),
         "tracked-elsewhere" => tracked_elsewhere(repo),
         "worktree-places" => worktree_places(repo),
@@ -367,6 +368,48 @@ fn worktree_picking(repo: &mut DemoRepo) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// Every worktree on no branch, the window in a linked one (`repo`). The
+/// repository's own (`trunk`) stands beside it under a name a branch
+/// already has, so the double-click on it asks for another, the house mark
+/// ahead of it (`WorktreeBranchFlow`); no branch has `idle`'s, so that one
+/// is entered unasked. Something is staged where the window stands, and a
+/// `pre-commit` hook holds its commit as `slowhook`'s does: until it is let
+/// go, a new branch's door there waits, whichever worktree the tab goes to.
+/// Row 0 is that uncommitted work, row 2 `trunk`'s alone and row 3 `idle`'s.
+fn worktree_loose(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.commit(
+        "README.md",
+        "# demo\n\nEvery worktree here is on no branch.\n",
+        "docs: start the readme",
+    )?;
+    repo.git(&["branch", "trunk"])?;
+    repo.commit("src/app.txt", "app v1\n", "feat: add the app")?;
+    repo.commit("src/app.txt", "app v2\n", "feat: grow the app")?;
+    repo.commit("src/app.txt", "app v3\n", "feat: finish the app")?;
+
+    // The folder the window opens becomes a worktree of the repository
+    // built in it, which moves beside.
+    let trunk = repo.root.join("trunk");
+    std::fs::rename(&repo.work, &trunk)
+        .map_err(|e| format!("moving the repository to {}: {e}", trunk.display()))?;
+    let window = repo.work.to_string_lossy().into_owned();
+    for args in [
+        ["switch", "--detach", "main~1"].as_slice(),
+        &["worktree", "add", "--detach", "../idle", "main~2"],
+        &["worktree", "add", "--detach", &window, "main"],
+    ] {
+        repo.git_at(&trunk, args)?;
+    }
+
+    repo.write("held.txt", "held by the hook\n")?;
+    repo.git(&["add", "--", "held.txt"])?;
+    super::remote::install_hook(
+        &trunk.join(".git").join("hooks"),
+        "pre-commit",
+        &crate::verify::held_until_let_go(2),
+    )
 }
 
 /// Where new worktrees would go, with something already in the way

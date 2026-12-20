@@ -25,8 +25,10 @@ import platitude.ui.words
 // catch it half-way — and the page lands on its ways out (`landOnTreeRequested`). The worktree the tab stands in, one
 // the list no longer holds and one listed without its `.git` go as asked: where git will not open it, the page says so
 // and the tab stays (`RepoPage.refuseWorktree`). Draws nothing: the bar belongs to the graph.
-// Headless: `worktree-branch` (the question, `--preset worktree-taken`) / `worktree-branch-cleared` / `-branched` /
-// `-gone` (the question following outside) / `worktree-branch-go` (the tab there, on the branch, asked or not) /
+// Headless: `worktree-branch` (the question, `--preset worktree-taken`; over the repository's own worktree,
+// `--preset worktree-loose`) / `worktree-branch-cleared` / `-branched` / `-gone` (the question following outside) /
+// `worktree-branch-go` (the tab there, on the branch, asked or not; `…:busy`, with this worktree's door shut;
+// `<row>,<row>`, behind another press) / `worktree-branch-spent` (a press whose worktree the tab passes by) /
 // `worktree-stand` (by the WORKTREES row) / `worktree-branch-stopped` (entered only, on the ways out: a rebase,
 // `--preset worktree-places`; a pick on no branch, `--preset worktree-picking`).
 Item {

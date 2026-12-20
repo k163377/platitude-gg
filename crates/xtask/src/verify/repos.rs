@@ -155,8 +155,8 @@ fn preset_repos(presets: &[String], named: bool) -> Result<Vec<PathBuf>, String>
 }
 
 /// The linked worktree the `nested-worktree` preset keeps below its
-/// root — the one fixture whose opened folder is not the repository's
-/// own.
+/// root, which the run opens in place of the folder the preset was built
+/// in.
 fn nested_worktree_repo() -> Result<Vec<PathBuf>, String> {
     let work = crate::demo::create("nested-worktree", None)?;
     let root = work

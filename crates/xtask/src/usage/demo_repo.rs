@@ -396,10 +396,17 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
                   no switch git takes while the pick stands, and its
                   folder's name (picking) a branch already has
                   (worktree-branch-stopped)
+        worktree-loose  every worktree detached, the window in a linked one:
+                  the repository's own beside it (trunk), its folder's name
+                  a branch already has, and idle, whose name is free — over
+                  something staged, whose commit a pre-commit hook holds
+                  until the run lets it go (worktree-branch,
+                  worktree-branch-go <row>=<name>:busy,
+                  worktree-branch-spent)
         worktree-taken  one linked worktree, detached, whose folder's name
-                  (spike) a branch already has: the one shape where the
-                  double-click on that worktree asks for another name
-                  (worktree-branch)
+                  (spike) a branch already has, beside a window on a
+                  branch: the double-click on that worktree asks for
+                  another name (worktree-branch)
         nested-worktree  one linked worktree kept in a folder of its own below
                   the root (worktrees/nested): the one shape where the
                   folder above the worktree and the folder above the

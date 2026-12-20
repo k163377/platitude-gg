@@ -144,6 +144,7 @@ fn only_gits_own_files_name_the_directory_they_were_built_in() {
         "worktree-detached",
         "worktree-taken",
         "worktree-picking",
+        "worktree-loose",
         "nested-worktree",
         "stashes",
         "shallow",

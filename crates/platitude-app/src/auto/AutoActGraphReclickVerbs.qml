@@ -99,19 +99,26 @@ AutoActPart {
             listHeldTimer.start()
         } else if (act === "worktree-branch" || act === "worktree-branch-go" || act === "worktree-branch-stopped"
                    || act === "worktree-branch-cleared" || act === "worktree-branch-branched"
-                   || act === "worktree-branch-gone") {
-            // Argument `<行>[:<カードの行>]`, required (`worktreeBranchTimer`); `-go` takes `=<名前>` after it, the
-            // name typed into the question where one stands.
-            const named = arg.indexOf("=")
-            const branchParts = (named < 0 ? arg : arg.substring(0, named)).split(":")
+                   || act === "worktree-branch-gone" || act === "worktree-branch-spent") {
+            // Argument `<行>[:<カードの行>]`, required (`worktreeBranchTimer`). `-go` takes `=<名前>` after it, the
+            // name typed into the question where one stands, and `:busy` behind that (no branch's name holds a `:`),
+            // this window's commit out under the presses; or `<先に押す行>,` ahead of it, a row pressed first.
+            const under = arg.endsWith(":busy")
+            const aim = under ? arg.slice(0, -":busy".length) : arg
+            const named = aim.indexOf("=")
+            const rows = (named < 0 ? aim : aim.substring(0, named)).split(",")
+            const branchParts = rows[rows.length - 1].split(":")
+            worktreeBranchTimer.ahead = rows.length > 1 ? Number(rows[0]) : -1
             worktreeBranchTimer.row = Number(branchParts[0])
             worktreeBranchTimer.card = branchParts.length > 1 ? Number(branchParts[1]) : -1
+            worktreeBranchTimer.passes = act === "worktree-branch-spent"
+            worktreeBranchTimer.busy = under || worktreeBranchTimer.passes
             worktreeBranchTimer.outside = act === "worktree-branch-cleared" ? "cleared"
                                         : act === "worktree-branch-branched" ? "branched"
                                         : act === "worktree-branch-gone" ? "gone" : ""
             worktreeBranchTimer.stopped = act === "worktree-branch-stopped"
             worktreeBranchTimer.answers = act === "worktree-branch-go" || worktreeBranchTimer.stopped
-            worktreeBranchTimer.naming = named < 0 ? "" : arg.substring(named + 1)
+            worktreeBranchTimer.naming = named < 0 ? "" : aim.substring(named + 1)
             worktreeBranchTimer.start()
         } else if (act === "commit-branch" || act === "commit-branch-go" || act === "commit-branch-refused") {
             // Argument `<行>` (`commit-branch`), `<行>=<名前>` (`-go`, `-refused`), all required (`commitBranchTimer`).
@@ -619,17 +626,29 @@ AutoActPart {
             listHeldTimer.asked = path
         }
     }
-    /// _PGG_AUTO_ACT=worktree-branch / -go / -stopped / -cleared / -branched / -gone: the double-click on another
-    /// worktree with no branch, which stands the tab in it and switches it to a new branch under its folder's name, or
-    /// asks for another name in the bar over the graph where that one is turned down (`WorktreeBranchFlow`).
+    /// _PGG_AUTO_ACT=worktree-branch / -go / -spent / -stopped / -cleared / -branched / -gone: the double-click on
+    /// another worktree with no branch, which stands the tab in it and switches it to a new branch under its folder's
+    /// name, or asks for another name in the bar over the graph where that one is turned down (`WorktreeBranchFlow`).
     /// `<行>:<カードの行>` goes in at that row of the card the chip unfolds into (`RefListPopup.doubleClickRow`); `<行>`
     /// alone at the graph row's own double-click (`GraphRowDelegate.doubleClick`), where that worktree's is the name
     /// the row draws. `worktree-branch` ends on the question standing (`--preset worktree-taken`: `1:0` and `1` are
-    /// `spike`, a branch's name). `-go` ends with the tab in that worktree and the worktree on the branch: unasked
-    /// where the name is free (`--preset worktrees`: `1:1` is `topic-twin`, behind `feature/topic-a` on its row, and
-    /// `2` is `vaulted`, its row's only name); with `=<名前>` the question stands first, and the name is typed into it
-    /// and entered. The write comes once the tab stands there, in a session the press's write watch does not reach
-    /// (`RepoTab.forget_the_worktree`), so the run waits for what the write leaves, not for a barrier. `-stopped` ends
+    /// `spike`, a branch's name; `--preset worktree-loose`: `2` is the repository's own, `trunk`, the tab standing in
+    /// a linked one). `-go` ends with the tab in that worktree and the worktree on the branch: unasked where the name
+    /// is free (`--preset worktrees`: `1:1` is `topic-twin`, behind `feature/topic-a` on its row, and `2` is
+    /// `vaulted`, its row's only name); with `=<名前>` the question stands first, and the name is typed into it and
+    /// entered. The write comes once the tab stands there, in a session the press's write watch does not reach
+    /// (`RepoTab.forget_the_worktree`), so the run waits for what the write leaves, not for a barrier.
+    ///
+    /// `-go …:busy` (`--preset worktree-loose`) makes the presses while this window's commit is out, held by the
+    /// preset's hook to the run's end: a new branch's door here waits for it (`waits=`), and the branch is made in the
+    /// other worktree, through that one's, so no name is turned down for it (`NameVerdict.throughThisDoor`).
+    /// `-go <先>,<行>` (`--preset worktrees`: `1,2`, `topic` and `vaulted`) presses another worktree's row first in
+    /// the same turn (`asks=2`): the strip stands the tab in the two in that order, and the first stand, under way
+    /// with the second press already in, leaves that press owed. `-spent <行>` (`--preset worktree-loose`: `3`,
+    /// `idle`) goes there unasked under the held commit, as `-go …:busy` does, and then, in one turn, presses back on
+    /// the worktree left — whose door the commit holds, so its arrival stays owed — and takes the road a worktree just
+    /// made goes by (`RepoPage.absorbWorktreeAnswer`), to the third: the stand there, after the one that press began,
+    /// spends it, so the page owes nothing and the worktree passed by is on no branch. `-stopped` ends
     /// with the tab in a worktree an operation stopped in, nothing asked and no branch made — a rebase keeping its
     /// branch (`--preset worktree-places`), or a cherry-pick on no branch whose folder's name a branch already has
     /// (`--preset worktree-picking`): once that worktree's operation is read in (`blocked=`), the page is on its ways
@@ -644,6 +663,14 @@ AutoActPart {
         property int row: 0
         /// The card's row, -1 for the graph row's own double-click.
         property int card: -1
+        /// The row pressed ahead of it in the same turn, -1 for none.
+        property int ahead: -1
+        /// Whether this window's commit is out under the presses.
+        property bool busy: false
+        /// Whether the run goes back and is passed by (`-spent`).
+        property bool passes: false
+        /// How often the page asked to stand the tab elsewhere (`RepoPage.openWorktreeRequested`).
+        property int asks: 0
         /// What the run does outside under the standing question: `cleared`, `branched`, `gone` (above), or nothing.
         property string outside: ""
         /// Whether the run goes on into the worktree (`worktree-branch-go`, `-stopped`), and the name it types into
@@ -652,7 +679,8 @@ AutoActPart {
         property string naming: ""
         /// The worktree aimed at is stopped part-way through an operation, and stays on no branch (`-stopped`).
         property bool stopped: false
-        readonly property bool pressGoes: worktreeBranchTimer.answers && worktreeBranchTimer.naming === ""
+        readonly property bool pressGoes: (worktreeBranchTimer.answers || worktreeBranchTimer.passes)
+                                          && worktreeBranchTimer.naming === ""
         /// The branch the worktree was switched to outside (`-branched`).
         readonly property string ownBranch: "spike-own"
         function trees() {
@@ -665,6 +693,22 @@ AutoActPart {
             op.witness("aimed", kind + ":" + name)
             op.witness("path", kind === "worktree" ? op.trees().worktreeAt(name, oidHex) : "")
             op.witness("expect", op.stopped ? "" : op.naming !== "" ? op.naming : name)
+        }
+        /// Witnessed at the press that sends the tab off, the double-click or the question's Enter: the worktree it
+        /// leaves (`left`), and whether a new branch's door there waits for a write out (`waits`).
+        function leaveFrom() {
+            worktreeBranchTimer.witness("left", repoTab.repoPath)
+            worktreeBranchTimer.witness("waits", page.doorWaits("branch-name", ""))
+        }
+        /// The listed worktree the run neither left nor went to; empty where there is none.
+        function third() {
+            const op = worktreeBranchTimer
+            for (let row = 0; row < op.trees().shown(); row++) {
+                const path = op.trees().fullAt(row)
+                if (!["left", "path"].some(known => GitFacts.samePath(path, op.witnessed(known))))
+                    return path
+            }
+            return ""
         }
         function field() {
             const form = graphPane.askForm
@@ -686,7 +730,8 @@ AutoActPart {
         // `typing=`: its box is up. `box=false`: the row's own name box did not open instead. `held=`: the question's
         // box holds the name of the record aimed at, a worktree's. `selected=`: whole, to be typed over. `refused=` /
         // `answerable=`: the name turned down, which is why the question stands. `neutral=`: the warning is the box's
-        // alone, the bar keeping its accent. `heading=` / `line=`: the bar's two lines.
+        // alone, the bar keeping its accent. `marks=`: the marks ahead of the names in the heading, in their order.
+        // `heading=` / `line=`: the bar's two lines.
         function line() {
             const aimed = "" + worktreeBranchTimer.witnessed("aimed")
             const field = worktreeBranchTimer.field()
@@ -703,9 +748,11 @@ AutoActPart {
                    + " refused=" + (field !== null && field.refused)
                    + " answerable=" + graphPane.askAnswerable
                    + " neutral=" + graphPane.askNeutral
+                   + " marks=" + graphPane.askLabelMarks.map(mark => mark[1]).join(",")
                    + " heading=" + graphPane.askLabel
                    + " line=" + graphPane.askDetail
         }
+        // `asks=`: how often the page asked to go elsewhere. `waits=`: what the press that went found (`leaveFrom`).
         // `stood=`: the tab stands in the worktree aimed at. `named=`: that worktree is on the branch the run named.
         // `blocked=`: an operation stands where the tab stands (`WorktreeModel.movesBlocked`). `wip=`: the page is on
         // the worktree's own row, a stopped operation's ways out (`RepoPage.wipShown`). `branch=` is last but one, so
@@ -714,7 +761,9 @@ AutoActPart {
             const op = worktreeBranchTimer
             const facts = op.facts()
             const branch = facts === undefined ? "" : facts.branch
-            return "worktree_branch_went stood=" + GitFacts.samePath(repoTab.repoPath, "" + op.witnessed("path"))
+            return "worktree_branch_went asks=" + op.asks
+                   + " waits=" + op.witnessed("waits")
+                   + " stood=" + GitFacts.samePath(repoTab.repoPath, "" + op.witnessed("path"))
                    + " named=" + (branch !== "" && branch === op.witnessed("expect"))
                    + " ask=" + graphPane.asking
                    + " blocked=" + worktree.movesBlocked
@@ -722,20 +771,63 @@ AutoActPart {
                    + " branch=" + branch
                    + " where=" + repoTab.repoPath
         }
+        /// The tab there, and the worktree as the run wants it.
+        function landed() {
+            const op = worktreeBranchTimer
+            const facts = op.facts()
+            return { "stood": GitFacts.samePath(repoTab.repoPath, op.witnessed("path")),
+                     "open": repoTab.state === "open",
+                     "named": facts !== undefined && facts.branch === op.witnessed("expect"),
+                     "read": !op.stopped || worktree.movesBlocked,
+                     "landed": !op.stopped || page.wipShown,
+                     "idle": repoTab.busyCount === 0 && !repoTab.settling }
+        }
         function went() {
             const op = worktreeBranchTimer
+            op.complete({ "name": "worktree_branch_went", "when": () => op.landed(), "report": () => op.wentLine() })
+        }
+        // `owed=`: the page still owes a landing (`RepoPage.pageLanding`) — one left standing makes the branch at some
+        // later arrival there. `made=`: the worktree passed by is on a branch.
+        function spentLine() {
+            const op = worktreeBranchTimer
+            return "worktree_branch_spent waits=" + op.witnessed("waits")
+                   + " stood=" + GitFacts.samePath(repoTab.repoPath, op.witnessed("onward"))
+                   + " owed=" + page.pageLanding
+                   + " made=" + (op.trees().worktreeFacts(op.witnessed("left")).branch !== "")
+                   + " ask=" + graphPane.asking
+                   + " where=" + repoTab.repoPath
+        }
+        /// `-spent`: there unasked, then back and past it in one turn.
+        function spend() {
+            const op = worktreeBranchTimer
+            if (op.at("pressed")) {
+                if (!Awaited.all("worktree_branch_went", op.landed()) || !op.advance("landed", () => op.wentLine()))
+                    return
+            }
+            if (op.at("landed")) {
+                op.input("passed", () => {
+                    op.witness("onward", op.third())
+                    if (!WorktreeStand.standIn(page, op.witnessed("left")))
+                        return false
+                    page.openWorktreeRequested(op.witnessed("onward"))
+                    return true
+                })
+                return
+            }
             op.complete({
-                "name": "worktree_branch_went",
-                "when": () => {
-                    const facts = op.facts()
-                    return { "stood": GitFacts.samePath(repoTab.repoPath, op.witnessed("path")),
-                             "open": repoTab.state === "open",
-                             "named": facts !== undefined && facts.branch === op.witnessed("expect"),
-                             "read": !op.stopped || worktree.movesBlocked,
-                             "landed": !op.stopped || page.wipShown,
-                             "idle": repoTab.busyCount === 0 && !repoTab.settling }
-                },
-                "report": () => op.wentLine() })
+                "name": "worktree_branch_spent",
+                "when": () => ({ "stood": GitFacts.samePath(repoTab.repoPath, op.witnessed("onward")),
+                                 "open": repoTab.state === "open" }),
+                "report": () => op.spentLine() })
+        }
+        /// This window's commit put out, for a run that presses under it.
+        function commit() {
+            if (Awaited.all("worktree_branch_idle", { "page": PageSettled.settled(page) }))
+                worktreeBranchTimer.input("sent", () => {
+                    page.showWip()
+                    wipPane.setMessage("chore: held by a hook", "")
+                    return driver.pressCommitNow("commit")
+                })
         }
         /// What the run does outside, as a terminal would: nothing of the window's writes. Says whether it is done.
         function disturb() {
@@ -763,15 +855,27 @@ AutoActPart {
         }
         onTriggered: {
             const op = worktreeBranchTimer
-            if (op.at("start")) {
+            if (op.busy && op.at("start")) {
+                op.commit()
+                return
+            }
+            if (op.at("start") || op.at("sent")) {
                 const item = graphPane.view.itemAtIndex(op.row)
-                if (!Awaited.all("worktree_branch_row", { "row": item !== null }))
+                const ahead = op.ahead < 0 ? null : graphPane.view.itemAtIndex(op.ahead)
+                if (!Awaited.all("worktree_branch_row", {
+                        "row": item !== null,
+                        "ahead": op.ahead < 0 || ahead !== null,
+                        "out": !op.busy || page.doorWaits("branch-name", "") }))
                     return
                 if (op.card < 0) {
                     op.input("pressed", () => {
                         const chip = item.primaryChip
                         if (chip !== null)
                             op.aimAt(chip.kind, chip.name, item.oid_hex)
+                        if (op.naming === "")
+                            op.leaveFrom()
+                        if (ahead !== null && !ahead.doubleClick(Qt.NoModifier))
+                            return false
                         return item.doubleClick(Qt.NoModifier)
                     })
                     return
@@ -787,8 +891,12 @@ AutoActPart {
                     const rec = refList.records[op.card]
                     if (rec !== undefined)
                         op.aimAt(rec.kind, rec.name, oidHex)
+                    if (op.naming === "")
+                        op.leaveFrom()
                     return refList.doubleClickRow(op.card)
                 })
+            } else if (op.passes) {
+                op.spend()
             } else if (op.pressGoes) {
                 op.went()
             } else if (op.answers) {
@@ -806,7 +914,10 @@ AutoActPart {
                 }
                 if (!Awaited.all("worktree_branch_answerable", { "answerable": graphPane.askAnswerable }))
                     return
-                op.input("answered", () => op.enter(), () => op.line())
+                op.input("answered", () => {
+                    op.leaveFrom()
+                    return op.enter()
+                }, () => op.line())
             } else if (op.outside !== "") {
                 if (op.at("pressed")) {
                     // The question standing on its refused name, before anything is done outside.
@@ -839,6 +950,12 @@ AutoActPart {
                                      "form": op.field() !== null }),
                     "report": () => op.line() })
             }
+        }
+    }
+    Connections {
+        target: worktreeBranchTimer.running ? page : null
+        function onOpenWorktreeRequested() {
+            worktreeBranchTimer.asks++
         }
     }
     /// _PGG_AUTO_ACT=commit-branch / -refused / -go / name-branch: the double-click on a graph row that leads to no
