@@ -1,20 +1,24 @@
 //! The pane's diff reads against each other: a click stops the git of the
 //! read it passes, a re-read never passes a click made while it read, and
 //! re-reads asked while one is out share the one after it
-//! (`session::diff_reads`). And what a re-read sends: nothing for a file
-//! nobody touched, the file again when it was typed over outside, nothing
-//! for the older of two reads, and another worktree's file of the same name
-//! as a file of its own.
+//! (`session::diff_reads`). What a read sends that another has passed:
+//! nothing, whether of the same file or of one the reader has left. And what
+//! a re-read does: nothing for a file nobody touched, the file again when it
+//! was typed over outside, and another worktree's file of the same name as a
+//! file of its own.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use tokio::task::JoinHandle;
 
 use crate::support::TestRepo;
-use crate::support::session::{CaptureSink, opened};
-use crate::support::wait::{bounded, poll_once};
+use crate::support::session::{CaptureSink, command_words, end_of, opened, opened_with, quiet};
+use crate::support::wait::{bounded, carried_to, poll_once};
 use platitude_core::details::DiffTarget;
 use platitude_core::patch::HunkSelect;
 use platitude_core::process::CommandEnd;
-use platitude_core::session::{DiffReadOutcome, Recording, SessionEvent};
+use platitude_core::session::{DiffReadOutcome, Recording, RepoSession, SessionEvent};
 use platitude_core::stage;
 
 /// Every command started, as the log shows it, with how it ended.
@@ -52,57 +56,48 @@ async fn diffs_reach(sink: &CaptureSink, path: &str, count: usize) {
     .await;
 }
 
-/// One command, placed against an event mark ([`ran_around`]).
-#[derive(Debug)]
-struct AroundMark {
-    /// It began at or after the mark.
-    began_after: bool,
-    /// How it ended, if it has.
-    end: Option<CommandEnd>,
-    /// It ended before the mark.
-    ended_before: bool,
+/// A read of `path` before the ones a test is about, landed, so that what one
+/// read finds out for every other (`session::eol`) is kept. The first to need
+/// it asks for it on the session's token: no click stops that git, and a read
+/// held while it asks holds up every read waiting for the answer.
+async fn read_before(session: &Arc<RepoSession>, path: &str) {
+    assert_eq!(
+        bounded(
+            "the read before",
+            session.read_diff_asked(unstaged(path), 0)
+        )
+        .await,
+        DiffReadOutcome::Sent
+    );
 }
 
-/// The commands whose display holds every one of `needles`, each placed
-/// against the event `mark`.
-fn ran_around(sink: &CaptureSink, mark: usize, needles: &[&str]) -> Vec<AroundMark> {
-    let events = sink.events.lock().unwrap();
-    let ends: HashMap<u64, (usize, CommandEnd)> = events
-        .iter()
-        .enumerate()
-        .filter_map(|(at, e)| match e {
-            SessionEvent::CommandFinished { id, end, .. } => Some((*id, (at, *end))),
-            _ => None,
-        })
-        .collect();
-    events
-        .iter()
-        .enumerate()
-        .filter_map(|(at, e)| match e {
-            SessionEvent::CommandStarted { id, display, .. }
-                if needles.iter().all(|needle| display.contains(needle)) =>
-            {
-                let end = ends.get(id);
-                Some(AroundMark {
-                    began_after: at >= mark,
-                    end: end.map(|(_, end)| *end),
-                    ended_before: end.is_some_and(|(ended, _)| *ended < mark),
-                })
-            }
-            _ => None,
-        })
-        .collect()
+/// `read` on a task of its own, parked where the git of its diff of `path`
+/// has ended: it holds the file as that git read it, and goes no further
+/// before the release this answers. A read has landed before it
+/// ([`read_before`]), the session records the background reads, and the test
+/// has two workers (`CaptureSink::hook_once`).
+async fn parked_on_its_diff(
+    sink: &CaptureSink,
+    path: &'static str,
+    read: impl Future<Output = DiffReadOutcome> + Send + 'static,
+) -> (JoinHandle<DiffReadOutcome>, std::sync::mpsc::Sender<()>) {
+    let diff_of = move |event: &SessionEvent| {
+        matches!(event, SessionEvent::CommandStarted { display, .. }
+            if command_words(display).starts_with("diff ") && display.contains(path))
+    };
+    let from = sink.events.lock().unwrap().len();
+    let release = sink.park_once("the read holding its diff", end_of(diff_of));
+    let read = tokio::spawn(read);
+    sink.wait_for("the read holding its diff", |events| {
+        events[from..].iter().any(end_of(diff_of)).then_some(())
+    })
+    .await;
+    (read, release)
 }
 
 /// A walk down a file list leaves nothing of the rows it passed running:
-/// the passed read's source is not read once the click is made. The click
-/// stops the read on its own turn (`query`'s claim cancels the token at the
-/// call), so what is held to is the click's moment: no such git begins
-/// after it, and one running at it is stopped. A git that has already
-/// ended when the read is first polled lets one poll carry the read past
-/// its probe and through its `cat-file` — a poller held up under load —
-/// and a read whose source was read before the click has nothing left to
-/// stop: such a run holds the first half alone.
+/// every git of the passed read still out at the click, one of them running,
+/// is stopped, and none it asks for after it runs.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_click_stops_the_git_of_the_read_it_passes() {
     let mut repo = TestRepo::init();
@@ -111,12 +106,16 @@ async fn a_click_stops_the_git_of_the_read_it_passes() {
     repo.write_file("src/a.rs", "fn a() -> u32 {\n    2\n}\n");
     repo.git(&["add", "--", "src/a.rs"]);
     repo.write_file("src/b.rs", "fn b() -> u32 {\n    2\n}\n");
-    let (sink, session) = opened(&repo).await;
-    sink.opening_settled(&session).await;
+    let exec = crate::support::exec::isolated();
+    let slots = Arc::clone(exec.slots());
+    let (sink, session) = opened_with(&repo, exec).await;
+    quiet(&sink, &session).await;
+    read_before(&session, "src/b.rs").await;
     session.set_recording(Recording::WithBackground);
 
     // Staged: its new side is a blob, read by a probe and then a
-    // `cat-file` — the second is the one a stopped read must not run.
+    // `cat-file`, so a read that goes on past the click has gits to ask for.
+    let asked = commands(&sink).len();
     let mut first = Box::pin(session.read_diff_asked(
         DiffTarget::Staged {
             path: "src/a.rs".to_string(),
@@ -124,24 +123,31 @@ async fn a_click_stops_the_git_of_the_read_it_passes() {
         },
         0,
     ));
-    assert!(
-        poll_once(&mut first).is_pending(),
-        "the first read is waiting on its own git"
-    );
-    let clicked = sink.events.lock().unwrap().len();
+    carried_to(&mut first, &slots, |report| report.running > 0).await;
+    let clicked = commands(&sink);
     session.load_diff_asked(unstaged("src/b.rs"), 0);
     assert_eq!(
         bounded("the read the reader left", first).await,
         DiffReadOutcome::Overtaken
     );
-    diffs_reach(&sink, "src/b.rs", 1).await;
+    diffs_reach(&sink, "src/b.rs", 2).await;
 
-    let ran = ran_around(&sink, clicked, &["cat-file", "src/a.rs"]);
+    let out: Vec<(String, Option<CommandEnd>)> = commands(&sink)
+        .into_iter()
+        .enumerate()
+        .skip(asked)
+        .filter(|(at, (display, _))| match clicked.get(*at) {
+            Some((_, end)) => end.is_none(),
+            None => display.contains("src/a.rs"),
+        })
+        .map(|(_, command)| command)
+        .collect();
     assert!(
-        ran.iter()
-            .all(|git| !git.began_after
-                && (git.ended_before || git.end == Some(CommandEnd::Cancelled))),
-        "the passed read's source was read past the click: {ran:#?}"
+        !out.is_empty()
+            && out
+                .iter()
+                .all(|(_, end)| *end == Some(CommandEnd::Cancelled)),
+        "gits of the passed read went on past the click: {out:#?}"
     );
     session.close_and_wait().await;
 }
@@ -149,8 +155,10 @@ async fn a_click_stops_the_git_of_the_read_it_passes() {
 /// The re-read a tick or a focus asks for, out when the reader clicks
 /// another file, finds its own file moved: it must not take the pane from
 /// the click, whose read would then hand over nothing and leave the pane
-/// waiting for rows that never come.
-#[tokio::test(flavor = "multi_thread")]
+/// waiting for rows that never come. The click falls where nothing is left
+/// for it to stop: the re-read holds the moved file, its git over.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_re_read_does_not_pass_a_click_made_while_it_read() {
     let mut repo = TestRepo::init();
     repo.commit_file("a.txt", "a1\n", "add a");
@@ -161,18 +169,17 @@ async fn a_re_read_does_not_pass_a_click_made_while_it_read() {
     sink.opening_settled(&session).await;
     session.load_diff_asked(unstaged("a.txt"), 0);
     diffs_reach(&sink, "a.txt", 1).await;
+    session.set_recording(Recording::WithBackground);
 
     // Moved since the pane read it, so the re-read has something to send.
     repo.write_file("a.txt", "a3\n");
-    let mut tick = Box::pin(session.refresh_diff_tracked(unstaged("a.txt")));
-    assert!(
-        poll_once(&mut tick).is_pending(),
-        "the re-read is waiting on its own git"
-    );
+    let tick = session.refresh_diff_tracked(unstaged("a.txt"));
+    let (tick, release) = parked_on_its_diff(&sink, "a.txt", tick).await;
     let click = session.read_diff_asked(unstaged("b.txt"), 0);
+    release.send(()).expect("the re-read is let go");
 
     assert_eq!(
-        bounded("the re-read", tick).await,
+        bounded("the re-read", tick).await.expect("its task"),
         DiffReadOutcome::Overtaken,
         "the click is the newer ask"
     );
@@ -444,7 +451,8 @@ async fn a_file_typed_over_outside_the_window_is_re_read() {
 /// the older would leave the pane holding a fingerprint of bytes no longer
 /// there, and the next partial stage is refused against it
 /// (`stage::refusal::verify_fingerprint`).
-#[tokio::test(flavor = "multi_thread")]
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
     let mut repo = TestRepo::init();
     let base: String = (1..=20).map(|n| format!("line {n}\n")).collect();
@@ -464,13 +472,11 @@ async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
     session.load_diff_asked(target.clone(), 0);
     diffs_reach(&sink, "notes.txt", 1).await;
     let held = fingerprints_of(&sink, "notes.txt")[0];
+    session.set_recording(Recording::WithBackground);
 
-    // The older read, polled to where it waits on its git and left there.
-    let mut older = Box::pin(session.read_diff_asked(target.clone(), 0));
-    assert!(
-        poll_once(&mut older).is_pending(),
-        "the older read is waiting on its own git"
-    );
+    // The older read, the file in its hands and nothing sent yet.
+    let older = session.read_diff_asked(target.clone(), 0);
+    let (older, release) = parked_on_its_diff(&sink, "notes.txt", older).await;
 
     // The stage takes the second hunk, so the file is no longer the one the
     // older read holds; then the second ask, as the status behind it raises.
@@ -495,8 +501,9 @@ async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
     );
 
     // Only now does the older one carry on: it finds itself passed and ends.
+    release.send(()).expect("the older read is let go");
     assert_eq!(
-        bounded("the older read", older).await,
+        bounded("the older read", older).await.expect("its task"),
         DiffReadOutcome::Overtaken
     );
     assert_eq!(
@@ -523,7 +530,8 @@ async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
 /// rows, which carry the fingerprint the next partial stage is refused
 /// against (`RepoSession::diff_epoch`): an abandoned read landing last
 /// would hand the pane one from a file it has left.
-#[tokio::test(flavor = "multi_thread")]
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_the_reader_has_left_hands_over_nothing() {
     let mut repo = TestRepo::init();
     repo.commit_file("src/a.rs", "fn a() -> u32 {\n    1\n}\n", "add a");
@@ -532,52 +540,27 @@ async fn a_read_the_reader_has_left_hands_over_nothing() {
     repo.write_file("src/b.rs", "fn b() -> u32 {\n    2\n}\n");
 
     let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+    read_before(&session, "src/b.rs").await;
+    session.set_recording(Recording::WithBackground);
 
-    // The first click, polled once so it stops waiting on its own git; the
-    // second is asked for while the first is provably in flight.
-    let mut first = Box::pin(session.read_diff_asked(
-        DiffTarget::Unstaged {
-            path: "src/a.rs".to_string(),
-        },
-        0,
-    ));
-    assert!(
-        crate::support::wait::poll_once(&mut first).is_pending(),
-        "the first read is waiting on its own git"
-    );
-    session.load_diff_asked(
-        DiffTarget::Unstaged {
-            path: "src/b.rs".to_string(),
-        },
-        0,
-    );
+    let first = session.read_diff_asked(unstaged("src/a.rs"), 0);
+    let (first, release) = parked_on_its_diff(&sink, "src/a.rs", first).await;
+    session.load_diff_asked(unstaged("src/b.rs"), 0);
+    diffs_reach(&sink, "src/b.rs", 2).await;
 
-    // Resumed, it finds itself passed and ends: the completion boundary
-    // the counts below are read against.
+    // Let go once the file the reader went to is up, it finds itself passed
+    // and ends: the completion boundary the count below is read against.
+    release.send(()).expect("the first read is let go");
     assert_eq!(
-        crate::support::wait::bounded("the read the reader left", first).await,
+        bounded("the read the reader left", first)
+            .await
+            .expect("its task"),
         DiffReadOutcome::Overtaken
     );
-    sink.wait_for("DiffColoured for b", |evs| {
-        evs.iter()
-            .any(|e| match e {
-                SessionEvent::DiffColoured { target, .. } => {
-                    matches!(target, DiffTarget::Unstaged { path } if path == "src/b.rs")
-                }
-                _ => false,
-            })
-            .then_some(())
-    })
-    .await;
-
     let about_a = sink.count(|e| {
-        let target = match e {
-            SessionEvent::DiffLoaded { target, .. } | SessionEvent::DiffColoured { target, .. } => {
-                target
-            }
-            _ => return false,
-        };
-        matches!(target, DiffTarget::Unstaged { path } if path == "src/a.rs")
+        matches!(e, SessionEvent::DiffLoaded { target, .. } | SessionEvent::DiffColoured { target, .. }
+            if *target == unstaged("src/a.rs"))
     });
     assert_eq!(
         about_a, 0,
