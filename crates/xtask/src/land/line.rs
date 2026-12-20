@@ -2,14 +2,16 @@
 //! `/land` (internal-docs/反映前テストの機械化.md §land の列).
 //!
 //! An entry is a session's `.permits/<session>.line`, written by the
-//! prompt hook beside the permit and taken away with it. It stands in the
-//! line while its permit is open, it has not left, and no other
-//! conversation's claim is on its seat. The head lands, the next prepares,
-//! and everyone behind waits without a turn of its own: `wait` is a
-//! process that ends when the place changes, so a waiting session spends
-//! nothing. Every write of an entry, and every reading that writes one
-//! (dating the head), holds the directory's lock: an entry is
-//! load-modify-store, and two processes at it lose one's change.
+//! prompt hook beside the permit and taken away by the user's next message
+//! there, or by the next reading of the line once main moved on it. It
+//! stands in the line while its permit is open, it has not left, and no
+//! other conversation's claim is on its seat. The head lands, the next
+//! prepares, and everyone behind waits without a turn of its own: `wait`
+//! is a process that ends when the place changes, so a waiting session
+//! spends nothing. Every write of an entry, and every reading of the line
+//! (it dates the head and takes the spent away), holds the directory's
+//! lock: an entry is load-modify-store, and two processes at it lose one's
+//! change.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -503,14 +505,23 @@ impl Line {
 
 /// The line read off the entries and the seats' claims, under the
 /// directory's lock. The head's entry is dated at the head on first
-/// sight.
+/// sight, and an entry whose permit is spent is taken away: nothing asks
+/// after it again, its session may never speak again, and every reading
+/// opens every entry there is. A `/land` after the spending opens the
+/// permit ahead of its entry (`enter` waits for the lock), so a place it
+/// takes is never the one taken away.
 pub(crate) fn read(dir: &str) -> Result<Line, String> {
     let (primary, trees) = crate::seats::primary_checkout(dir)?;
     let permits = Path::new(&primary).join(".permits");
     let _held = locked(&permits)?;
     let mut places = Vec::new();
     for (session, path, entry) in entries(&permits) {
-        if !entry.left.is_empty() || !crate::hook::permit::open_at(&path.with_extension("land")) {
+        let permit = path.with_extension("land");
+        if crate::hook::permit::spent_at(&permit) {
+            let _gone = std::fs::remove_file(&path);
+            continue;
+        }
+        if !entry.left.is_empty() || !crate::hook::permit::open_at(&permit) {
             continue;
         }
         let Some(tree) = tree_of(&trees, &entry.cwd) else {
@@ -1040,6 +1051,22 @@ mod tests {
                 .contains("qmltest")
         );
         assert_eq!(super::read(&repo).expect("line").places.len(), 2);
+    }
+
+    /// Main moved on it: its session may never speak again, and the line is
+    /// read for as long as others land.
+    #[test]
+    fn a_reading_takes_away_the_entries_of_landings_that_moved_main_and_no_others() {
+        let (_yard, repo) = repository("line-spent");
+        let seat_b = seat(&repo, "b", "claude-seat s1");
+        asked(&repo, "landed", "spent", &seat_b, None, 100_000);
+        asked(&repo, "waits", "waiting", &seat_b, None, 200_000);
+        asked(&repo, "s1", "open", &seat_b, None, 300_000);
+        assert!(super::leave(&repo, "s1", "gate failed: qmltest"));
+        super::read(&repo).expect("line");
+        let entry = |session: &str| super::file(&repo, session).expect("path").is_file();
+        assert!(!entry("landed"));
+        assert!(entry("waits") && entry("s1"), "each is still told why");
     }
 
     #[test]

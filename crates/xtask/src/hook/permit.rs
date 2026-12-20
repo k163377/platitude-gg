@@ -225,6 +225,11 @@ pub(crate) fn open_at(permit: &Path) -> bool {
     load(permit).is_some_and(|permit| permit.standing == Standing::Open)
 }
 
+/// Whether a landing moved main on the permit at `permit`.
+pub(crate) fn spent_at(permit: &Path) -> bool {
+    load(permit).is_some_and(|permit| permit.standing == Standing::Spent)
+}
+
 /// The line of landings, as the message recorded at `to` ends the place an
 /// earlier session id of its conversation had: that id's permit, at `from`,
 /// answers no landing from here on.
@@ -532,6 +537,11 @@ pub(super) fn session_file(input: &str, kind: &str) -> Option<PathBuf> {
     kept_file(&cwd, &session, kind)
 }
 
+/// This session's permit. Nothing takes one away, however it stands: a
+/// landing whose session has none on record is taken for a hand run and
+/// let on (`land::run`'s `still_the_ask`), so a closed permit gone would
+/// let a landing still in the background move main. Read by its session's
+/// name alone, the ones of sessions long over cost nothing.
 fn permit_file(dir: &str, session: &str) -> Option<PathBuf> {
     kept_file(dir, session, "land")
 }
@@ -592,8 +602,7 @@ fn parse(line: &str) -> Option<Permit> {
     })
 }
 
-/// Writes the permit. One that cannot be written reads as absent, and an
-/// absent permit refuses.
+/// Writes the permit, where nobody can be told that it was not written.
 fn store(path: &Path, permit: &Permit) {
     let _stored = try_store(path, permit);
 }
