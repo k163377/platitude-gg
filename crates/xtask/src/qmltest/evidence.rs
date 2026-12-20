@@ -9,16 +9,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::files::TESTS;
 use super::log::{Came, outcomes};
+use super::mounted::LINUX_EVIDENCE;
 use super::runner::{Ran, Setup, given};
 use super::staging::WORK;
 use crate::subprocess::log_text;
-
-/// The Linux side's failed runs, bind-mounted to the host at the same
-/// relative path (`linux::mounts::qmltest_mount`) so their evidence is read where
-/// the failure names it. The staging itself stays in the container's own
-/// `target`: a copy of `ui/` written across the mount would stretch every
-/// run.
-pub(crate) const LINUX_EVIDENCE: &str = "target/qmltest/linux";
 
 /// Where a run that was not green leaves its staging directory, one per
 /// run, named `<second it started>-<pid>` so that the names sort by age.

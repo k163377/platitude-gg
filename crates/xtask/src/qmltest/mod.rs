@@ -6,11 +6,12 @@ use crate::command::{self, Permission, Where};
 mod evidence;
 mod files;
 mod log;
+mod mounted;
 mod run;
 mod runner;
 mod staging;
 
-pub(crate) use evidence::LINUX_EVIDENCE;
+pub(crate) use mounted::LINUX_EVIDENCE;
 pub use run::run;
 
 pub(crate) static QMLTEST: command::Command = command::Command {

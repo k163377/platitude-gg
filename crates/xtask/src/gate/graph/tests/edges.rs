@@ -270,7 +270,8 @@ fn every_header_a_crate_holds_reaches_its_build_script() {
 /// naming it. What the line of landings, the seats, the pictures and the
 /// rigs stand on reads neither the gate nor that landing: one read of
 /// either from in there, and a change to the product alone owes nearly
-/// every test the tool has.
+/// every test the tool has. The container's side and the sweep it runs in
+/// there stand apart from the product too.
 #[test]
 fn a_product_change_stops_at_the_landing_that_runs_the_gate() {
     let g = build(&crate::tree::workspace_root()).expect("the graph of this tree");
@@ -284,7 +285,9 @@ fn a_product_change_stops_at_the_landing_that_runs_the_gate() {
         .collect();
     assert!(!changed.is_empty(), "no source of the product in the graph");
     let src = format!("crates/{}/src", "xtask");
-    let apart = ["budget", "demo", "land", "perf", "seats", "shots"];
+    let apart = [
+        "budget", "demo", "land", "linux", "perf", "seats", "shots", "sweep",
+    ];
     let reached: Vec<String> = g
         .reach(&changed)
         .into_keys()
