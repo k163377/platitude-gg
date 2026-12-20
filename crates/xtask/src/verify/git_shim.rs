@@ -22,10 +22,10 @@ pub(super) const SHIM_SLOW: &str = "_PGG_SHIM_SLOW";
 /// One subcommand of git answered late:
 /// `<subcommand>:<ms>[:quiet][:head=<word>][:until=<station>]`, each part
 /// at most once, in any order.
-/// `quiet` leaves the subcommand alone while the repository has a rebase
-/// under way — so a status read during a rebase lands at its own pace and
-/// the one after it lands late, the order a verb completing on the
-/// answer alone photographs by chance (`AutoActPlanVerbs`). `head=<word>`
+/// `quiet` leaves the subcommand alone while the worktree it is asked in
+/// has a rebase under way — so a status read during a rebase lands at its
+/// own pace and the one after it lands late, the order a verb completing on
+/// the answer alone photographs by chance (`AutoActPlanVerbs`). `head=<word>`
 /// answers late only while the subject of the commit `HEAD` stands on
 /// holds `<word>`: the opening's reads land at their own pace, however
 /// many it makes, and the ones behind the commit a verb makes with that
@@ -155,7 +155,7 @@ impl Slow {
             return false;
         }
         let repo = repository_of(args);
-        if self.quiet && rebase_under_way(&repo) {
+        if self.quiet && rebase_under_way(real, &repo) {
             return false;
         }
         self.head
@@ -186,16 +186,24 @@ impl Slow {
     }
 }
 
+/// What the git behind this copy answers `args` in `repo`, trimmed; none
+/// where it cannot say.
+fn asked(real: &std::ffi::OsStr, repo: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new(real)
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
 /// The subject of the commit `HEAD` stands on in `repo`, empty where git
 /// cannot say (an unborn branch).
 fn head_subject(real: &std::ffi::OsStr, repo: &Path) -> String {
-    Command::new(real)
-        .arg("-C")
-        .arg(repo)
-        .args(["log", "-1", "--format=%s", "HEAD", "--"])
-        .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-        .unwrap_or_default()
+    asked(real, repo, &["log", "-1", "--format=%s", "HEAD", "--"]).unwrap_or_default()
 }
 
 /// The repository a git call works in: `-C <dir>`, else the working
@@ -212,13 +220,15 @@ fn repository_of(args: &[OsString]) -> PathBuf {
     std::env::current_dir().unwrap_or_default()
 }
 
-/// Whether git has a rebase under way in `repo` — the directories it
-/// keeps one in (a plain repository's own `.git`; the demo repositories
-/// are plain).
-fn rebase_under_way(repo: &Path) -> bool {
-    ["rebase-merge", "rebase-apply"]
-        .iter()
-        .any(|dir| repo.join(".git").join(dir).is_dir())
+/// Whether git has a rebase under way in the worktree `repo` is: the
+/// directories it keeps one in, under that worktree's own git directory —
+/// for a linked one not the `.git` in its folder, which is a file.
+fn rebase_under_way(real: &std::ffi::OsStr, repo: &Path) -> bool {
+    asked(real, repo, &["rev-parse", "--absolute-git-dir"]).is_some_and(|git_dir| {
+        ["rebase-merge", "rebase-apply"]
+            .iter()
+            .any(|kept| Path::new(&git_dir).join(kept).is_dir())
+    })
 }
 
 /// Stands in for git when this binary was copied onto a run's PATH under
@@ -355,6 +365,46 @@ mod tests {
             Slow::parse("version --build-options:10").is_err(),
             "no words after it"
         );
+    }
+
+    /// `quiet` in a linked worktree, whose rebase git keeps outside the
+    /// folder: the one stopped there quiets its own calls, not those of the
+    /// repository's own worktree.
+    #[test]
+    fn quiet_sees_a_rebase_in_a_linked_worktree() {
+        let yard = crate::yard::Yard::new("slow-git-quiet");
+        let own = yard.join("own");
+        let linked = yard.join("linked");
+        std::fs::create_dir(&own).expect("the repository's folder");
+        let git = |dir: &std::path::Path, args: &[&str]| {
+            std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .expect("git runs")
+        };
+        for args in [
+            ["init", "--quiet"].as_slice(),
+            &["commit", "--quiet", "--allow-empty", "-m", "first"],
+            &["commit", "--quiet", "--allow-empty", "-m", "second"],
+            &["worktree", "add", "--quiet", "--detach", "../linked"],
+        ] {
+            let out = git(&own, args);
+            assert!(out.status.success(), "git {args:?}: {out:?}");
+        }
+        let slow = Slow::parse("status:10:quiet").expect("parses");
+        let late = |dir: &std::path::Path| {
+            let call = ["-C".into(), dir.into(), "status".into()];
+            slow.delays(&call, std::ffi::OsStr::new("git"))
+        };
+        assert!(late(&linked) && late(&own), "no rebase anywhere");
+
+        let stopped = git(&linked, &["rebase", "--exec", "false", "HEAD~1"]);
+        assert!(!late(&linked), "its own rebase, stopped: {stopped:?}");
+        assert!(late(&own), "another worktree's rebase");
     }
 
     #[test]
