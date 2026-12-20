@@ -19,6 +19,7 @@ use std::time::Duration;
 use super::git_shim::{OTHER_GIT, SHIM_NO_LFS, SHIM_REAL, SHIM_SLOW, SHIM_VERSION};
 use super::options::{Options, Screen};
 use super::shim::{identity_answer, identity_seed, real_git};
+use crate::app_build::{PLAIN_BUILD_ACCOUNT, built_without_the_harness};
 use crate::app_out::{Said, SaidSoFar};
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
@@ -120,17 +121,6 @@ fn qml_refused(line: &str) -> bool {
 
 const QML_REFUSED_ACCOUNT: &str = "the app said its QML would not load, so nothing was waiting to be photographed — \
      the lines above are Qt's own account of it";
-
-/// The app's first line (`platitude-app`'s `main`) from a build without the
-/// harness ([`crate::app_build::HARNESS_FEATURE`]): it answers no verb and
-/// has no watchdog, so its window stands until somebody ends it.
-fn built_without_the_harness(line: &str) -> bool {
-    line.contains("build tree ") && line.contains(" harness=false")
-}
-
-const PLAIN_BUILD_ACCOUNT: &str = "the app is a build without the verification harness, so no verb could run — a `cargo \
-     build --release` that did not name the feature left it where this runner's own build \
-     lands; run again without --no-build, which builds the app with it";
 
 /// What `line` decides of the run it is said in, if it does: the account of
 /// a run that can give no picture. The wait ends on that line, since nothing

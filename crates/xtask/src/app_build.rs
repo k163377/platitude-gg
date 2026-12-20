@@ -1,7 +1,7 @@
-//! The app as this runner builds it: the feature every build asks for,
-//! the release and shipped builds, and where each binary lands. Out of
-//! `tree` so that the root lookup every module reads carries no build
-//! (反映前テストの機械化.md §依存木).
+//! The app as this runner builds it: the feature every build asks for and
+//! the app's own word that it lacks it, the release and shipped builds, and
+//! where each binary lands. Out of `tree` so that the root lookup every
+//! module reads carries no build (反映前テストの機械化.md §依存木).
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -11,6 +11,17 @@ use std::process::Command;
 /// (platitude-app's Cargo.toml `[features]`). Every build this runner
 /// drives asks for it; [`shipped_binary`] builds the one without.
 pub(crate) const HARNESS_FEATURE: &str = "automation";
+
+/// The app's first line (`platitude-app`'s `main`) from a build without the
+/// harness ([`HARNESS_FEATURE`]): it answers no verb and has no watchdog, so
+/// its window stands until somebody ends it.
+pub(crate) fn built_without_the_harness(line: &str) -> bool {
+    line.contains("build tree ") && line.contains(" harness=false")
+}
+
+pub(crate) const PLAIN_BUILD_ACCOUNT: &str = "the app is a build without the verification harness, so no verb could run — a `cargo \
+     build --release` that did not name the feature left it where this runner's own build \
+     lands; run again without --no-build, which builds the app with it";
 
 /// Builds the app in release unless `build` is false, and answers where
 /// its binary sits either way.

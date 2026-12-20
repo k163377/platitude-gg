@@ -62,7 +62,7 @@ fn main() {
     // Before anything else can fail, so a run whose window never comes up
     // still names the tree it was built from. Its words are how xtask's
     // `shipped` and `package` stand tell the app started (`build tree`), and
-    // `harness` how `verify::child` tells a build no verb can run on.
+    // `harness` how its runs tell a build nothing can drive (`app_build`).
     let tree = models::build_tree();
     let build = models::build_id();
     tracing::info!(
