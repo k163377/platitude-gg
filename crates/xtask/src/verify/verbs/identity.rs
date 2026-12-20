@@ -334,11 +334,15 @@ pub(super) const TABLE: &[Verb] = &[
     // chapters' `contentHeight` reads `implicitHeight`, `SettingsDialog.qml`).
     // With an argument it switches to another repository, and the boxes
     // must follow — else the screen offers to write the wrong thing into
-    // the one now named above it.
+    // the one now named above it. `matches=` cannot say so, read off the
+    // same answer the boxes are filled from, so the boxes are named: the
+    // run goes from a repository with an address of its own
+    // (`mailmapped-identity`) to one with the demo's.
     Verb {
         name: "settings-repo",
         when: &[(Arg::Is(""), "settings_fit reach=true")],
-        plain: "repo_config rows=2 state=ready matches=true save=false",
+        plain: "repo_config rows=2 state=ready matches=true save=false open=false \
+                local=Demo User|demo@example.com shown=Demo User|demo@example.com",
     },
     // This one takes the read and the list. `state=ready`: empty boxes
     // cannot tell "sets nothing of its own" from "the read never landed".
