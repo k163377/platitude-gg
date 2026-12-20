@@ -438,8 +438,8 @@ pub fn unframed(input: &str) -> Option<&str> {
 /// The `GIT_SEQUENCE_EDITOR` value that installs the plan on its stdin as
 /// the todo list.
 ///
-/// git runs this through a shell, so the words are quoted, and Windows'
-/// backslashes made forward for git's shell there (`shell_path`).
+/// git runs this through a shell, so the words are quoted and the path is
+/// spelled for one (`shell_path`).
 pub fn sequence_editor_command(helper: &Path) -> String {
     format!("{} {TODO_EDITOR_FLAG}", sh_quote(&shell_path(helper)))
 }
@@ -497,9 +497,11 @@ pub fn apply_plan(plan: &str, todo_path: &Path) -> std::io::Result<Applied> {
     Ok(Applied::Installed)
 }
 
-/// Path as a shell sees it (git's shell on Windows takes forward slashes).
+/// Path as a shell sees it: git's shell on Windows takes forward slashes.
+/// Elsewhere a backslash is a letter of the name and stays, kept from the
+/// shell by [`sh_quote`].
 fn shell_path(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
+    path.to_string_lossy().replace(std::path::is_separator, "/")
 }
 
 pub(crate) fn sh_quote(word: &str) -> String {

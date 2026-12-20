@@ -10,14 +10,15 @@ use super::{AUTO_WIDTH, StoreError};
 /// The name a repository is filed under: separators the way git writes
 /// them, and no trailing one. Every path either file holds goes through
 /// this, so the same repository reads the same wherever it is written
-/// down and nothing needs a backslash escape.
+/// down. Off Windows a backslash is a letter of the name and stays: folded,
+/// the key would name another folder.
 pub fn repo_key(path: &str) -> String {
     // The `\\?\` / `\\.\` prefix turns off Windows path parsing; rewriting
     // it addresses somewhere else.
     if path.starts_with(r"\\?\") || path.starts_with(r"\\.\") {
         return path.to_string();
     }
-    let key = path.replace('\\', "/");
+    let key = path.replace(std::path::is_separator, "/");
     let trimmed = key.trim_end_matches('/');
     // A drive root and the filesystem root keep their slash.
     if trimmed.is_empty() || trimmed.ends_with(':') {
@@ -280,6 +281,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     fn windows_paths_are_written_without_escaping() {
         let dir = crate::temp::dir();
@@ -311,6 +313,20 @@ mod tests {
         );
     }
 
+    /// Folded, the tab would come back on a folder that is not there.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_backslash_in_a_folders_name_survives_a_restart() {
+        let dir = crate::temp::dir();
+        let store = dir_store(dir.path());
+        let state = State {
+            tabs: one_tab(r"/srv/we\ird/repo"),
+            ..State::default()
+        };
+        store.save_state(&state).expect("save");
+        assert_eq!(store.load_state().tabs, state.tabs);
+    }
+
     /// Saving normalises paths, so callers hand over [`repo_key`] output.
     /// Pins that one round trip settles a raw path, so a held state
     /// compared against the file does not differ every time.
@@ -319,15 +335,15 @@ mod tests {
         let dir = crate::temp::dir();
         let store = dir_store(dir.path());
         let raw = State {
-            tabs: one_tab(r"C:\Users\me\proj"),
+            tabs: one_tab("C:/Users/me/proj/"),
             ..State::default()
         };
         store.save_state(&raw).expect("save");
         let settled = store.load_state();
-        assert_ne!(settled, raw, "the separators moved");
+        assert_ne!(settled, raw, "the closing separator went");
 
         store.save_state(&settled).expect("save again");
-        assert_eq!(store.load_state(), settled, "and then stop moving");
+        assert_eq!(store.load_state(), settled, "and nothing after it");
     }
 
     #[test]

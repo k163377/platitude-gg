@@ -640,9 +640,10 @@ pub(super) struct WorktreeNews {
 }
 
 /// The last segment of a worktree's path — what its WORKTREES row
-/// shows (`models::nav`). Cut on both separators: git prints its own.
+/// shows (`models::nav`). Cut where the platform ends a folder: off Windows
+/// a backslash is a letter of the name.
 pub(super) fn shown_name(path: &str) -> crate::Name {
-    path.rsplit(['/', '\\'])
+    path.rsplit(std::path::is_separator)
         .find(|part| !part.is_empty())
         .unwrap_or(path)
         .into()
@@ -653,4 +654,18 @@ pub(super) fn shown_name(path: &str) -> crate::Name {
 /// in separator (Windows) and in case (Windows, macOS).
 pub fn same_path_key(path: &str) -> String {
     path.replace('\\', "/").to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shown_name;
+
+    #[test]
+    fn a_folder_is_named_as_the_platform_ends_one() {
+        assert_eq!(shown_name("/work/topic"), "topic");
+        assert_eq!(
+            shown_name(r"/work/we\ird"),
+            if cfg!(windows) { "ird" } else { r"we\ird" }
+        );
+    }
 }

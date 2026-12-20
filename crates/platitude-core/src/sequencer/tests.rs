@@ -189,10 +189,18 @@ fn a_commit_the_plan_does_not_name_is_told_as_git_wrote_it() {
     );
 }
 
+#[cfg(windows)]
 #[test]
 fn editor_command_is_shell_quoted_with_forward_slashes() {
     let cmd = sequence_editor_command(Path::new(r"C:\Program Files\pg\platitude-gg.exe"));
     assert_eq!(cmd, "'C:/Program Files/pg/platitude-gg.exe' --todo-editor");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn editor_command_keeps_a_backslash_in_a_folders_name() {
+    let cmd = sequence_editor_command(Path::new(r"/opt/we\ird dir/helper"));
+    assert_eq!(cmd, r"'/opt/we\ird dir/helper' --todo-editor");
 }
 
 #[test]

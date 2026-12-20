@@ -103,14 +103,14 @@ fn the_files_read_the_way_a_person_would_write_them() {
             tabs: vec![
                 // A linked worktree (`TabRecord::repo`).
                 TabRecord {
-                    path: r"C:\Users\me\platitude-gg\.claude\worktrees\c".into(),
-                    repo: r"C:\Users\me\platitude-gg".into(),
+                    path: "C:/Users/me/platitude-gg/.claude/worktrees/c".into(),
+                    repo: "C:/Users/me/platitude-gg".into(),
                 },
-                stood_in(r"C:\Users\me\other"),
+                stood_in("C:/Users/me/other"),
             ],
             active: 1,
         },
-        hiding: hiding_in(r"C:\Users\me\platitude-gg"),
+        hiding: hiding_in("C:/Users/me/platitude-gg"),
     };
     insta::assert_snapshot!("state_file", state.to_table().to_string());
 }

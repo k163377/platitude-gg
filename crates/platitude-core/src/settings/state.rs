@@ -504,7 +504,7 @@ graph_lanes_width = 3
             dir.path().join(STATE_FILE),
             r#"
 [hiding]
-"C:\\a\\" = ["refs/remotes/origin/dependabot/", "refs/heads/*"]
+"C:/a/" = ["refs/remotes/origin/dependabot/", "refs/heads/*"]
 "C:/b" = []
 "#,
         )

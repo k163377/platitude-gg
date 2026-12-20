@@ -716,7 +716,18 @@ mod tests {
     #[test]
     fn one_folder_spelled_two_ways_is_one_tab() {
         let strip = [tab("C:/one", "C:/one")];
-        assert_eq!(landing(&strip, r"C:\one", r"C:\one"), Landing::Show(0));
         assert_eq!(landing(&strip, "C:/one/", "C:/one/"), Landing::Show(0));
+        if cfg!(windows) {
+            assert_eq!(landing(&strip, r"C:\one", r"C:\one"), Landing::Show(0));
+        }
+    }
+
+    /// Two folders, where a backslash is a letter of the name.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_folder_named_with_a_backslash_is_a_tab_of_its_own() {
+        let strip = [tab("/srv/we/ird", "/srv/we/ird")];
+        let named = r"/srv/we\ird";
+        assert_eq!(landing(&strip, named, named), Landing::New);
     }
 }
