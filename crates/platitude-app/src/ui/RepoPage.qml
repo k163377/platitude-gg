@@ -1121,7 +1121,11 @@ FocusScope {
     property var answerAsks: []
     readonly property bool askRoom: !graphPane.asking && graphPane.namingOid === "" && sidebarPane.editKey === ""
     // A beat later: raised inside its own change, the bar going up would change what `askRoom` reads (a binding loop).
-    onAskRoomChanged: Qt.callLater(page.raiseAnswerAsks)
+    onAskRoomChanged: raiseAsksLater.restart()
+    readonly property TurnLater raiseAsksLater: TurnLater {
+        id: raiseAsksLater
+        onTriggered: page.raiseAnswerAsks()
+    }
     function askInTurn(raise) {
         page.answerAsks = page.answerAsks.concat([raise])
         page.raiseAnswerAsks()
@@ -3403,6 +3407,10 @@ FocusScope {
         page.recoverFetches = []
         remotes.forEach(remote => repoTab.fetch(remote))
     }
+    readonly property TurnLater fetchRestoredLater: TurnLater {
+        id: fetchRestoredLater
+        onTriggered: page.fetchRestoredRemotes()
+    }
     /// A restore taken and not answered yet: the band's buttons wait for its own answer, not for the write to start —
     /// one waiting its turn in another worktree's order has not started, and a second press would bring the same part
     /// back twice (`RepoTab.pressesOut`).
@@ -3418,7 +3426,7 @@ FocusScope {
         // A turn later: this arrives mid-drain, and a fetch asked here would call the tab back inside it
         // (rules/app-ui.md §Qt Bridges・QML の不変条件 — 二重借用).
         if (page.recoverFetches.length > 0)
-            Qt.callLater(page.fetchRestoredRemotes)
+            fetchRestoredLater.restart()
         // `warning` (デザイン規約 §状態「何に当てるか」): the write went, nothing stands stopped, and the work is all
         // here — in a stash, or unstaged.
         if (repoTab.restoreHow === "stash")

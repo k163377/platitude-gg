@@ -86,7 +86,7 @@ Rectangle {
             return false
         list.follow = false
         list.showSent()
-        Qt.callLater(list.showSent)
+        showSentLater.restart()
         return true
     }
 
@@ -233,7 +233,11 @@ Rectangle {
                 if (!list.grew)
                     return
                 list.grew = false
-                Qt.callLater(list.followEnd)
+                followEndLater.restart()
+            }
+            readonly property TurnLater followEndLater: TurnLater {
+                id: followEndLater
+                onTriggered: list.followEnd()
             }
             /// Asked again as it runs: the reader may have been sent to a row in between (`goToSent`).
             function followEnd() {
@@ -250,6 +254,10 @@ Rectangle {
                 if (item !== null && item.height > list.height)
                     list.positionViewAtIndex(pane.sentRow, ListView.Beginning)
                 list.follow = list.atYEnd
+            }
+            readonly property TurnLater showSentLater: TurnLater {
+                id: showSentLater
+                onTriggered: list.showSent()
             }
             // The rows moved under the hand (`HandWatch.rowsMoved`) — the reader's scroll, new rows pulling the view
             // along — so a command's tip does not come out on a row brought under a still hand (`TipAsk.hand`). A row

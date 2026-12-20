@@ -68,7 +68,11 @@ ColumnLayout {
         // The caret a turn late: the edit put back here still moves it once it returns (a key's insert ends with the
         // caret past what it wrote), and that move is not the hand's.
         editor.caretOwed = true
-        Qt.callLater(editor.putCaretBack)
+        putCaretBackLater.restart()
+    }
+    readonly property TurnLater putCaretBackLater: TurnLater {
+        id: putCaretBackLater
+        onTriggered: editor.putCaretBack()
     }
     property bool caretOwed: false
     function putCaretBack() {

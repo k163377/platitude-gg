@@ -311,7 +311,11 @@ ColumnLayout {
     readonly property bool keysHeld: detailsPane.savingOid !== ""
                                      && (!detailsPane.savingFollowed || detailsPane.selectionFollowing
                                          || detailsPane.details.loading)
-    onSelectionFollowingChanged: Qt.callLater(detailsPane.letGoOfFollowedSave)
+    onSelectionFollowingChanged: letGoLater.restart()
+    readonly property TurnLater letGoLater: TurnLater {
+        id: letGoLater
+        onTriggered: detailsPane.letGoOfFollowedSave()
+    }
     /// The keys given back after the follow: the save is over, and a later landing owed for another write holds
     /// nothing. A turn late — the page puts its landing down before it asks the commit's read
     /// (`RepoPage.tryPendingHeadSelect`), and in that turn the read is not out yet.
@@ -429,7 +433,7 @@ ColumnLayout {
         function onChanged() {
             detailsPane.syncMessage()
             detailsPane.judgeStash()
-            Qt.callLater(detailsPane.letGoOfFollowedSave)
+            letGoLater.restart()
         }
     }
     Component.onCompleted: {
