@@ -20,8 +20,9 @@ const APP_MODULE: &str = "platitude";
 /// mistake it is.
 const APP_STUB_TYPE: &str = "NotTheApplication.qml";
 /// Stand-ins for the module's singletons, one file each, staged into the
-/// module: those a part or the harness's machinery reads in a test, and
-/// none of the models. What each answers heads its file.
+/// module: those a part or the harness's machinery reads in a test, each
+/// with only what is read there. What each answers heads its file. A type a
+/// part is handed (a tab, a graph, a worktree) the test stands itself.
 const STUBS: &str = "crates/platitude-app/tests/qml/stubs";
 
 /// This run's own staging directory, named after the process and
