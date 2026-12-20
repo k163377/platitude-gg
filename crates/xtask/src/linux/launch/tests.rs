@@ -62,22 +62,25 @@ fn the_line_that_starts_a_container_takes_none_away() {
             .any(|arg| arg == "--name"),
         "one name for the containers a line brings up one after another"
     );
-    for (file, source) in [
-        ("run.rs", include_str!("../run.rs")),
-        ("sweep.rs", include_str!("../sweep.rs")),
-        ("launch.rs", include_str!("../launch.rs")),
-    ] {
-        for reaping in [
-            "docker\", \"rm",
-            "\"rm\", \"--force\"",
-            "reap_an_interrupted",
-        ] {
-            assert!(
-                !source.contains(reaping),
-                "{file} removes a container ({reaping}) outside any ceiling"
-            );
-        }
-    }
+    // Read off the module's directory, so a file added to it is held too.
+    let module = crate::tree::workspace_root().join("crates/xtask/src/linux");
+    let removing: Vec<String> = std::fs::read_dir(&module)
+        .expect("the launcher's module")
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|e| e == "rs"))
+        .filter(|entry| {
+            let source = std::fs::read_to_string(entry.path()).expect("a file of the module");
+            ["[\"rm\"", "arg(\"rm\")", "\"rm\", \"--force\""]
+                .iter()
+                .any(|removal| source.contains(removal))
+        })
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        removing,
+        ["container.rs"],
+        "a container is removed elsewhere than under `container::removed`'s ceiling"
+    );
 }
 
 /// Every container is under the launcher's announcement and ticket, and
