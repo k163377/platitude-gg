@@ -395,10 +395,11 @@ impl<T: platitude_core::mem::Footprint> platitude_core::mem::Footprint for One<T
 /// `QVariant`). The reader tests it for truth and nothing else.
 ///
 /// Or one number or nothing (`Optional<i32>`): a number that may be
-/// missing and is no index — a count (`GraphModel.parentCount`,
-/// `Commands.letRecordsThrough()`). A row, a line's number and a lane
-/// keep Qt's -1 (rules-refs app-ui). Its reader asks `=== undefined`,
-/// since 0 is a number and falsy.
+/// missing and is no index — a count (`DiffModel.gapHidden()`,
+/// `CommandsModel.letRecordsThrough()`). One inside a record is a field
+/// left out instead (`Fields::put_some`). A row, a line's number and a
+/// lane keep Qt's -1 (rules-refs app-ui). Its reader asks
+/// `=== undefined`, since 0 is a number and falsy.
 ///
 /// **A role, or a slot's argument or answer — never a property**: a
 /// property read converts to its declared metatype

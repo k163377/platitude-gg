@@ -760,8 +760,8 @@ fn a_row_with_nowhere_to_go_greys_what_needs_a_place() {
     }
 }
 
-/// A remote row's lead says whose its reading is
-/// (`NavSectionModel.owning`), and the menu reads it whole: on `gone/main`,
+/// A remote row's lead says whose its reading is (`RowReach::owning`, off
+/// `NavSectionModel.reachOf`), and the menu reads it whole: on `gone/main`,
 /// its remote out of the configuration, only the delete over there greys
 /// for it — the same one, in its own word, on a reading two remotes fetch
 /// into; on `prs/12`, fetched from no branch, only the delete over there
