@@ -30,7 +30,7 @@ const REFUSED: &str = ".pgg-template-refused";
 
 /// Copies the template for `preset` into `root`, building it first if
 /// missing. Falls back to building in `root` when there is no template to
-/// be had (refused, copy failed, swept away). Answers the worktree, as
+/// be had (refused, copy failed). Answers the worktree, as
 /// [`super::presets::build`] does.
 pub(super) fn build_or_copy(root: &Path, preset: &str, name: &str) -> Result<PathBuf, String> {
     let leaf = leaf(preset, name);
@@ -38,8 +38,7 @@ pub(super) fn build_or_copy(root: &Path, preset: &str, name: &str) -> Result<Pat
     if standing(&template, preset, name)? {
         match copy_in(&template, &leaf, root) {
             Ok(()) => return Ok(root.join(name)),
-            // The sweep can take yesterday's template mid-copy; nothing is
-            // wrong with this run, so it builds its own.
+            // Nothing is wrong with this run, so it builds its own.
             Err(e) => {
                 println!("demo template ({preset}): not copied, building instead — {e}");
                 clear(root)?;
@@ -77,9 +76,9 @@ fn make(template: &Path, preset: &str, name: &str) -> Result<bool, String> {
         .ok_or("a template needs a name")?
         .to_string_lossy()
         .to_string();
-    // Yesterday's templates go here: one is built only once a
-    // fingerprint, and inside a container the gate's own sweep never runs
-    // (`linux`).
+    // Templates a day old go here, with the rest of a run's litter: one is
+    // built only once a fingerprint, and inside a container the gate's own
+    // sweep never runs (`linux`).
     crate::verify::sweep_yesterdays_runs();
     // A short name of this run's own, not the template's: the deepest
     // preset under the longest strip name is built here, and a staging

@@ -37,11 +37,11 @@ pub(crate) const BUILD_GITCONFIG: &str = "build.gitconfig";
 /// `objects/maintenance.lock` and then detaches, and the oldest git's
 /// `gc --auto` detaches when it has work to do. A template is walked the
 /// moment its build returns (`super::template`), and a file gone between
-/// the listing and the read refuses the template for the day. Foreground
-/// rather than off: Windows' git cannot detach, so every system builds the
-/// repository maintenance leaves, as Windows does. `gc.autoDetach` is what
-/// the oldest git reads, and newer git's `maintenance.autoDetach` falls
-/// back to it.
+/// the listing and the read refuses the template for as long as it would
+/// have been copied from (`template::REUSED_FOR`). Foreground rather than
+/// off: Windows' git cannot detach, so every system builds the repository
+/// maintenance leaves, as Windows does. `gc.autoDetach` is what the oldest
+/// git reads, and newer git's `maintenance.autoDetach` falls back to it.
 const BUILD_SETTINGS: &str = "[gc]\n\tautoDetach = false\n";
 
 /// Runs a command to its end, output captured. The demo module's own: a
