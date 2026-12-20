@@ -890,9 +890,9 @@ impl RepoTab {
         crate::hub::drawn_tree(self.tab_id).head_seen()
     }
 
-    /// The stopped operation as the tab's worktree drew it
-    /// (`hub::drawn_stop`): what a press made on that stop holds its write to
-    /// as it runs, as far as `integrate::StopSeen` says.
+    /// The stopped operation as the tab's worktree drew it, or that none
+    /// stands (`hub::drawn_stop`): what a press that acts on whatever stands
+    /// holds its write to as it runs, as far as `integrate::StopSeen` says.
     pub(super) fn stop_seen(&self) -> platitude_core::integrate::StopSeen {
         crate::hub::drawn_stop(self.tab_id)
     }

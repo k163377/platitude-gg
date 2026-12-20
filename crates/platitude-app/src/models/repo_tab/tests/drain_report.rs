@@ -96,9 +96,10 @@ fn a_far_side_refusal_is_named_by_what_was_asked_and_what_for() {
     }
 }
 
-/// What was pressed on the stop and what became of it, as two words — the
-/// operation the line names beside them, and the branch a move's heading
-/// does. A `match`, so a press added to core stops the build here.
+/// What was pressed and what became of the stop it was made on, or that one
+/// was found standing, as two words — the operation the line names beside
+/// them, and the branch a move's heading does. A `match`, so a press added to
+/// core stops the build here.
 #[test]
 fn a_press_on_a_stop_is_named_by_what_it_was_and_what_became_of_the_stop() {
     use platitude_core::report;
@@ -107,19 +108,22 @@ fn a_press_on_a_stop_is_named_by_what_it_was_and_what_became_of_the_stop() {
         StopPress::Leave => ("move-", "topic"),
         StopPress::Commit => ("commit-", ""),
         StopPress::Amend => ("amend-", ""),
+        StopPress::Reset => ("reset-", ""),
     };
-    let mut cases = vec![(
-        report::move_while_standing("topic", "rebase"),
-        "move-standing".to_string(),
-        "topic",
-    )];
+    let mut cases = Vec::new();
     for press in [
         StopPress::WayOut,
         StopPress::Leave,
         StopPress::Commit,
         StopPress::Amend,
+        StopPress::Reset,
     ] {
         let (asked, landing) = asked(press);
+        cases.push((
+            report::while_standing(press, landing, "rebase"),
+            format!("{asked}standing"),
+            landing,
+        ));
         cases.push((
             report::stop_moved(press, landing, "rebase"),
             format!("{asked}stop-moved"),

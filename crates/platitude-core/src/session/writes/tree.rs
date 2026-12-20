@@ -83,9 +83,10 @@ pub enum TreeWrite {
     /// branch too — it replaces whichever commit HEAD is on, and the box
     /// showed that one's message.
     ///
-    /// Where `stop` saw an operation standing, under that one or not at all
-    /// ([`integrate::StopSeen`]): git finishes whichever merge stands, and
-    /// the message was typed for the one the box showed.
+    /// Under the operation `stop` saw standing — under none where it saw
+    /// none — or not at all ([`integrate::StopSeen`]): git finishes whichever
+    /// merge, pick or revert stands, and the message was typed for what the
+    /// box showed.
     Commit {
         message: String,
         options: CommitOptions,
@@ -172,6 +173,11 @@ pub enum TreeWrite {
     /// (`RepoSession::hold_reset`).
     /// `head` is held to the commit as well as the branch: what the press
     /// takes off the branch was weighed from there ([`HeadSeen`]).
+    ///
+    /// Offered with no operation standing (`menu::Why::StoppedOperation`), so
+    /// one that stands by its turn refuses it, whatever the press saw: git
+    /// takes a merge, a pick or a revert down with the reset and says
+    /// nothing, and moves HEAD under a rebase ([`branch::reset`]).
     Reset {
         at: Oid,
         mode: branch::ResetMode,
@@ -646,6 +652,9 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
                 _ => None,
             };
             let before = s.moving_off(&exec, &repo, &["HEAD".to_string()]).await?;
+            let standing = opstate::detect_in(&exec, &repo, &cancel).await?;
+            let none = integrate::StopSeen::default();
+            none.holds(StopPress::Reset, "", &standing, &repo.git_dir)?;
             let done = branch::reset(&exec, &repo.workdir, &rev, mode, &cancel).await;
             let done = s.record_copied(&exec, &repo, copied, done, &cancel).await;
             if done.is_ok() {

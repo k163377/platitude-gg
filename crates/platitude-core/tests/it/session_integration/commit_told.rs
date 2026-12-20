@@ -18,6 +18,7 @@ use crate::support::wait::bounded;
 use crate::support::{TestRepo, oid};
 use platitude_core::OperationId;
 use platitude_core::commit::CommitOptions;
+use platitude_core::integrate::StopSeen;
 use platitude_core::session::{FollowUp, PassStep, Recording, RepoSession, SessionEvent};
 use platitude_core::session::{HistoryWrite, RemoteWrite, TreeWrite};
 use platitude_core::status::{StatusItem, WorktreeStatus};
@@ -172,10 +173,20 @@ async fn status_parked(
 }
 
 fn commit(session: &Arc<RepoSession>, message: &str, options: CommitOptions) -> OperationId {
+    commit_under(StopSeen::default(), session, message, options)
+}
+
+/// [`commit`], pressed on a box that showed `stop` standing.
+fn commit_under(
+    stop: StopSeen,
+    session: &Arc<RepoSession>,
+    message: &str,
+    options: CommitOptions,
+) -> OperationId {
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(session),
-            stop: platitude_core::integrate::StopSeen::default(),
+            stop,
             message: message.into(),
             options,
         })
@@ -671,7 +682,8 @@ async fn the_commit_that_ends_a_merge_waits_for_its_status() {
     let (sink, session) = opened(&repo).await;
     quiet(&sink, &session).await;
 
-    let id = commit(&session, "merge side", CommitOptions::default());
+    let merge = StopSeen::of("merge", 0, String::new());
+    let id = commit_under(merge, &session, "merge side", CommitOptions::default());
     assert_eq!(write_settled(&sink, id).await, [], "every read landed");
     {
         let events = sink.events.lock().unwrap();

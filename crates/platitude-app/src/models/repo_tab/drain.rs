@@ -794,7 +794,7 @@ fn report_word(kind: ReportKind) -> String {
         ReportKind::TagGone => "tag-gone",
         ReportKind::StopMoved(press) => return format!("{}stop-moved", stop_press_word(press)),
         ReportKind::StopEnded(press) => return format!("{}stop-ended", stop_press_word(press)),
-        ReportKind::MoveWhileStanding => "move-standing",
+        ReportKind::WhileStanding(press) => return format!("{}standing", stop_press_word(press)),
         ReportKind::NeedsLfs => "needs-lfs",
         ReportKind::CopyRefused => "copy-refused",
         ReportKind::PullUntracked => "pull-untracked",
@@ -823,14 +823,16 @@ fn remote_why_word(why: RemoteWhy) -> &'static str {
     }
 }
 
-/// What a press on a stopped operation was, in front of what became of the
-/// stop; nothing in front for a way out.
+/// What a press held to the stopped operation, or to none, was, in front of
+/// what became of the stop or of the one found standing; nothing in front for a
+/// way out.
 fn stop_press_word(press: StopPress) -> &'static str {
     match press {
         StopPress::WayOut => "",
         StopPress::Leave => "move-",
         StopPress::Commit => "commit-",
         StopPress::Amend => "amend-",
+        StopPress::Reset => "reset-",
     }
 }
 

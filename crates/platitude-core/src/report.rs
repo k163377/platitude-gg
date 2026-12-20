@@ -336,11 +336,11 @@ pub enum ReportKind {
     /// [`Self::StopMoved`] where the operation the press was made on has
     /// ended: `--abort` undoes whichever stands by then.
     StopEnded(StopPress),
-    /// A move asked about over paths left unmerged, with no operation
-    /// standing, that met one by its turn: putting it down was never asked,
-    /// so it is refused with nothing touched. `name` is the branch the move
-    /// was to land on, `fact` the operation found, as git spells it.
-    MoveWhileStanding,
+    /// A press made with no operation standing that met one by its turn: git
+    /// would act on that one — finish it under a message typed for something
+    /// else, take it down, undo it — unasked, so it is refused with nothing
+    /// touched. `fact` is the operation found, as git spells it.
+    WhileStanding(StopPress),
     /// A write that meets files needing Git LFS where git cannot run it,
     /// its filter required, refused with nothing touched: a `reset --hard`
     /// that would throw a tracked one's changes away uncopied, or that
@@ -393,8 +393,9 @@ pub enum ReportKind {
     RewriteUntrackedInTheWay,
 }
 
-/// What was pressed on a stopped operation ([`ReportKind::StopEnded`]): what
-/// the heading says did not happen.
+/// What was pressed that is held to the stopped operation, or to none
+/// ([`ReportKind::StopEnded`], [`ReportKind::WhileStanding`]): what the
+/// heading says did not happen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopPress {
     /// One of the operation's ways out, on the exit card.
@@ -402,11 +403,14 @@ pub enum StopPress {
     /// A move to another branch, which puts the operation down first. The
     /// report's `name` is the branch it was to land on.
     Leave,
-    /// The commit that finishes a stopped merge, or is made where a rebase
-    /// stopped to have one edited.
+    /// A commit: one of its own with none standing, the one that finishes a
+    /// stopped merge, or one made where a rebase stopped to have one edited.
     Commit,
     /// [`Self::Commit`], amending HEAD.
     Amend,
+    /// The current branch moved to another commit, offered with none
+    /// standing.
+    Reset,
 }
 
 /// What the far side said no for, as far as its answer tells — the reason
@@ -469,8 +473,8 @@ pub struct WriteReport {
     /// standing ([`ReportKind::RewriteWhileStanding`]), what a write held to
     /// HEAD was asked to do ([`ReportKind::HeadLeft`]), the stopped
     /// operation a press was made on ([`ReportKind::StopMoved`]), the one a
-    /// move found standing ([`ReportKind::MoveWhileStanding`]). Empty for the
-    /// rest.
+    /// press made with none found ([`ReportKind::WhileStanding`]). Empty for
+    /// the rest.
     ///
     /// Never git's or anybody's message: the sentence is the screen's
     /// (`Words.writeReportedWhy`, rules-refs/app-ui.md「Rust に文言を置かない」),
@@ -1176,13 +1180,14 @@ pub fn stop_ended(press: StopPress, landing: &str, op: &str) -> crate::error::Gi
     )
 }
 
-/// A move to `landing` asked about with no operation standing, which found
-/// `op` — as git spells it — in its way ([`ReportKind::MoveWhileStanding`]).
+/// A press made with no operation standing, which found `op` — as git spells
+/// it — in its way ([`ReportKind::WhileStanding`]); `landing` as
+/// [`stop_moved`]'s.
 #[must_use]
-pub fn move_while_standing(landing: &str, op: &str) -> crate::error::GitError {
+pub fn while_standing(press: StopPress, landing: &str, op: &str) -> crate::error::GitError {
     withheld(
-        WriteReport::about(ReportKind::MoveWhileStanding, landing).with_fact(op),
-        format!("a {op} is in progress here that the move was not asked about; nothing was done"),
+        WriteReport::about(ReportKind::WhileStanding(press), landing).with_fact(op),
+        format!("a {op} is in progress here that the press was not made on; nothing was done"),
     )
 }
 

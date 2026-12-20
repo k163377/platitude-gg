@@ -20,11 +20,12 @@
 //! press made in that turn from acting on what moved is the write's own
 //! check as it runs — the HEAD its press saw (`session::HeadSeen`) for a
 //! row's write that acts on HEAD's branch (a merge, a pull, a replay, a
-//! reset), the commit for a delete on a remote, the entry for a stash's; a
-//! branch or a tag deleted here goes on the discard record with the commit
-//! it was at. The Commit button, whose door waits until what moved the tree
-//! or HEAD is the page's, has its write check the HEAD it saw too, and, as
-//! every press on a stopped operation, the stop (`integrate::StopSeen`): a
+//! reset — which checks that no operation stands, too), the commit for a
+//! delete on a remote, the entry for a stash's; a branch or a tag deleted
+//! here goes on the discard record with the commit it was at. The Commit
+//! button, whose door waits until what moved the tree or HEAD is the page's,
+//! has its write check the HEAD it saw too, and, as every press on a stopped
+//! operation, the stop — or that there was none (`integrate::StopSeen`): a
 //! door knows nothing of a terminal.
 
 use std::cell::RefCell;

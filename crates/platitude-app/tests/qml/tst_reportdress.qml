@@ -225,8 +225,8 @@ Item {
                                 "head-left", "head-moved", "branch-moved", "branch-gone", "tag-moved",
                                 "tag-gone", "stop-moved", "stop-ended", "move-stop-moved", "move-stop-ended",
                                 "move-standing", "commit-stop-moved", "commit-stop-ended", "amend-stop-moved",
-                                "amend-stop-ended", "pull-untracked",
-                                "restore-remote-taken", "restore-worktree-gone"])
+                                "amend-stop-ended", "commit-standing", "amend-standing", "reset-standing",
+                                "pull-untracked", "restore-remote-taken", "restore-worktree-gone"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
         }
@@ -416,7 +416,7 @@ Item {
             for (const kind of ["pre-push", "update-rule", "delete-rule", "outdated", "commit-hook", "stage-locked",
                                 "rename", "stash-gone", "worktree-kept", "worktree-not-added", "carried-in-the-way",
                                 "across-merge", "head-left", "branch-moved", "stop-ended", "move-stop-ended", "move-standing",
-                                "commit-stop-ended", "pull-untracked",
+                                "commit-stop-ended", "commit-standing", "reset-standing", "pull-untracked",
                                 "restore-remote-taken"])
                 verify(Words.reportDidNothing(kind), kind)
         }
@@ -473,12 +473,14 @@ Item {
             }
         }
 
-        /// A commit held to the stop its box showed is told as one held to HEAD is, over what became of that stop.
+        /// A commit held to the stop its box showed is told as one held to HEAD is, over what became of that stop —
+        /// or, its box having shown none, over the operation it found standing.
         function test_a_commit_held_to_its_stop_says_it_was_not_made_and_what_became_of_the_stop() {
             const undone = { "commit": "The commit was not made", "amend": "The commit was not amended" }
             for (const asked in undone) {
                 const lines = { "-stop-ended": ["merge", "The merge is no longer in progress."],
-                                "-stop-moved": ["rebase", "The rebase is on another commit now."] }
+                                "-stop-moved": ["rebase", "The rebase is on another commit now."],
+                                "-standing": ["merge", "You are still merging. Finish it or put it down first."] }
                 for (const became in lines) {
                     const [op, why] = lines[became]
                     const kind = asked + became
@@ -487,6 +489,18 @@ Item {
                     verify(!Words.reportNamesRef(kind), kind)
                 }
             }
+        }
+
+        /// A reset turned down over an operation found standing says nothing was reset, over which one stands.
+        function test_a_reset_over_a_standing_operation_names_it() {
+            const ops = { "merge": "merging", "cherry-pick": "cherry-picking", "revert": "reverting",
+                          "rebase": "rebasing" }
+            for (const op in ops) {
+                compare(Words.writeReported("reset-standing", "", "", [], op), "Nothing was reset", op)
+                compare(Words.writeReportedWhy("reset-standing", "", "", op),
+                        "You are still " + ops[op] + ". Finish it or put it down first.", op)
+            }
+            verify(!Words.reportNamesRef("reset-standing"))
         }
 
         /// A write turned down over files needing Git LFS where git cannot run it (`ReportKind::NeedsLfs`): the

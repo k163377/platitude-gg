@@ -989,7 +989,11 @@ async fn a_move_asked_over_conflicts_alone_puts_no_operation_down() {
             repo.git(&["switch", "-q", "topic"]);
             repo.git_expect_failure(&["rebase", "main"]);
         },
-        said(ReportKind::MoveWhileStanding, "other", "rebase"),
+        said(
+            ReportKind::WhileStanding(StopPress::Leave),
+            "other",
+            "rebase",
+        ),
     )
     .await;
 }
@@ -1113,6 +1117,124 @@ async fn a_commit_pressed_on_a_step_the_rebase_has_left_takes_no_other_steps_cha
         assert_eq!(repo.head_seen(), head);
         assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "f.txt");
         assert_eq!(rebase_step(&repo), step);
+    }
+    session.close_and_wait().await;
+}
+
+/// Each operation git stops in, begun on the commit HEAD is on and stopped
+/// with HEAD still there.
+const STOPS_WHERE_HEAD_IS: [(&str, &[&str]); 4] = [
+    ("merge", &["merge", "side"]),
+    ("cherry-pick", &["cherry-pick", "side"]),
+    ("revert", &["revert", "--no-edit", "HEAD~1"]),
+    ("rebase", &["rebase", "--exec", "false", "HEAD~1"]),
+];
+
+/// HEAD off every branch: a rebase takes it off the one it is on, and that
+/// alone would refuse what was pressed there. Opened with nothing standing.
+async fn opened_on_no_branch() -> (TestRepo, Arc<CaptureSink>, TestSession) {
+    let mut repo = four_branches_over_one_line();
+    repo.git(&["switch", "-q", "--detach"]);
+    let (sink, session) = opened(&repo).await;
+    assert_eq!(stop_shown(&sink, &session).await, StopSeen::default());
+    (repo, sink, session)
+}
+
+/// What is pressed on a repository as it stands, with no operation on screen.
+type Presses = fn(&mut TestRepo) -> Vec<(StopPress, TreeWrite)>;
+
+/// Each of `presses`, made with no operation standing, with one begun since on
+/// the commit HEAD was on, stopped and then `left`: refused by the name of what
+/// stands, the commit, the index, the files and the operation as they were.
+async fn none_pressed_with_none_standing_meets_one(presses: Presses, left: fn(&mut TestRepo)) {
+    for (op, line) in STOPS_WHERE_HEAD_IS {
+        let (mut repo, sink, session) = opened_on_no_branch().await;
+        let pressed = presses(&mut repo);
+        let head = repo.head_seen();
+        repo.git_expect_failure(line);
+        left(&mut repo);
+        let tree = repo.git(&["status", "--porcelain=v2"]);
+        let stop = stop_shown(&sink, &session).await;
+        for (press, write) in pressed {
+            let id = session.submit(write).expect("accepted").id;
+            let refused = refused_as(&sink, id).await;
+            let met = said(ReportKind::WhileStanding(press), "", op);
+            assert_eq!(refused, met, "{op}, {press:?}");
+            assert_eq!(repo.head_seen(), head, "{op}, {press:?}");
+            let kept = repo.git(&["status", "--porcelain=v2"]);
+            assert_eq!(kept, tree, "{op}, {press:?}");
+            let stands = stop_shown(&sink, &session).await;
+            assert_eq!(stands, stop, "{op}, {press:?}");
+        }
+        session.close_and_wait().await;
+    }
+}
+
+/// A commit on HEAD, and an amend of it.
+fn commits(repo: &mut TestRepo) -> Vec<(StopPress, TreeWrite)> {
+    let head = repo.head_seen();
+    vec![
+        (StopPress::Commit, commit_of("mine", false, head.clone())),
+        (StopPress::Amend, commit_of("mine", true, head)),
+    ]
+}
+
+/// HEAD moved to its parent, each way the index and the files can go.
+fn resets(repo: &mut TestRepo) -> Vec<(StopPress, TreeWrite)> {
+    use platitude_core::branch::ResetMode;
+    let at = oid(&repo.git(&["rev-parse", "HEAD~1"]));
+    let head = repo.head_seen();
+    [ResetMode::Soft, ResetMode::Mixed, ResetMode::Hard]
+        .map(|mode| {
+            let head = head.clone();
+            (StopPress::Reset, TreeWrite::Reset { at, mode, head })
+        })
+        .into()
+}
+
+/// git finishes whichever merge, pick or revert stands under whatever message
+/// it is handed, once its conflicts are settled, and lays a commit into the
+/// rebase that stopped there: one typed with none standing is for a commit of
+/// its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_pressed_with_none_standing_goes_into_no_operation() {
+    none_pressed_with_none_standing_meets_one(commits, settle_the_conflict).await;
+}
+
+/// git's reset takes a merge, a pick or a revert down unsaid, the conflicts it
+/// stopped on with it, and moves HEAD under a rebase.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reset_takes_down_no_operation_that_stands_by_its_turn() {
+    none_pressed_with_none_standing_meets_one(resets, |_| {}).await;
+}
+
+/// A bisect changes nothing of what a commit or a reset does: one begun since
+/// the press stands in the way of neither, and stands on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bisect_begun_since_the_press_refuses_neither_a_commit_nor_a_reset() {
+    let (mut repo, sink, session) = opened_on_no_branch().await;
+    let bisecting = repo.path.join(".git/BISECT_LOG");
+    let each: [(Presses, usize); 5] = [
+        (commits, 0),
+        (commits, 1),
+        (resets, 0),
+        (resets, 1),
+        (resets, 2),
+    ];
+    for (round, (presses, nth)) in each.into_iter().enumerate() {
+        // A parent to go back to, and something to commit.
+        repo.commit_file("c.txt", &format!("{round}\n"), "c");
+        repo.write_file("f.txt", &format!("{round}\n"));
+        repo.git(&["add", "f.txt"]);
+        let (press, write) = presses(&mut repo).swap_remove(nth);
+        let head = repo.head_seen();
+        repo.git(&["bisect", "start"]);
+        assert_eq!(repo.head_seen(), head, "a bisect begun moves nothing");
+        let id = session.submit(write).expect("accepted").id;
+        assert_eq!(write_answer(&sink, id).await, None, "{press:?}");
+        assert_ne!(repo.head_seen(), head, "{press:?}");
+        assert!(bisecting.exists(), "{press:?}");
+        repo.git(&["bisect", "reset", "HEAD"]);
     }
     session.close_and_wait().await;
 }

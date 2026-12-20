@@ -617,6 +617,13 @@ QtObject {
             return qsTr("%1 would not delete %2").arg(remote).arg(name)
         if (kind.startsWith("update-"))
             return qsTr("%1 would not update %2").arg(remote).arg(name)
+        // So are those of a press that met another stop than the one it was made on, or one where there was none
+        // (`ReportKind::StopMoved` / `StopEnded` / `WhileStanding`), what was pressed (`StopPress`) and what became of
+        // the stop. A move says where it did not go, as any switch pressed for nothing says it — `name` is the
+        // branch —, and the rest what a write held to HEAD says. A way out is one word (below).
+        const held = /^(move|commit|amend|reset)-(stop-|standing)/.exec(kind)
+        if (held !== null)
+            return held[1] === "move" ? Words.notSwitched(name) : Words.heldUndone(held[1])
         switch (kind) {
         // A branch and a tag alike, whatever stopped them; the line underneath says what did.
         //: %1 is a branch or a tag, %2 a remote.
@@ -742,17 +749,6 @@ QtObject {
         // card showed.
         case "stop-moved":
         case "stop-ended": return Words.stopUntouched(fact)
-        // A move that puts a stopped operation down first, held to the stop its question showed
-        // (`StopPress::Leave`), or turned down over one it was not asked about (`ReportKind::MoveWhileStanding`):
-        // where it did not go, as any switch pressed for nothing says it. `name` is the branch.
-        case "move-stop-moved":
-        case "move-stop-ended":
-        case "move-standing": return Words.notSwitched(name)
-        // A commit held to the stop its box showed (`StopPress::Commit` / `Amend`), as one held to HEAD says it.
-        case "commit-stop-moved":
-        case "commit-stop-ended": return Words.heldUndone("commit")
-        case "amend-stop-moved":
-        case "amend-stop-ended": return Words.heldUndone("amend")
         // Turned down before git ran: the heading any failure of the gesture has, the line says why.
         case "pull-untracked": return Words.writeFailed("pull")
         case "restore-remote-taken":
@@ -760,9 +756,10 @@ QtObject {
         default: return qsTr("The commit was not made")
         }
     }
-    /// The heading for a write held to where HEAD was as it was pressed, and refused there: what did not happen, by
-    /// what was asked (`session::writes::head::Asked`'s word). A squash, a drop and a reword share the row menu's word for
-    /// them (`historyNotRewritten`); a commit says what every commit turned down says.
+    /// The heading for a write held to where HEAD was, or to what operation stood, as it was pressed, and refused
+    /// there: what did not happen, by what was asked (`session::writes::head::Asked`'s word). A squash, a drop and a
+    /// reword share the row menu's word for them (`historyNotRewritten`); a commit says what every commit turned down
+    /// says.
     function heldUndone(asked) {
         switch (asked) {
         case "merge": return qsTr("Nothing was merged")
@@ -1228,9 +1225,12 @@ QtObject {
         // Turned down here before git ran (`worktrees::move_to`): git moves a worktree into a folder already there.
         case "worktree-rename-taken":
             return qsTr("Something is already there.")
-        // An operation found standing that the move was not asked about (`ReportKind::MoveWhileStanding`), in the
-        // words a rewrite that found one says it in.
-        case "move-standing": return Words.rewriteRefusedWhy("op-standing", fact)
+        // An operation found standing that the press was not made on (`ReportKind::WhileStanding`), in the words a
+        // rewrite that found one says it in.
+        case "move-standing":
+        case "commit-standing":
+        case "amend-standing":
+        case "reset-standing": return Words.rewriteRefusedWhy("op-standing", fact)
         // The rewrite refusals live in `rewriteRefusedWhy`, which the plan's door reads too. Delegated whole: a
         // second copy of that list gets a new refusal on one side only.
         default: return Words.rewriteRefusedWhy(kind, fact)
