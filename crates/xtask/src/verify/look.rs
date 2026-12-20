@@ -20,7 +20,9 @@ const THREADS_FILE: &str = "threads.txt";
 /// How many dumps of the app may stand side by side, one to a run's
 /// directory: enough to read one against another. Each is the process's
 /// whole memory, kept until the day-old sweep, and a fault every run meets
-/// (a teardown that never ends) would leave one a run.
+/// (a teardown that never ends) would leave one a run. Dumps may be kept for
+/// debugging, but not growing with the runs: user decision — ask before
+/// changing. How many stand is this file's choice.
 #[cfg(windows)]
 const DUMPS_KEPT: usize = 2;
 
