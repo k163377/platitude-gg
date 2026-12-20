@@ -787,9 +787,9 @@ fn stopped_at(op_state: OpState, head: &str, commits: &str) -> StateMsg {
 }
 
 /// A cherry-pick of several commits counts no step, so its next stop is
-/// told by HEAD where the one before was committed, and by the commit
-/// coming in where it was skipped — once each, at the status: HEAD's own
-/// report ahead of it moves nothing.
+/// told by the commit it is on, with HEAD moved where the one before was
+/// committed and left where it was skipped — once each, at the status:
+/// HEAD's own report ahead of it moves nothing.
 #[test]
 fn a_picks_next_stop_is_another_stop() {
     let picking = OpState {
@@ -834,6 +834,19 @@ fn a_rebases_next_step_is_another_stop() {
     assert_ne!(ticked_on, first, "the tick's count");
     model.absorb(vec![status_looked(8, REBASING, Some((3, 3)))]);
     assert_ne!(model.op_stop, ticked_on, "the status's");
+}
+
+/// The commit a rebase stopped on to have it edited, amended in a terminal:
+/// the rebase stays on its step with the commits it is told apart by as they
+/// were, so HEAD is all that tells the two stops apart.
+#[test]
+fn a_commit_amended_where_a_rebase_stopped_is_another_stop() {
+    let mut model = WorktreeModel::default();
+    model.absorb(vec![stopped_at(REBASING, ROOT, ONE)]);
+    let first = model.op_stop.clone();
+    assert!(!first.is_empty());
+    model.absorb(vec![stopped_at(REBASING, NEXT, ONE)]);
+    assert_ne!(model.op_stop, first);
 }
 
 /// A merge undone outside and begun anew on the same HEAD: the commits are
