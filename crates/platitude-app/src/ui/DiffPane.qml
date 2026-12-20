@@ -149,9 +149,8 @@ Rectangle {
     }
     /// Searches again — the strip coming or going, every keystroke, every option — and goes to where it lands: the
     /// first hit from the top of the view, the view moving only where that hit is off screen. Every keystroke walks
-    /// the rows in memory, no git.
-    function runFind() {
-        const findBar = findSeat.item
+    /// the rows in memory, no git. Asked by the strip, which hands itself over.
+    function runFind(findBar) {
         diffPane.diffModel.setFind(findBar.open ? findBar.query : "",
                                    findBar.matchCase, findBar.wholeWord, findBar.regex)
         diffPane.goToHit(diffPane.diffModel.findFrom(diffList.firstVisibleRow()))
@@ -587,9 +586,9 @@ Rectangle {
                 error: diffPane.diffModel.findError
                 // The model searches what the strip holds: its lines while it is up, nothing once it is down (the marks
                 // come off with it).
-                onOpenChanged: diffPane.runFind()
-                onQueryChanged: diffPane.runFind()
-                onOptionsChanged: diffPane.runFind()
+                onOpenChanged: diffPane.runFind(findBar)
+                onQueryChanged: diffPane.runFind(findBar)
+                onOptionsChanged: diffPane.runFind(findBar)
                 onNextRequested: diffPane.findNext()
                 onPreviousRequested: diffPane.findPrevious()
                 // Closed by its `✕` or Escape: the keyboard goes back to the rows (the graph's rule, §矢印で履歴を辿る
