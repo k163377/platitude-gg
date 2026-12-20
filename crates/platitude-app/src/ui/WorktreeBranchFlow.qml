@@ -105,8 +105,8 @@ Item {
     property bool treeRead: false
     /// An operation stands there, or unmerged paths (`WorktreeModel.movesBlocked`): no `switch` is tried.
     property bool treeBlocked: false
-    /// …and may be the doing of a write still running there (`RepoTab.operationRuns`): a replay, a merge, a pick or a
-    /// pull left half-way has stopped nowhere, and what it leaves is read once it has ended.
+    /// …and may be the doing of a write still running there (`RepoTab.operationRuns`): a replay, a merge or a pick
+    /// left half-way has stopped nowhere, and what it leaves is read once it has ended.
     property bool operationRuns: false
     /// The tab stands in that worktree, its session open (`TabMsg::Opened` sets both at once), read, no operation still
     /// running there — and, where a branch is to be made, the door open. Nothing else done here writes, and that door
