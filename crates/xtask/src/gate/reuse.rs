@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::graph::{Graph, Module};
+use crate::fnv;
 use crate::subprocess::{common_git_dir, git_query};
 
 /// The format the file is written in. A reader that does not know this
@@ -40,7 +41,7 @@ fn reader() -> Result<u64, String> {
             let me =
                 std::env::current_exe().map_err(|e| format!("reader path unavailable: {e}"))?;
             let bytes = std::fs::read(&me).map_err(|e| format!("reader bytes unavailable: {e}"))?;
-            Ok(fingerprint(&bytes))
+            Ok(fnv::of(&bytes))
         })
         .clone()
 }
@@ -71,33 +72,13 @@ struct Key {
 
 impl Key {
     fn name(&self) -> String {
-        format!(
-            "{:016x}",
-            fnv(&format!(
-                "{VERSION} reader-bytes {} {:016x}",
-                self.tree, self.reader
-            ))
-        )
+        let key = format!("{VERSION} reader-bytes {} {:016x}", self.tree, self.reader);
+        format!("{:016x}", fnv::of(key.as_bytes()))
     }
 
     fn description(&self) -> String {
         format!("tree={} reader={:016x}", self.tree, self.reader)
     }
-}
-
-/// FNV-64a, as the step stamps use: a name for a set of bytes (no
-/// adversary chooses them).
-fn fnv(text: &str) -> u64 {
-    fingerprint(text.as_bytes())
-}
-
-fn fingerprint(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x1000_0000_01b3);
-    }
-    hash
 }
 
 /// Where the graphs of this repository live — beside its `.git`, so every
@@ -221,7 +202,7 @@ fn write(graph: &Graph) -> String {
     for (file, path) in &graph.unresolved {
         out.push_str(&format!("U\t{file}\t{path}\n"));
     }
-    out.push_str(&format!("END\t{:016x}\n", fnv(&out)));
+    out.push_str(&format!("END\t{:016x}\n", fnv::of(out.as_bytes())));
     out
 }
 
@@ -231,7 +212,7 @@ fn read(text: &str) -> Option<Graph> {
     // A cut at a record boundary still parses; only the digest over the
     // whole payload refuses it.
     let (payload, digest) = text.strip_suffix('\n')?.rsplit_once("END\t")?;
-    if digest != format!("{:016x}", fnv(payload)) {
+    if digest != format!("{:016x}", fnv::of(payload.as_bytes())) {
         return None;
     }
     let mut lines = payload.lines();

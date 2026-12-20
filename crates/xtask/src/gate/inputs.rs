@@ -177,12 +177,8 @@ pub(super) fn from_listing(listing: &[u8]) -> BTreeMap<String, String> {
         }
     }
     for (dir, contents) in directories {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in contents.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x1000_0000_01b3);
-        }
-        files.insert(dir, format!("files:{hash:016x}"));
+        let id = format!("files:{:016x}", crate::fnv::of(contents.as_bytes()));
+        files.insert(dir, id);
     }
     files
 }
