@@ -14,11 +14,11 @@ import platitude.ui.words
 // name is given on the STASHES row (規約 §左メニューの所作 の改名), half the tree is set aside by a file row's `stash`.
 // A name already written is used, though (`WipPane.stashName`). A plain button: a stash discards nothing, so it has no
 // warning colour, and the write is local, so no ring (規約 §進行中・回数押しの定数); while a git command out may change
-// the tree or the stash list it goes down, and stays down until what that command left has been read again (`waits`;
-// user decision — ask before changing): git answers ahead of that reading, and a press in between would set aside a
-// tree the screen is not showing yet — its own press included, so it takes one press at a time. A command that touches
-// neither — a push, a remote's delete — leaves it up. Boxed with fetch and push though its word never changes
-// (`TopBar.widestAction`).
+// the tree it goes down, and stays down until what that command left has been read again (`waits`; user decision —
+// ask before changing): git answers ahead of that reading, and a press in between would set aside a tree the screen is
+// not showing yet — its own press included, so it takes one press at a time. A command that leaves the tree be — a
+// push, a remote's delete, an entry dropped or renamed (`doors::Door::Stash`) — leaves it up. Boxed with fetch and push
+// though its word never changes (`TopBar.widestAction`).
 ActionButton {
     id: stashButton
 
@@ -40,8 +40,8 @@ ActionButton {
     frameColor: Theme.borderStrong
     // The canvas inside the frame, like the two beside it (`BandFetchButton`).
     faceColor: Theme.bgSurface
-    /// A write out may change what a stash takes — the tree, the stash list (`RepoTab.doorWaits("stash")`): a push or
-    /// a remote's delete leaves it be. From the ask to what it left being read.
+    /// A write out may change what a stash takes, the tree (`RepoTab.doorWaits("stash")`). From the ask to what it left
+    /// being read.
     readonly property bool waits: stashButton.curPage !== null && stashButton.curPage.pageTab.writesOutRevision >= 0
                                   && stashButton.curPage.pageTab.doorWaits("stash", "")
     // No `!`, hold or ring (header). Down while a rebase plan is composed (its run button is the one

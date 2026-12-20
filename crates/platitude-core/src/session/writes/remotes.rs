@@ -87,8 +87,8 @@ pub enum RemoteWrite {
     ///
     /// The remote's rows leave the sidebar at the press, and the commits
     /// only they held the graph, as a remote branch's delete does
-    /// (デザイン規約 §消す操作は先に画面から消す): the rows are the ones
-    /// the screen's last listing had under the remote's name. Its own row
+    /// (デザイン規約 §消す操作は先に画面から消す): the rows it owns in the
+    /// screen's last listing (`RepoSession::remote_rows_of`). Its own row
     /// in REMOTES is made of those, so it goes with them — but for a remote
     /// with none listed, whose row stands alone (the sidebar's
     /// `with_branchless_remotes`) and goes with the listing behind the
