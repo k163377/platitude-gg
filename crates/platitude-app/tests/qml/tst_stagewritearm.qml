@@ -15,14 +15,14 @@ Item {
         id: rig
     }
     /// A tab whose watch is still waiting out a write the run pressed: every arm is the breach.
-    QtObject {
+    readonly property QtObject pressedTab: QtObject {
         id: pressedTab
         function watchNextWrite(what) {
             return "the write pressed for (push) was still out: answered id 7 — and " + what + " was armed over it"
         }
     }
     /// A tab that counts what reaches it.
-    QtObject {
+    readonly property QtObject laterTab: QtObject {
         id: laterTab
         property int arms: 0
         function watchNextWrite(what) {

@@ -54,7 +54,7 @@ Item {
         text: "a"
     }
 
-    QtObject {
+    readonly property QtObject commit: QtObject {
         id: commit
         property string authorName: "Ada Lovelace"
         property string authorEmail: "demo@example.com"

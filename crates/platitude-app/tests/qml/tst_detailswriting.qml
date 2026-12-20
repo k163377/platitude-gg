@@ -12,7 +12,7 @@ Item {
     height: 640
 
     /// As much of `DetailsModel` as the card reads: one commit whose recorded message differs from its saved cut.
-    QtObject {
+    readonly property QtObject model: QtObject {
         id: model
         property string shaHex: "a1"
         property string messageSubject: "  indented subject"

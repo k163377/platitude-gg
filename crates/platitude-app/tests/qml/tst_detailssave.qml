@@ -16,7 +16,7 @@ Item {
     height: 640
 
     /// As much of `DetailsModel` as the card reads, with the commit it is on swapped by `read`.
-    QtObject {
+    readonly property QtObject model: QtObject {
         id: model
         signal changed()
         property string shaHex: "a1"

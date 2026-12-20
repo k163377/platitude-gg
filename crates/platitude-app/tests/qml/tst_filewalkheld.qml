@@ -31,7 +31,7 @@ Item {
         height: 10
     }
     /// The model's two slots the walk steps by (`NavSectionModel::step`), over `names` in one bucket.
-    QtObject {
+    readonly property QtObject files: QtObject {
         id: files
         function stepFile(bucket, path, way) {
             const at = root.names.indexOf(path) + way

@@ -15,7 +15,7 @@ Item {
         id: rig
     }
     /// A tab's watch that counts its arms: a press refused before it goes in arms nothing.
-    QtObject {
+    readonly property QtObject tab: QtObject {
         id: tab
         property int arms: 0
         function watchNextWrite(what) {

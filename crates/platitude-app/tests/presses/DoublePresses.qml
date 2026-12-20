@@ -129,7 +129,7 @@ Window {
     }
 
     // The graph's columns in a pane a maximised window's size, and the boundaries over them.
-    GraphColumnMetrics {
+    readonly property GraphColumnMetrics columns: GraphColumnMetrics {
         id: columns
         paneW: 800
         maxLanes: 12

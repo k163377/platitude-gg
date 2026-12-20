@@ -66,7 +66,7 @@ Item {
     }
 
     /// The tab: what the pane and its parts read, and the writes asked of it, in order.
-    QtObject {
+    readonly property QtObject tab: QtObject {
         id: tab
         property string busyOp: ""
         property bool stagingAllOut: false
@@ -119,7 +119,7 @@ Item {
         }
     }
     /// The tree: a merge stopped on one conflict.
-    QtObject {
+    readonly property QtObject tree: QtObject {
         id: tree
         property string headCalled: "main"
         property string headOid: "a1a1a1a1"

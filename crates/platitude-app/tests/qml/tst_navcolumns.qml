@@ -321,7 +321,7 @@ Control {
     }
     // What the pinned row opens its lines through, cut down to what it reads (`SidebarRowGestures`) around the panel's
     // open row: handed over only while a check opens them.
-    QtObject {
+    readonly property QtObject pinGestures: QtObject {
         id: pinGestures
         property string activeKey: ""
         property string editKey: ""

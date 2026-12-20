@@ -33,7 +33,7 @@ Item {
         return null
     }
 
-    QtObject {
+    readonly property QtObject model: QtObject {
         id: model
         signal statsChanged()
         property int headRow: 40

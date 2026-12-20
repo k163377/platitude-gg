@@ -17,18 +17,18 @@ Item {
     height: 520
 
     /// A pane with room for a first launch's columns: the chips at their own width and the lanes' twelve.
-    GraphColumnMetrics {
+    readonly property GraphColumnMetrics columns: GraphColumnMetrics {
         id: columns
         paneW: 800
         maxLanes: 12
     }
-    GraphColumnMetrics {
+    readonly property GraphColumnMetrics few: GraphColumnMetrics {
         id: few
         paneW: 800
         maxLanes: 3
     }
     /// A pane that leaves the chips a little past their floor and short of their own width.
-    GraphColumnMetrics {
+    readonly property GraphColumnMetrics narrow: GraphColumnMetrics {
         id: narrow
         paneW: columns.labelColWMin + columns.graphColWMin + Metrics.messageMinW + 20
         maxLanes: 12

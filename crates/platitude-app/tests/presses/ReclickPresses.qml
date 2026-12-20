@@ -585,7 +585,7 @@ Window {
 
     /// The graph pane's columns, its dividers and its hand, as `GraphPane` hands them to the list: the lanes wider
     /// than their column, so the strip over them stands.
-    QtObject {
+    readonly property QtObject columns: QtObject {
         id: columns
         property real labelW: 160
         property real graphColW: 80
@@ -606,7 +606,7 @@ Window {
     HandWatch {
         id: graphHand
     }
-    QtObject {
+    readonly property QtObject worktree: QtObject {
         id: worktree
         property int wipAdded: 1
         property int wipModified: 0
@@ -674,7 +674,7 @@ Window {
                 property bool findOn: false
                 property var dividers: dividers
             }
-            QtObject {
+            readonly property QtObject pinModel: QtObject {
                 id: pinModel
                 signal statsChanged()
                 property int headRow: 40
@@ -735,7 +735,7 @@ Window {
         pinHolder.visible = false
     }
     /// How the graph's rows answer a click, for the card that stands on them (`GraphPane`).
-    QtObject {
+    readonly property QtObject rowClicks: QtObject {
         id: rowClicks
         readonly property bool rowClickGuarded: graph.clickGuarded
         function noteRowClick(oidHex, chip) {
@@ -753,7 +753,7 @@ Window {
     }
 
     // The left menu: three rows of one section, sharing the sidebar's gesture.
-    ReclickGesture {
+    readonly property ReclickGesture navGesture: ReclickGesture {
         id: navGesture
         onRenameAsked: root.renameAsks += 1
     }
