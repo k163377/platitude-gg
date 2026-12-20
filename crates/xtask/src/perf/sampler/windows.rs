@@ -4,7 +4,7 @@
 
 use std::process::{Command, Stdio};
 
-use super::{Sample, parse_sample};
+use super::sample::{Sample, parse_sample};
 use crate::perf::SAMPLE_MS;
 
 pub(in crate::perf) type Lines = std::io::Lines<std::io::BufReader<std::process::ChildStdout>>;

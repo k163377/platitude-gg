@@ -16,7 +16,7 @@ pub(super) struct Reading {
     pub(super) os_peak_working_set: Option<u64>,
     pub(super) peak_private: u64,
     /// The most the process and the git it ran had committed at once
-    /// (`sampler::Sample::job_peak_commit`): what the application costs the
+    /// (`sampler::sample::Sample::job_peak_commit`): what the application costs the
     /// machine at its worst moment, where the two lines above are the
     /// process alone.
     pub(super) job_peak_commit: Option<u64>,

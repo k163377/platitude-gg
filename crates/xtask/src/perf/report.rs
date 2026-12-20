@@ -571,7 +571,7 @@ fn host(kept: &[Reading]) {
     }
     // What "not this process" excludes: the git the app runs is its own
     // where the job object counted it, and somebody else's where it
-    // could not (`sampler::Sample::job`).
+    // could not (`sampler::sample::Sample::job`).
     let children = if kept.iter().all(|r| r.conditions.children_counted) {
         " or its children"
     } else {

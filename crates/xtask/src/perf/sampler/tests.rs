@@ -1,6 +1,7 @@
-use super::{
-    CSV_HEADER, Conditions, Desktop, Limits, Sample, Series, WAKE_SECS, csv_row, parse_sample,
-};
+use super::host::WAKE_SECS;
+use super::sample::{CSV_HEADER, Desktop, Sample, csv_row, parse_sample};
+use super::series::Series;
+use super::{Conditions, Limits};
 
 #[test]
 fn an_os_high_water_mark_preserves_a_peak_between_samples() {

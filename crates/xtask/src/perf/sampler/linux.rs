@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::Sample;
+use super::sample::Sample;
 use crate::perf::SAMPLE_MS;
 
 /// Samples `pid` while the process stands, for at most `window` past

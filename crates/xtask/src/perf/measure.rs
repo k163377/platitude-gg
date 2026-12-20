@@ -216,7 +216,7 @@ pub(super) fn measure(
     // Held until the run has ended.
     let _compiled_qml = compiled_qml(&mut cmd, binary, run_dir, opts)?;
     // Armed before the clock starts, so the sampler's and the attribution
-    // script's compiles stay out of the timed window (`sampler::Armed`).
+    // script's compiles stay out of the timed window (`sampler::watch::Armed`).
     // The sum cannot overflow (`options::settle` holds the two under a
     // day); the attribution's ceiling keeps the sampler watching through
     // the walk.

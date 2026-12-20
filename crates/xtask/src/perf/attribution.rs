@@ -22,7 +22,7 @@
 //! `memory.csv` keeps what the walk itself did.
 //!
 //! The script is armed before the app starts, like the sampler
-//! (`sampler::Armed`): its C# compiles while nothing is timed, and it
+//! (`sampler::watch::Armed`): its C# compiles while nothing is timed, and it
 //! waits on stdin for the pid.
 
 use std::path::Path;

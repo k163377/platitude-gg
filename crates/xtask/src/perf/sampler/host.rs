@@ -5,9 +5,9 @@
 #[cfg(windows)]
 use std::process::{Command, Stdio};
 
+use super::conditions::{Limits, percent};
 #[cfg(windows)]
 use super::windows::{AWAKE, CONTINUOUS, SYSTEM_AWAKE};
-use super::{Limits, percent};
 
 /// Waits between runs, while nothing is timed, until the machine is
 /// unlocked and quiet enough to measure on, or says why it gave up.
@@ -163,9 +163,9 @@ pub(in crate::perf) fn keep_awake(_display: bool) -> Awake {
 #[derive(Debug, Clone, Copy, Default)]
 struct Host {
     /// The same reading as
-    /// [`Desktop::interactive`](super::Desktop::interactive), taken the same
+    /// [`Desktop::interactive`](super::sample::Desktop::interactive), taken the same
     /// way — its caveats are written there only — or `None` where nothing
-    /// reads it, as [`Sample::desktop`](super::Sample::desktop) is.
+    /// reads it, as [`Sample::desktop`](super::sample::Sample::desktop) is.
     interactive: Option<bool>,
     kernel: u64,
     user: u64,
