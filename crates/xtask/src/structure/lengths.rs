@@ -150,7 +150,9 @@ pub(super) fn check_baseline(
 
 /// Every .rs and .qml under crates/, counted — all of them, since the
 /// totals and the ledger check need the files under the backstop too.
-/// spike/ is outside the rule, as it is outside the workspace.
+/// spike/ is outside the rule, as it is outside the workspace. A file the
+/// lexer cannot read to its end stops the run: it has no count, and the
+/// checks that read tokens would pass over what stands past that place.
 pub(super) fn scan(root: &Path) -> Result<Vec<Counted>, String> {
     let mut files = Vec::new();
     collect(&root.join("crates"), &mut files)?;
