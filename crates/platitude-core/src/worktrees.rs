@@ -478,8 +478,7 @@ pub enum Disk {
     Posix,
 }
 
-/// What Windows keeps out of a folder's name, as `git worktree move` meets it
-/// (`tests/it/worktree_move.rs`).
+/// What Windows keeps out of a folder's name, as `git worktree move` meets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiskRefusal {
     /// One of `< > : " | ? *`: git answers `Invalid argument` and nothing moves.
@@ -504,11 +503,10 @@ impl Disk {
 
     /// What this system keeps out of `name`, a name [`is_folder_name`]
     /// answered; `None` where it takes it. Asked before the press (the
-    /// rename box's `taken`) and again before git runs ([`check_move`]).
-    /// Pinned by the unit tests and the Windows-only test of
-    /// `tests/it/worktree_move.rs` (without the refusal, `CON` goes red);
-    /// the verbs pair an `Arg::IsOnWindows` row with the same argument's row
-    /// for the other systems.
+    /// rename box's `taken`) and again before git runs ([`check_move`],
+    /// which only a test on Windows sees ask). The verbs pair an
+    /// `Arg::IsOnWindows` row with the same argument's row for the other
+    /// systems.
     #[must_use]
     pub fn refuses(self, name: &str) -> Option<DiskRefusal> {
         if self == Self::Posix {
@@ -621,6 +619,8 @@ pub async fn move_to(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::refusing;
+    use crate::report::ReportKind;
 
     fn z(lines: &[&str]) -> Vec<u8> {
         let mut v = Vec::new();
@@ -848,6 +848,133 @@ mod tests {
             "x.y",
         ] {
             assert_eq!(Disk::Windows.refuses(taken), None, "{taken:?}");
+        }
+    }
+
+    /// A path beside this crate's `Cargo.toml` that nothing is at, as git
+    /// spells one.
+    fn free_place() -> String {
+        refusing::nowhere()
+            .with_file_name("no-such-folder")
+            .to_string_lossy()
+            .replace('\\', "/")
+    }
+
+    /// On both roads that make a `-b` branch: git would run the name as an
+    /// option of its own `git branch` ([`add`]).
+    #[tokio::test]
+    async fn a_dash_led_branch_name_is_turned_down_before_git() {
+        for on in [
+            WorktreeOn::NewBranch {
+                name: "-m".to_string(),
+                start: "0123abcd".to_string(),
+            },
+            WorktreeOn::Tracking {
+                local: "-m".to_string(),
+                at: crate::Oid::from_hex_str(&"1".repeat(40)).unwrap(),
+                reading: crate::remote::TrackingRef::listed("origin/main"),
+            },
+        ] {
+            let (exec, asked) = refusing::git();
+            let err = add(
+                &exec,
+                &refusing::nowhere(),
+                &free_place(),
+                &on,
+                "dashed",
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("git would take the name for an option");
+            assert!(matches!(err, GitError::Rejected { .. }), "{on:?}: {err}");
+            assert_eq!(asked.count(), 0, "{on:?}: {:?}", asked.displays());
+        }
+    }
+
+    /// A folder that holds something, and a file: git would look only once
+    /// the `-b` branch was made ([`add`]).
+    #[tokio::test]
+    async fn a_place_holding_something_is_turned_down_before_git() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        for taken in [folder, &refusing::nowhere()] {
+            let (exec, asked) = refusing::git();
+            let err = add(
+                &exec,
+                &refusing::nowhere(),
+                &taken.to_string_lossy(),
+                &WorktreeOn::NewBranch {
+                    name: "occ".to_string(),
+                    start: "0123abcd".to_string(),
+                },
+                "occupied",
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("nothing goes where something is");
+            let report = err.report().expect("a refusal is a report");
+            assert_eq!(report.kind, ReportKind::WorktreeFolderTaken, "{taken:?}");
+            assert_eq!(report.name, "occupied");
+            assert!(report.fact.is_empty(), "the screen writes the reason");
+            assert_eq!(asked.count(), 0, "{taken:?}: {:?}", asked.displays());
+        }
+    }
+
+    /// Renames the worktree at `from`, which the screen names `loose`, over
+    /// an executor that cannot: its refusal, and how many gits were asked for.
+    async fn refused_rename(from: &str, to: &str) -> (GitError, usize) {
+        let (exec, asked) = refusing::git();
+        let cancel = CancellationToken::new();
+        let err = move_to(&exec, &refusing::nowhere(), from, to, "loose", &cancel)
+            .await
+            .expect_err("there is no git here to move it with");
+        (err, asked.count())
+    }
+
+    /// An empty folder and a file alike: git would move the worktree into the
+    /// folder ([`move_to`]).
+    #[tokio::test]
+    async fn anything_at_a_renames_new_place_is_turned_down_before_git() {
+        let parent = crate::temp::dir();
+        let from = parent.path().join("loose");
+        std::fs::create_dir(parent.path().join("folder")).unwrap();
+        std::fs::write(parent.path().join("file"), "mine\n").unwrap();
+        let from = from.to_string_lossy().replace('\\', "/");
+        for taken in ["folder", "file"] {
+            let (err, asked) = refused_rename(&from, &renamed_worktree_path(&from, taken)).await;
+            let report = err.report().expect("a refusal is a report");
+            assert_eq!(report.kind, ReportKind::WorktreeRenameTaken, "{taken}");
+            assert_eq!(report.name, "loose", "the heading names the old folder");
+            assert!(report.fact.is_empty(), "the screen writes the reason");
+            assert_eq!(asked, 0, "{taken}");
+        }
+    }
+
+    /// The box never sends one, so it is a caller's bug and no report.
+    #[tokio::test]
+    async fn a_path_that_is_no_folder_beside_the_old_one_is_no_rename() {
+        let from = free_place();
+        for to in [
+            format!("{from}/inside"),
+            renamed_worktree_path(&from, ".."),
+            renamed_worktree_path(&from, "a\\b"),
+            renamed_worktree_path(&from, "elsewhere/loose"),
+        ] {
+            let (err, asked) = refused_rename(&from, &to).await;
+            assert!(matches!(err, GitError::Rejected { .. }), "{to}: {err}");
+            assert_eq!(asked, 0, "{to}");
+        }
+    }
+
+    /// Asked of git, a device's name would leave the worktree broken
+    /// ([`DiskRefusal::Device`]).
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_name_windows_keeps_is_no_rename_there() {
+        let from = free_place();
+        for name in ["CON", "con.txt", "why?", "dot."] {
+            let (err, asked) = refused_rename(&from, &renamed_worktree_path(&from, name)).await;
+            assert!(matches!(err, GitError::Rejected { .. }), "{name:?}: {err}");
+            assert_eq!(asked, 0, "{name:?}");
         }
     }
 
