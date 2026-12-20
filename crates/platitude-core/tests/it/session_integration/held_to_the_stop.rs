@@ -134,29 +134,38 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
 
 /// A sequence of picks or reverts gone on to its last commit has not ended, and
 /// git still keeps it as one: a press on the stop before is never told that it
-/// has, and goes through on the stop standing by then.
+/// has, and goes through on the stop standing by then. A reftable shows that
+/// one in no file (`opstate`): taken for none, it would be left standing and
+/// the press answered as done.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_abort_pressed_on_a_sequence_gone_on_is_not_told_it_ended() {
     for (op, marker) in [
-        ("cherry-pick", ".git/CHERRY_PICK_HEAD"),
-        ("revert", ".git/REVERT_HEAD"),
+        ("cherry-pick", "CHERRY_PICK_HEAD"),
+        ("revert", "REVERT_HEAD"),
     ] {
-        let mut repo = four_branches_over_one_line();
-        repo.git_expect_failure(&[op, "side", "other"]);
-        let (sink, session) = opened(&repo).await;
-        let seen = stop_shown(&sink, &session).await;
-        repo.git_expect_failure(&[op, "--skip"]);
-        assert!(repo.path.join(marker).exists(), "{op}: the last one stops");
-        let id = session
-            .submit(HistoryWrite::Resolve {
-                continuation: Continuation::Abort,
-                seen,
-            })
-            .expect("accepted")
-            .id;
-        assert_eq!(write_answer(&sink, id).await, None, "{op}");
-        assert!(!repo.path.join(marker).exists(), "the {op} is undone");
-        session.close_and_wait().await;
+        for (store, mut repo) in in_each_store(four_branches_over_one_line) {
+            repo.git_expect_failure(&[op, "side", "other"]);
+            let (sink, session) = opened(&repo).await;
+            let seen = stop_shown(&sink, &session).await;
+            repo.git_expect_failure(&[op, "--skip"]);
+            assert!(
+                repo.git_ok(&["rev-parse", "--verify", marker]),
+                "{op}, {store}: the last one stops"
+            );
+            let id = session
+                .submit(HistoryWrite::Resolve {
+                    continuation: Continuation::Abort,
+                    seen,
+                })
+                .expect("accepted")
+                .id;
+            assert_eq!(write_answer(&sink, id).await, None, "{op}, {store}");
+            assert!(
+                !repo.git_ok(&["rev-parse", "--verify", marker]),
+                "{op}, {store}: undone"
+            );
+            session.close_and_wait().await;
+        }
     }
 }
 
