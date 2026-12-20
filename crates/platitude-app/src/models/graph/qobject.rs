@@ -509,8 +509,8 @@ impl GraphModel {
     }
 
     /// The commit `oid_hex` a menu stands on, whole (`encode::CommitStand`),
-    /// off the walk's rows beside HEAD's `head_hex` — how the branch HEAD is
-    /// on has it, how many parents it and its first parent have, where a
+    /// off the commits read for the graph beside HEAD's `head_hex` — how the
+    /// branch HEAD is on has it, how many parents it and its first parent have, where a
     /// shallow clone's history stops against it —, handed on to
     /// `GitFacts.menuOn`: what greys a graph row's rewrites, and any row's
     /// merge and rebase. `here` is `RepoTab.commitsHere`'s answer: whether the
