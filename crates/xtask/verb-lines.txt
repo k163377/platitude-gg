@@ -1113,6 +1113,7 @@ walk-silent-card --preset dirty	AppCardFace BandStateCard ChangeIcon GraphRowChi
 walk-silent-quit --preset dirty	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 window-fill	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 window-fill fold-drag	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
+window-fill drag-tab --preset stashes --preset basic --screen 720x700	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell TabItemDelegate
 window-fill log --screen 960x420	ChangeIcon CommandsPane CommandsTextSelect GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 window-fill narrow --screen 560x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
 window-fill narrow --screen 720x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow

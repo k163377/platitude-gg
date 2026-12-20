@@ -36,7 +36,9 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
       over the open list a little over the floor. `fold-drag` wants no
       screen: a window just over its floor and a diff's fold, judged on
       the right pane's bar pressed there — let go unmoved, dragged, and
-      the window narrowed under it. And so is
+      the window narrowed under it; `drag-tab` drags it in `narrow`'s
+      window over two presets, judged on the next tab standing at the
+      width. And so is
       `commands-clear`, where the panel the reader emptied goes down with
       the press and what is judged is what it left behind: a window with
       no panel in it, and a quiet mark in a corner of the band. Its

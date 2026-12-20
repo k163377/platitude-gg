@@ -52,7 +52,9 @@ pub(super) const TABLE: &[Verb] = &[
     // in, not the middle (`floored=true gave=true`); the diff's fold is
     // not handed to the next tab (`carried=false`) until the window has no
     // room for the list either (`roomCarried=true`), and its width goes
-    // with the fold (`dropped=true`).
+    // with the fold (`dropped=true`). `drag-tab`: the same drag in
+    // `narrow`'s window, whose fold the next tab's page stands on too, and
+    // its right pane at the width let go at (`nextTab=true`).
     Verb {
         name: "window-fill",
         when: &[
@@ -91,6 +93,10 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Is("fold-drag"),
                 "window_fill drag=true squeezed=true clickKept=true widened=true kept=true \
                  floored=true gave=true carried=false roomCarried=true dropped=true",
+            ),
+            (
+                Arg::Is("drag-tab"),
+                "window_fill drag=true widened=true nextTab=true",
             ),
             (
                 Arg::Is("narrow-back"),

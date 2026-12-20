@@ -64,6 +64,7 @@ Item {
              : Harness.autoActArg === "narrow-back" ? ["squeezed", "maximized", "filled", "windowed", "widened"]
              : ["maximized", "filled", "windowed"]
         running: Harness.autoAct === "window-fill" && Harness.autoActArg !== "fold-drag"
+                 && Harness.autoActArg !== "drag-tab"
         /// The diff the `-diff` forms open, the list and the right pane's width read as it is asked (`openBefore=`;
         /// `rightKept=`, `fromMin=`).
         function openDiff() {
@@ -224,7 +225,7 @@ Item {
     // the list's — takes the pane in, the middle held at its own (`floored=`, `gave=`). The middle is read off the
     // diff, which fills it: out of sight under a diff the graph stands at its own width. The diff's fold is its page's
     // own, so the width is not handed to the next tab (`carried=false`) — until the window, at the rail's floor, has
-    // no room for the list either, a fold the next tab's page stands on too (`roomCarried=`); and it goes with the
+    // no room for the list either (`roomCarried=`; `drag-tab` has the next tab's page take it up); and it goes with the
     // fold as the diff closes (`dropped=`).
     WindowStage {
         id: foldDragTimer
@@ -331,6 +332,83 @@ Item {
             op.complete({ "name": "fold_drag",
                           "when": () => ({ "closed": !window.curPage.diffShown }),
                           "report": () => acts.dragLine() })
+        }
+    }
+    // `drag-tab`: two tabs in `narrow`'s window, the list on its rail for the room alone. The right pane's bar is
+    // dragged as `fold-drag` drags it, as far as the middle's floor (`widened=`), and the tab left for the other: the
+    // width is handed over as the tab is left and taken up by the page that comes (`PageLayout.reportLayout` /
+    // `applySavedLayout`), which stands in the same window on the same fold — `nextTab=`, read off its pane. Maximised,
+    // as a window put at that width by hand is lifted for the list the next page has open (`WindowShape.holdFloor`).
+    WindowStage {
+        id: dragTabTimer
+        name: "drag_tab"
+        order: ["maximized", "pressed", "dragged", "released", "left"]
+        running: Harness.autoAct === "window-fill" && Harness.autoActArg === "drag-tab"
+        onTriggered: {
+            const op = dragTabTimer
+            const page = window.curPage
+            if (!Awaited.all("drag_tab_page", { "page": page !== null && PageSettled.windowSettled(window) }))
+                return
+            const layout = page.pageLayout
+            if (op.at("start")) {
+                if (Awaited.all("drag_tab_tabs", { "tabs": pageRepeater.count === 2 }))
+                    op.input("maximized", () => {
+                        window.visibility = Window.Maximized
+                    })
+                return
+            }
+            if (op.at("maximized")) {
+                if (!Awaited.all("drag_tab_folded", { "crowded": layout.listCrowded,
+                                                      "folded": page.pageSidebar.collapsed,
+                                                      "laid": op.still("folded_laid", acts.layoutKey()) }))
+                    return
+                op.input("pressed", () => {
+                    const bar = acts.rightBar()
+                    if (bar === null)
+                        return false
+                    op.witness("held", acts.widthReading().rightW)
+                    page.holdSplitBar(bar, true)
+                })
+                return
+            }
+            if (op.at("pressed")) {
+                if (!Awaited.all("drag_tab_pressed", { "laid": op.still("pressed_laid", acts.layoutKey()) }))
+                    return
+                op.input("dragged", () => {
+                    const r = acts.widthReading()
+                    layout.rightPane.SplitView.preferredWidth = r.rightW + r.centreW - layout.centreMinWidth
+                })
+                return
+            }
+            if (op.at("dragged")) {
+                if (!Awaited.all("drag_tab_dragged", { "laid": op.still("dragged_laid", acts.layoutKey()) }))
+                    return
+                op.input("released", () => {
+                    op.witness("dragged", acts.widthReading().rightW)
+                    page.holdSplitBar(layout.rightBarInHand, false)
+                })
+                return
+            }
+            if (op.at("released")) {
+                op.input("left", () => {
+                    op.witness("firstTab", page.tab_id)
+                    tabsModel.setCurrentIndex(tabsModel.currentIndex === 0 ? 1 : 0)
+                })
+                return
+            }
+            op.complete({
+                "name": "drag_tab_next",
+                "when": () => ({ "moved": window.curPage !== null
+                                          && window.curPage.tab_id !== op.witnessed("firstTab"),
+                                 "page": PageSettled.windowSettled(window),
+                                 "folded": window.curPage !== null && window.curPage.pageSidebar.collapsed }),
+                "report": () => {
+                    const dragged = op.witnessed("dragged")
+                    const now = acts.widthReading().rightW
+                    return "window_fill drag=true widened=" + (dragged > op.witnessed("held") + 1)
+                           + " nextTab=" + (Math.abs(now - dragged) < 1)
+                           + " held=" + op.witnessed("held") + " dragged=" + dragged + " now=" + now
+                } })
         }
     }
     /// The bar on the right pane's left edge, among the panes' split's: the split parents its bars to itself and its
