@@ -97,7 +97,7 @@ Item {
             height: Theme.graphRowHeight
             onYChanged: root.laidOut.push(list.keepingRows ? "kept" : list.rereading ? "reread" : "moved")
         }
-        readonly property HandWatch hand: hand
+        readonly property HandWatch rowsHand: hand
         property bool keepingRows: false
         property bool rereading: false
         property string namingOid: ""

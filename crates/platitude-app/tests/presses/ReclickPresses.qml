@@ -628,7 +628,7 @@ Window {
             worktree: worktree
             columns: columns
             dividers: dividers
-            hand: graphHand
+            rowsHand: graphHand
             onRowSelected: (oidHex, index, modifiers) => {
                 root.selected += 1
                 root.pickedOid = oidHex
@@ -1020,7 +1020,7 @@ Window {
                 worktree: tornGraphSeat.tree
                 columns: tornGraphSeat.lanes
                 dividers: tornGraphSeat.bounds
-                hand: tornHand
+                rowsHand: tornHand
                 onRowSelected: root.selected += 1
                 onCarriedOpenRequested: {
                     root.opened += 1

@@ -21,8 +21,6 @@ AppListView {
     required property GraphColumnDividers dividers
 
     model: graphList.graphModel
-    // The pane's hand for the tips the rows put out, as for their light (`TipAsk.hand`).
-    rowsHand: graphList.hand
     // The middle button is the pane's, whose hand also pans the lanes sideways (`GraphPane`).
     ownsHand: false
     // The arrows are the pane's (`GraphRowWalk.stepRow`, 規約 §矢印で履歴を辿る): Qt's own key navigation moves
@@ -130,10 +128,10 @@ AppListView {
     }
     /// The hush's timer runs — what a run with no times reads.
     readonly property alias clicksHushed: reclick.hushed
-    /// The hand over the pane (`HandWatch`), which the rows read their light and their rest off — never their own
-    /// hover: a row the graph moved under a still hand lights, and opens nothing until the hand moves (デザイン規約
+    /// The pane's hand, which the rows read their light and their rest off too — never their own hover: a row the
+    /// graph moved under a still hand lights, and opens nothing until the hand moves (デザイン規約
     /// §hover のツールチップ「手が動いていない所へ来た行は開かない」).
-    required property HandWatch hand
+    required rowsHand
     /// The box was taken down: the gesture is spent, so the click that took it down is no second click
     /// (`GraphPane.stopNaming`).
     function forgetClicks() {

@@ -475,7 +475,7 @@ Item {
     /// (デザイン規約 §hover のツールチップ「手が動いていない所へ来た行は開かない」). A headless run writes it too
     /// (`pointerCrossed`).
     property real pointerRowX: -1
-    readonly property HandWatch hand: rowItem.ListView.view ? rowItem.ListView.view.hand : null
+    readonly property HandWatch hand: rowItem.ListView.view ? rowItem.ListView.view.rowsHand : null
     // Every move is one read per row: the hand's place is written before the count moves (`HandWatch.stir`). So is
     // the rows moving under it (`HandWatch.shifts`): the wash goes to the row under the hand as Qt's own lists hand
     // their hover on with a scroll (`QAbstractItemView::verticalScrollbarValueChanged`) — the wash is no judgement,

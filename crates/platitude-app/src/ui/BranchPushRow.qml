@@ -30,20 +30,20 @@ AppMenuItem {
     readonly property QtObject facts: pushRow.card.state
     /// What the row stands on, whole (`RefBranchMenu.state.push`); `undefined` where it has no seat.
     readonly property var push: pushRow.facts.push
-    readonly property bool seated: pushRow.push !== undefined
+    readonly property bool answered: pushRow.push !== undefined
 
     /// A press asks where the branch goes first — the toolbar's rule (`remote::PushStanding::asks`).
-    readonly property bool publishing: pushRow.seated && pushRow.push.asks
+    readonly property bool publishing: pushRow.answered && pushRow.push.asks
     /// The push would stay in this repository: out, in the first push's words, saying why.
-    readonly property bool staysHere: pushRow.seated && pushRow.push.state === "stays-here"
+    readonly property bool staysHere: pushRow.answered && pushRow.push.state === "stays-here"
     /// The first push's words: where it goes is asked — or, out, there is nowhere to name.
     readonly property bool firstPushWords: pushRow.publishing || pushRow.staysHere
     /// Only the held overwrite reaches — the toolbar's rule (`remote::PushStanding::overwrites`).
-    readonly property bool overwrites: pushRow.seated && pushRow.push.overwrites
+    readonly property bool overwrites: pushRow.answered && pushRow.push.overwrites
     /// Where it goes, `<remote>/<branch>`; empty where nowhere.
-    readonly property string target: pushRow.seated ? pushRow.push.target : ""
+    readonly property string target: pushRow.answered ? pushRow.push.target : ""
     /// The commit over there an overwrite is leased to; empty for git's own tracking ref.
-    readonly property string lease: pushRow.seated ? pushRow.push.lease : ""
+    readonly property string lease: pushRow.answered ? pushRow.push.lease : ""
     // Off the running press's length, so the chip cannot change under a hand already on the row
     // (`AppMenuItem.armedPresses`, デザイン規約 §回数押し).
     code: pushRow.armedPresses <= 0 ? "push" : "push --force"

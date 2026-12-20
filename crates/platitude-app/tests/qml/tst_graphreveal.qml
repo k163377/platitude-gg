@@ -25,7 +25,7 @@ Item {
             width: list.width
             height: Theme.graphRowHeight
         }
-        readonly property HandWatch hand: HandWatch {}
+        readonly property HandWatch rowsHand: HandWatch {}
         readonly property real landingY: list.contentY
         function haltSend() {}
         function landSend() {}

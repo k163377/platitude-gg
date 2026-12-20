@@ -240,7 +240,7 @@ Item {
     /// the next frame as a reader's move. The rows came in under a move in flight too, so it lands first
     /// (`GraphList.landSend`) and the rows are kept from where it was going.
     function shiftRows(rows) {
-        const hand = walk.view.hand
+        const hand = walk.view.rowsHand
         if (rows !== 0)
             walk.view.landSend()
         const keep = rows !== 0 && (walk.view.contentY > walk.view.originY - walk.view.topMargin || hand.present)
@@ -270,7 +270,7 @@ Item {
     /// A hand's row the band covered before the reread stays where it is (`handUnderBand`).
     function keptRows(rows, from) {
         const pin = walk.standIn
-        if (pin === null || walk.handKey === undefined || !walk.view.hand.present || walk.handUnderBand)
+        if (pin === null || walk.handKey === undefined || !walk.view.rowsHand.present || walk.handUnderBand)
             return rows
         const row = walk.graphModel.rowOfKey(walk.handKey)
         if (row < 0)
@@ -293,7 +293,7 @@ Item {
     /// Notes the row under the hand; for a hand the rows do not hear now (in a card, under a menu), where the row it
     /// was last over stands now.
     function noteHand() {
-        const hand = walk.view.hand
+        const hand = walk.view.rowsHand
         if (hand.known) {
             const p = walk.view.contentItem.mapFromItem(null, hand.at)
             walk.handRow = walk.view.indexAt(p.x, p.y)
@@ -312,7 +312,7 @@ Item {
     /// — a commit, this window's uncommitted row (which stays at the top), another worktree's (which stands above the
     /// commit that worktree is on, wherever new commits put it).
     function handShift() {
-        if (!walk.view.hand.present || walk.handKey === undefined)
+        if (!walk.view.rowsHand.present || walk.handKey === undefined)
             return undefined
         const now = walk.graphModel.rowOfKey(walk.handKey)
         return now < 0 ? undefined : now - walk.handRow
@@ -342,7 +342,7 @@ Item {
     }
     // Every place the hand is heard at, and every move of the rows under it.
     property Connections handWatch: Connections {
-        target: walk.view.hand
+        target: walk.view.rowsHand
         function onMoved() { walk.noteHand() }
         function onShiftsChanged() { walk.noteHand() }
     }

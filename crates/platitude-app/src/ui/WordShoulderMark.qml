@@ -15,11 +15,10 @@ import platitude.ui.face
 NavIcon {
     id: alert
 
-    /// Where the word's advance ends and where its baseline runs, in the coordinates of the item this stands in, and
-    /// the word's pixel size.
+    /// Where the word's advance ends and where its baseline runs, in the coordinates of the item this stands in. The
+    /// word's pixel size is `size`, as a mark set beside words is given it.
     required property real wordEnd
     required property real wordBaseline
-    property real size: Theme.fontMd
     /// The word wears no chip.
     property bool bare: false
     /// The inner edges of the frame the word stands in — its top line's foot and its right line's left — in the same

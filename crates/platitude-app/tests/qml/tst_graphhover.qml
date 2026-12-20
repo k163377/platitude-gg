@@ -12,7 +12,7 @@ import "turn.js" as Turn
 // list and the pane.
 //
 // What a hand that walked to a row opens, and what a hand the rows moved under does not (デザイン規約 §hover のツールチップ
-// 「手が動いていない所へ来た行は開かない」, which the graph's rows keep too — `GraphList.hand`): the search sending the
+// 「手が動いていない所へ来た行は開かない」, which the graph's rows keep too — `GraphList.rowsHand`): the search sending the
 // view to a match (`GraphFind.goToMatch`), a wheel notch, the arrows — every move of the rows hands Qt's hover to
 // whatever arrives under the still pointer (`tst_hoverunderstillhand.qml`), and the row must not take that for a hand
 // that walked to it. And what holds the list over a hand it is drawn over, what a menu does to a card or a list, what
@@ -163,7 +163,7 @@ Item {
             }
             onYChanged: paneHand.rowsMoved()
 
-            readonly property HandWatch hand: paneHand
+            readonly property HandWatch rowsHand: paneHand
             readonly property var dividers: QtObject {
                 readonly property bool lineWanted: false
             }

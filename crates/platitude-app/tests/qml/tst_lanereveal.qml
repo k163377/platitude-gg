@@ -90,7 +90,7 @@ Item {
         }
         readonly property var columns: walkColumns
         // The walk listens to the hand over the rows (`GraphRowWalk.handWatch`); none comes here.
-        readonly property HandWatch hand: HandWatch {}
+        readonly property HandWatch rowsHand: HandWatch {}
         property string namingOid: ""
         readonly property real landingY: walkList.contentY
         function haltSend() {}
