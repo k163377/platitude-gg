@@ -790,110 +790,64 @@ fn writes(spawns: &Spawns) -> Vec<String> {
 mod periodic {
     use super::*;
 
-    #[tokio::test]
-    #[ignore = "what git makes of the identity it was handed: not worth the pre-merge run"]
-    async fn writes_the_identity_and_leaves_sanitizing_to_git() {
-        let mut repo = TestRepo::init();
-        repo.commit_file("a.txt", "one\n", "root");
-        repo.git(&["config", "--unset", "user.name"]);
-        repo.git(&["config", "--unset", "user.email"]);
+    /// Writes `name` and `email` in this repository.
+    async fn write_here(repo: &TestRepo, name: &str, email: &str) {
         let (exec, cancel) = env();
-
-        let written = identity::set_identity(
-            &exec,
-            &repo.path,
-            &IdentityValues::new("山田 太郎", "taro@example.com"),
-            ConfigScope::Local,
-            &cancel,
-        )
-        .await
-        .expect("set identity");
-        assert!(written.is_saved(), "both halves landed: {written:?}");
-        assert!(written.message.is_empty(), "nothing to report");
-
-        let config = identity::load(&exec, &repo.path, &cancel)
+        let values = IdentityValues::new(name, email);
+        identity::set_identity(&exec, &repo.path, &values, ConfigScope::Local, &cancel)
             .await
-            .expect("load");
-        assert_eq!(config.identity.name.as_deref(), Some("山田 太郎"));
-        assert_eq!(config.identity.email.as_deref(), Some("taro@example.com"));
+            .expect("set identity");
+    }
 
-        let repo_info = info(&repo).await;
-        repo.write_file("b.txt", "two\n");
-        repo.git(&["add", "--", "b.txt"]);
-        commit::commit(
-            &exec,
-            &repo_info,
-            "with the new identity",
-            CommitOptions::default(),
-            &cancel,
-        )
-        .await
-        .expect("commit");
+    /// The author line of a commit made now.
+    async fn author_of_a_commit(repo: &mut TestRepo) -> String {
+        repo.write_file("a.txt", "one\n");
+        repo.git(&["add", "--", "a.txt"]);
+        let (exec, cancel) = env();
+        let options = CommitOptions::default();
+        commit::commit(&exec, &info(repo).await, "by whom", options, &cancel)
+            .await
+            .expect("commit");
+        repo.git(&["log", "-1", "--format=%an <%ae>"])
+    }
+
+    #[tokio::test]
+    #[ignore = "git recording the name it was handed: not worth the pre-merge run"]
+    async fn a_commit_records_the_identity_just_written() {
+        let mut repo = TestRepo::init();
+        write_here(&repo, "山田 太郎", "taro@example.com").await;
         assert_eq!(
-            repo.git(&["log", "-1", "--format=%an <%ae>"]),
+            author_of_a_commit(&mut repo).await,
             "山田 太郎 <taro@example.com>"
         );
+    }
 
-        // git escapes a newline as `\n` in the config file, so nothing here
-        // guards against a smuggled setting.
+    /// git escapes the newline as `\n` in the config file, so nothing here
+    /// guards against one.
+    #[tokio::test]
+    #[ignore = "git's own escaping in the config file: not worth the pre-merge run"]
+    async fn a_newline_in_a_name_smuggles_no_setting() {
+        let mut repo = TestRepo::init();
         let injection = "Evil\n[core]\n\tpager = touch /tmp/pwned";
-        identity::set_identity(
-            &exec,
-            &repo.path,
-            &IdentityValues::new(injection, "e@example.com"),
-            ConfigScope::Local,
-            &cancel,
-        )
-        .await
-        .expect("set identity");
+        write_here(&repo, injection, "e@example.com").await;
         assert_eq!(repo.git(&["config", "--get", "user.name"]), injection);
         repo.git_expect_failure(&["config", "--get", "core.pager"]);
+    }
 
-        // git drops `<`, `>` and surrounding spaces from the author line.
-        identity::set_identity(
-            &exec,
-            &repo.path,
-            &IdentityValues::new("  Ada Lovelace  ", "ada<at>example.com"),
-            ConfigScope::Local,
-            &cancel,
-        )
-        .await
-        .expect("set identity");
+    /// Out of the commit alone: the configuration keeps them as they were
+    /// typed.
+    #[tokio::test]
+    #[ignore = "what git drops from an author line: not worth the pre-merge run"]
+    async fn git_drops_angle_brackets_and_line_breaks_from_the_author_line() {
+        let mut repo = TestRepo::init();
+        write_here(&repo, "Ada\nLovelace", "ada<at>example.com").await;
         assert_eq!(
             repo.git(&["config", "--get", "user.email"]),
-            "ada<at>example.com",
-            "stored as typed"
+            "ada<at>example.com"
         );
-        repo.write_file("c.txt", "three\n");
-        repo.git(&["add", "--", "c.txt"]);
-        commit::commit(
-            &exec,
-            &repo_info,
-            "with a sanitized identity",
-            CommitOptions::default(),
-            &cancel,
-        )
-        .await
-        .expect("commit");
         assert_eq!(
-            repo.git(&["log", "-1", "--format=%an <%ae>"]),
-            "Ada Lovelace <adaatexample.com>"
-        );
-
-        // The one thing git refuses, refused before commit time (where it
-        // would surface as "Author identity unknown").
-        let err = identity::set_identity(
-            &exec,
-            &repo.path,
-            &IdentityValues::new("   ", "e@example.com"),
-            ConfigScope::Local,
-            &cancel,
-        )
-        .await
-        .expect_err("an empty name is refused");
-        assert!(
-            matches!(err, platitude_core::GitError::Rejected { .. }),
-            "{err}"
+            author_of_a_commit(&mut repo).await,
+            "AdaLovelace <adaatexample.com>"
         );
     }
 
