@@ -94,7 +94,7 @@
 - `nav-peek-again`(引数はセクション名、既定 `branch`。クリックで閉じた覗きを、手を動かさずもう一度クリックして開く — 詳細は `AutoActNavVerbs.qml` の `peekAgainTimer`)
 - `nav-peek-shut`(引数は同じセクション名(判定語は `branch` を名乗る)。開いてから手を退く / リストへ入る / リストの外へ抜ける / セルを押すの 4 通りで、開いたままが正なのは `-into` だけ — 詳細は `AutoActNavVerbs.qml`。中身が 0 のセクションは `nav-peek` に `--preset empty`)
 - `menu-peek`(引数 `behind`(既定)/ `under` / `own` / `own-swap`。畳んだレールのセクションと、立っているメニュー(規約 §メニュー・`SectionPeekPopup.qml`)— 詳細は `AutoActNavVerbs.qml` の `menuPeekTimer`)
-- `nav-close`(引数はセクション名。そのセクションの見出しだけを閉じ、セクションが上に詰まったままかを絵で見る — 詳細は `AutoActNavVerbs.qml`)
+- `nav-close`(引数はセクション名。そのセクションの見出しだけを閉じ、セクションが上に詰まったままか — 詳細は `AutoActNavVerbs.qml`、判定は `verify/verbs/nav.rs`)
 - `nav-add-remote`(引数なし / `folded`、主題は `--preset noremote`。REMOTES 帯の末尾の `+`(`folded` は畳んだレールの 0 の REMOTES セル)からリモートを書き留めるダイアログを開く — 詳細は `AutoActNavVerbs.qml` の `navAddRemoteTimer`)
 - `doors-held`(引数は他所のブランチ名、**`base --preset replay` で撃つ**。replay が走っている間、戸だけ押さえて他はフルの重さのまま残る窓 — 詳細は `AutoActNavVerbs.qml` の `navHeldTimer`)
 - `push-default`(引数 `<remote>`、`--preset unpublished`。リモートに origin の印(push の行き先 + `checkout.defaultRemote`)を付ける — 詳細は `AutoActPublishVerbs.qml` の `pushDefaultTimer`)

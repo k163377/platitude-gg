@@ -1092,6 +1092,14 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[(Arg::Is("hidden"), "struck=branch,tag counts=true")],
         plain: "struck= counts=true",
     },
+    // One section shut at its own band: its rows gone, and the column still
+    // packed against its top. Where each part came to rest is in pixels
+    // the fonts move, so the line says the two as one word each.
+    Verb {
+        name: "nav-close",
+        when: &[],
+        plain: "open=false packed=true",
+    },
     // The left menu's eyes, pressed in turn. `eyes=` is what each says once
     // the graph by the last rules has settled, `gone=` the rows the graph
     // had lost after each press: on `basic` the `origin` row hides the one

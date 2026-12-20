@@ -172,9 +172,8 @@ Item {
             pinSeatTimer.order = pinSeatTimer.rest >= 0 ? ["folded", "rested"] : ["folded"]
             pinSeatTimer.start()
         } else if (act === "nav-close") {
-            // Sections stay packed against the top; a closed header resting at the pane's foot (`pane` less a row) is
-            // the failure — save where the sections truly overflow, which puts it at the foot rightly (`ground=pane`:
-            // no ground left). `--preset basic` leaves room, so its header sits under 300. Judged by the picture.
+            // Sections stay packed against the top (`packed=`, `NavProbe.sectionsPacked`): height nobody takes pushes
+            // the headers under it down. `--preset basic` leaves the pane more height than its rows want.
             navProbe.closeSection(arg)
             navSectionTimer.start()
         } else if (act === "nav-filter") {
@@ -973,8 +972,9 @@ Item {
                                 + " name=" + remoteDialog.wantedName })
         }
     }
-    // The column has to be laid out again before the header that was closed can say where it ended up. `header=` is
-    // that header's top, `ground=` the top of the ground left under the last section.
+    // The closed column as the completion's own layout pass left it (`CompletionRoute.markReady`). `header=` is the
+    // top of the header that was pressed, `ground=` the top of the ground left under the last section (`pane` where
+    // the sections overflow and leave none).
     PageStage {
         id: navSectionTimer
         name: "nav_section"
@@ -982,7 +982,9 @@ Item {
             navSectionTimer.complete({
                 "name": "nav_section_ready",
                 "when": () => ({ "ready": !(sidebarPane.height <= 0) }),
-                "report": () => "nav_section closed=" + Harness.autoActArg
+                "report": () => "nav_section kind=" + Harness.autoActArg
+                                + " open=" + navProbe.sectionOpen(Harness.autoActArg)
+                                + " packed=" + navProbe.sectionsPacked()
                                 + " header=" + Math.round(navProbe.headerTopOf(Harness.autoActArg))
                                 + " ground=" + Math.round(navProbe.groundTop)
                                 + " pane=" + Math.round(sidebarPane.height) })

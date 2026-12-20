@@ -78,13 +78,34 @@ QtObject {
         head.sectionEye.clicked()
         return true
     }
-    /// _PGG_AUTO_ACT=nav-close: where a section's header band came to rest, and where the ground under the last
-    /// section begins.
+    /// _PGG_AUTO_ACT=nav-close: whether a section's rows are out, where its header band came to rest, and where the
+    /// ground under the last section begins.
+    function sectionOpen(kind) {
+        return probe.listOf(kind).visible
+    }
     function headerTopOf(kind) {
         const head = probe.headOf(kind)
         return head ? head.y : -1
     }
     readonly property real groundTop: probe.sections.groundTop
+    /// _PGG_AUTO_ACT=nav-close: whether the column stands packed against its top: each part of it — the filter band,
+    /// the sections' bands and lists, the ground — begins where the one above ends, and no list is taller than its rows
+    /// and the hairline that closes its section (`NavList`). Within a pixel: the layout seats its parts on whole ones.
+    function sectionsPacked() {
+        const lists = ["branch", "remote", "worktree", "stash", "tag"].map(kind => probe.listOf(kind))
+        let foot = 0
+        for (let i = 0; i < probe.sections.children.length; i++) {
+            const part = probe.sections.children[i]
+            if (!part.visible)
+                continue
+            if (Math.abs(part.y - foot) > 1)
+                return false
+            if (lists.indexOf(part) >= 0 && part.height > part.topMargin + part.contentHeight + Theme.borderWidth + 1)
+                return false
+            foot = part.y + part.height
+        }
+        return true
+    }
     /// _PGG_AUTO_ACT=nav-peek: where the open peek begins and ends — at the top edge of the cell that opened it, and
     /// inside the pane whatever the row count.
     readonly property real peekY: probe.peek.y
