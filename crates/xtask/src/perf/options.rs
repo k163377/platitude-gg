@@ -13,7 +13,7 @@ pub(super) struct Options {
     /// again (`sampler::Conditions`).
     pub(super) retries: u32,
     pub(super) watchdog_ms: u64,
-    /// How long to hold the app after `perf_done` before reading the
+    /// How long to hold the app once its run is done before reading the
     /// memory one last time, or 0 to read it at once: the peak alone
     /// cannot tell a process still holding the bytes from one that has
     /// handed them back.

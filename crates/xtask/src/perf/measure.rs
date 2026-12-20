@@ -15,9 +15,9 @@ use super::{Options, SAMPLE_MS, artifacts, attribution, sampler};
 use crate::app_build::PLAIN_BUILD_ACCOUNT;
 use crate::wait::{Budget, Expired, Wait};
 
-/// The least the app is left alone after `perf_done`, even with no
-/// settling asked: one more sample, so the final reading is one the
-/// sampler actually took.
+/// The least the app is left alone once its run is done
+/// ([`Ended::Done`]), even with no settling asked: one more sample, so the
+/// final reading is one the sampler actually took.
 const AFTER_DONE_MS: u64 = 250;
 
 /// The most the scroll bench (twelve seconds of animation) is given.
@@ -257,8 +257,8 @@ pub(super) fn measure(
     );
     let stderr = child.stderr.take();
     let (done_rx, scroll, reader) = read_app(stderr, started, log, opts.harness);
-    // `perf_done` is the success edge; the deadline only guards an app
-    // that stopped answering. `--allow-noisy` lifts the bench ceiling too:
+    // The app's own lines end the run; the deadline only guards an app that
+    // stopped answering. `--allow-noisy` lifts the bench ceiling too:
     // vsync-stepped animation finishes on time only at the screen's full
     // rate, so the ceiling would refuse the slow machine that flag exists
     // to publish.
@@ -346,11 +346,12 @@ pub(super) fn measure(
 
 /// How the wait ended.
 enum Ended {
-    /// The app's own lines ended the run, and whether on `perf_done` with
-    /// nothing gone wrong. A false here is not an ending of its own — what
-    /// went wrong is in the reading.
+    /// The app's own lines ended the run: true on the line its build ends
+    /// on (`read_app`: `perf_done`, or the finished graph of a `--shipped`
+    /// run) with nothing gone wrong. A false here is not an ending of its
+    /// own — what went wrong is in the reading.
     Done(bool),
-    /// The process left before saying anything.
+    /// The process left before its lines had ended the run.
     Exited,
     /// The scroll bench stood still past [`SCROLL_CEILING`].
     Covered,
