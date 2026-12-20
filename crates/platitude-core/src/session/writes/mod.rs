@@ -40,8 +40,8 @@ mod tree;
 
 pub use elsewhere::ElsewhereWrite;
 pub use far_tags::FarTagWrite;
-pub use head::HeadSeen;
 pub(in crate::session) use head::AsPressed;
+pub use head::HeadSeen;
 pub(in crate::session) use held::ref_now;
 pub use history::HistoryWrite;
 pub(in crate::session) use history::merge_target;
@@ -50,6 +50,7 @@ pub(super) use plan::Task;
 use plan::{Orders, Planned, task};
 pub use remotes::RemoteWrite;
 use remotes::fetch_footprint;
+pub(in crate::session) use remotes::pull_pressed;
 pub use stashes::StashWrite;
 pub use tree::{MoveSeen, TreeWrite};
 

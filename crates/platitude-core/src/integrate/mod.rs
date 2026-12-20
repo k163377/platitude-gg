@@ -57,4 +57,8 @@ pub enum Landing {
     /// git stopped and left the operation standing. Nothing failed; the way
     /// on is the exit card (デザイン規約 §進行中の操作から出る).
     Stopped,
+    /// A pull whose branch HEAD had left: the branch came up by its name
+    /// ([`crate::remote::fast_forward`]), and HEAD, the index and the files
+    /// are as they were.
+    Aside,
 }

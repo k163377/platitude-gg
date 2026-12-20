@@ -804,6 +804,44 @@ async fn a_pull_whose_branch_head_left_never_sets_that_branch_back() {
     session.close_and_wait().await;
 }
 
+/// Asked again where the pull is run a second time, behind the stash that took
+/// the work out of its way: HEAD switched to another branch as that stash was
+/// made, the branch pressed on is fetched into by its name. The branch HEAD is
+/// on by then, behind the same upstream, stays; the work is back in the files.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pull_run_again_behind_a_stash_finds_its_branch_again() {
+    let (bare, mut work, sink, session) = tracking_main_beside_side().await;
+    work.git(&["branch", "--set-upstream-to=origin/main", "side"]);
+    let theirs = moved_over_there(&bare, "main", "theirs.txt", "pushed since our fetch");
+    let side = work.git(&["rev-parse", "side"]);
+    work.write_file("theirs.txt", "mine\n");
+    let dir = work.path.clone();
+    sink.hook_once(
+        |e| matches!(e, SessionEvent::CommandStarted { display, .. } if display.contains("stash push")),
+        move || {
+            beside(&dir, &["switch", "-q", "side"]);
+        },
+    );
+
+    let id = session
+        .submit(RemoteWrite::Pull {
+            head: work.head_seen(),
+        })
+        .expect("accepted")
+        .id;
+    let answer = write_answer(&sink, id).await;
+    assert_eq!(work.git(&["symbolic-ref", "--short", "HEAD"]), "side");
+    assert_eq!(work.git(&["rev-parse", "side"]), side, "side stayed");
+    assert_eq!(work.git(&["rev-parse", "main"]), theirs, "main came up");
+    assert_eq!(answer, None);
+    assert!(went_aside(&sink, id));
+    let kept = std::fs::read_to_string(work.path.join("theirs.txt")).expect("read");
+    assert_eq!(kept, "mine\n", "the work came back");
+    assert_eq!(work.git(&["stash", "list"]), "");
+    session.close_and_wait().await;
+}
+
 /// Pressed on no branch there is none to name: HEAD on a branch by the
 /// pull's turn, it is refused with nothing fetched.
 #[tokio::test(flavor = "multi_thread")]

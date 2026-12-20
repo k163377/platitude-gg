@@ -626,8 +626,8 @@ pub enum SessionEvent {
         kind: OperationKind,
     },
     /// A write that lands at this worktree's tip where HEAD is on its
-    /// branch landed on that branch from aside: HEAD had left it by the
-    /// write's turn (`RemoteWrite::Pull`), so nothing moved here. The
+    /// branch landed on that branch from aside: HEAD had left it as git was
+    /// to run (`RemoteWrite::Pull`), so nothing moved here. The
     /// [`WriteFinished`](SessionEvent::WriteFinished) that follows is the
     /// write's answer; this is what keeps the screen from going to a tip
     /// nothing landed on.

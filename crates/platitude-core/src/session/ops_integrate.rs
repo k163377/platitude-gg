@@ -32,36 +32,24 @@ pub(super) struct PlanReads {
 static MERGE_TOOL_ASKS: AtomicU64 = AtomicU64::new(1);
 
 impl RepoSession {
-    /// Says a write came to rest on a stop ([`SessionEvent::WriteStopped`])
-    /// — the one thing the write's own answer cannot say: that the press
-    /// is answered by the working tree (デザイン規約 §進行中の操作から出る).
+    /// Says where a write came to rest, where that is not this worktree's tip
+    /// — what the write's own answer cannot say. On a stop
+    /// ([`SessionEvent::WriteStopped`]) the press is answered by the working
+    /// tree (デザイン規約 §進行中の操作から出る); aside
+    /// ([`SessionEvent::WriteAside`]) a branch this worktree is not on moved,
+    /// and HEAD is where it was.
     ///
     /// Called from inside the write's own task, so the write it speaks
     /// for is the one the queue is serving ([`Self::running_write`]).
     pub(super) fn note_landing(&self, landing: integrate::Landing) {
-        if landing != integrate::Landing::Stopped {
-            return;
-        }
+        let said: fn(OperationId, OperationKind) -> SessionEvent = match landing {
+            integrate::Landing::Done => return,
+            integrate::Landing::Stopped => |id, kind| SessionEvent::WriteStopped { id, kind },
+            integrate::Landing::Aside => |id, kind| SessionEvent::WriteAside { id, kind },
+        };
         match self.running_write() {
-            Some(write) => self.sink.event(SessionEvent::WriteStopped {
-                id: write.id,
-                kind: write.kind,
-            }),
-            None => tracing::warn!("a stop was noted with no write being served"),
-        }
-    }
-
-    /// Says the write under way moved a branch this worktree is not on and
-    /// left HEAD where it was ([`SessionEvent::WriteAside`]) — a pull whose
-    /// branch HEAD had left by its turn. Called from inside the write's own
-    /// task, as [`Self::note_landing`] is.
-    pub(super) fn note_aside(&self) {
-        match self.running_write() {
-            Some(write) => self.sink.event(SessionEvent::WriteAside {
-                id: write.id,
-                kind: write.kind,
-            }),
-            None => tracing::warn!("a write aside was noted with no write being served"),
+            Some(write) => self.sink.event(said(write.id, write.kind)),
+            None => tracing::warn!(?landing, "a landing was noted with no write being served"),
         }
     }
 

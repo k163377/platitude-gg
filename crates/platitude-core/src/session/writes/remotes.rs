@@ -36,7 +36,7 @@ pub enum RemoteWrite {
     /// write's turn** (user decision — ask before changing): on it, `git
     /// pull`; off it, the fetch that names the branch
     /// ([`remote::fast_forward`]) — one git command either way, which one
-    /// read off HEAD as the turn comes (`head::branch_found`). The press
+    /// read off HEAD right before it runs ([`pull_pressed`]). The press
     /// asked for that branch to be brought up to date, not for whatever is
     /// checked out by then. Pressed on no branch there is none to name, and
     /// it is refused where HEAD left ([`HeadSeen`]).
@@ -321,24 +321,39 @@ fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
         AfterWrite::Graph,
         Footprint::of(scopes.into_iter().chain(pressed)),
         task(move |exec, repo, cancel| async move {
-            use super::head::{Asked, Found, branch_found};
-            match branch_found(&exec, &repo, &seen, Asked::Pull, &cancel).await? {
-                Found::Here => {
-                    none_stands(&exec, &repo, StopPress::Pull, &cancel).await?;
-                    let what = Integrate::Pull { timeout };
-                    let Landed { landing, rest } =
-                        integrate_carrying(&exec, &repo, &what, &cancel).await?;
-                    s.note_landing(landing);
-                    s.answer_landed(rest)
-                }
-                Found::Aside(branch) => {
-                    remote::fast_forward(&exec, &repo.workdir, branch, timeout, &cancel).await?;
-                    s.note_aside();
-                    Ok(())
-                }
-            }
+            let what = Integrate::Pull {
+                seen: &seen,
+                timeout,
+            };
+            let Landed { landing, rest } = integrate_carrying(&exec, &repo, &what, &cancel).await?;
+            s.note_landing(landing);
+            s.answer_landed(rest)
         }),
     )
+}
+
+/// Pulls the branch `seen` was on, once (`build::Integrate::Pull` — a
+/// carried pull runs twice): where HEAD is, and what stands there, read right
+/// before git.
+pub(in crate::session) async fn pull_pressed(
+    exec: &GitExecutor,
+    repo: &RepoInfo,
+    seen: &HeadSeen,
+    timeout: Duration,
+    cancel: &CancellationToken,
+) -> Result<integrate::Landing, GitError> {
+    use super::head::{Asked, Found, branch_found};
+    match branch_found(exec, repo, seen, Asked::Pull, cancel).await? {
+        Found::Here => {
+            none_stands(exec, repo, StopPress::Pull, cancel).await?;
+            remote::pull(exec, &repo.workdir, timeout, cancel).await?;
+            Ok(integrate::Landing::Done)
+        }
+        Found::Aside(branch) => {
+            remote::fast_forward(exec, &repo.workdir, branch, timeout, cancel).await?;
+            Ok(integrate::Landing::Aside)
+        }
+    }
 }
 
 fn push(s: Arc<RepoSession>, timeout: Duration, spec: remote::PushSpec) -> Planned {

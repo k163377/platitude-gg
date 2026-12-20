@@ -154,7 +154,9 @@ pub(super) async fn head_stands(
 /// What a merge, a pick, a revert or a rewrite was pressed on: the branch
 /// `seen` saw, with no operation standing (`menu::Why::StoppedOperation`).
 /// Asked as the last read before git ([`Self::stands`]) — each time, where the
-/// command is run again behind a stash (`build::Carried`).
+/// command is run again behind a stash (`build::Carried`). A pull asks the
+/// same two as often, and follows its branch where HEAD has left it
+/// (`remotes::pull_pressed`).
 #[derive(Clone, Copy)]
 pub(in crate::session) struct AsPressed<'a> {
     pub(in crate::session) seen: &'a HeadSeen,
@@ -178,7 +180,7 @@ impl AsPressed<'_> {
 }
 
 /// Where a write that names its branch to git either way finds the branch
-/// its press was made on, as its turn comes ([`branch_found`]).
+/// its press was made on, as it runs ([`branch_found`]).
 pub(super) enum Found<'a> {
     /// HEAD is on it: the write runs in this worktree.
     Here,
@@ -186,7 +188,7 @@ pub(super) enum Found<'a> {
     Aside(&'a str),
 }
 
-/// Where the branch `seen` was on is as the write's turn comes. Pressed on
+/// Where the branch `seen` was on is as the write runs. Pressed on
 /// no branch, there is none to name, and HEAD off the commit it was on is
 /// refused as [`head_stands`] refuses it.
 pub(super) async fn branch_found<'a>(

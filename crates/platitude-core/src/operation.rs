@@ -73,8 +73,8 @@ pub enum OperationKind {
     Fetch,
     /// `git pull`: one command that reaches the network and then moves
     /// this worktree's own branch, so it is supervised as a remote write and
-    /// ordered as a local one. HEAD off the branch pressed on by its turn,
-    /// it runs as [`Self::FastForward`]'s command and stays this kind
+    /// ordered as a local one. HEAD off the branch pressed on as git is to
+    /// run, it runs as [`Self::FastForward`]'s command and stays this kind
     /// (`SessionEvent::WriteAside` says so).
     Pull,
     /// The pull of a branch this worktree is not on

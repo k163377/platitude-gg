@@ -2,7 +2,7 @@
 //! stash round both share is [`super::stash_round`].
 
 use super::stash_round::{pop_back_after_failure, pop_back_split_first, stash_everything};
-use super::writes::{AsPressed, merge_target};
+use super::writes::{AsPressed, HeadSeen, merge_target, pull_pressed};
 use super::*;
 use crate::branch::OverWork;
 use crate::report::StopPress;
@@ -270,7 +270,7 @@ impl Carried<'_> {
     /// stash push` resets the tree and takes the operation's marker
     /// (`MERGE_HEAD`, `REVERT_HEAD` …) down with it, so nothing is carried
     /// under one. The backstop for one begun since the write asked
-    /// (`writes::AsPressed`, `RemoteWrite::Pull`): a rewrite, which git
+    /// (`writes::AsPressed`, `writes::pull_pressed`): a rewrite, which git
     /// refuses in the words of a dirty tree (`carry_across`), says so in a
     /// report of its own; a merge and a pull keep git's refusal. A move cannot
     /// get here: git refuses every move under a standing operation in words of
@@ -300,9 +300,15 @@ pub(super) enum Integrate<'a> {
         options: &'a integrate::MergeOptions,
         pressed: AsPressed<'a>,
     },
-    /// `git pull --ff-only --no-rebase`, which lands or is refused and
-    /// never stops.
-    Pull { timeout: std::time::Duration },
+    /// The pull of the branch HEAD was on as it was pressed (`seen`), which
+    /// lands or is refused and never stops. Where HEAD is, and so which
+    /// command pulls that branch, is read as each attempt runs
+    /// (`writes::pull_pressed`): the retry behind the stash comes a whole
+    /// fetch later.
+    Pull {
+        seen: &'a HeadSeen,
+        timeout: std::time::Duration,
+    },
 }
 
 impl Integrate<'_> {
@@ -323,9 +329,9 @@ impl Integrate<'_> {
                 let titled = titled.as_deref();
                 integrate::merge(executor, &repo.workdir, &rev, titled, options, cancel).await
             }
-            Integrate::Pull { timeout } => remote::pull(executor, &repo.workdir, *timeout, cancel)
-                .await
-                .map(|()| integrate::Landing::Done),
+            Integrate::Pull { seen, timeout } => {
+                pull_pressed(executor, repo, seen, *timeout, cancel).await
+            }
         }
     }
 }
