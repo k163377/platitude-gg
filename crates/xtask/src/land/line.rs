@@ -96,6 +96,9 @@ impl Entry {
 /// place, and the head stays the head. Every other `/land` goes to the end:
 /// after a landing moved main, after any other message, from a seat that
 /// left the line or from where the line had no place for it.
+///
+/// Where the directory's lock cannot be had no entry is written, and the
+/// permit stands open without one ([`must_be_head`]).
 pub(crate) fn enter(permit: &Path, cwd: &str, host: Option<&str>, at: u64, more: bool) {
     let Some((permits, _held)) = locked_beside(permit) else {
         return;
@@ -230,18 +233,11 @@ pub(crate) fn standing_for(dir: &str, session: &str) -> Option<String> {
 }
 
 /// The landing verb's gate: a session whose entry stands behind another's
-/// is refused, and one that left is sent back to the user.
+/// is refused, one that left is sent back to the user, and one whose permit
+/// is open with no entry goes ahead of nobody.
 pub(crate) fn must_be_head(dir: &str, me: &Identity) -> Result<(), String> {
-    let Some(entry) = file(dir, &me.session).and_then(|path| load(&path)) else {
-        // No session, one whose message the prompt hook never saw, or one
-        // whose entry is gone — taken by a later message, by a message under
-        // another session id of the conversation, or by a reading after main
-        // moved on it. An entry goes only with its permit no longer open, so
-        // what stops that landing is the permit (`land::run`'s
-        // `still_the_ask`), not the line.
-        return Ok(());
-    };
-    if !entry.left.is_empty() {
+    let entry = file(dir, &me.session).and_then(|path| load(&path));
+    if let Some(entry) = entry.as_ref().filter(|entry| !entry.left.is_empty()) {
         return Err(format!(
             "this seat left the line of landings ({}, {}): the user's next {COMMAND} puts it back \
              at the end, and only then does it land",
@@ -249,22 +245,44 @@ pub(crate) fn must_be_head(dir: &str, me: &Identity) -> Result<(), String> {
             ago(entry.left_at),
         ));
     }
+    if entry.is_none() && !crate::hook::permit::is_open(dir, &me.session) {
+        // No session, one whose message the prompt hook never saw, or one
+        // whose entry is gone — taken by a later message, by a message under
+        // another session id of the conversation, or by a reading after main
+        // moved on it. An entry is taken only with its permit no longer
+        // open, so what stops that landing is the permit (`land::run`'s
+        // `still_the_ask`), not the line.
+        return Ok(());
+    }
     let line = read(dir)?;
-    match line.place_of(me) {
-        Some(0) => Ok(()),
-        Some(place) => Err(format!(
+    match (line.place_of(me), entry) {
+        (Some(0), _) => Ok(()),
+        (Some(place), _) => Err(format!(
             "{} — `{}` says when it is this seat's turn:\n{}",
             line.place_said(place),
             super::WAIT_HEAD.line(),
             line.say()
         )),
-        None => Err(format!(
+        (None, Some(entry)) => Err(format!(
             "this session's {COMMAND} was typed in {}, which is in no worktree with a branch of \
              its own, or that tree's claim is another conversation's now — the line of landings \
              does not hold it",
             entry.cwd
         )),
+        // Nobody to go ahead of.
+        (None, None) if line.head().is_none() => Ok(()),
+        (None, None) => Err(format!("{}:\n{}", unwritten(), line.say())),
     }
+}
+
+/// What a session is told whose permit is open with no entry beside it:
+/// its `/land` reached the permit and not the line ([`enter`]).
+fn unwritten() -> String {
+    format!(
+        "this session has no place in the line of landings: the user's {COMMAND} opened its \
+         permit and could not be written into the line. Their next {COMMAND} puts the seat at \
+         the end"
+    )
 }
 
 /// Whether the line, read as it is now, has the session behind another
@@ -384,6 +402,7 @@ fn left_or_gone(here: &str, me: &Identity) -> String {
              {COMMAND} was typed outside a worktree, or the seat's claim is another \
              conversation's"
         ),
+        None if crate::hook::permit::is_open(here, &me.session) => unwritten(),
         None => format!(
             "this session has no place in the line: no {COMMAND} of the user's stands open for it"
         ),
@@ -705,8 +724,8 @@ fn parse(line: &str) -> Option<Entry> {
 }
 
 /// Writes the entry whole (`permit::write_whole`): a reader sees the old
-/// line or the new. One that cannot be written reads as absent, and an
-/// absent entry governs nothing.
+/// line or the new. One that cannot be written reads as absent, and its
+/// session goes ahead of nobody in the line ([`must_be_head`]).
 fn store(path: &Path, entry: &Entry) {
     let line = format!(
         "{}{SEP}{}{SEP}{}{SEP}{}{SEP}{}{SEP}{}\n",
@@ -1067,6 +1086,39 @@ mod tests {
         let entry = |session: &str| super::file(&repo, session).expect("path").is_file();
         assert!(!entry("landed"));
         assert!(entry("waits") && entry("s1"), "each is still told why");
+    }
+
+    /// The line's lock cannot be had as the user says `/land`: the permit
+    /// opens and no entry is written. A directory where the lock file goes
+    /// is refused to a writer on every system.
+    #[test]
+    fn an_open_permit_the_line_wrote_no_entry_for_does_not_land_ahead_of_the_head() {
+        let (_yard, repo) = repository("line-unwritten");
+        let seat_b = seat(&repo, "b", "claude-seat s1");
+        let seat_c = seat(&repo, "c", "claude-seat s2");
+        let lock = Path::new(&repo).join(".permits").join(super::LOCK);
+        std::fs::create_dir_all(&lock).expect("a directory in the lock's place");
+        asked(&repo, "s1", "open", &seat_b, None, 100_000);
+        std::fs::remove_dir(&lock).expect("the lock's place, free again");
+        assert!(!super::file(&repo, "s1").expect("path").exists());
+        asked(&repo, "s2", "open", &seat_c, None, 200_000);
+        let refused = super::must_be_head(&repo, &me("s1", None)).expect_err("s2 is the head");
+        assert!(refused.contains("seat c"), "{refused}");
+        assert!(super::must_be_head(&repo, &me("s2", None)).is_ok());
+        assert!(super::leave(&repo, "s2", "nothing to land"));
+        assert!(
+            super::must_be_head(&repo, &me("s1", None)).is_ok(),
+            "nobody stands in the line to go ahead of"
+        );
+        // A permit no longer open is not the line's to answer for.
+        asked(&repo, "s2", "open", &seat_c, None, 300_000);
+        let permit = Path::new(&repo).join(".permits").join("s1.land");
+        std::fs::write(&permit, "closed\t400\t見た\n").expect("permit");
+        assert!(super::must_be_head(&repo, &me("s1", None)).is_ok());
+        // The user's next /land gives the place, behind the head.
+        asked(&repo, "s1", "open", &seat_b, None, 500_000);
+        let behind = super::must_be_head(&repo, &me("s1", None)).expect_err("next");
+        assert!(behind.contains("seat c"), "{behind}");
     }
 
     #[test]
