@@ -1,11 +1,11 @@
 //! A write that acts on whatever operation stands holds to the stop its press
 //! was made on, or to none (`integrate::StopSeen`), as `held_to_the_press` has
 //! it of a name and of HEAD: refused before git runs anything where another
-//! stands by its turn. A press on a stopped cherry-pick or revert goes on and
-//! acts on the one standing by then where that one is a sequence, which the
-//! one shown may have gone on to.
+//! stands by its turn. What counts as another is held by the unit tests of
+//! `integrate::resolve`; here each write is seen to ask, over a stop git itself
+//! would have let it act on, and git to keep of a stop what it is told by.
 
-use super::held_to_the_press::{Said, commit_of, commit_under, refused_as, said};
+use super::held_to_the_press::{commit_of, commit_under, refused_as, said};
 use crate::support::integrate::conflicting_branches;
 use crate::support::remote::{moved_over_there, origin_and_clone};
 use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
@@ -132,35 +132,31 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
     session.close_and_wait().await;
 }
 
-/// A sequence of picks or reverts gone on to its last commit has not ended: a
-/// press on the stop before is never told that it has, and goes through on the
-/// stop standing by then.
+/// A sequence of picks or reverts gone on to its last commit has not ended, and
+/// git still keeps it as one: a press on the stop before is never told that it
+/// has, and goes through on the stop standing by then.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_abort_pressed_on_a_sequence_gone_on_is_not_told_it_ended() {
     for (op, marker) in [
-        ("cherry-pick", "CHERRY_PICK_HEAD"),
-        ("revert", "REVERT_HEAD"),
+        ("cherry-pick", ".git/CHERRY_PICK_HEAD"),
+        ("revert", ".git/REVERT_HEAD"),
     ] {
-        for (store, mut repo) in in_each_store(four_branches_over_one_line) {
-            repo.git_expect_failure(&[op, "side", "other"]);
-            let (sink, session) = opened(&repo).await;
-            let seen = stop_shown(&sink, &session).await;
-            repo.git_expect_failure(&[op, "--skip"]);
-            assert!(repo.git_ok(&["rev-parse", "--verify", marker]));
-            let id = session
-                .submit(HistoryWrite::Resolve {
-                    continuation: Continuation::Abort,
-                    seen,
-                })
-                .expect("accepted")
-                .id;
-            assert_eq!(write_answer(&sink, id).await, None, "{op} in {store}");
-            assert!(
-                !repo.git_ok(&["rev-parse", "--verify", marker]),
-                "the {op} is undone, refs in {store}"
-            );
-            session.close_and_wait().await;
-        }
+        let mut repo = four_branches_over_one_line();
+        repo.git_expect_failure(&[op, "side", "other"]);
+        let (sink, session) = opened(&repo).await;
+        let seen = stop_shown(&sink, &session).await;
+        repo.git_expect_failure(&[op, "--skip"]);
+        assert!(repo.path.join(marker).exists(), "{op}: the last one stops");
+        let id = session
+            .submit(HistoryWrite::Resolve {
+                continuation: Continuation::Abort,
+                seen,
+            })
+            .expect("accepted")
+            .id;
+        assert_eq!(write_answer(&sink, id).await, None, "{op}");
+        assert!(!repo.path.join(marker).exists(), "the {op} is undone");
+        session.close_and_wait().await;
     }
 }
 
@@ -178,90 +174,52 @@ fn four_branches_over_one_line() -> TestRepo {
     repo
 }
 
-/// `op` stopped on a branch, shown on the exit card, undone from a terminal
-/// and begun anew by the second of the two lines: `--abort` pressed on the
-/// first leaves the second standing, as the stop of a kind that has ended.
-/// Pressed on the second, it undoes it. `repo` is
-/// [`four_branches_over_one_line`]'s, with its refs kept in `store`.
-async fn an_abort_undoes_only_what_its_card_showed(
-    (store, mut repo): (&str, TestRepo),
-    op: &str,
-    begun: [(&str, &[&str]); 2],
-) {
-    let [(branch, line), (next_branch, next_line)] = begun;
-    repo.git(&["switch", "-q", branch]);
-    repo.git_expect_failure(line);
-    let (sink, session) = opened(&repo).await;
-    let abort = |seen| HistoryWrite::Resolve {
-        continuation: Continuation::Abort,
-        seen,
-    };
-    let shown = stop_shown(&sink, &session).await;
-
-    repo.git(&[op, "--abort"]);
-    repo.git(&["switch", "-q", next_branch]);
-    repo.git_expect_failure(next_line);
-    let id = session.submit(abort(shown)).expect("accepted").id;
-    assert_eq!(
-        refused_as(&sink, id).await,
-        said(ReportKind::StopEnded(StopPress::WayOut), "", op),
-        "{line:?} on {branch}, then {next_line:?} on {next_branch}, refs in {store}"
-    );
-    assert_eq!(
-        repo.git(&["status", "--porcelain"]),
-        "UU f.txt",
-        "{next_line:?} on {next_branch} still stands, refs in {store}"
-    );
-
-    let shown = stop_shown(&sink, &session).await;
-    let id = session.submit(abort(shown)).expect("accepted").id;
-    assert_eq!(write_answer(&sink, id).await, None);
-    assert_eq!(repo.git(&["status", "--porcelain"]), "");
-    session.close_and_wait().await;
-}
-
-/// Another branch brought in, and the same one brought into another branch.
+/// An operation stopped on one branch, shown on the exit card, undone from a
+/// terminal, and another of its kind begun: `--abort` pressed on the first
+/// leaves the second standing. Pressed on the second, it undoes it. A rebase by
+/// the apply backend keeps its state under a name of its own; a pick or a
+/// revert of one commit is kept as no sequence, after one of several too.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_abort_pressed_on_a_merge_undoes_no_other_merge() {
-    let shown: (&str, &[&str]) = ("main", &["merge", "side"]);
-    for next in [
-        ("main", &["merge", "other"] as &[&str]),
-        ("topic", &["merge", "side"]),
-    ] {
-        let repo = ("files", four_branches_over_one_line());
-        an_abort_undoes_only_what_its_card_showed(repo, "merge", [shown, next]).await;
-    }
-}
+async fn an_abort_undoes_only_the_operation_its_card_showed() {
+    let each: [(&str, &str, &[&str], &[&str]); 3] = [
+        (
+            "rebase",
+            "side",
+            &["--apply", "main"],
+            &["--apply", "other"],
+        ),
+        ("cherry-pick", "main", &["side", "other"], &["topic"]),
+        ("revert", "main", &["side", "other"], &["topic"]),
+    ];
+    for (op, branch, first, next) in each {
+        let begin = |repo: &mut TestRepo, over: &[&str]| {
+            repo.git_expect_failure(&[&[op], over].concat());
+        };
+        let mut repo = four_branches_over_one_line();
+        repo.git(&["switch", "-q", branch]);
+        begin(&mut repo, first);
+        let (sink, session) = opened(&repo).await;
+        let abort = |seen| HistoryWrite::Resolve {
+            continuation: Continuation::Abort,
+            seen,
+        };
+        let shown = stop_shown(&sink, &session).await;
 
-/// The same branch onto another commit, another branch onto the same one,
-/// and the apply backend, which keeps its state under a name of its own.
-#[tokio::test(flavor = "multi_thread")]
-async fn an_abort_pressed_on_a_rebase_undoes_no_other_rebase() {
-    let shown: (&str, &[&str]) = ("side", &["rebase", "main"]);
-    let applied: (&str, &[&str]) = ("side", &["rebase", "--apply", "main"]);
-    for pair in [
-        [shown, ("side", &["rebase", "other"])],
-        [shown, ("topic", &["rebase", "main"])],
-        [applied, ("side", &["rebase", "--apply", "other"])],
-    ] {
-        let repo = ("files", four_branches_over_one_line());
-        an_abort_undoes_only_what_its_card_showed(repo, "rebase", pair).await;
-    }
-}
+        repo.git(&[op, "--abort"]);
+        begin(&mut repo, next);
+        let id = session.submit(abort(shown)).expect("accepted").id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::StopEnded(StopPress::WayOut), "", op)
+        );
+        let conflict = repo.git(&["status", "--porcelain"]);
+        assert_eq!(conflict, "UU f.txt", "{op} {next:?} still stands");
 
-/// A pick or a revert of one commit is no step of a sequence: with another
-/// one standing, what the card showed — of one commit or of several — has
-/// ended.
-#[tokio::test(flavor = "multi_thread")]
-async fn an_abort_pressed_on_a_pick_or_a_revert_undoes_no_other_of_one_commit() {
-    for op in ["cherry-pick", "revert"] {
-        let next: (&str, &[&str]) = ("main", &[op, "topic"]);
-        for shown in [&[op, "side"] as &[&str], &[op, "side", "other"]] {
-            for repo in in_each_store(four_branches_over_one_line) {
-                let begun = [("main", shown), next];
-                an_abort_undoes_only_what_its_card_showed(repo, op, begun).await;
-            }
-        }
+        let shown = stop_shown(&sink, &session).await;
+        let id = session.submit(abort(shown)).expect("accepted").id;
+        assert_eq!(write_answer(&sink, id).await, None, "{op}");
+        assert_eq!(repo.git(&["status", "--porcelain"]), "", "{op}");
+        session.close_and_wait().await;
     }
 }
 
@@ -285,18 +243,20 @@ fn leaving_for(landing: &str, stop: &StopSeen) -> [TreeWrite; 2] {
     ]
 }
 
-/// The question of a move shown over `repo` as it stands, `outside` done in
-/// a terminal before its answer's turn: the move to `landing` is refused as
-/// `refusal` and puts nothing down. Answered on what stands then, it lands.
-async fn a_move_leaves_only_the_stop_it_was_asked_on(
-    mut repo: TestRepo,
-    landing: &str,
-    outside: impl FnOnce(&mut TestRepo),
-    refusal: Option<Said>,
-) {
+/// Putting a rebase down aborts it: one begun since the question was shown is
+/// not the question's to undo, and the move is refused with nothing put down.
+/// Answered on what stands, it lands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_aborts_no_rebase_its_question_did_not_show() {
+    let mut repo = four_branches_over_one_line();
+    repo.git(&["switch", "-q", "side"]);
+    repo.git_expect_failure(&["rebase", "main"]);
     let (sink, session) = opened(&repo).await;
     let shown = stop_shown(&sink, &session).await;
-    outside(&mut repo);
+
+    repo.git(&["rebase", "--abort"]);
+    repo.git(&["switch", "-q", "topic"]);
+    repo.git_expect_failure(&["rebase", "main"]);
     let stands = |repo: &mut TestRepo| {
         (
             rebase_step(repo),
@@ -304,97 +264,23 @@ async fn a_move_leaves_only_the_stop_it_was_asked_on(
         )
     };
     let before = stands(&mut repo);
-    assert_ne!(before.0, "", "a rebase stands");
-    for write in leaving_for(landing, &shown) {
+    assert_eq!(before.0, "1");
+    for write in leaving_for("other", &shown) {
         let id = session.submit(write).expect("accepted").id;
-        assert_eq!(refused_as(&sink, id).await, refusal, "{shown:?}");
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::StopEnded(StopPress::Leave), "other", "rebase")
+        );
         assert_eq!(stands(&mut repo), before, "nothing was put down");
     }
 
     let shown = stop_shown(&sink, &session).await;
-    let [_, switch] = leaving_for(landing, &shown);
+    let [_, switch] = leaving_for("other", &shown);
     let id = session.submit(switch).expect("accepted").id;
     assert_eq!(write_answer(&sink, id).await, None);
-    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), landing);
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
     assert_eq!(rebase_step(&repo), "");
     session.close_and_wait().await;
-}
-
-/// Putting a rebase down aborts it: one begun since the question was shown,
-/// over the operation it named, is not the question's to undo.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_move_aborts_no_rebase_its_question_did_not_show() {
-    let rebase_topic = |repo: &mut TestRepo| {
-        repo.git(&["switch", "-q", "topic"]);
-        repo.git_expect_failure(&["rebase", "main"]);
-    };
-    let ended = |op| said(ReportKind::StopEnded(StopPress::Leave), "other", op);
-
-    let mut picking = four_branches_over_one_line();
-    picking.git_expect_failure(&["cherry-pick", "side"]);
-    a_move_leaves_only_the_stop_it_was_asked_on(
-        picking,
-        "other",
-        |repo| {
-            repo.git(&["cherry-pick", "--abort"]);
-            rebase_topic(repo);
-        },
-        ended("cherry-pick"),
-    )
-    .await;
-
-    let mut rebasing = four_branches_over_one_line();
-    rebasing.git(&["switch", "-q", "side"]);
-    rebasing.git_expect_failure(&["rebase", "main"]);
-    a_move_leaves_only_the_stop_it_was_asked_on(
-        rebasing,
-        "other",
-        |repo| {
-            repo.git(&["rebase", "--abort"]);
-            rebase_topic(repo);
-        },
-        ended("rebase"),
-    )
-    .await;
-}
-
-/// A rebase carried on since the question was shown has made more than the
-/// question said it would undo.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_move_aborts_no_rebase_gone_on_from_the_step_its_question_showed() {
-    a_move_leaves_only_the_stop_it_was_asked_on(
-        rebase_stopped_on_the_first_of_two(),
-        "main",
-        |repo| {
-            repo.git_expect_failure(&["rebase", "--skip"]);
-        },
-        said(ReportKind::StopMoved(StopPress::Leave), "main", "rebase"),
-    )
-    .await;
-}
-
-/// Asked over unmerged paths alone, the move agreed to a stash: an operation
-/// standing by its turn was never asked about.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_move_asked_over_conflicts_alone_puts_no_operation_down() {
-    let mut conflicted = four_branches_over_one_line();
-    conflicted.git_expect_failure(&["cherry-pick", "side"]);
-    conflicted.git(&["cherry-pick", "--quit"]);
-    a_move_leaves_only_the_stop_it_was_asked_on(
-        conflicted,
-        "other",
-        |repo| {
-            repo.git(&["reset", "-q", "--hard"]);
-            repo.git(&["switch", "-q", "topic"]);
-            repo.git_expect_failure(&["rebase", "main"]);
-        },
-        said(
-            ReportKind::WhileStanding(StopPress::Leave),
-            "other",
-            "rebase",
-        ),
-    )
-    .await;
 }
 
 /// `f.txt`, left unmerged by the stop, settled and staged.
@@ -691,14 +577,12 @@ fn staging_whole(resolves: bool, stop: &StopSeen) -> TreeWrite {
     }
 }
 
-/// Each operation git stops in, begun on the commit HEAD is on and stopped
-/// with HEAD still there.
-const STOPS_WHERE_HEAD_IS: [(&str, &[&str]); 4] = [
-    ("merge", &["merge", "side"]),
-    ("cherry-pick", &["cherry-pick", "side"]),
-    ("revert", &["revert", "--no-edit", "HEAD~1"]),
-    ("rebase", &["rebase", "--exec", "false", "HEAD~1"]),
-];
+/// The revert of HEAD's parent, stopped on its conflict over the line HEAD
+/// changed since. Settled as each test leaves it, git lets its presses go over,
+/// where a merge or a pick turns an amend down, and a rebase a rewrite.
+fn revert_begun(repo: &mut TestRepo) {
+    repo.git_expect_failure(&["revert", "--no-edit", "HEAD~1"]);
+}
 
 /// A write held to what stands asks it behind everything it reads for itself —
 /// the untracked files a stash takes in, whether HEAD is a commit or an empty
@@ -738,7 +622,7 @@ async fn what_stands_is_weighed_after_everything_the_write_reads_for_itself() {
             },
             move || {
                 let mut repo = beside.lock().unwrap();
-                repo.git_expect_failure(&["revert", "--no-edit", "HEAD~1"]);
+                revert_begun(&mut repo);
                 if press != Stage {
                     settle_the_conflict(&mut repo);
                 }
@@ -763,44 +647,31 @@ async fn what_stands_is_weighed_after_everything_the_write_reads_for_itself() {
     }
 }
 
-/// HEAD off every branch: a rebase takes it off the one it is on, and that
-/// alone would refuse what was pressed there. Opened with nothing standing.
-async fn opened_on_no_branch() -> (TestRepo, Arc<CaptureSink>, TestSession) {
-    let mut repo = four_branches_over_one_line();
-    repo.git(&["switch", "-q", "--detach"]);
-    let (sink, session) = opened(&repo).await;
-    assert_eq!(stop_shown(&sink, &session).await, StopSeen::default());
-    (repo, sink, session)
-}
-
 /// What is pressed on a repository as it stands, with no operation on screen.
 type Presses = fn(&mut TestRepo) -> Vec<(StopPress, Write)>;
 
-/// Each of `presses`, made with no operation standing, with one begun since on
-/// the commit HEAD was on, stopped and then `left`: refused by the name of what
-/// stands, the commit, the index, the files and the operation as they were.
-async fn none_pressed_with_none_standing_meets_one(presses: Presses, left: fn(&mut TestRepo)) {
-    for (op, line) in STOPS_WHERE_HEAD_IS {
-        let (mut repo, sink, session) = opened_on_no_branch().await;
-        let pressed = presses(&mut repo);
-        let head = repo.head_seen();
-        repo.git_expect_failure(line);
-        left(&mut repo);
-        let tree = repo.git(&["status", "--porcelain=v2"]);
-        let stop = stop_shown(&sink, &session).await;
-        for (press, write) in pressed {
-            let id = session.submit(write).expect("accepted").id;
-            let refused = refused_as(&sink, id).await;
-            let met = said(ReportKind::WhileStanding(press), "", op);
-            assert_eq!(refused, met, "{op}, {press:?}");
-            assert_eq!(repo.head_seen(), head, "{op}, {press:?}");
-            let kept = repo.git(&["status", "--porcelain=v2"]);
-            assert_eq!(kept, tree, "{op}, {press:?}");
-            let stands = stop_shown(&sink, &session).await;
-            assert_eq!(stands, stop, "{op}, {press:?}");
-        }
-        session.close_and_wait().await;
+/// Each of `presses`, made with no operation standing, with a revert begun
+/// since, stopped and then `left`: refused by its name, the commit, the index,
+/// the files and the revert as they were.
+async fn none_pressed_with_none_standing_meets_a_revert(presses: Presses, left: fn(&mut TestRepo)) {
+    let mut repo = four_branches_over_one_line();
+    let (sink, session) = opened(&repo).await;
+    let pressed = presses(&mut repo);
+    let head = repo.head_seen();
+    revert_begun(&mut repo);
+    left(&mut repo);
+    let tree = repo.git(&["status", "--porcelain=v2"]);
+    for (press, write) in pressed {
+        let id = session.submit(write).expect("accepted").id;
+        let refused = refused_as(&sink, id).await;
+        let met = said(ReportKind::WhileStanding(press), "", "revert");
+        assert_eq!(refused, met, "{press:?}");
+        assert_eq!(repo.head_seen(), head, "{press:?}");
+        let kept = repo.git(&["status", "--porcelain=v2"]);
+        assert_eq!(kept, tree, "{press:?}");
+        assert!(repo.path.join(".git/REVERT_HEAD").exists(), "{press:?}");
     }
+    session.close_and_wait().await;
 }
 
 /// A commit on HEAD, an amend of it, and its message saved.
@@ -893,7 +764,7 @@ fn rewrites(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
 }
 
 /// The conflict of a stop settled to what HEAD has: nothing is staged, so git
-/// finds nothing in a rewrite's way but the operation's own marker.
+/// finds nothing in the way of what it is asked but the operation's own marker.
 fn settle_to_heads_side(repo: &mut TestRepo) {
     repo.git(&["checkout", "-q", "HEAD", "--", "."]);
 }
@@ -918,29 +789,27 @@ fn resets(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
 /// its own.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_commit_pressed_with_none_standing_goes_into_no_operation() {
-    none_pressed_with_none_standing_meets_one(commits, settle_the_conflict).await;
+    none_pressed_with_none_standing_meets_a_revert(commits, settle_the_conflict).await;
 }
 
 /// `git add --all` takes conflicts in as resolved, whoever stopped on them:
 /// pressed with none on screen, neither press that names no file does.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_press_that_names_no_file_resolves_no_conflict_that_stands_by_its_turn() {
-    none_pressed_with_none_standing_meets_one(both_staging, |_| {}).await;
+    none_pressed_with_none_standing_meets_a_revert(both_staging, |_| {}).await;
 }
 
 /// git's `reset` with no paths and its `stash push` take a merge, a pick or a
 /// revert down unsaid: pressed with none on screen, neither does.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unstage_and_a_stash_take_down_no_operation_that_stands_by_their_turn() {
-    none_pressed_with_none_standing_meets_one(both_put_down, settle_the_conflict).await;
+    none_pressed_with_none_standing_meets_a_revert(both_put_down, settle_the_conflict).await;
 }
 
-/// git merges over a settled revert, taking its marker down on the way, and
-/// lays a merge, a pick or a revert into a rebase stopped with nothing staged.
-/// The rest it turns down in words of its own.
+/// git lays all three over a revert settled to nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_a_pick_and_a_revert_are_laid_into_no_operation() {
-    none_pressed_with_none_standing_meets_one(brought_in, settle_the_conflict).await;
+    none_pressed_with_none_standing_meets_a_revert(brought_in, settle_to_heads_side).await;
 }
 
 /// git replays over a merge, a pick or a revert settled to nothing, ending it
@@ -949,87 +818,68 @@ async fn a_merge_a_pick_and_a_revert_are_laid_into_no_operation() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rebase_a_squash_and_a_drop_go_over_no_operation_that_stands_by_their_turn() {
     crate::support::session::install_todo_editor();
-    for left in [settle_to_heads_side, settle_the_conflict] {
-        none_pressed_with_none_standing_meets_one(rewrites, left).await;
-    }
+    none_pressed_with_none_standing_meets_a_revert(rewrites, settle_to_heads_side).await;
 }
 
 /// git's fast-forward takes a settled revert's message with it and leaves the
-/// revert standing, which then has nothing to commit under. A merge and a pick
-/// git turns down in words of its own.
+/// revert standing, which then has nothing to commit under. Refused, it goes on
+/// as it would have.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pull_is_made_under_no_operation_that_stands_by_its_turn() {
-    for (op, line) in STOPS_WHERE_HEAD_IS {
-        // On its branch throughout: a rebase takes HEAD off it.
-        if op == "rebase" {
-            continue;
-        }
-        let (bare, mut repo) = origin_and_clone();
-        for (text, subject) in [("1\n", "f1"), ("22\n", "f2"), ("333\n", "f3")] {
-            repo.commit_file("f.txt", text, subject);
-        }
-        repo.git(&["push", "-q", "-u", "origin", "main"]);
-        repo.git(&["switch", "-q", "-c", "side", "HEAD~1"]);
-        repo.commit_file("f.txt", "side\n", "side change");
-        repo.git(&["switch", "-q", "main"]);
-        moved_over_there(&bare, "main", "q.txt", "far");
-        let (sink, session) = opened(&repo).await;
-        assert_eq!(stop_shown(&sink, &session).await, StopSeen::default());
-        let head = repo.head_seen();
-
-        repo.git_expect_failure(line);
-        settle_the_conflict(&mut repo);
-        let standing = stop_shown(&sink, &session).await;
-        let id = session
-            .submit(RemoteWrite::Pull { head: head.clone() })
-            .expect("accepted")
-            .id;
-        assert_eq!(
-            refused_as(&sink, id).await,
-            said(ReportKind::WhileStanding(StopPress::Pull), "", op)
-        );
-        assert_eq!(repo.head_seen(), head, "{op}");
-        assert_eq!(stop_shown(&sink, &session).await, standing, "{op}");
-
-        let id = session
-            .submit(HistoryWrite::Resolve {
-                continuation: Continuation::Continue,
-                seen: standing,
-            })
-            .expect("accepted")
-            .id;
-        assert_eq!(write_answer(&sink, id).await, None, "{op} goes on");
-        assert_ne!(repo.head_seen(), head, "{op}");
-        session.close_and_wait().await;
+    let (bare, mut repo) = origin_and_clone();
+    for (text, subject) in [("1\n", "f1"), ("22\n", "f2"), ("333\n", "f3")] {
+        repo.commit_file("f.txt", text, subject);
     }
+    repo.git(&["push", "-q", "-u", "origin", "main"]);
+    moved_over_there(&bare, "main", "q.txt", "far");
+    let (sink, session) = opened(&repo).await;
+    let head = repo.head_seen();
+
+    revert_begun(&mut repo);
+    settle_the_conflict(&mut repo);
+    let standing = stop_shown(&sink, &session).await;
+    let id = session
+        .submit(RemoteWrite::Pull { head: head.clone() })
+        .expect("accepted")
+        .id;
+    assert_eq!(
+        refused_as(&sink, id).await,
+        said(ReportKind::WhileStanding(StopPress::Pull), "", "revert")
+    );
+    assert_eq!(repo.head_seen(), head);
+    assert_eq!(stop_shown(&sink, &session).await, standing);
+
+    let id = session
+        .submit(HistoryWrite::Resolve {
+            continuation: Continuation::Continue,
+            seen: standing,
+        })
+        .expect("accepted")
+        .id;
+    assert_eq!(write_answer(&sink, id).await, None, "the revert goes on");
+    assert_ne!(repo.head_seen(), head);
+    session.close_and_wait().await;
 }
 
 /// git's reset takes a merge, a pick or a revert down unsaid, the conflicts it
 /// stopped on with it, and moves HEAD under a rebase.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reset_takes_down_no_operation_that_stands_by_its_turn() {
-    none_pressed_with_none_standing_meets_one(resets, |_| {}).await;
+    none_pressed_with_none_standing_meets_a_revert(resets, settle_the_conflict).await;
 }
 
 /// A bisect changes nothing of what a commit or a reset does: one begun since
 /// the press stands in the way of neither, and stands on.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bisect_begun_since_the_press_refuses_neither_a_commit_nor_a_reset() {
-    let (mut repo, sink, session) = opened_on_no_branch().await;
+    let mut repo = four_branches_over_one_line();
+    let (sink, session) = opened(&repo).await;
     let bisecting = repo.path.join(".git/BISECT_LOG");
-    let each: [(Presses, usize); 5] = [
-        (commits, 0),
-        (commits, 1),
-        (resets, 0),
-        (resets, 1),
-        (resets, 2),
-    ];
-    for (round, (presses, nth)) in each.into_iter().enumerate() {
-        // A parent to go back to, and something to commit.
-        repo.commit_file("c.txt", &format!("{round}\n"), "c");
-        repo.write_file("f.txt", &format!("{round}\n"));
+    for presses in [commits as Presses, resets] {
+        // Something to commit.
+        repo.write_file("f.txt", "mine\n");
         repo.git(&["add", "f.txt"]);
-        let (press, write) = presses(&mut repo).swap_remove(nth);
+        let (press, write) = presses(&mut repo).swap_remove(0);
         let head = repo.head_seen();
         repo.git(&["bisect", "start"]);
         assert_eq!(repo.head_seen(), head, "a bisect begun moves nothing");
@@ -1037,7 +887,7 @@ async fn a_bisect_begun_since_the_press_refuses_neither_a_commit_nor_a_reset() {
         assert_eq!(write_answer(&sink, id).await, None, "{press:?}");
         assert_ne!(repo.head_seen(), head, "{press:?}");
         assert!(bisecting.exists(), "{press:?}");
-        repo.git(&["bisect", "reset", "HEAD"]);
+        repo.git(&["bisect", "reset"]);
     }
     session.close_and_wait().await;
 }

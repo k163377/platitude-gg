@@ -279,7 +279,8 @@ pub async fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::refusing;
+    use crate::report::ReportKind;
+    use crate::{refusing, temp};
 
     #[test]
     fn a_merge_steps_through_nothing_so_it_cannot_skip() {
@@ -319,5 +320,249 @@ mod tests {
         };
         assert_eq!(InProgress::from_state(&state), Some(InProgress::Rebase));
         assert_eq!(InProgress::from_state(&OpState::default()), None);
+    }
+
+    const OPERATIONS: [InProgress; 4] = [
+        InProgress::Rebase,
+        InProgress::Merge,
+        InProgress::CherryPick,
+        InProgress::Revert,
+    ];
+
+    const PRESSES: [StopPress; 16] = [
+        StopPress::WayOut,
+        StopPress::Leave,
+        StopPress::Commit,
+        StopPress::Amend,
+        StopPress::Reword,
+        StopPress::Stage,
+        StopPress::Unstage,
+        StopPress::Stash,
+        StopPress::Reset,
+        StopPress::Merge,
+        StopPress::CherryPick,
+        StopPress::Revert,
+        StopPress::Rebase,
+        StopPress::Squash,
+        StopPress::Drop,
+        StopPress::Pull,
+    ];
+
+    const COMMITS: [char; 2] = ['a', 'b'];
+
+    fn put(git_dir: &Path, rel: &str, text: impl std::fmt::Display) {
+        let at = git_dir.join(rel);
+        std::fs::create_dir_all(at.parent().expect("under the directory")).expect("its folder");
+        std::fs::write(at, format!("{text}\n")).expect("the file git keeps there");
+    }
+
+    /// A git directory with `op` stopped in it. Of `commits`, each said by
+    /// the digit it is made of, the first is the one a merge was begun on and
+    /// the tip a rebase replays; the second is what is brought in, replayed
+    /// onto, picked or reverted. A rebase (git's merge backend) stands on the
+    /// first of two steps.
+    fn stopped(op: InProgress, commits: [char; 2]) -> tempfile::TempDir {
+        let dir = temp::dir();
+        let [first, second] = commits.map(|digit| digit.to_string().repeat(40));
+        match op {
+            InProgress::Merge => {
+                put(dir.path(), "ORIG_HEAD", first);
+                put(dir.path(), opstate::MERGE_HEAD, second);
+            }
+            InProgress::Rebase => {
+                put(dir.path(), "rebase-merge/orig-head", first);
+                put(dir.path(), "rebase-merge/onto", second);
+                put(dir.path(), "rebase-merge/msgnum", 1);
+                put(dir.path(), "rebase-merge/end", 2);
+            }
+            InProgress::CherryPick => put(dir.path(), opstate::CHERRY_PICK_HEAD, second),
+            InProgress::Revert => put(dir.path(), opstate::REVERT_HEAD, second),
+        }
+        dir
+    }
+
+    /// What a status read of `git_dir` has the screen show.
+    fn shown(git_dir: &Path) -> StopSeen {
+        let state = opstate::detect_at(git_dir);
+        StopSeen::of(
+            InProgress::from_state(&state).map_or("", InProgress::command),
+            super::super::rebase_progress(git_dir).map_or(0, |progress| progress.current),
+            standing_commits(&state, git_dir),
+        )
+    }
+
+    /// What `press`, made on `seen`, is refused with over `git_dir` as it
+    /// is: the kind, and the operation named. `None` where it goes on.
+    fn refusal(
+        seen: &StopSeen,
+        press: StopPress,
+        git_dir: &Path,
+    ) -> Option<(ReportKind, InProgress)> {
+        let state = opstate::detect_at(git_dir);
+        let refused = seen.holds(press, "topic", &state, git_dir).err()?;
+        let report = refused.report().expect("a report of its own");
+        assert_eq!(report.name, "topic", "where a move was to land");
+        let named = InProgress::named(&report.fact).expect("an operation git knows");
+        Some((report.kind, named))
+    }
+
+    #[test]
+    fn a_press_goes_on_over_the_stop_it_was_made_on() {
+        for op in OPERATIONS {
+            let dir = stopped(op, COMMITS);
+            let seen = shown(dir.path());
+            for press in PRESSES {
+                assert_eq!(refusal(&seen, press, dir.path()), None, "{op:?}, {press:?}");
+            }
+        }
+    }
+
+    /// A way out alone is never pressed with none on screen: its card shows
+    /// the one it leaves.
+    #[test]
+    fn a_press_made_with_none_standing_is_refused_over_any() {
+        for op in OPERATIONS {
+            let dir = stopped(op, COMMITS);
+            for press in PRESSES {
+                let met =
+                    (press != StopPress::WayOut).then_some((ReportKind::WhileStanding(press), op));
+                let refused = refusal(&StopSeen::default(), press, dir.path());
+                assert_eq!(refused, met, "{op:?}, {press:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_stop_that_is_gone_is_missed_only_by_what_was_worded_for_it() {
+        use StopPress::{Amend, Commit, Reword};
+        let nothing = temp::dir();
+        for op in OPERATIONS {
+            let seen = shown(stopped(op, COMMITS).path());
+            for press in PRESSES {
+                let ended = matches!(press, Commit | Amend | Reword)
+                    .then_some((ReportKind::StopEnded(press), op));
+                let refused = refusal(&seen, press, nothing.path());
+                assert_eq!(refused, ended, "{op:?}, {press:?}");
+            }
+        }
+    }
+
+    /// Over the same commits, so that the kind is all that tells the two
+    /// apart — a sequence's as well, whose commit says nothing.
+    #[test]
+    fn an_operation_of_another_kind_is_not_the_one_pressed_on() {
+        for op in OPERATIONS {
+            let seen = shown(stopped(op, COMMITS).path());
+            for next in OPERATIONS.into_iter().filter(|next| *next != op) {
+                let dir = stopped(next, COMMITS);
+                for sequence in [false, true] {
+                    if sequence {
+                        put(dir.path(), "sequencer/todo", "");
+                    }
+                    for press in PRESSES {
+                        assert_eq!(
+                            refusal(&seen, press, dir.path()),
+                            Some((ReportKind::StopEnded(press), op)),
+                            "{op:?}, then {next:?} (a sequence: {sequence}), {press:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_begun_from_other_commits_is_not_the_one_pressed_on() {
+        for op in OPERATIONS {
+            let seen = shown(stopped(op, COMMITS).path());
+            let one_commit = matches!(op, InProgress::CherryPick | InProgress::Revert);
+            let others: &[[char; 2]] = if one_commit {
+                &[['a', 'c']]
+            } else {
+                &[['a', 'c'], ['c', 'b']]
+            };
+            for commits in others {
+                let dir = stopped(op, *commits);
+                for press in PRESSES {
+                    assert_eq!(
+                        refusal(&seen, press, dir.path()),
+                        Some((ReportKind::StopEnded(press), op)),
+                        "{op:?} on {commits:?}, {press:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The operation shown may have gone on to the commit it stands on by then
+    /// ([`StopSeen`]).
+    #[test]
+    fn a_sequence_on_another_commit_is_not_told_to_have_ended() {
+        for op in [InProgress::CherryPick, InProgress::Revert] {
+            let seen = shown(stopped(op, COMMITS).path());
+            let dir = stopped(op, ['a', 'c']);
+            put(dir.path(), "sequencer/todo", "");
+            for press in PRESSES {
+                assert_eq!(refusal(&seen, press, dir.path()), None, "{op:?}, {press:?}");
+            }
+        }
+    }
+
+    /// Of a rebase begun anew from other commits the step says nothing: it is
+    /// the one shown that has ended.
+    #[test]
+    fn a_rebase_on_another_step_is_told_to_have_moved_on() {
+        let seen = shown(stopped(InProgress::Rebase, COMMITS).path());
+        let gone_on = stopped(InProgress::Rebase, COMMITS);
+        let anew = stopped(InProgress::Rebase, ['c', 'b']);
+        for dir in [&gone_on, &anew] {
+            put(dir.path(), "rebase-merge/msgnum", 2);
+        }
+        for press in PRESSES {
+            assert_eq!(
+                refusal(&seen, press, gone_on.path()),
+                Some((ReportKind::StopMoved(press), InProgress::Rebase)),
+                "{press:?}"
+            );
+            assert_eq!(
+                refusal(&seen, press, anew.path()),
+                Some((ReportKind::StopEnded(press), InProgress::Rebase)),
+                "{press:?}"
+            );
+        }
+    }
+
+    /// Shown without them, or standing with files that cannot be read: one of
+    /// the same kind is taken for the one shown.
+    #[test]
+    fn commits_and_steps_that_were_not_read_tell_nothing_apart() {
+        for op in OPERATIONS {
+            let unread = StopSeen::of(op.command(), 0, String::new());
+            let dir = stopped(op, ['a', 'c']);
+            for press in PRESSES {
+                assert_eq!(
+                    refusal(&unread, press, dir.path()),
+                    None,
+                    "{op:?}, {press:?}"
+                );
+            }
+        }
+        let seen = shown(stopped(InProgress::Rebase, COMMITS).path());
+        let bare = temp::dir();
+        std::fs::create_dir(bare.path().join("rebase-merge")).expect("the rebase's folder");
+        for press in PRESSES {
+            assert_eq!(refusal(&seen, press, bare.path()), None, "{press:?}");
+        }
+    }
+
+    #[test]
+    fn a_bisect_is_no_operation_to_any_press() {
+        let dir = temp::dir();
+        put(dir.path(), "BISECT_LOG", "git bisect start");
+        assert_eq!(shown(dir.path()), StopSeen::default());
+        for press in PRESSES {
+            let refused = refusal(&StopSeen::default(), press, dir.path());
+            assert_eq!(refused, None, "{press:?}");
+        }
     }
 }
