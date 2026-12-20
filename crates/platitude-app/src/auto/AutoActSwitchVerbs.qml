@@ -23,9 +23,10 @@ AutoActPart {
             if (move !== undefined)
                 page.switchTo(move)
         } else if (act === "move-ask") {
-            // The question a move raises landing on a remote branch whose local one holds commits of its own
-            // (`move-branch` is the same road past the bar). Waited on at `AskBar.settled` like `switch-stopped`:
-            // `dbl-remote` completes before the bar has opened.
+            // The question a move raises landing on a remote branch whose local one holds commits of its own. Its
+            // answer goes back through `RepoTab.checkoutMovingBranch` (`RepoPage.moveAgreed`), pressed by
+            // `ask-over-notice`'s `:answered`; `move-branch` goes by `RepoTab.checkout`, another road. Waited on at
+            // `AskBar.settled` like `switch-stopped`: `dbl-remote` completes before the bar has opened.
             page.switchToRef("remote", arg)
             moveAskTimer.start()
         } else if (act === "ask-over-notice" && arg.endsWith(":answered")) {
