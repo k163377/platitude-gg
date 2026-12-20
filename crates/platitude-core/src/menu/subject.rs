@@ -248,7 +248,7 @@ impl<'a> Facts<'a> {
                 commit: row.commit,
                 history: row.history,
                 tree,
-                held: row.leads == Leads::Holder,
+                leads: row.leads,
                 local_listed: row.local_listed,
                 owning: match row.kind {
                     Some(RefKind::Remote | RefKind::Branch) => row.owning,

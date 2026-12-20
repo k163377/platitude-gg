@@ -23,7 +23,7 @@ use super::class::{Tie, UpstreamRead};
 use super::line::{Facts, History, Placing, Warn, pull_runs};
 use crate::footprint::{Reliance, Scope};
 use crate::identity::Needs;
-use crate::offers::{MovedBranch, PullRuns, RefKind, TagDeleteHeld};
+use crate::offers::{Leads, MovedBranch, PullRuns, RefKind, TagDeleteHeld};
 use crate::remote::{Owning, PushStanding, TrackingRef};
 
 /// The facts of one ref's or graph row's menu, read for one row: every read
@@ -374,7 +374,14 @@ impl<'f, 'a> Reading<'f, 'a> {
     /// Another worktree has the row's branch out.
     pub(super) fn held(&mut self) -> bool {
         self.worktrees();
-        self.facts.state.held
+        self.facts.state.held()
+    }
+
+    /// The row leads to another worktree: the one that has its branch out,
+    /// or the worktree on no branch it names.
+    pub(super) fn leads_elsewhere(&mut self) -> bool {
+        self.worktrees();
+        self.facts.state.leads != Leads::Nowhere
     }
 
     /// Another worktree has the branch a pull aside moves out: a branch

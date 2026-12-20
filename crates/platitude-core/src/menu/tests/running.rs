@@ -5,13 +5,13 @@
 use std::collections::BTreeMap;
 
 use super::testkit::{
-    BRANCH, REMOTE, STASH, TAG, at, greyed, on_graph, on_main, row, tag_far, tracking,
+    BRANCH, REMOTE, STASH, TAG, WORKTREE, at, greyed, on_graph, on_main, row, tag_far, tracking,
 };
 use crate::footprint::{Footprint, Scope};
 use crate::menu::{
-    Can, Class, Facts, On, Reader, Row, Subject, UpstreamName, Why, lines, reliance,
+    Can, Class, Facts, On, Reader, Row, RowWorktree, Subject, UpstreamName, Why, lines, reliance,
 };
-use crate::offers::{TagDeleteHeld, TagSides, Tracks};
+use crate::offers::{Leads, TagDeleteHeld, TagSides, Tracks};
 
 fn said_under(row: &Subject<'_>, under: &Footprint) -> BTreeMap<Row, Can> {
     lines(row.open, &On::Ref(Facts::of_subject(row)), under)
@@ -209,6 +209,54 @@ fn a_stage_holds_back_what_reads_the_unmerged_paths_and_nothing_that_reads_head_
         [Row::Reach],
         "whether the switch asks first reads the unmerged paths"
     );
+}
+
+/// A row leading to another worktree opens it and writes nothing here: it
+/// waits only for what may change where it leads, the worktrees — as that
+/// worktree's own row does (`On::Carried`) —, and a stage, a commit or a
+/// delete of the remote branch it names goes by it.
+#[test]
+fn a_row_leading_to_another_worktree_waits_for_the_worktrees_alone() {
+    let tree = on_main();
+    let held = Subject {
+        leads: Leads::Holder,
+        local: "feat",
+        ..row(BRANCH, "feat", &tree)
+    };
+    let held_by_name = Subject {
+        leads: Leads::Holder,
+        local: "feat",
+        ..row(REMOTE, "origin/feat", &tree)
+    };
+    let on_no_branch = Subject {
+        leads: Leads::Itself,
+        worktree: Some(RowWorktree {
+            main: false,
+            here: false,
+            locked: false,
+            changed: false,
+        }),
+        ..row(WORKTREE, "/w/side", &tree)
+    };
+    for subject in [&held, &held_by_name, &on_no_branch] {
+        for (what, under) in [
+            ("a stage", Footprint::of([Scope::Tree])),
+            ("a commit", Footprint::of([Scope::Tree, Scope::Head])),
+            ("an operation's end", Footprint::of([Scope::Operation])),
+            ("a remote branch's delete", remote_delete("origin/feat")),
+        ] {
+            assert!(
+                !waiting(subject, &under).contains(&Row::Reach),
+                "{:?}: {what}",
+                subject.kind
+            );
+        }
+        assert!(
+            waiting(subject, &Footprint::of([Scope::Worktrees])).contains(&Row::Reach),
+            "{:?}: where it leads",
+            subject.kind
+        );
+    }
 }
 
 /// `git reset` with no paths and `git stash push` end a stopped merge and

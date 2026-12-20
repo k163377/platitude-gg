@@ -730,7 +730,7 @@ FocusScope {
 
     // ---- the same chip, pressed again ------------------------------
     /// The branch a move already sent is putting HEAD on; `""` while none is on its way. Meanwhile `switchToRef` sends
-    /// nothing: the screen takes a move in long after the write answered (refs are published after the answer,
+    /// no move: the screen takes one in long after the write answered (refs are published after the answer,
     /// `session::write`), so a second press on a remote branch would send the same `switch --create` and be refused.
     /// **Ends at the move's own landing** — HEAD on the branch and the branch listed (`offers::move_landed`; not a
     /// seq, which moves for reads nobody asked for) — or at the move's refusal (`moveRefused`, `absorbAnswerMeaning`,
@@ -844,12 +844,16 @@ FocusScope {
         const local = lead.local
         const press = GitFacts.switchMove(lead, worktree.standing)
         const action = press.action
-        // A move landing (`moveLanding`) and the held doors (`doorsHeldWhy` — a replay, a plan's run, a worktree's
-        // rename) hold every switch; past them, the door waits only for a write out that meets what it relies on — a
-        // remote branch's lands on the local one of its name, which a write out may be deleting or moving, so the
-        // door waits for both, as the menu's row does (`menu::decide`'s `Reach`). Every graph door comes through here.
-        if (page.moveLanding !== "" || page.doorsHeldWhy !== ""
-                || (kind === "remote" ? page.switchRemoteWaits(name, local) : page.doorWaits("switch", name)))
+        // The held doors (`doorsHeldWhy` — a replay, a plan's run, a worktree's rename) hold every press. Past them one
+        // waits only for a write out that meets what it relies on, as the menu's row does (`menu::decide`'s `Reach`):
+        // a move for what moves this tree — a remote branch's lands on the local one of its name, which a write out
+        // may be deleting or moving, so its door waits for both — and for a move still landing (`moveLanding`); one
+        // that opens the worktree holding the branch (below) writes nothing here, so only for the worktrees. Every
+        // graph door comes through here. Headless: `switch-held <branch>:busy`.
+        const waits = action === "holder" ? page.doorWaits("open-holder", "")
+                    : page.moveLanding !== ""
+                      || (kind === "remote" ? page.switchRemoteWaits(name, local) : page.doorWaits("switch", name))
+        if (page.doorsHeldWhy !== "" || waits)
             return page.pressHeld(action, kind, name, local)
         // A branch another worktree holds is the one refusal no stash or put-down can clear (offers::SwitchAction), so
         // **the press goes to that worktree** (`enterWorktree`). Unasked — it writes nothing; the worded
@@ -2250,8 +2254,8 @@ FocusScope {
     // ---- double-click on a graph row -------------------------------
     // A row with no chip is offered one, in the bar over the graph (`askBranchAt`). The chip of another worktree on no
     // branch (`GraphRowDelegate.primaryChip`, and its row in the chip's card) is no ref to move to either: the tab goes
-    // to that worktree (`enterWorktree`). No door of this worktree's holds it, as none holds the menus' `Open`
-    // (`switchToRef`): a branch made there goes through that worktree's door.
+    // to that worktree (`enterWorktree`). No door of this worktree's holds it: nothing is written here, and a branch
+    // made there goes through that worktree's door.
     function rowDoubleClicked(oidHex, chip) {
         if (repoTab.state !== "open")
             return

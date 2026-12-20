@@ -87,6 +87,12 @@ pub enum Door<'a> {
     Reword,
     /// A rebase plan's run.
     Plan,
+    /// A double click or a toolbar card's press on a branch another worktree
+    /// has out — a remote branch's through the local one of its name —, which
+    /// stands the tab in that worktree
+    /// (`offers::SwitchAction::OpenHolder`): it writes nothing here, so it
+    /// waits only for what may change which worktree that is.
+    OpenHolder,
     /// A switch by double click or a toolbar card to the local branch
     /// `name`.
     Switch { name: &'a str },
@@ -156,6 +162,7 @@ impl Door<'_> {
                 .on(Scope::AllTracking)
                 .on(Scope::Tags)
                 .on(Scope::Stash),
+            Self::OpenHolder => none.on(Scope::Worktrees),
             Self::Switch { name } => none
                 .on(Scope::Tree)
                 .head(head)
@@ -330,6 +337,27 @@ mod tests {
         assert!(Footprint::of([Scope::Tracking(lands.clone())]).meets(&switch));
         assert!(!Footprint::of([Scope::BranchTip("other".into())]).meets(&switch));
         assert!(!Footprint::of([Scope::Remotes]).meets(&switch));
+    }
+
+    /// A branch another worktree has out is opened there, nothing written
+    /// here: a stage, a commit, a switch and a fetch leave its door open,
+    /// where they hold the doors of a move, and a write to the worktrees
+    /// holds it — the menus' `Open` row relies on the same
+    /// (`menu::decide`).
+    #[test]
+    fn a_holders_door_waits_for_the_worktrees_alone() {
+        let head = at("main");
+        let opens = Door::OpenHolder.relies(head.head());
+        let move_here = Door::Switch { name: "topic" }.relies(head.head());
+        for here in [
+            Footprint::of([Scope::Tree]),
+            Footprint::of([Scope::Tree, Scope::Head]),
+        ] {
+            assert!(!here.meets(&opens), "{here:?}");
+            assert!(here.meets(&move_here), "{here:?}");
+        }
+        assert!(!Footprint::of([Scope::AllTracking]).meets(&opens));
+        assert!(Footprint::of([Scope::Worktrees]).meets(&opens));
     }
 
     /// The restore brings back any kind of thing: a write out of any kind

@@ -43,6 +43,7 @@ pub(super) fn door_of<'a>(
         "tree" => Door::Tree,
         "reword" => Door::Reword,
         "plan" => Door::Plan,
+        "open-holder" => Door::OpenHolder,
         "switch" => Door::Switch { name },
         "branch-name" => Door::BranchName,
         "delete-branch" => super::ops_delete::delete_door(branches, name),

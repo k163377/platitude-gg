@@ -7,7 +7,7 @@ use super::decide::decide;
 use super::row::Row;
 use crate::Oid;
 use crate::footprint::Footprint;
-use crate::offers::{MovedBranch, PullRuns, RefKind, TagDeleteHeld, TreeStanding};
+use crate::offers::{Leads, MovedBranch, PullRuns, RefKind, TagDeleteHeld, TreeStanding};
 use crate::remote::{Owning, PushStanding};
 use crate::stash::StashStanding;
 use crate::worktrees::Keeper;
@@ -25,9 +25,9 @@ pub struct State<'a> {
     /// HEAD, the operation standing on it, and the tab's branch against its
     /// upstream.
     pub tree: &'a TreeStanding,
-    /// Another worktree has the row's branch out — a remote row's through
-    /// its local namesake.
-    pub held: bool,
+    /// Where the row leads besides the tree the tab stands in — a remote
+    /// row through its local namesake.
+    pub leads: Leads,
     /// A remote row's local namesake is there.
     pub local_listed: bool,
     /// Whose the reading the row reaches over there is
@@ -115,7 +115,12 @@ impl State<'_> {
     /// row would mean moving it ([`Why::LocalBranchThere`],
     /// [`super::Subject::worktree_checkout`]).
     pub fn namesake_there(&self) -> bool {
-        self.local_listed || self.held
+        self.local_listed || self.held()
+    }
+
+    /// Another worktree has the row's branch out.
+    pub fn held(&self) -> bool {
+        self.leads == Leads::Holder
     }
 }
 

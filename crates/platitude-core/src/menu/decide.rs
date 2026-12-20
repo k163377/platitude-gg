@@ -211,18 +211,24 @@ fn ref_row(row: Row, r: &mut Reading<'_, '_>) -> Can {
             r.unborn().then_some(Why::NoCommitsYet),
             r.placing().none_why(),
         ]),
-        // What stands in the move's way presses through to a question:
-        // whether it asks first is the operation's and the unmerged paths'
-        // (`Subject::switch_asks`), where it leads the worktrees'. A remote
-        // row's moves whoever owns its reading: the press makes the branch at
-        // the commit the row shows, and the remotes decide only whether it
-        // tracks the reading after (`branch::CheckoutTarget::Create`).
+        // A row leading to another worktree opens it and writes nothing
+        // here: where it leads is all it reads, as that worktree's own row
+        // (`On::Carried`) and the double click's door
+        // (`doors::Door::OpenHolder`) do. One that moves this tree reads its
+        // ref, the branch it lands on and what stands in its way, which
+        // presses through to a question: whether it asks first is the
+        // operation's and the unmerged paths' (`Subject::switch_asks`). A
+        // remote row's moves whoever owns its reading: the press makes the
+        // branch at the commit the row shows, and the remotes decide only
+        // whether it tracks the reading after
+        // (`branch::CheckoutTarget::Create`).
         Row::Reach => {
-            r.own();
-            r.local();
-            r.worktrees();
-            r.standing();
-            r.paths();
+            if !r.leads_elsewhere() {
+                r.own();
+                r.local();
+                r.standing();
+                r.paths();
+            }
             Can::Yes
         }
         Row::DropStash => {
