@@ -65,8 +65,8 @@ import platitude.ui.input
 // window hears a press before the target answers it, a card after — and two inputs a frozen window deals in one turn
 // are two all the same. An input heard and taken by no target here came between: read at the next click, for what
 // was heard before it, and once the turn is through (`settle`), for what was heard after. An act with no input behind
-// it — the arrows' landing read late (`GraphRowWalk.noteStep`), which may come after the next click; a run's — is
-// numbered -1 and settled with the turn, as a run's click and the window's watcher it fires first
+// it — the arrows' landing read late (`GraphRowWalk.noteStep`), which may come after the next click; a run's — has
+// no number (`undefined`) and is settled with the turn, as a run's click and the window's watcher it fires first
 // (`caretHand.pressedAt`: automation's `leftClick` rings no `Hand`) are. The window left cannot be shot headless (no
 // activate). Pinned by the app's `presses::reclick` (the real rows, presses stamped and dealt as a frozen window deals
 // them), `tests/qml/tst_reclickaway.qml` (the real `AppCard` / `FocusRelease`, no times) and the verbs
@@ -146,7 +146,7 @@ QtObject {
         // The rest of a gesture that began on something standing over this surface (`hush`).
         if (gesture.hushes(made))
             return false
-        gesture.take(made.serial)
+        gesture.take(made)
         gesture.take()
         gesture.resolve(made)
         // The second click of a double-click, dropped only on the first one's target: a guard for the whole surface
@@ -158,7 +158,8 @@ QtObject {
         // double-click's — the hand carried past the distance between — does what a click does and asks for no name.
         // Where either press has no time (a run's), the rest decides alone.
         const since = InputTimes.apart(gesture.clickedBy, made)
-        const again = key !== "" && key === gesture.activeKey && !gesture.broken && (since < 0 || since >= window)
+        const again = key !== "" && key === gesture.activeKey && !gesture.broken
+            && (since === undefined || since >= window)
         gesture.activeKey = key
         gesture.broken = false
         gesture.openedBy = made
@@ -212,37 +213,37 @@ QtObject {
         gesture.activeKey = key
         gesture.broken = false
     }
-    /// The input under way — `serial` where given, else the one being dealt — is a target's here. `click` and `land`
+    /// The input under way — `input` where given, else the one being dealt — is a target's here. `click` and `land`
     /// take their own; **a target that answers at the release takes its press at the press and hears its release**
     /// (`NavItemDelegate.startPress` / `endPress`) — by its click the press is long settled, and a press that makes no
     /// click is something between two clicks. Without the `take` the rename never opens again (`nav-reclick`, which
     /// calls `leftClick` directly, stays green); without the `hear` a press that made no click — a drag over the name,
     /// a release off the row, a pick-up — comes between nothing.
-    function take(serial) {
-        const input = serial === undefined ? InputTimes.dealt().serial : serial
-        if (gesture.taken.indexOf(input) < 0)
-            gesture.taken = gesture.taken.concat([input])
+    function take(input) {
+        const serial = (input === undefined ? InputTimes.dealt() : input).serial
+        if (gesture.taken.indexOf(serial) < 0)
+            gesture.taken = gesture.taken.concat([serial])
         settleLater.restart()
     }
     /// An input happened (`Hand.acted`, or a release the target heard itself): unless a target here takes it, it came
     /// between this target's clicks.
-    function hear(serial) {
-        const input = serial === undefined ? InputTimes.dealt().serial : serial
-        if (gesture.heard.indexOf(input) < 0)
-            gesture.heard = gesture.heard.concat([input])
+    function hear() {
+        const serial = InputTimes.dealt().serial
+        if (gesture.heard.indexOf(serial) < 0)
+            gesture.heard = gesture.heard.concat([serial])
         settleLater.restart()
     }
     /// At a click: what was heard before it that no target here took came between the last click and this one. The
     /// click's press and the input being dealt (the release a row answers at) are its own.
     function resolve(press) {
         const own = [press.serial, InputTimes.dealt().serial]
-        if (gesture.heard.some(input => own.indexOf(input) < 0 && gesture.taken.indexOf(input) < 0))
+        if (gesture.heard.some(serial => own.indexOf(serial) < 0 && gesture.taken.indexOf(serial) < 0))
             gesture.breakOff()
         gesture.heard = []
     }
     /// Once the turn is through: what was heard and taken by no target here came between this target's clicks.
     function settle() {
-        if (gesture.heard.some(input => gesture.taken.indexOf(input) < 0))
+        if (gesture.heard.some(serial => gesture.taken.indexOf(serial) < 0))
             gesture.breakOff()
         gesture.heard = []
         gesture.taken = []

@@ -255,7 +255,7 @@ QtObject {
         if (!InputTimes.heard(made))
             return false
         const since = InputTimes.apart(drive.lastPress, made)
-        return since < 0 || since >= Metrics.holdResetMs || InputTimes.pressedBetween(drive.lastPress, made)
+        return since === undefined || since >= Metrics.holdResetMs || InputTimes.pressedBetween(drive.lastPress, made)
     }
     /// One press counted. `made` is the press as dealt (`InputTimes.pressed`); none — `runOut`'s presses, which no
     /// hand made — is timed by the idle timer alone.

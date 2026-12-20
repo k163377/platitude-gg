@@ -43,33 +43,20 @@ QtObject {
     readonly property int keyDown: 4
     readonly property int keyUp: 5
 
-    /// Nothing heard: no input, or a read outside a delivery.
-    readonly property var unknown: ({ "serial": -1, "stamp": -1, "kind": 0, "press": -1, "prior": -1,
-                                      "partner": -1, "closes": -1, "lifts": false })
+    /// Nothing heard: no input, or a read outside a delivery. It has no number, no time and no press.
+    readonly property var unknown: ({ "kind": 0, "lifts": false })
 
     /// The input being dealt: `serial`, numbering inputs as they come (one input is one number however many handlers
-    /// hear it), `stamp` (-1 for no time), `kind`, the press it is or belongs to — `press`, that press's `serial`: its
-    /// own device's latest for a release, a double-click event, a held key's repeat or a mouse press made of a pen's,
-    /// its own finger's for a finger's move or lift —, `prior`, the `serial` of the hand's latest press of a pointer
-    /// before that one (a key's is none), `partner`, the `serial` of the earlier press that press makes the hand's
-    /// double-click with, -1 for none, `closes`, the `serial` of the earlier press it closes a double-click with on the
-    /// parts that answer one (a finger's: the tap a part took, `tapTaken`), -1 for none, and `lifts`, whether it lifts
-    /// a finger off a touch screen — the hover a finger's contact made ends inside that delivery (`input_clock.h`).
-    /// `unknown` outside a delivery.
+    /// hear it), `stamp`, when it was made, `kind`, the press it is or belongs to — `press`, that press's `serial`:
+    /// its own device's latest for a release, a double-click event, a held key's repeat or a mouse press made of a
+    /// pen's, its own finger's for a finger's move or lift —, `prior`, the `serial` of the hand's latest press of a
+    /// pointer before that one (a key's is none), `partner`, the `serial` of the earlier press that press makes the
+    /// hand's double-click with, `closes`, the `serial` of the earlier press it closes a double-click with on the parts
+    /// that answer one (a finger's: the tap a part took, `tapTaken`), and `lifts`, whether it lifts a finger off a
+    /// touch screen — the hover a finger's contact made ends inside that delivery (`input_clock.h`). A time or a press
+    /// there is none of is `undefined`. `unknown` outside a delivery.
     function dealt() {
-        const serial = InputClock.serial()
-        if (serial < 0)
-            return times.unknown
-        return {
-            "serial": serial,
-            "stamp": InputClock.stamp(),
-            "kind": InputClock.kind(),
-            "press": InputClock.press(),
-            "prior": InputClock.prior(),
-            "partner": InputClock.partner(),
-            "closes": InputClock.closes(),
-            "lifts": InputClock.lifts()
-        }
+        return InputClock.dealt() || times.unknown
     }
     /// The press being dealt — a pointer's press or a key's — else `unknown`: a release, a double-click's own event
     /// and a move are no press.
@@ -80,7 +67,7 @@ QtObject {
     /// Whether `input` (one of `dealt`'s records) is an input a window was dealt — a hand's, timed or not —, not a
     /// run's press with nothing dealt or a read outside a delivery.
     function heard(input) {
-        return input.serial >= 0
+        return input.serial !== undefined
     }
     /// Whether `input` (one of `dealt`'s records) is a held key repeating: a key going down again on the press it began
     /// with, none of the hand's own.
@@ -88,10 +75,10 @@ QtObject {
         return input.kind === times.keyDown && input.press !== input.serial
     }
     /// From `earlier` to `later` (two of `dealt`'s records), in milliseconds, as the window system's 32-bit clock
-    /// counts it; -1 where either has no time.
+    /// counts it; `undefined` where either has no time.
     function apart(earlier, later) {
-        if (earlier.stamp < 0 || later.stamp < 0)
-            return -1
+        if (earlier.stamp === undefined || later.stamp === undefined)
+            return undefined
         return times.stampsApart(earlier.stamp, later.stamp)
     }
     /// The same for two bare stamps, both known.
@@ -99,10 +86,10 @@ QtObject {
         return (later - earlier) >>> 0
     }
     /// Whether the hand pressed a pointer — a mouse, a pen, a finger — anywhere between the press `earlier` belongs to
-    /// and the press `later` is (two of `dealt`'s records, both heard). A key pressed between them is none
-    /// (`input_clock.h`).
+    /// and the press `later` is (two of `dealt`'s records, both heard) — anywhere before `later` where `earlier`
+    /// belongs to no press. A key pressed between them is none (`input_clock.h`).
     function pressedBetween(earlier, later) {
-        return later.prior > earlier.press
+        return later.prior !== undefined && (earlier.press === undefined || later.prior > earlier.press)
     }
     /// Where `item` stands now: its top left corner in the screen's coordinates — the coordinates a pointer's way is
     /// kept in, whatever window it was dealt to — and its size. What a press on it is measured against (`strayed`).
@@ -115,7 +102,7 @@ QtObject {
     /// them —, off it as Qt Quick reads a point off a part: its right and bottom edges off it (`input_clock.h`). False
     /// for a press with no way: a key's, a run's, one not heard.
     function strayed(made, on) {
-        if (!times.heard(made))
+        if (made.press === undefined)
             return false
         return InputClock.strayed(made.press, on.left, on.top, on.width, on.height)
     }
@@ -123,7 +110,7 @@ QtObject {
     /// on every move the window was dealt, as a pointer handler reads a drag past its threshold (`input_clock.h`).
     /// False for a press with no way.
     function draggedPast(made, threshold) {
-        if (!times.heard(made))
+        if (made.press === undefined)
             return false
         return InputClock.draggedPast(made.press, threshold)
     }
@@ -131,18 +118,18 @@ QtObject {
     /// double-click whose first is the press `earlier` belongs to (a press, or a release or double-click event, which
     /// carry their press).
     function secondPress(earlier, later) {
-        return later.partner >= 0 && later.partner === earlier.press
+        return later.partner !== undefined && later.partner === earlier.press
     }
     /// Whether `later` — a press, or the double-click event sent after one — closes a double-click on the parts that
     /// answer one whose first is the press `earlier` belongs to (`closesDouble`, that one press of the two).
     function closesWith(earlier, later) {
-        return later.closes >= 0 && later.closes === earlier.press
+        return later.closes !== undefined && later.closes === earlier.press
     }
     /// Whether `input` — a press, or the double-click event sent after one — closes a double-click on the parts that
     /// answer one: a mouse's second press as Qt Gui pairs it, a finger's tap with the tap a part took before it
     /// (`tapTaken`), inside the interval and the tap distance and not dragged past it (`input_clock.h`).
     function closesDouble(input) {
-        return input.closes >= 0
+        return input.closes !== undefined
     }
     /// A part Qt Quick deals a finger's tap to as a mouse took the press `made` — a row's
     /// (`ReclickGesture.pressTaken`), or one answering a double-click of its own (`ColumnDivider`): a finger's tap
@@ -153,7 +140,7 @@ QtObject {
     /// itself — opens none and spends none, as Qt Quick keeps a double-tap for the taps it deals a part as a mouse. A
     /// mouse press is Qt Gui's to pair (`pairOwned`), and a press not heard nothing.
     function tapTaken(made, opens) {
-        if (times.heard(made))
+        if (made.press !== undefined)
             InputClock.tapTaken(made.press, opens)
     }
     /// A part answering a double-click of its own — the column boundary (`ColumnDivider`), a split bar
@@ -162,7 +149,7 @@ QtObject {
     /// onto a row, it is a click of its own there (user decision — ask before changing), as a finger's tap is after the
     /// boundary's (`tapTaken`). A finger's press, or one not heard: nothing.
     function pairOwned(made) {
-        if (times.heard(made))
+        if (made.press !== undefined)
             InputClock.pairOwned(made.press)
     }
     /// How many keys have been pressed at the windows, a held key's repeats not counted and one a shortcut takes
@@ -172,6 +159,6 @@ QtObject {
     }
     /// Whether `input` ends or follows the press `made` (its release, its double-click event).
     function ofPress(input, made) {
-        return input.press >= 0 && input.press === made.press
+        return input.press !== undefined && input.press === made.press
     }
 }

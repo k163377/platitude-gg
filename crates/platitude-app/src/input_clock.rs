@@ -22,7 +22,9 @@
 )]
 
 use qtbridge::qobject;
+use qtbridge::qtbridge_type_lib::QVariantMap;
 
+use crate::encode::{Fields, Optional, Record, field, optional_field};
 use crate::models::qml_register;
 
 /// Puts the filter on the application, once; with the application up.
@@ -30,47 +32,95 @@ pub fn install() {
     ffi::install();
 }
 
-/// What the window is being dealt, for QML: `-1` / `0` / `false` for each
-/// where nothing is (a call outside a delivery).
+/// One input a window was dealt, as QML reads it (`InputTimes.dealt`). A
+/// press is told by its number, and a number or a time there is none of is
+/// a field left out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dealt {
+    /// The event's number, counting up as events come.
+    serial: f64,
+    /// When it was made, in the window system's 32 bits of milliseconds,
+    /// one clock for every device; none for an event built with no stamp.
+    stamp: Option<f64>,
+    /// Its kind (`input_clock.h`'s `Kind`): 1 a pointer's press, 2 its
+    /// release, 3 the double-click sent after a second press, 4 a key's
+    /// press, 5 its release, 0 anything else.
+    kind: i32,
+    /// The press this input is, or its device's press it ends, follows or
+    /// was made of (a release, the double-click event after a press, a
+    /// mouse press made of a pen's).
+    press: Option<f64>,
+    /// The hand's latest press of a pointer — a mouse, a pen, a finger —
+    /// made before that press. A key is none.
+    prior: Option<f64>,
+    /// The earlier press this press — or the press a double-click event
+    /// follows — makes the hand's double-click with: a mouse's as Qt Gui
+    /// pairs it, a finger's with the window's tap before it on any target
+    /// (`input_clock.h`).
+    partner: Option<f64>,
+    /// The earlier press this press — or the press a double-click event
+    /// follows — closes a double-click with on the parts that answer one:
+    /// a mouse's as Qt Gui pairs it, a finger's with the tap a part took
+    /// before it (`input_clock.h`).
+    closes: Option<f64>,
+    /// Whether it lifts a finger off a touch screen, which ends the hover
+    /// the finger's contact made; `false` for a cancelled touch.
+    lifts: bool,
+}
+
+impl Record for Dealt {
+    fn to_map(&self) -> QVariantMap {
+        Fields::new()
+            .put("serial", &self.serial)
+            .put_some("stamp", self.stamp.as_ref())
+            .put("kind", &self.kind)
+            .put_some("press", self.press.as_ref())
+            .put_some("prior", self.prior.as_ref())
+            .put_some("partner", self.partner.as_ref())
+            .put_some("closes", self.closes.as_ref())
+            .put("lifts", &self.lifts)
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            serial: field(map, "serial")?,
+            stamp: optional_field(map, "stamp")?,
+            kind: field(map, "kind")?,
+            press: optional_field(map, "press")?,
+            prior: optional_field(map, "prior")?,
+            partner: optional_field(map, "partner")?,
+            closes: optional_field(map, "closes")?,
+            lifts: field(map, "lifts")?,
+        })
+    }
+}
+
+/// A number the C++ side answers: below 0 where there is none, as no
+/// `Option` crosses from there.
+pub(crate) fn known(number: f64) -> Option<f64> {
+    (number >= 0.0).then_some(number)
+}
+
+/// What the window is being dealt, and what its presses came to, for QML.
 #[derive(Default)]
 pub struct InputClock;
 
 #[qobject(ConvertToCamelCase, NoQmlElement)]
 impl InputClock {
-    /// The event's number, counting up as events come.
+    /// The input being dealt; nothing outside a delivery.
     #[qslot]
-    fn serial(&self) -> f64 {
-        ffi::dealt_serial()
-    }
-
-    /// When it was made, in the window system's 32 bits of milliseconds,
-    /// one clock for every device; `-1` for an event built with no stamp.
-    #[qslot]
-    fn stamp(&self) -> f64 {
-        ffi::dealt_stamp()
-    }
-
-    /// Its kind (`input_clock.h`'s `Kind`): 1 a pointer's press, 2 its
-    /// release, 3 the double-click sent after a second press, 4 a key's
-    /// press, 5 its release, 0 anything else.
-    #[qslot]
-    fn kind(&self) -> i32 {
-        ffi::dealt_kind()
-    }
-
-    /// The number of the press this input is, or of its device's press it
-    /// ends, follows or was made of (a release, the double-click event
-    /// after a press, a mouse press made of a pen's); `-1` for none.
-    #[qslot]
-    fn press(&self) -> f64 {
-        ffi::dealt_press()
-    }
-
-    /// The number of the hand's latest press of a pointer — a mouse, a pen,
-    /// a finger — made before that press; `-1` for none. A key is none.
-    #[qslot]
-    fn prior(&self) -> f64 {
-        ffi::dealt_prior()
+    fn dealt(&self) -> Optional<Dealt> {
+        Optional::new(known(ffi::dealt_serial()).map(|serial| Dealt {
+            serial,
+            stamp: known(ffi::dealt_stamp()),
+            kind: ffi::dealt_kind(),
+            press: known(ffi::dealt_press()),
+            prior: known(ffi::dealt_prior()),
+            partner: known(ffi::dealt_partner()),
+            closes: known(ffi::dealt_closes()),
+            lifts: ffi::dealt_lifts(),
+        }))
     }
 
     /// Whether the pointer of the press numbered `press` went anywhere off
@@ -91,24 +141,6 @@ impl InputClock {
     #[qslot]
     fn dragged_past(&self, press: f64, threshold: f64) -> bool {
         ffi::dragged_past(press, threshold)
-    }
-
-    /// The number of the earlier press this press — or the press a
-    /// double-click event follows — makes the hand's double-click with: a
-    /// mouse's as Qt Gui pairs it, a finger's with the window's tap before
-    /// it on any target (`input_clock.h`); `-1` for none.
-    #[qslot]
-    fn partner(&self) -> f64 {
-        ffi::dealt_partner()
-    }
-
-    /// The number of the earlier press this press — or the press a
-    /// double-click event follows — closes a double-click with on the parts
-    /// that answer one: a mouse's as Qt Gui pairs it, a finger's with the
-    /// tap a part took before it (`input_clock.h`); `-1` for none.
-    #[qslot]
-    fn closes(&self) -> f64 {
-        ffi::dealt_closes()
     }
 
     /// A part took the finger's press numbered `press`: it closes the tap
@@ -134,13 +166,6 @@ impl InputClock {
     #[qslot]
     fn keys_pressed(&self) -> f64 {
         ffi::keys_pressed()
-    }
-
-    /// Whether it lifts a finger off a touch screen, which ends the hover
-    /// the finger's contact made; `false` for a cancelled touch.
-    #[qslot]
-    fn lifts(&self) -> bool {
-        ffi::dealt_lifts()
     }
 }
 
@@ -177,5 +202,31 @@ mod ffi {
         fn strayed(press: f64, left: f64, top: f64, width: f64, height: f64) -> bool;
         #[rust_name = "dragged_past"]
         fn draggedPast(press: f64, threshold: f64) -> bool;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Dealt, known};
+    use crate::encode::{Record, has_field};
+
+    /// A number there is none of is a field left out, never one a reader
+    /// could take for a press's.
+    #[test]
+    fn an_input_says_none_by_leaving_the_field_out() {
+        let second = Dealt {
+            serial: 4.0,
+            stamp: known(20.0),
+            kind: 1,
+            press: known(4.0),
+            prior: known(1.0),
+            partner: known(1.0),
+            closes: known(-1.0),
+            lifts: false,
+        };
+        let said = second.to_map();
+        assert!(has_field(&said, "partner"));
+        assert!(!has_field(&said, "closes"));
+        assert_eq!(Dealt::from_map(&said), Some(second));
     }
 }

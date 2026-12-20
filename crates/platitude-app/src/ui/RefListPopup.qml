@@ -523,10 +523,10 @@ AppCard {
                         ? Application.styleHints.mouseDoubleClickDistance
                         : Application.styleHints.touchDoubleTapDistance
                     const at = point.scenePosition
-                    const apart = last === null ? -1 : InputTimes.apart(last.made, now)
+                    const apart = last === null ? undefined : InputTimes.apart(last.made, now)
                     const near = last !== null && (at.x - last.x) * (at.x - last.x) + (at.y - last.y) * (at.y - last.y)
                         < reach * reach
-                    const count = apart >= 0 && apart < Application.styleHints.mouseDoubleClickInterval && near
+                    const count = apart !== undefined && apart < Application.styleHints.mouseDoubleClickInterval && near
                         && button === last.button ? last.count + 1 : 1
                     refRow.lastTap = { "made": now, "x": at.x, "y": at.y, "button": button, "count": count }
                     if (count === 2)
