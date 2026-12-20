@@ -55,7 +55,7 @@ enum SideLine {
     /// commits, so both lanes are live at both ends (`deep_detached`).
     Live,
     /// Forked below the cut and left down there, so the branch's own tip
-    /// is on no row the graph draws (`deep_parked`).
+    /// is past the commits read for the graph (`deep_parked`).
     Parked,
 }
 
@@ -154,14 +154,14 @@ pub(super) const DEEP_PARKED_BRANCH: &str = "parked";
 /// The parked line's one mark — clear of main's and of the side line's.
 const DEEP_PARKED_MARK: u64 = 200_000;
 
-/// `deep`, with one branch parked below the window's cut: its tip is on no
-/// row the graph draws and is not an ancestor of HEAD.
+/// `deep`, with one branch parked below the window's cut: its tip is past
+/// the commits read for the graph and is not an ancestor of HEAD.
 ///
 /// The one shape where the delete row's early answer can only come from
-/// git: a drawn branch is answered off the rows
-/// (`GraphModel::branch_delete_merged`), one off the window by
-/// `merge-base` (`RepoSession::check_branch_delete`). Unmerged, so the
-/// answer is the refusal that turns the row into the held `-D`
+/// git: a tip among those commits is answered from them
+/// (`GraphModel::branch_delete_merged`), one past them by `merge-base`
+/// (`RepoSession::check_branch_delete`). Unmerged, so the answer is the
+/// refusal that turns the row into the held `-D`
 /// (`delete-branch-early-far`).
 pub(super) fn deep_parked(repo: &mut DemoRepo) -> Result<(), String> {
     deep_history(repo, SideLine::Parked)

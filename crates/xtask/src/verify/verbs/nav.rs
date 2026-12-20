@@ -199,9 +199,10 @@ pub(super) const TABLE: &[Verb] = &[
     // the line is the only witness. `asked=` also fails a card opened while
     // a delete was out, otherwise a silent watchdog
     // (`AutoActRefVerbs.earlyDeleteTimer`). `from=` stays out of the claim:
-    // an in-window branch answers off the drawn rows, others off git, by
-    // the refs' timing. `merged=` is one word on both roads; `unknown` (the
-    // reads fell over) fails here.
+    // a tip among the commits read for the graph is answered from them, one
+    // past them by git, and the refs' timing settles which this run meets.
+    // `merged=` is one word on both roads; `unknown` (the reads fell over)
+    // fails here.
     Verb {
         name: "delete-branch-early",
         when: &[(
