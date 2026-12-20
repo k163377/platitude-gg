@@ -246,8 +246,7 @@ pub(crate) const NOTE_MOUNT: &str = "/pgg-gate-running";
 /// does on its way into a gate (`verify::ownership::sweep_yesterdays_runs`):
 /// the volume is one checkout's, and otherwise gains about five hundred
 /// run directories a gate and loses none — on a disk that never gives
-/// back what it once held (internal-docs/P3-確認事項.md §開発環境(Linux
-/// コンテナ)).
+/// back what it once held ([`super::housekeeping`]).
 /// Spared: templates (`.pgg-template-ready` / `-refused`), trees somebody
 /// kept (`.pgg-keep`), and anything under thirty minutes old — a
 /// `cargo xtask linux verify-ui` run by hand beside the gate, which its

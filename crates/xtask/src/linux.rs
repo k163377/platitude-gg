@@ -855,9 +855,8 @@ fn image_tags(listing: &str) -> String {
 /// while the machine runs, so no roster of seats is written down.
 ///
 /// A tree the listing does not show is dead to this. While a seat's tree
-/// is missing and only its letter's branch is left (the vanishing trees
-/// of P3-確認事項 §開発環境(Linux コンテナ)), that seat's volumes are
-/// taken as orphans: once `seat takeover` has grown the tree back, the
+/// is missing and only its letter's branch is left, that seat's volumes
+/// are taken as orphans: once `seat takeover` has grown the tree back, the
 /// next `linux` makes them again, its target starting from empty.
 struct Alive {
     /// [`checkout_name`] of every tree.
@@ -954,6 +953,14 @@ fn orphan_volumes<'a>(listed: &'a str, names: &BTreeSet<String>) -> Vec<&'a str>
 ///
 /// A volume already gone was swept by another seat; one still mounted
 /// the engine refuses, and that is printed.
+///
+/// On a Windows host none of it gives disk space back: `wslc` keeps every
+/// image and volume in its session's `storage.vhdx`
+/// (`%LOCALAPPDATA%\wslc\sessions`), which is not a sparse file and keeps
+/// each block it ever took. The next writes use the freed blocks again, so
+/// the file grows to the most that stood at one time. What makes it
+/// smaller is `compact vdisk` in an administrator's `diskpart`, after
+/// `wslc system session terminate`.
 ///
 /// **An engine that leaves any of it unanswered stops the line**: what
 /// that command left is not known, the next removal would be put to an

@@ -800,7 +800,7 @@ mod tests {
 
     /// The weight is still printed, because the calibration run did weigh
     /// it; what is withheld is the subtraction and the word `net`
-    /// (`paid_the_walk`, P3-確認事項 §性能).
+    /// (`paid_the_walk`, internal-docs/性能.md「perf の判定行は net で読む」).
     #[test]
     fn a_run_that_never_scrolls_is_not_reported_net_of_a_walk_it_did_not_pay() {
         let kept = [Reading {

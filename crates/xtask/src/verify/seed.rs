@@ -81,6 +81,10 @@ fn state(config_dir: &Path, verb: &str) -> Result<(), String> {
     // walk (`spread`, `dirty`'s `untracked.txt`) fit the run's 1440x900
     // window, and a pane with nothing to scroll answers every step the way
     // a broken one would.
+    //
+    // A verb added here opens no menu and no card: its window is lifted as
+    // it comes up, and such a run passes with a `scene.png` that holds the
+    // overlay alone (`Main.qml`, at `width`).
     let under_floor = verb == "window-floor"
         || verb == "graph-step-edge"
         || verb == "graph-step-far"

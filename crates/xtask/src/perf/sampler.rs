@@ -369,7 +369,7 @@ pub(super) struct Limits {
     /// The share of the screen's own refresh the scroll bench has to
     /// deliver: a floor under whether anything was presented at all — an
     /// occluded window, a dark screen and a lock all stop the frames
-    /// (`perf::frames_delivered`).
+    /// (`perf::run`'s `frames_delivered`).
     pub(super) frame_share: f64,
     pub(super) foreign_percent: f64,
     pub(super) peak_foreign_percent: f64,

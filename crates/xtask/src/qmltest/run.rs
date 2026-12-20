@@ -111,12 +111,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// Every file in one `qmltestrunner` (`--together`): a red here that the
 /// files' own processes do not show says the files are not independent of
 /// each other — state one leaves in the process for the next, or Qt's
-/// process-wide type registration and plugin bookkeeping. One form of it
-/// is known: from one file onwards every file fails its `compile()` with
-/// `Cannot install element '…' into protected module 'QtQuick'`, and each
-/// is green on its own. The red names where the run first broke; its
-/// cause is the record's to pursue
-/// (internal-docs/P3-確認事項.md §開発環境(QtTest の run)).
+/// process-wide type registration and plugin bookkeeping.
+///
+/// One form of it: from one file onwards every file fails its `compile()`
+/// with `Cannot install element '…' into protected module 'QtQuick'`, and
+/// each is green on its own. Qt holds the module locked and no longer finds
+/// its name in the table of loaded plugins. The likely way there: that name
+/// is read in place from the compiled QML of the first file that imported
+/// the module, and on Windows such a file reads as zeros once another
+/// process's rename has replaced it (`platitude-app` qml_cache). The
+/// runners are told to keep and read no such file
+/// ([`super::runner::given`]), so the same words again point to another
+/// cause.
 fn all_together(setup: &Setup, tests: &[String], runs: &Mutex<Vec<Ran>>) -> Result<(), String> {
     let said = match runner(setup, TESTS, TOGETHER_LOG, runs) {
         // A run that stopped part-way leaves the rest unmentioned, which a

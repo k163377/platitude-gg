@@ -234,6 +234,10 @@ pub(crate) fn verdict(dir: &Path, old: &str, new: &str) -> Result<(), String> {
     }
     // Ahead of the equality below: git says zero for an old value it was
     // not given, so a deletion naming none reads as no move at all.
+    //
+    // `pack-refs` is refused here too: once packed-refs holds main it clears
+    // the loose file, which git tells the hook as a deletion. Main reads as
+    // before, and the loose files it had not come to stay.
     if is_zero(new) {
         return Err("deleting refs/heads/main is not a landing".into());
     }
