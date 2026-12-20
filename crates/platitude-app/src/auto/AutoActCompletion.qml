@@ -301,6 +301,8 @@ QtObject {
                 // Three arrivals behind the press, each from a different tree: the worktree's row, its file list, and
                 // one of its files. `carried-stand` waits out the first two and the rows built from them.
                 "carried-read", "carried-stand",
+                // The same arrivals, and the menu on the open file's diff behind them.
+                "carried-path-card",
                 // The row's menu has to be up before it is read or pressed; the apply waits out the tree read behind
                 // its write, the refusal the bar its answer brings down (`barrierNotice`).
                 "carried-menu", "carried-apply", "carried-apply-refused",

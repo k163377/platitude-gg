@@ -55,8 +55,8 @@ Item {
     function standGithub(links) {
         githubLinesMenu.standOn(links)
     }
-    /// The path card's half, before `offer()`: the diff's file `path` under the worktree at `root` ("" for none), and
-    /// the new file's lines the selection names, 0 for none.
+    /// The path card's half, before `offer()`: the diff's file `path` ("" for none) under the worktree at `root`, the
+    /// one the diff was read from, and the new file's lines the selection names, 0 for none.
     function standPaths(root, path, firstLine, lastLine) {
         diffCopyMenu.standOn(root, path === "" ? [] : [path], firstLine, lastLine)
     }

@@ -1858,10 +1858,13 @@ FocusScope {
         page.noteMenuDoor("diff", "")
         diffMenuSeat.active = true
         diffMenuSeat.item.standGithub(page.diffLineLinks())
-        // A reference names a place in the file as it now stands in this diff: the new file's lines alone.
+        // The file lies in the worktree it was read from (`openDiff`): another one's while the pane is about that one.
+        const root = page.wipWritable ? repoTab.repoPath : page.carriedPath
+        // A reference names a place in the file as it now stands in this diff: the new file's lines alone, and none
+        // where they are of several commits (`DiffModel::line_span`).
         const span = diffModel.selectionLines()
         const newer = span !== undefined && span.newer
-        diffMenuSeat.item.standPaths(repoTab.repoPath, page.diffShown ? page.diffPath : "",
+        diffMenuSeat.item.standPaths(root, page.diffShown ? page.diffPath : "",
                                      newer ? span.first : 0, newer ? span.last : 0)
         diffMenuSeat.item.offer()
     }

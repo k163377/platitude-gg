@@ -253,6 +253,8 @@ Item {
         } else if (act === "carried-stand") {
             // The same pane with nothing read yet — the argument is the worktree, as above.
             carriedStandTimer.start()
+        } else if (act === "carried-path-card") {
+            carriedCardTimer.start()
         } else if (act === "carried-menu" || act === "carried-apply" || act === "carried-apply-refused") {
             // The menu on that worktree's uncommitted row — the argument is the worktree, as above — and, for the
             // two that apply, its work brought here.
@@ -610,6 +612,48 @@ Item {
                     "rows": driver.carriedPane.view.count > 0 && Awaited.built(driver.carriedPane.view),
                     "corner": gitCorner.width > 0 }),
                 "report": () => carriedStandTimer.line() })
+        }
+    }
+    // The path card off the right-click on the diff of another worktree's file (`RepoPage.openCodeMenu`), the file
+    // opened as `carried-read` opens it. The tab stands in one worktree and the file lies in the other: `theirs=` says
+    // the `Absolute path` row copies the file the band over the diff names. As a word — the path itself is the
+    // machine's (`AutoActDriver.pathCardLines`).
+    PageStage {
+        id: carriedCardTimer
+        name: "carried_card"
+        order: ["asked", "opened", "picked"]
+        function line() {
+            // Back to the spelling the page holds: the row copies the platform's.
+            const copied = driver.diffRowMenu.copyCard.copied("absolute").replace(/\\/g, "/")
+            return "carried_path_card worktree=" + page.carriedName
+                   + " theirs=" + (copied === page.carriedPath + "/" + page.diffPath)
+        }
+        onTriggered: {
+            const op = carriedCardTimer
+            if (!Awaited.all("carried_card_ready", { "ready": acts.graphRead() }))
+                return
+            if (op.at("start")) {
+                op.input("asked", () => acts.pressCarriedRow())
+                return
+            }
+            if (!Awaited.all("carried_card_files", { "files": acts.carriedFilesIn() }))
+                return
+            if (op.at("asked")) {
+                op.input("opened", () => acts.pressCarriedFile())
+                return
+            }
+            if (!Awaited.all("carried_card_diff", { "diff": diffPane.diffSettled() }))
+                return
+            // With nothing selected the right-click takes the row it is on; then the card off the menu, as a hand
+            // resting on its title opens it (`AppMenu.openSub`).
+            if (op.at("opened"))
+                op.input("picked", () => {
+                    diffPane.askCodeMenu(0, diffPane.view.count - 1, 0)
+                    driver.diffRowMenu.menu.openSub(driver.diffRowMenu.copyCard)
+                })
+            op.complete({
+                "when": () => ({ "menu": driver.diffRowMenu.showing, "card": driver.diffRowMenu.copyCard.opened }),
+                "report": () => [op.line()].concat(driver.pathCardLines(driver.diffRowMenu.copyCard)) })
         }
     }
     // _PGG_AUTO_ACT=notice-link: the notice bar's place word pressed, and the panel it names coming up marked

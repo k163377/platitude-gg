@@ -87,6 +87,7 @@ carried-apply-refused topic --preset carried-lock --allow-write-failure	CappedLi
 carried-menu here --preset carried	AppCardFace AppMenu AppMenuItem AppMenuSeparator CarriedPane ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 carried-menu here --preset carried-conflicted	AppCardFace AppMenu AppMenuItem AppMenuSeparator CarriedPane ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 carried-open --preset carried	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+carried-path-card topic --preset carried	AppCardFace AppMenu AppMenuItem AppMenuSeparator CarriedPane ChangeIcon CopyPathMenu DiffLineCell DiffRowDelegate FileRowDelegate GitHubMenu NameCell OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 carried-read an-extremely-long-worktree-folder-name-for-the-edge-case --preset carried	CarriedPane ChangeIcon DiffLineCell DiffRowDelegate FileRowDelegate NameCell OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 carried-read here --preset carried	CarriedPane ChangeIcon DiffLineCell DiffRowDelegate FileRowDelegate NameCell OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 carried-read topic --preset carried	CarriedPane ChangeIcon DiffLineCell DiffRowDelegate FileRowDelegate NameCell OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

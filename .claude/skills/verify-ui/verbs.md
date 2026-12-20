@@ -333,6 +333,7 @@
 - `worktree-tip [行番号] --preset worktrees`(立ち位置を移したタブに手を置いて、hover が立っている worktree のパスを言うか(規約 §hover のツールチップ)— 詳細は `WindowTabActs.qml` の `worktreeTipTimer`)
 - `carried-read <worktree 名> --preset carried`(**preset・引数必須**(`topic` / `here` / `an-extremely-long-worktree-folder-name-for-the-edge-case`)。別の worktree の未コミット行を選び、`WORKTREE` モードで読む — 詳細は `AutoActWipVerbs.qml` の `carriedReadTimer`、判定は `verify/verbs/panes.rs`)
 - `carried-stand <worktree 名> --preset carried`(同じペインを、まだ何も読んでいない状態で。preset・引数は `carried-read` と同じ — 詳細は `AutoActWipVerbs.qml` の `carriedStandTimer`)
+- `carried-path-card topic --preset carried`(`carried-read` のように開いた別の worktree のファイルの diff を右クリックし、パスのカードを開く。`Absolute path` の行が写すのがその worktree のファイルのパスかを言う — 詳細は `AutoActWipVerbs.qml` の `carriedCardTimer`)
 - `carried-menu <worktree 名> --preset carried`(別の worktree の未コミット行の右クリック(規約 §別の worktree を読む)。preset・引数は `carried-read` と同じ、`here --preset carried-conflicted` は灰の形。絵は scene.png — 詳細は `AutoActWipVerbs.qml` の `carriedMenuTimer`)
 - `carried-apply <worktree 名> --preset carried` / `carried-apply-refused <worktree 名> --preset carried --allow-write-failure`(そのメニューの `Apply changes to this worktree` を押す / git が断る形。`carried-apply-refused topic --preset carried-lock` は別の git の index lock が断る形 — 詳細は同上)
 - `wip-landing --preset carried`(**既定の着地が乗るのはこの窓の作業ツリー行を持つ pass だけ**。preset 必須 — pass の順は run が決めるので、preset を替えると watchdog まで無言。must_say — 詳細は `WindowBadgeActs.qml` の `wipLandingTimer`、判定は `verify/verbs/window.rs`)

@@ -201,8 +201,9 @@ Item {
         return refVerbs.reachWords(card)
     }
     /// What a path card stands on (`CopyPathMenu`), in the lines its three entrances' verbs say it with
-    /// (`file-path-card` / `commit-path-card` / `diff-path-card`): whether it opened, and each row on show with what
-    /// its press puts on the clipboard — by the form the row names, so a row copying another row's form reads wrong.
+    /// (`file-path-card` / `commit-path-card` / `diff-path-card`, and `carried-path-card` on another worktree's
+    /// diff): whether it opened, and each row on show with what its press puts on the clipboard — by the form the row
+    /// names, so a row copying another row's form reads wrong.
     /// The absolute path is the machine's own, so it goes on a line of its own that nothing judges.
     function pathCardLines(card) {
         const rows = []

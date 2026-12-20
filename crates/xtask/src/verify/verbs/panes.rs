@@ -654,6 +654,15 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "carried_stand worktree=topic files=1 litRows=0 reading=false corner=true folderPath=src",
     },
+    // The path card off the right-click on that worktree's diff
+    // (`CopyPathMenu`): the absolute path is the file's under the worktree it
+    // was read from, where the tab's own root would name another file, or
+    // none.
+    Verb {
+        name: "carried-path-card",
+        when: &[],
+        plain: "carried_path_card worktree=topic theirs=true",
+    },
     // The menu on another worktree's uncommitted row: its door, named by
     // the worktree's folder, and the apply — read off the rows as drawn, so
     // `apply=true held=false` is the row there and live, not greyed. A

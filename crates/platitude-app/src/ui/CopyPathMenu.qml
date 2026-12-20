@@ -22,7 +22,8 @@ import platitude.ui
 AppMenu {
     id: copyMenu
 
-    /// The worktree the paths are under (`RepoTab.repoPath`).
+    /// The worktree the files lie in: the tab's own (`RepoTab.repoPath`), or the one a diff on screen was read from
+    /// (`RepoPage.openCodeMenu`).
     property string worktreePath: ""
     /// The files, as git names them from that worktree's root.
     property var paths: []
