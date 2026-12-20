@@ -62,8 +62,8 @@ impl RepoTab {
     /// ways out that take no index stay open.
     ///
     /// `command`, `step` and `commits` are the stop the exit card showed
-    /// (`WorktreeModel.opCommand` / `opStep` / `opCommits`), which the
-    /// write holds to (`integrate::StopSeen`).
+    /// (`WorktreeModel.opCommand` / `opStep` / `opCommits`); what of it the
+    /// write holds to is `integrate::StopSeen`'s to say.
     pub(super) fn settle_operation(
         &mut self,
         how: String,

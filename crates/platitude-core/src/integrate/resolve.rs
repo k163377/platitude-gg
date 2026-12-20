@@ -130,12 +130,13 @@ pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
 }
 
 /// The stop the exit card showed as one of its ways out was pressed: which
-/// operation stood, and — where the card counted steps — the step it stood
-/// on. git's ways out name no stop, so the write holds to this one
-/// ([`Self::holds`]): the kind of operation, the commits a merge or a rebase
-/// was begun from and, of a rebase, the step. A cherry-pick or a revert is
-/// held to its kind alone: one standing on another commit — its sequence
-/// gone on to the next, or one begun anew — is not refused.
+/// operation stood, the commits it was told apart by and — where the card
+/// counted steps — the step it stood on. git's ways out name no stop, so the
+/// write holds to this one ([`Self::holds`]): the kind of operation, the
+/// commits a merge or a rebase was begun from and, of a rebase, the step. A
+/// cherry-pick or a revert is held to its kind alone: one standing on another
+/// commit — its sequence gone on to the next, or one begun anew — is not
+/// refused.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StopSeen {
     /// `None` where the screen named none: such a press holds to nothing.
@@ -161,11 +162,12 @@ impl StopSeen {
     }
 
     /// Refuses a way out where what stands now (`state`, with its commits and
-    /// the rebase's count under `git_dir`) is not the stop this saw: another
-    /// operation ([`crate::report::stop_ended`]), of its kind or not, or the
-    /// rebase on another step ([`crate::report::stop_moved`]). Nothing
-    /// standing is no other stop: there is nothing left to act on. Commits or
-    /// a count that cannot be read, or were not shown, tell nothing apart.
+    /// the rebase's count under `git_dir`) is not the stop this saw: an
+    /// operation of another kind, or a merge or a rebase begun from other
+    /// commits ([`crate::report::stop_ended`]), or the rebase on another step
+    /// ([`crate::report::stop_moved`]). Nothing standing is no other stop:
+    /// there is nothing left to act on. Commits or a count that cannot be
+    /// read, or were not shown, tell nothing apart.
     pub fn holds(&self, state: &OpState, git_dir: &Path) -> Result<(), GitError> {
         let (Some(seen), Some(now)) = (self.op, InProgress::from_state(state)) else {
             return Ok(());

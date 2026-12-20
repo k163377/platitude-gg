@@ -208,9 +208,11 @@ pub enum SessionEvent {
         op_state: OpState,
         /// "commit N of M" while a rebase is stepping through commits.
         progress: Option<conflict::Progress>,
-        /// What tells the operation standing from another of its kind, for
-        /// a way out of it to be held to ([`integrate::standing_commits`],
-        /// `integrate::StopSeen`). Empty while none stands.
+        /// What tells the operation standing from another of its kind
+        /// ([`integrate::standing_commits`]). Presses counted on one stop
+        /// are dropped where it changes (the app's `WorktreeModel.opStop`),
+        /// and a press on a way out hands it back: what of it the write
+        /// holds to is `integrate::StopSeen`'s. Empty while none stands.
         op_commits: String,
         /// What to call the two sides of a conflict, for whatever is
         /// stopped. Default while nothing is.

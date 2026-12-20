@@ -11,8 +11,9 @@ use crate::support::session::{CaptureSink, opened, opened_at};
 use crate::support::wait::bounded;
 
 /// What the newest status reading said about the stopped operation:
-/// merging, rebasing, the step count, the commits it was begun from, the
-/// incoming side's name and the message waiting to be recorded.
+/// merging, rebasing, the step count, the commits that tell it from another
+/// of its kind, the incoming side's name and the message waiting to be
+/// recorded.
 #[derive(Debug)]
 struct Standing {
     merging: bool,
