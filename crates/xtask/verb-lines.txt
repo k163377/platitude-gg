@@ -149,6 +149,7 @@ commit-path-card 0:src/app.txt --preset github	AppCardFace AppMenu AppMenuItem A
 commit-path-card 1:src/login.txt --preset github	AppCardFace AppMenu AppMenuItem AppMenuSeparator ChangeIcon CopyPathMenu DiffLineCell DiffRowDelegate FileRowDelegate GitHubMenu NameCell OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 commit-refused --preset hooked-auto --allow-write-failure	CappedLines ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NoticeFace OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 commit-refused --preset unsigned --allow-write-failure	CappedLines ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+commit-typing --preset slowhook	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 conflict-sides conflicts:shared.txt --preset conflict-typed	ChangeIcon DiffLineCell DiffRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 corner 1	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 corner 1 --preset long	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

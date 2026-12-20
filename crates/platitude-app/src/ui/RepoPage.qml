@@ -623,27 +623,34 @@ FocusScope {
         const answer = repoTab.commitAnswer()
         if (!answer)
             return
-        const landed = answer.landed
-        if (landed)
-            page.emptyCommitEditor()
         // A rejected commit keeps its text (it cannot be read back off disk); its refusal is told in its turn
         // (`tellRefusals`).
-        page.commitAnswered(landed)
+        if (answer.landed)
+            page.spendWords(answer)
+        page.commitAnswered(answer.landed)
     }
     /// A commit sent before the tab's session changed under this page landed (`RepoTab.spentDraft`, undefined for none):
-    /// its words, put back with the worktree's draft (`restoreDraft`), go as they would have gone here — unless typed
-    /// over since, the next commit's then.
+    /// its words, put back with the worktree's draft (`restoreDraft`), go as they would have gone here.
     function absorbSpentDraft() {
         const spent = repoTab.spentDraft()
-        if (spent && wipPane.subjectText === spent.subject && wipPane.bodyText === spent.body
-                && page.amending === spent.amending)
-            page.emptyCommitEditor()
+        if (spent)
+            page.spendWords(spent)
     }
-    /// The boxes and the amend tick, as a commit that landed leaves them.
-    function emptyCommitEditor() {
+    /// The commit that went out with `sent`'s `subject` and `body` landed: the boxes are emptied and the amend tick
+    /// taken off. **Words typed since it was sent stay**, and the tick as it stands with them — the boxes take keys
+    /// while git is at a slow hook or a signature, and what is typed there is held nowhere else. Blank boxes have none
+    /// to keep (a stopped merge's own message goes out from them, `WipPane.outgoingSubject`), and neither does HEAD's
+    /// message fetched by a tick put on meanwhile: that commit is the last one no longer. Headless: `commit-typing`.
+    function spendWords(sent) {
+        const holds = (subject, body) => wipPane.subjectText === subject && wipPane.bodyText === body
+        const blank = wipPane.subjectText.trim() === "" && wipPane.bodyText.trim() === ""
+        if (!blank && !holds(sent.subject, sent.body)
+                && !(page.amending && holds(repoTab.headSubject, repoTab.headBody)))
+            return
         page.clearCommitEditor()
         wipPane.setAmendChecked(false)
         page.amending = false
+        page.wantHeadMessage = false
     }
     /// The answer to a worktree a menu asked for — its own answer, with the folder it was for
     /// (`RepoTab.worktreeAnswer`, undefined for none).

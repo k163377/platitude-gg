@@ -23,9 +23,10 @@ AutoActPart {
     /// the WIP face left and HEAD's row selected — HEAD as the write left it, not the row the report in hand named
     /// (`RepoPage.leaveWipWhenDone`); a tree with files left keeps the face.
     function claimLanding() {
-        Awaited.claim("landed_on_head", () => page.treeClean
-            ? (!page.wipShown && page.selectedOid === worktree.headOid)
-            : page.wipShown)
+        Awaited.claim("landed_on_head", () => acts.landedOnHead())
+    }
+    function landedOnHead() {
+        return page.treeClean ? (!page.wipShown && page.selectedOid === worktree.headOid) : page.wipShown
     }
     /// What the bar a stash's landing or refusal brought down says, for the runs whose answer it is: the hairline, the
     /// heading and the line under it (`RepoPage.absorbTold` / `showReport`).
@@ -96,6 +97,14 @@ AutoActPart {
             if (act === "notice-over-diff")
                 page.openDiff("staged", arg, "")
             commitAfterStage.start()
+        } else if (act === "commit-typing") {
+            // Words typed while git is still at the commit (`--preset slowhook`, whose hook holds it) are nobody's but
+            // the next commit's: the landing empties the boxes of what it took and leaves those
+            // (`RepoPage.spendWords`). `kept=` is the boxes read once the window has settled on the landing.
+            page.showWip()
+            wipPane.setMessage(commitTypingTimer.sent, "")
+            acts.claimLanding()
+            commitTypingTimer.start()
         } else if (act === "stale-part") {
             // The diff marks' own press with a fingerprint the bytes cannot match, answered by a report
             // (デザイン規約 §答えの要らない報せ). The argument names the file (`FileArg`). No git runs, yet the refused write is
@@ -156,8 +165,6 @@ AutoActPart {
             // entry; the words are this file's, as the argument cannot carry spaces.
             if (arg === "named")
                 wipPane.setMessage("feat: write the summary", "")
-            // Armed now, ticks before the press, so a fetch answering in between is not taken for it.
-            driver.beginWrite(act)
             stashPressTimer.fromWip = act === "stash-lands"
             stashPressTimer.start()
         } else if (act === "amend-author") {
@@ -404,6 +411,44 @@ AutoActPart {
             if (Harness.autoAct !== "commit")
                 noticeBarrier.start()
             op.stop()
+        }
+    }
+    // `commit-typing`: the commit pressed over its one staged file, a word typed behind the words sent while the hook
+    // holds git, then the hook let go.
+    PageStage {
+        id: commitTypingTimer
+        name: "commit_typing"
+        order: ["pressed", "typed", "released"]
+        readonly property string sent: "chore: held by a hook"
+        readonly property string typed: commitTypingTimer.sent + ", and more"
+        onTriggered: {
+            const op = commitTypingTimer
+            if (op.at("start")) {
+                if (!Awaited.all("commit_typing_ready", { "page": PageSettled.settled(page),
+                                                          "open": wipPane.commitBlock.commitEnabled }))
+                    return
+                op.input("pressed", () => driver.pressWrite("commit", () => wipPane.pressCommit()))
+                return
+            }
+            if (op.at("pressed")) {
+                if (!Awaited.all("commit_typing_out", { "out": repoTab.writesOutIds().length > 0 }))
+                    return
+                op.input("typed", () => {
+                    wipPane.setMessage(op.typed, "")
+                })
+                return
+            }
+            if (op.at("typed")) {
+                op.input("released", () => Harness.letGitGo(), why => why === "" ? "" : "commit_typing let go " + why)
+                return
+            }
+            op.complete({
+                "name": "commit_typing_landed",
+                "when": () => ({ "written": driver.wroteAndSettled(),
+                                 "landed": acts.landedOnHead() }),
+                "report": () => "commit_typing landed=" + !driver.wroteRefused()
+                                + " kept=" + (wipPane.subjectText === op.typed)
+                                + " words=" + wipPane.subjectText })
         }
     }
     readonly property QtObject commitAnswer: QtObject {
@@ -1105,7 +1150,7 @@ AutoActPart {
                     graphPane.setCurrentRow(0)
                     page.showWip()
                 }
-                if (!driver.inputWent(page.pageBand.stashNow()))
+                if (!driver.pressWrite(Harness.autoAct, () => page.pageBand.stashNow()))
                     return false
                 driver.awaitGraphGone(going)
                 return true

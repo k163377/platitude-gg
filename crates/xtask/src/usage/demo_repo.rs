@@ -231,7 +231,7 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         slowhook  a pre-commit hook that holds the commit until the run
                   lets it go (two seconds when opened by hand), over
                   something staged — a write provably in flight (quit-waits,
-                  quit-locked, menu-wait)
+                  quit-locked, menu-wait, commit-typing)
         slowhook-beside  slowhook with a linked worktree beside, and an origin
                   with feature/far and feature/kept, each a commit past
                   main: pushes are held the same way, and origin turns the

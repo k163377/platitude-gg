@@ -11,6 +11,7 @@
 - `perf none|details|diff|scroll|scroll-none|font-walk --preset perf` / `perf colour|diff-scroll|sequence --preset perf-sequence`: 性能ドライバーの表示契約(性能値は `cargo xtask perf` の実測)。後者は固定Kotlin diffの最終色付け、可視diffスクロール、2 OIDを2周する表示契約 — 詳細は `verify/verbs/graph.rs` の `perf` 行と `PagePerfDriver.qml` / `WindowPerfDriver.qml`
 
 - `commit`(引数はメッセージ。省略時は `chore: commit from the headless run`): commit して HEAD の行へ着地する — 詳細は `AutoActWipVerbs.qml`
+- `commit-typing --preset slowhook`: hook が commit を止めている間に打ち足した文が、着地の後も箱に残るか — 詳細は `AutoActWipVerbs.qml` の `commitTypingTimer`
 - `amend`(同じく引数はメッセージ。省略時は `--no-edit`。`--preset marker` も撃つ): amend して着地する — 詳細は `AutoActWipVerbs.qml`
 - `amend-row`(`--preset conflict-staged` / `feature/clash --preset clashing` も撃つ): WIP ペインに amend の行が立つか — 詳細は `AutoActWipVerbs.qml`
 - `amend-tip --preset undone`(`again --preset undone` も撃つ): amend が HEAD を空にする時の commit ボタンの拒否とツールチップ。`again` は外して入れ直した時の見張り直し — 詳細は `AutoActWipVerbs.qml`

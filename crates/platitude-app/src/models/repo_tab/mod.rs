@@ -38,8 +38,8 @@ mod tests;
 mod write_watch;
 
 use answer::{
-    Answer, AnswerMeaning, PushAnswer, RenameAnswer, WorktreeAddAnswer, WorktreeMoveAnswer,
-    WriteAnswer,
+    Answer, AnswerMeaning, CommitAnswer, PushAnswer, RenameAnswer, WorktreeAddAnswer,
+    WorktreeMoveAnswer, WriteAnswer,
 };
 use person::Person;
 pub use records::{RemoteBranchAsked, Reported, StashNews};

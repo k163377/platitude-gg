@@ -403,17 +403,17 @@ pub(super) fn hooked(repo: &mut DemoRepo) -> Result<(), String> {
 
 /// A repository whose own `pre-commit` hook holds the commit, with
 /// something already staged — so a run's one write is the commit itself,
-/// still in flight when the verbs close the window or raise a menu across
-/// it.
+/// still in flight when the verbs close the window, raise a menu across it
+/// or type into the boxes it went out from.
 ///
 /// Under a verify-ui run the hook ([`crate::verify::held_until_let_go`])
 /// holds until the run's driver lets it go or the app is on its way out;
 /// which verb lets it go, and when, is its driver's to say
 /// (`WindowDialogActs`' `quitTimer`, `AutoActMenuWaitVerbs`'
-/// `menuWaitTimer`). A clock would end the commit
-/// wherever the run stood — on a busy machine before the completion, or
-/// between it and the pictures. In a repository opened by hand there is no
-/// run, and the hold is two seconds.
+/// `menuWaitTimer`, `AutoActWipVerbs`' `commitTypingTimer`). A clock would
+/// end the commit wherever the run stood — on a busy machine before the
+/// completion, or between it and the pictures. In a repository opened by
+/// hand there is no run, and the hold is two seconds.
 pub(super) fn slowhook(repo: &mut DemoRepo) -> Result<(), String> {
     repo.commit("README.md", "# demo\n", "docs: start the readme")?;
     repo.write("held.txt", "held by the hook\n")?;

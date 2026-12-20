@@ -841,7 +841,27 @@ fn editor_pressed() -> RepoTab {
 
 /// What this notify carried for that editor, if anything.
 fn for_the_editor(tab: &RepoTab) -> Option<Answer> {
-    (*tab.commit_answer()).clone()
+    (*tab.commit_answer()).clone().map(|commit| commit.answer)
+}
+
+/// The page empties the boxes of these alone (`RepoPage.spendWords`).
+#[test]
+fn the_editors_commit_answers_with_the_words_it_went_out_with() {
+    let mut tab = RepoTab::default();
+    tab.answers.asked(
+        Some(OURS),
+        crate::ops::Asked::Commit {
+            subject: "feat: the press".into(),
+            body: "and why".into(),
+            amending: true,
+        },
+    );
+    tab.hear(vec![answered(OURS, K::Commit, "")]);
+    let commit = (*tab.commit_answer()).clone().expect("the editor's own");
+    assert_eq!(
+        (commit.subject.as_str(), commit.body.as_str()),
+        ("feat: the press", "and why")
+    );
 }
 
 // Read off whatever answered last, the fetch's answer would be the one the
@@ -1136,7 +1156,7 @@ fn a_commit_that_left_files_or_was_refused_claims_no_tree() {
     tab.hear(vec![fenced(OURS, K::Commit, "nothing to commit")]);
     tab.tree_was_read(FENCE, EMPTIED);
     assert!(tab.commit_landing_taken().is_none());
-    assert!(tab.commit_answer().as_ref().is_some_and(|a| !a.landed));
+    assert!(for_the_editor(&tab).is_some_and(|answer| !answer.landed));
 }
 
 // ---- the pushes a ref row sends --------------------------------------

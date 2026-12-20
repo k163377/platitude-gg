@@ -151,11 +151,6 @@ impl Answer {
         }
     }
 
-    /// The editor's commit's (`commitAnswer()`).
-    pub(super) fn commit(answer: &WriteAnswer) -> Option<Self> {
-        matches!(answer.asked(), Some(Asked::Commit { .. })).then(|| Self::of(answer))
-    }
-
     /// A refusal the page tells, whoever's it is (`refusals()`).
     pub(super) fn refusal(answer: &WriteAnswer) -> Option<Self> {
         answer.told_refusal().then(|| Self::of(answer))
@@ -274,6 +269,48 @@ impl Record for AnswerMeaning {
             reworded: field(map, "reworded")?,
             move_refused: field(map, "moveRefused")?,
             reword_refused: field(map, "rewordRefused")?,
+        })
+    }
+}
+
+/// The editor's commit answered (`RepoTab.commitAnswer`): the answer, and
+/// the words it went out with, `subject` and `body` — what its landing
+/// takes out of the boxes, and not the ones typed since
+/// (`RepoPage.spendWords`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitAnswer {
+    pub(super) answer: Answer,
+    pub(super) subject: String,
+    pub(super) body: String,
+}
+
+impl CommitAnswer {
+    pub(super) fn of(answer: &WriteAnswer) -> Option<Self> {
+        match answer.asked()? {
+            Asked::Commit { subject, body, .. } => Some(Self {
+                answer: Answer::of(answer),
+                subject: subject.clone(),
+                body: body.clone(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+impl Record for CommitAnswer {
+    fn to_map(&self) -> QVariantMap {
+        self.answer
+            .fields()
+            .put("subject", self.subject.as_str())
+            .put("body", self.body.as_str())
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            answer: Answer::read(map)?,
+            subject: field(map, "subject")?,
+            body: field(map, "body")?,
         })
     }
 }
@@ -583,6 +620,11 @@ mod tests {
                 reworded: flag(sample, 5),
                 move_refused: flag(sample, 6),
                 reword_refused: flag(sample, 7),
+            });
+            round_trips(&CommitAnswer {
+                answer: answer(sample),
+                subject: "feat: the press".into(),
+                body: "why".into(),
             });
             round_trips(&PushAnswer {
                 answer: answer(sample),

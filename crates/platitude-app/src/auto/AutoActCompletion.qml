@@ -117,6 +117,8 @@ QtObject {
                 "menu-wait",
                 // Framed with git's answer in and the reading behind it held by a silent walk.
                 "walk-silent",
+                // Framed once the commit its hook held has landed, the boxes read there.
+                "commit-typing",
                 // Framed once the change made outside has been read and the menu up stands on it.
                 "menu-follow",
                 // The menu goes up once the answer that dresses its drop row is in (`AutoActHistoryVerbs.dropTimer`):

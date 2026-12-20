@@ -37,7 +37,8 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Asked {
     /// The editor's commit, which may take every uncommitted change away,
-    /// and the words it went out with: what the page leaving before the
+    /// and the words it went out with: what its landing takes out of the
+    /// boxes (`RepoTab.commitAnswer`), and what the page leaving before the
     /// answer files as them ([`Answers::commit_of`]).
     Commit {
         subject: String,

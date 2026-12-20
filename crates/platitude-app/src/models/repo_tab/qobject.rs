@@ -449,14 +449,14 @@ impl RepoTab {
         Optional::new(self.write_watch.answer().cloned())
     }
 
-    /// The editor's own commit's answer in this notify, or `undefined` —
-    /// matched by the press's id, whatever order the answers came in
-    /// (`ops::Answers`). Its other wait — the tree itself — is asked for
+    /// The editor's own commit's answer in this notify, with the words it
+    /// went out with, or `undefined` — matched by the press's id, whatever
+    /// order the answers came in (`ops::Answers`). Its other wait — the tree itself — is asked for
     /// (`takeCommitLanding`). The slots below whose words begin `…` say the
     /// same for a press of their own.
     #[qslot]
-    pub(super) fn commit_answer(&self) -> Optional<Answer> {
-        Optional::new(self.answer_as(Answer::commit))
+    pub(super) fn commit_answer(&self) -> Optional<CommitAnswer> {
+        Optional::new(self.answer_as(CommitAnswer::of))
     }
 
     /// The words of a commit sent before the tab's session changed under the

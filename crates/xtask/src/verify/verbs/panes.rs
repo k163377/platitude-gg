@@ -442,6 +442,14 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "commit_answered landed=true empty=true amend=false",
     },
+    // Words typed while a hook holds the commit (`--preset slowhook`) are
+    // not what it took: `kept=true` is the boxes holding them past the
+    // landing, which empties boxes that hold the words sent (`commit`).
+    Verb {
+        name: "commit-typing",
+        when: &[],
+        plain: "commit_typing landed=true kept=true",
+    },
     // A stopped merge takes the amend row away (git will not amend in the
     // middle of one, and the button is the merge's `--continue`); any other
     // tree with a commit keeps it. Neither shows in a picture of a row

@@ -202,6 +202,7 @@ const CLAIMS: &[(&str, Arg, &[&str])] = &[
     // the status drained first; files left keep the face.
     ("commit", Arg::Starts(""), &["landed_on_head"]),
     ("amend", Arg::Starts(""), &["landed_on_head"]),
+    ("commit-typing", Arg::Starts(""), &["landed_on_head"]),
     // The panel drawn for the width and page it was measured over, and the
     // four buttons' shape over the fetch's answer: the opening fetch lands
     // after the panel does, and would redraw it under the picture.
