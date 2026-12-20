@@ -332,6 +332,20 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "tree_settled from=conflicts landed=staged",
     },
+    // One side of a conflicted file taken: the row leaves the conflicts
+    // bucket whichever side git was given, and where it lands tells them
+    // apart — this branch's own side is HEAD's file, changed nowhere; the
+    // other's is staged.
+    Verb {
+        name: "take-side-ours",
+        when: &[],
+        plain: "tree_settled from=conflicts landed= conflicts=3",
+    },
+    Verb {
+        name: "take-side-theirs",
+        when: &[],
+        plain: "tree_settled from=conflicts landed=staged conflicts=3",
+    },
     // The tick that re-asks the open file. Nothing moved during the run,
     // so the read answers with silence and `asked=true` (slot resolved,
     // pane owned the file, session took the read) is all this side can
