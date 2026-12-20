@@ -49,16 +49,17 @@ pub async fn clone(
 /// dialog offers before anybody types one.
 ///
 /// Only a prefill, not a second `guess_dir_name`: [`clone`] always names
-/// its destination. The answer is the last segment with one `.git` taken
-/// off. `""` where nothing reads as a name, which leaves the box empty
-/// and the accept button refusing.
+/// its destination. The answer is the last segment, cut where the platform
+/// ends a folder (off Windows a backslash is a letter of the name), with one
+/// `.git` taken off. `""` where nothing reads as a name, which leaves the
+/// box empty and the accept button refusing.
 pub fn folder_name_for(url: &str) -> String {
     // A trailing separator names the same repository.
-    let trimmed = url.trim().trim_end_matches(['/', '\\']);
+    let trimmed = url.trim().trim_end_matches(std::path::is_separator);
     // `:` ends the host of the scp-like form (`git@host:repo.git`), where
     // no slash separates host from path at all.
     let last = trimmed
-        .rsplit(['/', '\\', ':'])
+        .rsplit(|c| std::path::is_separator(c) || c == ':')
         .next()
         .unwrap_or(trimmed)
         .trim();
@@ -104,7 +105,10 @@ mod tests {
             ("git@github.com:repo.git", "repo"),
             ("ssh://git@host:2222/srv/repo.git", "repo"),
             ("file:///C:/dev/repo", "repo"),
+            #[cfg(windows)]
             (r"C:\dev\repo.git", "repo"),
+            #[cfg(not(windows))]
+            (r"/srv/we\ird.git", r"we\ird"),
             ("/srv/git/repo.git", "repo"),
             ("  https://host/you/repo.git  ", "repo"),
             ("https://host/you/repo.git.git", "repo.git"),
