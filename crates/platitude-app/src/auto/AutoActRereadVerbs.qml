@@ -351,13 +351,14 @@ AutoActPart {
                     return trees.fullAt(at)
             return ""
         }
-        /// Takes the row away: the branch, the tag and the entry as a terminal deletes them, the remote-tracking ref
-        /// as a prune does.
+        /// Takes the row away: the branch, the worktree, the tag and the entry as a terminal deletes them, the
+        /// remote-tracking ref as a prune does. Says whether it is.
         function take(kind) {
             const id = boxTimer.witnessed(kind + "Id")
+            if (kind === "worktree")
+                return driver.removeWorktree(id, false)
             return boxTimer.outside(kind === "branch" ? ["branch", "-D", id]
                                   : kind === "remote" ? ["update-ref", "-d", "refs/remotes/" + id]
-                                  : kind === "worktree" ? ["worktree", "remove", id]
                                   : kind === "stash" ? ["stash", "drop", "-q"] : ["tag", "-d", id])
         }
         /// Puts a tag's box on the row of `oid`, a name half typed in it — the way a delegate built again puts it back

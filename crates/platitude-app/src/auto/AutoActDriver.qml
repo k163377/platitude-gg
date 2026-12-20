@@ -883,6 +883,17 @@ Item {
         return remote !== "" ? remote : arg
     }
 
+    /// Takes the worktree at `path` off the repository as a terminal would (`git worktree remove`, `force` over the
+    /// work in it), and says whether it is off. Read off git's list, not off the removal's own answer: one that could
+    /// not empty the folder — a read of the app's stands in it, on Windows — fails having taken the worktree off all
+    /// the same, and asked for again finds no working tree there.
+    function removeWorktree(path, force) {
+        const repo = repoTab.repoPath
+        Harness.runGit(repo, ["worktree", "remove"].concat(force ? ["--force"] : [], [path]).join("\n"))
+        const list = Harness.runGit(repo, ["worktree", "list", "--porcelain"].join("\n"))
+        return list.startsWith("0 ") && list.indexOf("worktree " + path + "\n") < 0
+    }
+
     /// What a run under a replay waits on before it presses or photographs: the worktree's row standing for it — the
     /// status saying so (`status`), and the graph's rows carrying it (`row`). The reads go on under a replay
     /// (`RepoSession::begin_poll`) and the first one stands the row up for the operation at whatever moment the pace

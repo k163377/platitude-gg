@@ -268,8 +268,7 @@ AutoActPart {
                 return Harness.runGit(followTimer.worktreePath(), ["switch", "-q", "--detach"].join("\n"))
                               .startsWith("0 ")
             if (followTimer.form === "worktree-removed")
-                return Harness.runGit(repo, ["worktree", "remove", followTimer.worktreePath()].join("\n"))
-                              .startsWith("0 ")
+                return acts.driver.removeWorktree(followTimer.worktreePath(), false)
             if (followTimer.form === "dirty")
                 return Harness.writeFile(repo + "/notes.txt", "written outside\n") === ""
             if (followTimer.form === "identity") {

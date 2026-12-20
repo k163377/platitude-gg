@@ -737,13 +737,14 @@ AutoActPart {
                 },
                 "report": () => op.wentLine() })
         }
-        /// What the run does outside, as a terminal would: nothing of the window's writes.
+        /// What the run does outside, as a terminal would: nothing of the window's writes. Says whether it is done.
         function disturb() {
             const path = "" + worktreeBranchTimer.witnessed("path")
+            if (worktreeBranchTimer.outside === "gone")
+                return driver.removeWorktree(path, true)
             const branched = worktreeBranchTimer.outside === "branched"
-            const args = worktreeBranchTimer.outside === "cleared" ? ["branch", "-D", worktreeBranchTimer.field().text]
-                       : branched ? ["switch", "-q", "-c", worktreeBranchTimer.ownBranch]
-                       : ["worktree", "remove", "--force", path]
+            const args = branched ? ["switch", "-q", "-c", worktreeBranchTimer.ownBranch]
+                                  : ["branch", "-D", worktreeBranchTimer.field().text]
             return Harness.runGit(branched ? path : repoTab.repoPath, args.join("\n")).startsWith("0 ")
         }
         /// Where the question has followed what was done outside.

@@ -648,17 +648,13 @@ AutoActPart {
         name: "carried_gone"
         order: ["asked", "taken", "read"]
         readonly property bool orphaned: Harness.autoActArg.endsWith(":orphan")
-        /// Takes the worktree away as a terminal would, and says whether it is: read off git, as a removal that could
-        /// not empty the folder (a read over there holds it on Windows) has taken the worktree off the repository all
-        /// the same and can not be asked for again.
+        /// Takes the worktree away as a terminal would, and says whether it is.
         function take() {
             const at = page.carriedPath
             if (carriedGoneTimer.orphaned)
                 return Harness.runGit(at, ["switch", "-q", "--discard-changes", "--orphan", "fresh"].join("\n"))
                               .startsWith("0 ")
-            Harness.runGit(repoTab.repoPath, ["worktree", "remove", "--force", at].join("\n"))
-            return Harness.runGit(repoTab.repoPath, ["worktree", "list", "--porcelain"].join("\n"))
-                          .indexOf("worktree " + at + "\n") < 0
+            return driver.removeWorktree(at, true)
         }
         /// The listing read again with no commit for that worktree, and the row it had let go of.
         function gone() {
