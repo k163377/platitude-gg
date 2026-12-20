@@ -148,7 +148,8 @@ Item {
 
     // _PGG_AUTO_ACT=band: numbers, because the headless platform draws no window buttons — a band that lost its grab
     // run or pushed its buttons off the end looks fine in the picture. A window verb that still reports only once every
-    // page read has landed (`PageSettled.windowSettled`), so the graph in the picture is loaded.
+    // page read has landed (`PageSettled.windowSettled`), so the graph in the picture is loaded, and once the fetch the
+    // opening makes has answered: the tags the remote carries are read by it, and the clouds on them with it.
     //
     // `seamRun=` is the second grab run, the seam before the window buttons: on Windows one band `spacing` (4), 0 with
     // `merged=false` — whether either can be grabbed is not drawn (規約 §ウィンドウの縁). `tabsW=` NaN or 0 is the
@@ -164,7 +165,9 @@ Item {
             "name": "band_act_ready",
             "when": () => ({ "shown": window.visible,
                              "sized": mainUi.width > 0 && topBar.width > 0,
-                             "page": PageSettled.windowSettled(window) }),
+                             "page": PageSettled.windowSettled(window),
+                             "fetch": window.curPage === null
+                                      || PageSettled.openingFetchIn(window.curPage.pageTab) }),
             "report": () => "band merged=" + window.captionMerged
                 + " systemTitleBar=" + AppBackend.systemTitleBar
                 + " grabRun=" + topBar.bandGrabRun + " seamRun=" + topBar.bandSeamRun
