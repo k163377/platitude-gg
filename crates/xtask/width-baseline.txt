@@ -1,0 +1,12 @@
+# Baseline for `cargo xtask structure` — the QML files, and the scripts the
+# QML imports, that already had lines past the width of
+# .claude/rules/structure.md §QML 整理 when the count went in.
+#
+# Each line pins one file at the number of such lines it had: `cargo xtask
+# structure` fails if it has more, and rewrites the number downwards when
+# some are refilled. A line is refilled when its paragraph or its statement
+# is touched, and not in a sweep. A file with none left leaves the list on
+# the next run. Raising a number is the thing this file exists to stop, and
+# a file that is not on the list has no line past the width.
+#
+# <lines past the width> <path from the workspace root>

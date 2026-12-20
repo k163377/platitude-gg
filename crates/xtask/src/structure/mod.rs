@@ -29,8 +29,8 @@
 //! is declared under a name a QML type it is rooted in has
 //! ([`covered_names`]), what stands in a seat built late is read into
 //! only where the seat is built ([`late_seats`]), what the application
-//! holds of a write names no bridge ([`bridgeless`]), and a QML line is
-//! no wider than a line may be ([`widths`]).
+//! holds of a write names no bridge ([`bridgeless`]), and no QML file has
+//! more lines past the width than it is pinned at ([`widths`]).
 //!
 //! The fn half of the same § is left to clippy's `too_many_lines`.
 

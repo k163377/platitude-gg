@@ -163,9 +163,9 @@ const CHECKS: [Check; 20] = [
     },
     Check {
         ask: widths::check,
-        red: "QML line(s) wider than a line may be",
+        red: "QML file(s) with more lines past the width than they are pinned at",
         rule: Some(widths::RULE),
-        green: "QML files and scripts keeping their lines to the width",
+        green: "QML files and scripts with no more lines past the width than their pins",
     },
 ];
 

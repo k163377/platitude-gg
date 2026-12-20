@@ -145,7 +145,9 @@ pub(super) const ENTRIES: &str =
       raised to warn in the workspace lints, and an existing long function
       carries #[expect(clippy::too_many_lines)] until it is cut up. The
       other checks of how the tree is divided run here too; their list
-      heads crates/xtask/src/structure/mod.rs.
+      heads crates/xtask/src/structure/mod.rs. One of them has pins of its
+      own, kept the same way: crates/xtask/width-baseline.txt holds each
+      QML file to the lines it already had past 120 characters.
 
   waits
       No test takes a stretch of clock for an answer, and no verb of this
