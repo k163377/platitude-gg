@@ -11,6 +11,7 @@ pub mod holders;
 pub mod integrate;
 pub mod push;
 pub mod remote;
+pub mod rename_held;
 pub mod repo;
 pub mod screen;
 pub mod seen;
