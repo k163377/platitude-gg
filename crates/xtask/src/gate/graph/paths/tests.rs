@@ -82,3 +82,22 @@ fn a_re_export_below_a_scoped_item_is_still_read() {
     assert_eq!(named["GUI"], vec!["approval", "gui"]);
     assert_eq!(globs, vec![vec!["hooks".to_string()]]);
 }
+
+/// `use console as stop;` reads the child by its bare name, with no `::`
+/// to tell it by; the same word anywhere else is a name of the code's own.
+#[test]
+fn a_child_a_use_names_whole_is_a_path_and_the_bare_word_is_none() {
+    let bare: BTreeMap<String, Vec<String>> = [(
+        "console".to_string(),
+        vec!["self".to_string(), "console".to_string()],
+    )]
+    .into();
+    let found = paths_in(
+        "#[cfg(windows)]\nuse console as stop;\npub(crate) use console;\n\
+         fn f(console: u8) -> u8 { console as u8 }\n",
+        &BTreeMap::new(),
+        &bare,
+    );
+    let joined: Vec<String> = found.iter().map(|p| p.join("::")).collect();
+    assert_eq!(joined, vec!["self::console", "self::console"]);
+}

@@ -7,9 +7,9 @@ use super::text::is_ident;
 
 /// Every path in `code` that starts from a root this graph knows: the
 /// keyword roots, the crates another crate can name, and the words
-/// `bare` says stand for a path (`super::named::bare_roots`). Braced
-/// groups are split into one path each; a `self` or `*` item is the
-/// group's base.
+/// `bare` says stand for a path (`super::named::bare_roots`) — such a word
+/// alone, where a `use` names it whole. Braced groups are split into one
+/// path each; a `self` or `*` item is the group's base.
 pub(super) fn paths_in(
     code: &str,
     crate_roots: &BTreeMap<String, String>,
@@ -32,8 +32,11 @@ pub(super) fn paths_in(
         let word = &code[start..i];
         let keyword = matches!(word, "crate" | "super" | "self");
         let stands_for = bare.get(word);
+        let whole = stands_for.is_some()
+            && code[..start].ends_with("use ")
+            && (code[i..].starts_with(';') || code[i..].starts_with(" as "));
         if !(keyword || stands_for.is_some() || crate_roots.contains_key(word))
-            || !code[i..].starts_with("::")
+            || !(whole || code[i..].starts_with("::"))
         {
             continue;
         }
