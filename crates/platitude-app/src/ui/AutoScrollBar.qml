@@ -81,7 +81,7 @@ ScrollBar {
     /// Whether a press's step is still gliding.
     readonly property bool stepping: bar.stepSend.gliding
 
-    /// Where the view may stand: its own `clampY` where it keeps one (margins, a room of its own), else its extent.
+    /// Where the view may stand: its own `clampY` where it keeps one (margins, a room of its own), its extent otherwise.
     function limitY(y) {
         const v = bar.view
         if (typeof v.clampY === "function")

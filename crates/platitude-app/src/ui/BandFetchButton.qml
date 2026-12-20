@@ -15,8 +15,8 @@ import platitude.ui.words
 // before changing): the answer comes ahead of the reading, and a ring stopped on it says done over a screen the fetch
 // has not reached. The `!` and the count of failures come at the answer all the same (`RepoTab::fetch_settled`). One
 // or two failures in a row — `fetch`, word and mark unchanged, a `warning` `!` past the chip. Three in a row, or one
-// that no retry mends (`RepoTab::fetch_settled`) — stopped: `Resume`, no chip, a `warning` frame, word and mark down
-// to `textSecondary`, the `!` kept. Every state but fetching takes a press.
+// that no retry mends (`RepoTab::fetch_settled`) — stopped: `Resume`, no chip, a `warning` frame, word and mark down to `textSecondary`, the `!` kept. Every state but
+// fetching takes a press.
 ActionButton {
     id: fetchButton
 
@@ -26,10 +26,9 @@ ActionButton {
     property bool busyLatched: false
     /// Fetches that failed in a row, whoever asked for them (counted by `RepoTab::fetch_settled`).
     readonly property int fails: fetchButton.curPage !== null ? fetchButton.curPage.pageTab.fetchFailures : 0
-    /// Enough of them that the timer was stopped — three, or one that no retry mends (`RepoTab::fetch_settled`). Only
-    /// a press on this button starts it again — one click, no hold, and the warning stays yellow (user decision — ask
-    /// before changing): `Resume` only restarts what stopped, losing and spreading nothing
-    /// (規約 §回数押し「失うものをその場に出す」).
+    /// Enough of them that the timer was stopped — three, or one that no retry mends (`RepoTab::fetch_settled`). Only a press on this button starts
+    /// it again — one click, no hold, and the warning stays yellow (user decision — ask before changing): `Resume`
+    /// only restarts what stopped, losing and spreading nothing (規約 §回数押し「失うものをその場に出す」).
     /// With no timer to stop (automatic fetching off) this step never comes: the button stays `fetch` with the `!`,
     /// having no new move to offer.
     /// Headless: `fetch-resume`, through the button's own press (`TopBar.fetchNow`).

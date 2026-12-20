@@ -29,8 +29,8 @@ Popup {
     /// `SectionPeekPopup`). The card spells its own `closePolicy` from this (below).
     property bool closesOnPressOutside: true
     /// Set for a card whose place the app itself keeps above the foot hung from the frame's (`WindowPixels.hungFoot`):
-    /// Qt then gets no bottom margin to push it by. Pushed up off the hung foot, the card is hung back after the rule
-    /// has landed what is inside it (`pushedHang`), and every place landed there stands a share of a device pixel off.
+    /// Qt then gets no bottom margin to push it by. Pushed up off the hung foot, the card is hung back after the rule has
+    /// landed what is inside it (`pushedHang`), and every place landed there stands a share of a device pixel off.
     property bool keptAboveFoot: false
     /// Pushed up against the window's foot by Qt, a card hangs from the frame's foot (`WindowPixels.pushedHang`), on
     /// its item — the face's parent.

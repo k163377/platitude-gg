@@ -35,7 +35,7 @@ Item {
             "window-maximize", "window-restore", "app-window", "unified", "split", "eye", "eye-off", "slash", "no",
             "no-entry", "search", "github", "open-up", "open-down"]
         /// Four times the grid, so a pixel's antialiasing is a quarter of one at the grid's own size: at the window's
-        /// sizes a thin end — a round cap, a point — leaves less than a pixel of ink at the edge and the reading leans.
+        /// sizes a thin end — a round cap, a point — leaves less than a pixel of ink at the edge, and the reading leans.
         readonly property int large: Theme.iconMd * 4
         /// The line's share of the box, at each weight the window draws: the grid's own (`iconMd`), the small mark kept
         /// at the grid's line (`iconSm`) and the large one (`iconXl`). A half line reaches a different share of the

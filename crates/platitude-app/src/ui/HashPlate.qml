@@ -36,8 +36,8 @@ ColumnLayout {
     signal parentClicked(string oidHex)
 
     // ---- how the parent line fits its room ----
-    /// The digits a hash shows whole, and the fewest it is cut to: a parent's before the tail of the line gives way,
-    /// the own hash's before a long name beside it is cut (`shaDigits`).
+    /// The digits a hash shows whole, and the fewest it is cut to: a parent's before the tail of the line gives way, the
+    /// own hash's before a long name beside it is cut (`shaDigits`).
     readonly property int wholeDigits: 8
     readonly property int cutDigits: 3
     /// How many of the own hash's digits stand: whole, or cut down to `cutDigits` beside a name that wants the room

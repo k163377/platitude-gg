@@ -33,8 +33,8 @@ AppListView {
     function takeKeyboard() {
         graphList.forceActiveFocus()
     }
-    // With a diff open over the graph, the arrows would walk the selection behind it and so close the diff. A tab
-    // switch leaves by the same road.
+    // With a diff open over the graph, the arrows would walk the selection behind it and so close the diff. A tab switch
+    // leaves by the same road.
     letsGoOffScreen: true
     flickDeceleration: 8000
     maximumFlickVelocity: 9000

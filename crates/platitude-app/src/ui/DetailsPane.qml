@@ -14,8 +14,8 @@ ColumnLayout {
 
     required property var details
     /// The commits a choice holds (`GraphModel.chosenRows` — one record per row: `oid`, `sha8`, `subject`, `body`,
-    /// `author`, `authorTime`, `avatar`, `avatarUrl`, `mates`, `laneAbove`, `laneBelow`); empty while one commit is
-    /// being read (デザイン規約 §複数のコミットを選ぶ).
+    /// `author`, `authorTime`, `avatar`, `avatarUrl`, `mates`, `laneAbove`, `laneBelow`); empty while one commit is being
+    /// read (デザイン規約 §複数のコミットを選ぶ).
     property var chosenCommits: []
     /// The card the page has out, by target key (`RowHoverHost.cardKey`), so the row it is of keeps its band.
     property string cardKey: ""

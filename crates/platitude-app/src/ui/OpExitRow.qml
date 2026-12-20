@@ -173,8 +173,8 @@ Item {
         spinning: holdDrive.loading
     }
     // Presses just dropped under the hand (`alertShown`): a `!` on the right shoulder of the sentence's last line,
-    // wherever it wraps — words with no chip, so on that line's top (`WordShoulderMark.lineTop`) — half a gap inside
-    // the card's frame, which stands the bleed past the row (`fillBleed`).
+    // wherever it wraps — words with no chip, so on that line's top (`WordShoulderMark.lineTop`) — half a gap inside the
+    // card's frame, which stands the bleed past the row (`fillBleed`).
     WordShoulderMark {
         visible: opRow.alertShown
         tint: opRow.lifted ? Theme.textOnAccent : Theme.warning

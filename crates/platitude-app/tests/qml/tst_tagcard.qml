@@ -19,8 +19,7 @@ Item {
     /// has and why each greys (`rows` / `whys`, core's words; `whys` by row) — data; the rule is `menu::tests`'s.
     function linesOf(rows, whys) {
         return GitFacts.seated({ "rows": rows,
-                                 "whys": rows.map(row => whys !== undefined && whys[row] !== undefined
-                                                         ? whys[row] : "") })
+                                 "whys": rows.map(row => whys !== undefined && whys[row] !== undefined ? whys[row] : "") })
     }
     readonly property var here: root.linesOf(["tag-here", "push-tag", "delete-tag"])
     readonly property var overThere: root.linesOf(["tag-here", "delete-remote-tag"])
@@ -29,10 +28,10 @@ Item {
     readonly property var both: root.linesOf(root.bothRows)
     /// A reading held back — the remote's copy on another commit, or several remotes carrying the name — keeps both
     /// rows that reach over there in their seats, greyed.
-    readonly property var drifted:
-        root.linesOf(root.bothRows, { "delete-remote-tag": "tag-drifted", "delete-tag-both": "tag-drifted" })
-    readonly property var unnamed:
-        root.linesOf(root.bothRows, { "delete-remote-tag": "tag-unnamed", "delete-tag-both": "tag-unnamed" })
+    readonly property var drifted: root.linesOf(root.bothRows,
+                                                { "delete-remote-tag": "tag-drifted", "delete-tag-both": "tag-drifted" })
+    readonly property var unnamed: root.linesOf(root.bothRows,
+                                                { "delete-remote-tag": "tag-unnamed", "delete-tag-both": "tag-unnamed" })
 
     /// The menu the card hangs off, which draws the card's rows off the answer (`MenuLines`), as every entrance's.
     readonly property MenuLines lines: MenuLines {

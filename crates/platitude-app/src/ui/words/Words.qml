@@ -388,8 +388,8 @@ QtObject {
     /// the row has it: `holder` the worktree that has the branch out, `local` the branch a remote row lands on, `place`
     /// where a new worktree would go (`NavSectionModel.newWorktreeFor`'s answer), `upstream` the remote branch the
     /// branch tracks, `head` the branch the worktree is on, `counterpart` the reading a delete reaches, `reach` /
-    /// `carriers` where a tag's deletes reach and who carries it, `target` where a push goes, `lockReason` what the
-    /// lock was given, `worktree` the other worktree whose changes the row brings, `op` the operation stopped here (the
+    /// `carriers` where a tag's deletes reach and who carries it, `target` where a push goes, `lockReason` what the lock
+    /// was given, `worktree` the other worktree whose changes the row brings, `op` the operation stopped here (the
     /// row's menu hands it — `AppMenu.opName`), `reading` the remote branch a reason about its remotes names,
     /// `fetchers` the remotes that fetch into it (`sharedFetch`) and `source` the ref over there its one remote fetches
     /// it from.

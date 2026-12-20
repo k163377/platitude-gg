@@ -3467,8 +3467,8 @@ FocusScope {
     /// not out of reach — and while a stream brings the rows back from nothing (`GraphModel.loading`, a Reload's): a
     /// row not back yet is no further away than it was. Read again on each `statsChanged` as the graph's rows move — a
     /// press on `Load more` walks toward it; not a binding, since `graphModel.rowOf` is a slot and no binding follows a
-    /// slot. Headless: `recover-escape`'s `notLoaded=`. An entry with nothing to draw (`recoverDraws`) waits for no
-    /// walk: every part of it is in reach at the pick.
+    /// slot. Headless: `recover-escape`'s `notLoaded=`. An entry with nothing to draw (`recoverDraws`) waits for no walk:
+    /// every part of it is in reach at the pick.
     property var recoverReach: []
     function readRecoverReach() {
         const picked = page.recoverPicked
@@ -5115,8 +5115,8 @@ FocusScope {
         splitWatch.dragPast(which)
     }
     /// Automation: the split bar `place` names — `sidebar` / `details` / `log` (`SplitBarWatch.barFor`) — whose
-    /// double-click a run raises, and the right pane's or the log's floor, which the run's own working of where it
-    /// lands is held to (`_PGG_AUTO_ACT=divider-double`).
+    /// double-click a run raises, and the right pane's or the log's floor, which the run's own working of where it lands
+    /// is held to (`_PGG_AUTO_ACT=divider-double`).
     function splitBarFor(place) {
         return splitWatch.barFor(place)
     }

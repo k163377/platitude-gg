@@ -4,11 +4,11 @@ import platitude.ui
 // ---- a menu drawn off core's answer ------------------------------------
 // One stand's answer (`GitFacts.menuOn` and the other doors — core's `menu::lines`, `encode::MenuAnswer`): which rows
 // the menu and its cards have, why each is greyed, and the seat each stands in. The answer decides the menu (core's
-// `menu` module says the rule): a row is declared once, in its menu, and names its kind (`AppMenuItem.word`); this
-// draws the first level `menu` and the type's cards it carries (`AppMenu.word`) off the answer — which rows are on
-// offer, why each greys (`AppMenuItem.why`), their order, and a divider where the group changes. No row of the type
-// writes its own `offered` or `blockedReason`, and no divider stands between two of them (`cargo xtask structure`).
-// What a press sends stays the row's own.
+// `menu` module says the rule): a row is declared once, in its menu, and names its kind (`AppMenuItem.word`); this draws
+// the first level `menu` and the type's cards it carries (`AppMenu.word`) off the answer — which rows are on offer, why
+// each greys (`AppMenuItem.why`), their order, and a divider where the group changes. No row of the type writes its
+// own `offered` or `blockedReason`, and no divider stands between two of them (`cargo xtask structure`). What a press
+// sends stays the row's own.
 //
 // Drawn with every answer. A fresh stand (the shape let go — `release`) moves the rows into the answer's order and
 // parts the groups; standing again with the menu up (`again`, the shape held — `AppMenu.holdShape`) moves only what
@@ -330,9 +330,9 @@ QtObject {
                 level.moveItem(from, groups.length)
             groups.push(entry.group)
         }
-        // Made under the menu's face, an item every menu has, then moved into the list by `insertItem`; `removeItem`
-        // above destroys it. Made under the menu itself, which is no item, it stands out of the scene and Qt warns;
-        // made under the menu's list, it does not divide (`tst_menulines`).
+        // Made under the menu's face, an item every menu has, then moved into the list by `insertItem`; `removeItem` above
+        // destroys it. Made under the menu itself, which is no item, it stands out of the scene and Qt warns; made under
+        // the menu's list, it does not divide (`tst_menulines`).
         if (feet > 0)
             level.insertItem(level.count - feet, dividerPart.createObject(level.background, { "inMenu": level }))
         for (let at = groups.length - 1; at > 0; at--) {

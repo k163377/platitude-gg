@@ -7,8 +7,8 @@ import platitude.ui
 
 // One report as the notice bar draws it: its ground and hairline, the two lines, how many stand behind it and the `OK`.
 // A sheet of its own, since two of them are on the bar while one takes the other's place (`NoticeBar.wear`) — the one
-// that says the report, and for those frames the picture of the one that stood. What each property says is
-// `NoticeBar`'s, which holds them.
+// that says the report, and for those frames the picture of the one that stood. What each property says is `NoticeBar`'s,
+// which holds them.
 Rectangle {
     id: face
 

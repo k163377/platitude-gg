@@ -191,8 +191,8 @@ Item {
                                                                           - op.witnessed("rightBefore")) < 1) })
                 return
             }
-            // Put back, the window comes back at the squeezed width it was maximised from: widened past it, the list
-            // has room for the reader's width again.
+            // Put back, the window comes back at the squeezed width it was maximised from: widened past it, the list has
+            // room for the reader's width again.
             if (arg === "narrow-back" && op.at("windowed")) {
                 if (!Awaited.all("window_fill_windowed", { "windowed": window.visibility === Window.Windowed }))
                     return

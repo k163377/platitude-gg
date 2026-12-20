@@ -28,8 +28,8 @@ Control {
         label: root.shortHeading
         accept: ""
     }
-    /// The ✕'s mark as the bar asks it for its air (`AskBar.askColumns.closeInk`) — sized once the bar's words are
-    /// built, at its first opening (`AskBar.askBody`).
+    /// The ✕'s mark as the bar asks it for its air (`AskBar.askColumns.closeInk`) — sized once the bar's words are built,
+    /// at its first opening (`AskBar.askBody`).
     NavIcon {
         id: closeInk
         visible: false

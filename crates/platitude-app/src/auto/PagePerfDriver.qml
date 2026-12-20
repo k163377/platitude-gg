@@ -56,8 +56,8 @@ Item {
 
     readonly property bool graphVisible: graphPane.visible && !page.diffShown
                                         && graphPane.width > 0 && graphPane.height > 0
-    readonly property bool ready: AppBackend.identityState === "ready" && repoTab.state === "open"
-                                  && !graphModel.loading && graphModel.finishCount > 0 && branchesModel.refsLoaded
+    readonly property bool ready: AppBackend.identityState === "ready" && repoTab.state === "open" && !graphModel.loading
+                                  && graphModel.finishCount > 0 && branchesModel.refsLoaded
                                   && worktree.loaded
 
     // Every stage change goes through here, and says itself (`perf_stage`).

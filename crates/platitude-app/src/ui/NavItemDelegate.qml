@@ -139,8 +139,8 @@ Item {
     /// "rename" (the name is in the box), "branch", "tag" or "worktree" (a name for a new one on this row's commit —
     /// the last a branch out in a worktree of its own).
     property string editMode: ""
-    /// What a rename in that box renames — `branch` / `remote` / `tag` / `stash` / `worktreeFolder`, held by the
-    /// sidebar (`SidebarRowGestures.editKind`); the row's own kind until something is typed into.
+    /// What a rename in that box renames — `branch` / `remote` / `tag` / `stash` / `worktreeFolder`, held by the sidebar
+    /// (`SidebarRowGestures.editKind`); the row's own kind until something is typed into.
     property string editKind: navRow.kindHint
     /// What has been typed so far, held by the sidebar so a row that scrolls off and back keeps it.
     property string editText: ""

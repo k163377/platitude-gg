@@ -18,9 +18,8 @@ function passed(test) {
 /// clocks they wait on. Two things it does not answer for: the hover Qt hands out on a frame — after the scene moved
 /// under a still hand (a scroll, rows moved or rewritten, a popup come or gone), the caller waits first for the hand to
 /// be heard where it is now (the row that came under it lit, `HandWatch.known`), or for a frame it asked for
-/// (`window.update()`, then `waitForRendering`) — and a frozen seat, whose thaw decides again (`HoverSeat.frozen`).
-/// `hovers` is the `Hovers` singleton, which this library cannot import; the caller compares, so a failure names the
-/// caller's line.
+/// (`window.update()`, then `waitForRendering`) — and a frozen seat, whose thaw decides again (`HoverSeat.frozen`). `hovers` is the `Hovers` singleton, which this library cannot import; the caller compares, so a
+/// failure names the caller's line.
 function deciding(test, hovers) {
     passed(test)
     return hovers.deciding()

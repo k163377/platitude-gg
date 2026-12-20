@@ -309,8 +309,8 @@ Item {
         // Other products put the door on that row too (GitKraken: `Open Worktree` on each worktree's WIP node).
         AppMenuItem {
             id: carriedOpenRow
-            //: The row that leads to the worktree whose uncommitted changes these are; its name follows it — the
-            //: folder's, or the branch the repository's own worktree has out.
+            //: The row that leads to the worktree whose uncommitted changes these are; its name follows it — the folder's,
+            //: or the branch the repository's own worktree has out.
             words: qsTr("Open")
             nameMark: rowMenu.carriedHome ? "home" : "tree"
             codeName: rowMenu.carriedName
@@ -363,8 +363,8 @@ Item {
             // A branch another worktree holds leads to that worktree, in the same words as the sidebar's row
             // (デザイン規約 §メニュー).
             code: rowMenu.heldLeaf === "" ? "switch" : ""
-            //: The row that leads to the worktree holding this branch; its name follows it — the folder's, or the
-            //: branch the repository's own worktree has out.
+            //: The row that leads to the worktree holding this branch; its name follows it — the folder's, or the branch
+            //: the repository's own worktree has out.
             words: rowMenu.heldLeaf === "" ? "" : qsTr("Open")
             nameMark: rowMenu.heldLeaf === "" ? "" : rowMenu.heldHome ? "home" : "tree"
             codeName: rowMenu.heldLeaf

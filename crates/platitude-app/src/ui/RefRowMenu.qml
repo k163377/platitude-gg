@@ -7,8 +7,8 @@ import platitude.ui.words
 
 // The right-click on a ref wherever it is drawn — sidebar row, graph chip, a row of a chip's stacked list — so a
 // branch offers the same things everywhere. Decided as it opens and stood again on the tree as it is while it stands,
-// its rows kept — when a command it waited for has ended (`standAgain`) and when what it reads moves
-// (`MenuLines.moved`; デザイン規約 §メニュー).
+// its rows kept — when a command it waited for has ended (`standAgain`) and when what it reads moves (`MenuLines.moved`;
+// デザイン規約 §メニュー).
 //
 // It carries only what the row's gestures do not reach: a rename is a click or two away on the row itself
 // (デザイン規約 §メニュー「置くのは、そこにしか入口が無いものだけ」).
@@ -351,8 +351,8 @@ Item {
             // names where it goes before the press, so the chip gives way to `Open` and the worktree's name behind its
             // tree mark — no `!`, since nothing is asked.
             code: refRowMenu.heldLeaf === "" ? "switch" : ""
-            //: The row that leads to the worktree holding this branch; its name follows it — the folder's, or the
-            //: branch the repository's own worktree has out.
+            //: The row that leads to the worktree holding this branch; its name follows it — the folder's, or the branch
+            //: the repository's own worktree has out.
             words: refRowMenu.heldLeaf === "" ? "" : qsTr("Open")
             nameMark: refRowMenu.heldLeaf === "" ? "" : refRowMenu.heldHome ? "home" : "tree"
             codeName: refRowMenu.heldLeaf

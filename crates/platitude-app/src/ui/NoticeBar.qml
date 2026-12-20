@@ -12,8 +12,8 @@ import platitude.ui.words
 // and a standing question waits its turn behind them all (`AskBar.held`): one bar comes down over the middle of the
 // page at a time, the upper first.
 //
-// `OK` only says "read": one click takes the report off — the bar goes up, or the one behind takes its place
-// (`wear`) —, and Escape does the same — a count of presses is for an answer that loses something (§回数押し). No ✕: the
+// `OK` only says "read": one click takes the report off — the bar goes up, or the one behind takes its place (`wear`) —,
+// and Escape does the same — a count of presses is for an answer that loses something (§回数押し). No ✕: the
 // question bar's ✕ walks away without answering, and a report has nowhere to walk away to.
 Rectangle {
     id: bar
@@ -45,11 +45,11 @@ Rectangle {
     /// where there is none.
     property int behind: 0
 
-    /// Puts `notice` (`RepoPage.stackNotice`) on the bar, `behind` unread behind it. While the bar stands, the two
-    /// change places in it (user decision — ask before changing): **the one that stood goes up and off as the next
-    /// comes down, in front of it** — one that just came in and one uncovered by `OK` alike, since words written over
-    /// words would show nothing at all of the same write failing twice. The graph takes no part in it (`RowsStill`):
-    /// the bar itself only goes from the one's height to the other's. A bar still out of sight has nothing to send off.
+    /// Puts `notice` (`RepoPage.stackNotice`) on the bar, `behind` unread behind it. While the bar stands, the two change
+    /// places in it (user decision — ask before changing): **the one that stood goes up and off as the next comes down,
+    /// in front of it** — one that just came in and one uncovered by `OK` alike, since words written over words would
+    /// show nothing at all of the same write failing twice. The graph takes no part in it (`RowsStill`): the bar itself
+    /// only goes from the one's height to the other's. A bar still out of sight has nothing to send off.
     function wear(notice, behind) {
         if (bar.open && bar.height > 0)
             bar.trade()
@@ -154,8 +154,8 @@ Rectangle {
     // The ground is the sheets' own (`NoticeFace`): between two trading places the bar shows the graph's.
     color: Theme.bgSurface
     implicitHeight: bar.openHeight
-    /// Animates only the travel down and back up, and from one report to the next (`AskBar.travelling`): a standing
-    /// report handed longer words takes the room in the pass that draws them, or the clip shears the extra lines.
+    /// Animates only the travel down and back up, and from one report to the next (`AskBar.travelling`): a standing report handed longer words takes
+    /// the room in the pass that draws them, or the clip shears the extra lines.
     property bool travelling: false
     onSettledChanged: if (bar.settled) bar.travelling = false
     onShutChanged: if (bar.shut) bar.travelling = false

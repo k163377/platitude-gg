@@ -59,10 +59,10 @@ QtObject {
     }
 
     /// A placeless request, answered where the keyboard is (`focus`, the window's active focus item): the box holding
-    /// the caret through its own seat (`FieldMenuSeat.offer`), else the nearest surface up from it that answers the
-    /// menu key (`menuFromKeys`). Taken from the window, not from the surface: Qt hands the request to the items
-    /// standing at the focus's origin rounded to a whole pixel, which leaves out a surface whose origin has a fraction
-    /// rounded down. Says whether one answered.
+    /// the caret through its own seat (`FieldMenuSeat.offer`), else the nearest surface up from it that answers the menu
+    /// key (`menuFromKeys`). Taken from the window, not from the surface: Qt hands the request to the items standing at
+    /// the focus's origin rounded to a whole pixel, which leaves out a surface whose origin has a fraction rounded down.
+    /// Says whether one answered.
     function answer(focus) {
         for (let item = focus; item; item = item.parent) {
             for (let i = 0; i < item.children.length; i++) {

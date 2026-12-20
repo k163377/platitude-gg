@@ -1,11 +1,11 @@
 import QtQuick
 import platitude.ui
 
-// The graph column's right edge: lanes, faces and badges sink into the ground together over `spaceSm`, from the
-// column's edge to where the message tick stands (user decision — ask before changing; `GraphColumnMetrics`). One place
-// and one depth for all of them: cut apart, a narrowing column drops the line first and leaves the face afloat. The
-// ground is the row's own, selection and pointer washes included, and the edge stays with the column while the lanes
-// are sent sideways. The HEAD pin sinks at the same edge; a lane fading out of the pin also sinks here, and the corner
+// The graph column's right edge: lanes, faces and badges sink into the ground together over `spaceSm`, from the column's
+// edge to where the message tick stands (user decision — ask before changing; `GraphColumnMetrics`). One place and
+// one depth for all of them: cut apart, a narrowing column drops the line first and leaves the face afloat. The ground
+// is the row's own, selection and pointer washes included, and the edge stays with the column while the lanes are
+// sent sideways. The HEAD pin sinks at the same edge; a lane fading out of the pin also sinks here, and the corner
 // where both fades meet takes the product of the two, so neither edge shows a step. At the floor the badge's tip sinks
 // too and no ink reaches the tick; with every lane in the column, nothing reaches the strip. Laid by the ink's owner at
 // that edge, over the ink, and as tall as one ground: two over the same ink would steepen the fade.

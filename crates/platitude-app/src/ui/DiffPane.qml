@@ -51,10 +51,10 @@ Rectangle {
     property string worktreeName: ""
     /// That worktree is the repository's own (`DiffPaneHeader.worktreeHome`).
     property bool worktreeHome: false
-    /// Whether a part of this diff could be staged at all: this window's own file, a write it may make, not a new
-    /// file — its one hunk is the whole file (デザイン規約 §diff の中のステージ) — nor a conflicted one, whose combined
-    /// diff `git apply` refuses (and so does core, `stage::refuse_combined`). All keep the header's one word. The hunk
-    /// and line tools stand wherever this holds — pressable but where `partsRefusedWhy` says otherwise.
+    /// Whether a part of this diff could be staged at all: this window's own file, a write it may make, not a new file —
+    /// its one hunk is the whole file (デザイン規約 §diff の中のステージ) — nor a conflicted one, whose combined diff
+    /// `git apply` refuses (and so does core, `stage::refuse_combined`). All keep the header's one word. The hunk and
+    /// line tools stand wherever this holds — pressable but where `partsRefusedWhy` says otherwise.
     readonly property bool partsPossible: diffPane.fromWorktree && diffPane.writable && !diffPane.diffModel.isNewFile
                                           && !diffPane.combined
     /// Why the file goes whole where parts were possible: a gitlink or a file through Git LFS, a part of whose patch

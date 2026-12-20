@@ -680,8 +680,8 @@ Item {
 
     // The worktree this tab stands in, its folder renamed: the session stands down for git, and the tab stands in the
     // new folder on a session of its own, the page and the words written there kept (デザイン規約 §タブの所作).
-    // The argument is `<folder>=<new name>`; the tab is stood in `<folder>` first, by its WORKTREES row. The rename
-    // goes in through the left menu's box door (`SidebarPane.beginRename` — the gesture is `worktree-rename`'s).
+    // The argument is `<folder>=<new name>`; the tab is stood in `<folder>` first, by its WORKTREES row. The rename goes
+    // in through the left menu's box door (`SidebarPane.beginRename` — the gesture is `worktree-rename`'s to judge).
     WindowStage {
         id: worktreeFollowTimer
         name: "worktree_follow"

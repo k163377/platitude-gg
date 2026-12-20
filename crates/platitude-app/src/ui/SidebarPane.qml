@@ -27,9 +27,8 @@ Rectangle {
     /// Folded down to the rail. Held by the page: opening a diff or a rebase plan folds it (`RepoPage.foldForDiff` /
     /// `foldForPlan`).
     required property bool collapsed
-    /// The commit the history is on — the one the details pane reads — empty while it is on none
-    /// (`RepoPage.selectedOid`). The mark the last click left is full only on a row naming it
-    /// (`NavItemDelegate.markHere`).
+    /// The commit the history is on — the one the details pane reads — empty while it is on none (`RepoPage.selectedOid`).
+    /// The mark the last click left is full only on a row naming it (`NavItemDelegate.markHere`).
     property string hereOid: ""
     /// The plan's freeze: while a rebase is being composed the only way into a write is the run button, so the list and
     /// the rail wear the disabled step whole (規約 §無効; デザイン規約 §フル interactive rebase). The `>_` band at the
@@ -422,8 +421,8 @@ Rectangle {
     /// `RepoPage.keepBuilt`).
     property bool keepBuilt: false
 
-    // Opens under a standing menu too — the hand is on the rail, and a menu raised elsewhere does not hold what it
-    // opens (user decision — ask before changing; `SectionPeekPopup`). Only the menu's standing up closes it
+    // Opens under a standing menu too — the hand is on the rail, and a menu raised elsewhere does not hold what it opens
+    // (user decision — ask before changing; `SectionPeekPopup`). Only the menu's standing up closes it
     // (`onMenuAreaChanged`). Headless: `menu-peek`, against `nav-peek`.
     function openPeek(kind, top) {
         peekSeat.active = true

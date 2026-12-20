@@ -182,10 +182,10 @@ AppCard {
     x: peek.paneW
     y: peek.top
     width: peek.listW
-    // Header band (`NavHeader`, `rowHeight` — `headerHeight` is the fold block's) + rows + the room the open row grew
-    // by (`NavList.openRoom`, as a section of the panel asks for it) + the frame's two lines, at most to the pane's
-    // foot — only short of that does the list scroll the top away to show the lines. Never empty: a cell holding a zero
-    // does not open (NavRail).
+    // Header band (`NavHeader`, `rowHeight` — `headerHeight` is the fold block's) + rows + the room the open row grew by
+    // (`NavList.openRoom`, as a section of the panel asks for it) + the frame's two lines, at most to the pane's foot —
+    // only short of that does the list scroll the top away to show the lines. Never empty: a cell holding a zero does
+    // not open (NavRail).
     height: Math.min(Theme.rowHeight + peekList.count * Theme.rowHeight + peekList.openRoom + 2 * Theme.borderWidth,
                      Math.max(0, peek.paneH - peek.top))
     // Keeps the frame out from under the content: `Popup` lays content over the whole face, and at zero the opaque

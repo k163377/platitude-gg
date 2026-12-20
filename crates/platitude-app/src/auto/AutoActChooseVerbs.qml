@@ -425,7 +425,7 @@ AutoActPart {
             return chooseTimer.rows[1] + 2
         }
         /// Through the page's own opener, the one a file row's press goes to; the stack is the shot, so its rows are
-        /// waited for. `bands=` is the claim; the picture is read for the order band, heading, lines, twice over.
+        /// waited for. `bands=` is the claim; the picture is read for the order band, heading, lines, band, heading, lines.
         function stacked() {
             const op = chosenRowTimer
             if (op.at("start")) {

@@ -75,10 +75,10 @@ Control {
             }
             return parts
         }
-        /// The parts in the order they are to give, each as whether the phrase holds it and whether it has begun to
-        /// give way on screen: `+N` gone, the words cut, the ref cut past its share, the command's chip cut
-        /// (`CodeChip.cut`), the face gone, the ref under its share — read off its cap (`tailCap`), not its drawn
-        /// width, since a chip draws up to a glyph short of its cap.
+        /// The parts in the order they are to give, each as whether the phrase holds it and whether it has begun to give
+        /// way on screen: `+N` gone, the words cut, the ref cut past its share, the command's chip cut (`CodeChip.cut`),
+        /// the face gone, the ref under its share — read off its cap (`tailCap`), not its drawn width, since a chip
+        /// draws up to a glyph short of its cap.
         function gaveOnScreen(row) {
             const parts = drawn(row)
             const want = parts.tail.wantWidth

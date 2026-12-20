@@ -249,8 +249,8 @@ Item {
             compare(Hand.heldBar, null)
         }
 
-        /// A hand that moves while it holds an arrow or the track keeps it: the list the bar stands in must not take
-        /// the press for a drag of its rows.
+        /// A hand that moves while it holds an arrow or the track keeps it: the list the bar stands in must not take the
+        /// press for a drag of its rows.
         function test_a_moving_hand_keeps_the_arrow_and_the_track() {
             const x = paneBar.width / 2
             const low = paneBar.height - 2

@@ -17,9 +17,9 @@ import platitude.ui.words
 // before changing): the text is a surface to read, select and copy, and a line's answer to the pointer is putting its
 // mark out — the line itself lights only under a hand on a press that takes it, its mark or its hunk heading's words
 // (`pressLit`). Which row the pointer is on, and whether it is on the row's press, is the pane's question
-// (`hoverHunk` / `hoverLine` / `hoverPress`, `DiffPane.settlePointedRow`). A press on the mark writes that line at
-// once, and the line moves to the other side where it was pressed. Selecting lines is the text's (`DiffTextSelect`,
-// which takes the hit test); staging selects no lines.
+// (`hoverHunk` / `hoverLine` / `hoverPress`, `DiffPane.settlePointedRow`). A press on the mark writes that line at once,
+// and the line moves to the other side where it was pressed. Selecting lines is the text's (`DiffTextSelect`, which
+// takes the hit test); staging selects no lines.
 //
 // The two layouts are Loaders — only the one in use is built (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
 //

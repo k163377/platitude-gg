@@ -225,9 +225,9 @@ Rectangle {
             property bool follow: true
             onMovementEnded: list.follow = list.atYEnd
             onCountChanged: if (list.follow) list.positionViewAtEnd()
-            /// git's words came in under the newest row, after the row itself: they are what a failure's notice sends
-            /// the reader here for, so the end is followed to them too — once the list has laid them out
-            /// (`contentHeight`), since a place asked for before that is the end of the rows as they were.
+            /// git's words came in under the newest row, after the row itself: they are what a failure's notice sends the
+            /// reader here for, so the end is followed to them too — once the list has laid them out (`contentHeight`),
+            /// since a place asked for before that is the end of the rows as they were.
             property bool grew: false
             onContentHeightChanged: {
                 if (!list.grew)

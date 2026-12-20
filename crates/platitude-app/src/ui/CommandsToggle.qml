@@ -46,9 +46,9 @@ Rectangle {
     /// this mark moves between seats.
     readonly property bool wrong: toggle.curPage !== null && toggle.curPage.commandsWrong
     readonly property bool open: toggle.curPage !== null && toggle.curPage.commandsOpen
-    /// Lit to say where git's words went (`RepoPage.blinkCommands`): the discard log's seat's light
-    /// (`RecoverToggle.lit`) — the wash the seat wears under the hand — with the mark and the name in the red a failed
-    /// command wears, as a refusal is what lit it (user decision 2026-12-07 — ask before changing).
+    /// Lit to say where git's words went (`RepoPage.blinkCommands`): the discard log's seat's light (`RecoverToggle.lit`)
+    /// — the wash the seat wears under the hand — with the mark and the name in the red a failed command wears, as a
+    /// refusal is what lit it (user decision 2026-12-07 — ask before changing).
     readonly property bool lit: toggle.curPage !== null && toggle.curPage.commandsLit
     /// Automation: the colour the mark actually painted — proof the page's state reached it
     /// (`_PGG_AUTO_ACT=commands-clear`).

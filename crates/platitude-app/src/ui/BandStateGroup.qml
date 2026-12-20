@@ -104,8 +104,8 @@ Item {
     ///
     /// They disagree too where git has said nothing: the walk that would bring the graph up to date has printed nothing
     /// for its silence budget and runs on (`silent`, `RepoSession::walk_went_silent`) — the rows on screen are the ones
-    /// read before it, or what it streamed so far where it began on an empty graph (an opening, a Reload). The card
-    /// says so in its own line; the two above keep theirs. The walk landing takes the badge down.
+    /// read before it, or what it streamed so far where it began on an empty graph (an opening, a Reload). The card says
+    /// so in its own line; the two above keep theirs. The walk landing takes the badge down.
     readonly property bool staleBadgeShown: stateGroup.curPage !== null
                                             && (stateGroup.curPage.pageGraph.failed
                                                 || stateGroup.curPage.pageGraph.stale

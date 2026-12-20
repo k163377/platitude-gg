@@ -232,8 +232,8 @@ MenuItem {
 
     /// Why this row cannot be chosen right now. Greyed like a disabled row (§無効) but still hoverable, since the line
     /// is the point (デザイン規約 §メニュー の削除の表) — not `enabled: false`: a disabled `Control` takes no hover, so it
-    /// could not show the reason's tooltip. Presses, holds and keys do nothing. A row of the type says the type's
-    /// `why`, in `Words.menuWhy`'s words; a row outside the type sets its own. Headless: `delete-blocked-tip`.
+    /// could not show the reason's tooltip. Presses, holds and keys do nothing. A row of the type says the type's `why`,
+    /// in the words `Words.menuWhy` gives it; a row outside the type sets its own. Headless: `delete-blocked-tip`.
     property string blockedReason: menuItem.word !== "" ? Words.menuWhy(menuItem.why, menuItem.namesForWhy) : ""
     /// `whyNames`, with what the menu names for every row of the level (`AppMenu.opName`).
     readonly property var namesForWhy: Object.assign(
@@ -513,8 +513,8 @@ MenuItem {
     Accessible.name: [menuItem.tipLine, menuItem.tag].filter(part => part !== "").join(" ")
     Accessible.description: menuItem.holdPresses > 0 ? Words.pressToActivate(menuItem.holdPresses) : ""
 
-    // The one colour the row's chip and sentence follow, so the chip cannot disagree with its sentence. A held row
-    // wears its tone before it is touched at all (デザイン規約 §状態).
+    // The one colour the row's chip and sentence follow, so the chip cannot disagree with its sentence. A held row wears
+    // its tone before it is touched at all (デザイン規約 §状態).
     readonly property color wordColor: menuItem.greyed ? Theme.textMuted
                                      : menuItem.overFill ? Theme.textOnAccent
                                      : menuItem.armedPresses > 0 ? menuItem.holdTone : Theme.textPrimary

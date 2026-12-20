@@ -272,9 +272,9 @@ Item {
             fuzzyCompare(WindowPixels.drawnY(footList), 20 + 0.375, 1e-9, "its top where the layout put it")
         }
 
-        /// A card held on the foot hung from the frame's stands there, and the rows in it land on whole device pixels
-        /// of the window — taken at a height whose frame reaches past the window's foot, where Qt would push a card
-        /// that keeps a bottom margin up off it. At a whole ratio the frame is the window and the height stands.
+        /// A card held on the foot hung from the frame's stands there, and the rows in it land on whole device pixels of
+        /// the window — taken at a height whose frame reaches past the window's foot, where Qt would push a card that
+        /// keeps a bottom margin up off it. At a whole ratio the frame is the window, and the height is left as it is.
         function test_a_card_held_on_the_hung_foot_lands_its_rows() {
             const window = cardHost.Window.window
             const ratio = window.devicePixelRatio

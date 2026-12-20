@@ -283,9 +283,8 @@ QtObject {
         }
     }
     /// The heading of the notice a failed read gives (`RepoPage.tellReadFailure`), from `op`, the name core fails it
-    /// under (`SessionEvent::OpFailed`), in `writeFailed`'s form. The reads the window keeps up on its own — the
-    /// status, the refs, the listings, the graph — share one: what broke is the repository, not a thing somebody asked
-    /// for.
+    /// under (`SessionEvent::OpFailed`), in `writeFailed`'s form. The reads the window keeps up on its own — the status,
+    /// the refs, the listings, the graph — share one: what broke is the repository, not a thing somebody asked for.
     function readFailed(op) {
         switch (op) {
         case "details": return qsTr("Reading the commit failed")
@@ -488,9 +487,9 @@ QtObject {
         case "worktree-refused":
         case "worktree-not-added":
             return qsTr("git turned it down — see %1").arg(Words.commandsTitle)
-        // Locked after the menu opened. Not the lock's reason: that is its owner's own words
-        // (`worktree lock --reason`), which this line never carries (デザイン規約 §答えの要らない報せ) — the row's tip
-        // says them before the press, and git's sentence with them is in the log.
+        // Locked after the menu opened. Not the lock's reason: that is its owner's own words (`worktree lock --reason`),
+        // which this line never carries (デザイン規約 §答えの要らない報せ) — the row's tip says them before the press, and
+        // git's sentence with them is in the log.
         case "worktree-locked":
             return qsTr("It is locked.")
         // git goes on past what it could not delete — in the worktree's folder (a file held open on Windows, a path

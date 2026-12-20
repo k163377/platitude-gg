@@ -165,9 +165,9 @@ AppCard {
             color: Theme.textPrimary
             pixelSize: Theme.fontMd
         }
-        // Date, and beside it the co-author credit, written out (`CoAuthorLine`). On one baseline, both one-line fields
-        // set at a label's height, as `CommitAuthorRow`'s date line: a `CardText` date files the face's leading under
-        // its line, so centred beside the names it stands half of it high, and on the baseline the row grows by it.
+        // Date, and beside it the co-author credit, written out (`CoAuthorLine`). On one baseline, both one-line
+        // fields set at a label's height, as `CommitAuthorRow`'s date line: a `CardText` date files the face's leading
+        // under its line, so centred beside the names it stands half of it high, and on the baseline the row grows by it.
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spaceSm

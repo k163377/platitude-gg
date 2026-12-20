@@ -368,9 +368,9 @@ QtObject {
     /// (`CutMark.ruler`) — for a mark set at `at` in a holder on whole pixels, in the holder's x: the three at an even
     /// pitch of a third of that glyph's advance, the middle one at its middle, each on a whole pixel. The pitch is a
     /// dot and a pixel at least, so the dots stay apart: three take 8px, and a `…` narrower than that (a code face's
-    /// at 12px, 7px) has them reach a pixel past its left edge. Off the advance alone: a face's report of the glyph's
-    /// ink is rounded out, by a pixel on Noto Sans CJK JP, and dots set by it touch the letter before. Read off the
-    /// ruler's properties, so a binding calling it follows the face.
+    /// at 12px, 7px) has them reach a pixel past its left edge. Off the advance alone: a face's report of the glyph's ink
+    /// is rounded out, by a pixel on Noto Sans CJK JP, and dots set by it touch the letter before. Read off the ruler's
+    /// properties, so a binding calling it follows the face.
     function cutDotX(ruler, i, at) {
         const advance = ruler.advanceWidth
         const pitch = Math.max(face.cutDotSize + 1, Math.round(advance / 3))

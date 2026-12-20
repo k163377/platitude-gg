@@ -77,9 +77,9 @@ Item {
             heldPicks.clear()
         }
 
-        /// Past the rows' floors, so a last press that was going to land has landed and gone through its floor: read
-        /// off the floors themselves (`HoldDriver.floor`), which a wait of their length passes on a late one, and then
-        /// the calls their end put off.
+        /// Past the rows' floors, so a last press that was going to land has landed and gone through its floor: read off
+        /// the floors themselves (`HoldDriver.floor`), which a wait of their length passes on a late one, and then the
+        /// calls their end put off.
         function outlastTheHold() {
             tryVerify(() => !plain.holdDrive.floor.running && !held.holdDrive.floor.running, undefined,
                       "no floor is counting on the rows")

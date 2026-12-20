@@ -61,9 +61,8 @@ AutoActPart {
     /// release, the second press (`takeAt`), the double behind it (`wordAt`), a drag (`followAt`), the release
     /// (`releaseText`). Each is read off the model's selection:
     ///
-    ///  - `word=` one three quarters into the `t` of the older row's `git` takes `git`: a point on a character's
-    ///    right half is still that character's (`LineRuler.unitAt`), where the nearest boundary would name the space
-    ///    after it.
+    ///  - `word=` one three quarters into the `t` of the older row's `git` takes `git`: a point on a character's right
+    ///    half is still that character's (`LineRuler.unitAt`), where the nearest boundary would name the space after it.
     ///  - `hour=` one three quarters into the clock's second digit takes the two: a word stops at `:`, which the
     ///    nearest boundary would name.
     ///  - `gap=` one on the gap between the clock and the command takes nothing — its tab wears no wash.

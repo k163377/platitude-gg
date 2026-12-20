@@ -373,7 +373,7 @@ AutoActPart {
     // window here — `PageLayout`'s shares are not asked), down to the floor; the lanes no wider than the graph's. The
     // default window is under no screen of its own (the platform's is 800 wide), so `share=1`; `--screen 1920x1080`
     // stands it at three quarters of one. `sidebar` / `details` / `log` on `--preset basic`, `label` on `--preset
-    // longnames` (names past a first launch's width), `graph` on `--preset stashes` (three lanes: its own stop).
+    // longnames` (names past a first launch's width), `graph` on `--preset stashes` (three lanes: the graph's own stop).
     PageStage {
         id: dividerDoubleTimer
         name: "divider_double"
@@ -714,12 +714,12 @@ AutoActPart {
     // body) and with `menukey` the menu key on it (`GraphPane.menuFromKeys`), each menu put away before the next
     // (`CommitRowMenu.dismiss`, as the second press would close it); with `jump` the door the left panel, a card's name
     // and a parent's link share (`RepoPage.jumpToRef`); with `chosen` a click in the right pane's list of held commits
-    // (`RepoPage.showChosen`); with `find` the row's subject typed into the find card (`GraphFind.goToMatch`). The
-    // lanes go to the far end first, so the first lands on a lane-0 row past the left edge (back to rest) and the
-    // second on a row of the farthest lane past the right edge (out to the end again): both edges, and the picture is
-    // the lanes panned with that row's node whole. `--preset stashes` has three lanes, one past the two the column is
-    // pulled in to. `*_was` is witnessed before each, `*_dashes` in its press (on its way, not there yet), `*_shown` /
-    // `*_x` once the dash is over (`GraphPane.placing`).
+    // (`RepoPage.showChosen`); with `find` the row's subject typed into the find card (`GraphFind.goToMatch`). The lanes
+    // go to the far end first, so the first lands on a lane-0 row past the left edge (back to rest) and the second on
+    // a row of the farthest lane past the right edge (out to the end again): both edges, and the picture is the lanes
+    // panned with that row's node whole. `--preset stashes` has three lanes, one past the two the column is pulled in
+    // to. `*_was` is witnessed before each, `*_dashes` in its press (on its way, not there yet), `*_shown` / `*_x` once
+    // the dash is over (`GraphPane.placing`).
     PageStage {
         id: nodeRevealTimer
         name: "node_reveal"

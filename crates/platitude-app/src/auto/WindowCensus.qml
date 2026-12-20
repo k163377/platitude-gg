@@ -14,9 +14,9 @@ import platitude.ui.words
 /// (反映前テストの機械化 §観測 / §検証時点; how a run uses it is the `WindowCensus` line of rules-refs/app-ui.md, and
 /// how it walks is the comments below).
 ///
-/// The walk starts at the window's `contentItem`, which on an `ApplicationWindow` holds no overlay: a popup is met
-/// where its object is declared or loaded (a menu among an item's `data`, a Loader's `item`). One held as a control's
-/// own property — a combo's list, `ComboBox.popup` — is never met.
+/// The walk starts at the window's `contentItem`, which on an `ApplicationWindow` holds no overlay: a popup is met where
+/// its object is declared or loaded (a menu among an item's `data`, a Loader's `item`). One held as a control's own
+/// property — a combo's list, `ComboBox.popup` — is never met.
 Item {
     id: census
 

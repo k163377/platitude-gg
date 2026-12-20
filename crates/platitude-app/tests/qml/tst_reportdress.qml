@@ -193,8 +193,8 @@ Item {
                     "git could not delete everything — see GIT COMMANDS")
         }
 
-        /// A worktree whose folder kept its name: the same yellow and mark, the folder as it still is. git's turning
-        /// down sends the reader to the log; what stood at the new path is said here, nobody to quote
+        /// A worktree whose folder kept its name: the same yellow and mark, the folder as it still is. git's turning down
+        /// sends the reader to the log; what stood at the new path is said here, nobody to quote
         /// (デザイン規約 §worktree の名前を変える).
         function test_a_worktree_not_renamed_is_named_behind_the_tree_mark_and_says_where_to_look() {
             for (const kind of ["worktree-not-renamed", "worktree-rename-taken"]) {
@@ -564,8 +564,8 @@ Item {
         }
 
         /// The files a stash's report names are seated as code behind the file's mark where its sentences name them
-        /// (`reportMarks` / `reportWhyMarks` → `fileMarks`): each named one at its own place, the counted ones
-        /// nowhere — a pop's conflicts in the heading, the files left out or in the way on the line under it.
+        /// (`reportMarks` / `reportWhyMarks` → `fileMarks`): each named one at its own place, the counted ones nowhere —
+        /// a pop's conflicts in the heading, the files left out or in the way on the line under it.
         function test_a_stash_reports_files_are_seated_where_its_sentences_name_them() {
             const files = ["a.txt", "dir/b.txt", "c.txt", "d.txt"]
             const seats = (sentence, marks) => marks.map(seat => sentence.substr(seat[0], seat[3]) + ":" + seat[1])

@@ -204,8 +204,7 @@ Item {
                 mouseMove(pane, x, y)
                 tryVerify(() => !under.containsMouse, undefined, "hover reached the menu at " + [x, y])
                 mouseClick(pane, x, y)
-                compare(page.recoverOpen, stays,
-                        "a press at " + [x, y] + (stays ? " closed the list" : " missed the close"))
+                compare(page.recoverOpen, stays, "a press at " + [x, y] + (stays ? " closed the list" : " missed the close"))
                 mouseWheel(pane, x, y, 0, -120)
             }
             compare(under.presses, 0)
@@ -366,17 +365,18 @@ Item {
         }
 
         function test_a_rest_on_an_entry_opens_its_row_in_place_and_the_row_keeps_its_time() {
-            const named = "feature/a-branch-name-long-enough-to-be-cut-at-the-time rebased"
-            page.recoverEntries = [entry(named)]
+            page.recoverEntries = [entry("feature/a-branch-name-long-enough-to-be-cut-at-the-time rebased")]
             verify(waitForRendering(pane))
-            const titles = found(pane, item => item.pieces !== undefined && item.text === named)
+            const titles = found(pane, item => item.pieces !== undefined
+                                        && item.text === "feature/a-branch-name-long-enough-to-be-cut-at-the-time rebased")
             compare(titles.length, 1, "one row")
             verify(titles[0].cutting, "its name cut as it rests")
             compare(found(pane, item => item.text === "2m ago").length, 1, "the row's time")
             verify(pane.restOnShown(0))
             tryVerify(() => pane.rowOpen, undefined, "the row opened")
             compare(pane.openAt, 0)
-            const whole = found(pane, item => item.sweepable === true && item.text === named)
+            const whole = found(pane, item => item.sweepable === true
+                                        && item.text === "feature/a-branch-name-long-enough-to-be-cut-at-the-time rebased")
             compare(whole.length, 1, "its name whole, in a field")
             compare(found(pane, item => item.sweepable === true && item.text === "2 commits").length, 1,
                     "what it took, on a line of its own")

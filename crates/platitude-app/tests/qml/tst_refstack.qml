@@ -395,8 +395,7 @@ Item {
         // after the name, the commonest dress, counted in the strong weight the current branch wears. One character
         // more is cut there — the width is that many, not a margin past.
         function test_the_column_opens_holding_a_pushed_chip_s_characters() {
-            const pushed = (chars, head) =>
-                Chips.chip("branch", "n".repeat(chars), { "hasRemote": true, "isHead": head })
+            const pushed = (chars, head) => Chips.chip("branch", "n".repeat(chars), { "hasRemote": true, "isHead": head })
             verify(!cutAtTheColumn(pushed(Metrics.labelColChars, true)), "the current branch's name was cut")
             verify(facedStack.chipItem.hasBadge && !facedStack.chipItem.hasMark && !facedStack.chipItem.hasCount,
                    "the card is not a pushed branch's alone")

@@ -453,8 +453,8 @@ Control {
                 texts.push(x + "\u200D" + x)
             return texts
         }
-        /// The table holds to Qt's own boundaries: each run's first and last code point, and the code points either
-        /// side of it, read between letters and in their class's company, part where a text field's cursor stops — so a
+        /// The table holds to Qt's own boundaries: each run's first and last code point, and the code points either side
+        /// of it, read between letters and in their class's company, part where a text field's cursor stops — so a
         /// table read off another Unicode version than Qt's, or a Qt on a newer one, turns this red. Not the lone
         /// surrogates: a text field takes a lone half of a pair as no character to stop at.
         function test_the_table_holds_to_qts_own_cursor_stops() {
