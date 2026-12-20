@@ -321,8 +321,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     // Ahead of the ticket: neither builds, and neither may wait for room.
     match rest.first().map(String::as_str) {
-        // By hand, what the gate does at a ceiling (`gate::runner`), for
-        // a gate that was killed with a verb still in.
+        // By hand, what the gate does to a step it ends (`gate::runner`),
+        // for a gate that was killed with a verb still in.
         Some("stop") => {
             return stop(
                 &root,

@@ -18,8 +18,8 @@ pub(super) const ENTRIES: &str = "  linux [--rebuild] [--shell] [--stage core|ap
       process of it carrying the mark. On any other line `--step <mark>`
       marks the container the line brings up. `stop` ends what still
       carries a mark — in the container it names, or with none named the
-      step's own container whole — which is what the gate does at a
-      ceiling, by hand, and says what went and what would not.
+      step's own container whole — which is what the gate does to a step
+      it ends, by hand, and says what went and what would not.
       `runner <name> --gate <pid>` is the gate's own step and not one to
       type: it builds in the checkout's volume, so it runs only when the
       pid it names is the live gate of this tree, and one held up past its

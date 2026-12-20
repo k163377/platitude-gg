@@ -424,7 +424,7 @@ pub(super) fn exec_line(container: &str, inside: &[String], mark: &str) -> Resul
 }
 
 /// Ends every process in `container` carrying `mark` — the container
-/// side of a step ended at its ceiling, whose host side the runner reaps.
+/// side of a step the gate ends, whose host side the runner reaps.
 ///
 /// `Ok` is a walk that ran and left nothing carrying the mark; `Err`
 /// is the same line for a walk that left something, could not run, or
