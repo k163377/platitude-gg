@@ -358,7 +358,8 @@ pub struct RepoSession {
     pub(super) open_fetch: Mutex<OpenFetchState>,
     /// The opening's completion boundary: true once the open has settled,
     /// with a working tree or without one — what tells `workdir()`'s
-    /// *not yet* from *never* ([`RepoSession::workdir_when_open`]).
+    /// *not yet* from *never* ([`RepoSession::workdir_when_open`],
+    /// [`RepoSession::still_opening`]).
     pub(super) opened: tokio::sync::watch::Sender<bool>,
 }
 
@@ -402,6 +403,13 @@ impl RepoSession {
                 return None;
             }
         }
+    }
+
+    /// Whether [`Self::workdir`]'s `None` is a *not yet*. The working tree
+    /// is looked at first: an opening that settles between the two looks is
+    /// over, whichever way it went.
+    pub(super) fn still_opening(&self) -> bool {
+        self.workdir().is_none() && !*self.opened.borrow()
     }
 
     /// Config file of the opened repository (None until `Opened`) — an

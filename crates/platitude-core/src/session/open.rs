@@ -284,7 +284,8 @@ impl RepoSession {
 /// The opening itself, ending on every road — the cancelled one included —
 /// with the word that the opening is over. That word is a completion
 /// boundary: before it, `workdir()` answering `None` means *not yet*;
-/// after it, *never* (`RepoSession::workdir_when_open`).
+/// after it, *never* (`RepoSession::workdir_when_open`). Behind it goes the
+/// read asked for while there was nothing to read.
 async fn settle(s: Arc<RepoSession>, at: OpenAt) {
     let cancel = s.root_cancel.clone();
     let opened = match &at.home {
@@ -339,6 +340,7 @@ async fn settle(s: Arc<RepoSession>, at: OpenAt) {
         }
     }
     publish_opened(&s.opened);
+    s.take_the_read_owed();
 }
 
 /// Says the opening is over — to whoever asks, now or later.

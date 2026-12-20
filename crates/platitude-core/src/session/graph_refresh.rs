@@ -61,7 +61,8 @@ pub(super) struct GraphPasses {
     /// the passes that could answer in its place.
     asks: AtomicU64,
     /// The newest ask that answered *for the graph* — what a displaced
-    /// pass's caller waits for ([`RepoSession::graph_answer`]).
+    /// pass's caller waits for ([`RepoSession::graph_answer`]), and the word
+    /// for a write a poll read for ([`RepoSession::poll_reads`]).
     landed: tokio::sync::watch::Sender<Option<(u64, RefreshOutcome)>>,
 }
 
@@ -114,7 +115,8 @@ impl GraphPasses {
     }
 
     /// Waits for an ask at or after `after` to answer for the graph —
-    /// the answer a caller whose own pass was taken over is owed.
+    /// the answer a caller whose own pass was taken over is owed, and at
+    /// once where one has answered already.
     ///
     /// Terminates because every ask answers: from its task, or from
     /// [`GraphRun`]'s drop where the task never got there; a chain of
@@ -511,9 +513,10 @@ impl RepoSession {
     /// write landing in this tree from another session asks for both
     /// listings too ([`Self::read_again`]).
     ///
-    /// Skipped while the previous poll is still going (a slow repository
-    /// polls less often) and while any write of this worktree runs
-    /// ([`RepoSession::tree_write`]): a session reopened over a closed
+    /// Skipped while the repository is still being opened (there is nothing
+    /// to read yet), while the previous poll is still going (a slow
+    /// repository polls less often) and while any write of this worktree
+    /// runs ([`RepoSession::tree_write`]): a session reopened over a closed
     /// tab's write would otherwise publish the tree mid-write. The session
     /// finishing such a write calls this on the others.
     ///
@@ -562,19 +565,23 @@ impl RepoSession {
     /// tells no other session (`OperationKind::writes_here`): this is how the
     /// page knows the screen holds what the write left.
     ///
+    /// The word waits for the graph that shows it as well: for the walk this
+    /// read asked for, and where it found nothing to walk for, for the one
+    /// under way — the opening's, begun beside this read, draws a commit the
+    /// write left that a session's first refs read does not find moved
+    /// ([`Self::publish_refs`]).
+    ///
     /// A delete handed on with the graph (`session::leaving`) is put down
     /// behind the same read, ahead of the word.
     ///
     /// Taken by the next poll to start ([`Self::begin_poll`]), whoever
-    /// starts it — a refused one is owed and taken as the reason goes: while
-    /// a write of this session runs (the fetch of a return among them) the
-    /// word waits for it — one over the network up to its time budget
-    /// (`remote::DEFAULT_NETWORK_TIMEOUT`), a local one to its end. A closed
-    /// session says nothing.
-    ///
-    /// Left as it is, needing a page that went and a race in the same
-    /// instant: where this read found nothing moved, the word goes ahead of
-    /// a walk another pass may still be drawing.
+    /// starts it — a refused one is owed and taken as the reason goes. Asked
+    /// while the repository is still being opened — the page that has just
+    /// moved to another worktree asks then —, the word comes behind the
+    /// opening; while a write of this session runs (the fetch of a return
+    /// among them), behind that write: one over the network up to its time
+    /// budget (`remote::DEFAULT_NETWORK_TIMEOUT`), a local one to its end. A
+    /// closed session says nothing.
     pub fn read_for(self: &Arc<Self>, id: u64) {
         relock(&self.unseen).push(Unseen::Gone {
             id: OperationId::of(id),
@@ -584,12 +591,13 @@ impl RepoSession {
     }
 
     /// Takes the read owed, if one is — called wherever the reason it was
-    /// refused has just gone: a poll handing the slot back, and this
-    /// session's burst of writes ending (`write::settle`).
+    /// refused has just gone ([`Self::begin_poll`]): the opening settling
+    /// (`open::settle`), a poll handing the slot back, and this session's
+    /// burst of writes ending (`write::settle`).
     ///
-    /// Both, because either can be last: the poll's retry is refused too
-    /// if a write of this session started meanwhile, and a write's landing
-    /// tells only the *other* sessions.
+    /// The poll and the burst both, because either can be last: the poll's
+    /// retry is refused too if a write of this session started meanwhile,
+    /// and a write's landing tells only the *other* sessions.
     ///
     /// A closed session owes nothing: its parked write (the app's
     /// `Hub::park_writes_of`) ends after the close, and a read then is
@@ -639,7 +647,17 @@ impl RepoSession {
     /// Takes the poll's single flight, or says why the poll is skipped.
     /// Taken on the caller's thread, so a tick that finds the last one
     /// out is dropped at once.
+    ///
+    /// A refused poll leaves the read owed and the writes not on screen to
+    /// the one that begins: begun while the repository is still being
+    /// opened, it would take both and have nothing to read. Once the
+    /// opening has found no repository it begins all the same, and fails —
+    /// which is what those writes are told.
     pub(super) fn begin_poll(self: &Arc<Self>) -> Result<PollTicket, RefreshOutcome> {
+        if self.still_opening() {
+            tracing::trace!("poll skipped: the repository is still being opened");
+            return Err(RefreshOutcome::Unavailable);
+        }
         if self
             .tree_write()
             .is_some_and(|write| !write.kind.replays_history())
@@ -745,17 +763,26 @@ impl RepoSession {
                 _held: held,
             };
         }
-        // A walk another pass took over has drawn nothing: what this one
-        // read reaches the screen with that pass, so the word for the
-        // writes read for waits for its answer — given the single flight
-        // back first, so no poll waits on that walk.
-        let answer = if outcome == RefreshOutcome::Cancelled && !unseen.is_empty() {
+        // The word for the writes read for says the screen holds what they
+        // left, so it waits for the graph — given the single flight back
+        // first, so no poll waits on that walk. This poll's own walk, taken
+        // over, has drawn nothing: the pass that took it over answers. Else
+        // the newest ask made before it — where this poll found nothing to
+        // walk for, that one may still be drawing what they left
+        // ([`Self::read_for`]). With none made yet (0), the first answers:
+        // every repository opened is walked.
+        let answer = if unseen.is_empty() {
+            outcome
+        } else {
+            let from = if outcome == RefreshOutcome::Cancelled {
+                walk
+            } else {
+                walk - 1
+            };
             self.graph_passes
-                .landed_after(walk, &self.root_cancel)
+                .landed_after(from, &self.root_cancel)
                 .await
                 .unwrap_or(RefreshOutcome::Cancelled)
-        } else {
-            outcome
         };
         // Behind every read and walk above, so the page has what they told
         // before it hears this.
@@ -852,9 +879,9 @@ impl PollTicket {
 /// them fails keeps it for the next: what the screen holds is from before the
 /// write until then, and a page holding the write out goes on holding. Which
 /// reads failed is told once, at the first failure, for both
-/// ([`SessionEvent::WriteUnseen`]): a stage press is let off on it. The
-/// walk is not waited for here: a silent or failed one has its own word
-/// (`RefreshOutcome::Silent`, `LogStale`).
+/// ([`SessionEvent::WriteUnseen`]): a stage press is let off on it. A walk
+/// is waited for and keeps none of them: a silent or failed one has its own
+/// word (`RefreshOutcome::Silent`, `LogStale`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Unseen {
     /// Told at its settle (`write::settle_or_keep`).

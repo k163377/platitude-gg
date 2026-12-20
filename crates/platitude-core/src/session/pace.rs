@@ -452,9 +452,9 @@ impl Pacer {
     }
 
     /// This tree's read, started, was turned away before it read anything
-    /// (a write of this tree runs, or another poll holds the flight): it
-    /// ends as a read that weighed nothing, and stashes it was to list are
-    /// left to the next.
+    /// (the repository is still being opened, a write of this tree runs, or
+    /// another poll holds the flight): it ends as a read that weighed
+    /// nothing, and stashes it was to list are left to the next.
     pub(super) fn own_refused(&mut self, at: At, with_stashes: bool) {
         self.own_ended(at, None);
         self.own.stashes |= with_stashes;

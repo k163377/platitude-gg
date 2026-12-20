@@ -5,12 +5,15 @@
 use std::sync::Arc;
 
 use platitude_core::session::{
-    FollowUp, PaceBounds, PassStep, Recording, RepoSession, SessionEvent,
+    FollowUp, PaceBounds, PassStep, Recording, RepoSession, RuleBook, SessionEvent,
 };
 
 use crate::support::TestRepo;
 use crate::support::remote::{far, origin_and_clone};
-use crate::support::session::{CaptureSink, open_with_doors, opened, poll_landed, write_settled};
+use crate::support::session::{
+    CaptureSink, PassDoors, drawn_in, open_by, open_unawaited, open_with_doors, opened,
+    poll_landed, stand_in, write_settled,
+};
 use crate::support::wait::bounded;
 use platitude_core::session::{NameWrite, RemoteWrite, TreeWrite};
 
@@ -265,6 +268,127 @@ async fn a_read_for_a_gone_write_waits_for_a_read_that_lands() {
     assert!(
         landed.zip(said).is_some_and(|(landed, said)| landed < said),
         "said behind the status that landed: {landed:?} / {said:?}"
+    );
+    session.close_and_wait().await;
+}
+
+/// Where the first word for the write under 7 stands among `evs`, and whether
+/// it says that write unseen (`WriteUnseen`) and not read for.
+fn first_word_for_7(evs: &[SessionEvent]) -> Option<(usize, bool)> {
+    evs.iter().enumerate().find_map(|(at, e)| match e {
+        SessionEvent::ReadFor { id } if id.as_u64() == 7 => Some((at, false)),
+        SessionEvent::WriteUnseen { id, .. } if id.as_u64() == 7 => Some((at, true)),
+        _ => None,
+    })
+}
+
+/// One asked for while the repository is still being opened waits for the
+/// opening and is taken as that ends: no poll comes round here, and no read
+/// is said to have failed for it.
+///
+/// Single-threaded, as the next one is, for the reason
+/// `an_ask_that_beats_the_opening_is_kept_for_it` gives.
+#[tokio::test]
+async fn a_read_for_a_gone_write_waits_for_the_opening() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "1\n", "root");
+    let (sink, session) = open_unawaited(&repo);
+    session.read_for(7);
+    let ((said, unseen), listed) = sink
+        .wait_for("the first word for the write", |evs| {
+            let word = first_word_for_7(evs)?;
+            let listed = evs
+                .iter()
+                .position(|e| matches!(e, SessionEvent::RefsLoaded { .. }));
+            Some((word, listed))
+        })
+        .await;
+    assert!(!unseen, "read for before there was a repository to read");
+    assert!(
+        listed.is_some_and(|at| at < said),
+        "said behind the listing: {listed:?} / {said}"
+    );
+    session.close_and_wait().await;
+}
+
+/// …and is said behind the walk the opening makes beside that read, which is
+/// what draws a commit the write left: the read, among the first of its
+/// session, finds nothing moved and walks for nothing.
+///
+/// That walk is parked at its door until the read's own reads are over, so
+/// nothing but the walk is left to say the word behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_for_a_gone_write_waits_for_the_walk_of_the_opening() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "1\n", "root");
+    let beside = repo.path.with_file_name("beside");
+    repo.git(&["worktree", "add", "-b", "beside", &beside.to_string_lossy()]);
+    let (sink, left) = opened(&repo).await;
+    settled(&sink, &left).await;
+    let made = repo.commit_file_id("b.txt", "2\n", "what the write left");
+
+    let doors = Arc::new(PassDoors::default());
+    let (parked, at_the_door) = tokio::sync::oneshot::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    doors.run_inside_next_pass(PassStep::Swapping, move || {
+        parked
+            .send(())
+            .expect("the test is waiting to hear the pass parked");
+        held.recv().expect("the test lets the pass go");
+    });
+    let (sink, next) = stand_in(&left, &beside, Some(doors));
+    next.read_for(7);
+    bounded("the opening's walk reached the door", at_the_door)
+        .await
+        .expect("the pass reached the door");
+    // The opening lists no stashes but by its walk, parked ahead of its own
+    // reads: the listing is of the read asked for, whose others began with it.
+    sink.wait_for("the listings of the read for the write", |evs| {
+        let listed = |of: fn(&SessionEvent) -> bool| evs.iter().any(of);
+        (listed(|e| matches!(e, SessionEvent::StashesLoaded { .. }))
+            && listed(|e| matches!(e, SessionEvent::WorktreesLoaded { .. })))
+        .then_some(())
+    })
+    .await;
+    bounded("its refs and status", next.wait_for_snapshot_reads()).await;
+    release.send(()).expect("the pass is waiting");
+
+    let ((said, unseen), drawn) = sink
+        .wait_for("the first word for the write", |evs| {
+            let word = first_word_for_7(evs)?;
+            Some((word, evs.iter().position(|e| drawn_in(e, &made))))
+        })
+        .await;
+    assert!(!unseen, "every read for it landed");
+    assert!(
+        drawn.is_some_and(|at| at < said),
+        "said behind the graph with the commit: {drawn:?} / {said}"
+    );
+    next.close_and_wait().await;
+    left.close_and_wait().await;
+}
+
+/// …and where the opening finds no repository, the read fails behind that
+/// word: the write is told unseen, as behind any read that fails.
+#[tokio::test]
+async fn a_read_for_a_gone_write_fails_behind_an_opening_that_failed() {
+    // Not inside a `TestRepo`: git walks up and would open that repository.
+    let plain = crate::support::temp::dir();
+    let (sink, session) = open_by(plain.path(), &RuleBook::default());
+    session.read_for(7);
+    let ((told, unseen), gave_up) = sink
+        .wait_for("the first word for the write", |evs| {
+            let word = first_word_for_7(evs)?;
+            let gave_up = evs
+                .iter()
+                .position(|e| matches!(e, SessionEvent::OpenFailed { .. }));
+            Some((word, gave_up))
+        })
+        .await;
+    assert!(unseen, "nothing was read for it");
+    assert!(
+        gave_up.is_some_and(|at| at < told),
+        "told behind the opening's end: {gave_up:?} / {told}"
     );
     session.close_and_wait().await;
 }

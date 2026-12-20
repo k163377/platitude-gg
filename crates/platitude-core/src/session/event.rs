@@ -736,8 +736,8 @@ pub enum SessionEvent {
     },
     /// A read begun after [`RepoSession::read_for`] was asked for `id` — a
     /// write of a session that went — has landed: what it told went out
-    /// ahead of this. The settle of that write, as far as this session's
-    /// page is concerned.
+    /// ahead of this, and the graph that shows it, or that graph's failure.
+    /// The settle of that write, as far as this session's page is concerned.
     ReadFor {
         id: OperationId,
     },
