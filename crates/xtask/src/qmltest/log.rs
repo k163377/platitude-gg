@@ -115,7 +115,7 @@ pub(super) fn outcomes(root: &Path, tests: &[String], text: &str) -> Vec<(String
 
 /// The case and the function a QtTest log line speaks for:
 /// `<TAG> : qmltestrunner::<case>::<function>`.
-pub(super) fn spoken_for(line: &str) -> Option<(&str, &str)> {
+fn spoken_for(line: &str) -> Option<(&str, &str)> {
     let (tag, rest) = line.split_once(" : qmltestrunner::")?;
     if tag.is_empty()
         || !tag
