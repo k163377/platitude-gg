@@ -328,9 +328,6 @@ fn a_worktrees_listing_reads_into_what_it_has_out() {
     assert!(left(true, "zz-other"), "switched");
 }
 
-/// A graph row's commit the graph says is off the history of HEAD's
-/// branch greys its rewrites; where it cannot say, they stay live. In it, a
-/// rebase onto it greys down a straight line alone, and a merge either way.
 /// Off the two words the worktree's row says: its state, and why it will not
 /// open. Only what git lists keeps the box shut; a worktree refused on the way
 /// in and listed whole is git's to turn down.
@@ -345,6 +342,9 @@ fn a_worktrees_folder_is_renamed_by_what_its_row_says() {
     assert_eq!(of("PRUNABLE", "not-a-worktree"), "not-a-worktree");
 }
 
+/// A graph row's commit the graph says is off the history of HEAD's
+/// branch greys its rewrites; where it cannot say, they stay live. In it, a
+/// rebase onto it greys down a straight line alone, and a merge either way.
 #[test]
 fn a_graph_row_reads_how_heads_branch_has_it() {
     let why = |history: Option<History>, row: &str| {
