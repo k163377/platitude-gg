@@ -303,8 +303,10 @@ fn through(
 /// put it: at its place when the seat stood there as it was said, at the end
 /// after any other message (`line::enter`). A message the conversation took
 /// under another session id ends this landing whatever it asks for: the
-/// permit it opens is that id's. A session with no permit on record — a hand
-/// run — is not asked.
+/// permit it opens is that id's. So does one whose permit could not be
+/// written, which took the one this landing began on away
+/// (`hook::permit`'s `put`). A session that had no permit on record as the
+/// landing began — a hand run — is not asked.
 fn still_the_ask(
     here: &str,
     me: &Identity,
@@ -317,7 +319,15 @@ fn still_the_ask(
         return Ok(());
     }
     let Some(asked) = crate::hook::permit::asked(here, &me.session) else {
-        return Ok(());
+        return began.map_or(Ok(()), |began| {
+            Err(format!(
+                "the permit this landing began on is no longer on record, the one of {}: a \
+                 message after it that could not be recorded takes it away. Nothing moves — the \
+                 user's next {} lands the branch",
+                began.said(),
+                crate::hook::permit::COMMAND
+            ))
+        });
     };
     if asked.moved_on() {
         return Err(format!(
@@ -828,6 +838,14 @@ mod tests {
         let later = crate::hook::permit::asked(&repo, "s");
         crate::hook::permit::landed(&repo, "s", later.as_ref());
         assert!(!crate::hook::permit::is_open(&repo, "s"));
+        // A permit cut off as it was written over stops every landing, and
+        // one taken away the landing that began on it.
+        std::fs::write(permits.join("s.land"), "").expect("cut off");
+        for began in [began.as_ref(), None] {
+            assert!(still_the_ask(&repo, &me("s"), began).is_err());
+        }
+        std::fs::remove_file(permits.join("s.land")).expect("taken away");
+        assert!(still_the_ask(&repo, &me("s"), began.as_ref()).is_err());
     }
 
     /// A tree root spelled the way the running system spells one.

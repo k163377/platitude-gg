@@ -49,6 +49,9 @@ const EVENTS: [&str; 4] = [
     "<cross-session-message",
 ];
 
+/// What stands for the message of a permit that is there and cannot be read.
+const UNREAD: &str = "a message that could not be recorded";
+
 /// How much of the message the refusal quotes back, in characters.
 const EXCERPT: usize = 60;
 
@@ -85,7 +88,8 @@ struct Permit {
 }
 
 /// UserPromptSubmit: the user's own message opens or closes the permit;
-/// any other prompt leaves it as it stands.
+/// any other prompt leaves it as it stands. A message that could not be
+/// recorded is said so beside it.
 pub(super) fn prompt_submit(input: &str, prompt: &str) {
     let (Some(cwd), Some(session)) = (
         string_field(input, "cwd"),
@@ -93,7 +97,9 @@ pub(super) fn prompt_submit(input: &str, prompt: &str) {
     ) else {
         return;
     };
-    let _recorded = record_prompt(&cwd, &session, prompt);
+    if let Err(unrecorded) = record_prompt(&cwd, &session, prompt) {
+        println!("{unrecorded}");
+    }
 }
 
 pub(super) fn record_prompt(cwd: &str, session: &str, prompt: &str) -> Result<(), String> {
@@ -119,7 +125,10 @@ pub(super) fn more_for_a_landing(cwd: &str, session: &str, prompt: &str) -> bool
 }
 
 /// The same, with whether it says more for a landing read already
-/// ([`more_for_a_landing`]).
+/// ([`more_for_a_landing`]). A message that could not be recorded opens
+/// nothing and leaves nothing of an earlier one's standing — neither its
+/// permit ([`put`]) nor its place in the line — and the answer says so, for
+/// the session to read.
 pub(super) fn record_prompt_with(
     cwd: &str,
     session: &str,
@@ -131,7 +140,11 @@ pub(super) fn record_prompt_with(
         return Ok(());
     };
     let Some(path) = permit_file(cwd, session) else {
-        return Err("cannot locate landing permit".into());
+        return Err(format!(
+            "The landing permit of this session cannot be located from {cwd}, so the user's \
+             message was not recorded. A permit an earlier one opened may still stand: land \
+             nothing before their next {COMMAND}."
+        ));
     };
     let invoked = is_land(words);
     let permit = Permit {
@@ -143,15 +156,16 @@ pub(super) fn record_prompt_with(
         asked_at: at / 1000,
         excerpt: excerpt(words),
     };
-    try_store(&path, &permit).map_err(|e| e.to_string())?;
+    let recorded = put(&path, &permit);
     // The line of landings follows the permit: `/land` takes a place in
     // it, any other message gives the place up (`land::line`).
     let host = crate::seats::Identity::current(Some(session)).host;
-    if invoked {
+    if invoked && recorded.is_ok() {
         crate::land::line::enter(&path, cwd, host.as_deref(), at, more);
     } else {
         crate::land::line::clear(&path, host.as_deref());
     }
+    recorded.map_err(|why| unrecorded(&path, &why))?;
     if invoked {
         println!(
             "Before landing, complete and commit the requested work under CLAUDE.md §Git 運用. \
@@ -168,6 +182,23 @@ pub(super) fn record_prompt_with(
         );
     }
     Ok(())
+}
+
+/// What a session is told of a message its permit could not be written for.
+fn unrecorded(path: &Path, why: &std::io::Error) -> String {
+    let left = if open_at(path) {
+        format!(
+            " The permit of an earlier message still stands open at {} and could not be taken \
+             away: land nothing on it.",
+            path.display()
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "The landing permit could not be written for the user's message ({why}): nothing lands \
+         before their next {COMMAND}. Tell them, with what kept it from being written.{left}"
+    )
 }
 
 /// PreToolUse: whether the landing verb `what` is refused for want of an
@@ -209,7 +240,7 @@ pub(super) fn reserve_at(cwd: &str, session: &str, at: u64) -> Result<(), String
         asked_at: at / 1000,
         excerpt: String::new(),
     };
-    try_store(&path, &permit).map_err(|e| e.to_string())
+    put(&path, &permit).map_err(|why| unrecorded(&path, &why))
 }
 
 /// Whether this session's permit stands open now — read again by a
@@ -537,11 +568,9 @@ pub(super) fn session_file(input: &str, kind: &str) -> Option<PathBuf> {
     kept_file(&cwd, &session, kind)
 }
 
-/// This session's permit. Nothing takes one away, however it stands: a
-/// landing whose session has none on record is taken for a hand run and
-/// let on (`land::run`'s `still_the_ask`), so a closed permit gone would
-/// let a landing still in the background move main. Read by its session's
-/// name alone, the ones of sessions long over cost nothing.
+/// This session's permit. One is read by its session's name alone, so the
+/// ones of sessions long over cost nothing and none is swept; only one that
+/// cannot be written over is taken away ([`put`]).
 fn permit_file(dir: &str, session: &str) -> Option<PathBuf> {
     kept_file(dir, session, "land")
 }
@@ -578,9 +607,21 @@ fn spend(path: &Path) {
     store(path, &permit);
 }
 
+/// The permit on record. One that is there and cannot be read — cut off as
+/// it was written over ([`put`]) — is a closed one: taken for none, it would
+/// let a landing on as a hand run (`land::run`'s `still_the_ask`).
 fn load(path: &Path) -> Option<Permit> {
-    let text = std::fs::read_to_string(path).ok()?;
-    parse(text.lines().next()?)
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(_unreadable) => String::new(),
+    };
+    let read = text.lines().next().and_then(parse);
+    Some(read.unwrap_or_else(|| Permit {
+        standing: Standing::Closed,
+        asked_at: now(),
+        excerpt: UNREAD.to_string(),
+    }))
 }
 
 fn parse(line: &str) -> Option<Permit> {
@@ -602,12 +643,18 @@ fn parse(line: &str) -> Option<Permit> {
     })
 }
 
-/// Writes the permit, where nobody can be told that it was not written.
+/// [`put`], where nobody can be told that it was not written.
 fn store(path: &Path, permit: &Permit) {
-    let _stored = try_store(path, permit);
+    let _put = put(path, permit);
 }
 
-fn try_store(path: &Path, permit: &Permit) -> std::io::Result<()> {
+/// Writes the permit, leaving none open that is older: whole where it can
+/// be, else over the old one — which, cut off, reads as closed ([`load`]) —,
+/// else the old one taken away where it stands open: with no permit nothing
+/// is let through, and a landing that began on the one gone stops
+/// (`land::run`'s `still_the_ask`). The error is of the whole write, where
+/// this permit is not on record.
+fn put(path: &Path, permit: &Permit) -> std::io::Result<()> {
     let word = match permit.standing {
         Standing::Open => "open",
         Standing::Waiting => "waiting",
@@ -616,7 +663,16 @@ fn try_store(path: &Path, permit: &Permit) -> std::io::Result<()> {
         Standing::Moved => "moved",
     };
     let line = format!("{word}{SEP}{}{SEP}{}\n", permit.asked_at, permit.excerpt);
-    write_whole(path, &line)
+    let Err(why) = write_whole(path, &line) else {
+        return Ok(());
+    };
+    if std::fs::write(path, &line).is_ok() {
+        return Ok(());
+    }
+    if open_at(path) {
+        let _gone = std::fs::remove_file(path);
+    }
+    Err(why)
 }
 
 /// Writes `text` to `path` whole: to a sibling first, renamed into place,
@@ -669,8 +725,8 @@ pub(crate) fn elapsed(secs: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        EXCERPT, Permit, Standing, carries_land, excerpt, is_a_brief, is_a_report, is_land, load,
-        parse, refusal, spend, store, the_users_words,
+        EXCERPT, Permit, Standing, carries_land, excerpt, is_a_brief, is_a_report, is_land,
+        is_open, kept_file, load, parse, record_prompt_at, refusal, spend, store, the_users_words,
     };
 
     /// The prompt the app started a proposer's turn with (2026-10-10),
@@ -866,6 +922,9 @@ mod tests {
         let dir = crate::yard::Yard::new("permit");
         let path = dir.join("session.land");
         assert!(load(&path).is_none());
+        std::fs::write(&path, "").expect("cut off");
+        assert_eq!(load(&path).expect("there").standing, Standing::Closed);
+        std::fs::remove_file(&path).expect("gone");
         spend(&path);
         assert!(load(&path).is_none(), "spending nothing writes nothing");
         store(
@@ -894,5 +953,59 @@ mod tests {
         );
         spend(&path);
         assert_eq!(load(&path).expect("permit").standing, Standing::Spent);
+    }
+
+    /// A repository whose session `s` has an open permit and a place in the
+    /// line, its permit's sibling (`write_whole`) kept from being written:
+    /// where it stands, and the permit's path.
+    fn opened(yard: &crate::yard::Yard) -> (String, std::path::PathBuf) {
+        let repo = crate::seats::slashed(yard);
+        assert!(crate::subprocess::git_query(&repo, &["init", "-q", "-b", "main"]).is_some());
+        record_prompt_at(&repo, "s", "/land", 1_000).expect("recorded");
+        assert!(is_open(&repo, "s"));
+        let path = kept_file(&repo, "s", "land").expect("permit");
+        let name = path.file_name().expect("name").to_string_lossy();
+        let aside = path.with_file_name(format!("{name}.{}.tmp", std::process::id()));
+        std::fs::create_dir(aside).expect("in the sibling's place");
+        (repo, path)
+    }
+
+    #[test]
+    fn a_message_whose_permit_is_refused_its_sibling_file_is_recorded_all_the_same() {
+        let yard = crate::yard::Yard::new("permit-aside");
+        let (repo, path) = opened(&yard);
+        record_prompt_at(&repo, "s", "見た", 2_000).expect("recorded");
+        let closed = load(&path).expect("permit");
+        assert_eq!(
+            (closed.standing, closed.excerpt.as_str()),
+            (Standing::Closed, "見た")
+        );
+        record_prompt_at(&repo, "s", "/land push", 3_000).expect("recorded");
+        let open = load(&path).expect("permit");
+        assert_eq!(
+            (open.standing, open.excerpt.as_str()),
+            (Standing::Open, "/land push")
+        );
+    }
+
+    /// Each kind of message over an open permit nothing can be written to:
+    /// neither leaves it open, nor the seat in the line.
+    #[test]
+    fn a_message_that_cannot_be_recorded_leaves_no_permit_open() {
+        for (name, prompt) in [("permit-shut", "見た"), ("permit-shut-land", "/land push")] {
+            let yard = crate::yard::Yard::new(name);
+            let (repo, path) = opened(&yard);
+            let mut kept = std::fs::metadata(&path).expect("permit").permissions();
+            kept.set_readonly(true);
+            std::fs::set_permissions(&path, kept).expect("read-only");
+            let recorded = record_prompt_at(&repo, "s", prompt, 2_000);
+            let line = kept_file(&repo, "s", "line").expect("line");
+            // A user no permission stops writes it in place.
+            if recorded.is_err() {
+                assert!(!is_open(&repo, "s") && !line.exists(), "{prompt}");
+            } else {
+                assert_eq!(load(&path).expect("permit").asked_at, 2, "{prompt}");
+            }
+        }
     }
 }
