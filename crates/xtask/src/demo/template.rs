@@ -162,9 +162,9 @@ fn fingerprint() -> &'static str {
 /// them outside this module, from the run's own file, station and ceiling,
 /// so their text is what moves when any of those does. The git version
 /// because the repository is that git's output (`--old-git` runs still
-/// build with the real one). The day because a preset dates its commits
-/// from its build (`DemoRepo::init`); one day is also the age the sweep
-/// allows a run's litter.
+/// build with the real one). The half-day because a preset dates its
+/// commits from its build (`DemoRepo::init`), so every date in it ages
+/// with the template ([`REUSED_FOR`]).
 fn keyed_beyond_sources() -> [(&'static str, String); 4] {
     [
         (
@@ -176,7 +176,7 @@ fn keyed_beyond_sources() -> [(&'static str, String); 4] {
             super::deep::first_step_hook(),
         ),
         ("git --version", git_version()),
-        ("the UTC day", day().to_string()),
+        ("the UTC half-day", half_day().to_string()),
     ]
 }
 
@@ -208,11 +208,18 @@ const BUILT_BY: &[(&str, &[u8])] = &[
     ("png/write.rs", include_bytes!("../png/write.rs")),
 ];
 
-/// The UTC day since the epoch; a clock before 1970 reads day zero.
-fn day() -> u64 {
+/// How long one template is copied from, in seconds, and so how much older
+/// than its preset says a repository can be. Within what the app reads off
+/// an entry's age: the Recover pane's first fold holds 24 hours, and
+/// `recover-reread` takes the third entry of `discards` out of it. Below
+/// the day a run's litter is allowed too.
+const REUSED_FOR: u64 = 43_200;
+
+/// The half of a UTC day since the epoch; a clock before 1970 reads zero.
+fn half_day() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|since| since.as_secs() / 86_400)
+        .map(|since| since.as_secs() / REUSED_FOR)
         .unwrap_or_default()
 }
 

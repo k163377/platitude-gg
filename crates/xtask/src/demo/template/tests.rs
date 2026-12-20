@@ -194,6 +194,30 @@ fn runs_started_together_are_handed_one_template() {
     assert_eq!(commits.len(), 1, "each run built its own repository");
 }
 
+/// The third newest entry of `discards` is what `recover-reread` points at
+/// in the Recover pane's first fold, which holds 24 hours
+/// (`RecoverEntries.bucketOf`): as old as the preset makes it, plus as old
+/// as the template can be.
+#[test]
+fn the_third_newest_discard_is_under_a_day_old_however_old_its_template() {
+    let work = crate::demo::create("discards", None).expect("a run of the preset");
+    let taken: Vec<u64> = git(
+        &work,
+        &["log", "--walk-reflogs", "--format=%ct", "refs/pgg/discards"],
+    )
+    .lines()
+    .map(|at| at.parse().expect("a moment"))
+    .collect();
+    // The newest is minutes old as the preset is built.
+    let third = taken[0] - taken[2];
+    assert!(
+        third + super::REUSED_FOR < 24 * 60 * 60,
+        "a template of {}h leaves the third newest entry {}h old, out of the first fold",
+        super::REUSED_FOR / 3600,
+        (third + super::REUSED_FOR) / 3600
+    );
+}
+
 /// `--at` can name a directory outside the root templates share, so a
 /// named root is built in place.
 #[test]
