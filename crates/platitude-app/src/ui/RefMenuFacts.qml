@@ -24,24 +24,17 @@ QtObject {
     required property NavSectionModel remotesModel
     /// Where the tag here points (`tagAt`).
     required property NavSectionModel tagsModel
+    /// Each section's model by its kind (`SidebarPane.sectionModels`): where the graph's rules on a thing are kept and
+    /// pressed (`hides` / `toggleGraph`).
+    required property var sectionModels
 
-    /// The entries, where a stash's rule is kept (`hides`).
-    required property NavSectionModel stashesModel
-
-    /// The left-menu section listing things of `kind`, where the graph's rules on them are kept and pressed.
-    function sectionOf(kind) {
-        return kind === "branch" ? refMenuFacts.branchesModel
-             : kind === "remote" ? refMenuFacts.remotesModel
-             : kind === "worktree" ? refMenuFacts.worktreesModel
-             : kind === "stash" ? refMenuFacts.stashesModel : refMenuFacts.tagsModel
-    }
     /// Whether the rules hide the thing `name` of `kind` from the graph, as its left row's eye says it
     /// (`NavSectionModel.graphEyeOf`), and the press on a menu's row that turns it the other way (`HideMenuItem`).
     function hides(kind, name) {
-        return name !== "" && refMenuFacts.sectionOf(kind).graphEyeOf(name, false) === "hidden"
+        return name !== "" && refMenuFacts.sectionModels[kind].graphEyeOf(name, false) === "hidden"
     }
     function toggleGraph(kind, name) {
-        refMenuFacts.sectionOf(kind).toggleGraph(name, false)
+        refMenuFacts.sectionModels[kind].toggleGraph(name, false)
     }
 
     /// Reads the row `full` of `kind` on the commit `oidHex` off `tree` — the reading the menu stands on, handed to

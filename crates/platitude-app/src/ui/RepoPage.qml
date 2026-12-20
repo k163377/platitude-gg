@@ -1470,6 +1470,7 @@ FocusScope {
             tagsModel: tagsModel
             remotesModel: remotesModel
             stashesModel: stashesModel
+            sectionModels: sidebarPane.sectionModels
             githubLinks: githubLinks
             onCopyRequested: text => clipboard.copy(text)
             onSwitchRequested: (kind, name) => page.switchToRef(kind, name)
@@ -2046,6 +2047,7 @@ FocusScope {
         tagsModel: tagsModel
         remotesModel: remotesModel
         stashesModel: stashesModel
+        sectionModels: sidebarPane.sectionModels
         githubLinks: githubLinks
         // Null until the menu is first raised; the one function that reads it is the door that raises it.
         menu: commitMenuSeat.item
@@ -3199,7 +3201,7 @@ FocusScope {
         branchesModel: branchesModel
         remotesModel: remotesModel
         tagsModel: tagsModel
-        stashesModel: stashesModel
+        sectionModels: sidebarPane.sectionModels
     }
     /// The discard log's words (`RecoverEntries`) — its times included, which the band over the graph writes too.
     readonly property RecoverEntries recoverWords: RecoverEntries {

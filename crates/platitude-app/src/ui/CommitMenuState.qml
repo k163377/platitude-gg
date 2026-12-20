@@ -33,6 +33,8 @@ QtObject {
     required property NavSectionModel tagsModel
     required property NavSectionModel remotesModel
     required property NavSectionModel stashesModel
+    /// Each section's model by its kind (`SidebarPane.sectionModels`), for `menuFacts`.
+    required property var sectionModels
     /// What the GITHUB card at the foot stands on.
     required property GitHubLinks githubLinks
     /// The menu these answers are handed to, and the one this opens.
@@ -47,7 +49,7 @@ QtObject {
         branchesModel: menuState.branchesModel
         remotesModel: menuState.remotesModel
         tagsModel: menuState.tagsModel
-        stashesModel: menuState.stashesModel
+        sectionModels: menuState.sectionModels
     }
 
     property string menuOid: ""

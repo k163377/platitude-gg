@@ -80,16 +80,10 @@ AutoActPart {
         return true
     }
 
-    /// The section model a kind's rows are listed in.
-    function modelOf(kind) {
-        return kind === "branch" ? acts.branchesModel
-             : kind === "remote" ? acts.remotesModel
-             : kind === "tag" ? acts.tagsModel : acts.worktreesModel
-    }
     /// The row showing `ref` in its section, -1 while none does. A worktree is named by its folder, the others by
     /// their ref.
     function rowOf(kind, ref) {
-        const model = acts.modelOf(kind)
+        const model = acts.sidebarPane.sectionModels[kind]
         if (kind !== "worktree")
             return model.rowOfName(ref)
         const list = acts.navProbe.listOf("worktree")
@@ -107,7 +101,7 @@ AutoActPart {
             const row = acts.rowOf(kind, ref)
             return row < 0 ? "" : acts.worktreesModel.headOfWorktree(acts.worktreesModel.fullAt(row))
         }
-        return acts.modelOf(kind).oidOfName(ref)
+        return acts.sidebarPane.sectionModels[kind].oidOfName(ref)
     }
     /// The menu a row's right-click raises: the graph row's, or the left menu row's.
     function menuOn(onGraph) {

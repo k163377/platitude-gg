@@ -43,6 +43,8 @@ Item {
     /// not reach.
     required property NavSectionModel remotesModel
     required property NavSectionModel stashesModel
+    /// Each section's model by its kind (`SidebarPane.sectionModels`), for `menuFacts`.
+    required property var sectionModels
     /// What the GITHUB card at the foot stands on.
     required property GitHubLinks githubLinks
 
@@ -148,7 +150,7 @@ Item {
         branchesModel: refRowMenu.branchesModel
         remotesModel: refRowMenu.remotesModel
         tagsModel: refRowMenu.tagsModel
-        stashesModel: refRowMenu.stashesModel
+        sectionModels: refRowMenu.sectionModels
     }
 
     /// What the page answers for: moving the worktree, the delete git may still refuse, and the stash drop that two

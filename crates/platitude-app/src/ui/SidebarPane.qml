@@ -16,8 +16,9 @@ Rectangle {
     required property var worktreesModel
     required property var stashesModel
     required property var tagsModel
-    /// Each section's model by the kind of thing it lists (`NavKinds`): where the rail's cells, the section open beside
-    /// it and the rows' keys (`SidebarRowGestures.rowOf`) find theirs.
+    /// Each section's model by the kind of thing it lists (`NavKinds`), the one map of them: where the rail's cells,
+    /// the section open beside it, the rows' keys (`SidebarRowGestures.rowOf`) and the menus (`RefMenuFacts`) find
+    /// theirs.
     readonly property var sectionModels: ({
         "branch": sidebar.branchesModel, "remote": sidebar.remotesModel, "worktree": sidebar.worktreesModel,
         "stash": sidebar.stashesModel, "tag": sidebar.tagsModel

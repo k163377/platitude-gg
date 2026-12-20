@@ -129,9 +129,7 @@ AutoActPart {
              : acts.remotesModel.oidOfName(acts.menuName) !== "" ? "remote" : "tag"
     }
     function menuSection() {
-        const kind = acts.menuKind()
-        return kind === "branch" ? acts.branchesModel : kind === "remote" ? acts.remotesModel
-             : kind === "worktree" ? acts.worktreesModel : kind === "stash" ? acts.stashesModel : acts.tagsModel
+        return acts.sidebarPane.sectionModels[acts.menuKind()]
     }
     /// What the section knows the thing by: a stash by its commit, a worktree by its path, the rest by the name given.
     function menuFull() {
