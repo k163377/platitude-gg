@@ -286,13 +286,13 @@ impl RepoSession {
             return Reread::Failed;
         };
         let (mut looked, mut status) = self.load_status(&info.workdir).await;
-        // HEAD had a commit and this read finds none: git is midway of a
-        // rename of its branch (`session::renames`), or HEAD is on a branch
-        // with no commits since. The refs read waits a rename out and puts
-        // HEAD on the record, so the status behind it is taken at its word.
+        // This read has HEAD on no commit, as no read before it reported it:
+        // git is midway of a rename of HEAD's branch (`session::renames`), or
+        // the branch has none. The refs read waits a rename out and puts HEAD
+        // on the record, so the status behind it is taken at its word.
         let mut refs = Reread::Same;
         if status.as_ref().is_ok_and(|s| s.branch_oid.is_none())
-            && self.standing.head_tip().flatten().is_some()
+            && self.standing.head_tip() != Some(None)
         {
             refs = self.read_refs().await;
             (looked, status) = self.load_status(&info.workdir).await;

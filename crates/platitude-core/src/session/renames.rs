@@ -21,14 +21,17 @@
 //! git answers as there — every file added, no history to walk (measured).
 //! So a listing that has the rename of HEAD's branch and marks none as
 //! HEAD's is taken again as well ([`names_head`]), and a status that finds
-//! no commit under a HEAD that had one is read again behind the refs read
-//! that waits the rename out (`RepoSession::publish_status`).
+//! HEAD on no commit where no read had so far is read again behind the refs
+//! read that waits the rename out (`RepoSession::publish_status`).
 //!
 //! What this does not catch counts as gone, as a deleted branch does, and
 //! HEAD on one as without a commit: a rename the last of those listings is
 //! still inside of — for a branch with no reflog, or renamed over another,
 //! the second one, nothing saying that git is at its rename —, and one the
-//! session's first listing is: nothing is held to tell a loss by.
+//! session's first listing is: nothing is held to tell a loss by. The walk
+//! the opening sends out beside that listing may be inside one too; the
+//! listing that has HEAD on a commit has it walked again
+//! (`RepoSession::publish_refs`).
 
 use std::collections::HashSet;
 use std::path::Path;

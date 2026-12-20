@@ -4,14 +4,17 @@
 use std::sync::Arc;
 
 use crate::support::TestRepo;
+use crate::support::graph::SeenRow;
 use crate::support::remote::far;
+use crate::support::rename_held::renaming_head_beside;
 use crate::support::session::{
-    CaptureSink, TestSession, is_stream_event, open_unawaited, opened, scenario, write_answer,
-    write_settled,
+    CaptureSink, TestSession, end_of, is_refs_spawn, is_status_spawn, is_stream_event,
+    is_walk_spawn, open_unawaited, opened, pass_of, scenario, write_answer, write_settled,
 };
+use crate::support::wait::bounded;
 use platitude_core::OperationKind;
-use platitude_core::session::{NameWrite, TreeWrite};
-use platitude_core::session::{Recording, RefreshOutcome, SessionEvent};
+use platitude_core::session::{NameWrite, RuleBook, TreeWrite};
+use platitude_core::session::{Recording, RefreshOutcome, RepoSession, SessionEvent, SessionSink};
 
 /// Committing also turns the tree clean (the WIP row goes); reacting to
 /// that apart from the write would stream the graph twice.
@@ -614,6 +617,158 @@ fn tracking(event: &SessionEvent) -> Option<[Option<[String; 3]>; 3]> {
             .map(|named| named.as_str().to_string())
         })
     }))
+}
+
+/// A repository opened while HEAD's branch is being renamed: a walk asks git
+/// for HEAD where that is on a branch gone, as in a repository with no
+/// commits, and draws no history. The first refs listing finds HEAD on the
+/// new name, and the history is walked behind it — also where that listing
+/// was asked for ahead of the walk, as one queued for a process is. No status
+/// speaks of HEAD beside it: git refuses the setting.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_opening_midway_of_a_rename_walks_the_history_behind_its_first_listing() {
+    let (mut repo, history) = on_topic();
+    repo.git(&["config", "status.aheadBehind", "bogus"]);
+    let (held, git) = renaming_head_beside(&repo, "topic", "topic-two").await;
+
+    let (sink, session, release) = opening_with_reads_held(&repo).await;
+    let opening = sink
+        .wait_for("the opening's walk", |evs| evs.iter().find_map(pass_of))
+        .await;
+    session.restart_log();
+    let behind = sink
+        .pass_after("a walk behind the listing's ask", opening.generation)
+        .await;
+    assert_eq!(
+        (opening.total, behind.total),
+        (0, 0),
+        "HEAD was on no commit"
+    );
+    drop(held);
+    git.join().expect("the rename landed");
+    release.send(()).expect("let the reads go");
+
+    let rows = drawn_behind_the_reads(&sink, &session).await;
+    assert_eq!(oids(&rows), history);
+    assert!(
+        rows[0].labels.iter().any(|label| label.text == "topic-two"),
+        "{rows:?}"
+    );
+    session.close_and_wait().await;
+}
+
+/// A status read midway of that rename, which answers ahead of the first
+/// listing, does not put HEAD on no commit: it waits for the listing, and the
+/// history is walked from the commit that one has.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_status_from_midway_of_a_rename_leaves_an_opening_its_history() {
+    let (repo, history) = on_topic();
+    let (held, git) = renaming_head_beside(&repo, "topic", "topic-two").await;
+
+    let (sink, session, release) = opening_with_reads_held(&repo).await;
+    let drawn = sink
+        .wait_for("the opening's walk", |evs| evs.iter().find_map(pass_of))
+        .await;
+    assert_eq!(drawn.total, 0, "HEAD was on no commit");
+    session.refresh_status();
+    sink.wait_for("the status from midway", |evs| {
+        let ended = end_of(is_status_spawn);
+        evs.iter().any(ended).then_some(())
+    })
+    .await;
+    drop(held);
+    git.join().expect("the rename landed");
+    release.send(()).expect("let the reads go");
+
+    let rows = drawn_behind_the_reads(&sink, &session).await;
+    assert_eq!(oids(&rows), history);
+    let told_without_a_commit = sink.count(
+        |event| matches!(event, SessionEvent::HeadObserved { head, .. } if head.oid.is_none()),
+    );
+    assert_eq!(told_without_a_commit, 0);
+    session.close_and_wait().await;
+}
+
+/// A commit made outside behind the opening's walks and ahead of its first
+/// refs listing, which has no earlier one to find it by, is drawn.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_commit_made_behind_the_openings_walk_is_drawn_behind_its_first_listing() {
+    let mut repo = TestRepo::init();
+    let root = repo.commit_file_id("f.txt", "0\n", "root");
+
+    let (sink, session, release) = opening_with_reads_held(&repo).await;
+    // Both passes: the one that paints, and the one with the tags.
+    sink.wait_for("the opening's walks", |evs| {
+        let walks: Vec<_> = evs
+            .iter()
+            .filter(|e| is_walk_spawn(e))
+            .filter_map(|e| match e {
+                SessionEvent::CommandStarted { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let ended = evs.iter().filter(
+            |e| matches!(e, SessionEvent::CommandFinished { id, .. } if walks.contains(id)),
+        );
+        (ended.count() == 2).then_some(())
+    })
+    .await;
+    let made = repo.commit_file_id("f.txt", "1\n", "made meanwhile");
+    release.send(()).expect("let the reads go");
+
+    let rows = drawn_behind_the_reads(&sink, &session).await;
+    assert_eq!(oids(&rows), [made, root]);
+    session.close_and_wait().await;
+}
+
+/// Two commits with HEAD on `topic`, and what the graph draws of them.
+fn on_topic() -> (TestRepo, [String; 2]) {
+    let mut repo = TestRepo::init();
+    let root = repo.commit_file_id("f.txt", "0\n", "root");
+    let head = repo.commit_file_id("f.txt", "1\n", "second");
+    repo.git(&["switch", "-q", "-c", "topic"]);
+    (repo, [head, root])
+}
+
+/// A session opening on `repo` with its snapshot reads held where they ask
+/// for the refs — before git is, and ahead of the status, which the same
+/// task reads — while its walk goes on; and what lets them go.
+async fn opening_with_reads_held(
+    repo: &TestRepo,
+) -> (Arc<CaptureSink>, TestSession, std::sync::mpsc::Sender<()>) {
+    let sink = CaptureSink::over(&repo.path);
+    let release = sink.park_once("the opening's reads", is_refs_spawn);
+    let session = RepoSession::open_recording(
+        crate::support::exec::isolated(),
+        tokio::runtime::Handle::current(),
+        repo.path.clone(),
+        Arc::clone(&sink) as Arc<dyn SessionSink>,
+        None,
+        RuleBook::default(),
+        Recording::WithBackground,
+    );
+    let session = TestSession::new(session);
+    sink.wait_for("the listing asked for", |evs| {
+        evs.iter().any(is_refs_spawn).then_some(())
+    })
+    .await;
+    (sink, session, release)
+}
+
+/// The graph on screen, from the top, once the reads the opening holds and
+/// the walk they ask for are over.
+async fn drawn_behind_the_reads(sink: &CaptureSink, session: &TestSession) -> Vec<SeenRow> {
+    bounded("the opening's reads", session.wait_for_snapshot_reads()).await;
+    bounded("the graph behind them", session.wait_for_graph_passes()).await;
+    let rows = crate::support::replay_graph(&sink.events.lock().unwrap());
+    rows.into_values().collect()
+}
+
+fn oids(rows: &[SeenRow]) -> Vec<&str> {
+    rows.iter().map(|row| row.oid_hex.as_str()).collect()
 }
 
 fn position_of(events: &[SessionEvent], kind: OperationKind) -> Option<usize> {

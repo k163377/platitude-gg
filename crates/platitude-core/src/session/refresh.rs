@@ -75,6 +75,15 @@ impl RepoSession {
     /// reports whether the ref layout moved since the last read — or that
     /// nothing was published at all.
     ///
+    /// The session's first read has none before it, and the opening walks
+    /// beside it: that one reports whether the walk set off from another
+    /// commit than it has HEAD on (`Standing::walked_from_elsewhere`) — from
+    /// none, midway of a rename of HEAD's branch, or from ahead of a commit.
+    /// Nothing later would: the reads after it look for a move since this
+    /// one. Which of the two looked first does not show; where that was the
+    /// listing, the next one finds the move and has it walked once more.
+    /// Another ref that moved meanwhile is not found.
+    ///
     /// A moved ref means commits the graph has never seen, which only a
     /// walk brings. The rebuild is the caller's, so one that reads status
     /// in the same pass rebuilds once for both
@@ -197,7 +206,8 @@ impl RepoSession {
                 if refs_moved && remotes_repeated {
                     self.remotes.forget();
                 }
-                if refs_moved {
+                let unwalked = previous.is_none() && self.standing.walked_from_elsewhere(head.oid);
+                if refs_moved || unwalked {
                     Reread::Moved
                 } else {
                     Reread::Same

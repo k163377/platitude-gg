@@ -126,6 +126,9 @@ struct Inner {
     /// earlier is older news about HEAD alone: the listing or the status
     /// it came with is still the newest of its kind, and still goes out.
     head_at: u64,
+    /// The commit the last walk set off from ([`Standing::walk_from`]), an
+    /// unborn HEAD's `None` inside; `None` before the first one.
+    walked_from: Option<Option<Oid>>,
     /// A write ended and no read has reported since — the next accepted
     /// report is owed to whoever waits on that write, moved or not.
     fenced: bool,
@@ -176,7 +179,8 @@ pub(super) struct KeptPush {
 
 impl Standing {
     /// A stamp for a read about to start: taken before git is spawned, so
-    /// it orders when the repository was looked at.
+    /// one above a write's end looked behind that write. Between two reads
+    /// out at once it orders the asks alone: either git may look first.
     pub(super) fn stamp() -> u64 {
         STAMPS.fetch_add(1, Ordering::SeqCst) + 1
     }
@@ -251,6 +255,28 @@ impl Standing {
     /// landed, `Some(None)` for a branch with no commits yet.
     pub(super) fn head_tip(&self) -> Option<Option<Oid>> {
         self.lock().head.as_ref().map(|head| head.oid)
+    }
+
+    /// The commit a walk sets off from, written down as it does: the one
+    /// HEAD was reported on, and the one the walk `asked` git for itself only
+    /// where none has been by then. The report goes first even where the walk
+    /// may have looked behind it: a HEAD that has left the report has moved
+    /// the refs for the next listing to find, while nothing holds a walk
+    /// against the report later than the first listing does
+    /// ([`Self::walked_from_elsewhere`]).
+    pub(super) fn walk_from(&self, asked: Option<Oid>) -> Option<Oid> {
+        let mut inner = self.lock();
+        let from = inner.head.as_ref().map_or(asked, |head| head.oid);
+        inner.walked_from = Some(from);
+        from
+    }
+
+    /// Whether a walk has set off from another commit than `tip`, the one
+    /// a listing has HEAD on, which of the two looked first left open. Asked
+    /// once that listing is reported, no walk slips past: one that sets off
+    /// later takes the report.
+    pub(super) fn walked_from_elsewhere(&self, tip: Option<Oid>) -> bool {
+        self.lock().walked_from.is_some_and(|from| from != tip)
     }
 
     pub(super) fn set_hold(&self, hold: Option<HeadHold>) {
@@ -355,6 +381,32 @@ mod tests {
             HeadOffer::Moved { seq } | HeadOffer::Settled { seq } => seq,
             other => panic!("{other:?} carries no number"),
         }
+    }
+
+    /// A walk sets off from the commit HEAD was reported on, its own look
+    /// standing in only until there is one; and a listing is told of a walk
+    /// from any other commit than its own.
+    #[test]
+    fn a_walk_sets_off_from_the_reported_head_and_one_from_elsewhere_is_told() {
+        let standing = Standing::default();
+        let (first, second) = (on("topic", 1), on("topic", 2));
+        assert!(!standing.walked_from_elsewhere(first.oid), "no walk yet");
+
+        assert_eq!(standing.walk_from(None), None);
+        assert!(standing.walked_from_elsewhere(first.oid), "it had none");
+        assert!(!standing.walked_from_elsewhere(None));
+        assert_eq!(standing.walk_from(first.oid), first.oid);
+        assert!(standing.walked_from_elsewhere(second.oid));
+
+        standing.offer_head(Standing::stamp(), &second);
+        assert_eq!(standing.walk_from(first.oid), second.oid, "the report's");
+        assert!(!standing.walked_from_elsewhere(second.oid));
+        standing.offer_head(
+            Standing::stamp(),
+            &HeadState::of(Some("topic".to_string()), None),
+        );
+        assert_eq!(standing.walk_from(first.oid), None, "reported on none");
+        assert!(standing.walked_from_elsewhere(first.oid));
     }
 
     /// What a failed read repeats is only ever the same branch's answer.

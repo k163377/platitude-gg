@@ -183,7 +183,8 @@ pub struct RepoSession {
     /// Fingerprint of the last refs read (see `joins::refs_keys`), so a
     /// refresh can tell an external commit / fetch / switch from a quiet
     /// re-read.
-    /// `None` until the first read: opening already streams the graph.
+    /// `None` until the first read: opening already streams the graph, and
+    /// that read holds HEAD alone against it (`RepoSession::publish_refs`).
     pub(super) refs_key: Mutex<Option<u64>>,
     /// The same for everything the joins read, which is more than the
     /// listing: `refs_key` moving means the history is walked again, this

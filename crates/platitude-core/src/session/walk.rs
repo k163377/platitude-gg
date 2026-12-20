@@ -136,13 +136,15 @@ impl WalkInputs {
 impl RepoSession {
     /// The two reads a walk waits on, taken together.
     ///
-    /// HEAD is asked of git only where no refs read has answered it
-    /// (`known_head_tip`). The stashes are `listed` where the caller read
-    /// them for its listing behind the same reason and they still stand
+    /// HEAD is asked of git only where no read has reported it
+    /// (`known_head_tip`), and a report that comes meanwhile goes before the
+    /// answer (`Standing::walk_from`, which writes down the commit the walk
+    /// sets off from). The stashes are `listed` where the caller read them
+    /// for its listing behind the same reason and they still stand
     /// ([`RepoSession::stashes_standing`]), else asked of the listing's own
     /// reader, which publishes them too and answers a listing asked beside
-    /// this walk ([`RepoSession::read_stashes`]). A failed stash read
-    /// leaves the walk without stash rows.
+    /// this walk ([`RepoSession::read_stashes`]). A failed stash read leaves
+    /// the walk without stash rows.
     pub(super) async fn walk_inputs(
         self: &Arc<Self>,
         workdir: &std::path::Path,
@@ -163,7 +165,8 @@ impl RepoSession {
                 None => self.read_stashes().await.list,
             }
         };
-        let (head_tip, stashes) = tokio::join!(head, stashes);
+        let (asked, stashes) = tokio::join!(head, stashes);
+        let head_tip = self.standing.walk_from(asked?);
         let stashes = stashes.unwrap_or_default();
         let stash_stands = stashes
             .iter()
@@ -177,7 +180,7 @@ impl RepoSession {
             .collect();
         let hidden_tips = self.shown_hidden_tips(shown.showing.shown.as_deref());
         Ok(WalkInputs {
-            head_tip: head_tip?,
+            head_tip,
             stash_refs,
             stash_stands,
             shown,
