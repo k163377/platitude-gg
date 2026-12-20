@@ -177,7 +177,8 @@ pub(super) const ENTRIES: &str =
       a tag push refused in git's words after three commands, which raises
       the log — must each pass, say the release came while held and before
       the completion, complete on the write's records, and stand the log's
-      rows in the completion's walk where the log is up.
+      rows in the completion's walk where the log is up; and the verdict on
+      each of the two refused must count the write git turned down.
       options:
         --no-build    reuse the release the gate's block already built
 
