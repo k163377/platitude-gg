@@ -439,41 +439,16 @@ Window {
     /// The window shown, given the focus and its size — the two come in turns of their own, either first.
     readonly property bool shown: root.active && root.contentItem.width > 0 && root.contentItem.height > 0
 
-    /// Runs `then` once `test()` holds, read now and as `signal` of `target` rings.
-    function whenSo(target, signal, test, then) {
-        if (test()) {
-            then()
-            return
-        }
-        const heard = () => {
-            if (!test())
-                return
-            target[signal].disconnect(heard)
-            then()
-        }
-        target[signal].connect(heard)
+    readonly property SceneSteps steps: SceneSteps {
+        hand: hand
     }
 
-    /// The next case, and the next of its steps: the scene's own code, run guarded (`guarded`).
+    /// The next case, and the next of its steps: the scene's own code, run guarded (`SceneSteps.guarded`).
     function nextCase() {
-        root.guarded(root.startCase)
+        root.steps.guarded(root.startCase)
     }
     function nextStep() {
-        root.guarded(root.takeSteps)
-    }
-    /// Runs `step`, the scene's own: where it throws, the scene says so (`error`, which fails the run) and ends —
-    /// unguarded, it would stop where it threw and say nothing until the parent gave up on its silence.
-    property bool threw: false
-    function guarded(step) {
-        if (root.threw)
-            return
-        try {
-            step()
-        } catch (e) {
-            root.threw = true
-            hand.say("error", String(e) + " " + e.stack)
-            Qt.quit()
-        }
+        root.steps.guarded(root.takeSteps)
     }
     function startCase() {
         if (root.part !== null)
@@ -501,7 +476,7 @@ Window {
         // mouse, a hover no finger's lift ends.
         hand.moveTo(root.away.x, root.away.y, root.start)
         root.part = root.build(c)
-        root.whenSo(root.part, "readyChanged", () => root.part.ready, () => root.settle(() => {
+        root.steps.whenSo(root.part, "readyChanged", () => root.part.ready, () => root.settle(() => {
             if (c.focused)
                 root.part.focusItem.forceActiveFocus()
             root.nextStep()
@@ -551,8 +526,8 @@ Window {
                 // The steps go on once the lapse is told and through, not inside its telling: the product's idle timer
                 // is still cancelling the count there (`HoldDriver.cancel`), and a hand's press comes in a turn of its
                 // own.
-                root.whenSo(root.part.drive, "countChanged", () => root.part.drive.count === 0,
-                            () => Qt.callLater(root.nextStep))
+                root.steps.whenSo(root.part.drive, "countChanged", () => root.part.drive.count === 0,
+                                  () => Qt.callLater(root.nextStep))
                 return
             }
             if (kind === "frame") {
@@ -602,7 +577,7 @@ Window {
         }
         // A press that answered says so once its floor has passed; one that did not has nothing left to come.
         if (root.finishedAt.length > 0)
-            root.whenSo(root, "landedChanged", () => root.landed >= root.finishedAt.length, () => root.sayCase())
+            root.steps.whenSo(root, "landedChanged", () => root.landed >= root.finishedAt.length, () => root.sayCase())
         else
             root.sayCase()
     }

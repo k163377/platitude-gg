@@ -37,30 +37,8 @@ Window {
     readonly property bool menuUp: boxMenu.item !== null && boxMenu.item.opened && !box.activeFocus
     readonly property bool boxUp: box.activeFocus
 
-    /// Runs the scene's own `step` in a turn of its own once the property `name` holds.
-    function whenSo(name, step) {
-        if (root[name]) {
-            Qt.callLater(root.guarded, step)
-            return
-        }
-        const changed = root[name + "Changed"]
-        const heard = () => {
-            if (!root[name])
-                return
-            changed.disconnect(heard)
-            Qt.callLater(root.guarded, step)
-        }
-        changed.connect(heard)
-    }
-    /// Where a step throws, the scene says so (`error`, which fails the run) and ends — unguarded, it would stop there
-    /// and say nothing until the parent gave up on its silence.
-    function guarded(step) {
-        try {
-            step()
-        } catch (e) {
-            hand.say("error", String(e) + " " + e.stack)
-            Qt.quit()
-        }
+    readonly property SceneSteps steps: SceneSteps {
+        hand: hand
     }
 
     function note(what) {
@@ -90,9 +68,9 @@ Window {
         const each = root.cases[root.at]
         root.done = []
         each.stand()
-        root.whenSo(each.up, () => {
+        root.steps.stepOnce(root, each.up, () => {
             root.key(true, 0, false)
-            root.whenSo(each.answered, () => root.holdOut(each.name))
+            root.steps.stepOnce(root, each.answered, () => root.holdOut(each.name))
         })
     }
     /// The rest of the key down since 0: its repeats — one with a release ahead of it, as some platforms send them —
@@ -107,12 +85,12 @@ Window {
         root.key(true, 1000, false)
         root.key(false, 1010, false)
         hand.say(name, "held[" + held + "] fresh[" + root.done.join(" ") + "]")
-        Qt.callLater(root.guarded, root.nextCase)
+        Qt.callLater(root.steps.guarded, root.nextCase)
     }
 
     onShownChanged: {
         if (root.shown && root.at < 0)
-            root.guarded(root.nextCase)
+            root.steps.guarded(root.nextCase)
     }
 
     PressHand {

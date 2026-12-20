@@ -80,18 +80,8 @@ Window {
 
     readonly property bool shown: root.active && root.contentItem.width > 0 && root.contentItem.height > 0
 
-    function whenSo(target, signal, test, then) {
-        if (test()) {
-            then()
-            return
-        }
-        const heard = () => {
-            if (!test())
-                return
-            target[signal].disconnect(heard)
-            then()
-        }
-        target[signal].connect(heard)
+    readonly property SceneSteps steps: SceneSteps {
+        hand: hand
     }
 
     /// A commit's record as the model hands one over.
@@ -228,26 +218,12 @@ Window {
         return pin.mapToItem(null, columns.labelW + columns.graphColW + 60, pin.rowY + Theme.graphRowHeight / 2)
     }
 
-    /// The next case, and the next of its steps: the scene's own code, run guarded (`guarded`).
+    /// The next case, and the next of its steps: the scene's own code, run guarded (`SceneSteps.guarded`).
     function nextCase() {
-        root.guarded(root.startCase)
+        root.steps.guarded(root.startCase)
     }
     function nextStep() {
-        root.guarded(root.takeSteps)
-    }
-    /// Runs `step`, the scene's own: where it throws, the scene says so (`error`, which fails the run) and ends —
-    /// unguarded, it would stop where it threw and say nothing until the parent gave up on its silence.
-    property bool threw: false
-    function guarded(step) {
-        if (root.threw)
-            return
-        try {
-            step()
-        } catch (e) {
-            root.threw = true
-            hand.say("error", String(e) + " " + e.stack)
-            Qt.quit()
-        }
+        root.steps.guarded(root.takeSteps)
     }
     function startCase() {
         root.at += 1
@@ -308,18 +284,18 @@ Window {
         card.mates = what === "mateCard" ? [root.mateGoing, null] : []
         if (!wantCard) {
             card.close()
-            root.whenSo(card, "visibleChanged", () => !card.visible, then)
+            root.steps.whenSo(card, "visibleChanged", () => !card.visible, then)
             return
         }
         card.close()
-        root.whenSo(card, "visibleChanged", () => !card.visible, () => {
+        root.steps.whenSo(card, "visibleChanged", () => !card.visible, () => {
             const anchor = graph.itemAtIndex(0).mapToItem(graphArea, columns.labelW / 2, 0)
             card.x = anchor.x
             card.y = anchor.y
             card.listRoom = graphArea.height
             card.layOutRows()
             card.open()
-            root.whenSo(card, "openedChanged", () => card.opened, then)
+            root.steps.whenSo(card, "openedChanged", () => card.opened, then)
         })
     }
     readonly property var mateGoing: ({ "mark": "branch", "markTint": Theme.accent, "text": "main",
@@ -424,7 +400,7 @@ Window {
         const over = what === "hush" ? () => !gesture.hushed : rename ? () => !gesture.armed : () => !gesture.guarded
         // The steps go on once the change is told, not inside its telling: a press there restarts the timer whose
         // stop is being told, under the binding still being written (a binding loop on `guarded`).
-        root.whenSo(gesture, signal, over, () => Qt.callLater(root.nextStep))
+        root.steps.whenSo(gesture, signal, over, () => Qt.callLater(root.nextStep))
     }
     function put(kind, name, made, opts) {
         const p = root.spot(name)

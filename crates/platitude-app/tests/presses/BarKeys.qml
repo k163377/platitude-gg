@@ -47,30 +47,8 @@ Window {
     readonly property bool formUp: bar.settled && bar.formItem !== null && bar.formItem.branchField.activeFocus
     readonly property bool bothGone: notice.shut && bar.shut && elsewhere.activeFocus
 
-    /// Runs the scene's own `step` in a turn of its own once the property `name` holds.
-    function whenSo(name, step) {
-        if (root[name]) {
-            Qt.callLater(root.guarded, step)
-            return
-        }
-        const changed = root[name + "Changed"]
-        const heard = () => {
-            if (!root[name])
-                return
-            changed.disconnect(heard)
-            Qt.callLater(root.guarded, step)
-        }
-        changed.connect(heard)
-    }
-    /// Where a step throws, the scene says so (`error`, which fails the run) and ends — unguarded, it would stop there
-    /// and say nothing until the parent gave up on its silence.
-    function guarded(step) {
-        try {
-            step()
-        } catch (e) {
-            hand.say("error", String(e) + " " + e.stack)
-            Qt.quit()
-        }
+    readonly property SceneSteps steps: SceneSteps {
+        hand: hand
     }
 
     function note(what) {
@@ -98,17 +76,17 @@ Window {
             // Down on something else: the last press of the write the report is about, say.
             root.key(true, 0, false)
             root.raiseReport(0)
-            root.whenSo("reportUp", root.holdOut)
+            root.steps.stepOnce(root, "reportUp", root.holdOut)
             return
         }
         root.raiseReport(comes === "next-report" ? 1 : 0)
         bar.form = comes === "form" ? publishForm : null
         bar.open = comes !== "next-report"
         // Down on the report, which it reads.
-        root.whenSo("reportUp", () => {
+        root.steps.stepOnce(root, "reportUp", () => {
             root.key(true, 0, false)
-            root.whenSo(comes === "next-report" ? "reportUp" : comes === "form" ? "formUp" : "questionUp",
-                        root.holdOut)
+            const up = comes === "next-report" ? "reportUp" : comes === "form" ? "formUp" : "questionUp"
+            root.steps.stepOnce(root, up, root.holdOut)
         })
     }
     /// The rest of a key down since 0: its repeats — one with a release ahead of it, as some platforms send them — and
@@ -126,14 +104,14 @@ Window {
         notice.open = false
         bar.open = false
         elsewhere.forceActiveFocus()
-        root.whenSo("bothGone", root.nextCase)
+        root.steps.stepOnce(root, "bothGone", root.nextCase)
     }
 
     onShownChanged: {
         if (!root.shown || root.at >= 0)
             return
         elsewhere.forceActiveFocus()
-        root.guarded(root.nextCase)
+        root.steps.guarded(root.nextCase)
     }
 
     PressHand {
