@@ -51,7 +51,7 @@ pub async fn open(
     path: &Path,
     cancel: &CancellationToken,
 ) -> Result<RepoInfo, GitError> {
-    if !path.is_dir() {
+    if !folder_stands(path).await {
         return Err(GitError::NotARepository {
             path: path.to_path_buf(),
             stderr: String::new(),
@@ -217,6 +217,16 @@ pub(crate) fn git_dir_of(workdir: &Path) -> Option<PathBuf> {
     Some(workdir.join(text.trim().strip_prefix("gitdir:")?.trim()))
 }
 
+/// Whether a folder stands at `path`, asked off the runtime's workers: the
+/// question comes ahead of git, outside git's time limit, and a path on a
+/// server that is not answering blocks for as long as the system lets it —
+/// on the workers, a few of those would stop every other repository.
+async fn folder_stands(path: &Path) -> bool {
+    tokio::fs::metadata(path)
+        .await
+        .is_ok_and(|meta| meta.is_dir())
+}
+
 /// Whether `folder` itself holds a `.git` — a folder, a `gitdir:` file or a
 /// link, whole or broken (the entry, not what it names). Only the folder:
 /// how far up git looked is git's alone (`GIT_CEILING_DIRECTORIES`, a
@@ -306,6 +316,45 @@ mod tests {
         let path = dir.path().join(name);
         std::fs::create_dir(&path).expect("create folder");
         path
+    }
+
+    /// The one thread the runtime has for blocking calls is held, so a
+    /// question put to it is out at the first poll; one asked on the worker
+    /// is answered within it.
+    #[test]
+    fn the_folder_is_asked_after_off_the_runtime_s_workers() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let dir = crate::temp::dir();
+        let gone = dir.path().join("gone");
+        runtime.block_on(async {
+            let (release, held) = std::sync::mpsc::channel::<()>();
+            let holder = tokio::task::spawn_blocking(move || {
+                held.recv_timeout(crate::wait::OVERALL_BUDGET).is_ok()
+            });
+            let executor = GitExecutor::new(crate::process::path_git());
+            let cancel = CancellationToken::new();
+            let mut opening = Box::pin(open(&executor, &gone, &cancel));
+            assert!(
+                crate::wait::poll_once(&mut opening).is_pending(),
+                "asked on the worker itself"
+            );
+
+            release.send(()).expect("the holder stands");
+            let answer = crate::wait::bounded("the opening", opening).await;
+            assert!(
+                matches!(answer, Err(GitError::NotARepository { .. })),
+                "{answer:?}"
+            );
+            assert!(
+                crate::wait::bounded("the holder", holder)
+                    .await
+                    .expect("no panic")
+            );
+        });
     }
 
     #[test]
