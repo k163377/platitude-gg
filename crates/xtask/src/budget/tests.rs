@@ -550,6 +550,8 @@ fn the_weight_is_read_off_the_command() {
             "cargo", "run", "-p", "xtask", "--", "linux", "test", "-p", "xtask",
         ]),
         words(&["C:/x/target/gate-logs/xtask-runner-7.exe", "shipped"]),
+        // It builds git, as its neighbour `check` below does not.
+        words(&["cargo", "xtask", "relied-messages", "master"]),
     ];
     for command in compiles {
         assert_eq!(
@@ -564,6 +566,15 @@ fn the_weight_is_read_off_the_command() {
         words(&["cargo", "run", "-p", "xtask", "--", "waits"]),
         words(&["cargo", "run", "-p", "xtask", "--", "versions"]),
         words(&["cargo", "run", "-p", "xtask", "--", "deny"]),
+        words(&[
+            "cargo",
+            "run",
+            "-p",
+            "xtask",
+            "--",
+            "relied-messages",
+            "check",
+        ]),
         words(&["cargo", "run", "-p", "xtask", "--", "linux", "qmltest"]),
         words(&["C:/x/target/gate-logs/xtask-runner-7.exe", "docs"]),
         // The alias: the container's command line, and a person's.

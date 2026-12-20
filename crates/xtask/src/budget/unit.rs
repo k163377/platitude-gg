@@ -63,6 +63,8 @@ pub(crate) fn weight_of(command: &[String], no_build: bool) -> u32 {
         Some(
             "structure" | "waits" | "versions" | "docs" | "wrap" | "verbs" | "deny" | "qmltest",
         ) => LIGHT,
+        // Its `master` compiles git.
+        Some("relied-messages") if words.next() == Some("check") => LIGHT,
         Some("verify-ui" | "wedge-check" | "shot-check" | "records-check") if no_build => LIGHT,
         _ => COMPILE,
     }
