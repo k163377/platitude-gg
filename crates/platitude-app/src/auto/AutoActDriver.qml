@@ -59,7 +59,7 @@ Item {
     /// What reached the clipboard, which the clipboard itself will not say (`ClipboardHelper.lastCopied`).
     property ClipboardHelper clipboard
     property CommitMenuState commitMenuState
-    /// The graph row's menus whole, for the cards the verbs below do not name one by one (`AutoActGithubVerbs`).
+    /// The graph row's menus, whole.
     property CommitRowMenu commitRowMenu
     property AppMenu commitMenu
     property AppMenu stashMenu
@@ -84,8 +84,7 @@ Item {
     property UpstreamFlow upstreamFlow
     property RemoteDialog remoteDialog
     property AppMenu remoteMenu
-    /// The REMOTES row's menu and the one on a commit's changed file whole, for their GITHUB cards
-    /// (`AutoActGithubVerbs`).
+    /// The REMOTES row's menu and the one on a commit's changed file, whole.
     property RemoteRowMenu remoteRowMenu
     property CommitFileMenu commitFileMenu
     /// The WORKTREE card in each of the two menus that carry it: the ref menu and the graph row's, on every row with a

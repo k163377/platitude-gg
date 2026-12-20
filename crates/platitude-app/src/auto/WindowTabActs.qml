@@ -256,8 +256,8 @@ Item {
     }
 
     // Another worktree's uncommitted row, double-clicked, stands this tab in that worktree (デザイン規約 §タブの所作).
-    // Window-level because the landing is the strip's answer: the page stays. `--preset carried` is required: it is the
-    // only preset whose graph draws another worktree's row.
+    // Window-level because the landing is the strip's answer: the page stays. The preset is one whose graph draws
+    // another worktree's uncommitted row, as `carried`'s does.
     WindowStage {
         id: carriedOpenTimer
         name: "carried_open"

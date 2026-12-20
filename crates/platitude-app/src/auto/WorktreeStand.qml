@@ -2,8 +2,7 @@ pragma Singleton
 import QtQuick
 import platitude
 
-/// The tab stood in another worktree from the WORKTREES list, and where a page stands: one press and one reading for
-/// every window verb that moves the tab (`WindowTabActs`, `WindowWaitActs`).
+/// The tab stood in another worktree from the WORKTREES list, and where a page stands.
 QtObject {
     /// Whether `page` is reading the worktree at `path`, asked of the session's own answer (`RepoTab.repoPath`).
     /// Folded as the product folds a path (`GitFacts.samePath`): `git worktree list` and `rev-parse --show-toplevel`
