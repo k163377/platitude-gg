@@ -11,8 +11,9 @@
 //! 2.55, off the branch it fast-forwards whatever HEAD is on as well, and on
 //! it with work in the way it moves the ref and leaves the tree behind
 //! (`Cannot fast-forward your working tree`, 128). A pull that follows its
-//! branch reads HEAD as its turn comes and runs one of the two
-//! (`session::RemoteWrite::Pull`).
+//! branch (`session::RemoteWrite::Pull`) reads HEAD right before each run —
+//! it has a second behind a stash — and runs the one of the two that
+//! reaches the branch (`session::writes::pull_pressed`).
 
 use std::path::Path;
 use std::time::Duration;

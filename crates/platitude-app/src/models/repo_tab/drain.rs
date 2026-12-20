@@ -587,7 +587,7 @@ impl RepoTab {
         // the message before this one). `FastForward` (the pull of a
         // branch aside) is not here: the selection and the view stay —
         // what moved is not the branch the tree is on; its chip moves. So
-        // for a pull whose branch HEAD had left by its turn
+        // for a pull whose branch HEAD had left as git was to run
         // (`last_write_aside`).
         let at_tip = landed
             && !self.last_write_stopped
