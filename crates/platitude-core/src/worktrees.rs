@@ -1,13 +1,14 @@
 //! Worktrees: the listing (`git worktree list --porcelain -z`) and the
 //! writes that add, move and remove one.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 use crate::relied_messages;
+use crate::repo::looked_up;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeEntry {
@@ -319,7 +320,8 @@ pub async fn add(
             message: format!("'{path}' is not a folder this system can hold"),
         });
     }
-    if !folder_free(Path::new(path)) {
+    let place = PathBuf::from(path);
+    if !looked_up("git worktree add", move || folder_free(&place)).await? {
         return Err(crate::report::worktree_folder_taken(name, path));
     }
     let cmd = GitCommand::new()
@@ -562,7 +564,7 @@ pub fn path_free(path: &Path) -> bool {
 }
 
 /// What [`move_to`] turns down before git runs.
-fn check_move(from: &str, to: &str, name: &str) -> Result<(), GitError> {
+async fn check_move(from: &str, to: &str, name: &str) -> Result<(), GitError> {
     let leaf = to
         .trim_end_matches('/')
         .rsplit('/')
@@ -578,7 +580,8 @@ fn check_move(from: &str, to: &str, name: &str) -> Result<(), GitError> {
             message: format!("'{to}' is not a folder beside '{from}'"),
         });
     }
-    if !path_free(Path::new(to)) {
+    let place = PathBuf::from(to);
+    if !looked_up("git worktree move", move || path_free(&place)).await? {
         return Err(crate::report::worktree_rename_refused(
             name,
             format!("'{to}' already exists"),
@@ -618,7 +621,7 @@ pub async fn move_to(
     name: &str,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
-    check_move(from, to, name)?;
+    check_move(from, to, name).await?;
     let cmd = GitCommand::new()
         .cwd(cwd)
         .args(["worktree", "move", "--", from, to]);
@@ -933,6 +936,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_new_worktrees_place_is_looked_at_off_the_runtime_s_workers() {
+        let (exec, asked) = refusing::git();
+        let here = refusing::nowhere();
+        let on = WorktreeOn::Branch("occ".to_string());
+        let taken = here.to_string_lossy();
+        let cancel = CancellationToken::new();
+        let adding = add(&exec, &here, &taken, &on, "occupied", &cancel);
+        let answer = crate::wait::answered_off_the_workers("the new place", adding);
+        let refused = answer.expect_err("nothing goes where something is");
+        let report = refused.report().expect("a refusal is a report");
+        assert_eq!(report.kind, ReportKind::WorktreeFolderTaken);
+        assert_eq!(asked.count(), 0, "{:?}", asked.displays());
+    }
+
     /// Asked of git, it would leave the `-b` branch behind ([`add`]).
     #[cfg(windows)]
     #[tokio::test]
@@ -966,6 +984,20 @@ mod tests {
             .await
             .expect_err("there is no git here to move it with");
         (err, asked.count())
+    }
+
+    #[test]
+    fn a_renames_new_place_is_looked_at_off_the_runtime_s_workers() {
+        let parent = crate::temp::dir();
+        std::fs::write(parent.path().join("file"), "mine\n").unwrap();
+        let from = parent.path().join("loose");
+        let from = from.to_string_lossy().replace('\\', "/");
+        let to = renamed_worktree_path(&from, "file");
+        let renaming = refused_rename(&from, &to);
+        let (refused, asked) = crate::wait::answered_off_the_workers("the new place", renaming);
+        let report = refused.report().expect("a refusal is a report");
+        assert_eq!(report.kind, ReportKind::WorktreeRenameTaken);
+        assert_eq!(asked, 0);
     }
 
     /// An empty folder and a file alike: git would move the worktree into the
