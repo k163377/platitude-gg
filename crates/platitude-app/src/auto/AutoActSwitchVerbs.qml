@@ -713,9 +713,6 @@ AutoActPart {
         property string homePath: ""
         /// The presses made under this window's held commit, there and back.
         property bool busy: false
-        /// What the page goes on owing at the end: back where the commit runs, the look at that worktree's branch the
-        /// arrival is owed waits for the commit (`WorktreeBranchFlow.doorOpen`); nothing drawn waits with it.
-        readonly property var owed: switchHeldTimer.busy ? ["landing"] : []
         function standsAt(path) {
             return path !== "" && GitFacts.samePath(repoTab.repoPath, path)
         }
@@ -779,7 +776,7 @@ AutoActPart {
                 "name": "switch_held_ended",
                 "when": () => ({
                     "ended": op.turnedAway() || (op.standsAt(op.busy ? op.homePath : op.wanted)
-                                                 && PageSettled.missing(page).every(read => op.owed.includes(read))) }),
+                                                 && PageSettled.settled(page)) }),
                 "report": () => "switch_held stood=" + (op.said("back") || op.standsAt(op.wanted))
                                 + " bar=" + graphPane.askCard.settled
                                 + " went=" + op.said("went")
@@ -790,8 +787,7 @@ AutoActPart {
                                              + " out=" + (repoTab.writesOutIds().length > 0)
                                              + " lit=" + WorktreeStand.lightsTheRead(page) : "")
                                 + " wanted=" + op.wanted
-                                + " where=" + repoTab.repoPath,
-                "arriving": op.owed })
+                                + " where=" + repoTab.repoPath })
         }
     }
     // Waited on all the way down (`AskBar.settled`): while it opens, the bar is a red line with no words in it.
