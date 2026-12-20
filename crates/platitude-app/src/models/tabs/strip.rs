@@ -374,14 +374,14 @@ impl TabsModel {
     }
 
     /// Stands the tab holding `tab_id` back in the repository's own
-    /// worktree, because the linked one would not open — gone, or no longer
-    /// a repository (user decision — ask before changing). A tab names the
-    /// repository, and one worktree gone is not the repository gone; only
-    /// when that one will not open either does the tab show its failure
-    /// screen (デザイン規約 §リポジトリを開く). One screen only: asked before
-    /// the refusal is shown (`RepoTab` drain), so no failure flashes for a
-    /// frame before the stand. Restored tabs fall back the same way
-    /// (`TabsModel::restore_tabs`).
+    /// worktree, because the linked one would not open — gone, or no
+    /// worktree of this repository any more (user decision — ask before
+    /// changing). A tab names the repository, and one worktree gone is not
+    /// the repository gone; only when that one will not open either does the
+    /// tab show its failure screen (デザイン規約 §リポジトリを開く). One
+    /// screen only: asked before the refusal is shown (`RepoTab` drain), so
+    /// no failure flashes for a frame before the stand. Restored tabs fall
+    /// back the same way (`TabsModel::restore_tabs`).
     ///
     /// Not through [`landing_for`] or git: the tab and its home worktree are
     /// already known. Silent for a tab already home — there is nowhere
