@@ -96,9 +96,8 @@ Item {
             const backTo = acts.resetTarget(arg)
             acts.readCommit(backTo)
             page.openRowMenu(backTo)
-            const mode = act === "reset-soft" ? "soft" : "mixed"
-            resetLandedTimer.begin(backTo, mode)
-            page.moveBranchHere(mode)
+            resetLandedTimer.begin(backTo)
+            page.moveBranchHere(act === "reset-soft" ? "soft" : "mixed")
         } else if (act === "reset-hard" || act === "reset-hard-confirm") {
             // "-confirm" stops with the held row on screen; "reset-hard" runs the hold to its end.
             const wipeTo = acts.resetTarget(arg)
@@ -109,7 +108,7 @@ Item {
                 // Read before the hold runs out: the reset takes the files the row counts. Said beside the landing.
                 driver.act.witness("resetRow", acts.resetRow())
                 driver.reportAtCompletion(() => driver.act.witnessed("resetRow"))
-                resetLandedTimer.begin(wipeTo, "hard")
+                resetLandedTimer.begin(wipeTo)
                 hardResetItem.completeHold()
             } else {
                 driver.reportAtCompletion(() => acts.resetRow())
@@ -666,23 +665,22 @@ Item {
     }
     // Where a reset leaves the reader. No commit is written, so the claim is the name arriving on the commit asked
     // for, waited for by identity: the write answers before its refs are published (`session::write::run_write`), so
-    // the write barrier would photograph the branch where it stood. `files=` tells the modes apart: `--soft` /
-    // `--mixed` put the commits' changes back, `--hard` writes over them.
+    // the write barrier would photograph the branch where it stood. The tree says which mode git ran: `--soft` leaves
+    // the commits' changes in the index (`staged=`), `--mixed` in the files alone (`files=`), `--hard` writes over
+    // them.
     PageStage {
         id: resetLandedTimer
         name: "reset_landed"
-        /// What this verb asked for, not read back from git — that git did it is what is being checked.
+        /// The commit this verb asked for, not read back from git — that git did it is what is being checked.
         property string target: ""
-        property string mode: ""
         /// The number the reset's answer named for the first report of HEAD after it (its `headSeq`, off the
         /// run's own answer — `RepoTab.watchedAnswer`); 0 until the answer lands.
         function armed() {
             const answer = repoTab.watchedAnswer()
             return answer ? answer.headSeq : 0
         }
-        function begin(oidHex, flag) {
+        function begin(oidHex) {
             resetLandedTimer.target = oidHex
-            resetLandedTimer.mode = flag
             resetLandedTimer.start()
         }
         // The write's own status, by the number its answer named (`WorktreeModel.statusSeq`): the refs read moves HEAD
@@ -697,7 +695,7 @@ Item {
                 "page": PageSettled.settled(page),
                 "row": graphModel.rowOf(resetLandedTimer.target) >= 0,
                 "card": driver.cardSettled }),
-            "report": () => ["reset_landed mode=" + resetLandedTimer.mode
+            "report": () => ["reset_landed staged=" + worktree.stagedCount
                              + " files=" + worktree.hardResetTakes
                              + " untracked=" + worktree.untrackedCount
                              + " head=" + worktree.headOid.substring(0, 8)

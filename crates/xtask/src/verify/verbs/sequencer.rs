@@ -433,26 +433,27 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "op_exit_landed wip=false op= follows=true onscreen=true",
     },
-    // Taking the branch back. The line itself is the claim: it is written
-    // once the branch reaches the commit asked for. The write answers
-    // before the refs it invalidated are published, so the graph a barrier
-    // photographs is the pre-reset one — which a no-op build draws too.
+    // Taking the branch back. The line is written once the branch reaches
+    // the commit asked for, and the tree it finds there tells the modes
+    // apart. The write answers before the refs it invalidated are
+    // published, so the graph a barrier photographs is the pre-reset one —
+    // which a no-op build draws too.
     Verb {
         name: "reset-soft",
         when: &[],
-        plain: "reset_landed mode=soft",
+        plain: "reset_landed staged=3 files=3",
     },
     Verb {
         name: "reset-mixed",
         when: &[],
-        plain: "reset_landed mode=mixed",
+        plain: "reset_landed staged=0 files=3",
     },
-    // `--hard` answers for the tree too: it matches the commit the branch
-    // landed on whatever it held, so `files=0` holds on every fixture.
+    // `--hard` matches the commit the branch landed on whatever the tree
+    // held, so this holds on every fixture.
     Verb {
         name: "reset-hard",
         when: &[],
-        plain: "reset_landed mode=hard files=0",
+        plain: "reset_landed staged=0 files=0",
     },
     // The row before the hold: the tag saying what else `--hard` takes is
     // read against the count it is drawn from, so this holds on a clean
