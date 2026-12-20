@@ -89,17 +89,14 @@ pub(super) fn pre_tool(input: &str) -> bool {
 /// line, and the first says it for all. `None` when the message is not in
 /// `record`.
 fn ahead_of(record: &str, call: &str) -> Option<String> {
-    let messages = record.lines().filter_map(assistant).collect::<Vec<_>>();
-    let id = messages.iter().find_map(|(id, blocks)| {
+    let (id, _) = written_naming(record, call).find(|(_, blocks)| {
         blocks
             .iter()
             .any(|block| own_string_field(block, "id").as_deref() == Some(call))
-            .then_some(id)
     })?;
     let mut text = Vec::new();
-    for block in messages
-        .iter()
-        .filter(|(message, _)| message == id)
+    for block in written_naming(record, &id)
+        .filter(|(message, _)| *message == id)
         .flat_map(|(_, blocks)| blocks)
     {
         match own_string_field(block, "type").as_deref() {
@@ -114,13 +111,24 @@ fn ahead_of(record: &str, call: &str) -> Option<String> {
     None
 }
 
+/// The lines of `record` that the model wrote ([`assistant`]) and that hold
+/// the id `named`. The text is searched first: reading a line's fields walks
+/// it character by character, and of a whole window only one message counts.
+fn written_naming<'a>(
+    record: &'a str,
+    named: &'a str,
+) -> impl Iterator<Item = (String, Vec<&'a str>)> {
+    record
+        .lines()
+        .filter(move |line| line.contains(named))
+        .filter_map(assistant)
+}
+
 /// A line of the session record that the model wrote: its message id and
 /// content blocks. Claude Code writes one line per block, each naming the
 /// message.
 fn assistant(line: &str) -> Option<(String, Vec<&str>)> {
-    if !line.contains("\"assistant\"")
-        || own_string_field(line, "type").as_deref() != Some("assistant")
-    {
+    if own_string_field(line, "type").as_deref() != Some("assistant") {
         return None;
     }
     let message = own_value_field(line, "message")?;
@@ -275,6 +283,19 @@ mod tests {
             Some("`gate` を回して、通ったら commit する。")
         );
         assert_eq!(ahead_of(&record, "toolu_gone"), None);
+    }
+
+    #[test]
+    fn a_message_that_only_quotes_the_ids_is_not_the_call_s_own() {
+        let quoting = [
+            block_line("msg_0", &text("msg_1 の toolu_a を読む。")),
+            block_line("msg_0", &call("toolu_0")),
+        ]
+        .join("\n");
+        assert_eq!(
+            ahead_of(&format!("{quoting}\n{}", record()), "toolu_a").as_deref(),
+            Some("Both pictures are in. Restoring the committed wording now.")
+        );
     }
 
     #[test]
