@@ -216,7 +216,7 @@
 - `question-waits`(引数 `<リモート ref>:<box|question>`、**`--preset diverged` が要る**。**グラフの名前の欄か upstream の質問に名前を打ってある間に来た `Move <branch> to <remote branch>?` が順を待ち、それを閉じると降りる** — 詳細は `AutoActSwitchVerbs.qml` の `questionWaitsTimer`、判定は `verify/verbs/switch.rs`)
 - `ask-over-notice`(引数はリモート ref(既定 `origin/main`)、**`--preset diverged` が要る**。**報せバーが立っている間に出した質問は報せの後ろで待ち(画面に出ない)、Esc は報せが取り、報せが消えたコマで質問がその高さに立つ(`in_place=`)**。`origin/main:answered` は逆向き = 質問の回数押しの途中に来た報せが、押し切った後の満ちた絵の間も待ち(`waits=`)、質問が消えるコマでその高さに立つ。絵では答えられない — 詳細は `AutoActSwitchVerbs.qml` の `askOverNoticeTimer` / `askAnsweredTimer`、判定は `verify/verbs/switch.rs`)
 - `switch-stopped` / `switch-stopped-go`(**引数は `<ブランチ>[:<stash の本数>]`(必須)**、バーの 2 形は登録表の行で**対で撮る**。**止まった操作の上で switch した時に降りる質問バー**と、それに答えた着地(3 形目は `switch-conflicted[-go]`)— 詳細は `AutoActSwitchVerbs.qml` の `switch-stopped` の枝)
-- `switch-held <ブランチ> --preset worktrees`(**引数・preset とも必須**。**別の worktree が持っているブランチを押す** = このタブがその worktree に立つ — 詳細は `AutoActSwitchVerbs.qml` の `switch-held` の枝と `switchHeldTimer`)
+- `switch-held <ブランチ> --preset worktrees` / `switch-held side/here:busy --preset slowhook-beside`(**引数・preset とも必須**。**別の worktree が持っているブランチを押す** = このタブがその worktree に立つ。`:busy` はこの窓の commit を hook で止めたまま押し、左メニューの `Open` の行も押せるままか — 詳細は `AutoActSwitchVerbs.qml` の `switch-held` の枝と `switchHeldTimer`)
 - `conflict-sides`(引数は `conflicts:<パス>`、**`--preset conflict-typed` が本番**。conflict の diff で**行頭の帯がどちら側を名乗ったか**を数える — 詳細は `AutoActDiffVerbs.qml` の `stageRowTimer.endAtRows` の `conflict-sides`)
 - `diff-tick`(引数は `diff-file` と同じ形、`--preset conflict-typed`。**開いている diff に対してページの tick(`RepoPage.pollDiff`)を 1 回撃つ** — 詳細は `AutoActDiffVerbs.qml` の `stageRowTimer.endAtRows` の `diff-tick`)
 - `take-side-ours`
