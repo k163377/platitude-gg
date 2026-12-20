@@ -143,11 +143,11 @@ pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
 /// any (the default says none), the commits it was told apart by and — where
 /// steps are counted — the step it stood on. None of these presses names a stop
 /// to git, so the write holds to this one ([`Self::holds`]): the kind of
-/// operation, the commits a merge or a rebase was begun from and, of a rebase,
-/// the step. A cherry-pick or a revert is held to its kind alone: one standing
-/// on another commit — its sequence gone on to the next, or one begun anew — is
-/// not refused. A bisect is no operation to this: git commits and resets under
-/// one as it does without.
+/// operation, the commits it was told apart by and, of a rebase, the step. A
+/// sequence of cherry-picks or reverts standing on another commit is not
+/// refused: the one shown may have gone on to it, or ended and this one been
+/// begun, and nothing says which. A bisect is no operation to this: git
+/// commits and resets under one as it does without.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StopSeen {
     /// `None` where the screen named none.
@@ -174,17 +174,17 @@ impl StopSeen {
 
     /// Refuses `press` — a move's to `landing`, empty for the rest — where
     /// what stands now (`state`, with its commits and the rebase's count under
-    /// `git_dir`) is not the stop this saw: an operation of another kind, or a
-    /// merge or a rebase begun from other commits ([`report::stop_ended`]), or
-    /// the rebase on another step ([`report::stop_moved`]). Nothing standing is
-    /// no other stop to what puts one down, which has nothing left to; a commit
-    /// and HEAD's message saved would take the index under the words meant for
-    /// the operation, so to them it has ended. Seen with none standing, one
-    /// that stands is refused too ([`report::while_standing`]): what puts it
-    /// down was not asked to, a commit's message was not typed for it, and the
-    /// rest are offered with none. Only a way out then has none to hold to:
-    /// its card shows the one it leaves. Commits or a count that cannot be
-    /// read, or were not shown, tell nothing apart.
+    /// `git_dir`) is not the stop this saw: an operation of another kind, or
+    /// one begun from other commits ([`report::stop_ended`]), or the rebase on
+    /// another step ([`report::stop_moved`]). Nothing standing is no other
+    /// stop to what puts one down, which has nothing left to; a commit and
+    /// HEAD's message saved would take the index under the words meant for the
+    /// operation, so to them it has ended. Seen with none standing, one that
+    /// stands is refused too ([`report::while_standing`]): what puts it down
+    /// was not asked to, a commit's message was not typed for it, and the rest
+    /// are offered with none. Only a way out then has none to hold to: its card
+    /// shows the one it leaves. Commits or a count that cannot be read, or were
+    /// not shown, tell nothing apart.
     pub fn holds(
         &self,
         press: StopPress,
@@ -207,12 +207,15 @@ impl StopSeen {
             }
             _ => return Ok(()),
         };
-        // A cherry-pick's or a revert's commit is its stop's: with another one
-        // the operation shown may still stand, gone on to its next commit, and
-        // no report says that.
+        // A cherry-pick's or a revert's commit is its stop's: in a sequence —
+        // git keeps `sequencer/` through the last of its commits, and for one
+        // commit alone makes none — the operation shown may still stand, gone
+        // on to its next commit, and no report says that.
         let commits = match now {
-            InProgress::Merge | InProgress::Rebase => standing_commits(state, git_dir),
-            InProgress::CherryPick | InProgress::Revert => String::new(),
+            InProgress::CherryPick | InProgress::Revert if git_dir.join("sequencer").exists() => {
+                String::new()
+            }
+            _ => standing_commits(state, git_dir),
         };
         let begun_anew = !self.commits.is_empty() && !commits.is_empty() && self.commits != commits;
         if seen != now || begun_anew {

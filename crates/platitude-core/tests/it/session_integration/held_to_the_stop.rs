@@ -1,9 +1,9 @@
 //! A write that acts on whatever operation stands holds to the stop its press
 //! was made on, or to none (`integrate::StopSeen`), as `held_to_the_press` has
 //! it of a name and of HEAD: refused before git runs anything where another
-//! stands by its turn. A press on a stopped cherry-pick or revert, held to the
-//! kind of operation alone, goes on and acts on the one of that kind standing
-//! by then.
+//! stands by its turn. A press on a stopped cherry-pick or revert goes on and
+//! acts on the one standing by then where that one is a sequence, which the
+//! one shown may have gone on to.
 
 use super::held_to_the_press::{Said, commit_of, commit_under, refused_as, said};
 use crate::support::integrate::conflicting_branches;
@@ -128,29 +128,35 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
     session.close_and_wait().await;
 }
 
-/// A cherry-pick gone on to the next of its commits has not ended: a press on
-/// the stop before is never told that it has. Held to the kind alone, it goes
-/// through on the stop standing by then.
+/// A sequence of picks or reverts gone on to its last commit has not ended: a
+/// press on the stop before is never told that it has, and goes through on the
+/// stop standing by then.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_abort_pressed_on_a_pick_gone_on_is_not_told_it_ended() {
-    for (store, mut repo) in in_each_store(four_branches_over_one_line) {
-        repo.git_expect_failure(&["cherry-pick", "side", "other"]);
-        let (sink, session) = opened(&repo).await;
-        let seen = stop_shown(&sink, &session).await;
-        repo.git_expect_failure(&["cherry-pick", "--skip"]);
-        let id = session
-            .submit(HistoryWrite::Resolve {
-                continuation: Continuation::Abort,
-                seen,
-            })
-            .expect("accepted")
-            .id;
-        assert_eq!(write_answer(&sink, id).await, None, "{store}");
-        assert!(
-            !repo.git_ok(&["rev-parse", "--verify", "CHERRY_PICK_HEAD"]),
-            "{store}: the pick is undone"
-        );
-        session.close_and_wait().await;
+async fn an_abort_pressed_on_a_sequence_gone_on_is_not_told_it_ended() {
+    for (op, marker) in [
+        ("cherry-pick", "CHERRY_PICK_HEAD"),
+        ("revert", "REVERT_HEAD"),
+    ] {
+        for (store, mut repo) in in_each_store(four_branches_over_one_line) {
+            repo.git_expect_failure(&[op, "side", "other"]);
+            let (sink, session) = opened(&repo).await;
+            let seen = stop_shown(&sink, &session).await;
+            repo.git_expect_failure(&[op, "--skip"]);
+            assert!(repo.git_ok(&["rev-parse", "--verify", marker]));
+            let id = session
+                .submit(HistoryWrite::Resolve {
+                    continuation: Continuation::Abort,
+                    seen,
+                })
+                .expect("accepted")
+                .id;
+            assert_eq!(write_answer(&sink, id).await, None, "{op} in {store}");
+            assert!(
+                !repo.git_ok(&["rev-parse", "--verify", marker]),
+                "the {op} is undone, refs in {store}"
+            );
+            session.close_and_wait().await;
+        }
     }
 }
 
@@ -171,9 +177,13 @@ fn four_branches_over_one_line() -> TestRepo {
 /// `op` stopped on a branch, shown on the exit card, undone from a terminal
 /// and begun anew by the second of the two lines: `--abort` pressed on the
 /// first leaves the second standing, as the stop of a kind that has ended.
-/// Pressed on the second, it undoes it.
-async fn an_abort_undoes_only_what_its_card_showed(op: &str, begun: [(&str, &[&str]); 2]) {
-    let mut repo = four_branches_over_one_line();
+/// Pressed on the second, it undoes it. `repo` is
+/// [`four_branches_over_one_line`]'s, with its refs kept in `store`.
+async fn an_abort_undoes_only_what_its_card_showed(
+    (store, mut repo): (&str, TestRepo),
+    op: &str,
+    begun: [(&str, &[&str]); 2],
+) {
     let [(branch, line), (next_branch, next_line)] = begun;
     repo.git(&["switch", "-q", branch]);
     repo.git_expect_failure(line);
@@ -191,12 +201,12 @@ async fn an_abort_undoes_only_what_its_card_showed(op: &str, begun: [(&str, &[&s
     assert_eq!(
         refused_as(&sink, id).await,
         said(ReportKind::StopEnded(StopPress::WayOut), "", op),
-        "{line:?} on {branch}, then {next_line:?} on {next_branch}"
+        "{line:?} on {branch}, then {next_line:?} on {next_branch}, refs in {store}"
     );
     assert_eq!(
         repo.git(&["status", "--porcelain"]),
         "UU f.txt",
-        "{next_line:?} on {next_branch} still stands"
+        "{next_line:?} on {next_branch} still stands, refs in {store}"
     );
 
     let shown = stop_shown(&sink, &session).await;
@@ -214,7 +224,8 @@ async fn an_abort_pressed_on_a_merge_undoes_no_other_merge() {
         ("main", &["merge", "other"] as &[&str]),
         ("topic", &["merge", "side"]),
     ] {
-        an_abort_undoes_only_what_its_card_showed("merge", [shown, next]).await;
+        let repo = ("files", four_branches_over_one_line());
+        an_abort_undoes_only_what_its_card_showed(repo, "merge", [shown, next]).await;
     }
 }
 
@@ -229,7 +240,24 @@ async fn an_abort_pressed_on_a_rebase_undoes_no_other_rebase() {
         [shown, ("topic", &["rebase", "main"])],
         [applied, ("side", &["rebase", "--apply", "other"])],
     ] {
-        an_abort_undoes_only_what_its_card_showed("rebase", pair).await;
+        let repo = ("files", four_branches_over_one_line());
+        an_abort_undoes_only_what_its_card_showed(repo, "rebase", pair).await;
+    }
+}
+
+/// A pick or a revert of one commit is no step of a sequence: with another
+/// one standing, what the card showed — of one commit or of several — has
+/// ended.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_abort_pressed_on_a_pick_or_a_revert_undoes_no_other_of_one_commit() {
+    for op in ["cherry-pick", "revert"] {
+        let next: (&str, &[&str]) = ("main", &[op, "topic"]);
+        for shown in [&[op, "side"] as &[&str], &[op, "side", "other"]] {
+            for repo in in_each_store(four_branches_over_one_line) {
+                let begun = [("main", shown), next];
+                an_abort_undoes_only_what_its_card_showed(repo, op, begun).await;
+            }
+        }
     }
 }
 
