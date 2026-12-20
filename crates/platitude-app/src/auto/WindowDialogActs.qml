@@ -741,7 +741,7 @@ Item {
             if (op.at("retried")) {
                 // The second close in with the write still held, which only this lets go: the write lands under the
                 // lock. A mark that could not be left is said with the stage.
-                op.input("released", () => Harness.letHookGo(),
+                op.input("released", () => Harness.letGitGo(),
                          why => why === "" ? "" : "quit_lock let go " + why)
                 return
             }

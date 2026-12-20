@@ -37,7 +37,7 @@ pub(super) const SHIM_SLOW: &str = "_PGG_SHIM_SLOW";
 /// past the run takes this: the app joins its writes on the way out
 /// (`Hub::shutdown`, `writes-joining`), so one held by the clock alone
 /// would hold the exit with it. The driver's let-go mark
-/// (`Harness.letHookGo`, [`super::LET_GO_FILE`]) lets it go sooner, for a
+/// (`Harness.letGitGo`, [`super::LET_GO_FILE`]) lets it go sooner, for a
 /// verb whose subject is the held call landing with the window still up
 /// once the run has seen what stands before it. The run has one mark, so
 /// it lets every held call of the run go — the ones still to come too.

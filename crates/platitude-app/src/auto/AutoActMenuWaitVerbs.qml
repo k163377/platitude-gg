@@ -72,7 +72,7 @@ AutoActPart {
     // write out holds back only the rows that read what it changes, and none of these does: `held=none`, the rows the
     // same as with nothing running (デザイン規約 §メニュー). `menu-wait push-twice` goes on from there: the menu's own
     // remote branch deleted from under it while the first is still out — queued behind it, one write at a time
-    // (`queued=2`) —, then the run's git let go (`Harness.letHookGo`), and both land in turn: `first=` / `second=` say
+    // (`queued=2`) —, then the run's git let go (`Harness.letGitGo`), and both land in turn: `first=` / `second=` say
     // each remote branch went, `open=false` the menu went with its branch, and the window settles with nothing out.
     // `menu-wait remote`, over the default material: the left menu's `origin/main` row raised while `git remote add`
     // is out and held by the run's git (`--slow-git remote:…:until=writes-joining`, which the form implies). Whose
@@ -463,7 +463,7 @@ AutoActPart {
                     return
                 }
                 if (op.at("second")) {
-                    op.input("released", () => Harness.letHookGo(),
+                    op.input("released", () => Harness.letGitGo(),
                              why => why === "" ? "" : "menu_wait let go " + why)
                     return
                 }
@@ -532,7 +532,7 @@ AutoActPart {
                 // The menu up over the commit, or over the replay held after its first step
                 // (`demo::deep::replay_stop`), which only this lets go: the commit lands, or the replay runs on to its
                 // stop, under the menu. A mark that could not be left is said with the stage.
-                op.input("released", () => Harness.letHookGo(),
+                op.input("released", () => Harness.letGitGo(),
                          why => why === "" ? "" : "menu_wait let go " + why)
                 return
             }

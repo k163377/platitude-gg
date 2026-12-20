@@ -51,7 +51,7 @@ AutoActPart {
     /// `first` frames the list on its first answer alone — the first fold's entries, read ahead of the rest
     /// (`DiscardModel.look`): the run's git holds the whole read's reflogs until the app is on its way out
     /// (`xtask::verify::run::slow_git_for`), so the folds past the first stand unread under the picture (`unread=`),
-    /// an entry picked there or none. With `whole` the run then lets that read go (`Harness.letHookGo`) and frames
+    /// an entry picked there or none. With `whole` the run then lets that read go (`Harness.letGitGo`) and frames
     /// the whole answer: `unreadWas=` is what the entry was picked under, `kept=` whether it is still the one picked.
     /// The held git stands inside the read's own timeout (`platitude_core::process::DEFAULT_TIMEOUT`), which would
     /// answer the ask as failed.
@@ -381,7 +381,7 @@ AutoActPart {
                 op.input("released", () => {
                     op.witness("unreadWas", page.recoverRestUnread)
                     op.witness("keyWas", page.recoverPicked !== null ? page.recoverPicked.key : "")
-                    return Harness.letHookGo() === ""
+                    return Harness.letGitGo() === ""
                 })
                 return
             }

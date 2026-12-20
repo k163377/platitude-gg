@@ -12,7 +12,7 @@ use qtbridge::qobject;
 use crate::hub::Hub;
 use crate::models::qml_register;
 
-/// The mark [`Harness::let_hook_go`] leaves beside the pictures. What holds
+/// The mark [`Harness::let_git_go`] leaves beside the pictures. What holds
 /// one of the run's git calls — a script standing in for a hook or a merge
 /// tool (`xtask::verify::held_until_let_go`), the `--slow-git` shim
 /// (`xtask::verify::git_shim`) — looks for it by this name, which xtask
@@ -192,7 +192,7 @@ impl Harness {
     /// no mark the hold lasts until the app reaches the station it is held
     /// to. Says why it could not, "" when it did.
     #[qslot]
-    fn let_hook_go(&self) -> String {
+    fn let_git_go(&self) -> String {
         if self.shot_dir.is_empty() {
             return "no shot directory to leave the mark in".into();
         }

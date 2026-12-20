@@ -115,7 +115,7 @@ AutoActPart {
                 if (op.landsToo) {
                     // The walk told silent, which only this lets go: it lands after the budget, whatever the load.
                     // A mark that could not be left is said with the stage.
-                    op.input("silent", () => Harness.letHookGo(),
+                    op.input("silent", () => Harness.letGitGo(),
                              why => "walk_silent step=silent" + (why === "" ? "" : " let go " + why))
                     return
                 }

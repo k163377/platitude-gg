@@ -112,7 +112,7 @@ Item {
                 if (!Awaited.all("git_wait_up", { "dialog": op.dialog.opened, "shut": shut }))
                     return
                 if (op.end === "refused") {
-                    op.input("answered", () => Harness.letHookGo() === "")
+                    op.input("answered", () => Harness.letGitGo() === "")
                 } else if (op.end === "cancel") {
                     // Through the `✕` itself: its wiring is the run's to hold.
                     op.input("answered", () => op.dialog.stayMark.click())
@@ -233,7 +233,7 @@ Item {
                     op.witness("listed", page.pageSidebar.remotesModel.oidOfName(op.far) !== "")
                     op.witness("hidden", page.pageTab.goneRemote.includes(op.far))
                     op.witness("drawn", op.draws(page, op.witnessed("tip")))
-                    return Harness.letHookGo() === ""
+                    return Harness.letGitGo() === ""
                 })
                 return
             }
@@ -243,7 +243,7 @@ Item {
                     return
                 op.input("answered", () => {
                     op.witness("back", page.pageWip.subjectText === op.typed)
-                    return Harness.letHookGo() === ""
+                    return Harness.letGitGo() === ""
                 })
                 return
             }

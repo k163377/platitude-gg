@@ -656,7 +656,7 @@ Item {
                                                      "shut": page !== null && !page.noticeCard.open }))
                     return
                 op.input("refused", () => {
-                    Harness.letHookGo()
+                    Harness.letGitGo()
                 })
                 return
             }

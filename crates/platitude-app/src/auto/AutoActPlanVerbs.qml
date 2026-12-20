@@ -371,7 +371,7 @@ AutoActPart {
                 return
             }
             if (op.at("boxed") || op.at("pressed")) {
-                op.input("released", () => Harness.letHookGo(), why => why === "" ? "" : "rebase_plan let go " + why)
+                op.input("released", () => Harness.letGitGo(), why => why === "" ? "" : "rebase_plan let go " + why)
                 return
             }
             Awaited.claim("rebase_plan_ran", () => !graphModel.wipRow && graphModel.rowOf(worktree.headOid) >= 0)

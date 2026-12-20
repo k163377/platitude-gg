@@ -26,7 +26,7 @@ import platitude.ui.input
 //   git:a b c run git in the repository · rt:fn|arg a write of the tab's (`@head` HEAD's commit, `@dir/<name>` a
 //   path beside the repository)
 //   pg:fn|arg a page function (`@dir/<name>` as in a write of the tab's)
-//   letgo the git hook the scene's preset holds lets go (`Harness.letHookGo`)
+//   letgo the git hook the scene's preset holds lets go (`Harness.letGitGo`)
 Item {
     id: acts
 
@@ -318,7 +318,7 @@ Item {
                                                     ? acts.given(JSON.parse(a)) : a))
             acts.shootSoon()
         } else if (verb === "letgo") {
-            Harness.report("film letgo " + Harness.letHookGo())
+            Harness.report("film letgo " + Harness.letGitGo())
             acts.shootSoon()
         } else {
             Harness.report("film unknown step " + step)

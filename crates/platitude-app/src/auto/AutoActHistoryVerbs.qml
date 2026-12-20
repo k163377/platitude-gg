@@ -732,7 +732,7 @@ AutoActPart {
                 return
             }
             if (op.at("drawn")) {
-                op.input("released", () => Harness.letHookGo(), why => why === "" ? "" : "op_stopped let go " + why)
+                op.input("released", () => Harness.letGitGo(), why => why === "" ? "" : "op_stopped let go " + why)
                 return
             }
             op.complete({
