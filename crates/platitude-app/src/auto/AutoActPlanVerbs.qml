@@ -353,13 +353,7 @@ AutoActPart {
         onTriggered: {
             const op = planRanTimer
             if (op.drawnFirst && op.at("start")) {
-                // Asked for each beat until it stands, as `AutoActDriver.askReplayRow` asks.
-                op.input("drawn", () => {
-                    if (op.drawnEarly())
-                        return true
-                    repoTab.pollNow()
-                    return false
-                })
+                op.input("drawn", () => driver.askReadUntil(() => op.drawnEarly()))
                 return
             }
             if (op.at("drawn")) {

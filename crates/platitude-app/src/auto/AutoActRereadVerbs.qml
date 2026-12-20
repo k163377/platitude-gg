@@ -292,11 +292,7 @@ AutoActPart {
                 return
             }
             if (op.at("pushed")) {
-                // Asked again each beat until the push is read: the window hears it only by reading the list again.
-                op.input("polled", () => {
-                    acts.repoTab.pollNow()
-                    return acts.stashesModel.total === 4
-                })
+                op.input("polled", () => driver.askReadUntil(() => acts.stashesModel.total === 4))
                 return
             }
             // What the rows say stands across a polish pass: the box follows the rows a turn after they change
@@ -381,12 +377,8 @@ AutoActPart {
                 op.input("added", () => op.outside(["worktree", "add", "-q", "--detach", "../side"]))
                 return
             }
-            // Asked again each beat until it is read, as below: the window hears a git outside only by reading again.
             if (op.at("added")) {
-                op.input("added_read", () => {
-                    acts.repoTab.pollNow()
-                    return op.listed("worktree") !== ""
-                })
+                op.input("added_read", () => driver.askReadUntil(() => op.listed("worktree") !== ""))
                 return
             }
             for (let at = 0; at < op.kinds.length; at++) {
@@ -410,10 +402,7 @@ AutoActPart {
                     return
                 }
                 if (op.at(kind + "_taken")) {
-                    op.input(kind + "_read", () => {
-                        acts.repoTab.pollNow()
-                        return op.listed(kind) === ""
-                    })
+                    op.input(kind + "_read", () => driver.askReadUntil(() => op.listed(kind) === ""))
                     return
                 }
             }
@@ -450,10 +439,7 @@ AutoActPart {
                 return
             }
             if (op.at("emptied")) {
-                op.input("landed", () => {
-                    acts.repoTab.pollNow()
-                    return page.selectedOid === op.witnessed("oid")
-                })
+                op.input("landed", () => driver.askReadUntil(() => page.selectedOid === op.witnessed("oid")))
                 return
             }
             if (op.at("landed")) {
@@ -472,10 +458,9 @@ AutoActPart {
                 return
             }
             if (op.at("committed")) {
-                op.input("committed_read", () => {
-                    acts.repoTab.pollNow()
-                    return worktree.headOid !== op.witnessed("oid") && acts.graphModel.rowOf(worktree.headOid) >= 0
-                })
+                op.input("committed_read", () => driver.askReadUntil(
+                             () => worktree.headOid !== op.witnessed("oid")
+                                   && acts.graphModel.rowOf(worktree.headOid) >= 0))
                 return
             }
             if (op.at("committed_read")) {
@@ -493,10 +478,8 @@ AutoActPart {
                 return
             }
             if (op.at("amended")) {
-                op.input("amended_read", () => {
-                    acts.repoTab.pollNow()
-                    return acts.graphModel.rowOf(op.witnessed("amends")) < 0
-                })
+                op.input("amended_read",
+                         () => driver.askReadUntil(() => acts.graphModel.rowOf(op.witnessed("amends")) < 0))
                 return
             }
             op.complete({

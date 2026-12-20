@@ -883,6 +883,15 @@ Item {
         return remote !== "" ? remote : arg
     }
 
+    /// The press that has the repository read again (`RepoTab.pollNow`) while `come` says that what the run waits for
+    /// is not in yet; answers what `come` says. Pressed each beat until it is in: what nobody in this window wrote — a
+    /// git outside, a replay's steps — is heard only by reading again.
+    function askReadUntil(come) {
+        if (come())
+            return true
+        repoTab.pollNow()
+        return false
+    }
     /// Takes the worktree at `path` off the repository as a terminal would (`git worktree remove`, `force` over the
     /// work in it), and says whether it is off. Read off git's list, not off the removal's own answer: one that could
     /// not empty the folder — a read of the app's stands in it, on Windows — fails having taken the worktree off all
@@ -905,12 +914,9 @@ Item {
         return { "status": worktree.wipRowStands, "row": graphModel.wipRow,
                  "details": page.pageDetailsSettled, "rows": PageSettled.rowsBuilt(page) }
     }
-    /// The press that asks for that read (`RepoTab.pollNow`) while the status has no row for the replay; answers
-    /// whether it has one — pressed each beat until it does.
+    /// The press that asks for that read while the status has no row for the replay (`askReadUntil`).
     function askReplayRow() {
-        if (!worktree.wipRowStands)
-            repoTab.pollNow()
-        return worktree.wipRowStands
+        return driver.askReadUntil(() => worktree.wipRowStands)
     }
 
     // Which verbs write, defer their completion or are owed a status: three lists, read only from `prepareCompletion`.

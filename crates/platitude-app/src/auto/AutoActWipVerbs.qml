@@ -683,13 +683,7 @@ AutoActPart {
                 return
             }
             if (op.at("taken")) {
-                // Asked for each beat until it has come, as `AutoActDriver.askReplayRow` asks.
-                op.input("read", () => {
-                    if (carriedGoneTimer.gone())
-                        return true
-                    repoTab.pollNow()
-                    return false
-                })
+                op.input("read", () => driver.askReadUntil(() => carriedGoneTimer.gone()))
                 return
             }
             op.complete({
@@ -804,14 +798,8 @@ AutoActPart {
             if (!Awaited.all("carried_menu_graph", { "graph": acts.graphRead() }))
                 return
             if (op.at("changed")) {
-                // The row pressed is the worktree the pane stands on, whose reading comes with this tree's: asked for
-                // each beat until it has come, as `AutoActDriver.askReplayRow` asks.
-                op.input("read", () => {
-                    if (op.followed())
-                        return true
-                    repoTab.pollNow()
-                    return false
-                })
+                // The row pressed is the worktree the pane stands on, whose reading comes with this tree's.
+                op.input("read", () => driver.askReadUntil(() => op.followed()))
                 return
             }
             if (op.at("read")) {

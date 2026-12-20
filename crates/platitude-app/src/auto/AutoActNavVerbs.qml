@@ -511,12 +511,12 @@ AutoActPart {
             return Object.assign({ "moved": worktree.headOid !== branchesModel.oidOfName(acts.heldBranch) },
                                  driver.replayRow())
         }
-        /// The press that asks for that read (`RepoTab.pollNow`) until it has come; answers whether it has.
+        /// The press that asks for that read until the status has both (`AutoActDriver.askReadUntil`).
         function askHeldRead() {
-            const read = navHeldTimer.heldRead()
-            if (!read.status || !read.moved)
-                repoTab.pollNow()
-            return read.status && read.moved
+            return driver.askReadUntil(() => {
+                const read = navHeldTimer.heldRead()
+                return read.status && read.moved
+            })
         }
         onTriggered: {
             const op = navHeldTimer
