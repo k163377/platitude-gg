@@ -383,7 +383,8 @@ fn push_late(writer: &Arc<RepoSession>) -> platitude_core::OperationId {
 /// The tick a landed write sets off is refused by the single-flight slot
 /// while that session is mid-read, and that read began before the write:
 /// dropping the refused tick would leave it showing a stale repository.
-#[tokio::test(flavor = "multi_thread")]
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_write_landing_inside_a_read_is_read_again_when_that_read_ends() {
     let (_origin, repo) = crate::support::remote::origin_and_clone();
     let (reader_sink, reader) = opened(&repo).await;
@@ -462,7 +463,8 @@ async fn a_write_landing_inside_a_read_is_read_again_when_that_read_ends() {
 ///
 /// The poll's whole task is waited out through its graph pass, so the
 /// second refusal has provably happened before the stage is let go.
-#[tokio::test(flavor = "multi_thread")]
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_owed_is_taken_when_this_session_s_own_write_ends() {
     let (_origin, mut repo) = crate::support::remote::origin_and_clone();
     let held = repo.path.join("stage-release");
@@ -589,7 +591,8 @@ async fn a_read_owed_is_taken_when_this_session_s_own_write_ends() {
 /// its chips after, so a close between the two would find the chips
 /// written back into the `Shared` it had emptied. The hook puts the close
 /// there.
-#[tokio::test(flavor = "multi_thread")]
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_in_flight_at_the_close_does_not_refill_what_it_gave_back() {
     let (mut repo, _head) = crate::support::session::scenario();
     repo.write_file("new.txt", "content\n");

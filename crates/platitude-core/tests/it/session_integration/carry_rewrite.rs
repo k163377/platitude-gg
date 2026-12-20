@@ -231,7 +231,8 @@ async fn a_squash_over_a_dirty_tree_carries_the_work_across() {
 /// outside once the work was put aside — puts the work back, and the row that
 /// refusal nothing goes round leaves in the log is a failed one, with git's
 /// words.
-#[tokio::test(flavor = "multi_thread")]
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rewrite_no_stash_gets_past_is_a_failed_row() {
     install_todo_editor();
     for plan in [false, true] {

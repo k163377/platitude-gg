@@ -287,12 +287,13 @@ async fn a_staged_rename_comes_back_with_both_its_names() {
 /// Work thrown away in a linked worktree and brought back from the
 /// main one waits its turn there: a commit accepted in that worktree before
 /// the restore takes in only what was staged for it, and the work comes
-/// back staged behind it (`ElsewhereWrite::RestoreDiscard`, `Orders::Into`). The commit is held by a hook
-/// across the restore's acceptance; the witness is the moment the restore
-/// starts, read off the commit's own answers then — the commit's tree alone
-/// would let a restore that did not wait pass, since the hook lets go
-/// before such a restore gets to the index.
-#[tokio::test(flavor = "multi_thread")]
+/// back staged behind it (`ElsewhereWrite::RestoreDiscard`, `Orders::Into`).
+/// The commit is held by a hook across the restore's acceptance; the witness is
+/// the moment the restore starts, read off the commit's own answers then — the
+/// commit's tree alone would let a restore that did not wait pass, since the
+/// hook lets go before such a restore gets to the index.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn work_brought_back_into_another_worktree_waits_for_its_commit() {
     let mut repo = TestRepo::init();
     repo.commit_file("f.txt", "1\n", "c1");
