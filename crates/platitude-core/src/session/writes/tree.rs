@@ -118,9 +118,9 @@ pub enum TreeWrite {
     /// line (デザイン規約 §進行中の操作から出る).
     CheckoutLeavingOperation { target: CheckoutTarget },
     /// Moves a local branch onto `start` and lands on it. A branch that fell
-    /// behind is a fast-forward and simply moves; one holding commits
-    /// `start` does not stops with [`SessionEvent::MoveNeedsAsk`] and how
-    /// many they are, nothing touched.
+    /// behind is a fast-forward and simply moves, and one that stands there
+    /// is only landed on; one holding commits `start` does not stops with
+    /// [`SessionEvent::MoveNeedsAsk`] and how many they are, nothing touched.
     ///
     /// `leaving` is [`Self::CheckoutLeavingOperation`]'s agreement, spent
     /// **after** the check: a move that has to ask leaves the operation
@@ -543,10 +543,19 @@ fn checkout_moving_branch(
                     leave_operation(&exec, &repo, &cancel).await?;
                 }
                 // Onto the commit weighed here: a fetch moving `start`
-                // meanwhile does not carry the branch past it.
-                let target = CheckoutTarget::ForceCreate {
-                    local: local.clone(),
-                    start: onto.to_hex(),
+                // meanwhile does not carry the branch past it. A branch
+                // standing there is not moved, so nothing of it is written
+                // over.
+                let moves = tip != onto;
+                let target = if moves {
+                    CheckoutTarget::ForceCreate {
+                        local: local.clone(),
+                        start: onto.to_hex(),
+                    }
+                } else {
+                    CheckoutTarget::Branch {
+                        name: local.clone(),
+                    }
                 };
                 let moved = moved_by(&exec, &repo, &target, &cancel).await?;
                 let before = session.moving_off(&exec, &repo, &moved.revs).await?;
@@ -565,16 +574,18 @@ fn checkout_moving_branch(
                     continue;
                 };
                 session.owe_page(PageRead::LeftBehind(before));
-                // Beyond the tip the answer was shown, or the one read where
-                // none was asked for.
-                let seen = MoveSeen {
-                    tip: agreed.map_or(tip, |shown| shown.tip),
-                    onto,
-                };
-                session.owe_page(PageRead::WroteOver {
-                    local: local.clone(),
-                    seen,
-                });
+                if moves {
+                    // Beyond the tip the answer was shown, or the one read
+                    // where none was asked for.
+                    let seen = MoveSeen {
+                        tip: agreed.map_or(tip, |shown| shown.tip),
+                        onto,
+                    };
+                    session.owe_page(PageRead::WroteOver {
+                        local: local.clone(),
+                        seen,
+                    });
+                }
                 session.owe_page(PageRead::StartMovedOn {
                     local,
                     start,

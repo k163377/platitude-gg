@@ -197,6 +197,10 @@ pub async fn move_if_at(
 /// the outside commit's) — and counted against both commits. 0 where it
 /// stood on `tip`, and where no reflog says (`core.logAllRefUpdates` off,
 /// which keeps nothing of such a commit either).
+///
+/// Only of a move that moved the branch: onto the commit it stands on, git
+/// writes no line (measured on 2.55, both), and the newest one there is an
+/// earlier write's — an amend's, whose replaced commit is no news.
 pub async fn written_over(
     executor: &GitExecutor,
     workdir: &Path,

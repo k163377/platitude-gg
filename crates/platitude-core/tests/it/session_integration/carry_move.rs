@@ -1321,6 +1321,46 @@ async fn a_move_of_the_current_branch_that_wrote_over_a_commit_says_so() {
     session.close_and_wait().await;
 }
 
+/// A branch on the commit it goes to already is landed on, and nothing is
+/// written over: the newest line of its reflog is an earlier write's — an
+/// amend, whose new commit was pushed since, or an earlier move that took a
+/// commit — and what that one replaced is no news, on the branch HEAD stands
+/// on and on another.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_onto_where_the_branch_stands_says_nothing_was_written_over() {
+    for (moved_before, on_it) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut repo = colliding_branches();
+        repo.git(&["switch", "other"]);
+        if moved_before {
+            repo.git(&["switch", "--no-track", "--force-create", "other", "main"]);
+        } else {
+            repo.git(&["commit", "--amend", "-m", "other, amended"]);
+            repo.git(&["branch", "--force", "main", "other"]);
+        }
+        repo.git(&["switch", if on_it { "other" } else { "main" }]);
+        let there = repo.git(&["rev-parse", "main"]);
+        let (sink, session) = opened(&repo).await;
+
+        let moving = session.submit(moving_other(None)).expect("accepted").id;
+
+        let case = format!("moved before {moved_before}, HEAD on it {on_it}");
+        assert_eq!(write_answer(&sink, moving).await, None, "{case}");
+        assert_eq!(asked(&sink), 0, "{case}: nothing to ask");
+        assert_eq!(
+            standing(&mut repo),
+            (there, "other".to_string()),
+            "{case}: landed on"
+        );
+        assert_eq!(ran_over(&sink), None, "{case}: nothing written over");
+        assert_eq!(
+            sink.count(|e| matches!(e, SessionEvent::DiscardsChanged { .. })),
+            0,
+            "{case}: nothing for the discard log"
+        );
+        session.close_and_wait().await;
+    }
+}
+
 /// A landing git refuses after the branch moved puts the branch back where it
 /// stood: here the branch out in another worktree, which `switch` will not
 /// take — the move answers git's refusal, the branch on its tip.
