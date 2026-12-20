@@ -28,6 +28,7 @@
 - `cherry-pick`(引数は ref 名 / 完全な oid / `row:<n>`。下の `tip_landed` を読む)
 - `stage-hunk` / `stage-line` / `push` / `force-push` / `force-push-hold`(`stage-line untracked:vendor/loose.txt --preset embedded` が行を持たない先へ移る側)— 詳細は `AutoActDiffVerbs.qml` / `AutoActPublishVerbs.qml` / `WindowBandActs.qml`
 - `push-left --preset prepush-held --allow-write-failure`: push を hook で止めたまま別の worktree へ立ち、その後に git が断る — 移った先の画面が報せのバーで言う— 詳細は `WindowTabActs.qml` の `pushLeftTimer`
+- `write-left <delete|commit> --preset slowhook-beside`: 書き込みを hook で止めたまま別の worktree へ立ち、その後に着地する — `delete` は押して消した `origin/feature/far` の行が、移った先でも消えたままで、読み直しの後に手放されるか。`commit` は戻った時に戻された文が、着地で消えるか — 詳細は `WindowWaitActs.qml` の `writeLeftTimer`
 - `git-wait <switch|close|quit>:<wait|refused|discard|cancel> --preset basic --preset prepush-held`(`wait` / `refused` / `cancel` は `--allow-write-failure` を付ける。`quit:wait` と `quit:discard` は無い): push を hook で止めたまま別のタブへ移る・前のタブを閉じる・窓を閉じる — 待ちの窓が立ち、git が断ると道を取り消して留まり、破棄を押し切ると push を捨てて進み、✕ は道を取り消して push を続ける。`close:refused:moved` / `quit:refused:moved` / `switch:discard:moved` は push と道の間でタブを別の worktree へ立たせる(移る前に頼んだ push も待つ)— 詳細は `WindowWaitActs.qml`
 - `push-retry --preset diverged --allow-write-failure`: 非早送りの拒否を受けてから force で着地させる。ボタンの拒否の印が消えたかは報告行の `cleared=` が言う — 詳細は `AutoActPublishVerbs.qml`、判定は `verify/verbs/remote.rs`
 - `reset-soft` / `reset-mixed` / `reset-hard`(引数は完全な oid か `row:<n>`。省略時は HEAD の 1 つ下の行): ブランチを戻し、着地を報告行で判定する — 詳細は `AutoActHistoryVerbs.qml` と `verify/verbs/sequencer.rs`

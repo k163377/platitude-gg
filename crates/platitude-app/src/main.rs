@@ -624,6 +624,7 @@ fn embed_harness_qml() {
     qrc::embed!("auto/WindowTabActs.qml");
     qrc::embed!("auto/WindowWaitActs.qml");
     qrc::embed!("auto/WindowTabPinActs.qml");
+    qrc::embed!("auto/WorktreeStand.qml");
     qrc::embed!("auto/qmldir");
 }
 

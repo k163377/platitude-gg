@@ -1207,3 +1207,5 @@ worktree-rename-box vaulted@graph --preset worktrees	CappedLines ChangeIcon File
 worktree-rename-stand detached=renamed --preset worktrees	GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 worktree-stand --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 worktree-tip --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+write-left commit --preset slowhook-beside	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate
+write-left delete --preset slowhook-beside	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate WipTallyRow

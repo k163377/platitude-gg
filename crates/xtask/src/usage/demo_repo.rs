@@ -232,6 +232,9 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
                   lets it go (two seconds when opened by hand), over
                   something staged — a write provably in flight (quit-waits,
                   quit-locked, menu-wait)
+        slowhook-beside  slowhook with a linked worktree beside, and an origin
+                  with feature/far: pushes are held the same way
+                  (write-left)
         slowmerge  main and side each a commit ahead, and a
                   prepare-commit-msg hook that holds the merge commit with
                   MERGE_HEAD standing (menu-wait merge)

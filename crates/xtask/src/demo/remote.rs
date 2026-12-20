@@ -26,6 +26,7 @@ pub(super) fn build(preset: &str, repo: &mut DemoRepo) -> Option<Result<(), Stri
         "outrun" => outrun(repo),
         "hooked" => hooked(repo),
         "slowhook" => slowhook(repo),
+        "slowhook-beside" => slowhook_beside(repo),
         "slowmerge" => slowmerge(repo),
         "unreachable" => unreachable(repo),
         "remote-gone" => remote_gone(repo),
@@ -420,6 +421,22 @@ pub(super) fn slowhook(repo: &mut DemoRepo) -> Result<(), String> {
     install_hook(
         &repo.work.join(".git").join("hooks"),
         "pre-commit",
+        &crate::verify::held_until_let_go(2),
+    )
+}
+
+/// [`slowhook`] with a linked worktree beside and an `origin`, its
+/// `feature/far` held here by nothing else; the pushes are held the same way
+/// and go through — a commit, or the delete of that branch, the tab walks
+/// away from before git answers it (`write-left`).
+fn slowhook_beside(repo: &mut DemoRepo) -> Result<(), String> {
+    slowhook(repo)?;
+    repo.add_origin()?;
+    repo.git(&["push", "origin", "main", "main:feature/far"])?;
+    repo.git(&["worktree", "add", "-b", "side/here", "../here"])?;
+    install_hook(
+        &repo.work.join(".git").join("hooks"),
+        "pre-push",
         &crate::verify::held_until_let_go(2),
     )
 }

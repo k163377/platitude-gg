@@ -74,3 +74,4 @@ WindowStage 1.0 WindowStage.qml
 WindowTabActs 1.0 WindowTabActs.qml
 WindowWaitActs 1.0 WindowWaitActs.qml
 WindowTabPinActs 1.0 WindowTabPinActs.qml
+singleton WorktreeStand 1.0 WorktreeStand.qml

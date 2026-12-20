@@ -5,7 +5,8 @@ import platitude
 import platitude.ui
 
 /// The waits a road off the window or off the tab in front stands up while git is at the writes asked there
-/// (`WindowQuitGate`, `WindowLeaveGate`, both on `GitWaitDialog`).
+/// (`WindowQuitGate`, `WindowLeaveGate`, both on `GitWaitDialog`), and what those writes leave on the page where the
+/// tab moves to another worktree instead, which no wait holds.
 // An `Item` only because `QtObject` has no default property to hold the timers; it is sizeless.
 Item {
     id: acts
@@ -45,20 +46,6 @@ Item {
         function frontKept(op) {
             return acts.window.curPage !== null && acts.window.curPage.tab_id === op.witnessed("front")
         }
-        /// The WORKTREES row of a worktree `page` does not stand in, or -1 before the list holds one.
-        function rowAway(page) {
-            const trees = page.pageSidebar.worktreesModel
-            for (let row = 0; row < trees.shown(); row++) {
-                if (!GitFacts.samePath(trees.fullAt(row), page.pageTab.repoPath))
-                    return row
-            }
-            return -1
-        }
-        /// Whether `page` has answered for the worktree at `away` (`RepoTab.standing`).
-        function stoodIn(page, away) {
-            return page !== null && page.pageTab.state === "open" && !page.pageTab.standing
-                   && page.pageWorktree.loaded && GitFacts.samePath(away, page.pageTab.repoPath)
-        }
         /// Asks the road, once: it may be taken on the spot, and asked again it would be a second road.
         function askRoad(op) {
             op.input("asked", () => {
@@ -80,12 +67,12 @@ Item {
                     "open": page !== null && page.pageTab.state === "open" && !page.pageTab.standing,
                     "loaded": page !== null && page.pageWorktree.loaded,
                     "walked": page !== null && page.pageGraph.finishCount > 0,
-                    "away": !op.moved || (page !== null && op.rowAway(page) >= 0) }))
+                    "away": !op.moved || (page !== null && WorktreeStand.elsewhere(page) !== "") }))
                     return
                 op.input("pushed", () => {
                     op.witness("front", page.tab_id)
                     if (op.moved)
-                        op.witness("away", page.pageSidebar.worktreesModel.fullAt(op.rowAway(page)))
+                        op.witness("away", WorktreeStand.elsewhere(page))
                     // Bare, not `pressWrite` (`WindowStage`): no dispatch to join here.
                     page.pushNow()
                 })
@@ -98,17 +85,11 @@ Item {
                     op.askRoad(op)
                     return
                 }
-                // The WORKTREES row activated the way a double-click does.
-                op.input("moved", () => {
-                    const trees = page.pageSidebar.worktreesModel
-                    const row = op.rowAway(page)
-                    page.pageSidebar.activateRow("worktree", trees.nameAt(row), trees.fullAt(row),
-                                                 trees.headOfWorktree(trees.fullAt(row)))
-                })
+                op.input("moved", () => WorktreeStand.standIn(page, op.witnessed("away")))
                 return
             }
             if (op.at("moved")) {
-                if (!Awaited.all("git_wait_moved", { "stood": op.stoodIn(page, op.witnessed("away")) }))
+                if (!Awaited.all("git_wait_moved", { "stood": WorktreeStand.arrived(page, op.witnessed("away")) }))
                     return
                 op.askRoad(op)
                 return
@@ -160,6 +141,111 @@ Item {
                         + " tabs=" + acts.tabsModel.openRepos.length
                         + " window=" + acts.window.visible
                         + told
+                } })
+        }
+    }
+
+    // _PGG_AUTO_ACT=write-left <delete|commit> (`--preset slowhook-beside`, whose hooks hold the commit and the push
+    // until the run lets them go, and take them): the write still out as the tab stands in the linked worktree.
+    // `delete`: the row of `origin/feature/far`, taken off at the press, stays off there (`hidden=`) though the listing
+    // the next session read has the branch (`listed=`), and is let go of once git has deleted it and that session has
+    // read again for it (`after=`; `ops::StandIn`). `commit`: the words it went out with are put back as the tab
+    // returns before git's answer (`back=`), and go at its landing (`after=`; `Hub::commit_landed`).
+    WindowStage {
+        id: writeLeftTimer
+        name: "write_left"
+        readonly property bool deletes: Harness.autoActArg === "delete"
+        readonly property string far: "origin/feature/far"
+        /// Words no repository can produce.
+        readonly property string typed: "chore: sent before the tab moved"
+        order: writeLeftTimer.deletes ? ["sent", "left", "answered"] : ["sent", "left", "returned", "answered"]
+        after: ["page/act/dispatched"]
+        running: Harness.autoAct === "write-left"
+
+        /// Presses the write through the product's own door. Answers whether it went in.
+        function send(op, page) {
+            if (op.deletes) {
+                const lease = page.pageSidebar.remotesModel.oidOfName(op.far)
+                return lease !== "" && op.pressWrite(page.pageTab, "push", () => {
+                    page.pageTab.deleteRemoteBranch(op.far, lease)
+                    return true
+                })
+            }
+            page.showWip()
+            page.pageWip.setMessage(op.typed, "")
+            return op.pressWrite(page.pageTab, "commit", () => {
+                page.commitNow()
+                return true
+            })
+        }
+
+        onTriggered: {
+            const op = writeLeftTimer
+            const page = acts.window.curPage
+            if (op.at("start")) {
+                if (!Awaited.all("write_left_ready", {
+                    "joined": op.joined(),
+                    "open": page !== null && page.pageTab.state === "open" && !page.pageTab.standing,
+                    "loaded": page !== null && page.pageWorktree.loaded,
+                    "walked": page !== null && page.pageGraph.finishCount > 0,
+                    "away": page !== null && WorktreeStand.elsewhere(page) !== "" }))
+                    return
+                op.input("sent", () => {
+                    op.witness("home", page.pageTab.repoPath)
+                    op.witness("away", WorktreeStand.elsewhere(page))
+                    return op.send(op, page)
+                })
+                return
+            }
+            if (op.at("sent")) {
+                if (!Awaited.all("write_left_out", { "out": page.pageTab.busyCount > 0 }))
+                    return
+                op.input("left", () => WorktreeStand.standIn(page, op.witnessed("away")))
+                return
+            }
+            if (op.at("left")) {
+                if (!Awaited.all("write_left_away", {
+                    "stood": WorktreeStand.arrived(page, op.witnessed("away")),
+                    "page": page !== null && PageSettled.settled(page) }))
+                    return
+                if (!op.deletes) {
+                    op.input("returned", () => WorktreeStand.standIn(page, op.witnessed("home")))
+                    return
+                }
+                op.input("answered", () => {
+                    op.witness("listed", page.pageSidebar.remotesModel.oidOfName(op.far) !== "")
+                    op.witness("hidden", page.pageTab.goneRemote.includes(op.far))
+                    return Harness.letHookGo() === ""
+                })
+                return
+            }
+            if (op.at("returned")) {
+                // Not the page settled: the arrival's landing waits for the commit's door (`WorktreeBranchFlow.owed`).
+                if (!Awaited.all("write_left_home", { "stood": WorktreeStand.arrived(page, op.witnessed("home")) }))
+                    return
+                op.input("answered", () => {
+                    op.witness("back", page.pageWip.subjectText === op.typed)
+                    return Harness.letHookGo() === ""
+                })
+                return
+            }
+            // Off the writes out once the session standing has read for it, git's answer told before that.
+            op.complete({
+                "name": "write_left_read",
+                "when": () => {
+                    const page = acts.window.curPage
+                    return { "read": page !== null && page.pageTab.writesOutIds().length === 0,
+                             "page": page !== null && PageSettled.settled(page) }
+                },
+                "report": () => {
+                    const page = acts.window.curPage
+                    if (op.deletes)
+                        return "write_left write=delete listed=" + op.witnessed("listed")
+                            + " hidden=" + op.witnessed("hidden")
+                            + " after=" + (page.pageSidebar.remotesModel.oidOfName(op.far) !== "" ? "listed"
+                                           : page.pageTab.goneRemote.length > 0 ? "hidden" : "gone")
+                    return "write_left write=commit back=" + op.witnessed("back")
+                        + " after=" + (page.pageWip.subjectText === "" ? "empty" : "words")
                 } })
         }
     }

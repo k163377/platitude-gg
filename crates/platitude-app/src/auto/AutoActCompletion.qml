@@ -372,7 +372,7 @@ QtObject {
                 "tab-mark", "tab-name", "tab-drag", "tab-hold", "tab-edge", "tab-carry",
                 "tab-pin", "tab-pin-go", "tab-open-go", "tab-open-moved-on",
                 "carried-open", "worktree-stand", "worktree-draft", "worktree-rename-stand", "worktree-tip",
-                "worktree-kept", "push-left",
+                "worktree-kept", "push-left", "write-left",
                 "window-fill", "solo", "gate-sweep", "window-floor",
                 "gate-checking",
                 "badges", "badges-hover", "badges-hover-early", "badges-all", "badges-all-hover",

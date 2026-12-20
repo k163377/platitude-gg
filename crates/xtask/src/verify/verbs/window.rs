@@ -207,6 +207,19 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "push_left stood=true notice=true said=main was not sent to origin \
                 says=The pre-push hook turned it down — see GIT COMMANDS",
     },
+    // A write still out as the tab stands in another worktree, and landing:
+    // `hidden=` the deleted row off the list there, whose listing has the
+    // branch (`listed=`), and `after=gone` let go of once the delete is read;
+    // `back=` the commit's words put back on the way home, and `after=empty`
+    // gone with its landing.
+    Verb {
+        name: "write-left",
+        when: &[(
+            Arg::Is("commit"),
+            "write_left write=commit back=true after=empty",
+        )],
+        plain: "write_left write=delete listed=true hidden=true after=gone",
+    },
     // A road off the window or off the tab in front asked while a push is
     // out (`git-wait`). `wait`: the dialog up, the tab that pushed still in
     // front and its push still out. `refused`: git turns the push down — the
