@@ -284,6 +284,11 @@ fn a_worktree_that_will_not_open_moves_no_tab_and_adds_none() {
     assert_eq!(ids(&model), [front]);
     assert_eq!(worktrees(&model), ["repo/stood"]);
     assert_eq!(model.current_tab, Some(front));
+    assert_eq!(
+        crate::hub::refusals_of(front).why("repo/gone"),
+        Some("gone"),
+        "kept for its WORKTREES row to say"
+    );
 }
 
 /// A path no page asked for, which git would not open: a tab of its own says

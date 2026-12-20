@@ -69,7 +69,8 @@ impl platitude_core::mem::Footprint for NavItem {
 pub const FOLDED: &str = "FOLDED";
 
 /// What a worktree row puts in the same slot: the state of the checkout,
-/// drawn by `NavStateMark` ahead of the row.
+/// drawn by `NavStateMark` ahead of the row, where the worktree opens: one
+/// that will not wears the `!` over any of them (`Role::WontOpen`).
 ///
 /// Locked wins over prunable when git reports both: the lock is what
 /// somebody chose, so it is the one a reader can act on. Its words (the
@@ -77,8 +78,9 @@ pub const FOLDED: &str = "FOLDED";
 /// `kindHint === "worktree"` first: a shared slot is guarded by the kind
 /// alone.
 pub const LOCKED: &str = "LOCKED";
-/// `git worktree prune` would drop this entry — the folder it names is
-/// gone from where git's administrative file says it is.
+/// `git worktree prune` would drop this entry — the `.git` in the folder it
+/// names is gone, most often with the folder
+/// (`WorktreeEntry::folder_gone`).
 pub const PRUNABLE: &str = "PRUNABLE";
 /// The repository's own worktree (`WorktreeEntry::main`). Last of
 /// the three, and the two above never land on it: git refuses

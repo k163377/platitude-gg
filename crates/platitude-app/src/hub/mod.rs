@@ -30,6 +30,7 @@ mod hiding;
 mod life;
 mod msg;
 mod prefs;
+mod refusals;
 mod saves;
 mod sink;
 mod tabs;
@@ -43,11 +44,12 @@ pub use ask::{Gate, ask, ask_pressed, outs_of, prune_closed};
 pub use feed::{Feed, Feeds, Wake, attach_feed, attached};
 pub use hiding::{hiding_of, toggle_hiding};
 pub use msg::{
-    CarriedStatusMsg, CloneMsg, CommandMsg, DetailsMsg, DiffMsg, GraphMsg, HeadMsg, NOT_A_WORKTREE,
-    OpProgressMsg, OpenMsg, PlanMsg, RefsMsg, StashList, StateMsg, StatusMsg, TabMsg, WorktreeList,
-    own_status_bytes,
+    CarriedStatusMsg, CloneMsg, CommandMsg, DetailsMsg, DiffMsg, FOLDER_GONE, GraphMsg, HeadMsg,
+    NOT_A_WORKTREE, OpProgressMsg, OpenMsg, PlanMsg, RefsMsg, StashList, StateMsg, StatusMsg,
+    TabMsg, WorktreeList, own_status_bytes,
 };
 pub use prefs::AvatarUrls;
+pub use refusals::{Refusals, refusals_listed, refusals_of, worktree_opened, worktree_refused};
 pub use tabs::{
     LetGo, branch_push_spec, diff_asked, diff_drawn, diff_parts, drawn_branches, drawn_reading,
     drawn_tree, from_session, head_push_spec, listing_applied, refs_drawn, stage_ahead, stand_in,
@@ -140,6 +142,9 @@ struct Tab {
     /// The asked writes of the sessions the page stood away from
     /// ([`tabs::LeftWrites`]).
     left_writes: tabs::LeftWrites,
+    /// The worktrees that would not open when the tab was sent to them
+    /// (`hub::refusals`).
+    refusals: Refusals,
     /// The push of the branch HEAD is on, as the worktree drew it beside
     /// `drawn_tree`: what the toolbar's push sends by (`head_push_spec`).
     drawn_head_push: platitude_core::remote::HeadPush,

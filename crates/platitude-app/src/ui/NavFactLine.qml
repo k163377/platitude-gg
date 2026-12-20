@@ -5,7 +5,6 @@ import platitude.ui.nav
 
 // One line of what a sidebar row opens under itself: a mark in the row's mark column, the words beginning where its
 // name does, and — for a branch — how far it stands from what it is measured against (デザイン規約 §左メニューの所作).
-// The seat is held open with or without a mark, so every line's words begin in one column (as in `NameCell`).
 //
 // The words are a field, not a label (規約 §hover のツールチップ「hover が出した字は選べて、コピーできる」); the
 // hand that sweeps them is the pad under the block (`SweepPad`).
@@ -15,7 +14,7 @@ import platitude.ui.nav
 RowLayout {
     id: line
 
-    /// `NavIcon.kind`, empty where this line leads with nothing.
+    /// `NavIcon.kind`: the kind of thing the line names. Every line has one.
     property string mark: ""
     property color markTint: Theme.textSecondary
     property string text: ""
@@ -68,23 +67,18 @@ RowLayout {
         id: seatBox
         Layout.preferredWidth: NavColumns.seat
         Layout.preferredHeight: Theme.iconXs
-        // Built only on the lines that wear one (rules-refs/app-ui.md「行のデリゲートが見せない部品は消す」).
-        Loader {
-            id: markSeat
-            active: line.mark !== ""
+        NavIcon {
             anchors.horizontalCenter: parent.horizontalCenter
             // The head of the line's words (デザイン規約 §アイコンの席 の文頭記号): drawn to their letters, against
             // their baseline — a step above the box's foot, for a stem that runs past it.
             y: Math.round(words.y + words.baselineOffset - seatBox.y) - NavColumns.markBox
-            sourceComponent: NavIcon {
-                kind: line.mark
-                set: "lead"
-                size: words.pixelSize
-                wordBase: NavColumns.markBox
-                tint: line.markTint
-                width: NavColumns.markBox
-                height: NavColumns.markBox + Theme.spaceXs
-            }
+            width: NavColumns.markBox
+            height: NavColumns.markBox + Theme.spaceXs
+            kind: line.mark
+            set: "lead"
+            size: words.pixelSize
+            wordBase: NavColumns.markBox
+            tint: line.markTint
         }
     }
     // The words and the ahead / behind on one baseline: the words are a field, which files the face's leading under its

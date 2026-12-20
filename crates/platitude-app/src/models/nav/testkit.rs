@@ -166,6 +166,7 @@ pub(super) fn worktree_entry(
         locked: false,
         lock_reason: String::new(),
         prunable: false,
+        folder_gone: false,
         prune_reason: String::new(),
         main: path.ends_with("repo"),
         stopped: false,

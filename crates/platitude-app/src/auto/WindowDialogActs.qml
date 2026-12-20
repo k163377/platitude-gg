@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import platitude
 import platitude.ui
+import platitude.ui.hover
 
 /// The dialogs' half of the window's _PGG_AUTO_ACT harness: the platform picker, the clone box, the identity
 /// question, and what each road in says of a folder that will not open. The settings screen's own verbs are
@@ -302,20 +303,44 @@ Item {
                 } })
         }
     }
-    // A WORKTREES row whose worktree git will not open: the tab stays where it stands, none is added, and the notice
-    // bar says which worktree and what its folder is now (`RepoPage.refuseWorktree`; デザイン規約 §リポジトリを開く).
-    // Window-level, as the answer is the strip's. The argument is the row's folder. `gone` (`--preset worktrees`) has
-    // none on the disk, which its row says before the press. `<folder>:broken` has its `.git` broken under the press,
-    // so the list knows of nothing and the road is the one a worktree that opens takes: the landing the page owes
-    // (`WorktreeBranchFlow.owed`) is let go of, or the run never settles. A tab added ends the run too, and the line
-    // says so (`grew=`).
+    // A WORKTREES row whose worktree will not open: the tab stays where it stands, none is added, the notice bar says
+    // which worktree and what its folder is now (`RepoPage.refuseWorktree`; デザイン規約 §リポジトリを開く), and the row
+    // wears the `!` from then on (`mark=`; `hub::refusals`). Window-level, as the answer is the strip's. The argument is
+    // the row's folder. `gone` (`--preset worktrees`) has none on the disk, which its row says before the press.
+    // `<folder>:broken` has its `.git` broken under the press, so the list knows of nothing and the road is the one a
+    // worktree that opens takes: the landing the page owes (`WorktreeBranchFlow.owed`) is let go of, or the run never
+    // settles. `<folder>:another` has it lead to another repository's, made under the press: git opens the folder, and
+    // it is no worktree of this one. `:hover` behind either rests the hand on the row once it is marked, and `hover=`
+    // holds what comes out against the notice — the picture then has the eye where the mark stood. A tab added ends
+    // the run too, and the line says so (`grew=`).
     WindowStage {
         id: notOpenedTimer
         name: "worktree_not_opened"
-        order: ["asked"]
+        order: notOpenedTimer.hovers ? ["asked", "marked", "rested"] : ["asked", "marked"]
         running: Harness.autoAct === "worktree-not-opened"
-        readonly property bool broken: Harness.autoActArg.endsWith(":broken")
-        readonly property string folder: Harness.autoActArg.split(":")[0]
+        readonly property var asks: Harness.autoActArg.split(":")
+        readonly property string folder: notOpenedTimer.asks[0]
+        readonly property bool hovers: notOpenedTimer.asks.includes("hover")
+        /// Puts the worktree at `full` out of git's reach as the argument has it, beside the repository at `home`.
+        /// Answers whether that was done.
+        function spoil(full, home) {
+            if (notOpenedTimer.asks.includes("broken"))
+                return Harness.writeFile(full + "/.git", "gitdir: nowhere\n") === ""
+            if (notOpenedTimer.asks.includes("another"))
+                return Harness.runGit(home, "init\n../another").startsWith("0 ")
+                       && Harness.writeFile(full + "/.git", "gitdir: " + home + "/../another/.git\n") === ""
+            return true
+        }
+        function grew() {
+            return pageRepeater.count !== notOpenedTimer.witnessed("tabs")
+        }
+        /// The WORKTREES list of the page in front, and the row pressed in it.
+        function trees() {
+            return window.curPage.pageSidebar.autoSections.listOf("worktree")
+        }
+        function pressedRow() {
+            return notOpenedTimer.trees().sectionModel.rowOfName(notOpenedTimer.witnessed("wanted"))
+        }
         /// The path of the row named `folder`, empty before it is listed.
         function wantedIn(trees) {
             for (let row = 0; row < trees.shown(); row++) {
@@ -340,20 +365,37 @@ Item {
                     op.witness("home", page.pageTab.repoPath)
                     op.witness("page", page)
                     op.witness("tabs", pageRepeater.count)
-                    if (op.broken && Harness.writeFile(full + "/.git", "gitdir: nowhere\n") !== "")
-                        return false
-                    return WorktreeStand.standIn(page, full)
+                    return op.spoil(full, page.pageTab.repoPath) && WorktreeStand.standIn(page, full)
                 })
+                return
+            }
+            if (op.at("asked")) {
+                // The mark is read ahead of the hand, which puts the row's eye in its place.
+                const front = window.curPage
+                const mark = front === null ? "" : op.trees().rowStateAt(op.pressedRow())
+                if (!Awaited.all("worktree_not_opened_marked", {
+                    "said": op.grew() || front !== null && front.noticeCard.settled,
+                    "mark": op.grew() || mark === "bang" }))
+                    return
+                op.witness("mark", mark)
+                op.advance("marked")
+                return
+            }
+            if (op.at("marked") && op.hovers) {
+                if (op.grew())
+                    op.advance("rested")
+                else
+                    op.input("rested", () => {
+                        op.trees().pointedTipRow = op.pressedRow()
+                        return Tips.box.visible
+                    })
                 return
             }
             op.complete({
                 "name": "worktree_not_opened_said",
-                "when": () => {
-                    const front = window.curPage
-                    return { "said": front !== null && front.noticeCard.settled
-                                     || pageRepeater.count !== op.witnessed("tabs"),
-                             "page": PageSettled.settledUnder(window) }
-                },
+                "when": () => ({ "said": op.grew() || window.curPage.noticeCard.settled,
+                                 "tip": !op.hovers || op.grew() || Tips.box.visible,
+                                 "page": PageSettled.settledUnder(window) }),
                 "report": () => {
                     const front = window.curPage
                     const card = front.noticeCard
@@ -362,6 +404,8 @@ Item {
                            + " home=" + WorktreeStand.standsIn(front, op.witnessed("home"))
                            + " kept=" + (front === op.witnessed("page"))
                            + " tone=" + card.tone
+                           + " mark=" + op.witnessed("mark")
+                           + (op.hovers ? " hover=" + (Tips.box.visible && Tips.box.text === card.detail) : "")
                            + " path=" + card.detail.endsWith(" — " + op.witnessed("wanted"))
                            + " said=" + card.label
                            + " says=" + card.detail

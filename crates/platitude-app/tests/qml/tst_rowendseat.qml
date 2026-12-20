@@ -32,6 +32,7 @@ Item {
         eol_mark: false
         counts: ({ "ahead": 0, "behind": 0, "level": true })
         graph_eye: ""
+        wont_open: ""
         listWidth: root.width
         height: Theme.rowHeight
         paneHand: hand

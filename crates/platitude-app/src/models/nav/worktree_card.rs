@@ -22,6 +22,9 @@ pub struct WorktreeRow {
     /// Why it is in that state, where git said: a lock's reason, or why it
     /// would be pruned (the section's `orig_path`).
     pub reason: String,
+    /// Why it will not open, the section's `Role::WontOpen`; empty where
+    /// nothing says it will not.
+    pub wont_open: String,
     /// The commit it stands on, as hex — what tells two worktrees of one
     /// folder name apart on the graph (`worktree_standing`).
     pub head: String,
@@ -73,6 +76,7 @@ impl Record for WorktreeRow {
             .put("branch", &self.branch)
             .put("change", &self.change)
             .put("reason", &self.reason)
+            .put("wontOpen", &self.wont_open)
             .put("head", &self.head)
             .put("keptBy", &self.kept_by)
             .put("stopped", &self.stopped)
@@ -86,6 +90,7 @@ impl Record for WorktreeRow {
             branch: field(map, "branch")?,
             change: field(map, "change")?,
             reason: field(map, "reason")?,
+            wont_open: field(map, "wontOpen")?,
             head: field(map, "head")?,
             kept_by: field(map, "keptBy")?,
             stopped: field(map, "stopped")?,
@@ -299,6 +304,7 @@ impl NavSectionModel {
                     branch: self.field(row, Role::Bucket).as_str().to_string(),
                     change: self.field(row, Role::Change).as_str().to_string(),
                     reason: self.field(row, Role::OrigPath).as_str().to_string(),
+                    wont_open: self.field(row, Role::WontOpen).as_str().to_string(),
                     head: self.field(row, Role::OidHex).as_str().to_string(),
                     kept_by,
                     stopped,
@@ -389,6 +395,7 @@ mod tests {
                 String::new()
             },
             prunable: false,
+            folder_gone: false,
             prune_reason: String::new(),
             main: path.ends_with("home"),
             stopped: false,
@@ -514,6 +521,7 @@ mod tests {
                 branch: "main".to_string(),
                 change: "MAIN".to_string(),
                 reason: String::new(),
+                wont_open: String::new(),
                 head: "1111".to_string(),
                 kept_by: String::new(),
                 stopped: false,

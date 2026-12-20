@@ -295,6 +295,12 @@ AppListView {
         row.graphEye.pointedAt = on
         return true
     }
+    /// Smoke hook (_PGG_AUTO_ACT=worktree-not-opened): the state in the column of eyes at one row
+    /// (`NavItemDelegate.stateShown`). Empty on an unbuilt row.
+    function rowStateAt(index) {
+        const row = navList.itemAtIndex(index)
+        return row ? row.stateShown : ""
+    }
     /// Smoke hook (_PGG_AUTO_ACT=worktree-menu): a right-click on a row, through the row's own press
     /// (`NavItemDelegate.rowPressed`), so the menu it opens is routed the way a hand's is. False as `clickRow`.
     function rightClickRow(index) {
@@ -448,7 +454,7 @@ AppListView {
     }
     function openWords() {
         const row = navList.openRow()
-        // The free fields (`why=` lock reason, then `path=`) come last: a claim is read as one substring
+        // The free fields (`why=` lock reason, then `supplement=`) come last: a claim is read as one substring
         // (`verify/verbs/nav.rs`), so everything judged stands ahead of them. `track=` is what the lines draw — on
         // a worktree's row, the branch it holds (`NavItemDelegate.factsCounts`).
         return row === null ? ""
@@ -465,7 +471,7 @@ AppListView {
                // The copy here, weighed by the same test: what the row's own name wears. Then who the right reading
                // belongs to — empty where the remotes disagree and nobody decides.
                + " here_apart=" + row.factsHereApart + " by=" + row.factsBy
-               + " why=" + row.factsWhy + " path=" + row.factsPath
+               + " why=" + row.factsWhy + " supplement=" + row.factsSupplement
     }
     /// Where the open row and its lines landed (_PGG_AUTO_ACT=nav-open); `view=` is the list's visible span.
     function openGeom() {

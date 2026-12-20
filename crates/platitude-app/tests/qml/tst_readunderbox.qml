@@ -27,7 +27,8 @@ Item {
                 "name": name, "full": name, "oid_hex": "", "change": "", "bucket": "", "orig_path": "",
                 "orig_name": "", "is_head": false, "has_remote": false, "only_remote": false, "has_pr": false,
                 "depth": 0, "folder": false, "eol_mark": false,
-                "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": eye
+                "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": eye,
+                "wont_open": ""
             })
         }
         function rowOfName(name) {

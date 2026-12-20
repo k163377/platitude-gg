@@ -38,6 +38,9 @@ Item {
     /// Whether the graph draws this row's thing: `shown`, `hidden`, or empty on a file, which no rule is about
     /// (`models::nav::role::Role::GraphEye`) — what the eye at the row's head says (`NavEye`).
     required property string graph_eye
+    /// Why a WORKTREES row's worktree will not open, by the word `OpenWords.worktreeNotOpenedWhy` takes
+    /// (`NavSectionModel`'s `Role::WontOpen`); empty where nothing says it will not.
+    required property string wont_open
     /// The hand arrived at a row carrying the mark (`on`), or left it — the hand walking off, or the row's path
     /// changing under it (a recycled delegate). The path is the one that asked (`eolAskFor`); which list the row
     /// stands in is the list's to add (`WipBucketPane.section`) — the same path in the other list is another row,
@@ -287,10 +290,11 @@ Item {
         && (navRow.kindHint === "branch" || navRow.kindHint === "tag"
             || navRow.kindHint === "stash" || navRow.kindHint === "remote"
             || (navRow.kindHint === "worktree" && (navRow.bucket !== "" || navRow.worktreeRename !== "")))
-    /// What the spaced second click does on a worktree row on no branch (`GitFacts.worktreeRename`): `box`, `locked`,
-    /// `gone`, or empty for nothing. A worktree with a branch out renames the branch.
+    /// What the spaced second click does on a worktree row on no branch (`GitFacts.worktreeRename`): `box`, the word
+    /// for why none opens (`Words.worktreeRenameWhy`), or empty for nothing. A worktree with a branch out renames the
+    /// branch.
     readonly property string worktreeRename: navRow.kindHint === "worktree" && navRow.bucket === ""
-        ? GitFacts.worktreeRename(navRow.change) : ""
+        ? GitFacts.worktreeRename(navRow.change, navRow.wont_open) : ""
     /// The gesture the rows of this section share, or null for a list whose rows cannot be typed into (the working
     /// tree's files). Held by the sidebar, since it has to outlive this delegate (`SidebarRowGestures`).
     property ReclickGesture reclick: null
@@ -450,7 +454,7 @@ Item {
     /// ask before changing). The gesture is a worktree's only way to its rename: no menu row (§左メニューの所作「右ク
     /// リックは所作で届かないものだけ」). Where it renames nothing, no box opens, for a box would take a name and send
     /// nothing: the page says why on the notice bar (`refused` — `SidebarPane.renameRefused`), naming `named` — a
-    /// worktree git keeps where it is, locked or its folder gone (`worktreeRename`), and a remote row with no branch
+    /// worktree git keeps where it is, locked or its `.git` gone (`worktreeRename`), and a remote row with no branch
     /// over there to rename, its reading no one remote's or fetched from no branch.
     function renameNames() {
         if (navRow.kindHint === "worktree" && navRow.bucket !== "")
@@ -565,6 +569,9 @@ Item {
     /// Whether the column of eyes holds the row's state (`NavStateMark`, which says a hidden row itself): always but
     /// with the eye out under the hand, which has the frame to itself.
     readonly property bool stateOut: rowLayout.stateMark !== "" && !(navRow.eyeOut && navRow.underHand)
+    /// That state as it stands in the column now, a `NavIcon.kind` (_PGG_AUTO_ACT=worktree-not-opened); empty while
+    /// nothing or the eye does.
+    readonly property string stateShown: navRow.stateOut ? rowLayout.stateMark : ""
     Loader {
         active: navRow.stateOut
         sourceComponent: NavStateMark {
@@ -932,7 +939,7 @@ Item {
     property bool factsGone: false
     property string factsBranch: ""
     property var factsCounts: undefined
-    property string factsPath: ""
+    property string factsSupplement: ""
     /// TAGS only, comma-separated for a report line (`NavList.openWords`): the remotes carrying this name, those that
     /// have it elsewhere than the reading they are read against, and which reading that is. **The last two are what
     /// no picture settles** (`NavSectionModel.tagRemotes`).
@@ -964,7 +971,7 @@ Item {
         navRow.factsWhy = said.why
         navRow.factsBranch = said.branch
         navRow.factsCounts = said.counts
-        navRow.factsPath = said.path
+        navRow.factsSupplement = said.supplement
         navRow.factsRemotes = said.remotes.map(carried => carried.remote).join(",")
         navRow.factsApart = said.remotes.filter(carried => carried.apart)
                                         .map(carried => carried.remote).join(",")
@@ -1014,8 +1021,9 @@ Item {
             row: navRow
             // Already in reading order (`NavFacts.lines`); the lines know nothing of which section they are in.
             lines: navRow.factsLines
-            // The one answer that is not a line: where a worktree stands, said on a rest anywhere in the open row.
-            path: navRow.factsPath
+            // The one answer that is not a line: where a worktree stands, or why it will not open, said on a rest
+            // anywhere in the open row.
+            supplement: navRow.factsSupplement
             // **The rest on the row's own line asks for it too** — walking down to the lines would pay a second rest
             // for it. Both roads write the same ask, so the box stays up as the hand crosses into the lines. Not once
             // the row slides out from under the hand (`slid`). **The run's stand-in counts too** (`tipPointedAt`): a

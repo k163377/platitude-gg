@@ -22,14 +22,17 @@ pub enum OpenMsg {
         /// (`OpenWords.openFailureQuotesGit`).
         message: String,
         /// What the notice over the tab sent there words it by
-        /// (`OpenWords.worktreeNotOpenedWhy`): `gone`, [`NOT_A_WORKTREE`],
-        /// `timed-out`, or `kind`.
+        /// (`OpenWords.worktreeNotOpenedWhy`): [`FOLDER_GONE`],
+        /// [`NOT_A_WORKTREE`], `timed-out`, or `kind`.
         worktree_why: &'static str,
     },
 }
 
-/// Why a worktree a tab was sent to did not open: its folder stands, and is
-/// no worktree now.
+/// Why a worktree will not open: its folder is not there.
+pub const FOLDER_GONE: &str = "gone";
+
+/// Why a worktree will not open: its folder stands, and is no worktree of the
+/// repository now.
 pub const NOT_A_WORKTREE: &str = "not-a-worktree";
 
 /// What became of a clone, for the dialog that asked — there is no tab
@@ -53,12 +56,13 @@ pub enum TabMsg {
         /// (`platitude_core::ref_files`).
         refs_as_files: bool,
     },
-    /// The repository behind this tab would not open; `kind` and `message` as
-    /// in `OpenMsg::Refused`.
+    /// The repository behind this tab would not open; `kind`, `message` and
+    /// `worktree_why` as in `OpenMsg::Refused`.
     OpenFailed {
         kind: &'static str,
         path: String,
         message: String,
+        worktree_why: &'static str,
     },
     /// A read failed (`SessionEvent::OpFailed`), `op` which. `own_words` is
     /// what this application says of it where no row of the command log does

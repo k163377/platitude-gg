@@ -62,6 +62,7 @@ impl RepoTab {
                         .flatten()
                         .unwrap_or_else(|| path.clone());
                     self.picker_folder_url = picker_folder_url(std::path::Path::new(&beside));
+                    crate::hub::worktree_opened(self.tab_id, &path);
                     self.repo_path = path;
                     self.stand_opened();
                     // A session of its own, which has not heard the page's
@@ -74,10 +75,12 @@ impl RepoTab {
                     kind,
                     path,
                     message,
+                    worktree_why,
                 } => {
                     // A linked worktree that would not open is stood back in
-                    // the repository's own one, silently
-                    // (`TabsModel::stand_home`); only a refusal
+                    // the repository's own one
+                    // (`TabsModel::stand_home`), and its row alone says so
+                    // (`hub::worktree_refused`); only a refusal
                     // with nowhere left to fall reaches the screen. The
                     // doors stay held (`hub::Stand`): let go of here, they
                     // would open for a turn on no worktree before the next
@@ -86,6 +89,7 @@ impl RepoTab {
                         .flatten()
                         .is_some()
                     {
+                        crate::hub::worktree_refused(self.tab_id, &path, worktree_why);
                         self.stand_home_asked();
                     } else {
                         self.state = "error".into();

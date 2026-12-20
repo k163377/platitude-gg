@@ -203,6 +203,7 @@ impl SessionSink for BridgeSink {
                     kind,
                     path: path.to_string_lossy().into_owned(),
                     message,
+                    worktree_why: tabs::worktree_why(&error, kind),
                 });
             }
             SessionEvent::LogStarted { generation } => {

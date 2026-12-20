@@ -104,6 +104,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "branch"
             rowKey: "branch:feature/topic-a"
             listWidth: panel.width

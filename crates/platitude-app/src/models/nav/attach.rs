@@ -24,7 +24,12 @@ impl NavSectionModel {
             "remotes" => self.refs_feed = Some(attached(&feeds.refs_remotes, consumer)),
             "tags" => self.refs_feed = Some(attached(&feeds.refs_tags, consumer)),
             "stashes" => self.stash_feed = Some(attached(&feeds.stash, consumer)),
-            "worktrees" => self.worktrees_feed = Some(attached(&feeds.worktrees, consumer)),
+            "worktrees" => {
+                self.worktrees_feed = Some(attached(&feeds.worktrees, consumer));
+                let consumer = crate::hub::Wake::drain(self, Self::drain);
+                self.refusals_feed = Some(attached(&feeds.refusals, consumer));
+                self.refusals = crate::hub::refusals_of(tab_id);
+            }
             other => tracing::warn!(section = other, "unknown sidebar section"),
         }
     }

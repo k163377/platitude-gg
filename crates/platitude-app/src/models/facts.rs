@@ -128,14 +128,18 @@ impl GitFacts {
     }
 
     /// What the spaced second click does on a worktree on no branch
-    /// (`offers::worktree_rename`): `box`, `locked`, `gone`, or empty for
-    /// nothing. `state` is the worktree's row word, as above.
+    /// (`offers::worktree_rename`): `box`, `locked`, `gone`,
+    /// `not-a-worktree`, or empty for nothing. `state` is the worktree's row
+    /// word (`Role::Change`) and `wont_open` why it will not open
+    /// (`Role::WontOpen`), which says whether a prunable one's folder went
+    /// too.
     #[qslot]
-    fn worktree_rename(&self, state: String) -> String {
+    fn worktree_rename(&self, state: String, wont_open: String) -> String {
         platitude_core::offers::worktree_rename(
             state == crate::models::nav::MAIN,
             state == crate::models::nav::LOCKED,
             state == crate::models::nav::PRUNABLE,
+            wont_open == crate::hub::FOLDER_GONE,
         )
         .word()
         .to_string()

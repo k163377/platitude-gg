@@ -130,6 +130,14 @@ pub(super) enum Role {
     /// folder row is answered from the section's rules, not a field it
     /// carries.
     GraphEye,
+    /// Why this worktree will not open, by the word
+    /// `OpenWords.worktreeNotOpenedWhy` says it by
+    /// (`OpenMsg::Refused::worktree_why`): what its `!` stands for and its
+    /// hover says (`NavRowBody.stateMark`, `NavFacts.answers`). Empty where
+    /// nothing says it will not, and on every other row. Beside `Change`, not
+    /// in it: a worktree locked, or the repository's own, is refused as any
+    /// other, and what can be done to it goes by that slot.
+    WontOpen,
 }
 
 impl Role {
@@ -137,7 +145,7 @@ impl Role {
     ///
     /// No upstream role: no delegate asks for it, and the menus that do
     /// read it by name (`reading_of` / `card_of`).
-    pub(super) const ALL: [Self; 17] = [
+    pub(super) const ALL: [Self; 18] = [
         Self::Name,
         Self::Full,
         Self::OidHex,
@@ -155,6 +163,7 @@ impl Role {
         Self::Folder,
         Self::Counts,
         Self::GraphEye,
+        Self::WontOpen,
     ];
 
     pub(super) fn of(role: i32) -> Option<Self> {
@@ -184,6 +193,7 @@ impl Role {
             Self::Folder => "folder",
             Self::Counts => "counts",
             Self::GraphEye => "graph_eye",
+            Self::WontOpen => "wont_open",
         }
     }
 }

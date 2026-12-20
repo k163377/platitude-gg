@@ -53,6 +53,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             listWidth: 200
             height: Theme.rowHeight
             kindHint: "file"
@@ -76,6 +77,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             listWidth: 200
             height: Theme.rowHeight
             kindHint: "file"
@@ -99,6 +101,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             listWidth: 200
             height: Theme.rowHeight
             kindHint: "file"
@@ -128,6 +131,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             listWidth: 200
             height: Theme.rowHeight
         }
@@ -150,6 +154,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             listWidth: 200
             height: Theme.rowHeight
         }

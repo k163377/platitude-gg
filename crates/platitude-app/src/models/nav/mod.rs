@@ -412,7 +412,13 @@ pub struct NavSectionModel {
     /// (`Role::GraphEye`). Not on a list of files; shared with the hub, not
     /// copied.
     hiding: Arc<platitude_core::hiding::Hiding>,
+    /// Worktrees section only: the worktrees that would not open when the
+    /// tab was sent to them (`hub::refusals`), taken with a listing as
+    /// `hiding` is, or at the word of one refused or opened since
+    /// (`refusals_feed`).
+    refusals: crate::hub::Refusals,
     hiding_feed: Option<Arc<Feed<()>>>,
+    refusals_feed: Option<Arc<Feed<()>>>,
     /// The snapshot this section last built its rows from. A poll tick
     /// that found nothing moved republishes the same `Arc`, so pointer
     /// equality is the whole check.

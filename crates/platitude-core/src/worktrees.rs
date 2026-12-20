@@ -27,9 +27,15 @@ pub struct WorktreeEntry {
     /// What `git worktree lock --reason` was given. Empty when unlocked
     /// and when locked without one; `locked` is the flag.
     pub lock_reason: String,
-    /// `git worktree prune` would drop this entry: still listed, but its
-    /// directory is gone.
+    /// `git worktree prune` would drop this entry: still listed, but the
+    /// `.git` it left in its folder is gone, the folder with it or not
+    /// (`folder_gone`). Never on a locked one nor on the repository's own,
+    /// whose folders git does not look at
+    /// (`git_lists_a_locked_worktree_whose_folder_is_gone`).
     pub prunable: bool,
+    /// The folder of a prunable entry is gone too; `false` where it stands
+    /// without its `.git`, which git lists in the same words.
+    pub folder_gone: bool,
     /// Why git would drop it, in git's own words (`gitdir file points to
     /// non-existent location`). Empty when `prunable` is false.
     pub prune_reason: String,
@@ -128,6 +134,7 @@ pub fn parse_worktrees(bytes: &[u8]) -> Result<Vec<WorktreeEntry>, WorktreeParse
                 locked: false,
                 lock_reason: String::new(),
                 prunable: false,
+                folder_gone: false,
                 prune_reason: String::new(),
                 kept: None,
                 stopped: false,
@@ -195,6 +202,9 @@ pub async fn load(
         };
         entry.kept = kept_at(&git_dir);
         entry.stopped = crate::opstate::detect_at(&git_dir).any();
+    }
+    for entry in entries.iter_mut().filter(|entry| entry.prunable) {
+        entry.folder_gone = !crate::repo::folder_stands(Path::new(&entry.path)).await;
     }
     Ok(entries)
 }

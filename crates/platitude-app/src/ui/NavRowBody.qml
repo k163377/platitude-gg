@@ -64,16 +64,17 @@ RowLayout {
     /// and the box starts where every rename in the list does (user decision — ask before changing).
     readonly property bool heldMarkOut: body.heldMark !== "" && body.row.editBoxBack > 0
     /// The state of a WORKTREES row's checkout, a `NavIcon.kind`, and its ink: it stands ahead of the row, in the
-    /// column of eyes (`NavStateMark`). It rides the change slot (`models::nav::item`): a lock, a prunable `!`, or the
-    /// repository's own worktree's house (git never locks or prunes that one, so they never contend). The `!` warns, a
-    /// lock stays quiet. Never `tree` on a WORKTREES row (user decision — ask before changing): every row there is one.
-    /// A branch row's held mark stands here only while it is out of the seat (`heldMarkOut`).
+    /// column of eyes (`NavStateMark`). A worktree that will not open wears the `!`, whatever else it is (user decision
+    /// — ask before changing), and the row's hover says why (`NavFacts.answers`); the rest rides the change slot
+    /// (`models::nav::item`): a lock, or the repository's own worktree's house (git never locks that one). The `!`
+    /// warns, a lock stays quiet. Never `tree` on a WORKTREES row (user decision — ask before changing): every row
+    /// there is one. A branch row's held mark stands here only while it is out of the seat (`heldMarkOut`).
     readonly property string stateMark: body.row.kindHint !== "worktree" ? (body.heldMarkOut ? body.heldMark : "")
+                                        : body.row.wont_open !== "" ? "bang"
                                         : body.row.change === "LOCKED" ? "lock"
-                                        : body.row.change === "PRUNABLE" ? "bang"
                                         : body.homeWorktree ? "home" : ""
     readonly property color stateTint: body.heldMarkOut ? Theme.success
-                                     : body.row.change === "PRUNABLE" ? Theme.warning : Theme.textSecondary
+                                     : body.row.wont_open !== "" ? Theme.warning : Theme.textSecondary
     /// The row-end columns' seat for a state after the name — the badge, the push mark: the seat of the name's letters
     /// (`MarkSeat`, デザイン規約 §アイコンの席 の名指し), one width down the rows.
     readonly property real stateSeat: MarkSeat.cell(nameCell.nameInk.pixelSize)

@@ -330,7 +330,7 @@
 - `tab-open-moved-on`(`tab-open-go` の到着の後に窓のどこかを押し、窓を広げてから床へ戻す = 押下で頼みが終わり、帯は動かず代役が立つ。must_say — 詳細は `WindowTabPinActs.qml` の `tabMovedOnTimer`)
 - `carried-open --preset carried`(**preset 必須**。別の worktree の未コミット行をダブルクリックして、このタブをその worktree に立たせる = タブは増えない(規約 §タブの所作)— 詳細は `WindowTabActs.qml` の `carriedOpenTimer`)
 - `worktree-stand [行番号] --preset worktrees`(WORKTREES の行をダブルクリックして、このタブをその worktree に立たせる。既定の行 1(`detached`)はブランチが無いので、その worktree がフォルダ名の新しいブランチに乗るまで待つ。引数はセクションの行番号(既定 `1`)— 詳細は `WindowTabActs.qml` の `worktreeStandTimer`)
-- `worktree-not-opened <folder>[:broken] --preset worktrees`(git が開けない worktree の行をダブルクリックして、タブが増えも動きもせず黄の報せで断られる(規約 §リポジトリを開く)。`gone` はフォルダが無く、一覧が押す前からそう言う行。`<folder>:broken` は押下の中で `.git` を壊す = 一覧が知らない側。must_say — 詳細は `WindowDialogActs.qml` の `notOpenedTimer`、判定は `verify/verbs/window.rs`)
+- `worktree-not-opened <folder>[:broken|:another][:hover] --preset worktrees`(開けない worktree の行をダブルクリックして、タブが増えも動きもせず黄の報せで断られ、行に `!` が付く(規約 §リポジトリを開く・§左メニューの所作)。`gone` はフォルダが無く、一覧が押す前からそう言う行。`<folder>:broken` は押下の中で `.git` を壊し、`<folder>:another` は別のリポジトリのフォルダにする = 一覧が知らない側。`:hover` は印が付いた行に手を置き、報せと同じ文が出るかを見る(絵では印の席に目が立つ)。must_say — 詳細は `WindowDialogActs.qml` の `notOpenedTimer`、判定は `verify/verbs/window.rs`)
 - `worktree-draft --preset worktrees`(コミットメッセージを書いてから別の worktree へ立ち、戻って来る = 立ち位置ごとに憶える下書きの往復 — 詳細は `WindowTabActs.qml` の `worktreeDraftTimer`)
 - `worktree-rename-stand <folder>=<名前> --preset worktrees`(このタブが立っている worktree のフォルダを改名し、タブが新しいフォルダへ立ち直る(規約 §タブの所作)。絵ではどれも読めない — 詳細は `WindowTabActs.qml` の `worktreeFollowTimer`)
 - `worktree-kept [away] --preset basic --preset worktrees`(**preset 2 つ必須**。立ち位置を移したタブを離れて(`away`)/ 戻る(省略)(規約 §タブの所作「立っている場所はタブ自身も言う」)— 詳細は `WindowTabActs.qml` の `worktreeKeptTimer`)

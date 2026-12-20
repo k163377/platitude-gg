@@ -32,7 +32,7 @@ Item {
         lines: [{ "mark": "branch", "markTint": Theme.accent, "text": "feature/topic-a",
                   "tone": Theme.textSecondary,
                   "counts": { "ahead": 1, "behind": 0, "level": false } }]
-        path: "C:/Users/somebody/IdeaProjects/project/.claude/worktrees/d"
+        supplement: "C:/Users/somebody/IdeaProjects/project/.claude/worktrees/d"
     }
 
     // Every change of the path tip standing (`NavRowFacts.tipShown`, its `TipAsk.shown`), heard as it is said: a tip
@@ -71,12 +71,12 @@ Item {
             mouseMove(facts, 100, 30)
             tryVerify(() => facts.tipShown, undefined, "the rest over the lines opens the path")
             const box = Tips.box
-            tryCompare(box, "text", facts.path, undefined, "and the box is wearing it")
+            tryCompare(box, "text", facts.supplement, undefined, "and the box is wearing it")
 
             // The box is a popup over the panel, so the lines stop being asked.
             mouseMove(root, root.width - 1, root.height - 1)
             tryVerify(() => facts.says === "", undefined, "the ask falls with the pointer")
-            compare(box.text, facts.path, "the box still has the words the hand is walking towards")
+            compare(box.text, facts.supplement, "the box still has the words the hand is walking towards")
         }
     }
 }

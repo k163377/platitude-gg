@@ -46,6 +46,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             listWidth: rows.width
             height: Theme.rowHeight + (rows.firstOpen ? Theme.rowHeight * 3 : 0)
             paneHand: hand
@@ -70,6 +71,7 @@ Item {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             listWidth: rows.width
             height: Theme.rowHeight
             paneHand: hand
@@ -131,7 +133,7 @@ Item {
             tryVerify(() => top.factsItem.says === "", undefined, "nothing is asked for off a row nobody is on")
 
             mouseMove(top, 100, Theme.rowHeight / 2)
-            tryVerify(() => top.factsItem.says === top.factsPath, undefined,
+            tryVerify(() => top.factsItem.says === top.factsSupplement, undefined,
                       "the hand on the row's own line asks for where the worktree stands")
             tryVerify(() => top.factsTipOut, undefined, "and the box comes out on the rest already taken")
         }

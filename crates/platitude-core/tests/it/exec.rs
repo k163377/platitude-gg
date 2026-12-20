@@ -289,6 +289,35 @@ async fn place_names_the_worktree_and_the_repository_it_hangs_off() {
     );
 }
 
+/// git lists a worktree whose folder is gone and one whose folder stands
+/// without its `.git` in the same words; which it is is the listing's to say.
+#[tokio::test]
+async fn the_listing_tells_a_folder_gone_from_one_without_its_dot_git() {
+    let mut repo_dir = TestRepo::init();
+    repo_dir.commit_file("a.txt", "hello\n", "initial");
+    for name in ["whole", "gone", "bared"] {
+        let path = repo_dir.path.with_file_name(name);
+        repo_dir.git(&["worktree", "add", "--detach", &path.to_string_lossy()]);
+    }
+    std::fs::remove_dir_all(repo_dir.path.with_file_name("gone")).unwrap();
+    std::fs::remove_file(repo_dir.path.with_file_name("bared").join(".git")).unwrap();
+
+    let (executor, cancel) = env();
+    let listed = bounded(
+        "the listing",
+        platitude_core::worktrees::load(&executor, &repo_dir.path, &cancel),
+    )
+    .await
+    .unwrap();
+    let said = |name: &str| {
+        let of = listed.iter().find(|entry| entry.path.ends_with(name));
+        of.map(|entry| (entry.prunable, entry.folder_gone))
+    };
+    assert_eq!(said("/whole"), Some((false, false)));
+    assert_eq!(said("/gone"), Some((true, true)));
+    assert_eq!(said("/bared"), Some((true, false)));
+}
+
 /// A fatal 128 from the same command stays a plain exit, which keeps a
 /// broken repository off an answered, ok-looking row.
 #[tokio::test]

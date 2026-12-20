@@ -9,14 +9,14 @@ import platitude.ui.words
 /// (デザイン規約 §左メニューの所作). What each section says is here, not in the shared list, row and lines
 /// (`NavList` / `NavItemDelegate` / `NavRowFacts` / `NavFactLine`), so none of them tests which section it is in.
 ///
-/// The table, under the row's own line (its name shown whole in place, `NameCell.whole`) — each line only when there
-/// is something for it: BRANCHES — the worktree holding the branch, the upstream. REMOTES — the local branch reading
-/// this ref with its measure, and the worktree holding that local; which local is git's configuration alone (a branch
-/// of the same name is another branch, 規約 §ref の種別), so a ref nobody tracks opens on its name only. WORKTREES — the
-/// branch it has out with its measure, that branch's upstream as BRANCHES says it, and `Folder is gone`; the path is
-/// the supplement, never a line (`NavRowFacts.path`). TAGS — one line per remote carrying the name, in name order;
-/// which of them stands on the right reading is said by colour, not by order (`carrierLine`). STASHES — no line: the
-/// message whole is all a stash's row has folded. The remote's own row and fold rows do not open
+/// The table, under the row's own line (its name shown whole in place, `NameCell.whole`) — each line only when there is
+/// something for it: BRANCHES — the worktree holding the branch, the upstream. REMOTES — the local branch reading this
+/// ref with its measure, and the worktree holding that local; which local is git's configuration alone (a branch of the
+/// same name is another branch, 規約 §ref の種別), so a ref nobody tracks opens on its name only. WORKTREES — the branch it
+/// has out with its measure, and that branch's upstream as BRANCHES says it; the path, and why a worktree will not
+/// open, are the supplement, never a line (`NavRowFacts.supplement`). TAGS — one line per remote carrying the name, in
+/// name order; which of them stands on the right reading is said by colour, not by order (`carrierLine`). STASHES — no
+/// line: the message whole is all a stash's row has folded. The remote's own row and fold rows do not open
 /// (`NavItemDelegate.expands`).
 ///
 /// The relations are one read from different ends — a branch names its worktree and its reading, a remote-tracking
@@ -78,7 +78,11 @@ QtObject {
             // A worktree is named by its folder and lives at a path, a stash by its message (the row is known by its
             // commit); every other row is named by its full name.
             "name": (kind === "worktree" || kind === "stash") && leaf ? row.name : row.fullName,
-            "path": kind === "worktree" && leaf ? row.fullName : "",
+            // Where the worktree is, or — of one that will not open — the second line of the notice that refuses it
+            // (user decision — ask before changing: the same words), which ends in that path.
+            "supplement": kind !== "worktree" || !leaf ? ""
+                        : row.wont_open === "" ? row.fullName
+                        : OpenWords.worktreeNotOpenedWhy(row.wont_open, row.fullName),
             "remotes": remotes,
             // The remote this window's tag rows act on, and who the right reading belongs to. TAGS only.
             "against": kind === "tag" ? row.pushRemote : "",
@@ -110,7 +114,9 @@ QtObject {
             "heldTo": held === "" ? null : navFacts.place("worktree", held, row.worktreesModel.headOfWorktree(held)),
             "upstreamTo": reads.upstreamTo,
             "counts": counts,
-            // The state git noted on a checkout, and the words that came with it (`Role::Change` / `Role::OrigPath`).
+            // The state git noted on a checkout, and the words that came with it (`Role::Change` / `Role::OrigPath`):
+            // no line says either — the mark on the row does (`NavRowBody.stateMark`), and a lock's reason is the
+            // locker's words, not this panel's (デザイン規約 §左メニューの所作).
             "state": kind === "worktree" && leaf ? row.change : "",
             "why": kind === "worktree" && leaf ? row.orig_path : ""
         }
@@ -126,7 +132,7 @@ QtObject {
                     // track seat).
                     : kind === "worktree" ? [a.state === "MAIN" ? null
                                                                 : navFacts.branchLine(a.branch, a.counts, a.branchTo),
-                                             navFacts.readingLine(a), navFacts.stateLine(a)]
+                                             navFacts.readingLine(a)]
                     // One line per remote carrying the tag — the one section whose lines are a list.
                     : kind === "tag" ? a.remotes.map(carried => navFacts.carrierLine(carried, a.note))
                     : []
@@ -217,14 +223,6 @@ QtObject {
     /// in the shape a gone upstream's line has there. It goes nowhere: it names no ref.
     function apartLine(note) {
         return { "mark": "remote", "markTint": Theme.warning, "text": note,
-                 "tone": Theme.warning, "note": "", "to": null }
-    }
-    /// The one state a mark cannot name: a folder git can no longer find (`!` names nothing). A lock's padlock says it
-    /// all — its reason is the locker's words, not this panel's (デザイン規約 §左メニューの所作). Read off `change`, the
-    /// slot the row's lead mark is drawn from (`NavRowBody.stateMark`), so the mark and the line cannot disagree.
-    function stateLine(a) {
-        return a.state !== "PRUNABLE" ? null
-             : { "mark": "", "markTint": Theme.warning, "text": qsTr("Folder is gone"),
                  "tone": Theme.warning, "note": "", "to": null }
     }
 }

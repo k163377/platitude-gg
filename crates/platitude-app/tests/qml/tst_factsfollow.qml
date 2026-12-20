@@ -18,13 +18,13 @@ Item {
     /// What each left press said of the row's double-click (`NavRowFacts.leadsAt`).
     property var leads: []
     /// The table's shape (`NavFacts.lines`): a line naming a branch, the worktree holding it — the same commit, so the
-    /// one band (`withAbove`) — and one naming nothing.
+    /// one band (`withAbove`) — and one naming nothing in the listing.
     readonly property var table: [
         { "mark": "branch", "markTint": Theme.accent, "text": "main", "tone": Theme.textSecondary,
           "note": "", "to": { "key": "branch:main", "oid": "abc" }, "withAbove": false },
         { "mark": "tree", "markTint": Theme.success, "text": "a", "tone": Theme.textSecondary,
           "note": "", "to": { "key": "worktree:C:/a", "oid": "abc" }, "withAbove": true },
-        { "mark": "", "markTint": Theme.warning, "text": "Folder is gone", "tone": Theme.warning,
+        { "mark": "remote", "markTint": Theme.warning, "text": "origin/main is gone", "tone": Theme.warning,
           "note": "", "to": null, "withAbove": false }]
     /// How many of those the row puts out.
     property int lineCount: root.table.length
@@ -118,7 +118,7 @@ Item {
             compare(facts.sweptText(), "", "a press that never moved takes no words")
         }
 
-        /// A line naming nothing (a state, a reading git cannot reach) is the row's all the way across.
+        /// A line naming nothing in the listing (a reading git cannot reach) is the row's all the way across.
         function test_a_press_on_a_line_going_nowhere_is_the_rows_own() {
             const at = facts.lineWordsMiddle(2)
             mouseClick(facts, at.x, at.y)

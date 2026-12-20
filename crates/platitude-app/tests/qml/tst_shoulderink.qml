@@ -113,6 +113,7 @@ Control {
                 eol_mark: true
                 counts: ({ "ahead": 0, "behind": 0, "level": true })
                 graph_eye: ""
+                wont_open: ""
                 kindHint: "file"
                 listWidth: 236
                 height: Theme.rowHeight

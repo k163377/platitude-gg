@@ -158,14 +158,16 @@ Item {
                     "name": name, "full": name, "oid_hex": "", "change": "", "bucket": "", "orig_path": "",
                     "orig_name": "", "is_head": false, "has_remote": false, "only_remote": false, "has_pr": false,
                     "depth": 0, "folder": i === testCase.folderRow, "eol_mark": false,
-                    "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": ""
+                    "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": "",
+                    "wont_open": ""
                 })
                 // A worktree's row is named by its folder and carries the branch it holds in `bucket` (`NavFacts`).
                 worktrees.append({
                     "name": "w" + name, "full": "w" + name, "oid_hex": "", "change": "", "bucket": name,
                     "orig_path": "", "orig_name": "", "is_head": false, "has_remote": false, "only_remote": false,
                     "has_pr": false, "depth": 0, "folder": false, "eol_mark": false,
-                    "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": ""
+                    "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": "",
+                    "wont_open": ""
                 })
             }
         }

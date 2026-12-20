@@ -44,6 +44,7 @@ Item {
             eol_mark: true
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "file"
             rowKey: "file:src/flipped.kt"
             listWidth: panel.width

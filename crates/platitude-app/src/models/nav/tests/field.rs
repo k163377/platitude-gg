@@ -445,6 +445,7 @@ fn the_short_sections_read_out_of_what_arrived() {
             locked: false,
             lock_reason: String::new(),
             prunable: false,
+            folder_gone: false,
             prune_reason: String::new(),
             // A real listing always opens with the repository's own worktree.
             main: path.ends_with("repo"),
@@ -493,6 +494,7 @@ fn a_worktree_row_wears_the_state_of_its_checkout() {
             locked,
             lock_reason: reason.to_string(),
             prunable,
+            folder_gone: prunable,
             prune_reason: if prunable {
                 "gitdir file points to non-existent location".to_string()
             } else {
@@ -514,6 +516,10 @@ fn a_worktree_row_wears_the_state_of_its_checkout() {
                 entry("C:/work/gone", false, "", true),
                 // git can report both; the lock wins (`item::LOCKED`).
                 entry("C:/work/both", true, "release run", true),
+                platitude_core::worktrees::WorktreeEntry {
+                    folder_gone: false,
+                    ..entry("C:/work/bared", false, "", true)
+                },
             ],
             current: String::new(),
         },
@@ -536,6 +542,12 @@ fn a_worktree_row_wears_the_state_of_its_checkout() {
     );
     assert_eq!(says(&model, 5, Role::Change), "LOCKED");
     assert_eq!(says(&model, 5, Role::OrigPath), "release run");
+    // Unasked, only a `.git` gone says the worktree will not open — with the
+    // folder, or out of one that stands.
+    let wont = |row: usize| says(&model, row, Role::WontOpen);
+    assert_eq!([0, 1, 2, 3].map(wont), ["", "", "", ""]);
+    assert_eq!(wont(4), "gone");
+    assert_eq!(wont(6), "not-a-worktree");
 }
 
 /// The reading a branch names carries the branch's pair back, for the
@@ -730,6 +742,7 @@ fn the_worktree_holding_a_branch_answers_for_every_other_worktree() {
         locked: false,
         lock_reason: String::new(),
         prunable: false,
+        folder_gone: false,
         prune_reason: String::new(),
         main: path.ends_with("repo"),
         stopped: false,
@@ -774,6 +787,7 @@ fn a_branch_a_stopped_rebase_holds_is_held_by_that_worktree() {
             locked: false,
             lock_reason: String::new(),
             prunable: false,
+            folder_gone: false,
             prune_reason: String::new(),
             main: path.ends_with("repo"),
             stopped: false,

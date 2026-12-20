@@ -30,6 +30,7 @@ Item {
             compare(Words.cannotRename("vaulted"), "vaulted cannot be renamed")
             compare(Words.worktreeRenameWhy("locked"), "This worktree is locked")
             compare(Words.worktreeRenameWhy("gone"), "This worktree's folder is missing")
+            compare(Words.worktreeRenameWhy("not-a-worktree"), "It is not a worktree now")
             compare(Words.worktreeRenameWhy("box"), "", "a box opens: nothing to say")
         }
 

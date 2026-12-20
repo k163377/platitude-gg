@@ -86,6 +86,7 @@ Control {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "branch"
             listWidth: 300
             height: Theme.rowHeight
@@ -109,6 +110,7 @@ Control {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "branch"
             rowKey: "branch:feature/topic-a"
             listWidth: 300
@@ -139,6 +141,7 @@ Control {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "tag"
             rowKey: "tag:v1.0"
             listWidth: 300
@@ -164,6 +167,7 @@ Control {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "remote"
             rowKey: "remote:origin/feature/topic-a"
             listWidth: 300
@@ -189,6 +193,7 @@ Control {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "branch"
             rowKey: "branch:team/web/landing"
             listWidth: 300
@@ -213,6 +218,7 @@ Control {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "remote"
             rowKey: "remote:origin/team/web/landing"
             listWidth: 300
@@ -276,6 +282,7 @@ Control {
             eol_mark: false
             counts: ({ "ahead": 0, "behind": 0, "level": true })
             graph_eye: ""
+            wont_open: ""
             kindHint: "branch"
             listWidth: 300
             height: Theme.rowHeight

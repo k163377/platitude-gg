@@ -33,10 +33,11 @@ Item {
     /// note, to, withAbove}` — `to` is where a press on it takes the graph, null where it goes nowhere of its own
     /// (`NavFacts.place`), and `withAbove` says it shares the band of the line above (`NavFacts.joined`).
     property var lines: []
-    /// WORKTREES only: the worktree's path — said as the supplement, not as a line: a reader opening the row asks what
-    /// the worktree is, and where it sits on disk is the next question. The folder name is what rows are told apart
-    /// by, so the hover never puts the path in the name's place. Empty on every other kind of row.
-    property string path: ""
+    /// WORKTREES only: the worktree's path, or why it will not open, which ends in that path (`NavFacts.answers`) —
+    /// said as the supplement, not as a line: a reader opening the row asks what the worktree is, and where it sits on
+    /// disk is the next question. The folder name is what rows are told apart by, so the hover never puts the path in
+    /// the name's place. Empty on every other kind of row.
+    property string supplement: ""
     /// The hand is on the row's own line (`NavItemDelegate.handOn`) — the other road to the same supplement: hovering
     /// the worktree's name asks for its path too. One box for both, so the hand crosses between them without it going
     /// down: the ask stays these lines' own (the open row's own tip says nothing, `NavItemDelegate.hoverText`), so the
@@ -279,12 +280,12 @@ Item {
     }
 
     // The supplement: a line's note (why it wears a warning), the row's own name's (the same, on TAGS), or the block's
-    // path (WORKTREES — also asked for from the row's own line). A row never has a path and a note; where one did, the
+    // own (WORKTREES — also asked for from the row's own line). A row never has that one and a note; where one did, the
     // note wins, being about the line the hand is on.
     readonly property string says:
         facts.noted !== "" ? facts.noted
         : (facts.nameRested || facts.nameTipPointed) && facts.nameNote !== "" ? facts.nameNote
-        : (factsHover.hovered || facts.rowPointed) && facts.path !== "" ? facts.path : ""
+        : factsHover.hovered || facts.rowPointed ? facts.supplement : ""
     /// The words the box is wearing — **the last thing asked for, not what is asked now** (only `asked` follows the
     /// ask): the box follows its target's words while it stands, so bound to `says`, the ask falling the moment the
     /// hand steps toward the box would empty them, and the beat that keeps the box up would hold a bare frame.

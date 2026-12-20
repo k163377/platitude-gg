@@ -155,6 +155,11 @@ fn attached_section(tab: i32, name: &str) -> NavSectionModel {
             model.refs_feed = Some(Arc::clone(&feeds.refs_tags));
             &feeds.hiding[4]
         }
+        "worktrees" => {
+            model.worktrees_feed = Some(Arc::clone(&feeds.worktrees));
+            model.refusals_feed = Some(Arc::clone(&feeds.refusals));
+            &feeds.hiding[2]
+        }
         _ => {
             model.stash_feed = Some(Arc::clone(&feeds.stash));
             &feeds.hiding[3]
@@ -207,4 +212,70 @@ fn a_press_on_an_eye_reaches_every_section() {
         list.drain();
         assert!(list.hiding.hides("refs/tags/v1"));
     }
+}
+
+/// The row says what git has seen last: a worktree refused for its `.git`
+/// and its folder deleted since is gone, as a press on it would say.
+#[test]
+fn a_refused_worktrees_row_follows_the_listing_that_finds_its_folder_gone() {
+    let tab = crate::hub::testkit::installed_tab();
+    let mut worktrees = attached_section(tab, "worktrees");
+    let feeds = crate::hub::Hub::with(|hub| hub.feeds(tab)).flatten();
+    let feeds = feeds.expect("the tab's feeds");
+    let topic = || worktree_entry("C:/work/topic", Some("topic"), None);
+    let mut list = |entry| {
+        feeds.worktrees.push(crate::hub::WorktreeList {
+            entries: vec![entry],
+            looked: 1,
+        });
+        worktrees.drain();
+        says(&worktrees, 0, Role::WontOpen)
+    };
+    crate::hub::worktree_refused(tab, "C:/work/topic", crate::hub::NOT_A_WORKTREE);
+    assert_eq!(list(topic()), crate::hub::NOT_A_WORKTREE);
+
+    let gone = platitude_core::worktrees::WorktreeEntry {
+        prunable: true,
+        folder_gone: true,
+        ..topic()
+    };
+    assert_eq!(list(gone), crate::hub::FOLDER_GONE);
+    assert_eq!(list(topic()), "", "and put back, it is whole");
+}
+
+/// Refused where it was asked for, a worktree's row says why with no listing
+/// to come — whatever git's listing says of its state —, and no longer once
+/// it opens.
+#[test]
+fn a_worktrees_row_says_why_it_would_not_open_until_it_opens() {
+    let tab = crate::hub::testkit::installed_tab();
+    let mut worktrees = attached_section(tab, "worktrees");
+    let feeds = crate::hub::Hub::with(|hub| hub.feeds(tab)).flatten();
+    let locked = platitude_core::worktrees::WorktreeEntry {
+        locked: true,
+        ..worktree_entry("C:/work/topic", Some("topic"), None)
+    };
+    feeds
+        .expect("the tab's feeds")
+        .worktrees
+        .push(crate::hub::WorktreeList {
+            entries: vec![worktree_entry("C:/work/repo", Some("main"), None), locked],
+            looked: 1,
+        });
+    worktrees.drain();
+    let said = |model: &NavSectionModel| [0, 1].map(|row| says(model, row, Role::WontOpen));
+    assert_eq!(said(&worktrees), ["", ""]);
+
+    crate::hub::worktree_refused(tab, "C:/work/topic", crate::hub::NOT_A_WORKTREE);
+    worktrees.drain();
+    assert_eq!(said(&worktrees), ["", crate::hub::NOT_A_WORKTREE]);
+    assert_eq!(
+        says(&worktrees, 1, Role::Change),
+        "LOCKED",
+        "what can be done to it stays the listing's to say"
+    );
+
+    crate::hub::worktree_opened(tab, "C:/work/topic");
+    worktrees.drain();
+    assert_eq!(said(&worktrees), ["", ""]);
 }

@@ -153,8 +153,10 @@ impl TabsModel {
     /// stands, and none is added (user decision — ask before changing): the
     /// repository has that one (デザイン規約 §タブの所作「同じリポジトリのタブ
     /// は 1 枚」). Nobody is told once that tab is out of front — its page
-    /// went, and the press with it (`RepoPage.leaveFront`).
-    fn refuse_worktree(&mut self, tab_id: i32, path: &str, why: &str) {
+    /// went, and the press with it (`RepoPage.leaveFront`) —, though the
+    /// worktree's row says so from here on (`hub::worktree_refused`).
+    fn refuse_worktree(&mut self, tab_id: i32, path: &str, why: &'static str) {
+        crate::hub::worktree_refused(tab_id, path, why);
         if self.current_tab == Some(tab_id) {
             self.worktree_not_opened(path.to_string(), why.to_string());
         }

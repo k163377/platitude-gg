@@ -66,14 +66,16 @@ fn an_upstream_stands_where_its_configuration_and_the_tree_say() {
 }
 
 /// A worktree on no branch: the box opens on its folder, but on the
-/// repository's own worktree nothing happens, and a lock or a gone folder
-/// says why instead — the lock first.
+/// repository's own worktree nothing happens, and a lock, a gone folder or one
+/// left without its `.git` says why instead.
 #[test]
 fn a_folder_is_renamed_unless_git_would_keep_it() {
-    assert_eq!(worktree_rename(false, false, false), WorktreeRename::Box);
-    assert_eq!(worktree_rename(true, false, false), WorktreeRename::Never);
-    assert_eq!(worktree_rename(false, true, false), WorktreeRename::Locked);
-    assert_eq!(worktree_rename(false, false, true), WorktreeRename::Gone);
-    assert_eq!(worktree_rename(false, true, true), WorktreeRename::Locked);
-    assert_eq!(WorktreeRename::Never.word(), "");
+    let of = |main, locked, prunable, folder_gone| {
+        worktree_rename(main, locked, prunable, folder_gone).word()
+    };
+    assert_eq!(of(false, false, false, false), "box");
+    assert_eq!(of(true, false, false, false), "", "git never moves it");
+    assert_eq!(of(false, true, false, false), "locked");
+    assert_eq!(of(false, false, true, true), "gone");
+    assert_eq!(of(false, false, true, false), "not-a-worktree");
 }

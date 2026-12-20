@@ -167,7 +167,8 @@ Item {
             return { "name": path, "full": path, "oid_hex": "", "change": bucket === "conflicts" ? "U" : "M",
                      "bucket": bucket, "orig_path": "", "orig_name": "", "is_head": false, "has_remote": false,
                      "only_remote": false, "has_pr": false, "depth": 0, "folder": false, "eol_mark": false,
-                     "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": "" }
+                     "counts": { "ahead": 0, "behind": 0, "level": true }, "graph_eye": "",
+                     "wont_open": "" }
         }
         /// Every bucket's model says the whole tree's count, as each `NavSectionModel` does.
         function recount() {

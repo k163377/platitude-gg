@@ -116,6 +116,7 @@ fn held_topic() -> RowLead {
             branch: "topic".into(),
             change: crate::models::nav::LOCKED.into(),
             reason: "on a stick".into(),
+            wont_open: String::new(),
             head: String::new(),
             kept_by: String::new(),
             stopped: false,
@@ -330,6 +331,20 @@ fn a_worktrees_listing_reads_into_what_it_has_out() {
 /// A graph row's commit the graph says is off the history of HEAD's
 /// branch greys its rewrites; where it cannot say, they stay live. In it, a
 /// rebase onto it greys down a straight line alone, and a merge either way.
+/// Off the two words the worktree's row says: its state, and why it will not
+/// open. Only what git lists keeps the box shut; a worktree refused on the way
+/// in and listed whole is git's to turn down.
+#[test]
+fn a_worktrees_folder_is_renamed_by_what_its_row_says() {
+    let of = |state: &str, why: &str| GitFacts.worktree_rename(state.into(), why.into());
+    assert_eq!(of("", ""), "box");
+    assert_eq!(of("", "not-a-worktree"), "box");
+    assert_eq!(of("MAIN", ""), "");
+    assert_eq!(of("LOCKED", "gone"), "locked");
+    assert_eq!(of("PRUNABLE", "gone"), "gone");
+    assert_eq!(of("PRUNABLE", "not-a-worktree"), "not-a-worktree");
+}
+
 #[test]
 fn a_graph_row_reads_how_heads_branch_has_it() {
     let why = |history: Option<History>, row: &str| {

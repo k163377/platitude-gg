@@ -58,6 +58,7 @@ Item {
                 eol_mark: false
                 counts: ({ "ahead": 0, "behind": 0, "level": true })
                 graph_eye: "hidden"
+                wont_open: ""
                 listWidth: 260
                 height: Theme.rowHeight
                 paneHand: hand
@@ -83,6 +84,7 @@ Item {
                 eol_mark: false
                 counts: ({ "ahead": 0, "behind": 0, "level": true })
                 graph_eye: "shown"
+                wont_open: ""
                 listWidth: 260
                 height: Theme.rowHeight
                 paneHand: hand
@@ -108,6 +110,7 @@ Item {
                 eol_mark: false
                 counts: ({ "ahead": 0, "behind": 0, "level": true })
                 graph_eye: "hidden"
+                wont_open: ""
                 listWidth: 260
                 height: Theme.rowHeight
                 paneHand: hand
@@ -133,6 +136,7 @@ Item {
                 eol_mark: false
                 counts: ({ "ahead": 0, "behind": 0, "level": true })
                 graph_eye: "shown"
+                wont_open: ""
                 listWidth: 260
                 paneHand: hand
                 kindHint: "worktree"
@@ -511,11 +515,14 @@ Item {
             const middleOf = mark => mark.mapToItem(root, mark.inkLeft + mark.inkWidth / 2, 0).x
             for (const eye of [heading.sectionEye, hidden.graphEye, shown.graphEye, standing.graphEye])
                 fuzzyCompare(middleOf(eye.contentItem), NavColumns.eyeMiddle, 0.01)
-            for (const [state, kind] of [["LOCKED", "lock"], ["PRUNABLE", "bang"], ["MAIN", "home"]]) {
+            for (const [state, wont, kind] of [["LOCKED", "", "lock"], ["PRUNABLE", "gone", "bang"],
+                                               ["MAIN", "", "home"]]) {
                 locked.change = state
+                locked.wont_open = wont
                 fuzzyCompare(middleOf(markOf(locked, kind)), NavColumns.eyeMiddle, 0.01, kind)
             }
             locked.change = "LOCKED"
+            locked.wont_open = ""
             verify(markOf(hidden.graphEye, "eye-off").inkAcross < markOf(heading.sectionEye, "eye").inkAcross)
         }
 

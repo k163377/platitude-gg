@@ -77,22 +77,8 @@ impl NavSectionModel {
             self.carried_name = name;
             arrived |= self.take(Source::whole_files(status)) || moved;
         }
-        let mut worktrees_arrived = false;
-        if let Some(feed) = self.worktrees_feed.clone()
-            && let Some(list) = feed.drain().pop()
-        {
-            let current = crate::hub::from_session(self.tab_id, |s| s.workdir())
-                .flatten()
-                .map(|p| platitude_core::session::same_path_key(&p.to_string_lossy()))
-                .unwrap_or_default();
-            worktrees_arrived = true;
-            // The same stamp, for the listing a removed worktree waits on.
-            crate::hub::listing_applied(self.tab_id, &self.section, list.looked);
-            // A bare entry has no working tree to show.
-            let list: Vec<_> = list.entries.into_iter().filter(|w| !w.bare).collect();
-            arrived |= self.settle_home_branch(&list, &current);
-            arrived |= self.take(Source::Worktrees { list, current });
-        }
+        let (worktrees_arrived, worktrees_moved) = self.take_worktrees_feeds();
+        arrived |= worktrees_moved;
         let mut stashes_arrived = false;
         if let Some(feed) = self.stash_feed.clone()
             && let Some(list) = feed.drain().pop()
@@ -136,6 +122,44 @@ impl NavSectionModel {
         let rules = crate::hub::hiding_of(self.tab_id);
         let moved = self.hiding != rules;
         self.hiding = rules;
+        moved
+    }
+
+    /// The newest listing of the worktrees, and which of them would not open
+    /// (`hub::refusals`) — brought to that listing, or as they stand at the
+    /// word that one moved. Answers whether a listing came, and whether the
+    /// rows moved.
+    fn take_worktrees_feeds(&mut self) -> (bool, bool) {
+        let listing = self.worktrees_feed.clone().and_then(|f| f.drain().pop());
+        let listed = listing.is_some();
+        let mut moved = false;
+        if let Some(list) = listing {
+            let current = crate::hub::from_session(self.tab_id, |s| s.workdir())
+                .flatten()
+                .map(|p| platitude_core::session::same_path_key(&p.to_string_lossy()))
+                .unwrap_or_default();
+            // The same stamp as the refs', for the listing a removed worktree
+            // waits on.
+            crate::hub::listing_applied(self.tab_id, &self.section, list.looked);
+            let refusals = crate::hub::refusals_listed(self.tab_id, &list.entries);
+            moved |= self.take_refusals(refusals);
+            // A bare entry has no working tree to show.
+            let list: Vec<_> = list.entries.into_iter().filter(|w| !w.bare).collect();
+            moved |= self.settle_home_branch(&list, &current);
+            moved |= self.take(Source::Worktrees { list, current });
+        }
+        let refused = self.refusals_feed.clone();
+        if refused.is_some_and(|feed| !feed.drain().is_empty()) {
+            moved |= self.take_refusals(crate::hub::refusals_of(self.tab_id));
+        }
+        (listed, moved)
+    }
+
+    /// Draws the rows by the worktrees that would not open (`hub::refusals`).
+    /// Answers whether that moved.
+    fn take_refusals(&mut self, refusals: crate::hub::Refusals) -> bool {
+        let moved = self.refusals != refusals;
+        self.refusals = refusals;
         moved
     }
 

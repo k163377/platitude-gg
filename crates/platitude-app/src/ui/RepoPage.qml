@@ -2174,7 +2174,7 @@ FocusScope {
                            "marks": Words.marksOf(heading, [[full, "remote"]]),
                            "detailMarks": Words.remoteWhyMarks(why, names), "folds": true })
     }
-    /// A spaced second click on the worktree `folder` git keeps where it is — locked, or its folder gone
+    /// A spaced second click on the worktree `folder` git keeps where it is — locked, or its `.git` gone
     /// (`GitFacts.worktreeRename`'s `answer`): no box opens, and the notice bar says the folder cannot be renamed
     /// (`Words.cannotRename`), then what the worktree is (`Words.worktreeRenameWhy`) — as a remote branch's
     /// (`refuseRemoteRename`), in the worktrees' one yellow (デザイン規約 §状態「worktree の報せは黄の 1 色に揃える」;
@@ -2195,7 +2195,7 @@ FocusScope {
         const facts = worktreesModel.worktreeFacts(worktreesModel.worktreeAt(chip.name, oidHex))
         if (facts === undefined)
             return
-        const answer = GitFacts.worktreeRename(facts.change)
+        const answer = GitFacts.worktreeRename(facts.change, facts.wontOpen)
         if (answer === "")
             return
         // The refusal opens no box and writes nothing, so held doors do not silence it — as a remote branch's

@@ -844,7 +844,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             // WORKTREES rows: the lines are what BRANCHES says of the
             // branch held (name, counts, upstream) and the state. The
-            // folder name leads; `why=` / `path=` are free text at the
+            // folder name leads; `why=` / `supplement=` are free text at the
             // tail (the path is this machine's), so a claim stops before
             // them. The state is claimed, not its words. `worktree:1` on
             // `--preset tracked-elsewhere` holds a branch reading a remote:
@@ -858,10 +858,10 @@ pub(super) const TABLE: &[Verb] = &[
                 "says=topic local= track=1/0 held= up=origin/feature/topic-a gone=false \
                  branch=feature/topic-a",
             ),
-            // `--preset worktrees`' gone folder: `Role::Change`. `why=`
-            // (`Folder is gone`) is git's state name, left to the picture.
-            // No claim for a lock (`worktree:3`): a lock draws no line
-            // (`tst_navfacts.qml`) and `Role::Change` carrying `LOCKED` is
+            // `--preset worktrees`' gone folder: `Role::Change`. What its
+            // hover says of it is `tst_navfacts.qml`'. No claim for a lock
+            // (`worktree:3`): no line says a state (`tst_navfacts.qml`) and
+            // `Role::Change` carrying `LOCKED` is
             // `models::nav::tests::field`'.
             (
                 Arg::Is("worktree:2"),

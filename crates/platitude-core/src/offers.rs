@@ -160,13 +160,16 @@ pub enum WorktreeRename {
     /// (`RepoPage.refuseWorktreeRename`): a lock, which git keeps the folder
     /// for —
     Locked,
-    /// — or a folder that is gone, of which git has nothing to move.
+    /// — a folder that is gone, of which git has nothing to move —
     Gone,
+    /// — or one that stands without its `.git`, which git no longer takes for
+    /// the worktree it lists, and will not move.
+    NotAWorktree,
 }
 
 impl WorktreeRename {
     /// The answer as a word, the shape `GitFacts.worktreeRename` answers with:
-    /// `box`, `locked`, `gone`, or empty for nothing.
+    /// `box`, `locked`, `gone`, `not-a-worktree`, or empty for nothing.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
@@ -174,22 +177,32 @@ impl WorktreeRename {
             Self::Never => "",
             Self::Locked => "locked",
             Self::Gone => "gone",
+            Self::NotAWorktree => "not-a-worktree",
         }
     }
 }
 
-/// The rule. `main` is the repository's own worktree; a lock wins over a gone
-/// folder, as on the row (the one the reader can undo).
+/// The rule, over what git lists of the worktree
+/// ([`crate::worktrees::WorktreeEntry`]): `main`, the repository's own;
+/// `locked`; `prunable`, its `.git` gone, which git says of neither of the
+/// two; and then `folder_gone`, the folder gone with it.
 #[must_use]
-pub fn worktree_rename(main: bool, locked: bool, gone: bool) -> WorktreeRename {
+pub fn worktree_rename(
+    main: bool,
+    locked: bool,
+    prunable: bool,
+    folder_gone: bool,
+) -> WorktreeRename {
     if main {
         WorktreeRename::Never
     } else if locked {
         WorktreeRename::Locked
-    } else if gone {
+    } else if !prunable {
+        WorktreeRename::Box
+    } else if folder_gone {
         WorktreeRename::Gone
     } else {
-        WorktreeRename::Box
+        WorktreeRename::NotAWorktree
     }
 }
 

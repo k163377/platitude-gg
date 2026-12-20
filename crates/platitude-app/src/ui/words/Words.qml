@@ -229,14 +229,18 @@ QtObject {
                ? Words.worktreePlaceMark(place) : ""
     }
     /// Why the spaced second click on a worktree on no branch opens no box (`GitFacts.worktreeRename`'s `locked` /
-    /// `gone`), the line under `cannotRename` (`RepoPage.refuseWorktreeRename`): what the worktree is — locked, or its
-    /// folder missing (git's word for a worktree whose folder is gone). A lock's own reason is not quoted — it is
-    /// whatever the person who locked it typed, and says nothing of the rename. Empty where a box opens.
+    /// `gone` / `not-a-worktree`), the line under `cannotRename` (`RepoPage.refuseWorktreeRename`): what the worktree
+    /// is — locked, its folder missing (git's word for a worktree whose folder is gone), or, where the folder stands
+    /// without its `.git`, no worktree now, as its row's hover says (`OpenWords.worktreeNotOpenedWhy`). A lock's own
+    /// reason is not quoted — it is whatever the person who locked it typed, and says nothing of the rename. Empty
+    /// where a box opens.
     function worktreeRenameWhy(answer) {
         switch (answer) {
         case "locked": return Words.menuWhy("locked")
         //: The spaced second click on a worktree whose folder is gone from the disk.
         case "gone": return qsTr("This worktree's folder is missing")
+        //: …on one whose folder is there, and which git no longer takes for a worktree.
+        case "not-a-worktree": return qsTr("It is not a worktree now")
         default: return ""
         }
     }
@@ -1697,7 +1701,8 @@ QtObject {
     /// (user decision — ask before changing). Why is said under it (`menuWhy`, `worktreeRenameWhy`).
     function cannotRename(name) {
         //: The rename gesture (a spaced second click) on a remote branch that has no branch over there to rename, or
-        //: on a worktree that is locked or whose folder is gone; %1 is the remote branch or the worktree's folder.
+        //: on a worktree that is locked, whose folder is gone, or that git no longer takes for a worktree; %1 is the
+        //: remote branch or the worktree's folder.
         return qsTr("%1 cannot be renamed").arg(name)
     }
     /// The heading of the bar a branch made off a remote branch brings down where git set no upstream for it

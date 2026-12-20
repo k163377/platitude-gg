@@ -40,6 +40,7 @@ impl NavSectionModel {
                     // A folder is measured against no upstream.
                     Role::Counts => Value::Counts(platitude_core::AheadBehind::default()),
                     Role::GraphEye => Value::Said(self.graph_eye(&item.full, item.folder)),
+                    Role::WontOpen => Value::Said(""),
                 };
             }
             Row::Shown { of, depth, from } => (of, depth, from),
@@ -185,7 +186,26 @@ impl NavSectionModel {
                 _ => platitude_core::AheadBehind::default(),
             }),
             Role::GraphEye => Value::Said(self.graph_eye(of.known_as().as_str(), false)),
+            Role::WontOpen => Value::Said(match of {
+                Entry::Worktree { entry, .. } => self.wont_open(entry).unwrap_or(""),
+                _ => "",
+            }),
         }
+    }
+
+    /// Why the worktree `entry` will not open; `None` where nothing says it
+    /// will not. A refusal speaks before the listing: one the listing answers
+    /// for has gone with it (`hub::Refusals`), so one that is here is newer, or
+    /// of what the listing cannot tell.
+    fn wont_open(&self, entry: &platitude_core::worktrees::WorktreeEntry) -> Option<&'static str> {
+        let listed = || {
+            entry.prunable.then_some(if entry.folder_gone {
+                crate::hub::FOLDER_GONE
+            } else {
+                crate::hub::NOT_A_WORKTREE
+            })
+        };
+        self.refusals.why(&entry.path).or_else(listed)
     }
 
     /// The section's key among the rules (`platitude_core::hiding`); `None`

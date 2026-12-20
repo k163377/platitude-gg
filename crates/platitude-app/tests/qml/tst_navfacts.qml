@@ -113,7 +113,8 @@ Item {
     /// (`openRow`): the row's own line and its lines both draw a measure, and a walk over an open row finds two.
     function rowOf(fields) {
         const all = { "name": "", "full": "", "bucket": "", "change": "", "orig_path": "",
-                      "folder": false, "counts": root.pair(0, 0), "graph_eye": "", "pushRemote": "" }
+                      "folder": false, "counts": root.pair(0, 0), "graph_eye": "", "wont_open": "",
+                      "pushRemote": "" }
         for (const key in fields)
             all[key] = fields[key]
         const row = rowMaker.createObject(root, all)
@@ -311,7 +312,7 @@ Item {
                                      "counts": root.pair(9, 9) })
             verify(row.gatherFacts())
             compare(row.factsName, "topic", "the folder it is named by")
-            compare(row.factsPath, "C:/worktrees/topic")
+            compare(row.factsSupplement, "C:/worktrees/topic")
             compare(row.factsBranch, "feature/topic-a")
             compare(row.factsUpstream, "origin/feature/topic-a", "the branches' answer, not the section's")
             compare(row.factsCounts.ahead, 4, "and its counts, not the row's own roles")
@@ -328,30 +329,38 @@ Item {
             row.destroy()
         }
 
-        /// A lock draws no line: the padlock on the row says it, and the reason given to `git worktree lock` is not
-        /// shown.
-        function test_a_folder_that_is_gone_draws_a_line_and_a_lock_draws_none() {
+        /// The lines say nothing of a worktree's state: its mark does, and a rest on the open row says why — of one
+        /// that will not open, the line of the notice that refuses it (user decision), in place of the bare path. The
+        /// reason given to `git worktree lock` is not shown.
+        function test_a_worktree_that_will_not_open_says_why_on_a_rest_and_in_no_line_data() {
+            const gone = "The folder is gone — C:/worktrees/topic"
+            const turned = "It is not a worktree now — C:/worktrees/topic"
+            return [{ "tag": "gone", "state": "PRUNABLE", "wont": "gone", "mark": "bang", "says": gone },
+                    { "tag": "refused", "state": "", "wont": "not-a-worktree", "mark": "bang", "says": turned },
+                    { "tag": "refused, locked", "state": "LOCKED", "wont": "not-a-worktree", "mark": "bang",
+                      "says": turned },
+                    { "tag": "refused, the repository's own", "state": "MAIN", "wont": "timed-out", "mark": "bang",
+                      "says": "git did not answer in time — C:/worktrees/topic" },
+                    { "tag": "locked", "state": "LOCKED", "wont": "", "mark": "lock",
+                      "says": "C:/worktrees/topic" }]
+        }
+        function test_a_worktree_that_will_not_open_says_why_on_a_rest_and_in_no_line(data) {
             root.branchUpstream = ""
             root.branchGone = ""
-            const gone = root.rowOf({ "kindHint": "worktree", "name": "gone",
-                                      "full": "C:/worktrees/gone", "bucket": "gone/branch",
-                                      "change": "PRUNABLE", "orig_path": "C:/worktrees/gone" })
-            verify(gone.gatherFacts())
-            compare(gone.factsState, "PRUNABLE")
-            compare(gone.factsLines.length, 2, "the branch it holds, then the warning")
-            compare(gone.factsLines[1].mark, "", "a warning names nothing, so it draws no mark")
-            compare(gone.factsLines[1].text, "Folder is gone")
-            compare(gone.factsLines[1].tone, Theme.warning)
-            gone.destroy()
-
-            const locked = root.rowOf({ "kindHint": "worktree", "name": "hotfix",
-                                        "full": "C:/worktrees/hotfix", "bucket": "hotfix/urgent",
-                                        "change": "LOCKED", "orig_path": "somebody's reason" })
-            verify(locked.gatherFacts())
-            compare(locked.factsState, "LOCKED")
-            compare(locked.factsWhy, "somebody's reason")
-            compare(locked.factsLines.length, 1, "the branch it holds, and nothing about the lock")
-            locked.destroy()
+            const row = root.rowOf({ "kindHint": "worktree", "name": "topic", "full": "C:/worktrees/topic",
+                                     "bucket": "topic/branch", "change": data.state, "wont_open": data.wont,
+                                     "orig_path": "somebody's reason" })
+            const marks = root.drawn(row, "eyeKind")
+            compare(marks.length, 1, "one mark of the state")
+            compare(marks[0].kind, data.mark)
+            compare(marks[0].tint, data.wont !== "" ? Theme.warning : Theme.textSecondary)
+            verify(row.gatherFacts())
+            compare(row.factsLines.map(line => line.text), data.state === "MAIN" ? [] : ["topic/branch"],
+                    "the branch it holds, and nothing about the state")
+            root.openRow(row)
+            compare(row.factsItem.supplement, data.says)
+            compare([row.factsState, row.factsWhy], [data.state, "somebody's reason"], "what a run reads back")
+            row.destroy()
         }
 
         /// The main checkout is named by its branch (`NavRowBody.homeWorktree`), so the far column stays empty and no

@@ -205,6 +205,9 @@ pub struct Feeds {
     /// graph (`hub::hiding`), for the eyes of each sidebar section: one
     /// consumer each, in the order of `platitude_core::hiding::SECTIONS`.
     pub hiding: [Arc<Feed<()>>; platitude_core::hiding::SECTIONS.len()],
+    /// The word that a worktree would not open, or opened after all
+    /// (`hub::refusals`), for the worktrees' list.
+    pub refusals: Arc<Feed<()>>,
     pub details: Arc<Feed<DetailsMsg>>,
     pub diff: Arc<Feed<DiffMsg>>,
     pub commands: Arc<Feed<CommandMsg>>,
@@ -254,7 +257,7 @@ impl Feeds {
     /// walks below and the depth report ([`crate::hub::Hub::feed_depths`])
     /// iterate. A feed left out is a queue that goes on holding a
     /// repository nobody is reading.
-    pub fn each(&self) -> [(&'static str, &dyn FeedOps); 22] {
+    pub fn each(&self) -> [(&'static str, &dyn FeedOps); 23] {
         [
             (TAB, &*self.tab),
             (GRAPH, &*self.graph),
@@ -273,6 +276,7 @@ impl Feeds {
             ("hiding-worktrees", &*self.hiding[2]),
             ("hiding-stashes", &*self.hiding[3]),
             ("hiding-tags", &*self.hiding[4]),
+            ("refusals", &*self.refusals),
             ("details", &*self.details),
             ("diff", &*self.diff),
             (COMMANDS, &*self.commands),

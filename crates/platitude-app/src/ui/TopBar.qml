@@ -925,10 +925,10 @@ Rectangle {
                             // …wearing that row's own mark and colours (`NavRowBody.stateMark` / `stateTint`). A mark
                             // about the row is not a heading.
                             headed: false
-                            markKind: worktreeRow.change === "LOCKED" ? "lock"
-                                    : worktreeRow.change === "PRUNABLE" ? "bang"
+                            markKind: worktreeRow.modelData.wontOpen !== "" ? "bang"
+                                    : worktreeRow.change === "LOCKED" ? "lock"
                                     : worktreeRow.homeWorktree ? "home" : ""
-                            markTint: worktreeRow.change === "PRUNABLE" ? Theme.warning : Theme.textSecondary
+                            markTint: worktreeRow.modelData.wontOpen !== "" ? Theme.warning : Theme.textSecondary
                             // The branch that worktree has out, **in the column the left menu keeps it in**
                             // (`NavRowBody.branchSeat`). The main worktree's row is named by it already.
                             sideName: worktreeRow.homeWorktree ? "" : worktreeRow.branch

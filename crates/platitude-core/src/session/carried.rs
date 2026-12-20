@@ -803,6 +803,7 @@ mod tests {
             locked: false,
             lock_reason: String::new(),
             prunable: false,
+            folder_gone: false,
             prune_reason: String::new(),
             main,
             stopped: false,

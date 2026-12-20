@@ -191,16 +191,16 @@ impl Tab {
     }
 }
 
-/// The word the notice over a tab takes for the worktree it was sent to and
-/// git would not open (`OpenMsg::Refused`). A folder in no repository, one
-/// whose `.git` git will not take and one that went bare are no worktree now
-/// (`platitude_core::repo::open` tells them apart). What has no word of its
-/// own there goes by the dialog's — a worktree that is whole, which git ends
-/// in an error over for another reason (a fault in a configuration file),
-/// among them.
-fn worktree_why(error: &platitude_core::GitError, kind: &'static str) -> &'static str {
+/// The word a tab takes for the worktree it was sent to, or stood in, and git
+/// would not open (`OpenMsg::Refused`, `TabMsg::OpenFailed`). A folder in no
+/// repository, one whose `.git` git will not take and one that went bare are
+/// no worktree now (`platitude_core::repo::open` tells them apart). What has
+/// no word of its own there goes by the dialog's — a worktree that is whole,
+/// which git ends in an error over for another reason (a fault in a
+/// configuration file), among them.
+pub(super) fn worktree_why(error: &platitude_core::GitError, kind: &'static str) -> &'static str {
     match error {
-        platitude_core::GitError::NoSuchFolder { .. } => "gone",
+        platitude_core::GitError::NoSuchFolder { .. } => FOLDER_GONE,
         platitude_core::GitError::NotARepository { .. }
         | platitude_core::GitError::BrokenRepository { .. } => NOT_A_WORKTREE,
         platitude_core::GitError::TimedOut { .. } => "timed-out",
@@ -331,6 +331,7 @@ impl Hub {
                 left_tree: None,
                 stand: None,
                 left_writes: LeftWrites::default(),
+                refusals: Refusals::default(),
                 drawn_head_push: platitude_core::remote::HeadPush::default(),
                 drawn_branches: Arc::default(),
             },
@@ -1415,7 +1416,11 @@ mod tests {
         let path = || PathBuf::from("topic");
         let command = || "git rev-parse".to_string();
         for (error, kind, why) in [
-            (GitError::NoSuchFolder { path: path() }, "plain", "gone"),
+            (
+                GitError::NoSuchFolder { path: path() },
+                "plain",
+                FOLDER_GONE,
+            ),
             (
                 GitError::NotARepository {
                     path: path(),
