@@ -42,8 +42,12 @@ fn with_the_qml_runner(name: &str) -> (Sandbox, String) {
         (QT, &qt("C:\\\\Windows\\\\Fonts", "")),
         ("crates/xtask/src/seats.rs", "pub fn seat() {}\n"),
         (
-            "crates/xtask/src/linux.rs",
-            "mod container;\npub fn run() { container::exec_in(); }\n",
+            "crates/xtask/src/linux/mod.rs",
+            "mod container;\nmod run;\npub use run::run;\n",
+        ),
+        (
+            "crates/xtask/src/linux/run.rs",
+            "use super::container;\npub fn run() { container::exec_in(); }\n",
         ),
         (
             "crates/xtask/src/linux/container.rs",

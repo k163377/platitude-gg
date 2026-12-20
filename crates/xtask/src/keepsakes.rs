@@ -23,7 +23,7 @@ pub(crate) struct Keepsake {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Landing<'a> {
     /// The directory is the mount itself: a container of the run's own
-    /// mounts it there (`linux::in_container`).
+    /// mounts it there (`linux::launch::in_container`).
     Whole(&'a str),
     /// The mount is the whole [`keepsake_base`], and the run's directory
     /// is a leaf under it: the gate's container mounts the base once

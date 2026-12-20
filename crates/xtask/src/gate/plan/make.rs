@@ -39,7 +39,7 @@ pub(super) const DOCKERFILE: &str = "ci/linux/Dockerfile";
 /// Where Qt's version is pinned, for a desk, the container and CI alike
 /// (`qt::PIN`).
 pub(super) const QT_PIN: &str = ".qt-version";
-/// What the container's image is built from (`linux::image_tag`), in the
+/// What the container's image is built from (`linux::image::image_tag`), in the
 /// key of every step that runs in it: a new Qt is a new image.
 pub(super) const IMAGE: [&str; 2] = [DOCKERFILE, QT_PIN];
 /// The system the container's side compiles for, as

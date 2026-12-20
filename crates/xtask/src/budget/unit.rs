@@ -48,7 +48,7 @@ pub(crate) fn weight_of(command: &[String], no_build: bool) -> u32 {
     let verb = if first == "cargo" {
         match words.next().unwrap_or_default() {
             "run" => words.find(|word| *word == "--").and(words.next()),
-            // The alias, as `linux::command_line` builds it and a person
+            // The alias, as `linux::line::command_line` builds it and a person
             // types it.
             "xtask" => words.next(),
             "fmt" => return LIGHT,

@@ -14,7 +14,7 @@ use super::staging::WORK;
 use crate::subprocess::log_text;
 
 /// The Linux side's failed runs, bind-mounted to the host at the same
-/// relative path (`linux::qmltest_mount`) so their evidence is read where
+/// relative path (`linux::mounts::qmltest_mount`) so their evidence is read where
 /// the failure names it. The staging itself stays in the container's own
 /// `target`: a copy of `ui/` written across the mount would stretch every
 /// run.

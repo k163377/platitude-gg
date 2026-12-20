@@ -44,6 +44,13 @@ use std::time::Duration;
 
 use super::answers;
 use super::engine;
+use super::environment::IN_CONTAINER;
+use super::image::IMAGE;
+use super::launch::{given_commit, marked};
+use super::mounts::{
+    DEMO_MOUNT, OUT_MOUNT, REGISTRY_MOUNT, TARGET_MOUNT, WORK, checkout_name, mount_path,
+    qmltest_mount, volume,
+};
 use super::runner::{note_of, spelled};
 use crate::subprocess::{Answer, bounded_both_streams};
 
@@ -94,11 +101,7 @@ const REMOVE_CEILING: Duration = Duration::from_secs(60);
 /// the tree and the run, so two seats' gates and two runs of one seat
 /// never meet at a name.
 pub(crate) fn container_of(root: &Path, name: &str) -> String {
-    format!(
-        "{}-gate-{}-{name}",
-        super::IMAGE,
-        super::checkout_name(root)
-    )
+    format!("{IMAGE}-gate-{}-{name}", checkout_name(root))
 }
 
 /// Starts the container the copy's verbs go into, and says so.
@@ -114,47 +117,35 @@ pub(super) fn start_container(root: &Path, name: &str, gate: u32, tag: &str) -> 
     let mut cmd = engine::command();
     cmd.args(["run", "--detach", "--rm", "--name", &container])
         .arg("--label")
-        .arg(format!("{TREE_LABEL}={}", super::checkout_name(root)))
+        .arg(format!("{TREE_LABEL}={}", checkout_name(root)))
         .arg("--label")
         .arg(format!("{GATE_LABEL}={gate}"))
         .arg("--label")
         .arg(format!("{RUN_LABEL}={name}"));
     // The marks, on the container as on every exec into it
-    // (`super::carried`): no moment where the environment an exec
+    // (`super::launch::carried`): no moment where the environment an exec
     // inherits carries none.
-    super::marked(&mut cmd);
+    marked(&mut cmd);
     cmd.arg("--volume")
-        .arg(format!("{}:{}", super::mount_path(root), super::WORK))
+        .arg(format!("{}:{WORK}", mount_path(root)))
         .arg("--volume")
-        .arg(format!(
-            "{}:{}",
-            super::volume(root, "target"),
-            super::TARGET_MOUNT
-        ))
+        .arg(format!("{}:{TARGET_MOUNT}", volume(root, "target")))
         .arg("--volume")
-        .arg(format!(
-            "{}-registry:{}",
-            super::IMAGE,
-            super::REGISTRY_MOUNT
-        ))
+        .arg(format!("{IMAGE}-registry:{REGISTRY_MOUNT}"))
         .arg("--volume")
-        .arg(format!(
-            "{}:{}",
-            super::volume(root, "demo"),
-            super::DEMO_MOUNT
-        ))
+        .arg(format!("{}:{DEMO_MOUNT}", volume(root, "demo")))
         // The whole directory the verbs' leaves are claimed under, so a
         // verb's own leaf is there by the time its exec names it.
         .arg("--volume")
-        .arg(format!("{}:{}", super::mount_path(&out), super::OUT_MOUNT))
+        .arg(format!("{}:{OUT_MOUNT}", mount_path(&out)))
         .arg("--volume")
-        .arg(format!("{}:{LOGS_MOUNT}", super::mount_path(&logs)))
+        .arg(format!("{}:{LOGS_MOUNT}", mount_path(&logs)))
         .arg("--workdir")
-        .arg(super::WORK)
+        .arg(WORK)
         .arg("--env")
-        .arg(format!("{}=1", super::environment::IN_CONTAINER));
-    super::given_commit(&mut cmd, root);
-    super::qmltest_mount(&mut cmd, root)?;
+        .arg(format!("{IN_CONTAINER}=1"));
+    given_commit(&mut cmd, root);
+    qmltest_mount(&mut cmd, root)?;
     cmd.arg(tag)
         .args(engine::INIT)
         .args(["sh", "-c", IDLE_SCRIPT, "pgg-gate"])
@@ -257,7 +248,7 @@ pub(super) fn take_down_earlier_gates(root: &Path) -> Result<(), String> {
         "ps",
         "--all",
         "--filter",
-        &format!("label={TREE_LABEL}={}", super::checkout_name(root)),
+        &format!("label={TREE_LABEL}={}", checkout_name(root)),
         "--format",
         "json",
     ]);
@@ -368,15 +359,13 @@ pub(super) fn removed(name: &str, logs: &Path, otherwise: &str) -> Result<String
 
 /// Starts `command` — a prepared copy and its verb — inside the gate's
 /// container `container`, every process of it carrying `mark`: the line
-/// [`super::in_container`] would run, minus the container's creation,
+/// [`super::launch::in_container`] would run, minus the container's creation,
 /// with the verb's `/out` a leaf of the whole-directory mount
 /// ([`crate::keepsakes::Landing::Leaf`]).
 pub(crate) fn exec_in(container: &str, command: &[String], mark: &str) -> Result<(), String> {
     let mut inside = command.to_vec();
-    let keepsake = crate::keepsakes::bridge(
-        &mut inside,
-        crate::keepsakes::Landing::Leaf(super::OUT_MOUNT),
-    )?;
+    let keepsake =
+        crate::keepsakes::bridge(&mut inside, crate::keepsakes::Landing::Leaf(OUT_MOUNT))?;
     let mut cmd = exec_line(container, &inside, mark)?;
     // A killed launcher leaves the process in there running; what
     // reaches it then is its mark (`stop_step`).
@@ -401,19 +390,19 @@ pub(super) fn exec_line(container: &str, inside: &[String], mark: &str) -> Resul
     };
     let mut cmd = engine::command();
     cmd.arg("exec");
-    // No stdin but a terminal's, as on every run (`super::carried`).
+    // No stdin but a terminal's, as on every run (`super::launch::carried`).
     if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         cmd.arg("--interactive").arg("--tty");
     } else {
         cmd.stdin(Stdio::null());
     }
-    super::marked(&mut cmd);
+    marked(&mut cmd);
     cmd.arg("--env")
-        .arg(format!("{}=1", super::environment::IN_CONTAINER))
+        .arg(format!("{IN_CONTAINER}=1"))
         .arg("--env")
         .arg(format!("{STEP_MARK}={mark}"))
         .arg("--workdir")
-        .arg(super::WORK)
+        .arg(WORK)
         .arg(container)
         .args(["sh", "-c", &exec_script(copy, mark, STATE_DIR), "pgg-step"])
         // The leavings walk, the wrapper's `$1` ([`exec_script`]).
@@ -506,7 +495,7 @@ const MARKED_FN: &str = "marked() {\n\
 /// What a verb runs as inside the gate's container: the copy's guard,
 /// then the verb, then its leavings. `$1` is the leavings walk
 /// ([`leftovers_script`]) and the rest is the copy and its arguments,
-/// as [`super::watched_from_inside`] takes them.
+/// as [`super::launch::watched_from_inside`] takes them.
 ///
 /// The step's mark file stands while the verb runs and `live` is touched
 /// at both ends — what [`IDLE_SCRIPT`] reads. The leavings are walked by
@@ -646,7 +635,7 @@ mod tests {
         for env in [
             format!("{}=1", crate::still::UNDER),
             format!("{}=1", crate::budget::HELD),
-            format!("{}=1", super::super::environment::IN_CONTAINER),
+            format!("{}=1", super::IN_CONTAINER),
             format!("{}=1758-40-linux-12", super::STEP_MARK),
         ] {
             assert!(
@@ -657,7 +646,7 @@ mod tests {
         }
         assert!(
             args.windows(2)
-                .any(|pair| pair[0] == "--workdir" && pair[1] == super::super::WORK)
+                .any(|pair| pair[0] == "--workdir" && pair[1] == super::WORK)
         );
         assert!(
             !args.iter().any(|arg| arg == "run" || arg == "--rm"),

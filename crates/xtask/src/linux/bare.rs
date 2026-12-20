@@ -3,7 +3,10 @@
 
 use std::path::Path;
 
-use super::{OUT_MOUNT, ensure_image, in_container, mount_path, volume};
+use super::engine;
+use super::image::ensure_image;
+use super::launch::{carried, in_container};
+use super::mounts::{OUT_MOUNT, mount_path, volume};
 use crate::keepsakes::keepsake_dir;
 
 /// The built binary on an Ubuntu that carries only what a package would
@@ -170,8 +173,8 @@ fn run_on_bare(
     step: Option<&str>,
 ) -> Result<std::process::ExitStatus, String> {
     // Through the budget's runner, as every container command is
-    // (`super::in_container`).
-    let mut cmd = super::carried(step);
+    // (`in_container`).
+    let mut cmd = carried(step);
     crate::budget::watched(
         cmd.arg("--volume")
             .arg(format!("{}:/built:ro", volume(root, "target")))
@@ -180,5 +183,5 @@ fn run_on_bare(
             .arg(tag)
             .args(["bash", "-lc", script]),
     )
-    .map_err(|e| format!("failed to run {}: {e}", super::engine::NAME))
+    .map_err(|e| format!("failed to run {}: {e}", engine::NAME))
 }

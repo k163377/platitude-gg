@@ -1,4 +1,4 @@
-//! The container a line brings up for itself (`super::carried`), as the
+//! The container a line brings up for itself (`super::launch::carried`), as the
 //! gate whose step the line is reaches it.
 //!
 //! **Ending a launcher ends nothing in its container**: the engine keeps

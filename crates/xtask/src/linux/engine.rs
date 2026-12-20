@@ -1,6 +1,6 @@
 //! The container engine a host drives: WSL's own `wslc` on Windows (WSL
 //! 3.0 and later, no Docker Desktop), docker anywhere else. A Linux host
-//! needs neither: the command runs where it stands (`super::here`).
+//! needs neither: the command runs where it stands (`super::launch::here`).
 //!
 //! **One set of words for both.** The two CLIs take the same verbs and
 //! flags for everything this crate asks of them, but for three things,
@@ -25,7 +25,7 @@
 //! and a command that exited non-zero, could not be started or ran out
 //! of time comes back as that — with what was asked, when, for how long
 //! and what it said — never as "the object is not there". What the
-//! caller does next is its own (`super::built` builds nothing on it).
+//! caller does next is its own (`super::image::built` builds nothing on it).
 //! Nothing here ends the engine's VM or its session, which every
 //! checkout on the machine shares, and nothing is put twice: the CLI
 //! ending says nothing about what the engine had already taken on.
@@ -101,7 +101,7 @@ pub(crate) fn in_its_vm(program: &str, args: &[&str]) -> Command {
 }
 
 /// Cuts the build cache back to `ceiling` bytes of what no image shares
-/// (`super::TrimTheCache` says why), and answers what docker said it
+/// (`super::cache::TrimTheCache` says why), and answers what docker said it
 /// freed — its own last line, the only place it says so.
 ///
 /// The ceiling has two spellings: wslc's VM carries docker 25, whose

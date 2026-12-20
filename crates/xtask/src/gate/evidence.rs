@@ -9,7 +9,7 @@
 //! change unjudged) also gets the host's side written beside the log while
 //! the tree still stands as it stood: the files a resolve reads, the host's
 //! cargo, and the image. The container's side is in the log already
-//! (`linux::watched_from_inside`); neither side is the read cargo made.
+//! (`linux::launch::watched_from_inside`); neither side is the read cargo made.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -33,7 +33,7 @@ const ASKING_CEILING: Duration = Duration::from_secs(15);
 ///
 /// Read off the tree as `crates/*/Cargo.toml`, where the root Cargo.toml
 /// keeps the members; a member kept anywhere else would not be in here.
-/// The container's look globs the same shape (`linux::watched_from_inside`).
+/// The container's look globs the same shape (`linux::launch::watched_from_inside`).
 fn read_to_resolve(tree: &Path) -> Vec<String> {
     let mut files: Vec<String> = ["Cargo.lock", "Cargo.toml", ".cargo/config.toml"]
         .map(str::to_string)
@@ -198,7 +198,7 @@ fn as_it_stands(path: &Path) -> String {
 const SHA_SHOWN: usize = 16;
 
 /// The image the run was in, from the line the launcher wrote when it
-/// came back non-zero (`linux::in_container`).
+/// came back non-zero (`linux::launch::in_container`).
 fn image_in(said: &str) -> Option<String> {
     said.lines()
         .filter_map(|line| line.trim().strip_prefix("error: the run in "))

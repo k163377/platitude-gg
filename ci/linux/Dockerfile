@@ -47,7 +47,7 @@ RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail \
 COPY rust-toolchain.toml /tmp/pin/
 RUN cd /tmp/pin && rustup toolchain install && rm -rf /tmp/pin
 
-# The registry is a volume every container mounts (`linux::REGISTRY_MOUNT`),
+# The registry is a volume every container mounts (`linux::mounts::REGISTRY_MOUNT`),
 # but cargo's two lock files sit in CARGO_HOME, per container. Linked into
 # the registry they are shared, so two containers unpacking the same crate
 # take turns instead of the second failing on the first's `.cargo-ok`. The

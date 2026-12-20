@@ -97,7 +97,7 @@ fn stamp_commit() {
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
     // A Linux container sees this tree but not the repository its `.git`
     // file points into; xtask reads the two out there and hands them in
-    // (`linux::given_commit`).
+    // (`linux::launch::given_commit`).
     println!("cargo:rerun-if-env-changed={GIVEN_COMMIT}");
     println!("cargo:rerun-if-env-changed={GIVEN_TAGS}");
     if let Ok(head) = std::env::var(GIVEN_COMMIT) {

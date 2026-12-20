@@ -433,7 +433,7 @@ pub(crate) fn pinned_in(pin: &str) -> Option<String> {
 
 /// Where the pin stood before it had a file of its own: the `QT_VERSION:`
 /// line of CI's workflow. Read out of older commits ([`pinned_at`]) and of
-/// trees that are behind (`linux::former_image_tag`), never off this tree,
+/// trees that are behind (`linux::image::former_image_tag`), never off this tree,
 /// whose workflow pins nothing — so the path is spelled in pieces, and the
 /// gate's graph does not take this file for the workflow's reader
 /// (反映前テストの機械化.md §依存木).

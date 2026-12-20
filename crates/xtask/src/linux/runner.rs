@@ -2,16 +2,16 @@
 //! copy of the task runner, and the lines that start from it.
 //!
 //! **What it is for.** Every verb of a gate's Linux side is spelled
-//! `cargo xtask <verb>` in there ([`super::command_line`]), and a full
-//! gate is five hundred of them, each a cargo resolving /work's manifests
+//! `cargo xtask <verb>` in there ([`super::line::command_line`]), and a
+//! full gate is five hundred of them, each a cargo resolving /work's manifests
 //! and lock across the mount before the verb runs — the host's
 //! `gate::runner` one boundary further in. `linux test`, `clippy` and
 //! `bare` are cargo's work and stay cargo's.
 //!
 //! **Whose directory, and whose lock.** `/work/target` is this
-//! checkout's own volume on the engine (`super::volume`). The build takes that
-//! volume's cargo lock and gives it back when its container ends, before
-//! any step of the side starts.
+//! checkout's own volume on the engine (`super::mounts::volume`). The
+//! build takes that volume's cargo lock and gives it back when its
+//! container ends, before any step of the side starts.
 //!
 //! **Who may take a copy away.** A copy under `gate-runner` is what a
 //! gate's verbs start from, and neither thing that reaches for it can be
@@ -37,7 +37,10 @@
 
 use std::path::Path;
 
-use super::{TARGET_MOUNT, XTASK_VERBS};
+use super::image::ensure_image;
+use super::launch::{here, in_container};
+use super::line::XTASK_VERBS;
+use super::mounts::{DEMO_MOUNT, TARGET_MOUNT};
 
 /// The directory's name under the build directory, wherever that stands.
 const UNDER_TARGET: &str = "gate-runner";
@@ -45,7 +48,7 @@ const UNDER_TARGET: &str = "gate-runner";
 /// What a run's copy may be called: the name is written into a shell
 /// script and a file name. Asked where a copy is prepared ([`prepare`])
 /// and where one is named (`super::run`'s `--runner`), because the
-/// guard's script spells the path unquoted (`super::watched_from_inside`).
+/// guard's script spells the path unquoted (`super::launch::watched_from_inside`).
 pub(super) fn spelled(name: &str) -> Result<(), String> {
     if name.is_empty()
         || !name
@@ -61,8 +64,9 @@ pub(super) fn spelled(name: &str) -> Result<(), String> {
 
 /// Where the copies stand as the run sees them: the build volume in the
 /// container, or the tree's own build directory on a Linux host
-/// (`super::here`). A string, not a path: on Windows it names a place in
-/// the container, which `PathBuf::join` would spell with a backslash.
+/// (`super::launch::here`). A string, not a path: on Windows it names a
+/// place in the container, which `PathBuf::join` would spell with a
+/// backslash.
 fn dir(root: &Path) -> String {
     format!("{}/{UNDER_TARGET}", target(root))
 }
@@ -83,7 +87,8 @@ pub(crate) fn at(root: &Path, name: &str) -> String {
 
 /// Whether a `linux <command…>` line is one of the task runner's own
 /// verbs — the only lines a prepared copy starts. The verb must lead: a
-/// line with cargo's own options ahead (`super::subcommand_at`) is cargo's.
+/// line with cargo's own options ahead (`super::line::subcommand_at`) is
+/// cargo's.
 pub(crate) fn a_runner_verb(rest: &[String]) -> bool {
     rest.first()
         .is_some_and(|verb| XTASK_VERBS.contains(&verb.as_str()))
@@ -164,18 +169,18 @@ pub(super) fn prepare(
     if cfg!(target_os = "linux") {
         // On a Linux host the note is at its own path.
         let line = line(root, name, &note_of(root).display().to_string(), None);
-        return super::here(root, &line);
+        return here(root, &line);
     }
-    // The small image: the task runner holds no Qt (`super::QT_FREE`),
+    // The small image: the task runner holds no Qt (`super::line::QT_FREE`),
     // and the copy it leaves runs in either stage — the app stage is
     // built from this one (ci/linux/Dockerfile).
-    let tag = super::ensure_image(root, "core", false)?;
-    let line = line(root, name, NOTE_MOUNT, Some(super::DEMO_MOUNT));
+    let tag = ensure_image(root, "core", false)?;
+    let line = line(root, name, NOTE_MOUNT, Some(DEMO_MOUNT));
     let note = note_of(root);
-    super::in_container(root, &tag, &line, false, None, Some(&note), step)?;
+    in_container(root, &tag, &line, false, None, Some(&note), step)?;
     // Then the verbs' container, from the image they need — after the
     // copy, so a red build starts nothing (`super::container`).
-    let app = super::ensure_image(root, "app", false)?;
+    let app = ensure_image(root, "app", false)?;
     super::container::take_down_earlier_gates(root)?;
     super::container::start_container(root, name, gate, &app)
 }
@@ -246,7 +251,7 @@ pub(crate) const NOTE_MOUNT: &str = "/pgg-gate-running";
 /// does on its way into a gate (`verify::ownership::sweep_yesterdays_runs`):
 /// the volume is one checkout's, and otherwise gains about five hundred
 /// run directories a gate and loses none — on a disk that never gives
-/// back what it once held ([`super::housekeeping`]).
+/// back what it once held ([`super::housekeeping::housekeeping`]).
 /// Spared: templates (`.pgg-template-ready` / `-refused`), trees somebody
 /// kept (`.pgg-keep`), and anything under thirty minutes old — a
 /// `cargo xtask linux verify-ui` run by hand beside the gate, which its

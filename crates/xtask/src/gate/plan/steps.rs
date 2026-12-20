@@ -289,7 +289,7 @@ fn launcher() -> String {
 
 /// The file of [`launcher`] whose closure is what starting a run compiles.
 fn launcher_run() -> String {
-    format!("{}.rs", launcher())
+    format!("{}/run.rs", launcher())
 }
 
 /// What a QML test run reads, by the boundary it reaches the run across —
