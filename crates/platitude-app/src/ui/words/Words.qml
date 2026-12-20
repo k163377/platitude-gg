@@ -1172,8 +1172,8 @@ QtObject {
                 return qsTr("%1 are staged for deletion and also untracked — commit or unstage the deletions first.")
                     .arg(list)
             //: %1 lists the first files; %n is how many more there are.
-            return qsTr("%1 and %n more are staged for deletion and also untracked — commit or unstage the deletions "
-                        + "first.", "", Words.filesCounted(listed)).arg(list)
+            return qsTr("%1 and %n more are staged for deletion and also untracked — commit or unstage the deletions first.",
+                        "", Words.filesCounted(listed)).arg(list)
         }
         // git still lists this place for a worktree whose folder went (`worktree prune` would clear it).
         case "worktree-place-taken":

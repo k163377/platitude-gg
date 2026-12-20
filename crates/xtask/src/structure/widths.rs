@@ -4,9 +4,9 @@
 //! QML. Rust is no part of it: rustfmt sets the width of its code.
 //!
 //! One shape is let past ([`one_sentence`]): the line whose whole work is
-//! one `qsTr`'s sentence. The sentence stands whole in one literal, as its
-//! translator is to read it, so nothing but a break inside its words would
-//! bring the line under. Any other long literal stands beside something to
+//! one `qsTr`'s sentence. The sentence stands whole in one literal, where a
+//! search for its words finds it, so nothing would bring the line under but
+//! a break inside them. Any other long literal stands beside something to
 //! break at, or can be put in a name of its own.
 
 use std::path::Path;
