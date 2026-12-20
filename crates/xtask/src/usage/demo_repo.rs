@@ -321,11 +321,17 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
                   until the run lets it go or the app is on its way out:
                   the only shape where a rebase stands, so the screen has
                   one to be photographed during (replay-running)
+        replay-beside
+                  replay with a linked worktree beside, on a branch where
+                  main is (write-left rebase)
         replay-stop
                   replay with a base that adds step 8's file otherwise:
                   the rebase is held after its first step, then once let
                   go stops on that conflict with HEAD detached (menu-wait
                   replay-stop)
+        replay-stop-beside
+                  replay-stop with the worktree of replay-beside
+                  (write-left rebase:stops)
         edges     every string at both ends of what git allows, in Japanese
         long      a message, a commit and a working tree that all run past
                   the pane they are shown in (80 files, 60-odd unstaged)

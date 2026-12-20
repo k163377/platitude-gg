@@ -145,19 +145,23 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=write-left <delete|delete:refused|commit> (`--preset slowhook-beside`, whose hooks hold the commit
-    // and the push until the run lets them go, and take them): the write still out as the tab stands in the linked
-    // worktree. `delete`: the row of a branch `origin` alone has, taken off at the press, stays off there (`hidden=`)
-    // though the listing the next session read has the branch (`listed=`), and so does the commit only it holds
-    // (`drawn=`, its row on the graph); the list lets go of the row once git has deleted the branch and that session
-    // has read again for it (`after=`; `ops::StandIn`), and the commit is not drawn back (`redrawn=`;
-    // `session::leaving`). `delete:refused`: `origin` keeps the branch, and its row and its commit come back with the
-    // refusal told there. `commit`: the words it went out with are put back as the tab returns before git's answer
-    // (`back=`), and go at its landing (`after=`; `Hub::commit_landed`).
+    // _PGG_AUTO_ACT=write-left <delete|delete:refused|commit|rebase|rebase:stops> (`--preset slowhook-beside`, whose
+    // hooks hold the commit and the push until the run lets them go, and take them; the rebases over `replay-beside` /
+    // `replay-stop-beside`, held after the first step): the write still out as the tab stands in the linked worktree.
+    // `delete`: the row of a branch `origin` alone has, taken off at the press, stays off there (`hidden=`) though the
+    // listing the next session read has the branch (`listed=`), and so does the commit only it holds (`drawn=`, its row
+    // on the graph); the list lets go of the row once git has deleted the branch and that session has read again for it
+    // (`after=`; `ops::StandIn`), and the commit is not drawn back (`redrawn=`; `session::leaving`). `delete:refused`:
+    // `origin` keeps the branch, and its row and its commit come back with the refusal told there. `commit`: the words
+    // it went out with are put back as the tab returns before git's answer (`back=`), and go at its landing (`after=`;
+    // `Hub::commit_landed`). `rebase`: the tab comes back on the commit it stood on elsewhere and stays there (`kept=`)
+    // — what the rebase has standing half-way is no operation to land on (`WorktreeBranchFlow.operationRuns`), and it
+    // ends with none; `rebase:stops` ends on a conflict, whose ways out the page lands on (`wip=`).
     WindowStage {
         id: writeLeftTimer
         name: "write_left"
-        readonly property bool deletes: Harness.autoActArg !== "commit"
+        readonly property bool rebases: Harness.autoActArg.split(":")[0] === "rebase"
+        readonly property bool deletes: Harness.autoActArg !== "commit" && !writeLeftTimer.rebases
         /// The branch deleted: the one `origin` lets go, or the one it keeps.
         readonly property string far: Harness.autoActArg === "delete:refused" ? "origin/feature/kept"
                                                                              : "origin/feature/far"
@@ -184,6 +188,13 @@ Item {
                 op.witness("tip", tip)
                 return op.pressWrite(page.pageTab, "push", () => {
                     page.pageTab.deleteRemoteBranch(op.far, tip)
+                    return true
+                })
+            }
+            if (op.rebases) {
+                const onto = page.pageSidebar.branchesModel.oidOfName("base")
+                return op.pressWrite(page.pageTab, "rebase", () => {
+                    page.pageTab.rebase("branch", "base", onto, "")
                     return true
                 })
             }
@@ -215,7 +226,9 @@ Item {
                 return
             }
             if (op.at("sent")) {
-                if (!Awaited.all("write_left_out", { "out": page.pageTab.busyCount > 0 }))
+                // The rebase out and read half-way there, as it is when the tab comes back to it.
+                if (!Awaited.all("write_left_out", { "out": page.pageTab.busyCount > 0,
+                                                     "half": !op.rebases || page.pageWorktree.movesBlocked }))
                     return
                 op.input("left", () => WorktreeStand.standIn(page, op.witnessed("away")))
                 return
@@ -226,7 +239,10 @@ Item {
                     "page": page !== null && PageSettled.settled(page) }))
                     return
                 if (!op.deletes) {
-                    op.input("returned", () => WorktreeStand.standIn(page, op.witnessed("home")))
+                    op.input("returned", () => {
+                        op.witness("stood", page.selectedOid)
+                        return WorktreeStand.standIn(page, op.witnessed("home"))
+                    })
                     return
                 }
                 op.input("answered", () => {
@@ -238,11 +254,16 @@ Item {
                 return
             }
             if (op.at("returned")) {
-                // Not the page settled: the arrival's landing waits for the commit's door (`WorktreeBranchFlow.owed`).
-                if (!Awaited.all("write_left_home", { "stood": WorktreeStand.arrived(page, op.witnessed("home")) }))
+                // Under the rebase the page goes on owing what the arrival settles on (`WorktreeBranchFlow.owed`).
+                const landing = op.rebases ? ["landing"] : []
+                if (!Awaited.all("write_left_home", {
+                    "stood": WorktreeStand.arrived(page, op.witnessed("home")),
+                    "half": !op.rebases || page.pageWorktree.movesBlocked,
+                    "page": page !== null && PageSettled.missing(page).every(read => landing.includes(read)) }))
                     return
                 op.input("answered", () => {
-                    op.witness("back", page.pageWip.subjectText === op.typed)
+                    if (!op.rebases)
+                        op.witness("back", page.pageWip.subjectText === op.typed)
                     return Harness.letGitGo() === ""
                 })
                 return
@@ -265,6 +286,11 @@ Item {
                             + " after=" + (page.pageTab.goneRemote.length > 0 ? "hidden"
                                            : page.pageSidebar.remotesModel.oidOfName(op.far) !== "" ? "listed" : "gone")
                             + " redrawn=" + op.draws(page, op.witnessed("tip"))
+                    if (op.rebases)
+                        return "write_left write=" + Harness.autoActArg
+                            + " kept=" + (op.witnessed("stood") !== "" && page.selectedOid === op.witnessed("stood"))
+                            + " stops=" + page.pageWorktree.movesBlocked
+                            + " wip=" + page.wipShown
                     return "write_left write=commit back=" + op.witnessed("back")
                         + " after=" + (page.pageWip.subjectText === "" ? "empty" : "words")
                 } })

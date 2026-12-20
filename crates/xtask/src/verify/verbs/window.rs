@@ -254,13 +254,24 @@ pub(super) const TABLE: &[Verb] = &[
     // with it; `after=gone` the row let go of once the delete is read, the
     // commit not drawn back (`redrawn=`) — both of them back where the far
     // side keeps the branch (`delete:refused`). `back=` the commit's words put
-    // back on the way home, and `after=empty` gone with its landing.
+    // back on the way home, and `after=empty` gone with its landing. `kept=`
+    // the tab back over a rebase still running and past its end, on the commit
+    // it came back with, no operation having stopped there (`stops=`) — and
+    // where one has (`rebase:stops`), on the worktree's own row (`wip=`).
     Verb {
         name: "write-left",
         when: &[
             (
                 Arg::Is("commit"),
                 "write_left write=commit back=true after=empty",
+            ),
+            (
+                Arg::Is("rebase"),
+                "write_left write=rebase kept=true stops=false wip=false",
+            ),
+            (
+                Arg::Is("rebase:stops"),
+                "write_left write=rebase:stops kept=false stops=true wip=true",
             ),
             (
                 Arg::Is("delete:refused"),

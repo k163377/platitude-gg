@@ -289,6 +289,26 @@ pub(super) fn replay_stop(repo: &mut DemoRepo) -> Result<(), String> {
     hold_the_first_step(repo)
 }
 
+/// [`replay`] with a linked worktree beside, on a branch where `main` is:
+/// the tab walks away from the rebase held there and back to it (`write-left
+/// rebase`).
+pub(super) fn replay_beside(repo: &mut DemoRepo) -> Result<(), String> {
+    replay(repo)?;
+    worktree_beside(repo)
+}
+
+/// …and [`replay_stop`] so, for the rebase that stops once let go
+/// (`write-left rebase:stops`).
+pub(super) fn replay_stop_beside(repo: &mut DemoRepo) -> Result<(), String> {
+    replay_stop(repo)?;
+    worktree_beside(repo)
+}
+
+fn worktree_beside(repo: &mut DemoRepo) -> Result<(), String> {
+    repo.git(&["worktree", "add", "-b", "side/here", "../here"])?;
+    Ok(())
+}
+
 /// A `post-commit` hook that holds a rebase after the first commit it
 /// replays — git runs the hook for every commit a rebase replays, with
 /// `rebase-merge/msgnum` counting them (the tests hold git to it) — until

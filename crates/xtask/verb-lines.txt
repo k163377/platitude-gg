@@ -1247,3 +1247,5 @@ worktree-tip --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips GraphRo
 write-left commit --preset slowhook-beside	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate
 write-left delete --preset slowhook-beside	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate WipTallyRow
 write-left delete:refused --preset slowhook-beside --allow-write-failure	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate WipTallyRow
+write-left rebase --preset replay-beside	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate
+write-left rebase:stops --preset replay-stop-beside	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark OpExitCard OpExitRow TabItemDelegate WipTallyRow
