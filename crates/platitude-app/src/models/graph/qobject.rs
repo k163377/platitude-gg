@@ -363,9 +363,9 @@ impl GraphModel {
 
     /// Whose uncommitted row `row` is, where it is not this window's own:
     /// the worktree's `name` (what the read-only gestures branch on), its
-    /// `path` (what a double-click opens in a tab of its own), whether it is
-    /// the repository's own (`home` — the house its name wears instead of
-    /// the tree, デザイン規約 §ref の種別「名前の印」) and the six `tally`s it
+    /// `path` (where a double-click stands this tab), whether it is the
+    /// repository's own (`home` — the house its name wears instead of the
+    /// tree, デザイン規約 §ref の種別「名前の印」) and the six `tally`s it
     /// shows beside its words. By row index, not off the view — the view's
     /// tallies are this window's own. `undefined` for every other row. Which
     /// row a worktree's is now is `rowOfKey`'s to say.

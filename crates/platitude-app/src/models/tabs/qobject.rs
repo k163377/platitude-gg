@@ -92,8 +92,9 @@ impl TabsModel {
     #[qsignal]
     pub(super) fn front_tab_asked(&mut self, tab_id: i32);
 
-    /// The folder picked in the dialog did not open. `kind` is `plain` /
-    /// `bare` / `other`, `message` git's own words (`other` alone), and
+    /// The folder picked in the dialog did not open, as `OpenMsg::Refused`
+    /// has it: `kind` is what `OpenWords.openFailure` words it by, `message`
+    /// git's words for the kinds `OpenWords.openFailureQuotesGit` names, and
     /// `near` the folder to bring the picker back up at.
     #[qsignal]
     pub(super) fn open_rejected(

@@ -120,9 +120,10 @@ Item {
         view.model.carriedRevision
         return view.model.carriedAt(rowItem.index)
     }
-    // A row about a worktree this window is not open on. **It selects like any other row and opens that worktree
-    // read-only** (`leftClick`) — the only tree this window can write is its own (`RepoPage.wipWritable`); the
-    // worktree's writes are in its own tab, which the double-click opens (デザイン規約 §別の worktree を読む).
+    // A row about a worktree this tab does not stand in. **It selects like any other row and opens that worktree
+    // read-only** (`leftClick`) — the only tree this tab can write is the one it stands in (`RepoPage.wipWritable`);
+    // that worktree's files are staged and committed by standing in it, where the double-click takes the tab
+    // (デザイン規約 §別の worktree を読む).
     readonly property bool carried: rowItem.carriedRow !== undefined
     // Its six tallies (`{added, modified, deleted, renamed, copied, conflicted}`) ride its record (`tally`).
     // The six counts an uncommitted row shows: another worktree's off its row, this window's off the view.
@@ -662,8 +663,8 @@ Item {
     /// takes none at all (`GraphHeadPin`). Returns whether it led anywhere: the write behind it lands ticks later, so
     /// nothing on screen says at the press whether the row took the gesture.
     function lead(modifiers) {
-        // **Another worktree's row opens that worktree in a tab of its own** — the same door as the WORKTREES row
-        // (`SidebarRowGestures.activateRow`), and the only place its files can be staged and committed.
+        // **Another worktree's row stands this tab in that worktree** — the same door as the WORKTREES row
+        // (`SidebarRowGestures.activateRow`), and where its files can be staged and committed.
         if (rowItem.carried && !rowItem.passedOver) {
             const path = rowItem.carriedRow.path
             if (path !== "")
