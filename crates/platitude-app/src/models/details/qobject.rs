@@ -89,8 +89,7 @@ impl DetailsModel {
 
     #[qslot]
     fn request(&mut self, oid_hex: String) {
-        let Some(oid) = crate::encode::oid_arg(&oid_hex) else {
-            crate::encode::unread_word("a commit to show", &oid_hex);
+        let Some(oid) = crate::encode::acted_oid("a commit to show", &oid_hex) else {
             return;
         };
         self.clear_selection();
@@ -112,8 +111,7 @@ impl DetailsModel {
     fn request_selection(&mut self, ids: Vec<String>, compare: bool) {
         let mut oids = Vec::new();
         for hex in ids.iter().filter(|h| !h.is_empty()) {
-            let Some(oid) = crate::encode::oid_arg(hex) else {
-                crate::encode::unread_word("a chosen commit", hex);
+            let Some(oid) = crate::encode::acted_oid("a chosen commit", hex) else {
                 return;
             };
             oids.push(oid);

@@ -565,6 +565,16 @@ pub(crate) fn unread_word(what: &str, word: &str) {
     tracing::warn!(word, "{what} handed back from QML did not read");
 }
 
+/// [`oid_arg`] for a slot that acts on the object, where a name that is
+/// none is said ([`unread_word`]) and the slot does nothing.
+pub(crate) fn acted_oid(what: &str, hex: &str) -> Option<platitude_core::Oid> {
+    let oid = oid_arg(hex);
+    if oid.is_none() {
+        unread_word(what, hex);
+    }
+    oid
+}
+
 /// The branch tip and the commit a `Move <branch> to <remote branch>?` question showed
 /// (`moveAskTip` / `moveAskOnto`), as answered; none where either is no
 /// object — before any question.

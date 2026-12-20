@@ -810,8 +810,8 @@ impl RepoTab {
             },
             "branch" => WorktreeOn::Branch(branch),
             "track" => {
-                let Some(at) = crate::encode::oid_arg(&start) else {
-                    crate::encode::unread_word("the commit a worktree starts at", &start);
+                let Some(at) = crate::encode::acted_oid("the commit a worktree starts at", &start)
+                else {
                     return;
                 };
                 WorktreeOn::Tracking {

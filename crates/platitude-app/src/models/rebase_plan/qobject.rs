@@ -87,7 +87,7 @@ impl RebasePlanModel {
     /// Another commit replaces the ask (core cancels the read behind it).
     #[qslot]
     fn open(&mut self, oid_hex: String) {
-        let Some(from) = crate::encode::oid_arg(&oid_hex) else {
+        let Some(from) = crate::encode::acted_oid("a commit to plan from", &oid_hex) else {
             return;
         };
         let from = from.to_hex();

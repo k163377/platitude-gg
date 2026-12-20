@@ -205,8 +205,8 @@ impl RepoTab {
     /// The commit asked about is written down first, so an answer for a
     /// selection already left can be dropped (`signature_wanted`).
     pub(super) fn look_up_signature(&mut self, oid_hex: String) {
-        let Some(oid) = crate::encode::oid_arg(&oid_hex) else {
-            crate::encode::unread_word("a commit to check the signature of", &oid_hex);
+        let Some(oid) = crate::encode::acted_oid("a commit to check the signature of", &oid_hex)
+        else {
             return;
         };
         self.signature_wanted = oid.to_hex();

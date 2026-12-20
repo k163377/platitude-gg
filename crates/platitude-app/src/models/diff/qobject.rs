@@ -202,7 +202,7 @@ impl DiffModel {
         path: String,
         orig_path: String,
     ) {
-        let Some(oid) = crate::encode::oid_arg(&oid_hex) else {
+        let Some(oid) = crate::encode::acted_oid("a commit to read a file of", &oid_hex) else {
             return;
         };
         let parent = crate::encode::oid_arg(&parent_hex);
@@ -226,8 +226,8 @@ impl DiffModel {
         orig_path: String,
     ) {
         let (Some(from), Some(to)) = (
-            crate::encode::oid_arg(&from_hex),
-            crate::encode::oid_arg(&to_hex),
+            crate::encode::acted_oid("the older of two commits compared", &from_hex),
+            crate::encode::acted_oid("the newer of two commits compared", &to_hex),
         ) else {
             return;
         };
@@ -247,7 +247,7 @@ impl DiffModel {
     fn request_choice_file(&mut self, ids: Vec<String>, path: String, orig_path: String) {
         let mut oids = Vec::new();
         for hex in ids.iter().filter(|h| !h.is_empty()) {
-            let Some(oid) = crate::encode::oid_arg(hex) else {
+            let Some(oid) = crate::encode::acted_oid("a chosen commit", hex) else {
                 return;
             };
             oids.push(oid);
