@@ -40,11 +40,11 @@ impl RepoSession {
     /// The refs read again for a pass a write fenced off
     /// (`Standing::current`), asked from inside that pass — unless the reads
     /// the queue has still to make behind the write take the refs anyway
-    /// (`RepoSession::unread_refs`): an index-only write reads none behind
+    /// (`RepoSession::unread`): an index-only write reads none behind
     /// itself. Stamped inside the pass, so a reader already waiting on the
     /// gate answers it.
     fn read_refs_again(self: &Arc<Self>) {
-        if !self.unread_refs.load(Ordering::SeqCst) {
+        if !self.unread.refs.load(Ordering::SeqCst) {
             self.read_refs_from(self.refs_read.stamp());
         }
     }
@@ -53,7 +53,7 @@ impl RepoSession {
     /// tree behind itself only where it has to (a fetch that brought
     /// nothing would leave a fenced status to the next tick).
     pub(super) fn read_status_again(self: &Arc<Self>) {
-        if !self.unread_tree.load(Ordering::SeqCst) {
+        if !self.unread.tree.load(Ordering::SeqCst) {
             self.read_status_from(self.status_read.stamp());
         }
     }
@@ -250,11 +250,11 @@ impl RepoSession {
 
     /// Whether `refs` lost a branch the held snapshot has, as a listing from
     /// inside a rename does ([`renames::midway`]). Not asked behind a write
-    /// of the queue's (`RepoSession::unread_refs`): what went there the write
+    /// of the queue's (`RepoSession::unread`): what went there the write
     /// took, and a delete is read behind with one listing
     /// (`session_integration::delete_reads`).
     fn lost_a_branch(&self, refs: &[RefEntry]) -> bool {
-        !self.unread_refs.load(Ordering::SeqCst)
+        !self.unread.refs.load(Ordering::SeqCst)
             && self
                 .published_snapshot()
                 .is_some_and(|held| renames::midway(&held.locals, refs))

@@ -53,6 +53,8 @@
 //!   made for a page that has been left (`session::page_reads` says when) —
 //!   the next holder of the tree reads what it left.
 
+use std::sync::atomic::AtomicBool;
+
 use super::graph_refresh::Unseen;
 use super::refresh::Listed;
 use super::*;
@@ -209,8 +211,7 @@ impl RepoSession {
         };
         // The reads are made: one fenced off from here on reads again for
         // itself (`RepoSession::read_status_again`).
-        self.unread_tree.store(false, Ordering::SeqCst);
-        self.unread_refs.store(false, Ordering::SeqCst);
+        self.unread.made();
         // The last write's places go back here; the tree is free from here
         // on.
         let released = burst.give_back();
@@ -494,15 +495,15 @@ impl RepoSession {
     }
 
     /// Says which reads the queue is sure to make behind a write that
-    /// invalidated `after` (`RepoSession::unread_tree`) — ahead of the
+    /// invalidated `after` (`RepoSession::unread`) — ahead of the
     /// write's fence, which is what sends a read to ask.
     fn note_unread(&self, after: AfterWrite) {
         let left = ReadsOwed::of(after);
         if left.tree == TreeRead::Always {
-            self.unread_tree.store(true, Ordering::SeqCst);
+            self.unread.tree.store(true, Ordering::SeqCst);
         }
         if left.refs {
-            self.unread_refs.store(true, Ordering::SeqCst);
+            self.unread.refs.store(true, Ordering::SeqCst);
         }
     }
 
@@ -856,6 +857,35 @@ impl ReadsOwed {
             after,
             AfterWrite::Tree | AfterWrite::Refs | AfterWrite::Config
         );
+    }
+}
+
+/// What the queue has still to read behind the writes git has answered, as
+/// the reads beside it ask (`RepoSession::unread`). Said write by write, and
+/// taken down once the reads behind the burst are made ([`Self::made`]).
+#[derive(Debug, Default)]
+pub(super) struct Unread {
+    /// Whether those reads take the tree, whatever else they find
+    /// ([`ReadsOwed`]). A read one of those writes fenced off leaves the
+    /// reading again to them ([`RepoSession::read_status_again`]): read
+    /// again for itself, it would go into the tree under the next write of
+    /// the burst and be fenced off by that one's end in turn, one read after
+    /// another for as long as the burst lasts.
+    ///
+    /// Set ahead of the write's fence and taken down behind the queue's
+    /// reads, so no fenced read sees it down too early or up too late: a
+    /// fenced read holds its flight until it has asked, and the queue's
+    /// read of that kind waits on the same flight ([`RepoSession::settle`]).
+    pub(super) tree: AtomicBool,
+    /// The same for the refs.
+    pub(super) refs: AtomicBool,
+}
+
+impl Unread {
+    /// The reads behind the burst are made.
+    fn made(&self) {
+        self.tree.store(false, Ordering::SeqCst);
+        self.refs.store(false, Ordering::SeqCst);
     }
 }
 

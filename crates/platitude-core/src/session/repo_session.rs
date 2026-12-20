@@ -261,26 +261,15 @@ pub struct RepoSession {
     /// cost).
     /// Nothing else about a write is under it.
     pub(super) accepting: Mutex<()>,
-    /// Whether the reads the queue has still to make behind the writes git
-    /// has answered take the tree, and the refs, whatever else they find
-    /// (`write::ReadsOwed`). A read one of those writes fenced off leaves
-    /// the reading again to them ([`RepoSession::read_status_again`]): read
-    /// again for itself, it would go into the tree under the next write of
-    /// the burst and be fenced off by that one's end in turn, one read after
-    /// another for as long as the burst lasts.
-    ///
-    /// Set ahead of the write's fence and taken down behind the queue's
-    /// reads, so no fenced read sees it down too early or up too late: a
-    /// fenced read holds its flight until it has asked, and the queue's
-    /// read of that kind waits on the same flight (`write::settle`).
-    pub(super) unread_tree: std::sync::atomic::AtomicBool,
+    /// What the queue has still to read behind the writes git has answered
+    /// (`session::write`).
+    pub(super) unread: super::write::Unread,
     /// The write running now owes the status a read behind it
     /// ([`RepoSession::owe_status`]); taken down as its answer is read.
     pub(super) status_owed: std::sync::atomic::AtomicBool,
     /// The reads the write running now leaves for its page
     /// ([`RepoSession::owe_page`]); taken as git has answered it.
     pub(super) page_owed: Mutex<Vec<super::page_reads::PageRead>>,
-    pub(super) unread_refs: std::sync::atomic::AtomicBool,
     /// The deletes out now, whose commits the graph stands in for
     /// (`session::leaving`). The session's own, not the graph's record: a
     /// record handed to the next session (`DrawnGraph`) must not carry
