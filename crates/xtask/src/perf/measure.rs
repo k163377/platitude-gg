@@ -321,7 +321,6 @@ pub(super) fn measure(
     // memory.csv keeps what the walk itself did.
     let series = if walked { &held } else { &finished };
     reading.attribution = attributed;
-    reading.perf_done |= done;
     reading.peak_working_set = series.peak_working_set;
     reading.os_peak_working_set = series.os_peak_working_set;
     reading.peak_private = series.peak_private;
