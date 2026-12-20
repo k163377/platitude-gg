@@ -1,10 +1,7 @@
 //! The rules a press on a ref answers to: where it lands, what stands in
-//! its way, and what leaving that costs ([`super::super::moves`]).
+//! its way, and what leaving that costs.
 
-use super::super::*;
-use crate::integrate::InProgress;
-use crate::opstate::OpState;
-use crate::status::Counts;
+use super::*;
 
 #[test]
 fn switch_lands_where_the_kind_and_the_local_branch_say() {

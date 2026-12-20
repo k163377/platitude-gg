@@ -207,3 +207,6 @@ pub fn leave_code(op: Option<InProgress>) -> &'static str {
 pub fn skip_is_free(counts: &Counts, editing: bool) -> bool {
     !editing && counts.conflicted == 0 && counts.staged == 0 && counts.unstaged == 0
 }
+
+#[cfg(test)]
+mod tests;
