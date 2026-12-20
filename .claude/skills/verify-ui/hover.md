@@ -17,9 +17,9 @@
    ウィンドウ横断(タブ・identity・窓)は `WindowAutoActDriver.qml` の下の `Window*Acts.qml`(加えて登録表の行と verbs.md
    の索引行 —— SKILL.md §_PGG_AUTO_ACT 動詞表)。作法は 3 点: **実 hover が書くのと同じ 1 つのプロパティ / シグナルへ書
    く**(`eol-hover` / `pointAtTab` が手本。書き先が無い形なら先に `*PointedAt` / `pointed` の 1 本を切る — 形の一覧は
-   rules-refs/app-ui.md)・**ページ側の表示条件の判定を通す**(`row-card` の注意 = 直接呼出しは出さないはずの場面まで開い
-   て緑になる)・**出力側の述語を完了の `when` に置き、`op.complete` で終える**(書き方と `defersCompletion` の足し忘れの
-   罠は [implement.md](implement.md))。
+   rules-refs/app-ui.md)・**ページ側の表示条件の判定を通す**(`row-card` が手本 = 行自身の `partAt` に訊いてから頼む。判
+   定の先を直に呼ぶと、製品が出さない場面まで開いて撮る)・**出力側の述語を完了の `when` に置き、`op.complete` で終え
+   る**(書き方と `defersCompletion` の足し忘れの罠は [implement.md](implement.md))。
 3. **未配線・意匠検討の仮当て(撮影用の一時表示)** — 使い捨てパッチで出す。**worktree に当てるだけ**。出したい状態は**仮
    の bool 1 本に束ねて、見た目の条件へ `|| <その bool>` を足す**(意匠が採用されたらそのまま道 2 の書き先になる)。QML は
    release バイナリ埋め込みなので**パッチのたびにビルドが要る**。撮影は周囲の状態を作る既存動詞に乗せる — 仮表示は無条件

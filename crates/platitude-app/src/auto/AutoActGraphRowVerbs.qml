@@ -49,6 +49,18 @@ Item {
         return refList.list.itemAtIndex(i)
     }
 
+    /// Asks for the card of the row at `i` where the row's own ask goes in (`rowHoverRequested`), if a hand past its
+    /// chip column would have the row ask (`GraphRowDelegate.settlePointed`): the uncommitted row and another
+    /// worktree's open none, and one asked for all the same would stand with nothing in it. Answers the row asked,
+    /// or null.
+    function askRowCard(i) {
+        const row = graphPane.view.itemAtIndex(i)
+        if (!row || row.partAt(row.labelsW) !== "row")
+            return null
+        graphPane.view.rowHoverRequested(row, true)
+        return row
+    }
+
     /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "row-part") {
@@ -88,14 +100,14 @@ Item {
             refListOpenTimer.menuRow = at.length > 1 ? Number(at[1]) : 0
             refListOpenTimer.start()
         } else if (act === "ref-list" || act === "ref-list-card") {
-            // Entered where the hover timer would (hover cannot be injected). `-card` walks row → card → chip → asked
-            // again from under the list: both card closes have to hold, and either failing leaves `open=true`. No row
-            // given is HEAD's, the one commit sure to have a chip (row 0 is the uncommitted row on a dirty preset).
+            // Entered where the hover timer would (hover cannot be injected). `-card` walks row → chip → row again,
+            // under the list, in one turn: the list opens at once and the card on a rest (`RowHoverHost`), so the run
+            // is of the list out with the row asking behind it. No row given is HEAD's, the one commit sure to have a
+            // chip (row 0 is the uncommitted row on a dirty preset).
             // The chip's end shows past the card where the front name is longer than the rest: `--preset tags` row 1
             // and `--preset worktrees` row 1 (`worktree-b +1`) are that shape, for `covers=`. `-card` is read beside
-            // `row-card` on the same row and preset: `row_card open=false list=true subject=true` here against
-            // `open=true list=false` there answers "no card while the list is out", `subject=true` saying the card did
-            // come once. `--preset tags` row 0 holds a chip of three tiers.
+            // `row-card` on the same row and preset: `open=false list=true` here against `open=true list=false` there
+            // is "no card while the list is out". `--preset tags` row 0 holds a chip of three tiers.
             refListOpenTimer.row = arg === "" ? -1 : Number(arg)
             refListOpenTimer.cards = act === "ref-list-card"
             refListOpenTimer.start()
@@ -133,18 +145,13 @@ Item {
             refListOpenTimer.chooseRow = held.length > 1 ? Number(held[1]) : 0
             refListOpenTimer.start()
         } else if (act === "row-card" || act === "card-sweep") {
-            // Entered where the row's own ask goes in (`rowHoverRequested`, as `settlePointed` sends it). The sweep
-            // defaults to row 1: its presets have a dirty tree, whose top row opens a card with no commit in it.
-            const at = act === "card-sweep" && arg === "" ? 1 : Number(arg)
-            const hovered = graphPane.view.itemAtIndex(at)
-            if (hovered)
-                graphPane.view.rowHoverRequested(hovered, true)
-            if (act === "card-sweep") {
+            // The sweep defaults to row 1: its presets have a dirty tree, whose top row opens no card. A row that opens
+            // none ends either verb on `row_card open=false`.
+            const hovered = acts.askRowCard(act === "card-sweep" && arg === "" ? 1 : Number(arg))
+            if (act === "card-sweep" && hovered !== null) {
                 cardSweepTimer.start()
             } else {
-                rowCardTimer.oidHex = hovered ? hovered.oid_hex : ""
-                rowCardTimer.row = at
-                rowCardTimer.byNumber = hovered ? hovered.isWip : false
+                rowCardTimer.oidHex = hovered !== null ? hovered.oid_hex : ""
                 rowCardTimer.start()
             }
         } else if (act === "row-card-return") {
@@ -206,9 +213,7 @@ Item {
                     stacked.oid_hex, stacked.index, stacked.chipItem.records, stacked.chipItem)
                 if (op.cards) {
                     graphPane.view.rowHoverRequested(stacked, true)
-                    // Asked back by commit (`byNumber` left false): HEAD's row has one.
                     rowCardTimer.oidHex = stacked.oid_hex
-                    rowCardTimer.row = at
                     rowCardTimer.start()
                 } else if (op.menuRow >= 0) {
                     listMenuTimer.start()
@@ -591,22 +596,19 @@ Item {
         name: "row_card"
         /// The commit the card was asked of, so its row can be asked back whether it is lit — by commit, as the row
         /// answers (`GraphRowDelegate.cardOnThisRow`): another worktree's rows land on a pass of their own and can
-        /// shift the row number between the hover and this read.
+        /// shift the row number between the hover and this read. Empty where the row asks for none (`askRowCard`).
         property string oidHex: ""
-        /// The row number instead, for a row with no commit of its own (`byNumber`): the worktree's and every
-        /// other worktree's row name none.
-        property int row: 0
-        property bool byNumber: false
         /// The row the card was asked of, as it stands now.
         function rowNow() {
-            return rowCardTimer.byNumber ? rowCardTimer.row : graphModel.rowOf(rowCardTimer.oidHex)
+            return rowCardTimer.oidHex === "" ? -1 : graphModel.rowOf(rowCardTimer.oidHex)
         }
-        /// Something out, and the row standing: a pass that moved the row lays its delegates out again, so the row can
-        /// be a beat from standing.
+        /// Something out, or no card asked for and none to wait for; and the row standing: a pass that moved the row
+        /// lays its delegates out again, so the row can be a beat from standing.
         function ready() {
             const row = rowCardTimer.rowNow()
             const asked = row >= 0 ? graphPane.view.itemAtIndex(row) : null
-            return { "ready": !(!rowCard.opened && !refList.opened), "row": row < 0 || !!asked }
+            return { "ready": rowCardTimer.oidHex === "" || rowCard.opened || refList.opened,
+                     "row": row < 0 || !!asked }
         }
         onTriggered: rowCardTimer.complete({
             "name": "row_card_ready",
