@@ -267,12 +267,26 @@ pub(crate) fn verdict(dir: &Path, old: &str, new: &str) -> Result<(), String> {
         ));
     }
     let here = dir.display().to_string();
-    if !is_zero(old) && git_query(&here, &["merge-base", "--is-ancestor", old, new]).is_none() {
+    // An update that names no old value (`update-ref <ref> <new>`,
+    // `branch -f`) says zero for it: main moves from where it stands, which
+    // the ref still says while the transaction is only prepared. None is a
+    // main being made.
+    let from = if is_zero(old) {
+        git_query(
+            &here,
+            &["rev-parse", "--verify", "--quiet", "refs/heads/main"],
+        )
+    } else {
+        Some(old.to_string())
+    };
+    if let Some(from) = from
+        && git_query(&here, &["merge-base", "--is-ancestor", &from, new]).is_none()
+    {
         return Err(format!(
             "refs/heads/main may not move onto {short}: not a fast-forward from {} — main moved \
              since this commit was gated, or this is a rewind. `cargo xtask land` rebases and gates \
              again; a rewind is the user's own ({SKIP}=1).",
-            old.chars().take(10).collect::<String>()
+            from.chars().take(10).collect::<String>()
         ));
     }
     eprintln!("gate: {short} carries a full, on-main stamp — main may move onto it");

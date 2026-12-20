@@ -142,6 +142,30 @@ fn a_sessions_git_does_not_delete_main() {
     }
 }
 
+/// A stamp stays with its commit once main has passed it, and an update that
+/// names no old value tells the hook none: main still goes forward only.
+#[test]
+fn a_sessions_git_does_not_rewind_main_onto_an_older_gated_commit() {
+    let sb = Sandbox::new("hook-rewind");
+    let gated = |n: u32| {
+        sb.write_refs(&sb.seat, n);
+        let tip = sb.commit_all(&sb.seat, "feat(core): another", &[]);
+        sb.gate_ok(&sb.seat, &[]);
+        sb.git_ok(&sb.repo, &["merge", "--ff-only", "worktree-a"]);
+        tip
+    };
+    let (older, tip) = (gated(6), gated(7));
+    sb.git_ok(&sb.repo, &["switch", "-q", "--detach"]);
+    for rewind in [
+        &["update-ref", "refs/heads/main", &older][..],
+        &["branch", "-f", "main", &older],
+    ] {
+        let refused = sb.git(&sb.repo, rewind, &[]);
+        assert!(refused.is_err(), "{rewind:?}: {refused:?}");
+        assert_eq!(sb.main_sha(), tip, "{rewind:?}");
+    }
+}
+
 /// A second install finds the hook it put there and changes nothing.
 #[test]
 fn a_second_install_changes_nothing() {
