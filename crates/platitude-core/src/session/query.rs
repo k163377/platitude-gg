@@ -29,6 +29,25 @@ pub enum DiffReadOutcome {
     Cancelled,
 }
 
+/// The text a diff's colours are read against, and whether it was read for
+/// them: who else wants it ([`RepoSession::offer_source`]) reads the file
+/// only where they did not, and takes "no text came of it" for the answer.
+#[derive(Clone)]
+enum ColourSource {
+    /// Nothing can be said about the file's language.
+    NotRead,
+    Read(Option<Arc<str>>),
+}
+
+impl ColourSource {
+    fn into_text(self) -> Option<Arc<str>> {
+        match self {
+            Self::NotRead => None,
+            Self::Read(text) => text,
+        }
+    }
+}
+
 impl RepoSession {
     /// Asks again how many commits of a plan's range a remote already has
     /// (`rebase_plan::PlanPreview::published`), after the refs moved under
@@ -204,8 +223,12 @@ impl RepoSession {
             self.ending_context(&workdir, &target, &cancel),
             async {
                 match wants_source {
-                    true => preview::source_text(&self.executor, &workdir, &target, &cancel).await,
-                    false => None,
+                    true => ColourSource::Read(
+                        preview::source_text(&self.executor, &workdir, &target, &cancel)
+                            .await
+                            .map(Arc::from),
+                    ),
+                    false => ColourSource::NotRead,
                 }
             },
             // A directory git would not open shows, in its patch's place,
@@ -280,7 +303,6 @@ impl RepoSession {
                     marks,
                     embedded,
                 });
-                let source: Option<Arc<str>> = source.map(Arc::from);
                 self.offer_source(
                     workdir,
                     target.clone(),
@@ -288,7 +310,7 @@ impl RepoSession {
                     source.clone(),
                     (epoch, cancel),
                 );
-                self.paint_diff(target, patches, source, epoch);
+                self.paint_diff(target, patches, source.into_text(), epoch);
                 DiffReadOutcome::Sent
             }
             Err(e) if e.is_cancelled() => self.passed_or_closing(epoch),
@@ -418,15 +440,15 @@ impl RepoSession {
 
     /// Sends the side a diff's gaps open onto ([`SessionEvent::DiffSource`])
     /// behind its rows, where a gap can be opened at all
-    /// (`reveal::opens`): the text the colours were read against where they
-    /// read one, otherwise read now — off the rows' path, so a diff whose
+    /// (`reveal::opens`): what the read for the colours came to where there
+    /// was one, otherwise read now — off the rows' path, so a diff whose
     /// language says nothing does not wait for its file.
     fn offer_source(
         self: &Arc<Self>,
         workdir: PathBuf,
         target: DiffTarget,
         patches: Arc<Vec<FilePatch>>,
-        read: Option<Arc<str>>,
+        read: ColourSource,
         (epoch, cancel): (u64, CancellationToken),
     ) {
         if !crate::reveal::opens(&patches) {
@@ -435,10 +457,12 @@ impl RepoSession {
         let s = Arc::clone(self);
         self.runtime.spawn(async move {
             let text = match read {
-                Some(text) => Some(text),
-                None => preview::source_text(&s.executor, &workdir, &target, &cancel)
-                    .await
-                    .map(Arc::from),
+                ColourSource::Read(text) => text,
+                ColourSource::NotRead => {
+                    preview::source_text(&s.executor, &workdir, &target, &cancel)
+                        .await
+                        .map(Arc::from)
+                }
             };
             let source = text
                 .map(crate::reveal::Source::new)
