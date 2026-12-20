@@ -201,9 +201,11 @@ impl Record for Answer {
 /// reset landed: the worktree under an open diff was rewritten),
 /// `reworded` (a reword landed: the saved message is on its commit),
 /// `moveRefused` (git turned a move down: nothing it sent is on its way to
-/// the screen, `RepoPage.moveLanding`). The timer's and an opening's
-/// fetches are none: they answer apart (`auto_fetch_seq`); a worktree the
-/// tab left means nothing for this screen.
+/// the screen, `RepoPage.moveLanding`), `rewordRefused` (git turned a
+/// reword down: the boxes its words are still in take keys again,
+/// `DetailsPane.keysHeld`). The timer's and an opening's fetches are none:
+/// they answer apart (`auto_fetch_seq`); a worktree the tab left means
+/// nothing for this screen.
 ///
 /// Each its own record: one notify carries every answer the drain read,
 /// and the page acts on each in turn — none is the one that stands for
@@ -216,6 +218,7 @@ pub struct AnswerMeaning {
     pub(super) reworded: bool,
     pub(super) reworded_to: String,
     pub(super) move_refused: bool,
+    pub(super) reword_refused: bool,
 }
 
 impl AnswerMeaning {
@@ -239,6 +242,7 @@ impl AnswerMeaning {
                 String::new()
             },
             move_refused: !landed && kind == OperationKind::Checkout,
+            reword_refused: !landed && kind == OperationKind::Reword,
         })
     }
 }
@@ -252,6 +256,7 @@ impl Record for AnswerMeaning {
             .put("reworded", &self.reworded)
             .put("rewordedTo", &self.reworded_to)
             .put("moveRefused", &self.move_refused)
+            .put("rewordRefused", &self.reword_refused)
             .done()
     }
 
@@ -263,6 +268,7 @@ impl Record for AnswerMeaning {
             reworded: field(map, "reworded")?,
             reworded_to: field(map, "rewordedTo")?,
             move_refused: field(map, "moveRefused")?,
+            reword_refused: field(map, "rewordRefused")?,
         })
     }
 }
@@ -576,6 +582,7 @@ mod tests {
                     String::new()
                 },
                 move_refused: flag(sample, 6),
+                reword_refused: flag(sample, 7),
             });
             round_trips(&PushAnswer {
                 answer: answer(sample),

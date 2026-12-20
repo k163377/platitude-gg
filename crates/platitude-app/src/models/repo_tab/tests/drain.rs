@@ -158,6 +158,22 @@ fn a_landed_reword_carries_the_saved_message() {
     assert!(!last_meaning(&settled(K::Reword, "fatal: bad revision")).reworded);
 }
 
+/// A reword git turned down gives the details pane's boxes their keys back
+/// (`AnswerMeaning::reword_refused`): no other refusal says so, nor does a
+/// reword that landed.
+#[test]
+fn a_refused_reword_is_said_of_that_refusal_alone() {
+    let failed = "fatal: bad revision";
+    let refused = last_meaning(&settled(K::Reword, failed));
+    assert!(refused.reword_refused);
+    assert!(!refused.move_refused, "no move was waited for");
+    assert!(!last_meaning(&settled(K::Reword, "")).reword_refused);
+    for kind in [K::Checkout, K::Commit, K::Stage, K::Fetch] {
+        let other = last_meaning(&settled(kind, failed));
+        assert!(!other.reword_refused, "{kind:?}");
+    }
+}
+
 // The commit a reword made is said between its start and its answer
 // (`TabMsg::WriteReworded`), and the answer lands there — for that reword
 // alone: the next one found nothing, and lands on HEAD.

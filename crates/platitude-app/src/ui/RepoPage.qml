@@ -2576,7 +2576,7 @@ FocusScope {
         if (answer.moveRefused)
             page.moveLanding = ""
         // A saved message refused: the details pane's boxes take keys again, the words kept to save again.
-        if (answer.op === "reword" && !answer.landed)
+        if (answer.rewordRefused)
             detailsPane.settleSaving(false, false)
         // Refused: told in its turn (`tellRefusals`); rows taken away for it are already back, the delete's owner
         // restored them on the answer itself (`ops_delete::delete_answered`).
@@ -2611,10 +2611,10 @@ FocusScope {
         // A saved message landed: the details pane stops offering to save what landed, and its boxes take keys again
         // once the landing above is over and the commit it went to is read (`DetailsPane.keysHeld`) — settled after
         // the landing is owed, so the keys are never given back in between.
-        if (answer.op === "reword")
-            detailsPane.settleSaving(true, answer.reworded && page.pendingHeadSelect)
-        if (answer.reworded)
+        if (answer.reworded) {
+            detailsPane.settleSaving(true, page.pendingHeadSelect)
             page.rewordFollows = false
+        }
         // Moving HEAD rewrites the tree and index under the diff, so the centre goes back to the graph.
         if (answer.movedHead)
             page.closeDiff()
