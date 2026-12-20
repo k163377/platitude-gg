@@ -94,7 +94,7 @@ pub(super) fn run_one(
     let outcome = match outcome {
         Ok(Finished::Halted) => {
             println!("[{name}] halted {id} ({secs}s) — the run went red elsewhere");
-            return Ok(halted(ground, id, weight, room.waited, ran));
+            return Ok(halted(ground, id, weight, room.waited, from_start, ran));
         }
         Ok(Finished::Green) => Ok(()),
         Err(why) => Err(why),
@@ -142,7 +142,7 @@ fn room_for(
     weight: u32,
 ) -> Result<Option<crate::budget::Admitted>, String> {
     if ground.halt.raised() {
-        halted(ground, id, 0, Duration::ZERO, Duration::ZERO);
+        kept_from_starting(ground, id, Duration::ZERO);
         return Ok(None);
     }
     let asked = ground.since.elapsed();
@@ -161,12 +161,12 @@ fn room_for(
     let Some(room) = room else {
         let waited = ground.since.elapsed() - asked;
         ground.waited.add(waited);
-        halted(ground, id, 0, waited, Duration::ZERO);
+        kept_from_starting(ground, id, waited);
         return Ok(None);
     };
     ground.waited.add(room.waited);
     if ground.halt.raised() {
-        halted(ground, id, 0, room.waited, Duration::ZERO);
+        kept_from_starting(ground, id, room.waited);
         return Ok(None);
     }
     Ok(Some(room))
@@ -217,16 +217,36 @@ fn stamp_answered(
     Ran::Stamped
 }
 
+/// A unit the run's halt met before it ran, holding no room; its row
+/// stands where it was stopped.
+fn kept_from_starting(ground: &Ground<'_>, id: &str, waited: Duration) {
+    halted(
+        ground,
+        id,
+        0,
+        waited,
+        ground.since.elapsed(),
+        Duration::ZERO,
+    );
+}
+
 /// A unit the run's halt stopped, filed as `halted`: neither red nor
 /// green, so nothing is stamped and the next run owes it. `weight` is the
-/// room it held (none short of running), `ran` how long it had run.
-fn halted(ground: &Ground<'_>, id: &str, weight: u32, waited: Duration, ran: Duration) -> Ran {
+/// room it held, `ran` how long it had run from `from_start` on.
+fn halted(
+    ground: &Ground<'_>,
+    id: &str,
+    weight: u32,
+    waited: Duration,
+    from_start: Duration,
+    ran: Duration,
+) -> Ran {
     ground.waited.filed(record::Row {
         id: id.to_string(),
         weight,
         outcome: "halted",
         waited,
-        from_start: ground.since.elapsed(),
+        from_start,
         ran,
         spent: String::new(),
     });

@@ -56,7 +56,8 @@ pub(crate) struct Row {
     /// Room the machine made it wait for, before it started.
     pub waited: Duration,
     /// From the first step of the run to this unit's start, so two rows
-    /// say whether they overlapped.
+    /// say whether they overlapped; for a unit that never ran, to when its
+    /// row was filed.
     pub from_start: Duration,
     pub ran: Duration,
     /// The step's own `spent` line where it writes one

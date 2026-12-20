@@ -36,6 +36,15 @@ fn the_first_red_ends_what_the_other_side_is_running() {
             && outcome == "halted"),
         "the held step was ended, not failed and not passed: {ledger:?}"
     );
+    // The red waited for the held step to start, so its row says a start
+    // before the red's end — each of the three cut to whole milliseconds.
+    let (held, _) = sb.ledger_times(&sb.seat, "test platitude-core 1 linux");
+    let (red, ran) = sb.ledger_times(&sb.seat, "test platitude-core 1");
+    assert!(
+        held <= red + ran + 2,
+        "the held step started at {held} ms and the red ended at {} ms",
+        red + ran
+    );
     let plan = sb.gate_ok(&sb.seat, &["--dry-run"]);
     assert!(
         plan.contains(&format!("steps ({}):", ledger.len())),

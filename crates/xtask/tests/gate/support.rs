@@ -300,11 +300,31 @@ impl Sandbox {
 
     /// The ledger the newest gate run left in this tree, as `(side, id,
     /// outcome)` (`gate::record::ledger`).
+    pub fn ledger(&self, dir: &Path) -> Vec<(String, String, String)> {
+        Self::newest_ledger(dir)
+            .into_iter()
+            .map(|row| (row[0].clone(), row[1].clone(), row[2].clone()))
+            .collect()
+    }
+
+    /// When the step `id` started and how long it ran, in the whole
+    /// milliseconds that ledger keeps.
+    pub fn ledger_times(&self, dir: &Path, id: &str) -> (u64, u64) {
+        let rows = Self::newest_ledger(dir);
+        let row = rows
+            .iter()
+            .find(|row| row[1] == id)
+            .unwrap_or_else(|| panic!("no row for {id}: {rows:?}"));
+        let ms = |column: usize| row[column].parse().expect("whole milliseconds");
+        (ms(5), ms(6))
+    }
+
+    /// The rows of the newest ledger, by its columns.
     ///
     /// Newest by mtime, not by name: runs are filed `<epoch>-<pid>`, two
     /// gates of one test share a second, and pids sort as text (`10236`
     /// before `9999`).
-    pub fn ledger(&self, dir: &Path) -> Vec<(String, String, String)> {
+    fn newest_ledger(dir: &Path) -> Vec<Vec<String>> {
         let runs = dir.join("target").join("gate-runs");
         let mut names: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&runs)
             .unwrap_or_else(|e| panic!("{}: {e}", runs.display()))
@@ -325,14 +345,7 @@ impl Sandbox {
             .expect("the ledger")
             .lines()
             .skip(1)
-            .map(|line| {
-                let mut fields = line.split('\t');
-                (
-                    fields.next().unwrap_or_default().to_string(),
-                    fields.next().unwrap_or_default().to_string(),
-                    fields.next().unwrap_or_default().to_string(),
-                )
-            })
+            .map(|line| line.split('\t').map(str::to_string).collect())
             .collect()
     }
 
