@@ -190,7 +190,7 @@ pub(super) const TABLE: &[Verb] = &[
     // the same picture swaps nothing (`worktree-stand`); both are read against the
     // record of the graph the new session is handed (`session::DrawnGraph`).
     // `lit=`: the graph's current row is the one the pane reads, the arrived
-    // worktree's own (`RepoPage.settleTreeAfterPass`).
+    // worktree's own (`RepoPage.lightOwnTree`).
     Verb {
         name: "carried-open",
         when: &[],
@@ -346,9 +346,24 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "git_wait road=<switch|close|quit> with :wait, :refused, :discard or :cancel \
                 (and :moved behind close:refused, quit:refused or switch:discard)",
     },
+    // The graph's current row come to the one the pane reads
+    // (`RepoPage.lightOwnTree`), by each of its two halves: `hidden`, two
+    // trees that draw the same rows — the status, there being no pass
+    // (`drew=false`, unjudged: under load a stand's walk can beat the status
+    // and send one); `dirtied`, no row drawn for the tree as its words came
+    // back (`bare=true`) — the pass that draws it.
     Verb {
         name: "worktree-draft",
-        when: &[],
+        when: &[
+            (
+                Arg::Is("hidden"),
+                "worktree_draft empty=true back=true wip=true kept=true lit=true",
+            ),
+            (
+                Arg::Is("dirtied"),
+                "worktree_draft empty=true back=true wip=true kept=true lit=true bare=true",
+            ),
+        ],
         plain: "worktree_draft empty=true back=true wip=true kept=true",
     },
     // The worktree the tab stands in, its folder renamed: the tab stands in

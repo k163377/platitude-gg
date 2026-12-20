@@ -5,7 +5,7 @@
 //! gone with the listing or landed on a commit on screen, or all of them
 //! taken down with the worktrees turned off. Either way it ends like a
 //! pass (`finish_count`), and a reading's row gone under the pane lands it
-//! on that row's commit (`RepoPage.settleTreeAfterPass`).
+//! on that row's commit (`RepoPage.settleCarriedAfterPass`).
 //!
 //! The session sends its commit rows by id and new lanes; everything else
 //! about them is already here — on screen, or set aside by the relaying

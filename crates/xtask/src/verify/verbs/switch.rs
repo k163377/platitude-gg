@@ -267,7 +267,7 @@ pub(super) const TABLE: &[Verb] = &[
     // the press goes. A build whose doors hold one ends where it stood, the
     // press turned away. `lit=`: back on the words of that commit, the
     // graph's current row is the one the pane reads, the tree's own
-    // (`RepoPage.settleTreeAfterPass`).
+    // (`RepoPage.lightOwnTree`).
     Verb {
         name: "switch-held",
         when: &[(

@@ -496,18 +496,30 @@ Item {
     // (`Hub`'s `Tab::drafts`). `kept=` (one page
     // throughout) is what makes `back=` a put-back rather than never taken away. The presses left waiting in the
     // worktree left go with it on the tab (`ops::Answers::stand_elsewhere`), where no run can stand one up.
+    //
+    // Two forms press a commit in the worktree between, so the way back finds the graph's current row on it: `lit=` is
+    // that row come to the tree the pane reads (`RepoPage.lightOwnTree`), each form by one of the two halves that bring
+    // it. `hidden --preset carried`, the status: the other worktrees' rows taken off the graph first, so the two trees,
+    // dirty at one commit, draw the same rows and a stand sends no pass — but where its walk beat the status and left
+    // this tree's row off, which `drew=` says (`standDrew`) and the judgement leaves alone. `dirtied`, the pass: the
+    // words come back on a clean tree, which draws no row (`bare=`), and a file saved outside brings one — the status
+    // that says it stands comes ahead of the pass that draws it. The second commit drawn is the one pressed: the row
+    // that pass puts on top takes the first one's place, and a current row left behind there would pass for moved.
     WindowStage {
         id: worktreeDraftTimer
         name: "worktree_draft"
         /// Write and leave, then read the other worktree's empty box and come back, then read the words again.
-        order: ["left", "returned"]
+        order: (worktreeDraftTimer.hides ? ["hidden"] : []).concat(
+                   ["left", "returned"], worktreeDraftTimer.dirties ? ["dirtied"] : [])
+        readonly property bool hides: Harness.autoActArg === "hidden"
+        readonly property bool dirties: Harness.autoActArg === "dirtied"
         running: Harness.autoAct === "worktree-draft"
         /// Words no repository can produce.
         readonly property string typed: "chore: words written in one worktree"
         onTriggered: {
             const op = worktreeDraftTimer
             const page = window.curPage
-            if (op.at("start")) {
+            if (op.at("start") || op.at("hidden")) {
                 if (!Awaited.all("worktree_draft_ready", {
                     "open": page !== null && page.pageTab.state === "open" && !page.pageTab.standing,
                     "loaded": page !== null && page.pageWorktree.loaded,
@@ -518,6 +530,16 @@ Item {
                     return
                 const full = trees.fullAt(1)
                 if (full === "" || WorktreeStand.standsIn(page, full))
+                    return
+                const drawn = page.pageGraph.rowOfKey(GitFacts.worktreeKey(full)) >= 0
+                if (op.hides && op.at("start")) {
+                    // The section's own eye (`NavSections`), once the row it takes off is there.
+                    if (Awaited.all("worktree_draft_drawn", { "drawn": drawn, "page": PageSettled.settled(page) }))
+                        op.input("hidden", () => trees.toggleGraph("", true))
+                    return
+                }
+                if (op.hides && !Awaited.all("worktree_draft_hidden", { "gone": !drawn,
+                                                                        "page": PageSettled.settled(page) }))
                     return
                 // The row's answer is the press's: a row not listed yet stands nothing, and is asked again. The
                 // worktree the words were written in, and the one stood in between, kept once it went in.
@@ -541,9 +563,26 @@ Item {
                 // The box in the worktree arrived at — read before the way back.
                 op.input("returned", () => {
                     const awayEmpty = page.pageWip.subjectText === "" && page.pageWip.bodyText === ""
+                    if (op.hides || op.dirties) {
+                        const second = page.pageGraph.oidsBetween(0, page.pageGraph.rowTotal - 1)[1]
+                        page.pageGraphPane.view.itemAtIndex(page.pageGraph.rowOf(second)).leftClick(Qt.NoModifier)
+                    }
                     if (!WorktreeStand.standIn(page, op.witnessed("home")))
                         return false
                     op.witness("awayEmpty", awayEmpty)
+                })
+                return
+            }
+            if (op.dirties && op.at("returned")) {
+                if (!Awaited.all("worktree_draft_back", {
+                    "stood": WorktreeStand.arrived(page, op.witnessed("home")),
+                    "page": page !== null && PageSettled.settled(page) }))
+                    return
+                op.input("dirtied", () => {
+                    op.witness("bare", page.pageGraph.rowOfKey(GitFacts.hereKey()) < 0)
+                    const why = Harness.writeFile(op.witnessed("home") + "/saved-outside.txt", "saved outside\n")
+                    page.pageTab.pollNow()
+                    return why === ""
                 })
                 return
             }
@@ -552,6 +591,8 @@ Item {
                 "when": () => {
                     const page = window.curPage
                     return { "stood": WorktreeStand.arrived(page, op.witnessed("home")),
+                             "drawn": !op.dirties || (page !== null && page.pageWorktree.wipRowStands
+                                                      && page.pageGraph.rowOfKey(GitFacts.hereKey()) >= 0),
                              "page": page !== null && PageSettled.settled(page) }
                 },
                 "report": () => {
@@ -561,6 +602,9 @@ Item {
                            // …and the pane holding them is the one on screen, the same half `tab-carry` reads.
                            + " wip=" + page.wipShown
                            + " kept=" + acts.standKept(op, page)
+                           + " lit=" + WorktreeStand.lightsTheRead(page)
+                           + (op.dirties ? " bare=" + op.witnessed("bare") : "")
+                           + " drew=" + acts.standDrew(op, page)
                            + " away=" + op.witnessed("away")
                 } })
         }

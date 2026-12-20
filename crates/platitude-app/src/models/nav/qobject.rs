@@ -827,7 +827,7 @@ impl NavSectionModel {
     ///
     /// By path, not name: two worktrees can share a leaf name under different
     /// parents (`RepoPage.carriedPath`). What the page lands on when the
-    /// worktree it was reading commits (`settleTreeAfterPass`).
+    /// worktree it was reading commits (`settleCarriedAfterPass`).
     #[qslot]
     pub(super) fn head_of_worktree(&self, path: String) -> String {
         self.told(Role::Full, &path, Role::OidHex)

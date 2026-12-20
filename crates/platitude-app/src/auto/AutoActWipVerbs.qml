@@ -642,7 +642,7 @@ AutoActPart {
     }
     // The worktree being read taken away outside: removed, or — `:orphan` — put on a branch with no commits, its folder
     // emptied. The listing then gives it no commit to land on, and the reader lands on the one its row stood on
-    // (`RepoPage.settleTreeAfterPass`): `landed=` that commit chosen, `wip=` the pane left.
+    // (`RepoPage.settleCarriedAfterPass`): `landed=` that commit chosen, `wip=` the pane left.
     PageStage {
         id: carriedGoneTimer
         name: "carried_gone"
