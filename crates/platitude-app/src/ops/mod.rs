@@ -2,7 +2,10 @@
 //! press until the answer, and which answer puts it down.
 //!
 //! Plain Rust — no `qtbridge`, session or repository — so the transitions
-//! run under a bare `cargo test`.
+//! run under a bare `cargo test`. The bridge's half is held by
+//! `cargo xtask structure` (`structure::bridgeless`): the record a value
+//! crosses as stands with the model that hands it over
+//! (`models::repo_tab::records`).
 //!
 //! A write is named by the id the queue accepted it under
 //! (`platitude_core::OperationId` as the bridge carries it: never zero, and

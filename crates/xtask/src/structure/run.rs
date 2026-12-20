@@ -6,9 +6,9 @@ use super::lengths::{
     BACKSTOP, Counted, RULES, check_baseline, check_ledger, comment_share, names, read_ledger, scan,
 };
 use super::{
-    bare_objects, canvases, confined, covered_names, deferrals, door_words, env, keys, labels,
-    late_seats, menu_words, modules, placements, popups, relied_messages, singletons, textboxes,
-    throwaway,
+    bare_objects, bridgeless, canvases, confined, covered_names, deferrals, door_words, env, keys,
+    labels, late_seats, menu_words, modules, placements, popups, relied_messages, singletons,
+    textboxes, throwaway,
 };
 
 /// One line per failure, and how much was read.
@@ -31,7 +31,7 @@ const SHIPPED_LACKS: &str =
     "file(s) reaching for something a shipped build does not carry (.claude/rules/app-ui.md)";
 
 /// In the order a run says them.
-const CHECKS: [Check; 18] = [
+const CHECKS: [Check; 19] = [
     Check {
         ask: modules::check,
         red: SHIPPED_LACKS,
@@ -154,6 +154,12 @@ const CHECKS: [Check; 18] = [
         red: "read(s) into a seat built late that may not be built yet",
         rule: Some(late_seats::RULE),
         green: "product files building each late seat before they read into it",
+    },
+    Check {
+        ask: bridgeless::check,
+        red: "line(s) bringing the bridge into what the application holds of a write",
+        rule: Some(bridgeless::RULE),
+        green: "files of the app's ops naming no bridge",
     },
 ];
 
