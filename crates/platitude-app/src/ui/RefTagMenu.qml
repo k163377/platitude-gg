@@ -93,7 +93,7 @@ AppMenu {
 
     /// Stands the card on that row, off answers already in hand. `oidHex` is the row's commit, where a name would be
     /// made, tag or not. `facts` is what the carrying menu read (`RefMenuFacts.stand`): on a tag's row, `card` the
-    /// tag's record (`NavSectionModel.tagMenu` — `pushRemote` where pushes go, `lease` where that remote last had this
+    /// tag's record (`NavSectionModel.cardOf` — `pushRemote` where pushes go, `lease` where that remote last had this
     /// name when elsewhere, `reach` / `carriers` where the deletes reach, `rowGoes`),
     /// `tagAt` the commit the tag here points at now, and `menu` core's answer for the rows (`GitFacts.menuOn` —
     /// which there are, and why each greys). All of it is in hand before the card

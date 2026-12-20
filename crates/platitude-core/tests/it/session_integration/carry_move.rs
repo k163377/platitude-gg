@@ -1524,8 +1524,8 @@ async fn a_move_that_fails_outright_stashes_nothing() {
 mod periodic {
     use super::*;
 
-    /// A plain `checkout` (not `checkout_leaving_operation`) is still git's
-    /// refusal: core does not abort anything nobody asked it to.
+    /// A plain `TreeWrite::Checkout` (not `CheckoutLeavingOperation`) is
+    /// still git's refusal: core does not abort anything nobody asked it to.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "git's own refusal of a move while a pick stands: not worth the pre-merge run"]
     async fn an_ordinary_move_still_refuses_while_a_pick_is_standing() {

@@ -52,7 +52,7 @@ Item {
     }
     }
 
-    /// The card on core's answer `menu`, the tag's record as `NavSectionModel.tagMenu` answers for a name `origin`
+    /// The card on core's answer `menu`, the tag's record as `NavSectionModel.cardOf` answers for a name `origin`
     /// carries: the deletes reach it, and a drift holds them back. `over` replaces any of the record's fields, or
     /// `tagAt` and `hides`. `again`: why the menu stands again with the card up (`RefTagMenu.standOn`'s — `follow` /
     /// `wait`), none as it is raised.

@@ -958,9 +958,9 @@ fn a_branch_card_reads_its_upstream_off_one_record() {
 }
 
 /// Both doors' push answers off one snapshot, leased by one hand: the
-/// toolbar's (`headPush`, the branch HEAD is on as the worktree holds it)
-/// and a branch row's (`branchPushFacts`) name as the overwrite's lease the
-/// commit the remote branches list where the counts are against. The row
+/// toolbar's (`headPushFacts`, the branch HEAD is on as the worktree holds
+/// it) and a branch row's (`branchPushFacts`) name as the overwrite's lease
+/// the commit the remote branches list where the counts are against. The row
 /// of the branch the tree is on has no seat: its door is the toolbar.
 #[test]
 fn both_doors_lease_to_the_listed_tip_off_one_snapshot() {

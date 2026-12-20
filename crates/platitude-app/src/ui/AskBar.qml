@@ -254,7 +254,7 @@ Rectangle {
     onOnFloorChanged: if (!bar.onFloor && !(bar.open && !bar.held)) bar.leave()
     /// An answer is under way on a pill that takes presses: being pressed through, or its full fill standing after the
     /// last press (`HoldDriver.gesturing`) — which only a standing question's pill takes. It keeps the middle — a
-    /// report waits until it is over, then takes the question's place (`RepoPage.showNotice`; user decision — ask
+    /// report waits until it is over, then takes the question's place (`RepoPage.stackNotice`; user decision — ask
     /// before changing). A plain pill answers at once. Read off the gesture alone: what the page does as it ends moves
     /// `standing`, and the count is the one the gesture began with (`armedPresses`) — a pill turned into a count under
     /// a hand already down is still a plain press, and the next question's count, dressed on this one's floor, is not

@@ -276,7 +276,7 @@ Item {
         }
     }
     // The run's landing: the plan away, the write answered, the old head's row gone and the new one drawn,
-    // and the status the write asked for in (`statusFrom`, the report number its answer named — a status read while
+    // and the status the write asked for in (`headSeq`, the report number its answer named — a status read while
     // the rebase was out stands the worktree row up for the operation, and a picture taken on the answer alone is of
     // that row, which the status after the write takes away). `wip=` is the row at the picture, so the claim is
     // read, not inferred from what stood around it (`Awaited.claim`, re-said at each picture as `verify::verbs::CLAIMS`

@@ -353,7 +353,7 @@ impl AppBackend {
 
     /// On Windows, puts back Win+Arrow, the taskbar's menu and minimising
     /// from the taskbar button, which a window asking for none of the drawn
-    /// buttons loses (P3-確認事項 §ウィンドウ chrome); a no-op elsewhere.
+    /// buttons loses (`winframe::keep_system_gestures`); a no-op elsewhere.
     #[qslot]
     fn keep_window_gestures(&self) {
         crate::winframe::keep_system_gestures();

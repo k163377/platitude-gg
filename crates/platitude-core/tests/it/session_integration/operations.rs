@@ -734,10 +734,10 @@ async fn a_closed_session_accepts_nothing() {
     session.close_and_wait().await;
 }
 
-/// Where an entry stands is read as the write runs (`stash::selector_now`):
-/// a drop queued ahead renumbers the entry behind it, and the apply still
-/// takes the entry the screen chose, by its commit — not whatever stands at
-/// its old place, nor git's refusal of a place no longer there.
+/// Where an entry stands is read as the write runs (`stash::place`): a drop
+/// queued ahead renumbers the entry behind it, and the apply still takes the
+/// entry the screen chose, by its commit — not whatever stands at its old
+/// place, nor git's refusal of a place no longer there.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_apply_queued_behind_a_drop_takes_the_entry_it_was_asked_for() {
     let mut repo = holding_two_stashes();
