@@ -1,7 +1,7 @@
 //! What a non-zero push was: outdated, turned down here by the `pre-push`
 //! hook, turned down over there and for what, or a plain failure.
 //!
-//! Kept apart from [`super::push`] because the tag commands read it too
+//! Kept apart from [`mod@super::push`] because the tag commands read it too
 //! ([`super::tags`]) and none of it looks at a [`super::PushSpec`].
 //!
 //! Read off `--porcelain`'s stdout: the failure message (stderr first)

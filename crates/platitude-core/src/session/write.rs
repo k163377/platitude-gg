@@ -976,7 +976,7 @@ impl Burst {
     }
 
     /// Whether the queue starts `next` without reading behind this burst:
-    /// its kind joins within the ceiling ([`joins`]), and its turn comes
+    /// its kind joins within the ceiling ([`joins()`]), and its turn comes
     /// the moment the last write's places go back — in this tree and in
     /// every other it puts work into. Behind a write of another session it
     /// would wait with this burst unread, and the reads made then would cross

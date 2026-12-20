@@ -1,4 +1,4 @@
-//! The per-line state machine [`super::read`] drives, and what it
+//! The per-line state machine [`super::read()`] drives, and what it
 //! tallies on the way through one file's patch.
 
 use super::{Eol, Reading};

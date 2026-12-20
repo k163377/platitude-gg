@@ -52,7 +52,8 @@ pub enum GitError {
     /// half done, so the screen reports it (デザイン規約 §答えの要らない報せ).
     ///
     /// Logged the same as [`GitError::Failed`]; `report` is what the screen
-    /// is made of, and its [`ReportKind`] says which refusal this is.
+    /// is made of, and its [`crate::report::ReportKind`] says which refusal
+    /// this is.
     ///
     /// Boxed: every `Result<_, GitError>` carries the widest variant
     /// (`result_large_err`).
@@ -144,9 +145,12 @@ pub enum GitError {
     /// A write this end worked out could not stand, and stopped before
     /// git — carrying the [`WriteReport`] the screen states it from.
     ///
-    /// [`GitError::Reported`] one step earlier. Nothing ran, so it names no
-    /// command and no exit code: showing one would name a command the
-    /// reader never ran (デザイン規約 §git が言ったことを読む場所).
+    /// [`GitError::Reported`] one step earlier. Nothing of the write itself
+    /// ran, so it names no command and no exit code: showing one would name a
+    /// command the reader never ran (デザイン規約 §git が言ったことを読む場所).
+    /// What was run ahead of it — the copy for the discard record — has rows
+    /// of its own in the log, where a refusal over one
+    /// ([`crate::report::ReportKind::CopyRefused`]) sends the reader.
     ///
     /// Every refusal this end decides before git and the screen must state
     /// (a plan's refusals, a tip that moved, a rewrite over a standing

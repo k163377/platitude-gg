@@ -53,7 +53,7 @@ pub struct Segment {
     pub color: u8,
     /// A synthetic leash (WIP → HEAD, stash → base), or an edge of a commit
     /// drawn only for the discard log's picked entry
-    /// (`session::LogRow::provisional`); the history the repository holds
+    /// (`session::CommitNode::provisional`); the history the repository holds
     /// is always solid.
     pub dashed: bool,
 }

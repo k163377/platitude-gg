@@ -1,7 +1,7 @@
 //! The pure half of a push: what one could do, decided from
 //! configuration and counts already in hand.
 //!
-//! Nothing here runs git; [`super::push`] does, sending what the press
+//! Nothing here runs git; [`super::push()`] does, sending what the press
 //! decided off the same keys ([`super::push_spec`]), and the two must
 //! resolve the same destination or the toolbar names a remote the send
 //! never goes to. The name shown, the counts, whether it can be pressed and the lease

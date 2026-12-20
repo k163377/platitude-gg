@@ -11,7 +11,7 @@
 //!
 //! An opening, a reading behind the listing while nothing paces, and the
 //! tests read every worktree in one pass instead
-//! ([`RepoSession::refresh_carried`]), one at a time all the same.
+//! ([`super::RepoSession::refresh_carried`]), one at a time all the same.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

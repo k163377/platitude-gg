@@ -590,8 +590,9 @@ pub fn rename_unfinished(
 
 /// A rename that got as far as the new name, whose old name git would not
 /// remove ([`ReportKind::HalfRenamed`]). `failed` is that removal's error,
-/// carried for the log ([`GitError::Reported`]'s display); one git did not
-/// answer — a cancel, a git that did not start — comes back as it is.
+/// carried for the log ([`crate::error::GitError::Reported`]'s display); one
+/// git did not answer — a cancel, a git that did not start — comes back as
+/// it is.
 #[must_use]
 pub fn half_renamed(name: &str, failed: crate::error::GitError) -> crate::error::GitError {
     if !matches!(failed, crate::error::GitError::Failed { .. }) {

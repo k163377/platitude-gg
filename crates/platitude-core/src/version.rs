@@ -242,7 +242,7 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `--include-untracked`, `--keep-index`, `--staged` (2.35),
 ///   `apply --index` / `--no-index` (gitcli's negation of the `OPT_BOOL`,
 ///   against `stash.index` (2.52)) of a commit (git-stash.txt v2.43.0:
-///   "<stash> may be any commit that looks like" one, for apply only),
+///   "`<stash>` may be any commit that looks like" one, for apply only),
 ///   `drop stash@{<date>}` (the reflog date form, git-stash.txt's
 ///   `stash@{2.hours.ago}`; which entry it removes is v2.43.0 `reflog.c`
 ///   `reflog_delete`, `stash::place`), `store -m`.

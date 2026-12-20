@@ -91,7 +91,7 @@ impl GraphBuilder {
     }
 
     /// The same row from what the lanes are made of: the commit's id and
-    /// its parents'. A drawn row carries both (`LogRow::parents`), so a
+    /// its parents'. A drawn row carries both (`CommitNode::parents`), so a
     /// graph can be laid out again without asking git (`session::relay`).
     pub fn push_ids(&mut self, oid: &Oid, parents: &[Oid], dashed_edge: bool) -> GraphRow {
         let row = self.next_row;

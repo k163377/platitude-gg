@@ -8,7 +8,7 @@
 //! about the tree the tree never said.
 //!
 //! Off the rows alone: the lanes need only each row's id and parents
-//! (`LogRow::parents`) and whether it is a stash (`stash_ref`), so
+//! (`CommitNode::parents`) and whether it is a stash (`stash_ref`), so
 //! laying out again costs a pass over the window and no git
 //! (`GraphBuilder::push_ids`). A synthetic row coming or going moves no
 //! lane or colour of the history below (`graph::tests::leash` pins it by
@@ -70,7 +70,7 @@ pub(super) struct Walked {
 pub(super) struct WalkedRow {
     pub(super) oid: Oid,
     pub(super) stash: bool,
-    /// Drawn for the discard log's picked entry ([`LogRow::provisional`]).
+    /// Drawn for the discard log's picked entry ([`CommitNode::provisional`]).
     pub(super) provisional: bool,
     content: u64,
     /// One past this row's last parent in [`Walked::parents`].

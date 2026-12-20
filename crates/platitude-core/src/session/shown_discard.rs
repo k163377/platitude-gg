@@ -1,7 +1,7 @@
 //! The discard log's picked entry on the graph (`discards`): the walk
 //! takes the entry's tips as more starting points, and the commits only
 //! those tips reach come out provisional — drawn for the entry, not
-//! because the repository holds them ([`LogRow::provisional`]).
+//! because the repository holds them ([`CommitNode::provisional`]).
 //!
 //! The commits are the reader's answer (`discards::Discard::lost`), handed
 //! in with the tips: the walk marks them as it meets them, and a pass laid

@@ -16,7 +16,7 @@ pub fn is_valid_message(message: &str) -> bool {
 ///   names the commit the work stood on, not the work, so it answers empty.
 /// - `On <branch>: <label>` — pushed with `--message`. Cut at the first
 ///   `": "`, since a detached HEAD puts `(no branch)` in that slot.
-/// - `<label>` — put there by `stash store` ([`super::rename`]).
+/// - `<label>` — put there by `stash store` ([`super::rename()`]).
 ///
 /// Nothing marks where a prefix ends, so a label that opens like one is
 /// misread: `On second thought: …` loses its first words, and one opening

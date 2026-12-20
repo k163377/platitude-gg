@@ -65,7 +65,7 @@ impl LogTotals {
 pub(super) struct StreamItem {
     pub(super) meta: CommitMeta,
     pub(super) stash_ref: Option<String>,
-    /// Only the discard log's picked entry reaches it ([`LogRow::provisional`]).
+    /// Only the discard log's picked entry reaches it ([`CommitNode::provisional`]).
     pub(super) provisional: bool,
 }
 

@@ -11,9 +11,9 @@
 //! `.gitattributes` is missing — that is where other git GUIs' accidents
 //! gather. The notices only say.
 //!
-//! (a) and (b) are exact and settled here by [`read`]. (c) and (d) need to
+//! (a) and (b) are exact and settled here by [`read()`]. (c) and (d) need to
 //! know what the files around this one look like, which the patch cannot
-//! say; [`read`] reports the shape and the caller pairs it with a baseline.
+//! say; [`read()`] reports the shape and the caller pairs it with a baseline.
 //!
 //! # Why the patch bytes and not `ls-files --eol`
 //!
