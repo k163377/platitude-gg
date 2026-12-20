@@ -9,7 +9,7 @@ import platitude.ui.words
 Item {
     id: root
     width: 400
-    height: 400
+    height: 600
 
     readonly property int presses: Metrics.holdPressesWarned
 
@@ -116,6 +116,47 @@ Item {
         target: exitRow
         signalName: "picked"
     }
+    /// A rebase stopped on a conflict, as the exit card reads it (`WorktreeModel`), and what the card sends
+    /// (`RepoTab.resolveOperation`).
+    readonly property QtObject stopTree: QtObject {
+        id: stopTree
+        readonly property string opText: "REBASING"
+        readonly property bool opStanding: true
+        readonly property string opAlso: ""
+        readonly property string opCommand: "rebase"
+        property int opStep: 1
+        readonly property int opSteps: 5
+        readonly property bool opEditing: false
+        readonly property string opEditOid: ""
+        readonly property bool opMerging: false
+        readonly property bool opStepping: true
+        readonly property bool opSkipFree: false
+        readonly property int conflictCount: 1
+        readonly property int stagedCount: 0
+        readonly property bool unstagedBesideGitlinks: false
+        readonly property int readingRevision: 0
+        readonly property bool detached: true
+        readonly property string headCalled: "HEAD"
+    }
+    readonly property QtObject stopTab: QtObject {
+        id: stopTab
+        property var sent: []
+        readonly property bool stagingUnseen: false
+        readonly property bool committerMissing: false
+        readonly property bool identityMissing: false
+        readonly property int writesOutRevision: 0
+        function doorWaits(door, name) { return false }
+        function resolveOperation(how, command, step) {
+            stopTab.sent = stopTab.sent.concat([how + " " + command + " " + step])
+        }
+    }
+    OpExitCard {
+        id: exitCard
+        y: 300
+        width: 360
+        repoTab: stopTab
+        worktree: stopTree
+    }
     /// A menu row aimed at a ref, which a read under the open menu can move (`BranchDeleteRow`'s premise).
     AppMenu {
         id: menu
@@ -184,6 +225,8 @@ Item {
             exitRow.enabled = true
             exitRow.holdDrive.unspoil()
             exitPicks.clear()
+            stopTree.opStep = 1
+            stopTab.sent = []
             menu.dismiss()
             menuRow.holdPresses = root.presses
             menuRow.premise = "here"
@@ -666,6 +709,38 @@ Item {
             compare(exitRow.rowTip.lead, "")
             exitRow.enabled = true
             verify(exitRow.alertShown, "said again once it can be pressed, within its time")
+        }
+
+        /// The exit card's row with `code` on it.
+        function cardRow(code) {
+            const pending = [exitCard]
+            while (pending.length > 0) {
+                const item = pending.pop()
+                if (item.code === code)
+                    return item
+                pending.push(...item.children)
+            }
+            fail("no " + code + " row on the card")
+        }
+
+        /// A rebase carried on outside stops again on its next commit, held there as it was here, so the count cannot
+        /// tell the two stops apart: without the stop for a premise, the last press would take the one nobody pressed
+        /// for, and core hold to it (`integrate::StopSeen`).
+        function test_an_exit_cards_count_does_not_follow_the_stop_that_replaced_it_data() {
+            return [{ tag: "--skip" }, { tag: "--abort" }]
+        }
+        function test_an_exit_cards_count_does_not_follow_the_stop_that_replaced_it(data) {
+            const row = cardRow(data.tag)
+            mouseClick(row, 20, 10)
+            tryVerify(() => row.holdProgress > 0)
+            stopTree.opStep = 2
+            compare(row.holdProgress, 0, "dropped at once, not by the idle reset")
+            verify(row.alertShown, "and told on the row")
+            for (let i = 1; i < root.presses; i++)
+                mouseClick(row, 20, 10)
+            compare(stopTab.sent, [], "the stop under the presses went, so nothing is sent")
+            mouseClick(row, 20, 10)
+            compare(stopTab.sent, [data.tag.substring(2) + " rebase 2"], "until the presses go through on the new one")
         }
 
         /// A menu row says it too — shaken, lifted, its tip on the line alone, with none of the marks the row's whole

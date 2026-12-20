@@ -85,9 +85,12 @@ Rectangle {
         return false
     }
 
-    /// A way out of the stop this card shows — the operation and, where it counts them, the step. git's `--skip` and
-    /// `--abort` name no stop, so the press carries this one and core refuses it where another stands by the time it
-    /// runs (`integrate::StopSeen`).
+    /// The stop this card shows, as the press names it to core ([`leave`]): the operation and, where it counts them,
+    /// the step. What every counted way out is aimed at (`HoldDriver.premise`): a rebase carried on outside stops
+    /// again with its rows as they were, and the presses made on the stop before it would take the new one.
+    readonly property string stop: opExitCard.worktree.opCommand + "\n" + opExitCard.worktree.opStep
+    /// A way out of the stop this card shows ([`stop`]). git's `--skip` and `--abort` name no stop, so the press
+    /// carries this one and core refuses it where another stands by the time it runs (`integrate::StopSeen`).
     function leave(how) {
         opExitCard.repoTab.resolveOperation(how, opExitCard.worktree.opCommand, opExitCard.worktree.opStep)
     }
@@ -270,6 +273,7 @@ Rectangle {
             // revert onto content already there is skipped by core and lands as nothing having happened
             // (`integrate::pick`).
             holdPresses: opExitCard.skipIsFree ? 0 : Metrics.holdPressesWarned
+            premise: opExitCard.stop
             // The work done on this stop goes with it, and the discard record keeps none of a stopped operation's.
             holdTone: Theme.danger
             onPicked: opExitCard.leave("skip")
@@ -302,6 +306,7 @@ Rectangle {
             visible: !opExitCard.worktree.opMerging
             enabled: !opExitCard.commandOut
             holdPresses: Metrics.holdPressesWarned
+            premise: opExitCard.stop
             // Everything the operation did since it started goes, none of it on the discard record.
             holdTone: Theme.danger
             onPicked: opExitCard.leave("abort")
@@ -319,6 +324,7 @@ Rectangle {
             tone: Theme.danger
             frameColor: Theme.danger
             holdPresses: Metrics.holdPressesWarned
+            premise: opExitCard.stop
             // The whole command in git's spelling (§git 用語のコード表記), as the commit button's `commit --amend`: on a
             // one-row exit the chip is the only thing naming the operation. The words read on from the chip as one
             // sentence and name where it lands, as the commit button above names where it commits
