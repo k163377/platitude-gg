@@ -310,13 +310,12 @@ async fn head_log(
     ))
 }
 
-/// The commit a reword of `from` made, on the first-parent line of `on` (a
-/// branch's full ref, or `HEAD`): the one there with `from`'s parents that
-/// is not `from`. A reword keeps the parents, and on one first-parent line
-/// no two commits share them, so the answer is exact whatever landed since
-/// — a commit made on top after the amend, or one the reword was replayed
-/// under. `None` where `on` no longer holds such a commit (reset
-/// elsewhere, or back to `from`).
+/// The commit an amend of `from`'s message made, on the first-parent line of
+/// `on` (a branch's full ref, or `HEAD`): the one there with `from`'s
+/// parents that is not `from`. An amend keeps the parents, and on one
+/// first-parent line no two commits share them, so the answer is exact
+/// whatever was committed on top since. `None` where `on` no longer holds
+/// such a commit (reset elsewhere, or back to `from`).
 ///
 /// One walk: `from` is a tip of its own, and `^from^@` stops both at its
 /// parents, so `from` comes out once with its parents beside it and the

@@ -446,6 +446,7 @@ fn a_landing_that_takes_the_files_place() -> (TestRepo, platitude_core::integrat
 async fn a_rebase_that_left_work_in_the_stash_records_and_tells_its_landing() {
     let (mut repo, onto) = a_landing_that_takes_the_files_place();
     let head = repo.head_seen();
+    let topic = oid(&repo.git(&["rev-parse", "topic"]));
     let (sink, session) = opened(&repo).await;
 
     let asked = session
@@ -473,6 +474,8 @@ async fn a_rebase_that_left_work_in_the_stash_records_and_tells_its_landing() {
     assert!(seat_lit(&sink));
     let main = (true, RefNamespace::LocalBranch, "main".to_string());
     assert_eq!(row_told(&sink), Some(main));
+    let now = oid(&repo.git(&["rev-parse", "topic"]));
+    assert_eq!(rewrote(&sink), [(topic, now)]);
     session.close_and_wait().await;
 }
 
@@ -562,6 +565,22 @@ async fn a_plan_that_left_work_in_the_stash_records_its_landing() {
             "{case}: one entry for both"
         );
         assert!(seat_lit(&sink), "{case}");
+        let now = oid(&repo.git(&["rev-parse", "HEAD"]));
+        assert_eq!(rewrote(&sink), [(oid(&last), now)], "{case}");
         session.close_and_wait().await;
     }
+}
+
+/// What a landing said it made of the commits it laid again, old beside
+/// new.
+fn rewrote(sink: &CaptureSink) -> Vec<(platitude_core::Oid, platitude_core::Oid)> {
+    sink.events
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|event| match event {
+            SessionEvent::WriteRewrote { became, .. } => Some(became.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
 }

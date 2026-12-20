@@ -82,10 +82,10 @@ pub enum TabMsg {
     /// left HEAD where it was (`SessionEvent::WriteAside`). Arrives before
     /// the `WriteState` ending that write, as [`Self::WriteStopped`] does.
     WriteAside,
-    /// The commit the reword in flight made (`SessionEvent::WriteReworded`),
-    /// as hex. Arrives before the `WriteState` ending that write, as
-    /// [`Self::WriteStopped`] does.
-    WriteReworded(String),
+    /// What the rewrite in flight made of the commits it laid again, old
+    /// beside new (`SessionEvent::WriteRewrote`). Arrives before the
+    /// `WriteState` ending that write, as [`Self::WriteStopped`] does.
+    WriteRewrote(Vec<(platitude_core::Oid, platitude_core::Oid)>),
     /// A read the page's pace started has ended (`SessionEvent::PacedRead`):
     /// this tree's where `worktree` is `None`, else that worktree's, by the path git
     /// printed.

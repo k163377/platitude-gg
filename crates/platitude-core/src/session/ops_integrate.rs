@@ -121,7 +121,8 @@ impl RepoSession {
     }
 
     /// Runs a squash / drop / reword plan, the branches it moved together
-    /// and what it moved HEAD off told to the discard log as a rebase's are.
+    /// and what it moved HEAD off told to the discard log as a rebase's are,
+    /// and the page told what each commit became ([`Self::owe_replayed`]).
     pub(super) async fn run_plan_told(
         &self,
         exec: &GitExecutor,
@@ -135,7 +136,29 @@ impl RepoSession {
         self.note_landing(landing);
         self.record_rebase_group(exec, repo, before, cancel).await;
         self.owe_page(PageRead::LeftBehind(head));
+        self.owe_replayed(landing, &plan.upstream, plan.tip, &plan.steps);
         rest
+    }
+
+    /// Leaves word to read what a plan onto `upstream`, composed off the tip
+    /// `tip`, made of its commits, once it has run to its end. A stop has
+    /// laid only part of them, and takes the page to the worktree
+    /// ([`Self::note_landing`]).
+    pub(super) fn owe_replayed(
+        &self,
+        landing: integrate::Landing,
+        upstream: &str,
+        tip: Oid,
+        steps: &[sequencer::RebaseStep],
+    ) {
+        let laid = crate::rewritten::Laid::of(steps);
+        if landing == integrate::Landing::Done && !laid.is_empty() {
+            self.owe_page(PageRead::Replayed {
+                onto: upstream.to_string(),
+                tip,
+                laid,
+            });
+        }
     }
 
     /// Reads what the settings field can offer: tools named in config

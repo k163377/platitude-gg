@@ -14,7 +14,7 @@
 //! carries the same answer fields, written once ([`Answer::fields`]), with
 //! what only its way knows beside them, flat.
 
-use platitude_core::OperationKind;
+use platitude_core::{Oid, OperationKind};
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
 use crate::encode::{Fields, Record, bridge_id, field, has_field, optional_record};
@@ -38,9 +38,9 @@ pub(super) struct WriteAnswer {
     pub(super) stopped: bool,
     /// It left a commit at the tip to go to.
     pub(super) at_tip: bool,
-    /// The commit a landed reword made, as hex — empty where none was found
-    /// (`TabMsg::WriteReworded`).
-    pub(super) reworded_to: String,
+    /// What it made of the commits it laid again, old beside new
+    /// (`TabMsg::WriteRewrote`).
+    pub(super) rewrote: Vec<(Oid, Oid)>,
     /// git's own words where it was refused, empty where it landed.
     pub(super) error: String,
     /// What this application says of it where the command log has no row
@@ -65,6 +65,19 @@ impl WriteAnswer {
     /// What the press it answers asked, where one here waited on it.
     pub(super) fn asked(&self) -> Option<&Asked> {
         self.press.as_ref().map(|press| &press.asked)
+    }
+
+    /// What the write made of the commit `reading`, for the page to go on
+    /// reading it as (`RepoTab.rewrittenBy`) — told however the rest of the
+    /// write went (`SessionEvent::WriteRewrote`). But a reword that answers
+    /// a failure moves nobody: its boxes stay open on the commit, the words
+    /// in them to save again (`DetailsPane.settleSaving`).
+    pub(super) fn made_of(&self, reading: Oid) -> Option<Oid> {
+        if self.kind == OperationKind::Reword && !self.landed {
+            return None;
+        }
+        let found = self.rewrote.iter().find(|(old, _)| *old == reading);
+        found.map(|(_, new)| *new)
     }
 
     /// A refusal the page tells (`refusals()`), whichever press it answers
@@ -216,7 +229,6 @@ pub struct AnswerMeaning {
     pub(super) stale_diff: bool,
     pub(super) moved_head: bool,
     pub(super) reworded: bool,
-    pub(super) reworded_to: String,
     pub(super) move_refused: bool,
     pub(super) reword_refused: bool,
 }
@@ -236,11 +248,6 @@ impl AnswerMeaning {
                 && matches!(kind, OperationKind::Commit | OperationKind::Stash)),
             moved_head: landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset),
             reworded: landed && kind == OperationKind::Reword,
-            reworded_to: if landed && kind == OperationKind::Reword {
-                answer.reworded_to.clone()
-            } else {
-                String::new()
-            },
             move_refused: !landed && kind == OperationKind::Checkout,
             reword_refused: !landed && kind == OperationKind::Reword,
         })
@@ -254,7 +261,6 @@ impl Record for AnswerMeaning {
             .put("staleDiff", &self.stale_diff)
             .put("movedHead", &self.moved_head)
             .put("reworded", &self.reworded)
-            .put("rewordedTo", &self.reworded_to)
             .put("moveRefused", &self.move_refused)
             .put("rewordRefused", &self.reword_refused)
             .done()
@@ -266,7 +272,6 @@ impl Record for AnswerMeaning {
             stale_diff: field(map, "staleDiff")?,
             moved_head: field(map, "movedHead")?,
             reworded: field(map, "reworded")?,
-            reworded_to: field(map, "rewordedTo")?,
             move_refused: field(map, "moveRefused")?,
             reword_refused: field(map, "rewordRefused")?,
         })
@@ -576,11 +581,6 @@ mod tests {
                 stale_diff: flag(sample, 3),
                 moved_head: flag(sample, 4),
                 reworded: flag(sample, 5),
-                reworded_to: if flag(sample, 5) {
-                    "0123abcd".into()
-                } else {
-                    String::new()
-                },
                 move_refused: flag(sample, 6),
                 reword_refused: flag(sample, 7),
             });

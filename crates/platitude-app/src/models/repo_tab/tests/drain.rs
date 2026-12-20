@@ -176,28 +176,66 @@ fn a_refused_reword_is_said_of_that_refusal_alone() {
     }
 }
 
-// The commit a reword made is said between its start and its answer
-// (`TabMsg::WriteReworded`), and the answer lands there — for that reword
-// alone: the next one found nothing, and lands on HEAD.
+/// What a rewrite made of its commits is said between its start and its
+/// answer (`TabMsg::WriteRewrote`), and the page asks that answer for the
+/// commit it reads (`rewrittenBy`) — that write's alone: the next one says
+/// nothing of its own.
 #[test]
-fn a_reword_lands_on_the_commit_it_made_and_only_that_reword_does() {
+fn a_commit_read_goes_on_as_what_the_answers_own_write_made_of_it() {
+    let id = |digit: &str| digit.repeat(40);
+    let pair = |old: &str, new: &str| {
+        let of = |digit| platitude_core::Oid::from_hex_str(&id(digit)).expect("an id");
+        (of(old), of(new))
+    };
     let mut tab = RepoTab::default();
     tab.hear(vec![
-        started(OURS, K::Reword),
-        TabMsg::WriteReworded("0123abcd".into()),
-        answered(OURS, K::Reword, ""),
+        started(OURS, K::Rebase),
+        TabMsg::WriteRewrote(vec![pair("a", "b"), pair("c", "d")]),
+        answered(OURS, K::Rebase, ""),
+        started(OURS + 1, K::Drop),
+        TabMsg::WriteRewrote(vec![pair("d", "e")]),
+        answered(OURS + 1, K::Drop, "the carried work is in the stash"),
     ]);
-    assert_eq!(last_meaning(&tab).reworded_to, "0123abcd");
+    let ours = bridge_id(OURS);
+    assert_eq!(tab.rewritten_by(ours, id("a")), id("b"));
+    assert_eq!(tab.rewritten_by(ours, id("c")), id("d"));
+    assert_eq!(tab.rewritten_by(ours, id("d")), "", "no commit of that one");
+    assert_eq!(tab.rewritten_by(ours, String::new()), "", "none is read");
+    assert_eq!(
+        tab.rewritten_by(ours + 1, id("d")),
+        id("e"),
+        "landed, whatever failed behind it"
+    );
 
     tab.hear(vec![
-        started(OURS, K::Reword),
-        answered(OURS, K::Reword, ""),
+        started(OURS, K::Rebase),
+        answered(OURS, K::Rebase, ""),
     ]);
     assert_eq!(
-        last_meaning(&tab).reworded_to,
+        tab.rewritten_by(ours, id("a")),
         "",
-        "nothing found for this one"
+        "nothing said by this one"
     );
+}
+
+/// A reword that answers a failure keeps its boxes open on the commit they
+/// were opened on (`DetailsPane.settleSaving`).
+#[test]
+fn a_reword_that_answers_a_failure_moves_nobody() {
+    let id = |digit: &str| digit.repeat(40);
+    let of = |digit| platitude_core::Oid::from_hex_str(&id(digit)).expect("an id");
+    for (error, now) in [
+        ("", id("b")),
+        ("the carried work is in the stash", String::new()),
+    ] {
+        let mut tab = RepoTab::default();
+        tab.hear(vec![
+            started(OURS, K::Reword),
+            TabMsg::WriteRewrote(vec![(of("a"), of("b"))]),
+            answered(OURS, K::Reword, error),
+        ]);
+        assert_eq!(tab.rewritten_by(bridge_id(OURS), id("a")), now, "{error}");
+    }
 }
 
 /// The answers of one notify are each the page's to act on for its kind: a

@@ -72,7 +72,7 @@ impl RepoTab {
         self.amend_empties = false;
         self.last_write_stopped = false;
         self.last_write_aside = false;
-        self.last_write_reworded.clear();
+        self.last_write_rewrote.clear();
         self.write_watch = WriteWatch::default();
         self.write_answers = Vec::new();
         self.spent_draft = None;
@@ -145,7 +145,7 @@ mod tests {
                 landed: false,
                 stopped: false,
                 at_tip: false,
-                reworded_to: String::new(),
+                rewrote: Vec::new(),
                 error: "! [rejected]".into(),
                 head_seq: 0,
                 kept: false,

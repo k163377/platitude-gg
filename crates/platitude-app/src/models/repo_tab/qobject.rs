@@ -638,6 +638,21 @@ impl RepoTab {
         crate::encode::Listed::new(self.answers_as(AnswerMeaning::of))
     }
 
+    /// What the commit `reading` became in the write this notify's answer
+    /// `id` is of (`answerMeanings()`), or "" where that write left it as it
+    /// was or it did not come through: where a page reading it goes on
+    /// (`RepoPage.absorbAnswerMeaning`).
+    #[qslot]
+    pub(super) fn rewritten_by(&self, id: i32, reading: String) -> String {
+        let made = crate::encode::oid_arg(&reading).and_then(|reading| {
+            self.answer_as(|answer| {
+                (bridge_id(answer.id) == id && !answer.left).then(|| answer.made_of(reading))
+            })
+            .flatten()
+        });
+        crate::encode::oid_text(made)
+    }
+
     #[qslot]
     fn attach(&mut self, tab_id: i32) {
         self.attach_feed(tab_id)

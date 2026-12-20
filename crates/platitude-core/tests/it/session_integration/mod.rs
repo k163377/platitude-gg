@@ -46,6 +46,7 @@ mod published;
 mod query;
 mod rebuild;
 mod refresh_reads;
+mod rewrote;
 mod settlement;
 mod shallow;
 mod shown_hidden;

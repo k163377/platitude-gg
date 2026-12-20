@@ -7,7 +7,7 @@ use platitude_core::remote::{PushForce, PushSpec, RemoteBranch, RemoteTag, Track
 use platitude_core::session::{
     ElsewhereWrite, FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, StashWrite, TreeWrite, Write,
 };
-use platitude_core::{OperationKind, ReportKind};
+use platitude_core::{Oid, OperationKind, ReportKind};
 use qtbridge::{QmlObject, qobject};
 
 use crate::encode::{Optional, bridge_id};
@@ -362,10 +362,10 @@ pub struct RepoTab {
     /// (`WriteAnswer::at_tip`). Raised and lowered as `last_write_stopped`
     /// is.
     last_write_aside: bool,
-    /// The commit the write in flight reworded to (`TabMsg::WriteReworded`),
-    /// empty for none: where its answer lands (`WriteAnswer::reworded_to`).
+    /// What the write in flight made of the commits it laid again
+    /// (`TabMsg::WriteRewrote`), for its answer (`WriteAnswer::rewrote`).
     /// Raised and lowered as `last_write_stopped` is.
-    last_write_reworded: String,
+    last_write_rewrote: Vec<(Oid, Oid)>,
     /// How many write answers this tab has put on the list
     /// (`write_answers`), its own and a left worktree's alike — a fetch
     /// nobody asked for answers on a count of its own (`auto_fetch_seq`).

@@ -42,7 +42,7 @@ async fn squash_and_reword_run_through_the_write_queue() {
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "reworded head");
     assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), parent);
-    assert_eq!(reworded_to(&sink), Some(repo.git(&["rev-parse", "HEAD"])));
+    assert_eq!(became(&sink, &head), Some(repo.git(&["rev-parse", "HEAD"])));
     session.close_and_wait().await;
 }
 
@@ -71,7 +71,10 @@ async fn a_reword_names_the_commit_it_made_under_one_landed_since_the_press() {
         repo.git(&["log", "-1", "--format=%s", "HEAD~1"]),
         "new words"
     );
-    assert_eq!(reworded_to(&sink), Some(repo.git(&["rev-parse", "HEAD~1"])));
+    assert_eq!(
+        became(&sink, &tip),
+        Some(repo.git(&["rev-parse", "HEAD~1"]))
+    );
     session.close_and_wait().await;
 }
 
@@ -118,7 +121,10 @@ async fn a_commit_landing_under_the_rewords_amend_is_kept_and_the_reword_replaye
         "three",
         "and the newcomer as it was made"
     );
-    assert_eq!(reworded_to(&sink), Some(repo.git(&["rev-parse", "HEAD~1"])));
+    assert_eq!(
+        became(&sink, &tip),
+        Some(repo.git(&["rev-parse", "HEAD~1"]))
+    );
     session.close_and_wait().await;
 }
 
@@ -128,15 +134,19 @@ fn reached_the_amend(event: &SessionEvent) -> bool {
         if display.starts_with("git diff-tree --quiet"))
 }
 
-/// The commit a reword's landing names (`SessionEvent::WriteReworded`),
-/// told ahead of the write's answer.
-fn reworded_to(sink: &CaptureSink) -> Option<String> {
+/// What a rewrite said the commit `old` became
+/// (`SessionEvent::WriteRewrote`), told ahead of the write's answer.
+fn became(sink: &CaptureSink, old: &str) -> Option<String> {
+    let old = oid(old);
     sink.events
         .lock()
         .unwrap()
         .iter()
         .find_map(|event| match event {
-            SessionEvent::WriteReworded { to, .. } => Some(to.to_hex()),
+            SessionEvent::WriteRewrote { became, .. } => became
+                .iter()
+                .find(|(from, _)| *from == old)
+                .map(|(_, to)| to.to_hex()),
             _ => None,
         })
 }

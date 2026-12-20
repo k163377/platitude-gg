@@ -318,7 +318,15 @@ fn rebase(
             session
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
+            let tip = head.first().copied();
             session.owe_page(PageRead::LeftBehind(head));
+            // A stop has laid only part of them, as `owe_replayed` says.
+            if landing == integrate::Landing::Done
+                && let Some(tip) = tip
+            {
+                let onto = onto.oid;
+                session.owe_page(PageRead::Rebased { onto, tip });
+            }
             session.owe_page(PageRead::RebasedRow { onto });
             rest
         }),
@@ -349,6 +357,7 @@ fn rebase_interactive(
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
             session.owe_page(PageRead::LeftBehind(head));
+            session.owe_replayed(landing, &upstream, expect_head, &steps);
             rest
         }),
     )
@@ -363,8 +372,8 @@ fn reword(session: Arc<RepoSession>, oid: Oid, message: String, seen: HeadSeen) 
         OperationKind::Reword,
         task(move |exec, repo, cancel| async move {
             head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Reword, &cancel).await?;
-            // Where the page lands: the commit this made, looked for on the
-            // line it was made on (`PageRead::Reworded`).
+            // The line the amend is made on: where what it replaced is read
+            // back, and what it made is looked for (`PageRead::Reworded`).
             let on = seen.branch().map_or_else(
                 || "HEAD".to_string(),
                 |branch| format!("refs/heads/{branch}"),
@@ -383,11 +392,7 @@ fn reword(session: Arc<RepoSession>, oid: Oid, message: String, seen: HeadSeen) 
             }
             let edit = sequencer::Edit::Reword(message);
             let plan = sequencer::plan_edit(&exec, &repo.workdir, oid, edit, &cancel).await?;
-            // A reword that answers a failure has its box stay open and lands
-            // the page nowhere, so the commit is not looked for.
-            session.run_plan_told(&exec, &repo, &plan, &cancel).await?;
-            session.owe_page(PageRead::Reworded { from: oid, on });
-            Ok(())
+            session.run_plan_told(&exec, &repo, &plan, &cancel).await
         }),
     )
 }

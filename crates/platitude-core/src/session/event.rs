@@ -625,16 +625,19 @@ pub enum SessionEvent {
         id: OperationId,
         kind: OperationKind,
     },
-    /// The commit a landed reword made (`commit::reworded`), found by its
-    /// parents on the branch's first-parent line whatever landed since —
-    /// a commit made on top after the amend, or one the reword replayed
-    /// under. The [`WriteFinished`](SessionEvent::WriteFinished) that
-    /// follows is the write's answer; this is where the screen lands, not
-    /// on whatever HEAD has become. None comes where the branch no longer
-    /// holds it, or the page has been left.
-    WriteReworded {
+    /// What a landed rewrite made of the commits it laid again, each old
+    /// id beside its new one (`rewritten`, `commit::reworded`): where the
+    /// screen goes on reading the commit it stands on (デザイン規約
+    /// §履歴を合流させる). The
+    /// [`WriteFinished`](SessionEvent::WriteFinished) that follows is the
+    /// write's answer. A commit missing from it was left where it was, or
+    /// did not come through as itself — dropped, folded away, already in the
+    /// new base. None comes for a write that stopped or laid nothing again,
+    /// where the line has moved on past telling, or where the page has been
+    /// left.
+    WriteRewrote {
         id: OperationId,
-        to: Oid,
+        became: Vec<(Oid, Oid)>,
     },
     /// A write's git command ended — the second of its three boundaries,
     /// between acceptance and [`WriteSettled`](SessionEvent::WriteSettled);

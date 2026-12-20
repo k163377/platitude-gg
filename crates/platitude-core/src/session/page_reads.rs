@@ -39,6 +39,7 @@
 
 use super::writes::{MoveSeen, ref_now};
 use super::*;
+use crate::rewritten;
 
 /// One thing a write leaves to be read for the page (module doc).
 #[derive(Debug)]
@@ -98,12 +99,21 @@ pub(super) enum PageRead {
     /// refused for a name standing elsewhere over there too.
     FarTags { remote: Option<String> },
     /// The commit a landed reword of `from` made, on the first-parent line
-    /// of `on` (`commit::reworded`): where the page lands
-    /// ([`SessionEvent::WriteReworded`]). Read after git, not off HEAD, so
-    /// a commit landed on top since — in the stretch before the write's
-    /// turn, which makes the reword a replay under it, or after the amend —
-    /// does not take the landing.
+    /// of `on` (`commit::reworded`): what `from` became
+    /// ([`SessionEvent::WriteRewrote`]), where the reword was an amend.
+    /// Read after git, not off HEAD, so a commit landed on top since is not
+    /// taken for it.
     Reworded { from: Oid, on: String },
+    /// What a landed plan onto `onto` made of the commits it `laid` off the
+    /// tip `tip` ([`SessionEvent::WriteRewrote`]).
+    Replayed {
+        onto: String,
+        tip: Oid,
+        laid: rewritten::Laid,
+    },
+    /// The same of a landed rebase onto the commit `onto`, whose todo git
+    /// wrote.
+    Rebased { onto: Oid, tip: Oid },
 }
 
 impl RepoSession {
@@ -220,18 +230,39 @@ impl RepoSession {
             }
             PageRead::Reworded { from, on } => {
                 let found = crate::commit::reworded(exec, &repo.workdir, &from, &on, page).await?;
-                match (found, self.running_write()) {
-                    (Some(to), Some(write)) => {
-                        self.sink
-                            .event(SessionEvent::WriteReworded { id: write.id, to });
-                    }
-                    (Some(_), None) => {
-                        tracing::warn!("a reword was found with no write being served")
-                    }
-                    (None, _) => tracing::debug!(%on, "the reworded commit is not on the branch"),
+                if found.is_none() {
+                    tracing::debug!(%on, "the reworded commit is not on the branch");
                 }
+                self.tell_rewrote(found.map(|to| (from, to)).into_iter().collect());
                 Ok(())
             }
+            PageRead::Replayed { onto, tip, laid } => {
+                let workdir = &repo.workdir;
+                let made = rewritten::by_todo(exec, workdir, &onto, &tip, &laid, page).await?;
+                self.tell_rewrote(made);
+                Ok(())
+            }
+            PageRead::Rebased { onto, tip } => {
+                let onto = onto.to_hex();
+                let made = rewritten::by_authorship(exec, &repo.workdir, &onto, &tip, page).await?;
+                self.tell_rewrote(made);
+                Ok(())
+            }
+        }
+    }
+
+    /// Says what the write under way made of the commits it laid again
+    /// ([`SessionEvent::WriteRewrote`]), where it laid any.
+    fn tell_rewrote(&self, became: Vec<(Oid, Oid)>) {
+        if became.is_empty() {
+            return;
+        }
+        match self.running_write() {
+            Some(write) => self.sink.event(SessionEvent::WriteRewrote {
+                id: write.id,
+                became,
+            }),
+            None => tracing::warn!("a rewrite was told with no write being served"),
         }
     }
 

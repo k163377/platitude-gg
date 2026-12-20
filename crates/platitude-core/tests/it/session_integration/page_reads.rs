@@ -58,6 +58,8 @@ enum Page {
 }
 
 const LEFT_BEHIND: &str = "rev-list -1";
+/// The line a rewrite took beside the one it left.
+const BOTH_LINES: &str = "log -z '--format=%H%x00%P%x00";
 const ROWS_REF: &str = "for-each-ref '--format=%(refname)%00";
 
 fn took_away(event: &SessionEvent) -> bool {
@@ -387,7 +389,7 @@ async fn nothing_is_read_once_left_behind_a_rebase_onto_a_row_whose_branch_moved
             (repo, None, Box::new(ask))
         },
         does_it: "rebase ",
-        reads: &[LEFT_BEHIND, ROWS_REF],
+        reads: &[LEFT_BEHIND, BOTH_LINES, ROWS_REF],
         tells: Some(row_moved),
         local: true,
     })

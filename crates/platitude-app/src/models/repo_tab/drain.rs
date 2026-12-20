@@ -277,7 +277,7 @@ impl RepoTab {
                 // flag is already standing when the answer below is read.
                 TabMsg::WriteStopped => self.last_write_stopped = true,
                 TabMsg::WriteAside => self.last_write_aside = true,
-                TabMsg::WriteReworded(to) => self.last_write_reworded = to,
+                TabMsg::WriteRewrote(became) => self.last_write_rewrote = became,
                 TabMsg::PacedRead { worktree: None } => {
                     self.paced_seq = self.paced_seq.wrapping_add(1)
                 }
@@ -306,7 +306,7 @@ impl RepoTab {
                         // has not stopped yet — nor landed aside.
                         self.last_write_stopped = false;
                         self.last_write_aside = false;
-                        self.last_write_reworded.clear();
+                        self.last_write_rewrote.clear();
                         self.read_writes_out(false);
                     } else {
                         self.settle_write(
@@ -618,7 +618,7 @@ impl RepoTab {
             landed,
             stopped: self.last_write_stopped,
             at_tip,
-            reworded_to: std::mem::take(&mut self.last_write_reworded),
+            rewrote: std::mem::take(&mut self.last_write_rewrote),
             error,
             own_words,
             head_seq,
@@ -682,7 +682,7 @@ impl RepoTab {
             landed: !failed,
             stopped: false,
             at_tip: false,
-            reworded_to: String::new(),
+            rewrote: Vec::new(),
             error,
             own_words,
             head_seq: 0,

@@ -88,7 +88,7 @@ impl Default for RepoTab {
             amend_watched: false,
             last_write_stopped: false,
             last_write_aside: false,
-            last_write_reworded: String::new(),
+            last_write_rewrote: Vec::new(),
             write_seq: 0,
             discard_seq: 0,
             taken_seq: 0,

@@ -2665,7 +2665,7 @@ FocusScope {
         else if (answer.atTip || (answer.reworded && page.rewordFollows)) {
             page.pendingWipSelect = false
             page.pendingHeadSelect = true
-            page.pendingHeadOid = answer.reworded ? answer.rewordedTo : ""
+            page.pendingHeadOid = answer.reworded ? repoTab.rewrittenBy(answer.id, page.selectedOid) : ""
             // The first report that may answer it: the report in hand may be from before the write.
             page.pendingHeadFromSeq = answer.headSeq
             page.pendingHeadAsked = true

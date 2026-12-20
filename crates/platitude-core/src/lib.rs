@@ -48,6 +48,7 @@ pub mod remote;
 pub mod repo;
 pub mod report;
 pub mod reveal;
+pub(crate) mod rewritten;
 pub(crate) mod scratch;
 pub mod sequencer;
 pub mod session;

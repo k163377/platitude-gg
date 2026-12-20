@@ -768,30 +768,6 @@ async fn the_reworded_commit_is_found_under_a_commit_made_on_top_after_it() {
     assert_eq!(found.map(|found| found.to_hex()), Some(made));
 }
 
-/// The reword replayed under a commit landed on the branch before it ran:
-/// the reworded commit below the newcomer, read off the branch.
-#[tokio::test]
-async fn the_reworded_commit_is_found_below_the_commit_it_was_replayed_under() {
-    let mut repo = TestRepo::init();
-    let base = repo.commit_file_id("seed.txt", "seed\n", "root");
-    let from = repo.commit_file_id("a.txt", "a\n", "old words");
-    let newcomer = repo.commit_file_id("b.txt", "b\n", "landed since");
-    let branch = repo.git(&["symbolic-ref", "--short", "HEAD"]);
-    repo.git(&["switch", "--quiet", "--detach", &base]);
-    repo.git(&["cherry-pick", &from]);
-    repo.git(&["commit", "--amend", "--quiet", "-m", "new words"]);
-    let made = repo.git(&["rev-parse", "HEAD"]);
-    repo.git(&["cherry-pick", &newcomer]);
-    repo.git(&["switch", "--quiet", "-C", &branch]);
-    let (exec, cancel) = env();
-
-    let on = format!("refs/heads/{branch}");
-    let found = commit::reworded(&exec, &repo.path, &oid(&from), &on, &cancel)
-        .await
-        .expect("read");
-    assert_eq!(found.map(|found| found.to_hex()), Some(made));
-}
-
 /// The branch put back on the commit the reword replaced holds no reworded
 /// commit: nothing to land on, and not the old one.
 #[tokio::test]
