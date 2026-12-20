@@ -20,7 +20,7 @@ function endOver(picture, scale, box, wash, window, band) {
     const ground = Math.max(laid, 255 * window.r)
     const top = Math.round(Math.max(rows.top, box.top) * scale)
     const bottom = Math.round(Math.min(rows.bottom, box.bottom) * scale)
-    const from = Math.ceil((box.right + 1) * scale) - 1
+    const from = Math.ceil(box.right * scale)
     const columns = []
     for (let x = from; x > from - 24 * scale; x--) {
         let brightest = 0
@@ -34,4 +34,11 @@ function endOver(picture, scale, box, wash, window, band) {
             return (x + (brightest - ground) / (peak - ground)) / scale
     }
     return NaN
+}
+
+/// How far an end read off a picture (`endOver`) may stand from where the layout puts it: `own` where the picture's
+/// pixels are the layout's, and a pixel of the picture at another `scale`, whose pixels a glyph is rounded to while the
+/// layout keeps its own.
+function stray(scale, own) {
+    return scale === 1 ? own : Math.max(own, 1 / scale)
 }

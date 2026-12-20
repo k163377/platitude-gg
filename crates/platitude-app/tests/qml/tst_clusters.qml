@@ -11,10 +11,12 @@ import "inked.js" as Inked
 // mark, a character past the 16 bits, an emoji, a variation selector, a joined emoji, a flag. Read off the parts that
 // draw names, at every width a pixel apart round where they cut, and off what they draw — never by the boundaries'
 // own code: the checks below say, character by character, what may not stand on either side of a cut.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 900
-    height: 700
+    width: 1800
+    height: 1400
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     // Dark, as the window's grounds are: the ink is read off the picture against it.
@@ -307,17 +309,18 @@ Control {
             tryVerify(() => slim.cutText.indexOf("\u2026") >= 0 && combo.cutValue.indexOf("\u2026") >= 0
                             && rocketChip.width > 0)
             const picture = grabImage(root)
+            const s = root.Window.window.devicePixelRatio
             for (const [item, what, kept] of [[slim, "the slim field", 1], [combo, "the combo", 1],
                                               [rocketChip, "the chip", 0]]) {
                 const at = item.mapToItem(root, Qt.point(0, 0))
                 let runs = 0
                 let last = -10
-                for (let x = Math.ceil(at.x); x < Math.floor(at.x + item.width); x++) {
+                for (let x = Math.ceil(at.x * s); x < Math.floor((at.x + item.width) * s); x++) {
                     let warm = false
-                    for (let y = Math.ceil(at.y); y < Math.floor(at.y + item.height) && !warm; y++)
+                    for (let y = Math.ceil(at.y * s); y < Math.floor((at.y + item.height) * s) && !warm; y++)
                         warm = picture.red(x, y) > 150 && picture.red(x, y) - picture.blue(x, y) > 60
                     if (warm) {
-                        if (x - last > Theme.fontMd / 2)
+                        if (x - last > Theme.fontMd / 2 * s)
                             runs++
                         last = x
                     }
@@ -328,9 +331,9 @@ Control {
 
         /// A cut value stands in for the whole up to the frame: the whole, drawn clear under the pieces, keeps its
         /// emoji's colours, and the box clips it at its own edge, past the room. Read in the padding after the room,
-        /// inside the border and a pixel past the room's edge, where the cut's own last letter may lay its edge:
-        /// nothing there but the box's wash. Swept a few pixels at a time, so an emoji of the whole would stand in that
-        /// padding at some width.
+        /// inside the border (a line two of the picture's pixels wide is drawn half a pixel into the box) and a pixel
+        /// past the room's edge, where the cut's own last letter may lay its edge: nothing there but the box's wash.
+        /// Swept a few pixels at a time, so an emoji of the whole would stand in that padding at some width.
         function test_a_cut_value_hides_the_whole_up_to_the_frame() {
             const value = "feature/" + "\u{1F680}".repeat(12) + "-ready"
             slim.text = value
@@ -341,15 +344,18 @@ Control {
                 combo.width = width
                 tryVerify(() => slim.cutText.indexOf("\u2026") >= 0 && combo.cutValue.indexOf("\u2026") >= 0)
                 const picture = grabImage(root)
+                const s = root.Window.window.devicePixelRatio
                 for (const [box, what] of [[slim, "the slim field"], [combo, "the combo"]]) {
                     const cut = box.idleLabel
                     const holder = cut.parent
                     const wash = cut.ground
                     verify(wash.a > 0.99, what + ": a wash under the cut")
-                    const from = Math.ceil(cut.mapToItem(root, Qt.point(cut.width, 0)).x) + 1
-                    const to = Math.floor(holder.mapToItem(root, Qt.point(holder.width, 0)).x) - Theme.borderWidth
-                    const top = Math.ceil(holder.mapToItem(root, Qt.point(0, 0)).y) + Theme.borderWidth
-                    const bottom = Math.floor(holder.mapToItem(root, Qt.point(0, holder.height)).y) - Theme.borderWidth
+                    const line = Theme.borderWidth
+                    const from = Math.ceil(cut.mapToItem(root, Qt.point(cut.width + 1, 0)).x * s)
+                    const to = Math.floor(holder.mapToItem(root, Qt.point(holder.width - line, 0)).x * s)
+                             - (Math.round(line * s) > 1 ? 1 : 0)
+                    const top = Math.ceil(holder.mapToItem(root, Qt.point(0, line)).y * s)
+                    const bottom = Math.floor(holder.mapToItem(root, Qt.point(0, holder.height - line)).y * s)
                     let off = null
                     for (let x = from; x < to && off === null; x++) {
                         for (let y = top; y < bottom && off === null; y++) {

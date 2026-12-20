@@ -10,10 +10,12 @@ import "chips.js" as Chips
 // line box; a kanji rises over them (Noto Sans CJK JP on Ubuntu: to the row under the top border), and one more pixel
 // would put it on the border. Read off the picture: each border row is one colour along its straight run, the rows
 // past the frame the page's.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 700
-    height: 700
+    width: 1400
+    height: 1400
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     background: Rectangle {

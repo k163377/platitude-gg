@@ -14,10 +14,12 @@ import "inked.js" as Inked
 // kind of word says — a name behind its mark from the seat's head to half a gap past its last ink, a command half a
 // gap off both ends of its advance — and stands at one height against the baseline whatever the name and whichever
 // weight: what sets it is the face, the step and the word's use, never the letters of the name it is under.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 1500
-    height: 1800
+    width: 3000
+    height: 3600
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     // Dark, as the window's grounds are: the ink is read off the picture against it.
@@ -339,7 +341,8 @@ Control {
                     const seat = MarkSeat.air * sample.modelData.size
                     verify(before >= seat - 1, named + ": the seat's air before the mark, " + before.toFixed(2))
                     const after = g.right - root.inkEnd(picture, ground)
-                    fuzzyCompare(after, Theme.spaceXs / 2, 0.4, named + ": half a gap after the name's ink")
+                    fuzzyCompare(after, Theme.spaceXs / 2, Inked.stray(root.Window.window.devicePixelRatio, 0.4),
+                                 named + ": half a gap after the name's ink")
                 }
             }
         }

@@ -9,10 +9,12 @@ import platitude.ui.face
 // name or the row opens with —, every name's letters on its ground, and one cut in the middle with its mark where its
 // `…` was laid out. Read off the picture: the letters are Qt's own layout's, the ground and the mark worked out apart
 // from them.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 700
-    height: 500
+    width: 1400
+    height: 1000
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     background: Rectangle {

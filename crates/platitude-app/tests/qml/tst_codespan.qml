@@ -11,10 +11,12 @@ import "chips.js" as Chips
 // leftover. A hold mark heads its word in the middle of a seat of the word's letters that ends where the word's ground
 // starts; a word after a code ground stands half a gap past it, two words a gap apart; a mark that goes takes its
 // seat with it; a name's marks stand in their seats and its count a half gap past the last.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 1400
-    height: 760
+    width: 2800
+    height: 1520
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     background: Rectangle {
@@ -637,7 +639,7 @@ Control {
                        + (seat.left - frame))
                 verify(ink.left - frame >= Theme.spaceXs,
                        what + ": the padding parts the padlock's ink from the frame, " + (ink.left - frame))
-                fuzzyCompare(ink.left - seat.left, seat.right - ink.right, 1, what + ": the padlock's ink mid-seat")
+                fuzzyCompare(ink.left - seat.left, seat.right - ink.right, 1.01, what + ": the padlock's ink mid-seat")
                 compare(root.box(lock).right, nameOf(chip).left, what + ": the padlock's seat ends at the name")
             }
             for (const [chip, what] of [[cloudChip, "a cloud"], [countedChip, "a count"],

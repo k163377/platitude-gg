@@ -12,10 +12,12 @@ import platitude.ui
 // the ground on a line of Japanese stands two pixels over its ink, and the ink crosses its foot; read with the space a
 // line breaks at, a name's last line before the words it broke from stands on the words' ascent, a pixel or more
 // under its own (`CardText.lineRuns`).
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 700
-    height: 1100
+    width: 1400
+    height: 2200
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     // Dark, as the window's grounds are: the ink is read off the picture against it.

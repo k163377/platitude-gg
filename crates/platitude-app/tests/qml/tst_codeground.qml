@@ -11,10 +11,12 @@ import "inked.js" as Inked
 // sentence, a line of words, a toolbar button, a stopped operation's way out) and at each size and weight a word is set
 // in there. Every one of them is a `CodeGround`; in a text of several lines it leaves half a gap to the next line's,
 // and under a button's word and a name's run it keeps a quarter of a gap — air under the descenders all the same.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 760
-    height: 500
+    width: 1520
+    height: 1000
     // Dark, as the window's grounds are: the ink is read off the picture against it.
     background: Rectangle {
         color: Theme.bgBase
@@ -349,7 +351,7 @@ Control {
             const picture = grabImage(root)
             for (const [place, what] of places) {
                 const past = root.pastInk(picture, root.markedGround(place))
-                verify(Math.abs(past - Theme.spaceXs / 2) <= 0.5,
+                verify(Math.abs(past - Theme.spaceXs / 2) <= Inked.stray(root.Window.window.devicePixelRatio, 0.5),
                        what + ": the ground ends " + past.toFixed(2) + " past the ink at its right")
             }
         }

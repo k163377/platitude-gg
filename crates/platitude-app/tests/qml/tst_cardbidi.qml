@@ -11,10 +11,12 @@ import platitude.ui.face
 // stands in its room ahead of its name. Each name has a word space after it: a sign set against a name (`name?`)
 // stands under the half gap its ground hangs past the name's ink, as it does after any name. A wrapped name's second
 // line is the hard case: its first character in the text is drawn at the line's right, its letters from the left.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 520
-    height: 860
+    width: 1040
+    height: 1720
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     background: Rectangle {

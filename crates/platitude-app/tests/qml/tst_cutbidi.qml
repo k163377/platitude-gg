@@ -13,10 +13,12 @@ import platitude.ui
 // A value cut at its end is the whole line hidden from the edge it ends at, as a browser cuts one: every letter drawn
 // stands where it stands on the whole line, up to the mark at that edge.
 // And a name of two faces, cut between them, stands on one baseline.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 700
-    height: 420
+    width: 1400
+    height: 840
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
     background: Rectangle {
@@ -213,8 +215,10 @@ Control {
             }
             return { left: Math.min(...reds) / s - laid.x, right: (Math.max(...reds) + 1) / s - laid.x }
         }
-        /// `item` draws `head`, `tail` and the mark between them as that line stands them.
+        /// `item` draws `head`, `tail` and the mark between them as that line stands them. At a scale that is no whole
+        /// number each letter falls on a part of a pixel of its own, and the same letters read further apart.
         function checkCut(item, whole, head, tail, font, said) {
+            const s = root.Window.window.devicePixelRatio
             layOut(whole, head, tail, font)
             const mark = root.find(item, part => part instanceof CutMark && part.visible)
             verify(mark !== null, said + ": the cut mark drawn")
@@ -230,12 +234,13 @@ Control {
                      root.letters(picture, laid, 0, dots.left, laid.width)],
                     ["right", root.letters(picture, item, at + mark.implicitWidth, end, end),
                      root.letters(picture, laid, dots.right, laid.width, laid.width)]]) {
-                verify(Math.abs(drawn.length - meant.length) <= 2,
+                verify(Math.abs(drawn.length - meant.length) <= 2 * s,
                        said + ": " + side + " of the mark, " + drawn.length + " columns of letters for " + meant.length
                        + " (" + head + " … " + tail + ")")
                 const off = root.apart(drawn, meant)
-                verify(off < 0.2, said + ": " + side + " of the mark, other letters than the line's: "
-                       + off.toFixed(2) + " apart (" + head + " … " + tail + ")")
+                verify(off < (Number.isInteger(s) ? 0.2 : 0.25),
+                       said + ": " + side + " of the mark, other letters than the line's: " + off.toFixed(2)
+                       + " apart (" + head + " … " + tail + ")")
             }
         }
 

@@ -346,7 +346,8 @@ Control {
             const seat = MarkSeat.air * size
             verify(air.before >= seat - 1,
                    what + ": the seat's air before the mark, " + seat + " at least: " + air.before)
-            fuzzyCompare(air.after, Theme.spaceXs / 2, 0.4, what + ": half a gap after the name")
+            fuzzyCompare(air.after, Theme.spaceXs / 2, Inked.stray(root.Window.window.devicePixelRatio, 0.4),
+                         what + ": half a gap after the name")
         }
 
         /// The ground's start against the seat and its end against the ink. Half a gap before the seat, the ground adds
