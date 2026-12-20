@@ -38,8 +38,9 @@ pub struct PlanStepItem {
     pub(super) shown: String,
     /// One of `ACTIONS`, as the verb chip spells it.
     pub(super) action: String,
-    /// The reword's replacement message, as the two boxes hold it. An
-    /// empty pair runs as a plain `pick` (`RebasePlanModel::todo_action_of`).
+    /// The reword's replacement message, as the two boxes saved it
+    /// (`set_message`). An empty pair runs as a plain `pick`
+    /// (`RebasePlanModel::todo_action_of`).
     pub(super) msg_subject: String,
     pub(super) msg_body: String,
 }

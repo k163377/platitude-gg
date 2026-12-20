@@ -172,7 +172,7 @@ impl RebasePlanModel {
         self.changed();
     }
 
-    /// Stores row `row`'s reword as the right pane's two boxes type it;
+    /// Stores row `row`'s reword as the right pane's save hands it over;
     /// the row's shown subject follows ([`RebasePlanModel::shown_of`]).
     #[qslot]
     fn set_message(&mut self, row: i32, subject: String, body: String) {
