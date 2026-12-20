@@ -433,6 +433,42 @@ fn land_refuses_a_dirty_seat_and_a_rebase_that_stops_is_walked_back() {
     assert_eq!(sb.main_sha(), main_before);
 }
 
+/// git asks the hook about the ref with the primary's files already the
+/// branch's: a fast-forward refused there leaves the checkout as main has
+/// it, with what somebody left edited in it.
+#[test]
+fn a_refused_fast_forward_leaves_the_primary_as_main_has_it() {
+    let sb = Sandbox::new("land-refused-forward");
+    // A hook that lets no main move, which the landing installs from the
+    // primary's own files: an edit there beside the landing's.
+    sb.write(
+        &sb.repo,
+        ".githooks/reference-transaction",
+        "#!/bin/sh\nwhile read -r _ _ ref; do\n  \
+         [ \"$1 $ref\" != \"prepared refs/heads/main\" ] || exit 1\ndone\nexit 0\n",
+    );
+    sb.write(&sb.repo, "internal-docs/aside.md", "# aside\n");
+    sb.git_ok(&sb.repo, &["add", "internal-docs/aside.md"]);
+    // Past the landings' own directory, which the line of landings makes.
+    let stands = || {
+        sb.git_ok(
+            &sb.repo,
+            &["status", "--porcelain", "--", ".", ":!.permits"],
+        )
+    };
+    let edits = stands();
+    let main_before = sb.main_sha();
+
+    sb.write_refs(&sb.seat, 14);
+    sb.write(&sb.seat, "internal-docs/added.md", "# added\n");
+    std::fs::remove_file(sb.seat.join("internal-docs/notes.md")).expect("a file given up");
+    sb.commit_all(&sb.seat, "feat(core): fourteen", &[]);
+    let (ok, text) = sb.land("worktree-a");
+    assert!(!ok && text.contains("fast-forward"), "{text}");
+    assert_eq!(sb.main_sha(), main_before);
+    assert_eq!(stands(), edits, "{text}");
+}
+
 /// No run writes the table of lines, so a seat dirty with it is dirty
 /// with somebody's edit, and refused like any other.
 #[test]

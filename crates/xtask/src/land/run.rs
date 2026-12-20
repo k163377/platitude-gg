@@ -673,7 +673,14 @@ fn current_branch(here: &str) -> Result<String, String> {
 /// Fast-forward main in the tree that has it checked out (the primary).
 /// The branch was just rebased onto main, so anything but a
 /// fast-forward means main moved meanwhile — land again.
+///
+/// git moves the checkout ahead of the ref, so one the hook refused leaves
+/// the branch's files there — the next landing would install its hook, and
+/// take its verdict, from them. They are put back ([`put_back`]).
 fn forward_in(primary: &str, branch: &str) -> Result<(), String> {
+    let candidate = git_query(primary, &["rev-parse", &format!("refs/heads/{branch}")])
+        .ok_or_else(|| format!("git could not read {branch} in the primary checkout"))?;
+    let staged = staged_in(primary);
     let mut command = std::process::Command::new("git");
     command
         .arg("-C")
@@ -683,11 +690,45 @@ fn forward_in(primary: &str, branch: &str) -> Result<(), String> {
     if output.status.success() {
         return Ok(());
     }
+    let left = put_back(primary, &candidate, staged.as_deref())
+        .err()
+        .map(|why| format!("\n{why}"))
+        .unwrap_or_default();
     Err(format!(
-        "the fast-forward of main in the primary checkout was refused:\n{}{}",
+        "the fast-forward of main in the primary checkout was refused:\n{}{}{left}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     ))
+}
+
+/// Walks the primary back from `candidate` to its HEAD after a refused
+/// fast-forward: the paths the two differ in and no other, so an edit
+/// somebody left in the checkout stays. `staged` is what stood in the
+/// index before the merge — the same still there says git refused before it
+/// moved a file, and nothing is put back.
+fn put_back(primary: &str, candidate: &str, staged: Option<&str>) -> Result<(), String> {
+    if staged.is_some() && staged_in(primary).as_deref() == staged {
+        return Ok(());
+    }
+    let mut command = std::process::Command::new("git");
+    command
+        .arg("-C")
+        .arg(primary)
+        .args(["read-tree", "-m", "-u", candidate, "HEAD"]);
+    let output = crate::subprocess::run_captured(&mut command)?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "and the primary checkout was left holding the branch's files — \
+         `git -C {primary} read-tree -m -u {candidate} HEAD` puts main's back, and stopped:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    ))
+}
+
+/// The index of `tree` against its HEAD, as git lists the difference.
+fn staged_in(tree: &str) -> Option<String> {
+    git_query(tree, &["diff-index", "--cached", "HEAD"])
 }
 
 /// Main is checked out nowhere, so the ref can move without leaving any
