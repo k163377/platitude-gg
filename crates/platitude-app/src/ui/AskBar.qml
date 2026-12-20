@@ -93,7 +93,8 @@ Rectangle {
     readonly property alias armedPresses: holdDrive.armedPresses
     /// What the pill's presses are aimed at (`HoldDriver.premise`), where the answer acts on something that can move
     /// under the question with the count the same: the stop a leave puts down (`LeaveFlow`), the commit a replaced
-    /// remote branch is leased to (`RenameCarryFlow`). Empty for a question whose answer is fixed as it is raised.
+    /// remote branch is leased to (`RenameCarryFlow`). Empty where the answer is fixed as the question is raised, or
+    /// what moves it takes the count along (`PublishFlow`: a check takes its answer, and the hold with it, away first).
     property alias premise: holdDrive.premise
     /// The sweep hand over the question's words, exposed so a run can enter it (as `<card>.background.pad` is).
     /// Each of these is the words' (`askBody`): null until the first question stands.

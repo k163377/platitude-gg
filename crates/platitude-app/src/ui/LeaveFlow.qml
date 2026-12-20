@@ -172,8 +172,8 @@ Item {
         when: leaveFlow.asking
         restoreMode: Binding.RestoreNone
     }
-    // The stop the leave puts down, as the exit card's own ways out name theirs (`OpExitCard.stop`): a rebase carried on
-    // outside stops again with the pill as it was, and what its abort throws away is another commit's work.
+    // The stop the leave puts down, as the exit card's own ways out name theirs (`OpExitCard.stop`): a rebase carried
+    // on outside stops again with the pill as it was, and what its abort throws away is another commit's work.
     Binding {
         target: leaveFlow.graphPane
         property: "askPremise"

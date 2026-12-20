@@ -12,17 +12,18 @@ import platitude.ui.input
 // One component for the sidebar's rows, the graph's rows and a chip's unstacked names, so there is one answer to "how
 // long is a double-click".
 //
-// **Two clicks there in a row** is a user decision (ask before changing). What comes between: a press anywhere else —
-// the window, a right-click, a modified click building the graph's choice, a card, a menu, a dialog, a tooltip —, a
-// press that made no click (a drag over the name, a release off the row), the history moving to another commit (arrows,
-// find, a menu), another application. A box springing up from "the row clicked last" plus one more click would meet a
-// hand that went away and came back with no warning. The only clock is the system's double-click interval, a floor,
-// press to press (`click`): a second click made sooner asks for no name — half of a double-click spends both clicks,
-// and one Qt pairs with nothing (the hand carried past the distance between) is a click of its own all the same, which
-// picks the target again and leaves the name be. The second click still does what a click does (the row's jump, again);
-// the box comes up over that, and one opened unmeant goes with Escape or a click elsewhere. The surface marks the
-// target last clicked (`bgSelected`, `NavItemDelegate`'s `chosenBox`), which nothing in between moves: without it the
-// second click has nothing to aim at.
+// **Two clicks there in a row** is a user decision (ask before changing), and so is what keeps the name from being
+// asked for in the wait after the second: whatever would have broken the two, and a key. What comes between: a press
+// anywhere else — the window, a right-click, a modified click building the graph's choice, a card, a menu, a dialog, a
+// tooltip —, a press that made no click (a drag over the name, a release off the row), the history moving to another
+// commit (arrows, find, a menu), another application. A box springing up from "the row clicked last" plus one more
+// click would meet a hand that went away and came back with no warning. The only clock is the system's double-click
+// interval, a floor, press to press (`click`): a second click made sooner asks for no name — half of a double-click
+// spends both clicks, and one Qt pairs with nothing (the hand carried past the distance between) is a click of its own
+// all the same, which picks the target again and leaves the name be. The second click still does what a click does (the
+// row's jump, again); the box comes up over that, and one opened unmeant goes with Escape or a click elsewhere. The
+// surface marks the target last clicked (`bgSelected`, `NavItemDelegate`'s `chosenBox`), which nothing in between
+// moves: without it the second click has nothing to aim at.
 //
 // **A double-click is the hand's** (`InputTimes`), not one timed as the window deals the presses: a frozen window deals
 // two clicks made far apart together, and deals a double-click's second press late — read at dealing, the first pair
@@ -31,14 +32,14 @@ import platitude.ui.input
 // platform's distance between — there and back included —, and sends its double-click event after it; a finger's tap
 // between them leaves the pair as it is, but on Windows, which makes a mouse press of it too and takes the pair there
 // (`input_clock.h`). A pair whose first press a part answering a double-click of its own took — the column boundary, a
-// split bar — is that part's: its second press drifted onto a row is a click of its own there (`InputTimes.pairOwned`).
-// A finger's tap is read on every move the window was dealt (`input_clock.h`), and two ways: with the tap before it
-// wherever that landed, for the rest of a gesture — a click's second, a hush's (`InputTimes.secondPress`) —; and, for
-// the double-tap a target here answers, with the tap a target here took before it alone (`pressTaken`,
-// `InputTimes.closesDouble`), as Qt Quick pairs only the taps it deals a part as a mouse: a tap on the bare ground, or
-// on a part that takes the finger itself (a card's rows), opens no double-tap and spends none, and the tap after it on
-// a row is a first one; a tap on a part answering a double-click of its own (the column boundary) spends the row's tap
-// it pairs with and opens none (`InputTimes.tapTaken`).
+// split bar — is that part's: its second press drifted onto a row is a click of its own there (`InputTimes.pairOwned`;
+// user decision — ask before changing). A finger's tap is read on every move the window was dealt (`input_clock.h`),
+// and two ways: with the tap before it wherever that landed, for the rest of a gesture — a click's second, a hush's
+// (`InputTimes.secondPress`) —; and, for the double-tap a target here answers, with the tap a target here took before
+// it alone (`pressTaken`, `InputTimes.closesDouble`), as Qt Quick pairs only the taps it deals a part as a mouse: a
+// tap on the bare ground, or on a part that takes the finger itself (a card's rows), opens no double-tap and spends
+// none, and the tap after it on a row is a first one; a tap on a part answering a double-click of its own (the column
+// boundary) spends the row's tap it pairs with and opens none (`InputTimes.tapTaken`).
 //
 // **The double-click is answered at its second press** (`doubles`), by the target that press lands on, as Qt's
 // event after it would be — never at that event (`answersDouble`, which answers a run's alone). Qt Quick reads a

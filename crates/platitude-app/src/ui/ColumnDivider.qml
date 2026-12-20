@@ -15,8 +15,8 @@ MouseArea {
     /// before letting go would otherwise read as a drag and put the column straight back under the pointer.
     property bool doubling: false
     /// The press this boundary took last (`InputTimes`), and whether the press in hand is the hand's second with it:
-    /// the one double-click the boundary answers. One begun elsewhere — a row's, its second press drifted onto the
-    /// boundary — is the row's, though Qt sends the boundary its event.
+    /// the one double-click the boundary answers (user decision — ask before changing). One begun elsewhere — a row's,
+    /// its second press drifted onto the boundary — is the row's, though Qt sends the boundary its event.
     property var pressedLast: InputTimes.unknown
     property bool secondHere: false
 
@@ -52,8 +52,9 @@ MouseArea {
     // A finger's tap here is one Qt Quick deals this area as a mouse and pairs with the tap before it, a row's
     // included, sending this area the double-click: it spends the tap a row kept for its double-tap, and is no row's
     // first (`InputTimes.tapTaken`) — else the row's tap would pair again with the next, past the double Qt made.
-    // A mouse's press here is no row's first either (`InputTimes.pairOwned`): a double-click begun here is this
-    // boundary's, and its second press drifted onto a row beside it is a click of its own there.
+    // A mouse's press here is no row's first either (`InputTimes.pairOwned`; user decision — ask before changing): a
+    // double-click begun here is this boundary's, and its second press drifted onto a row beside it is a click of its
+    // own there.
     onPressed: {
         const made = InputTimes.pressed()
         divider.secondHere = InputTimes.secondPress(divider.pressedLast, made)

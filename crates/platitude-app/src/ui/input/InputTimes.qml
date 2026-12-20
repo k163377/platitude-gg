@@ -154,8 +154,8 @@ QtObject {
     /// A part answering a double-click of its own — the column boundary (`ColumnDivider`), a split bar
     /// (`SplitHandleBar`) — took the press `made`: where it is a mouse's, the double-click Qt Gui makes of it with the
     /// press after it is that part's, and that press closes none on the parts (`closesDouble`) — drifted off the part
-    /// onto a row, it is a click of its own there, as a finger's tap is after the boundary's (`tapTaken`). A finger's
-    /// press, or one not heard: nothing.
+    /// onto a row, it is a click of its own there (user decision — ask before changing), as a finger's tap is after the
+    /// boundary's (`tapTaken`). A finger's press, or one not heard: nothing.
     function pairOwned(made) {
         if (times.heard(made))
             InputClock.pairOwned(made.press)
