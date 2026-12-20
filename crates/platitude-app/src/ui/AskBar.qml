@@ -176,8 +176,8 @@ Rectangle {
 
     /// Whether the question stands. **The words stay put when it comes down**: the bar is on screen for the whole
     /// `animStandardMs` it spends going back up, and a bar emptied at the press spends it as a blank band in whatever
-    /// colour its owner's bindings fell back to. The next question replaces the words (`GraphPane.startAsking` dresses the bar,
-    /// then raises it ([`raise`]); `stopAsking` only lowers it).
+    /// colour its owner's bindings fell back to. The next question replaces the words (`GraphPane.startAsking` dresses
+    /// the bar, then raises it ([`raise`]); `stopAsking` only lowers it).
     property bool open: false
     /// Raises the question the bar was just dressed with. One raised by the standing question's own answer takes its
     /// place with the bar still up (`RepoPage.answerRowAsk`), where `open` moves nothing, and gets a pill at rest all
