@@ -6,7 +6,7 @@ import platitude.ui.words
 // What a menu's rows wait for: the rows that start git grey behind held doors (`AppMenu.heldReason`), and a row waits
 // for a write out only where what the write may change meets what the row reads (`MenuLines.under`, core's
 // `menu::Why::Running`) — the writes out as the menu opened, and those asked while it is up. A row that only reads what
-// is on screen (`Copy path`) stays live. When what the menu stands under moves with the menu up, its `MenuLines`
+// is on screen (`CopyPathMenu`'s) stays live. When what the menu stands under moves with the menu up, its `MenuLines`
 // stands it again once a turn (`settleStand`) and the opener stands the rows with the menu keeping its shape
 // (`holdShape`). A card's title row greys with the rows inside it and still opens the card.
 // Which rows a real menu holds is `tst_commitrowmenu.qml`'s; which rows a write's footprint meets is core's
