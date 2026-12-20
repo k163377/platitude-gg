@@ -778,9 +778,8 @@ QtObject {
         default: return qsTr("The commit was not made")
         }
     }
-    /// The heading for a way out of a stopped operation that did nothing: the operation the exit card showed, by the
-    /// verb git knows it by (`WorktreeModel.opCommand`, which the card hands the write), named as `rowMovedLine`
-    /// names one.
+    /// The heading for a way out of a stopped operation that did nothing: the operation the press was made on, by the
+    /// verb git knows it by (`WriteReport::fact`), named as `rowMovedLine` names one.
     function stopUntouched(op) {
         switch (op) {
         case "merge": return qsTr("Nothing was done to the merge")

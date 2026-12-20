@@ -211,8 +211,10 @@ pub enum SessionEvent {
         /// What tells the operation standing from another of its kind
         /// ([`integrate::standing_commits`]). Presses counted on one stop
         /// are dropped where it changes (the app's `WorktreeModel.opStop`),
-        /// and a press on a way out hands it back: what of it the write
-        /// holds to is `integrate::StopSeen`'s. Empty while none stands.
+        /// and every press made on the stop — a way out, a move that puts
+        /// the operation down first, a commit under it — hands it back: what
+        /// of it the write holds to is `integrate::StopSeen`'s. Empty while
+        /// none stands.
         op_commits: String,
         /// What to call the two sides of a conflict, for whatever is
         /// stopped. Default while nothing is.
