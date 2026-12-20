@@ -7,7 +7,7 @@ use crate::support::session::opened;
 use platitude_core::Oid;
 use platitude_core::details::DiffTarget;
 use platitude_core::identity::SignatureStatus;
-use platitude_core::session::{DiffReadOutcome, Recording, SessionEvent};
+use platitude_core::session::{Recording, SessionEvent};
 
 /// Colours arrive behind their rows: a diff that waited for its colours
 /// would show nothing while the colouring runs (`SessionEvent::DiffColoured`).
@@ -110,74 +110,6 @@ async fn the_side_a_diffs_gaps_open_onto_is_read_once() {
             .collect();
         assert_eq!(reads.len(), 1, "{path}: {reads:?}");
     }
-
-    session.close_and_wait().await;
-}
-
-/// A read nobody is waiting for any more hands over nothing — not even its
-/// rows, which carry the fingerprint the next partial stage is refused
-/// against (`RepoSession::diff_epoch`): an abandoned read landing last
-/// would hand the pane one from a file it has left.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_read_the_reader_has_left_hands_over_nothing() {
-    let mut repo = TestRepo::init();
-    repo.commit_file("src/a.rs", "fn a() -> u32 {\n    1\n}\n", "add a");
-    repo.commit_file("src/b.rs", "fn b() -> u32 {\n    1\n}\n", "add b");
-    repo.write_file("src/a.rs", "fn a() -> u32 {\n    2\n}\n");
-    repo.write_file("src/b.rs", "fn b() -> u32 {\n    2\n}\n");
-
-    let (sink, session) = opened(&repo).await;
-
-    // The first click, polled once so it stops waiting on its own git; the
-    // second is asked for while the first is provably in flight.
-    let mut first = Box::pin(session.read_diff_asked(
-        DiffTarget::Unstaged {
-            path: "src/a.rs".to_string(),
-        },
-        0,
-    ));
-    assert!(
-        crate::support::wait::poll_once(&mut first).is_pending(),
-        "the first read is waiting on its own git"
-    );
-    session.load_diff_asked(
-        DiffTarget::Unstaged {
-            path: "src/b.rs".to_string(),
-        },
-        0,
-    );
-
-    // Resumed, it finds itself passed and ends: the completion boundary
-    // the counts below are read against.
-    assert_eq!(
-        crate::support::wait::bounded("the read the reader left", first).await,
-        DiffReadOutcome::Overtaken
-    );
-    sink.wait_for("DiffColoured for b", |evs| {
-        evs.iter()
-            .any(|e| match e {
-                SessionEvent::DiffColoured { target, .. } => {
-                    matches!(target, DiffTarget::Unstaged { path } if path == "src/b.rs")
-                }
-                _ => false,
-            })
-            .then_some(())
-    })
-    .await;
-
-    let about_a = sink.count(|e| {
-        let target = match e {
-            SessionEvent::DiffLoaded { target, .. } | SessionEvent::DiffColoured { target, .. } => {
-                target
-            }
-            _ => return false,
-        };
-        matches!(target, DiffTarget::Unstaged { path } if path == "src/a.rs")
-    });
-    assert_eq!(
-        about_a, 0,
-        "the abandoned read should have published neither rows nor colours"
-    );
 
     session.close_and_wait().await;
 }

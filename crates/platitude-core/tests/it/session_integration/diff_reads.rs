@@ -519,6 +519,74 @@ async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
     session.close_and_wait().await;
 }
 
+/// A read nobody is waiting for any more hands over nothing — not even its
+/// rows, which carry the fingerprint the next partial stage is refused
+/// against (`RepoSession::diff_epoch`): an abandoned read landing last
+/// would hand the pane one from a file it has left.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_the_reader_has_left_hands_over_nothing() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("src/a.rs", "fn a() -> u32 {\n    1\n}\n", "add a");
+    repo.commit_file("src/b.rs", "fn b() -> u32 {\n    1\n}\n", "add b");
+    repo.write_file("src/a.rs", "fn a() -> u32 {\n    2\n}\n");
+    repo.write_file("src/b.rs", "fn b() -> u32 {\n    2\n}\n");
+
+    let (sink, session) = opened(&repo).await;
+
+    // The first click, polled once so it stops waiting on its own git; the
+    // second is asked for while the first is provably in flight.
+    let mut first = Box::pin(session.read_diff_asked(
+        DiffTarget::Unstaged {
+            path: "src/a.rs".to_string(),
+        },
+        0,
+    ));
+    assert!(
+        crate::support::wait::poll_once(&mut first).is_pending(),
+        "the first read is waiting on its own git"
+    );
+    session.load_diff_asked(
+        DiffTarget::Unstaged {
+            path: "src/b.rs".to_string(),
+        },
+        0,
+    );
+
+    // Resumed, it finds itself passed and ends: the completion boundary
+    // the counts below are read against.
+    assert_eq!(
+        crate::support::wait::bounded("the read the reader left", first).await,
+        DiffReadOutcome::Overtaken
+    );
+    sink.wait_for("DiffColoured for b", |evs| {
+        evs.iter()
+            .any(|e| match e {
+                SessionEvent::DiffColoured { target, .. } => {
+                    matches!(target, DiffTarget::Unstaged { path } if path == "src/b.rs")
+                }
+                _ => false,
+            })
+            .then_some(())
+    })
+    .await;
+
+    let about_a = sink.count(|e| {
+        let target = match e {
+            SessionEvent::DiffLoaded { target, .. } | SessionEvent::DiffColoured { target, .. } => {
+                target
+            }
+            _ => return false,
+        };
+        matches!(target, DiffTarget::Unstaged { path } if path == "src/a.rs")
+    });
+    assert_eq!(
+        about_a, 0,
+        "the abandoned read should have published neither rows nor colours"
+    );
+
+    session.close_and_wait().await;
+}
+
 /// The pane reads other worktrees' files under the same paths, so a
 /// read's file is keyed by the worktree as well as the path.
 #[tokio::test(flavor = "multi_thread")]
