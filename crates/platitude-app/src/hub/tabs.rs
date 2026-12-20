@@ -544,11 +544,11 @@ impl Hub {
 
     /// Files a tab's commit editor words under the worktree it stands in (see
     /// [`Draft`]). An empty draft is filed too — otherwise a cleared
-    /// message would come back. `commit` is the commit still out with these
-    /// words, by its write ([`Self::commit_landed`]); none, they are still
-    /// the words of the one they were filed under last, where they are the
-    /// same — put back while a session that went was at it, and left as they
-    /// were.
+    /// message would come back. `commit` is the commit that went out with
+    /// these words, by its write, where the page has not heard its answer
+    /// ([`Self::commit_landed`]); none, they are still the words of the one
+    /// they were filed under last, where they are the same — put back before
+    /// its answer was told, and left as they were.
     pub fn hold_draft(&mut self, id: i32, draft: Draft, commit: Option<u64>) {
         if let Some(tab) = self.tabs.get_mut(&id) {
             let worktree = tab.path.to_string_lossy().into_owned();

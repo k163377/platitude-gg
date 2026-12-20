@@ -13,13 +13,13 @@
 //! the screen are the tab's ([`StandIn`], kept per tab by the hub —
 //! `hub::stand_in`), because a page is taken down behind the tab in front
 //! (`Main.qml`) while the rows stay gone. They outlive the session too
-//! ([`StandIn::session_gone`]), as the write they wait on does. The file rows a stage or a discard moved, and the
-//! parts of the open diff, are the hub's too
-//! ([`StageAhead`] — `hub::stage_ahead`), for another reason: five models
-//! draw them, each asking as it draws in a drain of its own. What one page's
-//! own boxes wait on is that page's ([`Answers`], kept on the tab model the
-//! boxes belong to): a page that went away has nothing left to empty or
-//! walk anybody off.
+//! ([`StandIn::session_gone`]), as the write they wait on does. The file
+//! rows a stage or a discard moved, and the parts of the open diff, are the
+//! hub's too ([`StageAhead`] — `hub::stage_ahead`), for another reason:
+//! five models draw them, each asking as it draws in a drain of its own.
+//! What one page's own boxes wait on is that page's ([`Answers`], kept on
+//! the tab model the boxes belong to): a page that went away has nothing
+//! left to empty or walk anybody off.
 //!
 //! Bringing one more operation here takes three steps that only work
 //! together: the slot that asks for the write records what is pending

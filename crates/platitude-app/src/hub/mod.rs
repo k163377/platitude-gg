@@ -70,8 +70,9 @@ pub struct Draft {
 #[derive(Debug, Default)]
 struct FiledDraft {
     words: Draft,
-    /// The commit these words went out with, by its write, where git had
-    /// not answered it as they were filed: its landing takes them
+    /// The commit these words went out with, by its write, where the page
+    /// had not heard its answer as they were filed — git may have given it
+    /// (`TabMsg::outliving_its_session`): its landing takes them
     /// (`Hub::commit_landed`).
     commit: Option<u64>,
 }
