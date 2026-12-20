@@ -195,7 +195,7 @@ invocation (各 5 run)と、同じ 2 ケース(`big-source` = HEAD の `checker_
   **引き金はコーパスの 2,000 行に 2 つ入る絵文字の subject**(`corpus::shape`)。同じ demo リポジトリ(`basic`)を開くだけの
   settled で切り分けると(Qt 6.10.3 の木): 絵文字なし 164.7–165.6(フォント 2.8MB / 9 ファイル)、
   **絵文字 1 文字の subject を持つコミットを 1 つ足す → 220.4–221.5(フォント 31.5–33.0MB / 165–166 ファイル、 private
-  +25)**。扱いは [P3-確認事項.md](../../internal-docs/P3-確認事項.md) §性能
+  +25)**。扱いは [性能.md](../../internal-docs/性能.md) 「perf の判定行は net で読む」
 
 ## ケース
 
