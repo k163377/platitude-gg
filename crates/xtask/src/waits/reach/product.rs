@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use super::parse::Doc;
+use crate::qml::{Doc, UnitKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Does {
@@ -170,7 +170,7 @@ impl Product {
         let mut signals = HashMap::new();
         for (d, doc) in docs.iter().enumerate().skip(from) {
             for (u, unit) in doc.units.iter().enumerate() {
-                if unit.kind == super::parse::UnitKind::Function {
+                if unit.kind == UnitKind::Function {
                     functions.entry(unit.name.clone()).or_default().push((d, u));
                 }
             }

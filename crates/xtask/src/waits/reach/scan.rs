@@ -6,9 +6,9 @@
 
 use std::ops::Range;
 
-use super::parse::{Bound, expression_end, pattern_names};
 use super::scope::{lexical_scope, parameter_scope};
 use crate::lex::{Token, is_name, matching_close};
+use crate::qml::{Bound, expression_end, pattern_names};
 
 /// Where a path starts: a name, or the value of an expression before it
 /// (a call's answer, an index, a literal).
@@ -99,7 +99,7 @@ pub(super) struct Local {
     /// A parameter — of a function or arrow spelled in the stretch, or a
     /// `catch`'s: given whatever it is handed.
     pub param: bool,
-    /// What of its value it is bound to (`parse::Bound::depth`): 0 the
+    /// What of its value it is bound to (`Bound::depth`): 0 the
     /// value whole, 1 an element or field of it (`const [a] = x`), and so
     /// on; `None` where nothing here follows what it is bound to — a
     /// parameter list's own rest, a `for … of` / `in`'s name.

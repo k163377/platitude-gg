@@ -261,7 +261,7 @@ fn a_pattern_binds_its_names_by_where_they_stand() {
     let tokens = |text: &str| crate::lex::tokens(text, crate::lex::Lang::Qml);
     let names = |text: &str| -> Vec<(String, Option<usize>, Vec<usize>)> {
         let tokens = tokens(text);
-        super::super::parse::pattern_names(&tokens, 0)
+        crate::qml::pattern_names(&tokens, 0)
             .bound
             .into_iter()
             .map(|b| {
@@ -344,11 +344,11 @@ fn a_functions_parameters_are_bound_from_their_own_arguments() {
     );
     assert!(own.is_empty(), "{own:?}");
     let tokens = crate::lex::tokens("[a, b], c = d, ...rest", crate::lex::Lang::Qml);
-    let super::super::parse::UnitParams {
+    let crate::qml::UnitParams {
         params,
         bound,
         evaluated,
-    } = super::super::parse::unit_params(&tokens, 0);
+    } = crate::qml::unit_params(&tokens, 0);
     assert_eq!((evaluated.len(), evaluated.first()), (1, Some(&(8..9))));
     assert_eq!(params, ["", "c", ""]);
     let bound: Vec<_> = bound

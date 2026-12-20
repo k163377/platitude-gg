@@ -1,16 +1,15 @@
-//! The shape of a QML file as the reach check reads it: its objects (a
-//! type, an `id`, the properties and signals it declares, the values it
-//! binds) and the code they hold, each function and handler a unit of its
-//! own with its tokens kept for [`super::scan`]. A member the reading
-//! cannot place is named (`unread`), not skipped: code past it would go
-//! unread.
+//! The shape of a QML file, for the checks that read one by its objects:
+//! each object (a type, an `id`, the properties and signals it declares,
+//! the values it binds) and the code they hold, each function and handler
+//! a unit of its own with its tokens kept. A member the reading cannot
+//! place is named (`unread`), not skipped: code past it would go unread.
 
 use std::ops::Range;
 
 use crate::lex::{Lang, Token, is_name, matching_close, tokens};
 
 /// One QML file.
-pub(super) struct Doc {
+pub(crate) struct Doc {
     pub path: String,
     /// The type the file declares: its name without `.qml`.
     pub name: String,
@@ -24,7 +23,7 @@ pub(super) struct Doc {
     pub unread: Vec<usize>,
 }
 
-pub(super) struct Object {
+pub(crate) struct Object {
     /// The type's last name (`Automation.PageStage` is `PageStage`).
     pub ty: String,
     pub id: Option<String>,
@@ -35,7 +34,7 @@ pub(super) struct Object {
     pub bindings: Vec<(String, Range<usize>)>,
 }
 
-pub(super) struct Prop {
+pub(crate) struct Prop {
     pub name: String,
     /// The declared type's last name: `var`, `int`, `Item`, `alias`.
     pub ty: String,
@@ -44,13 +43,13 @@ pub(super) struct Prop {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum UnitKind {
+pub(crate) enum UnitKind {
     Function,
     Handler,
 }
 
 /// A function or a handler.
-pub(super) struct Unit {
+pub(crate) struct Unit {
     pub object: usize,
     pub kind: UnitKind,
     pub name: String,
@@ -68,7 +67,7 @@ pub(super) struct Unit {
     pub line: usize,
 }
 
-pub(super) fn parse(path: &str, text: &str) -> Doc {
+pub(crate) fn parse(path: &str, text: &str) -> Doc {
     let name = path
         .rsplit(['/', '\\'])
         .next()
@@ -112,7 +111,7 @@ pub(super) fn parse(path: &str, text: &str) -> Doc {
 }
 
 /// Whether a name is a type's: it opens on an upper-case letter.
-pub(super) fn is_type(text: &str) -> bool {
+pub(crate) fn is_type(text: &str) -> bool {
     text.chars().next().is_some_and(char::is_uppercase)
 }
 
@@ -308,7 +307,7 @@ fn function(doc: &mut Doc, object_at: usize, at: usize, end: usize) -> usize {
 
 /// A name a binding pattern binds.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Bound {
+pub(crate) struct Bound {
     pub name: String,
     /// Its token's index.
     pub at: usize,
@@ -324,7 +323,7 @@ pub(super) struct Bound {
 }
 
 /// What a binding pattern binds, and what binding by it evaluates.
-pub(super) struct Pattern {
+pub(crate) struct Pattern {
     pub bound: Vec<Bound>,
     /// The expressions it runs as it binds — each default, each computed
     /// key —, which are code where the pattern stands whether or not what
@@ -336,7 +335,7 @@ pub(super) struct Pattern {
 /// or a `[…]` / `{…}` taken apart — from `tokens`, whose first token is at
 /// `base`, and what binding by it evaluates. An object's keys (computed ones
 /// too), a parameter's type after `:` and the defaults bind nothing.
-pub(super) fn pattern_names(tokens: &[Token], base: usize) -> Pattern {
+pub(crate) fn pattern_names(tokens: &[Token], base: usize) -> Pattern {
     let mut out: Vec<Bound> = Vec::new();
     let mut evaluated = Vec::new();
     // The pattern's open brackets, and where the element each level is at
@@ -460,7 +459,7 @@ fn default_end(tokens: &[Token], k: usize) -> usize {
 /// What a unit's parameter list declares and evaluates (`Unit::params`,
 /// `Unit::bound`, `Unit::evaluated`).
 #[derive(Default)]
-pub(super) struct UnitParams {
+pub(crate) struct UnitParams {
     pub params: Vec<String>,
     pub bound: Vec<(usize, Bound)>,
     pub evaluated: Vec<Range<usize>>,
@@ -470,7 +469,7 @@ pub(super) struct UnitParams {
 /// argument's parameter by its name, every name the list binds with the
 /// index of the argument it is bound from, and what it evaluates as it
 /// binds.
-pub(super) fn unit_params(tokens: &[Token], base: usize) -> UnitParams {
+pub(crate) fn unit_params(tokens: &[Token], base: usize) -> UnitParams {
     let mut commas = Vec::new();
     let mut depth = 0usize;
     for (k, token) in tokens.iter().enumerate() {
@@ -650,7 +649,7 @@ fn handler(
 /// bracket of its enclosing list, or at a line break no operator carries
 /// across. The import graph has its own (`gate::plan::loads` says why the
 /// two are not one).
-pub(super) fn expression_end(tokens: &[Token], at: usize, end: usize) -> usize {
+pub(crate) fn expression_end(tokens: &[Token], at: usize, end: usize) -> usize {
     let mut depth = 0usize;
     let mut k = at;
     while k < end {

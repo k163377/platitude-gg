@@ -3,8 +3,8 @@
 
 use std::ops::Range;
 
-use super::parse::expression_end;
 use crate::lex::{Token, matching_close};
+use crate::qml::expression_end;
 
 /// A function, arrow or catch clause, including its parameter defaults.
 pub(super) fn parameter_scope(tokens: &[Token], start: usize, end: usize) -> Range<usize> {

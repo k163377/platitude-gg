@@ -16,11 +16,11 @@ use std::ops::Range;
 use super::builtins::Made;
 use super::members::Holder;
 use super::origin::{Origin, Site};
-use super::parse::{Doc, UnitKind, is_type};
 use super::product::{self, Product};
 use super::scan::{Facts, Head, Path, WriteKind};
 use super::{Context, Declared};
 use crate::lex::is_name;
+use crate::qml::{Doc, UnitKind, is_type};
 
 /// What a name stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]

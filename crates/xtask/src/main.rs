@@ -28,6 +28,7 @@ mod note;
 mod package;
 mod perf;
 mod png;
+mod qml;
 mod qmltest;
 mod qt;
 mod reap;

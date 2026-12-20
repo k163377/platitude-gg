@@ -6,9 +6,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::Context;
-use super::parse::{UnitKind, parse};
 use super::product::slots;
 use super::program::{Effect, Program, Value};
+use crate::qml::{UnitKind, parse};
 use crate::waits::Finding;
 
 /// The findings of the reach rule over the harness's files (`harness`),

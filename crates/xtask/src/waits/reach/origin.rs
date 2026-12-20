@@ -26,10 +26,10 @@ use std::ops::Range;
 use super::builtins::{self, CONSTRUCTED, Made};
 use super::calls::function_body;
 use super::members::{ANY, Assigned};
-use super::parse::is_type;
 use super::program::{Program, Value};
 use super::scan::{Head, Path, WriteKind};
 use crate::lex::{Token, is_name, matching_close, unparenthesized};
+use crate::qml::is_type;
 
 /// Where a container was made: its file and the token that makes it.
 pub(super) type Site = (usize, usize);
