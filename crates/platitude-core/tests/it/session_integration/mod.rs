@@ -34,6 +34,7 @@ mod hidden;
 mod identity_read;
 mod identity_shown;
 mod merge_tools;
+mod moved_branch;
 mod operations;
 mod paced;
 mod page_reads;
