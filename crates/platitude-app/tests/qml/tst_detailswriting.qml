@@ -164,9 +164,11 @@ Item {
             compare(area.positionToRectangle(area.cursorPosition).y - block().descriptionAt, stood)
         }
         /// Escape gives the resting text back, the caret and the view as far in as they were: over lines added ahead of
-        /// the caret, which hold the resting text whole as a recorded message holds its cut, and over other words.
+        /// the caret, which hold the resting text whole as a recorded message holds its cut; over blank ones, after
+        /// which the caret comes back on another line and the view does not go with it; and over other words.
         function test_a_revert_keeps_the_description_where_it_stands_data() {
             return [{ "tag": "lines added", "typed": area => area.insert(area.cursorPosition, "one more\nand more\n") },
+                    { "tag": "blank lines", "typed": area => area.insert(area.cursorPosition, "\n\n") },
                     { "tag": "other words", "typed": area => { area.text = "new"; area.cursorPosition = 3 } }]
         }
         function test_a_revert_keeps_the_description_where_it_stands(row) {
