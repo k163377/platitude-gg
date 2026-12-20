@@ -96,6 +96,16 @@ impl Source {
         }
     }
 
+    /// The local branch named `short`, off any refs section's snapshot.
+    pub(super) fn local_named(&self, short: &str) -> Option<&platitude_core::session::BranchItem> {
+        match self {
+            Self::Locals(snapshot) | Self::Remotes(snapshot) | Self::Tags(snapshot) => {
+                snapshot.local_named(short)
+            }
+            _ => None,
+        }
+    }
+
     /// The branches `remote` carries here, by the name half alone
     /// (`main`, `feature/x`), in name order — what the upstream question
     /// offers (`UpstreamForm.qml`).

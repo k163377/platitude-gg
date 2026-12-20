@@ -181,10 +181,8 @@ impl GitFacts {
     /// row, a tag's menu on a tag's — and `undefined` on any other row, which
     /// reads nothing over there (`offers::FarSide`). The `pull` row reads
     /// the same record: on a local branch's row, its far side is the row's
-    /// own. `local_listed`: the local branch the row lands on is there —
-    /// a remote row whose local one is takes its way through that row.
-    /// `reader` / `reader_counts`: on a remote row a local branch reads, that
-    /// branch — the one its line names (`NavSectionModel.trackedBy`) — as
+    /// own. `reader` / `reader_counts`: on a remote row a local branch
+    /// reads, that branch — the one its line names (`NavSectionModel.trackedBy`) — as
     /// its own row leads (`leadOf`) and the counts the row carries for it
     /// (`countsOf`), which its `pull` row reads (`menu::Reader`);
     /// `undefined` on any other.
@@ -212,9 +210,7 @@ impl GitFacts {
     /// (`RepoTab.authorMissing` / `committerMissing` — false before the read
     /// lands and after it failed); `merge_commits` whether a merge into HEAD's branch makes a
     /// merge commit where it could fast-forward
-    /// (`RepoTab.mergeMakesCommit`); `worktree_changed` whether the
-    /// WORKTREE card's worktree holds uncommitted work, as its last reading
-    /// found it (`GraphModel.carriesWork`).
+    /// (`RepoTab.mergeMakesCommit`).
     #[qslot]
     #[expect(
         clippy::too_many_arguments,
@@ -229,7 +225,6 @@ impl GitFacts {
         tree: crate::encode::Reading,
         lead: One<RowLead>,
         card: Optional<CardRecord>,
-        local_listed: bool,
         reader: Optional<RowLead>,
         reader_counts: Optional<platitude_core::AheadBehind>,
         push: Optional<PushRecord>,
@@ -241,7 +236,6 @@ impl GitFacts {
         author_missing: bool,
         committer_missing: bool,
         merge_commits: bool,
-        worktree_changed: bool,
     ) -> One<MenuAnswer> {
         use platitude_core::offers;
         let Some(seen) = menu::Seen::from_word(&seen) else {
@@ -257,7 +251,6 @@ impl GitFacts {
             open,
             &tree,
             far,
-            local_listed,
             push.as_ref(),
             card.as_ref(),
             reader.as_ref().map(|lead| menu::Reader {
@@ -279,7 +272,6 @@ impl GitFacts {
                     committer: !committer_missing,
                 },
                 merge_commits,
-                worktree_changed,
             },
         );
         let facts = menu::Facts::of_subject(&row);
@@ -444,25 +436,27 @@ impl GitFacts {
     /// sidebar's `refSwitchRequested` hands on too) and for no local branch
     /// to land on (`offers::SwitchTarget`) — and the checkout a `switch` or
     /// a `materialize` sends (`SwitchAction::checkout`): a remote row's
-    /// local branch made at the commit the row showed (`lead.at`). `lead`
-    /// is the row as `refMenu` takes it, `local_listed` whether its local
-    /// branch is there.
+    /// local branch made at the commit the row showed (`RowReach::at`).
+    /// `lead` is the row as `menuOn` takes it.
     #[qslot]
     fn switch_move(
         &self,
         lead: One<RowLead>,
         tree: One<TreeStanding>,
-        local_listed: bool,
     ) -> One<crate::encode::SwitchMove> {
         let action = platitude_core::offers::switch_action(
-            platitude_core::offers::SwitchTarget::from_words(&lead.kind, &lead.local),
+            platitude_core::offers::SwitchTarget::from_words(&lead.kind, &lead.reach.local),
             &tree,
             lead.leads == platitude_core::offers::Leads::Holder,
-            local_listed,
+            lead.reach.local_listed,
         );
         One::new(crate::encode::SwitchMove {
             action: action.as_str().to_string(),
-            checkout: action.checkout(&lead.full, &lead.local, crate::encode::oid_arg(&lead.at)),
+            checkout: action.checkout(
+                &lead.full,
+                &lead.reach.local,
+                crate::encode::oid_arg(&lead.reach.at),
+            ),
         })
     }
 
@@ -812,9 +806,8 @@ impl GitFacts {
     }
 }
 
-/// What the row's commit is, what git can record and what the card's
-/// worktree holds, as the graph and the tab answered them
-/// (`GraphModel.parentCount` / `fastForwards` / `carriesWork`,
+/// What the row's commit is and what git can record, as the graph and the
+/// tab answered them (`GraphModel.parentCount` / `fastForwards`,
 /// `RepoTab.authorMissing` / `committerMissing` / `mergeMakesCommit`).
 struct RowAnswers {
     parents: Option<u32>,
@@ -825,9 +818,6 @@ struct RowAnswers {
     fast_forward: Option<bool>,
     identity: platitude_core::identity::Recordable,
     merge_commits: bool,
-    /// The WORKTREE card's worktree holds uncommitted work, as its last
-    /// reading found it (`GraphModel.carriesWork`).
-    worktree_changed: bool,
 }
 
 /// The row as the menu's type reads it (`menu::Subject`): the kind only
@@ -847,7 +837,6 @@ fn subject<'a>(
     open: bool,
     reading: &'a crate::encode::TreeReading,
     far: FarSide,
-    local_listed: bool,
     push: Option<&'a PushRecord>,
     card: Option<&'a CardRecord>,
     reader: Option<menu::Reader<'a>>,
@@ -876,19 +865,19 @@ fn subject<'a>(
         tree: &reading.standing,
         leads: lead.leads,
         far,
-        local_listed,
-        owning: lead.owning,
+        local_listed: lead.reach.local_listed,
+        owning: lead.reach.owning,
         worktree: lead.card.as_ref().map(|card| menu::RowWorktree {
             main: card.change == crate::models::nav::MAIN,
             here: lead.card_here,
             locked: card.change == crate::models::nav::LOCKED,
-            changed: shape.worktree_changed,
+            changed: lead.card_changed,
         }),
         placing: lead.placing,
         push: push
             .and_then(|push| PushStanding::from_word(&push.state))
             .unwrap_or_default(),
-        local: &lead.local,
+        local: &lead.reach.local,
         reader,
         upstream,
         push_to: push.map_or("", |push| push.target.as_str()),

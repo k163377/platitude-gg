@@ -1,6 +1,6 @@
 use super::*;
-use menu::RowLead;
-use platitude_core::remote::{Owning, RemoteBranch};
+use menu::{RowLead, RowReach};
+use platitude_core::remote::RemoteBranch;
 
 #[qobject(Base = QAbstractItemModel, ConvertToCamelCase, NoQmlElement)]
 impl NavSectionModel {
@@ -741,16 +741,24 @@ impl NavSectionModel {
         self.worktree_with(&branch)
     }
 
+    /// What the refs say of the row `full` of `kind` beside its own words
+    /// (`RowReach`, `row_reach`): the local branch it lands on and whether
+    /// that one is there, whose the reading it reaches over there is, and
+    /// the commit a remote row shows — handed on whole to `leadOf`. Asked of
+    /// the remotes section for a remote row and of the branches section for
+    /// a local branch (its upstream); nothing for any other.
+    #[qslot]
+    pub(super) fn reach_of(&self, kind: String, full: String) -> One<RowReach> {
+        One::new(self.row_reach(&kind, &full))
+    }
+
     /// A ref's row as its menu asks core about it (`RowLead`): the row's
-    /// two words and the local branch it lands on, the worktree a press on
-    /// it opens — the one holding a branch or a remote branch's local one,
-    /// or a worktree on no branch itself, unless the tab stands in it —,
-    /// the worktree its WORKTREE card stands on, and whether new worktrees
-    /// have a place.
-    /// `local` is the local branch the row lands on (the remotes section's
-    /// `landsOn`), `owning` whose a remote row's reading is (its `owning`),
-    /// `at` the commit a remote row stands on there (its `oidOfName`);
-    /// `opened` the worktree the menu was opened on (a WORKTREES row's
+    /// two words and what the refs say of it (`reach`, `reachOf`'s answer),
+    /// the worktree a press on it opens — the one holding a branch or a
+    /// remote branch's local one, or a worktree on no branch itself, unless
+    /// the tab stands in it —, the worktree its WORKTREE card stands on, and
+    /// whether new worktrees have a place.
+    /// `opened` is the worktree the menu was opened on (a WORKTREES row's
     /// path), which its WORKTREE card stands on, empty for none. Read as a
     /// menu opens and as it stands again, or as a press on a ref is
     /// weighed, and handed on whole to `GitFacts.menuOn` / `switchMove`.
@@ -760,29 +768,16 @@ impl NavSectionModel {
         &self,
         kind: String,
         full: String,
-        local: String,
-        owning: String,
-        at: String,
+        reach: One<RowReach>,
         opened: String,
     ) -> One<RowLead> {
-        let owning = Owning::from_word(&owning);
-        One::new(self.row_lead(&kind, &full, &local, owning, &at, &opened))
-    }
-
-    /// Whose the reading the row `full` of `kind` reaches over there is
-    /// (`remote::Owners::owning`, read off this section's snapshot), by its
-    /// word: what a branch tracking it and the deletes over there need.
-    /// Asked of the remotes section for a remote row and of the branches
-    /// section for a local branch (its upstream); `nobody` for any other.
-    #[qslot]
-    pub(super) fn owning(&self, kind: String, full: String) -> String {
-        self.owning_of(&kind, &full).word().to_string()
+        One::new(self.row_lead(&kind, &full, (*reach).clone(), &opened))
     }
 
     /// The remotes that fetch into the reading the row `full` of `kind`
     /// reaches over there, by name — who the words for a reading two
     /// remotes fetch into name (`Words.menuWhy`'s `shared`). Asked as
-    /// [`Self::owning`] is; none on any other kind.
+    /// [`Self::reach_of`] is; none on any other kind.
     #[qslot]
     pub(super) fn fetched_by(&self, kind: String, full: String) -> Vec<String> {
         self.fetchers_of(&kind, &full)
@@ -794,7 +789,7 @@ impl NavSectionModel {
     /// The ref over there the reading the row `full` of `kind` reaches is
     /// fetched from (`refs/pull/12/head`), on its one remote — what the
     /// words for a reading fetched from no branch name (`Words.menuWhy`'s
-    /// `branchless`). Asked as [`Self::owning`] is; empty where no one
+    /// `branchless`). Asked as [`Self::reach_of`] is; empty where no one
     /// remote fetches into it.
     #[qslot]
     pub(super) fn fetched_from(&self, kind: String, full: String) -> String {
@@ -878,15 +873,6 @@ impl NavSectionModel {
     #[qslot]
     fn name_of_full(&self, full: String) -> String {
         self.told(Role::Full, &full, Role::Name)
-    }
-
-    /// The local branch a press on the row `full` of `kind` lands on: a
-    /// remote branch's as git names it (`landing_of`), a branch's own, none
-    /// for any other row. The one entrance: the remotes snapshot holds the
-    /// owners the name is read past. Asked of the remotes section.
-    #[qslot]
-    fn lands_on(&self, kind: String, full: String) -> String {
-        self.landing_of(&kind, &full)
     }
 
     /// A remote-tracking name (`origin/main`) as the remote and the branch

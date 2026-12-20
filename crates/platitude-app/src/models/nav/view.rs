@@ -307,9 +307,9 @@ impl NavSectionModel {
         whole.get(from..).unwrap_or(whole)
     }
 
-    /// The local branch a row lands on, read off the snapshot that shows the
-    /// row — a separate feed would race the first double-click. The
-    /// contract on the `lands_on` slot.
+    /// The local branch a press on the row `full` of `kind` lands on
+    /// (`RowReach::local`): a branch row's own, none for a row of any other
+    /// kind than the two that name a branch.
     ///
     /// A remote row lands on the local branch git names for it
     /// (`remote::Owners::local_of`): the name past the remote that fetches

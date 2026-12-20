@@ -807,7 +807,7 @@ FocusScope {
         // the local branch it lands on — the row read as its menu reads it, through the same part (`RefMenuFacts`).
         const lead = refFacts.leadOf(kind, name, "")
         const local = lead.local
-        const press = GitFacts.switchMove(lead, worktree.standing, refFacts.landsListed(lead))
+        const press = GitFacts.switchMove(lead, worktree.standing)
         const action = press.action
         // A move landing (`moveLanding`) and the held doors (`doorsHeldWhy` — a replay, a plan's run, a worktree's
         // rename) hold every switch; past them, the door waits only for a write out that meets what it relies on — a

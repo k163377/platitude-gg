@@ -378,16 +378,6 @@ impl GraphModel {
         )
     }
 
-    /// Whether the other worktree at `path` holds uncommitted work, as its
-    /// last reading found it — its row drawn here or hidden by the rules
-    /// (`RepoSession::carries_work`); false with no session. What the
-    /// WORKTREE card's `worktree remove` greys on (`RefMenuFacts.cardChanged`):
-    /// hiding a row is no reason for the press to come back.
-    #[qslot]
-    fn carries_work(&self, path: String) -> bool {
-        crate::hub::from_session(self.tab_id, |s| s.carries_work(&path)).unwrap_or(false)
-    }
-
     /// What row `row` is, as a page holds it across passes (`key.rs`):
     /// `undefined` past the rows.
     #[qslot]

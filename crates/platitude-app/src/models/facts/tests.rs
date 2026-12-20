@@ -1,7 +1,9 @@
 use super::{GitFacts, file_lines, name_fault};
 
 use crate::encode::{MenuAnswer, One, Optional, PushRecord};
-use crate::models::nav::{BranchUpstream, CardRecord, NewWorktree, RowLead, TagMenu, WorktreeRow};
+use crate::models::nav::{
+    BranchUpstream, CardRecord, NewWorktree, RowLead, RowReach, TagMenu, WorktreeRow,
+};
 use platitude_core::menu::{Nowhere, Placing};
 use platitude_core::offers::{BranchFar, Leads, TagFar, Tracks, TreeStanding};
 use platitude_core::remote::Owning;
@@ -26,6 +28,16 @@ fn reading(standing: One<TreeStanding>) -> crate::encode::Reading {
     })
 }
 
+/// What the refs say of a row landing on the listed local branch `name`.
+fn reaching(name: &str, owning: Owning) -> RowReach {
+    RowReach {
+        local: name.into(),
+        local_listed: true,
+        owning,
+        at: String::new(),
+    }
+}
+
 /// The row `topic`, out in the worktree `other` under a lock, with a
 /// place for one of its own; its upstream `origin/topic` is `origin`'s
 /// from a branch.
@@ -33,8 +45,7 @@ fn held_topic() -> RowLead {
     RowLead {
         kind: "branch".into(),
         full: "topic".into(),
-        local: "topic".into(),
-        owning: Owning::Branch,
+        reach: reaching("topic", Owning::Branch),
         leads: Leads::Holder,
         path: "C:/work/other".into(),
         called: "other".into(),
@@ -93,7 +104,6 @@ fn menu_seen(
         reading(tree()),
         One::new(lead),
         card,
-        true,
         Optional::none(),
         Optional::none(),
         push,
@@ -102,7 +112,6 @@ fn menu_seen(
         Optional::none(),
         String::new(),
         String::new(),
-        false,
         false,
         false,
         false,
@@ -192,7 +201,7 @@ fn a_refs_menu_is_answered_whole_for_one_stand() {
         Some("unread"),
         "no record is no answer of where the branch goes"
     );
-    let press = GitFacts.switch_move(One::new(lead), tree(), true);
+    let press = GitFacts.switch_move(One::new(lead), tree());
     assert_eq!(
         (press.action.as_str(), press.checkout.clone()),
         ("holder", None),
@@ -211,7 +220,10 @@ fn a_remote_rows_pull_reads_the_branch_its_line_names() {
     let lead = RowLead {
         kind: "remote".into(),
         full: "origin/solo".into(),
-        local: "solo".into(),
+        reach: RowReach {
+            local_listed: false,
+            ..reaching("solo", Owning::Branch)
+        },
         leads: Leads::Nowhere,
         card: None,
         ..held_topic()
@@ -225,7 +237,6 @@ fn a_remote_rows_pull_reads_the_branch_its_line_names() {
             reading(tree()),
             One::new(lead.clone()),
             Optional::some(CardRecord::Branch(BranchUpstream::default())),
-            false,
             reader,
             Optional::some(platitude_core::AheadBehind {
                 ahead: 0,
@@ -240,13 +251,12 @@ fn a_remote_rows_pull_reads_the_branch_its_line_names() {
             false,
             false,
             false,
-            false,
         ))
         .clone()
     };
     let mywork = |leads| RowLead {
         full: "mywork".into(),
-        local: "mywork".into(),
+        reach: reaching("mywork", Owning::Branch),
         leads,
         ..held_topic()
     };
@@ -297,7 +307,6 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
             reading(tree()),
             One::new(RowLead::default()),
             Optional::none(),
-            false,
             Optional::none(),
             Optional::none(),
             Optional::none(),
@@ -306,7 +315,6 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
             Optional::none(),
             String::new(),
             String::new(),
-            false,
             false,
             false,
             false,
@@ -350,7 +358,6 @@ fn a_graph_rows_drop_and_hard_reset_say_what_the_reading_has_them_take() {
             }),
             One::new(RowLead::default()),
             Optional::none(),
-            false,
             Optional::none(),
             Optional::none(),
             Optional::none(),
@@ -359,7 +366,6 @@ fn a_graph_rows_drop_and_hard_reset_say_what_the_reading_has_them_take() {
             Optional::none(),
             String::new(),
             String::new(),
-            false,
             false,
             false,
             false,
@@ -390,8 +396,7 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
         let lead = RowLead {
             kind: "branch".into(),
             full: "main".into(),
-            local: "main".into(),
-            owning: Owning::Branch,
+            reach: reaching("main", Owning::Branch),
             placing: Placing::Beside { taken: false },
             ..RowLead::default()
         };
@@ -403,7 +408,6 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             reading(tree),
             One::new(lead),
             Optional::none(),
-            false,
             Optional::none(),
             Optional::none(),
             Optional::none(),
@@ -412,7 +416,6 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             Optional::none(),
             String::new(),
             String::new(),
-            false,
             false,
             false,
             false,
@@ -440,7 +443,6 @@ fn a_ref_menu_reads_its_commit_as_an_object_name() {
             reading(tree()),
             One::new(held_topic()),
             topic_card(),
-            true,
             Optional::none(),
             Optional::none(),
             Optional::none(),
@@ -449,7 +451,6 @@ fn a_ref_menu_reads_its_commit_as_an_object_name() {
             Optional::none(),
             String::new(),
             String::new(),
-            false,
             false,
             false,
             false,
@@ -684,8 +685,7 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
     let topic = RowLead {
         kind: "branch".into(),
         full: "topic".into(),
-        local: "topic".into(),
-        owning: Owning::Branch,
+        reach: reaching("topic", Owning::Branch),
         placing: Placing::Beside { taken: false },
         place: held_topic().place,
         ..RowLead::default()
@@ -699,7 +699,6 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
             reading(standing),
             One::new(topic.clone()),
             topic_card(),
-            true,
             Optional::none(),
             Optional::none(),
             Optional::none(),
@@ -708,7 +707,6 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
             Optional::none(),
             String::new(),
             String::new(),
-            false,
             false,
             false,
             false,
@@ -787,8 +785,8 @@ fn a_row_with_nowhere_to_go_greys_what_needs_a_place() {
 /// into; on `prs/12`, fetched from no branch, only the delete over there
 /// greys too; the row its remote owns from a branch has it live. A press
 /// on any of them makes the local branch at the commit the row showed
-/// (`lead.at`) — the owners decide only whether git then sets it to track
-/// the reading, which the page says when it does not.
+/// (`RowReach::at`) — the owners decide only whether git then sets it to
+/// track the reading, which the page says when it does not.
 #[test]
 fn whose_a_reading_is_greys_only_its_delete_over_there_and_every_press_makes_its_branch() {
     use platitude_core::branch::CheckoutTarget;
@@ -796,14 +794,16 @@ fn whose_a_reading_is_greys_only_its_delete_over_there_and_every_press_makes_its
     let remote = |full: &str, local: &str, owning: Owning| RowLead {
         kind: "remote".into(),
         full: full.into(),
-        local: local.into(),
-        owning,
-        at: shown.clone(),
+        reach: RowReach {
+            local_listed: false,
+            at: shown.clone(),
+            ..reaching(local, owning)
+        },
         placing: Placing::Beside { taken: false },
         ..RowLead::default()
     };
     let pressed = |lead: RowLead| {
-        let press = GitFacts.switch_move(One::new(lead), tree(), false);
+        let press = GitFacts.switch_move(One::new(lead), tree());
         (press.action.clone(), press.checkout.clone())
     };
     let made = |full: &str, local: &str| {
@@ -821,14 +821,7 @@ fn whose_a_reading_is_greys_only_its_delete_over_there_and_every_press_makes_its
         Optional::none(),
         Optional::none(),
     );
-    // `worktree add` greys for the local `main` this menu is told is there.
-    assert_eq!(
-        greyed(&gone),
-        vec![
-            ("delete-remote-branch", "unowned"),
-            ("worktree-add", "local")
-        ]
-    );
+    assert_eq!(greyed(&gone), [("delete-remote-branch", "unowned")]);
     assert_eq!(
         pressed(remote("gone/main", "main", Owning::Nobody)),
         made("gone/main", "main"),
@@ -840,13 +833,7 @@ fn whose_a_reading_is_greys_only_its_delete_over_there_and_every_press_makes_its
         Optional::none(),
         Optional::none(),
     );
-    assert_eq!(
-        greyed(&shared),
-        vec![
-            ("delete-remote-branch", "shared"),
-            ("worktree-add", "local")
-        ]
-    );
+    assert_eq!(greyed(&shared), [("delete-remote-branch", "shared")]);
     assert_eq!(
         pressed(remote("origin/main", "main", Owning::Shared)),
         made("origin/main", "main")
@@ -856,14 +843,7 @@ fn whose_a_reading_is_greys_only_its_delete_over_there_and_every_press_makes_its
         Optional::none(),
         Optional::none(),
     );
-    // `worktree add` greys for the local `12` this menu is told is there.
-    assert_eq!(
-        greyed(&pull),
-        vec![
-            ("delete-remote-branch", "branchless"),
-            ("worktree-add", "local")
-        ]
-    );
+    assert_eq!(greyed(&pull), [("delete-remote-branch", "branchless")]);
     assert_eq!(
         pressed(remote("prs/12", "12", Owning::Ref)),
         made("prs/12", "12")
@@ -880,6 +860,69 @@ fn whose_a_reading_is_greys_only_its_delete_over_there_and_every_press_makes_its
         ),
         (Some(""), Some(""))
     );
+}
+
+/// A remote row whose local branch is there takes its way through that
+/// branch's own row, as its lead says it (`RowReach::local_listed`):
+/// `worktree add` greys for it and a press moves it, where the same row
+/// with none has both make it.
+#[test]
+fn a_remote_rows_way_goes_through_the_local_branch_its_lead_says_is_there() {
+    let row = |listed: bool| RowLead {
+        kind: "remote".into(),
+        full: "origin/feat".into(),
+        reach: RowReach {
+            local_listed: listed,
+            at: "b".repeat(40),
+            ..reaching("feat", Owning::Branch)
+        },
+        placing: Placing::Beside { taken: false },
+        ..RowLead::default()
+    };
+    let there = menu_of(row(true), Optional::none(), Optional::none());
+    assert_eq!(
+        (
+            why_of(&there, "worktree-add"),
+            there.worktree_add.as_str(),
+            GitFacts
+                .switch_move(One::new(row(true)), tree())
+                .action
+                .as_str()
+        ),
+        (Some("local"), "", "move")
+    );
+    let none = menu_of(row(false), Optional::none(), Optional::none());
+    assert_eq!(
+        (
+            why_of(&none, "worktree-add"),
+            none.worktree_add.as_str(),
+            GitFacts
+                .switch_move(One::new(row(false)), tree())
+                .action
+                .as_str()
+        ),
+        (Some(""), "track", "materialize")
+    );
+}
+
+/// `worktree remove` greys where the worktree the card stands on holds
+/// uncommitted work, as the row's lead says it (`RowLead::card_changed`).
+#[test]
+fn a_leads_changed_worktree_greys_its_removal() {
+    let why = |changed: bool| {
+        let lead = RowLead {
+            card: held_topic().card.map(|card| WorktreeRow {
+                change: String::new(),
+                ..card
+            }),
+            card_changed: changed,
+            ..held_topic()
+        };
+        let menu = menu_of(lead, topic_card(), Optional::none());
+        why_of(&menu, "remove-worktree").map(str::to_string)
+    };
+    assert_eq!(why(true).as_deref(), Some("worktree-changed"));
+    assert_eq!(why(false).as_deref(), Some(""));
 }
 
 #[test]
@@ -1012,7 +1055,6 @@ fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
                 }),
                 One::new(lead),
                 Optional::none(),
-                false,
                 Optional::none(),
                 Optional::none(),
                 Optional::none(),
@@ -1021,7 +1063,6 @@ fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
                 Optional::new(parent_parents),
                 shallow.to_string(),
                 String::new(),
-                false,
                 false,
                 false,
                 false,

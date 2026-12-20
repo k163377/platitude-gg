@@ -73,7 +73,7 @@ Item {
             // `cargo xtask demo-repo worktrees` with `--repo` and run `worktree-menu topic`. `worktree-remove-refused`
             // is `topic --preset carried` (uncommitted work); `topic:hidden` hides that worktree from the graph by its
             // eye once its row stands — its work read — and raises the card once the row has gone: what was read of
-            // it still greys the row (`RefMenuFacts.cardChanged`).
+            // it still greys the row (`RowLead::card_changed`).
             const go = arg.endsWith(":go")
             const hidden = arg.endsWith(":hidden")
             worktreeMenuTimer.worktree = go ? arg.slice(0, -3) : hidden ? arg.slice(0, -7) : arg

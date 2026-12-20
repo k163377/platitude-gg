@@ -265,6 +265,8 @@ use card::CardRows;
 use item::{FOLDED, HELD, NavItem, fold_state};
 /// The worktree rows' state words, which `GitFacts` hands to core's card rule.
 pub(crate) use item::{LOCKED, MAIN, PRUNABLE};
+#[cfg(test)]
+pub(crate) use menu::RowReach;
 pub(crate) use menu::{CardRecord, RowLead};
 use reading::UpstreamReading;
 use role::{Arranged, Role, Row, Value};

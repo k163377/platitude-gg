@@ -17,11 +17,10 @@ QtObject {
     required property GraphModel graphModel
     /// Where the row leads (`leadOf`), the WORKTREE card's worktree and where a new one would go.
     required property NavSectionModel worktreesModel
-    /// What a branch's or a tag's card stands on (`cardOf`), a branch's push, whether the row's local branch is there,
-    /// and whose a local branch's upstream is (`overThere`).
-    required property NavSectionModel branchesModel
-    /// The local branch the row lands on (`landsOn` — the one entrance for it), and whose a remote row's reading is
+    /// What a branch's or a tag's card stands on (`cardOf`), a branch's push, and what the refs say of a local branch
     /// (`overThere`).
+    required property NavSectionModel branchesModel
+    /// What the refs say of a remote row (`overThere`), and the local branch that reads it (`trackedBy`).
     required property NavSectionModel remotesModel
     /// Where the tag here points (`tagAt`).
     required property NavSectionModel tagsModel
@@ -97,13 +96,12 @@ QtObject {
         const readerName = kind === "remote" ? refMenuFacts.remotesModel.trackedBy(full) : ""
         const reader = readerName === "" ? undefined : refMenuFacts.leadOf("branch", readerName, "")
         const readerCounts = reader === undefined ? undefined : refMenuFacts.remotesModel.countsOf(full)
-        const menu = GitFacts.menuOn(seen, oidHex, history, open, tree, lead, card, refMenuFacts.landsListed(lead),
-                                     reader, readerCounts, push, under === undefined ? [] : under,
+        const menu = GitFacts.menuOn(seen, oidHex, history, open, tree, lead, card, reader, readerCounts, push,
+                                     under === undefined ? [] : under,
                                      refMenuFacts.graphModel.parentCount(oidHex),
                                      refMenuFacts.graphModel.firstParentParents(oidHex),
                                      refMenuFacts.graphModel.shallowAt(oidHex), forward,
-                                     tab.authorMissing, tab.committerMissing, tab.mergeMakesCommit(tree.branch),
-                                     refMenuFacts.cardChanged(lead))
+                                     tab.authorMissing, tab.committerMissing, tab.mergeMakesCommit(tree.branch))
         return {
             "lead": lead,
             "pulled": reader === undefined ? lead : reader,
@@ -121,31 +119,15 @@ QtObject {
         }
     }
 
-    /// The WORKTREE card's worktree holds uncommitted work, as its last reading found it, its row drawn on the graph or
-    /// hidden by the rules (`GraphModel.carriesWork`, `menu::Why::WorktreeChanged`): git keeps a worktree that holds
-    /// any. One read clean, or not read yet, greys nothing, and git answers at the press.
-    function cardChanged(lead) {
-        return lead.card !== undefined && refMenuFacts.graphModel.carriesWork(lead.card.full)
-    }
-    /// The row `full` of `kind` and where it leads (`NavSectionModel.leadOf`), off the local branch it lands on
-    /// (`landsOn` — the one entrance for it), whose the reading it reaches over there is (`owning`, asked of
-    /// `overThere`) and the commit a remote row shows there (`oidOfName` — what a press makes the branch at); `opened`
-    /// the WORKTREES row a menu was opened on, empty for none. What a menu stands on and a press on a ref weighs
-    /// (`RepoPage.switchToRef`) alike.
+    /// The row `full` of `kind` and where it leads (`NavSectionModel.leadOf`), off what the refs say of it
+    /// (`reachOf`, asked of `overThere`); `opened` the WORKTREES row a menu was opened on, empty for none. What a menu
+    /// stands on and a press on a ref weighs (`RepoPage.switchToRef`) alike.
     function leadOf(kind, full, opened) {
-        const remotes = refMenuFacts.remotesModel
-        return refMenuFacts.worktreesModel.leadOf(kind, full, remotes.landsOn(kind, full),
-                                                  refMenuFacts.overThere(kind).owning(kind, full),
-                                                  kind === "remote" ? remotes.oidOfName(full) : "", opened)
+        return refMenuFacts.worktreesModel.leadOf(kind, full, refMenuFacts.overThere(kind).reachOf(kind, full), opened)
     }
-    /// The section that reads the reading a row of `kind` reaches over there (`NavSectionModel.owning` / `fetchedBy`):
+    /// The section that reads the reading a row of `kind` reaches over there (`NavSectionModel.reachOf` / `fetchedBy`):
     /// a local branch's upstream the branches', a remote row's own the remotes'.
     function overThere(kind) {
         return kind === "branch" ? refMenuFacts.branchesModel : refMenuFacts.remotesModel
-    }
-    /// Whether the local branch that lead lands on is there — a remote row whose local one is takes its way through
-    /// that row (`GitFacts.menuOn` / `switchMove`).
-    function landsListed(lead) {
-        return lead.local !== "" && refMenuFacts.branchesModel.oidOfName(lead.local) !== ""
     }
 }

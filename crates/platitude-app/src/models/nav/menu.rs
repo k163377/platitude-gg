@@ -1,6 +1,7 @@
-//! What a ref's menu reads off the sections beside its own row: the row and
-//! where it leads among the worktrees (`RowLead`), and the record its card
-//! stood on handed back whole (`CardRecord`). What reads them is core's —
+//! What a ref's menu reads off the sections beside its own row: what the
+//! refs say of it (`RowReach`), the row and where it leads among the
+//! worktrees (`RowLead`), and the record its card stood on handed back
+//! whole (`CardRecord`). What reads them is core's —
 //! the menu type and the move's rule —, asked through `GitFacts.menuOn` /
 //! `switchMove`.
 
@@ -12,28 +13,65 @@ use qtbridge::qtbridge_type_lib::QVariantMap;
 use super::{BranchUpstream, NavSectionModel, NewWorktree, Source, TagMenu, WorktreeRow};
 use crate::encode::{Fields, Record, field, optional_record};
 
-/// A ref's row as its menu asks core about it: the row's two words and the
-/// local branch it lands on, where it leads beside the tree the tab stands
-/// in, the worktree its WORKTREE card stands on and whether the tab stands
-/// in that one, and where new worktrees go — one answer
-/// (`NavSectionModel.leadOf`).
+/// What the refs say of a row beside its own words, off the one snapshot
+/// that shows it (`NavSectionModel.reachOf`): a second feed would race the
+/// first double-click.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RowReach {
+    /// The local branch the row lands on: a remote row's as git names it
+    /// (`landing_of`), a branch row's own; empty on any other row.
+    pub local: String,
+    /// That branch is there: a remote row whose local one is takes its way
+    /// through that branch's row (`menu::Subject::local_listed`,
+    /// `offers::switch_action`).
+    pub local_listed: bool,
+    /// Whose the reading the row reaches over there is: a remote row's own
+    /// as the remotes' section read it, a local branch's upstream as the
+    /// branches' did (`owning_of`; `menu::Subject::owning`).
+    pub owning: Owning,
+    /// The commit a remote row stands on as the remotes' section shows it,
+    /// as hex — what a press on the row makes its local branch at
+    /// (`SwitchAction::checkout`); empty on any other row.
+    pub at: String,
+}
+
+/// A row's reach put on a record: its own, and flat among a lead's fields,
+/// where QML reads it by the same names ([`RowReach::from_map`] reads
+/// either).
+fn put_reach(fields: Fields, reach: &RowReach) -> Fields {
+    fields
+        .put("local", &reach.local)
+        .put("localListed", &reach.local_listed)
+        .put("owning", reach.owning.word())
+        .put("at", &reach.at)
+}
+
+impl Record for RowReach {
+    fn to_map(&self) -> QVariantMap {
+        put_reach(Fields::new(), self).done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            local: field(map, "local")?,
+            local_listed: field(map, "localListed")?,
+            owning: Owning::from_word(&field::<String>(map, "owning")?),
+            at: field(map, "at")?,
+        })
+    }
+}
+
+/// A ref's row as its menu asks core about it: the row's two words and what
+/// the refs say of it, where it leads beside the tree the tab stands in, the
+/// worktree its WORKTREE card stands on and what that one is to the tab, and
+/// where new worktrees go — one answer (`NavSectionModel.leadOf`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RowLead {
     /// The row's kind word (`offers::RefKind::from_word`), and its name as
     /// git knows it; empty on a commit row that draws no name.
     pub kind: String,
     pub full: String,
-    /// The local branch the row lands on: a remote row's of its name, a
-    /// branch row's own; empty on any other row.
-    pub local: String,
-    /// Whose the reading the row reaches over there is: a remote row's own
-    /// as the remotes' section read it, a local branch's upstream as the
-    /// branches' did (`NavSectionModel.owning`; `menu::Subject::owning`).
-    pub owning: Owning,
-    /// The commit a remote row stands on as the remotes' section shows it,
-    /// as hex — what a press on the row makes its local branch at
-    /// (`SwitchAction::checkout`); empty on any other row.
-    pub at: String,
+    pub reach: RowReach,
     pub leads: Leads,
     /// The worktree the row leads to, as git lists it; empty where it
     /// leads nowhere.
@@ -51,6 +89,12 @@ pub struct RowLead {
     pub card: Option<WorktreeRow>,
     /// The tab stands in that worktree.
     pub card_here: bool,
+    /// That worktree holds uncommitted work, as its last reading found it,
+    /// its row drawn on the graph or hidden by the rules
+    /// (`RepoSession::carries_work`, `menu::Why::WorktreeChanged`): git
+    /// keeps a worktree that holds any. One read clean, or not read yet,
+    /// greys nothing, and git answers at the press.
+    pub card_changed: bool,
     /// Where new worktrees go — `Unread` until the worktree listing has
     /// arrived, when what the rest says of worktrees is read off it and
     /// every row leads nowhere —, the row's own branch's folder being
@@ -65,17 +109,16 @@ impl Record for RowLead {
     fn to_map(&self) -> QVariantMap {
         // A card and a place are left out where there is none, which QML
         // reads as `undefined`.
-        Fields::new()
+        let words = Fields::new()
             .put("kind", &self.kind)
-            .put("full", &self.full)
-            .put("local", &self.local)
-            .put("owning", self.owning.word())
-            .put("at", &self.at)
+            .put("full", &self.full);
+        put_reach(words, &self.reach)
             .put("leads", self.leads.word())
             .put("path", &self.path)
             .put("called", &self.called)
             .put("home", &self.home)
             .put("cardHere", &self.card_here)
+            .put("cardChanged", &self.card_changed)
             .put("placing", self.placing.word())
             .put_record("card", self.card.as_ref())
             .put_record("place", self.place.as_ref())
@@ -86,15 +129,14 @@ impl Record for RowLead {
         Some(Self {
             kind: field(map, "kind")?,
             full: field(map, "full")?,
-            local: field(map, "local")?,
-            owning: Owning::from_word(&field::<String>(map, "owning")?),
-            at: field(map, "at")?,
+            reach: RowReach::from_map(map)?,
             leads: Leads::from_word(&field::<String>(map, "leads")?)?,
             path: field(map, "path")?,
             called: field(map, "called")?,
             home: field(map, "home")?,
             card: optional_record(map, "card")?,
             card_here: field(map, "cardHere")?,
+            card_changed: field(map, "cardChanged")?,
             placing: Placing::from_word(&field::<String>(map, "placing")?)?,
             place: optional_record(map, "place")?,
         })
@@ -183,13 +225,27 @@ impl Record for CardRecord {
 }
 
 impl NavSectionModel {
+    /// What this section's snapshot says of the row `full` of `kind`
+    /// (contract on the `reachOf` slot).
+    pub(super) fn row_reach(&self, kind: &str, full: &str) -> RowReach {
+        let local = self.landing_of(kind, full);
+        RowReach {
+            local_listed: self.all.local_named(&local).is_some(),
+            owning: self.owning_of(kind, full),
+            at: if RefKind::from_word(kind) == Some(RefKind::Remote) {
+                self.oid_of_name(full.to_string())
+            } else {
+                String::new()
+            },
+            local,
+        }
+    }
+
     /// Where the row `full` of `kind` leads (contract on the `leadOf` slot):
-    /// a branch's or a remote branch's holder, by `local` — the local
-    /// branch the row lands on —, and a worktree on no branch itself while
+    /// a branch's or a remote branch's holder, by the local branch the row
+    /// lands on (`reach`), and a worktree on no branch itself while
     /// the tab does not stand in it — a branch an operation stopped here
-    /// keeps is HEAD's reading's to say (`TreeStanding::kept`). `owning` is
-    /// whose a remote row's reading is (the remotes section's `owning`),
-    /// `at` the commit it stands on there (its `oidOfName`).
+    /// keeps is HEAD's reading's to say (`TreeStanding::kept`).
     /// `opened` is the worktree the menu was opened on (a WORKTREES row's
     /// path), which the WORKTREE card stands on over the row's own; empty
     /// for none. Asked of any other section, the row leads nowhere.
@@ -197,33 +253,20 @@ impl NavSectionModel {
         &self,
         kind: &str,
         full: &str,
-        local: &str,
-        owning: Owning,
-        at: &str,
+        reach: RowReach,
         opened: &str,
     ) -> RowLead {
         let read = RefKind::from_word(kind);
-        let local = if read.is_some_and(RefKind::names_branch) {
-            local
-        } else {
-            ""
-        };
         let row = RowLead {
             kind: kind.to_string(),
             full: full.to_string(),
-            local: local.to_string(),
-            owning,
-            at: if read == Some(RefKind::Remote) {
-                at
-            } else {
-                ""
-            }
-            .to_string(),
+            reach,
             ..RowLead::default()
         };
         let Source::Worktrees { current, .. } = &self.all else {
             return row;
         };
+        let local = row.reach.local.as_str();
         let (leads, path) = match read {
             Some(kind) if kind.names_branch() => {
                 let holder = self.worktree_with(local);
@@ -260,6 +303,9 @@ impl NavSectionModel {
         let card_here = card
             .as_ref()
             .is_some_and(|card| platitude_core::session::same_path_key(&card.full) == *current);
+        let card_changed = card
+            .as_ref()
+            .is_some_and(|card| self.carries_work(&card.full));
         let place = self.new_worktree(local);
         let named = if path.is_empty() {
             super::WorktreeName::default()
@@ -276,6 +322,7 @@ impl NavSectionModel {
             leads,
             card,
             card_here,
+            card_changed,
             place,
             called: named.called,
             home: named.home,

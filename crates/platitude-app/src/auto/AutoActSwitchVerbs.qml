@@ -36,7 +36,7 @@ Item {
             // watchdog: those two trees are `switch-stopped` / `switch-conflicted`'s.
             // A branch the press sends no checkout for (the one HEAD is on) sends nothing here either.
             const lead = page.refFacts.leadOf("branch", arg, "")
-            const move = GitFacts.switchMove(lead, worktree.standing, true).checkout
+            const move = GitFacts.switchMove(lead, worktree.standing).checkout
             if (move !== undefined)
                 page.switchTo(move)
         } else if (act === "move-ask") {
@@ -136,7 +136,7 @@ Item {
             // or two, fetch into —, the bar the page brings down says so (`tellNotTracking`). The run completes on
             // the landing, with that bar fully down where one came. The lines name rows whose local branch is not
             // there: one that is raises `move-ask`'s question, and the run waits its watchdog out.
-            switchRemoteTimer.branch = remotesModel.landsOn("remote", arg)
+            switchRemoteTimer.branch = page.refFacts.leadOf("remote", arg, "").local
             driver.pressWrite("switch-remote", () => page.switchToRef("remote", arg) === true)
             switchRemoteTimer.start()
         } else if (act === "switch-remote-twice") {
@@ -144,7 +144,7 @@ Item {
             // Both presses go out in one turn — `busyCount` only rises once the queue starts the write, so a tick
             // between them would be turned away by the busy gate and prove nothing. The argument is a remote branch
             // with no local one (`origin/feature/remote-only` on `basic`).
-            switchTwiceTimer.branch = remotesModel.landsOn("remote", arg)
+            switchTwiceTimer.branch = page.refFacts.leadOf("remote", arg, "").local
             switchTwiceTimer.writesBefore = repoTab.writeSeq
             page.switchToRef("remote", arg)
             // `switchToRef` answers whether the press did anything; an ungated build says it did.
@@ -592,7 +592,7 @@ Item {
     PageStage {
         id: switchRemoteTimer
         name: "switch_remote"
-        /// The local branch the press lands on (`RepoTab.landsOn`).
+        /// The local branch the press lands on (`RowReach::local`).
         property string branch: ""
         onTriggered: switchRemoteTimer.complete({
             "name": "switch_remote_ready",
@@ -751,9 +751,12 @@ Item {
         /// The press's own answer (`switchToRef`): false is a press turned away, which raised no bar.
         property bool pressed: false
         readonly property string remote: switchTurnedTimer.ref.split("/")[0]
+        function owning() {
+            return remotesModel.reachOf("remote", switchTurnedTimer.ref).owning
+        }
         function line() {
             return "switch_turned bar=" + graphPane.askCard.open
-                   + " owning=" + remotesModel.owning("remote", switchTurnedTimer.ref)
+                   + " owning=" + switchTurnedTimer.owning()
                    + " op=" + worktree.opCommand
                    + " branch=" + worktree.branch
         }
@@ -782,7 +785,7 @@ Item {
             }
             if (op.at("reread")) {
                 if (!Awaited.all("switch_turned_unowned", {
-                        "turned": remotesModel.owning("remote", op.ref) === "nobody",
+                        "turned": op.owning() === "nobody",
                         "bar": graphPane.askCard.settled,
                         "open": graphPane.askAnswerable })
                     || !op.advance("turned", () => op.line()))

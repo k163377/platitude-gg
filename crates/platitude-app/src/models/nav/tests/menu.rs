@@ -27,6 +27,16 @@ fn worktrees() -> NavSectionModel {
     model
 }
 
+/// The lead of the row `full` of `kind` landing on the local branch
+/// `local`, its menu opened on no worktree.
+fn lead(model: &NavSectionModel, kind: &str, full: &str, local: &str) -> RowLead {
+    let reach = RowReach {
+        local: local.into(),
+        ..RowReach::default()
+    };
+    model.row_lead(kind, full, reach, "")
+}
+
 /// A branch's row and a remote branch's lead to the worktree holding the
 /// local branch they land on, named as its WORKTREES row is — one record,
 /// asked once, whichever entrance raised the menu. The WORKTREE card stands
@@ -35,38 +45,35 @@ fn worktrees() -> NavSectionModel {
 #[test]
 fn a_branch_row_leads_to_the_worktree_holding_its_local_branch() {
     let model = worktrees();
-    let topic = model.row_lead("branch", "topic", "topic", Owning::Nobody, "", "");
+    let topic = lead(&model, "branch", "topic", "topic");
     assert_eq!(
         topic,
         RowLead {
             kind: "branch".into(),
             full: "topic".into(),
-            local: "topic".into(),
-            owning: Owning::Nobody,
-            at: String::new(),
+            reach: RowReach {
+                local: "topic".into(),
+                ..RowReach::default()
+            },
             leads: Leads::Holder,
             path: "C:/work/other".into(),
             called: model.name_of_worktree("C:/work/other"),
             home: false,
             card: model.worktree_of("C:/work/other"),
             card_here: false,
+            card_changed: false,
             placing: Placing::Beside { taken: false },
             place: model.new_worktree("topic"),
         }
     );
     assert!(topic.card.is_some() && topic.place.is_some());
-    let remote = model.row_lead("remote", "origin/topic", "topic", Owning::Nobody, "", "");
+    let remote = lead(&model, "remote", "origin/topic", "topic");
     assert_eq!(
         (remote.leads, remote.path.as_str(), remote.full.as_str()),
         (Leads::Holder, "C:/work/other", "origin/topic")
     );
     assert_eq!(remote.card, None, "no WORKTREE card off a remote row");
-    assert_eq!(
-        model
-            .row_lead("branch", "free", "free", Owning::Nobody, "", "")
-            .leads,
-        Leads::Nowhere
-    );
+    assert_eq!(lead(&model, "branch", "free", "free").leads, Leads::Nowhere);
     assert_eq!(RowLead::from_map(&topic.to_map()), Some(topic));
 }
 
@@ -76,12 +83,10 @@ fn a_branch_row_leads_to_the_worktree_holding_its_local_branch() {
 #[test]
 fn a_branch_a_rebase_here_holds_leads_nowhere() {
     let model = worktrees();
-    let main = model.row_lead("branch", "main", "main", Owning::Nobody, "", "");
+    let main = lead(&model, "branch", "main", "main");
     assert_eq!((main.leads, main.path.as_str()), (Leads::Nowhere, ""));
     assert_eq!(
-        model
-            .row_lead("remote", "origin/main", "main", Owning::Nobody, "", "")
-            .leads,
+        lead(&model, "remote", "origin/main", "main").leads,
         Leads::Nowhere
     );
 }
@@ -93,7 +98,7 @@ fn a_branch_a_rebase_here_holds_leads_nowhere() {
 #[test]
 fn a_branch_out_here_stands_its_card_on_this_worktree() {
     let model = worktrees();
-    let main = model.row_lead("branch", "main", "main", Owning::Nobody, "", "");
+    let main = lead(&model, "branch", "main", "main");
     assert_eq!(
         (
             main.leads,
@@ -103,12 +108,7 @@ fn a_branch_out_here_stands_its_card_on_this_worktree() {
         ),
         (Leads::Nowhere, "", Some("C:/work/repo".to_string()), true)
     );
-    assert_eq!(
-        model
-            .row_lead("branch", "free", "free", Owning::Nobody, "", "")
-            .card,
-        None
-    );
+    assert_eq!(lead(&model, "branch", "free", "free").card, None);
 }
 
 /// A worktree on no branch leads to itself, unless the window stands in it
@@ -117,7 +117,7 @@ fn a_branch_out_here_stands_its_card_on_this_worktree() {
 #[test]
 fn a_worktree_row_leads_to_itself_unless_the_tab_is_in_it() {
     let model = worktrees();
-    let loose = model.row_lead("worktree", "C:/work/loose", "", Owning::Nobody, "", "");
+    let loose = lead(&model, "worktree", "C:/work/loose", "");
     assert_eq!(
         (
             loose.leads,
@@ -135,12 +135,10 @@ fn a_worktree_row_leads_to_itself_unless_the_tab_is_in_it() {
         )
     );
     assert_eq!(
-        model
-            .row_lead("worktree", "C:\\work\\repo", "", Owning::Nobody, "", "")
-            .leads,
+        lead(&model, "worktree", "C:\\work\\repo", "").leads,
         Leads::Nowhere
     );
-    let own = model.row_lead("worktree", "C:/work/repo", "", Owning::Nobody, "", "");
+    let own = lead(&model, "worktree", "C:/work/repo", "");
     assert_eq!(
         (own.card.map(|card| card.full), own.card_here),
         (Some("C:/work/repo".to_string()), true)
@@ -152,14 +150,11 @@ fn a_worktree_row_leads_to_itself_unless_the_tab_is_in_it() {
 #[test]
 fn the_worktree_a_menu_was_opened_on_is_its_cards() {
     let model = worktrees();
-    let lead = model.row_lead(
-        "branch",
-        "topic",
-        "topic",
-        Owning::Nobody,
-        "",
-        "C:/work/loose",
-    );
+    let reach = RowReach {
+        local: "topic".into(),
+        ..RowReach::default()
+    };
+    let lead = model.row_lead("branch", "topic", reach, "C:/work/loose");
     assert_eq!(
         (lead.path.as_str(), lead.card.map(|card| card.full)),
         ("C:/work/other", Some("C:/work/loose".to_string())),
@@ -167,28 +162,74 @@ fn the_worktree_a_menu_was_opened_on_is_its_cards() {
     );
 }
 
-/// A row that lands on no local branch names none and has no place for a
-/// worktree of its own, and a section that lists no worktrees leads
-/// nowhere.
+/// What the refs say of a row comes off the section that shows it, whole:
+/// the local branch it lands on and whether that one is listed — a remote
+/// row's, there or not yet; a branch's own —, and the commit a remote row
+/// shows. A row of another kind lands on none.
 #[test]
-fn only_a_branchy_row_lands_on_a_local_branch() {
-    let model = worktrees();
-    let tag = model.row_lead("tag", "v1", "v1", Owning::Nobody, "", "");
+fn a_rows_reach_says_whether_the_local_branch_it_lands_on_is_listed() {
+    let snapshot = Arc::new(platitude_core::session::RefsSnapshot {
+        locals: vec![local("main", true)],
+        remotes: vec![remote("origin/feat"), remote("origin/main")],
+        remote_names: vec!["origin".into()],
+        owners: owners(&["origin"]),
+        ..Default::default()
+    });
+    let remotes = section("remotes", Source::Remotes(Arc::clone(&snapshot)));
+    let branches = section("branches", Source::Locals(snapshot));
+    let reach = |model: &NavSectionModel, kind: &str, full: &str| {
+        (*model.reach_of(kind.into(), full.into())).clone()
+    };
     assert_eq!(
-        (tag.leads, tag.local.as_str(), tag.place),
-        (Leads::Nowhere, "", None)
+        reach(&remotes, "remote", "origin/main"),
+        RowReach {
+            local: "main".into(),
+            local_listed: true,
+            owning: Owning::Branch,
+            at: oid("b").to_hex(),
+        }
     );
-    let branches = section("branches", Source::Locals(locals(Vec::new())));
-    let lead = branches.row_lead("branch", "topic", "topic", Owning::Nobody, "", "");
+    let feat = reach(&remotes, "remote", "origin/feat");
+    assert_eq!((feat.local.as_str(), feat.local_listed), ("feat", false));
     assert_eq!(
-        (lead.leads, lead.local.as_str(), lead.placing),
+        reach(&branches, "branch", "main"),
+        RowReach {
+            local: "main".into(),
+            local_listed: true,
+            owning: Owning::Branch,
+            at: String::new(),
+        },
+        "a branch row stands on its own commit"
+    );
+    let unborn = reach(&branches, "branch", "unborn");
+    assert_eq!(
+        (unborn.local.as_str(), unborn.local_listed),
+        ("unborn", false)
+    );
+    assert_eq!(reach(&remotes, "tag", "main"), RowReach::default());
+    assert_eq!(
+        RowReach::from_map(&feat.to_map()),
+        Some(feat),
+        "handed on whole"
+    );
+}
+
+/// A row that lands on no local branch has no place for a worktree of its
+/// own, and a section that lists no worktrees leads nowhere.
+#[test]
+fn a_row_landing_on_no_branch_has_no_place_of_its_own() {
+    let model = worktrees();
+    let tag = lead(&model, "tag", "v1", "");
+    assert_eq!((tag.leads, tag.place), (Leads::Nowhere, None));
+    let branches = section("branches", Source::Locals(locals(Vec::new())));
+    let unread = lead(&branches, "branch", "topic", "topic");
+    assert_eq!(
+        (unread.leads, unread.reach.local.as_str(), unread.placing),
         (Leads::Nowhere, "topic", Placing::Unread),
         "no worktree listing read: nothing known of where it goes"
     );
     assert_ne!(
-        model
-            .row_lead("branch", "topic", "topic", Owning::Nobody, "", "")
-            .placing,
+        lead(&model, "branch", "topic", "topic").placing,
         Placing::Unread
     );
 }
@@ -221,9 +262,7 @@ fn a_rows_lead_says_why_a_new_worktree_has_nowhere_to_go() {
             },
         );
         model.arrange();
-        model
-            .row_lead("branch", "topic", "topic", Owning::Nobody, "", "")
-            .placing
+        lead(&model, "branch", "topic", "topic").placing
     };
     let linked = worktree_entry("C:/work/wt", Some("main"), None);
     assert_eq!(
@@ -292,28 +331,18 @@ fn a_remote_rows_press_makes_its_local_branch_at_the_commit_it_shows() {
         ..TreeStanding::default()
     };
     let lead = |full: &str| {
-        let local = remotes.landing_of("remote", full);
-        let owning = remotes.owning("remote".to_string(), full.to_string());
-        let at = remotes.oid_of_name(full.to_string());
-        (*worktrees.lead_of(
-            "remote".to_string(),
-            full.to_string(),
-            local,
-            owning,
-            at,
-            String::new(),
-        ))
-        .clone()
+        let reach = remotes.reach_of("remote".to_string(), full.to_string());
+        (*worktrees.lead_of("remote".to_string(), full.to_string(), reach, String::new())).clone()
     };
     let pressed = |lead: &RowLead| {
         let action = switch_action(
-            SwitchTarget::from_words(&lead.kind, &lead.local),
+            SwitchTarget::from_words(&lead.kind, &lead.reach.local),
             &tree,
             lead.leads == Leads::Holder,
-            false,
+            lead.reach.local_listed,
         );
-        let at = platitude_core::Oid::from_hex_str(&lead.at).ok();
-        (action, action.checkout(&lead.full, &lead.local, at))
+        let at = platitude_core::Oid::from_hex_str(&lead.reach.at).ok();
+        (action, action.checkout(&lead.full, &lead.reach.local, at))
     };
     let made = |full: &str, local: &str, at: &str| {
         (
@@ -327,15 +356,24 @@ fn a_remote_rows_press_makes_its_local_branch_at_the_commit_it_shows() {
     };
 
     let gone = lead("gone/main");
-    assert_eq!((gone.local.as_str(), gone.owning), ("main", Owning::Nobody));
+    assert_eq!(
+        (gone.reach.local.as_str(), gone.reach.owning),
+        ("main", Owning::Nobody)
+    );
     assert_eq!(pressed(&gone), made("gone/main", "main", "c"));
 
     let feat = lead("origin/feat");
-    assert_eq!((feat.local.as_str(), feat.owning), ("feat", Owning::Branch));
+    assert_eq!(
+        (feat.reach.local.as_str(), feat.reach.owning),
+        ("feat", Owning::Branch)
+    );
     assert_eq!(pressed(&feat), made("origin/feat", "feat", "d"));
 
     let pull = lead("prs/12");
-    assert_eq!((pull.local.as_str(), pull.owning), ("12", Owning::Ref));
+    assert_eq!(
+        (pull.reach.local.as_str(), pull.reach.owning),
+        ("12", Owning::Ref)
+    );
     assert_eq!(pressed(&pull), made("prs/12", "12", "e"));
     assert_eq!(
         remotes.branch_there_why("remote".to_string(), "prs/12".to_string()),

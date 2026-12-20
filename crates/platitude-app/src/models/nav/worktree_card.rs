@@ -137,6 +137,13 @@ impl Record for NewWorktree {
 }
 
 impl NavSectionModel {
+    /// Whether the other worktree at `path` holds uncommitted work, as its
+    /// last reading found it (`RepoSession::carries_work`); false with no
+    /// session.
+    pub(super) fn carries_work(&self, path: &str) -> bool {
+        crate::hub::from_session(self.tab_id, |s| s.carries_work(path)).unwrap_or(false)
+    }
+
     /// Where a new worktree for `branch` goes, beside the repository's own
     /// worktree (`MAIN` row). `None` before the listing names that worktree,
     /// and for an empty name.

@@ -4,6 +4,7 @@
 use super::super::testkit::*;
 use super::super::*;
 use crate::models::notify::{Edit, runs_of};
+use platitude_core::remote::Owning;
 
 /// The match reads the whole name, and the row is still named to git by
 /// it (`build_remote_groups`).
@@ -261,7 +262,7 @@ fn a_row_is_found_by_the_name_it_is_keyed_by() {
 
 /// The landing is read off the section's own snapshot, by the remote that
 /// owns the row; a row no remote owns lands on the name past its first
-/// segment, as git names it, and is the one owned by no one (`owning`).
+/// segment, as git names it, and is the one owned by no one (`owning_of`).
 #[test]
 fn a_remote_row_derives_its_local_name_from_its_own_snapshot() {
     let model = section(
@@ -277,12 +278,12 @@ fn a_remote_row_derives_its_local_name_from_its_own_snapshot() {
         model.landing_of("remote", "my/fork/feature/one"),
         "feature/one"
     );
-    let owning = |kind: &str, full: &str| model.owning(kind.to_string(), full.to_string());
-    assert_eq!(owning("remote", "my/fork/feature/one"), "branch");
+    let owning = |kind: &str, full: &str| model.owning_of(kind, full);
+    assert_eq!(owning("remote", "my/fork/feature/one"), Owning::Branch);
     assert_eq!(model.landing_of("remote", "unknown/feature"), "feature");
     assert_eq!(model.landing_of("remote", "unknown"), "", "no name past it");
-    assert_eq!(owning("remote", "unknown/feature"), "nobody");
-    assert_eq!(owning("branch", "my/fork/feature/one"), "nobody");
+    assert_eq!(owning("remote", "unknown/feature"), Owning::Nobody);
+    assert_eq!(owning("branch", "my/fork/feature/one"), Owning::Nobody);
     assert_eq!(
         model.landing_of("branch", "my/fork/feature/one"),
         "my/fork/feature/one",
