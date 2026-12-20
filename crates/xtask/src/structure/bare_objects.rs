@@ -169,6 +169,25 @@ mod tests {
         assert_eq!(bare(inline), one(4, "Rows", None));
     }
 
+    /// A type a test declares is a test's: the app's own file saying its
+    /// name means a type of Rust's, which the stand-in goes by.
+    #[test]
+    fn a_tests_type_is_no_type_of_the_apps_files() {
+        let part = "Item {\n    RepoTab {\n    }\n}\n";
+        let docs = [
+            ("crates/platitude-app/src/ui/Page.qml", part),
+            (
+                "crates/platitude-app/tests/qml/stubs/RepoTab.qml",
+                "QtObject {\n}\n",
+            ),
+            ("crates/platitude-app/tests/qml/tst_page.qml", part),
+        ]
+        .map(|(path, text)| qml::parse(path, text));
+        let found = unheld(&docs);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].path, docs[2].path);
+    }
+
     #[test]
     fn one_handed_straight_to_a_cpp_property_is_found() {
         assert_eq!(

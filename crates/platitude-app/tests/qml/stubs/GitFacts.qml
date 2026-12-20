@@ -13,6 +13,14 @@ QtObject {
         return state === "MAIN" ? "" : state === "LOCKED" ? "locked" : state !== "PRUNABLE" ? "box"
              : wontOpen === "gone" ? "gone" : "not-a-worktree"
     }
+    /// `session::same_path_key` through `samePath`, for paths spelled one way: the same folder, and none where empty.
+    function samePath(one, other) {
+        return one !== "" && one === other
+    }
+    /// `System::Mac` through `namesComposed`: no other system composes a ref's name.
+    function namesComposed() {
+        return false
+    }
     /// `encode::chips_shown`: the chips less the ones `gone` names by key, a held mark gone with its worktree
     /// taken off. `gone` is left undefined by a stand-in view with no model behind it.
     function chipsShown(chips, gone) {

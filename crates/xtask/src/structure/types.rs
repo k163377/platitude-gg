@@ -11,8 +11,12 @@ use crate::qml::{Doc, Place};
 pub(super) const READ: [&str; 3] = [
     "crates/platitude-app/src/ui",
     "crates/platitude-app/src/auto",
-    "crates/platitude-app/tests",
+    TESTS,
 ];
+/// The tests', whose types the app's files do not see: a stand-in for a type
+/// of Rust's goes by its name (`tests/qml/stubs`), and the app's own files
+/// mean Rust's.
+const TESTS: &str = "crates/platitude-app/tests";
 
 /// The types the tree declares: each file's, by its name, and the inline
 /// components of a file, known by their name inside it.
@@ -40,7 +44,11 @@ impl<'a> Types<'a> {
             .position(|object| matches!(&object.place, Place::Component(name) if name == ty))
             .map(|object| (at, object));
         inline.or_else(|| {
+            let of_a_test = |file: usize| self.docs[file].path.starts_with(TESTS);
             let file = *self.files.get(ty)?;
+            if of_a_test(file) && !of_a_test(at) {
+                return None;
+            }
             let root = self.docs[file].objects.first()?;
             // A file may be rooted in the type of Qt's it is named after.
             (root.ty != ty).then_some((file, 0))

@@ -19,10 +19,11 @@ const APP_MODULE: &str = "platitude";
 /// The stub's one type, named so a test reaching for it reads as the
 /// mistake it is.
 const APP_STUB_TYPE: &str = "NotTheApplication.qml";
-/// Stand-ins for the module's singletons, one file each, staged into the
-/// module: those a part or the harness's machinery reads in a test, each
-/// with only what is read there. What each answers heads its file. A type a
-/// part is handed (a tab, a graph, a worktree) the test stands itself.
+/// Stand-ins for the module's types, one file each, staged into the module:
+/// the singletons a part or the harness's machinery reads in a test, and the
+/// types a part that stands in one names for what it is handed (a tab, a
+/// model), which the test stands and fills. Each holds only what is read
+/// there, and what it answers heads its file.
 const STUBS: &str = "crates/platitude-app/tests/qml/stubs";
 
 /// This run's own staging directory, named after the process and
@@ -59,12 +60,20 @@ pub(super) fn stage(root: &Path, work: &Path) -> Result<PathBuf, String> {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        std::fs::copy(&stub, app.join(&name)).map_err(|e| format!("{name}: {e}"))?;
-        let stem = name.trim_suffix(".qml");
-        qmldir.push_str(&format!("singleton {stem} 1.0 {name}\n"));
+        let text = std::fs::read_to_string(&stub).map_err(|e| format!("{name}: {e}"))?;
+        qmldir.push_str(&declared(&name, &text));
+        std::fs::write(app.join(&name), text).map_err(|e| format!("{name}: {e}"))?;
     }
     std::fs::write(app.join("qmldir"), qmldir).map_err(|e| format!("{APP_MODULE}/qmldir: {e}"))?;
     Ok(import)
+}
+
+/// The module's line for the stand-in `name` (`<type>.qml`), whose file says
+/// itself whether it is a singleton — QML holds the two to each other.
+fn declared(name: &str, text: &str) -> String {
+    let singleton = text.lines().any(|line| line.trim() == "pragma Singleton");
+    let kind = if singleton { "singleton " } else { "" };
+    format!("{kind}{} 1.0 {name}\n", name.trim_suffix(".qml"))
 }
 
 /// The QML and the qmldir of `from` into `to`, and each directory under it
@@ -87,7 +96,7 @@ fn copy_module(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The stand-in singletons under [`STUBS`], in a fixed order.
+/// The stand-ins under [`STUBS`], in a fixed order.
 fn stubs_in(root: &Path) -> Result<Vec<PathBuf>, String> {
     let dir = root.join(STUBS);
     let mut found = Vec::new();
