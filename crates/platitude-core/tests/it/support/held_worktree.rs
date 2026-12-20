@@ -1,4 +1,5 @@
-//! A session beside another worktree that one of its reads is held in.
+//! A session beside another worktree that one of its reads is held in, for
+//! the writes that take that worktree's folder: a move, a removal.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,10 +7,10 @@ use std::sync::Arc;
 use platitude_core::details::DiffTarget;
 use platitude_core::operation::OperationId;
 use platitude_core::session::{Recording, RepoSession, SessionEvent, TreeWrite};
-use platitude_core::worktrees;
 
 use super::repo::{TestRepo, barrier_filter};
 use super::session::{CaptureSink, TestSession, opened_at, quiet, write_answer, write_settled};
+use super::wait::bounded;
 
 /// The worktree whose folder is `folder`, as `git worktree list` spells it.
 pub fn listed_path(repo: &mut TestRepo, folder: &str) -> Option<String> {
@@ -20,8 +21,11 @@ pub fn listed_path(repo: &mut TestRepo, folder: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// What the move's line holds.
-pub const MOVE: &str = "worktree move";
+/// What the line of a read of a worktree's files holds, the pane's or its
+/// row's.
+pub const FILES: &str = "status --porcelain";
+/// What the line of a read of a file's diff holds.
+pub const DIFF: &str = "diff --no-ext-diff";
 
 /// Whether `event` is the ask of a command whose line holds `words`.
 pub fn asks(event: &SessionEvent, words: &str) -> bool {
@@ -31,18 +35,28 @@ pub fn asks(event: &SessionEvent, words: &str) -> bool {
 /// One command: the events it was asked at and ended at.
 #[derive(Debug)]
 pub struct Ran {
-    pub display: String,
-    pub began: usize,
-    pub ended: Option<usize>,
+    display: String,
+    /// Whether the write ran it, not a read.
+    of_the_write: bool,
+    began: usize,
+    ended: Option<usize>,
 }
 
-/// A session beside another worktree whose `held.txt` was changed in place:
-/// git reads its bytes to tell, through a clean filter that holds that git —
-/// standing in the worktree's folder — until `release` exists.
+impl Ran {
+    /// Whether its line holds `words`.
+    pub fn holds(&self, words: &str) -> bool {
+        self.display.contains(words)
+    }
+}
+
+/// A session beside another worktree whose `held.txt` was written over in
+/// place: git reads its bytes to tell a change, through a clean filter that
+/// holds that git — standing in the worktree's folder — until `release`
+/// exists.
 pub struct BesideAHeldWorktree {
     pub repo: TestRepo,
-    pub from: String,
-    pub to: String,
+    /// The worktree, as git lists it; its folder is `read`.
+    pub at: String,
     pub release: PathBuf,
     pub sink: Arc<CaptureSink>,
     pub session: TestSession,
@@ -51,16 +65,17 @@ pub struct BesideAHeldWorktree {
 }
 
 impl BesideAHeldWorktree {
-    pub async fn open() -> Self {
+    /// `held` is what `held.txt` was written over with: the committed
+    /// `1\n` again leaves the worktree clean.
+    pub async fn open(held: &str) -> Self {
         let mut repo = TestRepo::init();
         repo.commit_file(".gitattributes", "held.txt filter=hold\n", "attributes");
         repo.commit_file("held.txt", "1\n", "root");
-        let at = repo.path.with_file_name("read");
-        repo.git(&["worktree", "add", "--detach", &at.to_string_lossy()]);
-        let from = listed_path(&mut repo, "read").expect("git lists the new worktree");
-        // The same length: a file of another size is changed without a look
-        // at its bytes.
-        std::fs::write(at.join("held.txt"), "2\n").expect("the worktree's file changes");
+        assert_eq!(held.len(), 2, "git tells another size without a look");
+        let folder = repo.path.with_file_name("read");
+        repo.git(&["worktree", "add", "--detach", &folder.to_string_lossy()]);
+        let at = listed_path(&mut repo, "read").expect("git lists the new worktree");
+        std::fs::write(folder.join("held.txt"), held).expect("the worktree's file is written");
         let (sink, session) = opened_at(&repo.path).await;
         quiet(&sink, &session).await;
         // Wired once nothing of the opening is left to run into it.
@@ -70,9 +85,8 @@ impl BesideAHeldWorktree {
         session.set_recording(Recording::WithBackground);
         let settled = sink.events.lock().unwrap().len();
         Self {
-            to: worktrees::renamed_worktree_path(&from, "read-renamed"),
             repo,
-            from,
+            at,
             release,
             sink,
             session,
@@ -80,26 +94,22 @@ impl BesideAHeldWorktree {
         }
     }
 
-    pub fn changed(&self) -> DiffTarget {
+    /// `held.txt` as the pane opens it.
+    pub fn file(&self) -> DiffTarget {
         DiffTarget::Unstaged {
             path: "held.txt".to_string(),
         }
     }
 
-    pub fn rename(&self) -> OperationId {
+    pub fn submit(&self, write: TreeWrite) -> OperationId {
         self.session
-            .submit(TreeWrite::MoveWorktree {
-                from: self.from.clone(),
-                to: self.to.clone(),
-                name: "read".into(),
-            })
+            .submit(write)
             .map(|asked| asked.id)
             .expect("accepted")
     }
 
-    /// The commands of what the test asked for, in the order of their asks,
-    /// and which of them is the move.
-    pub fn commands(&self) -> (Vec<Ran>, usize) {
+    /// The commands of what the test asked for, in the order of their asks.
+    fn commands(&self) -> Vec<Ran> {
         let events = self.sink.events.lock().unwrap();
         let events = &events[self.settled..];
         let end_of = |run: u64| {
@@ -107,23 +117,39 @@ impl BesideAHeldWorktree {
                 |event| matches!(event, SessionEvent::CommandFinished { id, .. } if *id == run),
             )
         };
-        let ran: Vec<_> = events
+        events
             .iter()
             .enumerate()
             .filter_map(|(began, event)| match event {
-                SessionEvent::CommandStarted { id, display, .. } => Some(Ran {
+                SessionEvent::CommandStarted {
+                    id,
+                    display,
+                    operation,
+                    ..
+                } => Some(Ran {
                     display: display.clone(),
+                    of_the_write: operation.is_some(),
                     began,
                     ended: end_of(*id),
                 }),
                 _ => None,
             })
-            .collect();
-        let moved = ran
+            .collect()
+    }
+
+    /// What was asked of git while the write's command whose line holds
+    /// `words` was at it.
+    pub fn beside(&self, words: &str) -> Vec<Ran> {
+        let mut ran = self.commands();
+        let at = ran
             .iter()
-            .position(|run| run.display.contains(MOVE))
-            .expect("the move was asked of git");
-        (ran, moved)
+            .position(|run| run.of_the_write && run.holds(words))
+            .expect("the write asked it of git");
+        let over = ran[at].ended.expect("git answered it");
+        ran.split_off(at + 1)
+            .into_iter()
+            .filter(|run| run.began < over)
+            .collect()
     }
 
     /// Waits until a command whose line holds `words` is asked of git.
@@ -138,34 +164,70 @@ impl BesideAHeldWorktree {
             .await;
     }
 
-    /// The pane's read `ask` makes of the worktree is under way as the rename
-    /// is asked for — its git whose line holds `words` is the one held: every
-    /// git of the read ends before git moves the folder, and it moves.
-    pub async fn moves_behind(mut self, words: &str, ask: impl FnOnce(&Arc<RepoSession>, &Self)) {
-        ask(&self.session, &self);
+    /// The pane's list and the diff of the file open in it, once both reads
+    /// have answered: the worktree the list is of and whether it holds a
+    /// change, and the file.
+    pub async fn the_panes_reads(&self) -> ((String, bool), DiffTarget) {
+        self.sink
+            .wait_for("both reads' answers", |events| {
+                let files = events.iter().find_map(|event| match event {
+                    SessionEvent::CarriedStatusLoaded { path, status, .. } => {
+                        Some((path.clone(), status.is_dirty()))
+                    }
+                    _ => None,
+                })?;
+                let diff = events.iter().find_map(|event| match event {
+                    SessionEvent::DiffLoaded { target, .. } => Some(target.clone()),
+                    _ => None,
+                })?;
+                Some((files, diff))
+            })
+            .await
+    }
+
+    /// The read `read` makes of the worktree is under way as `write` is
+    /// asked for — its git whose line holds `words` is the one held: every
+    /// git of the read ends before the write's first is asked for, and the
+    /// write lands.
+    pub async fn lands_behind(
+        &self,
+        words: &str,
+        read: impl FnOnce(&Arc<RepoSession>, &Self),
+        write: TreeWrite,
+    ) {
+        read(&self.session, self);
         self.asked_of_git(words).await;
-        // Let go as the rename's turn comes, so the rename meets a read under
-        // way.
-        let release = self.release.clone();
-        self.sink.hook_once(
-            |event| matches!(event, SessionEvent::WriteStarted { .. }),
-            move || std::fs::write(release, "").expect("the read is let go"),
-        );
-        let id = self.rename();
+        let id = self.submit(write);
+        // Let go once the write's turn has come, so the write meets a read
+        // under way — and the reads the press asks for of this tree are
+        // over, so what is under way stands in the worktree.
+        self.sink
+            .wait_for("the write's turn", |events| {
+                events[self.settled..]
+                    .iter()
+                    .any(|event| matches!(event, SessionEvent::WriteStarted { .. }))
+                    .then_some(())
+            })
+            .await;
+        bounded("the press's reads", self.session.wait_for_snapshot_reads()).await;
+        bounded("the press's graph", self.session.wait_for_graph_passes()).await;
+        std::fs::write(&self.release, "").expect("the read is let go");
 
         let answer = write_answer(&self.sink, id).await;
-        let (ran, moved) = self.commands();
-        let under_way: Vec<_> = ran[..moved]
+        let ran = self.commands();
+        let first = ran
             .iter()
-            .filter(|run| run.ended.is_none_or(|ended| ended > ran[moved].began))
+            .position(|run| run.of_the_write)
+            .expect("the write asked something of git");
+        let under_way: Vec<_> = ran[..first]
+            .iter()
+            .filter(|run| run.ended.is_none_or(|ended| ended > ran[first].began))
             .collect();
         assert!(
             under_way.is_empty(),
-            "git moved the folder with these standing in it: {under_way:#?}"
+            "the write began with these under way: {under_way:#?}"
         );
-        assert_eq!(answer, None, "git moved it");
-        assert!(listed_path(&mut self.repo, "read-renamed").is_some());
+        assert_eq!(answer, None, "git did it");
         write_settled(&self.sink, id).await;
-        self.session.close_and_wait().await;
     }
 }

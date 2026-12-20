@@ -134,8 +134,8 @@ pub struct RepoSession {
     /// Which other worktree the read-only pane stands on, and which reading of
     /// it the pane holds (`carried::Pane`).
     pub(super) carried_pane: super::carried::Pane,
-    /// The folders the pane's reads stand in, kept apart from a move of one
-    /// (`session::folders`).
+    /// The folders the pane's reads stand in, kept apart from a move and a
+    /// removal of one (`session::folders`).
     pub(super) folders: super::folders::Folders,
     /// Line-ending baselines already sampled, keyed by (directory,
     /// extension) — what a house style is scoped to.

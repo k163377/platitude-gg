@@ -519,10 +519,10 @@ impl Pacer {
         }
     }
 
-    /// A worktree's read never began (a pass took the worktrees meanwhile):
-    /// it stays due, and waits for the end of this tree's next read as a
-    /// held worktree does — asked again at once, it would be turned away
-    /// again for as long as the pass lasts.
+    /// A worktree's read never began (a pass took the worktrees meanwhile,
+    /// or git is deleting this one): it stays due, and waits for the end of
+    /// this tree's next read as a held worktree does — asked again at once,
+    /// it would be turned away again for as long as that lasts.
     pub(super) fn worktree_skipped(&mut self, key: &str) {
         if self.reading.as_deref() == Some(key) {
             self.reading = None;

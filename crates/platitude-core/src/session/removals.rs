@@ -2,7 +2,7 @@
 //! (デザイン規約 §消す操作は先に画面から消す): every listing leaves them out,
 //! so a session opened while git is still deleting the folder — a tab
 //! selected again, or one stood in another of the repository's worktrees —
-//! does not draw it back.
+//! does not draw it back. No read of its row begins either ([`under_way`]).
 //!
 //! The process's, not a session's: the session that asked can be closed
 //! with its write let run on (`RepoSession::close`), and the next one may
@@ -98,6 +98,11 @@ impl Drop for Removal {
             reader.read_again();
         }
     }
+}
+
+/// Whether the worktree at `key` ([`same_path_key`]) is being removed.
+pub(super) fn under_way(key: &str) -> bool {
+    relock(&UNDER_WAY).iter().any(|removal| removal.key == key)
 }
 
 /// The listing less the worktrees being removed, `reader` written down as

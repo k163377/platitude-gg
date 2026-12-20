@@ -186,6 +186,10 @@ pub enum TreeWrite {
     /// worktree's own HEAD and reflog. A worktree on no commit yet takes
     /// nothing.
     ///
+    /// No read of this session is such a program: none stands in the folder
+    /// while git deletes it, the rows' (`RepoSession::carried_pass`,
+    /// `session::removals`) or the pane's (`session::folders`).
+    ///
     /// Moves no ref, so the refs are read first and the tree only where they
     /// moved; the listing behind it frees the branch
     /// (`AfterWrite::Worktrees`).
@@ -507,7 +511,7 @@ fn checkout_moving_branch(
             // before `refs/heads/`). This one count decides both whether to
             // ask (zero moves) and the `lost` the question shows (pinned
             // beside a same-named tag by
-            // `carry_move::a_move_that_has_to_ask_counts_what_the_branch_loses`,
+            // `moved_branch::a_move_that_has_to_ask_counts_what_the_branch_loses`,
             // and by `a_move_that_takes_nothing_off_the_branch_lands_on_it`).
             let own = format!("refs/heads/{local}");
             // Held moves the branch moved under. Read again after one; a
@@ -677,14 +681,23 @@ fn remove_worktree(s: Arc<RepoSession>, path: String, name: String) -> Planned {
         AfterWrite::Worktrees,
         Footprint::of([Scope::Worktrees]),
         task(move |exec, repo, cancel| async move {
+            // The reads standing in the folder are waited out. The rows' go
+            // on at once, since git can be at a large folder for minutes:
+            // with the removal under way none of them is this worktree's.
+            // The pane's wait until git has answered.
+            if let Some(turn) = s.carried_pass.hold().await {
+                s.run_carried_owed(turn);
+            }
+            let folder = s.folders.clear(PathBuf::from(&path)).await;
             let listed = crate::worktrees::load(&exec, &repo.workdir, &cancel).await?;
             let before = listed
                 .into_iter()
                 .find(|entry| same_path_key(&entry.path) == same_path_key(&path));
             let done = crate::worktrees::remove(&exec, &repo.workdir, &path, &name, &cancel).await;
-            // git has answered: what it left is the listings' to say, a
-            // refusal's worktree included.
+            // git has answered: what it left is the listings' to say and
+            // the pane's to read, a refusal's worktree included.
             drop(removal);
+            drop(folder);
             let gone = match &done {
                 Ok(()) => true,
                 Err(_) => crate::worktrees::load(&exec, &repo.workdir, &cancel)

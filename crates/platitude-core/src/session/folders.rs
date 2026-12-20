@@ -1,13 +1,14 @@
-//! Keeps the pane's reads of a worktree and a move of its folder apart:
-//! Windows refuses to rename a folder a git stands in (`process::family`).
-//! A move waits out the reads standing in the folder ([`Folders::clear`]),
-//! and a read asked before the move is over reads the folder where it went
-//! ([`Folders::ask`]).
+//! Keeps the pane's reads of a worktree apart from a write that takes its
+//! folder, a move or a removal: Windows renames and deletes no folder a git
+//! stands in (`process::family`). The write waits out the reads standing in
+//! the folder ([`Folders::clear`]), and a read asked before the write is
+//! over waits for it ([`Folders::ask`]), to read the folder where it went —
+//! or find it gone, as any read of a removed worktree does.
 //!
 //! No gate of an ask (`session::asks`): which of the pane's reads runs is
 //! `latest.carried`'s, `DiffEpoch`'s and `Rereads`' to say, and one stopped
 //! there ends its git before it leaves the folder. The reads the other
-//! worktrees' rows are made of are kept out of a move by their own gate
+//! worktrees' rows are made of are kept out of the write by their own gate
 //! (`RepoSession::carried_pass`, `Coalesce::hold`).
 
 use std::sync::Weak;
@@ -17,13 +18,13 @@ use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use super::*;
 
 /// One folder's lock: shared by the reads standing in it, held alone by a
-/// move of it. It holds where the folder went, for the reads asked of it
-/// before; `None` while it is where it was. A waiting move goes before the
-/// reads that come to the lock after it, so a stream of them does not keep it
-/// out.
+/// write that takes it. It holds where the folder went, for the reads asked
+/// of it before; `None` while no move has taken it. A waiting write goes
+/// before the reads that come to the lock after it, so a stream of them does
+/// not keep it out.
 type Lock = RwLock<Option<Folder>>;
 
-/// The folders asked of or being moved, by [`same_path_key`].
+/// The folders asked of or being taken, by [`same_path_key`].
 #[derive(Default)]
 pub(super) struct Folders(Mutex<HashMap<String, Weak<Lock>>>);
 
@@ -42,7 +43,7 @@ impl Folder {
         Arc::ptr_eq(&self.lock, &other.lock)
     }
 
-    /// Stands the read in the folder where it is, once no move has it.
+    /// Stands the read in the folder where it is, once no write has it.
     pub(super) async fn stand(mut self) -> Stand {
         loop {
             let held = self.lock.read_owned().await;
@@ -57,7 +58,8 @@ impl Folder {
     }
 }
 
-/// One read's stand in a folder: no move takes the folder until it is let go.
+/// One read's stand in a folder: no write takes the folder until it is let
+/// go.
 pub(super) struct Stand {
     at: PathBuf,
     _held: OwnedRwLockReadGuard<Option<Folder>>,
@@ -70,8 +72,8 @@ impl Stand {
     }
 }
 
-/// A folder no read stands in, for a move of it; dropped unmoved, the reads
-/// that waited find it where it was.
+/// A folder no read stands in, for the write that takes it; dropped unmoved,
+/// the reads that waited look for it where it was.
 pub(super) struct Cleared<'a> {
     folders: &'a Folders,
     from: PathBuf,

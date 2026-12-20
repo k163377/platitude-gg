@@ -7,13 +7,14 @@
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
-use crate::support::held_worktree::{BesideAHeldWorktree, MOVE, asks, listed_path};
+use crate::support::held_worktree::{BesideAHeldWorktree, DIFF, FILES, asks, listed_path};
 use crate::support::session::{opened_at, write_answer, write_settled};
 use platitude_core::report::ReportKind;
-use platitude_core::session::{SessionEvent, TreeWrite};
+use platitude_core::session::{RepoSession, SessionEvent, TreeWrite};
 use platitude_core::worktrees;
 
 /// A repository with one commit and a linked worktree beside it on no
@@ -163,38 +164,50 @@ async fn another_worktree_moves_and_the_listing_names_it_anew() {
     session.close_and_wait().await;
 }
 
+/// The move of the worktree `held` is beside, to `read-renamed`.
+fn renamed(held: &BesideAHeldWorktree) -> TreeWrite {
+    TreeWrite::MoveWorktree {
+        from: held.at.clone(),
+        to: worktrees::renamed_worktree_path(&held.at, "read-renamed"),
+        name: "read".into(),
+    }
+}
+
+/// The worktree moves once the read of it `read` makes — its git whose line
+/// holds `words` held in the folder — is over.
+async fn moves_behind(words: &str, read: impl FnOnce(&Arc<RepoSession>, &BesideAHeldWorktree)) {
+    let mut held = BesideAHeldWorktree::open("2\n").await;
+    held.lands_behind(words, read, renamed(&held)).await;
+    assert!(listed_path(&mut held.repo, "read-renamed").is_some());
+    held.session.close_and_wait().await;
+}
+
 /// The pane's read of the worktree's files is waited out, as the rows' reads
 /// are: on Windows a git standing in the folder has the rename refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn another_worktree_moves_once_the_panes_list_is_read() {
-    BesideAHeldWorktree::open()
-        .await
-        .moves_behind("status --porcelain", |session, held| {
-            session.read_carried_status(held.from.clone(), "read".into());
-        })
-        .await;
+    moves_behind(FILES, |session, held| {
+        session.read_carried_status(held.at.clone(), "read".into());
+    })
+    .await;
 }
 
 /// So is the read of the file opened in the pane.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn another_worktree_moves_once_the_open_files_diff_is_read() {
-    BesideAHeldWorktree::open()
-        .await
-        .moves_behind("diff --no-ext-diff", |session, held| {
-            session.load_carried_diff(held.from.clone(), held.changed());
-        })
-        .await;
+    moves_behind(DIFF, |session, held| {
+        session.load_carried_diff(held.at.clone(), held.file());
+    })
+    .await;
 }
 
 /// And the pace's re-read of it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn another_worktree_moves_once_the_open_files_re_read_is_over() {
-    BesideAHeldWorktree::open()
-        .await
-        .moves_behind("diff --no-ext-diff", |session, held| {
-            session.refresh_carried_diff(held.from.clone(), held.changed());
-        })
-        .await;
+    moves_behind(DIFF, |session, held| {
+        session.refresh_carried_diff(held.at.clone(), held.file());
+    })
+    .await;
 }
 
 /// The pane's reads asked while git moves the folder wait for it, and read
@@ -202,46 +215,22 @@ async fn another_worktree_moves_once_the_open_files_re_read_is_over() {
 /// refused, and behind it the old name is nowhere.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_asked_while_the_folder_moves_reads_it_where_it_went() {
-    let mut held = BesideAHeldWorktree::open().await;
+    const MOVE: &str = "worktree move";
+    let mut held = BesideAHeldWorktree::open("2\n").await;
     std::fs::write(&held.release, "").expect("nothing is held in its filter");
     let release = held.sink.park_once("the move", |event| asks(event, MOVE));
-    let id = held.rename();
+    let id = held.submit(renamed(&held));
     held.asked_of_git(MOVE).await;
     held.session
-        .read_carried_status(held.from.clone(), "read".into());
-    held.session
-        .load_carried_diff(held.from.clone(), held.changed());
+        .read_carried_status(held.at.clone(), "read".into());
+    held.session.load_carried_diff(held.at.clone(), held.file());
     release.send(()).expect("the move carries on");
 
     assert_eq!(write_answer(&held.sink, id).await, None, "git moved it");
-    let (files, diff) = held
-        .sink
-        .wait_for("both reads' answers", |events| {
-            let files = events.iter().find_map(|event| match event {
-                SessionEvent::CarriedStatusLoaded { path, status, .. } => {
-                    Some((path.clone(), status.is_dirty()))
-                }
-                _ => None,
-            })?;
-            let diff = events.iter().find_map(|event| match event {
-                SessionEvent::DiffLoaded { target, .. } => Some(target.clone()),
-                _ => None,
-            })?;
-            Some((files, diff))
-        })
-        .await;
-    assert_eq!(
-        files,
-        (held.from.clone(), true),
-        "shown as it was asked for"
-    );
-    assert_eq!(diff, held.changed());
-    let (ran, moved) = held.commands();
-    let over = ran[moved].ended.expect("the move has ended");
-    let beside: Vec<_> = ran[moved + 1..]
-        .iter()
-        .filter(|run| run.began < over)
-        .collect();
+    let (files, diff) = held.the_panes_reads().await;
+    assert_eq!(files, (held.at.clone(), true), "shown as it was asked for");
+    assert_eq!(diff, held.file());
+    let beside = held.beside(MOVE);
     assert!(
         beside.is_empty(),
         "these began while git moved the folder: {beside:#?}"

@@ -559,7 +559,8 @@ impl super::RepoSession {
         else {
             return CarriedOutcome::Dropped;
         };
-        // Not one git is still deleting: its `status` reads a folder going.
+        // Not one git is still deleting: its `status` would read a folder
+        // going, and stand in git's way (`TreeWrite::RemoveWorktree`).
         let worktrees = super::removals::left_out(worktrees, self);
         // Recorded before the reads, so a reading is never newer than the
         // listing it is drawn against (`RepoSession::note_worktree_heads`),
@@ -636,7 +637,8 @@ impl super::RepoSession {
     /// ([`Self::refresh_carried`]) — a walk run here, so the worktree's
     /// weight holds what its change cost (a failed read's included, as in
     /// [`Self::read_and_land`]). `None` where no read began — the worktree
-    /// is not listed any more, a pass holds the worktrees, or they are off.
+    /// is not listed any more, git is deleting it, a pass holds the
+    /// worktrees, or they are off.
     pub(super) async fn read_paced_worktree(
         self: &Arc<Self>,
         key: &str,
@@ -649,6 +651,12 @@ impl super::RepoSession {
             .clone();
         // A chance ask: the pace plans a refused read again.
         let turn = self.carried_pass.try_turn()?;
+        // Asked with the turn in hand: a removal is under way before it
+        // waits out the turns, so one taken behind that wait sees it.
+        if super::removals::under_way(key) {
+            self.run_carried_owed(turn);
+            return None;
+        }
         let ticket = self.other_worktrees.begin(&self.root_cancel)?;
         let pane = self.pane_read();
         let meter = Arc::new(Meter::default());
@@ -891,6 +899,43 @@ mod tests {
             worktrees.begin(&root).is_none(),
             "and no read begins while the worktrees are off"
         );
+    }
+
+    /// A consumer that reads nothing it is told.
+    struct Unheard;
+
+    impl crate::session::SessionSink for Unheard {
+        fn event(&self, _: crate::session::SessionEvent) {}
+    }
+
+    /// The listing that leaves the worktree out can be as far off as the
+    /// removal's end: this tree's poll stands aside for the write. Every git
+    /// here fails at its spawn; a read that began says so by what it answers.
+    #[tokio::test]
+    async fn the_pace_reads_no_worktree_git_is_deleting() {
+        let session = crate::session::RepoSession::open(
+            crate::refusing::git().0,
+            tokio::runtime::Handle::current(),
+            crate::refusing::nowhere(),
+            Arc::new(Unheard),
+            None,
+            crate::session::RuleBook::default(),
+        );
+        session.other_worktrees.list(listed_as(&["going"]));
+        let going = key("going");
+        let read = async || {
+            let asked = session.read_paced_worktree(&going);
+            crate::wait::bounded("the pace's ask", asked)
+                .await
+                .is_some()
+        };
+        let removal = super::super::removals::Removal::begin("/worktrees/going", &session);
+        assert!(!read().await, "git is deleting its folder");
+        drop(removal);
+        assert!(read().await, "git has answered: one it kept is read again");
+        crate::wait::bounded("the session's close", session.close_and_wait())
+            .await
+            .expect("nothing was running");
     }
 
     #[test]
