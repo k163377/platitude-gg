@@ -11,9 +11,10 @@ use crate::support::remote::{
     a_branch_over_there, far_tag, moved_over_there, origin_and_clone, row,
 };
 use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
+use crate::support::wait::bounded;
 use crate::support::{TestRepo, oid};
 use platitude_core::commit::CommitOptions;
-use platitude_core::integrate::{Continuation, StopSeen};
+use platitude_core::integrate::{Continuation, InProgress, StopSeen};
 use platitude_core::report::ReportKind;
 use platitude_core::session::{
     FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, SessionEvent, TreeWrite,
@@ -634,6 +635,31 @@ async fn a_pull_pressed_on_no_branch_is_refused_once_head_is_on_one() {
     session.close_and_wait().await;
 }
 
+/// The stop as the exit card shows it: what the newest status says stands,
+/// read now.
+async fn stop_shown(sink: &CaptureSink, session: &TestSession) -> StopSeen {
+    session.refresh_status();
+    bounded("the status read", session.wait_for_snapshot_reads()).await;
+    let events = sink.events.lock().unwrap();
+    events
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            SessionEvent::StatusLoaded {
+                op_state,
+                progress,
+                op_commits,
+                ..
+            } => Some(StopSeen::of(
+                InProgress::from_state(op_state).map_or("", InProgress::command),
+                progress.map_or(0, |p| p.current),
+                op_commits.clone(),
+            )),
+            _ => None,
+        })
+        .expect("a status was read")
+}
+
 /// `side`, two commits each changing a file `main` changed too: a rebase of
 /// it onto `main` stops on the first, and on the second once the first is
 /// left out. Left stopped on the first.
@@ -668,21 +694,23 @@ async fn a_skip_pressed_on_a_step_the_rebase_has_left_drops_nothing() {
     let mut repo = rebase_stopped_on_the_first_of_two();
     assert_eq!(rebase_step(&repo), "1");
     let (sink, session) = opened(&repo).await;
-    let skip = |step| HistoryWrite::Resolve {
+    let skip = |seen| HistoryWrite::Resolve {
         continuation: Continuation::Skip,
-        seen: StopSeen::of("rebase", step),
+        seen,
     };
+    let first = stop_shown(&sink, &session).await;
 
     repo.git_expect_failure(&["rebase", "--skip"]);
     assert_eq!(rebase_step(&repo), "2");
-    let id = session.submit(skip(1)).expect("accepted").id;
+    let id = session.submit(skip(first)).expect("accepted").id;
     assert_eq!(
         refused_as(&sink, id).await,
         said(ReportKind::StopMoved, "", "rebase")
     );
     assert_eq!(rebase_step(&repo), "2", "the second stop still stands");
 
-    let id = session.submit(skip(2)).expect("accepted").id;
+    let second = stop_shown(&sink, &session).await;
+    let id = session.submit(skip(second)).expect("accepted").id;
     assert_eq!(write_answer(&sink, id).await, None);
     assert!(!repo.path.join(".git/rebase-merge").exists());
     session.close_and_wait().await;
@@ -697,9 +725,10 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
     let mut repo = conflicting_branches();
     repo.git_expect_failure(&["merge", "side"]);
     let (sink, session) = opened(&repo).await;
+    let merge = stop_shown(&sink, &session).await;
     let abort = || HistoryWrite::Resolve {
         continuation: Continuation::Abort,
-        seen: StopSeen::of("merge", 0),
+        seen: merge.clone(),
     };
 
     repo.git(&["merge", "--abort"]);
@@ -716,4 +745,83 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
     );
     assert!(repo.path.join(".git/CHERRY_PICK_HEAD").exists());
     session.close_and_wait().await;
+}
+
+/// `main` and three branches off its first commit, each with the one line of
+/// `f.txt` its own way: any two of them stop on it, joined in any order.
+fn four_branches_over_one_line() -> TestRepo {
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "base\n", "root");
+    for branch in ["side", "other", "topic"] {
+        repo.git(&["switch", "-q", "-c", branch, "main"]);
+        repo.commit_file("f.txt", &format!("{branch}\n"), branch);
+    }
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit_file("f.txt", "main\n", "main change");
+    repo
+}
+
+/// `op` stopped on a branch, shown on the exit card, undone from a terminal
+/// and begun anew by the second of the two lines: `--abort` pressed on the
+/// first leaves the second standing, as the stop of a kind that has ended.
+/// Pressed on the second, it undoes it.
+async fn an_abort_undoes_only_what_its_card_showed(op: &str, begun: [(&str, &[&str]); 2]) {
+    let mut repo = four_branches_over_one_line();
+    let [(branch, line), (next_branch, next_line)] = begun;
+    repo.git(&["switch", "-q", branch]);
+    repo.git_expect_failure(line);
+    let (sink, session) = opened(&repo).await;
+    let abort = |seen| HistoryWrite::Resolve {
+        continuation: Continuation::Abort,
+        seen,
+    };
+    let shown = stop_shown(&sink, &session).await;
+
+    repo.git(&[op, "--abort"]);
+    repo.git(&["switch", "-q", next_branch]);
+    repo.git_expect_failure(next_line);
+    let id = session.submit(abort(shown)).expect("accepted").id;
+    assert_eq!(
+        refused_as(&sink, id).await,
+        said(ReportKind::StopEnded, "", op),
+        "{line:?} on {branch}, then {next_line:?} on {next_branch}"
+    );
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "UU f.txt",
+        "{next_line:?} on {next_branch} still stands"
+    );
+
+    let shown = stop_shown(&sink, &session).await;
+    let id = session.submit(abort(shown)).expect("accepted").id;
+    assert_eq!(write_answer(&sink, id).await, None);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+    session.close_and_wait().await;
+}
+
+/// Another branch brought in, and the same one brought into another branch.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_abort_pressed_on_a_merge_undoes_no_other_merge() {
+    let shown: (&str, &[&str]) = ("main", &["merge", "side"]);
+    for next in [
+        ("main", &["merge", "other"] as &[&str]),
+        ("topic", &["merge", "side"]),
+    ] {
+        an_abort_undoes_only_what_its_card_showed("merge", [shown, next]).await;
+    }
+}
+
+/// The same branch onto another commit, another branch onto the same one,
+/// and the apply backend, which keeps its state under a name of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_abort_pressed_on_a_rebase_undoes_no_other_rebase() {
+    let shown: (&str, &[&str]) = ("side", &["rebase", "main"]);
+    let applied: (&str, &[&str]) = ("side", &["rebase", "--apply", "main"]);
+    for pair in [
+        [shown, ("side", &["rebase", "other"])],
+        [shown, ("topic", &["rebase", "main"])],
+        [applied, ("side", &["rebase", "--apply", "other"])],
+    ] {
+        an_abort_undoes_only_what_its_card_showed("rebase", pair).await;
+    }
 }

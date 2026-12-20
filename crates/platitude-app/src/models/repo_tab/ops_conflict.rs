@@ -61,10 +61,16 @@ impl RepoTab {
     /// unstage press holds it back** ([`Self::staging_turns_away`]). The
     /// ways out that take no index stay open.
     ///
-    /// `command` and `step` are the stop the exit card showed
-    /// (`WorktreeModel.opCommand` / `opStep`), which the write holds to
-    /// (`integrate::StopSeen`).
-    pub(super) fn settle_operation(&mut self, how: String, command: &str, step: i32) {
+    /// `command`, `step` and `commits` are the stop the exit card showed
+    /// (`WorktreeModel.opCommand` / `opStep` / `opCommits`), which the
+    /// write holds to (`integrate::StopSeen`).
+    pub(super) fn settle_operation(
+        &mut self,
+        how: String,
+        command: &str,
+        step: i32,
+        commits: String,
+    ) {
         use platitude_core::integrate::{Continuation, StopSeen};
         let continuation = match how.as_str() {
             "continue" if self.staging_turns_away("continue") => return,
@@ -77,7 +83,7 @@ impl RepoTab {
                 return;
             }
         };
-        let seen = StopSeen::of(command, u32::try_from(step).unwrap_or(0));
+        let seen = StopSeen::of(command, u32::try_from(step).unwrap_or(0), commits);
         self.ask_session(
             Gate::Door(Door::Tree),
             HistoryWrite::Resolve { continuation, seen },

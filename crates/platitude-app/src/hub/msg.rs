@@ -592,13 +592,14 @@ pub enum CommandMsg {
     Settled { operation: u64 },
 }
 
-/// The badge's two halves, several times a second while a replaying write
-/// is out (`SessionEvent::OpProgress`). A slice of [`StatusMsg`] that
-/// costs no git process.
+/// The badge's two halves and which operation they are of, several times a
+/// second while a replaying write is out (`SessionEvent::OpProgress`). A
+/// slice of [`StatusMsg`] that costs no git process.
 #[derive(Debug)]
 pub struct OpProgressMsg {
     pub op_state: OpState,
     pub progress: Option<platitude_core::conflict::Progress>,
+    pub op_commits: String,
     /// When it was read (`SessionEvent::OpProgress::looked`).
     pub looked: u64,
 }
@@ -644,11 +645,15 @@ pub struct StatusMsg {
     /// the HEAD the consumer holds only while the two numbers agree.
     pub head_seq: u64,
     /// When the tree was looked at (`SessionEvent::StatusLoaded::looked`):
-    /// orders `op_state` and `progress` against [`OpProgressMsg`].
+    /// orders `op_state`, `progress` and `op_commits` against
+    /// [`OpProgressMsg`].
     pub looked: u64,
     pub op_state: OpState,
     /// "commit N of M" while a rebase is stepping.
     pub progress: Option<platitude_core::conflict::Progress>,
+    /// Which merge or rebase stands
+    /// (`SessionEvent::StatusLoaded::op_commits`).
+    pub op_commits: String,
     /// What the two sides of a conflict are called. Empty names while
     /// nothing is stopped, or where git left nothing to name one by.
     pub sides: platitude_core::conflict::Sides,

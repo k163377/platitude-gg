@@ -64,6 +64,7 @@ fn status_msg(
         progress: None,
         sides: platitude_core::conflict::Sides::default(),
         op_message: String::new(),
+        op_commits: String::new(),
         merge_tool: String::new(),
         push: Some(platitude_core::remote::StatusPush::default()),
         eol_marks: Arc::new(Vec::new()),

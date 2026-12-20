@@ -340,6 +340,7 @@ impl SessionSink for BridgeSink {
                 looked,
                 op_state,
                 progress,
+                op_commits,
                 sides,
                 op_message,
                 merge_tool,
@@ -364,6 +365,7 @@ impl SessionSink for BridgeSink {
                         looked,
                         op_state,
                         progress,
+                        op_commits: op_commits.clone(),
                         sides: sides.clone(),
                         op_message: op_message.clone(),
                         merge_tool: merge_tool.clone(),
@@ -383,6 +385,7 @@ impl SessionSink for BridgeSink {
                         looked,
                         op_state,
                         progress,
+                        op_commits,
                         sides,
                         op_message,
                         merge_tool,
@@ -399,10 +402,12 @@ impl SessionSink for BridgeSink {
             SessionEvent::OpProgress {
                 op_state,
                 progress,
+                op_commits,
                 looked,
             } => self.feeds.op_progress.push_replace(OpProgressMsg {
                 op_state,
                 progress,
+                op_commits,
                 looked,
             }),
             SessionEvent::StashesLoaded { stashes, looked } => {

@@ -62,6 +62,7 @@ fn status_of(
         progress: None,
         sides: platitude_core::conflict::Sides::default(),
         op_message: String::new(),
+        op_commits: String::new(),
         merge_tool: String::new(),
         push: Some(platitude_core::remote::StatusPush::default()),
         eol_marks: Arc::new(Vec::new()),
@@ -698,6 +699,11 @@ const REBASING: OpState = OpState {
 
 /// A model whose badge a tick stamped `looked` put at `step` of `steps`.
 fn ticked(model: &mut WorktreeModel, looked: u64, step: u32, steps: u32) {
+    ticked_of(model, looked, (step, steps), "");
+}
+
+/// [`ticked`], of the rebase begun from `commits`.
+fn ticked_of(model: &mut WorktreeModel, looked: u64, (step, steps): (u32, u32), commits: &str) {
     let feed = Arc::new(Feed::default());
     feed.push_replace(OpProgressMsg {
         op_state: REBASING,
@@ -705,6 +711,7 @@ fn ticked(model: &mut WorktreeModel, looked: u64, step: u32, steps: u32) {
             current: step,
             total: steps,
         }),
+        op_commits: commits.to_string(),
         looked,
     });
     model.progress_feed = Some(feed);
@@ -822,6 +829,45 @@ fn a_rebases_next_step_is_another_stop() {
     assert_ne!(ticked_on, first, "the tick's count");
     model.absorb(vec![status_looked(8, REBASING, Some((3, 3)))]);
     assert_ne!(model.op_stop, ticked_on, "the status's");
+}
+
+/// A merge undone outside and begun anew on the same HEAD, with a side git
+/// has no name for: the commits are all that tells the two apart.
+#[test]
+fn a_merge_begun_anew_from_other_commits_is_another_stop() {
+    let merging = OpState {
+        merging: true,
+        ..OpState::default()
+    };
+    let bringing = |commits: &str| {
+        let StateMsg::Status(mut msg) = stopped_at(merging, ROOT, "") else {
+            unreachable!("stopped_at() answers a status")
+        };
+        msg.op_commits = commits.to_string();
+        StateMsg::Status(msg)
+    };
+    let mut model = WorktreeModel::default();
+    model.absorb(vec![bringing(NEXT)]);
+    let first = model.op_stop.clone();
+    assert_eq!(model.op_commits, NEXT);
+    model.absorb(vec![bringing(NEXT)]);
+    assert_eq!(model.op_stop, first, "read again, the same stop");
+    model.absorb(vec![bringing(ROOT)]);
+    assert_ne!(model.op_stop, first);
+}
+
+/// The commits are of the same read as the step beside them: a status that
+/// looked before the tick puts neither back.
+#[test]
+fn a_tick_says_which_rebase_its_step_is_of() {
+    let mut model = WorktreeModel::default();
+    ticked_of(&mut model, 5, (1, 3), ROOT);
+    assert_eq!(model.op_commits, ROOT);
+    let first = model.op_stop.clone();
+    model.absorb(vec![status_looked(3, REBASING, Some((1, 3)))]);
+    assert_eq!((model.op_commits.as_str(), &model.op_stop), (ROOT, &first));
+    ticked_of(&mut model, 6, (1, 3), NEXT);
+    assert_ne!(model.op_stop, first, "another rebase on the same step");
 }
 
 /// The side named for the branch HEAD is on is current, whichever side

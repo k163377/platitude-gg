@@ -134,12 +134,18 @@ pub struct WorktreeModel {
     /// steps at all.
     op_step: i32,
     op_steps: i32,
+    /// Which merge or rebase the badge names
+    /// (`SessionEvent::StatusLoaded::op_commits`): one value, handed back to
+    /// core by a press on a way out of it (`integrate::StopSeen`).
+    op_commits: String,
     /// Which stop stands, as the one value the presses counted on it are
     /// held to (`HoldDriver.premise`); empty where none does. An operation
-    /// carried on outside stops again with its ways out counted as they
-    /// were, so this moves with every stop: a rebase's with its step. A
-    /// cherry-pick and a revert count none: theirs moves with HEAD, which
-    /// a `--continue` moves, and with what git calls the commit coming in
+    /// carried on outside, or undone there and begun anew, stops again with
+    /// its ways out counted as they were, so this moves with every stop: a
+    /// merge's and a rebase's with the commits it was begun from
+    /// (`op_commits`), a rebase's with its step as well. A cherry-pick and
+    /// a revert count none: theirs moves with HEAD, which a `--continue`
+    /// moves, and with what git calls the commit coming in
     /// (`side_theirs`), which a `--skip` moves with HEAD left where it
     /// was. A commit no local branch reaches has no such name, and a
     /// `--skip` outside is not told there.
@@ -398,6 +404,7 @@ impl WorktreeModel {
     );
     qproperty!("opStep", Member = op_step, Notify = changed);
     qproperty!("opSteps", Member = op_steps, Notify = changed);
+    qproperty!("opCommits", Member = op_commits, Notify = changed);
     qproperty!("opStop", Member = op_stop, Notify = changed);
     qproperty!("opStepping", Member = op_stepping, Notify = changed);
     qproperty!("opMerging", Member = op_merging, Notify = changed);
@@ -658,6 +665,7 @@ impl WorktreeModel {
         self.hard_reset_takes = 0;
         self.op_step = 0;
         self.op_steps = 0;
+        self.op_commits = String::new();
         self.op_stop = String::new();
         self.op_stepping = false;
         self.op_merging = false;
@@ -771,6 +779,7 @@ impl WorktreeModel {
             looked,
             op_state,
             progress,
+            op_commits,
             sides,
             op_message,
             merge_tool,
@@ -836,6 +845,7 @@ impl WorktreeModel {
                 Some(p) => (p.current as i32, p.total as i32),
                 None => (0, 0),
             };
+            self.op_commits = op_commits;
         }
     }
 
@@ -964,23 +974,24 @@ impl WorktreeModel {
             return String::new();
         }
         format!(
-            "{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}",
             self.op_command,
             self.op_step,
             crate::encode::oid_text(self.status.branch_oid),
             self.side_theirs,
+            self.op_commits,
         )
     }
 
     /// The badge, dropped where a read that looked later is already on
     /// screen. Answers whether it moved.
     ///
-    /// Only the badge's word and count move here
-    /// (`RepoSession::refresh_op_progress`), through the same `settle_op`
-    /// as a status, so the words are decided in one place. "Nothing
-    /// standing" is ignored — the status after the write ends the badge:
-    /// the tick runs only while a replay is out, and one taken before git
-    /// writes its first marker would blink the badge as it comes up.
+    /// Only the badge's word and count, and which operation they are of,
+    /// move here (`RepoSession::refresh_op_progress`), the word through the
+    /// same `settle_op` as a status, so the words are decided in one place.
+    /// "Nothing standing" is ignored — the status after the write ends the
+    /// badge: the tick runs only while a replay is out, and one taken before
+    /// git writes its first marker would blink the badge as it comes up.
     fn drain_progress(&mut self) -> bool {
         let Some(feed) = self.progress_feed.clone() else {
             return false;
@@ -988,6 +999,7 @@ impl WorktreeModel {
         let Some(OpProgressMsg {
             op_state,
             progress: Some(progress),
+            op_commits,
             looked,
         }) = feed.drain().pop()
         else {
@@ -1006,8 +1018,10 @@ impl WorktreeModel {
         let said = (self.op_text.clone(), self.op_also.clone());
         self.settle_op(&op_state, "");
         let moved = (self.op_step, self.op_steps) != (step, steps)
+            || self.op_commits != op_commits
             || (self.op_text.as_str(), self.op_also.as_str()) != (said.0.as_str(), said.1.as_str());
         (self.op_step, self.op_steps) = (step, steps);
+        self.op_commits = op_commits;
         self.op_stop = self.stop_now();
         moved
     }

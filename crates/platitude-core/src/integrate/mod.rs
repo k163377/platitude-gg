@@ -17,7 +17,7 @@ pub use pick::{cherry_pick, revert};
 pub use rebase::{
     RebaseOptions, RebaseOutcome, RebaseStop, rebase, rebase_progress, rebase_standing,
 };
-pub use resolve::{Continuation, InProgress, StopSeen, resolve, resolve_current};
+pub use resolve::{Continuation, InProgress, StopSeen, resolve, resolve_current, standing_commits};
 
 pub(crate) use rebase::{landed, lock_named, rebase_command, turned_down};
 

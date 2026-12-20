@@ -138,7 +138,7 @@ fn local_pairs() -> Vec<Pair> {
         Pair {
             what: "tree: a stopped operation's way out",
             waits: |tab| tab.door_waits_for("tree", ""),
-            press: |tab| tab.settle_operation("abort".into(), "rebase", 1),
+            press: |tab| tab.settle_operation("abort".into(), "rebase", 1, String::new()),
         },
         Pair {
             what: "reword",

@@ -398,6 +398,7 @@ fn a_status_reaches_every_reader_as_the_allocation_the_session_sent() {
         progress: None,
         sides: platitude_core::conflict::Sides::default(),
         op_message: String::new(),
+        op_commits: String::new(),
         merge_tool: String::new(),
         push: None,
         eol_marks: Arc::default(),

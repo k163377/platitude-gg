@@ -208,6 +208,10 @@ pub enum SessionEvent {
         op_state: OpState,
         /// "commit N of M" while a rebase is stepping through commits.
         progress: Option<conflict::Progress>,
+        /// Which merge or rebase stands, for a way out of it to be held to
+        /// ([`integrate::standing_commits`], `integrate::StopSeen`). Empty
+        /// for anything else.
+        op_commits: String,
         /// What to call the two sides of a conflict, for whatever is
         /// stopped. Default while nothing is.
         sides: conflict::Sides,
@@ -253,9 +257,9 @@ pub enum SessionEvent {
         stop: integrate::RebaseStop,
     },
     /// What operation is standing and how far it has got — the badge's
-    /// two halves and nothing else ([`RepoSession::refresh_op_progress`]),
-    /// the live operation decided as [`integrate::InProgress::from_state`]
-    /// does.
+    /// two halves — and which one of its kind it is, and nothing else
+    /// ([`RepoSession::refresh_op_progress`]), the live operation decided as
+    /// [`integrate::InProgress::from_state`] does.
     ///
     /// Its own event because it is asked several times a second and costs
     /// no process (files under the git directory), where the status
@@ -269,6 +273,8 @@ pub enum SessionEvent {
     OpProgress {
         op_state: OpState,
         progress: Option<conflict::Progress>,
+        /// As `StatusLoaded::op_commits`.
+        op_commits: String,
         /// When the git directory was read, on the same stamps as
         /// `StatusLoaded::looked`.
         looked: u64,

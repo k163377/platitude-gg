@@ -93,8 +93,9 @@ pub enum HistoryWrite {
     /// ([`integrate::StopSeen`]): git's ways out name no stop — `--skip`
     /// drops whichever commit the rebase stands on, `--abort` undoes
     /// whichever operation stands —, so a rebase on another step (a
-    /// `--continue` typed in a terminal) or another kind of operation
-    /// standing is refused with nothing touched (`ReportKind::StopMoved` /
+    /// `--continue` typed in a terminal) or another operation standing — of
+    /// another kind, or a merge or a rebase begun anew from other commits —
+    /// is refused with nothing touched (`ReportKind::StopMoved` /
     /// `StopEnded`). What stands is read off the git directory with no
     /// process, so the read is the last thing before git. With nothing
     /// standing by then there is nothing to leave, and nothing is said.

@@ -18,6 +18,8 @@ struct StandingOp {
     /// where none stands.
     progress: Option<conflict::Progress>,
     stop: integrate::RebaseStop,
+    /// Which merge or rebase it is ([`integrate::standing_commits`]).
+    op_commits: String,
     sides: conflict::Sides,
     /// The message a stopped merge is about to record; empty unless one
     /// is standing.
@@ -79,13 +81,14 @@ impl RepoSession {
         })
     }
 
-    /// Publishes what operation is standing and how far it has got, and
-    /// nothing else.
+    /// Publishes what operation is standing, how far it has got and which
+    /// one it is, and nothing else.
     ///
     /// Only file reads — no process, no lock, no snapshot
-    /// ([`opstate::detect_at`] / [`integrate::rebase_progress`]) — so it
-    /// can be ticked fast enough to count a replay's steps out, which the
-    /// `git status` poll cannot (`ci/baseline/poll-cost-windows-x64.md`).
+    /// ([`opstate::detect_at`] / [`integrate::rebase_progress`] /
+    /// [`integrate::standing_commits`]) — so it can be ticked fast enough to
+    /// count a replay's steps out, which the `git status` poll cannot
+    /// (`ci/baseline/poll-cost-windows-x64.md`).
     ///
     /// Open to every caller: a repository with nothing standing answers
     /// exactly that.
@@ -94,9 +97,11 @@ impl RepoSession {
             return;
         };
         let looked = Standing::stamp();
+        let op_state = opstate::detect_at(&git_dir);
         self.sink.event(SessionEvent::OpProgress {
-            op_state: opstate::detect_at(&git_dir),
+            op_state,
             progress: integrate::rebase_progress(&git_dir),
+            op_commits: integrate::standing_commits(&op_state, &git_dir),
             looked,
         });
     }
@@ -146,6 +151,7 @@ impl RepoSession {
         StandingOp {
             progress,
             stop,
+            op_commits: integrate::standing_commits(op_state, git_dir),
             sides,
             op_message,
             incoming,
@@ -335,6 +341,7 @@ impl RepoSession {
                 let StandingOp {
                     progress,
                     stop,
+                    op_commits,
                     sides,
                     op_message,
                     incoming,
@@ -405,6 +412,7 @@ impl RepoSession {
                     looked,
                     op_state,
                     progress,
+                    op_commits,
                     sides,
                     op_message,
                     merge_tool,

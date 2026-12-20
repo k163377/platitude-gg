@@ -7,11 +7,12 @@
 //! only a working tree asks `rev-parse --git-path` ([`detect`]).
 //!
 //! A status read reads a stopped operation with no process at all:
-//! `detect_at`, `integrate::rebase_standing`, `integrate::stopped_message`,
-//! `merge_heads` and the rebase side of `conflict::sides` all read files
-//! under `RepoInfo::git_dir`, which for a linked worktree equals
-//! `--git-path` for every marker (the common directory holds objects,
-//! refs, packed-refs, config, hooks, info, logs, worktrees and the like).
+//! `detect_at`, `integrate::rebase_standing`, `integrate::standing_commits`,
+//! `integrate::stopped_message`, `merge_heads` and the rebase side of
+//! `conflict::sides` all read files under `RepoInfo::git_dir`, which for
+//! a linked worktree equals `--git-path` for every marker (the common
+//! directory holds objects, refs, packed-refs, config, hooks, info, logs,
+//! worktrees and the like).
 //! A caller holding only a working tree — inside a write, or
 //! `discards::restore` on another worktree — asks [`detect`]. Held by
 //! `session_integration::standing_reads` (no process; separate stops in

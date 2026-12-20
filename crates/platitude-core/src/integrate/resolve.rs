@@ -94,43 +94,81 @@ impl InProgress {
     }
 }
 
+/// Which merge or rebase `state` says stands under `git_dir` (the worktree's
+/// own, as for [`opstate::detect_at`]): the commits git wrote down as it
+/// began, as one value to compare whole — the commit a merge was begun on and
+/// the ones it brings in, the tip a rebase replays and the commit it replays
+/// onto (either backend's). git rewrites none of them for as long as the
+/// operation stands, a rebase going on to its next step included; begun anew
+/// from the same commits it is the same one to this.
+///
+/// Empty for a cherry-pick and a revert, and where nothing could be read. A
+/// reftable keeps `ORIG_HEAD` in itself, not in a file: a merge there is told
+/// by what it brings in alone.
+#[must_use]
+pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
+    let files: &[&str] = match InProgress::from_state(state) {
+        Some(InProgress::Merge) => &["ORIG_HEAD", "MERGE_HEAD"],
+        Some(InProgress::Rebase) => &[
+            "rebase-merge/orig-head",
+            "rebase-merge/onto",
+            "rebase-apply/orig-head",
+            "rebase-apply/onto",
+        ],
+        Some(InProgress::CherryPick | InProgress::Revert) | None => &[],
+    };
+    files
+        .iter()
+        .map(|file| opstate::git_file(git_dir, file))
+        .filter(|commits| !commits.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The stop the exit card showed as one of its ways out was pressed: which
 /// operation stood, and — where the card counted steps — the step it stood
 /// on. git's ways out name no stop, so the write holds to this one
-/// ([`Self::holds`]): the kind of operation and, of a rebase, the step —
-/// an operation of the same kind begun anew on the same step is not told
-/// apart.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// ([`Self::holds`]): the kind of operation, the commits a merge or a rebase
+/// was begun from and, of a rebase, the step. A cherry-pick or a revert is
+/// held to its kind alone: one that stands on another commit — the next of
+/// its sequence, or one begun anew — is not told apart.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StopSeen {
     /// `None` where the screen named none: such a press holds to nothing.
     op: Option<InProgress>,
     /// The step the card showed ([`crate::conflict::Progress::current`]); 0
     /// where it counted none.
     step: u32,
+    /// The commits the operation was told apart by ([`standing_commits`]).
+    commits: String,
 }
 
 impl StopSeen {
     /// The stop as the screen words it: the operation by the verb git knows
-    /// it by ([`InProgress::command`]; any other word is none), on `step`.
+    /// it by ([`InProgress::command`]; any other word is none), on `step`,
+    /// with the `commits` read beside it ([`standing_commits`]).
     #[must_use]
-    pub fn of(command: &str, step: u32) -> Self {
+    pub fn of(command: &str, step: u32, commits: String) -> Self {
         Self {
             op: InProgress::named(command),
             step,
+            commits,
         }
     }
 
-    /// Refuses a way out where what stands now (`state`, with the rebase's
-    /// count under `git_dir`) is not the stop this saw: another operation
-    /// ([`crate::report::stop_ended`]), or the rebase on another step
-    /// ([`crate::report::stop_moved`]). Nothing standing is no other stop:
-    /// there is nothing left to act on. A count that cannot be read, or was
-    /// not shown, holds to the operation alone.
+    /// Refuses a way out where what stands now (`state`, with its commits and
+    /// the rebase's count under `git_dir`) is not the stop this saw: another
+    /// operation ([`crate::report::stop_ended`]), of its kind or not, or the
+    /// rebase on another step ([`crate::report::stop_moved`]). Nothing
+    /// standing is no other stop: there is nothing left to act on. Commits or
+    /// a count that cannot be read, or were not shown, tell nothing apart.
     pub fn holds(&self, state: &OpState, git_dir: &Path) -> Result<(), GitError> {
         let (Some(seen), Some(now)) = (self.op, InProgress::from_state(state)) else {
             return Ok(());
         };
-        if seen != now {
+        let commits = standing_commits(state, git_dir);
+        let begun_anew = !self.commits.is_empty() && !commits.is_empty() && self.commits != commits;
+        if seen != now || begun_anew {
             return Err(crate::report::stop_ended(seen.command()));
         }
         if now != InProgress::Rebase || self.step == 0 {

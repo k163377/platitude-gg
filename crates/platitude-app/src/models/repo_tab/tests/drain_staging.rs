@@ -453,13 +453,15 @@ fn a_write_that_takes_the_index_is_turned_away_while_a_press_stands() {
     assert!(!reached(&mut tab, &|tab| tab.settle_operation(
         "continue".into(),
         "rebase",
-        1
+        1,
+        String::new()
     )));
     assert!(
         reached(&mut tab, &|tab| tab.settle_operation(
             "abort".into(),
             "rebase",
-            1
+            1,
+            String::new()
         )),
         "a way out that takes no index"
     );

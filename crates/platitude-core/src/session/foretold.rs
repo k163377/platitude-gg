@@ -61,6 +61,7 @@ pub(super) struct Told {
     pub(super) looked: u64,
     pub(super) op_state: OpState,
     pub(super) progress: Option<conflict::Progress>,
+    pub(super) op_commits: String,
     pub(super) sides: conflict::Sides,
     pub(super) op_message: String,
     pub(super) merge_tool: String,
@@ -80,6 +81,7 @@ impl Told {
             looked,
             op_state,
             progress,
+            op_commits,
             sides,
             op_message,
             merge_tool,
@@ -96,6 +98,7 @@ impl Told {
             looked,
             op_state,
             progress,
+            op_commits,
             sides,
             op_message,
             merge_tool,
@@ -223,6 +226,7 @@ impl StatusTold {
             (
                 told.status.heap_bytes()
                     + told.op_message.heap_bytes()
+                    + told.op_commits.heap_bytes()
                     + told.merge_tool.heap_bytes()
                     + told.push.heap_bytes(),
                 told.status.items.len(),
@@ -361,6 +365,7 @@ mod tests {
             looked: 3,
             op_state: OpState::default(),
             progress: None,
+            op_commits: String::new(),
             sides: conflict::Sides::default(),
             op_message: String::new(),
             merge_tool: "meld".to_string(),

@@ -11,13 +11,14 @@ use crate::support::session::{CaptureSink, opened, opened_at};
 use crate::support::wait::bounded;
 
 /// What the newest status reading said about the stopped operation:
-/// merging, rebasing, the step count, the incoming side's name and the
-/// message waiting to be recorded.
+/// merging, rebasing, the step count, the commits it was begun from, the
+/// incoming side's name and the message waiting to be recorded.
 #[derive(Debug)]
 struct Standing {
     merging: bool,
     rebasing: bool,
     progress: Option<(u32, u32)>,
+    op_commits: String,
     theirs: String,
     op_message: String,
 }
@@ -32,6 +33,7 @@ fn last_standing(sink: &CaptureSink) -> Standing {
             SessionEvent::StatusLoaded {
                 op_state,
                 progress,
+                op_commits,
                 sides,
                 op_message,
                 ..
@@ -39,6 +41,7 @@ fn last_standing(sink: &CaptureSink) -> Standing {
                 merging: op_state.merging,
                 rebasing: op_state.rebasing,
                 progress: progress.map(|p| (p.current, p.total)),
+                op_commits: op_commits.clone(),
                 theirs: sides.theirs.clone(),
                 op_message: op_message.clone(),
             }),
@@ -128,11 +131,22 @@ async fn each_worktree_reads_its_own_stopped_operation() {
     let linked = repo.path.with_file_name("linked");
     let linked_arg = linked.to_string_lossy().into_owned();
     repo.git(&["worktree", "add", "-b", "topic", &linked_arg, "main"]);
+    repo.git(&[
+        "-C",
+        &linked_arg,
+        "commit",
+        "--allow-empty",
+        "-q",
+        "-m",
+        "topic's own",
+    ]);
     assert!(
         !repo.git_ok(&["-C", &linked_arg, "merge", "side"]),
         "the linked worktree's merge stops on the conflict"
     );
     repo.git_expect_failure(&["rebase", "side"]);
+    let [main_tip, topic_tip, side_tip] =
+        ["main", "topic", "side"].map(|branch| repo.git(&["rev-parse", branch]));
 
     let (main_sink, main) = opened(&repo).await;
     main_sink.opening_settled(&main).await;
@@ -142,6 +156,11 @@ async fn each_worktree_reads_its_own_stopped_operation() {
     let here = last_standing(&main_sink);
     assert!(here.rebasing && !here.merging, "main worktree: {here:?}");
     assert_eq!(here.progress, Some((1, 1)), "main worktree: {here:?}");
+    assert_eq!(
+        here.op_commits,
+        format!("{main_tip}\n{side_tip}"),
+        "the tip replayed and the commit it goes onto"
+    );
     assert!(here.op_message.is_empty(), "main worktree: {here:?}");
 
     let there = last_standing(&linked_sink);
@@ -150,6 +169,11 @@ async fn each_worktree_reads_its_own_stopped_operation() {
         "linked worktree: {there:?}"
     );
     assert_eq!(there.progress, None, "linked worktree: {there:?}");
+    assert_eq!(
+        there.op_commits,
+        format!("{topic_tip}\n{side_tip}"),
+        "the commit merged into and the one brought in"
+    );
     assert_eq!(there.theirs, "side", "linked worktree: {there:?}");
     assert!(
         there.op_message.contains("Merge branch 'side'"),

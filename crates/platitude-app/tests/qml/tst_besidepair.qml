@@ -38,7 +38,7 @@ Item {
         property int headAuthorAvatar: 1
         property string headAuthorAvatarUrl: ""
         function doorWaits(door, name) { return false }
-        function resolveOperation(how, command, step) {}
+        function resolveOperation(how, command, step, commits) {}
     }
     readonly property QtObject tree: QtObject {
         id: tree
@@ -57,6 +57,7 @@ Item {
         property string opAlso: ""
         property int opStep: 0
         property int opSteps: 0
+        property string opCommits: ""
         property string opStop: ""
         property string opEditOid: ""
         property bool opStanding: false
