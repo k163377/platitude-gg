@@ -159,6 +159,25 @@ mod tests {
         assert!(matches!(store.claim(), Claim::Ours(_)));
     }
 
+    /// A place that cannot be asked (a file where the directory should be, a
+    /// directory where the lock should be) is nobody else's: called taken, it
+    /// would have the window refused for another application that is not
+    /// there.
+    #[test]
+    fn a_store_whose_lock_cannot_be_asked_for_is_not_taken() {
+        let dir = crate::temp::dir();
+        let file = dir.path().join("file");
+        std::fs::write(&file, "").expect("a file where the directory should be");
+        let claimed = dir_store(&file).claim();
+        assert!(matches!(claimed, Claim::Unknown(_)), "{claimed:?}");
+
+        let store = dir_store(dir.path());
+        let lock = store.lock_path().expect("a store with files");
+        std::fs::create_dir(lock).expect("a directory where the lock should be");
+        let claimed = store.claim();
+        assert!(matches!(claimed, Claim::Unknown(_)), "{claimed:?}");
+    }
+
     #[test]
     fn the_lock_is_not_one_of_the_two_files() {
         let dir = crate::temp::dir();
