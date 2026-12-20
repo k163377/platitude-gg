@@ -1,7 +1,8 @@
 //! `cargo xtask structure` — the per-file length backstop of
 //! .claude/rules/structure.md §長さの閾値, counted by machine.
 //!
-//! Nineteen other questions of how the tree is divided are counted here too:
+//! Twenty other questions of how the tree is divided and written are
+//! counted here too:
 //! the product's QML may not name a harness type ([`modules`]), a
 //! singleton past the tokens stands in a module of its own that only its
 //! readers import ([`singletons`]), the app's
@@ -27,8 +28,9 @@
 //! value of a property its owner declares ([`bare_objects`]), no property
 //! is declared under a name a QML type it is rooted in has
 //! ([`covered_names`]), what stands in a seat built late is read into
-//! only where the seat is built ([`late_seats`]), and what the application
-//! holds of a write names no bridge ([`bridgeless`]).
+//! only where the seat is built ([`late_seats`]), what the application
+//! holds of a write names no bridge ([`bridgeless`]), and a QML line is
+//! no wider than a line may be ([`widths`]).
 //!
 //! The fn half of the same § is left to clippy's `too_many_lines`.
 
@@ -55,6 +57,7 @@ mod source;
 mod textboxes;
 mod throwaway;
 mod types;
+mod widths;
 
 use crate::command::{self, Permission, Where};
 use source::{collect, qml_docs, relative, without_comments_and_strings};

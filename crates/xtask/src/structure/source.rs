@@ -5,7 +5,18 @@ use std::path::{Path, PathBuf};
 
 use crate::qml;
 
+/// Every .rs and .qml under `dir`.
 pub(super) fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let sources = |name: &str| name.ends_with(".rs") || name.ends_with(".qml");
+    collect_named(dir, sources, out)
+}
+
+/// Every file under `dir` whose name is one `held` holds.
+pub(super) fn collect_named(
+    dir: &Path,
+    held: fn(&str) -> bool,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -15,9 +26,9 @@ pub(super) fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> 
             // Neither holds anything a person wrote (a crate-local target/
             // appears when cargo runs inside a crate).
             if name != "target" && !name.starts_with('.') {
-                collect(&path, out)?;
+                collect_named(&path, held, out)?;
             }
-        } else if name.ends_with(".rs") || name.ends_with(".qml") {
+        } else if held(&name) {
             out.push(path);
         }
     }

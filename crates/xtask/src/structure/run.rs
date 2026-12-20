@@ -8,7 +8,7 @@ use super::lengths::{
 use super::{
     bare_objects, bridgeless, canvases, confined, covered_names, deferrals, door_words, env, keys,
     labels, late_seats, menu_words, modules, placements, popups, relied_messages, singletons,
-    textboxes, throwaway,
+    textboxes, throwaway, widths,
 };
 
 /// One line per failure, and how much was read.
@@ -31,7 +31,7 @@ const SHIPPED_LACKS: &str =
     "file(s) reaching for something a shipped build does not carry (.claude/rules/app-ui.md)";
 
 /// In the order a run says them.
-const CHECKS: [Check; 19] = [
+const CHECKS: [Check; 20] = [
     Check {
         ask: modules::check,
         red: SHIPPED_LACKS,
@@ -160,6 +160,12 @@ const CHECKS: [Check; 19] = [
         red: "line(s) bringing the bridge into what the application holds of a write",
         rule: Some(bridgeless::RULE),
         green: "files of the app's ops naming no bridge",
+    },
+    Check {
+        ask: widths::check,
+        red: "QML line(s) wider than a line may be",
+        rule: Some(widths::RULE),
+        green: "QML files and scripts keeping their lines to the width",
     },
 ];
 
