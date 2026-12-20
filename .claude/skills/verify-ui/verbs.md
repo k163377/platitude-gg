@@ -351,7 +351,7 @@
 - `identity-no-tab`(引数なし。タブを 1 つも開かず(run が repo を名指さない)、どこにも identity が無い起動。質問が立たないこと。must_say — 詳細は `WindowDialogActs.qml` の `identityNoTabTimer`、判定は `verify/verbs/identity.rs`)
 - `solo`(2 つ目のプロセスが出す窓 = 2 個目の起動が断られる報告。xtask が `--config-dir` の `lock` を握ってから起動する。must_say `solo blocked=true share=true`(`share=`: 保存寸法を読まない唯一の窓が画面の割合で開いたか)— 詳細は `WindowTabActs.qml` の `soloActTimer`、判定は `verify/verbs/panes.rs`)
 - `gate-checking`(起動ゲートが git に版を訊いている間 = 名前と待ちの輪。引数なし — 詳細は `WindowDialogActs.qml` の `gateCheckingTimer`、判定は `verify/verbs/panes.rs`)
-- `band`(タブ行がタイトルバーを兼ねる帯 — 掴めるかは絵に出ないので数字で読む。報告行 `band`。`--system-title-bar` を付けると兼ねない側(mac / Linux)の形。チップや行を見せたい時は、その行を待つ動詞(`nav-jump` / `ref-list` / `row-card`)で撮る — 詳細は `WindowBandActs.qml` の `bandActTimer`)
+- `band`(タブ行がタイトルバーを兼ねる帯 — 掴めるかは絵に出ないので数字で判定する。報告行 `band`、判定は `verify/verbs/window.rs`。`--system-title-bar` を付けると兼ねない側(mac / Linux)の形。チップや行を見せたい時は、その行を待つ動詞(`nav-jump` / `ref-list` / `row-card`)で撮る — 詳細は `WindowBandActs.qml` の `bandActTimer`)
 - `app-menu` / `app-menu-reclick`(☰ を 1 回押して立てたまま / 2 回押して閉じる。**対で読む**。引数なし。must_say — 詳細は `WindowBandActs.qml` の `appMenuActTimer`、判定は `verify/verbs/window.rs`)
 - `ops-panel [<幅>]`(**操作パネルが立った姿** = 状態の表を撮る動詞。preset は登録表の行(`panel` / `longnames` / `worktrees`)。must_say と絵の主張 `ops_panel` — 詳細は `WindowBandActs.qml` の `opsPanelTimer`)
 - `ops-stand` / `ops-stand-repos` / `ops-stand-worktrees [<絞り込み>]`(リポジトリ名のカードとその段。`repos` は**タブが 2 枚要る**(`--preset panel --preset stashes`)— 詳細は `WindowBandActs.qml` の `opsDoorTimer`)

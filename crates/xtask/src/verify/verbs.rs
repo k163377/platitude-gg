@@ -43,6 +43,9 @@ pub(super) enum Arg {
     /// decides (`op-exit-lands quit` on the tree the quit leaves staged;
     /// `switch-lands feature/topic-a:2` on the tree whose carry conflicts).
     IsOn(&'static str, &'static str),
+    /// Not the argument: a run whose title bar the system draws
+    /// (`--system-title-bar`), the window's other shape.
+    SystemTitleBar,
     /// The whole argument, in a run on Windows — where the app keeps to
     /// rules the other systems do not (a folder's name: `worktrees::Disk`).
     /// The same argument's row for the others follows it. Judged where the
@@ -51,25 +54,28 @@ pub(super) enum Arg {
 }
 
 impl Arg {
-    fn answers(&self, arg: &str, presets: &[String]) -> bool {
+    fn answers(&self, run: &Typed) -> bool {
         match self {
-            Self::IsOnWindows(want) => cfg!(windows) && arg == *want,
-            _ => self.names(arg, presets),
+            Self::IsOnWindows(want) => cfg!(windows) && run.arg == *want,
+            _ => self.names(run),
         }
     }
 
     /// Whether the row is for this run on some system: [`Arg::answers`]
     /// without the system's say, for the question of whether any
     /// registered line reaches the row at all.
-    fn names(&self, arg: &str, presets: &[String]) -> bool {
+    fn names(&self, run: &Typed) -> bool {
+        let arg = run.arg.as_str();
+        let on_preset = |want: &str| run.presets.iter().any(|preset| preset == want);
         match self {
             Self::Is(want) | Self::IsOnWindows(want) => arg == *want,
             Self::OneOf(any) => any.contains(&arg),
             Self::Starts(head) => arg.starts_with(head),
             Self::Ends(tail) => arg.ends_with(tail),
             Self::Has(part) => arg.contains(part),
-            Self::WithPreset(want) => presets.iter().any(|preset| preset == want),
-            Self::IsOn(want, on) => arg == *want && presets.iter().any(|preset| preset == on),
+            Self::WithPreset(want) => on_preset(want),
+            Self::IsOn(want, on) => arg == *want && on_preset(on),
+            Self::SystemTitleBar => run.system_title_bar,
         }
     }
 
@@ -83,16 +89,31 @@ impl Arg {
             Self::Has(part) => format!("an argument holding {part:?}"),
             Self::WithPreset(want) => format!("a run on --preset {want}"),
             Self::IsOn(want, on) => format!("the argument {want:?} on --preset {on}"),
+            Self::SystemTitleBar => "a run with --system-title-bar".to_string(),
         }
     }
 }
 
-/// A registered line as the tables read it: its verb, argument and
-/// presets.
+/// A run as the tables read it: its verb, its argument, and the rest a row
+/// may key on.
 pub(crate) struct Typed {
     pub verb: String,
     pub arg: String,
     pub presets: Vec<String>,
+    pub system_title_bar: bool,
+}
+
+impl Typed {
+    /// Held against the fixture as built: a run that named no preset stands
+    /// on the default, and a row keyed on it judges that run.
+    pub(crate) fn of(opts: &super::options::Options) -> Self {
+        Self {
+            verb: opts.verb.clone(),
+            arg: opts.arg.clone(),
+            presets: super::repos::presets_as_built(opts),
+            system_title_bar: opts.system_title_bar,
+        }
+    }
 }
 
 /// The rows no line in `lines` reaches, each as `<verb>: <what the row is
@@ -111,10 +132,7 @@ pub(crate) fn unreached_rows(lines: &[Typed]) -> Vec<String> {
             continue;
         }
         for (when, _) in verb.when {
-            if !of_verb
-                .iter()
-                .any(|line| when.names(&line.arg, &line.presets))
-            {
+            if !of_verb.iter().any(|line| when.names(line)) {
                 out.push(format!("{}: the row for {}", verb.name, when.describe()));
             }
         }
@@ -203,22 +221,22 @@ pub(crate) fn judgment_of(line: &str) -> String {
     let words: Vec<String> = line.split_whitespace().map(str::to_string).collect();
     match super::options::parse(&words) {
         Ok(opts) => {
-            let presets = super::repos::presets_as_built(&opts);
+            let run = Typed::of(&opts);
             format!(
                 "must_say={}\nclaims={}",
-                must_say(&opts.verb, &opts.arg, &presets).unwrap_or("-"),
-                claims_for(&opts.verb, &opts.arg, &presets).join(" ")
+                must_say(&run).unwrap_or("-"),
+                claims_for(&run).join(" ")
             )
         }
         Err(why) => format!("unreadable: {why}"),
     }
 }
 
-/// The claims `verb` run as `arg` on `presets` owes at its app picture.
-pub(super) fn claims_for(verb: &str, arg: &str, presets: &[String]) -> &'static [&'static str] {
+/// The claims `run` owes at its app picture.
+pub(super) fn claims_for(run: &Typed) -> &'static [&'static str] {
     CLAIMS
         .iter()
-        .find(|(name, when, _)| *name == verb && when.answers(arg, presets))
+        .find(|(name, when, _)| *name == run.verb && when.answers(run))
         .map_or(&[], |(_, _, names)| *names)
 }
 
@@ -228,23 +246,26 @@ pub(crate) fn verbs_with_claims() -> impl Iterator<Item = &'static str> {
     CLAIMS.iter().map(|(name, _, _)| *name)
 }
 
-/// What `verb` has to say for its picture to be worth anything, or `None`
-/// when the picture is the whole of it. A run's state is `arg` and
-/// `presets` together, and a row may key on either.
-pub(super) fn must_say(verb: &str, arg: &str, presets: &[String]) -> Option<&'static str> {
-    let found = TABLES.iter().copied().flatten().find(|v| v.name == verb)?;
+/// What `run`'s verb has to say for its picture to be worth anything, or
+/// `None` when the picture is the whole of it.
+pub(super) fn must_say(run: &Typed) -> Option<&'static str> {
+    let found = TABLES
+        .iter()
+        .copied()
+        .flatten()
+        .find(|v| v.name == run.verb)?;
     Some(
         found
             .when
             .iter()
-            .find(|(when, _)| when.answers(arg, presets))
+            .find(|(when, _)| when.answers(run))
             .map_or(found.plain, |(_, line)| *line),
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{TABLES, must_say};
+    use super::{TABLES, Typed};
 
     fn every_verb() -> impl Iterator<Item = &'static super::Verb> {
         TABLES.iter().copied().flatten()
@@ -329,6 +350,15 @@ mod tests {
         names.iter().map(|name| (*name).to_string()).collect()
     }
 
+    fn must_say(verb: &str, arg: &str, presets: &[String]) -> Option<&'static str> {
+        super::must_say(&Typed {
+            verb: verb.to_string(),
+            arg: arg.to_string(),
+            presets: presets.to_vec(),
+            system_title_bar: false,
+        })
+    }
+
     #[test]
     fn the_narrow_row_answers_before_the_plain_one() {
         assert_eq!(
@@ -390,6 +420,25 @@ mod tests {
                 Some("git_corner pane=wip shown=false room=0")
             );
         }
+    }
+
+    /// The option beside the verb picks the row, the argument and the presets
+    /// the same.
+    #[test]
+    fn a_row_may_answer_to_the_title_bar_the_system_draws() {
+        let said = |system_title_bar| {
+            super::must_say(&Typed {
+                verb: "band".to_string(),
+                arg: String::new(),
+                presets: presets(&["basic"]),
+                system_title_bar,
+            })
+        };
+        assert_eq!(
+            said(true),
+            Some("band merged=false systemTitleBar=true grabRun=0 seamRun=0 buttonsX=0")
+        );
+        assert_ne!(said(true), said(false));
     }
 
     #[test]

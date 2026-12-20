@@ -763,6 +763,24 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "wip_stop_landing held=true otherTop=true owed=true early=false earlyWorktree=false wip=true worktree=false op=REBASING lit=0",
     },
+    // Whether the tab row is the window's title bar, and the two runs of it
+    // a hand can take the window by — no picture shows a grab run. On
+    // Windows it is; where the system draws the title bar
+    // (`--system-title-bar`, and every other system) the band has neither.
+    Verb {
+        name: "band",
+        when: &[
+            (
+                Arg::SystemTitleBar,
+                "band merged=false systemTitleBar=true grabRun=0 seamRun=0 buttonsX=0",
+            ),
+            (
+                Arg::IsOnWindows(""),
+                "band merged=true systemTitleBar=false grabRun=48 seamRun=4",
+            ),
+        ],
+        plain: "band merged=false systemTitleBar=false grabRun=0 seamRun=0",
+    },
     // The panel's three actions at the last cell that still has a word in
     // it: a band shot at one width says nothing about where its shape was
     // to change.

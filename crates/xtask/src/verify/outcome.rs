@@ -116,10 +116,8 @@ pub(super) fn judge(
     let (status, err_lines, out_lines, timed_out) =
         (&ran.status, &ran.err_lines, &ran.out_lines, ran.timed_out);
 
-    // Held against the fixture as built: a run that named no preset
-    // stands on the default, and a row keyed on it judges that run.
-    let presets = super::repos::presets_as_built(opts);
-    let must_say = super::verbs::must_say(&opts.verb, &opts.arg, &presets);
+    let typed = super::verbs::Typed::of(opts);
+    let must_say = super::verbs::must_say(&typed);
     let every_line: Vec<String> = err_lines.iter().chain(out_lines.iter()).cloned().collect();
     let said = super::contract::read(&every_line, run);
     Outcome {
@@ -146,11 +144,7 @@ pub(super) fn judge(
                 .any(|l| l.contains("another platitude-gg is using these settings")),
         must_say,
         said: must_say.is_none_or(|wanted| said.satisfies(wanted)),
-        contract: super::contract::breaches(
-            &said,
-            super::verbs::claims_for(&opts.verb, &opts.arg, &presets),
-            declared,
-        ),
+        contract: super::contract::breaches(&said, super::verbs::claims_for(&typed), declared),
         held_save_landed: super::shim::held_save_landed(&opts.verb, config),
         stored_path_kept: super::seed::stored_path_kept(&opts.verb, &opts.arg, config_dir),
         loops: super::loops::met(every_line.iter().map(String::as_str)),

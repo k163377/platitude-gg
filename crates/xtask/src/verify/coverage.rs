@@ -317,11 +317,7 @@ fn typed(lines: &Lines, tiers: &Tiers) -> Vec<crate::verify::verbs::Typed> {
         .filter_map(|line| {
             let words: Vec<String> = line.split_whitespace().map(String::from).collect();
             let opts = super::options::parse(&words).ok()?;
-            Some(crate::verify::verbs::Typed {
-                verb: opts.verb.clone(),
-                arg: opts.arg.clone(),
-                presets: super::repos::presets_as_built(&opts),
-            })
+            Some(crate::verify::verbs::Typed::of(&opts))
         })
         .collect()
 }
