@@ -246,10 +246,12 @@ Item {
                          : local !== "" ? local : remote !== "" ? remote : tagsModel.oidOfName(name)
                 page.openRefMenu(kind, name, name, at)
                 if (act === "merge-branch" || act === "merge-stops") {
-                    if (act === "merge-stops")
+                    if (act === "merge-stops") {
                         mergeStoppedTimer.start()
-                    else
+                    } else {
+                        tipLandedTimer.tells = kind !== "tag" && at !== (kind === "branch" ? local : remote)
                         tipLandedTimer.start()
+                    }
                     repoTab.merge(kind, name, at, false, false, "")
                 } else if (act === "rebase-onto" || act === "rebase-stops" || act === "replay-running") {
                     // `rebase-stops` answers in the worktree (`RepoPage.pendingWipSelect`); `replay-running`
@@ -625,6 +627,9 @@ Item {
     PageStage {
         id: tipLandedTimer
         name: "tip_landed"
+        /// The row pressed was drawn on a commit its ref has left (`merge-branch <name>@<commit>`): the landing is
+        /// told in the bar, waited on until it is down, and the report says it too (`AutoActDriver.noticeLine`).
+        property bool tells: false
         /// The op name this run's own write answered by (`RepoTab.watchedAnswer`), where it landed at the tip and did
         /// not stop (`atTip`, `RepoTab::settle_write`). Empty until then, and that is the arm: with the selection
         /// already at the tip (a merge from a ref row, a revert of HEAD) every other reading below holds before git
@@ -648,21 +653,22 @@ Item {
                 "idle": repoTab.busyCount === 0 && !repoTab.settling,
                 "row": row >= 0 && graphPane.rowOnScreen(row),
                 "head": page.selectedOid === worktree.headOid,
-                "card": driver.cardSettled }
+                "card": driver.cardSettled,
+                "told": !tipLandedTimer.tells || page.noticeCard.settled }
         }
         onTriggered: tipLandedTimer.complete({
             "name": "tip_landed_ready",
             "when": () => tipLandedTimer.ready(),
             "report": () => {
                 const landed = graphModel.rowOf(page.selectedOid)
-                return "tip_landed follows="
-                       + (page.selectedOid !== "" && page.selectedOid === worktree.headOid)
-                       + " onscreen=" + (landed >= 0 && graphPane.rowOnScreen(landed))
-                       // Right after the pair above: `must_say` reads the three as one string.
-                       + " op=" + tipLandedTimer.answeredOp()
-                       + " head=" + worktree.headOid.substring(0, 8)
-                       + " selected=" + page.selectedOid.substring(0, 8)
-                       + " row=" + landed
+                return ["tip_landed follows="
+                        + (page.selectedOid !== "" && page.selectedOid === worktree.headOid)
+                        + " onscreen=" + (landed >= 0 && graphPane.rowOnScreen(landed))
+                        // Right after the pair above: `must_say` reads the three as one string.
+                        + " op=" + tipLandedTimer.answeredOp()
+                        + " head=" + worktree.headOid.substring(0, 8)
+                        + " selected=" + page.selectedOid.substring(0, 8)
+                        + " row=" + landed].concat(tipLandedTimer.tells ? [driver.noticeLine()] : [])
             } })
     }
     // Where a reset leaves the reader. No commit is written, so the claim is the name arriving on the commit asked

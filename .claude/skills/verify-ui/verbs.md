@@ -222,7 +222,7 @@
 - `take-side-ours`
 - `take-side-theirs`(引数はパス。**conflict のある preset が要る**(`--preset conflict-kinds`)。conflict 行のメニューから片側を採り、着地まで待って撮る — 詳細は `AutoActFileRowVerbs.qml` の `runFileRowAct`)
 - `open-mergetool`(引数はパス、**`--preset conflict-kinds` が要る**。同じメニューから外部ツールへ渡す — ツールは run が建てる(`verify/repos.rs` の `seed_merge_tool`)。報告行 `merge_tool` の読み分けは `AutoActFileRowVerbs.qml` の `runFileRowAct`)
-- `merge-branch`(引数はブランチ名(リモート追跡ブランチも可)かタグ名。メニューはその名前を右クリックした時と同じ種類で開く。`<名前>@<commit>` はその名前の行を、その commit に描かれた形で押す —— 押した後に ref が動いた場面(`@` の後は object 名・`row:<n>`・ブランチ名)— 詳細は `AutoActHistoryVerbs.qml` の merge / rebase の枝)
+- `merge-branch`(引数はブランチ名(リモート追跡ブランチも可)かタグ名。メニューはその名前を右クリックした時と同じ種類で開く。`<名前>@<commit>` はその名前の行を、その commit に描かれた形で押す —— 押した後に ref が動いた場面で、着地の後に知らせが出る(`@` の後は object 名・`row:<n>`・ブランチ名。`origin/release@release --preset others-behind`)— 詳細は `AutoActHistoryVerbs.qml` の merge / rebase の枝)
 - `merge-stops`(引数はブランチ名。**`--preset clashing` が要る**。同じ 1 押しの**もう 1 つの着地** = 選択は WIP 行へ行き、エラー帯もコマンドログの持ち上げも出ない(規約 §進行中の操作から出る)— 詳細は `AutoActHistoryVerbs.qml` の `mergeStoppedTimer`)
 
 - `merge-commit`(引数なし、**`--preset conflict-staged` 必須**。止まった merge を、箱を空にしたまま commit ボタンで仕上げる — 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/sequencer.rs`)

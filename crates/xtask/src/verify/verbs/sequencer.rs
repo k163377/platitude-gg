@@ -24,9 +24,18 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "tip_landed follows=true onscreen=true op=cherry-pick",
     },
+    //
+    // A row pressed as drawn on a commit its ref has left: the run waits out
+    // the same landing, and what it says is the bar that tells of it. The
+    // commit the row showed, which the rest of the line names, is the
+    // fixture's.
     Verb {
         name: "merge-branch",
-        when: &[],
+        when: &[(
+            Arg::Is("origin/release@release"),
+            "write_notice open=true clears=true why=true tone=warning log=false wrong=false \
+             said=origin/release is on another commit now place= says=The merge took",
+        )],
         plain: "tip_landed follows=true onscreen=true op=merge",
     },
     // The pull off the menu row. `op=pull` says git was given the pull
