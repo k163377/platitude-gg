@@ -524,6 +524,20 @@ Item {
             compare(root.asks.indexOf("2:in") >= 0, true, "the row asked once the hand arrived")
         }
 
+        /// One pointer opens one thing, and the list is the more particular: the hand going from a row's words onto its
+        /// chip has the list out and the card down in that turn — no beat with both out — and a card asked for under
+        /// the list is not out once its rest is over.
+        function test_a_rows_card_gives_way_to_its_chips_list() {
+            restOn(3)
+            mouseMove(list, Theme.spaceSm, rowY(3))
+            tryVerify(() => host.listKey === "chip:" + root.oid(3) + ":row", undefined, "the chip's list is out")
+            compare(host.cardKey, "", "and the row's card is down with it")
+            list.rowHoverRequested(list.itemAtIndex(3), true)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
+            compare(host.cardKey, "", "the card asked for under the list stays in")
+            compare(host.listKey, "chip:" + root.oid(3) + ":row", "and the list stands")
+        }
+
         /// The row now under where `restOn(2)` left the hand (the list at its top then), in the list's own numbering.
         function underStillHand() {
             return list.indexAt(wordsX, 2 * Theme.graphRowHeight + Theme.graphRowHeight / 2 + list.contentY)

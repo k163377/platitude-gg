@@ -263,8 +263,7 @@ Item {
         graceMs: Metrics.hoverKeepMs
         // Behind a menu nothing comes out; under the chip's list the card gives way (the list is the more particular
         // of the two). Only while the list stands, not its beat: `tipDelayMs` outlasts `hoverKeepMs`, so a card asked
-        // for as the hand comes down off the chip opens after the list has gone. Headless: `ref-list-card`, read
-        // beside `row-card`.
+        // for as the hand comes down off the chip opens after the list has gone. Held by `tst_graphhover.qml`.
         blockedBy: host.menuDoor !== null ? "menu" : listSeat.state === "shown" ? "list" : ""
         // A second click waiting out its window holds hover still (`ReclickGesture.armed`): both graph seats, this
         // and `listSeat` (the choice's seat is the right pane's hand), since closing is as much a change as opening

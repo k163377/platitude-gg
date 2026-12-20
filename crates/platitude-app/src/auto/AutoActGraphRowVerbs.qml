@@ -105,9 +105,10 @@ Item {
             // is of the list out with the row asking behind it. No row given is HEAD's, the one commit sure to have a
             // chip (row 0 is the uncommitted row on a dirty preset).
             // The chip's end shows past the card where the front name is longer than the rest: `--preset tags` row 1
-            // and `--preset worktrees` row 1 (`worktree-b +1`) are that shape, for `covers=`. `-card` is read beside
-            // `row-card` on the same row and preset: `open=false list=true` here against `open=true list=false` there
-            // is "no card while the list is out". `--preset tags` row 0 holds a chip of three tiers.
+            // and `--preset worktrees` row 1 (`worktree-b +1`) are that shape, for `covers=`. `-card` completes as the
+            // list opens, before a card's rest could be over: its picture is the list with the row asking under it, and
+            // that no card comes out there is `tst_graphhover.qml`'s to say, not its `open=false`. `--preset tags` row
+            // 0 holds a chip of three tiers.
             refListOpenTimer.row = arg === "" ? -1 : Number(arg)
             refListOpenTimer.cards = act === "ref-list-card"
             refListOpenTimer.start()
