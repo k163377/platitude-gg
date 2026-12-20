@@ -122,7 +122,7 @@ QML が行を読むたびに組む値と、QML から読み戻す値(§メモリ
 
 ## コーパス生成(`cargo xtask corpus`)
 
-`corpus.rs` / `corpus::shape` の定数を決めた読み。
+`corpus::build` / `corpus::shape` の定数を決めた読み。
 
 | 対象 | 読み |
 |---|---|
