@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{
-    CaptureSink, open_with_doors, opened, quiet, scenario, write_answer, write_settled,
+    CaptureSink, is_refs_spawn, open_with_doors, opened, quiet, scenario, write_answer,
+    write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_filter, barrier_hook};
@@ -615,15 +616,6 @@ async fn last_reached_git(sink: &CaptureSink, last: OperationId) {
 
 fn is_status_spawn(event: &SessionEvent) -> bool {
     matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))
-}
-
-/// The refs listing, told from the walk's narrower one by what it lists.
-fn is_refs_spawn(event: &SessionEvent) -> bool {
-    matches!(
-        event,
-        SessionEvent::CommandStarted { display, .. }
-            if display.contains("for-each-ref") && display.ends_with("refs/heads refs/remotes refs/tags")
-    )
 }
 
 /// A read in flight as the writes of a burst answer is not read again under

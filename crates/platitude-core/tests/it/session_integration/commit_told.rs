@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{
-    CaptureSink, install_todo_editor, open_with_doors, opened, poll_landed, write_answer,
-    write_settled,
+    CaptureSink, install_todo_editor, is_refs_spawn, open_with_doors, opened, poll_landed,
+    write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, oid};
@@ -150,15 +150,6 @@ fn is_status_spawn(event: &SessionEvent) -> bool {
 /// The pending diffs a status pass reads the line-ending marks off.
 fn is_marks_read(event: &SessionEvent) -> bool {
     matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git diff"))
-}
-
-/// The refs listing, told from the walk's narrower one by what it lists.
-fn is_refs_spawn(event: &SessionEvent) -> bool {
-    matches!(
-        event,
-        SessionEvent::CommandStarted { display, .. }
-            if display.contains("for-each-ref") && display.ends_with("refs/heads refs/remotes refs/tags")
-    )
 }
 
 /// Every read the opening started is over, and the reads from here on are

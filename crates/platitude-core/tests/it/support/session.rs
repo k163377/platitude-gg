@@ -809,6 +809,15 @@ pub async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) -> usize {
     sink.events.lock().unwrap().len()
 }
 
+/// The refs listing, told from the walk's narrower one by what it lists.
+pub fn is_refs_spawn(event: &SessionEvent) -> bool {
+    matches!(
+        event,
+        SessionEvent::CommandStarted { display, .. }
+            if display.contains("for-each-ref") && display.ends_with("refs/heads refs/remotes refs/tags")
+    )
+}
+
 /// A logged command's words after `git` and after the configuration pins a
 /// builder put first (`-c key=value`), so a test reads the subcommand
 /// (`rebase --interactive …`) rather than a pin.
