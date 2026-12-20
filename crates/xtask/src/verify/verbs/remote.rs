@@ -43,9 +43,9 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "nav_add_remote dialog=true",
     },
     // The tag menu's push row, whose chip, hold and colour come off what a
-    // remote was last heard to carry; a forced push with an empty lease is
-    // a plain force (デザイン規約 §相手の履歴を置き換える). `:drift` waits:
-    // the readings come from `ls-remote --tags` after the fetch, so
+    // remote was last heard to carry; a held one with an empty lease goes
+    // out plain, and git refuses the name (`remote::push_tag`). `:drift`
+    // waits: the readings come from `ls-remote --tags` after the fetch, so
     // stopping at the fetch photographs the plain row. The pair: plain
     // alone passes an implementation that never reads the remotes, drift
     // alone one that always forces. `v1 --preset tag-hidden` has no line
