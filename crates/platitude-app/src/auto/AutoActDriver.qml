@@ -730,17 +730,6 @@ Item {
         }
     }
     readonly property alias barrierHeading: headingBarrier
-    /// Where a verb's own operation `op` goes once the tree row its write took is out: the graph's barrier if a graph
-    /// row is owed too, else the completion from `op`.
-    // reach(beat)
-    function afterTreeSettled(op) {
-        if (driver.graphGoneKey === undefined) {
-            op.complete({ "when": () => ({}), "report": () => driver.verbReport() })
-            return
-        }
-        op.stop()
-        graphBarrier.start()
-    }
     // Waits `treeGoneRow` out of the bucket it was named in. A write git refused leaves the row, and the run to the
     // watchdog — which is the diagnosis.
     PageStage {
