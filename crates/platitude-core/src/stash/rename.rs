@@ -3,8 +3,13 @@
 //! alone if the next one fails. Done without a question, as a tag's is:
 //! the work stays, only the old label goes.
 
-use super::*;
+use std::path::Path;
+
+use tokio_util::sync::CancellationToken;
+
+use crate::error::GitError;
 use crate::oid::Oid;
+use crate::process::{GitCommand, GitExecutor};
 
 /// Renames a stash entry: the label the list shows. git has none, so the
 /// entry's commit is rewritten with the new message and nothing else
@@ -76,7 +81,7 @@ pub async fn rename(
         .await
         .map_err(crate::report::stash_not_renamed)?;
 
-    let Some(old) = super::find(executor, workdir, oid, cancel).await? else {
+    let Some(old) = super::placed::find(executor, workdir, oid, cancel).await? else {
         return Ok(stored);
     };
     super::drop(executor, workdir, &old, cancel)
