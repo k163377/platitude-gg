@@ -512,9 +512,10 @@ async fn the_observer_hears_about_a_command_that_never_started() {
 }
 
 /// The folder git is to run in is asked after before anything of the run is
-/// taken: the worker goes on, and no slot waits on the answer. The folder is
-/// gone, so the answer ends the run in its row, which stood in no queue:
-/// what the start took is the run's.
+/// taken: the worker goes on, and no slot waits on the answer — the slots
+/// count the run among those on their way to one. The folder is gone, so the
+/// answer ends the run in its row, which stood in no queue: what the start
+/// took is the run's.
 #[test]
 fn the_folder_a_run_stands_in_is_asked_after_off_the_workers_and_the_slots() {
     let dir = crate::temp::dir();
@@ -533,6 +534,7 @@ fn the_folder_a_run_stands_in_is_asked_after_off_the_workers_and_the_slots() {
         let asked = crate::wait::poll_once(&mut run);
         let report = slots.report();
         assert_eq!((report.running, report.queued_interactive), (0, 0));
+        assert_eq!(report.unplaced, 1);
         hold();
         match asked {
             Poll::Ready(answer) => answer,
@@ -540,6 +542,7 @@ fn the_folder_a_run_stands_in_is_asked_after_off_the_workers_and_the_slots() {
         }
     });
     assert!(matches!(ran, Err(GitError::Spawn { .. })), "{ran:?}");
+    assert_eq!(slots.report().unplaced, 0);
     let seen = recorder.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].end, CommandEnd::Failed);
@@ -600,7 +603,8 @@ async fn a_run_that_queued_says_for_how_long() {
     let mut leaves = Box::pin(executor.run(version(), &left));
     assert!(crate::wait::poll_once(&mut stays).is_pending());
     assert!(crate::wait::poll_once(&mut leaves).is_pending());
-    assert_eq!(slots.report().queued_interactive, 2);
+    let report = slots.report();
+    assert_eq!((report.queued_interactive, report.unplaced), (2, 2));
     hold();
     left.cancel();
     let ended = crate::wait::bounded("the run that left", leaves)
@@ -611,6 +615,7 @@ async fn a_run_that_queued_says_for_how_long() {
     crate::wait::bounded("the run that stayed", stays)
         .await
         .expect("git said its version");
+    assert_eq!(slots.report().unplaced, 0);
     let seen = recorder.seen.lock().unwrap();
     for row in seen.iter() {
         assert!(

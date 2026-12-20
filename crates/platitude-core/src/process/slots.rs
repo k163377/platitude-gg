@@ -166,6 +166,10 @@ pub struct Report {
     /// Commands waiting for a slot, by who is waiting on them.
     pub queued_interactive: usize,
     pub queued_background: usize,
+    /// The executor's commands from the ask until each holds a slot: the
+    /// folder it is to run in is asked after, then it queues (and is counted
+    /// above as well).
+    pub unplaced: usize,
     /// Commands given a slot so far.
     pub admitted: u64,
     /// Commands that left the queue on their token.
@@ -185,7 +189,7 @@ pub struct Report {
 pub struct Slots {
     state: Mutex<State>,
     groups: Mutex<HashMap<GroupKey, Group>>,
-    /// Raised after every change to who is queued or running
+    /// Raised after every change to who is asked for, queued or running
     /// ([`Slots::settled`]). `notify_waiters`, not `notify_one`: several
     /// may watch, and a change concerns all of them.
     moved: tokio::sync::Notify,
@@ -207,6 +211,7 @@ struct State {
     /// Oldest first; the front is not necessarily next ([`State::pick`]).
     queue: VecDeque<Waiting>,
     next_ticket: u64,
+    unplaced: usize,
     admitted: u64,
     left_waiting: u64,
     shared: u64,
@@ -322,6 +327,7 @@ impl Slots {
                 running: Running::default(),
                 queue: VecDeque::new(),
                 next_ticket: 1,
+                unplaced: 0,
                 admitted: 0,
                 left_waiting: 0,
                 shared: 0,
@@ -374,6 +380,7 @@ impl Slots {
             running_elsewhere: state.running.elsewhere,
             queued_interactive,
             queued_background,
+            unplaced: state.unplaced,
             admitted: state.admitted,
             left_waiting: state.left_waiting,
             shared: state.shared,
@@ -382,6 +389,15 @@ impl Slots {
             waited_interactive: state.waited_interactive,
             waited_most_interactive: state.waited_most_interactive,
         }
+    }
+
+    /// Counts a command in [`Report::unplaced`] until what it answers is
+    /// dropped. The executor holds that past the grant, so a command is
+    /// always in one of `unplaced` and `running`, never in neither.
+    pub(super) fn on_the_way(&self) -> Unplaced<'_> {
+        lock(&self.state).unplaced += 1;
+        self.stirred();
+        Unplaced { slots: self }
     }
 
     /// Waits for a slot. The future is the place in the queue: dropping
@@ -572,6 +588,22 @@ impl Drop for Slot {
         if let Some(slots) = self.slots.take() {
             slots.release(self.pace, self.priority);
         }
+    }
+}
+
+/// A command asked for that holds no slot yet ([`Slots::on_the_way`]).
+#[must_use = "the command is counted until this is dropped"]
+pub(super) struct Unplaced<'a> {
+    slots: &'a Slots,
+}
+
+impl Drop for Unplaced<'_> {
+    fn drop(&mut self) {
+        {
+            let mut state = lock(&self.slots.state);
+            state.unplaced = state.unplaced.saturating_sub(1);
+        }
+        self.slots.stirred();
     }
 }
 

@@ -675,6 +675,7 @@ impl GitExecutor {
         cancel: &CancellationToken,
         report: &(dyn Fn(CommandEnd, Duration, Duration, &str) + Sync),
     ) -> Result<Slot, GitError> {
+        let _unplaced = self.slots.on_the_way();
         let asked = Instant::now();
         let mut queued: Option<Instant> = None;
         let place: std::io::Result<Option<Slot>> = tokio::select! {

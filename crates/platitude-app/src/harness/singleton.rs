@@ -137,7 +137,7 @@ impl Harness {
         Hub::with(|hub| i32::try_from(hub.sessions().len()).unwrap_or(i32::MAX)).unwrap_or(0)
     }
 
-    /// How many git processes the application has alive or waiting for a
+    /// How many git processes the application has alive or on their way to a
     /// slot, every tab's told (`platitude_core::process::Slots::report`):
     /// the page's own reads say when a page has stopped arriving, and this
     /// says whether anything else of the application's is still running
@@ -147,8 +147,7 @@ impl Harness {
     fn git_in_flight(&self) -> i32 {
         Hub::with(|hub| {
             let slots = hub.executor().slots().report();
-            let told = slots.running + slots.queued_interactive + slots.queued_background;
-            i32::try_from(told).unwrap_or(i32::MAX)
+            i32::try_from(slots.running + slots.unplaced).unwrap_or(i32::MAX)
         })
         .unwrap_or(0)
     }
