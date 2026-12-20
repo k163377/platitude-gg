@@ -271,11 +271,7 @@ impl NavSectionModel {
     /// or a fold leaves the branch no row, which is exactly when the
     /// stand-in takes a seat of its own (`HeadPinRow.seated`).
     pub(super) fn settle_head_marks(&mut self) -> bool {
-        let branch = if self.head_name.is_empty() {
-            None
-        } else {
-            self.all.branch_named(&self.head_name)
-        };
+        let branch = self.all.branch_named(&self.head_name);
         let has_remote = branch.is_some_and(|b| b.has_remote);
         let has_pr = branch.is_some() && crate::encode::pr_set().contains(self.head_name.as_str());
         let counts = branch.map(|b| b.counts).unwrap_or_default();
