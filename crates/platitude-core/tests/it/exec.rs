@@ -102,13 +102,14 @@ async fn open_rejects_a_non_repository() {
     assert!(matches!(err, GitError::NoSuchFolder { .. }), "{err:?}");
 }
 
-/// A folder holding a `.git` git will not take is a repository git cannot
-/// open, never "not a repository" — whatever git calls it: a `gitdir:`
-/// naming a repository that is gone, one naming a repository a crash left
-/// with an empty HEAD (a submodule's checkout, `--separate-git-dir`), a
-/// repository whose own `.git` is in that state, a `.git` link to nothing.
+/// A folder holding a `.git` git will not take is a broken repository, a
+/// kind of its own — never "not a repository", whatever git calls it: a
+/// `gitdir:` naming a repository that is gone, one naming a repository a
+/// crash left with an empty HEAD (a submodule's checkout,
+/// `--separate-git-dir`), a `.git` file a crash emptied, a repository whose
+/// own `.git` is in that state, a `.git` link to nothing.
 #[tokio::test]
-async fn open_leaves_a_broken_dot_git_to_gits_words() {
+async fn open_names_a_dot_git_git_will_not_take_as_a_broken_repository() {
     let dir = crate::support::temp::dir();
     let gone = dir.path().join("gone");
     std::fs::create_dir(&gone).unwrap();
@@ -123,8 +124,11 @@ async fn open_leaves_a_broken_dot_git_to_gits_words() {
         format!("gitdir: {}\n", emptied.path.join(".git").display()),
     )
     .unwrap();
+    let blank = dir.path().join("blank");
+    std::fs::create_dir(&blank).unwrap();
+    std::fs::write(blank.join(".git"), "").unwrap();
     #[cfg_attr(not(unix), expect(unused_mut))]
-    let mut broken = vec![gone, separate, emptied.path.clone()];
+    let mut broken = vec![gone, separate, blank, emptied.path.clone()];
     // The entry is what holds: a link counts whatever it names.
     #[cfg(unix)]
     {
@@ -140,11 +144,52 @@ async fn open_leaves_a_broken_dot_git_to_gits_words() {
         let err = bounded("repo open", repo::open(&executor, path, &cancel))
             .await
             .unwrap_err();
-        if !matches!(&err, GitError::Failed { stderr, .. } if !stderr.is_empty()) {
+        if !matches!(&err, GitError::BrokenRepository { stderr, .. } if !stderr.is_empty()) {
             wrong.push(format!("{}: {err:?}", path.display()));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A worktree that is whole and still does not open, over a fault in a
+/// configuration git reads on the way, is git's words to tell and no broken
+/// repository: the account's, which git dies over before it looks at any
+/// folder, the worktree's own, the repository's.
+#[tokio::test]
+async fn open_leaves_a_fault_in_a_configuration_to_gits_words() {
+    let mut repo_dir = TestRepo::init();
+    repo_dir.commit_file("a.txt", "hello\n", "initial");
+    repo_dir.git(&["config", "extensions.worktreeConfig", "true"]);
+    let linked = repo_dir.path.with_file_name("linked");
+    repo_dir.git(&["worktree", "add", "-b", "topic", &linked.to_string_lossy()]);
+    let fault = "[core\n";
+    let account = repo_dir.path.with_file_name("account");
+    std::fs::write(&account, fault).unwrap();
+    let git_dir = repo_dir.path.join(".git");
+    let worktrees_own = git_dir
+        .join("worktrees")
+        .join("linked")
+        .join("config.worktree");
+
+    let cancel = CancellationToken::new();
+    let opened = async |scene: &str, executor: &GitExecutor| {
+        let err = bounded("repo open", repo::open(executor, &linked, &cancel))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, GitError::Failed { stderr, .. } if !stderr.is_empty()),
+            "{scene}: {err:?}"
+        );
+    };
+    let named = account.to_string_lossy();
+    let its_account = crate::support::exec::isolated_with(&[("GIT_CONFIG_GLOBAL", &named)]);
+    opened("the account's", &its_account).await;
+    let (executor, _) = env();
+    std::fs::write(&worktrees_own, fault).unwrap();
+    opened("the worktree's", &executor).await;
+    std::fs::remove_file(&worktrees_own).unwrap();
+    std::fs::write(git_dir.join("config"), fault).unwrap();
+    opened("the repository's", &executor).await;
 }
 
 /// A repository git will not open for its owner (`safe.directory`, made

@@ -192,16 +192,17 @@ impl Tab {
 }
 
 /// The word the notice over a tab takes for the worktree it was sent to and
-/// git would not open (`OpenMsg::Refused`). A folder git turned down is no
-/// worktree now, whatever git says of it: a broken `.git` has other words by
-/// release, and a folder that went bare is a repository still
-/// (`platitude_core::repo::open`). What has no word of its own there goes by
-/// the dialog's.
+/// git would not open (`OpenMsg::Refused`). A folder in no repository, one
+/// whose `.git` git will not take and one that went bare are no worktree now
+/// (`platitude_core::repo::open` tells them apart). What has no word of its
+/// own there goes by the dialog's — a worktree that is whole, which git ends
+/// in an error over for another reason (a fault in a configuration file),
+/// among them.
 fn worktree_why(error: &platitude_core::GitError, kind: &'static str) -> &'static str {
     match error {
         platitude_core::GitError::NoSuchFolder { .. } => "gone",
         platitude_core::GitError::NotARepository { .. }
-        | platitude_core::GitError::Failed { .. } => NOT_A_WORKTREE,
+        | platitude_core::GitError::BrokenRepository { .. } => NOT_A_WORKTREE,
         platitude_core::GitError::TimedOut { .. } => "timed-out",
         _ => kind,
     }
@@ -1404,9 +1405,10 @@ mod tests {
         );
     }
 
-    /// A folder that is not there, one git turned down — whatever it said —
-    /// and one git never answered for are three things the notice says; the
-    /// rest go by the picker's word.
+    /// A folder that is not there, one that is no worktree now and one git
+    /// never answered for are three things the notice says; the rest go by
+    /// the picker's word, git ending in an error over a worktree that is
+    /// whole among them.
     #[test]
     fn a_worktree_that_did_not_open_is_said_by_what_git_made_of_its_folder() {
         use platitude_core::GitError;
@@ -1424,13 +1426,22 @@ mod tests {
                 NOT_A_WORKTREE,
             ),
             (
-                GitError::Failed {
+                GitError::BrokenRepository {
                     command: command(),
                     code: 128,
                     stderr: String::new(),
                 },
                 "other",
                 NOT_A_WORKTREE,
+            ),
+            (
+                GitError::Failed {
+                    command: command(),
+                    code: 128,
+                    stderr: String::new(),
+                },
+                "other",
+                "other",
             ),
             (
                 GitError::TimedOut {

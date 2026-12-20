@@ -443,8 +443,8 @@ pub(crate) const BRANCH_RENAMED_TO: Words = Words(" to ");
 
 /// A folder in no repository, whichever way git looked — and a `.git` git
 /// will not take, which it calls the same (a `.git` folder in every
-/// release, a `gitdir:` file up to 2.55), so `repo::open` reads the folder
-/// for that.
+/// release, a `gitdir:` file up to 2.55), so `repo::open` asks git of the
+/// `.git` itself ahead of this.
 ///
 /// - git: `setup.c` `not a git repository`
 /// - witness: `exec::open_rejects_a_non_repository`

@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::Oid;
 use crate::error::GitError;
-use crate::process::{GitCommand, GitExecutor};
+use crate::process::{GitCommand, GitExecutor, GitOutput};
 
 /// Hash algorithm of a repository's object database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,50 +81,7 @@ pub async fn open(
 
     let out = executor.run_unchecked(cmd, cancel).await?;
     if out.code != 0 {
-        let stderr = out.stderr_utf8().trim().to_string();
-        // A folder owned by someone else is a kind of its own: git's words
-        // carry the line that allows it, and the screen heads them.
-        if crate::relied_messages::DUBIOUS_OWNERSHIP.found_in(&stderr) {
-            return Err(GitError::UntrustedOwner {
-                path: path.to_path_buf(),
-                stderr,
-            });
-        }
-        // git died over a configuration file it could not open, on the run
-        // the executor asked once more too: a kind of its own, since git's
-        // words name the file to put right before the folder can open.
-        if crate::process::config_unread::died_over_a_file(&stderr) {
-            return Err(GitError::ConfigUnreadable {
-                path: path.to_path_buf(),
-                stderr,
-            });
-        }
-        // Both "not a git repository" and a bare repository land here; the
-        // screen tells them apart, so a second question is asked only here.
-        // Anything else git turned the folder down for — one it cannot
-        // read, say — is git's words to explain, not "not a repository".
-        // So is a folder holding a `.git` git will not take: a `gitdir:`
-        // naming a repository that is gone or damaged, a `.git` folder whose
-        // HEAD a crash emptied. git says of those what it says of an empty
-        // folder (the folder, in every release; the file, up to 2.55); the
-        // folder says there is a repository. Bare first: a `.git` can lead
-        // to a bare repository (`gitdir: ./.bare`).
-        let bare = is_bare(executor, path, cancel).await;
-        if !bare
-            && (!crate::relied_messages::NOT_A_REPOSITORY.found_in(&stderr)
-                || holds_a_dot_git(path))
-        {
-            return Err(GitError::Failed {
-                command: described.to_string(),
-                code: out.code,
-                stderr,
-            });
-        }
-        return Err(GitError::NotARepository {
-            path: path.to_path_buf(),
-            stderr,
-            bare,
-        });
+        return Err(turned_down(executor, path, described, &out, cancel).await);
     }
 
     let text = out.stdout_utf8();
@@ -176,6 +133,65 @@ pub async fn open(
             RefStore::Files
         },
     })
+}
+
+/// What an opening ends in for a `folder` git turned down: `out` is what it
+/// said to `command`.
+async fn turned_down(
+    executor: &GitExecutor,
+    folder: &Path,
+    command: &str,
+    out: &GitOutput,
+    cancel: &CancellationToken,
+) -> GitError {
+    let path = folder.to_path_buf();
+    let stderr = out.stderr_utf8().trim().to_string();
+    // A folder owned by someone else is a kind of its own: git's words
+    // carry the line that allows it, and the screen heads them.
+    if crate::relied_messages::DUBIOUS_OWNERSHIP.found_in(&stderr) {
+        return GitError::UntrustedOwner { path, stderr };
+    }
+    // git died over a configuration file it could not open, on the run
+    // the executor asked once more too: a kind of its own, since git's
+    // words name the file to put right before the folder can open.
+    if crate::process::config_unread::died_over_a_file(&stderr) {
+        return GitError::ConfigUnreadable { path, stderr };
+    }
+    // The screen words a bare repository apart from no repository, and git's
+    // words do not. Ahead of the `.git`, which can lead to one
+    // (`gitdir: ./.bare`).
+    if is_bare(executor, folder, cancel).await {
+        return GitError::NotARepository {
+            path,
+            stderr,
+            bare: true,
+        };
+    }
+    match holds_a_broken_dot_git(executor, folder, cancel).await {
+        Ok(true) => {
+            return GitError::BrokenRepository {
+                command: command.to_string(),
+                code: out.code,
+                stderr,
+            };
+        }
+        Ok(false) => {}
+        Err(unanswered) => return unanswered,
+    }
+    if crate::relied_messages::NOT_A_REPOSITORY.found_in(&stderr) {
+        return GitError::NotARepository {
+            path,
+            stderr,
+            bare: false,
+        };
+    }
+    // What else git turned the folder down for — one it cannot read, a fault
+    // in a configuration file — is git's words to explain.
+    GitError::Failed {
+        command: command.to_string(),
+        code: out.code,
+        stderr,
+    }
 }
 
 /// The commits a shallow clone's history stops under — the ids the file at
@@ -247,15 +263,47 @@ pub(crate) async fn looked_up<T: Send + 'static>(
         })
 }
 
-/// Whether `folder` itself holds a `.git` — a folder, a `gitdir:` file or a
-/// link, whole or broken (the entry, not what it names). Only the folder:
-/// how far up git looked is git's alone (`GIT_CEILING_DIRECTORIES`, a
-/// filesystem boundary), so a parent's `.git` says nothing of its answer.
-/// A folder opened inside a broken repository is left to git's words: under
-/// a `.git` folder it reads as no repository in every release; under a
-/// `gitdir:` file, up to 2.55 the same, from 2.56 as git failing.
-fn holds_a_dot_git(folder: &Path) -> bool {
-    folder.join(".git").symlink_metadata().is_ok()
+/// Whether `folder` itself holds a `.git` git will not take — a folder, a
+/// `gitdir:` file or a link, held by the entry being there whatever it
+/// names. Only asked once [`open`] has failed.
+///
+/// git is asked of the `.git` alone, since what it said of the folder does
+/// not tell: of a broken `.git` folder it says what it says of an empty
+/// folder, in every release; of a `gitdir:` file whose repository is gone,
+/// the same up to 2.55 and something else from 2.56; and it ends with the
+/// same code over a fault in the configuration of a repository that is
+/// whole. `--resolve-git-dir` is answered before git sets a repository up,
+/// so none of the repository's configuration is read for it (rev-parse.c,
+/// 2.43 and 2.56); the account's and the system's, which every git command
+/// dies over first, are kept out of it.
+///
+/// Only the folder: how far up git looked is git's alone
+/// (`GIT_CEILING_DIRECTORIES`, a filesystem boundary), so a parent's `.git`
+/// says nothing of its answer. A folder opened inside a broken repository is
+/// left to git's words: under a `.git` folder it reads as no repository in
+/// every release; under a `gitdir:` file, up to 2.55 the same, from 2.56 as
+/// git failing.
+async fn holds_a_broken_dot_git(
+    executor: &GitExecutor,
+    folder: &Path,
+    cancel: &CancellationToken,
+) -> Result<bool, GitError> {
+    if tokio::fs::symlink_metadata(folder.join(".git"))
+        .await
+        .is_err()
+    {
+        return Ok(false);
+    }
+    let cmd = GitCommand::new()
+        .cwd(folder)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .args(["rev-parse", "--resolve-git-dir", ".git"]);
+    match executor.run(cmd, cancel).await {
+        Ok(_) => Ok(false),
+        Err(GitError::Failed { .. }) => Ok(true),
+        Err(error) => Err(error),
+    }
 }
 
 /// Whether `path` is a bare repository. Only asked once [`open`] has

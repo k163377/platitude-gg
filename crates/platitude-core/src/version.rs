@@ -220,7 +220,9 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `--path-format=absolute` (2.31), `--show-toplevel`,
 ///   `--absolute-git-dir`, `--show-object-format`, `--show-ref-format`
 ///   (2.45; written back as given by the git before, which has no
-///   reftable — `repo::open`), `--symbolic-full-name`,
+///   reftable — `repo::open`), `--resolve-git-dir <path>` (under
+///   `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null`, 2.32),
+///   `--symbolic-full-name`,
 ///   `--show-prefix`, `--is-bare-repository`, `--end-of-options`,
 ///   `<rev>^{commit}`, `<rev>^{tree}`, `<ref>@{<n>}` (the n-th prior
 ///   value off the ref's reflog — gitrevisions(7); one past the oldest

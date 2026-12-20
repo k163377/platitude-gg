@@ -89,6 +89,20 @@ pub enum GitError {
         bare: bool,
     },
 
+    /// The folder holds a `.git` git will not take: a `gitdir:` file whose
+    /// repository is gone or damaged, a `.git` folder whose HEAD a crash
+    /// emptied. Told apart in `repo::open`: git calls most of these "not a
+    /// git repository", as it does an empty folder, and the folder is a
+    /// repository's all the same. Spelled as [`GitError::Failed`], which an
+    /// opening ends in over a fault of a repository git does take (one in
+    /// its configuration).
+    #[error("{command} exited with code {code}: {stderr}")]
+    BrokenRepository {
+        command: String,
+        code: i32,
+        stderr: String,
+    },
+
     /// A repository git will not open for the account running it: the
     /// folder is owned by someone else and `safe.directory` does not name
     /// it (setup.c `detected dubious ownership`, 2.37.1 to 2.55 and the
@@ -161,6 +175,7 @@ impl GitError {
             | GitError::Io { command, .. }
             | GitError::Failed { command, .. }
             | GitError::Reported { command, .. }
+            | GitError::BrokenRepository { command, .. }
             | GitError::TimedOut { command, .. }
             | GitError::Cancelled { command } => Some(command),
             GitError::GitNotFound { .. }
@@ -193,6 +208,7 @@ impl GitError {
             | GitError::Io { .. }
             | GitError::Failed { .. }
             | GitError::Reported { .. }
+            | GitError::BrokenRepository { .. }
             | GitError::TimedOut { .. }
             | GitError::Cancelled { .. }
             | GitError::NoSuchFolder { .. }
