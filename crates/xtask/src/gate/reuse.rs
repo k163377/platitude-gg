@@ -117,31 +117,9 @@ fn keep(dir: &Path, key: &str, graph: &Graph) -> Result<(), String> {
         let _ = std::fs::remove_file(&staging);
         return Err(format!("cache publish: {e}"));
     }
-    sweep(&shelf);
+    // A staging file has an extension and a graph has none.
+    crate::newest::keep(&shelf, KEEP, |entry| entry.path().extension().is_none());
     Ok(())
-}
-
-/// All but the newest [`KEEP`], by when each was last written.
-fn sweep(shelf: &Path) {
-    let Ok(entries) = std::fs::read_dir(shelf) else {
-        return;
-    };
-    let mut kept: Vec<(std::time::SystemTime, PathBuf)> = entries
-        .flatten()
-        .filter(|entry| entry.path().extension().is_none())
-        .filter_map(|entry| {
-            let at = entry.metadata().ok()?.modified().ok()?;
-            Some((at, entry.path()))
-        })
-        .collect();
-    if kept.len() <= KEEP {
-        return;
-    }
-    kept.sort();
-    let over = kept.len() - KEEP;
-    for (_, stale) in kept.into_iter().take(over) {
-        let _ = std::fs::remove_file(stale);
-    }
 }
 
 /// One record per line, fields tab-separated: `M` a module, `D` a file

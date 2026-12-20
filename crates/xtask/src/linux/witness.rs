@@ -375,26 +375,14 @@ const BY_HAND: &str = "-at-";
 /// never push out the one a failing line took — the one nearest to
 /// whatever it is a witness of.
 fn forget_all_but_the_newest(base: &Path) {
-    let Ok(entries) = std::fs::read_dir(base) else {
-        return;
-    };
-    let mut witnesses: Vec<(std::time::SystemTime, PathBuf)> = entries
-        .flatten()
-        .filter(|entry| {
-            entry.file_name().to_string_lossy().starts_with("engine-") && entry.path().is_dir()
-        })
-        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-        .collect();
-    witnesses.sort();
-    let (by_hand, by_a_line): (Vec<_>, Vec<_>) = witnesses.into_iter().partition(|(_, dir)| {
-        dir.file_name()
-            .is_some_and(|name| name.to_string_lossy().contains(BY_HAND))
-    });
-    for kind in [by_hand, by_a_line] {
-        let older = kind.len().saturating_sub(KEPT);
-        for (_, dir) in kind.into_iter().take(older) {
-            let _ = std::fs::remove_dir_all(dir);
-        }
+    for by_hand in [true, false] {
+        crate::newest::keep(base, KEPT, |entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("engine-")
+                && name.contains(BY_HAND) == by_hand
+                && entry.path().is_dir()
+        });
     }
 }
 

@@ -24,6 +24,7 @@ mod lanes;
 mod lex;
 mod linux;
 mod locks;
+mod newest;
 mod note;
 mod package;
 mod perf;
