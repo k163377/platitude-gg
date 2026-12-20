@@ -337,7 +337,8 @@ AutoActPart {
                         "fetched": driver.wroteAndSettled(),
                         "sides": tagsModel.tagSides(op.tag) === (op.published ? "here" : "both") }))
                     return
-                // Through the row's own road, so a build where the gesture stopped reaching the rename waits here.
+                // Through the row's own road, so a build where the gesture stopped reaching the rename waits here. The
+                // push goes past the row that sends it: it is laid under the rename, and the press is `push-tag`'s.
                 op.input("renamed", () => {
                     if (op.published)
                         repoTab.pushTag(repoTab.defaultRemote, op.tag, "")

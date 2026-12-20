@@ -180,8 +180,9 @@ Item {
             const tip = page.pageSidebar.remotesModel.oidOfName(op.far)
             return tip !== "" && op.draws(page, tip)
         }
-        /// Sends the write: the commit as its button does, the delete past the row that sends it — it is there to be
-        /// out as the tab leaves, and the press is `delete-remote-go`'s. Answers whether it went in.
+        /// Sends the write: the commit as its button does, the delete and the rebase past the rows that send them —
+        /// each is there to be out as the tab leaves, and the presses are `delete-remote-go`'s and `rebase-stops`'s.
+        /// Answers whether it went in.
         function send(op, page) {
             if (op.deletes) {
                 const tip = page.pageSidebar.remotesModel.oidOfName(op.far)
