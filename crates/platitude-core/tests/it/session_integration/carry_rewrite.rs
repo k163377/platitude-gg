@@ -135,9 +135,8 @@ fn reached_the_amend(event: &SessionEvent) -> bool {
 
 /// The route a rewrite took, as the commands it issued.
 ///
-/// Matched from the front: a plain `contains` counts the stop's own check,
-/// `rev-parse --git-path rebase-merge …` (`opstate::detect`), as a fourth
-/// rebase.
+/// Matched from the front, where the command stands: a word further along is
+/// an argument.
 fn rewrite_route(sink: &CaptureSink) -> Vec<&'static str> {
     let mut out = Vec::new();
     for event in sink.events.lock().unwrap().iter() {
