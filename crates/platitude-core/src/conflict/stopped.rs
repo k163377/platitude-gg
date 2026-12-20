@@ -73,9 +73,9 @@ pub async fn sides(
 
     let ours = branch.unwrap_or_default().to_string();
     let pseudo_ref = match op {
-        InProgress::Merge => "MERGE_HEAD",
-        InProgress::CherryPick => "CHERRY_PICK_HEAD",
-        InProgress::Revert => "REVERT_HEAD",
+        InProgress::Merge => opstate::MERGE_HEAD,
+        InProgress::CherryPick => opstate::CHERRY_PICK_HEAD,
+        InProgress::Revert => opstate::REVERT_HEAD,
         // Answered above; an empty rev names nothing.
         InProgress::Rebase => "",
     };

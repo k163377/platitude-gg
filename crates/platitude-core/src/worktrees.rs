@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::Oid;
 use crate::error::GitError;
+use crate::opstate::{CHERRY_PICK_HEAD, REVERT_HEAD};
 use crate::process::{GitCommand, GitExecutor};
 use crate::relied_messages;
 use crate::repo::{RefStore, RepoInfo, looked_up};
@@ -263,7 +264,9 @@ async fn stopped_in_the_tables(
             };
             format!("worktrees/{}", id.to_string_lossy())
         };
-        names.push_str(&format!("{refs}/CHERRY_PICK_HEAD\n{refs}/REVERT_HEAD\n"));
+        names.push_str(&format!(
+            "{refs}/{CHERRY_PICK_HEAD}\n{refs}/{REVERT_HEAD}\n"
+        ));
         asked.push(entry);
     }
     if asked.is_empty() {

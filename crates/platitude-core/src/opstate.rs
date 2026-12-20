@@ -32,9 +32,12 @@ use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 use crate::repo::{RefStore, RepoInfo};
 
+/// The commits a standing merge is bringing in ([`merge_heads`]).
+pub(crate) const MERGE_HEAD: &str = "MERGE_HEAD";
+
 /// The markers that are refs, each the commit its operation's stop is on.
-const CHERRY_PICK_HEAD: &str = "CHERRY_PICK_HEAD";
-const REVERT_HEAD: &str = "REVERT_HEAD";
+pub(crate) const CHERRY_PICK_HEAD: &str = "CHERRY_PICK_HEAD";
+pub(crate) const REVERT_HEAD: &str = "REVERT_HEAD";
 
 /// Which multi-step operations are currently in progress.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -84,7 +87,7 @@ pub async fn sequence_pending(
 /// [`crate::conflict::sides`].
 #[must_use]
 pub fn merge_heads(git_dir: &Path) -> Option<Vec<crate::oid::Oid>> {
-    let heads: Vec<crate::oid::Oid> = git_file(git_dir, "MERGE_HEAD")
+    let heads: Vec<crate::oid::Oid> = git_file(git_dir, MERGE_HEAD)
         .lines()
         .filter_map(|line| crate::oid::Oid::from_hex_str(line.trim()).ok())
         .collect();
@@ -113,7 +116,7 @@ pub fn detect_at(git_dir: &Path) -> OpState {
     let on = |marker: &str| Oid::from_hex_str(&git_file(git_dir, marker)).ok();
     OpState {
         rebasing: has("rebase-merge") || has("rebase-apply"),
-        merging: has("MERGE_HEAD"),
+        merging: has(MERGE_HEAD),
         cherry_picking: has(CHERRY_PICK_HEAD),
         reverting: has(REVERT_HEAD),
         bisecting: has("BISECT_LOG"),

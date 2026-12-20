@@ -112,7 +112,7 @@ impl InProgress {
 #[must_use]
 pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
     let files: &[&str] = match InProgress::from_state(state) {
-        Some(InProgress::Merge) => &["ORIG_HEAD", "MERGE_HEAD"],
+        Some(InProgress::Merge) => &["ORIG_HEAD", opstate::MERGE_HEAD],
         Some(InProgress::Rebase) => &[
             "rebase-merge/orig-head",
             "rebase-merge/onto",
