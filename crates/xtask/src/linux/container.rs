@@ -72,6 +72,10 @@ const LOGS_MOUNT: &str = "/pgg-gate-logs";
 /// The container's own log in that directory.
 const CONTAINER_LOG: &str = "linux-container.log";
 
+/// How much of it stands when a gate's container starts and adds its own
+/// line or two.
+const LOG_LINES: usize = 200;
+
 /// What the gate writes there while its side stands ([`kept_up`]). One
 /// name: a tree runs one gate at a time (`lanes::sole`), and takes down
 /// what an earlier one left before its own container starts.
@@ -114,6 +118,7 @@ pub(super) fn start_container(root: &Path, name: &str, gate: u32, tag: &str) -> 
     let out = crate::keepsakes::keepsake_base()?;
     let logs = root.join("target").join("gate-logs");
     std::fs::create_dir_all(&logs).map_err(|e| format!("{}: {e}", logs.display()))?;
+    cut_log(&logs.join(CONTAINER_LOG));
     let mut cmd = engine::command();
     cmd.args(["run", "--detach", "--rm", "--name", &container])
         .arg("--label")
@@ -183,6 +188,19 @@ pub(super) fn start_container(root: &Path, name: &str, gate: u32, tag: &str) -> 
             }
         )),
         Answer::Unstarted(why) => Err(format!("the gate's container {container}: {why}")),
+    }
+}
+
+/// Takes all but the newest [`LOG_LINES`] off the container's log. Silent:
+/// one that cannot be cut is the next start's.
+fn cut_log(log: &Path) {
+    let Ok(text) = std::fs::read_to_string(log) else {
+        return;
+    };
+    let over = text.lines().count().saturating_sub(LOG_LINES);
+    if over > 0 {
+        let newest: String = text.split_inclusive('\n').skip(over).collect();
+        let _ = std::fs::write(log, newest);
     }
 }
 
@@ -938,6 +956,23 @@ mod tests {
             let asked = std::fs::read_dir(&*logs).expect("the logs").count();
             assert_eq!(asked, 0, "{mark:?} reached the engine");
         }
+    }
+
+    /// Every gate's container adds to the one log, and one that is not
+    /// there yet is nothing to cut.
+    #[test]
+    fn the_containers_log_keeps_its_newest_lines() {
+        let logs = crate::yard::Yard::new("container-log");
+        let log = logs.join(super::CONTAINER_LOG);
+        super::cut_log(&log);
+        assert!(!log.exists());
+        let lines: Vec<String> = (0..super::LOG_LINES + 2).map(|n| n.to_string()).collect();
+        std::fs::write(&log, lines.join("\n") + "\n").expect("the log");
+        super::cut_log(&log);
+        let stands = std::fs::read_to_string(&log).expect("the log");
+        assert_eq!(stands, lines[2..].join("\n") + "\n");
+        super::cut_log(&log);
+        assert_eq!(std::fs::read_to_string(&log).expect("the log"), stands);
     }
 
     /// A gate that stands keeps its container past the ceiling with no
