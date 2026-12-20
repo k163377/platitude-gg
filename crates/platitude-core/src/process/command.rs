@@ -27,10 +27,10 @@ pub fn literal_pathspec(path: &str) -> String {
 /// longer there than here.
 const PATH_BYTES: usize = 24_000;
 
-/// `paths` cut into runs one git command line holds each, in their order —
-/// for the paths this app lists itself, where they go as arguments; a list
-/// on stdin (`update-index -z --stdin`) has no such limit. A path past the
-/// budget on its own still goes, alone; no paths is no run.
+/// `paths` cut into runs one git command line holds each, in their order,
+/// where they go as arguments; a list on stdin (`update-index -z --stdin`)
+/// has no such limit. A path past the budget on its own still goes, alone;
+/// no paths is no run.
 ///
 /// Cut by length, not by count — two hundred deep paths pass the limit, and
 /// the git is then not started at all — with each path counted as a
@@ -38,8 +38,11 @@ const PATH_BYTES: usize = 24_000;
 /// because the process is most of the price
 /// (ci/baseline/code-costs-windows-x64.md, `eol::attrs`).
 ///
-/// Not for the paths a person chose: those go in one command as they are,
-/// past the limit too (user decision — P3-確認事項 §触らないと決めたもの).
+/// Not for the command that carries out a selection (`stage::stage_paths`,
+/// `stage::discard_rows`, `conflict::take_side`, `stash::push`): it names
+/// what was chosen whole, past the limit too (user decision — P3-確認事項
+/// §触らないと決めたもの). What the app runs around it is cut, over the same
+/// paths as well: the copy a discard takes first (`discards::copy_work`).
 pub fn path_batches<P: AsRef<str>>(paths: &[P]) -> impl Iterator<Item = &[P]> {
     let mut rest = paths;
     std::iter::from_fn(move || {
@@ -370,11 +373,12 @@ impl GitCommand {
         self
     }
 
-    /// Hands git `input` on stdin — for a command that names stdin as what
-    /// it reads (`commit --file=-`, `apply -`), or one whose child reads
-    /// the stdin git hands on (an interactive rebase's sequence editor) —
-    /// and closes it after, so the reader reads its end. Every other
-    /// command gets a closed stdin: nothing here answers a prompt.
+    /// Hands git `input` on stdin — for a command that reads it, named in
+    /// its arguments (`commit --file=-`, `apply -`) or not
+    /// (`fmt-merge-msg`), or one whose child reads the stdin git hands on (an
+    /// interactive rebase's sequence editor) — and closes it after, so the
+    /// reader reads its end. Every other command gets a closed stdin: nothing
+    /// here answers a prompt.
     ///
     /// Sent while git's output is read, so neither waits on the other. A
     /// git that closes its end while the send is still under way answers as
