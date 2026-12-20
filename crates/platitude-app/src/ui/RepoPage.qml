@@ -341,9 +341,7 @@ FocusScope {
     function showWip() {
         // This window's tree: every road here is about it, and `openWipFor` alone puts a worktree back afterwards.
         page.readRow(GitFacts.hereKey())
-        page.pendingHeadSelect = false
-        page.pendingHeadAsked = false
-        page.pendingWipSelect = false
+        page.dropLandings()
         page.selectedStashRef = ""
         // The worktree's row is not a commit, so nothing is held; the rows light the current one
         // (`GraphRowDelegate.selected`).
@@ -2651,7 +2649,6 @@ FocusScope {
             page.pendingWipSelect = true
             page.pendingWipFromSeq = answer.headSeq
             page.pendingHeadSelect = false
-            page.pendingHeadAsked = false
         }
         // A commit at the tip (merge / cherry-pick / revert, 規約 §履歴を合流させる): the selection goes there and the
         // view follows — the answer to the asked work is there. The view moves only where that row is off screen
@@ -2662,11 +2659,8 @@ FocusScope {
         // branches.
         else if (answer.atTip) {
             page.pendingWipSelect = false
-            page.pendingHeadSelect = true
-            page.pendingHeadOid = ""
             // The first report that may answer it: the report in hand may be from before the write.
-            page.pendingHeadFromSeq = answer.headSeq
-            page.pendingHeadAsked = true
+            page.oweHead("", answer.headSeq, true)
         }
         // A saved message landed: the details pane stops offering to save what landed, and its boxes take keys again
         // once the landing above is over and the commit it went to is read (`DetailsPane.keysHeld`) — settled after
@@ -2696,10 +2690,7 @@ FocusScope {
         if (became === "")
             return
         page.pendingWipSelect = false
-        page.pendingHeadSelect = true
-        page.pendingHeadOid = became
-        page.pendingHeadFromSeq = answer.headSeq
-        page.pendingHeadAsked = answer.reworded || graphPane.rowOnScreen(page.selectedRow)
+        page.oweHead(became, answer.headSeq, answer.reworded || graphPane.rowOnScreen(page.selectedRow))
     }
 
     // The centre shows the graph or a file diff. Kind and path are kept apart: a path may contain colons.
@@ -3629,11 +3620,7 @@ FocusScope {
         // above (`Hub::commit_landed`). The landings go too: they are about the tree left.
         page.wantHeadMessage = false
         page.moveLanding = ""
-        page.pendingHeadSelect = false
-        page.pendingHeadAsked = false
-        page.pendingHeadFromSeq = 0
-        page.pendingWipSelect = false
-        page.pendingWipFromSeq = 0
+        page.dropLandings()
         detailsPane.settleSaving(false, false)
         // A standing question was asked of the tree left — the leave question would read the arriving one's tree and
         // say what never happened in it — and the tab walks away from it, and from those still waiting their turn,
@@ -4030,7 +4017,7 @@ FocusScope {
     // (`tryPendingHeadSelect`).
     property bool pendingHeadSelect: false
     /// The commit the landing goes to where it is not HEAD — what a rewrite made of the one being read
-    /// (`followRewrite`); empty lands on HEAD. Set at every arming of `pendingHeadSelect`.
+    /// (`followRewrite`); empty lands on HEAD. Read only while the landing is owed, as the two below.
     property string pendingHeadOid: ""
     /// The first report of HEAD that may answer the landing (`WorktreeModel.headSeq`). A write's answer names it
     /// (its `headSeq`): the report in hand at that arming may predate the write, with a stale HEAD that
@@ -4044,6 +4031,20 @@ FocusScope {
     // poll), and those may not move the reader's view: it is the reader's (why `AppListView` sets
     // `highlightFollowsCurrentItem: false`). A landing already on screen leaves the view be (`GraphPane.showRowSoon`).
     property bool pendingHeadAsked: false
+    /// The one way the landing comes to be owed: on `oidHex` (empty for HEAD), off the report `fromSeq` at the
+    /// soonest, `asked` for or not.
+    function oweHead(oidHex, fromSeq, asked) {
+        page.pendingHeadOid = oidHex
+        page.pendingHeadFromSeq = fromSeq
+        page.pendingHeadAsked = asked
+        page.pendingHeadSelect = true
+    }
+    /// Puts down what is owed, this landing and a stop's (`pendingWipSelect`): the history has been taken somewhere,
+    /// or the tree they were about has been left.
+    function dropLandings() {
+        page.pendingHeadSelect = false
+        page.pendingWipSelect = false
+    }
     /// Whether the worktree the last status described is empty. **Every reader stands behind `worktree.loaded`**: the
     /// counts start at zero, which reads as a finished job before any status (rules/app-ui.md §UI 自動化).
     readonly property bool treeClean: worktree.stagedCount === 0 && worktree.unstagedCount === 0
@@ -4090,15 +4091,11 @@ FocusScope {
         if (ours === 0 && (wipPane.subjectText !== "" || wipPane.bodyText !== ""))
             return
         page.readRow(undefined)
-        page.pendingHeadSelect = true
-        page.pendingHeadOid = ""
         // Ours lands on HEAD as the write left it — the first report after the write, whatever report is in hand: an
         // amend of nothing leaves the counts as they were, and the report in hand may be of the commit it replaced. A
         // tree somebody else emptied lands on the report this status was read beside, already in hand (`hub::sink`
-        // sends it ahead of the status).
-        page.pendingHeadFromSeq = ours > 0 ? ours : worktree.headSeq
-        // Only ours is a landing anybody asked for, so only ours takes the viewport along.
-        page.pendingHeadAsked = ours > 0
+        // sends it ahead of the status). And only ours is a landing anybody asked for.
+        page.oweHead("", ours > 0 ? ours : worktree.headSeq, ours > 0)
     }
     function tryPendingHeadSelect() {
         if (!page.pendingHeadSelect || !worktree.headKnown)
@@ -4114,7 +4111,6 @@ FocusScope {
         }
         page.pendingHeadSelect = false
         const asked = page.pendingHeadAsked
-        page.pendingHeadAsked = false
         graphPane.setCurrentRow(row)
         // A landing this window's write asked for answers a press; one a tree emptied elsewhere follows the tree.
         page.activateRow(graphModel.oidAt(row), row, !asked)
@@ -4131,7 +4127,6 @@ FocusScope {
                 || graphModel.rowOf(worktree.headOid) < 0)
             return
         page.pendingHeadSelect = false
-        page.pendingHeadAsked = false
         const row = page.selectedOid !== "" ? graphModel.rowOf(page.selectedOid) : -1
         if (row >= 0) {
             page.selectedRow = row
@@ -4189,11 +4184,9 @@ FocusScope {
             return
         }
         page.readRow(undefined)
-        page.pendingHeadSelect = true
-        page.pendingHeadOid = ""
         // The graph that let the commit go was rebuilt behind a read that had already reported where HEAD went, so
         // the report in hand is the one to land on.
-        page.pendingHeadFromSeq = worktree.headSeq
+        page.oweHead("", worktree.headSeq, false)
     }
     /// A pass that let the commit being read go under a replay of this window's left it to the answer
     /// (`onStatsChanged`): with the answers in and no landing owed by them, it is followed here. Not while the graph
@@ -4215,9 +4208,7 @@ FocusScope {
         // The history moved — by the arrows, the search, a menu or a click: a rename's second click is not one across
         // it (`Hand.acted`; a click's own landing is taken by its target). `jumpToRef` is the other road.
         Hand.acted()
-        page.pendingHeadSelect = false
-        page.pendingHeadAsked = false
-        page.pendingWipSelect = false
+        page.dropLandings()
         // Clicking anywhere is the way out of the name box and of a standing row question.
         if (followsTree !== true) {
             graphPane.stopNaming()
@@ -4339,7 +4330,7 @@ FocusScope {
                     } else if (page.pendingWipSelect) {
                         // **A landing the reader asked for outranks the two below.** A stopped operation owes them
                         // the worktree's row (デザイン規約 §進行中の操作から出る), which this pass may not have yet;
-                        // any other landing now clears the owed one (`activateRow`).
+                        // any other landing now clears the owed one (`dropLandings`).
                     } else if (page.replayRunning) {
                         // A poll goes on under a replay of this window's and can draw the line it ends on before its
                         // answer says what became of the commit being read (`followRewrite`): left to the answer, which
