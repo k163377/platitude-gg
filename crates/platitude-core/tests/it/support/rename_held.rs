@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 use platitude_core::session::SessionEvent;
 
 use super::exec::beside;
-use super::repo::{TestRepo, barrier_hook};
+use super::repo::{HOLD_CAP_SECS, TestRepo, barrier_hook};
 use super::session::{CaptureSink, is_refs_spawn};
 use super::wait::bounded;
 
@@ -95,8 +95,10 @@ impl RenameHeld {
 
 impl Drop for RenameHeld {
     fn drop(&mut self) {
-        // Not a second panic in a test unwinding: the hook leaves at its own
-        // cap where this did not land.
+        // Not a second panic in a test unwinding: where this did not land —
+        // the lock not there yet, for a test that failed before git was at
+        // the hold —, the hook's wait and git's for the lock both end at
+        // `HOLD_CAP_SECS`.
         drop(match &self.release {
             Release::Made(file) => std::fs::write(file, b"go"),
             // Moved away, not deleted: git waits only while the lock is
@@ -130,8 +132,8 @@ pub async fn renaming_head_beside(
     let held = RenameHeld::install_before_head(repo, from, to);
     let dir = repo.path.clone();
     let git = std::thread::spawn(move || {
-        let wait = "core.filesRefLockTimeout=-1";
-        beside(&dir, &["-c", wait, "branch", "-m", from, to])
+        let wait = format!("core.filesRefLockTimeout={}", HOLD_CAP_SECS * 1000);
+        beside(&dir, &["-c", &wait, "branch", "-m", from, to])
     });
     (held.reached().await, git)
 }

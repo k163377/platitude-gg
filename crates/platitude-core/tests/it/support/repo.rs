@@ -312,12 +312,18 @@ fn ran(dir: &Path, args: &[&str], out: &Output) {
     panic!("git {args:?} failed: {stderr}{held}");
 }
 
+/// The most a held git waits for its release, in seconds: the end of one
+/// whose test failed before it let go.
+pub const HOLD_CAP_SECS: u32 = 600;
+
 /// A hook body that holds git until `release` exists — a write provably
-/// still running while the test drives everything around it.
+/// still running while the test drives everything around it — or for
+/// [`HOLD_CAP_SECS`].
 pub fn barrier_hook(release: &std::path::Path) -> String {
     let release = release.to_string_lossy().replace('\\', "/");
+    let looks = HOLD_CAP_SECS * 10;
     format!(
-        "i=0\nwhile [ ! -f \"{release}\" ]; do\n  i=$((i+1))\n  [ \"$i\" -gt 6000 ] && exit 1\n  sleep 0.1\ndone\n"
+        "i=0\nwhile [ ! -f \"{release}\" ]; do\n  i=$((i+1))\n  [ \"$i\" -gt {looks} ] && exit 1\n  sleep 0.1\ndone\n"
     )
 }
 
