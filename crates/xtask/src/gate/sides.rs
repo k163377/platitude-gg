@@ -141,11 +141,11 @@ pub(super) fn run_sides(
 }
 
 /// The always-steps, all at once, so they take as long as the longest: none
-/// builds, and the one file of the tree any of them writes — `structure`'s
-/// baseline, when a pinned file shrank — no other reads. A red among them
-/// raises the halt whatever was asked: the ones still running are ended, and
-/// every step of both sides is filed at its own door ([`run_one`]). What came
-/// back red is in the plan's order.
+/// builds, and the only files of the tree any of them writes — `structure`'s
+/// files of pins, where a count under them came down — no other reads. A red
+/// among them raises the halt whatever was asked: the ones still running are
+/// ended, and every step of both sides is filed at its own door ([`run_one`]).
+/// What came back red is in the plan's order.
 fn always_steps(ground: &Ground<'_>, steps: &[&Required]) -> Vec<String> {
     std::thread::scope(|scope| {
         let running: Vec<_> = steps
@@ -165,7 +165,7 @@ fn always_steps(ground: &Ground<'_>, steps: &[&Required]) -> Vec<String> {
 
 /// The line for a tree that is no longer the commit's once the always-steps
 /// passed over it, or `None` while it is ([`drift`]): `structure` passes and
-/// leaves its baseline lowered, and somebody may have edited meanwhile. It
+/// leaves its pins rewritten, and somebody may have edited meanwhile. It
 /// raises the halt as a red among them does, so every step of both sides is
 /// filed at its own door and the next run owes it.
 fn tree_moved(ground: &Ground<'_>) -> Option<String> {
@@ -173,8 +173,8 @@ fn tree_moved(ground: &Ground<'_>) -> Option<String> {
         Ok(moved) if moved.is_empty() => return None,
         Ok(moved) => format!(
             "the tree is no longer the commit's, so neither side was started — commit what moved \
-             (`structure` lowers its baseline to a pinned file that shrank), or take an edit \
-             back, and gate again: {}",
+             (`structure` rewrites its pins where a count came down), or take an edit back, \
+             and gate again: {}",
             drift::named(&moved)
         ),
         Err(why) => why,

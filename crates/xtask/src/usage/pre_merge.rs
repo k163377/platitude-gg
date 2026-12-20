@@ -43,7 +43,7 @@ pub(super) const ENTRIES: &str =
       mark, and the hook lets it pass (gate::hooks). The steps read the
       tree and the stamps name the commit, so the two are compared before
       anything runs, once the always-steps have passed (any difference —
-      the baseline `structure` lowered, an edit — ends the run there, with
+      the pins `structure` rewrote, an edit — ends the run there, with
       neither side started: commit it and gate again), as a step's green
       is stamped (an input edited by then makes that step red) and as the
       commit is (any difference leaves it unstamped, and the gate is red

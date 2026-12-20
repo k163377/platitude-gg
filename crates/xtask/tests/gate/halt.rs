@@ -99,7 +99,7 @@ fn a_red_always_step_ends_the_others_and_starts_neither_side() {
 }
 
 /// An always-step that passes and leaves the tree changed — `structure`,
-/// lowering its baseline to a file that shrank — stops the run as a red one
+/// rewriting its pins where a count came down — stops the run as a red one
 /// does: no stamp of the commit can follow. Committed, the next run owes
 /// what this one kept from running.
 #[test]
@@ -125,7 +125,7 @@ fn a_tree_the_always_steps_changed_starts_neither_side() {
     );
     neither_side_started(&ledger);
 
-    sb.commit_all(&sb.seat, "chore(xtask): the baseline, lowered", &[]);
+    sb.commit_all(&sb.seat, "chore(xtask): the pins, lowered", &[]);
     sb.gate_ok(&sb.seat, &[]);
     let owed = without_always(&sb.ran());
     assert!(owed.contains("test platitude-core 1"), "{owed:?}");

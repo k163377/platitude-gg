@@ -371,8 +371,8 @@ fn said_since(
 }
 
 /// What would land is what stands committed, so the seat must be clean.
-/// What stands is a session's to commit: an edit, or the baseline
-/// `structure` lowered to a file's new length.
+/// What stands is a session's to commit: an edit, or the pins `structure`
+/// rewrote where a count came down.
 fn settle_the_tree(seat: &str) -> Result<(), String> {
     let dirty = git_query(seat, &["status", "--porcelain"]).unwrap_or_default();
     if dirty.is_empty() {
