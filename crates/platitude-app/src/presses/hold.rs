@@ -524,6 +524,40 @@ fn a_key_pressed_with_a_pointer_down_counts_after_the_pointers_way() {
     assert_eq!(trace(&format!("{old}/held")), "held[true false]");
 }
 
+/// The focus leaving with a key down on the control takes that key's press
+/// along — its release goes where the focus went —, the pointer's count
+/// beside it standing: nothing is left down once the pointer is up.
+#[test]
+fn a_key_down_as_the_focus_leaves_is_let_go_whoever_counts() {
+    for part in ["button", "exit", "ask", "menu"] {
+        let case = format!("{part}-overlap-mouse-key-blur");
+        let want = if part == "ask" {
+            standing(2)
+        } else {
+            through(&case)
+        };
+        assert_eq!(unseen(&case), want, "{case}");
+        assert_eq!(trace(&format!("{case}/held")), "held[false]", "{case}");
+    }
+}
+
+/// A key held down on a plain button is let go at its own release, or as
+/// the focus leaves, whatever else was pressed and let go meanwhile: no
+/// press is left down, so the button counted after it counts its next
+/// press rather than take it for a plain click.
+#[test]
+fn a_key_held_on_a_plain_button_leaves_no_press_down() {
+    for (way, clicked) in [("other", 1), ("tab", 0), ("mouse", 1)] {
+        let case = format!("button-plain-key-{way}");
+        assert_eq!(trace(&format!("{case}/held")), "held[false]", "{case}");
+        assert_eq!(
+            unseen(&case),
+            format!("finished[] landed[0] acted[] told[0] clicked[{clicked}] count[1] down[false]"),
+            "{case}"
+        );
+    }
+}
+
 /// A finger nudged a pixel on the control and back, and one the control
 /// was laid out anew under — a whole height further down, so the finger,
 /// nudged and brought back where it went down, is off where the control

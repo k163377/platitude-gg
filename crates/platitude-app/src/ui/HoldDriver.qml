@@ -208,14 +208,15 @@ QtObject {
         back.stop()
         drive.progress = 0
     }
-    /// Focus left between key presses: the count belongs to the keyboard gesture that made it. A pointer's count stays
-    /// (it leaves with the pointer — [`leave`]).
+    /// Focus left: a key still down is let go where the focus went, whoever counts — on a plain control too —, and a
+    /// count the keys made goes, being their gesture's. A pointer's count stays (it leaves with the pointer —
+    /// [`leave`]), and so does a pointer still down.
     function focusLost() {
-        if (!drive.byKey || drive.done || !drive.gesturing)
+        const keyed = drive.byKey && !drive.done && drive.gesturing
+        drive.downs = drive.downs.filter(down => !down.key)
+        if (!keyed)
             return
         drive.stale = true
-        // The key's press is let go where the focus went; a pointer still down stays.
-        drive.downs = drive.downs.filter(down => !down.key)
         drive.drop()
     }
     property bool byKey: false
@@ -335,9 +336,10 @@ QtObject {
         drive.leave()
     }
     /// A pointer let go, or its press taken away: the press is judged on its way ([`moved`]) and is no longer down
-    /// ([`letGo`]). Presses are counted as they land, so nothing else is done here.
+    /// ([`letGo`]). Presses are counted as they land, so nothing else is done here. A button says the release of its
+    /// own key by the same signal (`released`): the input dealt tells the two apart.
     function letUp() {
-        drive.letGo(false)
+        drive.letGo(InputTimes.dealt().kind === InputTimes.keyUp)
     }
     /// A press of a pointer's (`key` false) or a key's let go: the presses down are judged on their ways first, and
     /// the one the input being dealt ends (`InputTimes.ofPress`) is no longer down — with no input of its own to say
@@ -444,16 +446,20 @@ QtObject {
         event.accepted = true
         return true
     }
-    /// The release, judged against [`armedPresses`]: a key taken at the press is answered here whatever changed since,
-    /// or the control underneath reads it as a plain click.
+    /// The release: the key's press ends ([`letGo`]), and — judged against [`armedPresses`] as it stood with the key
+    /// down — a key taken at the press is answered here whatever changed since, or the control underneath reads it as a
+    /// plain click. A plain control answers its own, and the press ends here all the same: Qt's buttons say nothing of
+    /// a key let go after a pointer pressed with it was (`QQuickAbstractButton::keyReleaseEvent`).
     function releaseKey(event) {
         if (drive.repeatTaken(event))
             return true
-        if (drive.armedPresses <= 0 || !drive.ownsKey(event))
+        if (!drive.ownsKey(event))
             return false
+        const counted = drive.armedPresses > 0
         drive.letGo(true)
-        event.accepted = true
-        return true
+        if (counted)
+            event.accepted = true
+        return counted
     }
 
     readonly property NumberAnimation step: NumberAnimation {

@@ -12,14 +12,12 @@ import platitude.ui
 //
 // Each case runs on a control of its own, aimed at a target named after the case, with the mouse resting off every
 // control (a cursor resting on one would keep the hover a finger's lift ends), standing still before the case's
-// first input (`settle`), and says apart what the driver did and
-// what the control did, each heard on its own signal: the driver's answers and what the driver stood aimed at as each
-// came (`finished`), its floors passed (`landed`), the control's own answers — what its owner runs — and what the
-// control stood aimed at as each came (`acted`: the button's and the menu row's own `premise`; the exit row and the
-// pill keep none of their own, and give their driver's), the control's other word of the completion (`told`: the
-// button's `landed`, the menu's note of the row pressed through), a plain control's own click (`clicked`), the count
-// each press of the hand's found (`seen`), the count it ended on, and whether anything was left down (`down`: the
-// driver's hand or the control's own).
+// first input (`settle`), and says apart what the driver did and what the control did, each heard on its own signal:
+// the driver's answers and what the driver stood aimed at as each came (`finished`), its floors passed (`landed`),
+// the control's own answers — what its owner runs — and what the control stood aimed at as each came (`acted`: its own
+// `premise`), the control's other word of the completion (`told`: the button's `landed`, the menu's note of the row
+// pressed through), a plain control's own click (`clicked`), the count each press of the hand's found (`seen`), the
+// count it ended on, and whether anything was left down (`down`: the driver's hand or the control's own).
 Window {
     id: root
     width: 640
@@ -58,7 +56,7 @@ Window {
     /// are whole pixels, which a hand's spot lands on (`<name>/edge`).
     readonly property var cases: root.timedCases.concat(root.deviceCases, root.repeatCases, root.targetCases,
                                                         root.pathCases, root.keyCases, root.edgeCases,
-                                                        root.overlapCases, root.stillCases)
+                                                        root.overlapCases, root.plainKeyCases, root.stillCases)
 
     /// One device's presses against the reset.
     readonly property var timedCases: [
@@ -328,6 +326,8 @@ Window {
             add("mouse-still", [["mdown", 0]].concat(key, [["mup", 300, "middle"]]))
             add("key-mouse", [["down", 0, "space"], ["at", 100, "mouse"], ["up", 200, "space"]])
             add("key-finger", [["down", 0, "space"], ["at", 100, "touch"], ["up", 200, "space"]])
+            // A pointer's count, the focus leaving with the key still down on it.
+            add("mouse-key-blur", [["mdown", 0], ["down", 50, "space"], ["blur"], ["mup", 60, "middle"], ["held"]])
             for (const drawn of ["turn", "frame"]) {
                 const frame = drawn === "frame" ? [["frame"]] : []
                 add("off-" + drawn, [["fdown", 0], ["fmove", 70, "off"]].concat(frame, key, [["fup", 300, "off"]]))
@@ -350,6 +350,21 @@ Window {
         three("old-release", [["fdown", 0], ["down", 100, "space"], ["fup", 150, "middle"], ["held"],
                               ["up", 200, "space"], ["held"]])
         return made
+    }
+
+    /// A key held down on a plain button, let go where no signal of the button's own says so alone: another key pressed
+    /// and let go meanwhile (`other`), the focus moved off by the keys (`tab`), the mouse pressed first and let go
+    /// first (`mouse`) — then the button counted, and clicked once.
+    readonly property var plainKeyCases: {
+        const ways = {
+            "other": [["down", 0, "space"], ["down", 50, "a"], ["up", 60, "a"], ["up", 100, "space"]],
+            "tab": [["down", 0, "space"], ["down", 50, "tab"], ["up", 60, "tab"], ["up", 100, "space"]],
+            "mouse": [["mdown", 0], ["down", 50, "space"], ["mup", 60, "middle"], ["up", 100, "space"]]
+        }
+        return Object.keys(ways).map(way => ({
+            name: "button-plain-key-" + way, part: "button", presses: 0, focused: true,
+            steps: ways[way].concat([["held"], ["presses", 2], ["at", 200, "mouse"]])
+        }))
     }
 
     /// A control standing still, a finger nudged a pixel on it and back before it lifts (`nudge`), and one laid out
@@ -902,13 +917,14 @@ Window {
                 code: "--skip"
                 text: "Leave this commit out"
                 holdPresses: part.presses
+                premise: part.target
                 onPicked: part.acted()
             }
             readonly property HoldDriver drive: part.item.holdDrive
             readonly property Item focusItem: part.item
             readonly property Item hit: part.item
             function aimedAt() {
-                return part.drive.premise
+                return part.item.premise
             }
             function down() {
                 return false
@@ -919,7 +935,6 @@ Window {
             function where() {
                 return part.item.mapToItem(null, 40, part.item.height / 2)
             }
-            Component.onCompleted: part.drive.premise = Qt.binding(() => part.target)
         }
     }
     Component {
@@ -941,6 +956,7 @@ Window {
                 danger: true
                 hold: true
                 plainHold: part.presses === Metrics.holdPressesPlain
+                premise: part.target
                 open: true
                 onConfirmed: part.acted()
             }
@@ -949,7 +965,7 @@ Window {
             readonly property Item focusItem: part.item.pill
             readonly property Item hit: part.item.pill
             function aimedAt() {
-                return part.drive.premise
+                return part.item.premise
             }
             function down() {
                 return false
@@ -961,7 +977,6 @@ Window {
                 const pill = part.item.pill
                 return pill.mapToItem(null, pill.width / 2, pill.height / 2)
             }
-            Component.onCompleted: part.drive.premise = Qt.binding(() => part.target)
         }
     }
     Component {
