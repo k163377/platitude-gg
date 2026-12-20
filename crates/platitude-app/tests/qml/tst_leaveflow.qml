@@ -28,7 +28,7 @@ Item {
         property bool leaveUndoes: false
         property string leaveCode: "stash"
         property string opCommand: "cherry-pick"
-        property int opStep: 0
+        property string opStop: "first"
         property int conflictCount: 1
         property string headOid: "aaaa000000000000000000000000000000000001"
         property var standing: ({ branch: "main" })
@@ -87,7 +87,7 @@ Item {
             tree.leaveUndoes = false
             tree.leaveCode = "stash"
             tree.opCommand = "cherry-pick"
-            tree.opStep = 0
+            tree.opStop = "first"
             tree.conflictCount = 1
             tree.headOid = "aaaa000000000000000000000000000000000001"
             tree.standing = { branch: "main" }
@@ -151,12 +151,11 @@ Item {
             tree.leaveUndoes = true
             tree.leaveCode = "rebase --abort"
             tree.opCommand = "rebase"
-            tree.opStep = 1
             leave.startAsk("feature/clash", leaving => sent.push(leaving))
             tryVerify(() => bar.settled && bar.pill !== null && bar.pill.activeFocus)
             keyClick(Qt.Key_Space)
             tryVerify(() => bar.holdProgress > 0)
-            read({ opStep: 2, headOid: "bbbb000000000000000000000000000000000002" })
+            read({ opStop: "next", headOid: "bbbb000000000000000000000000000000000002" })
             compare(bar.holdProgress, 0, "dropped at once, not by the idle reset")
             verify(bar.alertShown, "and told on the pill")
             for (let i = 1; i < Metrics.holdPressesWarned; i++)

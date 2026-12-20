@@ -35,6 +35,7 @@ Item {
         property string opAlso: ""
         property int opStep: 1
         property int opSteps: 2
+        property string opStop: ""
         property bool opEditing: false
         property string opEditOid: ""
         property bool opMerging: false

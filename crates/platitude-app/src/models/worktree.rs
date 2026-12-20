@@ -134,6 +134,20 @@ pub struct WorktreeModel {
     /// steps at all.
     op_step: i32,
     op_steps: i32,
+    /// Which stop stands, as the one value the presses counted on it are
+    /// held to (`HoldDriver.premise`); empty where none does. An operation
+    /// carried on outside stops again with its ways out counted as they
+    /// were, so this moves with every stop: a rebase's with its step. A
+    /// cherry-pick and a revert count none: theirs moves with HEAD, which
+    /// a `--continue` moves, and with what git calls the commit coming in
+    /// (`side_theirs`), which a `--skip` moves with HEAD left where it
+    /// was. A commit no local branch reaches has no such name, and a
+    /// `--skip` outside is not told there.
+    ///
+    /// HEAD is the status's own: its report (`head_oid`) comes ahead of
+    /// the status, and presses dropped at one half of a stop would have
+    /// the telling ended by the other (`HoldDriver.noteSpoiled`).
+    op_stop: String,
     /// Whether the stopped operation takes `--skip` / `--quit` (all but a
     /// merge, which steps through nothing). Read from the operation, not
     /// the count: only a rebase writes one, and a stepping cherry-pick
@@ -384,6 +398,7 @@ impl WorktreeModel {
     );
     qproperty!("opStep", Member = op_step, Notify = changed);
     qproperty!("opSteps", Member = op_steps, Notify = changed);
+    qproperty!("opStop", Member = op_stop, Notify = changed);
     qproperty!("opStepping", Member = op_stepping, Notify = changed);
     qproperty!("opMerging", Member = op_merging, Notify = changed);
     qproperty!("opSubject", Member = op_subject, Notify = changed);
@@ -643,6 +658,7 @@ impl WorktreeModel {
         self.hard_reset_takes = 0;
         self.op_step = 0;
         self.op_steps = 0;
+        self.op_stop = String::new();
         self.op_stepping = false;
         self.op_merging = false;
         self.op_subject = String::new();
@@ -939,6 +955,21 @@ impl WorktreeModel {
         let standing = self.tree_standing();
         self.side_ours_current = standing.is_current(&self.side_ours);
         self.side_theirs_current = standing.is_current(&self.side_theirs);
+        self.op_stop = self.stop_now();
+    }
+
+    /// The stop on screen as `op_stop` spells it.
+    fn stop_now(&self) -> String {
+        if self.op_command.is_empty() {
+            return String::new();
+        }
+        format!(
+            "{}\n{}\n{}\n{}",
+            self.op_command,
+            self.op_step,
+            crate::encode::oid_text(self.status.branch_oid),
+            self.side_theirs,
+        )
     }
 
     /// The badge, dropped where a read that looked later is already on
@@ -977,6 +1008,7 @@ impl WorktreeModel {
         let moved = (self.op_step, self.op_steps) != (step, steps)
             || (self.op_text.as_str(), self.op_also.as_str()) != (said.0.as_str(), said.1.as_str());
         (self.op_step, self.op_steps) = (step, steps);
+        self.op_stop = self.stop_now();
         moved
     }
 

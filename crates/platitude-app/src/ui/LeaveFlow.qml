@@ -172,12 +172,13 @@ Item {
         when: leaveFlow.asking
         restoreMode: Binding.RestoreNone
     }
-    // The stop the leave puts down, as the exit card's own ways out name theirs (`OpExitCard.stop`): a rebase carried
-    // on outside stops again with the pill as it was, and what its abort throws away is another commit's work.
+    // The stop the leave puts down, as the exit card's own ways out are aimed at theirs (`WorktreeModel.opStop`): a
+    // rebase carried on outside stops again with the pill as it was, and what its abort throws away is another
+    // commit's work.
     Binding {
         target: leaveFlow.graphPane
         property: "askPremise"
-        value: leaveFlow.worktree.opCommand + "\n" + leaveFlow.worktree.opStep
+        value: leaveFlow.worktree.opStop
         when: leaveFlow.asking
         restoreMode: Binding.RestoreNone
     }

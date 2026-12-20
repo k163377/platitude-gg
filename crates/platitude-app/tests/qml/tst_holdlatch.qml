@@ -116,16 +116,17 @@ Item {
         target: exitRow
         signalName: "picked"
     }
-    /// A rebase stopped on a conflict, as the exit card reads it (`WorktreeModel`), and what the card sends
+    /// A cherry-pick stopped on a conflict, as the exit card reads it (`WorktreeModel`), and what the card sends
     /// (`RepoTab.resolveOperation`).
     readonly property QtObject stopTree: QtObject {
         id: stopTree
-        readonly property string opText: "REBASING"
+        readonly property string opText: "CHERRY-PICKING"
         readonly property bool opStanding: true
         readonly property string opAlso: ""
-        readonly property string opCommand: "rebase"
-        property int opStep: 1
-        readonly property int opSteps: 5
+        readonly property string opCommand: "cherry-pick"
+        readonly property int opStep: 0
+        readonly property int opSteps: 0
+        property string opStop: "first"
         readonly property bool opEditing: false
         readonly property string opEditOid: ""
         readonly property bool opMerging: false
@@ -227,7 +228,7 @@ Item {
             exitRow.enabled = true
             exitRow.holdDrive.unspoil()
             exitPicks.clear()
-            stopTree.opStep = 1
+            stopTree.opStop = "first"
             stopTab.sent = []
             menu.dismiss()
             menuRow.holdPresses = root.presses
@@ -741,9 +742,10 @@ Item {
             fail("no " + code + " row on the card")
         }
 
-        /// A rebase carried on outside stops again on its next commit, held there as it was here, so the count cannot
-        /// tell the two stops apart: without the stop for a premise, the last press would take the one nobody pressed
-        /// for, and core hold to it (`integrate::StopSeen`).
+        /// An operation carried on outside stops again on its next commit with the card as it was — a cherry-pick
+        /// counts no step —, so the count cannot tell the two stops apart: without the stop for a premise
+        /// (`WorktreeModel.opStop`), the last press would take the one nobody pressed for, and core hold to it
+        /// (`integrate::StopSeen`).
         function test_an_exit_cards_count_does_not_follow_the_stop_that_replaced_it_data() {
             return [{ tag: "--skip" }, { tag: "--abort" }]
         }
@@ -751,14 +753,15 @@ Item {
             const row = cardRow(data.tag)
             mouseClick(row, 20, 10)
             tryVerify(() => row.holdProgress > 0)
-            stopTree.opStep = 2
+            stopTree.opStop = "next"
             compare(row.holdProgress, 0, "dropped at once, not by the idle reset")
             verify(row.alertShown, "and told on the row")
             for (let i = 1; i < root.presses; i++)
                 mouseClick(row, 20, 10)
             compare(stopTab.sent, [], "the stop under the presses went, so nothing is sent")
             mouseClick(row, 20, 10)
-            compare(stopTab.sent, [data.tag.substring(2) + " rebase 2"], "until the presses go through on the new one")
+            compare(stopTab.sent, [data.tag.substring(2) + " cherry-pick 0"],
+                    "until the presses go through on the new one")
         }
 
         /// A menu row says it too — shaken, lifted, its tip on the line alone, with none of the marks the row's whole

@@ -763,6 +763,67 @@ fn with_sides(msg: StateMsg, ours: &str, theirs: &str) -> StateMsg {
     StateMsg::Status(status)
 }
 
+/// A status of an operation stopped with HEAD at `head` on the commit git
+/// calls `incoming`.
+fn stopped_at(op_state: OpState, head: &str, incoming: &str) -> StateMsg {
+    let StateMsg::Status(mut msg) = with_sides(status(Vec::new()), "main", incoming) else {
+        unreachable!("with_sides() answers a status")
+    };
+    Arc::make_mut(&mut msg.status).branch_oid = crate::encode::oid_arg(head);
+    msg.op_state = op_state;
+    StateMsg::Status(msg)
+}
+
+/// A cherry-pick of several commits counts no step, so its next stop is
+/// told by HEAD where the one before was committed, and by the commit
+/// coming in where it was skipped — once each, at the status: HEAD's own
+/// report ahead of it moves nothing.
+#[test]
+fn a_picks_next_stop_is_another_stop() {
+    let picking = OpState {
+        cherry_picking: true,
+        ..OpState::default()
+    };
+    let mut model = WorktreeModel::default();
+    model.absorb(vec![head(ROOT, 1), stopped_at(picking, ROOT, "side~2")]);
+    let first = model.op_stop.clone();
+    assert!(!first.is_empty());
+    model.absorb(vec![stopped_at(picking, ROOT, "side~2")]);
+    assert_eq!(model.op_stop, first, "read again, the same stop");
+
+    model.absorb(vec![head(NEXT, 2)]);
+    assert_eq!(model.op_stop, first, "half of the next one is none yet");
+    model.absorb(vec![stopped_at(picking, NEXT, "side~1")]);
+    let continued = model.op_stop.clone();
+    assert_ne!(continued, first);
+
+    model.absorb(vec![stopped_at(picking, NEXT, "side")]);
+    assert_ne!(model.op_stop, continued, "skipped: HEAD stayed");
+
+    let nameless = |head| stopped_at(picking, head, "");
+    model.absorb(vec![nameless(ROOT)]);
+    let unreached = model.op_stop.clone();
+    model.absorb(vec![nameless(NEXT)]);
+    assert_ne!(model.op_stop, unreached, "no branch names either commit");
+
+    model.absorb(vec![status(Vec::new())]);
+    assert_eq!(model.op_stop, "", "nothing stands");
+}
+
+/// A rebase's stop is the step on screen, whichever read moved it.
+#[test]
+fn a_rebases_next_step_is_another_stop() {
+    let mut model = WorktreeModel::default();
+    model.absorb(vec![status_looked(3, REBASING, Some((1, 3)))]);
+    let first = model.op_stop.clone();
+    assert!(!first.is_empty());
+    ticked(&mut model, 5, 2, 3);
+    let ticked_on = model.op_stop.clone();
+    assert_ne!(ticked_on, first, "the tick's count");
+    model.absorb(vec![status_looked(8, REBASING, Some((3, 3)))]);
+    assert_ne!(model.op_stop, ticked_on, "the status's");
+}
+
 /// The side named for the branch HEAD is on is current, whichever side
 /// it is; detached, neither is — a rebase names the branch it is onto.
 #[test]

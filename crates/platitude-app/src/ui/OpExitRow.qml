@@ -30,7 +30,7 @@ Item {
     /// the same answer reads this, so the wording holds between presses.
     readonly property alias armedPresses: holdDrive.armedPresses
     /// What the presses are aimed at (`HoldDriver.premise`): the stop the row is a way out of, which can give way to
-    /// another between two presses with the count the same (`OpExitCard.stop`).
+    /// another between two presses with the count the same (`WorktreeModel.opStop`).
     property alias premise: holdDrive.premise
     /// `warning` unless the row names `danger` itself — the card's held rows do: what they throw away is the work of
     /// the stopped operation, which the discard record does not keep (デザイン規約 §回数押し の色の表). The default is

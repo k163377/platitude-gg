@@ -32,6 +32,7 @@ Control {
         property string opAlso: ""
         property int opStep: 1
         property int opSteps: 2
+        property string opStop: ""
         property bool opEditing: true
         property string opEditOid: "80efa6640000000000000000000000000000abcd"
         property bool opMerging: false
