@@ -156,6 +156,7 @@ Item {
         } else if (act === "push-retry") {
             page.pushNow()
             pushRetryTimer.start()
+            driver.reportAtCompletion(() => "push_retry cleared=" + !page.pushFailed)
         } else if (act === "fetch" || act === "fetch-busy") {
             // `-busy` is the same fetch; what differs is who says the run is over — the band, once it has latched the
             // ring (`WindowBandActs.fetchBusyTimer`).
@@ -437,11 +438,12 @@ Item {
             })
         }
     }
-    // The refusal must be on the button before the second go is sent, and the report is the only proof it got there —
-    // the go clears the mark before the shot. The write barrier completes this one. Shot on `--preset diverged
-    // --allow-write-failure`: a real non-fast-forward refusal, then a force that lands. No `must_say` holds the line —
-    // the run is judged on its last picture, the mark gone. The button's yellow `!` shape is a push at a remote out of
-    // reach, rigged as `fetch-fail` is.
+    // The refusal must be on the button before the second go is sent, and the stage's line is the only proof it got
+    // there — a go that lands clears the mark before the shot. The write barrier completes this one once the second
+    // push is read back, whichever way git answered; `cleared=` says whether the mark left the button, which on a
+    // branch still listed only a landed push does (`PublishFlow.pushFails`). Shot on `--preset diverged
+    // --allow-write-failure`: a real non-fast-forward refusal, then a force that lands. The button's yellow `!` shape is
+    // a push at a remote out of reach, rigged as `fetch-fail` is.
     PageStage {
         id: pushRetryTimer
         name: "push_retry"

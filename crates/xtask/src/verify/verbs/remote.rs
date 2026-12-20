@@ -302,6 +302,13 @@ pub(super) const TABLE: &[Verb] = &[
         )],
         plain: "write_barrier mine=true",
     },
+    // A push refused (`--preset diverged`: the remote moved on), then the
+    // overwrite: the button's `!` goes only with a push that landed.
+    Verb {
+        name: "push-retry",
+        when: &[],
+        plain: "push_retry cleared=true",
+    },
     // Which remote a push goes to: `local=true` is the repository's own
     // config holding the mark. The run ends once `checkout.defaultRemote`
     // names the remote too (the two keys arrive in one snapshot), which is
