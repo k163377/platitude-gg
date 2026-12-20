@@ -417,6 +417,12 @@ impl RepoSession {
         self.lock_info().as_ref().map(|i| i.git_dir.clone())
     }
 
+    /// The opened repository's common directory (None until `Opened`).
+    pub(super) fn common_dir(&self) -> Option<PathBuf> {
+        let info = self.lock_info();
+        info.as_ref()?.common_dir().map(Path::to_path_buf)
+    }
+
     /// Resolved repository paths (None until `Opened`).
     pub fn repo_info(&self) -> Option<RepoInfo> {
         self.lock_info().clone()

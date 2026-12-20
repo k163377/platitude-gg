@@ -207,13 +207,21 @@ pub async fn load(
         command: "git worktree list".to_string(),
         message: e.to_string(),
     })?;
+    let common = match entries.iter().find(|entry| entry.main) {
+        Some(own) => crate::repo::git_dir_listed_at(Path::new(&own.path)).await,
+        None => return Ok(entries),
+    };
     for entry in entries
         .iter_mut()
         .filter(|entry| entry.read_for_operations())
     {
-        let Some(git_dir) = crate::repo::git_dir_of(Path::new(&entry.path)).await else {
+        // What is stopped in a repository put in the folder keeps no branch of
+        // this one.
+        let path = Path::new(&entry.path);
+        if crate::repo::is_worktree_of(&common, path).await != Some(true) {
             continue;
-        };
+        }
+        let git_dir = crate::repo::git_dir_listed_at(path).await;
         entry.kept = kept_at(&git_dir);
         entry.stopped = crate::opstate::detect_at(&git_dir).any();
     }

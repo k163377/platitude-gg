@@ -21,8 +21,7 @@ impl RepoSession {
             return;
         }
         let common = info
-            .config_path
-            .parent()
+            .common_dir()
             .map_or(0, |common| common.to_string_lossy().encode_utf16().count());
         self.spawn_read_latest(
             "name-rules",

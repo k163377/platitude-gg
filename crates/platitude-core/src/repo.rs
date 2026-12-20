@@ -45,6 +45,16 @@ pub struct RepoInfo {
     pub ref_store: RefStore,
 }
 
+impl RepoInfo {
+    /// The directory every worktree of the repository shares, which its own
+    /// config lies in (gitrepository-layout(5) `$GIT_COMMON_DIR`); `git_dir`
+    /// itself outside a linked worktree.
+    #[must_use]
+    pub fn common_dir(&self) -> Option<&Path> {
+        self.config_path.parent()
+    }
+}
+
 /// Validates that `path` is inside a git working tree and resolves its root.
 pub async fn open(
     executor: &GitExecutor,
@@ -233,6 +243,51 @@ pub(crate) async fn git_dir_of(workdir: &Path) -> Option<PathBuf> {
     Some(workdir.join(text.trim().strip_prefix("gitdir:")?.trim()))
 }
 
+/// Whether the folder at `path`, which git's listing gives for a worktree of
+/// the repository whose common directory is `common` — its own or a linked
+/// one —, still leads to that repository. git lists a linked one for as long
+/// as a `.git` is there, whosever it is, and a locked one without a look; run
+/// in such a folder it answers for the repository standing there, or for the
+/// one around a folder whose `.git` is gone. `None` where no folder stands:
+/// git run there fails.
+pub(crate) async fn is_worktree_of(common: &Path, path: &Path) -> Option<bool> {
+    if !folder_stands(path).await {
+        return None;
+    }
+    let git_dir = git_dir_listed_at(path).await;
+    let (beside, linked) = (git_dir.parent(), common.join("worktrees"));
+    // Both by their spelling ahead of either by the disk: an ordinary linked
+    // worktree is told by the second.
+    if git_dir == common || beside == Some(linked.as_path()) || same_place(&git_dir, common).await {
+        return Some(true);
+    }
+    Some(match beside {
+        Some(beside) => same_place(beside, &linked).await,
+        None => false,
+    })
+}
+
+/// The git directory of the worktree git lists at `path`: what its `.git`
+/// leads to, or `path` itself — the repository's own is listed by its common
+/// directory where that is kept apart from the worktree, or there is none (a
+/// bare one).
+pub(crate) async fn git_dir_listed_at(path: &Path) -> PathBuf {
+    git_dir_of(path).await.unwrap_or_else(|| path.to_path_buf())
+}
+
+/// Whether two paths lead to one place, asked of the disk only where they are
+/// spelled apart: git writes both of a linked worktree's the same way, but for
+/// a relative `.git` (`worktree.useRelativePaths`) and a link on the way.
+async fn same_place(one: &Path, other: &Path) -> bool {
+    if one == other {
+        return true;
+    }
+    match tokio::join!(tokio::fs::canonicalize(one), tokio::fs::canonicalize(other)) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => false,
+    }
+}
+
 /// Whether a folder stands at `path`, asked off the runtime's workers: the
 /// question comes ahead of git, outside git's time limit, and a path on a
 /// server that is not answering blocks for as long as the system lets it —
@@ -407,6 +462,55 @@ mod tests {
         let gone = dir.path().join("gone");
         let found = crate::wait::answered_off_the_workers("its .git", git_dir_of(&gone));
         assert_eq!(found, None);
+    }
+
+    /// A repository at `repo/.git` and the folders its listing can name.
+    #[tokio::test]
+    async fn a_worktree_is_told_from_whatever_else_stands_in_its_folder() {
+        let dir = crate::temp::dir();
+        let own = folder(&dir, "repo");
+        let common = own.join(".git");
+        std::fs::create_dir_all(common.join("worktrees/topic")).expect("its worktrees");
+        let naming = |name: &str, git_dir: &str| {
+            let at = folder(&dir, name);
+            std::fs::write(at.join(".git"), format!("gitdir: {git_dir}\n")).expect("its .git");
+            at
+        };
+        let spelled = common.to_string_lossy().replace('\\', "/");
+        let other = folder(&dir, "other");
+        std::fs::create_dir_all(other.join(".git/worktrees/topic")).expect("another repository");
+        for (at, answer) in [
+            (own.clone(), Some(true)),
+            // A bare repository, or one whose worktree is elsewhere.
+            (common.clone(), Some(true)),
+            (naming("kept-apart", &spelled), Some(true)),
+            (
+                naming("linked", &format!("{spelled}/worktrees/topic")),
+                Some(true),
+            ),
+            (
+                naming("relative", "../repo/.git/worktrees/topic"),
+                Some(true),
+            ),
+            (
+                naming("anothers", "../other/.git/worktrees/topic"),
+                Some(false),
+            ),
+            (
+                naming("submodule", &format!("{spelled}/modules/topic")),
+                Some(false),
+            ),
+            (other, Some(false)),
+            (folder(&dir, "without-its-git"), Some(false)),
+            (dir.path().join("gone"), None),
+        ] {
+            assert_eq!(
+                is_worktree_of(&common, &at).await,
+                answer,
+                "{}",
+                at.display()
+            );
+        }
     }
 
     #[test]

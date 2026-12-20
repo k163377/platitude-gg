@@ -267,6 +267,28 @@ async fn a_slow_checkout_says_nothing_before_a_refusal() {
     );
 }
 
+/// git lists a worktree whose folder holds another repository by now as it did
+/// before. What is stopped over there keeps no branch of this repository.
+#[tokio::test]
+async fn an_operation_of_another_repository_in_a_worktrees_folder_is_not_listed() {
+    let (mut repo, _tip) = two_commits();
+    let turned = beside(&repo, "turned");
+    let at = turned.to_string_lossy();
+    repo.git(&["worktree", "add", "--detach", &at]);
+    std::fs::remove_dir_all(&turned).expect("the worktree's folder is cleared");
+    repo.git(&["init", "-q", &at]);
+    std::fs::write(turned.join(".git/BISECT_LOG"), "").expect("a bisect stands there");
+    std::fs::write(turned.join(".git/BISECT_START"), "main\n").expect("begun on main");
+    let (exec, cancel) = env();
+
+    let listed = worktrees::load(&exec, &repo.path, &cancel)
+        .await
+        .expect("a listing");
+    let turned = listed.iter().find(|entry| !entry.main).expect("listed");
+    assert!(turned.detached && !turned.prunable, "{turned:?}");
+    assert_eq!((turned.kept.as_ref(), turned.stopped), (None, false));
+}
+
 /// A worktree stopped part-way through a rebase, or in a bisect, is
 /// listed `detached`, yet git refuses its branch to any other worktree.
 /// The listing names the branch it holds, so the menus can say so first.

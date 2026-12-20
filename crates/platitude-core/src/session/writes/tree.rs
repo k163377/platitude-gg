@@ -814,9 +814,7 @@ fn move_worktree(s: Arc<RepoSession>, from: String, to: String, name: String) ->
             if let Err(untold) = s.stand_down().await {
                 tracing::warn!(%untold, "moving a worktree a run of this tab may stand in");
             }
-            // `--git-path config` is the repository's own config, in its own
-            // directory, whichever worktree asked (`repo::open`).
-            let Some(common) = repo.config_path.parent() else {
+            let Some(common) = repo.common_dir() else {
                 return Err(GitError::Rejected {
                     message: "the repository's own directory is not known".to_string(),
                 });

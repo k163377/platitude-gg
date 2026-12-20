@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::GitError;
 use crate::oid::Oid;
 use crate::process::{GitExecutor, Meter};
-use crate::status::Kinds;
+use crate::status::{Kinds, WorktreeStatus};
 use crate::worktrees::WorktreeEntry;
 
 use super::StashRead;
@@ -116,17 +116,18 @@ pub(super) fn listed(worktrees: &[WorktreeEntry], here: &Path) -> Vec<Listed> {
 /// there the moment it is read — before a clean worktree is left out, a
 /// worktree gone clean being a list the pane has to hear.
 ///
-/// Safe to aim at somebody else's tree only because every invocation
-/// carries `--no-optional-locks` / `GIT_OPTIONAL_LOCKS=0`
-/// (`process::executor`): without them `status` writes that tree's index,
-/// and its owner's `git add` fails on `index.lock`.
+/// A folder that is the listed worktree no more ([`status_at`]) has nothing to
+/// show either, and nothing to hand.
 async fn read_one(
     executor: &GitExecutor,
+    common: &Path,
     worktree: &Listed,
     cancel: &CancellationToken,
     pane: Option<&PaneRead>,
 ) -> Result<Option<Carried>, GitError> {
-    let status = crate::status::load(executor, Path::new(&worktree.path), cancel).await?;
+    let Some(status) = status_at(executor, common, Path::new(&worktree.path), cancel).await? else {
+        return Ok(None);
+    };
     let dirty = status.is_dirty();
     // Counted once per path, because the pane the row leads to lists
     // paths (`Kinds::folded`).
@@ -149,6 +150,27 @@ async fn read_one(
     }))
 }
 
+/// The `status` of the worktree listed at `path`, of the repository whose
+/// common directory is `common`; `None` where its folder is that worktree no
+/// more and git would answer for another repository from it
+/// ([`crate::repo::is_worktree_of`]).
+///
+/// Safe to aim at somebody else's tree only because every invocation
+/// carries `--no-optional-locks` / `GIT_OPTIONAL_LOCKS=0`
+/// (`process::executor`): without them `status` writes that tree's index,
+/// and its owner's `git add` fails on `index.lock`.
+async fn status_at(
+    executor: &GitExecutor,
+    common: &Path,
+    path: &Path,
+    cancel: &CancellationToken,
+) -> Result<Option<WorktreeStatus>, GitError> {
+    if crate::repo::is_worktree_of(common, path).await == Some(false) {
+        return Ok(None);
+    }
+    crate::status::load(executor, path, cancel).await.map(Some)
+}
+
 /// What a worktree's row is called ([`Carried::name`]): the branch the
 /// repository's own has out, the folder otherwise.
 fn row_name(worktree: &Listed) -> crate::Name {
@@ -164,7 +186,7 @@ fn row_name(worktree: &Listed) -> crate::Name {
 pub(super) struct PaneRead {
     /// `joins::same_path_key` of the worktree.
     key: String,
-    hand: Arc<dyn Fn(crate::status::WorktreeStatus) + Send + Sync>,
+    hand: Arc<dyn Fn(WorktreeStatus) + Send + Sync>,
 }
 
 /// Which other worktree the read-only pane stands on, and which reading of
@@ -552,6 +574,9 @@ impl super::RepoSession {
         ticket: &PassTicket,
         pane: Option<PaneRead>,
     ) -> CarriedOutcome {
+        let Some(common) = self.common_dir() else {
+            return CarriedOutcome::Dropped;
+        };
         // Its own listing: one process, instead of keeping a copy of the
         // worktree pass's in step.
         let Ok(worktrees) =
@@ -582,7 +607,9 @@ impl super::RepoSession {
                 return CarriedOutcome::Dropped;
             }
             let began = self.pacing.at();
-            let (read, weight) = self.read_and_land(worktree, ticket, pane.as_ref()).await;
+            let (read, weight) = self
+                .read_and_land(&common, worktree, ticket, pane.as_ref())
+                .await;
             self.pacing
                 .change(|rules, _| rules.worktree_ended(&worktree.key, began, weight));
             match read {
@@ -612,6 +639,7 @@ impl super::RepoSession {
     /// spawned all the same.
     async fn read_and_land(
         self: &Arc<Self>,
+        common: &Path,
         worktree: &Listed,
         ticket: &PassTicket,
         pane: Option<&PaneRead>,
@@ -619,7 +647,8 @@ impl super::RepoSession {
         let meter = Arc::new(Meter::default());
         let read = meter
             .over(async {
-                match read_one(&self.exec_background, worktree, &ticket.cancel, pane).await {
+                let exec = &self.exec_background;
+                match read_one(exec, common, worktree, &ticket.cancel, pane).await {
                     Ok(row) => CarriedRead::Landed(self.other_worktrees.land_one(
                         ticket,
                         &worktree.key,
@@ -643,6 +672,7 @@ impl super::RepoSession {
         self: &Arc<Self>,
         key: &str,
     ) -> Option<(String, Option<Duration>)> {
+        let common = self.common_dir()?;
         let worktree = self
             .other_worktrees
             .listed()
@@ -664,6 +694,7 @@ impl super::RepoSession {
             .over(async {
                 let read = read_one(
                     &self.exec_background,
+                    &common,
                     &worktree,
                     &ticket.cancel,
                     pane.as_ref(),
@@ -695,8 +726,9 @@ impl super::RepoSession {
     /// The last ask wins (a latest read, `session::asks`: `latest.carried`
     /// stops the read the pane stepped off), and the pane is handed only a
     /// reading of the worktree it stands on, asked after the one it holds
-    /// ([`Pane`]). A read that fails answers nothing here: the worktree's
-    /// next paced read hands the pane its list. Never hand the
+    /// ([`Pane`]). A read that fails, or finds the folder no worktree any
+    /// more ([`status_at`]), answers nothing here: the worktree's next paced
+    /// read hands the pane its list, or takes its row down. Never hand the
     /// `latest.carried` token to the worktree reads: the pane's next step
     /// would stop them — the row left as it was (`CarriedRead::Unread`) and
     /// the pass ended `Dropped`.
@@ -707,7 +739,11 @@ impl super::RepoSession {
         let cancel = self.latest.carried.begin(&self.root_cancel);
         self.runtime.spawn(async move {
             let folder = folder.stand().await;
-            let Ok(status) = crate::status::load(&s.executor, folder.at(), &cancel).await else {
+            let Some(common) = s.common_dir() else {
+                return;
+            };
+            let read = status_at(&s.executor, &common, folder.at(), &cancel);
+            let Ok(Some(status)) = read.await else {
                 return;
             };
             // Checked again: cancellation is cooperative, so a finished read
@@ -740,7 +776,7 @@ impl super::RepoSession {
 
     /// Hands the pane a reading of the worktree `key`, asked as `number`, if
     /// it still stands there and holds nothing asked later.
-    fn hand_carried(&self, key: &str, number: u64, status: crate::status::WorktreeStatus) {
+    fn hand_carried(&self, key: &str, number: u64, status: WorktreeStatus) {
         if let Some((path, name)) = self.carried_pane.take(key, number) {
             self.sink
                 .event(crate::session::SessionEvent::CarriedStatusLoaded { path, name, status });
@@ -908,6 +944,7 @@ mod tests {
     #[tokio::test]
     async fn the_pace_reads_no_worktree_git_is_deleting() {
         let session = crate::session::tests::refusing::session(Default::default());
+        session.set_info(crate::refusing::repo());
         session.other_worktrees.list(listed_as(&["going"]));
         let going = key("going");
         let read = async || {

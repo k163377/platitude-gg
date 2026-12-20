@@ -267,6 +267,70 @@ async fn a_worktree_gone_clean_is_handed_its_empty_list() {
     session.close_and_wait().await;
 }
 
+/// Another repository in the folder of a worktree of `repo`, its files in the
+/// worktree's place. git lists the entry as before: it asks only whether a
+/// `.git` is there.
+fn another_repository_in(repo: &mut TestRepo, worktree: &std::path::Path) {
+    std::fs::remove_dir_all(worktree).expect("the worktree's folder is cleared");
+    repo.git(&["init", "-q", &worktree.to_string_lossy()]);
+    std::fs::write(worktree.join("theirs.txt"), "t\n").expect("a file of the other repository");
+}
+
+/// A worktree's folder may hold another repository by now, or its `.git` be
+/// gone and git answer from it for the repository around: what git says there
+/// is no change of the worktree's, and no row of this repository's graph.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_is_no_worktree_any_more_draws_no_row() {
+    let (mut turned, _head) = scenario();
+    a_worktree_beside(&mut turned);
+    let worktree = turned.path.with_file_name("worktree");
+    another_repository_in(&mut turned, &worktree);
+
+    let (mut without, _head) = scenario();
+    let inside = without.path.join("inside");
+    let at = inside.to_string_lossy();
+    without.git(&["worktree", "add", "-b", "inside", &at]);
+    // Locked, or git lists it as prunable: it looks at no locked one's folder.
+    without.git(&["worktree", "lock", &at]);
+    std::fs::remove_file(inside.join(".git")).expect("its .git goes");
+
+    for (stands, repo) in [("another repository", turned), ("no .git", without)] {
+        let (sink, session) = opened_with(&repo, crate::support::exec::isolated()).await;
+        sink.opening_settled(&session).await;
+        let pass = session.refresh_carried().expect("a pass begins");
+        bounded("the pass", pass.outcome()).await;
+        bounded("its drawing", session.wait_for_graph_passes()).await;
+        assert_eq!(
+            draws_a_worktree(&sink.events.lock().unwrap()),
+            None,
+            "{stands}"
+        );
+        session.close_and_wait().await;
+    }
+}
+
+/// Nor is the pane handed what git says there: the row goes, and the page
+/// lets go of the pane with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_turned_into_another_repository_hands_the_pane_nothing() {
+    let (mut repo, _head) = scenario();
+    a_worktree_beside(&mut repo);
+    let (sink, session) =
+        standing_on_the_worktree(&mut repo, crate::support::exec::isolated()).await;
+    let worktree = repo.path.with_file_name("worktree");
+    another_repository_in(&mut repo, &worktree);
+
+    let from = sink.events.lock().unwrap().len();
+    let pass = session.refresh_carried().expect("a pass begins");
+    assert_eq!(
+        bounded("the pass", pass.outcome()).await,
+        CarriedOutcome::Landed { moved: true },
+        "the row goes"
+    );
+    assert_eq!(handed(&sink, from), []);
+    session.close_and_wait().await;
+}
+
 /// A pass asked while the pane stood on one worktree, reading after it moved
 /// to another, hands neither: not the worktree left — its files would show
 /// under the other's name — and not the other, which the pane's own read
