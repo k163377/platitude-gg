@@ -7,15 +7,8 @@ use super::judged;
 #[test]
 fn a_red_runner_says_the_last_of_its_stderr() {
     let err: Vec<String> = (0..25).map(|n| format!("line {n}")).collect();
-    let why = judged(
-        "t.qml",
-        exit_status(1),
-        String::new(),
-        &err,
-        "l.txt",
-        "e.txt",
-    )
-    .expect_err("a runner that failed");
+    let why = judged(exit_status(1), String::new(), &err, "l.txt", "e.txt")
+        .expect_err("a runner that failed");
     assert!(
         why.contains("line 24") && !why.contains("line 4\n"),
         "{why}"
@@ -31,17 +24,9 @@ fn a_loop_in_the_log_or_on_stderr_turns_a_green_runner_red() {
     let looped = "file:///w/import/platitude/ui/NavSections.qml:162:5: QML NavList: Binding loop \
                   detected for property \"topMargin\":"
         .to_string();
-    let quiet = judged(
-        "t.qml",
-        status,
-        log.to_string(),
-        &[],
-        "l.txt",
-        "l.stderr.txt",
-    );
+    let quiet = judged(status, log.to_string(), &[], "l.txt", "l.stderr.txt");
     assert_eq!(quiet, Ok(log.to_string()));
     let why = judged(
-        "t.qml",
         status,
         log.to_string(),
         &[
@@ -57,10 +42,10 @@ fn a_loop_in_the_log_or_on_stderr_turns_a_green_runner_red() {
         "{log}QWARN  : qmltestrunner::NavFacts::test_x() qrc:/a/B.qml:9:1: QML ListView: \
          possible QQuickItem::polish() loop\n"
     );
-    assert!(judged("t.qml", status, logged, &[], "l.txt", "l.stderr.txt").is_err());
+    assert!(judged(status, logged, &[], "l.txt", "l.stderr.txt").is_err());
     // A log that fails is red whatever its runner exited with.
     let failed = format!("{log}FAIL!  : qmltestrunner::NavFacts::test_x() no\n");
-    judged("t.qml", status, failed, &[], "l.txt", "l.stderr.txt").expect_err("a FAIL!");
+    judged(status, failed, &[], "l.txt", "l.stderr.txt").expect_err("a FAIL!");
 }
 
 /// A menu row with no part (`verify::gaps`) is a red the way a loop is:
@@ -85,7 +70,6 @@ fn a_menu_row_with_no_part_is_a_red_like_a_loop() {
     let green =
         "PASS   : qmltestrunner::MenuDrawnOffTheAnswer::cleanupTestCase()\nTotals: 1 passed\n";
     let why = judged(
-        "t.qml",
         status,
         green.to_string(),
         &[
@@ -118,7 +102,6 @@ fn a_name_taken_from_a_base_type_is_a_red_like_a_loop() {
         vec![(test, Came::Red(said))]
     );
     let why = judged(
-        "t.qml",
         exit_status(0),
         "PASS   : qmltestrunner::NavFacts::cleanupTestCase()\nTotals: 1 passed\n".to_string(),
         &[format!("qt.qml.invalidOverride: {words}")],
@@ -147,7 +130,6 @@ fn a_throw_is_a_red_like_a_loop() {
     for (text, err) in [(log.as_str(), None), (green, Some(threw.to_string()))] {
         let err: Vec<String> = err.into_iter().collect();
         let why = judged(
-            "t.qml",
             exit_status(0),
             text.to_string(),
             &err,

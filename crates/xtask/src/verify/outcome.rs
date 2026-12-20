@@ -51,9 +51,6 @@ pub(super) struct Outcome {
     /// that moved (`settings-git-path stored-missing`,
     /// `super::seed::stored_path_kept`). `None` for every other run.
     pub(super) stored_path_kept: Option<bool>,
-    /// The loops Qt said (`super::loops`): one that nothing allows is a red
-    /// whatever else the run said.
-    pub(super) loops: Vec<super::loops::Met>,
     /// The faults nothing but a line of the run's shows (`super::nets`):
     /// a red whatever else the run said.
     pub(super) caught: Vec<super::nets::Caught>,
@@ -72,13 +69,7 @@ impl Outcome {
             && self.contract.is_empty()
             && self.held_save_landed.is_none_or(|landed| landed)
             && self.stored_path_kept.is_none_or(|kept| kept)
-            && !self.looped()
             && self.caught.is_empty()
-    }
-
-    /// Whether QML said a loop nothing allows.
-    pub(super) fn looped(&self) -> bool {
-        self.loops.iter().any(|met| met.allowed.is_none())
     }
 
     /// Whether the failing writes are what the verdict turns on — the one
@@ -148,7 +139,6 @@ pub(super) fn judge(
         contract: super::contract::breaches(&said, super::verbs::claims_for(&typed), declared),
         held_save_landed: super::shim::held_save_landed(&opts.verb, config),
         stored_path_kept: super::seed::stored_path_kept(&opts.verb, &opts.arg, config_dir),
-        loops: super::loops::met(every_line.iter().map(String::as_str)),
         caught: super::nets::caught(every_line.iter().map(String::as_str)),
     }
 }
@@ -279,12 +269,6 @@ pub(super) fn announce(
              mounted at /out."
         );
     }
-    for met in &outcome.loops {
-        println!("  loop: {met}");
-    }
-    if outcome.looped() {
-        println!("  {}", super::loops::MEANING);
-    }
     for caught in &outcome.caught {
         println!("{caught}");
     }
@@ -385,44 +369,11 @@ mod tests {
         contract: Vec::new(),
         held_save_landed: None,
         stored_path_kept: None,
-        loops: Vec::new(),
         caught: Vec::new(),
     };
 
-    /// A loop QML said is a red however well the run went otherwise, and
-    /// one the table allows is said and judged by nothing.
-    #[test]
-    fn a_loop_qml_said_fails_the_run_unless_it_is_allowed() {
-        let opts = super::super::options::parse(&["wip".to_string()]).expect("a line");
-        let dir = crate::yard::Yard::new("verify-loop");
-        let said = super::super::child::Ran {
-            err_lines: vec![
-                "qrc:/qt/qml/platitude/ui/NavSections.qml:162:5: QML NavList: Binding loop \
-                 detected for property \"topMargin\":"
-                    .to_string(),
-                "qrc:/qt/qml/platitude/ui/NavSections.qml:178:9".to_string(),
-            ],
-            ..ran(false, Some(0))
-        };
-        let outcome = super::judge(&opts, &said, &dir, &dir, "r1", None);
-        assert_eq!(outcome.loops.len(), 1, "{outcome:?}");
-        let looped = Outcome {
-            loops: outcome.loops,
-            ..WELL
-        };
-        assert!(looped.looped() && !looped.passed());
-        let mut allowed = looped.loops.clone();
-        allowed[0].allowed = Some("a reason");
-        let allowed = Outcome {
-            loops: allowed,
-            ..WELL
-        };
-        assert!(!allowed.looped() && allowed.passed());
-    }
-
-    /// A menu row with no part, a name a QML type takes from its base type
-    /// and a record from QML that did not read are each said in one line
-    /// and shown by nothing (`super::super::nets`): a red by itself.
+    /// What a line alone says and nothing shows (`super::super::nets`) is a
+    /// red by itself, one line for each kind.
     #[test]
     fn a_fault_said_in_one_line_alone_fails_the_run() {
         let opts = super::super::options::parse(&["wip".to_string()]).expect("a line");
@@ -445,6 +396,8 @@ mod tests {
         assert!(judged("INFO bench: nothing of the kind").passed());
         let mut passed = vec![
             "qrc:/qt/qml/platitude/ui/MenuLines.qml:128: MenuLines: a row with no part: pull",
+            "qrc:/qt/qml/platitude/ui/NavSections.qml:162:5: QML NavList: Binding loop detected \
+             for property \"topMargin\":",
             "qt.qml.invalidOverride: qrc:/qt/qml/platitude/ui/GitWaitDialog.qml:41:12: Duplicate \
              signal name: invalid override of property change signal or superclass signal",
             "2026-12-19T01:02:03.456789Z  WARN platitude_gg::encode::wire: a record handed back \

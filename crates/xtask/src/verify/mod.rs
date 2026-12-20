@@ -11,7 +11,7 @@ pub(crate) mod gaps;
 pub(crate) mod git_shim;
 mod held;
 mod look;
-pub(crate) mod loops;
+mod loops;
 mod misreads;
 pub(crate) mod nets;
 mod observed;

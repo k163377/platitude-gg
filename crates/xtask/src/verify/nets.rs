@@ -5,8 +5,7 @@
 //! whatever else the run or the case came to.
 //!
 //! None of these stands anywhere; what a test brings about on purpose it
-//! asks for with `ignoreWarning`, which takes it out of the log. A fault
-//! some parts are allowed has a judge of its own (`super::loops`).
+//! asks for with `ignoreWarning`, which takes it out of the log.
 
 /// What reads one kind of fault, and what is said of it.
 pub(crate) struct Net {
@@ -18,12 +17,23 @@ pub(crate) struct Net {
     pub(crate) meaning: &'static str,
 }
 
-const NETS: [&Net; 4] = [
+const NETS: [&Net; 5] = [
     &super::gaps::NET,
+    &super::loops::NET,
     &super::misreads::NET,
     &super::overrides::NET,
     &super::thrown::NET,
 ];
+
+/// What `line` says from its file's name on, if one of `marks` is in it.
+/// The url ahead of the name is `qrc:` in the app and `file:` in the staged
+/// import tree, and a QtTest log opens with the case. A line that names no
+/// file is answered whole.
+pub(super) fn placed(line: &str, marks: &[&str]) -> Option<String> {
+    let mark = marks.iter().find_map(|mark| line.find(mark))?;
+    let from = line[..mark].rfind(['/', '\\']).map_or(0, |slash| slash + 1);
+    Some(line[from..].trim().to_string())
+}
 
 /// What one net caught, each thing once, in the order they first came.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +83,7 @@ pub(crate) fn catch(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{NETS, catch, caught};
+    use super::{NETS, catch, caught, placed};
 
     /// A fault said by every stand of a part is one red, named once, under
     /// what its net calls it.
@@ -96,11 +106,28 @@ mod tests {
         assert!(catch(lines[0]) && !catch(lines[1]));
     }
 
+    /// The app and a QtTest log say one fault under two urls.
+    #[test]
+    fn a_fault_is_told_by_its_file_wherever_it_is_said() {
+        let app = "qrc:/qt/qml/platitude/ui/NavSections.qml:162:5: QML NavList: Binding loop";
+        let log = "QWARN  : qmltestrunner::NavRows::test_seat() \
+                   file:///C:/w/target/qmltest/42/import/platitude/ui/NavSections.qml:162:5: QML \
+                   NavList: Binding loop";
+        let said = placed(app, &["no such words", "Binding loop"]);
+        assert_eq!(
+            said.as_deref(),
+            Some("NavSections.qml:162:5: QML NavList: Binding loop")
+        );
+        assert_eq!(placed(log, &["Binding loop"]), said);
+        assert_eq!(placed(app, &["no such words"]), None);
+    }
+
     /// What a red says is the reader's only way back to the net that read
     /// it: each names its own module.
     #[test]
     fn every_red_names_its_net() {
-        for (net, module) in NETS.iter().zip(["gaps", "misreads", "overrides", "thrown"]) {
+        const MODULES: [&str; NETS.len()] = ["gaps", "loops", "misreads", "overrides", "thrown"];
+        for (net, module) in NETS.iter().zip(MODULES) {
             assert!(
                 net.meaning.contains(&format!("verify::{module}")),
                 "{}",

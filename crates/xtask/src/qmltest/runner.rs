@@ -168,7 +168,7 @@ pub(super) fn runner(
     ran.ended = status.to_string();
     ended(ran);
     let text = log_text(&setup.root.join(&at));
-    judged(input, status, text, &err, &at, &err_at)
+    judged(status, text, &err, &at, &err_at)
 }
 
 /// The stderr kept beside `log` ([`runner`]).
@@ -202,12 +202,10 @@ fn tail_of(err: &[String]) -> String {
 
 /// What a runner that exited `status` comes to, its log `text` (at `at`)
 /// and its stderr `err` (at `err_at`) read: the log's own red when the
-/// exit or a `FAIL!` line says one, else the loops either holds
-/// (`verify::loops`) and the faults a line alone shows (`verify::nets`) —
-/// which no case's verdict carries, and which a test that asked for one
-/// with `ignoreWarning` never sees logged.
+/// exit or a `FAIL!` line says one, else the faults a line alone shows in
+/// either (`verify::nets`) — which no case's verdict carries, and which a
+/// test that asked for one with `ignoreWarning` never sees logged.
 fn judged(
-    input: &str,
     status: std::process::ExitStatus,
     text: String,
     err: &[String],
@@ -222,28 +220,11 @@ fn judged(
             format!("qmltestrunner exited {status} (log: {at})\n{text}{tail}")
         });
     }
-    let loops = crate::verify::loops::met(text.lines().chain(err.iter().map(String::as_str)));
-    for met in loops.iter().filter(|met| met.allowed.is_some()) {
-        println!("qmltest: loop in {input}: {met}");
-    }
-    let looped: Vec<String> = loops
-        .iter()
-        .filter(|met| met.allowed.is_none())
-        .map(|met| format!("  loop: {met}\n    first said: {}", met.first))
-        .collect();
     let caught = crate::verify::nets::caught(text.lines().chain(err.iter().map(String::as_str)));
-    if looped.is_empty() && caught.is_empty() {
+    if caught.is_empty() {
         return Ok(text);
     }
-    let mut why: Vec<String> = Vec::new();
-    if !looped.is_empty() {
-        why.push(format!(
-            "{}\n  {}",
-            looped.join("\n"),
-            crate::verify::loops::MEANING
-        ));
-    }
-    why.extend(caught.iter().map(ToString::to_string));
+    let why: Vec<String> = caught.iter().map(ToString::to_string).collect();
     Err(format!("{} (log: {at}, stderr: {err_at})", why.join("\n")))
 }
 

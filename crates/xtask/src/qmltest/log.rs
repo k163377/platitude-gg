@@ -80,11 +80,8 @@ pub(super) fn outcomes(root: &Path, tests: &[String], text: &str) -> Vec<(String
             continue;
         };
         first[at].get_or_insert(n);
-        // A loop QML said under a case is that case's red ([`super::runner`]), and so is a fault a line alone shows.
-        if line.starts_with("FAIL!")
-            || crate::verify::loops::refused(line).is_some()
-            || crate::verify::nets::catch(line)
-        {
+        // A fault a line alone shows, said under a case, is that case's red ([`super::runner`]).
+        if line.starts_with("FAIL!") || crate::verify::nets::catch(line) {
             failed[at].get_or_insert(line);
         }
         if function.starts_with("cleanupTestCase(") {
