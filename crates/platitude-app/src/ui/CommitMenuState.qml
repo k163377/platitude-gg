@@ -141,9 +141,8 @@ QtObject {
     /// menu reads nothing of the tree: its links name the two commits, and it starts no git.
     function standAgain(again) {
         const menu = menuState.menu
-        // Another worktree's row: gone where that worktree went clean, its apply read again otherwise.
-        // No test reaches this branch: `tst_commitrowmenu` covers the menu's side (the wait, the shape,
-        // `withdraw`), and choosing between withdrawing and reading again needs a graph model with the row.
+        // Another worktree's row: gone where that worktree went clean, its apply read again otherwise. Headless
+        // `carried-menu here:cleaned` / `here:settled`.
         if (menu.carriedShowing) {
             if (menuState.carriedRow() < 0) {
                 menu.withdraw()

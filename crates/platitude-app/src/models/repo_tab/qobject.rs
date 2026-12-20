@@ -713,8 +713,9 @@ impl RepoTab {
         self.with_session(|s| s.set_paced(paced));
     }
 
-    /// The window came back: this tree now, with its stashes
-    /// (`RepoSession::poll_now`). The other worktrees keep their pace.
+    /// The window came back: this tree now, with its stashes, and the
+    /// worktree the pane stands on (`RepoSession::poll_now`). The other
+    /// worktrees keep their pace.
     #[qslot]
     fn poll_now(&mut self) {
         self.with_session(|s| s.poll_now());

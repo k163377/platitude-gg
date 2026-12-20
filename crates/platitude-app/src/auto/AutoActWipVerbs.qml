@@ -49,10 +49,12 @@ Item {
     function graphRead() {
         return graphModel.finishCount !== 0 && worktree.loaded
     }
+    /// The worktree the run's argument names, ahead of the form a `:` adds.
+    readonly property string worktreeAsked: Harness.autoActArg.split(":")[0]
     /// Presses the uncommitted row of the worktree the run's argument names, through the row itself, so the row's own
     /// decision is the one taken (verify-ui §壊れない動詞の実装と反復). False while the row is not laid out.
     function pressCarriedRow() {
-        const item = driver.carriedItem(Harness.autoActArg)
+        const item = driver.carriedItem(acts.worktreeAsked)
         if (item === null)
             return false
         item.leftClick(Qt.NoModifier)
@@ -253,11 +255,16 @@ Item {
             carriedStandTimer.start()
         } else if (act === "carried-path-card") {
             carriedCardTimer.start()
+        } else if (act === "carried-gone") {
+            // That pane with its worktree taken away outside — the argument is the worktree, as above, and `:orphan`
+            // after it leaves the folder, on a branch with no commits.
+            carriedGoneTimer.start()
         } else if (act === "carried-menu" || act === "carried-apply" || act === "carried-apply-refused") {
             // The menu on that worktree's uncommitted row — the argument is the worktree, as above — and, for the
             // two that apply, its work brought here.
             carriedMenuTimer.applying = act !== "carried-menu"
-            carriedMenuTimer.order = carriedMenuTimer.applying ? ["up", "armed", "pressed"] : ["up"]
+            carriedMenuTimer.order = carriedMenuTimer.applying ? ["up", "armed", "pressed"]
+                                   : carriedMenuTimer.change !== "" ? ["up", "changed", "read"] : ["up"]
             carriedMenuTimer.start()
         } else if (act === "wip-tally") {
             // The kinds must add up to `rows` (`status::Kinds` counts rows); a drift means two statuses were read.
@@ -655,6 +662,71 @@ Item {
                 "report": () => [op.line()].concat(driver.pathCardLines(driver.diffRowMenu.copyCard)) })
         }
     }
+    // The worktree being read taken away outside: removed, or — `:orphan` — put on a branch with no commits, its folder
+    // emptied. The listing then gives it no commit to land on, and the reader lands on the one its row stood on
+    // (`RepoPage.settleCarriedAfterPass`): `landed=` that commit chosen, `wip=` the pane left.
+    PageStage {
+        id: carriedGoneTimer
+        name: "carried_gone"
+        order: ["asked", "taken", "read"]
+        readonly property bool orphaned: Harness.autoActArg.endsWith(":orphan")
+        /// Takes the worktree away as a terminal would, and says whether it is: read off git, as a removal that could
+        /// not empty the folder (a read over there holds it on Windows) has taken the worktree off the repository all
+        /// the same and can not be asked for again.
+        function take() {
+            const at = page.carriedPath
+            if (carriedGoneTimer.orphaned)
+                return Harness.runGit(at, ["switch", "-q", "--discard-changes", "--orphan", "fresh"].join("\n"))
+                              .startsWith("0 ")
+            Harness.runGit(repoTab.repoPath, ["worktree", "remove", "--force", at].join("\n"))
+            return Harness.runGit(repoTab.repoPath, ["worktree", "list", "--porcelain"].join("\n"))
+                          .indexOf("worktree " + at + "\n") < 0
+        }
+        /// The listing read again with no commit for that worktree, and the row it had let go of.
+        function gone() {
+            return page.carriedPath === "" && driver.worktreesModel.headOfWorktree(carriedGoneTimer.witnessed("at")) === ""
+        }
+        onTriggered: {
+            const op = carriedGoneTimer
+            if (op.at("start")) {
+                if (Awaited.all("carried_gone_ready", { "ready": acts.graphRead() }))
+                    op.input("asked", () => acts.pressCarriedRow())
+                return
+            }
+            if (op.at("asked")) {
+                if (!Awaited.all("carried_gone_files", { "files": acts.carriedFilesIn(),
+                                                         "page": PageSettled.settled(page) }))
+                    return
+                op.input("taken", () => {
+                    const at = page.carriedPath
+                    const on = graphModel.carriedAt(page.selectedRow)
+                    if (on === undefined || !carriedGoneTimer.take())
+                        return false
+                    op.witness("at", at)
+                    op.witness("on", on.head)
+                })
+                return
+            }
+            if (op.at("taken")) {
+                // Asked for each beat until it has come, as `AutoActDriver.askReplayRow` asks.
+                op.input("read", () => {
+                    if (carriedGoneTimer.gone())
+                        return true
+                    repoTab.pollNow()
+                    return false
+                })
+                return
+            }
+            op.complete({
+                "name": "carried_gone_landed",
+                "when": () => ({ "gone": carriedGoneTimer.gone(), "page": PageSettled.settled(page),
+                                 "card": page.wipShown || driver.cardSettled }),
+                "report": () => "carried_gone landed=" + (page.selectedOid === op.witnessed("on"))
+                                + " wip=" + page.wipShown
+                                + " notice=" + page.noticeCard.open
+                                + " row=" + page.selectedRow })
+        }
+    }
     // _PGG_AUTO_ACT=notice-link: the notice bar's place word pressed, and the panel it names coming up marked
     // (デザイン規約 §hover のツールチップ「送った先は名乗る」) — as `fetch-tip-link` presses a tip's. The panel is down
     // before the press, and `open=` is the press's own doing. `row=` is the failed row standing in the frame, on
@@ -728,11 +800,25 @@ Item {
     // Another worktree's uncommitted row right-clicked through the row itself (`GraphRowDelegate.askMenu`), its menu
     // waited for up; the apply verbs then press the menu's row as a click does (`AppMenuItem.triggered`) and wait for
     // what that leaves — this tree read again, or the bar a refusal comes down in (`barrierNotice`).
+    //
+    // `carried-menu here:cleaned` / `here:settled`: that worktree changed outside under the menu, as a terminal would,
+    // and the menu follows the reading (`CommitMenuState.standAgain`). `cleaned` takes its files away: the row goes
+    // off the graph, and the menu down with it (`open=false`). `settled`, over `--preset carried-conflicted`, gives
+    // up the merge stopped there: its other files keep the row, and the apply, greyed for the conflict as the menu went
+    // up (`was=`), can be pressed (`held=false`).
     PageStage {
         id: carriedMenuTimer
         name: "carried_menu"
         order: ["up", "armed", "pressed"]
         property bool applying: false
+        readonly property string change: Harness.autoActArg.split(":")[1] || ""
+        /// The change in the graph's rows, and no stand of the menu on it still to come (`MenuLines.followDue`).
+        function followed() {
+            const tally = driver.tallyOfWorktree(acts.worktreeAsked)
+            const there = carriedMenuTimer.change === "cleaned" ? tally === undefined
+                                                                : tally !== undefined && tally.conflicted === 0
+            return there && !commitMenuState.lines.followDue
+        }
         /// The six tallies a row draws, in the order it draws them (`GraphModel.carriedAt`'s `tally`).
         function tally(counts) {
             return counts ? [counts.added, counts.modified, counts.deleted,
@@ -742,11 +828,32 @@ Item {
             const op = carriedMenuTimer
             if (!Awaited.all("carried_menu_graph", { "graph": acts.graphRead() }))
                 return
+            if (op.at("changed")) {
+                // The row pressed is the worktree the pane stands on, whose reading comes with this tree's: asked for
+                // each beat until it has come, as `AutoActDriver.askReplayRow` asks.
+                op.input("read", () => {
+                    if (op.followed())
+                        return true
+                    repoTab.pollNow()
+                    return false
+                })
+                return
+            }
+            if (op.at("read")) {
+                op.complete({
+                    "name": "carried_menu_followed",
+                    "when": () => ({ "followed": op.followed(), "page": PageSettled.settled(page) }),
+                    "report": () => "carried_menu_follow form=" + op.change
+                                    + " open=" + driver.carriedMenu.visible
+                                    + " was=" + op.witnessed("was")
+                                    + " held=" + driver.carriedApplyItem.blocked })
+                return
+            }
             if (!op.at("pressed")) {
                 // Asked again every beat until it stands: the row can arrive, or be rebuilt, after the first ask.
                 if (op.at("start") && !op.input("up", () => {
                         if (!driver.carriedMenu.visible) {
-                            const item = driver.carriedItem(Harness.autoActArg)
+                            const item = driver.carriedItem(acts.worktreeAsked)
                             // Through the menu key's door (`GraphRowWalk.menuFromKeys`), which stands the menu at the
                             // row: a run has no pointer, and `popup()` would put it in the window's corner.
                             if (item !== null)
@@ -759,6 +866,14 @@ Item {
                 if (!Awaited.all("carried_menu_up", { "row": driver.carriedMenu.visible,
                                                       "menu": driver.carriedMenu.opened }))
                     return
+                if (op.change !== "") {
+                    op.input("changed", () => {
+                        op.witness("was", driver.carriedApplyItem.blocked)
+                        const args = op.change === "cleaned" ? ["clean", "-fdq"] : ["merge", "--abort"]
+                        return Harness.runGit(commitMenuState.menu.carriedPath, args.join("\n")).startsWith("0 ")
+                    })
+                    return
+                }
                 if (!op.applying) {
                     // The pane behind the menu has its rows (`PageSettled`'s carried and rows terms). Read off the
                     // rows as drawn: `apply=false` is the row taken off, `held=true` greyed, `says=` why.

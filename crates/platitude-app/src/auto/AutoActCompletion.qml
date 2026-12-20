@@ -305,6 +305,8 @@ QtObject {
                 "carried-read", "carried-stand",
                 // The same arrivals, and the menu on the open file's diff behind them.
                 "carried-path-card",
+                // The first two arrivals, and behind them the landing a worktree taken away outside leaves.
+                "carried-gone",
                 // The row's menu has to be up before it is read or pressed; the apply waits out the tree read behind
                 // its write, the refusal the bar its answer brings down (`barrierNotice`).
                 "carried-menu", "carried-apply", "carried-apply-refused",

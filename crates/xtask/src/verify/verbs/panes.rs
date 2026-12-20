@@ -663,14 +663,33 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "carried_path_card worktree=topic theirs=true",
     },
+    // That worktree taken away outside with the pane on it: the listing
+    // gives it no commit to land on — removed, or on a branch with none —,
+    // so the reader lands on the commit its row stood on, not on the
+    // opening's default.
+    Verb {
+        name: "carried-gone",
+        when: &[],
+        plain: "carried_gone landed=true wip=false notice=false",
+    },
     // The menu on another worktree's uncommitted row: its door, named by
     // the worktree's folder, and the apply — read off the rows as drawn, so
     // `apply=true held=false` is the row there and live, not greyed. A
     // merge stopped over there (`--preset carried-conflicted`) greys it,
-    // and `says=` names the side to settle.
+    // and `says=` names the side to settle. Changed outside under the menu:
+    // the files gone, the row goes and the menu with it; the stopped merge
+    // given up, the apply is back.
     Verb {
         name: "carried-menu",
         when: &[
+            (
+                Arg::Is("here:cleaned"),
+                "carried_menu_follow form=cleaned open=false was=false",
+            ),
+            (
+                Arg::Is("here:settled"),
+                "carried_menu_follow form=settled open=true was=true held=false",
+            ),
             (
                 Arg::WithPreset("carried-conflicted"),
                 "carried_menu open=true apply=true held=true name=here \
