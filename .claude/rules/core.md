@@ -22,10 +22,10 @@ paths:
 - **`&str` をバイト長で切らない**(罠と書き方は rules-refs の同項)
 - **実行の監督はレーンで分ける**(ユーザー決定): **読み取りとネットワーク(fetch / push / ls-remote / clone)はタイムアウ
   ト + キャンセル、ローカル書き込みは完走まで待つ**(close も)。**頼まれたネットワークの書き込みはタイムアウトだけ
-  で、close では取り消さない**(ユーザー決定。走っている物も並んでいる物も。定期・開いた時の fetch は取り消す)。取り消す
-  のは人が待ちの窓で破棄を押し切った時だけ(`RepoSession::abandon_asked_writes`)。例外はグラフの walk: 殺さず、予算だけ
-  黙ったら待ち手を放して帯に出す(`walk_silence`)。分類点は `operation::OperationKind::lane` の exhaustive match 1 箇
-  所。auto fetch は多重起動しない
+  で、close では取り消さない**(ユーザー決定。走っている物も並んでいる物も。頼まれていない fetch は取り消す)。取り消すの
+  は人が待ちの窓で破棄を押し切った時だけ(`RepoSession::abandon_asked_writes`)。例外はグラフの walk: 殺さず、予算だけ黙っ
+  たら待ち手を放して帯に出す(`walk_silence`)。分類点は `operation::OperationKind::lane` の exhaustive match 1 箇所。auto
+  fetch は多重起動しない
 - **git プロセスは全部 1 組の実行枠 `process::Slots` を通る**(**枠 = 子プロセス 1 本**。クリックの予約と優先度・ペースは
   `Slots` のコメント、各論は rules-refs の `Slots` 項)
 - **新しいオプションは最低 git バージョンで確認してから使う** — 手順と確認記録への参照先は

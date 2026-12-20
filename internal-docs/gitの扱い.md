@@ -129,8 +129,8 @@ runner が積む git は最低版とは限らないため、代用したこと�
 |---|---|---|
 | **起きない**(釘付け) | 発行する引数・環境・読み方で、利用者の設定・環境が結果を変えないようにする | 低コストに固定できる物は全部(§発行前の釘付け) |
 | **ゲート** | 押す前に断る・行を出さない・灰にする・箱の枠で止める | **アプリが押す前に知り得る**失敗(名前の規則・衝突・立っている操作・別 worktree の保持・数の比較・identity・空の選択)。git に断らせて報せるのは往復を 1 つ増やすだけ |
-| **報せ**(`GitError::Reported` / `Withheld` = `ReportKind`) | 2 行の報せバー。見出し「何が起きなかったか」+ 2 行目「何が断ったか + `see GIT COMMANDS`」。ログは開かない | **走らせるまで分からず、こちらに直す手が無く、中途半端に残っていない**(外のフック・署名・他の git のロック・向こうの規則・こちらが古いリモート)か、**こちらが git を撃つ前に断った**物(指紋の不一致・書き換えの形) |
-| **ログ**(`GitError::Failed` 等) | 失敗した操作を名乗る報せ + 自分で開く GIT COMMANDS。行の下に git の全文 | 残り全部: 通信・認証、分類しない稀な失敗、読みの失敗(読みは報せだけで、ログは開かない)。2 行目の文を考える代金を払わない側。**届かなかった理由が資格情報・SSH の鍵・host key の時だけは、2 行目がアプリの 1 節**(`remote::unreached`)。**例外は auto fetch(タイマー・開いた時)の失敗**: スリープ・オフラインで日常的に起きるのでログは開かず、fetch ボタンの `!` だけ(ユーザー決定 2026-10-12) |
+| **報せ**(`GitError::Reported` / `Withheld` = `ReportKind`) | 2 行の報せバー。見出し「何が起きなかったか」+ 2 行目「何が断ったか」。2 行目が `see GIT COMMANDS` を足すのはログに読む行が在る時だけ(こちらが断った物・向こうが見てもいない拒否は原因の文だけ。例外は `CopyRefused` —— 断るのはこちらだが、理由は破棄記録への写しを断った git の言葉に在る)。ログは開かない | **走らせるまで分からず、こちらに直す手が無く、中途半端に残っていない**(外のフック・署名・他の git のロック・向こうの規則・こちらが古いリモート)か、**こちらが git を撃つ前に断った**物(指紋の不一致・書き換えの形) |
+| **ログ**(`GitError::Failed` 等) | 失敗した操作を名乗る報せ + 自分で開く GIT COMMANDS。行の下に git の全文 | 残り全部: 通信・認証、分類しない稀な失敗、読みの失敗(読みは報せだけで、ログは開かない)。2 行目の文を考える代金を払わない側。**届かなかった理由が資格情報・SSH の鍵・host key の時だけは、2 行目がアプリの 1 節**(`remote::unreached`)。**例外は頼まれていない fetch(タイマー・開いた時・断られた push の後)の失敗**: ログは開かず、fetch ボタンの `!` だけ(理由とユーザー決定はデザイン規約 §git が言ったことを読む場所) |
 
 - **報せが名指す原因は git の文か git 自身の記録(trace2)が言う物だけ**。推さない(フックの在処・ロックファイルの在処は
   断った理由の証拠ではない)。名指せなければ `git turned it down — see GIT COMMANDS`。
@@ -189,6 +189,10 @@ runner が積む git は最低版とは限らないため、代用したこと�
 | 部分ステージ・アンステージ・破棄 | `stage::refusal` と `ReportKind::StaleStage` 〜 `DiscardLocked`、LFS・gitlink の部分を出さないのは app の `encode::whole_only_why`、改行が混ざったファイルは `stage::endings::kept` |
 | worktree(add / remove)・別の worktree の変更の適用 | `worktrees::add` / `report::worktree_not_removed`、`session::carried_apply` / `report::carried_refused` |
 | merge・pull・switch・cherry-pick・revert | `integrate::merge` / `refused_over_work`、`remote::pull`、`session::build::integrate_carrying` / `carry_across` |
+| reset | `--hard` を撃つ前の断り(破棄記録に写せない変更・Git LFS が要る物)は `session::lfs` の `hold_reset`(`ReportKind::NeedsLfs` / `CopyRefused`) |
+| 押した後に HEAD が動いた | 今居る所へ書く操作(merge・rebase・cherry-pick・revert・squash・drop・reword・reset・commit・amend)は `session::writes::head` が断る(`HeadLeft` / `HeadMoved`)。pull は押したブランチを追うので、ブランチの上で押した物は断らない(`branch_found`) |
+| 押した後に行が名指す手元のブランチ・タグが動いた・消えた | 削除は `session::writes::held` が断る(`BranchMoved` 〜 `TagGone`)。merge・rebase は行が見せた commit に掛けるので断らない(`HistoryWrite` の `Merge` / `Rebase`) |
+| 押した後に止まった操作が進んだ・終わった | 抜け方(`--continue` / `--skip` / `--abort` / `--quit`)は `integrate::resolve` が断る(`StopMoved` / `StopEnded`) |
 | 読み・開く・git そのもの | `repo::open`、`GitError::UntrustedOwner` / `ConfigUnreadable`、`version`、下の §設定の書き換えと重なった読み |
 
 ### 設定の書き換えと重なった読み
@@ -223,7 +227,7 @@ git は設定ファイルを `<file>.lock` に書いて rename で置き換え�
 | **trace2 の記録**(`GitCommand::traced` = commit / push / 駆動 rebase / worktree add。フック・ssh 署名プログラムの終わりを git 自身の記録で読む) | **Windows は git プロセス 1 本につき約 +19ms**(git が `cmd_ancestry` のために全プロセスを数える。止める設定・環境変数は無い —— 仕組みは `GitCommand::traced` のコメント)。commit・push の増分は code-costs の行。Linux は `/proc` 読みで未実測 | **維持**(ユーザー決定 2026-10-12)。退けた案(終了コードで推す)と他の GUI の扱いは `GitCommand::traced` のコメント |
 | 部分ステージ前の指紋の照合(diff を 1 本読み直す) | press ごとに diff 1 本 | 維持(読んだ行と違う物を当てない保証) |
 | リモート削除前の lease(`ls-remote`) | press ごとに往復 1 つ | 維持(画面の先端への lease = 向こうの別の commit を消さない) |
-| 他の worktree の読み(carried) | worktree 数に比例する `status` | ペースで薄める(`session::pace`。残る代金は P3-確認事項 §別の worktree の未コミット行) |
+| 他の worktree の読み(carried) | worktree 数に比例する `status` | ペースで薄める(`session::pace`)。開いた時の 1 周は遅らせない(ユーザー決定 —— `RepoSession::refresh_opening` のコメント) |
 | `diff.autoRefreshIndex=false`(ポーリングが index を書かない) | 利用者の `git status` が racily-clean を再計算 | 維持(commit を落とさない) |
 
 ## サポート外化の候補(日常性能を理由に)
