@@ -56,7 +56,7 @@ Item {
         name: "AskHeld"
         when: windowShown
 
-        /// The page's doors (`RepoPage.showNotice` / `raiseNotice` / `askHandsOver` / `hideNotice`): each bar coming
+        /// The page's doors (`RepoPage.stackNotice` / `raiseNotice` / `askHandsOver` / `hideNotice`): each bar coming
         /// takes the place of the one on screen at its height — of the question, whatever of it is still there. A
         /// report waits while an answer is under way on the question's pill (`AskBar.answering`), the question giving
         /// way to it (`givesWay`), and comes as that is over: at the height the question hands over, or over it still
@@ -98,9 +98,13 @@ Item {
                 tc.reportAtHandOver = notice.open ? notice.implicitHeight : -1
             }
         }
-        /// What the owner does with the answer (`RepoPage.answerRowAsk`): the question goes down — on its pill's floor,
-        /// pressed through — and, where a case asks for it, the write's report arrives then, and another question is
-        /// raised on that floor, dressed as `GraphPane.startAsking` dresses it: its form, its count, then `open`.
+        /// What the owner does with the answer (`RepoPage.answerRowAsk`): its run goes first, the question standing,
+        /// and one turned away at its door sent nothing, so the question stays (`turnedAway`); else the question goes
+        /// down — on its pill's floor, pressed through. Where a case asks for it, what git answers comes on that floor:
+        /// the write's report, and another question, dressed as `GraphPane.startAsking` dresses it: its form, its
+        /// count, then `open`.
+        property bool turnedAway: false
+        property int answers: 0
         property bool reportsOnAnswer: false
         property bool asksAgainOnAnswer: false
         property bool holdAgain: true
@@ -109,6 +113,9 @@ Item {
         property int handOversAtAnswer: -1
         property bool reportAtAnswer: false
         function answer() {
+            tc.answers += 1
+            if (tc.turnedAway)
+                return
             bar.open = false
             tc.onFloorAtAnswer = bar.onFloor
             tc.handOversAtAnswer = handOvers.count
@@ -147,6 +154,8 @@ Item {
             bar.form = null
             bar.hold = false
             tc.bandWaits = false
+            tc.turnedAway = false
+            tc.answers = 0
             tc.reportsOnAnswer = false
             tc.asksAgainOnAnswer = false
             tc.holdAgain = true
@@ -255,6 +264,27 @@ Item {
             compare(handOvers.count, 1)
             compare(handOvers.signalArguments[0][0], at)
             compare(tc.reportAtHandOver, at, "the report where the question was")
+        }
+
+        // A run turned away at its door (`hub::Gate`): the question stands through its pill's floor and past it, the
+        // count from nothing, and the next press through answers it.
+        function test_a_question_whose_run_was_turned_away_stands_for_the_press_again() {
+            bar.hold = true
+            bar.open = true
+            tc.turnedAway = true
+            tryVerify(() => bar.settled)
+            tc.pressThrough()
+            compare(tc.answers, 1)
+            verify(bar.open && bar.onFloor, "standing on the floor")
+            tryVerify(() => !bar.onFloor)
+            verify(bar.settled, "and past it")
+            compare(bar.holdProgress, 0, "nothing of the press left on the pill")
+            compare(handOvers.count, 0, "the middle handed to nobody")
+
+            tc.turnedAway = false
+            tc.pressThrough()
+            compare(tc.answers, 2)
+            tryVerify(() => bar.shut)
         }
 
         // A report arriving between the presses: the answer under way keeps the middle, through the presses and the
