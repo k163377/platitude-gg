@@ -96,8 +96,8 @@ impl RepoSession {
     /// branch moved is git's own line alone, and a rebase that stopped has
     /// moved none yet — the continue that finishes it moves them
     /// ([`stopped_rebase_tips`], read before a continue or a skip). Rebase,
-    /// squash, drop, reword and pull all come here. A branch something else
-    /// moved in the same span can join the group too.
+    /// squash, drop and reword all come here. A branch something else moved
+    /// in the same span can join the group too.
     pub(super) async fn record_rebase_group(
         &self,
         exec: &GitExecutor,

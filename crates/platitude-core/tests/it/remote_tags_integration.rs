@@ -867,7 +867,7 @@ async fn tags_out_of_the_walk_are_not_worth_a_round_trip() {
         )
         .await,
         RemoteTagRefreshOutcome::Hidden,
-        "the eager catch-up explicitly declines tags that cannot be shown"
+        "the catch-up leaves tags hidden from the graph to the next fetch"
     );
     session.close_and_wait().await;
 }

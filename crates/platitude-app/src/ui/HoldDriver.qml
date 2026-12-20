@@ -421,8 +421,8 @@ QtObject {
     /// One of those keys held down and repeating, on a control whose presses are counted — or were, for the gesture
     /// under way: taken and dropped, its press and its release alike (a held key repeats its press on every platform,
     /// and on some sends a release ahead of each repeat). Counted, one key held would press the control through; let
-    /// through, the control under the count reads it as a press of its own — `AbstractButton` goes down on it, and the
-    /// owner counts its `down`; a `MenuItem` runs on its release, past the count.
+    /// through, the control under the count reads it as a press of its own — `AbstractButton` says `pressed` at each,
+    /// which the owner counts; a `MenuItem` runs on its release, past the count.
     function repeatTaken(event) {
         if (!event.isAutoRepeat || !drive.holdKey(event.key) || (drive.holdPresses <= 0 && drive.armedPresses <= 0))
             return false

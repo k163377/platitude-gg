@@ -143,7 +143,7 @@ QtObject {
     // floor and fills the strip up to four of it.
     readonly property int findBoxW: 160
     // The share of its place a find box gives way to once the place is under four `findBoxW` (user decision): a quarter
-    // keeps three of the graph's list uncovered by the card that hangs over it.
+    // keeps three quarters of the graph's list uncovered by the card that hangs over it.
     readonly property real findBoxShare: 0.25
     readonly property int hoverBodyRows: 4
     readonly property int detailsAvatar: 40

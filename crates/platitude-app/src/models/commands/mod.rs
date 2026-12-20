@@ -44,7 +44,9 @@ pub struct CommandItem {
     /// draws `git` itself.
     args: String,
     /// The same command with everything that is always applied spelled
-    /// out, so copying it gives back what actually ran.
+    /// out, as it would be typed to do the same thing: what the row's hover
+    /// says (`CommandRowDelegate`). The panel's own copy takes the drawn
+    /// line (`selection::Line`).
     full: String,
     /// "running" | "ok" | "failed"
     status: String,

@@ -14,8 +14,9 @@ use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 
 /// Whether names `from` and `to` differ only in the letters' case: what
-/// [`rename`] refuses of a tag, and what a name box asks before the press —
-/// a tag's of its own name, a new remote's of each one there.
+/// [`rename`] refuses of a tag where the refs are files, and what a name box
+/// asks before the press — a tag's of its own name, a new remote's of each
+/// one there.
 pub fn changes_case_only(from: &str, to: &str) -> bool {
     from != to && from.to_lowercase() == to.to_lowercase()
 }

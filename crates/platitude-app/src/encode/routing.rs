@@ -102,7 +102,9 @@ impl Run {
 }
 
 /// `<bucket>:<path>` — the one spelling of the key a file row is chosen,
-/// walked and opened by in the pane (a commit's file goes under `commit`).
+/// walked and opened by in the pane. A commit's file sits in no bucket: it
+/// is walked under an empty one (`FileRowWalk.readBucket`) and opened under
+/// `commit` (`RepoPage.standDiff`).
 pub fn file_key(bucket: &str, path: &str) -> String {
     format!("{bucket}:{path}")
 }

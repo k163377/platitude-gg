@@ -329,7 +329,8 @@ impl RefreshTask {
 pub enum RemoteTagRefreshOutcome {
     /// Automatic fetching is off, so an unasked network read is forbidden.
     Disabled,
-    /// Tags are outside the graph, so their badges are not worth a read.
+    /// Tags are hidden from the graph whole, so what the remotes carry is
+    /// left to the next fetch — the left menu's tag rows wait for it too.
     Hidden,
     /// Another remote-tag read owns the single-flight slot, and this
     /// request was dropped. Unlike a [`super::ReadFlight`], no repeat is

@@ -113,10 +113,10 @@ Item {
     signal publishRequested(string branch, string upstream)
     signal cherryPickRequested(string oidHex)
     signal revertRequested(string oidHex)
-    /// Merge / rebase of the row: its commit, and the name its chip draws (`targetKind` / `targetName`). core hands
-    /// git an object — the name's own while it still stands on the commit, else the commit — and titles the merge by
-    /// the name either way (`RepoTab.merge`). A worktree's path is no ref, so the commit alone
-    /// (`Merge commit '<hash>'`). Whether they can be pressed is the commit's place, not the name
+    /// Merge / rebase of the row: its commit, and the name its chip draws (`targetKind` / `targetName`). A merge hands
+    /// git the ref's name while the ref still stands on the commit, else the commit, titled by the ref either way
+    /// (`RepoTab.merge`); a worktree's path is no ref, so the commit alone (`Merge commit '<hash>'`). A rebase hands
+    /// git the commit (`RepoTab.rebase`). Whether they can be pressed is the commit's place, not the name
     /// (`menu::Why::SameCommit`): on HEAD's own commit they grey, a chip naming another branch there too.
     signal mergeRequested(string kind, string name, string oidHex)
     signal rebaseRequested(string kind, string name, string oidHex)

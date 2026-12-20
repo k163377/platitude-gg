@@ -189,8 +189,8 @@ impl GitFacts {
     /// reads (`menu::Reader`); `undefined` on any other.
     ///
     /// `commit` is the row's commit as `GraphModel.commitStand` answered it,
-    /// off the rows drawn, and `here` what a commit made in this tree would
-    /// be, as `RepoTab.commitsHere` did.
+    /// and `here` what a commit made in this tree would be, as
+    /// `RepoTab.commitsHere` did.
     /// `push` is a branch's push as `NavSectionModel.branchPushFacts`
     /// answered it, `undefined` on any other row.
     /// `under` is what the writes the menu stands under may change, as
@@ -652,9 +652,10 @@ impl GitFacts {
         One::new(crate::encode::Identity::typed(&text))
     }
 
-    /// Whether renaming tag `from` to `to` changes only the letters' case,
-    /// which core refuses (`tag::changes_case_only`) — asked by the name
-    /// boxes, so the box says it before the press.
+    /// Whether renaming tag `from` to `to` changes only the letters' case
+    /// (`tag::changes_case_only`), which core refuses where the refs are
+    /// files (`tag::rename`) — asked there by the name boxes, so the box
+    /// says it before the press (`NameVerdict`).
     #[qslot]
     fn tag_rename_case_only(&self, from: String, to: String) -> bool {
         platitude_core::tag::changes_case_only(&from, &to)
@@ -722,7 +723,8 @@ impl GitFacts {
     }
 
     /// That key taken apart (`encode::file_of_key`); `undefined` for a key
-    /// no colon divides — apart from a commit's file, whose bucket is empty.
+    /// no colon divides — apart from a walked commit's file, whose bucket is
+    /// empty.
     #[qslot]
     fn file_of_key(&self, key: String) -> Optional<crate::encode::KeyedFile> {
         Optional::new(crate::encode::file_of_key(&key).map(|(bucket, path)| {

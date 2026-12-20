@@ -20,7 +20,8 @@ ApplicationWindow {
     id: root
     // Built at the shape it opens at, which the start then holds to the screen and the floor
     // (`WindowShape.applySavedWindow`): a window built at another size is resized as it comes up, and headless, a
-    // window resized after it is built leaves the scene's mirror of the content empty (`cargo xtask shot-check`).
+    // window resized as it comes up leaves the scene's mirror of the content empty (`cargo xtask shot-check`) — one
+    // resized once it stands, as a run narrowing it does, is mirrored whole.
     width: windowShape.builtLength(AppBackend.startWindowWidth(), Screen.width)
     height: windowShape.builtLength(AppBackend.startWindowHeight(), Screen.height)
     visible: true

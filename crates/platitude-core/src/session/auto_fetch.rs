@@ -313,7 +313,10 @@ impl RepoSession {
 
     /// Reads what the remotes carry under `refs/tags/` without waiting for
     /// a fetch, when automatic fetching is on (the permission) and the
-    /// graph shows tags (otherwise the chips it feeds are off screen).
+    /// graph shows tags. With them hidden whole the round trip is judged not
+    /// worth it: the cloud on the left menu's tag rows waits for the next
+    /// fetch, which reads the tags whatever is hidden
+    /// ([`Self::fetch_and_read_tags`]).
     ///
     /// A background read off the write queue and out of the command log,
     /// republishing only if the answer moved: on the queue it would hold

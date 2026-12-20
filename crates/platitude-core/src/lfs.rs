@@ -194,6 +194,11 @@ async fn filtered_by(
 /// content is read, and a file touched but not changed is listed, which
 /// the reset writes again too. Measured on 2.55 in
 /// `tests/it/lfs_integration.rs`'s `periodic`.
+///
+/// In a sparse checkout it also lists the paths git keeps out of the tree,
+/// which the reset leaves unwritten (git's technical/sparse-checkout): a
+/// reset git would pass can be turned down over one of them, before
+/// anything is touched.
 pub async fn smudged_by_reset(
     executor: &GitExecutor,
     workdir: &Path,

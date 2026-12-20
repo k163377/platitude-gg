@@ -4,7 +4,8 @@ import platitude.ui
 
 // What this binary is and the git it drives (デザイン規約 §アプリ名), in the right pane's corner: a release names its
 // tag; any other build the tag it will become, the tree that built it and the commit. Values in fields
-// (規約 §右のペインの字は掴める): neither the git's version nor the build's name is written anywhere else in the window.
+// (規約 §右のペインの字は掴める): the build's name is written nowhere else in the window, and the git's version only on
+// the settings screen and in the `OLD GIT` badge's card.
 // A narrow pane has the line give way, and a pane too narrow for its least has the corner stand down (`BuildLine`).
 //
 // The line (user decision — ask before changing): the build's name joined by `-`, the git version after a `/`.

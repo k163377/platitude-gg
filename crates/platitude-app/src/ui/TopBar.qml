@@ -290,8 +290,8 @@ Rectangle {
     property alias pushPointedAt: pushButton.pointedAt
     readonly property bool pushTipStanding: pushButton.tipShown
     /// How the fetch button stands: how many fetches have failed, and whether its frame has turned. **The turn, not
-    /// the frame** — every button here wears a frame at rest; the third failure changes its colour, read off the
-    /// colour the button hands it (`BandFetchButton.frameColor`).
+    /// the frame** — every button here wears a frame at rest; the timer stopped changes its colour
+    /// (`BandFetchButton.stopped`), read off the colour the button hands it (`BandFetchButton.frameColor`).
     readonly property int fetchFails: fetchButton.fails
     readonly property bool fetchFrameTurned: Qt.colorEqual(fetchButton.frameColor, Theme.warning)
     /// Automation: the Stash button, pressed at the button so the real wiring answers (`_PGG_AUTO_ACT=stash`).

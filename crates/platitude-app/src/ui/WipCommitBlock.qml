@@ -371,10 +371,10 @@ Flickable {
                 // Not while hidden either — `visible` leaves `enabled` alone, and the pane's own press
                 // (`WipPane.pressCommit`) reads this. Nor before the identity's read has landed: nothing is said
                 // missing meanwhile, so the band stays quiet — nor after it failed, which is an answer too
-                // (`identityUnread`; git's words are in the command log's error line, and the button comes back at the
-                // next read that lands: the window coming back or a Reload reads it again). Nor where git lacks a name
-                // or email this commit records (`identityLacking`). Nor while `commitWaits` holds:
-                // another write is out — queued ones too, whose work it would carry — **or a stage or unstage
+                // (`identityUnread`; the failure is told as any read's, `RepoPage.tellReadFailure`, and the button
+                // comes back at the next read that lands: the window coming back or a Reload reads it again). Nor
+                // where git lacks a name or email this commit records (`identityLacking`). Nor while `commitWaits`
+                // holds: another write is out — queued ones too, whose work it would carry — **or a stage or unstage
                 // press holds it back** (`stagingUnseen`): the rows move at the press, ahead of git, and are the
                 // press's word until the status after it is drawn — git's own then, and what Commit records. The
                 // one press that lets it go sooner is one a failed status read let off the wait, over rows still

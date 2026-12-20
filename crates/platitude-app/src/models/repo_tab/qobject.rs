@@ -1518,8 +1518,9 @@ impl RepoTab {
         self.merge_into_head((&kind, &name, &oid), no_ff, ff_only, message);
     }
 
-    /// `git rebase` onto the row pressed, read as [`Self::merge`] reads it;
-    /// an empty `onto` uses that row as the base.
+    /// `git rebase` onto the row pressed, named as [`Self::merge`] takes it
+    /// and handed to git as its commit, wherever its ref stands by then; an
+    /// empty `onto` uses that row as the base.
     ///
     /// Uncommitted work is carried across by core, the same way every
     /// other rewrite here carries it

@@ -93,7 +93,8 @@ pub enum OperationKind {
     Resolve,
     Mergetool,
     Config,
-    /// `git worktree remove`: another worktree taken off the disk.
+    /// `git worktree add` / `remove` / `move`: another worktree made, taken
+    /// off the disk, or its folder renamed.
     Worktree,
     /// Something the discard log lists, brought back (`discards::restore`):
     /// a branch, a tag, a stash entry, a worktree, or thrown-away work

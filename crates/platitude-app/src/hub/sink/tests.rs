@@ -133,10 +133,9 @@ fn an_answer_is_noted_after_the_sink_is_retired() {
 }
 
 /// A write the page left standing elsewhere that git turned down is
-/// told to it as a refusal nobody there pressed for — with its report,
-/// or without for the page to head the log with git's first line
-/// (`RepoTab::left_answered`); a landing says nothing, and a closed tab's
-/// refusal goes nowhere. A session opening over the page keeps the word
+/// told to it as a refusal nobody there pressed for, with its report or
+/// without (`RepoTab::left_answered`); a landing says nothing, and a closed
+/// tab's refusal goes nowhere. A session opening over the page keeps the word
 /// (`Feeds::clear_queued_reads`) — git's refusal told the page as its
 /// own and not drained yet too, as nobody's; a landing goes.
 #[test]
