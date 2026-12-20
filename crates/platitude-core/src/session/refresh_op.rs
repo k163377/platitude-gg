@@ -266,7 +266,8 @@ impl RepoSession {
 
     /// Loads status + op state and publishes them. Answers whether the WIP
     /// row moved — the tree turned dirty or clean, or a standing merge
-    /// changed what it brings in — or that nothing was published at all.
+    /// changed what it brings in —, or the refs where it read those, or that
+    /// nothing was published at all.
     ///
     /// The rebuild is the caller's: after a write it knows whether one is
     /// needed anyway, and rebuilding on both counts would do it twice.
@@ -276,11 +277,51 @@ impl RepoSession {
         let Some(info) = self.repo_info() else {
             return Reread::Failed;
         };
-        let (workdir, git_dir) = (info.workdir, info.git_dir);
-        // Stamped before git is spawned, as in the refs read (`Standing`).
+        let (mut looked, mut status) = self.load_status(&info.workdir).await;
+        // HEAD had a commit and this read finds none: git is midway of a
+        // rename of its branch (`session::renames`), or HEAD is on a branch
+        // with no commits since. The refs read waits a rename out and puts
+        // HEAD on the record, so the status behind it is taken at its word.
+        let mut refs = Reread::Same;
+        if status.as_ref().is_ok_and(|s| s.branch_oid.is_none())
+            && self.standing.head_tip().flatten().is_some()
+        {
+            refs = self.read_refs().await;
+            (looked, status) = self.load_status(&info.workdir).await;
+        }
+        // The walk that refs read asks for is the caller's — but behind a
+        // status that failed, whose answer tells no move: asked for here,
+        // since no later refs read finds these refs moved.
+        match self.publish_loaded(info, looked, status).await {
+            Reread::Same if refs == Reread::Moved => Reread::Moved,
+            Reread::Failed if refs == Reread::Moved => {
+                self.refresh_log();
+                Reread::Failed
+            }
+            reread => reread,
+        }
+    }
+
+    /// `git status` and when it looked: stamped before git is spawned, as in
+    /// the refs read (`Standing`).
+    async fn load_status(
+        &self,
+        workdir: &std::path::Path,
+    ) -> (u64, Result<WorktreeStatus, GitError>) {
         let looked = Standing::stamp();
+        let status = status::load(&self.executor, workdir, &self.root_cancel).await;
+        (looked, status)
+    }
+
+    /// [`Self::publish_status`] for the `status` read at `looked`.
+    async fn publish_loaded(
+        self: &Arc<Self>,
+        info: RepoInfo,
+        looked: u64,
+        status: Result<WorktreeStatus, GitError>,
+    ) -> Reread {
+        let (workdir, git_dir) = (info.workdir, info.git_dir);
         let cancel = self.root_cancel.clone();
-        let status = status::load(&self.executor, &workdir, &cancel).await;
         match status {
             Ok(mut status) => {
                 self.read_well(FollowUp::Status.label());

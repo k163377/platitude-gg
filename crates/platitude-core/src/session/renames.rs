@@ -15,15 +15,25 @@
 //! again while git is still at a rename ([`underway`]), [`LISTINGS`] at the
 //! most; where a branch was deleted, that is one listing for nothing.
 //!
-//! What this does not catch counts as gone, as a deleted branch does: a
-//! rename the last of those listings is still inside of — for a branch with
-//! no reflog the second one, nothing saying that git is at its rename —, and
-//! one the session's first listing is: nothing is held to tell a loss by.
+//! **HEAD follows last.** git points HEAD at the new name once that is
+//! written (from 2.46 on it runs the hook for that move too): until then
+//! HEAD names a branch that is gone, as in a repository with no commits, and
+//! git answers as there — every file added, no history to walk (measured).
+//! So a listing that has the rename of HEAD's branch and marks none as
+//! HEAD's is taken again as well ([`names_head`]), and a status that finds
+//! no commit under a HEAD that had one is read again behind the refs read
+//! that waits the rename out (`RepoSession::publish_status`).
+//!
+//! What this does not catch counts as gone, as a deleted branch does, and
+//! HEAD on one as without a commit: a rename the last of those listings is
+//! still inside of — for a branch with no reflog, or renamed over another,
+//! the second one, nothing saying that git is at its rename —, and one the
+//! session's first listing is: nothing is held to tell a loss by.
 
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::refs::{RefEntry, RefNamespace};
+use crate::refs::{HeadState, RefEntry, RefNamespace};
 use crate::session::{BranchItem, RefsSnapshot};
 
 /// How many renames a snapshot holds, the newest kept, and how many names
@@ -118,6 +128,18 @@ impl<'a> Lost<'a> {
 /// is written into the new name's where git keeps reflogs.
 pub(super) fn underway(common: &Path) -> bool {
     common.join("logs/refs/.tmp-renamed-log").exists()
+}
+
+/// Whether HEAD is on a branch `renamed` says was renamed, by either name.
+/// Beside a listing that marks no branch as HEAD's, the listing is from
+/// before git moved HEAD to the new name: HEAD is still on the old one, or
+/// has moved between the two reads.
+pub(super) fn names_head(renamed: &[(crate::Name, crate::Name)], head: &HeadState) -> bool {
+    head.branch.as_deref().is_some_and(|on| {
+        renamed
+            .iter()
+            .any(|(old, new)| old.as_str() == on || new.as_str() == on)
+    })
 }
 
 /// The renames `found` in this read folded into the ones `held` holds: an
@@ -255,6 +277,24 @@ mod tests {
         assert!(lost.told(&other, &["topic".into()]));
         assert!(lost.told(&[pair("topic", "three"), pair("other", "other-two")], &[]));
         assert!(!lost.told(&[], &["topic".into()]));
+    }
+
+    #[test]
+    fn a_rename_names_head_by_either_name_and_no_other_place() {
+        let renamed = [pair("topic", "topic-two")];
+        let on = |branch: Option<&str>, at: Option<u8>| {
+            names_head(
+                &renamed,
+                &HeadState::of(branch.map(str::to_string), at.map(oid)),
+            )
+        };
+        assert!(on(Some("topic"), None), "not moved yet");
+        assert!(on(Some("topic-two"), Some(b'2')), "moved since the listing");
+        assert!(
+            !on(Some("fresh"), None),
+            "an orphan begun beside the rename"
+        );
+        assert!(!on(None, Some(b'2')), "detached");
     }
 
     #[test]

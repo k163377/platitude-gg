@@ -84,13 +84,7 @@ impl RepoSession {
             return Reread::Failed;
         };
         let cancel = self.root_cancel.clone();
-        let (looked, refs, renamed) = self.list_refs(&workdir, &cancel).await;
-        // Only detached and unborn have no marked ref in the listing and
-        // pay for asking again (`refs::head_in`).
-        let head = match refs.as_ref().ok().and_then(|refs| refs::head_in(refs)) {
-            Some(head) => Ok(head),
-            None => refs::head_state(&self.executor, &workdir, &cancel).await,
-        };
+        let listing = self.list_refs(&workdir, &cancel).await;
         // Asked before the read below settles it: whether that read is a
         // repeat decides what a ref move means further down.
         let remotes_repeated = self.remotes.peek(|_| ()).is_some();
@@ -99,8 +93,13 @@ impl RepoSession {
         let remotes = self.remotes(&workdir, &cancel).await;
         let remotes_read = remotes.is_ok();
         let remotes = remotes.unwrap_or_default();
-        match (refs, head) {
-            (Ok(refs), Ok(head)) => {
+        match listing {
+            Ok(Listing {
+                looked,
+                refs,
+                head,
+                renamed,
+            }) => {
                 self.read_well(FollowUp::Refs.label());
                 let keys = refs_keys(&refs, &head);
                 // The joins have a key of their own (`join_key`): an
@@ -204,42 +203,36 @@ impl RepoSession {
                     Reread::Same
                 }
             }
-            (Err(e), _) | (_, Err(e)) => {
+            Err(e) => {
                 self.fail_unasked(FollowUp::Refs.label(), e);
                 Reread::Failed
             }
         }
     }
 
-    /// The refs listing this pass goes by, when it looked, and the local
-    /// branches renamed since the held snapshot, by old and new short name:
-    /// the first listing, or where that one lost a branch nothing accounts
-    /// for, as one from inside a rename does, the one taken behind it
-    /// (`session::renames`).
+    /// The refs listing this pass goes by, with the HEAD beside it: the
+    /// first one, or where that one is from inside a rename — it lost a
+    /// branch nothing accounts for, or HEAD is not at the new name yet — the
+    /// one taken behind it (`session::renames`).
     async fn list_refs(
         &self,
         workdir: &Path,
         cancel: &CancellationToken,
-    ) -> (
-        u64,
-        Result<Vec<RefEntry>, GitError>,
-        Vec<(crate::Name, crate::Name)>,
-    ) {
+    ) -> Result<Listing, GitError> {
         let held = self.published_snapshot();
         let before = held.as_ref().map_or(&[][..], |held| &held.locals);
         let mut renamed = Vec::new();
         let mut left = renames::LISTINGS;
+        // Git was at no rename ahead of this listing: what it lacks too is
+        // gone.
+        let mut settled = false;
         loop {
             // Stamped before git is spawned: the stamp orders when the
             // repository was looked at (`Standing`).
             let looked = Standing::stamp();
-            let refs = refs::load(&self.executor, workdir, cancel).await;
+            let refs = refs::load(&self.executor, workdir, cancel).await?;
             left -= 1;
-            let told = match refs
-                .as_ref()
-                .ok()
-                .and_then(|now| renames::lost(before, now))
-            {
+            let told = match renames::lost(before, &refs) {
                 Some(lost) => {
                     self.read_renames(workdir, &lost, &mut renamed, cancel)
                         .await;
@@ -247,17 +240,30 @@ impl RepoSession {
                 }
                 None => true,
             };
-            if told || left == 0 {
-                return (looked, refs, renamed);
+            if !told && !settled && left > 0 {
+                settled = !self
+                    .config_path()
+                    .is_some_and(|config| config.parent().is_some_and(renames::underway));
+                continue;
             }
-            // Asked ahead of the listing behind this one, the last where git
-            // is at no rename: what that one lacks too is gone.
-            let underway = self
-                .config_path()
-                .is_some_and(|config| config.parent().is_some_and(renames::underway));
-            if !underway {
-                left = 1;
-            }
+            let head = match refs::head_in(&refs) {
+                Some(head) => head,
+                // Only detached and unborn have no marked ref in the listing
+                // and pay for asking again (`refs::head_in`).
+                None => {
+                    let head = refs::head_state(&self.executor, workdir, cancel).await?;
+                    if left > 0 && renames::names_head(&renamed, &head) {
+                        continue;
+                    }
+                    head
+                }
+            };
+            return Ok(Listing {
+                looked,
+                refs,
+                head,
+                renamed,
+            });
         }
     }
 
@@ -574,6 +580,17 @@ impl RepoSession {
         }
         (stashes, listed)
     }
+}
+
+/// What a refs pass goes by ([`RepoSession::list_refs`]).
+struct Listing {
+    /// When the listing looked ([`Standing::stamp`]).
+    looked: u64,
+    refs: Vec<RefEntry>,
+    head: HeadState,
+    /// The local branches renamed since the held snapshot, by old and new
+    /// short name.
+    renamed: Vec<(crate::Name, crate::Name)>,
 }
 
 /// What a listing read behind a write, a refresh or this tree's paced
