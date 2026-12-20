@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
+use crate::commit::normalized;
 use crate::error::GitError;
 use crate::integrate::{RebaseOptions, RebaseOutcome, rebase_command};
 use crate::oid::Oid;
@@ -503,16 +504,6 @@ fn shell_path(path: &Path) -> String {
 
 pub(crate) fn sh_quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
-}
-
-/// CRLF to LF with exactly one trailing newline, matching [`crate::commit`].
-fn normalized(message: &str) -> String {
-    let mut text = message.replace("\r\n", "\n");
-    while text.ends_with('\n') {
-        text.pop();
-    }
-    text.push('\n');
-    text
 }
 
 #[cfg(test)]

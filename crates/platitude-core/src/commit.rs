@@ -30,30 +30,45 @@ pub struct CommitOptions {
 }
 
 /// Joins the two fields of a message editor into one commit message:
-/// summary, blank line, description ([`split_message`] reads it back).
+/// summary, blank line, description ([`split_message`] reads it back). A
+/// description with no summary over it opens the message, and is cut as a
+/// summary is.
 pub fn join_message(subject: &str, body: &str) -> String {
     let subject = subject.trim();
-    let body = body.trim();
+    if subject.is_empty() {
+        return body.trim().to_string();
+    }
+    let body = description(body);
     if body.is_empty() {
         return subject.to_string();
     }
-    if subject.is_empty() {
-        return body.to_string();
-    }
     format!("{subject}\n\n{body}")
+}
+
+/// A description as a save writes it: the empty lines ahead of it and the
+/// blanks after it gone, its first line's indent kept — a list's or a code
+/// block's first line reads by it as the lines under it do.
+fn description(body: &str) -> &str {
+    body.trim_start_matches('\n').trim_end()
+}
+
+/// A message's line endings as the line breaks they are: `\r\n` and a lone
+/// `\r` read as `\n`, all a text box keeps of them.
+fn line_breaks(message: &str) -> String {
+    message.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// A recorded message as a reader is shown it, in the two fields: the
 /// first line, and the rest from past the empty lines that part it from
 /// the first — each as written, a subject's indent and a body's own
 /// blanks and blank lines kept (デザイン規約
-/// §リポジトリの文は原文で描く). Line endings are only line breaks:
-/// `\r\n` and a lone `\r` read as `\n`, all a text box keeps of them. A
-/// field a caret comes into takes [`split_message`]'s cut instead, the
-/// one a save writes. Not git's `%s` / `%b`: those take the whole first
-/// paragraph as the subject, and the subject field holds one line.
+/// §リポジトリの文は原文で描く), its line endings alone read as line
+/// breaks. A field a caret comes into takes [`split_message`]'s cut
+/// instead, the one a save writes. Not git's `%s` / `%b`: those take the
+/// whole first paragraph as the subject, and the subject field holds one
+/// line.
 pub fn shown_message(message: &str) -> (String, String) {
-    let message = message.replace("\r\n", "\n").replace('\r', "\n");
+    let message = line_breaks(message);
     let (subject, rest) = message.split_once('\n').unwrap_or((&message, ""));
     (
         subject.to_string(),
@@ -61,18 +76,13 @@ pub fn shown_message(message: &str) -> (String, String) {
     )
 }
 
-/// Splits a commit message back into the editor's two fields: the first
-/// line, and the rest without the separating blank line.
+/// Splits a commit message back into the editor's two fields, each in the
+/// cut [`join_message`] writes: the first line, and the rest without the
+/// separating blank line.
 pub fn split_message(message: &str) -> (String, String) {
-    let message = message.replace("\r\n", "\n");
-    let (subject, rest) = match message.split_once('\n') {
-        Some((s, r)) => (s, r),
-        None => (message.as_str(), ""),
-    };
-    (
-        subject.trim().to_string(),
-        rest.trim_start_matches('\n').trim_end().to_string(),
-    )
+    let message = line_breaks(message);
+    let (subject, rest) = message.split_once('\n').unwrap_or((&message, ""));
+    (subject.trim().to_string(), description(rest).to_string())
 }
 
 /// Commits the staged content.
@@ -713,10 +723,11 @@ pub async fn count_beyond(
         })
 }
 
-/// Normalizes editor text for git: CRLF to LF and exactly one trailing
-/// newline. `--cleanup=whitespace` handles the rest.
-fn normalized(message: &str) -> String {
-    let mut text = message.replace("\r\n", "\n");
+/// Normalizes editor text for git: LF line ends and exactly one trailing
+/// newline. `--cleanup=whitespace` handles the rest. A plan's rewords go
+/// through it too (`sequencer::run`).
+pub(crate) fn normalized(message: &str) -> String {
+    let mut text = line_breaks(message);
     while text.ends_with('\n') {
         text.pop();
     }
@@ -757,6 +768,23 @@ mod tests {
         assert_eq!(join_message("", ""), "");
     }
 
+    /// A description opening on an indented list keeps that indent: the
+    /// lines under it would read as nested otherwise. With no summary its
+    /// first line is the message's, and a first line has none.
+    #[test]
+    fn a_descriptions_first_line_keeps_its_indent() {
+        assert_eq!(
+            join_message("subject", "  - a\n  - b"),
+            "subject\n\n  - a\n  - b"
+        );
+        assert_eq!(
+            join_message("subject", "\n\n  - a\n  - b\n  \n"),
+            "subject\n\n  - a\n  - b",
+            "the blank lines around it go"
+        );
+        assert_eq!(join_message("", "  - a\n  - b"), "- a\n  - b");
+    }
+
     #[test]
     fn a_message_splits_back_into_the_fields_it_came_from() {
         assert_eq!(
@@ -775,6 +803,11 @@ mod tests {
         assert_eq!(
             split_message("subject\nrun-on"),
             ("subject".to_string(), "run-on".to_string())
+        );
+        assert_eq!(
+            split_message("subject\r\rbody\rmore"),
+            ("subject".to_string(), "body\nmore".to_string()),
+            "a lone CR is a line break too, as it is shown"
         );
     }
 
@@ -811,8 +844,10 @@ mod tests {
 
     #[test]
     fn join_and_split_round_trip() {
-        let (subject, body) = split_message(&join_message("s", "b1\nb2"));
-        assert_eq!((subject.as_str(), body.as_str()), ("s", "b1\nb2"));
+        for body in ["b1\nb2", "  - b1\n  - b2", "    code\n\n  b2", ""] {
+            let fields = ("s".to_string(), body.to_string());
+            assert_eq!(split_message(&join_message(&fields.0, body)), fields);
+        }
     }
 
     #[test]
@@ -821,6 +856,7 @@ mod tests {
             normalized("subject\r\n\r\nbody\r\n\n\n"),
             "subject\n\nbody\n"
         );
+        assert_eq!(normalized("subject\r\rbody\r"), "subject\n\nbody\n");
         assert_eq!(normalized("subject"), "subject\n");
     }
 

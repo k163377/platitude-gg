@@ -236,6 +236,40 @@ async fn head_message_preserves_subject_and_body() {
     assert_eq!(message, "subject\n\nbody line");
 }
 
+/// The two boxes read back as they were saved, through git and its
+/// `--cleanup=whitespace`: an indented list opening the description keeps
+/// the indent of its first line.
+#[tokio::test]
+async fn the_two_boxes_read_back_what_they_saved() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "subject");
+    let (exec, cancel) = env();
+    let repo_info = info(&repo).await;
+    let boxes = (
+        "reworded".to_string(),
+        "  - a\n    - b\n\n  - c".to_string(),
+    );
+
+    commit::commit(
+        &exec,
+        &repo_info,
+        &commit::join_message(&boxes.0, &boxes.1),
+        CommitOptions {
+            amend: true,
+            ..CommitOptions::default()
+        },
+        &cancel,
+    )
+    .await
+    .expect("amend");
+
+    let message = commit::head_message(&exec, &repo.path, &cancel)
+        .await
+        .expect("head message")
+        .expect("HEAD exists");
+    assert_eq!(commit::split_message(&message), boxes);
+}
+
 /// A reader's `i18n.logOutputEncoding` — set for a terminal that is not
 /// UTF-8 — would have git re-encode every message `log` prints; the
 /// executor pins it to UTF-8, which is what every reader here parses.
