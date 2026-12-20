@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use super::bundle;
+use crate::app_build::qml_refused;
 use crate::app_out::collect_marking;
 use crate::wait::{Budget, Expired, LOOK_AGAIN, Wait, stood};
 
@@ -26,10 +27,6 @@ const LOAD_CEILING: Duration = Duration::from_secs(300);
 /// As long as `shipped` stands a window once it loaded: the event loop's
 /// first turns are where a window that loaded can still fall over.
 const STAND: Duration = Duration::from_secs(3);
-
-/// The engine's line for a type that would not resolve — the one QML
-/// warning `shipped` fails a build on.
-const LOAD_FAILED: &str = "QQmlApplicationEngine failed to load component";
 
 /// The app's first line (`main`): proof it got as far as running.
 const STARTED: &str = "build tree";
@@ -210,21 +207,18 @@ fn said_loaded(line: &str) -> bool {
 
 /// The stand's verdict: what Qt and the app said first, then how the run
 /// ended, then where its images came from. A pass needs the app's
-/// [`LOADED`] among its lines.
+/// [`LOADED`] among its lines; the one warning of Qt's that fails a run is
+/// the one `shipped` fails a build on ([`qml_refused`]).
 fn judge(stood: &Stood, app: &Path) -> Result<String, String> {
-    let failed_to_load = stood
-        .lines
-        .iter()
-        .filter(|l| l.contains(LOAD_FAILED))
-        .count();
-    if failed_to_load > 0 {
-        return Err(format!(
-            "the bundle could not load its QML — {failed_to_load} line(s) above. A QML module \
-             the bundle does not carry is the usual cause: it carries the modules QML_MODULES in \
+    if stood.lines.iter().any(|l| qml_refused(l)) {
+        return Err(
+            "the bundle could not load its QML — Qt's lines above say where. A QML module the \
+             bundle does not carry is the usual cause: it carries the modules QML_MODULES in \
              crates/xtask/src/package/contents.rs names — the lines before the run say they were \
              put in by that list and held to it — and leaves out the ones QML_LEFT_OUT and \
              QML_UNREACHED name, each with why"
-        ));
+                .into(),
+        );
     }
     if !stood.lines.iter().any(|l| l.contains(STARTED)) {
         return Err(format!(
@@ -335,6 +329,23 @@ mod tests {
         ] {
             let judged = judge(&stand(started(), ending), Path::new(APP));
             assert!(judged.is_err(), "{how}: {judged:?}");
+        }
+    }
+
+    #[test]
+    fn qts_word_that_the_qml_would_not_load_comes_before_how_the_run_ended() {
+        for refused in [
+            "QQmlApplicationEngine failed to load component",
+            "QQmlApplicationEngine failed to create component",
+        ] {
+            let mut lines = started();
+            lines.push(refused.into());
+            let left = Ending::LeftEarly {
+                code: Some(1),
+                after: Duration::from_millis(100),
+            };
+            let red = judge(&stand(lines, left), Path::new(APP)).expect_err("no window came");
+            assert!(red.contains("could not load"), "{refused}: {red}");
         }
     }
 

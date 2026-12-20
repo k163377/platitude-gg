@@ -3,11 +3,8 @@
 use std::time::Duration;
 
 use super::window::{LOAD_CEILING, LOADED, said_loaded};
+use crate::app_build::qml_refused;
 use crate::wait::Expired;
-
-/// The engine's line for a type that would not resolve — the only QML
-/// warning that fails the run; the others a run may legitimately draw.
-const LOAD_FAILED: &str = "QQmlApplicationEngine failed to load component";
 
 /// The app's first line (`main`): proof it got as far as running.
 const STARTED: &str = "build tree";
@@ -53,14 +50,17 @@ impl Ending {
 
 /// The run's verdict: what Qt and the app said first, then how it ended.
 /// A pass needs the app's [`LOADED`] among its lines.
+///
+/// Of Qt's warnings only its word that the window's QML would not load
+/// ([`qml_refused`]) fails the run; the others a run may legitimately draw.
 pub(super) fn verdict(lines: &[String], ending: &Ending) -> Result<String, String> {
-    let failed_to_load = lines.iter().filter(|l| l.contains(LOAD_FAILED)).count();
-    if failed_to_load > 0 {
-        return Err(format!(
-            "the shipped build could not load its QML — {failed_to_load} line(s) above. A type \
-             in `platitude.ui` that only exists in `platitude.auto` is the usual cause \
+    if lines.iter().any(|l| qml_refused(l)) {
+        return Err(
+            "the shipped build could not load its QML — Qt's lines above say where. A type in \
+             `platitude.ui` that only exists in `platitude.auto` is the usual cause \
              (.claude/rules/app-ui.md「QML モジュール」)"
-        ));
+                .into(),
+        );
     }
     if !lines.iter().any(|l| l.contains(STARTED)) {
         return Err(format!(
@@ -147,19 +147,24 @@ mod tests {
 
     #[test]
     fn qts_word_that_the_qml_would_not_load_comes_before_how_the_run_ended() {
-        let lines = said(&[
-            BUILD_TREE,
+        for refused in [
             "QQmlApplicationEngine failed to load component",
-            "qrc:/qt/qml/platitude/ui/NoSuchRoot.qml: No such file or directory",
-            "2026-10-05T00:06:38.670499Z ERROR platitude_gg: the window's QML would not load \
-             url=qrc:/qt/qml/platitude/ui/NoSuchRoot.qml",
-        ]);
-        let left = Ending::LeftEarly {
-            code: Some(1),
-            after: Duration::from_millis(100),
-        };
-        let red = verdict(&lines, &left).expect_err("the load failed");
-        assert!(red.contains("could not load"), "{red}");
+            "QQmlApplicationEngine failed to create component",
+        ] {
+            let lines = said(&[
+                BUILD_TREE,
+                refused,
+                "qrc:/qt/qml/platitude/ui/NoSuchRoot.qml: No such file or directory",
+                "2026-10-05T00:06:38.670499Z ERROR platitude_gg: the window's QML would not load \
+                 url=qrc:/qt/qml/platitude/ui/NoSuchRoot.qml",
+            ]);
+            let left = Ending::LeftEarly {
+                code: Some(1),
+                after: Duration::from_millis(100),
+            };
+            let red = verdict(&lines, &left).expect_err("no window came");
+            assert!(red.contains("could not load"), "{refused}: {red}");
+        }
     }
 
     /// Its red names the line it never said, not its window's.
