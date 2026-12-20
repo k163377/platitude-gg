@@ -6,12 +6,12 @@
 //! the commit, the write hands it the object; where git takes only the name
 //! — a delete, a merge's conflict labels — it would act on whatever the
 //! name holds by then: a write queued ahead of it, a fetch, a terminal. So
-//! the ref is read as the write's turn comes, the last read before git. A
-//! delete is refused with nothing touched where the name has left the row's
-//! commit (`ReportKind::BranchMoved` / `BranchGone`, a tag's likewise), as
-//! a write on HEAD holds to where its press saw HEAD (`head::HeadSeen`); a
-//! merge is handed the row's commit in the name's place
-//! (`history::merge_target`).
+//! the ref is read as the write's turn comes, the last read before git but
+//! for where a merge finds HEAD (`head::AsPressed`). A delete is refused
+//! with nothing touched where the name has left the row's commit
+//! (`ReportKind::BranchMoved` / `BranchGone`, a tag's likewise), as a write
+//! on HEAD holds to where its press saw HEAD (`head::HeadSeen`); a merge is
+//! handed the row's commit in the name's place (`history::merge_target`).
 //!
 //! What is left is the stretch between this read and git's own:
 //! `branch --delete`, `tag --delete` and `merge` take no old value.

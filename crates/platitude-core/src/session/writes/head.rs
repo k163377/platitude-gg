@@ -30,7 +30,7 @@ pub struct HeadSeen {
 /// carries for the screen's heading (`report::ReportKind::HeadLeft`,
 /// `NeedsLfs`, `CopyRefused`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Asked {
+pub(in crate::session) enum Asked {
     Merge,
     Pull,
     Rebase,
@@ -130,6 +130,29 @@ pub(super) async fn head_stands(
         return Ok(now);
     }
     Err(seen.refusal(&now, asked))
+}
+
+/// What a write into the branch HEAD is on was pressed on, for the last read
+/// before git ([`Self::stands`]) — each time, where the command is run again
+/// behind a stash (`build::Carried`).
+#[derive(Clone, Copy)]
+pub(in crate::session) struct AsPressed<'a> {
+    pub(in crate::session) seen: &'a HeadSeen,
+    pub(in crate::session) asked: Asked,
+}
+
+impl AsPressed<'_> {
+    /// [`head_stands`] on the branch.
+    pub(in crate::session) async fn stands(
+        &self,
+        exec: &GitExecutor,
+        repo: &RepoInfo,
+        cancel: &CancellationToken,
+    ) -> Result<(), GitError> {
+        head_stands(exec, repo, self.seen, Holds::Branch, self.asked, cancel)
+            .await
+            .map(drop)
+    }
 }
 
 /// Where a write that names its branch to git either way finds the branch

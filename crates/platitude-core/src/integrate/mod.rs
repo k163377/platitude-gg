@@ -12,13 +12,14 @@ mod resolve;
 
 use crate::opstate;
 
-pub use merge::{MergeName, MergeOptions, merge, refused_over_work, stopped_message};
+pub use merge::{MergeOptions, merge, refused_over_work, stopped_message};
 pub use pick::{cherry_pick, revert};
 pub use rebase::{
     RebaseOptions, RebaseOutcome, RebaseStop, rebase, rebase_progress, rebase_standing,
 };
 pub use resolve::{Continuation, InProgress, StopSeen, resolve, resolve_current, standing_commits};
 
+pub(crate) use merge::{MergeName, message_naming};
 pub(crate) use rebase::{landed, lock_named, rebase_command, turned_down};
 
 /// The row a merge or a rebase was pressed on, held from the press to the

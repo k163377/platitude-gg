@@ -16,7 +16,7 @@ use platitude_core::commit::CommitOptions;
 use platitude_core::integrate::StopSeen;
 use platitude_core::report::ReportKind;
 use platitude_core::session::{
-    FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, SessionEvent, TreeWrite,
+    FarTagWrite, HeadSeen, HistoryWrite, NameWrite, RemoteWrite, SessionEvent, TreeWrite, Write,
 };
 use platitude_core::{Oid, OperationId};
 use std::sync::Arc;
@@ -286,11 +286,7 @@ async fn a_tag_the_remote_holds_elsewhere_is_deleted_by_each_sides_own_commit() 
     session.close_and_wait().await;
 }
 
-pub(super) fn commit_of(
-    message: &str,
-    amend: bool,
-    head: platitude_core::session::HeadSeen,
-) -> TreeWrite {
+pub(super) fn commit_of(message: &str, amend: bool, head: HeadSeen) -> TreeWrite {
     commit_under(&StopSeen::default(), message, amend, head)
 }
 
@@ -299,7 +295,7 @@ pub(super) fn commit_under(
     stop: &StopSeen,
     message: &str,
     amend: bool,
-    head: platitude_core::session::HeadSeen,
+    head: HeadSeen,
 ) -> TreeWrite {
     TreeWrite::Commit {
         message: message.into(),
@@ -388,21 +384,28 @@ async fn an_amend_replaces_the_commit_it_was_pressed_on_or_none() {
     session.close_and_wait().await;
 }
 
-/// What a write held to HEAD reads for itself — a hard reset's copy of the
-/// work, the commit it moves off, every branch's tip before a rebase — can take
-/// a while, and where HEAD went meanwhile is nothing the press showed: refused,
-/// a commit that landed and the work left alone, and nothing on the discard
-/// record.
-// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
-    use platitude_core::branch::ResetMode;
-    use platitude_core::integrate::{Pressed, RebaseOptions};
-    use platitude_core::session::{HeadSeen, Write};
-    type Press<'a> = &'a dyn Fn(HeadSeen) -> Write;
+/// A write held to HEAD, with the one of its own commands another git gets in
+/// ahead of.
+struct Reading {
+    /// The word its refusal carries.
+    word: &'static str,
+    press: Box<dyn Fn(HeadSeen) -> Write>,
+    /// What the command's log line holds.
+    step: &'static str,
+    /// What the other git does there.
+    meanwhile: &'static [&'static str],
+    refused: ReportKind,
+}
 
-    let (mut repo, root, loose) = side_and_a_loose_commit();
-    let (sink, session) = opened(&repo).await;
+/// Every write that reads for itself before git, on a [`side_and_a_loose_commit`]
+/// with `topic` on the `loose` commit and one commit more on `main`, so that
+/// `one` is below its tip.
+fn writes_that_read(root: Oid, one: Oid, loose: Oid) -> Vec<Reading> {
+    use platitude_core::branch::ResetMode;
+    use platitude_core::integrate::{MergeOptions, Pressed, RebaseOptions};
+    const LANDS: &[&str] = &["commit", "-q", "--allow-empty", "-m", "from a terminal"];
+    const LEAVES: &[&str] = &["switch", "-q", "-C", "aside"];
+
     let reset = |mode| {
         move |head| {
             Write::from(TreeWrite::Reset {
@@ -412,8 +415,19 @@ async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
             })
         }
     };
-    let amend = |head| Write::from(commit_of("reworded", true, head));
-    let rebase = |head| {
+    let merge = |name: &'static str| {
+        move |head| {
+            Write::from(HistoryWrite::Merge {
+                on: Pressed {
+                    oid: loose,
+                    name: Some(name.into()),
+                },
+                options: MergeOptions::default(),
+                head,
+            })
+        }
+    };
+    let rebase = move |head| {
         Write::from(HistoryWrite::Rebase {
             onto: Pressed {
                 oid: loose,
@@ -423,22 +437,73 @@ async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
             head,
         })
     };
-    let lands: &[&str] = &["commit", "-q", "--allow-empty", "-m", "from a terminal"];
-    let leaves: &[&str] = &["switch", "-q", "-c", "aside"];
-    let (moved, left) = (ReportKind::HeadMoved, ReportKind::HeadLeft);
-    let writes: [(&str, Press<'_>, &str, &'static [&'static str], ReportKind); 4] = [
-        ("reset", &reset(ResetMode::Hard), "write-tree", lands, moved),
-        (
-            "reset",
-            &reset(ResetMode::Soft),
-            "HEAD^{commit}",
-            lands,
-            moved,
-        ),
-        ("amend", &amend, "HEAD^{commit}", lands, moved),
-        ("rebase", &rebase, "HEAD^{commit}", leaves, left),
-    ];
-    for (word, press, step, meanwhile, refused) in writes {
+    let amend = |head| commit_of("reworded", true, head).into();
+    let squash = move |head| HistoryWrite::Squash { oid: one, head }.into();
+    let drop = move |head| HistoryWrite::Drop { oid: one, head }.into();
+    let reword = move |head| {
+        Write::from(HistoryWrite::Reword {
+            oid: one,
+            message: "said again\n".into(),
+            head,
+            stop: StopSeen::default(),
+        })
+    };
+    let lands = |word, press, step| Reading {
+        word,
+        press,
+        step,
+        meanwhile: LANDS,
+        refused: ReportKind::HeadMoved,
+    };
+    let leaves = |word, press, step| Reading {
+        word,
+        press,
+        step,
+        meanwhile: LEAVES,
+        refused: ReportKind::HeadLeft,
+    };
+    vec![
+        lands("reset", Box::new(reset(ResetMode::Hard)), "write-tree"),
+        lands("reset", Box::new(reset(ResetMode::Soft)), "HEAD^{commit}"),
+        lands("amend", Box::new(amend), "HEAD^{commit}"),
+        leaves("merge", Box::new(merge("refs/heads/topic")), "for-each-ref"),
+        // Its ref off the row's commit, which is merged under the ref's name.
+        leaves("merge", Box::new(merge("refs/heads/side")), "fmt-merge-msg"),
+        leaves("rebase", Box::new(rebase), "HEAD^{commit}"),
+        // Between the two attempts of one that carries the work across.
+        leaves("rebase", Box::new(rebase), "stash push"),
+        leaves("squash", Box::new(squash), "~1^{commit}"),
+        leaves("squash", Box::new(squash), "HEAD^{commit}"),
+        leaves("squash", Box::new(squash), "stash push"),
+        leaves("drop", Box::new(drop), "~1^{commit}"),
+        leaves("reword", Box::new(reword), "~1^{commit}"),
+    ]
+}
+
+/// What a write held to HEAD reads for itself — a hard reset's copy of the
+/// work, the commit it moves off, every branch's tip before a rebase, the
+/// commits a one-commit rewrite replays, the name a merge is titled by — can
+/// take a while, and where HEAD went meanwhile is nothing the press showed:
+/// refused, a commit that landed, the branch gone to and the work left alone,
+/// and nothing on the discard record.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
+    crate::support::session::install_todo_editor();
+    let (mut repo, root, loose) = side_and_a_loose_commit();
+    repo.git(&["branch", "topic", &loose.to_hex()]);
+    let one = oid(&repo.git(&["rev-parse", "HEAD"]));
+    repo.commit_file("c.txt", "2\n", "two");
+    let (sink, session) = opened(&repo).await;
+    for read in writes_that_read(root, one, loose) {
+        let Reading {
+            word,
+            press,
+            step,
+            meanwhile,
+            refused,
+        } = read;
+        repo.git(&["switch", "-q", "main"]);
         repo.write_file("b.txt", "mine\n");
         let dir = repo.path.clone();
         sink.hook_once(
@@ -448,6 +513,7 @@ async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
             },
             move || {
                 beside(&dir, meanwhile);
+                beside(&dir, &["update-ref", "refs/seen/head", "HEAD"]);
             },
         );
         let id = session
@@ -459,9 +525,15 @@ async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
             said(refused, "main", word),
             "{word}, {step}"
         );
-        assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "from a terminal");
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        assert_eq!(
+            repo.git(&["rev-parse", "refs/seen/head"]),
+            head,
+            "{word}, {step}"
+        );
         let kept = std::fs::read_to_string(repo.path.join("b.txt")).expect("read");
         assert_eq!(kept, "mine\n", "{word}, {step}");
+        assert_eq!(repo.git(&["stash", "list"]), "", "{word}, {step}");
     }
     let (executor, cancel) = env();
     let listed = platitude_core::discards::read_repo(&executor, &repo.path, None, &cancel)
@@ -525,7 +597,6 @@ async fn a_commit_pressed_on_no_branch_stays_off_the_branches() {
 async fn each_write_held_to_head_says_what_it_was_asked() {
     use platitude_core::branch::ResetMode;
     use platitude_core::integrate::{MergeOptions, Pressed, RebaseOptions};
-    use platitude_core::session::{HeadSeen, Write};
 
     let mut repo = TestRepo::init();
     let tip = oid(&repo.commit_file_id("a.txt", "0\n", "root"));
@@ -720,7 +791,7 @@ async fn a_pull_pressed_on_no_branch_is_refused_once_head_is_on_one() {
 
     let id = session
         .submit(RemoteWrite::Pull {
-            head: platitude_core::session::HeadSeen::on("", Some(tip)),
+            head: HeadSeen::on("", Some(tip)),
         })
         .expect("accepted")
         .id;

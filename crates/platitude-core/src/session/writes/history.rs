@@ -9,12 +9,13 @@
 //! while one runs (`replays_history`).
 
 use super::super::build::{
-    Integrate, Landed, Replay, Rewrite, integrate_carrying, rewrite_carrying, standing_name,
+    Integrate, Landed, Replay, Rewrite, integrate_carrying, rewrite_carrying, run_plan,
+    standing_name,
 };
 use super::super::discard_record::{rebase_began_on, stopped_rebase_tips};
 use super::super::ops_integrate::head;
 use super::super::page_reads::PageRead;
-use super::head::{Asked, Holds, head_stands};
+use super::head::{AsPressed, Asked, Holds, head_stands};
 use super::stop::{none_stands, stop_stands};
 use super::*;
 use crate::report::StopPress;
@@ -146,21 +147,15 @@ impl HistoryWrite {
             Self::Squash { oid, head } => replaying(
                 OperationKind::Squash,
                 task(move |exec, repo, cancel| async move {
-                    head_stands(&exec, &repo, &head, Holds::Branch, Asked::Squash, &cancel).await?;
                     let edit = sequencer::Edit::SquashIntoParent;
-                    let plan =
-                        sequencer::plan_edit(&exec, &repo.workdir, oid, edit, &cancel).await?;
-                    session.run_plan_told(&exec, &repo, &plan, &cancel).await
+                    replay_edit(&session, &exec, &repo, oid, edit, &head, &cancel).await
                 }),
             ),
             Self::Drop { oid, head } => replaying(
                 OperationKind::Drop,
                 task(move |exec, repo, cancel| async move {
-                    head_stands(&exec, &repo, &head, Holds::Branch, Asked::Drop, &cancel).await?;
                     let edit = sequencer::Edit::Drop;
-                    let plan =
-                        sequencer::plan_edit(&exec, &repo.workdir, oid, edit, &cancel).await?;
-                    session.run_plan_told(&exec, &repo, &plan, &cancel).await
+                    replay_edit(&session, &exec, &repo, oid, edit, &head, &cancel).await
                 }),
             ),
             Self::Reword {
@@ -223,14 +218,15 @@ fn replaying(kind: OperationKind, task: Task) -> Planned {
 /// the stretch `held`'s module doc names. Where the ref has left the row's
 /// commit, or is not in this clone (a tag only a remote carries), the row's
 /// commit goes in by its id — no name holds it —, titled as git titles a
-/// merge of the ref by name (`integrate::merge`). Where the ref stands once
-/// it landed is read then ([`PageRead::MergedRow`]).
+/// merge of the ref by name: the second of the answer is that message,
+/// composed here (`integrate::message_naming`). Where the ref stands once it
+/// landed is read then ([`PageRead::MergedRow`]).
 pub(in crate::session) async fn merge_target(
     exec: &GitExecutor,
     repo: &RepoInfo,
     pressed: &integrate::Pressed,
     cancel: &CancellationToken,
-) -> Result<(String, Option<integrate::MergeName>), GitError> {
+) -> Result<(String, Option<String>), GitError> {
     let now = match pressed.name.as_deref() {
         Some(full) => held::ref_now(exec, repo, full, cancel).await?,
         None => None,
@@ -246,13 +242,13 @@ pub(in crate::session) async fn merge_target(
     } else {
         now.short
     };
-    Ok((
-        pressed.oid.to_hex(),
-        Some(integrate::MergeName {
-            space: now.space,
-            name,
-        }),
-    ))
+    let rev = pressed.oid.to_hex();
+    let named = integrate::MergeName {
+        space: now.space,
+        name,
+    };
+    let titled = integrate::message_naming(exec, &repo.workdir, &rev, &named, cancel).await?;
+    Ok((rev, Some(titled)))
 }
 
 /// A merge of the row pressed ([`merge_target`]), told once it landed where
@@ -267,7 +263,6 @@ fn merge(
     replaying(
         OperationKind::Merge,
         task(move |exec, repo, cancel| async move {
-            head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Merge, &cancel).await?;
             // git turns a merge down over another and over a pick; over a
             // settled revert it goes on and drops `REVERT_HEAD` (measured),
             // before the carry could read that it stands.
@@ -275,6 +270,10 @@ fn merge(
             let what = Integrate::Merge {
                 on: &on,
                 options: &options,
+                pressed: AsPressed {
+                    seen: &seen,
+                    asked: Asked::Merge,
+                },
             };
             let Landed { landing, rest } = integrate_carrying(&exec, &repo, &what, &cancel).await?;
             session.note_landing(landing);
@@ -299,10 +298,13 @@ fn rebase(
             let upstream = onto.oid.to_hex();
             let before = session.tips_before(&exec, &repo, &cancel).await?;
             let head = session.moving_off(&exec, &repo, &head()).await?;
-            head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Rebase, &cancel).await?;
             let rewrite = Rewrite::Onto {
                 upstream: &upstream,
                 options: &options,
+                pressed: AsPressed {
+                    seen: &seen,
+                    asked: Asked::Rebase,
+                },
             };
             let Landed { landing, rest } =
                 rewrite_carrying(&exec, &repo, &rewrite, &cancel).await?;
@@ -329,8 +331,11 @@ fn cherry_pick(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
     replaying(
         OperationKind::CherryPick,
         task(move |exec, repo, cancel| async move {
-            let asked = Asked::CherryPick;
-            head_stands(&exec, &repo, &seen, Holds::Branch, asked, &cancel).await?;
+            let pressed = AsPressed {
+                seen: &seen,
+                asked: Asked::CherryPick,
+            };
+            pressed.stands(&exec, &repo, &cancel).await?;
             none_stands(&exec, &repo, StopPress::CherryPick, &cancel).await?;
             let revs = [oid.to_hex()];
             let landing = integrate::cherry_pick(&exec, &repo.workdir, &revs, &cancel).await?;
@@ -344,7 +349,11 @@ fn revert(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
     replaying(
         OperationKind::Revert,
         task(move |exec, repo, cancel| async move {
-            head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Revert, &cancel).await?;
+            let pressed = AsPressed {
+                seen: &seen,
+                asked: Asked::Revert,
+            };
+            pressed.stands(&exec, &repo, &cancel).await?;
             none_stands(&exec, &repo, StopPress::Revert, &cancel).await?;
             let revs = [oid.to_hex()];
             let landing = integrate::revert(&exec, &repo.workdir, &revs, &cancel).await?;
@@ -370,7 +379,7 @@ fn rebase_interactive(
             }
             let before = session.tips_before(&exec, &repo, &cancel).await?;
             let head = session.moving_off(&exec, &repo, &head()).await?;
-            let replay = Replay::of(&upstream, &steps, options, expect_head)?;
+            let replay = Replay::of(&upstream, &steps, options, expect_head, None)?;
             let Landed { landing, rest } =
                 rewrite_carrying(&exec, &repo, &Rewrite::Replay(&replay), &cancel).await?;
             session.note_landing(landing);
@@ -419,10 +428,48 @@ fn reword(
                 return Ok(());
             }
             let edit = sequencer::Edit::Reword(message);
-            let plan = sequencer::plan_edit(&exec, &repo.workdir, oid, edit, &cancel).await?;
-            session.run_plan_told(&exec, &repo, &plan, &cancel).await
+            replay_edit(&session, &exec, &repo, oid, edit, &seen, &cancel).await
         }),
     )
+}
+
+/// Runs `edit` of the commit `oid` as a replay of what is above it, on the
+/// branch `seen` saw; the branches it moved together and what it moved HEAD
+/// off told to the discard log as a rebase's are, and the page told what each
+/// commit became ([`RepoSession::owe_replayed`]).
+async fn replay_edit(
+    session: &RepoSession,
+    exec: &GitExecutor,
+    repo: &RepoInfo,
+    oid: Oid,
+    edit: sequencer::Edit,
+    seen: &HeadSeen,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    let asked = match &edit {
+        sequencer::Edit::SquashIntoParent => Asked::Squash,
+        sequencer::Edit::Drop => Asked::Drop,
+        sequencer::Edit::Reword(_) => Asked::Reword,
+    };
+    let pressed = AsPressed { seen, asked };
+    let plan = match sequencer::plan_edit(exec, &repo.workdir, oid, edit, cancel).await {
+        Ok(plan) => plan,
+        Err(refusal) => {
+            // Read off another branch, it speaks of that one's commits.
+            pressed.stands(exec, repo, cancel).await?;
+            return Err(refusal);
+        }
+    };
+    let before = session.tips_before(exec, repo, cancel).await?;
+    let left = session.moving_off(exec, repo, &head()).await?;
+    let Landed { landing, rest } = run_plan(exec, repo, &plan, pressed, cancel).await?;
+    session.note_landing(landing);
+    session
+        .record_rebase_group(exec, repo, before, cancel)
+        .await;
+    session.owe_page(PageRead::LeftBehind(left));
+    session.owe_replayed(landing, &plan.upstream, plan.tip, &plan.steps);
+    rest
 }
 
 fn resolve(

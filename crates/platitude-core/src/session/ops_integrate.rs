@@ -1,8 +1,7 @@
-//! What the history writes (`writes::HistoryWrite`) share — the landing, a
-//! sequencer plan run and told to the discard log — and the reads beside
-//! them: an interactive rebase's plan, the merge tools to offer.
+//! What the history writes (`writes::HistoryWrite`) share — the landing,
+//! and what a plan made of its commits told to the page — and the reads
+//! beside them: an interactive rebase's plan, the merge tools to offer.
 
-use super::build::{Landed, run_plan};
 use super::page_reads::PageRead;
 use super::*;
 
@@ -118,26 +117,6 @@ impl RepoSession {
                 }
             }
         });
-    }
-
-    /// Runs a squash / drop / reword plan, the branches it moved together
-    /// and what it moved HEAD off told to the discard log as a rebase's are,
-    /// and the page told what each commit became ([`Self::owe_replayed`]).
-    pub(super) async fn run_plan_told(
-        &self,
-        exec: &GitExecutor,
-        repo: &RepoInfo,
-        plan: &sequencer::EditPlan,
-        cancel: &CancellationToken,
-    ) -> Result<(), GitError> {
-        let before = self.tips_before(exec, repo, cancel).await?;
-        let head = self.moving_off(exec, repo, &head()).await?;
-        let Landed { landing, rest } = run_plan(exec, repo, plan, cancel).await?;
-        self.note_landing(landing);
-        self.record_rebase_group(exec, repo, before, cancel).await;
-        self.owe_page(PageRead::LeftBehind(head));
-        self.owe_replayed(landing, &plan.upstream, plan.tip, &plan.steps);
-        rest
     }
 
     /// Leaves word to read what a plan onto `upstream`, composed off the tip

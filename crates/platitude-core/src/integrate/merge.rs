@@ -21,12 +21,11 @@ pub struct MergeOptions {
     pub message: Option<String>,
 }
 
-/// A ref a commit is merged as ([`merge`]): its kind and the name the
-/// merge is titled by.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MergeName {
-    pub space: crate::refs::RefNamespace,
-    pub name: String,
+/// A ref a commit is merged as ([`message_naming`]): its kind and the name
+/// the merge is titled by.
+pub(crate) struct MergeName {
+    pub(crate) space: crate::refs::RefNamespace,
+    pub(crate) name: String,
 }
 
 /// `git merge <rev>`.
@@ -44,15 +43,15 @@ pub struct MergeName {
 ///
 /// `rev` is what git is handed: a pressed row's ref by the name git reads as
 /// it alone, while the ref stands on the row's commit, or a full id
-/// (`session::writes::merge_target`). `named` is the ref an id is merged as
-/// — `None` beside a name, which git titles itself: without a `message` of
-/// its own, titled as git titles a merge of that ref by name
-/// ([`message_naming`]), not `Merge commit '<id>'`.
+/// (`session::writes::merge_target`). `titled` is the message an id is merged
+/// under without a `message` of its own ([`message_naming`]), where git would
+/// write `Merge commit '<id>'`; `None` beside a name, which git titles
+/// itself. Composed by the caller, so nothing is read here before git.
 pub async fn merge(
     executor: &GitExecutor,
     workdir: &Path,
     rev: &str,
-    named: Option<&MergeName>,
+    titled: Option<&str>,
     options: &MergeOptions,
     cancel: &CancellationToken,
 ) -> Result<Landing, GitError> {
@@ -75,11 +74,10 @@ pub async fn merge(
     }
     if let Some(message) = &options.message {
         cmd = cmd.args(["-m", message]);
-    } else if let Some(named) = named.filter(|_| !options.squash) {
+    } else if let Some(titled) = titled.filter(|_| !options.squash) {
         // The log, where `merge.log` asks for one, is in the message
         // already: git's own would title it by the commit.
-        let message = message_naming(executor, workdir, rev, named, cancel).await?;
-        cmd = cmd.args(["--no-log", "-m", &message]);
+        cmd = cmd.args(["--no-log", "-m", titled]);
     }
     // Exit 1 is as often an answer as a failure: the log keeps the row
     // without raising itself (デザイン規約 §git が言ったことを読む場所) —
@@ -115,7 +113,7 @@ pub async fn merge(
 /// a tag, with the log and without (measured on 2.55 and 2.43,
 /// `pressed_row::a_moved_branch_merged_by_its_commit_is_titled_as_git_titles_the_branch`,
 /// `pressed_row::an_annotated_tags_row_merges_as_git_merges_the_tag_by_name`).
-async fn message_naming(
+pub(crate) async fn message_naming(
     executor: &GitExecutor,
     workdir: &Path,
     rev: &str,

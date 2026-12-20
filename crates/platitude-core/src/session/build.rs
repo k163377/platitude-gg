@@ -2,6 +2,7 @@
 //! stash round both share is [`super::stash_round`].
 
 use super::stash_round::{pop_back_after_failure, pop_back_split_first, stash_everything};
+use super::writes::{AsPressed, merge_target};
 use super::*;
 use crate::report::StopPress;
 
@@ -13,6 +14,10 @@ pub(super) struct Replay<'a> {
     options: integrate::RebaseOptions,
     /// The tip `steps` was written against ([`Replay::tip_still_stands`]).
     expect_head: Oid,
+    /// The branch a one-commit edit was pressed on, which the tip alone does
+    /// not tell from another standing there too; `None` for the rebase
+    /// screen's plan, pinned to the tip alone.
+    pressed: Option<AsPressed<'a>>,
     /// The todo-editor binary.
     helper: PathBuf,
 }
@@ -24,6 +29,7 @@ impl Replay<'_> {
         steps: &'a [sequencer::RebaseStep],
         options: integrate::RebaseOptions,
         expect_head: Oid,
+        pressed: Option<AsPressed<'a>>,
     ) -> Result<Replay<'a>, GitError> {
         let helper = sequencer::helper_path().map_err(|source| GitError::Io {
             command: "git rebase --interactive".to_string(),
@@ -34,6 +40,7 @@ impl Replay<'_> {
             steps,
             options,
             expect_head,
+            pressed,
             helper,
         })
     }
@@ -44,6 +51,9 @@ impl Replay<'_> {
         repo: &RepoInfo,
         cancel: &CancellationToken,
     ) -> Result<integrate::RebaseOutcome, GitError> {
+        if let Some(pressed) = &self.pressed {
+            pressed.stands(executor, repo, cancel).await?;
+        }
         self.tip_still_stands(executor, repo, cancel).await?;
         sequencer::rebase_interactive(
             executor,
@@ -88,10 +98,12 @@ impl Replay<'_> {
 /// same words, so both go round through the same stash
 /// (デザイン規約 §未コミット変更がある状態で履歴を書き換える).
 pub(super) enum Rewrite<'a> {
-    /// `git rebase <upstream>`: a whole branch onto a new base.
+    /// `git rebase <upstream>`: a whole branch onto a new base, the one HEAD
+    /// was on as it was `pressed`.
     Onto {
         upstream: &'a str,
         options: &'a integrate::RebaseOptions,
+        pressed: AsPressed<'a>,
     },
     /// `git rebase --interactive`: the rebase screen's plan, or one
     /// assembled here for the edits that touch one commit (`squash` /
@@ -107,7 +119,12 @@ impl Rewrite<'_> {
         cancel: &CancellationToken,
     ) -> Result<integrate::RebaseOutcome, GitError> {
         match self {
-            Rewrite::Onto { upstream, options } => {
+            Rewrite::Onto {
+                upstream,
+                options,
+                pressed,
+            } => {
+                pressed.stands(executor, repo, cancel).await?;
                 integrate::rebase(executor, &repo.workdir, upstream, options, cancel).await
             }
             Rewrite::Replay(replay) => replay.run(executor, repo, cancel).await,
@@ -115,16 +132,19 @@ impl Rewrite<'_> {
     }
 }
 
-/// Replays a one-commit edit plan through `git rebase --interactive`,
-/// pinned to `EditPlan::tip` ([`Replay::tip_still_stands`]): the rows the
-/// todo is made of already end at HEAD, so the pin costs no spawn.
+/// Replays a one-commit edit plan through `git rebase --interactive`, on the
+/// branch it was `pressed` on and pinned to `EditPlan::tip`
+/// ([`Replay::tip_still_stands`]): the rows the todo is made of already end
+/// at HEAD, so the pin costs no spawn.
 pub(super) async fn run_plan(
     executor: &GitExecutor,
     repo: &RepoInfo,
     plan: &sequencer::EditPlan,
+    pressed: AsPressed<'_>,
     cancel: &CancellationToken,
 ) -> Result<Landed, GitError> {
-    let replay = Replay::of(&plan.upstream, &plan.steps, plan.options(), plan.tip)?;
+    let (upstream, steps) = (&plan.upstream, &plan.steps);
+    let replay = Replay::of(upstream, steps, plan.options(), plan.tip, Some(pressed))?;
     rewrite_carrying(executor, repo, &Rewrite::Replay(&replay), cancel).await
 }
 
@@ -265,10 +285,12 @@ pub(super) enum Integrate<'a> {
     /// `git merge` of the row `on`: what git is handed is read as each
     /// attempt runs (`writes::merge_target`) — the retry behind the stash
     /// comes processes later, and a name read before the first would be the
-    /// one git reads again then.
+    /// one git reads again then. Into the branch HEAD was on as it was
+    /// `pressed`.
     Merge {
         on: &'a integrate::Pressed,
         options: &'a integrate::MergeOptions,
+        pressed: AsPressed<'a>,
     },
     /// `git pull --ff-only --no-rebase`, which lands or is refused and
     /// never stops.
@@ -283,17 +305,15 @@ impl Integrate<'_> {
         cancel: &CancellationToken,
     ) -> Result<integrate::Landing, GitError> {
         match self {
-            Integrate::Merge { on, options } => {
-                let (rev, named) = super::writes::merge_target(executor, repo, on, cancel).await?;
-                integrate::merge(
-                    executor,
-                    &repo.workdir,
-                    &rev,
-                    named.as_ref(),
-                    options,
-                    cancel,
-                )
-                .await
+            Integrate::Merge {
+                on,
+                options,
+                pressed,
+            } => {
+                let (rev, titled) = merge_target(executor, repo, on, cancel).await?;
+                pressed.stands(executor, repo, cancel).await?;
+                let titled = titled.as_deref();
+                integrate::merge(executor, &repo.workdir, &rev, titled, options, cancel).await
             }
             Integrate::Pull { timeout } => remote::pull(executor, &repo.workdir, *timeout, cancel)
                 .await

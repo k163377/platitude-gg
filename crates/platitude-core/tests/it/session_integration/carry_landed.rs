@@ -504,7 +504,7 @@ async fn a_merge_that_left_work_in_the_stash_tells_its_landing() {
     session.close_and_wait().await;
 }
 
-/// And a replayed plan — a one-commit edit (`run_plan_told`) and the rebase
+/// And a replayed plan — a one-commit edit (`replay_edit`) and the rebase
 /// screen's own — records what it moved: without the commit that took
 /// `theirs.txt` away, the file is back where the carried one goes.
 #[tokio::test(flavor = "multi_thread")]
