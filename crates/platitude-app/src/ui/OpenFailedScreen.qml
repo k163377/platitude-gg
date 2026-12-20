@@ -7,7 +7,7 @@ import platitude.ui.words
 // A tab whose repository would not open, said where the panes would be. The picker's failures go to
 // `OpenFailedDialog`, a worktree's asked for from a tab's page to that page (`RepoPage.refuseWorktree`); all else — a
 // restored tab, a clone's folder, _PGG_AUTO_OPEN — comes here. Two components, not one with two faces: the seats differ
-// (デザイン規約 §可否・警告の出し場所), and so do the type, the alignment and the ways out; they share only the words
+// (デザイン規約 §リポジトリを開く), and so do the type, the alignment and the ways out; they share only the words
 // (`OpenWords.openFailure` / `openFailureNext`) and the width (規約 §レイアウト初期値).
 //
 // The panes' seat, inside `RepoPage`'s vertical `SplitView`: covering the whole page would leave the command log inside
