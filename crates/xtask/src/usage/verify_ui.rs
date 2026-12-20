@@ -220,18 +220,11 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           version ask alone (`git --version`, which has no
                           subcommand). A diagnostic, not a
                           registered line (反映前テストの機械化.md
-                          §検証時点) — except as verbs imply it: walk-silent,
-                          walk-silent-quit and walk-silent-card that walk;
-                          walk-silent landed the same, let go once the run
-                          has seen it silent
-                          (walk:3600000:head=silent:until=writes-joining);
-                          stage-held and stage-held-amend their add,
-                          force-push-hold its push, menu-wait push and
-                          push-twice their push --delete and
-                          wip-commit-half during its commit and
-                          gate-checking its version ask, held until
-                          the app is on its way out
-                          (add:3600000:until=writes-joining).
+                          §検証時点) — except as a verb about a late git
+                          implies it: walk-silent that walk, stage-held its
+                          add until the app is on its way out
+                          (add:3600000:until=writes-joining), and the rest
+                          by `slow_git_for` (crates/xtask/src/verify/run.rs).
         --other-git <ver> stand a second git beside the pictures, answering
                           <ver>, and tell the app where it is — a git that
                           answers and is *not* the one the run is on, for
