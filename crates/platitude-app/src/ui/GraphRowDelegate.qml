@@ -686,7 +686,7 @@ Item {
     }
     /// A press here says where the keyboard is working (規約 §矢印で履歴を辿る); the list takes it, since the delegate
     /// is recycled when the row scrolls off. **The current item follows every press**, a held one's included: it is
-    /// where the arrows resume. Where a Shift click measures its range from is the page's (`RepoPage.chosenAnchorOid`).
+    /// where the arrows resume. Where a Shift click measures its range from is the page's (`RepoPage.chosenAnchor`).
     function claimRow(modifiers) {
         rowItem.ListView.view.takeKeyboard()
         rowItem.ListView.view.currentIndex = rowItem.index

@@ -163,9 +163,10 @@ ColumnLayout {
     property var chosenKeys: ({})
     property int chosenCount: 0
     /// The file the next Shift-click reaches from, as `<bucket>:<path>` — held by its file and placed in the pane's
-    /// numbering at that click (`rowIndexOf`), as the graph holds its anchor by commit (`RepoPage.chosenAnchorOid`): a
-    /// place outlives the rows it counted — a stage press moves a row ahead of git, a status read brings or takes rows
-    /// — and would then reach from another file. Gone from the lists, a Shift-click chooses its own row alone.
+    /// numbering at that click (`rowIndexOf`), as the graph holds its anchor by its row's key
+    /// (`RepoPage.chosenAnchor`): a place outlives the rows it counted — a stage press moves a row ahead of git, a
+    /// status read brings or takes rows — and would then reach from another file. Gone from the lists, a Shift-click
+    /// chooses its own row alone.
     property string anchorKey: ""
     /// The one chosen row, as `<bucket>:<path>`, and empty unless exactly one is.
     readonly property string soleChosen: {

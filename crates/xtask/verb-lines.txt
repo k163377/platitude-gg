@@ -387,6 +387,7 @@ graph-choose-diff hook.sh --preset modes	ChangeIcon ChosenCommitRow DiffLineCell
 graph-choose-drop	ChangeIcon ChosenCommitRow FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-choose-range	ChangeIcon ChosenCommitRow FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-choose-range 0:3:saved	ChangeIcon ChosenCommitRow FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+graph-choose-range 5:3:across --preset carried	CarriedPane ChangeIcon ChosenCommitRow FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-choose-said --preset co-authors	AppCardFace ChangeIcon ChosenCommitRow CommitHoverCard FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 graph-choose-said 7:8:11 --preset edges	AppCardFace ChangeIcon ChosenCommitRow CommitHoverCard FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-choose-show --preset deep	ChosenCommitRow GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

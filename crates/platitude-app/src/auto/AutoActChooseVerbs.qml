@@ -60,11 +60,13 @@ AutoActPart {
             // The argument is the rows, `:`-separated — Ctrl one at a time, or `-range`'s one Shift press from the
             // first to the last, so that one wants exactly two. `compared=` is 2 for a choice of two (the two-point
             // comparison) and more for the union of three or more. `graph-choose-range 0:3:saved` goes on from a range
-            // measured from the working tree's own row, row 0 of `--preset basic` (`chosenRowTimer.savedUnder`), and
-            // `graph-choose 1:3:5:committed` to a commit made outside under the choice (`committedUnder`).
+            // measured from the working tree's own row, row 0 of `--preset basic` (`chosenRowTimer.savedUnder`),
+            // `graph-choose-range 5:3:across` from one measured from a worktree's row in mid-graph, row 5 of
+            // `--preset carried`, to the rows on its other side (`crossed`), and `graph-choose 1:3:5:committed` to a
+            // commit made outside under the choice (`committedUnder`).
             const sweeps = act === "graph-choose-range"
             const word = arg.slice(arg.lastIndexOf(":") + 1)
-            const goesOn = word === (sweeps ? "saved" : "committed") ? word : ""
+            const goesOn = (sweeps ? ["saved", "across"] : ["committed"]).includes(word) ? word : ""
             acts.choose(acts.rowsArg(goesOn === "" ? arg : arg.slice(0, arg.lastIndexOf(":")),
                                      sweeps ? [1, 5] : [1, 3, 5]), sweeps, goesOn)
         } else {
@@ -81,7 +83,7 @@ AutoActPart {
         /// Whether the presses after the first sweep a range (Shift) or take one row each (Ctrl).
         property bool sweeps: false
         /// What `chosenRowTimer` goes on to once the choice stands (`said` / `sweep` / `drop` / `show` / `showdiff` /
-        /// `diff` / `dbl` / `saved` / `committed`); `""` stops at the choice itself.
+        /// `diff` / `dbl` / `saved` / `across` / `committed`); `""` stops at the choice itself.
         property string goesOn: ""
         /// The file `graph-choose-diff` and `graph-choose-show-diff` open: the argument, `src/topic.txt` by default.
         readonly property string diffPath: Harness.autoAct !== "graph-choose-diff"
@@ -164,6 +166,7 @@ AutoActPart {
                                      : op.goesOn === "show" ? ["scrolled", "air_click", "words_click"]
                                      : op.goesOn === "showdiff" ? ["diff_asked", "words_click"]
                                      : op.goesOn === "saved" ? ["saved", "pressed_on"]
+                                     : op.goesOn === "across" ? ["across", "beside", "again"]
                                      : op.goesOn === "committed" ? ["committed", "read", "stepped"]
                                      : op.goesOn === "sweep" ? ["swept"] : []
                 chosenRowTimer.start()
@@ -192,7 +195,7 @@ AutoActPart {
         // without the modifier (`dropTakes`), and the commits held after the plain press (`dropKept`) — unchanged
         // means the plain click dropped nothing; the double's own answer and the row's (`dblLed`,
         // `dblMovable`), the report waiting for the reads the clicks set going; what the sweep came away with
-        // (`swept`); and `savedUnder`'s and `committedUnder`'s own.
+        // (`swept`); and `savedUnder`'s, `crossed`'s and `committedUnder`'s own.
         /// The two clicks, then the double the second is also reported as.
         function doubled() {
             const op = chosenRowTimer
@@ -261,6 +264,53 @@ AutoActPart {
                                 + " chosen=" + page.chosenCount
                                 + " lit=" + driver.litRowsTo(op.rowPressedOn())
                                 + " of=" + chooseTimer.commitsIn(chooseTimer.rows[0], op.rowPressedOn()) })
+        }
+        /// Shift presses on either side of the uncommitted row a range was measured from, every one measured from that
+        /// row (`RepoPage.chosenAnchor`): as far past it as the range reached before it, on the commit beside it — a
+        /// range of one, which is that commit being read (`RepoPage.settleChoice`) — and past it again. `across=` /
+        /// `beside=` / `again=`: the commits each left held, against those between the row and the far press (`of=`).
+        function crossed() {
+            const op = chosenRowTimer
+            if (op.at("start")) {
+                op.input("across", () => op.sweptTo(op.rowAcross()))
+                return
+            }
+            if (op.at("across")) {
+                op.input("beside", () => {
+                    op.witness("across", page.chosenCount)
+                    const [from, reached] = chooseTimer.rows
+                    return op.sweptTo(from + Math.sign(reached - from))
+                })
+                return
+            }
+            if (op.at("beside")) {
+                op.input("again", () => {
+                    op.witness("beside", page.chosenCount)
+                    return op.sweptTo(op.rowAcross())
+                })
+                return
+            }
+            op.complete({
+                "name": "chosen_across_landed",
+                "when": () => ({ "read": detailsModel.selectionLoaded, "page": PageSettled.settled(page) }),
+                "report": () => "chosen_across across=" + op.witnessed("across")
+                                + " beside=" + op.witnessed("beside")
+                                + " again=" + page.chosenCount
+                                + " lit=" + driver.litRowsTo(Math.max(op.rowAcross(), ...chooseTimer.rows))
+                                + " of=" + chooseTimer.commitsIn(Math.min(chooseTimer.rows[0], op.rowAcross()),
+                                                                 Math.max(chooseTimer.rows[0], op.rowAcross())) })
+        }
+        /// The row as far past the one the range was measured from as the range reached before it.
+        function rowAcross() {
+            return 2 * chooseTimer.rows[0] - chooseTimer.rows[1]
+        }
+        /// A Shift press on `row`; whether the row is built for it.
+        function sweptTo(row) {
+            const item = graphPane.view.itemAtIndex(row)
+            if (item === null)
+                return false
+            item.leftClick(Qt.ShiftModifier)
+            return true
         }
         /// A commit made outside under the choice: the pass that draws it leaves the current row on the one pressed
         /// last, by its commit (`RepoPage.placeRead`) — `current=`, witnessed with the commits still held (`chosen=`)
@@ -500,6 +550,10 @@ AutoActPart {
             }
             if (goesOn === "saved") {
                 op.savedUnder()
+                return
+            }
+            if (goesOn === "across") {
+                op.crossed()
                 return
             }
             if (goesOn === "committed") {

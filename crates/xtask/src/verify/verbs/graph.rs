@@ -836,12 +836,23 @@ pub(super) const TABLE: &[Verb] = &[
     // the status leaves the graph's current row on the one pressed
     // (`current=true`); the next Shift press measures from the tree's row
     // again, every commit down to it (`of=5`) held and lit.
+    // `:across`, a range measured from a worktree's row in mid-graph, and
+    // the Shift presses after it on both its sides: each holds the commits
+    // between that row and the press and nothing of the side it came from
+    // (`across=2 again=2 of=2`), past the press that leaves one commit
+    // held too (`beside=1`).
     Verb {
         name: "graph-choose-range",
-        when: &[(
-            Arg::Ends(":saved"),
-            "chosen_saved wip=false read=true current=true chosen=5 lit=5 of=5",
-        )],
+        when: &[
+            (
+                Arg::Ends(":saved"),
+                "chosen_saved wip=false read=true current=true chosen=5 lit=5 of=5",
+            ),
+            (
+                Arg::Ends(":across"),
+                "chosen_across across=2 beside=1 again=2 lit=2 of=2",
+            ),
+        ],
         plain: "read=true wip=false spare=0",
     },
     // The list's row cuts its summary to a line; the card its rest opens

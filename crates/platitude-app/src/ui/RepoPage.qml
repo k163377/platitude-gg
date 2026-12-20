@@ -3916,10 +3916,11 @@ FocusScope {
     /// where the worktree's row is what is shown — that row is not a commit.
     property var chosenOids: ({})
     property int chosenCount: 0
-    /// The commit the last plain or Ctrl press landed on, which a Shift click measures its range from — an id for the
-    /// same reason: a row number kept across a pass would measure from whatever moved into it. Empty before the first
-    /// press.
-    property string chosenAnchorOid: ""
+    /// The row the last plain or Ctrl press came to, or a landing that stands in for one (`activateRow`): what a Shift
+    /// click measures its range from. A commit's or a tree's, so it is held as the graph tells its rows apart
+    /// (`GraphModel.keyAt` / `rowOfKey`): a row number kept across a pass would measure from whatever moved into it.
+    /// Undefined before the first.
+    property var chosenAnchor: undefined
     /// The commit last pressed on the graph while several are held, by a Shift click and a right-click on the pair too:
     /// where the graph's current row stands, and a pass puts it back (`placeRead`).
     property string chosenPressOid: ""
@@ -3952,14 +3953,15 @@ FocusScope {
         }
         page.chosenPressOid = oidHex
         if (mods & Qt.ShiftModifier) {
-            // An anchor the graph no longer draws leaves the range to measure from the row being read.
-            const anchorRow = page.chosenAnchorOid === "" ? -1 : graphModel.rowOf(page.chosenAnchorOid)
-            page.chooseRange(anchorRow >= 0 ? anchorRow : page.selectedRow, atRow)
+            // Where the graph draws the anchor no more, the row being read is the one from here on.
+            if (graphModel.rowOfKey(page.chosenAnchor) < 0)
+                page.chosenAnchor = graphModel.keyAt(page.selectedRow)
+            page.chooseRange(graphModel.rowOfKey(page.chosenAnchor), atRow)
             return
         }
         // A press on a row of the graph is where the next Shift click measures from — the one press that moves the
         // anchor without moving what is read.
-        page.chosenAnchorOid = oidHex
+        page.chosenAnchor = graphModel.keyAt(atRow)
         page.chooseAlso(oidHex)
     }
     /// Puts a commit into the choice, or takes it back out — a Ctrl click. The anchor is left where it was: which
@@ -4011,7 +4013,8 @@ FocusScope {
     /// **The right pane follows the choice** (デザイン規約 §複数のコミットを選ぶ), so none of several is held with a tree
     /// being read, nor with nothing (a landing just put down), which the next status would land on a commit of its own
     /// (`trySelectDefault`). A range measured from an uncommitted row is read from its first commit on that side, as if
-    /// that one had been pressed; the current row stays on the press. Headless: `graph-choose-range 0:3:saved`.
+    /// that one had been pressed; the current row stays on the press, and the anchor on the uncommitted row. Headless:
+    /// `graph-choose-range 0:3:saved`, `graph-choose-range 5:3:across`.
     function chooseRange(from, to) {
         if (from < 0 || to < 0)
             return
@@ -4034,12 +4037,15 @@ FocusScope {
         page.readRow(GitFacts.commitKey(near))
     }
     /// The one place the set and its tally are written together, so a count and a highlight cannot disagree. **A
-    /// choice back down to one commit is that commit being read** (`activateRow`, with `followsTree` as it is). One of
-    /// several made by the hand stands over a landing still owed, which would take it back to one.
+    /// choice back down to one commit is that commit being read** (`activateRow`, with `followsTree` as it is), the
+    /// anchor left on the row pressed. One of several made by the hand stands over a landing still owed, which would
+    /// take it back to one.
     function settleChoice(next, followsTree) {
         const ids = Object.keys(next)
         if (ids.length === 1) {
+            const anchor = page.chosenAnchor
             page.activateRow(ids[0], -1, followsTree)
+            page.chosenAnchor = anchor
             return
         }
         if (followsTree !== true)
@@ -4317,7 +4323,7 @@ FocusScope {
         if (row >= 0) {
             graphPane.setCurrentRow(row)
             page.selectedRow = row
-            page.chosenAnchorOid = oidHex
+            page.chosenAnchor = graphModel.keyAt(row)
         }
         // **A row of uncommitted work is not a hash**: nothing can be skipped for it, it shows whatever the tree is
         // now. Which tree is the row's to say (`GraphModel.keyAt`, `openWipFor`).
