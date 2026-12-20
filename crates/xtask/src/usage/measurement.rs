@@ -233,10 +233,11 @@ pub(super) const ENTRIES: &str =
               [--seat <name>] [--what <text>] [--jobs <n>]
               [--queued <file>] [--child-until <file>]
       One ticket, taken from a process of its own and held until the file
-      appears. What the suite drives the priority, the exclusion and a
-      killed holder with (crates/xtask/tests/gate/budget.rs) — both edges
-      are the caller's, so nothing there waits on a clock: its pid goes to
-      --queued on joining the queue and to --say on admission, and
-      --child-until holds a child under the ticket.
+      appears, or ended red with the folder it would appear in. What the
+      suite drives the priority, the exclusion and a killed holder with
+      (crates/xtask/tests/gate/budget.rs) — both edges are the caller's,
+      so nothing there waits on a clock: its pid goes to --queued on
+      joining the queue and to --say on admission, and --child-until
+      holds a child under the ticket.
 
 ";

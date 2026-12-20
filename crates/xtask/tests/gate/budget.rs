@@ -328,6 +328,29 @@ fn a_killed_holder_keeps_its_room_while_what_it_started_runs() {
     second.let_go();
 }
 
+/// What a killed holder left running is nobody's to end, and while it runs
+/// the runner's exe cannot be rebuilt on Windows: it goes with the sandbox,
+/// where alone its word could come.
+#[test]
+fn a_hold_ends_with_the_folder_its_word_would_come_in() {
+    let (sandbox, repo) = sandbox("budget-orphan");
+    let words = repo.parent().unwrap_or(&repo).join("words");
+    std::fs::create_dir(&words).expect("the word's folder");
+    let word = words.join("go").display().to_string();
+    let mut orphan = hold(&sandbox, &repo, "orphan", &["--until", &word]);
+    orphan.wait_admitted();
+    std::fs::remove_dir(&words).expect("take the word's folder away");
+    let mut wait = Wait::new("the hold", Budget::SUITE, LOOK_AGAIN);
+    let status = loop {
+        if let Some(status) = orphan.child.try_wait().expect("ask after the hold") {
+            break status;
+        }
+        wait.look_again("its end")
+            .unwrap_or_else(|expired| panic!("{expired}"));
+    };
+    assert!(!status.success(), "a word that never came was obeyed");
+}
+
 /// A turn asks for none of the budget — the landing's own units do.
 #[test]
 fn landings_take_their_turn_one_at_a_time() {

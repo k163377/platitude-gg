@@ -2,7 +2,7 @@
 //! and the hold the suite takes from a process of its own.
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::ledger::{Pool, QUIET_CEILING};
@@ -124,20 +124,35 @@ fn hold(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("could not write {}: {e}", say.display()))?;
     }
     println!("held {what} after {}ms", held.waited.as_millis());
-    // A hold whose word never comes (the suite gone with its directory)
-    // gives the room back after the queue's silence ceiling.
+    wait_for_the_word(&until)?;
+    if let Some(child) = &mut child {
+        child.wait().map_err(|e| e.to_string())?;
+    }
+    drop(held);
+    Ok(())
+}
+
+/// Holds until `until` exists. A word that can no longer come (a test gone
+/// red, its sandbox taken away) ends the hold with the folder it would have
+/// come in; one that never comes, with the queue's silence ceiling.
+fn wait_for_the_word(until: &Path) -> Result<(), String> {
+    let until = std::path::absolute(until)
+        .map_err(|e| format!("could not place {}: {e}", until.display()))?;
+    let folder = until.parent().unwrap_or(&until);
     let mut wait = Wait::new(
         format!("the word at {}", until.display()),
         Budget::whole(QUIET_CEILING),
         LOOK_AGAIN,
     );
     while !until.exists() {
+        if let Ok(false) = folder.try_exists() {
+            return Err(format!(
+                "the word to let go can no longer come: {} is gone",
+                folder.display()
+            ));
+        }
         wait.look_again("the word to let go")
             .map_err(|expired| expired.to_string())?;
     }
-    if let Some(child) = &mut child {
-        child.wait().map_err(|e| e.to_string())?;
-    }
-    drop(held);
     Ok(())
 }
