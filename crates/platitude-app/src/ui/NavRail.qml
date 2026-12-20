@@ -189,8 +189,8 @@ Rectangle {
                 readonly property alias autoMark: sectionIcon
                 readonly property alias autoCount: countLabel
 
-                // What a press opens: the section by its name, or the remote an empty REMOTES writes down. The name alone
-                // where a press opens nothing.
+                // What a press opens: the section by its name, or the remote an empty REMOTES writes down. The name
+                // alone where a press opens nothing.
                 Accessible.role: cell.empty && !cell.addable ? Accessible.StaticText : Accessible.Button
                 Accessible.name: cell.addable ? Words.addRemote : cell.modelData.caption
                 Accessible.onPressAction: if (cell.enabled) rail.tapAt(cell.modelData.kind)
