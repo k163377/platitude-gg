@@ -442,17 +442,19 @@ impl GitFacts {
         })
     }
 
-    /// The local branch `local` moved to `start` before HEAD lands on it —
-    /// what the question a move that loses commits answers to. Always one,
-    /// through `Optional` all the same, since `One` asks its record for a
-    /// default and a checkout has none.
+    /// The local branch `local` moved to the commit `start` before HEAD lands
+    /// on it, asking nothing of what that takes off it. None for a `start`
+    /// that spells no commit.
     #[qslot]
     fn move_onto(
         &self,
         local: String,
         start: String,
     ) -> Optional<platitude_core::branch::CheckoutTarget> {
-        Optional::some(platitude_core::branch::CheckoutTarget::ForceCreate { local, start })
+        Optional::new(
+            crate::encode::oid_arg(&start)
+                .map(|start| platitude_core::branch::CheckoutTarget::ForceCreate { local, start }),
+        )
     }
 
     /// Whether the move a press already sent has reached the screen —

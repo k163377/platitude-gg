@@ -550,7 +550,7 @@ fn checkout_moving_branch(
                 let target = if moves {
                     CheckoutTarget::ForceCreate {
                         local: local.clone(),
-                        start: onto.to_hex(),
+                        start: onto,
                     }
                 } else {
                     CheckoutTarget::Branch {

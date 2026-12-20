@@ -193,6 +193,90 @@ async fn a_name_taken_by_the_branch_head_is_on_is_no_landing() {
     session.close_and_wait().await;
 }
 
+/// What git turns the move of HEAD's own branch down over.
+#[derive(Debug, Clone, Copy)]
+enum TurnedDown {
+    /// Another git's lock on the index: 128.
+    Lock,
+    /// Unmerged paths, no operation standing: 1, as over a hook's no.
+    Unmerged,
+}
+
+/// HEAD on its branch is no landing where git turned down moving that branch
+/// from under it: level with where it was to go, or past it. Nothing is said
+/// to be written over — where it was to go is an amended commit, so the
+/// reflog has one it replaced —, and the lock's refusal, which its code tells
+/// apart, is the last git asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_move_of_the_branch_head_is_on_is_no_landing() {
+    for (over, level) in [TurnedDown::Lock, TurnedDown::Unmerged]
+        .into_iter()
+        .flat_map(|over| [true, false].map(|level| (over, level)))
+    {
+        let case = format!("{over:?}, level {level}");
+        let mut repo = TestRepo::init();
+        repo.commit_file("seed.txt", "seed\n", "root");
+        if matches!(over, TurnedDown::Unmerged) {
+            repo.write_file("seed.txt", "mine\n");
+            repo.git(&["stash", "push", "-q"]);
+        }
+        repo.commit_file("seed.txt", "theirs\n", "a");
+        repo.git(&["commit", "-q", "--amend", "-m", "a, amended"]);
+        let onto = oid(&repo.git(&["rev-parse", "HEAD"]));
+        repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        if !level {
+            repo.commit_file("later.txt", "l\n", "past it");
+        }
+        let tip = oid(&repo.git(&["rev-parse", "HEAD"]));
+        if matches!(over, TurnedDown::Unmerged) {
+            assert!(!repo.git_ok(&["stash", "pop"]), "{case}: it conflicts");
+        }
+        let (sink, session) = opened(&repo).await;
+        if matches!(over, TurnedDown::Lock) {
+            repo.write_file(".git/index.lock", "");
+        }
+
+        let asked = session
+            .submit(TreeWrite::CheckoutMovingBranch {
+                local: "main".into(),
+                start: "origin/main".into(),
+                leaving: false,
+                agreed: Some(MoveSeen { tip, onto }),
+            })
+            .expect("accepted")
+            .id;
+
+        let error = write_answer(&sink, asked).await;
+        assert!(error.is_some(), "{case}: git's refusal is the answer");
+        assert_eq!(repo.git(&["rev-parse", "main"]), tip.to_hex(), "{case}");
+        assert_eq!(
+            sink.count(|e| matches!(e, SessionEvent::MoveRanOver { .. })),
+            0,
+            "{case}: nothing was written over"
+        );
+        assert!(!seat_lit(&sink), "{case}: nothing is gone");
+        if matches!(over, TurnedDown::Lock) {
+            let last = last_asked_of_git(&sink);
+            assert!(last.starts_with("git switch"), "{case}: {last}");
+        }
+        session.close_and_wait().await;
+    }
+}
+
+/// The last command a write asked of git.
+fn last_asked_of_git(sink: &CaptureSink) -> String {
+    let events = sink.events.lock().unwrap();
+    let asked = events.iter().rev().find_map(|e| match e {
+        SessionEvent::CommandStarted {
+            display,
+            asked: true,
+            ..
+        } => Some(display.clone()),
+        _ => None,
+    });
+    asked.expect("the write ran git")
+}
+
 /// Work carried over a move whose hook then says no comes back as it does
 /// over one whose hook says nothing: the staged half staged.
 #[tokio::test(flavor = "multi_thread")]

@@ -6,11 +6,11 @@
 // Test scaffolding may panic; `allow-*-in-tests` only covers `#[test]` fns.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
-use crate::support::TestRepo;
 use crate::support::exec::env;
 use crate::support::push::{row, row_spec};
 use crate::support::remote::{far, moved_over_there, origin_and_clone};
 use crate::support::session::opened;
+use crate::support::{TestRepo, oid};
 use platitude_core::branch::{self, CheckoutTarget};
 use platitude_core::remote::{self, PushForce, PushStanding};
 use platitude_core::session::RemoteWrite;
@@ -187,8 +187,8 @@ async fn checkout_of_a_remote_branch_creates_a_tracking_branch() {
     );
 }
 
-/// Moving a branch says nothing about what it reads, so the move must not
-/// re-point it — without `--no-track` it silently would
+/// Moving a branch says nothing about what it reads, so the move onto a
+/// remote branch's commit must not re-point it
 /// (`branch::CheckoutTarget::ForceCreate`).
 #[tokio::test]
 async fn moving_a_branch_onto_a_remote_ref_leaves_its_upstream_alone() {
@@ -204,6 +204,7 @@ async fn moving_a_branch_onto_a_remote_ref_leaves_its_upstream_alone() {
     clone.git(&["remote", "add", "origin", &url]);
     clone.git(&["fetch", "origin"]);
     clone.git(&["checkout", "-b", "topic", "origin/topic"]);
+    let there = oid(&clone.git(&["rev-parse", "origin/main"]));
     let (exec, cancel) = env();
 
     assert_eq!(
@@ -217,7 +218,7 @@ async fn moving_a_branch_onto_a_remote_ref_leaves_its_upstream_alone() {
         &clone.path,
         &CheckoutTarget::ForceCreate {
             local: "topic".into(),
-            start: "origin/main".into(),
+            start: there,
         },
         &cancel,
     )
@@ -226,7 +227,7 @@ async fn moving_a_branch_onto_a_remote_ref_leaves_its_upstream_alone() {
 
     assert_eq!(
         clone.git(&["rev-parse", "HEAD"]),
-        clone.git(&["rev-parse", "origin/main"]),
+        there.to_hex(),
         "the branch stands where it was moved"
     );
     assert_eq!(

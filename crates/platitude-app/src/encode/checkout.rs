@@ -68,8 +68,9 @@ impl Record for NotTracked {
 
 /// `kind` — `branch` lands on a local branch, `remote` makes `local` at
 /// the commit `at` and sets it to track `reading` (the remote-tracking ref
-/// as the listing names it), `force` moves `local` to `start` first — and
-/// `local`, the branch every move lands on, beside the variant's own parts.
+/// as the listing names it), `force` moves `local` to the commit `start`
+/// first — and `local`, the branch every move lands on, beside the
+/// variant's own parts.
 impl Record for CheckoutTarget {
     fn to_map(&self) -> QVariantMap {
         match self {
@@ -82,7 +83,7 @@ impl Record for CheckoutTarget {
             Self::ForceCreate { local, start } => Fields::new()
                 .put("kind", "force")
                 .put("local", local)
-                .put("start", start),
+                .put("start", &start.to_hex()),
         }
         .done()
     }
@@ -101,10 +102,13 @@ impl Record for CheckoutTarget {
                     reading: platitude_core::remote::TrackingRef::listed(&reading),
                 }
             }
-            "force" => Self::ForceCreate {
-                local,
-                start: field(map, "start")?,
-            },
+            "force" => {
+                let start: String = field(map, "start")?;
+                Self::ForceCreate {
+                    local,
+                    start: super::wire::oid_arg(&start)?,
+                }
+            }
             _ => return None,
         })
     }
@@ -133,7 +137,7 @@ mod tests {
             made(),
             CheckoutTarget::ForceCreate {
                 local: "feat".into(),
-                start: "origin/feat".into(),
+                start: platitude_core::Oid::from_hex_str(&"a".repeat(40)).expect("an object name"),
             },
         ];
         for asked in moves {

@@ -401,11 +401,12 @@ pub(super) async fn move_carrying(
 /// whatever the hook ended in (builtin/checkout.c `switch_branches`, the
 /// minimum to 2.55).
 ///
-/// Read off where HEAD stands, whatever git ended in, and held to more where
-/// HEAD can be on that branch without the move: a branch to make whose name
-/// is taken — git dies of it (128), and the upstream set behind a landing
-/// would be that branch's —, and the branch moved from under HEAD, on the
-/// commit it was to go to only once it has.
+/// Any other code is a refusal: git dies in 128 over a lock, a standing
+/// operation, a name taken. A 1 can be one too — unmerged paths leave HEAD
+/// where it was (measured on 2.55: `you need to resolve your current index
+/// first`) —, so it is read off where HEAD stands: on the branch, and where
+/// the branch is moved from under it, on the commit it goes to. A plain
+/// switch to the branch HEAD is on already stands there either way.
 async fn landed_over(
     executor: &GitExecutor,
     repo: &RepoInfo,
@@ -413,21 +414,19 @@ async fn landed_over(
     failed: &GitError,
     cancel: &CancellationToken,
 ) -> bool {
-    let (local, at) = match target {
-        CheckoutTarget::Branch { name } => (name, None),
-        CheckoutTarget::Create { local, .. } => {
-            if !matches!(failed, GitError::Failed { code: 1, .. }) {
-                return false;
-            }
+    if !matches!(failed, GitError::Failed { code: 1, .. }) {
+        return false;
+    }
+    let (local, moved_to) = match target {
+        CheckoutTarget::Branch { name: local } | CheckoutTarget::Create { local, .. } => {
             (local, None)
         }
-        CheckoutTarget::ForceCreate { local, start } => (local, Some(start)),
+        CheckoutTarget::ForceCreate { local, start } => (local, Some(*start)),
     };
     refs::head_state(executor, &repo.workdir, cancel)
         .await
         .is_ok_and(|head| {
-            head.branch.as_ref() == Some(local)
-                && at.is_none_or(|at| head.oid.is_some_and(|oid| oid.to_hex() == *at))
+            head.branch.as_ref() == Some(local) && (moved_to.is_none() || head.oid == moved_to)
         })
 }
 

@@ -37,18 +37,19 @@ pub enum CheckoutTarget {
     /// `Move <branch> to <remote branch>` takes this form only for the branch HEAD stands on, which
     /// git has no held form for; any other goes through [`move_if_at`].
     ///
-    /// Always with `--no-track`: `branch.autoSetupMerge` (on by default)
-    /// reaches an existing branch too, so a remote-tracking `start` swaps
-    /// `branch.<local>.remote` / `.merge` for its own (measured on 2.55:
-    /// `checkout -B` alike; `reset --hard`, `branch -f` and a local `start`
-    /// leave them). The reflog says only `branch: Reset to <start>`, so the
-    /// lost upstream shows in neither the log nor the screen; that string is
-    /// what finds such a move afterwards — a plain `reset --hard` writes
+    /// `start` is the commit, not a name for it: `branch.autoSetupMerge` (on by
+    /// default) reaches an existing branch too, and a remote-tracking name
+    /// there swaps `branch.<local>.remote` / `.merge` for its own (measured
+    /// on 2.55: `checkout -B` alike; `reset --hard`, `branch -f` and a local
+    /// name leave them), which neither the log nor the screen shows. An object
+    /// name tracks nothing, and `--no-track` says so whatever that holds. The
+    /// reflog says `branch: Reset to <start>`, which is what finds such a move
+    /// afterwards — a plain `reset --hard` writes
     /// `reset: moving to <start>` and keeps the upstream, and HEAD's own
     /// reflog cannot tell (`checkout: moving from A to B` from another
     /// branch, `from B to B` on the same one). Held by
     /// `upstream_integration::moving_a_branch_onto_a_remote_ref_leaves_its_upstream_alone`.
-    ForceCreate { local: String, start: String },
+    ForceCreate { local: String, start: Oid },
 }
 
 /// What a move did.
@@ -108,12 +109,10 @@ pub async fn checkout(
         CheckoutTarget::Create { local, at, .. } => cmd
             .args(["--no-track", "--create", local.as_str()])
             .arg(at.to_hex()),
-        // `--no-track` is load-bearing: without it a remote-tracking start
-        // silently overwrites the existing branch's upstream
-        // (`CheckoutTarget::ForceCreate`).
-        CheckoutTarget::ForceCreate { local, start } => {
-            cmd.args(["--no-track", "--force-create", local, start])
-        }
+        // `--no-track` as above.
+        CheckoutTarget::ForceCreate { local, start } => cmd
+            .args(["--no-track", "--force-create", local.as_str()])
+            .arg(start.to_hex()),
     };
     match executor.run(cmd, cancel).await {
         Ok(_) => Ok(CheckoutOutcome::Moved),

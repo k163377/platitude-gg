@@ -830,10 +830,10 @@ witnessed! {
         /// other by a plain switch).
         checkout_force_create: Write::Tree(TreeWrite::Checkout {
             target: CheckoutTarget::ForceCreate { .. },
-        }) => nothing, |_| TreeWrite::Checkout {
+        }) => nothing, |scene| TreeWrite::Checkout {
             target: CheckoutTarget::ForceCreate {
                 local: "side".into(),
-                start: "main".into(),
+                start: scene.tip("main"),
             },
         };
         checkout_tracking: Write::Tree(TreeWrite::Checkout {

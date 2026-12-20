@@ -300,7 +300,8 @@ Item {
                              : act === "delete-tag-both" ? "both-delete" : "")
         } else if (act === "move-branch") {
             // Past the question, for the write it guards.
-            page.switchTo(GitFacts.moveOnto(page.refFacts.leadOf("remote", arg, "").local, arg))
+            const lead = page.refFacts.leadOf("remote", arg, "")
+            page.switchTo(GitFacts.moveOnto(lead.local, lead.at))
         } else {
             return false
         }

@@ -582,19 +582,16 @@ impl RepoTab {
             tracing::warn!("a move that goes nowhere");
             return false;
         };
-        let lands = match &target {
-            CheckoutTarget::Branch { .. } => None,
-            CheckoutTarget::Create { reading, .. } => Some(reading.clone()),
-            CheckoutTarget::ForceCreate { start, .. } => super::holds::lands_of(start),
-        };
         let door = match &target {
-            CheckoutTarget::Branch { name } => Door::Switch { name },
-            CheckoutTarget::Create { local, .. } | CheckoutTarget::ForceCreate { local, .. } => {
-                Door::SwitchRemote {
-                    lands: lands.as_ref(),
-                    local,
-                }
+            // A branch moved to a commit names no remote branch: the press
+            // relies on the branch alone.
+            CheckoutTarget::Branch { name: local } | CheckoutTarget::ForceCreate { local, .. } => {
+                Door::Switch { name: local }
             }
+            CheckoutTarget::Create { local, reading, .. } => Door::SwitchRemote {
+                lands: Some(reading),
+                local,
+            },
         };
         let gate = Gate::Door(door);
         let target = target.clone();
