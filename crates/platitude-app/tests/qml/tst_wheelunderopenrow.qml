@@ -54,8 +54,10 @@ Item {
         id: gestures
         property string activeKey: ""
         property string editKey: ""
+        property string hereOid: ""
         property bool menuOpen: false
         property string editMode: ""
+        property string editKind: ""
         property string editText: ""
         property bool editRefused: false
         property string editRefusedWhy: ""

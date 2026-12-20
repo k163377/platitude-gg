@@ -46,6 +46,7 @@ Item {
         GraphTailFooter {
             width: 120
             graphModel: QtObject {
+                signal statsChanged()
                 property var tailGeometry: [{ "kind": "through", "lane": 0, "color": 0, "dashed": false }]
                 property bool truncated: true
                 property int walkedTotal: 100

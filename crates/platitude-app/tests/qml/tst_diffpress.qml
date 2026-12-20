@@ -20,7 +20,7 @@ Item {
     height: Theme.rowHeight * 4
 
     LineRuler {
-        id: ruler
+        id: lineRuler
         textFormat: TextEdit.RichText
     }
     component DiffRow: DiffRowDelegate {
@@ -45,7 +45,7 @@ Item {
         rowWidth: root.width
         codeX: 0
         charW: 8
-        ruler: ruler
+        ruler: lineRuler
         seatW: Theme.iconMd + Theme.spaceXs
         partial: true
         refusedWhy: ""

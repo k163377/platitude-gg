@@ -35,7 +35,7 @@ Item {
         result: "exit 128"
         duration: "1 ms"
         output: root.payload
-        sel: ({})
+        sel: undefined
         charW: 8
         commandsModel: null
         ruler: null

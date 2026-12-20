@@ -22,8 +22,7 @@ Control {
     font.pixelSize: Theme.fontMd
 
     /// A stopped merge with conflicts: two badges, in the page's shape the group reads (`curPage.pageWorktree` / …).
-    /// The identity and old-git badges read `AppBackend`, staged empty for these runs (`xtask::qmltest`), so they
-    /// stay down.
+    /// The identity and old-git badges read `AppBackend`, whose stand-in has neither to say, so they stay down.
     readonly property QtObject worktree: QtObject {
         id: worktree
         property string opText: "MERGING"
@@ -32,6 +31,7 @@ Control {
         property int opStep: 0
         property int opSteps: 0
         property bool hasConflicts: true
+        readonly property int conflictCount: hasConflicts ? 1 : 0
         property int lfsNeeded: 0
     }
     readonly property QtObject graph: QtObject {
@@ -39,6 +39,7 @@ Control {
         property bool failed: false
         property bool stale: false
         property bool silent: false
+        property string error: ""
     }
     readonly property QtObject tab: QtObject {
         id: tab

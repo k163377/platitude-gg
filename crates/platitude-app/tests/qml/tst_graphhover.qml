@@ -68,6 +68,11 @@ Item {
     property bool liveModel: false
     ListModel {
         id: liveRows
+        /// `GraphModel.carriedAt`: no row here is another worktree's.
+        property int carriedRevision: 0
+        function carriedAt(row) {
+            return undefined
+        }
     }
     function liveCommit(n) {
         return Object.assign(root.commit(n), { "labels": "", "co_authors": "", "geometry": "" })
@@ -187,6 +192,12 @@ Item {
             property real graphFullWidth: 60
             property real graphXOffset: 0
             property int headRow: -1
+            property int wipAdded: 0
+            property int wipModified: 0
+            property int wipDeleted: 0
+            property int wipRenamed: 0
+            property int wipCopied: 0
+            property int wipConflicted: 0
             property string namingOid: ""
             property string namingText: ""
             property string namingOpenedWith: ""

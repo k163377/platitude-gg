@@ -13,6 +13,7 @@ Item {
         id: page
         property var pageCommands: null
         property bool commandsWrong: false
+        property bool commandsLit: false
         property bool commandsOpen: true
         property int toggled: 0
         function toggleCommands() {

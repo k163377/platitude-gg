@@ -14,6 +14,7 @@ Item {
     /// As much of `DetailsModel` as the card reads: one commit whose recorded message differs from its saved cut.
     readonly property QtObject model: QtObject {
         id: model
+        signal changed()
         property string shaHex: "a1"
         property string messageSubject: "  indented subject"
         property string messageBody: "The body.\n\n"

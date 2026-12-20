@@ -251,8 +251,8 @@ pub(super) const ENTRIES: &str =
       directories under it, because `import platitude.ui` and
       `import platitude.ui.<name>` resolve by directory name; the
       Rust-backed `platitude` module is staged all but empty, with the
-      stand-ins under tests/qml/stubs (`GitFacts`, `Harness`, `InputClock`,
-      `PerfProbe`) as its singletons. Nothing of the app is compiled.
+      stand-ins under tests/qml/stubs (`AppBackend`, `GitFacts`, `Harness`,
+      `InputClock`, `PerfProbe`) as its singletons. Nothing of the app is compiled.
       Every file runs in a process of its own — the files named (by stem,
       `tst_ink`) or, with none named, all of them — and a red file does
       not stop the rest. Every TestCase a file declares has to be in the

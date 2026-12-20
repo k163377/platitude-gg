@@ -7,6 +7,10 @@ import QtQuick
 // so that the part can stand there at all. The rules are Rust's (`models::facts`, `encode`, tested there); a test that
 // leans on an answer here is testing this stand-in, not the app.
 QtObject {
+    /// `offers::worktree_rename`'s word for a worktree's row word (`models::nav`): the repository's own has none.
+    function worktreeRename(state) {
+        return state === "MAIN" ? "" : state === "LOCKED" ? "locked" : state === "PRUNABLE" ? "gone" : "box"
+    }
     /// `encode::chips_shown`: the chips less the ones `gone` names by key, a held mark gone with its worktree
     /// taken off. `gone` is left undefined by a stand-in view with no model behind it.
     function chipsShown(chips, gone) {
