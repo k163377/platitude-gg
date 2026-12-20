@@ -68,9 +68,10 @@ impl Record for NotTracked {
 
 /// `kind` — `branch` lands on a local branch, `remote` makes `local` at
 /// the commit `at` and sets it to track `reading` (the remote-tracking ref
-/// as the listing names it), `force` moves `local` to the commit `start`
-/// first — and `local`, the branch every move lands on, beside the
-/// variant's own parts.
+/// as the listing names it) — and `local`, the branch every move lands on,
+/// beside the variant's own parts. A branch moved to a commit first is
+/// core's own step (`TreeWrite::CheckoutMovingBranch`): no press hands one
+/// over, and its `force` does not read back.
 impl Record for CheckoutTarget {
     fn to_map(&self) -> QVariantMap {
         match self {
@@ -80,10 +81,9 @@ impl Record for CheckoutTarget {
                 .put("local", local)
                 .put("at", &at.to_hex())
                 .put("reading", reading.short()),
-            Self::ForceCreate { local, start } => Fields::new()
-                .put("kind", "force")
-                .put("local", local)
-                .put("start", &start.to_hex()),
+            Self::ForceCreate { local, .. } => {
+                Fields::new().put("kind", "force").put("local", local)
+            }
         }
         .done()
     }
@@ -100,13 +100,6 @@ impl Record for CheckoutTarget {
                     local,
                     at: super::wire::oid_arg(&at)?,
                     reading: platitude_core::remote::TrackingRef::listed(&reading),
-                }
-            }
-            "force" => {
-                let start: String = field(map, "start")?;
-                Self::ForceCreate {
-                    local,
-                    start: super::wire::oid_arg(&start)?,
                 }
             }
             _ => return None,
@@ -128,25 +121,31 @@ mod tests {
         }
     }
 
+    fn back(asked: &CheckoutTarget) -> Option<CheckoutTarget> {
+        let held = Optional::some(asked.clone());
+        <Optional<CheckoutTarget> as QVariantConvertible>::try_from_qvariant(&held.to_qvariant())
+            .and_then(|read| read.as_ref().cloned())
+    }
+
     #[test]
-    fn every_move_round_trips() {
-        let moves = [
-            CheckoutTarget::Branch {
-                name: "main".into(),
-            },
-            made(),
-            CheckoutTarget::ForceCreate {
-                local: "feat".into(),
-                start: platitude_core::Oid::from_hex_str(&"a".repeat(40)).expect("an object name"),
-            },
-        ];
-        for asked in moves {
-            let held = Optional::some(asked.clone());
-            let back = <Optional<CheckoutTarget> as QVariantConvertible>::try_from_qvariant(
-                &held.to_qvariant(),
-            );
-            assert_eq!(back.and_then(|b| b.as_ref().cloned()), Some(asked));
+    fn every_move_a_press_sends_round_trips() {
+        let branch = CheckoutTarget::Branch {
+            name: "main".into(),
+        };
+        for asked in [branch, made()] {
+            assert_eq!(back(&asked), Some(asked));
         }
+    }
+
+    /// The one move that takes commits off a branch asks first, so none
+    /// reads back off the page as a plain checkout.
+    #[test]
+    fn a_branch_moved_first_is_no_checkout_of_the_pages() {
+        let moved = CheckoutTarget::ForceCreate {
+            local: "feat".into(),
+            start: platitude_core::Oid::from_hex_str(&"a".repeat(40)).expect("an object name"),
+        };
+        assert_eq!(back(&moved), None);
     }
 
     #[test]

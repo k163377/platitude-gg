@@ -995,9 +995,9 @@ impl RepoTab {
     /// the write is held to (`RepoTab::stop_seen`).
     /// `target` is the move as the page holds it (`GitFacts.switchMove`):
     /// onto a local branch, or a new one tracking a remote-tracking ref. A
-    /// local branch moved to a commit first (`GitFacts.moveOnto`) comes from
-    /// the harness's `move-branch` alone, and nothing is asked here of what
-    /// that takes off it: the page's goes to [`Self::checkout_moving_branch`].
+    /// local branch that is moved first goes to
+    /// [`Self::checkout_moving_branch`], which asks of what that takes off
+    /// it.
     ///
     /// Answers whether the queue took it: a move its door holds is turned
     /// away (`hub::Gate`), and the page marks nothing on its way then

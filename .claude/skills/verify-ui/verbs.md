@@ -48,7 +48,7 @@
 - `diff-escape b.txt --preset dirty`: Esc が diff を下ろすこと(判定は行だけ)— 詳細は `AutoActDiffVerbs.qml`
 - `plan-escape` / `plan-escape-held`(`--preset plan`): Esc がプランを下ろすのは出口が 1 押しの時だけ(`Discard` の 2 状態は `RebasePlanPane.qml`。判定は行だけ)— 詳細は `AutoActPlanVerbs.qml`
 - `preview-close art/logo.png --preset pictures`: 画像を開いて閉じる(判定は行だけ)— 詳細は `AutoActDiffVerbs.qml`
-- `dbl-local` / `dbl-remote` / `move-branch` / `commands` / `commands-fail`
+- `dbl-local` / `dbl-remote` / `commands` / `commands-fail`
 - `name-branch <名前> --preset deep`(**引数と preset が要る**): 一番上の行の右クリックのメニューの `Create branch here…` で新しいブランチの質問を立て、名前を打って Enter = 書き込み動詞が共通で通る barrier の主張を見張る席 — 詳細は `AutoActGraphReclickVerbs.qml` の `commitBranchTimer` と `verify/verbs/graph.rs`
 - `commands-fail-shut` [`fold`](**`--allow-write-failure` が要る**): 印が赤いまま、パネルが下りている姿 — 詳細は `AutoActCommandsVerbs.qml`
 - `commands-escape`(引数なし。**`--allow-write-failure` が要る**): 同じパネルを Esc で下ろす(`RepoPage.escapePressed`)— 詳細は `AutoActCommandsVerbs.qml`
@@ -213,7 +213,7 @@
 - `rebase-edit-stop-out`(**`--preset plan`**。**`rebase-edit-stop` の続き** — 同じ `edit` 停止をカードの `--continue` で下ろし、`op_exit_landed` を読む。詳細は `AutoActPlanVerbs.qml` の `planEditStopTimer`)
 - `switch-lands`(引数 `<ブランチ>[:<stash の本数>[:<diff を開いておくファイル>]]`。**2 本で 1 組** — `feature/clash:0 --preset clashing` と `feature/topic-a:2 --preset switch-carry`。`feature/topic-a:2:docs/guide.md --preset postcheckout --allow-write-failure` は移動が着地した後に `post-checkout` が断る側(開いていた diff が閉じる)。**移動が落ち着いた所**(`switch` では撮れない)— 詳細は `AutoActSwitchVerbs.qml` の `switch-lands` の枝と `switchLandsTimer`)
 - `switch-mark`(**引数は `<ブランチ>:asks` か `<ブランチ>:plain`(必須)**、形ごとの preset は登録表の行。**左メニューの ref メニューの `switch` 行が着る黄の `!`** — 詳細は `AutoActSwitchVerbs.qml` の `switch-mark` の枝)
-- `move-ask`(引数はリモート ref(`origin/main`)、**`--preset diverged` が要る**。**ローカルが自分のコミットを持っているリモート行に降りる `Move <branch> to <remote branch>?` のバー**(答えて着地するまでは `ask-over-notice` の `:answered`。`move-branch` は質問も先端の照合も無い別の道 = `switch --force-create` 1 本で、画面の押下は通らない)— 詳細は `AutoActSwitchVerbs.qml` の `moveAskTimer`、判定は `verify/verbs/switch.rs`)
+- `move-ask`(引数はリモート ref(`origin/main`)、**`--preset diverged` が要る**。**ローカルが自分のコミットを持っているリモート行に降りる `Move <branch> to <remote branch>?` のバー**(答えて着地するまでは `ask-over-notice` の `:answered`)— 詳細は `AutoActSwitchVerbs.qml` の `moveAskTimer`、判定は `verify/verbs/switch.rs`)
 - `question-waits`(引数 `<リモート ref>:<box|question>`、**`--preset diverged` が要る**。**グラフの名前の欄か upstream の質問に名前を打ってある間に来た `Move <branch> to <remote branch>?` が順を待ち、それを閉じると降りる** — 詳細は `AutoActSwitchVerbs.qml` の `questionWaitsTimer`、判定は `verify/verbs/switch.rs`)
 - `ask-over-notice`(引数はリモート ref(既定 `origin/main`)、**`--preset diverged` が要る**。**報せバーが立っている間に出した質問は報せの後ろで待ち(画面に出ない)、Esc は報せが取り、報せが消えたコマで質問がその高さに立つ(`in_place=`)**。`origin/main:answered` は逆向き = 質問の回数押しの途中に来た報せが、押し切った後の満ちた絵の間も待ち(`waits=`)、質問が消えるコマでその高さに立つ。絵では答えられない — 詳細は `AutoActSwitchVerbs.qml` の `askOverNoticeTimer` / `askAnsweredTimer`、判定は `verify/verbs/switch.rs`)
 - `switch-stopped` / `switch-stopped-go`(**引数は `<ブランチ>[:<stash の本数>]`(必須)**、バーの 2 形は登録表の行で**対で撮る**。**止まった操作の上で switch した時に降りる質問バー**と、それに答えた着地(3 形目は `switch-conflicted[-go]`)— 詳細は `AutoActSwitchVerbs.qml` の `switch-stopped` の枝)

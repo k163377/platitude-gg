@@ -32,7 +32,6 @@ QtObject {
                 "set-upstream-go", "set-upstream-enter", "publish-upstream",
                 "delete-stash-row", "stash-apply-row", "stash-pop-row", "carried-apply", "carried-apply-refused",
                 "branch-at-tag", "dbl-local", "dbl-remote", "ref-list-pick", "graph-rename", "commit-branch-go",
-                "move-branch",
                 "name-branch", "squash", "reword", "cherry-pick", "reset-soft",
                 "fold-first-commit", "drop-last-commit",
                 "reset-mixed", "reset-hard", "drop-commit-go", "merge-branch",

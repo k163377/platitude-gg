@@ -792,7 +792,7 @@ FocusScope {
     // What blocks a move (an operation standing, unmerged paths) is core's rule (offers::moves_blocked), and clearing
     // it is one question for both — every blocker is answered on this bar (user decision — ask before changing; デザイン規約
     // §進行中の操作から出る). **Asked before anything is sent** — git's refusal would put a red log line where a question
-    // belongs. **Gated in both `switchToRef` (the hand's road) and `switchTo` (automation and the force road)**: the
+    // belongs. **Gated in both `switchToRef` (the hand's road) and `switchTo` (automation's)**: the
     // first alone lets `checkoutMovingBranch`'s "what would be lost" read run under the standing operation; the second
     // alone raises `Move <branch> to <remote branch>?` and the abort question back to back. **The agreement travels as
     // the `leaving` argument**, never a page property: re-entered, the gate would read its own answer and stand for

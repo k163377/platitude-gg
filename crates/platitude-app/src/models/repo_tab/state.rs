@@ -589,8 +589,8 @@ impl RepoTab {
             return false;
         };
         let door = match &target {
-            // A branch moved to a commit names no remote branch: the press
-            // relies on the branch alone.
+            // A branch moved to a commit names no remote branch: it relies on
+            // the branch alone.
             CheckoutTarget::Branch { name: local } | CheckoutTarget::ForceCreate { local, .. } => {
                 Door::Switch { name: local }
             }

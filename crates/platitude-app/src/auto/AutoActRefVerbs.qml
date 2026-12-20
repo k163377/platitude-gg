@@ -300,13 +300,6 @@ AutoActPart {
                                act === "push-tag" ? "push"
                              : act === "delete-remote-tag" ? "remote-delete"
                              : act === "delete-tag-both" ? "both-delete" : "")
-        } else if (act === "move-branch") {
-            // A local branch moved and landed on by one `switch --force-create`: `RepoTab.checkout` asks nothing of
-            // what that takes off the branch, and holds it to no tip. No press of the page's goes this road: a press
-            // moves a branch by `RepoTab.checkoutMovingBranch`, which asks first where commits come off it
-            // (`move-ask`).
-            const lead = page.refFacts.leadOf("remote", arg, "")
-            page.switchTo(GitFacts.moveOnto(lead.local, lead.at))
         } else {
             return false
         }

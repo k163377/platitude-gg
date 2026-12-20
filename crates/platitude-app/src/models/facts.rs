@@ -446,23 +446,6 @@ impl GitFacts {
         })
     }
 
-    /// The local branch `local` moved to the commit `start` before HEAD lands
-    /// on it, asking nothing of what that takes off it. None for a `start`
-    /// that spells no commit. The harness's `move-branch` is its one caller:
-    /// the page moves a branch by `RepoTab.checkoutMovingBranch`, which asks
-    /// where commits would come off it.
-    #[qslot]
-    fn move_onto(
-        &self,
-        local: String,
-        start: String,
-    ) -> Optional<platitude_core::branch::CheckoutTarget> {
-        Optional::new(
-            crate::encode::oid_arg(&start)
-                .map(|start| platitude_core::branch::CheckoutTarget::ForceCreate { local, start }),
-        )
-    }
-
     /// Whether the move a press already sent has reached the screen —
     /// `RepoPage` holds the next press until it has, so a double press
     /// sends one command. `landing_listed`: the branch it lands on is
