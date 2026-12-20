@@ -139,9 +139,9 @@ mod periodic {
         }
     }
 
-    /// A bisect is the one thing `OpState::any` counts that a stash leaves
-    /// alone, which is why the carry's guard reads `InProgress::from_state` —
-    /// a dirty tree under a bisect still carries.
+    /// A stash leaves a bisect running, so the carry's guard need not count
+    /// it: it reads `InProgress::from_state`, which no bisect is, and a dirty
+    /// tree under a bisect still carries.
     #[test]
     #[ignore = "what git's stash leaves of a bisect: not worth the pre-merge run"]
     fn a_bisect_survives_a_stash() {

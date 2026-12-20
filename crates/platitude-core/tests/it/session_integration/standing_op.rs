@@ -1,5 +1,6 @@
 //! Rewrites fired while another operation stands: refused whole, with
-//! nothing rewritten and nothing stashed.
+//! nothing rewritten and nothing stashed. A bisect stops a plan's run the
+//! same way, and no carry.
 //!
 //! The trap (measured in `integrate_integration::standing_op`): git refuses
 //! a rebase under a standing merge in the words of a dirty tree, and the
@@ -35,6 +36,18 @@ fn standing_merge() -> TestRepo {
     repo.write_file("f.txt", "resolved by hand\n");
     repo.git(&["add", "f.txt"]);
     repo
+}
+
+/// A plan's run over the tip alone, picked as it is.
+fn plan_of_the_tip(repo: &mut TestRepo) -> HistoryWrite {
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    HistoryWrite::RebaseInteractive {
+        upstream: repo.git(&["rev-parse", "HEAD~1"]),
+        steps: vec![RebaseStep::pick(head.clone(), "the tip")],
+        options: platitude_core::integrate::RebaseOptions::default(),
+        expect_head: oid(&head),
+        head: repo.head_seen(),
+    }
 }
 
 /// Every writing git command the session spawned.
@@ -85,19 +98,11 @@ async fn a_plan_run_under_a_standing_merge_is_refused_before_anything_is_spawned
     install_todo_editor();
     let mut repo = standing_merge();
     let head = repo.git(&["rev-parse", "HEAD"]);
-    let base = repo.git(&["rev-parse", "HEAD~1"]);
     let resolved = std::fs::read_to_string(repo.path.join("f.txt")).expect("read");
 
     let (sink, session) = opened(&repo).await;
     session
-        .submit(HistoryWrite::RebaseInteractive {
-            upstream: base,
-            steps: vec![RebaseStep::pick(head.clone(), "main change")],
-            options: platitude_core::integrate::RebaseOptions::default(),
-            // The very tip the plan was composed against.
-            expect_head: oid(&head),
-            head: repo.head_seen(),
-        })
+        .submit(plan_of_the_tip(&mut repo))
         .expect("accepted");
     let refusal = write_result(&sink, OperationKind::Rebase)
         .await
@@ -143,13 +148,7 @@ async fn a_plan_run_under_a_rebase_stopped_since_says_the_rebase() {
     install_todo_editor();
     let mut repo = diverged();
     let head = repo.git(&["rev-parse", "HEAD"]);
-    let run = HistoryWrite::RebaseInteractive {
-        upstream: repo.git(&["rev-parse", "HEAD~1"]),
-        steps: vec![RebaseStep::pick(head.clone(), "main change")],
-        options: platitude_core::integrate::RebaseOptions::default(),
-        expect_head: oid(&head),
-        head: repo.head_seen(),
-    };
+    let run = plan_of_the_tip(&mut repo);
     let (sink, session) = opened(&repo).await;
     repo.git_expect_failure(&["rebase", "side"]);
     let stopped_on = repo.git(&["rev-parse", "HEAD"]);
@@ -338,4 +337,76 @@ async fn a_rebase_onto_that_meets_a_cherry_pick_begun_since_stops_at_the_carry()
             "{store}: nothing was stashed"
         );
     }
+}
+
+/// A bisect refuses a plan's run, where every other rewrite goes on under one:
+/// what the row's badge names is what the run is held to.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plan_run_under_a_bisect_is_refused_for_the_bisect() {
+    install_todo_editor();
+    let mut repo = diverged();
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    // No commit is named good or bad yet, so HEAD stays on the branch and the
+    // bisect is all there is to refuse the run for.
+    repo.git(&["bisect", "start"]);
+
+    let (sink, session) = opened(&repo).await;
+    session
+        .submit(plan_of_the_tip(&mut repo))
+        .expect("accepted");
+    assert_eq!(
+        report_kind(&sink, OperationKind::Rebase).await,
+        Some((
+            platitude_core::report::ReportKind::RewriteWhileStanding,
+            "bisect".to_string()
+        ))
+    );
+    assert_eq!(wrote_anything(&sink), Vec::<String>::new());
+    assert_eq!(repo.git(&["rev-parse", "main"]), head);
+    session.close_and_wait().await;
+}
+
+/// A stash leaves a bisect running, and a bisect is none of the operations the
+/// carry's guard reads (`InProgress`): the work carries under one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dirty_tree_under_a_bisect_still_carries() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    repo.git(&["switch", "-c", "topic"]);
+    repo.commit_file("t.txt", "topic\n", "topic one");
+    repo.git(&["switch", "main"]);
+    repo.commit_file("m.txt", "main\n", "main moved");
+    repo.git(&["switch", "topic"]);
+    repo.git(&["bisect", "start"]);
+    repo.git(&["bisect", "bad", "topic"]);
+    repo.git(&["bisect", "good", "main~1"]);
+    // HEAD is detached at the bisect's midpoint; what is proved is only that
+    // the carry ran.
+    repo.write_file("a.txt", "uncommitted\n");
+
+    let (sink, session) = opened(&repo).await;
+    session
+        .submit(HistoryWrite::Rebase {
+            head: repo.head_seen(),
+            onto: branch_row(&mut repo, "main"),
+            options: platitude_core::integrate::RebaseOptions::default(),
+        })
+        .expect("accepted");
+    assert_eq!(
+        write_result(&sink, OperationKind::Rebase).await,
+        None,
+        "the rewrite was not refused for the bisect"
+    );
+    assert!(
+        wrote_anything(&sink)
+            .iter()
+            .any(|display| command_words(display).starts_with("stash push")),
+        "the carry went round through a stash: {:?}",
+        wrote_anything(&sink)
+    );
+    assert!(
+        repo.path.join(".git").join("BISECT_LOG").exists(),
+        "and the bisect is still running"
+    );
+    session.close_and_wait().await;
 }
