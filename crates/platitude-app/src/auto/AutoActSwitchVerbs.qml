@@ -74,14 +74,16 @@ AutoActPart {
             // `-go` — nothing moves; the row's words (`Open <mark><worktree>`) are `switch-mark`'s
             // (`<branch>:plain --preset worktrees`).
             // `side/here:busy --preset slowhook-beside`: the same press while this window's commit is out, held by the
-            // preset's hook until the app is on its way out. Nothing is written here, so neither road there waits for
-            // it (`doors::Door::OpenHolder`, `menu::decide`'s `Reach`): the left menu's row is raised under the commit
-            // and its `Open` read (`live=`), then the press made. Turned away, the run ends where the tab stood.
+            // preset's hook until the app is on its way out, then the press back on the branch the commit runs on.
+            // Neither writes anything where it is made, and a commit puts no worktree on another branch, so no road
+            // waits for it (`doors::Door::OpenHolder`, `menu::decide`'s `Reach`): before each press the left menu's
+            // row is raised and its `Open` read. Turned away, the run ends where the tab stood.
             const want = arg.split(":")
             switchHeldTimer.branch = want[0]
             switchHeldTimer.busy = want.length > 1 && want[1] === "busy"
-            switchHeldTimer.order = switchHeldTimer.busy ? ["sent", "raised", "pressed"] : ["pressed"]
             switchHeldTimer.wanted = sidebarPane.worktreesModel.worktreeHolding(want[0])
+            switchHeldTimer.home = worktree.branch
+            switchHeldTimer.homePath = repoTab.repoPath
             switchHeldTimer.start()
         } else if (act === "switch-stopped" || act === "switch-stopped-go"
                    || act === "switch-conflicted" || act === "switch-conflicted-go") {
@@ -672,20 +674,48 @@ AutoActPart {
     }
     // The page stays through the restand (`Hub::restand_tab`), so this driver reads the answer. Any end ends the run: a
     // build that raised a bar instead never moves the tab, and `bar=` is what it fails on; a press turned away
-    // (`went=false`) moves nothing either.
+    // (`went=false`, `back=false`) moves nothing either.
     PageStage {
         id: switchHeldTimer
         name: "switch_held"
         property string branch: ""
         property string wanted: ""
-        /// The press made under this window's held commit.
+        /// The branch out where the run starts, and that worktree: where the press back goes.
+        property string home: ""
+        property string homePath: ""
+        /// The presses made under this window's held commit, there and back.
         property bool busy: false
-        function stood() {
-            return switchHeldTimer.wanted !== ""
-                && GitFacts.samePath(repoTab.repoPath, switchHeldTimer.wanted)
+        /// What the page goes on owing at the end: back where the commit runs, the look at that worktree's branch the
+        /// arrival is owed waits for the commit (`WorktreeBranchFlow.doorOpen`); nothing drawn waits with it.
+        readonly property var owed: switchHeldTimer.busy ? ["landing"] : []
+        function standsAt(path) {
+            return path !== "" && GitFacts.samePath(repoTab.repoPath, path)
         }
-        /// The commit put out, and the left menu's row raised under it: answers whether that menu is up to be read.
-        function raisedUnderCommit() {
+        /// What a press answered, or the row raised before it said: false too where the run ended before it.
+        function said(fact) {
+            return switchHeldTimer.kept(fact) && switchHeldTimer.witnessed(fact)
+        }
+        function turnedAway() {
+            const op = switchHeldTimer
+            return graphPane.askCard.settled || ["went", "back"].some(press => op.kept(press) && !op.witnessed(press))
+        }
+        function raiseRow(stage, branch) {
+            switchHeldTimer.input(stage, () => page.openRefMenu("branch", branch, branch,
+                                                                branchesModel.oidOfName(branch)))
+        }
+        /// The press on `branch`, kept as `fact` — under the commit what its row in the menu standing says first.
+        function pressBranch(fact, branch) {
+            const op = switchHeldTimer
+            op.input(fact, () => {
+                if (op.busy) {
+                    op.witness(fact + "_live", !refSwitchItem.blocked)
+                    refMenu.dismiss()
+                }
+                op.witness(fact, page.switchToRef("branch", branch) === true)
+            })
+        }
+        /// The commit put out, then there and back under it, each by its row raised and its press.
+        function roundUnderCommit() {
             const op = switchHeldTimer
             if (op.at("start")) {
                 if (Awaited.all("switch_held_idle", { "live": driver.menusLive(), "page": PageSettled.settled(page) }))
@@ -694,42 +724,46 @@ AutoActPart {
                         wipPane.setMessage("chore: held by a hook", "")
                         return driver.pressCommitNow("commit")
                     })
-                return false
-            }
-            if (op.at("sent")) {
+            } else if (op.at("sent")) {
                 if (Awaited.all("switch_held_out", { "out": repoTab.busyCount !== 0 }))
-                    op.input("raised", () => page.openRefMenu("branch", op.branch, op.branch,
-                                                              branchesModel.oidOfName(op.branch)))
-                return false
+                    op.raiseRow("raised", op.branch)
+            } else if (op.at("went")) {
+                if (Awaited.all("switch_held_there", { "stood": op.standsAt(op.wanted),
+                                                       "page": PageSettled.settled(page) }))
+                    op.raiseRow("raised_back", op.home)
+            } else if (Awaited.all("switch_held_menu", { "menu": refMenu.opened })) {
+                if (op.at("raised"))
+                    op.pressBranch("went", op.branch)
+                else
+                    op.pressBranch("back", op.home)
             }
-            return Awaited.all("switch_held_menu", { "menu": refMenu.opened })
         }
         onTriggered: {
             const op = switchHeldTimer
-            if (!op.at("pressed")) {
-                if (op.busy && !op.raisedUnderCommit())
-                    return
-                op.input("pressed", () => {
-                    if (op.busy) {
-                        op.witness("live", !refSwitchItem.blocked)
-                        refMenu.dismiss()
-                    }
-                    op.witness("went", page.switchToRef("branch", op.branch) === true)
-                })
+            const last = op.busy ? "back" : "went"
+            if (!op.at(last) && !op.turnedAway()) {
+                if (op.busy)
+                    op.roundUnderCommit()
+                else
+                    op.pressBranch("went", op.branch)
                 return
             }
             op.complete({
                 "name": "switch_held_ended",
                 "when": () => ({
-                    "ended": !op.witnessed("went") || graphPane.askCard.settled
-                             || (op.stood() && PageSettled.settled(page)) }),
-                "report": () => "switch_held stood=" + op.stood()
+                    "ended": op.turnedAway() || (op.standsAt(op.busy ? op.homePath : op.wanted)
+                                                 && PageSettled.missing(page).every(read => op.owed.includes(read))) }),
+                "report": () => "switch_held stood=" + (op.said("back") || op.standsAt(op.wanted))
                                 + " bar=" + graphPane.askCard.settled
-                                + " went=" + op.witnessed("went")
-                                + (op.busy ? " live=" + op.witnessed("live")
+                                + " went=" + op.said("went")
+                                + (op.busy ? " live=" + op.said("went_live")
+                                             + " back=" + op.said("back")
+                                             + " back_live=" + op.said("back_live")
+                                             + " home=" + op.standsAt(op.homePath)
                                              + " out=" + (repoTab.writesOutIds().length > 0) : "")
                                 + " wanted=" + op.wanted
-                                + " where=" + repoTab.repoPath })
+                                + " where=" + repoTab.repoPath,
+                "arriving": op.owed })
         }
     }
     // Waited on all the way down (`AskBar.settled`): while it opens, the bar is a red line with no words in it.
