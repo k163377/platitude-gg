@@ -316,8 +316,8 @@ pub(super) fn first_step_hook() -> String {
 /// outside a rebase, and every replayed step after the first. The path is
 /// relative because git runs a hook at the root of the working tree in a
 /// repository that is not bare (githooks(5)), where `.git` is the
-/// repository's own directory — the presets are plain repositories, and
-/// the rebase runs in their main worktree.
+/// repository's own directory: each preset that installs this is a plain
+/// repository, and the rebase runs in its main worktree.
 const FIRST_STEP_ONLY: &str = "[ -f .git/rebase-merge/msgnum ] || exit 0\n\
                                read -r step < .git/rebase-merge/msgnum\n\
                                [ \"$step\" = 1 ] || exit 0\n";
