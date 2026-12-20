@@ -300,10 +300,7 @@ mod tests {
     use std::path::Path;
 
     use super::{NOTE_MOUNT, SCRIPT, a_runner_verb, at, line, spelled};
-
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(String::from).collect()
-    }
+    use crate::linux::testkit::words;
 
     /// Spelled the way the container reads paths, whatever the host's
     /// spelling.
