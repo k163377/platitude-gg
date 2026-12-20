@@ -25,8 +25,12 @@
 //! the gate removes it ([`remove_container`]) and the next gate in this
 //! tree takes down what an earlier one left ([`take_down_earlier_gates`]),
 //! but a gate killed from outside leaves nothing running, so the
-//! container leaves once no verb has been in for a while and none is
-//! running. A mark counts as running for the step ceiling and no longer.
+//! container leaves once its gate has said nothing for a while
+//! ([`kept_up`]), no verb has been in and none is running. A verb's
+//! absence alone says nothing: between two of them the gate may stand in
+//! the machine's queue, or behind a measurement, for longer than any
+//! ceiling worth having. A mark counts as running for the step ceiling
+//! and no longer.
 //!
 //! **Every engine command out here is bounded**
 //! (`subprocess::bounded_both_streams`), with a file for what the engine
@@ -35,6 +39,7 @@
 
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 use super::engine;
@@ -59,14 +64,24 @@ const LOGS_MOUNT: &str = "/pgg-gate-logs";
 /// The container's own log in that directory.
 const CONTAINER_LOG: &str = "linux-container.log";
 
-/// The marks of the verbs in the container (`steps/`) and when one was
-/// last in (`live`) — inside it, so nothing crosses a mount. The scripts
-/// take it as an argument, so a test can point them where it may write.
+/// What the gate writes there while its side stands ([`kept_up`]). One
+/// name: a tree runs one gate at a time (`lanes::sole`), and takes down
+/// what an earlier one left before its own container starts.
+const BEAT: &str = "linux-container.beat";
+
+/// The marks of the verbs in the container (`steps/`) and when it was
+/// last wanted (`live`: a verb in or out, or the gate's beat) — inside
+/// it, so no time crosses a mount. The scripts take it as an argument, so
+/// a test can point them where it may write.
 const STATE_DIR: &str = "/run/pgg-gate";
 
-/// How long the container waits with no verb in it before it leaves on
-/// its own. The verbs of a side follow each other by seconds.
+/// How long the container waits with neither a verb in it nor a beat of
+/// its gate's before it leaves on its own.
 const IDLE: Duration = Duration::from_secs(5 * 60);
+
+/// How often the gate beats: several to an [`IDLE`], so that one the
+/// mount was late with is no leaving.
+const BEAT_EVERY: Duration = Duration::from_secs(60);
 
 /// How long an engine command about the container may take out here,
 /// against a daemon that may be wedged — each is seconds when it works.
@@ -145,7 +160,8 @@ pub(super) fn start_container(root: &Path, name: &str, gate: u32, tag: &str) -> 
         .arg(IDLE.as_secs().to_string())
         .arg((crate::watched::STEP_CEILING.as_secs() / 60).to_string())
         .arg(format!("{LOGS_MOUNT}/{CONTAINER_LOG}"))
-        .arg(STATE_DIR);
+        .arg(STATE_DIR)
+        .arg(format!("{LOGS_MOUNT}/{BEAT}"));
     let said = logs.join("linux-container.start.txt");
     // waits(measured): the start's cost, said on its line and judged by nothing
     let at = std::time::Instant::now();
@@ -176,6 +192,44 @@ pub(super) fn start_container(root: &Path, name: &str, gate: u32, tag: &str) -> 
         )),
         Answer::Unstarted(why) => Err(format!("the gate's container {container}: {why}")),
     }
+}
+
+/// Runs `side` — the gate's whole Linux side — with the container told all
+/// through it that its gate stands, so that it keeps until the gate takes
+/// it down.
+pub(crate) fn kept_up<T>(root: &Path, side: impl FnOnce() -> T) -> T {
+    let at = root.join("target").join("gate-logs").join(BEAT);
+    beating(&at, BEAT_EVERY, side)
+}
+
+/// Runs `side` with a count in `at` that moves every `every`, and takes
+/// the file away after it. A count, and not the file's time: the
+/// container's clock is not this machine's.
+fn beating<T>(at: &Path, every: Duration, side: impl FnOnce() -> T) -> T {
+    let (over, standing) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(move |scope| {
+        // In here, so that a side that panics lets the beats end too: the
+        // scope waits for them either way.
+        let over = over;
+        scope.spawn(move || {
+            let mut count = 0_u64;
+            loop {
+                count += 1;
+                // A beat that cannot be written is one the container never
+                // hears: it leaves on its ceiling, as with no gate at all.
+                let _ = std::fs::write(at, format!("{} {count}\n", std::process::id()));
+                // Nobody sends: it ends as `over` goes, with the side.
+                // waits(paced): the beat's own interval, which answers nothing out here
+                if standing.recv_timeout(every) != Err(RecvTimeoutError::Timeout) {
+                    break;
+                }
+            }
+            let _ = std::fs::remove_file(at);
+        });
+        let done = side();
+        drop(over);
+        done
+    })
 }
 
 /// The pid the tree's gate note names now, or why it cannot be read.
@@ -299,8 +353,8 @@ pub(crate) fn remove_container(root: &Path, name: &str) -> String {
             }
         }
         Answer::OutOfTime { after, .. } => format!(
-            "{name} was not removed within {:.0}s — it leaves on its own once no verb has \
-             been in it for {}s, and the next gate in this tree takes it down",
+            "{name} was not removed within {:.0}s — it leaves on its own {}s after its last \
+             verb and the end of this gate's side, and the next gate in this tree takes it down",
             after.as_secs_f32(),
             IDLE.as_secs()
         ),
@@ -502,10 +556,16 @@ fn stop_script() -> String {
     )
 }
 
-/// The container's own process: waits, and leaves when no verb has
-/// been in for `$1` seconds and none is running — a mark younger than
-/// `$2` minutes is a verb running. `$3` is where it says so, `$4` the
-/// state directory ([`STATE_DIR`]).
+/// The container's own process: waits, and leaves when it has been wanted
+/// by nobody for `$1` seconds — no verb in, no beat of its gate's — and no
+/// verb is running: a mark younger than `$2` minutes is one that is. `$3`
+/// is where it says so, `$4` the state directory ([`STATE_DIR`]), `$5`
+/// the gate's beat ([`BEAT`]), heard when what it says is not what it
+/// said at the last look.
+///
+/// A look that hears the beat is over: the container is wanted now. Read
+/// on, it would count what its own commands took as idleness, in whole
+/// seconds.
 ///
 /// A `live` it cannot read is read as now: a state directory it could
 /// not make keeps it up, for a removal to take down, rather than
@@ -514,17 +574,25 @@ const IDLE_SCRIPT: &str = "idle=$1\n\
      mark_minutes=$2\n\
      log=$3\n\
      state=$4\n\
+     beat=$5\n\
+     heard=\n\
      mkdir -p \"$state/steps\"\n\
      touch \"$state/live\"\n\
      say() { echo \"pgg-gate $(date -u +%FT%TZ) $1\"; echo \"pgg-gate $(date -u +%FT%TZ) $1\" >> \"$log\" 2>/dev/null; }\n\
-     say \"up: leaves after ${idle}s with no verb in, a verb's mark counts for ${mark_minutes} minutes\"\n\
+     say \"up: leaves after ${idle}s with no verb in and no beat of its gate's, a verb's mark counts for ${mark_minutes} minutes\"\n\
      while :; do\n\
      \x20 sleep 5\n\
+     \x20 said=$(cat \"$beat\" 2>/dev/null)\n\
+     \x20 if [ \"$said\" != \"$heard\" ]; then\n\
+     \x20 \x20 heard=$said\n\
+     \x20 \x20 touch \"$state/live\"\n\
+     \x20 \x20 continue\n\
+     \x20 fi\n\
      \x20 now=$(date +%s)\n\
      \x20 last=$(stat -c %Y \"$state/live\" 2>/dev/null || echo \"$now\")\n\
      \x20 running=$(find \"$state/steps\" -type f -mmin -\"$mark_minutes\" 2>/dev/null | wc -l)\n\
      \x20 if [ \"$running\" -eq 0 ] && [ $((now - last)) -ge \"$idle\" ]; then\n\
-     \x20 \x20 say \"leaving: no verb for $((now - last))s and none running\"\n\
+     \x20 \x20 say \"leaving: no verb and no beat for $((now - last))s, and no verb running\"\n\
      \x20 \x20 exit 0\n\
      \x20 fi\n\
      done\n";
@@ -666,12 +734,17 @@ mod tests {
         );
 
         let idle = super::IDLE_SCRIPT;
-        assert!(idle.contains("state=$4\n"), "{idle}");
+        assert!(idle.contains("state=$4\nbeat=$5\n"), "{idle}");
         assert!(
             idle.contains("[ \"$running\" -eq 0 ] && [ $((now - last)) -ge \"$idle\" ]"),
             "{idle}"
         );
         assert!(idle.contains("-mmin -\"$mark_minutes\""), "{idle}");
+        // A look that heard the beat is over before the clock is read.
+        assert!(
+            idle.contains("touch \"$state/live\"\n    continue\n  fi\n  now="),
+            "{idle}"
+        );
     }
 
     /// A root of this test's own with a state directory in it, and the
@@ -816,20 +889,24 @@ mod tests {
         );
     }
 
-    /// With one second of idle allowed and nothing running, it leaves on
-    /// its first look and says so where it was told to.
-    #[test]
+    /// The container's own process with `idle` seconds allowed and no verb
+    /// ever in, over `root`'s log, state and beat.
     #[cfg(target_os = "linux")]
-    fn the_idle_ceiling_lets_the_container_leave_and_say_why() {
-        let (root, state, _) = a_marked_root("idle");
-        let log = root.join("container.log");
-        let mut idle = std::process::Command::new("sh")
-            .args(["-c", super::IDLE_SCRIPT, "pgg-gate", "1", "90"])
-            .arg(&log)
-            .arg(&state)
+    fn idling(root: &Path, state: &Path, idle: &str) -> std::process::Child {
+        std::process::Command::new("sh")
+            .args(["-c", super::IDLE_SCRIPT, "pgg-gate", idle, "90"])
+            .arg(root.join("container.log"))
+            .arg(state)
+            .arg(root.join("beat"))
             .stdout(std::process::Stdio::null())
             .spawn()
-            .expect("sh");
+            .expect("sh")
+    }
+
+    /// Waits for `idle` to leave on its ceiling, and for the word it
+    /// leaves where it was told to.
+    #[cfg(target_os = "linux")]
+    fn leaves(mut idle: std::process::Child, root: &Path) {
         let mut wait = crate::wait::Wait::new(
             "the idle ceiling",
             crate::wait::Budget::whole(std::time::Duration::from_secs(30)),
@@ -845,7 +922,68 @@ mod tests {
             }
         };
         assert!(status.success());
-        let wrote = std::fs::read_to_string(&log).unwrap_or_default();
+        let wrote = std::fs::read_to_string(root.join("container.log")).unwrap_or_default();
         assert!(wrote.contains("leaving"), "{wrote}");
+    }
+
+    /// With nothing running and no gate behind it, it leaves on its first
+    /// look.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_idle_ceiling_lets_the_container_leave_and_say_why() {
+        let (root, state, _) = a_marked_root("idle");
+        leaves(idling(&root, &state, "1"), &root);
+    }
+
+    /// A gate that stands keeps its container past the ceiling with no
+    /// verb in it — between two verbs it may be in the machine's queue —
+    /// and one that has gone does not. Nothing is allowed here, so that a
+    /// look which asks the clock leaves, however soon after the beat.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_gate_s_beat_keeps_the_container_past_the_idle_ceiling() {
+        let (root, state, _) = a_marked_root("beat");
+        let mut idle = idling(&root, &state, "0");
+        let wanted = || std::fs::metadata(state.join("live")).and_then(|live| live.modified());
+        super::beating(&root.join("beat"), crate::wait::LOOK_AGAIN, || {
+            let mut last = None;
+            for look in ["its start", "its first look", "its second"] {
+                last = crate::wait::until(
+                    look,
+                    || {
+                        let left = idle.try_wait().expect("asked after");
+                        assert!(left.is_none(), "it left under a gate that stands");
+                        wanted().ok()
+                    },
+                    |at| at.is_some() && *at != last,
+                );
+            }
+        });
+        leaves(idle, &root);
+    }
+
+    /// The beat stands for the side and goes with it, also when the side
+    /// panics: the scope waits for its thread either way.
+    #[test]
+    fn the_beat_moves_while_a_side_stands_and_goes_with_it() {
+        let yard = crate::yard::Yard::new("gate-beat");
+        let at = yard.join("beat");
+        super::beating(&at, crate::wait::LOOK_AGAIN, || {
+            let mut last = String::new();
+            for beat in ["a beat", "another"] {
+                last = crate::wait::until(
+                    beat,
+                    || std::fs::read_to_string(&at).unwrap_or_default(),
+                    |said| said.ends_with('\n') && *said != last,
+                );
+            }
+        });
+        assert!(!at.exists(), "the beat outlived its side");
+
+        let side = std::panic::AssertUnwindSafe(|| {
+            super::beating(&at, super::BEAT_EVERY, || panic!("a side that fell over"));
+        });
+        assert!(std::panic::catch_unwind(side).is_err());
+        assert!(!at.exists(), "the beat outlived a side that panicked");
     }
 }

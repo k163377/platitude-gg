@@ -157,16 +157,20 @@ fn linux_side(ground: &Ground<'_>, steps: &[&Required], jobs: usize) -> Vec<Stri
     let failures = match linux_runner(ground, steps) {
         // The container is there for the verbs exactly when the
         // preparation that starts it came back with the copy.
-        Ok(copy) => side(
-            &Ground {
+        Ok(copy) => {
+            let container = copy.as_ref().and(container.as_deref());
+            let ground = Ground {
                 copy: copy.as_deref(),
-                container: copy.as_ref().and(container.as_deref()),
+                container,
                 ..*ground
-            },
-            steps,
-            0,
-            jobs,
-        ),
+            };
+            let steps = || side(&ground, steps, 0, jobs);
+            if container.is_some() {
+                crate::linux::container::kept_up(ground.dir, steps)
+            } else {
+                steps()
+            }
+        }
         // A red of the side's own, ahead of all its steps: none of them
         // was reached.
         Err(why) => {
