@@ -675,16 +675,21 @@ async fn a_conflicting_apply_is_not_a_failure_either() {
 /// operation down keeping every commit an earlier step made, the tree
 /// goes into a stash, and the move lands. Nothing is undone — that is the
 /// `--abort` still on the exit card (デザイン規約 §進行中の操作から出る).
+/// The stash takes a pick's marker down too, but not the sequence it is a
+/// step of, and git refuses the move while that is kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_out_of_a_stopped_pick_puts_it_in_a_stash() {
     let ours_too = || {
         let mut repo = colliding_branches();
+        repo.git(&["switch", "-q", "other"]);
+        repo.commit_file("more.txt", "more\n", "other more");
+        repo.git(&["switch", "-q", "main"]);
         repo.commit_file("both.txt", "ours\n", "main");
         repo
     };
     for (store, mut repo) in in_each_store(ours_too) {
         let before = repo.git(&["rev-parse", "HEAD"]);
-        repo.git_expect_failure(&["cherry-pick", "other"]);
+        repo.git_expect_failure(&["cherry-pick", "other~1", "other"]);
         assert!(
             repo.git(&["status", "--porcelain=v2"]).contains("u UU"),
             "{store}: the pick stopped on a conflict"
