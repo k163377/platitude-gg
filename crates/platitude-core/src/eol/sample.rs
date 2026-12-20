@@ -42,8 +42,8 @@ impl Index {
 /// neighbours, or no majority.
 ///
 /// For a path git leaves open ([`super::Ruling::Open`]), which the caller
-/// has asked: a status read rules every pending path in one spawn. `index`
-/// is one value for all the baselines of one pass.
+/// has asked: a status read rules all its paths before it samples for any.
+/// `index` is one value for all the baselines of one pass.
 pub async fn baseline(
     executor: &GitExecutor,
     workdir: &Path,
