@@ -53,8 +53,8 @@
 - **ハーネスは出荷ビルドの外の別ビルド**(Cargo feature `automation`)。**`cargo xtask` が起動するビルドは全部この feature
   付き**(例外は出荷ビルドそのものを組む `shipped` / `package` / `perf --shipped` の 3 つ)。**手で
   `cargo build --release` を撃たない** — feature の無いアプリが `--no-build` の読む場所(`target/release/`)に入り、窓は普
-  通に出るのに動詞が 1 つも効かない。`verify-ui` はアプリの最初の行(`build tree … harness=false`)で run を終えて原因を名
-  乗る。直すには `--no-build` を外して撃ち直す(手の build は、feature を付けても `-p platitude-app` で絞ると
+  通に出るのに動詞が 1 つも効かない。`verify-ui` と `perf` はアプリの最初の行(`build tree … harness=false`)で run を終え
+  て原因を名乗る。直すには `--no-build` を外して撃ち直す(手の build は、feature を付けても `-p platitude-app` で絞ると
   `pgg-todo-editor` を組まない)
 - **sampler で完了する動詞は `AutoActCompletion.defersCompletion` に名前を足す** — 足し忘れると、dispatch を終えたページ
   が「まだ動いている op」を名指して `stage_breach` で落とす(`AutoActDriver.dispatchFinished`)。**見ないのは書き込みの動

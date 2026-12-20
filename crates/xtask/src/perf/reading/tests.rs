@@ -412,3 +412,37 @@ fn every_scroll_has_a_fresh_deadline_even_when_the_parent_misses_the_gap() {
     assert!(scroll.running());
     assert_eq!(scroll.generation(), first + 1);
 }
+
+/// What the wait is told, in order, while the app says `lines` to a run
+/// that drives the harness or to a `--shipped` one.
+fn told(lines: &[&str], harness: bool) -> Vec<bool> {
+    let yard = crate::yard::Yard::new("perf-told");
+    let log = std::fs::File::create(yard.join("app.log")).expect("the run's log");
+    let said = std::io::Cursor::new(lines.join("\n").into_bytes());
+    // waits(measured): the run's clock, which each line is stamped with in the
+    // log — nothing here reads it
+    let started = Instant::now();
+    let (told, _scroll, reader) = read_app(Some(said), started, log, harness);
+    reader.join().expect("the reader to finish");
+    told.iter().collect()
+}
+
+/// The app's first line, as it writes it, from a build without the harness
+/// and from one with it. The window comes up and the graph streams either
+/// way; a `--shipped` run asks for the first of the two.
+#[test]
+fn a_build_without_the_harness_ends_the_run_that_drives_one() {
+    let build_tree = |harness: bool| {
+        format!(
+            "2026-10-05T00:13:24.294891Z  INFO platitude_gg: build tree tree=\"a\" tag=\"v0.0.0\" \
+             release=false harness={harness} commit=\"df976d24\""
+        )
+    };
+    let loaded = "2026-10-05T00:13:24.888380Z  INFO platitude_gg: window loaded";
+    let streamed = "INFO platitude_gg: graph stream finished elapsed_ms=8";
+
+    let driven = told(&[&build_tree(false), loaded], true);
+    assert_eq!(driven.first(), Some(&false), "{driven:?}");
+    assert!(told(&[&build_tree(true), loaded, streamed], true).is_empty());
+    assert_eq!(told(&[&build_tree(false), loaded, streamed], false), [true]);
+}

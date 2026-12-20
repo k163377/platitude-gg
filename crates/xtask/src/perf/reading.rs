@@ -104,6 +104,10 @@ pub(super) struct Reading {
     /// What the machine around the process was doing while it ran.
     pub(super) conditions: super::sampler::Conditions,
     pub(super) failure: Option<String>,
+    /// The run drives the harness, and the app's first line says it has
+    /// none (`app_build::built_without_the_harness`): nothing it was told
+    /// to do will happen, `perf_done` included.
+    pub(super) undriven: bool,
     /// The `mem report` line with the largest `rust_live`, verbatim.
     pub(super) breakdown: Option<String>,
     pub(super) breakdown_live: u64,
@@ -144,7 +148,7 @@ impl Scroll {
 }
 
 pub(super) fn read_app(
-    stderr: Option<std::process::ChildStderr>,
+    stderr: Option<impl std::io::Read + Send + 'static>,
     started: Instant,
     mut log: std::fs::File,
     harness: bool,
@@ -192,6 +196,10 @@ pub(super) fn read_app(
                         .ended
                         .store(true, std::sync::atomic::Ordering::Relaxed);
                 }
+                // A `--shipped` run asked for such a build.
+                if harness && crate::app_build::built_without_the_harness(&line) {
+                    found.undriven = true;
+                }
                 absorb(&line, &mut found);
                 // A build with no harness never says `perf_done`; the
                 // graph finishing its stream is what ends it.
@@ -200,7 +208,8 @@ pub(super) fn read_app(
                 } else {
                     graph_finished(&line)
                 };
-                let completion = match (found.failure.is_some(), ended) {
+                let failed = found.failure.is_some() || found.undriven;
+                let completion = match (failed, ended) {
                     (true, _) => Some(false),
                     (false, true) => Some(true),
                     (false, false) => None,

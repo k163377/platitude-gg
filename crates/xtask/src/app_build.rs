@@ -13,15 +13,18 @@ use std::process::Command;
 pub(crate) const HARNESS_FEATURE: &str = "automation";
 
 /// The app's first line (`platitude-app`'s `main`) from a build without the
-/// harness ([`HARNESS_FEATURE`]): it answers no verb and has no watchdog, so
-/// its window stands until somebody ends it.
+/// harness ([`HARNESS_FEATURE`]): it answers no `_PGG_*` knob and has no
+/// watchdog, so its window stands until somebody ends it. A run that drives
+/// the harness ends on this line.
 pub(crate) fn built_without_the_harness(line: &str) -> bool {
     line.contains("build tree ") && line.contains(" harness=false")
 }
 
-pub(crate) const PLAIN_BUILD_ACCOUNT: &str = "the app is a build without the verification harness, so no verb could run — a `cargo \
-     build --release` that did not name the feature left it where this runner's own build \
-     lands; run again without --no-build, which builds the app with it";
+/// Why a run that drives the harness gave nothing over such a build
+/// ([`built_without_the_harness`]), and what puts it right.
+pub(crate) const PLAIN_BUILD_ACCOUNT: &str = "the app is a build without the verification harness, so nothing this run asked of it could \
+     happen — a `cargo build --release` that did not name the feature left it where this \
+     runner's own build lands; run again without --no-build, which builds the app with it";
 
 /// Builds the app in release unless `build` is false, and answers where
 /// its binary sits either way.
