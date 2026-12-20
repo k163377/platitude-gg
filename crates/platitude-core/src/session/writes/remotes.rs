@@ -301,9 +301,9 @@ impl RemoteWrite {
 // `git pull` with no arguments fetches the whole remote and follows its
 // tags, then moves HEAD's branch, carrying the work through the stash where
 // it has to. The branch pressed on is named beside HEAD: the write moves it
-// where HEAD has left it by its turn (`RemoteWrite::Pull`). The operation is
-// named too: the merge or the rebase stands there while the pull runs
-// (`Footprint::names_operation`).
+// where HEAD has left it (`RemoteWrite::Pull`). The operation is not named:
+// a fast-forward has none standing as it runs (`remote::pull`), and the pull
+// goes over none (`none_stands`).
 fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
     let pressed = seen
         .branch()
@@ -311,7 +311,6 @@ fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
     let scopes = [
         Scope::Tree,
         Scope::Head,
-        Scope::Operation,
         Scope::Stash,
         Scope::AllTracking,
         Scope::Tags,

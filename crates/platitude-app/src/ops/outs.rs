@@ -320,11 +320,11 @@ impl Outs {
             .fold(Footprint::none(), |all, out| all.union(&out.footprint))
     }
 
-    /// Whether a write that may have an operation standing as it runs
-    /// (`Footprint::names_operation`) is out in the worktree the tab stands
-    /// in: what stops there is read only once it has settled. One running in
-    /// another worktree says nothing of this one's, though a replay holds
-    /// this one's writes too (`Footprint::elsewhere`).
+    /// Whether a write that has an operation standing as it runs, or takes
+    /// one away (`Footprint::names_operation`), is out in the worktree the tab
+    /// stands in: what stops there is read only once it has settled. One
+    /// running in another worktree says nothing of this one's, though a
+    /// replay holds this one's writes too (`Footprint::elsewhere`).
     #[must_use]
     pub fn operation_runs(&self) -> bool {
         self.out

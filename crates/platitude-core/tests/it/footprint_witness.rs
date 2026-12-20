@@ -1001,11 +1001,11 @@ async fn delete_remote_branch_head_tracks() {
     .await;
 }
 
-/// The operation a worktree is read with while a pull runs there may be the
-/// pull's own merge or rebase, so the pull names it
-/// (`Footprint::names_operation`); a commit moves HEAD and makes none.
+/// A pull only fast-forwards and a commit only moves HEAD: the operation a
+/// worktree is read with while either runs there is none of the write's own,
+/// and neither names it (`Footprint::names_operation`).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_pull_names_the_operation_it_runs_and_a_commit_none() {
+async fn a_pull_and_a_commit_run_no_operation_of_their_own() {
     let pull = witness(
         |scene| {
             moved_over_there(&scene.bare, "main", "b.txt", "theirs");
@@ -1025,7 +1025,7 @@ async fn a_pull_names_the_operation_it_runs_and_a_commit_none() {
         }),
     )
     .await;
-    assert!(pull.names_operation(), "{:?}", pull.words());
+    assert!(!pull.names_operation(), "{:?}", pull.words());
     assert!(!commit.names_operation(), "{:?}", commit.words());
 }
 

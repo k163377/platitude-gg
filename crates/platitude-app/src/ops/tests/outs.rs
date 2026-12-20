@@ -190,17 +190,19 @@ fn back_where_a_write_was_asked_under_another_spelling_it_holds_whole_again() {
     assert!(outs.meets(1, &tree()), "its own worktree's files again");
 }
 
-/// What a worktree reads as stopped may be the doing of a replay or a pull
-/// still running there, from its ask to its settle: where the tab stands in
-/// that worktree, and back in it, though not from another one. A commit has
-/// no operation of its own.
+/// What a worktree reads as stopped may be a replay's own, run half-way there,
+/// or on its way out under an unstage of everything, from the write's ask to
+/// its settle: where the tab stands in that worktree, and back in it, though
+/// not from another one. A pull and a commit have no operation of their own.
 #[test]
 fn an_operation_runs_in_the_worktree_its_write_was_asked_in() {
-    let pull = Footprint::of([Scope::Tree, Scope::Head, Scope::Operation]);
+    let unstage = Footprint::of([Scope::Tree, Scope::Operation]);
+    let pull = Footprint::of([Scope::Tree, Scope::Head, Scope::Stash]);
     let commit = Footprint::of([Scope::Tree, Scope::Head]);
     for (write, runs) in [
         (Footprint::everything(), true),
-        (pull, true),
+        (unstage, true),
+        (pull, false),
         (commit, false),
     ] {
         let mut outs = Outs::default();

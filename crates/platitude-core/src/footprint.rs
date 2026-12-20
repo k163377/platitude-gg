@@ -50,16 +50,17 @@ pub enum Scope {
     /// moves HEAD or the branch it stands on names it**, so a row reading
     /// only where HEAD is relies on this and not on [`Self::Tree`] (a stage
     /// leaves it be). Such a write may start or end an operation too, so it
-    /// meets a reliance on [`Self::Operation`]. The anchor for writes that move whatever branch is out
-    /// (a commit, a pull), which cannot name it at the ask. Both sides of the
-    /// relation are read through: a reliance on a branch that is HEAD's
-    /// names this too ([`Reliance::branch`]), and a reliance on HEAD names
-    /// the branch it stands on ([`Reliance::head`]), so a write naming that
-    /// branch's tip by name meets it. Which branch's settings are HEAD's
-    /// goes with it: a reliance on what HEAD's branch is set to names this
-    /// beside that branch's [`Self::BranchConfig`] ([`Reliance::head_config`]),
-    /// so a switch, a branch made and switched to and a rename of HEAD's hold
-    /// it, and a write setting the branch's upstream by its name does.
+    /// meets a reliance on [`Self::Operation`]. The anchor for writes that
+    /// move whatever branch is out (a commit, a pull), which cannot name it at
+    /// the ask. Both sides of the relation are read through: a reliance on a
+    /// branch that is HEAD's names this too ([`Reliance::branch`]), and a
+    /// reliance on HEAD names the branch it stands on ([`Reliance::head`]),
+    /// so a write naming that branch's tip by name meets it. Which branch's
+    /// settings are HEAD's goes with it: a reliance on what HEAD's branch is
+    /// set to names this beside that branch's [`Self::BranchConfig`]
+    /// ([`Reliance::head_config`]), so a switch, a branch made and switched
+    /// to and a rename of HEAD's hold it, and a write setting the branch's
+    /// upstream by its name does.
     Head,
     /// Which branch the worktree has out: HEAD put on another one — a
     /// switch, a branch made and switched to —, where a commit or a reset
@@ -77,9 +78,7 @@ pub enum Scope {
     /// stash push` take a merge's away (measured), and name this alone —
     /// a row reading only where HEAD is goes on under them. A reliance
     /// reading whether an operation stands names this; a write naming
-    /// [`Self::Head`] meets it, as it may start or end one. One that has an
-    /// operation standing as it runs — a pull, by its merge or its rebase —
-    /// names this beside it ([`Footprint::names_operation`]).
+    /// [`Self::Head`] meets it, as it may start or end one.
     Operation,
     /// `refs/heads/<name>`: where the branch stands.
     BranchTip(String),
@@ -396,11 +395,13 @@ impl Footprint {
         self.everything
     }
 
-    /// Whether the operation its worktree is read with may be the doing of a
-    /// write of this footprint still running there, and not one stopped: a
-    /// replay, a merge or a pick ([`Self::everything`]), or a write naming
-    /// the operation ([`Scope::Operation`]). Not one that only moves HEAD: a
-    /// commit has none standing but the one it was made in.
+    /// Whether the operation its worktree is read with may be no stop while a
+    /// write of this footprint still runs there: a replay, a merge or a pick
+    /// has its own standing half-way ([`Self::everything`]), and a write
+    /// naming the operation takes away the one that stands
+    /// ([`Scope::Operation`]). Not under one that only moves HEAD: a commit
+    /// has none standing but the one it was made in, and a pull, which only
+    /// fast-forwards, none (`remote::pull`).
     #[must_use]
     pub fn names_operation(&self) -> bool {
         self.everything || self.scopes.contains(&Scope::Operation)
