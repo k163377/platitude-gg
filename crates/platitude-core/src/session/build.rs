@@ -352,18 +352,12 @@ pub(super) async fn leave_operation(
         )
         .await?;
     }
-    // Read here, not handed in: the unmerged set is only true now.
-    let paths: Vec<String> = status::load(executor, &repo.workdir, cancel)
-        .await?
-        .conflicted()
-        .map(|item| item.path().to_string())
-        .collect();
+    let conflicted = stage::stage_conflicted(executor, &repo.workdir, cancel).await?;
     // Nothing in the way: stashing a tree nobody asked about would take
     // work from a reader only switching branches.
-    if standing.is_none() && paths.is_empty() {
+    if standing.is_none() && !conflicted {
         return Ok(());
     }
-    stage::stage_paths(executor, &repo.workdir, &paths, cancel).await?;
     stash_everything(executor, repo, cancel).await.map(drop)
 }
 

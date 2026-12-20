@@ -18,7 +18,7 @@ pub enum TreeWrite {
     /// `git add --all` for the whole working tree, untracked included.
     StageAll,
     /// `git add` over every path git reports as unmerged: the whole
-    /// conflicted bucket marked resolved in one command.
+    /// conflicted bucket marked resolved in one write.
     ///
     /// The set is read under the write lock, where the command runs: a list
     /// gathered in the UI predates the writes queued ahead, and a path that
@@ -286,14 +286,11 @@ impl TreeWrite {
             Self::StageConflicted => staging(
                 OperationKind::Stage,
                 task(move |exec, repo, cancel| async move {
-                    let paths: Vec<String> = status::load(&exec, &repo.workdir, &cancel)
-                        .await?
-                        .conflicted()
-                        .map(|item| item.path().to_string())
-                        .collect();
-                    // An empty set (the bucket emptied while queued) is
-                    // `stage_paths`'s to turn away.
-                    stage::stage_paths(&exec, &repo.workdir, &paths, &cancel).await
+                    // None left — the bucket emptied while queued — is no
+                    // failure.
+                    stage::stage_conflicted(&exec, &repo.workdir, &cancel)
+                        .await
+                        .map(drop)
                 }),
             ),
             // `git reset` with no paths ends the operation stopped too: it

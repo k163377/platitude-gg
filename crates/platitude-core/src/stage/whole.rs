@@ -11,7 +11,7 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
-use crate::process::{GitCommand, GitExecutor, literal_pathspec};
+use crate::process::{GitCommand, GitExecutor, literal_pathspec, path_batches};
 use crate::refs;
 use crate::report::ReportKind;
 use crate::status::{self, StatusItem};
@@ -55,6 +55,33 @@ pub async fn stage_paths(
     run_over_paths(executor, cmd, paths, cancel)
         .await
         .map_err(locked_out(ReportKind::StageLocked))
+}
+
+/// Marks every file in conflict resolved — `git add` over the paths a
+/// status read here lists, cut to the command line — and answers whether
+/// there was any.
+pub async fn stage_conflicted(
+    executor: &GitExecutor,
+    workdir: &Path,
+    cancel: &CancellationToken,
+) -> Result<bool, GitError> {
+    let paths: Vec<String> = status::load(executor, workdir, cancel)
+        .await?
+        .conflicted()
+        .map(|item| item.path().to_string())
+        .collect();
+    for (nth, batch) in path_batches(&paths).enumerate() {
+        let cmd = GitCommand::new().cwd(workdir).args(["add", "--"]);
+        let staged = run_over_paths(executor, cmd, batch, cancel).await;
+        if nth == 0 {
+            staged.map_err(locked_out(ReportKind::StageLocked))?;
+        } else {
+            // Past a run that went, "nothing was staged" is untrue and
+            // git's words stand.
+            staged?;
+        }
+    }
+    Ok(!paths.is_empty())
 }
 
 /// `git add --all`: untracked files included — never the tracked-only
@@ -241,8 +268,7 @@ pub async fn discard_chosen(
 /// its own: a staged rename is undone by both of its names (see
 /// [`discard_to_head`]). Which staged paths are renames is read from
 /// status here, in the write: a list made in the UI predates the writes
-/// queued ahead of this one (as in
-/// [`stage_conflicted`](crate::session::TreeWrite::StageConflicted)).
+/// queued ahead of this one (as in [`stage_conflicted`]).
 pub async fn with_old_names(
     executor: &GitExecutor,
     workdir: &Path,

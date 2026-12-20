@@ -234,6 +234,34 @@ async fn marking_the_conflicts_resolved_leaves_the_rest_of_the_tree_alone() {
     session.close_and_wait().await;
 }
 
+/// More conflicts than one command line names are all marked resolved by the
+/// one press.
+#[tokio::test(flavor = "multi_thread")]
+async fn conflicts_past_one_command_line_are_all_marked_resolved() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "root\n", "root");
+    repo.git(&["branch", "topic"]);
+    let names = repo.long_paths(200);
+    for side in ["main", "topic"] {
+        repo.git(&["switch", side]);
+        for name in &names {
+            repo.write_file(name, side);
+        }
+        repo.git(&["add", "--all"]);
+        repo.git(&["commit", "-m", side]);
+    }
+    repo.git_expect_failure(&["merge", "main"]);
+
+    let (sink, session) = opened(&repo).await;
+    session
+        .submit(TreeWrite::StageConflicted)
+        .expect("accepted");
+    assert_eq!(write_result(&sink, OperationKind::Stage).await, None);
+
+    assert_eq!(repo.git(&["ls-files", "--unmerged"]), "");
+    session.close_and_wait().await;
+}
+
 /// The count the quit gate reads lets a write go at git's answer, not
 /// after the reads behind it: those stop with a close, so none of them is
 /// worth the window held open (`write::git_answered`). Read from inside the

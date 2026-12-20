@@ -13,5 +13,6 @@ pub use self::partial::{
 };
 pub use self::whole::{
     DiscardSide, discard_chosen, discard_rows, discard_to_head, discard_working_tree,
-    remove_untracked, stage_all, stage_paths, unstage_all, unstage_paths, with_old_names,
+    remove_untracked, stage_all, stage_conflicted, stage_paths, unstage_all, unstage_paths,
+    with_old_names,
 };
