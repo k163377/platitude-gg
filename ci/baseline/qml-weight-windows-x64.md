@@ -33,9 +33,9 @@ token)。**§初回の生成 と、§個数 のコミット行のメニューの
   `Harness.report` する。ハーネス自身(`WindowHarness` / `PageHarness`)の下は数えない。名前付きプロパティの値が別の親を持
   つ Item なら辿らない(参照を持ち主に数えない)。**辿り方に現れない物は数に入らない**
 - **メニュー・ダイアログ・カードの先建てを切る**: `PageHarness` / `WindowHarness` が動詞の run で立てる `keepBuilt`
-  (ページのと帯の — `RepoPage` / `TopBar` — と、窓の 3 つの席 — `WindowDialogSeat` / `IdentityGate` / `WindowQuitGate` —
-  の)を false にする(切らないと製品と違う数になる)。動詞は開く前にメニューやカードを読むので、その動詞は約束の照合で赤く
-  なるが、口の行は出る
+  (ページのと帯の — `RepoPage` / `TopBar` — と、窓の 4 つの席 — `WindowDialogSeat` / `IdentityGate` / `WindowQuitGate` /
+  `WindowLeaveGate` — の)を false にする(切らないと製品と違う数になる)。動詞は開く前にメニューやカードを読むので、その動
+  詞は約束の照合で赤くなるが、口の行は出る
 - **初回の生成**: 絵の時点で、まだ建っていない席 — `active` が false の `Loader` と、`Component` から作るカード
   (`DetailsAuthorCards.built` / `WipPane.builtEolCard`)— を 1 つずつ建て、前後の `PerfProbe.clockMs` の差と建った個数を
   出す。絵の後で窓の中身を増やすので、その run 自体は赤になる
