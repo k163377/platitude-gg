@@ -24,7 +24,7 @@ fn renames(tab: &RepoTab) -> Vec<(bool, bool, bool, crate::ops::Carry)> {
 
 fn carried_over_there() -> crate::ops::Carry {
     crate::ops::Carry::Branch {
-        remote: "origin".into(),
+        remote: "origin/topic".into(),
         to: "trunk".into(),
     }
 }

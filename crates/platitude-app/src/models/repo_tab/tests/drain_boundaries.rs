@@ -593,7 +593,7 @@ fn standing_elsewhere_lets_every_presss_wait_go() {
         crate::ops::Asked::Rename {
             at: crate::ops::NameBox::Sidebar,
             carry: crate::ops::Carry::Branch {
-                remote: "origin".into(),
+                remote: "origin/topic".into(),
                 to: "renamed".into(),
             },
         },

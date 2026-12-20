@@ -475,7 +475,7 @@ impl Record for RenameAnswer {
     }
 }
 
-/// A renamed local branch's remote branch, `remote` / `to`.
+/// [`Carry::Branch`], `remote` / `to`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct BranchPair {
     remote: String,
@@ -650,7 +650,7 @@ mod tests {
             for carry in [
                 Carry::Nothing,
                 Carry::Branch {
-                    remote: "origin".into(),
+                    remote: "origin/main".into(),
                     to: "trunk".into(),
                 },
                 Carry::Unread(Renamed {

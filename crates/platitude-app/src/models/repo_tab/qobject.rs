@@ -1140,8 +1140,9 @@ impl RepoTab {
 
     /// Renames a tag. git has none, so core builds it out of a new name on
     /// the same object and a delete of the old one. Answers whether the
-    /// queue took it, as `rename_branch` does, the pair over there `tag`
-    /// carries asked about on its landing.
+    /// queue took it, as `rename_branch` does; the pair over there `tag`
+    /// carries is asked about on its landing — or, where a write out may
+    /// change it, what the listing names behind it (`ops::Carry::Unread`).
     #[qslot]
     fn rename_tag(
         &mut self,

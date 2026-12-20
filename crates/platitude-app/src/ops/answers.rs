@@ -131,8 +131,8 @@ impl BoxClaims {
 pub enum Carry {
     /// Nothing over there to ask about.
     Nothing,
-    /// The remote branch the renamed local one spoke for, on `remote`, to
-    /// take the name `to`.
+    /// The remote branch the renamed local one spoke for, `remote` as its
+    /// row lists it (`origin/topic`), to take the name `to`.
     Branch { remote: String, to: String },
     /// The pair over there a renamed tag carries.
     Tag(TagPair),

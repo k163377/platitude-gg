@@ -450,7 +450,7 @@ fn renamed_from(at: NameBox, carry: Carry) -> Asked {
 
 fn branch_carry() -> Carry {
     Carry::Branch {
-        remote: "origin".into(),
+        remote: "origin/topic".into(),
         to: "trunk".into(),
     }
 }
