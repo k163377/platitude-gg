@@ -444,7 +444,7 @@ Item {
                     if (act === "stage-line")
                         diffPane.stageLine(0, line)
                     else
-                        page.stageSelection(0, -1)
+                        diffPane.stageHunk(0)
                     return true
                 }))
                 if (!pressed)
@@ -1287,7 +1287,7 @@ Item {
                     diffPane.scrollTo(driver.readY)
                     const reads = op.reads
                     const went = driver.pressWrite("stage-selection", () => {
-                        page.stageSelection(0, op.changedLine)
+                        diffPane.stageLine(0, op.changedLine)
                         return true
                     })
                     return acts.keptIfWent(op, went, { "readsAtWrite": reads })

@@ -33,7 +33,7 @@ Item {
     }
 
     // hunk-run together|apart (`--preset manyhunks`: `notes.txt`, one file changed on one side alone, twenty hunks):
-    // hunk after hunk staged off the heading's word (`RepoPage.stageSelection`) until the side is empty and there is
+    // hunk after hunk staged off the heading's word (`DiffPane.stageHunk`) until the side is empty and there is
     // no neighbour to walk to. On the last press's own turn (`pressed_*`) the pane is on the file's staged side
     // (`pressed_diff=`, `RepoPage.landAhead`) and never on the emptied side's `No changes to show`
     // (`pressed_nothing=`); its marks wait (`pressed_open=`). `together`: every hunk pressed in one turn, before any
@@ -60,7 +60,7 @@ Item {
                 if (went > 0)
                     runs.driver.letWriteGo()
                 if (!runs.driver.pressWrite("hunk-run", () => {
-                    page.stageSelection(0, -1)
+                    diffPane.stageHunk(0)
                     return true
                 }))
                     break

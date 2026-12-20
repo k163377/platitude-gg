@@ -116,10 +116,13 @@ Rectangle {
     /// (`DiffFileNotices`); the page goes there (`RepoPage.tipLinkAsked`).
     signal linkAsked(string href)
 
-    /// A press on one line's mark (デザイン規約 §diff の中のステージ). Named so a run enters where the mark does — the
-    /// mark exists only under a pointer, and a press on it cannot be injected (verify-ui).
+    /// A press on one line's mark, and one on a heading's stage word (デザイン規約 §diff の中のステージ). Named so a run
+    /// enters where each does — the mark exists only under a pointer, and a press on it cannot be injected (verify-ui).
     function stageLine(hunk, line) {
         diffPane.stageSelectionRequested(hunk, line)
+    }
+    function stageHunk(hunk) {
+        diffPane.stageSelectionRequested(hunk, -1)
     }
 
     // ---- the find bar (`DiffFindBar`) ---------------------------------------------------------------------------
@@ -735,7 +738,7 @@ Rectangle {
                 halfW: diffPane.halfW
                 onLineStageRequested: (hunk, line) => diffPane.stageLine(hunk, line)
                 onDiscardRequested: hunk => diffPane.discardHunkRequested(hunk)
-                onStageHunkRequested: hunk => diffPane.stageSelectionRequested(hunk, -1)
+                onStageHunkRequested: hunk => diffPane.stageHunk(hunk)
                 // No read and no write: the lines come in where they stand (`DiffModel.openGap`).
                 onGapOpenRequested: (hunk, way) => diffPane.diffModel.openGap(hunk, way)
             }
