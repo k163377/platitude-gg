@@ -190,12 +190,16 @@ fn a_qml_test_run_reads_its_runner_as_built_and_what_crosses_into_it() {
     let module = super::launcher();
     assert!(reads.container.contains(&super::launcher_run()));
     assert!(reads.container.contains(&format!("{module}/container.rs")));
-    assert!(!reads.container.contains(&format!("{module}/tests.rs")));
+    let their_tests = format!("{module}/testkit.rs");
+    assert!(
+        g.inputs(&[super::launcher_run()]).contains(&their_tests),
+        "the launcher's closure holds what only its tests read"
+    );
+    assert!(!reads.container.contains(&their_tests));
     let outside: Vec<&String> = reads
         .container
         .iter()
         .filter(|f| !super::under(f, &module) && !super::IMAGE.contains(&f.as_str()))
-        .filter(|f| **f != super::launcher_run())
         .collect();
     assert!(outside.is_empty(), "{outside:?}");
 }

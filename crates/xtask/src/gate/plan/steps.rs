@@ -334,12 +334,11 @@ fn qmltest_reads(g: &Graph, dir: &Path) -> QmlTestReads {
     let mut process = loaded.paths;
     process.extend([ui, tests]);
     let module = launcher();
-    let entry = launcher_run();
     // A directory node is another reader's data, not a file compiled in.
     let mut container: BTreeSet<String> = g
-        .built_inputs(std::slice::from_ref(&entry))
+        .built_inputs(&[launcher_run()])
         .into_iter()
-        .filter(|file| !file.ends_with('/') && (*file == entry || under(file, &module)))
+        .filter(|file| !file.ends_with('/') && under(file, &module))
         .collect();
     container.extend(IMAGE.map(String::from));
     QmlTestReads {
