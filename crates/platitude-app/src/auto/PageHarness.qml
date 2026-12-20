@@ -134,6 +134,7 @@ Item {
             commitRowMenu: harness.commitRowMenu
             commitMenu: harness.commitRowMenu.menu
             stashMenu: harness.commitRowMenu.stashLevel
+            squashCommitItem: harness.commitRowMenu.squashItem
             dropCommitItem: harness.commitRowMenu.dropItem
             tagHereCommitItem: harness.commitRowMenu.tagHereItem
             stashDeleteItem: harness.commitRowMenu.stashDropItem
@@ -146,6 +147,8 @@ Item {
             commitDeleteItem: harness.commitRowMenu.deleteItem
             switchCommitItem: harness.commitRowMenu.switchItem
             pullCommitItem: harness.commitRowMenu.pullItem
+            softResetItem: harness.commitRowMenu.softResetRow
+            mixedResetItem: harness.commitRowMenu.mixedResetRow
             hardResetItem: harness.commitRowMenu.hardResetRow
             publishFlow: harness.publishFlow
             upstreamFlow: harness.upstreamFlow

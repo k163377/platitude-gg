@@ -520,7 +520,8 @@ AutoActPart {
             page.openFileMenu(other ? other.bucket : "unstaged", arg)
             lines.push("discard_row " + fileDiscardItem.words)
             if (act.endsWith("-go")) {
-                fileDiscardItem.completeHold()
+                if (!driver.pressRowOnce(fileDiscardItem))
+                    return
                 driver.awaitTreeGone(dropped)
             }
         } else if (act === "file-menu" || act === "file-menu-untracked" || act === "file-menu-staged"
@@ -551,32 +552,23 @@ AutoActPart {
             // it in STAGED (`landed=staged`).
             wipPane.chooseOnly("conflicts", arg)
             page.openFileMenu("conflicts", arg)
-            fileMenu.close()
-            // Counted before the press: a row that is not conflicted takes no side, and a barrier armed anyway waits
-            // on a bucket this run never wrote to.
-            const taken = fileRowMenu.chosenConflicts().length
-            fileRowMenu.takeSideNow(act === "take-side-ours" ? "ours" : "theirs")
-            if (taken > 0)
-                driver.awaitTreeGone(GitFacts.fileKey("conflicts", arg))
+            if (!driver.pressRowOnce(act === "take-side-ours" ? fileRowMenu.keepItem : fileRowMenu.takeItem))
+                return
+            driver.awaitTreeGone(GitFacts.fileKey("conflicts", arg))
         } else if (act === "open-mergetool") {
             // With a tool configured this holds the write queue until it exits, so a demo tool that blocks leaves the
             // wait on screen.
             wipPane.chooseOnly("conflicts", arg)
             page.openFileMenu("conflicts", arg)
-            fileMenu.close()
-            // `paths=` says whether anything was handed over: a file already resolved (a fixture a previous run
-            // consumed) chooses nothing, and `openInMergeTool` then queues no write. The seeded tool trusts its exit
-            // code (`verify::repos::seed_merge_tool`), so a run consumes its fixture — the row goes from conflicts to
-            // staged, `<path>.orig` left untracked — and the same `--repo` run twice is a no-op the second time. The
-            // line reads three ways: `<tool> paths=1` handed over; `<tool> paths=0` a consumed fixture (no write,
-            // watchdog); an empty tool with `paths=1` none configured (the row is `Edit in <merge editor>…` and
-            // launches nothing). Needs `--preset conflict-kinds` (the default `basic` has no conflict).
-            const handed = fileRowMenu.chosenConflicts().length
-            fileRowMenu.openInMergeTool()
-            lines.push("merge_tool " + wipPane.worktree.mergeTool + " paths=" + handed)
-            // Only where something was handed over — else the barrier reports a landing nothing here caused.
-            if (handed > 0)
-                driver.awaitTreeGone(GitFacts.fileKey("conflicts", arg))
+            // The seeded tool trusts its exit code (`verify::repos::seed_merge_tool`), so a run consumes its fixture —
+            // the row goes from conflicts to staged, `<path>.orig` left untracked — and the same `--repo` run twice has
+            // no row to press the second time. `merge_tool` with no name after it: none configured (the row is
+            // `Edit in <merge editor>…`, which launches nothing — watchdog). Needs `--preset conflict-kinds` (the
+            // default `basic` has no conflict).
+            if (!driver.pressRowOnce(fileRowMenu.mergeToolItem))
+                return
+            lines.push("merge_tool " + wipPane.worktree.mergeTool)
+            driver.awaitTreeGone(GitFacts.fileKey("conflicts", arg))
         } else if (act === "discard-file" || act === "discard-file-go"
                    || act === "delete-file" || act === "delete-file-go"
                    || act === "discard-staged" || act === "discard-staged-go") {
@@ -587,7 +579,8 @@ AutoActPart {
             page.openFileMenu(bucket, arg)
             lines.push("discard_row " + fileDiscardItem.words)
             if (act.endsWith("-go")) {
-                fileDiscardItem.completeHold()
+                if (!driver.pressRowOnce(fileDiscardItem))
+                    return
                 driver.awaitTreeGone(GitFacts.fileKey(bucket, arg))
             }
         } else if (act === "stash-file") {
@@ -596,15 +589,8 @@ AutoActPart {
             // one entry is this run's.
             wipPane.chooseOnly("unstaged", arg)
             page.openFileMenu("unstaged", arg)
-            // Pressed only where a hand could (the gate `AppMenuItem.completeHold` asks). A row out of reach sends
-            // nothing and its menu stays up, and the file still in its bucket leaves the run to the watchdog.
-            const row = fileRowMenu.stashItem
-            if (row.present && !row.greyed) {
-                row.triggered()
-                // A hand's click takes the menu down; the row's `triggered()` called from here does not.
-                driver.menuLeaving(fileMenu)
-                fileMenu.close()
-            }
+            if (!driver.pressRowOnce(fileRowMenu.stashItem))
+                return
             driver.awaitTreeGone(GitFacts.fileKey("unstaged", arg))
         } else if (act === "stash-blocked-tip") {
             // The `stash` row out where git would turn the press down, its reason under the pointer — forced, since a

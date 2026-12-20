@@ -42,13 +42,6 @@ AutoActPart {
     function pushRow() {
         return acts.onChip ? commitRowMenu.pushBranchItem : refRowMenu.pushBranchItem
     }
-    /// A hand's click takes the menu down; a row's `triggered()` called from here does not, so it is told, and
-    /// completion waits out its exit (`menuGoing` — the census walks what is visible).
-    function closeMenu() {
-        const menu = acts.onChip ? commitMenu : refMenu
-        driver.menuLeaving(menu)
-        menu.close()
-    }
     /// What the branch's row reads of its push now, off the listing (`NavSectionModel.branchPushFacts`).
     function landed() {
         return branchesModel.branchPushFacts(acts.branch, repoTab.defaultRemote, repoTab.state === "open",
@@ -68,22 +61,9 @@ AutoActPart {
                + (row.blocked ? " says=" + row.blockedReason : "")
     }
     /// The row's press: the first push's question raised by the row's own handler (`asks`, answered from it,
-    /// `askTimer`), the held row run to its end (it closes the menu itself, `BranchPushRow`'s `onHeld`), or the plain
-    /// row's click. Answers whether it went in.
+    /// `askTimer`), else the push itself. Answers whether it went in.
     function pressRow(row, asks) {
-        if (asks) {
-            row.triggered()
-            acts.closeMenu()
-            return true
-        }
-        if (row.holdPresses > 0)
-            return driver.holdToEnd(row)
-        const went = driver.pressWrite("push-branch", () => {
-            row.triggered()
-            return true
-        })
-        acts.closeMenu()
-        return went
+        return asks ? driver.pressRow(row) : driver.pressWrite("push-branch", () => driver.pressRow(row))
     }
 
     // The menu goes up once nothing is out (a menu raised under a write greys its rows), and the row is read off it

@@ -137,10 +137,8 @@ AutoActPart {
         // The path card off it, as a hand resting on its title opens it (`AppMenu.openSub`).
         if (act === "diff-path-card")
             diffRowMenu.menu.openSub(diffRowMenu.copyCard)
-        if (act === "diff-copy-removed") {
-            diffRowMenu.menu.close()
-            diffRowMenu.copyRemovedNow()
-        }
+        if (act === "diff-copy-removed")
+            driver.pressRowOnce(diffRowMenu.copyRemovedItem)
         return picked
     }
     /// What reached the clipboard, read off `ClipboardHelper.lastCopied` (the clipboard cannot be read back).

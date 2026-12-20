@@ -287,25 +287,21 @@ AutoActPart {
                                                   + " blocked=" + op.addItem().blocked })
                     return
                 }
-                // A click, as a hand makes it: the row's handler, then the menus fold. The landing is the window's.
-                op.input("pressed", () => acts.driver.pressWrite("worktree-add", () => {
-                    add.triggered()
-                    op.menu().dismiss()
-                    return true
-                }))
-                op.stop()
+                // The landing is the window's.
+                if (op.input("pressed", () => acts.driver.pressWrite("worktree-add",
+                                                                     () => acts.driver.pressRow(add))))
+                    op.stop()
                 return
             }
-            if (!here.offered) {
-                op.complete({ "name": "worktree_box_withheld", "when": () => ({ "withheld": !op.hereItem().offered }),
-                              "report": () => "worktree_box offered=false" })
+            if (!here.offered || here.blocked) {
+                op.complete({ "name": "worktree_box_withheld",
+                              "when": () => ({ "withheld": !op.hereItem().offered || op.hereItem().blocked }),
+                              "report": () => "worktree_box offered=" + op.hereItem().offered
+                                              + " blocked=" + op.hereItem().blocked })
                 return
             }
             // The row opens the box where the menu was raised (`RepoPage.startWorktreeAt`).
-            op.input("box_asked", () => {
-                here.triggered()
-                op.menu().dismiss()
-            })
+            op.input("box_asked", () => acts.driver.pressRow(here))
         }
         function addMenuLine() {
             const op = worktreeTimer
@@ -774,14 +770,12 @@ AutoActPart {
                     "report": () => op.menuLine() })
                 return
             }
-            // The presses, as a hand makes them: the row's handler folds the menus and asks for the removal. A row out
-            // of reach takes none (`AppMenuItem.completeHold`), and the sampler presses again on its next beat. The
-            // in-between is held before the press: a demo repository's listing would let it go before a picture could
-            // be grabbed (`RepoPage.holdGoneRows`).
+            // The in-between is held before the press: a demo repository's listing would let it go before a picture
+            // could be grabbed (`RepoPage.holdGoneRows`).
             if (!op.input("pressed", () => {
                     if (op.holding)
                         page.holdGoneRows = true
-                    return driver.pressWrite("worktree-remove", () => item.completeHold())
+                    return driver.pressWrite("worktree-remove", () => driver.pressRow(item))
                 }))
                 return
             op.stop()

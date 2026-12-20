@@ -178,11 +178,9 @@ AutoActPart {
             // Read as the menu opens: under `go` the drop takes the entry, and the menu with it, before the completion.
             driver.act.witness("menuStash", commitMenuState.menuStashRef)
             driver.reportAtCompletion(() => "row_menu stash=" + driver.act.witnessed("menuStash"))
-            if (act === "delete-stash-row" && arg === "go") {
-                // The drop takes this row off the graph — the same edge stash-pop-row waits on.
+            // The drop takes this row off the graph — the same edge stash-pop-row waits on.
+            if (act === "delete-stash-row" && arg === "go" && driver.pressRowOnce(stashDeleteItem))
                 driver.awaitGraphGone(GitFacts.commitKey(menuOid))
-                stashDeleteItem.completeHold()
-            }
         } else if (act === "stash-apply-row" || act === "stash-pop-row") {
             // The first stash's graph row, applied or popped by its commit, down the road the details pane's band
             // and the row's menu both take from the page on (`page.applyStash` / `page.popStash`); the menu's rows
@@ -785,8 +783,8 @@ AutoActPart {
         }
     }
     // Another worktree's uncommitted row right-clicked through the row itself (`GraphRowDelegate.askMenu`), its menu
-    // waited for up; the apply verbs then press the menu's row as a click does (`AppMenuItem.triggered`) and wait for
-    // what that leaves — this tree read again, or the bar a refusal comes down in (`barrierNotice`).
+    // waited for up; the apply verbs then press the menu's row (`AutoActDriver.pressRow`) and wait for what that
+    // leaves — this tree read again, or the bar a refusal comes down in (`barrierNotice`).
     //
     // `carried-menu here:cleaned` / `here:settled`: that worktree changed outside under the menu, as a terminal would,
     // and the menu follows the reading (`CommitMenuState.standAgain`). `cleaned` takes its files away: the row goes
@@ -876,11 +874,8 @@ AutoActPart {
                 }
                 if (op.at("up") && !op.input("armed", () => driver.beginWrite(Harness.autoAct)))
                     return
-                // Pressed only where a hand could: the row there and not greyed (`AppMenuItem.blocked`).
-                const pressed = op.input("pressed", () => {
-                    const row = carriedApplyItem
-                    return driver.inputWent(row.visible && !row.blocked && (row.triggered(), true))
-                })
+                const pressed = op.input("pressed",
+                                         () => driver.inputWent(driver.pressRow(carriedApplyItem)))
                 if (pressed && Harness.autoAct === "carried-apply-refused") {
                     op.stop()
                     noticeBarrier.start()

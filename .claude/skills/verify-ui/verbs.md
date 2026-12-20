@@ -236,7 +236,7 @@
 - `revert-commit`(引数は**完全な oid** か **`row:<n>`**、省略で HEAD。先端に答えが立つ着地 — 視界の側を試す背の高い履歴の作り方と罠は `AutoActHistoryVerbs.qml` の revert の枝、完了は `tipLandedTimer`)
 - `integrate-menu`(**引数はブランチ名、`<タグ>:tag`、または `<リモートの枝>:remote`**。`--preset basic` の `feature/topic-a`(書き換えに push 済みが入る)と `origin/feature/remote-only:remote`(入らない)の **2 本で 1 組**、`v0.2:tag` は HEAD の履歴に在る ref(merge / rebase が灰)。ref メニューを立てたまま `rebase` 行の push 済みの警告と灰色の行を報告行で読む — 詳細は `AutoActHistoryVerbs.qml` の `openIntegrateMenu`、判定は `verify/verbs/sequencer.rs`)
 - `squash`(引数は `drop-commit-go` と同じ形 — 完全な oid か `row:<n>`、省略で HEAD。`row:1 --preset squash-hooked --allow-write-failure` は `prepare-commit-msg` が断る側 — 詳細は `AutoActHistoryVerbs.qml`、判定は `verify/verbs/sequencer.rs`)
-- `fold-first-commit` / `drop-last-commit`(**`--preset one-commit --allow-write-failure` 必須**。引数は `fold-first-commit` が `squash`、`drop-last-commit` が `drop-commit-go` と同じ。git に訊く前に行メニュー側で断られる 2 つ — 詳細は `verify/verbs/sequencer.rs` の行)
+- `fold-first-commit` / `drop-last-commit`(**`--preset one-commit --allow-write-failure` 必須**。引数は `fold-first-commit` が `squash`、`drop-last-commit` が `drop-commit-go` と同じ。行は灰で押せないので行を通さずに頼み、灰の裏で core が git に訊く前に断る 2 つ — 詳細は `verify/verbs/sequencer.rs` の行)
 - `drop-commit`
 - `drop-commit-go`(引数は完全な oid か `row:<n>`(**汚れた木では行 0 が WIP**)、省略で HEAD のもの。drop の行を出ている形(回数押し / クリック)で押し切る。両形は `--preset diverged` / `--preset basic`、`--preset drop-collides` は stash の回り道が戻す時に conflict した着地 — 詳細は `AutoActHistoryVerbs.qml` の `dropTimer`)
 - `rebase-plan`(**`--preset plan` 必須**。HEAD の 3 行下から開いたプランに squash / drop を着せた、プラン編集モードの全景 — 詳細は `AutoActPlanVerbs.qml` の `planOpenTimer`、判定は `verify/verbs/sequencer.rs`)

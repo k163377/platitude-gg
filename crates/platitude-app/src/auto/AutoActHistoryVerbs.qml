@@ -11,23 +11,30 @@ AutoActPart {
 
     readonly property var refRebaseItem: driver.refRebaseItem
     readonly property var refPullItem: driver.refPullItem
+    readonly property var squashCommitItem: driver.squashCommitItem
     readonly property var dropCommitItem: driver.dropCommitItem
+    readonly property var softResetItem: driver.softResetItem
+    readonly property var mixedResetItem: driver.mixedResetItem
     readonly property var hardResetItem: driver.hardResetItem
 
     function run(act, arg) {
         if (act === "squash" || act === "fold-first-commit") {
-            // The fold, and the one refusal a window is still asked for (`report::fold_first_commit`); the other
-            // refusal shapes take the same road and are held by `repo_tab::tests::drain_report` and
-            // `tst_reportdress.qml`.
             // Opened first: the fold is a replay that stashes the work while it runs, and whether a graph pass
             // catches it half-way (reader lands on a commit) or not (reader stays on the worktree row) is the
             // scheduler's. Started from the commit, both end on a commit's page (`followVanishedCommit`).
             const foldOid = driver.autoActOid(arg)
             acts.readCommit(foldOid)
             page.openRowMenu(foldOid)
-            page.squashCommit(foldOid)
-            if (act !== "squash")
+            if (act === "squash") {
+                driver.pressRowOnce(squashCommitItem)
+            } else {
+                // Asked past the row, which greys on the one refusal a window is asked for
+                // (`menu::Why::FirstCommit`, `report::fold_first_commit`): core turns the fold down all the same, the
+                // guard behind the grey. The other refusal shapes take the same road and are held by
+                // `repo_tab::tests::drain_report` and `tst_reportdress.qml`.
+                page.squashCommit(foldOid)
                 noticeBarrier.start()
+            }
         } else if (act === "reword" || act === "edit-message"
                    || act === "edit-message-leave" || act === "edit-message-refused"
                    || act === "edit-message-focus" || act === "edit-message-away") {
@@ -65,26 +72,24 @@ AutoActPart {
             else
                 tipLandedTimer.start()
             repoTab.cherryPick(pickOid)
-        } else if (act === "reset-soft" || act === "reset-mixed") {
+        } else if (act === "reset-soft" || act === "reset-mixed" || act === "reset-hard"
+                   || act === "reset-hard-confirm") {
+            // The RESET card's rows: "-confirm" stops with the held one on screen, the others press theirs through.
             const backTo = acts.resetTarget(arg)
             acts.readCommit(backTo)
             page.openRowMenu(backTo)
-            resetLandedTimer.begin(backTo)
-            page.moveBranchHere(act === "reset-soft" ? "soft" : "mixed")
-        } else if (act === "reset-hard" || act === "reset-hard-confirm") {
-            // "-confirm" stops with the held row on screen; "reset-hard" runs the hold to its end.
-            const wipeTo = acts.resetTarget(arg)
-            acts.readCommit(wipeTo)
-            page.openRowMenu(wipeTo)
             resetMenu.offer()
-            if (act === "reset-hard") {
-                // Read before the hold runs out: the reset takes the files the row counts. Said beside the landing.
-                driver.act.witness("resetRow", acts.resetRow())
-                driver.reportAtCompletion(() => driver.act.witnessed("resetRow"))
-                resetLandedTimer.begin(wipeTo)
-                hardResetItem.completeHold()
-            } else {
+            if (act === "reset-hard-confirm") {
                 driver.reportAtCompletion(() => acts.resetRow())
+            } else {
+                if (act === "reset-hard") {
+                    // Read before the hold runs out: the reset takes the files the row counts. Said beside the landing.
+                    driver.act.witness("resetRow", acts.resetRow())
+                    driver.reportAtCompletion(() => driver.act.witnessed("resetRow"))
+                }
+                if (driver.pressRowOnce(act === "reset-soft" ? softResetItem
+                                      : act === "reset-mixed" ? mixedResetItem : hardResetItem))
+                    resetLandedTimer.begin(backTo)
             }
         } else if (act === "commit-menu" || act === "reset-menu"
                    || act === "branch-card" || act === "tag-card") {
@@ -163,10 +168,8 @@ AutoActPart {
         } else if (act === "integrate-menu") {
             acts.openIntegrateMenu(arg)
         } else if (act === "pull-go" || act === "pull-ahead") {
-            // Through the row's own `triggered`, the handler a click runs (verify-ui §壊れない動詞の実装と反復).
             // `pull-go` brings the far side in (`--preset behind`); `pull-ahead` gets nothing (`--preset basic`). A
             // divergence is not this row's: the row is out before the press (`pull-blocked`).
-            // The press waits for an idle tick: a pull queued behind the opening fetch would be judged on its answer.
             pullPressTimer.verb = act
             pullPressTimer.branch = ""
             pullPressTimer.start()
@@ -326,19 +329,15 @@ AutoActPart {
                    + " hold=" + (dropCommitItem.holdPresses > 0)
                    + " reached=" + worktree.headReachedElsewhere
         }
-        /// The row's press, held to its end or clicked. Answers whether it went in.
+        /// The row's press, held to its end or clicked — or, for `drop-last-commit`, the drop asked past the row: the
+        /// branch's only commit greys it (`menu::Why::OnlyCommit`), and core turns the drop down all the same, the
+        /// guard behind the grey. Answers whether it went in.
         function press() {
-            if (dropCommitItem.holdPresses > 0)
-                return driver.holdToEnd(dropCommitItem)
-            // The item's own click takes the menu down before the write (`CommitRowMenu` `dropCommitItem.onHeld`);
-            // fired past it, whether the menu goes before the census walk is the scheduler's. So it goes here, and
-            // completion waits until it is gone (`AutoActDriver.menuGoing`).
+            if (dropTimer.act !== "drop-last-commit")
+                return driver.pressRow(dropCommitItem)
             commitMenu.dismiss()
-            driver.menuLeaving(commitMenu)
-            return driver.pressWrite("drop", () => {
-                page.dropCommit(commitMenuState.menuOid)
-                return true
-            })
+            page.dropCommit(dropTimer.oid)
+            return true
         }
         onTriggered: {
             const op = dropTimer
@@ -360,7 +359,7 @@ AutoActPart {
                 // Read as the menu opens, before the press takes it down.
                 op.input("opened", open, () => op.line())
             }
-            if (!op.input("pressed", () => op.press()))
+            if (!op.input("pressed", () => driver.pressWrite("drop", () => op.press())))
                 return
             op.stop()
             // "drop-stops" stops with the work still in the stash it took (`write_stopped stashes=`).
@@ -518,29 +517,21 @@ AutoActPart {
                 }))
                     return
             }
-            if (!Awaited.all("pull_press_ready", { "live": driver.menusLive(),
-                                                   "opened": refMenu.opened,
-                                                   "offered": refPullItem.offered }))
+            if (!Awaited.all("pull_press_ready", { "live": driver.menusLive(), "opened": refMenu.opened }))
                 return
-            op.input("pressed", () => {
+            if (!op.input("pressed", () => {
                 // Read back as `moved=` / `head=` (`headBefore`): a picture cannot say whether a graph was redrawn or
                 // never touched.
                 op.witness("headBefore", worktree.headOid)
-                if (op.verb === "pull-go")
-                    tipLandedTimer.start()
-                driver.pressWrite(op.verb, () => {
-                    refPullItem.triggered()
-                    return true
-                })
-                // A hand's press takes the card down; this one must be told, and completion waits out its exit
-                // (`menuGoing` — the census walks what is visible).
-                driver.menuLeaving(refMenu)
-                refMenu.close()
-            })
+                return driver.pressWrite(op.verb, () => driver.pressRow(refPullItem))
+            }))
+                return
             op.stop()
-            if (op.verb === "pull-ahead")
+            if (op.verb === "pull-go")
+                tipLandedTimer.start()
+            else if (op.verb === "pull-ahead")
                 pullAheadTimer.start()
-            if (op.verb === "pull-branch-go")
+            else
                 pullBranchTimer.start()
         }
     }

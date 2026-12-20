@@ -66,18 +66,20 @@
   み(1 回の drain で始まって終わる)の答え** = run 自身の答え(`watchedAnswer()`)の `op` の同じ語(rules-refs/app-ui.md の
   「自動化の write barrier」の行)。既存例は `fetch-busy` と `settings-tools-loading`。**答えで形が動く物は latch では撮
   れない** — 書き込みを絵の後まで止める(止め方は rules-refs/app-ui.md の同じ行)
-- **回数押しは終わりが press — `driver.holdToEnd(row)` で走らせる**(`completeHold()` の直呼びは barrier が早すぎ
-  る)。**動詞が仕掛けた物は動詞が待ってから完了する** — sampler は `PageStage` / `WindowStage` の op、完了は
-  `op.complete({ when, report })` で、共通の完了経路(`CompletionRoute`)が `when`・`PageSettled.settled(page)`(読みと、見
-  える一覧の delegate)・page の保留を 1 回の読みで確かめてから報告を読む(書き方は下の §操作の書き方、段の移し方・予約
-  名・機械の検査は rules-refs/app-ui.md の「観測・遷移・完了は分ける」)。開いた diff は `DiffPane.diffSettled()`、書いた
-  後の読み直しは `RepoPage.diffSettling`、replay の途中の作業ツリーの行は `AutoActHistoryVerbs.replayRow`。仕掛けた物が
-  届く前に完了した動詞は、絵と観測(`census.txt`)の部品を機械の順で載せたり落としたりする — 完了の後にページへ届く物が主
-  題を変えるなら `PageSettled.settled(page)` を項に足し、絵の主張を `Awaited.claim` で置く(反映前テストの機械化.md §検証
-  時点)。**時計が部品を出し入れする手前では撮らない** — hover の rest や replay の間のページの読みは run が握っていない
-  時計で進み、絵と census の下で部品を出し入れする。その拍を待ってから撮る(replay = 読みを頼んで作業ツリーの行が立つまで
-  待つ)か、拍の前の状態は同じターンで読んで後の段の報告で言う(hover の揺れの直後 = `eol-walk` / `eol-stay` /
-  `card-latch` の `tremor_card=`。揺れの直後で止める段は作らない)
+- **押すとメニューが閉じる行は、数える行もクリックの行も `driver.pressRow(row)`**(書き込みなら
+  `driver.pressWrite("<名>", () => driver.pressRow(row))`。手で押せない行は押さずに名指す)。メニューを上げたターンで 1
+  度だけ押すなら(dispatch)`driver.pressRowOnce(row)` — 押せなければ名指して run を終える。ボタン・質問の pill・git の答
+  えまでメニューを残す行の回数押しは `driver.holdToEnd(...)`。**動詞が仕掛けた物は動詞が待ってから完了する** — sampler
+  は `PageStage` / `WindowStage` の op、完了は `op.complete({ when, report })` で、共通の完了経路(`CompletionRoute`)が
+  `when`・`PageSettled.settled(page)`(読みと、見える一覧の delegate)・page の保留を 1 回の読みで確かめてから報告を読
+  む(書き方は下の §操作の書き方、段の移し方・予約名・機械の検査は rules-refs/app-ui.md の「観測・遷移・完了は分ける」)。
+  開いた diff は `DiffPane.diffSettled()`、書いた後の読み直しは `RepoPage.diffSettling`、replay の途中の作業ツリーの行は
+  `AutoActHistoryVerbs.replayRow`。仕掛けた物が届く前に完了した動詞は、絵と観測(`census.txt`)の部品を機械の順で載せたり
+  落としたりする — 完了の後にページへ届く物が主題を変えるなら `PageSettled.settled(page)` を項に足し、絵の主張を
+  `Awaited.claim` で置く(反映前テストの機械化.md §検証時点)。**時計が部品を出し入れする手前では撮らない** — hover の
+  rest や replay の間のページの読みは run が握っていない時計で進み、絵と census の下で部品を出し入れする。その拍を待って
+  から撮る(replay = 読みを頼んで作業ツリーの行が立つまで待つ)か、拍の前の状態は同じターンで読んで後の段の報告で言
+  う(hover の揺れの直後 = `eol-walk` / `eol-stay` / `card-latch` の `tremor_card=`。揺れの直後で止める段は作らない)
 - **並行反復は build 後に `--no-build`**。既定の repo/config/shot は run ごとに一意かつ atomic claim される。明示した
   `--repo` / `--config-dir` / `--shot-dir` は同じ path の同時利用を fail fast するので、並行 batch には別 path を渡す。
   状態往復のように共有が目的の組は同じ path で直列実行する

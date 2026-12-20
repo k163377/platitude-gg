@@ -326,13 +326,7 @@ AutoActPart {
                     return false
                 menuWaitTimer.witness("row", menuWaitTimer.conflicted)
                 menuWaitTimer.witness("idleRows", menuWaitTimer.level.offeredRows)
-                menuWaitTimer.level.dismiss()
-                return driver.pressWrite("mergetool", () => {
-                    // Counted before the press, as `open-mergetool` counts: with nothing handed over no write goes.
-                    const handed = fileRowMenu.chosenConflicts().length
-                    fileRowMenu.openInMergeTool()
-                    return handed > 0
-                })
+                return driver.pressWrite("mergetool", () => driver.pressRow(fileRowMenu.mergeToolItem))
             }
             if (menuWaitTimer.mode === "remote") {
                 const row = remotesModel.oidOfName(menuWaitTimer.fetched)

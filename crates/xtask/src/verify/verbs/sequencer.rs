@@ -131,12 +131,14 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "write_stopped wip=true conflicts=true notice=false log=false cont=true home=repo stashes=1",
     },
-    // Rewrites turned down before git is asked, through the row menu's
-    // door. A window judges only the connection — the press reaching
-    // core, core withholding the write, a bar coming down with the report
-    // (デザイン規約 §答えの要らない報せ). Which refusal it was is not a
-    // window's to say: the conditions are read by `integrate_integration`,
-    // the kind by `repo_tab::tests::drain_report`, the sentence by
+    // Rewrites core turns down before git is asked, asked for past the
+    // menu's rows, which grey on them (`menu::Why::FirstCommit` /
+    // `OnlyCommit`): the guard behind the grey. A window judges only the
+    // connection — the ask reaching core, core withholding the write, a
+    // bar coming down with the report (デザイン規約 §答えの要らない報せ).
+    // Which refusal it was is not a window's to say: the conditions are
+    // read by `integrate_integration`, the kind by
+    // `repo_tab::tests::drain_report`, the sentence by
     // `tst_reportdress.qml` — so the cheapest history stands for them, a
     // branch of one commit. `said=` is the row menu's shared heading; the
     // reason is the second line, left to the picture. The other three

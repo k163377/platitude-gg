@@ -167,11 +167,14 @@ Item {
     readonly property alias deleteRemoteItem: remoteDeleteCommitRow
     readonly property alias deleteBothItem: bothDeleteCommitRow
     readonly property alias tagHereItem: tagCommitMenu.tagHereItem
+    readonly property alias squashItem: squashCommitItem
     readonly property alias dropItem: dropCommitItem
     readonly property alias rebaseInteractiveItem: rebaseInteractiveCommitItem
     readonly property alias stashDropItem: stashDeleteItem
     readonly property alias stashGraphItem: stashHideItem
     readonly property alias resetSubmenu: resetMenu
+    readonly property alias softResetRow: softResetItem
+    readonly property alias mixedResetRow: mixedResetItem
     readonly property alias hardResetRow: hardResetItem
     /// The three cards the rows used rarely hang behind (`AppMenu.openSub`).
     readonly property alias branchCard: branchCommitMenu
@@ -482,12 +485,14 @@ Item {
             titleRefMark: "branch"
             word: "reset"
             AppMenuItem {
+                id: softResetItem
                 code: "--soft"
                 words: qsTr("Keep everything, staged")
                 word: "reset-soft"
                 onTriggered: rowMenu.resetRequested("soft")
             }
             AppMenuItem {
+                id: mixedResetItem
                 code: "--mixed"
                 words: qsTr("Keep everything, unstaged")
                 word: "reset-mixed"

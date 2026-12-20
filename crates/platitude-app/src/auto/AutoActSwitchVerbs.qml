@@ -205,8 +205,8 @@ AutoActPart {
             // Through the row itself, so a build whose row stopped reaching the question stalls here.
             page.openRefMenu("branch", on, on, branchesModel.oidOfName(on))
             refMenu.openSub(refBranchCard)
-            refUpstreamItem.triggered()
-            upstreamAskTimer.start()
+            if (driver.pressRowOnce(refUpstreamItem))
+                upstreamAskTimer.start()
         } else if (act === "unset-upstream" || act === "unset-upstream-go") {
             // The BRANCH card's row that takes the upstream off. `[chip:]<branch>`: bare is the sidebar's entrance,
             // `chip:` the graph row's — one card behind two doors, so only a run through each says both are wired.
@@ -1156,9 +1156,8 @@ AutoActPart {
         onTriggered: {
             const op = unsetLandedTimer
             if (op.at("start")) {
-                // The row closes the card itself (`RefBranchMenu`'s `onHeld`). A row out of reach takes no press and
-                // answers false (`holdToEnd`): pressed again on the next beat.
-                op.input("pressed", () => driver.holdToEnd(unsetUpstreamTimer.card().unsetUpstreamItem))
+                op.input("pressed", () => driver.pressWrite("unset-upstream", () => driver.pressRow(
+                    unsetUpstreamTimer.card().unsetUpstreamItem)))
                 return
             }
             op.complete({

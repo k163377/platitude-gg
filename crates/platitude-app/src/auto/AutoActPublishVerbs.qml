@@ -503,7 +503,7 @@ AutoActPart {
                 op.witness("offered", row.code + ":" + row.codeName)
                 op.witness("presses", row.holdPresses)
                 op.witness("carried", remotesModel.branchesOn(acts.remoteTarget))
-                return driver.holdToEnd(row)
+                return driver.pressWrite("remove-remote", () => driver.pressRow(row))
             }))
                 return
             op.stop()

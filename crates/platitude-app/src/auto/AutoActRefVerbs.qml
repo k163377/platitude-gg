@@ -59,45 +59,36 @@ AutoActPart {
             page.holdGoneRows = true
             page.openRefMenu("tag", arg, arg, tagsModel.oidOfName(arg))
             refMenu.openSub(refTagCard)
-            // Pressed as a hold, so the run ends on the write's settle with the rows still held away: the display is
-            // the hold's, the reads behind it are the write's, and a picture between the two is of a page still
-            // arriving.
-            driver.holdToEnd(refTagDeleteItem)
-            goneRowTimer.start()
+            if (driver.pressRowOnce(refTagDeleteItem))
+                goneRowTimer.start()
         } else if (act === "delete-stood-down") {
             // The other end of `delete-gone`: waits for the in-between to be over. The screen cannot tell a row the
             // list dropped from one the window hides, so the claim is `stood=` / `chips=` read either side of the
             // wait. It catches a stand-in that never lets go (`ops::StandIn`). A tag, as in `delete-gone`.
             page.openRefMenu("tag", arg, arg, tagsModel.oidOfName(arg))
             refMenu.openSub(refTagCard)
-            // The latch is read at the press (the hold's end), in the turn its handler ran — the row's `held` and the
-            // stand-in it raised are both inside `completeHold` — and kept as the dispatch's witness (`stood`): on a
-            // demo repository the stand-in can be let go inside one tick (rules-refs/app-ui.md「一瞬だけ立つ状態は
-            // signal で観測して latch する」). Without it a press that took nothing away passes the wait.
-            driver.beginWrite(act)
-            if (refTagDeleteItem.completeHold() !== false) {
+            // The latch is read at the press, in the turn its handler ran — the row's `held` and the stand-in it raised
+            // are both inside it — and kept as the dispatch's witness (`stood`): on a demo repository the stand-in can
+            // be let go inside one tick (rules-refs/app-ui.md「一瞬だけ立つ状態は signal で観測して latch する」).
+            // Without it a press that took nothing away passes the wait.
+            if (driver.pressRowOnce(refTagDeleteItem)) {
                 driver.act.witness("stood", graphModel.goneChips.length > 0)
-                driver.inputWent(true)
+                stoodDownTimer.start()
             }
-            stoodDownTimer.start()
         } else if (act === "delete-tag" || act === "delete-tag-go") {
             page.openRefMenu("tag", arg, arg, tagsModel.oidOfName(arg))
             refMenu.openSub(refTagCard)
-            // The barrier is armed at the hold's end (`holdToEnd`): armed at the dispatch, it passes on the opening
-            // fetch's answer and photographs the card still up.
             if (act === "delete-tag-go")
-                driver.holdToEnd(refTagDeleteItem)
+                driver.pressRowOnce(refTagDeleteItem)
         } else if (act === "delete-stash" || act === "delete-stash-go") {
             const dropOid = stashesModel.oidOfName(stashesModel.nameAt(0))
             page.openRefMenu("stash", stashesModel.nameAt(0),
                              stashesModel.fullAt(0), dropOid)
-            if (act === "delete-stash-go") {
-                // The drop takes the entry's row off the graph at the press, through the stand-in (logged `graph laid
-                // out again in place`); the write barrier alone would photograph the graph still holding it (the same
-                // edge `stash-pop-row` waits on).
+            // The drop takes the entry's row off the graph at the press, through the stand-in (logged `graph laid out
+            // again in place`); the write barrier alone would photograph the graph still holding it (the same edge
+            // `stash-pop-row` waits on).
+            if (act === "delete-stash-go" && driver.pressRowOnce(refStashDropItem))
                 driver.awaitGraphGone(GitFacts.commitKey(dropOid))
-                refStashDropItem.completeHold()
-            }
         } else if (act === "delete-remote" || act === "delete-remote-go" || act === "remote-refused") {
             // Named outright (`origin/feature/x`); the folds over it are opened so the row is under the menu
             // (`AutoActDriver.openFoldsOver`).
@@ -110,10 +101,8 @@ AutoActPart {
             driver.act.witness("offered", "ref_menu kind=remote delete=" + remoteDelete.code
                                           + " " + remoteDelete.codeName)
             driver.reportAtCompletion(() => driver.act.witnessed("offered"))
-            if (act === "delete-remote-go" || act === "remote-refused")
-                driver.holdToEnd(remoteDelete)
             // The far side keeps the branch (`--preset protected`): the refusal comes back as a report, in a bar.
-            if (act === "remote-refused")
+            if (act !== "delete-remote" && driver.pressRowOnce(remoteDelete) && act === "remote-refused")
                 noticeBarrier.start()
         } else if (act === "delete-upstream-go" || act === "delete-both-go") {
             // A local branch's menu and a row of its delete table that reaches its reading: that alone, or the pair.
@@ -123,8 +112,8 @@ AutoActPart {
             // be tracked, merged and in step (`--preset stack`'s `side` / `next`). The picture: the row gone from
             // BRANCHES, the chip's cloud dropped.
             page.openRefMenu("branch", arg, arg, branchesModel.oidOfName(arg))
-            driver.holdToEnd(act === "delete-both-go" ? refRowMenu.deleteBothItem
-                                                      : refRowMenu.deleteRemoteItem)
+            driver.pressRowOnce(act === "delete-both-go" ? refRowMenu.deleteBothItem
+                                                         : refRowMenu.deleteRemoteItem)
         } else if (act === "delete-force") {
             // Past the UI: `-D` outright. `feature/clash --preset clashing` is the ref run whose commit rows only that
             // name held leave the graph (`session::leaving` → `GraphModel.relay_walk`, logged `graph laid out again
@@ -254,7 +243,8 @@ AutoActPart {
             const tagOid = driver.act.witness("createTagOid", graphModel.oidAt(graphModel.rowOf(worktree.headOid) + 1))
             page.openRowMenu(tagOid)
             commitMenu.openSub(commitTagCard)
-            tagHereCommitItem.triggered()
+            if (!driver.pressRowOnce(tagHereCommitItem))
+                return true
             // `<name>:box` stops at the box the row opened — the chip column's name box, as a tag's (`GraphRowChips`).
             // The verb owns its completion (the named one ends on TAGS), so the box completes from an operation of
             // its own.
@@ -590,8 +580,8 @@ AutoActPart {
     // to carry (`RefRowMenu`), and `push` / `push --force` differ by five glyphs in an otherwise identical card — so
     // the report spells it out. `wants` is what the run waits for: that reading lands well after the fetch it rides
     // out with (a second `ls-remote --tags` — `session/ops_remote_tags.rs`), so waiting on the fetch
-    // alone photographs the plain row as the forced one. `lease=` is beyond any picture. A forced `push-tag` ends at
-    // the press (`holdToEnd`, below), so its picture has `popups=0` and no card in the census.
+    // alone photographs the plain row as the forced one. `lease=` is beyond any picture. A `push-tag`'s press takes the
+    // card down, so its picture has `popups=0` and no card in the census.
     PageStage {
         id: tagMenuTimer
         name: "tag_menu"
@@ -690,10 +680,10 @@ AutoActPart {
                     return
                 }
             }
-            // A row out of reach takes no press and answers false (`holdToEnd`): pressed again on the next beat.
             if (op.press === "remote-refuse") {
                 // Nothing moves, so there is no reading of this name to wait for: what the run waits on is the bar.
-                if (!op.input("pressed", () => driver.holdToEnd(refRemoteTagDeleteItem)))
+                if (!op.input("pressed", () => driver.pressWrite(Harness.autoAct,
+                                                                 () => driver.pressRow(refRemoteTagDeleteItem))))
                     return
                 op.stop()
                 noticeBarrier.start()
@@ -704,16 +694,16 @@ AutoActPart {
                 // it is held against is read at the press, and kept where the press went in (`was`, `toldBefore`).
                 //
                 // `both-delete` runs on a name held on both sides (`v1.0`): elsewhere the row is not offered
-                // (`both_del=false`), and holding a row that is not there to its end waits out the watchdog. A delete
-                // of a drifted name (`v1.5`) passes by a road no hand has: the two rows reaching the drifted reading
-                // stand greyed (user decision — デザイン規約 §メニュー「右クリックのメニューの行は、対象の分類で決まる」), but
-                // `AppMenuItem.completeHold` does not look at that; the greyed card is `tag-menu v1.5:drift`'s. A
-                // lease refusal is made with a `--repo` whose fetch and push destinations differ.
+                // (`both_del=false`), and holding a row that is not there to its end waits out the watchdog. So does a
+                // delete of a drifted name (`v1.5`): the two rows reaching the drifted reading stand greyed (user
+                // decision — デザイン規約 §メニュー「右クリックのメニューの行は、対象の分類で決まる」) and take no press; the
+                // greyed card is `tag-menu v1.5:drift`'s. A lease refusal is made with a `--repo` whose fetch and push
+                // destinations differ.
                 if (!op.input("pressed", () => {
                         const was = tagsModel.tagSides(op.tag)
                         const toldBefore = page.notices.unread.length
-                        if (!driver.holdToEnd(op.press === "remote-delete" ? refRemoteTagDeleteItem
-                                                                           : refTagBothDeleteItem))
+                        const row = op.press === "remote-delete" ? refRemoteTagDeleteItem : refTagBothDeleteItem
+                        if (!driver.pressWrite(Harness.autoAct, () => driver.pressRow(row)))
                             return false
                         op.witness("was", was)
                         op.witness("toldBefore", toldBefore)
@@ -724,16 +714,8 @@ AutoActPart {
                 tagGoneTimer.start()
                 return
             }
-            // The forced push is held, and the barrier is armed at the hold's end (`holdToEnd`): this run's own fetch
-            // answers during the hold, and a barrier armed here would pass on it with nothing pushed.
-            if (!op.input("pressed", () => {
-                    if (refPushTagItem.holdPresses > 0)
-                        return driver.holdToEnd(refPushTagItem)
-                    return driver.pressWrite("push-tag", () => {
-                        refPushTagItem.triggered()
-                        return true
-                    })
-                }))
+            // The plain push or the forced one, whichever the row is.
+            if (!op.input("pressed", () => driver.pressWrite("push-tag", () => driver.pressRow(refPushTagItem))))
                 return
             op.stop()
             writeBarrier.start()

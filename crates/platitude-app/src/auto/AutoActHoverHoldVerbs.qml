@@ -297,16 +297,11 @@ AutoActPart {
                 // goes on the card's first row.
                 for (let i = 0; i < menu.count; i++) {
                     const row = menu.itemAt(i)
-                    if (row && row.present && row.enabled && row.words !== undefined
-                            && row.words.indexOf("Copy") === 0) {
-                        if (row.subMenu !== null) {
-                            menu.openSub(row.subMenu)
-                            row.subMenu.itemAt(0).click()
-                        } else {
-                            row.click()
-                        }
-                        return true
-                    }
+                    if (!row || !row.present || row.words === undefined || row.words.indexOf("Copy") !== 0)
+                        continue
+                    if (row.subMenu !== null)
+                        menu.openSub(row.subMenu)
+                    return driver.pressRow(row.subMenu !== null ? row.subMenu.itemAt(0) : row) ? true : null
                 }
                 return null
             } else {

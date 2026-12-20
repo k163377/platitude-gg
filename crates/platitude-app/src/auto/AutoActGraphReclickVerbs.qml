@@ -921,18 +921,11 @@ AutoActPart {
                 op.input("pressed", () => item.doubleClick(Qt.NoModifier))
                 return
             }
-            // The row as a hand clicks it: `triggered` alone, and the menu taken down as the click takes it, which a
-            // row's `triggered()` called from here does not — so it is told, and completion waits out its exit
-            // (`AutoActDriver.menuGoing`).
             if (op.at("menu")) {
                 const menu = commitRowMenu
                 if (!Awaited.all("commit_branch_menu", { "menu": menu !== null && menu.showing }))
                     return
-                op.input("pressed", () => {
-                    menu.branchHereItem.triggered()
-                    driver.menuLeaving(menu.menu)
-                    menu.menu.dismiss()
-                })
+                op.input("pressed", () => driver.pressRow(menu.branchHereItem))
                 return
             }
             if (op.naming === "") {

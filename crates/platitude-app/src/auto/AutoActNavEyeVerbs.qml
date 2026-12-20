@@ -234,15 +234,9 @@ AutoActPart {
                 return
             }
             if (op.at("raised")) {
-                const item = acts.eyeMenuItem()
-                if (!Awaited.all("nav_eye_menu_row", { "offered": item.present }))
-                    return
                 op.input("pressed", () => {
-                    op.witness("row", item.words)
-                    item.triggered()
-                    acts.driver.menuLeaving(acts.eyeMenu())
-                    acts.eyeMenu().close()
-                    return true
+                    op.witness("row", acts.eyeMenuItem().words)
+                    return acts.driver.pressRow(acts.eyeMenuItem())
                 })
                 return
             }

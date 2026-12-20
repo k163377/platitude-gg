@@ -71,6 +71,7 @@ Item {
     readonly property alias menu: fileMenu
     readonly property alias keepItem: fileKeepItem
     readonly property alias takeItem: fileTakeItem
+    readonly property alias mergeToolItem: fileMergeToolItem
     readonly property alias stashItem: fileStashItem
     readonly property alias discardItem: fileDiscardItem
     readonly property alias copyCard: fileCopyMenu
@@ -243,6 +244,7 @@ Item {
         // action and move this into it too. No `Mark resolved` row: a tool's resolution is staged by git itself, and
         // an editor's by the row's `+` — the bucket's `Mark all resolved` is a separate matter.
         AppMenuItem {
+            id: fileMergeToolItem
             words: fileRowMenu.worktree.mergeTool !== ""
                    ? qsTr("Edit in %1").arg(fileRowMenu.worktree.mergeTool)
                    : qsTr("Edit in <merge editor>…")

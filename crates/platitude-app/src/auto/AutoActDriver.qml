@@ -63,6 +63,7 @@ Item {
     property CommitRowMenu commitRowMenu
     property AppMenu commitMenu
     property AppMenu stashMenu
+    property AppMenuItem squashCommitItem
     property AppMenuItem dropCommitItem
     property AppMenuItem tagHereCommitItem
     property AppMenuItem stashDeleteItem
@@ -76,6 +77,8 @@ Item {
     property AppMenuItem commitDeleteItem
     property AppMenuItem switchCommitItem
     property AppMenuItem pullCommitItem
+    property AppMenuItem softResetItem
+    property AppMenuItem mixedResetItem
     property AppMenuItem hardResetItem
     property PublishFlow publishFlow
     property UpstreamFlow upstreamFlow
@@ -279,8 +282,8 @@ Item {
         const answer = driver.owedReport()
         return Array.isArray(answer) ? answer : [answer]
     }
-    /// What the page holds a completion for besides its reads (`Awaited.pageHolds`): a menu this run took down on the
-    /// product's behalf still on its way out (`menuGoing`). The page that claimed the run can be gone by then — a
+    /// What the page holds a completion for besides its reads (`Awaited.pageHolds`): a menu a press of this run's took
+    /// down still on its way out (`menuGoing`). The page that claimed the run can be gone by then — a
     /// window verb closing its tab, or standing it in another worktree — and a page gone holds nothing.
     function completionHolds() {
         if (driver === null)
@@ -333,9 +336,8 @@ Item {
     /// **Stash verbs only as it stands**: `graphBarrier` also holds for the stash total moving, so a non-stash write
     /// that set this would wait out the watchdog. Widen the barrier before pointing a new verb at it.
     property var graphGoneKey: undefined
-    /// The menu this run took down on the product's behalf, or null. A verb firing a row's write past the item closes
-    /// nothing by itself, and a closing menu stays `visible` through its exit transition, which the census counts
-    /// (`WindowCensus`) — so `complete` holds until it has gone.
+    /// The menu a row's press left on its way out (`pressRow`), or null: a menu with an exit transition stays
+    /// `visible` through it, which the census counts (`WindowCensus`) — so `complete` holds until it has gone.
     property AppMenu menuGoing: null
     /// How many entries the stash list held before that write. The list is read after the rebuild, so a shot taken
     /// when the graph settles can frame a sidebar still counting the old entries.
@@ -354,10 +356,6 @@ Item {
     // reach(beat, press)
     function awaitGraphGone(key) {
         driver.graphGoneKey = key
-    }
-    // reach(beat, press)
-    function menuLeaving(menu) {
-        driver.menuGoing = menu
     }
     // reach(beat, press)
     function expectPopBack(label) {
@@ -565,16 +563,52 @@ Item {
     function menusLive() {
         return repoTab.writesOutIds().length === 0 && page.doorsHeldWhy === ""
     }
-    /// Runs a control's presses to their end, armed on the end: a write this run never pressed can answer before then
-    /// (the opening fetch, or `push-tag`'s own on a drifted tag), and a barrier armed at the start would pass on it
-    /// with the card still up. Automated presses wait out no floor (`HoldDriver.runOut`), so the row's handler runs
-    /// inside `completeHold()` and its ask has gone in when the call returns.
+    /// Runs a control's presses to their end as this run's write: a button, the question bar's pill, and of a menu's
+    /// rows the one that keeps its menu up for git's answer (`BranchDeleteRow`) — a row that takes its menu down goes
+    /// through `pressRow`. Armed with the press (`pressWrite`), so a write the run asked before it, the plain delete a
+    /// `-D` follows, is not the one waited for. Automated presses wait out no floor (`HoldDriver.runOut`), so the
+    /// handler runs inside `completeHold()` and its ask has gone in when the call returns.
     // reach(press)
     function holdToEnd(held) {
-        // A button waiting on git, or a menu or exit row out of reach, answers false (`ActionButton.completeHold`,
-        // `AppMenuItem.completeHold`, `OpExitRow.completeHold`) — no press. A control with no such gate (the question
-        // bar's pill) answers nothing, which is a press that went in.
+        // A button waiting on git, or a menu row out of reach, answers false (`ActionButton.completeHold`,
+        // `AppMenuItem.completeHold`) — no press. A control with no such gate (the question bar's pill) answers
+        // nothing, which is a press that went in.
         return driver.pressWrite("hold", () => held.completeHold() !== false)
+    }
+    /// A menu's row pressed as a hand presses it, run to its end — every press of a row that counts them, the click of
+    /// one that does not —, and only where a hand could (`AppMenuItem.completeHold`): its menu goes down with the press,
+    /// every level of it. The row that keeps its menu up for git's answer (`BranchDeleteRow`) goes through `holdToEnd`.
+    /// Answers whether it went in. A row out of a hand's reach takes nothing, its menu stays, and the line names it: a
+    /// sampler presses again on its next beat, a verb that presses once ends there (`pressRowOnce`). A write goes in
+    /// through `pressWrite`, with this as its press.
+    // reach(press)
+    function pressRow(row) {
+        const menu = row.menu
+        if (!row.completeHold()) {
+            Awaited.noteAt(Awaited.pressingOp, driver.outOfReach(row))
+            return false
+        }
+        if (menu.visible)
+            driver.menuGoing = menu
+        return true
+    }
+    /// `pressRow` for a press made once, its menu raised in the same turn with nothing out that a row waits for: out of
+    /// reach there, the row stays so, and the run ends on the line that names it. The dispatch is such a turn — the
+    /// opening fetch may still be out, which no row waits for (`ops::Outs`) —, and has armed the write's watch already
+    /// (`prepareCompletion`).
+    // reach(press)
+    function pressRowOnce(row) {
+        if (driver.pressRow(row))
+            return true
+        Awaited.breach(Awaited.pressingOp, "a press on a row no hand could press: " + driver.outOfReach(row))
+        return false
+    }
+    /// What keeps a hand off `row`: the words it goes by last, being a sentence.
+    function outOfReach(row) {
+        return "menu_row out_of_reach present=" + row.present + " greyed=" + row.greyed
+               + " menu=" + row.menu.visible
+               + " row=" + (row.word !== "" ? row.word : row.words)
+               + " why=" + row.blockedWhy
     }
     /// A hold on a button that may be waiting on git: pressed again each tick until it takes (`holdToEnd`), then
     /// `then` runs.

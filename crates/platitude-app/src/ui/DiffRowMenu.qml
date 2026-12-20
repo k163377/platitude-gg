@@ -35,6 +35,7 @@ Item {
 
     /// Automation: the rows themselves (the same exposure `GraphPane.view` is).
     readonly property alias menu: codeMenu
+    readonly property alias copyRemovedItem: diffCopyRemovedItem
     readonly property alias copyCard: diffCopyMenu
     readonly property alias githubCard: githubLinesMenu
 
@@ -61,25 +62,18 @@ Item {
         diffCopyMenu.standOn(root, path === "" ? [] : [path], firstLine, lastLine)
     }
 
-    /// Named so a headless run enters where the row enters (verify-ui).
-    function copyNow() {
-        diffRowMenu.copyRequested(diffRowMenu.diffModel.selectionText())
-    }
-    function copyRemovedNow() {
-        diffRowMenu.copyRequested(diffRowMenu.diffModel.removedText())
-    }
-
     AppMenu {
         id: codeMenu
         AppMenuItem {
             words: qsTr("Copy")
             offered: diffRowMenu.canCopy
-            onTriggered: diffRowMenu.copyNow()
+            onTriggered: diffRowMenu.copyRequested(diffRowMenu.diffModel.selectionText())
         }
         AppMenuItem {
+            id: diffCopyRemovedItem
             words: diffRowMenu.removed > 1 ? qsTr("Copy removed lines") : qsTr("Copy removed line")
             offered: diffRowMenu.removed > 0
-            onTriggered: diffRowMenu.copyRemovedNow()
+            onTriggered: diffRowMenu.copyRequested(diffRowMenu.diffModel.removedText())
         }
         AppMenuSeparator {}
         CopyPathMenu {
