@@ -227,6 +227,26 @@ pub(crate) async fn folder_stands(path: &Path) -> bool {
         .is_ok_and(|meta| meta.is_dir())
 }
 
+/// What `look` makes of git's answer to `command`, on a blocking thread: it
+/// looks on the disk for worktrees the session does not stand in, any of
+/// which can be on a server that is not answering
+/// ([`folder_stands`]). git's answer is no sign that one is
+/// within reach: a locked worktree — git-worktree(1)'s advice for one on a
+/// share — is listed without a look at its folder
+/// (`git_lists_a_locked_worktree_whose_folder_is_gone`), and the record
+/// names worktrees long gone.
+pub(crate) async fn looked_up<T: Send + 'static>(
+    command: &str,
+    look: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, GitError> {
+    tokio::task::spawn_blocking(look)
+        .await
+        .map_err(|e| GitError::UnexpectedOutput {
+            command: command.to_string(),
+            message: e.to_string(),
+        })
+}
+
 /// Whether `folder` itself holds a `.git` — a folder, a `gitdir:` file or a
 /// link, whole or broken (the entry, not what it names). Only the folder:
 /// how far up git looked is git's alone (`GIT_CEILING_DIRECTORIES`, a

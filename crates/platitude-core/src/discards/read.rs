@@ -169,26 +169,6 @@ async fn read(
     Ok(found)
 }
 
-/// What `look` makes of git's answer to `command`, on a blocking thread: it
-/// looks on the disk for worktrees the session does not stand in, any of
-/// which can be on a server that is not answering
-/// ([`crate::repo::folder_stands`]). git's answer is no sign that one is
-/// within reach: a locked worktree — git-worktree(1)'s advice for one on a
-/// share — is listed without a look at its folder
-/// (`git_lists_a_locked_worktree_whose_folder_is_gone`), and the record
-/// names worktrees long gone.
-async fn looked_up<T: Send + 'static>(
-    command: &str,
-    look: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, GitError> {
-    tokio::task::spawn_blocking(look)
-        .await
-        .map_err(|e| GitError::UnexpectedOutput {
-            command: command.to_string(),
-            message: e.to_string(),
-        })
-}
-
 /// Every entry ([`entries`]), each worktree it names looked up on the disk.
 async fn entries_of(
     settled: Vec<Settled>,
@@ -199,7 +179,7 @@ async fn entries_of(
     workdir: &Path,
 ) -> Result<Vec<Discard>, GitError> {
     let workdir = workdir.to_path_buf();
-    looked_up("git log --walk-reflogs", move || {
+    crate::repo::looked_up("git log --walk-reflogs", move || {
         let here = Here {
             workdir: std::fs::canonicalize(&workdir).ok(),
             worktrees: worktrees
@@ -340,7 +320,7 @@ async fn worktrees_of(
     workdir: &Path,
 ) -> Result<Vec<Worktree>, GitError> {
     let workdir = workdir.to_path_buf();
-    looked_up("git worktree list", move || {
+    crate::repo::looked_up("git worktree list", move || {
         let here = std::fs::canonicalize(&workdir).ok();
         listed
             .into_iter()
