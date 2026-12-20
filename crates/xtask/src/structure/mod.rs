@@ -1,7 +1,7 @@
 //! `cargo xtask structure` — the per-file length backstop of
 //! .claude/rules/structure.md §長さの閾値, counted by machine.
 //!
-//! Sixteen other questions of how the tree is divided are counted here too:
+//! Seventeen other questions of how the tree is divided are counted here too:
 //! the product's QML may not name a harness type ([`modules`]), a
 //! singleton past the tokens stands in a module of its own that only its
 //! readers import ([`singletons`]), the app's
@@ -23,8 +23,10 @@
 //! hold is spelled in text by its one file alone ([`confined`]), a
 //! placement a part works out is not written again by the parts that use
 //! it ([`placements`]), no QML function is put off a turn by
-//! `Qt.callLater` itself ([`deferrals`]), and every `QtObject` part is
-//! the value of a property its owner declares ([`bare_objects`]).
+//! `Qt.callLater` itself ([`deferrals`]), every `QtObject` part is the
+//! value of a property its owner declares ([`bare_objects`]), and what
+//! stands in a seat built late is read into only where the seat is built
+//! ([`late_seats`]).
 //!
 //! The fn half of the same § is left to clippy's `too_many_lines`.
 
@@ -36,6 +38,7 @@ mod door_words;
 mod env;
 pub(crate) mod keys;
 pub(crate) mod labels;
+mod late_seats;
 mod lengths;
 mod menu_words;
 mod modules;
