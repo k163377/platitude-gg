@@ -18,7 +18,7 @@ token)。**§初回の生成 と、§個数 のコミット行のメニューの
 
 | 読む時点 | 撃つ行 |
 |---|---|
-| タブの無い窓 | `verify-ui window-floor --restore` の、`WindowHarness.begin` が呼ばれた時点(窓が上がった直後) |
+| タブの無い窓 | `verify-ui window-floor blank` の、`WindowHarness.begin` が呼ばれた時点(窓が上がった直後) |
 | タブを待つ窓(ページがまだ無い) | `verify-ui perf diff --repo <コーパス>` の、同じ時点(頼んだフォルダはまだ着いていない) |
 | 開いて行選択と diff まで | 同じ run の、絵の時点(`WindowCensus.reportAt`) |
 
@@ -88,7 +88,7 @@ token)。**§初回の生成 と、§個数 のコミット行のメニューの
 は居ない。
 
 ページの中のペインで、出る契機が来る前から建っている物(§個数 の数え方での、その下の個数。空ページは
-`verify-ui window-floor --restore` の絵の時点):
+`verify-ui window-floor blank` の絵の時点):
 
 | 部品 | 空ページ | 開いて行選択と diff まで | 出るのは |
 |---|---|---|---|
