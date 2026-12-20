@@ -20,6 +20,7 @@ Item {
             id: card
             words: "CARD"
             AppMenuItem {
+                id: inCard
                 words: "in the card"
             }
             AppMenu {
@@ -32,6 +33,12 @@ Item {
         }
     }
 
+    SignalSpy {
+        id: clicks
+        target: inCard
+        signalName: "triggered"
+    }
+
     TestCase {
         name: "MenuDismiss"
         when: windowShown
@@ -39,6 +46,7 @@ Item {
         function init() {
             host.close()
             tryCompare(host, "visible", false)
+            clicks.clear()
         }
 
         function openHostAndCard() {
@@ -69,6 +77,28 @@ Item {
             verify(host.offer())
             tryCompare(host, "opened", true)
             host.dismiss()
+            tryCompare(host, "visible", false)
+        }
+
+        /// A plain row clicked — under a hand, and by automation (`AppMenuItem.completeHold`), which goes in only where
+        /// a hand's click could: in a card that stands. Either way the row runs once and every level goes.
+        function test_a_plain_row_clicked_takes_every_level() {
+            openHostAndCard()
+            mouseClick(inCard)
+            compare(clicks.count, 1, "the row ran")
+            tryCompare(card, "visible", false)
+            tryCompare(host, "visible", false)
+        }
+
+        function test_automation_clicks_a_plain_row_in_a_card_that_stands() {
+            verify(host.offer())
+            tryCompare(host, "opened", true)
+            compare(inCard.completeHold(), false, "its card is down")
+            compare(clicks.count, 0)
+            verify(host.openSub(card))
+            compare(inCard.completeHold(), true, "its card is up")
+            compare(clicks.count, 1, "the row ran")
+            tryCompare(card, "visible", false)
             tryCompare(host, "visible", false)
         }
 

@@ -390,8 +390,7 @@ MenuItem {
     property bool closesAfterFloor: false
     /// Pressed through: the handler runs the row now, at the last press, while what the presses were for still holds.
     /// The menu stays for the floor — the handler closes it with [`closeMenu`], never the menu's own `dismiss()`.
-    /// A plain row's click emits `triggered` alone and the card closes, so its work goes on `onTriggered`; automation
-    /// presses such a row through its own `triggered()` (`TopBar.pickBranchRow` / `pickWorktreeRow` / `pickRepoRow`).
+    /// A plain row's click emits `triggered` alone and the card closes, so its work goes on `onTriggered`.
     signal held()
     /// Closes the menu this row is in, every level of it (Qt's `dismiss()`): at once, or — under a row just pressed
     /// through — once its floor has passed, so the full fill is seen (デザイン規約 §回数押し). A menu closed some other
@@ -406,17 +405,21 @@ MenuItem {
         }
         menuItem.menu.dismiss()
     }
-    /// Automation: every press at once without a hand behind them — on a row a hand could press. Answers whether
-    /// they went in, so a run that met the row out of reach waits rather than counting presses nothing landed. A row
+    /// Automation: run the row to its end — every press at once where it takes several, the click where not, which
+    /// takes the menu down, every level of it, as a hand's does (`QQuickMenuPrivate::onItemTriggered`). On a row a hand
+    /// could press: present, not greyed, its menu up. Answers whether it went in, so a run that met the row out of
+    /// reach presses again, or ends, rather than waiting on what nothing pressed (`AutoActDriver.pressRow`). A row
     /// of a card opened under a write can still be grey once the run's `wroteAndSettled()` is true: the card waits on
     /// every write of the window's out whose footprint meets it, not that write alone (`MenuLines`). A refused press
     /// has armed the write's watch again, so the retry must not read the earlier write's passage afresh — latch it
     /// (`AutoActRefVerbs`' `forceDeleteTimer`).
     function completeHold() {
-        if (!menuItem.present || menuItem.greyed)
+        if (!menuItem.present || menuItem.greyed || (menuItem.menu !== null && !menuItem.menu.visible))
             return false
-        if (menuItem.holdDrive !== null)
+        if (menuItem.holdPresses > 0)
             menuItem.holdDrive.runOut()
+        else
+            menuItem.click()
         return true
     }
     // Blocked under a hand: the hold under way blanks rather than running out to fire, as a row blocked from the start

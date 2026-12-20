@@ -41,10 +41,10 @@ Item {
             const asked = createTemporaryObject(spyComponent, root, { "target": button })
             compare(seatOf(button).item, null, "nothing has asked for the card")
             compare(button.menuOpen, false, "a card never built reads as one never opened")
-            button.clickCloneRow()
+            verify(button.clickCloneRow(), "the click went in")
             compare(asked.count, 1, "the row's own wiring ran")
             verify(seatOf(button).item !== null, "the door built the card to press its row")
-            compare(button.menuOpen, false, "and left it shut")
+            tryCompare(button, "menuOpen", false, undefined, "and the click took it down")
         }
 
         function test_the_press_builds_the_card_and_toggles_it() {

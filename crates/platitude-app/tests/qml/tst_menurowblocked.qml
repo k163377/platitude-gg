@@ -49,6 +49,12 @@ Item {
         signalName: "held"
     }
 
+    SignalSpy {
+        id: clicks
+        target: plainRow
+        signalName: "triggered"
+    }
+
     TestCase {
         id: testCase
         name: "MenuRowBlocked"
@@ -60,10 +66,14 @@ Item {
             row.offered = true
             row.note = ""
             row.warning = ""
+            plainRow.blockedReason = "Git is busy"
+            plainRow.doable = true
+            plainRow.offered = true
             elsewhere.forceActiveFocus()
             keyRelease(Qt.Key_Space)
             tryVerify(() => !row.gesturing)
             holds.clear()
+            clicks.clear()
         }
 
         /// Past the row's floor, so a last press that was going to land has landed and gone through it: read off the
@@ -181,6 +191,21 @@ Item {
             row.offered = true
             compare(row.completeHold(), true, "and one in reach takes them")
             compare(holds.count, 1)
+        }
+
+        /// The same of a row with no press count, whose press is a click.
+        function test_automation_does_not_click_a_row_out_of_reach() {
+            compare(plainRow.completeHold(), false, "blocked")
+            plainRow.blockedReason = ""
+            plainRow.doable = false
+            compare(plainRow.completeHold(), false, "turned off")
+            plainRow.doable = true
+            plainRow.offered = false
+            compare(plainRow.completeHold(), false, "not on offer")
+            compare(clicks.count, 0)
+            plainRow.offered = true
+            compare(plainRow.completeHold(), true, "and one in reach takes it")
+            compare(clicks.count, 1)
         }
 
         /// The control: the tests above would pass on a row that never lands.

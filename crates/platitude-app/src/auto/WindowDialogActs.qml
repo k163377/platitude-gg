@@ -89,9 +89,7 @@ Item {
                 if (!Awaited.all("clone_open", { "open": window.curPage !== null
                                                          && window.curPage.pageTab.state === "open" }))
                     return
-                op.input("opened", () => {
-                    topBar.clickCloneRow()
-                })
+                op.input("opened", () => topBar.clickCloneRow())
                 return
             }
             if (op.at("opened")) {

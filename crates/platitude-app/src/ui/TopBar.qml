@@ -191,19 +191,18 @@ Rectangle {
     /// …and where the branch's counts came out against the two lines (`OpsPicker.trackPlace`).
     readonly property string branchTrackPlace: branchPick.trackPlace
     readonly property bool branchNameTurned: branchPick.foldTurn === 90
-    /// Automation: a row of each card pressed through the row's own `triggered` — what a click emits, so everything
-    /// after it is the wiring a hand goes through (`AppMenuButton.clickCloneRow`). Each answers whether it found an
-    /// offered row: the listing may not have landed, and a press at nothing is not one to wait on.
+    /// Automation: a row of each card that stands, clicked where a hand could (`AppMenuItem.completeHold`), so
+    /// everything after it is the wiring a hand goes through. Each answers whether a row took the press: the listing may
+    /// not have landed, and a press at nothing is not one to wait on.
     function pickBranchRow(name) {
         // A card never built holds no rows.
         if (branchMenuSeat.item === null)
             return false
-        // Through the card's own lookup: a folder's rows are made as its card opens (`OpsBranchMenu.rowFor`).
-        const row = branchMenuSeat.item.rowFor(name)
-        if (row === null || !row.offered)
+        const folder = name.lastIndexOf("/")
+        if (folder >= 0 && !branchMenuSeat.item.openFolder(name.substring(0, folder)))
             return false
-        row.triggered()
-        return true
+        const row = branchMenuSeat.item.rowFor(name)
+        return row !== null && row.completeHold()
     }
     function pickWorktreeRow(leaf) {
         return standMenuSeat.item !== null
@@ -212,20 +211,12 @@ Rectangle {
     function pickRepoRow(index) {
         return standMenuSeat.item !== null && topBar.pickIn(standMenuSeat.item.repos, row => row.index === index)
     }
-    /// The row `matches` names, looked for down every card this one folds.
+    /// The row of `menu` that `matches` names.
     function pickIn(menu, matches) {
         for (let i = 0; i < menu.count; i++) {
             const row = menu.itemAt(i)
-            // A blocked row takes a hand's press and drops it (`AppMenuItem.blocked`), so it is no row to press.
-            if (!row || !row.offered || row.blocked === true)
-                continue
-            if (row.subMenu) {
-                if (topBar.pickIn(row.subMenu, matches))
-                    return true
-            } else if (matches(row)) {
-                row.triggered()
-                return true
-            }
+            if (row && row.present && matches(row))
+                return row.completeHold()
         }
         return false
     }
@@ -335,7 +326,7 @@ Rectangle {
 
     /// Automation: the strip's own hooks, handed on — `Main` and `WindowAutoActDriver` hold the band (`TabStrip`).
     function clickAppMenu() { tabStrip.clickAppMenu() }
-    function clickCloneRow() { tabStrip.clickCloneRow() }
+    function clickCloneRow() { return tabStrip.clickCloneRow() }
     function middleClickTab(index) { return tabStrip.middleClickTab(index) }
     function dragTabTo(from, to) { return tabStrip.dragTabTo(from, to) }
     function holdTabAt(index) { return tabStrip.holdTabAt(index) }

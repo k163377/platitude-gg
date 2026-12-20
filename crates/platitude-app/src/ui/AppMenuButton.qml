@@ -34,9 +34,12 @@ ToolButton {
         menuSeat.active = true
         return menuSeat.item
     }
-    /// Automation (`_PGG_AUTO_ACT=clone-*`): emits the row's own `triggered`, so a run goes through the hand's wiring.
+    /// Automation (`_PGG_AUTO_ACT=clone-*`): the card opened as the button opens it, and its row clicked
+    /// (`AppMenuItem.completeHold`), so a run goes through the hand's wiring. Answers whether the click went in.
     function clickCloneRow() {
-        menuButton.card().cloneItem.triggered()
+        const card = menuButton.card()
+        card.open()
+        return card.cloneItem.completeHold()
     }
 
     width: Theme.railWidth

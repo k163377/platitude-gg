@@ -114,9 +114,9 @@ Item {
         menuButton.clicked()
     }
 
-    /// Automation (`clone-*`): the ☰'s `Clone repository…` row, through the row's own `triggered`.
+    /// Automation (`clone-*`): the ☰'s `Clone repository…` row (`AppMenuButton.clickCloneRow`).
     function clickCloneRow() {
-        menuButton.clickCloneRow()
+        return menuButton.clickCloneRow()
     }
 
     /// Left moves to the tab (a carry may follow, `takeTab`); middle closes it (デザイン規約 §タブの所作). Real presses
