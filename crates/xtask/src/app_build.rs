@@ -1,7 +1,8 @@
-//! The app as this runner builds it: the feature every build asks for and
-//! the app's own word that it lacks it, the release and shipped builds, and
-//! where each binary lands. Out of `tree` so that the root lookup every
-//! module reads carries no build (反映前テストの機械化.md §依存木).
+//! The app as this runner builds it: the feature every build asks for, the
+//! app's own word that a build lacks it or that its QML would not load, the
+//! release and shipped builds, and where each binary lands. Out of `tree`
+//! so that the root lookup every module reads carries no build
+//! (反映前テストの機械化.md §依存木).
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -25,6 +26,18 @@ pub(crate) fn built_without_the_harness(line: &str) -> bool {
 pub(crate) const PLAIN_BUILD_ACCOUNT: &str = "the app is a build without the verification harness, so nothing this run asked of it could \
      happen — a `cargo build --release` that did not name the feature left it where this \
      runner's own build lands; run again without --no-build, which builds the app with it";
+
+/// Qt's warning when its engine could not load, or (parsed) could not
+/// create, the root file (`qqmlapplicationengine.cpp`, v6.12.0); no window
+/// is coming, and the app ends itself with exit 1 right after
+/// (`platitude-app` `qml_engine`). Qt's lines behind it say why.
+///
+/// Matched on ASCII only: a Windows Qt writes its log in the local code
+/// page (verify-ui skill).
+pub(crate) fn qml_refused(line: &str) -> bool {
+    line.contains("QQmlApplicationEngine failed to load component")
+        || line.contains("QQmlApplicationEngine failed to create component")
+}
 
 /// Builds the app in release unless `build` is false, and answers where
 /// its binary sits either way.

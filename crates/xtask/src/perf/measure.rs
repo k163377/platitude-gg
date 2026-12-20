@@ -12,7 +12,6 @@ use std::time::Duration;
 use super::display::Screen;
 use super::reading::{Reading, missing, read_app, run_end};
 use super::{Options, SAMPLE_MS, artifacts, attribution, sampler};
-use crate::app_build::PLAIN_BUILD_ACCOUNT;
 use crate::wait::{Budget, Expired, Wait};
 
 /// The least the app is left alone once its run is done
@@ -365,16 +364,17 @@ enum Ended {
 /// The host is asked first, whatever else went wrong: a dark screen or a
 /// locked session freezes the scroll's animation and the run dies at its
 /// deadline, which would otherwise read as an app that stopped answering.
-/// Only a build the run could not drive goes before it: no state of the
-/// host makes one, and the next attempt starts the same binary.
+/// Only a run the app's own lines decided goes before it
+/// ([`Reading::decided`]): no state of the host makes one, and the next
+/// attempt starts the same binary.
 fn verdict(
     reading: Reading,
     opts: &Options,
     ended: Ended,
     pinned: Option<&str>,
 ) -> Result<Reading, Spoiled> {
-    if reading.undriven {
-        return Err(Spoiled::Run(PLAIN_BUILD_ACCOUNT.into()));
+    if let Some(why) = reading.decided {
+        return Err(Spoiled::Run(why.into()));
     }
     let covered = matches!(ended, Ended::Covered);
     let ending = match ended {
@@ -448,6 +448,7 @@ fn stood_still(conditions: &super::sampler::Conditions) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_build::PLAIN_BUILD_ACCOUNT;
     use crate::perf::options;
     use crate::perf::sampler::{Conditions, Limits};
 
@@ -619,20 +620,20 @@ mod tests {
         assert!(matches!(spoiled, Spoiled::Host(_)), "{spoiled:?}");
     }
 
-    /// The machine has no hand in what the binary is, so a build the run
-    /// could not drive is neither blamed on it nor measured again.
+    /// The machine has no hand in what the binary is, so a run the app's
+    /// own lines decided is neither blamed on it nor measured again.
     #[test]
-    fn a_build_the_run_could_not_drive_is_named_before_the_machine() {
+    fn a_run_the_app_decided_is_named_before_the_machine() {
         let reading = Reading {
             conditions: Conditions {
                 minimized: 12,
                 ..quiet()
             },
-            undriven: true,
+            decided: Some(PLAIN_BUILD_ACCOUNT),
             ..Reading::default()
         };
         let spoiled = verdict(reading, &defaults(), Ended::Done(false), None)
-            .expect_err("a build without the harness is not a reading");
+            .expect_err("a run the app decided is not a reading");
         assert!(matches!(spoiled, Spoiled::Run(_)), "{spoiled:?}");
         assert_eq!(spoiled.said(), PLAIN_BUILD_ACCOUNT);
     }

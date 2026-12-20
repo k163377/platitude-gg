@@ -19,7 +19,7 @@ use std::time::Duration;
 use super::git_shim::{OTHER_GIT, SHIM_NO_LFS, SHIM_REAL, SHIM_SLOW, SHIM_VERSION};
 use super::options::{Options, Screen};
 use super::shim::{identity_answer, identity_seed, real_git};
-use crate::app_build::{PLAIN_BUILD_ACCOUNT, built_without_the_harness};
+use crate::app_build::{PLAIN_BUILD_ACCOUNT, built_without_the_harness, qml_refused};
 use crate::app_out::{Said, SaidSoFar};
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
@@ -105,18 +105,6 @@ pub(super) struct Ran {
     /// [`Self::err_lines`] are what was read by then, and the run is
     /// judged on them.
     pub(super) left_open: Option<String>,
-}
-
-/// Qt's warning when its engine could not load, or (parsed) could not
-/// create, the root file (`qqmlapplicationengine.cpp`, v6.12.0); no window
-/// is coming, and the app ends itself with exit 1 right after
-/// (`platitude-app` `qml_engine`). The line is still what says why.
-///
-/// Matched on ASCII only: a Windows Qt writes its log in the local code
-/// page (verify-ui skill).
-fn qml_refused(line: &str) -> bool {
-    line.contains("QQmlApplicationEngine failed to load component")
-        || line.contains("QQmlApplicationEngine failed to create component")
 }
 
 const QML_REFUSED_ACCOUNT: &str = "the app said its QML would not load, so nothing was waiting to be photographed — \

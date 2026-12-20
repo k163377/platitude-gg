@@ -416,6 +416,11 @@ fn every_scroll_has_a_fresh_deadline_even_when_the_parent_misses_the_gap() {
 /// What the wait is told, in order, while the app says `lines` to a run
 /// that drives the harness or to a `--shipped` one.
 fn told(lines: &[&str], harness: bool) -> Vec<bool> {
+    heard(lines, harness).0
+}
+
+/// The same, with the reading those lines came to.
+fn heard(lines: &[&str], harness: bool) -> (Vec<bool>, Reading) {
     let yard = crate::yard::Yard::new("perf-told");
     let log = std::fs::File::create(yard.join("app.log")).expect("the run's log");
     let said = std::io::Cursor::new(lines.join("\n").into_bytes());
@@ -423,8 +428,8 @@ fn told(lines: &[&str], harness: bool) -> Vec<bool> {
     // log — nothing here reads it
     let started = Instant::now();
     let (told, _scroll, reader) = read_app(Some(said), started, log, harness);
-    reader.join().expect("the reader to finish");
-    told.iter().collect()
+    let reading = reader.join().expect("the reader to finish");
+    (told.iter().collect(), reading)
 }
 
 /// The app's first line, as it writes it, from a build without the harness
@@ -445,4 +450,19 @@ fn a_build_without_the_harness_ends_the_run_that_drives_one() {
     assert_eq!(driven.first(), Some(&false), "{driven:?}");
     assert!(told(&[&build_tree(true), loaded, streamed], true).is_empty());
     assert_eq!(told(&[&build_tree(false), loaded, streamed], false), [true]);
+}
+
+/// Qt's word that no window is coming ends the run where it is said, in
+/// either build: the app ends itself behind it, with nothing measured.
+#[test]
+fn qml_that_would_not_load_ends_the_run() {
+    let refused = [
+        "QQmlApplicationEngine failed to load component",
+        "qrc:/qt/qml/platitude/ui/Main.qml:3:1: module \"platitude.auto\" is not installed",
+    ];
+    for harness in [true, false] {
+        let (said, reading) = heard(&refused, harness);
+        assert_eq!(said.first(), Some(&false), "harness={harness}: {said:?}");
+        assert!(reading.decided.is_some(), "harness={harness}");
+    }
 }

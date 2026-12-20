@@ -9,6 +9,11 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use super::Options;
+use crate::app_build::{PLAIN_BUILD_ACCOUNT, built_without_the_harness, qml_refused};
+
+/// Why a run whose QML would not load measured nothing.
+const QML_REFUSED_ACCOUNT: &str = "the app said its QML would not load, so there was nothing to \
+     measure (app.log in the run has Qt's own account of it)";
 
 #[derive(Default, Clone, Debug)]
 pub(super) struct Reading {
@@ -104,10 +109,12 @@ pub(super) struct Reading {
     /// What the machine around the process was doing while it ran.
     pub(super) conditions: super::sampler::Conditions,
     pub(super) failure: Option<String>,
-    /// The run drives the harness, and the app's first line says it has
-    /// none (`app_build::built_without_the_harness`): nothing it was told
-    /// to do will happen, `perf_done` included.
-    pub(super) undriven: bool,
+    /// Why the run can be no reading whatever the machine did, off the
+    /// app's own lines: its QML would not load (`app_build::qml_refused`),
+    /// or the run drives the harness and the build has none
+    /// (`app_build::built_without_the_harness`) — nothing it was told to do
+    /// will happen, `perf_done` included.
+    pub(super) decided: Option<&'static str>,
     /// The `mem report` line with the largest `rust_live`, verbatim.
     pub(super) breakdown: Option<String>,
     pub(super) breakdown_live: u64,
@@ -196,9 +203,12 @@ pub(super) fn read_app(
                         .ended
                         .store(true, std::sync::atomic::Ordering::Relaxed);
                 }
+                if qml_refused(&line) {
+                    found.decided = Some(QML_REFUSED_ACCOUNT);
+                }
                 // A `--shipped` run asked for such a build.
-                if harness && crate::app_build::built_without_the_harness(&line) {
-                    found.undriven = true;
+                if harness && built_without_the_harness(&line) {
+                    found.decided = Some(PLAIN_BUILD_ACCOUNT);
                 }
                 absorb(&line, &mut found);
                 // A build with no harness never says `perf_done`; the
@@ -208,7 +218,7 @@ pub(super) fn read_app(
                 } else {
                     graph_finished(&line)
                 };
-                let failed = found.failure.is_some() || found.undriven;
+                let failed = found.failure.is_some() || found.decided.is_some();
                 let completion = match (failed, ended) {
                     (true, _) => Some(false),
                     (false, true) => Some(true),
