@@ -475,7 +475,7 @@
 
 **判定する所は報告行に隣り合わせで並べる** — `must_say` は報告行の続いた 1 か所だけを**語の単位**で読む(`verify::contract::says` — `rows=2` は `rows=20` に、行末の `why=` は理由の入った行に当たらない。語の頭までしか言えない行は `*` で終える)ので、間に別の読みが挟まると同じ run が落ちる。
 
-**新しい window 側の動詞を足したら `AutoActCompletion.defersCompletion` の一覧にも足す**(抜けは `cargo xtask verbs` が言う。ページの sampler で完了する動詞の抜けは、その run が言う — implement.md §壊れない動詞の実装と反復)。**報告の前の最後の待ちに `"page": PageSettled.windowSettled(window)` を入れる** — 完了のターンに page が settled でなければ `complete … page=arriving:` で FAIL(共通の保持は報告の後なので、報告の値は保持では直らない)。**入れ忘れは「たまに落ちる」として出る** — **失敗した run のログは `auto_act ran=` と `auto_act complete=` が同じマイクロ秒に並び、報告行が 1 本も無い**。緑が続いても入れ忘れていないことにはならない。
+**新しい window 側の動詞を足したら `AutoActCompletion.defersCompletion` の一覧にも足す**(抜けは `cargo xtask verbs` が言う。ページの sampler で完了する動詞の抜けは、どの run も言うわけではなく、緑は足し忘れの無い証拠にならない — implement.md §壊れない動詞の実装と反復)。**報告の前の最後の待ちに `"page": PageSettled.windowSettled(window)` を入れる** — 完了のターンに page が settled でなければ `complete … page=arriving:` で FAIL(共通の保持は報告の後なので、報告の値は保持では直らない)。**入れ忘れは「たまに落ちる」として出る** — **失敗した run のログは `auto_act ran=` と `auto_act complete=` が同じマイクロ秒に並び、報告行が 1 本も無い**。緑が続いても入れ忘れていないことにはならない。
 
 **操作パネルの 4 つのボタンが縮む形は `band-actions-none` / `band-actions` / `band-actions-fold` / `band-actions-alert` の 4 つ**(規約 §操作パネル)。**引数は「形」で渡す** — どの pixel でどの形になるかは入っているフォントの問いなので、幅はパネル自身の計算が名乗る(`band-actions` だけは数値でその幅も指せる)。**`--preset longnames`** を当てる(名前が短いと床でも語が残り、縮んだ形に届かない)。`-alert` はさらに `--allow-write-failure` — 詳細は `WindowBandActs.qml`、判定の理由は `verify/verbs/window.rs`。
 

@@ -76,8 +76,8 @@
   `when`・`PageSettled.settled(page)`(読みと、見える一覧の delegate)を 1 回の読みで確かめてから報告を読む(書き方は下の
   §操作の書き方、段の移し方・予約名・機械の検査は rules-refs/app-ui.md の「観測・遷移・完了は分ける」)。開いた diff は
   `DiffPane.diffSettled()`、書いた後の読み直しは `RepoPage.diffSettling`、replay の途中の作業ツリーの行は
-  `AutoActHistoryVerbs.replayRow`。仕掛けた物が届く前に完了した動詞は、絵と観測(`census.txt`)の部品を機械の順で載せたり
-  落としたりする — 完了の後にページへ届く物が主題を変えるなら `PageSettled.settled(page)` を項に足し、絵の主張を
+  `AutoActDriver.replayRow`。仕掛けた物が届く前に完了した動詞は、絵と観測(`census.txt`)の部品を機械の順で載せたり落とし
+  たりする — 完了の後にページへ届く物が主題を変えるなら `PageSettled.settled(page)` を項に足し、絵の主張を
   `Awaited.claim` で置く(反映前テストの機械化.md §検証時点)。**時計が部品を出し入れする手前では撮らない** — hover の
   rest や replay の間のページの読みは run が握っていない時計で進み、絵と census の下で部品を出し入れする。その拍を待って
   から撮る(replay = 読みを頼んで作業ツリーの行が立つまで待つ)か、拍の前の状態は同じターンで読んで後の段の報告で言
