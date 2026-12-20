@@ -13,6 +13,8 @@
 //! - a line spelled otherwise than `verify-ui` reads it back;
 //! - a judgment row (`verify::verbs`) no registered line reaches — a
 //!   state no gate puts the app in, whose runs pass on the picture alone;
+//! - a line run before every merge that no judgment row answers for — the
+//!   gate would see it finish and hold nothing it claims;
 //! - a row naming what is no component, or what every line shows;
 //! - the tier table disagreeing with the lines (`gate::tiers`);
 //! - a harness file nothing loads — a branch no verb reaches;
@@ -126,6 +128,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             .into_iter()
             .map(|row| format!("no registered line reaches the judgment row {row} — its runs would pass on the picture alone: register a line that puts the app in that state, or take the row out")),
     );
+    complaints.extend(unjudged_before_a_merge(&lines, &tiers));
     complaints.extend(unreached_harness_files(&harness));
     complaints.extend(undeferred_window_verbs(&harness));
     complaints.extend(unasked_families(&harness));
@@ -314,10 +317,35 @@ fn typed(lines: &Lines, tiers: &Tiers) -> Vec<crate::verify::verbs::Typed> {
         .lines()
         .cloned()
         .chain(tiers.twins())
-        .filter_map(|line| {
-            let words: Vec<String> = line.split_whitespace().map(String::from).collect();
-            let opts = super::options::parse(&words).ok()?;
-            Some(crate::verify::verbs::Typed::of(&opts))
+        .filter_map(|line| typed_line(&line))
+        .collect()
+}
+
+/// `line` as the tables read it, or `None` for one `verify-ui` cannot
+/// ([`misspelled`] names it).
+fn typed_line(line: &str) -> Option<crate::verify::verbs::Typed> {
+    let words: Vec<String> = line.split_whitespace().map(String::from).collect();
+    let opts = super::options::parse(&words).ok()?;
+    Some(crate::verify::verbs::Typed::of(&opts))
+}
+
+/// A line run before every merge, in whichever tier, has to have a judgment
+/// row: without one its run passes on having finished. A whole gate's line
+/// may stand on its picture, which a person reads.
+fn unjudged_before_a_merge(lines: &Lines, tiers: &Tiers) -> Vec<String> {
+    lines
+        .lines()
+        .filter(|line| tiers.owed(line, false))
+        .filter(|line| {
+            typed_line(line).is_some_and(|run| crate::verify::verbs::must_say(&run).is_none())
+        })
+        .map(|line| {
+            format!(
+                "{line:?} runs before every merge and no judgment row answers for it, so the \
+                 gate holds nothing it claims — give its verb a row (verify/verbs/) on what can \
+                 still be wrong once its wait is through, or leave it to the whole gate as a \
+                 `picture:` row where another line walks its path"
+            )
         })
         .collect()
 }
@@ -687,8 +715,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        deferred_in, families_unasked_in, is_verb, is_window_file, stages_in,
-        undeferred_window_verbs, verbs_in, window_verbs_in, words_in,
+        Lines, Tiers, deferred_in, families_unasked_in, is_verb, is_window_file, stages_in,
+        undeferred_window_verbs, unjudged_before_a_merge, verbs_in, window_verbs_in, words_in,
     };
 
     /// Read past the list's end, the next function's names would count as
@@ -798,6 +826,35 @@ mod tests {
         let mut no_ledger = holding(&[("band", "W.qml")], &[]);
         no_ledger.deferred = Err("holds no list".to_string());
         assert_eq!(undeferred_window_verbs(&no_ledger).len(), 1);
+    }
+
+    /// Every tier a merge runs is held, not only the lines the tier table
+    /// leaves out; the whole gate's are not, and nor is a line no `verify-ui`
+    /// reads, which is named as misspelled.
+    #[test]
+    fn a_line_run_before_a_merge_with_no_judgment_row_is_named() {
+        let mut lines = Lines::default();
+        for line in [
+            "unjudged-daily",
+            "unjudged-fonts",
+            "unjudged-host",
+            "unjudged-whole",
+            "unjudged-unread --no-such-option",
+            "solo",
+        ] {
+            lines.entries.insert(line.to_string(), Default::default());
+        }
+        let tiers = Tiers::parse(
+            "fonts\tunjudged-fonts\t-\tcap= reads a measured width\n\
+             host\tunjudged-host\t-\tgit: a git above the container's\n\
+             whole\tunjudged-whole\tsolo\tpicture: the menu standing\n",
+        );
+        let named: Vec<String> = unjudged_before_a_merge(&lines, &tiers)
+            .iter()
+            .filter_map(|complaint| complaint.split('"').nth(1))
+            .map(str::to_string)
+            .collect();
+        assert_eq!(named, ["unjudged-daily", "unjudged-fonts", "unjudged-host"]);
     }
 
     /// A family asked only in a comment, or under a longer name, is asked
