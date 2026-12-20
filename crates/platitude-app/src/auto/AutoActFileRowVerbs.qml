@@ -21,6 +21,7 @@ Item {
     readonly property var worktree: driver.worktree
     readonly property var graphModel: driver.graphModel
     readonly property var branchesModel: driver.branchesModel
+    readonly property var stashesModel: driver.stashesModel
     readonly property var wipPane: driver.wipPane
     readonly property var fileRowMenu: driver.fileRowMenu
     readonly property var fileMenu: driver.fileMenu
@@ -606,6 +607,22 @@ Item {
                 fileDiscardItem.completeHold()
                 driver.awaitTreeGone(GitFacts.fileKey(bucket, arg))
             }
+        } else if (act === "stash-file") {
+            // One file put away through its row's menu, the rest of the tree left standing: told from a stash of the
+            // whole tree by what still stands, from a discard by the entry made (`stashedLine`). `--preset dirty`, whose
+            // one entry is this run's.
+            wipPane.chooseOnly("unstaged", arg)
+            page.openFileMenu("unstaged", arg)
+            // Pressed only where a hand could (the gate `AppMenuItem.completeHold` asks). A row out of reach sends
+            // nothing and its menu stays up, and the file still in its bucket leaves the run to the watchdog.
+            const row = fileRowMenu.stashItem
+            if (row.present && !row.greyed) {
+                row.triggered()
+                // A hand's click takes the menu down; the row's `triggered()` called from here does not.
+                driver.menuLeaving(fileMenu)
+                fileMenu.close()
+            }
+            driver.awaitTreeGone(GitFacts.fileKey("unstaged", arg))
         } else if (act === "stash-blocked-tip") {
             // The `stash` row out where git would turn the press down, its reason under the pointer — forced, since a
             // pointer cannot be put on a row from here (verify-ui §hover の絵の撮り方). The row named is chosen
@@ -620,7 +637,14 @@ Item {
         fileRowsTimer.witness("lines", lines)
         driver.reportAtCompletion(() => fileRowsTimer.witnessed("lines").concat(
             Harness.autoAct.startsWith("file-menu") ? [acts.menuLine()]
+            : Harness.autoAct === "stash-file" ? [acts.stashedLine()]
             : Harness.autoAct === "file-path-card" ? driver.pathCardLines(fileRowMenu.copyCard) : []))
+    }
+    /// What stands once the row one file's stash took is out of the list, and the entries made.
+    function stashedLine() {
+        return "stash_file staged=" + worktree.stagedCount
+               + " unstaged=" + (worktree.unstagedCount + worktree.untrackedCount)
+               + " stashes=" + stashesModel.total
     }
     /// The file menu's offer as it stands, read with the completion's current state.
     function menuLine() {
@@ -646,8 +670,9 @@ Item {
         return null
     }
     // `rowAt` / `rowNamed` read delegates, born a layout after the model has the rows: fired on arrival they answer
-    // nothing, and a "-go" has nothing to write. So the act waits for the row it names, and dispatches as this
-    // operation's input; a row that never lands leaves the run to the watchdog, which is the diagnosis.
+    // nothing, and a "-go" has nothing to write. So the act waits for the row it names — and for a menu raised now to
+    // open with no row waiting (`AutoActDriver.menusLive`) —, and dispatches as this operation's input; a row that
+    // never lands leaves the run to the watchdog, which is the diagnosis.
     PageStage {
         id: fileRowsTimer
         name: "file_rows"
@@ -659,7 +684,8 @@ Item {
             const named = acts.namedRows(act, Harness.autoActArg)
             if (!Awaited.all("file_rows_ready", { "row": acts.rowNamed(named[0]) !== null,
                                                   "mate": named.length < 2 || acts.rowNamed(named[1]) !== null,
-                                                  "head": !many || wipPane.rowAt(0) !== null }))
+                                                  "head": !many || wipPane.rowAt(0) !== null,
+                                                  "live": driver.menusLive() }))
                 return
             // A press that broke the run (`Awaited.endBroken`) went in as no input: nothing is left to finish
             // (`inputThen`).

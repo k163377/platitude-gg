@@ -17,7 +17,7 @@
 - `edit-message-refused <要約を 1 語> --preset undone`: `amend-tip` の詳細ペイン版(保存ボタンの拒否)— 詳細は `AutoActHistoryVerbs.qml`
 - `amend-again --preset undone`: 空になる amend の HEAD を離れて開き直す(戻りに binding loop が出ないこと)— 詳細は `AutoActHistoryVerbs.qml`
 - `amend-reset-author --preset authorship`(引数は `amend` と同じ): HEAD の author を identity で取り上げる amend — 詳細は `AutoActWipVerbs.qml`
-- `stash-file` / `switch` / `switch-remote` / `edit-message` / `edit-message-leave`(`switch` を止まった木・conflict の残る木で撃つと watchdog まで待つ — その 2 つは `switch-stopped` / `switch-conflicted`。`switch-remote` は同名のローカルブランチが無い読みに撃つ — 行の commit にブランチを作って着地し、着地で完了。2 つの remote が取り込む読み(`origin/feature/remote-only --preset shared-reading`)では git が追跡を設定せず、その旨と理由を言う報せバーが降り切った所で完了、ブランチでない ref から取る読み(`prs/12 --preset pull-refs`)では git が名付ける `12` を作って追跡する。同名のブランチが在る読みは `move-ask` の問いが立ち、watchdog まで待つ)— 詳細は `AutoActWipVerbs.qml` / `AutoActSwitchVerbs.qml` / `AutoActHistoryVerbs.qml`
+- `switch` / `switch-remote` / `edit-message` / `edit-message-leave`(`switch` を止まった木・conflict の残る木で撃つと watchdog まで待つ — その 2 つは `switch-stopped` / `switch-conflicted`。`switch-remote` は同名のローカルブランチが無い読みに撃つ — 行の commit にブランチを作って着地し、着地で完了。2 つの remote が取り込む読み(`origin/feature/remote-only --preset shared-reading`)では git が追跡を設定せず、その旨と理由を言う報せバーが降り切った所で完了、ブランチでない ref から取る読み(`prs/12 --preset pull-refs`)では git が名付ける `12` を作って追跡する。同名のブランチが在る読みは `move-ask` の問いが立ち、watchdog まで待つ)— 詳細は `AutoActSwitchVerbs.qml` / `AutoActHistoryVerbs.qml`
 - `switch-remote-twice origin/feature/remote-only`: リモートにしか無いブランチのチップの連打を門が止めること(判定は報告行だけ)— 詳細は `AutoActSwitchVerbs.qml`
 - `stash` [`named`]: ツールバーの `stash` で木ごと退避する — 詳細は `AutoActWipVerbs.qml`
 - `stash-lands --preset conflict-staged`: 作業ツリーの行に立ったまま `stash` を押した時の読み手の着地 — 詳細は `AutoActWipVerbs.qml` / `AutoActLandings.qml`
@@ -140,8 +140,9 @@
 - `discard-staged`(引数はパス。staged の行のメニューを出したまま止まり、行の文言を報告する)— 詳細は `AutoActFileRowVerbs.qml`
 - `discard-file-go` / `delete-file-go` — 詳細は `AutoActFileRowVerbs.qml`
 - `discard-staged-go`(行の回数押しを走らせる)— 詳細は `AutoActFileRowVerbs.qml`
-- **file-row の一族(`file-menu*` / `discard-file*` / `delete-file*` / `discard-staged*` / `discard-many*` / `stage-many*` / `take-side-*` / `open-mergetool`)は WIP の行が実体化してから撃つ** — デリゲートはモデルより 1 レイアウト遅れて生まれるので、`AutoActFileRowVerbs.fileRowsTimer` が名指しの行を待つ。**行が来ない run(引数の渡し忘れ・パスの打ち間違い)は watchdog が診断**
-- **書き込む側(`*-go` / `take-side-*` / `open-mergetool`)は着地まで待って撮る** — 書き込み境界は断られた write にも来るので、`AutoActDriver.treeBarrier` が名指した行がそのバケツから消えたのを確かめてから撮る(報告行 `tree_settled …`)。**書き込みが git に拒まれた run は行が残るので watchdog が診断**する
+- `stash-file`(引数はパス。行のメニューの `stash` でその 1 ファイルだけを退避し、他のファイルは残る)— 詳細は `AutoActFileRowVerbs.qml`、判定は `verify/verbs/stash.rs`
+- **file-row の一族(`file-menu*` / `discard-file*` / `delete-file*` / `discard-staged*` / `discard-many*` / `stage-many*` / `stash-file` / `take-side-*` / `open-mergetool`)は WIP の行が実体化してから撃つ** — デリゲートはモデルより 1 レイアウト遅れて生まれるので、`AutoActFileRowVerbs.fileRowsTimer` が名指しの行を待つ。**行が来ない run(引数の渡し忘れ・パスの打ち間違い)は watchdog が診断**
+- **書き込む側(`*-go` / `stash-file` / `take-side-*` / `open-mergetool`)は着地まで待って撮る** — 書き込み境界は断られた write にも来るので、`AutoActDriver.treeBarrier` が名指した行がそのバケツから消えたのを確かめてから撮る(報告行 `tree_settled …`)。**書き込みが git に拒まれた run は行が残るので watchdog が診断**する
 - `diff-file` / `line-tools` / `hunk-tools`(引数は `<パス>` か `<bucket>:<パス>`。**この 3 つと `stage-hunk` / `stage-line` / `keep-place` / `code-send` / `code-grow` / `code-shrink` / `code-swap` / `line-back` / `discard-hunk` 系は行が届いてから撃つ** — 全員が `diff_row act=` を報告し、**パスを渡し忘れると `diff_arg act=<動詞> named=false` の 1 行だけで終わる**。`line-tools` は行の `+`、`hunk-tools` は hunk 見出しの 2 語を手の下の形で撮る)— 詳細は `AutoActDiffVerbs.qml`
 - `gap-up`(**`src/flow.rs --preset gaps`** と **`notes.txt --preset manyhunks`**)/ `gap-down`(**`src/flow.rs --preset gaps`**)(**diff の省略を開く** — その向きの最初の展開ボタンを押し、開いた行の数と残りを言う)/ `gap-hover`(**`src/flow.rs --preset gaps`**。押さずに最初の見出しの展開ボタンに手を置き、地と見出しの `+x -y` の間・`Discard hunk` との基線の差と、`+x -y` を選んで取れる字を言う)— 詳細は `AutoActGapVerbs.qml`
 - `diff-select` / `diff-copy` / `diff-menu` / `diff-copy-removed`(**diff の本文の選択とコピー**(規約 §diff の中身をコピーする)。**4 つとも `notes.txt --preset manyhunks`**、同じ 1 本のドラッグ)— 詳細は `AutoActDiffVerbs.qml`

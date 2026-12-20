@@ -29,7 +29,6 @@ Item {
     readonly property var wipPane: driver.wipPane
     readonly property var gitCorner: driver.gitCorner
     readonly property var diffPane: driver.diffPane
-    readonly property var fileRowMenu: driver.fileRowMenu
     readonly property var commitMenuState: driver.commitMenuState
     readonly property var stashDeleteItem: driver.stashDeleteItem
 
@@ -152,11 +151,6 @@ Item {
             driver.beginWrite(act)
             stashPressTimer.fromWip = act === "stash-lands"
             stashPressTimer.start()
-        } else if (act === "stash-file") {
-            wipPane.chooseOnly("unstaged", arg)
-            page.openFileMenu("unstaged", arg)
-            fileRowMenu.sendPaths([arg])
-            repoTab.stashPaths(wipPane.stashName)
         } else if (act === "amend-author") {
             // The boxes are in the commit editor, on screen only while the uncommitted row is selected.
             page.showWip()

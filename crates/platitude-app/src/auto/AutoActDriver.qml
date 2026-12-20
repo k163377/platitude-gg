@@ -383,7 +383,7 @@ Item {
     readonly property var fileRowActs: [
         "stage-many", "stage-many-go", "discard-many", "discard-many-go",
         "file-menu", "file-menu-untracked", "file-menu-staged", "file-menu-conflict", "file-path-card",
-        "stash-blocked-tip",
+        "stash-file", "stash-blocked-tip",
         "take-side-ours", "take-side-theirs", "open-mergetool",
         "discard-file", "discard-file-go", "delete-file", "delete-file-go",
         "discard-staged", "discard-staged-go"

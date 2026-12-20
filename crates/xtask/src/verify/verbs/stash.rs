@@ -113,6 +113,15 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "write_barrier mine=true",
     },
+    // One file put away through its row's menu, the other files left as
+    // they stood: three staged, `c.txt` besides in the unstaged list, the
+    // untracked one. The whole tree stashed leaves none of them; a discard
+    // makes no entry.
+    Verb {
+        name: "stash-file",
+        when: &[],
+        plain: "stash_file staged=3 unstaged=2 stashes=1",
+    },
     // The band's Stash button on each of the four states a working tree
     // can be in, read as a set: one alone passes a band that answers the
     // same to everything. `tip=` for the reason `fetch-tip` gives.
