@@ -5,6 +5,7 @@
 //! linked worktree its own directory, not the main worktree's.
 
 use platitude_core::session::{Recording, RepoSession, SessionEvent};
+use platitude_core::worktrees::WorktreeEntry;
 use std::sync::Arc;
 
 use crate::support::session::{CaptureSink, opened, opened_at};
@@ -230,4 +231,34 @@ async fn each_worktree_reads_its_own_stopped_operation() {
     );
     main.close_and_wait().await;
     worktree.close_and_wait().await;
+}
+
+/// A worktree on no branch with a pick stopped in it is published as stopped to
+/// the tab of another (`WorktreeEntry::stopped`), whichever store keeps the
+/// marker.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_worktrees_stopped_pick_is_published_in_either_store() {
+    for (store, mut repo) in in_each_store(conflicting_branches) {
+        let linked = repo.path.with_file_name("linked");
+        let linked_arg = linked.to_string_lossy().into_owned();
+        repo.git(&["worktree", "add", "--detach", &linked_arg, "main"]);
+        repo.git_expect_failure(&["-C", &linked_arg, "cherry-pick", "side"]);
+
+        let (sink, session) = opened(&repo).await;
+        sink.opening_settled(&session).await;
+
+        let published = sink.events.lock().unwrap().iter().rev().find_map(|e| {
+            let SessionEvent::WorktreesLoaded { worktrees, .. } = e else {
+                return None;
+            };
+            let of = |entry: &WorktreeEntry| (entry.detached, entry.stopped);
+            Some(worktrees.iter().map(of).collect::<Vec<_>>())
+        });
+        assert_eq!(
+            published.as_deref(),
+            Some(&[(false, false), (true, true)][..]),
+            "{store}"
+        );
+        session.close_and_wait().await;
+    }
 }

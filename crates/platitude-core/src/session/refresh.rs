@@ -508,7 +508,7 @@ impl RepoSession {
     /// pass answers gets the same news ([`WorktreeRead`]) and waits for the
     /// same joins.
     pub(super) async fn read_worktrees(self: &Arc<Self>) -> Listed {
-        let Some(workdir) = self.workdir() else {
+        let Some(repo) = self.repo_info() else {
             return Listed {
                 failed: vec![FollowUp::Worktrees],
                 ..Listed::default()
@@ -520,12 +520,12 @@ impl RepoSession {
                 // Stamped before git is spawned, as the stashes are.
                 let looked = Standing::stamp();
                 let cancel = self.root_cancel.clone();
-                match crate::worktrees::load(&self.executor, &workdir, &cancel).await {
+                match crate::worktrees::load_in(&self.executor, &repo, &cancel).await {
                     Ok(listed) => {
                         self.read_well(FollowUp::Worktrees.label());
                         self.trees_listed(looked, &listed);
                         let worktrees = super::removals::left_out(listed.clone(), self);
-                        let redraw = self.note_worktree_heads(&worktrees, &workdir);
+                        let redraw = self.note_worktree_heads(&worktrees, &repo.workdir);
                         // The holds only from a listing no write has ended
                         // behind (`Standing::current`): one that looked before
                         // a worktree's removal answered would note it back,
@@ -534,7 +534,7 @@ impl RepoSession {
                         // behind itself (`AfterWrite::Worktrees`).
                         let news = if self.standing.current(looked) {
                             *relock(&self.worktrees_listed) = Arc::new(listed);
-                            self.note_worktree_holders(&worktrees, &workdir)
+                            self.note_worktree_holders(&worktrees, &repo.workdir)
                         } else {
                             super::joins::WorktreeNews::default()
                         };

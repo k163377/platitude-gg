@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
+use crate::Oid;
 use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 use crate::relied_messages;
-use crate::repo::looked_up;
+use crate::repo::{RefStore, RepoInfo, looked_up};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeEntry {
@@ -60,10 +61,20 @@ pub struct WorktreeEntry {
     pub kept: Option<KeptBranch>,
     /// An operation stands in this detached worktree: a merge, rebase, cherry-pick,
     /// revert or bisect stopped there, read off its git directory's markers
-    /// ([`crate::opstate::detect_at`]). git takes no `switch` there meanwhile
-    /// (a bisect's moves the worktree off under it), so a road in makes no
-    /// branch there. `false` elsewhere, and for a worktree on a branch.
+    /// ([`crate::opstate::detect_at`]) and, for the two a reftable shows in no
+    /// file, out of the reftable — by [`load_in`] alone, which the readers of
+    /// this ask. git takes no `switch` there meanwhile (a bisect's moves the
+    /// worktree off under it), so a road in makes no branch there. `false`
+    /// elsewhere, and for a worktree on a branch.
     pub stopped: bool,
+}
+
+impl WorktreeEntry {
+    /// Whether its git directory is read for what stands in it: on no
+    /// branch, with a folder to read it through.
+    fn read_for_operations(&self) -> bool {
+        self.detached && !self.bare && !self.prunable
+    }
 }
 
 /// A branch an operation standing in a worktree keeps to it
@@ -180,6 +191,8 @@ fn annotation<'a>(line: &'a str, word: &str) -> Option<&'a str> {
         .map(str::trim)
 }
 
+/// The listing, with what files tell of each entry beside git's own words
+/// (`kept`, `folder_gone`, and `stopped` as far as they go).
 pub async fn load(
     executor: &GitExecutor,
     workdir: &Path,
@@ -195,7 +208,7 @@ pub async fn load(
     })?;
     for entry in entries
         .iter_mut()
-        .filter(|entry| entry.detached && !entry.bare && !entry.prunable)
+        .filter(|entry| entry.read_for_operations())
     {
         let Some(git_dir) = crate::repo::git_dir_of(Path::new(&entry.path)).await else {
             continue;
@@ -207,6 +220,70 @@ pub async fn load(
         entry.folder_gone = !crate::repo::folder_stands(Path::new(&entry.path)).await;
     }
     Ok(entries)
+}
+
+/// The listing of the opened `repo`: [`load`], and the cherry-picks and
+/// reverts a reftable shows in no file (`crate::opstate`) asked of git.
+pub async fn load_in(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    cancel: &CancellationToken,
+) -> Result<Vec<WorktreeEntry>, GitError> {
+    let mut entries = load(executor, &repo.workdir, cancel).await?;
+    if repo.ref_store == RefStore::Reftable {
+        stopped_in_the_tables(&mut entries, executor, &repo.workdir, cancel).await?;
+    }
+    Ok(entries)
+}
+
+/// Marks `stopped` each worktree whose `CHERRY_PICK_HEAD` or `REVERT_HEAD`
+/// stands in the reftable: one `cat-file` for them all, none where the files
+/// answered for every one. It names them as `worktrees/<id>/…` and
+/// `main-worktree/…` (git-worktree(1) §REFS) and runs in `workdir`, never in
+/// the worktree asked of: Windows deletes and renames no folder a git stands
+/// in, and no removal or move waits this read out (`session::folders`).
+async fn stopped_in_the_tables(
+    entries: &mut [WorktreeEntry],
+    executor: &GitExecutor,
+    workdir: &Path,
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    let mut asked = Vec::new();
+    let mut names = String::new();
+    for entry in entries
+        .iter_mut()
+        .filter(|entry| entry.read_for_operations() && !entry.stopped)
+    {
+        let refs = if entry.main {
+            "main-worktree".to_string()
+        } else {
+            let git_dir = crate::repo::git_dir_of(Path::new(&entry.path)).await;
+            let Some(id) = git_dir.as_deref().and_then(Path::file_name) else {
+                continue;
+            };
+            format!("worktrees/{}", id.to_string_lossy())
+        };
+        names.push_str(&format!("{refs}/CHERRY_PICK_HEAD\n{refs}/REVERT_HEAD\n"));
+        asked.push(entry);
+    }
+    if asked.is_empty() {
+        return Ok(());
+    }
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args(["cat-file", "--batch-check"])
+        .input(names);
+    let out = executor.run(cmd, cancel).await?;
+    // A line a name, in order: the commit's id first, or the name back.
+    let text = out.stdout_utf8();
+    let standing: Vec<bool> = text
+        .lines()
+        .map(|line| Oid::from_hex_str(line.split(' ').next().unwrap_or_default()).is_ok())
+        .collect();
+    for (entry, its) in asked.into_iter().zip(standing.chunks(2)) {
+        entry.stopped = its.contains(&true);
+    }
+    Ok(())
 }
 
 /// The branch a rebase or bisect standing in the worktree whose own git

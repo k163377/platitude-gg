@@ -6,10 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::support::TestRepo;
-use crate::support::exec::env;
+use crate::support::exec::{env, logged};
 use crate::support::held_worktree::listed_path;
 use crate::support::remote::origin_and_clone;
+use crate::support::{TestRepo, in_each_store};
 use platitude_core::report::ReportKind;
 use platitude_core::worktrees::{self, WorktreeOn};
 
@@ -354,52 +354,83 @@ async fn a_branch_a_stopped_rebase_or_bisect_holds_is_named_by_the_listing() {
     assert!(repo.git_ok(&["branch", "-m", "plain", "plain-renamed"]));
 }
 
-/// A worktree with a cherry-pick stopped in it on no branch: no branch is
-/// kept to it, yet something stands there, and git takes no `switch` until
-/// it is through — what keeps a road in from making a branch there
-/// (`WorktreeBranchFlow`). A detached one with nothing standing is not.
+/// Stands `worktree` on no branch with `op` of `commit` stopped in it, over
+/// a commit of its own on `base` that writes the same `b.txt`.
+fn stop_on_no_branch(repo: &mut TestRepo, worktree: &Path, base: &str, op: &str, commit: &str) {
+    repo.git_in(worktree, &["checkout", "-q", "--detach", base]);
+    std::fs::write(worktree.join("b.txt"), "here\n").expect("writing b.txt");
+    repo.git_in(worktree, &["add", "b.txt"]);
+    repo.git_in(worktree, &["commit", "-m", "b here"]);
+    let ran = repo.git_attempt(worktree, &[op, commit]);
+    assert!(!ran.status.success(), "{op}: both sides write b.txt");
+}
+
+/// A worktree with a cherry-pick or a revert stopped in it on no branch: no
+/// branch is kept to it, yet something stands there, and git takes no
+/// `switch` until it is through — what keeps a road in from making a branch
+/// there (`WorktreeBranchFlow`). A detached one with nothing standing is not.
+/// Told alike with the refs in files and in a reftable, which shows the two in
+/// no file and is asked by one git more for them all, and of the main worktree
+/// as of a linked one.
 #[tokio::test]
 async fn a_worktree_an_operation_stopped_in_on_no_branch_is_listed_stopped() {
-    let (mut repo, tip) = two_commits();
-    let picking = beside(&repo, "picking");
-    let loose = beside(&repo, "loose");
-    for worktree in [&picking, &loose] {
-        repo.git(&[
-            "worktree",
-            "add",
-            "--detach",
-            &worktree.to_string_lossy(),
-            "HEAD~1",
-        ]);
-    }
-    std::fs::write(picking.join("b.txt"), "here\n").expect("writing b.txt");
-    repo.git_in(&picking, &["add", "b.txt"]);
-    repo.git_in(&picking, &["commit", "-m", "b here"]);
-    let picked = repo.git_ok(&["-C", &picking.to_string_lossy(), "cherry-pick", &tip]);
-    assert!(!picked, "both sides add b.txt: the pick stops");
-    let (exec, cancel) = env();
+    for (store, mut repo) in in_each_store(|| two_commits().0) {
+        let tip = repo.git(&["rev-parse", "HEAD"]);
+        let root = repo.git(&["rev-parse", "HEAD~1"]);
+        let [picking, reverting, loose] =
+            ["picking", "reverting", "loose"].map(|leaf| beside(&repo, leaf));
+        for worktree in [&picking, &reverting, &loose] {
+            let path = worktree.to_string_lossy();
+            repo.git(&["worktree", "add", "--detach", &path, &root]);
+        }
+        stop_on_no_branch(&mut repo, &picking, &root, "cherry-pick", &tip);
+        stop_on_no_branch(&mut repo, &reverting, &tip, "revert", &tip);
+        let main = repo.path.clone();
+        stop_on_no_branch(&mut repo, &main, &root, "cherry-pick", &tip);
 
-    let listed = worktrees::load(&exec, &repo.path, &cancel)
-        .await
-        .expect("a listing");
-    let stands = |leaf: &str| {
-        listed
-            .iter()
-            .find(|entry| entry.path.ends_with(leaf))
-            .map(|entry| (entry.detached, entry.kept.clone(), entry.stopped))
-    };
-    assert_eq!(stands("picking"), Some((true, None, true)));
-    assert_eq!(stands("loose"), Some((true, None, false)));
-    assert!(
-        !repo.git_ok(&[
-            "-C",
-            &picking.to_string_lossy(),
-            "switch",
-            "--create",
-            "picked"
-        ]),
-        "git takes no switch while the pick stands"
-    );
+        for from in [&main, &loose, &picking] {
+            let (exec, log, cancel) = logged();
+            let opened = platitude_core::repo::open(&exec, from, &cancel)
+                .await
+                .expect("open repo");
+            let before = log.displays().len();
+            let listed = worktrees::load_in(&exec, &opened, &cancel)
+                .await
+                .expect("a listing");
+            assert_eq!(
+                log.displays().len() - before,
+                1 + usize::from(store == "reftable"),
+                "{store}: {:?}",
+                log.displays()
+            );
+            let stands: Vec<(&str, bool, bool)> = listed
+                .iter()
+                .map(|entry| {
+                    let leaf = entry.path.rsplit(['/', '\\']).next().unwrap_or_default();
+                    assert_eq!(entry.kept, None, "{store}: {leaf}");
+                    (leaf, entry.detached, entry.stopped)
+                })
+                .collect();
+            assert_eq!(
+                stands,
+                [
+                    ("repo", true, true),
+                    ("loose", true, false),
+                    ("picking", true, true),
+                    ("reverting", true, true),
+                ],
+                "{store}, from {}",
+                from.display()
+            );
+        }
+        for worktree in [&picking, &reverting] {
+            let moved = repo.git_attempt(worktree, &["switch", "--create", "made"]);
+            assert!(
+                !moved.status.success(),
+                "{store}: git takes no switch while either stands"
+            );
+        }
+    }
 }
 
 /// A worktree on a branch with no commits yet: git lists it on that branch

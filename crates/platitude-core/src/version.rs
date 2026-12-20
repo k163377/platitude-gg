@@ -73,8 +73,10 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `--end-of-options`.
 /// - `cat-file`: `-s`, `blob`, `commit`, `--batch-check` (names on stdin, one
 ///   a line, each answered `<oid> <type> <size>` or `<name> missing` —
-///   git-cat-file.txt v2.43.0; `opstate::detect_in`, where git is past the
-///   minimum: a reftable is 2.45+); `check-attr`: `-z`, names, `--`,
+///   git-cat-file.txt v2.43.0; `opstate::detect_in`, and
+///   `worktrees::load_in` by git-worktree(1) REFS' names for another
+///   worktree's, where git is past the minimum: a reftable is 2.45+);
+///   `check-attr`: `-z`, names, `--`,
 ///   `--source=<tree-ish>` (2.40; git-check-attr.txt v2.43.0);
 ///   `check-ignore`: `-z --stdin`, exit 1 when none is ignored
 ///   (`session::apply_forecast`).
