@@ -226,6 +226,32 @@ async fn a_tip_another_ref_holds_is_no_entry() {
 mod periodic {
     use super::*;
 
+    /// A lock answers for the folder: git lists the worktree as one that
+    /// stands and does not look. Unlocked, the same folder is missed.
+    #[tokio::test]
+    #[ignore = "what git looks at to list a locked worktree: not worth the pre-merge run"]
+    async fn git_lists_a_locked_worktree_whose_folder_is_gone() {
+        let mut repo = TestRepo::init();
+        repo.commit_file("a.txt", "1\n", "c1");
+        let side = repo.path.with_file_name("side");
+        let side = side.to_string_lossy();
+        repo.git(&["worktree", "add", "--detach", &side, "HEAD"]);
+        repo.git(&["worktree", "lock", &side]);
+        std::fs::remove_dir_all(&*side).unwrap();
+
+        let (executor, cancel) = env();
+        for locked in [true, false] {
+            if !locked {
+                repo.git(&["worktree", "unlock", &side]);
+            }
+            let listed = platitude_core::worktrees::load(&executor, &repo.path, &cancel)
+                .await
+                .unwrap();
+            let side = listed.iter().find(|entry| !entry.main).expect("listed");
+            assert_eq!((side.locked, side.prunable), (locked, !locked));
+        }
+    }
+
     /// The rebase a pull runs is a rebase like any other, though git writes it
     /// behind the pull's own command line (`pull --no-edit (finish): …`).
     #[tokio::test]

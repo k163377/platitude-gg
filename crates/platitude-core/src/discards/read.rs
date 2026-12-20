@@ -96,7 +96,7 @@ async fn read(
 ) -> Result<Vec<Discard>, GitError> {
     let logs = async {
         let listed = crate::worktrees::load(executor, workdir, cancel).await?;
-        let worktrees = worktrees_of(listed, workdir);
+        let worktrees = worktrees_of(listed, workdir).await?;
         let reflogs = match since {
             Some(since) => recent_reflogs(executor, workdir, &worktrees, since, cancel).await?,
             None => reflogs(executor, workdir, &worktrees, cancel).await?,
@@ -150,17 +150,7 @@ async fn read(
         .collect();
     let walked = unreached(executor, workdir, &starts, &held, cancel).await?;
     let settled = settle(by_branch, by_head, &walked);
-    let here = Here {
-        workdir: std::fs::canonicalize(workdir).ok(),
-        worktrees: worktrees
-            .iter()
-            .map(|worktree| (worktree.id.clone(), worktree.path.clone()))
-            .collect(),
-        walked: &walked,
-        taken: &taken,
-        restored: &recorded.restored_parts,
-    };
-    let mut found = entries(settled, &recorded.lines, &here);
+    let mut found = entries_of(settled, recorded, worktrees, walked, taken, workdir).await?;
     let (present, git_dirs) = tokio::try_join!(
         present_tips(executor, workdir, &found, cancel),
         worktree_git_dirs(executor, &found, cancel),
@@ -177,6 +167,52 @@ async fn read(
     }
     found.sort_by_key(|d| Reverse(d.at));
     Ok(found)
+}
+
+/// What `look` makes of git's answer to `command`, on a blocking thread: it
+/// looks on the disk for worktrees the session does not stand in, any of
+/// which can be on a server that is not answering
+/// ([`crate::repo::folder_stands`]). git's answer is no sign that one is
+/// within reach: a locked worktree — git-worktree(1)'s advice for one on a
+/// share — is listed without a look at its folder
+/// (`git_lists_a_locked_worktree_whose_folder_is_gone`), and the record
+/// names worktrees long gone.
+async fn looked_up<T: Send + 'static>(
+    command: &str,
+    look: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, GitError> {
+    tokio::task::spawn_blocking(look)
+        .await
+        .map_err(|e| GitError::UnexpectedOutput {
+            command: command.to_string(),
+            message: e.to_string(),
+        })
+}
+
+/// Every entry ([`entries`]), each worktree it names looked up on the disk.
+async fn entries_of(
+    settled: Vec<Settled>,
+    recorded: records::Read,
+    worktrees: Vec<Worktree>,
+    walked: Walked,
+    taken: Taken,
+    workdir: &Path,
+) -> Result<Vec<Discard>, GitError> {
+    let workdir = workdir.to_path_buf();
+    looked_up("git log --walk-reflogs", move || {
+        let here = Here {
+            workdir: std::fs::canonicalize(&workdir).ok(),
+            worktrees: worktrees
+                .into_iter()
+                .map(|worktree| (worktree.id, worktree.path))
+                .collect(),
+            walked: &walked,
+            taken: &taken,
+            restored: &recorded.restored_parts,
+        };
+        entries(settled, &recorded.lines, &here)
+    })
+    .await
 }
 
 /// The git directory of each worktree a part puts work back into, by the
@@ -299,50 +335,57 @@ async fn taken_names(
 /// there. The one `workdir` stands in reads as `HEAD`, the others by the
 /// names git gives every worktree's HEAD (`main-worktree/HEAD`,
 /// `worktrees/<id>/HEAD` — git-worktree(1) §REFS).
-fn worktrees_of(listed: Vec<WorktreeEntry>, workdir: &Path) -> Vec<Worktree> {
-    let here = std::fs::canonicalize(workdir).ok();
-    listed
-        .into_iter()
-        .filter(|entry| !entry.bare && !entry.prunable)
-        .filter_map(|entry| {
-            let path = PathBuf::from(&entry.path);
-            let folder = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let is_here = here.is_some() && std::fs::canonicalize(&path).ok() == here;
-            let id = if entry.main {
-                super::MAIN_WORKTREE.to_string()
-            } else {
-                linked_id(&path)?
-            };
-            let head = if is_here {
-                "HEAD".to_string()
-            } else if entry.main {
-                "main-worktree/HEAD".to_string()
-            } else {
-                format!("worktrees/{id}/HEAD")
-            };
-            let detached_at = entry
-                .head_hex
-                .as_deref()
-                .filter(|_| entry.detached)
-                .and_then(|hex| Oid::from_hex_str(hex).ok());
-            Some(Worktree {
-                id,
-                path: entry.path,
-                head,
-                on: entry.branch,
-                label: if is_here {
-                    String::new()
+async fn worktrees_of(
+    listed: Vec<WorktreeEntry>,
+    workdir: &Path,
+) -> Result<Vec<Worktree>, GitError> {
+    let workdir = workdir.to_path_buf();
+    looked_up("git worktree list", move || {
+        let here = std::fs::canonicalize(&workdir).ok();
+        listed
+            .into_iter()
+            .filter(|entry| !entry.bare && !entry.prunable)
+            .filter_map(|entry| {
+                let path = PathBuf::from(&entry.path);
+                let folder = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let is_here = here.is_some() && std::fs::canonicalize(&path).ok() == here;
+                let id = if entry.main {
+                    super::MAIN_WORKTREE.to_string()
                 } else {
-                    folder.clone()
-                },
-                folder,
-                detached_at,
+                    linked_id(&path)?
+                };
+                let head = if is_here {
+                    "HEAD".to_string()
+                } else if entry.main {
+                    "main-worktree/HEAD".to_string()
+                } else {
+                    format!("worktrees/{id}/HEAD")
+                };
+                let detached_at = entry
+                    .head_hex
+                    .as_deref()
+                    .filter(|_| entry.detached)
+                    .and_then(|hex| Oid::from_hex_str(hex).ok());
+                Some(Worktree {
+                    id,
+                    path: entry.path,
+                    head,
+                    on: entry.branch,
+                    label: if is_here {
+                        String::new()
+                    } else {
+                        folder.clone()
+                    },
+                    folder,
+                    detached_at,
+                })
             })
-        })
-        .collect()
+            .collect()
+    })
+    .await
 }
 
 /// A linked worktree's name under `$GIT_DIR/worktrees/`: the last part of the
@@ -631,6 +674,29 @@ mod tests {
         walked.add(oid(5), vec![oid(4)]);
         walked.add(oid(4), vec![oid(9)]);
         walked
+    }
+
+    #[test]
+    fn the_worktrees_are_looked_up_off_the_runtime_s_workers() {
+        let dir = crate::temp::dir();
+        let looking = worktrees_of(Vec::new(), dir.path());
+        let found = crate::wait::answered_off_the_workers("the worktrees", looking);
+        assert!(found.expect("a look").is_empty());
+    }
+
+    #[test]
+    fn the_entries_worktrees_are_looked_up_off_the_runtime_s_workers() {
+        let dir = crate::temp::dir();
+        let looking = entries_of(
+            Vec::new(),
+            records::Read::default(),
+            Vec::new(),
+            Walked::default(),
+            Taken::default(),
+            dir.path(),
+        );
+        let found = crate::wait::answered_off_the_workers("the entries", looking);
+        assert!(found.expect("a look").is_empty());
     }
 
     #[test]
