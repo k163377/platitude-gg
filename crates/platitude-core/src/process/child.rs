@@ -183,8 +183,9 @@ pub(super) enum ChildOutcome {
 /// borrows, closed by [`stop`] after the end): an end git read early would
 /// hand it what came before as the whole of its input. A git that closed
 /// its end first (a broken pipe) ends as it will. A run dropped whole drops
-/// stdin ahead of `Family`'s end; the commands with input are writes, whose
-/// lane is never dropped (it waits even on close — `operation::Lane::Local`).
+/// stdin ahead of `Family`'s end: what a read makes of the part it got is
+/// heard by nobody, and a write is never dropped (its lane waits even on
+/// close — `operation::Lane::Local`).
 pub(super) async fn run_child(
     child: &mut Child,
     family: &mut Family,

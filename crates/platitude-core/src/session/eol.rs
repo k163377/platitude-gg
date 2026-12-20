@@ -263,8 +263,8 @@ impl RepoSession {
             return (Vec::new(), missed);
         }
 
-        // Which are text at all, in one spawn — once per path, whichever
-        // sides read it.
+        // Which are text at all, asked once per path, whichever sides read
+        // it.
         let paths: Vec<String> = readings
             .keys()
             .map(|(path, _)| path.clone())
