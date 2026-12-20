@@ -554,10 +554,11 @@ Item {
                     op.witness("road", page.switchToRef("branch", acts.heldBranch) === false)
                     // The row menu keeps its rows, greyed; `drop` is read as the one row that cannot be undone — on
                     // show, as a replay's mid-rewrite HEAD would take it off a menu standing on it
-                    // (`RepoPage.treeAtAsk`).
+                    // (`RepoPage.treeAtAsk`) — and held by the menu's line (`AppMenuItem.menuHeldReason`), not merely
+                    // grey: a rewrite under way greys it, and `switch` below, for a reason of the row's own.
                     page.openRowMenu(worktree.headOid)
                     op.witness("rowmenu", commitMenu.opened)
-                    op.witness("drop", dropCommitItem.present && dropCommitItem.blocked)
+                    op.witness("drop", dropCommitItem.present && dropCommitItem.menuHeldReason !== "")
                     commitMenu.close()
                     // ---- and the pane's ------------------------------------------
                     // The box, asked for where a hand asks. The double-click's refusal shares its gate
@@ -594,7 +595,7 @@ Item {
                + " box=" + navHeldTimer.witnessed("box")
                + " plus=" + navProbe.headOf("remote").addHeld
                + " menu=" + navHeldTimer.witnessed("menu")
-               + " switchrow=" + refSwitchItem.blocked
+               + " switchrow=" + (refSwitchItem.menuHeldReason !== "")
                + " why=" + (refSwitchItem.blockedWhy !== "")
     }
     /// The argument of `nav-jump` and the reclicks, `<section>[:<row>[:…]]`, the row 0 by default — a section
