@@ -190,6 +190,34 @@ fn back_where_a_write_was_asked_under_another_spelling_it_holds_whole_again() {
     assert!(outs.meets(1, &tree()), "its own worktree's files again");
 }
 
+/// What a worktree reads as stopped may be the doing of a replay or a pull
+/// still running there, from its ask to its settle: where the tab stands in
+/// that worktree, and back in it, though not from another one. A commit has
+/// no operation of its own.
+#[test]
+fn an_operation_runs_in_the_worktree_its_write_was_asked_in() {
+    let pull = Footprint::of([Scope::Tree, Scope::Head, Scope::Operation]);
+    let commit = Footprint::of([Scope::Tree, Scope::Head]);
+    for (write, runs) in [
+        (Footprint::everything(), true),
+        (pull, true),
+        (commit, false),
+    ] {
+        let mut outs = Outs::default();
+        assert!(!outs.operation_runs());
+        outs.out(1, Some(write.clone()));
+        assert_eq!(outs.operation_runs(), runs, "{write:?}");
+        outs.close_all_elsewhere(HeadThere::On("main"), here(), there());
+        assert!(!outs.operation_runs(), "{write:?} in the worktree left");
+        outs.close_all_elsewhere(HeadThere::On("side"), there(), here());
+        assert_eq!(outs.operation_runs(), runs, "{write:?} come back to");
+        outs.finished().note(1);
+        assert_eq!(outs.operation_runs(), runs, "{write:?} not read yet");
+        outs.settled(1);
+        assert!(!outs.operation_runs(), "{write:?} settled");
+    }
+}
+
 /// The worktree a write is asked in, and another.
 fn here() -> &'static Path {
     Path::new("here")

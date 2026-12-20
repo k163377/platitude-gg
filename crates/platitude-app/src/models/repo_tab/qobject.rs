@@ -64,6 +64,18 @@ impl RepoTab {
         Member = tree_writes_out,
         Notify = settling_changed
     );
+    // What the worktree stood in reads as stopped may be a write's own, run
+    // half-way there (`ops::Outs::operation_runs`). Of every session's,
+    // where `replaying` is of the one standing: a tab come back to a replay
+    // it left running reads it here alone.
+    qproperty!(
+        "operationRuns",
+        Read = operation_runs,
+        Notify = settling_changed
+    );
+    fn operation_runs(&self) -> bool {
+        self.outs.borrow().operation_runs()
+    }
     qproperty!("busyOp", Member = busy_op, Notify = changed);
     qproperty!("standing", Member = standing, Notify = changed);
     qproperty!("replaying", Member = replaying, Notify = changed);
@@ -381,10 +393,11 @@ impl RepoTab {
     #[qsignal]
     pub(super) fn changed(&mut self);
 
-    /// `settling`, `writesOutRevision` or `treeWritesOut` moved. Its own:
-    /// it rises inside the slot that asks for a write (`ask_session`),
-    /// where `changed` would run every reader of this tab — the page's
-    /// absorbing ones too — before the slot has done its own bookkeeping.
+    /// `settling`, `writesOutRevision`, `treeWritesOut` or `operationRuns`
+    /// moved. Its own: it rises inside the slot that asks for a write
+    /// (`ask_session`), where `changed` would run every reader of this tab —
+    /// the page's absorbing ones too — before the slot has done its own
+    /// bookkeeping.
     #[qsignal]
     pub(super) fn settling_changed(&mut self);
 

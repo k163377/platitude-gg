@@ -1324,6 +1324,7 @@ FocusScope {
         doorOpen: page.doorsHeldWhy === "" && !page.doorWaits("branch-name", "")
         treeRead: worktree.loaded && worktree.headKnown
         treeBlocked: worktree.movesBlocked
+        operationRuns: repoTab.operationRuns
         onAskRequested: (oidHex, label, accept, run, form, marks) =>
             page.startRowAsk(oidHex, label, "", false, accept, run, false, "", form, "", "", Theme.textLink, "", marks)
         onEnterRequested: path => page.openWorktreeRequested(path)

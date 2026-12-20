@@ -95,6 +95,8 @@ struct OutWrite {
     stage: Stage,
     /// Where it was asked, from the first time the tab stood elsewhere.
     asked_in: Option<AskedIn>,
+    /// The tab stands in another worktree than the one it was asked in.
+    away: bool,
 }
 
 /// The worktree a write out was asked in and its footprint read from there
@@ -154,6 +156,7 @@ impl Outs {
             footprint: footprint.unwrap_or_else(Footprint::everything),
             stage: Stage::Here,
             asked_in: None,
+            away: false,
         });
         self.moved();
     }
@@ -250,10 +253,11 @@ impl Outs {
                 whole: out.footprint.clone(),
                 elsewhere: out.footprint.elsewhere(there),
             });
-            out.footprint = if same_folder(&asked_in.tree, to) {
-                asked_in.whole.clone()
-            } else {
+            out.away = !same_folder(&asked_in.tree, to);
+            out.footprint = if out.away {
                 asked_in.elsewhere.clone()
+            } else {
+                asked_in.whole.clone()
             };
             if moves_head {
                 there = HeadThere::Unknown;
@@ -314,6 +318,18 @@ impl Outs {
         self.out
             .iter()
             .fold(Footprint::none(), |all, out| all.union(&out.footprint))
+    }
+
+    /// Whether a write that may have an operation standing as it runs
+    /// (`Footprint::names_operation`) is out in the worktree the tab stands
+    /// in: what stops there is read only once it has settled. One running in
+    /// another worktree says nothing of this one's, though a replay holds
+    /// this one's writes too (`Footprint::elsewhere`).
+    #[must_use]
+    pub fn operation_runs(&self) -> bool {
+        self.out
+            .iter()
+            .any(|out| !out.away && out.footprint.names_operation())
     }
 
     /// What the writes whose answer is not the page's yet may change

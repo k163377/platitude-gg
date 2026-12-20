@@ -77,7 +77,9 @@ pub enum Scope {
     /// stash push` take a merge's away (measured), and name this alone —
     /// a row reading only where HEAD is goes on under them. A reliance
     /// reading whether an operation stands names this; a write naming
-    /// [`Self::Head`] meets it, as it may start or end one.
+    /// [`Self::Head`] meets it, as it may start or end one. One that has an
+    /// operation standing as it runs — a pull, by its merge or its rebase —
+    /// names this beside it ([`Footprint::names_operation`]).
     Operation,
     /// `refs/heads/<name>`: where the branch stands.
     BranchTip(String),
@@ -392,6 +394,16 @@ impl Footprint {
     #[must_use]
     pub fn is_everything(&self) -> bool {
         self.everything
+    }
+
+    /// Whether the operation its worktree is read with may be the doing of a
+    /// write of this footprint still running there, and not one stopped: a
+    /// replay, a merge or a pick ([`Self::everything`]), or a write naming
+    /// the operation ([`Scope::Operation`]). Not one that only moves HEAD: a
+    /// commit has none standing but the one it was made in.
+    #[must_use]
+    pub fn names_operation(&self) -> bool {
+        self.everything || self.scopes.contains(&Scope::Operation)
     }
 
     /// Whether a write of this footprint may move where HEAD stands or the

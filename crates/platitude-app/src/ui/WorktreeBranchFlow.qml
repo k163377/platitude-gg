@@ -22,15 +22,18 @@ import platitude.ui.words
 // decision — ask before changing) — git refuses `switch` mid-merge / rebase / cherry-pick / revert and over unmerged
 // paths, and mid-bisect moves the worktree off under the bisect with a warning; hanging HEAD on a new branch under a
 // stopped pick (`branch` + `symbolic-ref`, which keeps it) was turned down, as what is done outside meanwhile would
-// catch it half-way — and the page lands on its ways out (`landOnTreeRequested`). The worktree the tab stands in, one
-// the list no longer holds and one listed without its `.git` go as asked: where git will not open it, the page says so
-// and the tab stays (`RepoPage.refuseWorktree`). Draws nothing: the bar belongs to the graph.
+// catch it half-way — and the page lands on its ways out (`landOnTreeRequested`). What a write left running there has
+// standing half-way is none (デザイン規約 §メニュー): the press waits for that write to end (`operationRuns`). The
+// worktree the tab stands in, one the list no longer holds and one listed without its `.git` go as asked: where git
+// will not open it, the page says so and the tab stays (`RepoPage.refuseWorktree`). Draws nothing: the bar belongs to
+// the graph.
 // Headless: `worktree-branch` (the question, `--preset worktree-taken`; over the repository's own worktree,
 // `--preset worktree-loose`) / `worktree-branch-cleared` / `-branched` / `-gone` (the question following outside) /
 // `worktree-branch-go` (the tab there, on the branch, asked or not; `…:busy`, with this worktree's door shut;
 // `<row>,<row>`, behind another press) / `worktree-branch-spent` (a press whose worktree the tab passes by) /
 // `worktree-stand` (by the WORKTREES row) / `worktree-branch-stopped` (entered only, on the ways out: a rebase,
-// `--preset worktree-places`; a pick on no branch, `--preset worktree-picking`).
+// `--preset worktree-places`; a pick on no branch, `--preset worktree-picking`) / `write-left rebase` (come back to
+// one still running; `rebase:stops`, stopped at its end).
 Item {
     id: flow
 
@@ -102,11 +105,16 @@ Item {
     property bool treeRead: false
     /// An operation stands there, or unmerged paths (`WorktreeModel.movesBlocked`): no `switch` is tried.
     property bool treeBlocked: false
-    /// The tab stands in that worktree, its session open (`TabMsg::Opened` sets both at once), read, and the door
-    /// open.
+    /// …and may be the doing of a write still running there (`RepoTab.operationRuns`): a replay, a merge, a pick or a
+    /// pull left half-way has stopped nowhere, and what it leaves is read once it has ended.
+    property bool operationRuns: false
+    /// The tab stands in that worktree, its session open (`TabMsg::Opened` sets both at once), read, no operation still
+    /// running there — and, where a branch is to be made, the door open. Nothing else done here writes, and that door
+    /// may be shut for as long as a write left running there takes.
     readonly property bool arrived: flow.pendingPath !== "" && flow.repoTab.state === "open"
                                     && GitFacts.samePath(flow.repoTab.repoPath, flow.pendingPath)
-                                    && flow.treeRead && flow.doorOpen
+                                    && flow.treeRead && !flow.operationRuns
+                                    && (flow.pendingName === "" || flow.treeBlocked || flow.doorOpen)
     // A turn later: the tab's own notify is still being delivered, and the write is that tab's slot.
     onArrivedChanged: if (flow.arrived) flow.makeLater.restart()
     readonly property TurnLater makeLater: TurnLater {
