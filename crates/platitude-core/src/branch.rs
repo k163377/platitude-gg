@@ -271,15 +271,19 @@ impl ResetMode {
     }
 }
 
-/// Moves the ref HEAD is on (the current branch) to `rev`, an object id.
+/// Moves the ref HEAD is on (the current branch) to `rev`: an object id, or
+/// `HEAD`, which leaves the ref where it is.
 ///
 /// No `--end-of-options` (the minimum git refuses it in `reset` — see
-/// [`crate::version::MINIMUM_GIT`]), so a caller with a *name* resolves it
-/// first with `rev-parse --end-of-options`. The `--` after the rev, with
-/// no path behind it, keeps the mode form.
+/// [`crate::version::MINIMUM_GIT`]), so a caller with any other *name*
+/// resolves it first with `rev-parse --end-of-options`. The `--` after the
+/// rev, with no path behind it, keeps the mode form.
 ///
 /// Not a way out of an operation in progress (the UI does not offer it):
 /// mid-merge, `Soft` refuses and the other two silently drop `MERGE_HEAD`.
+/// The one call over a standing operation wants that drop
+/// (`sequencer::run::put_back`): `Hard` onto `HEAD` takes a refused pick's
+/// changes and its `CHERRY_PICK_HEAD` before the rebase is ended.
 pub async fn reset(
     executor: &GitExecutor,
     workdir: &Path,
