@@ -45,7 +45,7 @@ FocusScope {
     /// A worktree asked for by path (a WORKTREES row, a press on a branch another worktree holds — `switchToRef`): a
     /// worktree of this repository stands this tab in it (デザイン規約 §タブの所作「同じリポジトリのタブは 1 枚」), and one
     /// that will not open is this page's to say (`refuseWorktree`).
-    signal openRepositoryPathRequested(string path)
+    signal openWorktreeRequested(string path)
     /// _PGG_AUTO_ACT=settings wants the window's settings dialog open for the screenshot.
     signal settingsDialogRequested()
     /// A conflicted file has nowhere to be opened: the git settings screen is where the merge editor is named.
@@ -662,7 +662,7 @@ FocusScope {
         // (`opens`).
         if (!answer.opens)
             return
-        page.openRepositoryPathRequested(answer.path)
+        page.openWorktreeRequested(answer.path)
     }
     /// **Every refusal this notify carried, told in the order it came** (`RepoTab.refusals`), whichever press it
     /// answers or none — a branch's push, a ref row's, the editor's commit, a worktree's the tab left, a stage nobody
@@ -1317,7 +1317,7 @@ FocusScope {
         treeBlocked: worktree.movesBlocked
         onAskRequested: (oidHex, label, accept, run, form, marks) =>
             page.startRowAsk(oidHex, label, "", false, accept, run, false, "", form, "", "", Theme.textLink, "", marks)
-        onEnterRequested: path => page.openRepositoryPathRequested(path)
+        onEnterRequested: path => page.openWorktreeRequested(path)
         // Where the ways out stand, as a stop's landing is paid (`absorbAnswerMeaning`): asked from every side, the row
         // waiting for the graph's pass. Only where that row stands — a bisect alone has none.
         onLandOnTreeRequested: {

@@ -553,7 +553,7 @@ AutoActPart {
         name: "ref_list_held"
         property int row: 0
         property int card: 0
-        /// What the page asked to open on the press (`RepoPage.openRepositoryPathRequested`), latched.
+        /// What the page asked to open on the press (`RepoPage.openWorktreeRequested`), latched.
         property string asked: ""
         // Witnessed at the card: `held`, whether the row names a branch another worktree holds; and at the press,
         // `wanted`, that worktree — read before the press: after it this page reads that worktree, and would answer
@@ -615,7 +615,7 @@ AutoActPart {
     }
     Connections {
         target: listHeldTimer.running ? page : null
-        function onOpenRepositoryPathRequested(path) {
+        function onOpenWorktreeRequested(path) {
             listHeldTimer.asked = path
         }
     }

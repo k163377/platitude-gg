@@ -113,7 +113,7 @@ StackLayout {
                 pageCurrent: true
                 pageBand: stack.pageBand
                 onOpenRepositoryPicker: stack.openRepositoryPicker()
-                onOpenRepositoryPathRequested: path => stack.tabsModel.openWorktreePath(seat.tab_id, path)
+                onOpenWorktreeRequested: path => stack.tabsModel.openWorktreePath(seat.tab_id, path)
                 onSettingsDialogRequested: stack.settingsDialogRequested()
                 onGitSettingsRequested: stack.gitSettingsRequested()
                 onAvatarSettingsRequested: (name, email) => stack.avatarSettingsRequested(name, email)

@@ -47,7 +47,7 @@ Item {
 
     /// Raise the standing question with this form in it; the page owns the bar.
     signal askRequested(string oidHex, string label, string accept, var run, var form, var marks)
-    /// Stand the tab in the worktree at `path` (`RepoPage.openRepositoryPathRequested`).
+    /// Stand the tab in the worktree at `path` (`RepoPage.openWorktreeRequested`).
     signal enterRequested(string path)
     /// The question put away, the worktree it asked about gone: the page takes the bar down and says so.
     signal putAway(string label, string detail, var marks)

@@ -124,7 +124,7 @@ w:9000
 | `t:<文字>` | 文字を打つ |
 | `fw:<path>\|<中身>` / `cp:<元>\|<先>` | repo のファイルを外から書く(`\n` で改行)/ 別のファイルで上書きする(エディタの保存) |
 | `git:<引数>` | 外から git を撃つ(空白で区切る) |
-| `rt:<関数>\|<引数>` / `pg:<関数>\|<引数>` | この窓のタブの書き込み(`@head` = HEAD の commit、`@dir/<名前>` = 台本の repo の隣のパス — 側ごとに違うフォルダでも同じ台本で書ける)/ ページの関数(`pg:toggleRecover`・`pg:openDiff\|unstaged\|notes.txt\|`。`@dir/<名前>` は `rt:` と同じ — 別の worktree へ立たせるのは `pg:openRepositoryPathRequested\|@dir/<フォルダ>`。`[…]` / `{…}` の引数は JSON として渡り、並びの中の `null` は「指定なし」 = `pg:showReport\|{"kind":"half-rename"}`) |
+| `rt:<関数>\|<引数>` / `pg:<関数>\|<引数>` | この窓のタブの書き込み(`@head` = HEAD の commit、`@dir/<名前>` = 台本の repo の隣のパス — 側ごとに違うフォルダでも同じ台本で書ける)/ ページの関数(`pg:toggleRecover`・`pg:openDiff\|unstaged\|notes.txt\|`。`@dir/<名前>` は `rt:` と同じ — 別の worktree へ立たせるのは `pg:openWorktreeRequested\|@dir/<フォルダ>`。`[…]` / `{…}` の引数は JSON として渡り、並びの中の `null` は「指定なし」 = `pg:showReport\|{"kind":"half-rename"}`) |
 
 打ち間違いは release を組む前に `shoot` が行番号で止める。
 
