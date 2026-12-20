@@ -10,6 +10,7 @@
 
 mod diff;
 mod fetch;
+mod find;
 mod github;
 mod graph;
 mod graph_walk;
@@ -140,6 +141,7 @@ pub(super) struct Verb {
 const TABLES: &[&[Verb]] = &[
     diff::TABLE,
     fetch::TABLE,
+    find::TABLE,
     github::TABLE,
     graph::TABLE,
     graph_walk::TABLE,
