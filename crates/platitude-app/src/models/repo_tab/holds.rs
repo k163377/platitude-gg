@@ -18,7 +18,7 @@ use super::RepoTab;
 /// The remote branch a door names, by the name its row lists (`None` for an
 /// empty name: no destination known).
 pub(super) fn lands_of(name: &str) -> Option<TrackingRef> {
-    (!name.is_empty()).then(|| TrackingRef::listed(name))
+    crate::encode::optional_text(name).map(TrackingRef::listed)
 }
 
 /// The door the page names by `word` (`RepoTab.doorWaits`), `name` the

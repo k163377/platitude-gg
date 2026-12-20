@@ -167,13 +167,17 @@ fn the_worktree_a_menu_was_opened_on_is_its_cards() {
     );
 }
 
-/// A row that lands on no local branch names none, and a section that
-/// lists no worktrees leads nowhere.
+/// A row that lands on no local branch names none and has no place for a
+/// worktree of its own, and a section that lists no worktrees leads
+/// nowhere.
 #[test]
 fn only_a_branchy_row_lands_on_a_local_branch() {
     let model = worktrees();
     let tag = model.row_lead("tag", "v1", "v1", Owning::Nobody, "", "");
-    assert_eq!((tag.leads, tag.local.as_str()), (Leads::Nowhere, ""));
+    assert_eq!(
+        (tag.leads, tag.local.as_str(), tag.place),
+        (Leads::Nowhere, "", None)
+    );
     let branches = section("branches", Source::Locals(locals(Vec::new())));
     let lead = branches.row_lead("branch", "topic", "topic", Owning::Nobody, "", "");
     assert_eq!(

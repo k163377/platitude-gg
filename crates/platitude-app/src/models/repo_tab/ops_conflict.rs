@@ -134,7 +134,7 @@ fn pressed_name(kind: &str, name: &str) -> Option<String> {
         "tag" => "refs/tags/",
         _ => return None,
     };
-    (!name.is_empty()).then(|| format!("{space}{name}"))
+    crate::encode::optional_text(name).map(|name| format!("{space}{name}"))
 }
 
 #[cfg(test)]

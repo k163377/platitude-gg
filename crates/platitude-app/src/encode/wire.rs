@@ -374,10 +374,11 @@ impl<T: platitude_core::mem::Footprint> platitude_core::mem::Footprint for One<T
 /// One record or nothing: the JS object, or `undefined` (an invalid
 /// `QVariant`). The reader tests it for truth and nothing else.
 ///
-/// Or one number or nothing (`Optional<i32>`): where something stands
-/// that may stand nowhere and is no Qt index — those keep Qt's -1
-/// (rules-refs app-ui). Its reader asks `=== undefined`, since 0 is a
-/// number and falsy (`Commands.letRecordsThrough()`).
+/// Or one number or nothing (`Optional<i32>`): a number that may be
+/// missing and is no index — a count (`GraphModel.parentCount`,
+/// `Commands.letRecordsThrough()`). A row, a line's number and a lane
+/// keep Qt's -1 (rules-refs app-ui). Its reader asks `=== undefined`,
+/// since 0 is a number and falsy.
 ///
 /// **A role, or a slot's argument or answer — never a property**: a
 /// property read converts to its declared metatype
@@ -495,12 +496,13 @@ impl<T: platitude_core::mem::Footprint> platitude_core::mem::Footprint for Optio
 
 // ---------------------------------------------------------------------------
 
-/// Qt's word for no text — an empty string — read as none, the one place
-/// it is: a `#[qslot]`'s text argument its QML callers leave empty for
-/// none (a start point, the remote to fetch, a rebase's `onto`, a renamed
-/// file's old path, the branch a pull fast-forwards), and a record's text
-/// field read back the same way (`Push`'s upstream, marks and tracking
-/// ref).
+/// Qt's word for no text — an empty string — read as none, and any other
+/// text as itself, a blank too: for a `#[qslot]`'s text argument its QML
+/// callers leave empty for none (a start point, the remote to fetch, a
+/// rebase's `onto`, a renamed file's old path, the branch a pull
+/// fast-forwards), and a record's text field read back the same way
+/// (`HeadPush`'s upstream, its marks and the keys of what the branch
+/// tracks).
 pub(crate) fn optional_text<S: AsRef<str>>(text: S) -> Option<S> {
     Some(text).filter(|text| !text.as_ref().is_empty())
 }
@@ -672,7 +674,7 @@ mod tests {
         );
     }
 
-    /// Nought is a number standing somewhere, not the nothing beside it.
+    /// Nought is a number, not the nothing beside it.
     #[test]
     fn an_optional_number_round_trips_with_nought_apart_from_none() {
         for value in [Some(0), Some(7), Some(-3), None] {

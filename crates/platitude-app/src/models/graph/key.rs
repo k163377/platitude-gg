@@ -55,10 +55,7 @@ impl crate::encode::Record for RowKey {
         match kind.as_str() {
             "commit" => crate::encode::oid_arg(&field::<String>(map, "oid")?).map(Self::Commit),
             "here" => Some(Self::Here),
-            "worktree" => {
-                let path: String = field(map, "path")?;
-                (!path.is_empty()).then_some(Self::Other(path))
-            }
+            "worktree" => crate::encode::optional_text(field(map, "path")?).map(Self::Other),
             _ => None,
         }
     }

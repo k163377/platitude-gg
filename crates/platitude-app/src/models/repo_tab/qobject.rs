@@ -1628,7 +1628,7 @@ impl RepoTab {
     /// (`RepoSession::show_hidden`).
     #[qslot]
     fn show_hidden(&mut self, key: String) {
-        self.with_session(|s| s.show_hidden((!key.is_empty()).then_some(key.as_str())));
+        self.with_session(|s| s.show_hidden(crate::encode::optional_text(key.as_str())));
     }
 
     /// The history landed on the commit `oid_hex` (empty: on none). What

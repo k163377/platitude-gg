@@ -58,7 +58,7 @@ impl GitFacts {
     /// printed it (`GraphModel.carriedAt`'s `path`); `undefined` for none.
     #[qslot]
     fn worktree_key(&self, path: String) -> Optional<RowKey> {
-        Optional::new((!path.is_empty()).then_some(RowKey::Other(path)))
+        Optional::new(crate::encode::optional_text(path).map(RowKey::Other))
     }
 
     /// What a click on a graph row is a click on, by the row's commit and

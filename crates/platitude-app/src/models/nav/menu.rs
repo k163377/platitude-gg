@@ -151,11 +151,8 @@ impl NavSectionModel {
     /// no name, or before the refs are read, it reaches nothing beyond
     /// `against`.
     pub(super) fn tag_card(&self, name: &str, against: String, aim: &str) -> TagMenu {
-        let found = if name.is_empty() {
-            None
-        } else {
-            self.all.tag_menu(name, &against, aim)
-        };
+        let found = crate::encode::optional_text(name)
+            .and_then(|name| self.all.tag_menu(name, &against, aim));
         found.unwrap_or_else(|| {
             platitude_core::session::TagMenuFacts {
                 far: platitude_core::offers::TagFar {
@@ -263,11 +260,7 @@ impl NavSectionModel {
         let card_here = card
             .as_ref()
             .is_some_and(|card| platitude_core::session::same_path_key(&card.full) == *current);
-        let place = if local.is_empty() {
-            None
-        } else {
-            self.new_worktree(local)
-        };
+        let place = self.new_worktree(local);
         let named = if path.is_empty() {
             super::WorktreeName::default()
         } else {
