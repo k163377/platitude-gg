@@ -234,11 +234,6 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "worktree_not_opened tabs=1 grew=false home=true kept=true tone=warning mark=bang \
                 path=true said=gone was not opened says=The folder is gone —",
     },
-    // Away and back: `empty=` is the arrived worktree not wearing the words
-    // typed in the one left, `back=` those words in the box again, `wip=`
-    // the pane holding them being the one on screen. That no press's wait
-    // is carried over from the worktree left is the tab's own
-    // (`repo_tab::tests::drain_boundaries`).
     // A push still out as the tab stands in another worktree, turned down
     // after it: the page arrived at says so with the report's bar, its two
     // lines as for the push refused where it stood (`push --preset prepush`).
@@ -357,7 +352,12 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "git_wait road=<switch|close|quit> with :wait, :refused, :discard or :cancel \
                 (and :moved behind close:refused, quit:refused or switch:discard)",
     },
-    // The graph's current row come to the one the pane reads
+    // Away and back: `empty=` is the arrived worktree not wearing the words
+    // typed in the one left, `back=` those words in the box again, `wip=`
+    // the pane holding them being the one on screen. That no press's wait
+    // is carried over from the worktree left is the tab's own
+    // (`repo_tab::tests::drain_boundaries`).
+    // `lit=` is the graph's current row come to the one the pane reads
     // (`RepoPage.lightOwnTree`), by each of its two halves: `hidden`, two
     // trees that draw the same rows — the status, there being no pass
     // (`drew=false`, unjudged: under load a stand's walk can beat the status
