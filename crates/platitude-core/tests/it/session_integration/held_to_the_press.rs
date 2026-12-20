@@ -6,6 +6,7 @@
 //! goes on instead: it follows the branch it was pressed on, which git can be
 //! handed wherever HEAD has gone.
 
+use crate::support::exec::{beside, env};
 use crate::support::remote::{
     a_branch_over_there, far_tag, moved_over_there, origin_and_clone, row,
 };
@@ -384,6 +385,89 @@ async fn an_amend_replaces_the_commit_it_was_pressed_on_or_none() {
         .id;
     assert_eq!(write_answer(&sink, id).await, None);
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "reworded");
+    session.close_and_wait().await;
+}
+
+/// What a write held to HEAD reads for itself — a hard reset's copy of the
+/// work, the commit it moves off, every branch's tip before a rebase — can take
+/// a while, and where HEAD went meanwhile is nothing the press showed: refused,
+/// a commit that landed and the work left alone, and nothing on the discard
+/// record.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
+    use platitude_core::branch::ResetMode;
+    use platitude_core::integrate::{Pressed, RebaseOptions};
+    use platitude_core::session::{HeadSeen, Write};
+    type Press<'a> = &'a dyn Fn(HeadSeen) -> Write;
+
+    let (mut repo, root, loose) = side_and_a_loose_commit();
+    let (sink, session) = opened(&repo).await;
+    let reset = |mode| {
+        move |head| {
+            Write::from(TreeWrite::Reset {
+                at: root,
+                mode,
+                head,
+            })
+        }
+    };
+    let amend = |head| Write::from(commit_of("reworded", true, head));
+    let rebase = |head| {
+        Write::from(HistoryWrite::Rebase {
+            onto: Pressed {
+                oid: loose,
+                name: None,
+            },
+            options: RebaseOptions::default(),
+            head,
+        })
+    };
+    let lands: &[&str] = &["commit", "-q", "--allow-empty", "-m", "from a terminal"];
+    let leaves: &[&str] = &["switch", "-q", "-c", "aside"];
+    let (moved, left) = (ReportKind::HeadMoved, ReportKind::HeadLeft);
+    let writes: [(&str, Press<'_>, &str, &'static [&'static str], ReportKind); 4] = [
+        ("reset", &reset(ResetMode::Hard), "write-tree", lands, moved),
+        (
+            "reset",
+            &reset(ResetMode::Soft),
+            "HEAD^{commit}",
+            lands,
+            moved,
+        ),
+        ("amend", &amend, "HEAD^{commit}", lands, moved),
+        ("rebase", &rebase, "HEAD^{commit}", leaves, left),
+    ];
+    for (word, press, step, meanwhile, refused) in writes {
+        repo.write_file("b.txt", "mine\n");
+        let dir = repo.path.clone();
+        sink.hook_once(
+            move |e| {
+                matches!(e, SessionEvent::CommandStarted { display, operation: Some(_), .. }
+                    if display.contains(step))
+            },
+            move || {
+                beside(&dir, meanwhile);
+            },
+        );
+        let id = session
+            .submit(press(repo.head_seen()))
+            .expect("accepted")
+            .id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(refused, "main", word),
+            "{word}, {step}"
+        );
+        assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "from a terminal");
+        let kept = std::fs::read_to_string(repo.path.join("b.txt")).expect("read");
+        assert_eq!(kept, "mine\n", "{word}, {step}");
+    }
+    let (executor, cancel) = env();
+    let listed = platitude_core::discards::read_repo(&executor, &repo.path, None, &cancel)
+        .await
+        .expect("read the discard log");
+    assert_eq!(listed, [], "nothing was thrown away");
     session.close_and_wait().await;
 }
 

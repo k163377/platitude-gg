@@ -114,7 +114,9 @@ impl HeadSeen {
 }
 
 /// Refuses the write — one asked to do `asked` — before git runs anything
-/// where HEAD has left what `seen` holds it to (`holds`).
+/// where HEAD has left what `seen` holds it to (`holds`). Asked behind
+/// whatever the write reads for itself, a copy of the work above all: HEAD can
+/// move while that runs.
 pub(super) async fn head_stands(
     exec: &GitExecutor,
     repo: &RepoInfo,

@@ -306,10 +306,10 @@ fn rebase(
     replaying(
         OperationKind::Rebase,
         task(move |exec, repo, cancel| async move {
-            head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Rebase, &cancel).await?;
             let upstream = onto.oid.to_hex();
             let before = session.tips_before(&exec, &repo, &cancel).await?;
             let head = session.moving_off(&exec, &repo, &head()).await?;
+            head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Rebase, &cancel).await?;
             let rewrite = Rewrite::Onto {
                 upstream: &upstream,
                 options: &options,

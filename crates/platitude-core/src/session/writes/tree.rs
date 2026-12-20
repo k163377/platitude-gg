@@ -452,12 +452,12 @@ fn commit(
             } else {
                 (Holds::Branch, Asked::Commit, StopPress::Commit)
             };
-            head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
             let before = if options.amend {
                 s.moving_off(&exec, &repo, &["HEAD".to_string()]).await?
             } else {
                 Vec::new()
             };
+            head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
             let standing = opstate::detect_in(&exec, &repo, &cancel).await?;
             stop.holds(press, "", &standing, &repo.git_dir)?;
             commit::commit(&exec, &repo, &message, options, &cancel).await?;
@@ -639,7 +639,6 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
         moving_head(),
         task(move |exec, repo, cancel| async move {
             use super::head::{Asked, Holds, head_stands};
-            head_stands(&exec, &repo, &seen, Holds::Tip, Asked::Reset, &cancel).await?;
             let rev = at.to_hex();
             let copied = match mode {
                 branch::ResetMode::Hard => {
@@ -652,6 +651,9 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
                 _ => None,
             };
             let before = s.moving_off(&exec, &repo, &["HEAD".to_string()]).await?;
+            // The copy of a reset refused from here on goes on no record:
+            // nothing was taken.
+            head_stands(&exec, &repo, &seen, Holds::Tip, Asked::Reset, &cancel).await?;
             let standing = opstate::detect_in(&exec, &repo, &cancel).await?;
             let none = integrate::StopSeen::default();
             none.holds(StopPress::Reset, "", &standing, &repo.git_dir)?;
