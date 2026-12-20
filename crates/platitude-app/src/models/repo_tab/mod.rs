@@ -367,12 +367,12 @@ pub struct RepoTab {
     /// Raised and lowered as `last_write_stopped` is.
     last_write_reworded: String,
     /// How many write answers this tab has put on the list
-    /// (`write_answers`), its own and a left worktree's alike — the timer's
-    /// and an opening's fetches answer on their own count
-    /// (`auto_fetch_seq`). Moves once per answer, so the page acts on a
-    /// notify's answers once (`RepoPage.absorbWriteResult`); it says that
-    /// some write answered, never whose, so no run waits on it (a run's own
-    /// is its watch's — `write_watch`).
+    /// (`write_answers`), its own and a left worktree's alike — a fetch
+    /// nobody asked for answers on a count of its own (`auto_fetch_seq`).
+    /// Moves once per answer, so the page acts on a notify's answers once
+    /// (`RepoPage.absorbWriteResult`); it says that some write answered,
+    /// never whose, so no run waits on it (a run's own is its watch's —
+    /// `write_watch`).
     write_seq: i32,
     /// Every change to what the discard log lists (`TabMsg::DiscardsChanged`):
     /// a write that left something only the log reaches, a line on Platitude
@@ -487,14 +487,14 @@ pub struct RepoTab {
     /// show; `fetching`, `pushing` and `busy_count` are copies for
     /// bindings.
     unshown: Vec<(u64, OperationKind)>,
-    /// A fetch is among `unshown` — pressed, the interval's or an
-    /// opening's — and a push is (every write that answers as one: a
-    /// branch's, a tag's, a `push --delete`). The toolbar's two rings turn
-    /// on these: past git's answer, until what the fetch or the push left
-    /// has reached the models (デザイン規約 §進行中・回数押しの定数) — the
-    /// push's only for the ones its door waits for (`push_turns`): a ring
-    /// takes no press, and a delete of another remote branch or a tag's
-    /// push leaves the push to be pressed.
+    /// A fetch is among `unshown` — pressed, or one nobody asked for
+    /// (`TabMsg::AutoFetch`) — and a push is (every write that answers as
+    /// one: a branch's, a tag's, a `push --delete`). The toolbar's two
+    /// rings turn on these: past git's answer, until what the fetch or the
+    /// push left has reached the models (デザイン規約 §進行中・回数押しの
+    /// 定数) — the push's only for the ones its door waits for
+    /// (`push_turns`): a ring takes no press, and a delete of another
+    /// remote branch or a tag's push leaves the push to be pressed.
     fetching: bool,
     pushing: bool,
     /// How many automatic fetches have answered since the tab stood

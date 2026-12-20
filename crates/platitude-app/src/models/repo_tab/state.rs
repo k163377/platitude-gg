@@ -384,6 +384,8 @@ impl RepoTab {
     /// matter of course, the reader has nothing to do about it, and a notice
     /// would come down at every interval and every tab opened (the one
     /// exception to a failure being told, デザイン規約 §リモートから取り込む).
+    /// The one behind a refused push goes the same way: what was pressed is
+    /// the push, whose refusal is told.
     /// `id` is the write it was, which the button's tip sends the reader to
     /// (`fetch_failed_id`), and `error` git's words, empty where it landed.
     pub(super) fn fetch_settled(&mut self, id: u64, error: &str) {

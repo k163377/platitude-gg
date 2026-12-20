@@ -203,9 +203,9 @@ impl Record for Answer {
 /// `moveRefused` (git turned a move down: nothing it sent is on its way to
 /// the screen, `RepoPage.moveLanding`), `rewordRefused` (git turned a
 /// reword down: the boxes its words are still in take keys again,
-/// `DetailsPane.keysHeld`). The timer's and an opening's fetches are none:
-/// they answer apart (`auto_fetch_seq`); a worktree the tab left means
-/// nothing for this screen.
+/// `DetailsPane.keysHeld`). A fetch nobody asked for is none: it answers
+/// apart (`auto_fetch_seq`); a worktree the tab left means nothing for
+/// this screen.
 ///
 /// Each its own record: one notify carries every answer the drain read,
 /// and the page acts on each in turn — none is the one that stands for

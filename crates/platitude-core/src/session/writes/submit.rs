@@ -47,10 +47,10 @@ impl RepoSession {
         })
     }
 
-    /// A fetch nobody asked for (`session::auto_fetch`): what every fetch may
-    /// change, read behind as refs alone, in this worktree's order. Its lane
-    /// is the kind's (`OperationKind::lane`) — the timer's and the opening's
-    /// kinds die with a close.
+    /// A fetch nobody asked for (`session::auto_fetch`,
+    /// [`Self::catch_up_after`]): what every fetch may change, read behind
+    /// as refs alone, in this worktree's order. Its lane is the kind's
+    /// (`OperationKind::lane`), and dies with a close.
     pub(in crate::session) fn submit_unasked_fetch<F, Fut>(
         self: &Arc<Self>,
         kind: OperationKind,

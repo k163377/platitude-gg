@@ -104,11 +104,12 @@ pub enum OperationKind {
     DeleteBranchEverywhere,
     /// The same pair for a tag.
     DeleteTagEverywhere,
-    /// The fetch the interval fires.
+    /// A fetch nobody asked for: the interval's, or the one behind a
+    /// refused push (`RepoSession::catch_up_after`).
     AutoFetch,
-    /// The fetch an opening fires. Apart from the interval's because only
-    /// this one leaves the command log where it was, so a tab opened
-    /// offline opens quietly (デザイン規約 §リモートから取り込む).
+    /// The one an opening fires (`RepoSession::fetch_on_open`), nobody's
+    /// either: read everywhere as [`Self::AutoFetch`] is, under a label of
+    /// its own.
     OpenFetch,
 }
 

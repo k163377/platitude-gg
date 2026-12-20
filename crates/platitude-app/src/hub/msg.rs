@@ -296,11 +296,11 @@ pub enum TabMsg {
     NameRules {
         path_limit: Option<platitude_core::ref_files::PathLimit>,
     },
-    /// A fetch nobody asked for (the interval's, or an opening's) started
-    /// or ended. Kept off the error surface — the toolbar indicator
-    /// carries it, so an offline machine stays quiet. Under the write's
-    /// own id and kind: the indicator turns until that write's settle,
-    /// which comes as any other's (`WriteSettled`).
+    /// A fetch nobody asked for (the interval's, an opening's, or the one
+    /// behind a refused push) started or ended. Kept off the error surface
+    /// — the toolbar indicator carries it, so an offline machine stays
+    /// quiet. Under the write's own id and kind: the indicator turns until
+    /// that write's settle, which comes as any other's (`WriteSettled`).
     AutoFetch {
         id: u64,
         kind: platitude_core::OperationKind,
