@@ -15,23 +15,8 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
-use crate::oid::Oid;
+use crate::oid::{Oid, listed};
 use crate::process::{GitCommand, GitExecutor};
-
-/// `ids` as a git reads revisions off its stdin (`--stdin`), one a line.
-/// However many there are, they go this way and to one git: a command line
-/// ends (Windows' at 32 767 characters), git weighs every id named on one
-/// against the ref names it could be mistaken for (not those on stdin —
-/// `read_revisions_from_stdin`), and each git more is a process more (the
-/// record: code-costs, `discards::read_repo`).
-pub(super) fn listed(ids: impl IntoIterator<Item = Oid>) -> Vec<u8> {
-    let mut lines = Vec::new();
-    for id in ids {
-        lines.extend_from_slice(id.to_hex().as_bytes());
-        lines.push(b'\n');
-    }
-    lines
-}
 
 /// The commits `starts` reach that HEAD, the branches, the remote-tracking
 /// branches, the tags, the stash and `held` (the other worktrees' detached

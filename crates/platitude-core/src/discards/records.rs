@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use super::RECORD_REF;
 use super::moves::selector;
 use crate::error::GitError;
-use crate::oid::Oid;
+use crate::oid::{Oid, listed};
 use crate::process::{GitCommand, GitExecutor};
 
 /// One line of the record, read as written: what it says, and the commits
@@ -166,7 +166,7 @@ fn line_of(block: &str) -> Option<Line> {
 /// Counts what the stash-shaped commits hold that the record's own count
 /// cannot see: a copy's untracked files (its third parent) and a dropped
 /// stash's paths, whole (a note stands on the stash, its own diff empty) —
-/// one `log --no-walk` of them all (`lost::listed`).
+/// one `log --no-walk` of them all (`oid::listed`).
 async fn counted(
     executor: &GitExecutor,
     workdir: &Path,
@@ -204,9 +204,7 @@ async fn counted(
             "--stdin",
             "--",
         ])
-        .input(super::lost::listed(
-            asked.iter().map(|(_, commit, _)| *commit),
-        ));
+        .input(listed(asked.iter().map(|(_, commit, _)| *commit)));
     let out = executor.run(cmd, cancel).await?;
     let held: HashMap<Oid, u32> = out
         .stdout_utf8()

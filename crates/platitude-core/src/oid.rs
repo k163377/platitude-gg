@@ -72,6 +72,21 @@ fn push_hex(s: &mut String, b: u8) {
     s.push(HEX[(b & 0xf) as usize] as char);
 }
 
+/// `ids` as a git reads revisions off its stdin (`--stdin`), one a line.
+/// However many there are, they go this way and to one git: a command line
+/// ends (Windows' at 32 767 characters), git weighs every id named on one
+/// against the ref names it could be mistaken for (not those on stdin —
+/// `read_revisions_from_stdin`), and each git more is a process more (the
+/// record: code-costs, `discards::read_repo`).
+pub(crate) fn listed(ids: impl IntoIterator<Item = Oid>) -> Vec<u8> {
+    let mut lines = Vec::new();
+    for id in ids {
+        lines.extend_from_slice(id.to_hex().as_bytes());
+        lines.push(b'\n');
+    }
+    lines
+}
+
 impl fmt::Display for Oid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.to_hex())

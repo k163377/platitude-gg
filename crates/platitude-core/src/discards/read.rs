@@ -3,7 +3,7 @@
 //! the stash list; then one walk of what they and the record name that no
 //! ref reaches; then which tips are here beside which worktree each copy
 //! goes back into. Each step is one git however much it is asked about
-//! (`lost::listed`), and no step waits for one it does not read. The read
+//! (`oid::listed`), and no step waits for one it does not read. The read
 //! of the newest part alone (`read_since`) takes the same steps with the
 //! reflogs' newest lines for the first (`recent_reflogs`).
 
@@ -20,7 +20,7 @@ use super::moves::{Line, Move, branch_moves, head_moves, parse_lines};
 use super::records;
 use super::{Discard, Look, Restore};
 use crate::error::GitError;
-use crate::oid::Oid;
+use crate::oid::{Oid, listed};
 use crate::process::{GitCommand, GitExecutor};
 use crate::worktrees::WorktreeEntry;
 
@@ -243,7 +243,7 @@ async fn stash_entries(
 /// is none is taken off the graph (`Look::Absent`): a remote's tag never
 /// fetched, a commit gc took. No walk can draw it, so nothing waits for one
 /// to — its restore is git's to refuse. One `rev-list --no-walk` of them
-/// all (`lost::listed`), which names the commits it finds and passes over
+/// all (`oid::listed`), which names the commits it finds and passes over
 /// what is missing.
 async fn present_tips(
     executor: &GitExecutor,
@@ -265,7 +265,7 @@ async fn present_tips(
     let cmd = GitCommand::new()
         .cwd(workdir)
         .args(["rev-list", "--no-walk", "--ignore-missing", "--stdin", "--"])
-        .input(super::lost::listed(asked));
+        .input(listed(asked));
     let out = executor.run(cmd, cancel).await?;
     Ok(out
         .stdout_utf8()
