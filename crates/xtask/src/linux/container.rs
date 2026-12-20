@@ -51,7 +51,8 @@ use super::mounts::{
     DEMO_MOUNT, OUT_MOUNT, REGISTRY_MOUNT, TARGET_MOUNT, WORK, checkout_name, mount_path,
     qmltest_mount, volume,
 };
-use super::runner::{note_of, spelled};
+use super::runner::spelled;
+use crate::lanes::note_of;
 use crate::subprocess::{Answer, bounded_both_streams};
 
 /// The mark every process of a verb carries inside the gate's container

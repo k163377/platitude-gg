@@ -390,7 +390,7 @@ fn settle_the_tree(seat: &str) -> Result<(), String> {
 /// would turn it red for nothing. A lock that cannot be looked at moves
 /// nothing either.
 fn no_gate_running(seat: &str) -> Result<(), String> {
-    match crate::gate::running_in(std::path::Path::new(seat)) {
+    match crate::lanes::held(std::path::Path::new(seat)) {
         Ok(false) => Ok(()),
         Ok(true) => Err(format!(
             "a gate is running in {seat} — landing now would step out of the build slot its \

@@ -264,3 +264,40 @@ fn every_header_a_crate_holds_reaches_its_build_script() {
         );
     }
 }
+
+/// The gate reads the product and a landing runs the gate, so a product
+/// change enters `land` at `land/run.rs`, and ends there but for the facade
+/// naming it. What the line of landings, the seats, the pictures and the
+/// rigs stand on reads neither the gate nor that landing: one read of
+/// either from in there, and a change to the product alone owes nearly
+/// every test the tool has.
+#[test]
+fn a_product_change_stops_at_the_landing_that_runs_the_gate() {
+    let g = build(&crate::tree::workspace_root()).expect("the graph of this tree");
+    // In pieces: whole, each name would be this file reading it.
+    let sources = ["platitude-core", "platitude-app"].map(|name| format!("crates/{name}/src/"));
+    let changed: Vec<String> = g
+        .deps
+        .keys()
+        .filter(|file| sources.iter().any(|dir| file.starts_with(dir)))
+        .cloned()
+        .collect();
+    assert!(!changed.is_empty(), "no source of the product in the graph");
+    let src = format!("crates/{}/src", "xtask");
+    let apart = ["budget", "demo", "land", "perf", "seats", "shots"];
+    let reached: Vec<String> = g
+        .reach(&changed)
+        .into_keys()
+        .filter(|file| {
+            apart
+                .iter()
+                .any(|part| file.starts_with(&format!("{src}/{part}/")))
+        })
+        .collect();
+    let meant = ["mod.rs", "run.rs"].map(|name| format!("{src}/land/{name}"));
+    let why = reached
+        .iter()
+        .find(|file| !meant.contains(file))
+        .and_then(|file| g.why(&changed, file));
+    assert_eq!(reached, meant, "{why:?}");
+}

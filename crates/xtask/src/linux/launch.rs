@@ -35,7 +35,7 @@ pub(super) fn in_container(
     housekeeping(root)?;
     let mut cmd = carried(step);
     // The tree's gate note, read-only, for the one line that has to
-    // read it late (`runner::note_of`). It cannot come in through
+    // read it late (`runner::SCRIPT`). It cannot come in through
     // `/work`: the build volume covers the `target` it stands in.
     if let Some(note) = note {
         cmd.arg("--volume")

@@ -139,10 +139,7 @@ fn gate(args: &[String]) -> Result<(), String> {
     let _sole = if opts.dry_run {
         None
     } else {
-        Some(crate::lanes::sole(
-            &running_note(&opts.dir),
-            what.trim_end(),
-        )?)
+        Some(crate::lanes::sole(&opts.dir, what.trim_end())?)
     };
     spent.sole = at.elapsed();
     let plan = plan::make(
@@ -201,7 +198,7 @@ pub(crate) struct LandingGate {
 pub(crate) fn hold_for_landing(seat: &Path) -> Result<LandingGate, crate::lanes::Refused> {
     // waits(measured): the phase's cost, for the record
     let at = std::time::Instant::now();
-    let sole = crate::lanes::sole(&running_note(seat), "land")?;
+    let sole = crate::lanes::sole(seat, "land")?;
     Ok(LandingGate {
         seat: seat.to_path_buf(),
         took: at.elapsed(),
@@ -298,15 +295,4 @@ fn report(
 
 pub(super) fn short(sha: &str) -> String {
     sha.chars().take(10).collect()
-}
-
-/// Where a tree's running gate leaves its note (`lanes::sole`): under
-/// `target/`, so the note is no uncommitted change for the gate to refuse.
-fn running_note(dir: &Path) -> std::path::PathBuf {
-    dir.join("target").join("gate-running")
-}
-
-/// Whether a gate is running in the tree at `dir` now (`lanes::held`).
-pub(crate) fn running_in(dir: &Path) -> Result<bool, String> {
-    crate::lanes::held(&running_note(dir))
 }

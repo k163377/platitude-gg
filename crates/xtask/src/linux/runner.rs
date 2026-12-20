@@ -41,6 +41,7 @@ use super::image::ensure_image;
 use super::launch::{here, in_container};
 use super::line::XTASK_VERBS;
 use super::mounts::{DEMO_MOUNT, TARGET_MOUNT};
+use crate::lanes::note_of;
 
 /// The directory's name under the build directory, wherever that stands.
 const UNDER_TARGET: &str = "gate-runner";
@@ -104,26 +105,7 @@ pub(crate) fn a_runner_verb(rest: &[String]) -> bool {
 /// It is not what protects the copies — a line can name the live gate,
 /// and a preparation can outlive it. [`SCRIPT`]'s own bounds are.
 fn owned_by_the_gate(root: &Path, named: u32) -> Result<(), String> {
-    let note = note_of(root);
-    let held = match std::fs::File::open(note.with_extension("lock")) {
-        Ok(lock) => match lock.try_lock() {
-            // Nobody holds it: whatever note stands beside it is litter.
-            Ok(()) => {
-                let _ = lock.unlock();
-                false
-            }
-            Err(std::fs::TryLockError::WouldBlock) => true,
-            Err(std::fs::TryLockError::Error(error)) => {
-                return Err(format!(
-                    "could not probe the gate lock at {}: {error}",
-                    note.display()
-                ));
-            }
-        },
-        // No lock file: no gate has ever run in this tree.
-        Err(_) => false,
-    };
-    if !held {
+    if !crate::lanes::held(root)? {
         return Err(format!(
             "no gate is running in {} — `{}` is the gate's own step: it builds in this \
              checkout's volume and stands at its one preparation container. Run \
@@ -132,7 +114,7 @@ fn owned_by_the_gate(root: &Path, named: u32) -> Result<(), String> {
             super::RUNNER.call
         ));
     }
-    let there = std::fs::read_to_string(&note)
+    let there = std::fs::read_to_string(note_of(root))
         .ok()
         .and_then(|text| crate::still::Note::parse(&text))
         .ok_or_else(|| {
@@ -209,14 +191,9 @@ fn line(root: &Path, name: &str, note: &str, demo: Option<&str>) -> Vec<String> 
     ]
 }
 
-/// Where the tree's gate note stands on the host. A container reads it
-/// through a read-only bind mount ([`NOTE_MOUNT`]): `/work/target` is the
-/// build volume, which covers the host's `target` in there.
-pub(crate) fn note_of(root: &Path) -> std::path::PathBuf {
-    root.join("target").join("gate-running")
-}
-
-/// Where that mount lands. Not under `/work`, which the volume covers.
+/// Where a container reads the tree's gate note (`lanes::note_of`), a
+/// read-only bind mount of the host's: `/work/target` is the build volume,
+/// which covers the host's `target` in there, so it lands outside `/work`.
 pub(crate) const NOTE_MOUNT: &str = "/pgg-gate-running";
 
 /// What the preparation does, in the order it does it. A constant, so

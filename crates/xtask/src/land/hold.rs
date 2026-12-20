@@ -139,7 +139,7 @@ impl Slot {
         if self.out {
             return None;
         }
-        let stays = match crate::gate::running_in(Path::new(&self.tree)) {
+        let stays = match crate::lanes::held(Path::new(&self.tree)) {
             Ok(false) => None,
             Ok(true) => Some(format!(
                 "a gate is running in {}: this hold stays in the build slot until that gate is \
@@ -391,11 +391,9 @@ mod tests {
         rx
     }
 
-    /// The checkout's gate, running: the lock its note stands beside
-    /// (`gate::run::running_note`).
+    /// The checkout's gate, running.
     fn gate_running(primary: &Path) -> crate::lanes::Sole {
-        let note = primary.join("target").join("gate-running");
-        crate::lanes::sole(&note, "gate").expect("the checkout's gate")
+        crate::lanes::sole(primary, "gate").expect("the checkout's gate")
     }
 
     #[test]
@@ -422,7 +420,7 @@ mod tests {
     fn a_hold_stays_in_its_build_slot_while_the_gate_lock_cannot_be_read() {
         let (yard, root, _permit, _gone) = standing();
         let primary = crate::tree::primary_root(&root).unwrap();
-        let lock = primary.join("target").join("gate-running.lock");
+        let lock = crate::lanes::note_of(&primary).with_extension("lock");
         std::fs::create_dir_all(&lock).expect("a directory where the gate's lock goes");
         let mut slot = Slot::of(&primary.to_string_lossy());
         let said = slot.look().expect("a word that the hold stays");
