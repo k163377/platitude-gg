@@ -51,7 +51,7 @@ const DIRECT: &str = "crates/tool/src/direct.rs";
 const INLINE: &str = "crates/tool/src/inline.rs";
 
 /// A path of the probe tree's product crates, spelled in pieces so that
-/// this file names nothing of the real product ([`super::super::is_product`]).
+/// this file names nothing of the real product ([`super::super::model::is_product`]).
 fn core(rest: &str) -> String {
     format!("crates/{}/{rest}", "platitude-core")
 }

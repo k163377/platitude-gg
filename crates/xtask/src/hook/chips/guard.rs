@@ -514,7 +514,7 @@ mod tests {
     }
 
     // The paths stay spelled whole although the test reads none of them: the
-    // gate's graph takes them for edges into core (`graph::literal_paths`),
+    // gate's graph takes them for edges into core (`graph::literals::literal_paths`),
     // and a reach is narrowed by moving code into leaves, never by hiding a
     // path.
     #[test]

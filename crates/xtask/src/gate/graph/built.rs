@@ -10,7 +10,9 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::{Graph, Named, named_in, strip_comments};
+use super::model::Graph;
+use super::named::{Named, named_in};
+use super::text::strip_comments;
 use crate::lex::{Kind, Lang, lexemes};
 
 /// The attribute that leaves its item out of every build but a test's,

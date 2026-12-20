@@ -40,7 +40,7 @@ pub(super) fn pre_write(input: &str) -> Result<(), String> {
 /// second test binary.
 ///
 /// The path stays spelled whole although nothing here reads that tree: the
-/// gate's graph takes the string for an edge (`graph::literal_paths`), and a
+/// gate's graph takes the string for an edge (`graph::literals::literal_paths`), and a
 /// reach is narrowed by moving code into leaves, never by hiding a path.
 fn second_test_binary(path: &str) -> Option<String> {
     let rest = path.split("crates/platitude-core/tests/").nth(1)?;

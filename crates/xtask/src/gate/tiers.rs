@@ -12,7 +12,7 @@
 //! every change still owes its clippy, tests, QtTest and `bare` there.
 //!
 //! No test reads the file, so like the table of lines it is no edge of
-//! the graph (`graph::literal_paths`): it decides which steps a gate owes,
+//! the graph (`graph::literals::literal_paths`): it decides which steps a gate owes,
 //! not what any step reads.
 
 use std::collections::{BTreeMap, BTreeSet};

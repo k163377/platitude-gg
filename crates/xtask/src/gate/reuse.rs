@@ -124,7 +124,7 @@ fn keep(dir: &Path, key: &str, graph: &Graph) -> Result<(), String> {
 
 /// One record per line, fields tab-separated: `M` a module, `D` a file
 /// and everything it reads, `B` a reader and the files it reads as a
-/// binding alone (`graph::Resolved`), `T` a reader and the files it takes
+/// binding alone (`graph::resolve::Resolved`), `T` a reader and the files it takes
 /// as data alone (`graph::Carried::AsData`), `E` a reader and the files
 /// only its tests read (`Graph::test_only`), `O` a module and the `cfg`
 /// predicates on the system it is compiled under, `U` a path that resolved
