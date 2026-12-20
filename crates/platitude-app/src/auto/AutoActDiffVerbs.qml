@@ -427,8 +427,8 @@ AutoActPart {
                 return
             }
             if (act === "stage-hunk" || act === "stage-line") {
-                // Both at the pane's own functions, where the line's mark and the heading's word send their presses: the
-                // presses themselves are `tst_diffpress`'s.
+                // Both at the pane's own functions, where the line's mark and the heading's word send their presses:
+                // the presses themselves are `tst_diffpress`'s.
                 const pressed = op.input("pressed", () => driver.pressWrite(act, () => {
                     if (act === "stage-line")
                         diffPane.stageLine(0, line)

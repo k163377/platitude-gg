@@ -222,9 +222,9 @@ impl WriteWatch {
         }
     }
 
-    /// The contract broke somewhere the run could see and this one could
-    /// not — an input path that answered neither true nor false
-    /// (`WriteContract.went`) — and the run ends.
+    /// The contract broke on the run's side — an input path that answered
+    /// neither true nor false, or a press that went in and the tab's door
+    /// took nothing of (`WriteContract.went` / `taken`) — and the run ends.
     pub(super) fn broke(&mut self, breach: &str) {
         if self.stage != Stage::Broken {
             self.stage = Stage::Broken;

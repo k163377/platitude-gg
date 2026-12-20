@@ -14,6 +14,10 @@ import platitude
 ///   again on its next beat. Anything else is a breach: a press that forgot to answer is read neither way, and taken as
 ///   "not yet" its write would go in again on every beat (`StageTimer.input` reads nothing as "went in"). A press that
 ///   cannot fail says `true`.
+/// - **A press the tab's door took nothing of is a breach** (`taken`) — the session closed, a gate shut, a pin naming
+///   no object: the watch says so (`turned-down`), and no answer is coming for anything to wait on. Asked where a press
+///   has gone in (`went`) and at the end of a dispatch that pressed by itself (`AutoActDriver.dispatchFinished`). A
+///   verb that presses again over a door still shut answers `false` for it (`AutoActPublishVerbs`' `push-retry`).
 /// - **The ceiling's line** (`AutoShotDriver`'s `write state`) is read off the tab last armed when the ceiling comes
 ///   (`line`), so a watch that moved since — standing elsewhere puts it to sleep — is said as it stands.
 /// - **A breach ends the run**, said once as `write_contract verb= broke=` — the line the parent fails on whatever else
@@ -53,10 +57,21 @@ QtObject {
             tab.breakWriteContract(breach)
             return contract.broke(breach)
         }
-        if (!went)
+        if (!went || !contract.taken(tab))
             return false
         tab.writeInputWent()
         return true
+    }
+
+    /// Whether `tab`'s door took the press the run made, or has heard none yet: another model's press reaches the watch
+    /// a drain later (`TabMsg::Pressed`). False is the breach, said here.
+    // reach(beat, press)
+    function taken(tab) {
+        if (tab.writeWatchStage() !== "turned-down")
+            return true
+        const breach = "the tab took nothing of the press (" + tab.writeWanted() + "), so no write answers it"
+        tab.breakWriteContract(breach)
+        return contract.broke(breach)
     }
 
     /// `press` — the product's own input path, answering `true` where it took the input — as `tab`'s write `what`

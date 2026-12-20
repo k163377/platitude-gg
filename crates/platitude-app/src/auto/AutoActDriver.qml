@@ -451,7 +451,13 @@ Item {
     // reach(beat)
     function dispatchFinished(op) {
         // Completed in the dispatch itself (`act.complete`).
-        if (driver.completionDeferred || op.at("complete"))
+        if (op.at("complete"))
+            return
+        // A press the dispatch made by itself goes in on the arm it was given (`prepareCompletion`), past the question
+        // `pressWrite` puts to every other.
+        if (!WriteContract.taken(repoTab))
+            return
+        if (driver.completionDeferred)
             return
         if (driver.writeExpected) {
             writeBarrier.start()

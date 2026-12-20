@@ -576,10 +576,11 @@ impl RepoTab {
         self.write_watch.let_go();
     }
 
-    /// A breach the run saw and the watch could not (`WriteContract.went`):
-    /// past it nothing arms or completes, until standing elsewhere starts
-    /// the watch over (`write_watch`). The run itself ends on it
-    /// (`WriteContract.broke`).
+    /// The contract broke on the run's side — an input path that answered
+    /// neither true nor false, or a press that went in and the tab's door
+    /// took nothing of (`WriteContract.went` / `taken`): past it nothing
+    /// arms or completes, until standing elsewhere starts the watch over
+    /// (`write_watch`). The run itself ends on it (`WriteContract.broke`).
     #[qslot]
     pub(crate) fn break_write_contract(&mut self, breach: String) {
         self.write_watch.broke(&breach);
@@ -610,8 +611,9 @@ impl RepoTab {
     /// Where the watch stands and the id it holds: `asleep` / `armed` /
     /// `turned-down` / `held` / `answered` / `settled`, and id 0 for "no
     /// ask taken". For a stalled run's line (`AutoShotDriver` の watchdog),
-    /// and for a run that waits on the stage itself — its ask taken
-    /// (`held`), or caught at all (not `armed`).
+    /// for the contract, which ends a run on a press the door turned down
+    /// (`WriteContract.taken`), and for a run that waits on the stage
+    /// itself — its ask taken (`held`), or caught at all (not `armed`).
     #[qslot]
     pub(crate) fn write_watch_stage(&self) -> String {
         self.write_watch.stage().to_string()

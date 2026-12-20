@@ -20,7 +20,8 @@ pub(super) struct Outcome {
     /// (`WriteContract.broke`): a red `--allow-write-failure` does not
     /// reach. That flag excuses git turning a write down; this is the run's
     /// own contract broken (what it waits on is no longer the write it
-    /// pressed for), final in the app too (`repo_tab::write_watch`).
+    /// pressed for, or no write was made of its press), final in the app
+    /// too (`repo_tab::write_watch`).
     pub(super) contract_broken: bool,
     /// Whether the app was refused the settings it was handed, for a verb
     /// that did not stage that itself ([`super::child`]). A run's config
@@ -265,9 +266,9 @@ pub(super) fn announce(
     if outcome.contract_broken {
         println!(
             "  the harness broke its own write barrier's contract — the `write_contract` line \
-             above says which press and what it was armed over. The run ended there, and its \
-             picture is of whatever page it had got to; a red whatever the flags say, because \
-             the run stopped being about the write it was pressed for."
+             above says which press and how. The run ended there, and its picture is of \
+             whatever page it had got to; a red whatever the flags say, because the run \
+             stopped being about the write it was pressed for."
         );
     }
     if outcome.store_refused {
