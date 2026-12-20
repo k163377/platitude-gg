@@ -1,5 +1,5 @@
 ---
-source: crates/platitude-core/src/settings/store.rs
+source: crates/platitude-core/src/settings/store/tests.rs
 expression: state.to_table().to_string()
 ---
 version = 1
