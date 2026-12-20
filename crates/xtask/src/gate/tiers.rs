@@ -145,6 +145,13 @@ impl Tiers {
         self.entries.get(line).map(|entry| entry.tier)
     }
 
+    /// Every row's line and the reason the table gives for it.
+    pub(crate) fn reasons(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries
+            .iter()
+            .map(|(line, entry)| (line.as_str(), entry.why.as_str()))
+    }
+
     /// The line a twin is the same run as.
     #[cfg(test)]
     fn twin_of(&self, line: &str) -> Option<&str> {

@@ -16,7 +16,8 @@
 //! - a line run before every merge that no judgment row answers for — the
 //!   gate would see it finish and hold nothing it claims;
 //! - a row naming what is no component, or what every line shows;
-//! - the tier table disagreeing with the lines (`gate::tiers`);
+//! - the tier table disagreeing with the lines (`gate::tiers`), or a reason
+//!   in it naming a test the tree does not hold (`gate::witnesses`);
 //! - a harness file nothing loads — a branch no verb reaches;
 //! - a verb the window answers that the page's completion ledger does not
 //!   defer (`AutoActCompletion.defersCompletion`) — the page completes it
@@ -123,6 +124,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     complaints.extend(misspelled(&lines));
     complaints.extend(lines.complaints(&composition));
     complaints.extend(tiers.complaints(&lines));
+    complaints.extend(crate::gate::witnesses::complaints(&root, &tiers)?);
     complaints.extend(
         crate::verify::verbs::unreached_rows(&typed(&lines, &tiers))
             .into_iter()

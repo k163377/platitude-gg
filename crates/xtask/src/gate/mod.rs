@@ -34,6 +34,7 @@ mod stamp;
 mod standing;
 mod step;
 mod tiers;
+pub(crate) mod witnesses;
 
 use std::path::Path;
 

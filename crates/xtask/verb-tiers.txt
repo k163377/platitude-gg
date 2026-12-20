@@ -15,7 +15,8 @@
 #          with what tells it from them: git (an answer git gives on the same path), picture
 #          (judged by its picture, which no gate reads), held (a cheaper test holds the
 #          claim), perf (the perf tool walks it), other. Only held and perf lean on -: the
-#          test named in <why>, or the perf tool's own runs, is the witness.
+#          test named in <why>, or the perf tool's own runs, is the witness. `verbs` refuses a
+#          name of a test's shape that crates/ does not hold (crates/xtask/src/gate/witnesses.rs).
 #   twin   no gate: <leans on> is the registered line that runs the same path and judges as
 #          much. A twin is registered nowhere (`verbs` refuses a registered one).
 #   host   the host alone, before a merge and in the whole gate: the form needs a git above

@@ -113,7 +113,8 @@ pub(super) const ENTRIES: &str =
       verify/verbs no registered line reaches; a line run before every
       merge that no judgment row answers for; a row naming what is no
       component, or what every line shows already; the tier table
-      disagreeing with the lines; a harness file nothing loads; a verb the
+      disagreeing with the lines, or giving a reason that names a test
+      crates/ does not hold; a harness file nothing loads; a verb the
       window answers that the page's completion ledger
       (AutoActCompletion.defersCompletion) does not defer; a family of
       verbs the page's driver builds and never asks. The two halves
