@@ -2,9 +2,10 @@
 
 use super::DiffHunk;
 
-/// `@@ -a,b +c,d @@ heading`, or the combined `@@@ -a,b -e,f +c,d @@@` with
-/// one `@` per parent plus one and one `-` range each (counts default to 1
-/// when omitted).
+/// The ranges of `@@ -a,b +c,d @@ heading`, or of the combined `@@@ -a,b
+/// -e,f +c,d @@@` with one `@` per parent plus one and one `-` range each
+/// (counts default to 1 when omitted). The heading, git's function context,
+/// is drawn nowhere (デザイン規約 §diff の省略を開く) and not kept.
 pub(super) fn parse_hunk_header(line: &str) -> Option<DiffHunk> {
     let ats = line.bytes().take_while(|b| *b == b'@').count();
     if ats < 2 {
@@ -15,13 +16,9 @@ pub(super) fn parse_hunk_header(line: &str) -> Option<DiffHunk> {
     // The first closing run is the real one: a heading that contains `@@`
     // sits after it, and the ranges between never do.
     let close = "@".repeat(ats);
-    let (ranges, heading) = match rest.find(&close) {
-        Some(at) => (
-            rest.get(..at)?.trim(),
-            rest.get(at + close.len()..)?.trim().to_string(),
-        ),
-        None => (rest.trim(), String::new()),
-    };
+    let ranges = rest
+        .split_once(close.as_str())
+        .map_or(rest, |(ranges, _)| ranges);
     let parse_range = |s: &str| -> Option<(u32, u32)> {
         match s.split_once(',') {
             Some((a, b)) => Some((a.parse().ok()?, b.parse().ok()?)),
@@ -41,7 +38,6 @@ pub(super) fn parse_hunk_header(line: &str) -> Option<DiffHunk> {
         new_start,
         new_count,
         extra_old: old[1..].to_vec(),
-        heading,
         lines: Vec::new(),
     })
 }

@@ -506,7 +506,6 @@ fn context_hunk(
         new_start: first.new_no?,
         new_count: lines,
         extra_old: Vec::new(),
-        heading: String::new(),
         lines: out,
     })
 }

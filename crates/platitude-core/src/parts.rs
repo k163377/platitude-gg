@@ -22,12 +22,8 @@
 //!   across the whole diff (`patch::HunkSelect`)
 //!
 //! Not told apart, and so laid out otherwise than git until the next read:
-//! the heading after a hunk's `@@` is the closest line above it that the
-//! file's language calls a function (git's `funcname`), read on the old
-//! side — a part that adds or takes one away above a later hunk changes that
-//! hunk's heading ([`same_lines`] leaves headings out); and where lines
-//! repeat, git's next diff may pair them differently ([`same_lines`] then
-//! says no).
+//! where lines repeat, git's next diff may pair them differently
+//! ([`same_lines`] then says no).
 
 use crate::parse::diff::{DiffHunk, DiffLine, DiffLineKind, DiffLineLocation, FilePatch};
 
@@ -174,22 +170,14 @@ fn after_one(patches: &[FilePatch], part: Option<Part>) -> After {
 }
 
 /// Whether `ours` and `git` hold the same hunks, line for line, numbers
-/// and all — the headings after the `@@` aside (see the module note). A
-/// patch left with no hunk is no part of it: git prints no patch for a
-/// file the parts took every change of.
+/// and all. A patch left with no hunk is no part of it: git prints no patch
+/// for a file the parts took every change of.
 #[must_use]
 pub fn same_lines(ours: &[FilePatch], git: &[FilePatch]) -> bool {
-    let ours: Vec<&FilePatch> = ours.iter().filter(|p| !p.hunks.is_empty()).collect();
-    let git: Vec<&FilePatch> = git.iter().filter(|p| !p.hunks.is_empty()).collect();
-    ours.len() == git.len()
-        && ours.iter().zip(&git).all(|(a, b)| {
-            a.hunks.len() == b.hunks.len()
-                && a.hunks.iter().zip(&b.hunks).all(|(x, y)| {
-                    (x.old_start, x.old_count, x.new_start, x.new_count)
-                        == (y.old_start, y.old_count, y.new_start, y.new_count)
-                        && x.lines == y.lines
-                })
-        })
+    fn hunks(patches: &[FilePatch]) -> impl Iterator<Item = &Vec<DiffHunk>> {
+        patches.iter().map(|p| &p.hunks).filter(|h| !h.is_empty())
+    }
+    hunks(ours).eq(hunks(git))
 }
 
 fn without_hunks(patch: &FilePatch) -> FilePatch {
@@ -327,7 +315,6 @@ fn laid_out(
         new_start: start(first_new, new_count),
         new_count,
         extra_old: base.extra_old.clone(),
-        heading: base.heading.clone(),
         lines,
     };
     Laid::Hunk(hunk, origin, grown)

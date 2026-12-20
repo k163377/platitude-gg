@@ -122,8 +122,6 @@ pub struct DiffHunk {
     /// Ranges of the parents after the first, in git's order. Empty for a
     /// unified diff, which has exactly one old side.
     pub extra_old: Vec<(u32, u32)>,
-    /// Function-context heading after the closing `@@` (may be empty).
-    pub heading: String,
     pub lines: Vec<DiffLine>,
 }
 

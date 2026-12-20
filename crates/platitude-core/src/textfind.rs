@@ -350,7 +350,6 @@ mod tests {
                 new_start: 1,
                 new_count: 1,
                 extra_old: Vec::new(),
-                heading: String::new(),
                 lines: lines
                     .iter()
                     .map(|(kind, text)| DiffLine {

@@ -235,20 +235,24 @@ index 3e0f775,b81406d..0000000
     }
 
     #[test]
-    fn a_combined_heading_survives_the_extra_at_signs() {
-        // The heading git prints keeps its trailing space, and the closing
-        // run is three `@`.
+    fn a_combined_heading_is_no_part_of_the_ranges() {
+        // The closing run is three `@`, and the function line git prints
+        // after it may hold one of its own.
         let patch = "\
 diff --cc code.rs
 --- a/code.rs
 +++ b/code.rs
-@@@ -5,5 -5,5 +5,9 @@@ fn main()
+@@@ -5,5 -6,4 +7,9 @@@ fn main() // @@@ -1,1 -1,1 +1,1 @@@
       let f = 6;
 ++<<<<<<< HEAD
  +    let OURS = 7;
 ";
         let h = &parse_patch(patch.as_bytes())[0].hunks[0];
-        assert_eq!(h.heading, "fn main()");
+        assert_eq!(
+            (h.old_start, h.old_count, h.new_start, h.new_count),
+            (5, 5, 7, 9)
+        );
+        assert_eq!(h.extra_old, [(6, 4)]);
         assert_eq!(h.lines[0].text, "    let f = 6;", "content keeps indent");
     }
 

@@ -11,7 +11,7 @@ const HEAD: &str =
 
 /// A line added near the top, and one rewritten further down.
 const TWO_HUNKS: &str = "@@ -1,4 +1,5 @@\n one\n+new1\n two\n three\n four\n\
-@@ -10,4 +11,4 @@ heading\n ten\n-eleven\n+ELEVEN\n twelve\n thirteen\n";
+@@ -10,4 +11,4 @@\n ten\n-eleven\n+ELEVEN\n twelve\n thirteen\n";
 
 fn read(body: &str) -> Vec<FilePatch> {
     parse_patch(format!("{HEAD}{body}").as_bytes())
@@ -60,7 +60,6 @@ fn a_hunk_staged_leaves_and_the_old_side_below_it_moves_down() {
             "ctx 14 14"
         ]
     );
-    assert_eq!(laid.patches[0].hunks[0].heading, "heading");
     let first = DiffLineLocation {
         patch: 0,
         hunk: 0,
@@ -192,9 +191,9 @@ fn parts_compose_in_the_order_they_were_pressed() {
 }
 
 #[test]
-fn the_same_lines_leave_the_headings_out_and_a_patch_with_no_hunk() {
+fn the_same_lines_leave_out_a_patch_with_no_hunk() {
     let laid = after(&read(TWO_HUNKS), &[part(0, None, Moves::Old)]);
-    let git = read("@@ -11,4 +11,4 @@ other heading\n ten\n-eleven\n+ELEVEN\n twelve\n thirteen\n");
+    let git = read("@@ -11,4 +11,4 @@\n ten\n-eleven\n+ELEVEN\n twelve\n thirteen\n");
     assert!(same_lines(&laid.patches, &git));
     let all = after(
         &read(TWO_HUNKS),

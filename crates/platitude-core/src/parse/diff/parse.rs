@@ -306,7 +306,6 @@ mod tests {
             (h1.old_start, h1.old_count, h1.new_start, h1.new_count),
             (1, 4, 1, 5)
         );
-        assert_eq!(h1.heading, "fn main");
         let kinds: Vec<DiffLineKind> = h1.lines.iter().map(|l| l.kind).collect();
         assert_eq!(
             kinds,
