@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::gate::{Composition, Lines};
+use crate::gate::{Composition, Lines, Module};
 
 /// The file a run leaves beside its pictures.
 pub(crate) const FILE: &str = "census.txt";
@@ -50,35 +50,22 @@ impl Observed {
         })
     }
 
-    /// What the run met that its row does not declare, and what the row
-    /// declares that the run did not meet — among the components the
-    /// table could name. The first is a row to widen; the second is a
-    /// part that stood only part of the time, or a row to narrow.
-    pub(crate) fn against(
+    /// What of the product's the run met beyond `shown`, what its line
+    /// shows by the table and the sources: a row to widen. A singleton and
+    /// a harness's part are no subject a row names, so neither is offered
+    /// as one.
+    pub(crate) fn beside(
         &self,
         shown: &BTreeSet<String>,
         composition: &Composition,
-    ) -> (Vec<String>, Vec<String>) {
-        let components = |name: &&String| composition.is_component(name);
-        // A singleton the walk met is no subject a row may name
-        // (`lines::complaints`), so it is never offered as one.
-        let undeclared: Vec<String> = self
-            .names
+    ) -> Vec<String> {
+        self.names
             .iter()
-            .filter(components)
-            .filter(|name| !shown.contains(*name) && composition.instantiable(name))
+            .filter(|name| !shown.contains(*name))
+            .filter(|name| composition.module(name) == Some(Module::Product))
+            .filter(|name| composition.instantiable(name))
             .cloned()
-            .collect();
-        // A root another file wears is met under the wearer's name, never
-        // its own, so it is no part the row names and the run lacked.
-        let unmet: Vec<String> = shown
-            .iter()
-            .filter(|name| !self.names.contains(*name))
-            .filter(components)
-            .filter(|name| composition.instantiable(name) && !composition.is_worn(name))
-            .cloned()
-            .collect();
-        (undeclared, unmet)
+            .collect()
     }
 }
 
@@ -152,31 +139,18 @@ pub(crate) fn note(
                     crate::gate::LINES_FILE
                 )),
                 Some(shown) => {
-                    let (undeclared, unmet) = observed.against(shown, &composition);
-                    text.push_str(&format!(
-                        "undeclared={}\nunmet={}\n",
-                        undeclared.join(","),
-                        unmet.join(",")
-                    ));
+                    let beside = observed.beside(shown, &composition);
+                    text.push_str(&format!("undeclared={}\n", beside.join(",")));
                     out.push(format!(
-                        "shown: {} component(s) met{}{}",
+                        "shown: {} component(s) met{}",
                         observed.names.len(),
-                        if undeclared.is_empty() {
+                        if beside.is_empty() {
                             String::new()
                         } else {
                             format!(
                                 "; beside the row: {} (met, not declared — a row to widen if \
                                  the run brings them up by design)",
-                                undeclared.join(" ")
-                            )
-                        },
-                        if unmet.is_empty() {
-                            String::new()
-                        } else {
-                            format!(
-                                "; declared, not met: {} (stood only part of the time, or a \
-                                 row to narrow)",
-                                unmet.join(" ")
+                                beside.join(" ")
                             )
                         },
                     ));
@@ -231,51 +205,35 @@ mod tests {
     }
 
     #[test]
-    fn says_what_was_met_beside_the_row_and_what_the_row_names_unmet() {
+    fn says_what_was_met_beside_the_row() {
         let composition = Composition::from_sources(&[
             (
                 "crates/platitude-app/src/ui/Main.qml".into(),
-                "Item {\n    Pane {}\n    SettingsDialog {}\n}\n".into(),
-            ),
-            (
-                "crates/platitude-app/src/ui/Pane.qml".into(),
-                "Item {}\n".into(),
+                "Item {\n    SettingsDialog {}\n}\n".into(),
             ),
             (
                 "crates/platitude-app/src/ui/SettingsDialog.qml".into(),
                 "Dialog {}\n".into(),
             ),
             (
-                "crates/platitude-app/src/ui/State.qml".into(),
+                "crates/platitude-app/src/ui/Theme.qml".into(),
+                "pragma Singleton\nQtObject {}\n".into(),
+            ),
+            (
+                "crates/platitude-app/src/auto/TabProbe.qml".into(),
                 "QtObject {}\n".into(),
-            ),
-            (
-                "crates/platitude-app/src/ui/Bar.qml".into(),
-                "Item {}\n".into(),
-            ),
-            (
-                "crates/platitude-app/src/ui/GraphBar.qml".into(),
-                "Bar {}\n".into(),
             ),
         ]);
         let observed = Observed::in_lines(&said(&[
             "INFO bench: census run=r1 page=settled state=open",
-            "INFO bench: census=Main,SettingsDialog,QQuickText,State,GraphBar",
+            "INFO bench: census=Main,SettingsDialog,QQuickText,Theme,TabProbe",
         ]))
         .expect("walked");
-        let shown: BTreeSet<String> = ["Main", "Pane", "State", "Bar", "GraphBar"]
-            .map(String::from)
-            .into();
-        let (undeclared, unmet) = observed.against(&shown, &composition);
+        let shown = BTreeSet::from(["Main".to_string()]);
         assert_eq!(
-            undeclared,
+            observed.beside(&shown, &composition),
             ["SettingsDialog"],
-            "a C++ type is no component to declare"
-        );
-        assert_eq!(
-            unmet,
-            ["Pane"],
-            "a root another file wears is met under the wearer's name, so it is not unmet"
+            "a row names no C++ type, no singleton and no part of the harness's"
         );
     }
 }

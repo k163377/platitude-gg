@@ -110,7 +110,7 @@ pub(crate) static COMMANDS: &[&command::Command] =
     &[&PREMERGE, &DAILY, &WHOLE, &VERDICT, &INSTALL, &DEPS];
 pub(crate) use graph::{qml_files, stem_of};
 pub(crate) use lines::{FILE as LINES_FILE, Lines};
-pub(crate) use shown::Composition;
+pub(crate) use shown::{Composition, Module};
 pub(crate) use tiers::Tiers;
 
 /// What one side's steps stand on. `runner` is the copy its xtask steps
