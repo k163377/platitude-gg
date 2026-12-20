@@ -101,6 +101,29 @@ async fn a_path_marked_as_not_text_is_left_alone() {
     assert_eq!(ruling(&repo, "blob.bin").await, Ruling::NotText);
 }
 
+/// More paths than one command line holds are ruled on all the same, each
+/// its own answer in the order asked.
+#[tokio::test]
+async fn paths_past_one_command_line_are_each_ruled() {
+    let mut repo = TestRepo::init();
+    repo.commit_file(".gitattributes", "*7.txt -text\n", "attributes");
+    let paths = repo.long_paths(200);
+
+    let (executor, cancel) = env();
+    let ruled = eol::rulings(&executor, &repo.path, &paths, false, &cancel)
+        .await
+        .expect("resolve the rulings");
+
+    let expected: Vec<Ruling> = paths
+        .iter()
+        .map(|path| match path.ends_with("7.txt") {
+            true => Ruling::NotText,
+            false => Ruling::Open,
+        })
+        .collect();
+    assert_eq!(ruled, expected);
+}
+
 /// That git still prints the patch shapes the unit tests beside
 /// [`platitude_core::eol`] read (e.g.
 /// `eol::tests::a_file_with_no_ending_at_all_reports_its_first`,

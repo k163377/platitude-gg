@@ -7,7 +7,7 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
-use crate::process::{GitCommand, GitExecutor};
+use crate::process::{GitCommand, GitExecutor, path_batches};
 
 /// What git's own settings decide about a path before anything is sampled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,18 +22,10 @@ pub enum Ruling {
     Open,
 }
 
-/// How many paths one `check-attr` is asked about at a time.
-///
-/// A count, not a length: two hundred deep paths can pass Windows' 32767
-/// character command line, and that `check-attr` then fails to start.
-/// `lfs::filtered` cuts by bytes (`ATTR_BYTES`); the same cut is the open
-/// fix here (P3-確認事項 §core).
-const ATTR_BATCH: usize = 200;
-
 /// What git's settings say about each of `paths`, in their order, one
-/// `check-attr` per batch. `converting` is [`normalises`]'s answer, a
-/// property of the configuration a session reads once
-/// (`RepoSession::normalising`).
+/// `check-attr` a command line ([`path_batches`]). `converting` is
+/// [`normalises`]'s answer, a property of the configuration a session reads
+/// once (`RepoSession::normalising`).
 pub async fn rulings(
     executor: &GitExecutor,
     workdir: &Path,
@@ -41,14 +33,8 @@ pub async fn rulings(
     converting: bool,
     cancel: &CancellationToken,
 ) -> Result<Vec<Ruling>, GitError> {
-    if paths.is_empty() {
-        return Ok(Vec::new());
-    }
     let mut out = Vec::with_capacity(paths.len());
-    // Chunked to stay under the command-line length limit; batches stay
-    // large because the process is most of the price
-    // (ci/baseline/code-costs-windows-x64.md).
-    for batch in paths.chunks(ATTR_BATCH) {
+    for batch in path_batches(paths) {
         for attrs in attributes(executor, workdir, batch, cancel).await? {
             out.push(match attrs {
                 _ if attrs.not_text => Ruling::NotText,
@@ -73,12 +59,10 @@ async fn attributes(
     paths: &[String],
     cancel: &CancellationToken,
 ) -> Result<Vec<Attributes>, GitError> {
-    let mut cmd = GitCommand::new()
+    let cmd = GitCommand::new()
         .cwd(workdir)
-        .args(["check-attr", "-z", "text", "eol", "--"]);
-    for p in paths {
-        cmd = cmd.arg(p.as_str());
-    }
+        .args(["check-attr", "-z", "text", "eol", "--"])
+        .args(paths);
     let out = executor.run(cmd, cancel).await?;
     // `-z` prints a `path\0attr\0value\0` triple per path per attribute.
     // Keyed by path: nothing promises the order, and a dropped path would

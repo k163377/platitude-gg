@@ -255,6 +255,16 @@ impl TestRepo {
         std::fs::write(p, content).expect("write file");
     }
 
+    /// `count` paths in one folder, every two hundred of them past the
+    /// 32767 characters Windows gives a command line — as a pathspec or bare.
+    /// Written to the disk they may pass `MAX_PATH` too, which git takes
+    /// there under the `core.longpaths` this turns on.
+    pub fn long_paths(&mut self, count: usize) -> Vec<String> {
+        self.git(&["config", "core.longpaths", "true"]);
+        let folder = "deep-tree-".repeat(16);
+        (0..count).map(|i| format!("{folder}/{i:03}.txt")).collect()
+    }
+
     /// Writes + stages + commits a file. The id is a third spawn most
     /// callers don't need, so it is a separate ask ([`Self::commit_file_id`]).
     pub fn commit_file(&mut self, rel: &str, content: &str, message: &str) {
