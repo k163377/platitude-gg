@@ -38,11 +38,11 @@ const PATH_BYTES: usize = 24_000;
 /// because the process is most of the price
 /// (ci/baseline/code-costs-windows-x64.md, `eol::attrs`).
 ///
-/// Not for the command that carries out a selection (`stage::stage_paths`,
-/// `stage::discard_rows`, `conflict::take_side`, `stash::push`): it names
-/// what was chosen whole, past the limit too (user decision — P3-確認事項
-/// §触らないと決めたもの). What the app runs around it is cut, over the same
-/// paths as well: the copy a discard takes first (`discards::copy_work`).
+/// Not for the command that carries out a selection: it names what was
+/// chosen whole, past the limit too (user decision — P3-確認事項
+/// §触らないと決めたもの; the commands are listed in rules-refs/core.md).
+/// What the app runs around it is cut, over the same paths as well: the copy
+/// a discard takes first (`discards::copy_work`).
 pub fn path_batches<P: AsRef<str>>(paths: &[P]) -> impl Iterator<Item = &[P]> {
     let mut rest = paths;
     std::iter::from_fn(move || {

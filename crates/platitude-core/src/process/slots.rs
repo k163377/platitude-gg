@@ -26,7 +26,7 @@
 //! the setting reads "N git processes in all, background a part of them".
 //!
 //! **Waiting ends on the token and leaves nothing behind** —
-//! [`super::GitExecutor::execute`] selects on the command's token, the
+//! [`super::GitExecutor::place_for`] selects on the command's token, the
 //! queue entry goes with the future ([`Unqueue`]) and a grant that crossed
 //! the leaving is given straight back, so a closed screen spawns nothing.
 //!
