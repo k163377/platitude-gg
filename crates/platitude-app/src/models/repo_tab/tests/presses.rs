@@ -138,7 +138,7 @@ fn local_pairs() -> Vec<Pair> {
         Pair {
             what: "tree: a stopped operation's way out",
             waits: |tab| tab.door_waits_for("tree", ""),
-            press: |tab| tab.settle_operation("abort".into(), "rebase", 1, String::new()),
+            press: |tab| tab.settle_operation("abort".into()),
         },
         Pair {
             what: "reword",
@@ -381,6 +381,18 @@ fn a_press_on_head_holds_to_head_as_the_worktree_drew_it() {
     };
     crate::hub::tree_drawn(tab.tab_id, detached, HeadPush::NoBranch);
     assert_eq!(tab.head_seen(), HeadSeen::on("", at));
+}
+
+/// A press on a stopped operation holds its write to the stop as the
+/// worktree drew it (`RepoTab::stop_seen`).
+#[test]
+fn a_press_on_a_stop_holds_to_it_as_the_worktree_drew_it() {
+    use platitude_core::integrate::StopSeen;
+    let tab = tab_under(&Scope::ToolConfig);
+    assert_eq!(tab.stop_seen(), StopSeen::default());
+    let stop = StopSeen::of("rebase", 2, OID.into());
+    crate::hub::stop_drawn(tab.tab_id, stop.clone());
+    assert_eq!(tab.stop_seen(), stop);
 }
 
 /// A press of another model's (`hub::ask_pressed` — a plan's run, a

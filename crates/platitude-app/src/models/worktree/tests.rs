@@ -881,6 +881,50 @@ fn a_tick_says_which_rebase_its_step_is_of() {
     assert_ne!(model.op_stop, first, "another rebase on the same step");
 }
 
+/// A press made on the stop holds to it as it is on screen
+/// (`hub::drawn_stop`), whichever read drew it, and on none once nothing
+/// stands or the tab stands in another worktree.
+#[test]
+fn a_press_reads_the_stop_as_it_is_drawn() {
+    use platitude_core::integrate::StopSeen;
+    let tab = crate::hub::testkit::installed_tab();
+    let mut model = WorktreeModel {
+        tab_id: tab,
+        ..WorktreeModel::default()
+    };
+    let rebase = |step, commits: &str| StopSeen::of("rebase", step, commits.to_string());
+    assert_eq!(crate::hub::drawn_stop(tab), StopSeen::default());
+    ticked_of(&mut model, 5, (1, 3), ONE);
+    assert_eq!(crate::hub::drawn_stop(tab), rebase(1, ONE), "a tick's");
+    let merging = OpState {
+        merging: true,
+        ..OpState::default()
+    };
+    model.absorb(vec![stopped_at(merging, ROOT, TWO)]);
+    assert_eq!(
+        crate::hub::drawn_stop(tab),
+        rebase(1, ONE),
+        "read before it"
+    );
+    ticked_of(&mut model, 6, (2, 3), ONE);
+    assert_eq!(crate::hub::drawn_stop(tab), rebase(2, ONE));
+
+    let mut model = WorktreeModel {
+        tab_id: tab,
+        ..WorktreeModel::default()
+    };
+    model.absorb(vec![stopped_at(merging, ROOT, TWO)]);
+    let merge = StopSeen::of("merge", 0, TWO.to_string());
+    assert_eq!(crate::hub::drawn_stop(tab), merge, "a status's");
+    model.absorb(vec![status(Vec::new())]);
+    assert_eq!(crate::hub::drawn_stop(tab), StopSeen::default(), "none");
+
+    model.absorb(vec![stopped_at(merging, ROOT, TWO)]);
+    assert_eq!(crate::hub::drawn_stop(tab), merge);
+    model.forget_the_worktree();
+    assert_eq!(crate::hub::drawn_stop(tab), StopSeen::default(), "left");
+}
+
 /// The side named for the branch HEAD is on is current, whichever side
 /// it is; detached, neither is — a rebase names the branch it is onto.
 #[test]

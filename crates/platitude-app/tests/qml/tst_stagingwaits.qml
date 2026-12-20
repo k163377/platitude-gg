@@ -28,7 +28,7 @@ Item {
         function doorWaits(door, name) {
             return tab.treeDoors.indexOf(door) >= 0 && (tab.busyCount > 0 || tab.settling)
         }
-        function resolveOperation(how, command, step, commits) {}
+        function resolveOperation(how) {}
         function pushStash(name) {}
     }
     readonly property QtObject tree: QtObject {
@@ -39,7 +39,6 @@ Item {
         property string opAlso: ""
         property int opStep: 1
         property int opSteps: 2
-        property string opCommits: ""
         property string opStop: ""
         property bool opEditing: false
         property string opEditOid: ""

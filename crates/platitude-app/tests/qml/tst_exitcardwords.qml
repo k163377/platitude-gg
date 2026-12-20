@@ -23,7 +23,7 @@ Control {
         property int busyCount: 0
         property bool settling: false
         property bool stagingUnseen: false
-        function resolveOperation(how, command, step, commits) {}
+        function resolveOperation(how) {}
     }
     readonly property QtObject tree: QtObject {
         id: tree
@@ -32,7 +32,6 @@ Control {
         property string opAlso: ""
         property int opStep: 1
         property int opSteps: 2
-        property string opCommits: ""
         property string opStop: ""
         property bool opEditing: true
         property string opEditOid: "80efa6640000000000000000000000000000abcd"

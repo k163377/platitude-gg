@@ -52,9 +52,9 @@ pub use prefs::AvatarUrls;
 pub use refusals::{Refusals, refusals_of, worktree_opened, worktree_refused};
 pub use tabs::{
     LetGo, branch_push_spec, diff_asked, diff_drawn, diff_parts, drawn_branches, drawn_reading,
-    drawn_tree, from_session, head_push_spec, listing_applied, refs_drawn, stage_ahead, stand_in,
-    stand_let_go, stand_opened, stands_down, status_drawn, status_picture, tree_drawn,
-    tree_forgotten, with_session, worktrees_drawn,
+    drawn_stop, drawn_tree, from_session, head_push_spec, listing_applied, refs_drawn, stage_ahead,
+    stand_in, stand_let_go, stand_opened, stands_down, status_drawn, status_picture, stop_drawn,
+    tree_drawn, tree_forgotten, with_session, worktrees_drawn,
 };
 
 /// The commit message typed into a tab and not committed yet — kept past
@@ -133,6 +133,10 @@ struct Tab {
     /// which could pass whatever it read, and the whole reading a menu
     /// raised under a write out stands on (`RepoTab::hold_tree`).
     drawn_tree: crate::encode::TreeReading,
+    /// The stopped operation as the worktree last drew it
+    /// (`tabs::stop_drawn`): what a press made on that stop holds its write
+    /// to, read here as HEAD is.
+    drawn_stop: platitude_core::integrate::StopSeen,
     /// What `drawn_tree` was as the page forgot the worktree it is leaving
     /// (`tree_forgotten`): the HEAD the writes still out there are read
     /// against as the tab stands in another (`Hub::restand_tab`). The page

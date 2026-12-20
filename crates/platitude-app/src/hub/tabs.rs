@@ -329,6 +329,7 @@ impl Hub {
                 stage_ahead: crate::ops::StageAhead::default(),
                 outs: std::rc::Rc::default(),
                 drawn_tree: crate::encode::TreeReading::default(),
+                drawn_stop: platitude_core::integrate::StopSeen::default(),
                 left_tree: None,
                 stand: None,
                 left_writes: LeftWrites::default(),
@@ -957,6 +958,19 @@ pub fn tree_drawn(
     });
 }
 
+/// Tab `tab_id`'s worktree drew `stop` as the operation standing — none
+/// where none does: what a press made on it (a way out, a move that puts it
+/// down, the commit that finishes it) holds its write to ([`drawn_stop`]).
+/// Apart from [`tree_drawn`]: the badge's tick moves the step ahead of the
+/// status the rest is read off.
+pub fn stop_drawn(tab_id: i32, stop: platitude_core::integrate::StopSeen) {
+    Hub::with(|hub| {
+        if let Some(tab) = hub.tabs.get_mut(&tab_id) {
+            tab.drawn_stop = stop;
+        }
+    });
+}
+
 /// Whether tab `tab_id`'s page is in a stand ([`Stand`]): every press waits,
 /// and every door shows it. None for a tab this hub does not have.
 pub fn stands_down(tab_id: i32) -> bool {
@@ -1005,6 +1019,7 @@ pub fn tree_forgotten(
     Hub::with(|hub| {
         if let Some(tab) = hub.tabs.get_mut(&tab_id) {
             let left = std::mem::replace(&mut tab.drawn_tree, tree).standing;
+            tab.drawn_stop = platitude_core::integrate::StopSeen::default();
             tab.drawn_head_push = head_push;
             tab.left_tree = Some(left);
             tab.stand = Some(Stand::default());
@@ -1089,6 +1104,15 @@ pub fn drawn_tree(tab_id: i32) -> platitude_core::offers::TreeStanding {
     })
     .flatten()
     .unwrap_or_default()
+}
+
+/// The stopped operation as tab `tab_id`'s worktree last drew it
+/// ([`stop_drawn`]); none before it has drawn, and for a tab this hub does
+/// not have.
+pub fn drawn_stop(tab_id: i32) -> platitude_core::integrate::StopSeen {
+    Hub::with(|hub| hub.tabs.get(&tab_id).map(|tab| tab.drawn_stop.clone()))
+        .flatten()
+        .unwrap_or_default()
 }
 
 /// The whole of what tab `tab_id`'s worktree read as it last drew it

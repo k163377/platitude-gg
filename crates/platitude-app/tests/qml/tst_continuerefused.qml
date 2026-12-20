@@ -24,7 +24,7 @@ Item {
         function doorWaits(door, name) {
             return false
         }
-        function resolveOperation(how, command, step, commits) {}
+        function resolveOperation(how) {}
     }
     readonly property QtObject tree: QtObject {
         id: tree
@@ -35,7 +35,6 @@ Item {
         property string opAlso: ""
         property int opStep: 1
         property int opSteps: 2
-        property string opCommits: ""
         property string opStop: ""
         property bool opEditing: false
         property string opEditOid: ""

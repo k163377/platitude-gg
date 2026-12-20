@@ -135,8 +135,7 @@ pub struct WorktreeModel {
     op_step: i32,
     op_steps: i32,
     /// What tells the operation the badge names from another of its kind
-    /// (`SessionEvent::StatusLoaded::op_commits`): one value, handed back to
-    /// core by a press on a way out of it (`integrate::StopSeen`).
+    /// (`SessionEvent::StatusLoaded::op_commits`), as one value.
     op_commits: String,
     /// Which stop stands, as the one value the presses counted on it are
     /// held to (`HoldDriver.premise`); empty where none does. An operation
@@ -403,7 +402,6 @@ impl WorktreeModel {
     );
     qproperty!("opStep", Member = op_step, Notify = changed);
     qproperty!("opSteps", Member = op_steps, Notify = changed);
-    qproperty!("opCommits", Member = op_commits, Notify = changed);
     qproperty!("opStop", Member = op_stop, Notify = changed);
     qproperty!("opStepping", Member = op_stepping, Notify = changed);
     qproperty!("opMerging", Member = op_merging, Notify = changed);
@@ -964,7 +962,22 @@ impl WorktreeModel {
         let standing = self.tree_standing();
         self.side_ours_current = standing.is_current(&self.side_ours);
         self.side_theirs_current = standing.is_current(&self.side_theirs);
+        self.note_stop();
+    }
+
+    /// Settles the stop on screen: the value the presses counted on it are
+    /// held to (`op_stop`), and the stop a press made on it holds its write
+    /// to as it runs, which the hub keeps (`hub::drawn_stop`).
+    fn note_stop(&mut self) {
         self.op_stop = self.stop_now();
+        crate::hub::stop_drawn(
+            self.tab_id,
+            platitude_core::integrate::StopSeen::of(
+                &self.op_command,
+                u32::try_from(self.op_step).unwrap_or(0),
+                self.op_commits.clone(),
+            ),
+        );
     }
 
     /// The stop on screen as `op_stop` spells it.
@@ -1020,7 +1033,7 @@ impl WorktreeModel {
             || (self.op_text.as_str(), self.op_also.as_str()) != (said.0.as_str(), said.1.as_str());
         (self.op_step, self.op_steps) = (step, steps);
         self.op_commits = op_commits;
-        self.op_stop = self.stop_now();
+        self.note_stop();
         moved
     }
 

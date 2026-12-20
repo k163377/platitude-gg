@@ -126,7 +126,6 @@ Item {
         readonly property string opCommand: "cherry-pick"
         readonly property int opStep: 0
         readonly property int opSteps: 0
-        readonly property string opCommits: "aaaa"
         property string opStop: "first"
         readonly property bool opEditing: false
         readonly property string opEditOid: ""
@@ -148,8 +147,8 @@ Item {
         readonly property bool identityMissing: false
         readonly property int writesOutRevision: 0
         function doorWaits(door, name) { return false }
-        function resolveOperation(how, command, step, commits) {
-            stopTab.sent = stopTab.sent.concat([[how, command, step, commits].join(" ")])
+        function resolveOperation(how) {
+            stopTab.sent = stopTab.sent.concat([how])
         }
     }
     OpExitCard {
@@ -774,8 +773,7 @@ Item {
                 mouseClick(row, 20, 10)
             compare(stopTab.sent, [], "the stop under the presses went, so nothing is sent")
             mouseClick(row, 20, 10)
-            compare(stopTab.sent, [data.tag.substring(2) + " cherry-pick 0 aaaa"],
-                    "until the presses go through on the new one")
+            compare(stopTab.sent, [data.tag.substring(2)], "until the presses go through on the new one")
         }
 
         /// A menu row says it too — shaken, lifted, its tip on the line alone, with none of the marks the row's whole

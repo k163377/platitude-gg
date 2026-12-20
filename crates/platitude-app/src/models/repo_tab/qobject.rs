@@ -1607,12 +1607,10 @@ impl RepoTab {
     }
 
     /// The way out of the stopped operation the exit card shows: `how` is
-    /// `"continue"` / `"abort"` / `"skip"` / `"quit"`, `command`, `step` and
-    /// `commits` the stop as the card showed it (`WorktreeModel.opCommand` /
-    /// `opStep` / `opCommits`).
+    /// `"continue"` / `"abort"` / `"skip"` / `"quit"`.
     #[qslot]
-    fn resolve_operation(&mut self, how: String, command: String, step: i32, commits: String) {
-        self.settle_operation(how, &command, step, commits)
+    fn resolve_operation(&mut self, how: String) {
+        self.settle_operation(how)
     }
 
     /// Resolves the gathered conflicted paths by taking one side
