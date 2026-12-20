@@ -436,32 +436,32 @@ async fn the_later_of_two_walks_answers_for_the_commit() {
     session.close_and_wait().await;
 }
 
-/// A remote-tracking ref on an object git cannot unpack: the refs listing
-/// reads every ref's type and fails on it, where the status and the stash
-/// and worktree listings read nothing under `refs/remotes`.
+/// A remote-tracking ref on a tag whose commit the repository does not have:
+/// the refs listing looks behind every tag and fails on it, where the status
+/// and the stash and worktree listings read nothing under `refs/remotes`.
+/// The tag itself is whole: over a ref whose own object is missing or
+/// unreadable, git for Windows (2.55) may end the listing in a corrupted
+/// heap instead of exit 128 (it varies with the command line, the
+/// configuration and the repository), which may leave a crash dump.
 const BROKEN_REF: &str = "refs/remotes/origin/broken";
 
 /// Fails the next refs listing and nothing else: [`BROKEN_REF`] is planted
 /// at the listing's ask, before its git runs, and taken away where the read
 /// says it failed (`OpFailed`) — ahead of any walk, which lists the
 /// remote-tracking refs too.
-fn fail_the_next_refs_read(sink: &Arc<CaptureSink>, repo: &TestRepo) {
-    let git = repo.path.join(".git");
-    let name = "cd".repeat(19);
-    let object = git.join("objects").join("ab").join(&name);
-    let reference = git.join(BROKEN_REF);
+fn fail_the_next_refs_read(sink: &Arc<CaptureSink>, repo: &mut TestRepo) {
+    let gone = "ab".repeat(20);
+    let body = format!("object {gone}\ntype commit\ntag broken\ntagger A <a@b> 0 +0000\n\nt\n");
+    repo.write_file(".git/broken-tag", &body);
+    let tag = repo.git(&["hash-object", "-t", "tag", "-w", ".git/broken-tag"]);
+    let reference = repo.path.join(".git").join(BROKEN_REF);
     let then = Arc::clone(sink);
     sink.hook_once(is_refs_spawn, move || {
-        std::fs::create_dir_all(object.parent().unwrap()).unwrap();
-        std::fs::write(&object, b"not a zlib stream").unwrap();
         std::fs::create_dir_all(reference.parent().unwrap()).unwrap();
-        std::fs::write(&reference, format!("ab{name}\n")).unwrap();
+        std::fs::write(&reference, format!("{tag}\n")).unwrap();
         then.hook_once(
             |e| matches!(e, SessionEvent::OpFailed { op, .. } if *op == FollowUp::Refs.label()),
-            move || {
-                std::fs::remove_file(&reference).unwrap();
-                std::fs::remove_file(&object).unwrap();
-            },
+            move || std::fs::remove_file(&reference).unwrap(),
         );
     });
 }
@@ -481,7 +481,7 @@ async fn a_commit_whose_refs_read_failed_is_walked_behind_its_status() {
     quiet(&sink, &session).await;
 
     let release = status_parked(&sink, &session).await;
-    fail_the_next_refs_read(&sink, &repo);
+    fail_the_next_refs_read(&sink, &mut repo);
     let id = commit(&session, "the staged file", CommitOptions::default());
     assert_eq!(write_answer(&sink, id).await, None);
     sink.wait_for("the refs read behind the commit failed", |evs| {
