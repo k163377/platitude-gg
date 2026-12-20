@@ -1,5 +1,11 @@
 # Report for tree-sitter (not sent)
 
+Material for a report a person writes, not text to post: tree-sitter's AI policy (its
+contributing page, and a required box of the bug report form) keeps a coding agent from opening
+the issue, bars pasting an LLM's text, and asks how AI was used. The order is the same in 0.27.3
+and on master, as read on 2026-12-20. The reproduction below calls the library; upstream's form
+asks for steps a reader can run, which `tree-sitter highlight` would give and nobody has run yet.
+
 **Title:** highlight: a host capture that begins at an injected capture's first byte nests inside it
 
 tree-sitter-highlight 0.27.2. `HighlightIterLayer::sort_key` keys a layer's next event by
