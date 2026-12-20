@@ -24,6 +24,7 @@ use crate::support::remote::far_tag;
 use crate::support::session::{
     CaptureSink, TestSession, opened, poll_landed, write_answer, write_settled,
 };
+use platitude_core::CommandEnd;
 use platitude_core::hiding::Hiding;
 use platitude_core::remote;
 use platitude_core::session::{FarTagWrite, NameWrite, RemoteWrite};
@@ -679,11 +680,42 @@ async fn asked_past_busy_answered(session: &Arc<RepoSession>) -> RemoteTagRefres
 /// Waits for the snapshot that causally carries the remote-tag answer.
 async fn tags_loaded(sink: &CaptureSink, pred: impl Fn(&[TagItem]) -> bool) {
     sink.wait_for("the remote-tag snapshot", |events| {
-        events.iter().any(|event| {
-            matches!(event, SessionEvent::RefsLoaded { snapshot, .. } if pred(&snapshot.tags))
-        }).then_some(())
+        tags_told(events, &pred).then_some(())
     })
     .await;
+}
+
+/// [`tags_loaded`] behind the look `set_auto_fetch` fires on its own, whose
+/// outcome nobody is handed: a remote that did not answer publishes nothing,
+/// so its `ls-remote` (kept by [`opened_recording`]) ends the wait.
+async fn tags_loaded_unasked(sink: &CaptureSink, pred: impl Fn(&[TagItem]) -> bool) {
+    sink.wait_for("the remote-tag snapshot of an unasked look", |events| {
+        assert_eq!(unanswered_look(events), None, "the remote did not answer");
+        tags_told(events, &pred).then_some(())
+    })
+    .await;
+}
+
+fn tags_told(events: &[SessionEvent], pred: &impl Fn(&[TagItem]) -> bool) -> bool {
+    events.iter().any(
+        |event| matches!(event, SessionEvent::RefsLoaded { snapshot, .. } if pred(&snapshot.tags)),
+    )
+}
+
+/// How an `ls-remote` that brought no answer ended, and what git said.
+fn unanswered_look(events: &[SessionEvent]) -> Option<(CommandEnd, &str)> {
+    let a_look = |of: u64| {
+        events.iter().any(|event| {
+            matches!(event, SessionEvent::CommandStarted { id, display, .. }
+                if *id == of && display.contains("ls-remote"))
+        })
+    };
+    events.iter().find_map(|event| match event {
+        SessionEvent::CommandFinished {
+            id, end, message, ..
+        } if *end != CommandEnd::Exited(0) && a_look(*id) => Some((*end, message.as_str())),
+        _ => None,
+    })
 }
 
 fn some_tag_has_a_remote(tags: &[TagItem]) -> bool {
@@ -747,7 +779,7 @@ async fn an_interval_that_is_on_is_permission_to_look_without_being_asked() {
     let (sink, session) = opened_recording(&work).await;
     session.set_auto_fetch(Some(Duration::from_secs(600)));
 
-    tags_loaded(&sink, some_tag_has_a_remote).await;
+    tags_loaded_unasked(&sink, some_tag_has_a_remote).await;
     // Ten minutes out, so nothing here came from the timer firing.
     assert_eq!(
         sink.count(|e| matches!(e, SessionEvent::WriteStarted { .. })),
@@ -768,7 +800,7 @@ async fn learning_what_the_remotes_carry_repaints_chips_without_swapping_the_gra
     session.set_auto_fetch(Some(Duration::from_secs(600)));
     // Counting before the first look settles the badges would race the
     // interval this session opened with.
-    tags_loaded(&sink, some_tag_has_a_remote).await;
+    tags_loaded_unasked(&sink, some_tag_has_a_remote).await;
     let named = |tags: &[TagItem]| tags.iter().any(|t| t.short == "v-later");
     let swaps = |sink: &CaptureSink| sink.count(|e| matches!(e, SessionEvent::LogReplaced { .. }));
     let chips =
