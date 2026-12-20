@@ -713,10 +713,27 @@ impl RepoTab {
         if message.is_empty() {
             return false;
         }
-        self.ask_on_head(Gate::Door(Door::Reword), "reword", &oid, |oid, head| {
-            HistoryWrite::Reword { oid, message, head }
-        })
-        .is_some()
+        let write = self.reword_write(message);
+        self.ask_on_head(Gate::Door(Door::Reword), "reword", &oid, write)
+            .is_some()
+    }
+
+    /// The save of HEAD's message as `message`, for [`Self::ask_on_head`]:
+    /// under the stopped operation the tab's worktree drew
+    /// ([`Self::stop_seen`]), as the commit slot's amend is
+    /// ([`Self::commit_write`]).
+    pub(super) fn reword_write(
+        &self,
+        message: String,
+    ) -> impl FnOnce(platitude_core::Oid, platitude_core::session::HeadSeen) -> HistoryWrite + use<>
+    {
+        let stop = self.stop_seen();
+        move |oid, head| HistoryWrite::Reword {
+            oid,
+            message,
+            head,
+            stop,
+        }
     }
 
     /// Behind `watchAmend`: says to the session whether an amend is in view,

@@ -137,15 +137,17 @@ pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
 }
 
 /// The stop the screen showed as a press was made that acts on whatever stands
-/// — a way out of the operation, a move that puts it down first, a commit, a
-/// reset: which operation stood, if any (the default says none), the commits
-/// it was told apart by and — where steps are counted — the step it stood on.
-/// None of these presses names a stop to git, so the write holds to this one
-/// ([`Self::holds`]): the kind of operation, the commits a merge or a rebase
-/// was begun from and, of a rebase, the step. A cherry-pick or a revert is
-/// held to its kind alone: one standing on another commit — its sequence gone
-/// on to the next, or one begun anew — is not refused. A bisect is no
-/// operation to this: git commits and resets under one as it does without.
+/// — a way out of the operation, a move that puts it down first, a commit or
+/// HEAD's message saved, the index emptied or the work stashed, which put it
+/// down unsaid, a reset, a merge, a pick or a revert: which operation stood, if
+/// any (the default says none), the commits it was told apart by and — where
+/// steps are counted — the step it stood on. None of these presses names a stop
+/// to git, so the write holds to this one ([`Self::holds`]): the kind of
+/// operation, the commits a merge or a rebase was begun from and, of a rebase,
+/// the step. A cherry-pick or a revert is held to its kind alone: one standing
+/// on another commit — its sequence gone on to the next, or one begun anew — is
+/// not refused. A bisect is no operation to this: git commits and resets under
+/// one as it does without.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StopSeen {
     /// `None` where the screen named none.
@@ -175,12 +177,12 @@ impl StopSeen {
     /// `git_dir`) is not the stop this saw: an operation of another kind, or a
     /// merge or a rebase begun from other commits ([`report::stop_ended`]), or
     /// the rebase on another step ([`report::stop_moved`]). Nothing standing is
-    /// no other stop to a way out or a move, which have nothing left to put
-    /// down; a commit would take the index under the message meant for the
-    /// operation, so to it the operation has ended. Seen with none standing,
-    /// one that stands is refused too ([`report::while_standing`]): a move was
-    /// not asked to put it down, a commit's message was not typed for it, and
-    /// a reset is offered with none. Only a way out then has none to hold to:
+    /// no other stop to what puts one down, which has nothing left to; a commit
+    /// and HEAD's message saved would take the index under the words meant for
+    /// the operation, so to them it has ended. Seen with none standing, one
+    /// that stands is refused too ([`report::while_standing`]): what puts it
+    /// down was not asked to, a commit's message was not typed for it, and the
+    /// rest are offered with none. Only a way out then has none to hold to:
     /// its card shows the one it leaves. Commits or a count that cannot be
     /// read, or were not shown, tell nothing apart.
     pub fn holds(
@@ -192,7 +194,12 @@ impl StopSeen {
     ) -> Result<(), GitError> {
         let (seen, now) = match (self.op, InProgress::from_state(state)) {
             (Some(seen), Some(now)) => (seen, now),
-            (Some(seen), None) if matches!(press, StopPress::Commit | StopPress::Amend) => {
+            (Some(seen), None)
+                if matches!(
+                    press,
+                    StopPress::Commit | StopPress::Amend | StopPress::Reword
+                ) =>
+            {
                 return Err(report::stop_ended(press, landing, seen.command()));
             }
             (None, Some(now)) if press != StopPress::WayOut => {

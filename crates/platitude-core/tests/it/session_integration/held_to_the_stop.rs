@@ -13,7 +13,7 @@ use crate::support::{TestRepo, in_each_store, oid};
 use platitude_core::branch::CheckoutTarget;
 use platitude_core::integrate::{Continuation, InProgress, StopSeen};
 use platitude_core::report::{ReportKind, StopPress};
-use platitude_core::session::{HistoryWrite, SessionEvent, TreeWrite};
+use platitude_core::session::{HeadSeen, HistoryWrite, SessionEvent, StashWrite, TreeWrite, Write};
 use std::sync::Arc;
 
 /// The stop as the screen shows it: what the newest status says stands, read
@@ -450,8 +450,8 @@ async fn a_commit_pressed_under_a_stopped_pick_finishes_it() {
 
 /// A rebase carried on from where it stopped to the next conflict leaves HEAD
 /// on the commit it stood on, so HEAD tells the two stops apart by nothing: a
-/// commit or an amend pressed on the first is refused, not given the next
-/// commit's changes.
+/// commit, an amend or HEAD's message saved on the first is refused, not given
+/// the next commit's changes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_commit_pressed_on_a_step_the_rebase_has_left_takes_no_other_steps_changes() {
     let mut repo = TestRepo::init();
@@ -472,11 +472,22 @@ async fn a_commit_pressed_on_a_step_the_rebase_has_left_takes_no_other_steps_cha
     settle_the_conflict(&mut repo);
     assert_eq!(repo.head_seen(), head, "HEAD stayed");
     let step = rebase_step(&repo);
-    for (amend, press) in [(false, StopPress::Commit), (true, StopPress::Amend)] {
-        let id = session
-            .submit(commit_under(&shown, "side a", amend, head.clone()))
-            .expect("accepted")
-            .id;
+    let saves: [(StopPress, Write); 3] = [
+        (
+            StopPress::Commit,
+            commit_under(&shown, "side a", false, head.clone()).into(),
+        ),
+        (
+            StopPress::Amend,
+            commit_under(&shown, "side a", true, head.clone()).into(),
+        ),
+        (
+            StopPress::Reword,
+            reword_under(&shown, &mut repo, head.clone()),
+        ),
+    ];
+    for (press, write) in saves {
+        let id = session.submit(write).expect("accepted").id;
         assert_eq!(
             refused_as(&sink, id).await,
             said(ReportKind::StopMoved(press), "", "rebase")
@@ -486,6 +497,109 @@ async fn a_commit_pressed_on_a_step_the_rebase_has_left_takes_no_other_steps_cha
         assert_eq!(rebase_step(&repo), step);
     }
     session.close_and_wait().await;
+}
+
+/// HEAD's message saved from the details pane, made on `stop`.
+fn reword_under(stop: &StopSeen, repo: &mut TestRepo, head: HeadSeen) -> Write {
+    let oid = oid(&repo.git(&["rev-parse", "HEAD"]));
+    HistoryWrite::Reword {
+        oid,
+        message: "said again\n".into(),
+        head,
+        stop: stop.clone(),
+    }
+    .into()
+}
+
+/// A rebase put down where it stands leaves HEAD on the commit it stopped on:
+/// an amend typed for that stop, by the commit box or by the message HEAD's
+/// commit is shown with, is refused there, and saved where the stop stands.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_amend_pressed_on_a_rebases_stop_is_saved_only_while_it_stands() {
+    for (press, reword) in [(StopPress::Amend, false), (StopPress::Reword, true)] {
+        let mut repo = four_branches_over_one_line();
+        repo.git_expect_failure(&["rebase", "--exec", "false", "HEAD~1"]);
+        let (sink, session) = opened(&repo).await;
+        let shown = stop_shown(&sink, &session).await;
+        let save = |repo: &mut TestRepo| {
+            let head = repo.head_seen();
+            if reword {
+                reword_under(&shown, repo, head)
+            } else {
+                commit_under(&shown, "said again", true, head).into()
+            }
+        };
+
+        let id = session.submit(save(&mut repo)).expect("accepted").id;
+        assert_eq!(write_answer(&sink, id).await, None, "{press:?}");
+        assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "said again");
+        assert_eq!(stop_shown(&sink, &session).await, shown, "{press:?}");
+
+        repo.git(&["rebase", "--quit"]);
+        let head = repo.head_seen();
+        let id = session.submit(save(&mut repo)).expect("accepted").id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::StopEnded(press), "", "rebase")
+        );
+        assert_eq!(repo.head_seen(), head, "{press:?}");
+        session.close_and_wait().await;
+    }
+}
+
+/// git takes a stopped merge down with everything it empties out of the index
+/// or sets aside. An unstage of everything or a stash pressed on one, with
+/// another merge — settled and staged — standing by its turn, is refused and
+/// leaves that one to be finished. Pressed on the merge that stands, it goes.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unstage_of_everything_and_a_stash_put_down_only_the_merge_on_screen() {
+    for press in [StopPress::Unstage, StopPress::Stash] {
+        let mut repo = four_branches_over_one_line();
+        repo.git_expect_failure(&["merge", "side"]);
+        let (sink, session) = opened(&repo).await;
+        let side = stop_shown(&sink, &session).await;
+        repo.git(&["merge", "--abort"]);
+        repo.git_expect_failure(&["merge", "other"]);
+        settle_the_conflict(&mut repo);
+        let tree = repo.git(&["status", "--porcelain=v2"]);
+        let other = repo.git(&["rev-parse", "other"]);
+
+        let id = session
+            .submit(putting_down(press, &side))
+            .expect("accepted")
+            .id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::StopEnded(press), "", "merge")
+        );
+        assert_eq!(repo.git(&["rev-parse", "MERGE_HEAD"]), other, "{press:?}");
+        assert_eq!(repo.git(&["status", "--porcelain=v2"]), tree, "{press:?}");
+        assert_eq!(repo.git(&["stash", "list"]), "", "{press:?}");
+
+        let shown = stop_shown(&sink, &session).await;
+        let id = session
+            .submit(putting_down(press, &shown))
+            .expect("accepted")
+            .id;
+        assert_eq!(write_answer(&sink, id).await, None, "{press:?}");
+        assert!(!repo.git_ok(&["rev-parse", "--verify", "MERGE_HEAD"]));
+        session.close_and_wait().await;
+    }
+}
+
+/// The unstage of everything, or the stash of it, `press` is, made on `stop`.
+fn putting_down(press: StopPress, stop: &StopSeen) -> Write {
+    let stop = stop.clone();
+    if press == StopPress::Unstage {
+        return TreeWrite::UnstageAll { stop }.into();
+    }
+    StashWrite::Push {
+        message: "set aside".into(),
+        options: platitude_core::stash::PushOptions::default(),
+        paths: Vec::new(),
+        stop,
+    }
+    .into()
 }
 
 /// Each operation git stops in, begun on the commit HEAD is on and stopped
@@ -508,7 +622,7 @@ async fn opened_on_no_branch() -> (TestRepo, Arc<CaptureSink>, TestSession) {
 }
 
 /// What is pressed on a repository as it stands, with no operation on screen.
-type Presses = fn(&mut TestRepo) -> Vec<(StopPress, TreeWrite)>;
+type Presses = fn(&mut TestRepo) -> Vec<(StopPress, Write)>;
 
 /// Each of `presses`, made with no operation standing, with one begun since on
 /// the commit HEAD was on, stopped and then `left`: refused by the name of what
@@ -537,24 +651,68 @@ async fn none_pressed_with_none_standing_meets_one(presses: Presses, left: fn(&m
     }
 }
 
-/// A commit on HEAD, and an amend of it.
-fn commits(repo: &mut TestRepo) -> Vec<(StopPress, TreeWrite)> {
+/// A commit on HEAD, an amend of it, and its message saved.
+fn commits(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
     let head = repo.head_seen();
     vec![
-        (StopPress::Commit, commit_of("mine", false, head.clone())),
-        (StopPress::Amend, commit_of("mine", true, head)),
+        (
+            StopPress::Commit,
+            commit_of("mine", false, head.clone()).into(),
+        ),
+        (
+            StopPress::Amend,
+            commit_of("mine", true, head.clone()).into(),
+        ),
+        (
+            StopPress::Reword,
+            reword_under(&StopSeen::default(), repo, head),
+        ),
+    ]
+}
+
+/// Everything staged taken out of the index, and everything set aside.
+fn both_put_down(_: &mut TestRepo) -> Vec<(StopPress, Write)> {
+    [StopPress::Unstage, StopPress::Stash]
+        .map(|press| (press, putting_down(press, &StopSeen::default())))
+        .into()
+}
+
+/// `topic` merged in, its commit picked, and HEAD's reverted.
+fn brought_in(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
+    use platitude_core::integrate::{MergeOptions, Pressed};
+    let topic = oid(&repo.git(&["rev-parse", "topic"]));
+    let tip = oid(&repo.git(&["rev-parse", "HEAD"]));
+    let head = repo.head_seen();
+    let merge = HistoryWrite::Merge {
+        on: Pressed {
+            oid: topic,
+            name: Some("refs/heads/topic".into()),
+        },
+        options: MergeOptions::default(),
+        head: head.clone(),
+    };
+    let pick = HistoryWrite::CherryPick {
+        oid: topic,
+        head: head.clone(),
+    };
+    let revert = HistoryWrite::Revert { oid: tip, head };
+    vec![
+        (StopPress::Merge, merge.into()),
+        (StopPress::CherryPick, pick.into()),
+        (StopPress::Revert, revert.into()),
     ]
 }
 
 /// HEAD moved to its parent, each way the index and the files can go.
-fn resets(repo: &mut TestRepo) -> Vec<(StopPress, TreeWrite)> {
+fn resets(repo: &mut TestRepo) -> Vec<(StopPress, Write)> {
     use platitude_core::branch::ResetMode;
     let at = oid(&repo.git(&["rev-parse", "HEAD~1"]));
     let head = repo.head_seen();
     [ResetMode::Soft, ResetMode::Mixed, ResetMode::Hard]
         .map(|mode| {
             let head = head.clone();
-            (StopPress::Reset, TreeWrite::Reset { at, mode, head })
+            let reset = TreeWrite::Reset { at, mode, head };
+            (StopPress::Reset, reset.into())
         })
         .into()
 }
@@ -566,6 +724,21 @@ fn resets(repo: &mut TestRepo) -> Vec<(StopPress, TreeWrite)> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_commit_pressed_with_none_standing_goes_into_no_operation() {
     none_pressed_with_none_standing_meets_one(commits, settle_the_conflict).await;
+}
+
+/// git's `reset` with no paths and its `stash push` take a merge, a pick or a
+/// revert down unsaid: pressed with none on screen, neither does.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unstage_and_a_stash_take_down_no_operation_that_stands_by_their_turn() {
+    none_pressed_with_none_standing_meets_one(both_put_down, settle_the_conflict).await;
+}
+
+/// git merges over a settled revert, taking its marker down on the way, and
+/// lays a merge, a pick or a revert into a rebase stopped with nothing staged.
+/// The rest it turns down in words of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_a_pick_and_a_revert_are_laid_into_no_operation() {
+    none_pressed_with_none_standing_meets_one(brought_in, settle_the_conflict).await;
 }
 
 /// git's reset takes a merge, a pick or a revert down unsaid, the conflicts it

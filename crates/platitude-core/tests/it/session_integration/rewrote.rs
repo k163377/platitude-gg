@@ -102,6 +102,7 @@ async fn an_edit_of_one_commit_says_what_the_commits_on_top_became() {
             oid: oid(&under),
             message: "under, reworded\n".into(),
             head: repo.head_seen(),
+            stop: platitude_core::integrate::StopSeen::default(),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);

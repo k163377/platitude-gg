@@ -7,6 +7,7 @@ use super::super::discard_record::{copy_for_reset, copy_of_choices, copy_of_part
 use super::super::leaving::LeavingRef;
 use super::super::ops_tree::moved_by;
 use super::super::page_reads::PageRead;
+use super::stop::{none_stands, stop_stands};
 use super::*;
 use crate::discards;
 use crate::report::{ReportKind, StopPress};
@@ -27,7 +28,11 @@ pub enum TreeWrite {
     /// unstaged bucket beside it is not included.
     StageConflicted,
     /// Empties the index back to HEAD.
-    UnstageAll,
+    ///
+    /// `git reset` with no paths puts a stopped merge, pick or revert down
+    /// with it, so it holds to the one `stop` saw, or to none
+    /// ([`integrate::StopSeen`]).
+    UnstageAll { stop: integrate::StopSeen },
     /// Removes whole files from the index.
     UnstagePaths { paths: Vec<String> },
     /// Discards a chosen set of rows as one queued write; a staged rename
@@ -318,14 +323,14 @@ impl TreeWrite {
                         .map(drop)
                 }),
             ),
-            // `git reset` with no paths ends the operation stopped too: it
-            // takes `MERGE_HEAD` and its kin away (measured). HEAD stays
+            // It takes `MERGE_HEAD` and its kin away (measured). HEAD stays
             // where it is (`Scope::Operation` alone).
-            Self::UnstageAll => Planned::new(
+            Self::UnstageAll { stop } => Planned::new(
                 OperationKind::Unstage,
                 AfterWrite::Tree,
                 Footprint::of([Scope::Tree, Scope::Operation]),
                 task(move |exec, repo, cancel| async move {
+                    stop_stands(&exec, &repo, &stop, StopPress::Unstage, &cancel).await?;
                     stage::unstage_all(&exec, &repo.workdir, &cancel).await
                 }),
             ),
@@ -458,8 +463,7 @@ fn commit(
                 Vec::new()
             };
             head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
-            let standing = opstate::detect_in(&exec, &repo, &cancel).await?;
-            stop.holds(press, "", &standing, &repo.git_dir)?;
+            stop_stands(&exec, &repo, &stop, press, &cancel).await?;
             commit::commit(&exec, &repo, &message, options, &cancel).await?;
             s.note_index_committed();
             s.owe_page(PageRead::LeftBehind(before));
@@ -654,9 +658,7 @@ fn reset(s: Arc<RepoSession>, at: Oid, mode: branch::ResetMode, seen: HeadSeen) 
             // The copy of a reset refused from here on goes on no record:
             // nothing was taken.
             head_stands(&exec, &repo, &seen, Holds::Tip, Asked::Reset, &cancel).await?;
-            let standing = opstate::detect_in(&exec, &repo, &cancel).await?;
-            let none = integrate::StopSeen::default();
-            none.holds(StopPress::Reset, "", &standing, &repo.git_dir)?;
+            none_stands(&exec, &repo, StopPress::Reset, &cancel).await?;
             let done = branch::reset(&exec, &repo.workdir, &rev, mode, &cancel).await;
             let done = s.record_copied(&exec, &repo, copied, done, &cancel).await;
             if done.is_ok() {

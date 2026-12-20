@@ -591,6 +591,7 @@ async fn each_write_held_to_head_says_what_it_was_asked() {
                 oid: tip,
                 message: "said again".into(),
                 head: head(),
+                stop: platitude_core::integrate::StopSeen::default(),
             }
             .into(),
             "reword",

@@ -20,13 +20,14 @@
 //! press made in that turn from acting on what moved is the write's own
 //! check as it runs — the HEAD its press saw (`session::HeadSeen`) for a
 //! row's write that acts on HEAD's branch (a merge, a pull, a replay, a
-//! reset — which checks that no operation stands, too), the commit for a
-//! delete on a remote, the entry for a stash's; a branch or a tag deleted
-//! here goes on the discard record with the commit it was at. The Commit
-//! button, whose door waits until what moved the tree or HEAD is the page's,
-//! has its write check the HEAD it saw too, and, as every press on a stopped
-//! operation, the stop — or that there was none (`integrate::StopSeen`): a
-//! door knows nothing of a terminal.
+//! reset), that no operation stands for one git would lay into it or put it
+//! down with (`report::StopPress`), the commit for a delete on a remote, the
+//! entry for a stash's; a branch or a tag deleted here goes on the discard
+//! record with the commit it was at. The Commit button and the details pane's
+//! save, whose doors wait until what moved the tree or HEAD is the page's,
+//! have their write check the HEAD they saw too, and, as every press on a
+//! stopped operation, the stop — or that there was none
+//! (`integrate::StopSeen`): a door knows nothing of a terminal.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -331,6 +332,7 @@ mod tests {
             message: String::new(),
             options: platitude_core::stash::PushOptions::default(),
             paths: Vec::new(),
+            stop: platitude_core::integrate::StopSeen::default(),
         };
         let asked = ask(tab, Gate::Open, push).expect("accepted").id.as_u64();
         Hub::with(|hub| hub.release_tab(tab));
@@ -361,6 +363,7 @@ mod tests {
             message: String::new(),
             options: platitude_core::stash::PushOptions::default(),
             paths: Vec::new(),
+            stop: platitude_core::integrate::StopSeen::default(),
         };
         let asked = ask(tab, Gate::Open, push).expect("accepted").id.as_u64();
         Hub::with(|hub| hub.release_tab(tab));
@@ -389,6 +392,7 @@ mod tests {
             message: String::new(),
             options: platitude_core::stash::PushOptions::default(),
             paths: Vec::new(),
+            stop: platitude_core::integrate::StopSeen::default(),
         };
         crate::hub::tree_drawn(tab, on("main"), platitude_core::remote::HeadPush::default());
         let asked = ask(tab, Gate::Open, push).expect("accepted").id.as_u64();
@@ -435,6 +439,7 @@ mod tests {
             message: String::new(),
             options: platitude_core::stash::PushOptions::default(),
             paths: Vec::new(),
+            stop: platitude_core::integrate::StopSeen::default(),
         };
         crate::hub::tree_drawn(tab, on("main"), platitude_core::remote::HeadPush::default());
         let asked = ask(tab, Gate::Open, push).expect("accepted").id.as_u64();
@@ -475,6 +480,7 @@ mod tests {
             message: String::new(),
             options: platitude_core::stash::PushOptions::default(),
             paths: Vec::new(),
+            stop: platitude_core::integrate::StopSeen::default(),
         };
         let asked = ask(tab, Gate::Open, push).expect("accepted").id.as_u64();
         Hub::with(|hub| hub.release_tab(tab));

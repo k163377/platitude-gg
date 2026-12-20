@@ -387,17 +387,22 @@ fn a_press_on_head_holds_to_head_as_the_worktree_drew_it() {
 fn stop_of(write: Write) -> Option<platitude_core::integrate::StopSeen> {
     match write {
         Write::Tree(
-            TreeWrite::Commit { stop, .. } | TreeWrite::CheckoutLeavingOperation { stop, .. },
-        ) => Some(stop),
+            TreeWrite::Commit { stop, .. }
+            | TreeWrite::UnstageAll { stop }
+            | TreeWrite::CheckoutLeavingOperation { stop, .. },
+        )
+        | Write::History(HistoryWrite::Reword { stop, .. })
+        | Write::Stash(StashWrite::Push { stop, .. }) => Some(stop),
         Write::Tree(TreeWrite::CheckoutMovingBranch { leaving, .. }) => leaving,
         Write::History(HistoryWrite::Resolve { seen, .. }) => Some(seen),
         _ => None,
     }
 }
 
-/// Every press on a stopped operation — the Commit button's, a way out of
-/// the exit card's, either move that puts the operation down first — sends
-/// its write held to the stop as the worktree drew it
+/// Every press git would have act on a stopped operation on screen — the
+/// Commit button's, the save of HEAD's message, `Unstage all`, a stash, a way
+/// out of the exit card's, either move that puts the operation down first —
+/// sends its write held to the stop as the worktree drew it
 /// (`RepoTab::stop_seen`). A move that was not asked to put one down names
 /// none.
 #[test]
@@ -419,6 +424,26 @@ fn a_press_on_a_stop_holds_to_it_as_the_worktree_drew_it() {
     let held = [
         ("commit", commit(false)),
         ("amend", commit(true)),
+        (
+            "HEAD's message",
+            tab.reword_write("subject".into())(
+                platitude_core::Oid::from_hex_str(OID).expect("an id"),
+                tab.head_seen(),
+            )
+            .into(),
+        ),
+        (
+            "unstage everything",
+            tab.all_write(crate::ops::Side::Unstage).into(),
+        ),
+        (
+            "stash everything",
+            tab.stash_write(String::new(), Vec::new()).into(),
+        ),
+        (
+            "stash the chosen files",
+            tab.stash_write(String::new(), vec!["a.txt".into()]).into(),
+        ),
         ("a way out", tab.way_out(Continuation::Skip).into()),
         ("switch, leaving it", switch(true)),
         ("move a branch, leaving it", branch_move(true)),
@@ -447,6 +472,7 @@ fn a_press_another_model_made_is_waited_on_through_the_feed_until_its_answer() {
         message: String::new(),
         options: platitude_core::stash::PushOptions::default(),
         paths: Vec::new(),
+        stop: platitude_core::integrate::StopSeen::default(),
     };
     let id = crate::hub::ask_pressed(
         tab.tab_id,
@@ -479,6 +505,7 @@ fn a_press_another_model_made_waits_out_the_stand() {
                 message: String::new(),
                 options: platitude_core::stash::PushOptions::default(),
                 paths: Vec::new(),
+                stop: platitude_core::integrate::StopSeen::default(),
             },
             crate::ops::Asked::PlanRun,
         )
@@ -508,6 +535,7 @@ fn a_stand_let_go_of_on_a_failed_read_takes_the_press_its_doors_show() {
         message: String::new(),
         options: platitude_core::stash::PushOptions::default(),
         paths: Vec::new(),
+        stop: platitude_core::integrate::StopSeen::default(),
     };
     let mut tab = tab_under(&Scope::ToolConfig);
     // The product's order: the page forgets the worktree it leaves, then

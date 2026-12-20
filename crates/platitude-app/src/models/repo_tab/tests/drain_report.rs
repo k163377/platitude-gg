@@ -108,7 +108,13 @@ fn a_press_on_a_stop_is_named_by_what_it_was_and_what_became_of_the_stop() {
         StopPress::Leave => ("move-", "topic"),
         StopPress::Commit => ("commit-", ""),
         StopPress::Amend => ("amend-", ""),
+        StopPress::Reword => ("reword-", ""),
+        StopPress::Unstage => ("unstage-", ""),
+        StopPress::Stash => ("stash-", ""),
         StopPress::Reset => ("reset-", ""),
+        StopPress::Merge => ("merge-", ""),
+        StopPress::CherryPick => ("cherry-pick-", ""),
+        StopPress::Revert => ("revert-", ""),
     };
     let mut cases = Vec::new();
     for press in [
@@ -116,7 +122,13 @@ fn a_press_on_a_stop_is_named_by_what_it_was_and_what_became_of_the_stop() {
         StopPress::Leave,
         StopPress::Commit,
         StopPress::Amend,
+        StopPress::Reword,
+        StopPress::Unstage,
+        StopPress::Stash,
         StopPress::Reset,
+        StopPress::Merge,
+        StopPress::CherryPick,
+        StopPress::Revert,
     ] {
         let (asked, landing) = asked(press);
         cases.push((

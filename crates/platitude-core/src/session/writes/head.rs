@@ -116,7 +116,7 @@ impl HeadSeen {
 /// Refuses the write — one asked to do `asked` — before git runs anything
 /// where HEAD has left what `seen` holds it to (`holds`). Asked behind
 /// whatever the write reads for itself, a copy of the work above all: HEAD can
-/// move while that runs.
+/// move while that runs. Answers where it read HEAD.
 pub(super) async fn head_stands(
     exec: &GitExecutor,
     repo: &RepoInfo,
@@ -124,10 +124,10 @@ pub(super) async fn head_stands(
     holds: Holds,
     asked: Asked,
     cancel: &CancellationToken,
-) -> Result<(), GitError> {
+) -> Result<crate::refs::HeadState, GitError> {
     let now = crate::refs::head_state(exec, &repo.workdir, cancel).await?;
     if seen.stands(&now, holds) {
-        return Ok(());
+        return Ok(now);
     }
     Err(seen.refusal(&now, asked))
 }

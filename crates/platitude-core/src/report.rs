@@ -338,8 +338,8 @@ pub enum ReportKind {
     StopEnded(StopPress),
     /// A press made with no operation standing that met one by its turn: git
     /// would act on that one — finish it under a message typed for something
-    /// else, take it down, undo it — unasked, so it is refused with nothing
-    /// touched. `fact` is the operation found, as git spells it.
+    /// else, take it down, commit into it — unasked, so it is refused with
+    /// nothing touched. `fact` is the operation found, as git spells it.
     WhileStanding(StopPress),
     /// A write that meets files needing Git LFS where git cannot run it,
     /// its filter required, refused with nothing touched: a `reset --hard`
@@ -408,9 +408,22 @@ pub enum StopPress {
     Commit,
     /// [`Self::Commit`], amending HEAD.
     Amend,
-    /// The current branch moved to another commit, offered with none
-    /// standing.
+    /// HEAD's message saved from the details pane: an amend of its own.
+    Reword,
+    /// The index emptied back to HEAD, which puts a merge, a pick or a
+    /// revert down.
+    Unstage,
+    /// The work set aside in the stash, which puts them down too.
+    Stash,
+    /// The current branch moved to another commit. Offered with none
+    /// standing, as the rest are.
     Reset,
+    /// Another branch merged in.
+    Merge,
+    /// A commit taken onto the current branch.
+    CherryPick,
+    /// A commit undone on the current branch.
+    Revert,
 }
 
 /// What the far side said no for, as far as its answer tells — the reason

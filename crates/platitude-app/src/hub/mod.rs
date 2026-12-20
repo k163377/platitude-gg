@@ -133,9 +133,9 @@ struct Tab {
     /// which could pass whatever it read, and the whole reading a menu
     /// raised under a write out stands on (`RepoTab::hold_tree`).
     drawn_tree: crate::encode::TreeReading,
-    /// The stopped operation as the worktree last drew it
-    /// (`tabs::stop_drawn`): what a press made on that stop holds its write
-    /// to, read here as HEAD is.
+    /// The stopped operation as the worktree last drew it, or that none
+    /// stands (`tabs::stop_drawn`): what a press git would have act on
+    /// whatever stands holds its write to, read here as HEAD is.
     drawn_stop: platitude_core::integrate::StopSeen,
     /// What `drawn_tree` was as the page forgot the worktree it is leaving
     /// (`tree_forgotten`): the HEAD the writes still out there are read

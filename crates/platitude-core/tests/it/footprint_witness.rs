@@ -588,7 +588,9 @@ witnessed! {
         stage_all: Write::Tree(TreeWrite::StageAll) => dirty, |_| TreeWrite::StageAll;
         /// Over a merge stopped with `--no-commit`: it takes the merge away
         /// with what is staged.
-        unstage_all: Write::Tree(TreeWrite::UnstageAll) => merging, |_| TreeWrite::UnstageAll;
+        unstage_all: Write::Tree(TreeWrite::UnstageAll { .. }) => merging, |_| TreeWrite::UnstageAll {
+            stop: StopSeen::of("merge", 0, String::new()),
+        };
         discard_chosen: Write::Tree(TreeWrite::DiscardChosen { .. }) => dirty, |_| {
             TreeWrite::DiscardChosen {
                 choices: vec![("a.txt".into(), DiscardSide::Unstaged)],
@@ -641,6 +643,7 @@ witnessed! {
             message: "saved".into(),
             options: PushOptions::default(),
             paths: Vec::new(),
+            stop: StopSeen::of("merge", 0, String::new()),
         };
         stash_pop: Write::Stash(StashWrite::Pop { .. }) => nothing, |scene| StashWrite::Pop {
             oid: scene.tip("stash@{0}"),

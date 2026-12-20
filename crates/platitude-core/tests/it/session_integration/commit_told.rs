@@ -598,6 +598,7 @@ async fn a_reword_of_head_is_told_as_a_commit_is() {
             head: repo.head_seen(),
             oid: oid(&head),
             message: "root, reworded".into(),
+            stop: platitude_core::integrate::StopSeen::default(),
         })
         .map(|asked| asked.id)
         .expect("the reword was accepted");
@@ -651,6 +652,7 @@ async fn a_reword_that_replays_tells_nothing_ahead() {
             head: repo.head_seen(),
             oid: oid(&first),
             message: "root, reworded".into(),
+            stop: platitude_core::integrate::StopSeen::default(),
         })
         .map(|asked| asked.id)
         .expect("the reword was accepted");

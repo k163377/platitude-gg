@@ -34,6 +34,7 @@ mod names;
 mod plan;
 mod remotes;
 mod stashes;
+mod stop;
 mod submit;
 mod tree;
 

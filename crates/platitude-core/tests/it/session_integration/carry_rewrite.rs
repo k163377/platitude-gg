@@ -37,6 +37,7 @@ async fn squash_and_reword_run_through_the_write_queue() {
             head: repo.head_seen(),
             oid: oid(&head),
             message: "reworded head\n".into(),
+            stop: platitude_core::integrate::StopSeen::default(),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
@@ -65,6 +66,7 @@ async fn a_reword_names_the_commit_it_made_under_one_landed_since_the_press() {
             head: seen,
             oid: oid(&tip),
             message: "new words\n".into(),
+            stop: platitude_core::integrate::StopSeen::default(),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
@@ -101,6 +103,7 @@ async fn a_commit_landing_under_the_rewords_amend_is_kept_and_the_reword_replaye
             head: repo.head_seen(),
             oid: oid(&tip),
             message: "new words\n".into(),
+            stop: platitude_core::integrate::StopSeen::default(),
         })
         .expect("accepted");
     sink.wait_for("the reword reaching its amend", |events| {
@@ -460,6 +463,7 @@ async fn a_reword_its_hook_left_changes_under_is_a_stop_with_the_work_still_stas
                 oid: oid(&target),
                 message: "a better subject\n".into(),
                 head: repo.head_seen(),
+                stop: platitude_core::integrate::StopSeen::default(),
             })
             .expect("accepted");
         assert_eq!(

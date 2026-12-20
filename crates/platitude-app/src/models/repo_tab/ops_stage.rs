@@ -56,14 +56,20 @@ impl RepoTab {
 
     /// The same for a bucket's `Stage all` / `Unstage all`.
     pub(super) fn move_all(&mut self, side: Side) -> bool {
-        let asked = self.ask_session(
-            Gate::Open,
-            match side {
-                Side::Stage => TreeWrite::StageAll,
-                Side::Unstage => TreeWrite::UnstageAll,
-            },
-        );
+        let asked = self.ask_session(Gate::Open, self.all_write(side));
         self.pressed_ahead(side, Reach::All, asked)
+    }
+
+    /// A bucket's whole press as the session is asked for it. Emptying the
+    /// index puts a stopped operation down, so it goes with the one on screen
+    /// ([`Self::stop_seen`]).
+    pub(super) fn all_write(&self, side: Side) -> TreeWrite {
+        match side {
+            Side::Stage => TreeWrite::StageAll,
+            Side::Unstage => TreeWrite::UnstageAll {
+                stop: self.stop_seen(),
+            },
+        }
     }
 
     /// A stage press made from a slot (`press` asks the door and writes the

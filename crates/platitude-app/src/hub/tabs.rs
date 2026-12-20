@@ -959,9 +959,9 @@ pub fn tree_drawn(
 }
 
 /// Tab `tab_id`'s worktree drew `stop` as the operation standing — none
-/// where none does: what a way out, a move that puts it down and a commit
-/// hold their write to ([`drawn_stop`]). Apart from [`tree_drawn`]: the
-/// badge's tick moves the step ahead of the status the rest is read off.
+/// where none does: what a press git would have act on whatever stands holds
+/// its write to ([`drawn_stop`]). Apart from [`tree_drawn`]: the badge's tick
+/// moves the step ahead of the status the rest is read off.
 pub fn stop_drawn(tab_id: i32, stop: platitude_core::integrate::StopSeen) {
     Hub::with(|hub| {
         if let Some(tab) = hub.tabs.get_mut(&tab_id) {

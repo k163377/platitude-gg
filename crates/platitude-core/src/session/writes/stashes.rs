@@ -14,9 +14,11 @@
 
 use super::super::leaving::LeavingRef;
 use super::super::stash_landing::{Landed, apply_entry};
+use super::stop::stop_stands;
 use super::*;
 use crate::discards;
 use crate::hiding::STASHES;
+use crate::report::StopPress;
 
 /// A write to the stash list.
 pub enum StashWrite {
@@ -25,10 +27,15 @@ pub enum StashWrite {
     /// `oid` is the entry the screen chose.
     Rename { oid: Oid, message: String },
     /// `git stash push`, over the whole working tree or only `paths`.
+    ///
+    /// Over the whole tree it puts a stopped merge, pick or revert down with
+    /// the work, and of chosen files it takes what settles them, so it holds to
+    /// the operation `stop` saw, or to none ([`integrate::StopSeen`]).
     Push {
         message: String,
         options: stash::PushOptions,
         paths: Vec<String>,
+        stop: integrate::StopSeen,
     },
     /// `git stash pop` of the entry `oid` (drops the stash on success).
     ///
@@ -88,14 +95,16 @@ impl StashWrite {
                 message,
                 options,
                 paths,
+                stop,
             } => Planned::new(
                 OperationKind::Stash,
                 AfterWrite::Graph,
-                // It ends the operation stopped as it puts the work down: the
-                // stopped merge's `MERGE_HEAD` goes with it (measured). HEAD
-                // stays where it is (`Scope::Operation` alone).
+                // The stopped merge's `MERGE_HEAD` goes with the work
+                // (measured). HEAD stays where it is (`Scope::Operation`
+                // alone).
                 Footprint::of([Scope::Tree, Scope::Stash, Scope::Operation]),
                 task(move |exec, repo, cancel| async move {
+                    stop_stands(&exec, &repo, &stop, StopPress::Stash, &cancel).await?;
                     stash::push(&exec, &repo.workdir, &message, options, &paths, &cancel).await
                 }),
             ),

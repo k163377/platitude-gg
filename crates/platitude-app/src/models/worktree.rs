@@ -966,8 +966,9 @@ impl WorktreeModel {
     }
 
     /// Settles the stop on screen: the value the presses counted on it are
-    /// held to (`op_stop`), and the stop a press made on it holds its write
-    /// to as it runs, which the hub keeps (`hub::drawn_stop`).
+    /// held to (`op_stop`), and the stop, or none, a press git would have act
+    /// on whatever stands holds its write to as it runs, which the hub keeps
+    /// (`hub::drawn_stop`).
     fn note_stop(&mut self) {
         self.op_stop = self.stop_now();
         crate::hub::stop_drawn(

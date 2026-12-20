@@ -238,14 +238,15 @@ impl Carried<'_> {
     /// The answer when an operation stands as the carry begins: `git
     /// stash push` resets the tree and takes the operation's marker
     /// (`MERGE_HEAD`, `REVERT_HEAD` …) down with it, so nothing is carried
-    /// under one. A rewrite says so in a report of its own; a merge or a
-    /// pull keeps git's refusal — the screen offers neither under a
-    /// standing operation (`menu::Why::StoppedOperation`), and git's own
-    /// check before a merge reads `MERGE_HEAD` and `CHERRY_PICK_HEAD` but
-    /// not `REVERT_HEAD` (builtin/merge.c, the minimum to 2.55), so this is
-    /// the backstop. A move cannot get here: git refuses every move under a
-    /// standing operation in words of its own (why a rewrite cannot be left
-    /// to git: `carry_across`).
+    /// under one. A rewrite says so in a report of its own. A pull keeps
+    /// git's refusal: the screen offers none under a standing operation
+    /// (`menu::Why::StoppedOperation`), and git's own check before its
+    /// fast-forward reads `MERGE_HEAD` and `CHERRY_PICK_HEAD` but not
+    /// `REVERT_HEAD` (builtin/merge.c, the minimum to 2.55), so this is the
+    /// backstop. A merge is turned down ahead of the carry
+    /// (`writes::HistoryWrite::Merge`). A move cannot get here: git refuses
+    /// every move under a standing operation in words of its own (why a
+    /// rewrite cannot be left to git: `carry_across`).
     fn under_standing(&self, state: &OpState, refusal: GitError) -> GitError {
         match self {
             Carried::Rewrite(_) => report::rewrite_while_standing(standing_name(state)),

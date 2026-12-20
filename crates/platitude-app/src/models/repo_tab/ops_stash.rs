@@ -22,19 +22,8 @@ impl RepoTab {
             self.answers.asked(None, crate::ops::Asked::Stash);
             return;
         }
-        let options = platitude_core::stash::PushOptions {
-            untracked: platitude_core::stash::Untracked::Added,
-            keep_index: false,
-            staged_only: false,
-        };
-        let asked = self.ask_session(
-            Gate::Door(Door::Stash),
-            StashWrite::Push {
-                message,
-                options,
-                paths: Vec::new(),
-            },
-        );
+        let write = self.stash_write(message, Vec::new());
+        let asked = self.ask_session(Gate::Door(Door::Stash), write);
         self.answers.asked(asked, crate::ops::Asked::Stash);
     }
 
@@ -45,20 +34,25 @@ impl RepoTab {
         if paths.is_empty() {
             return;
         }
-        let options = platitude_core::stash::PushOptions {
-            untracked: platitude_core::stash::Untracked::Added,
-            keep_index: false,
-            staged_only: false,
-        };
-        let asked = self.ask_session(
-            Gate::Door(Door::Stash),
-            StashWrite::Push {
-                message,
-                options,
-                paths,
-            },
-        );
+        let write = self.stash_write(message, paths);
+        let asked = self.ask_session(Gate::Door(Door::Stash), write);
         self.answers.asked(asked, crate::ops::Asked::Stash);
+    }
+
+    /// The stash of `paths` — empty for everything — as the session is asked
+    /// for it: untracked files along, and the stopped operation on screen with
+    /// it, which it would put down ([`Self::stop_seen`]).
+    pub(super) fn stash_write(&self, message: String, paths: Vec<String>) -> StashWrite {
+        StashWrite::Push {
+            message,
+            options: platitude_core::stash::PushOptions {
+                untracked: platitude_core::stash::Untracked::Added,
+                keep_index: false,
+                staged_only: false,
+            },
+            paths,
+            stop: self.stop_seen(),
+        }
     }
 
     /// Behind `popStash`, through the entry's door (`Door::StashEntry`):

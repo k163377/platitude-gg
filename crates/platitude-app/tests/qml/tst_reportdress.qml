@@ -226,6 +226,7 @@ Item {
                                 "tag-gone", "stop-moved", "stop-ended", "move-stop-moved", "move-stop-ended",
                                 "move-standing", "commit-stop-moved", "commit-stop-ended", "amend-stop-moved",
                                 "amend-stop-ended", "commit-standing", "amend-standing", "reset-standing",
+                                "reword-standing", "unstage-standing", "stash-standing", "merge-standing",
                                 "pull-untracked", "restore-remote-taken", "restore-worktree-gone"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
@@ -473,10 +474,13 @@ Item {
             }
         }
 
-        /// A commit held to the stop its box showed is told as one held to HEAD is, over what became of that stop —
-        /// or, its box having shown none, over the operation it found standing.
-        function test_a_commit_held_to_its_stop_says_it_was_not_made_and_what_became_of_the_stop() {
-            const undone = { "commit": "The commit was not made", "amend": "The commit was not amended" }
+        /// A press git would have act on a stopped operation, held to the one on screen, says what it did not do as
+        /// one held to HEAD does, over what became of that stop — or, none having been on screen, over the operation
+        /// it found standing.
+        function test_a_press_held_to_its_stop_says_what_it_did_not_do_and_what_became_of_the_stop() {
+            const undone = { "commit": "The commit was not made", "amend": "The commit was not amended",
+                             "reword": "The history was not rewritten", "unstage": "Nothing was unstaged",
+                             "stash": "Nothing was stashed" }
             for (const asked in undone) {
                 const lines = { "-stop-ended": ["merge", "The merge is no longer in progress."],
                                 "-stop-moved": ["rebase", "The rebase is on another commit now."],
@@ -491,16 +495,22 @@ Item {
             }
         }
 
-        /// A reset turned down over an operation found standing says nothing was reset, over which one stands.
-        function test_a_reset_over_a_standing_operation_names_it() {
+        /// A press offered with no operation standing, turned down over one found there, says what it did not do, over
+        /// which one stands.
+        function test_a_press_over_an_operation_found_standing_names_it() {
+            const undone = { "reset": "Nothing was reset", "merge": "Nothing was merged",
+                             "cherry-pick": "Nothing was cherry-picked", "revert": "Nothing was reverted" }
             const ops = { "merge": "merging", "cherry-pick": "cherry-picking", "revert": "reverting",
                           "rebase": "rebasing" }
-            for (const op in ops) {
-                compare(Words.writeReported("reset-standing", "", "", [], op), "Nothing was reset", op)
-                compare(Words.writeReportedWhy("reset-standing", "", "", op),
-                        "You are still " + ops[op] + ". Finish it or put it down first.", op)
+            for (const asked in undone) {
+                const kind = asked + "-standing"
+                for (const op in ops) {
+                    compare(Words.writeReported(kind, "", "", [], op), undone[asked], kind + op)
+                    compare(Words.writeReportedWhy(kind, "", "", op),
+                            "You are still " + ops[op] + ". Finish it or put it down first.", kind + op)
+                }
+                verify(!Words.reportNamesRef(kind), kind)
             }
-            verify(!Words.reportNamesRef("reset-standing"))
         }
 
         /// A write turned down over files needing Git LFS where git cannot run it (`ReportKind::NeedsLfs`): the

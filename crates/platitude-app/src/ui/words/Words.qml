@@ -618,12 +618,13 @@ QtObject {
         if (kind.startsWith("update-"))
             return qsTr("%1 would not update %2").arg(remote).arg(name)
         // So are those of a press that met another stop than the one it was made on, or one where there was none
-        // (`ReportKind::StopMoved` / `StopEnded` / `WhileStanding`), what was pressed (`StopPress`) and what became of
-        // the stop. A move says where it did not go, as any switch pressed for nothing says it — `name` is the
-        // branch —, and the rest what a write held to HEAD says. A way out is one word (below).
-        const held = /^(move|commit|amend|reset)-(stop-|standing)/.exec(kind)
+        // (`pressOnStop`). A move says where it did not go, as any switch pressed for nothing says it — `name` is the
+        // branch —, and the rest what a write held to HEAD says; a way out, whichever was pressed, that nothing was
+        // done, as for a stash that is gone (`stash-gone`), to the operation its card showed (`fact`).
+        const held = Words.pressOnStop(kind)
         if (held !== null)
-            return held[1] === "move" ? Words.notSwitched(name) : Words.heldUndone(held[1])
+            return held.pressed === "" ? Words.stopUntouched(fact)
+                 : held.pressed === "move" ? Words.notSwitched(name) : Words.heldUndone(held.pressed)
         switch (kind) {
         // A branch and a tag alike, whatever stopped them; the line underneath says what did.
         //: %1 is a branch or a tag, %2 a remote.
@@ -744,11 +745,6 @@ QtObject {
         // line under it says the name is gone (user decision — ask before changing).
         case "branch-gone":
         case "tag-gone": return qsTr("Nothing was deleted")
-        // A way out of a stopped operation held to the stop its card showed (`ReportKind::StopMoved`): whichever way
-        // out was pressed, nothing was done, as for a stash that is gone (`stash-gone`). `fact` is the operation the
-        // card showed.
-        case "stop-moved":
-        case "stop-ended": return Words.stopUntouched(fact)
         // Turned down before git ran: the heading any failure of the gesture has, the line says why.
         case "pull-untracked": return Words.writeFailed("pull")
         case "restore-remote-taken":
@@ -757,9 +753,9 @@ QtObject {
         }
     }
     /// The heading for a write held to where HEAD was, or to what operation stood, as it was pressed, and refused
-    /// there: what did not happen, by what was asked (`session::writes::head::Asked`'s word). A squash, a drop and a
-    /// reword share the row menu's word for them (`historyNotRewritten`); a commit says what every commit turned down
-    /// says.
+    /// there: what did not happen, by what was asked (`session::writes::head::Asked`'s word, or `pressOnStop`'s). A
+    /// squash, a drop and a reword share the row menu's word for them (`historyNotRewritten`); a commit says what every
+    /// commit turned down says.
     function heldUndone(asked) {
         switch (asked) {
         case "merge": return qsTr("Nothing was merged")
@@ -768,11 +764,37 @@ QtObject {
         case "cherry-pick": return qsTr("Nothing was cherry-picked")
         case "revert": return qsTr("Nothing was reverted")
         case "reset": return qsTr("Nothing was reset")
+        case "unstage": return qsTr("Nothing was unstaged")
+        case "stash": return qsTr("Nothing was stashed")
         case "amend": return qsTr("The commit was not amended")
         case "squash":
         case "drop":
         case "reword": return Words.historyNotRewritten
         default: return qsTr("The commit was not made")
+        }
+    }
+    /// The kind of a press git would have act on a stopped operation, taken apart (`drain::report_word`): what was
+    /// pressed (`StopPress`, empty for a way out) and what became of the stop it was made on, or that one stood where
+    /// there was none (`ReportKind::StopMoved` / `StopEnded` / `WhileStanding`); null for any other kind.
+    function pressOnStop(kind) {
+        const presses = "move|commit|amend|reword|unstage|stash|reset|merge|cherry-pick|revert"
+        const parts = new RegExp("^(?:(" + presses + ")-)?(stop-moved|stop-ended|standing)$").exec(kind)
+        return parts === null ? null : { "pressed": parts[1] || "", "became": parts[2] }
+    }
+    /// The line under such a press's heading, by what became of the stop: the rebase on another commit than the one the
+    /// press was made on; the operation over, in git's own word for one standing (`no cherry-pick or revert in
+    /// progress`); or the one found standing, in the words a rewrite that found one says it in. `op` is that operation
+    /// (`WriteReport::fact`).
+    function stopNow(became, op) {
+        if (became === "standing")
+            return Words.rewriteRefusedWhy("op-standing", op)
+        if (became === "stop-moved")
+            return qsTr("The rebase is on another commit now.")
+        switch (op) {
+        case "merge": return qsTr("The merge is no longer in progress.")
+        case "cherry-pick": return qsTr("The cherry-pick is no longer in progress.")
+        case "revert": return qsTr("The revert is no longer in progress.")
+        default: return qsTr("The rebase is no longer in progress.")
         }
     }
     /// The heading for a way out of a stopped operation that did nothing: the operation the press was made on, by the
@@ -908,6 +930,9 @@ QtObject {
         const listed = files || []
         if (kind.startsWith("delete-") || kind.startsWith("update-"))
             return Words.remoteRefusedWhy(kind, remote, name)
+        const held = Words.pressOnStop(kind)
+        if (held !== null)
+            return Words.stopNow(held.became, fact)
         switch (kind) {
         // Not git's own advice under the refusal: it ends in `git pull`, and the session is fetching already.
         //: %1 is a remote.
@@ -1029,25 +1054,6 @@ QtObject {
         case "branch-gone":
         case "tag-gone":
             return qsTr("%1 is already gone.").arg(name)
-        // A press on a stopped rebase, on a step the rebase has left (`ReportKind::StopMoved`): it was made on the
-        // commit the rebase stood on, which stands on another.
-        case "stop-moved":
-        case "move-stop-moved":
-        case "commit-stop-moved":
-        case "amend-stop-moved":
-            return qsTr("The rebase is on another commit now.")
-        // The operation the press was made on is over (`ReportKind::StopEnded`), in git's own word for one standing
-        // (`no cherry-pick or revert in progress`). `fact` is that operation.
-        case "stop-ended":
-        case "move-stop-ended":
-        case "commit-stop-ended":
-        case "amend-stop-ended":
-            switch (fact) {
-            case "merge": return qsTr("The merge is no longer in progress.")
-            case "cherry-pick": return qsTr("The cherry-pick is no longer in progress.")
-            case "revert": return qsTr("The revert is no longer in progress.")
-            default: return qsTr("The rebase is no longer in progress.")
-            }
         // A pull of a branch that tracks nothing by its turn (`ReportKind::PullUntracked`).
         //: %1 is a branch.
         case "pull-untracked":
@@ -1225,12 +1231,6 @@ QtObject {
         // Turned down here before git ran (`worktrees::move_to`): git moves a worktree into a folder already there.
         case "worktree-rename-taken":
             return qsTr("Something is already there.")
-        // An operation found standing that the press was not made on (`ReportKind::WhileStanding`), in the words a
-        // rewrite that found one says it in.
-        case "move-standing":
-        case "commit-standing":
-        case "amend-standing":
-        case "reset-standing": return Words.rewriteRefusedWhy("op-standing", fact)
         // The rewrite refusals live in `rewriteRefusedWhy`, which the plan's door reads too. Delegated whole: a
         // second copy of that list gets a new refusal on one side only.
         default: return Words.rewriteRefusedWhy(kind, fact)

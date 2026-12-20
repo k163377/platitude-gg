@@ -15,6 +15,7 @@ use super::super::discard_record::{rebase_began_on, stopped_rebase_tips};
 use super::super::ops_integrate::head;
 use super::super::page_reads::PageRead;
 use super::head::{Asked, Holds, head_stands};
+use super::stop::{none_stands, stop_stands};
 use super::*;
 use crate::report::StopPress;
 
@@ -28,6 +29,9 @@ pub enum HistoryWrite {
     /// commit, whatever its ref did since — by the ref's name while it
     /// stands there, by the commit's id once it has left —, told once it
     /// landed where the two part (`merge_target`, `PageRead::MergedRow`).
+    ///
+    /// Offered with no operation standing, as a pick and a revert are, so one
+    /// that stands by its turn refuses each of them (`TreeWrite::Reset`).
     Merge {
         on: integrate::Pressed,
         options: integrate::MergeOptions,
@@ -74,11 +78,15 @@ pub enum HistoryWrite {
     /// box's is: what is staged goes into HEAD with the words, and the
     /// status that leaves is told as git answers
     /// (`RepoSession::note_index_committed`) where one can be — the
-    /// conditions are `StatusTold::answered`'s.
+    /// conditions are `StatusTold::answered`'s. So it is held to the operation
+    /// `stop` saw standing, or to none, as that one is
+    /// (`TreeWrite::Commit`): git ends a settled revert with it, what the
+    /// revert staged folded into HEAD.
     Reword {
         oid: Oid,
         message: String,
         head: HeadSeen,
+        stop: integrate::StopSeen,
     },
     /// `git cherry-pick <oid>`.
     CherryPick { oid: Oid, head: HeadSeen },
@@ -155,7 +163,12 @@ impl HistoryWrite {
                     session.run_plan_told(&exec, &repo, &plan, &cancel).await
                 }),
             ),
-            Self::Reword { oid, message, head } => reword(session, oid, message, head),
+            Self::Reword {
+                oid,
+                message,
+                head,
+                stop,
+            } => reword(session, oid, message, head, stop),
             Self::CherryPick { oid, head } => cherry_pick(session, oid, head),
             Self::Revert { oid, head } => revert(session, oid, head),
             Self::Resolve { continuation, seen } => resolve(session, continuation, seen),
@@ -255,6 +268,10 @@ fn merge(
         OperationKind::Merge,
         task(move |exec, repo, cancel| async move {
             head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Merge, &cancel).await?;
+            // git turns a merge down over another and over a pick; over a
+            // settled revert it goes on and drops `REVERT_HEAD` (measured),
+            // before the carry could read that it stands.
+            none_stands(&exec, &repo, StopPress::Merge, &cancel).await?;
             let what = Integrate::Merge {
                 on: &on,
                 options: &options,
@@ -314,6 +331,7 @@ fn cherry_pick(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
         task(move |exec, repo, cancel| async move {
             let asked = Asked::CherryPick;
             head_stands(&exec, &repo, &seen, Holds::Branch, asked, &cancel).await?;
+            none_stands(&exec, &repo, StopPress::CherryPick, &cancel).await?;
             let revs = [oid.to_hex()];
             let landing = integrate::cherry_pick(&exec, &repo.workdir, &revs, &cancel).await?;
             session.note_landing(landing);
@@ -327,6 +345,7 @@ fn revert(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
         OperationKind::Revert,
         task(move |exec, repo, cancel| async move {
             head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Revert, &cancel).await?;
+            none_stands(&exec, &repo, StopPress::Revert, &cancel).await?;
             let revs = [oid.to_hex()];
             let landing = integrate::revert(&exec, &repo.workdir, &revs, &cancel).await?;
             session.note_landing(landing);
@@ -369,26 +388,33 @@ fn rebase_interactive(
 /// the reword of what was its tip a replay under the newcomer — the
 /// newcomer kept, as a reword of any commit below the tip keeps what is on
 /// top.
-fn reword(session: Arc<RepoSession>, oid: Oid, message: String, seen: HeadSeen) -> Planned {
+fn reword(
+    session: Arc<RepoSession>,
+    oid: Oid,
+    message: String,
+    seen: HeadSeen,
+    stop: integrate::StopSeen,
+) -> Planned {
     replaying(
         OperationKind::Reword,
         task(move |exec, repo, cancel| async move {
-            head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Reword, &cancel).await?;
             // The line the amend is made on: where what it replaced is read
             // back, and what it made is looked for (`PageRead::Reworded`).
             let on = seen.branch().map_or_else(
                 || "HEAD".to_string(),
                 |branch| format!("refs/heads/{branch}"),
             );
-            let head = commit::head_oid(&exec, &repo.workdir, &cancel).await?;
-            // One landed between this read and git's own is put back and
-            // reworded under, as one landed before it is.
-            if head == oid
+            let now =
+                head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Reword, &cancel).await?;
+            stop_stands(&exec, &repo, &stop, StopPress::Reword, &cancel).await?;
+            // One landed between that read of HEAD and git's own is put back
+            // and reworded under, as one landed before it is.
+            if now.oid == Some(oid)
                 && commit::amend_checked(&exec, &repo, &oid, &on, &message, &cancel).await?
                     == commit::Amended::Meant
             {
                 session.note_index_committed();
-                session.owe_page(PageRead::LeftBehind(vec![head]));
+                session.owe_page(PageRead::LeftBehind(vec![oid]));
                 session.owe_page(PageRead::Reworded { from: oid, on });
                 return Ok(());
             }
