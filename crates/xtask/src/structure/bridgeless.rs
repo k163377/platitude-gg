@@ -4,8 +4,8 @@
 //! that does without it — and a comment may name it.
 //!
 //! What lets it in is a record put beside the value it is of. A value's
-//! record stands with the model that hands it over
-//! (`models/repo_tab/records.rs`).
+//! record stands outside `ops`: in `encode` (`encode/answers.rs`) or with
+//! the model that hands it over (`models/repo_tab/records.rs`).
 
 use std::path::Path;
 
@@ -29,7 +29,8 @@ pub(super) fn check(root: &Path) -> Result<(Vec<String>, usize), String> {
         for line in bridged(&text) {
             failures.push(format!(
                 "{}:{line}: names `{BRIDGE}` — what holds a write here runs without it. Put the \
-                 record a value crosses the bridge as with the model that hands it over, as \
+                 record a value crosses the bridge as outside `ops`: in `encode`, as \
+                 `encode/answers.rs` does, or with the model that hands it over, as \
                  `models/repo_tab/records.rs` does ({RULE})",
                 super::relative(root, path)
             ));
