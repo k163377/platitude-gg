@@ -17,6 +17,13 @@ const DUMP_FILE: &str = "app.dmp";
 /// process itself.
 const THREADS_FILE: &str = "threads.txt";
 
+/// How many dumps of the app may stand side by side, one to a run's
+/// directory: enough to read one against another. Each is the process's
+/// whole memory, kept until the day-old sweep, and a fault every run meets
+/// (a teardown that never ends) would leave one a run.
+#[cfg(windows)]
+const DUMPS_KEPT: usize = 2;
+
 /// How long a look at the app may take: the listing is one PowerShell or
 /// one `ps` (the walk of `/proc` takes no process), the dump writes the
 /// process's whole memory to disk.
@@ -37,7 +44,11 @@ const STALLED_LOOK_CEILING: Duration = Duration::from_secs(1);
 /// reap the app. `stalled` makes the listing a process that never answers
 /// (`--fault-stall-look`), so that line can be checked (`super::faults`).
 pub(super) fn look_at(pid: u32, shot_dir: &Path, unordered: bool, stalled: bool) -> Vec<String> {
-    looked(pid, "the app", shot_dir, unordered, stalled, After::Reaped)
+    let mut lines = threads_said(pid, shot_dir, stalled, After::Reaped);
+    if unordered {
+        lines.push(dump_of_the_app(pid, shot_dir));
+    }
+    lines
 }
 
 /// A look at a process that is not the app and is not reaped behind the
@@ -46,7 +57,9 @@ pub(super) fn look_at(pid: u32, shot_dir: &Path, unordered: bool, stalled: bool)
 /// land in `dir` under the names the app's take, and nothing here
 /// suspends a thread of it ([`After::GoesOn`]).
 pub(crate) fn look_into(pid: u32, whose: &str, dir: &Path) -> Vec<String> {
-    looked(pid, whose, dir, true, false, After::GoesOn)
+    let mut lines = threads_said(pid, dir, false, After::GoesOn);
+    lines.push(dump_of(pid, whose, dir, After::GoesOn));
+    lines
 }
 
 /// What becomes of the process once it has been looked at, which decides
@@ -64,14 +77,8 @@ enum After {
     GoesOn,
 }
 
-fn looked(
-    pid: u32,
-    whose: &str,
-    shot_dir: &Path,
-    unordered: bool,
-    stalled: bool,
-    after: After,
-) -> Vec<String> {
+/// The threads' half of a look, as the lines under the verdict.
+fn threads_said(pid: u32, shot_dir: &Path, stalled: bool, after: After) -> Vec<String> {
     let threads = if stalled {
         listing(bounded(
             "the thread listing",
@@ -82,7 +89,7 @@ fn looked(
     } else {
         threads_of(pid, shot_dir, after)
     };
-    let mut lines = match threads {
+    match threads {
         Ok(threads) => {
             let mut lines = vec![format!(
                 "  threads at the ceiling: {} alive — {}",
@@ -100,11 +107,7 @@ fn looked(
         Err(why) => vec![format!(
             "  threads at the ceiling: could not be listed — {why}"
         )],
-    };
-    if unordered {
-        lines.push(dump_of(pid, whose, shot_dir, after));
     }
-    lines
 }
 
 /// What a listing answered with: one line per thread, and each one's
@@ -562,6 +565,33 @@ exit [PggDump]::PGGDEV_WRITE(PGGDEV_PID, 'PGGDEV_PATH', PGGDEV_KIND)";
 #[cfg(windows)]
 const DUMP_KIND: u32 = 0x2 | 0x4 | 0x1000;
 
+/// The app's dump beside its pictures, unless [`DUMPS_KEPT`] stand already
+/// in the runs' folders beside this one. Runs side by side may each count
+/// before any has written, which leaves a few more, not one a run.
+#[cfg(windows)]
+fn dump_of_the_app(pid: u32, shot_dir: &Path) -> String {
+    let standing = shot_dir
+        .parent()
+        .and_then(|runs| std::fs::read_dir(runs).ok())
+        .map_or(0, |runs| {
+            runs.flatten()
+                .filter(|run| run.path().join(DUMP_FILE).is_file())
+                .count()
+        });
+    if standing >= DUMPS_KEPT {
+        return format!(
+            "  no dump: {standing} of earlier runs stand beside {}, and no more are kept",
+            shot_dir.display()
+        );
+    }
+    dump_of(pid, "the app", shot_dir, After::Reaped)
+}
+
+#[cfg(not(windows))]
+fn dump_of_the_app(pid: u32, shot_dir: &Path) -> String {
+    dump_of(pid, "the app", shot_dir, After::Reaped)
+}
+
 /// A minidump of the process beside its pictures ([`DUMP_SCRIPT`]).
 /// `whose` names the process in the line this answers.
 #[cfg(windows)]
@@ -755,13 +785,15 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_dump_of_a_standing_process_is_written_and_readable() {
-        let dir = lanes("dump");
+        let runs = lanes("dump");
+        let dir = runs.join("run");
+        std::fs::create_dir(&dir).expect("the run's folder");
         let mut standing = stand_in()
             .stdout(std::process::Stdio::null())
             .spawn()
             .expect("a process to dump");
 
-        let line = super::dump_of(standing.id(), "the app", &dir, super::After::Reaped);
+        let line = super::dump_of_the_app(standing.id(), &dir);
 
         // Ended before anything is asserted, so a red leaves nothing
         // standing.
@@ -779,6 +811,35 @@ mod tests {
         assert!(len > 1024 * 1024, "{len} bytes is a header alone: {line}");
         drop(dump);
         std::fs::remove_dir_all(&dir).expect("the dump is its owner's to remove");
+    }
+
+    /// A fault every run meets leaves a few dumps and not one a run. The
+    /// folders are counted beside the run's own, so the test's stand in a
+    /// tree of its own too.
+    #[cfg(windows)]
+    #[test]
+    fn the_app_is_not_dumped_beside_as_many_dumps_as_are_kept() {
+        let runs = lanes("dumps");
+        for n in 0..super::DUMPS_KEPT {
+            let earlier = runs.join(format!("earlier-{n}"));
+            std::fs::create_dir(&earlier).expect("an earlier run's folder");
+            std::fs::write(earlier.join(super::DUMP_FILE), b"MDMP").expect("its dump");
+        }
+        let here = runs.join("here");
+        std::fs::create_dir(&here).expect("this run's folder");
+        let mut standing = stand_in()
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("a process to dump");
+
+        let line = super::dump_of_the_app(standing.id(), &here);
+
+        standing
+            .kill()
+            .and_then(|()| standing.wait())
+            .expect("the stand-in ended");
+        assert!(line.contains("no dump"), "{line}");
+        assert!(!here.join(super::DUMP_FILE).exists(), "{line}");
     }
 
     /// A process that goes on running is dumped off a snapshot: the same
