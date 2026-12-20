@@ -42,6 +42,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
+use super::answers;
 use super::engine;
 use super::runner::{note_of, spelled};
 use crate::subprocess::{Answer, bounded_both_streams};
@@ -319,9 +320,7 @@ pub(crate) fn remove_container(root: &Path, name: &str) -> String {
 /// line saying what became of it: `Ok` where it is there no more.
 /// `otherwise` is what becomes of one that would not go.
 pub(super) fn removed(name: &str, logs: &Path, otherwise: &str) -> Result<String, String> {
-    // Under the container's name, so a sweep of several keeps every
-    // answer the engine gave.
-    let said = logs.join(format!("linux-remove-{name}.txt"));
+    let said = answers::file(logs, answers::REMOVE, name);
     let by_hand = format!("`{} rm --force {name}` ends it now", engine::NAME);
     let mut rm = engine::command();
     rm.args(["rm", "--force", name]);
@@ -345,7 +344,7 @@ pub(super) fn removed(name: &str, logs: &Path, otherwise: &str) -> Result<String
                 status.code(),
                 stdout.trim()
             );
-            let asked = said.with_file_name(format!("linux-asked-{name}.txt"));
+            let asked = answers::file(logs, answers::ASKED, name);
             match engine::presence(engine::Kind::Container, name, &asked, engine::Asked::Behind) {
                 engine::Presence::Gone => Ok(format!(
                     "{name} is not there (gone on its own, or never started)"
@@ -434,7 +433,7 @@ pub(crate) fn stop_step(container: &str, mark: &str, logs: &Path) -> Result<Stri
         return Err(format!("{mark:?} is not a mark this addresses"));
     }
     // The stop's whole account; the line answered is its last.
-    let said = logs.join(format!("linux-stop-{mark}.txt"));
+    let said = answers::file(logs, answers::STOP, mark);
     let account = format!("(the stop's account: {})", said.display());
     let mut stop = engine::command();
     stop.args([

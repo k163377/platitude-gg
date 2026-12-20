@@ -94,6 +94,7 @@ pub(crate) static WITNESS: command::Command = command::Command {
 pub(crate) static COMMANDS: &[&command::Command] =
     &[&RUN, &VERIFY, &RUNNER, &STOP, &BARE, &WITNESS];
 
+mod answers;
 mod bare;
 pub(crate) mod container;
 pub(crate) mod engine;

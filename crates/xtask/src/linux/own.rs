@@ -14,6 +14,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use super::answers;
 use super::container::{STOP_CEILING, removed};
 use super::engine;
 use super::runner::spelled;
@@ -43,7 +44,7 @@ pub(crate) fn stop(mark: &str, logs: &Path) -> Result<String, String> {
         "--format",
         "json",
     ]);
-    let said = logs.join(format!("linux-stop-{mark}.list.txt"));
+    let said = answers::file(logs, answers::STOP, &format!("{mark}.list"));
     let listed = engine::listed(list, engine::Asked::Behind, &said)
         .map_err(|why| format!("whether one is still running is not known: {why}"))?;
     all(carrying(&listed, mark)
@@ -84,7 +85,7 @@ fn all(ended: impl Iterator<Item = Result<String, String>>) -> Result<String, St
 /// Removes the container `name` with what runs in it, having kept what
 /// that was. A look that does not come back keeps nothing from going.
 fn end(name: &str, mark: &str, logs: &Path) -> Result<String, String> {
-    let said = logs.join(format!("linux-stop-{mark}-{name}.txt"));
+    let said = answers::file(logs, answers::STOP, &format!("{mark}-{name}"));
     let mut look = engine::command();
     look.args(["exec", name, "sh", "-c", STANDING, "pgg-stop"]);
     let stood = stood(
